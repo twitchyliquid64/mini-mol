@@ -20,11 +20,32 @@
 //!   and the title after the SMILES are kept on the [`Smiles`], as is the
 //!   order atoms were written in, which is their [`AtomId`] order.
 //! - **Stereo.** Chirality (`@`, `@@`) and bond directions (`/`, `\`) are
-//!   kept as written, on the [`Smiles`]. A molecule cannot yet hold stereo,
-//!   so nothing interprets them.
+//!   turned into the molecule's own stereo ([`mm_core::stereo`]), which does
+//!   not depend on the order the SMILES was written in; see below. The
+//!   marks themselves are also kept as written, on the [`Smiles`].
 //!
 //! Not read: the wildcard atom `*` (a molecule has no unknown element), the
 //! quadruple bond `$`, and ring numbers above 99 (`%(123)`).
+//!
+//! # Stereo
+//!
+//! `@` and `@@` say which way an atom's neighbours run, anticlockwise or
+//! clockwise, seen from the first of them, in the order they are written.
+//! That order is: the atom written before it, then its hydrogen (`[C@@H]`)
+//! or lone pair, then its ring-closure digits as written, then its branches
+//! and the atom after it. It becomes a [`Tetrahedral`](mm_core::Tetrahedral)
+//! on an atom with four neighbours, counting one hydrogen, or with three
+//! and a lone pair (nitrogen's and sulfur's groups only, as in a sulfoxide
+//! `C[S@](=O)CC`). `@TH1` and `@TH2` are read as `@` and `@@`. On any other
+//! atom the mark is left uninterpreted, as are the other extended forms
+//! (`@AL1`, `@SP1`, `@TB1`, `@OH1`), which a molecule cannot hold.
+//!
+//! `/` and `\` say which side of a double bond a neighbour is on: in
+//! `F/C=C/F` the fluorines are on opposite sides, in `F/C=C\F` the same
+//! side. A double bond with a marked neighbour at each end gets a
+//! [`BondStereo`](mm_core::BondStereo); with a mark at one end only, none.
+//! A mark on a ring-closure digit reads from the atom the digit is on.
+//! Marks that put both neighbours of one end on the same side are refused.
 //!
 //! The structure (branches, ring closures, `.`) is read with an explicit
 //! stack rather than by recursion, so deeply nested branches cannot
@@ -33,7 +54,8 @@
 use std::collections::HashMap;
 
 use mm_core::{
-    Atom, AtomId, BondError, BondId, BondOrder, Element, KekuleError, Molecule, MoleculeBuilder,
+    Atom, AtomId, BondError, BondId, BondOrder, Element, Geometry, KekuleError, Molecule,
+    MoleculeBuilder, Neighbour, Winding,
 };
 use nom::{
     IResult, Parser,
@@ -96,14 +118,18 @@ impl Smiles {
         self.atoms[id.index()].class
     }
 
-    /// The atom's chirality, as written.
+    /// The atom's chirality, as written. What it means for the molecule is
+    /// on the atom: [`AtomRef::stereo`](mm_core::AtomRef::stereo).
     pub fn chirality(&self, id: AtomId) -> Option<&Chirality> {
         self.atoms[id.index()].chirality.as_ref()
     }
 
     /// The direction written on bond `id`, `/` or `\`. It reads from the
     /// bond's first atom ([`Bond::atoms`](mm_core::Bond::atoms)), which is the
-    /// one written first; for a ring closure, the atom that opened it.
+    /// one written first; for a ring closure, the atom that opened it, so a
+    /// mark written where the ring closes is given turned round. What the
+    /// marks mean for the molecule is on its double bonds:
+    /// [`Bond::stereo`](mm_core::Bond::stereo).
     pub fn direction(&self, id: BondId) -> Option<Direction> {
         self.directions[id.index()]
     }
@@ -114,7 +140,7 @@ impl Smiles {
     }
 }
 
-/// An atom's chirality as written, not yet interpreted.
+/// An atom's chirality as written.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Chirality {
     /// `@`: the neighbours after the first run anticlockwise.
@@ -181,6 +207,8 @@ pub enum ErrorKind {
     RingBondConflict(u8),
     #[error("an aromatic atom must be on an aromatic ring")]
     AromaticAtomWithoutRing,
+    #[error("the / and \\ marks put both of this atom's neighbours on the same side")]
+    ConflictingDirections,
     #[error(transparent)]
     Bond(#[from] BondError),
     #[error(transparent)]
@@ -389,8 +417,15 @@ struct Reader {
     /// Open branches: the atom each returns to, the atom count when it
     /// opened, and where it opened.
     branches: Vec<(AtomId, usize, usize)>,
-    /// Open rings: the atom, the bond symbol written there, and where.
-    rings: HashMap<u8, (AtomId, Option<char>, usize)>,
+    /// For each atom, its neighbours in the order written, which `@` and
+    /// `@@` count round. `None` holds the place of a ring not yet closed.
+    neighbours: Vec<Vec<Option<AtomId>>>,
+    /// For each atom, whether it was written bonded to the atom before it,
+    /// which is then the first of its `neighbours`.
+    reached: Vec<bool>,
+    /// Open rings: the atom, the bond symbol written there, where, and the
+    /// ring's place among the atom's `neighbours`.
+    rings: HashMap<u8, (AtomId, Option<char>, usize, usize)>,
     directions: Vec<(AtomId, AtomId, Direction)>,
     closures: Vec<(u8, AtomId, AtomId)>,
 }
@@ -404,6 +439,8 @@ impl Reader {
                 if let Some(previous) = self.previous {
                     let bond = self.bond.take().map(|(symbol, _)| symbol);
                     self.link(previous, atom, bond, offset)?;
+                    self.neighbours[atom.index()].push(Some(previous));
+                    self.neighbours[previous.index()].push(Some(atom));
                 }
                 self.previous = Some(atom);
             }
@@ -423,17 +460,24 @@ impl Reader {
                 let bond = self.bond.take().map(|(symbol, _)| symbol);
                 match self.rings.remove(&number) {
                     None => {
-                        self.rings.insert(number, (atom, bond, offset));
+                        let place = self.neighbours[atom.index()].len();
+                        self.neighbours[atom.index()].push(None);
+                        self.rings.insert(number, (atom, bond, offset, place));
                     }
-                    Some((opened, at_open, _)) => {
+                    Some((opened, at_open, _, place)) => {
                         let order = |s: Option<char>| s.filter(|s| !matches!(s, '/' | '\\'));
                         if let (Some(a), Some(b)) = (order(at_open), order(bond))
                             && a != b
                         {
                             return fail(ErrorKind::RingBondConflict(number));
                         }
-                        let symbol = order(at_open).or(order(bond)).or(at_open).or(bond);
+                        // A direction reads from the atom it is written on;
+                        // the bond runs from the atom that opened the ring.
+                        let turned = bond.map(|s| if s == '/' { '\\' } else { '/' });
+                        let symbol = order(at_open).or(order(bond)).or(at_open).or(turned);
                         self.link(opened, atom, symbol, offset)?;
+                        self.neighbours[opened.index()][place] = Some(atom);
+                        self.neighbours[atom.index()].push(Some(opened));
                         self.closures.push((number, opened, atom));
                     }
                 }
@@ -495,6 +539,8 @@ impl Reader {
             written.chirality = bracket.chirality;
         }
         self.atoms.push(written);
+        self.neighbours.push(Vec::new());
+        self.reached.push(self.previous.is_some());
         self.atom_values.push((atom, first.is_ascii_lowercase()));
         Ok(self.skeleton.add_atom(atom))
     }
@@ -534,7 +580,7 @@ impl Reader {
         Ok(())
     }
 
-    fn finish(self, name: Option<String>) -> Result<Smiles, Error> {
+    fn finish(mut self, name: Option<String>) -> Result<Smiles, Error> {
         if let Some((_, at)) = self.bond {
             return Err(misplaced_bond(at));
         }
@@ -544,15 +590,14 @@ impl Reader {
                 kind: ErrorKind::UnclosedBranch,
             });
         }
-        if let Some((&number, &(_, _, at))) = self.rings.iter().min_by_key(|(_, r)| r.2) {
+        if let Some((&number, &(_, _, at, _))) = self.rings.iter().min_by_key(|(_, r)| r.2) {
             return Err(Error {
                 offset: at,
                 kind: ErrorKind::UnclosedRing(number),
             });
         }
 
-        let skeleton = self
-            .skeleton
+        let skeleton = std::mem::take(&mut self.skeleton)
             .build()
             .expect("single bonds always have a Kekulé form");
         let on_ring = |a, b| {
@@ -561,9 +606,11 @@ impl Reader {
         };
         let mut builder = MoleculeBuilder::new();
         let mut aromatic_bonds = vec![false; self.atom_values.len()];
-        for &(atom, _) in &self.atom_values {
-            builder.add_atom(atom);
-        }
+        let ids: Vec<AtomId> = self
+            .atom_values
+            .iter()
+            .map(|&(atom, _)| builder.add_atom(atom))
+            .collect();
         for &(a, b, link) in &self.links {
             match link {
                 Link::Aromatic if on_ring(a, b) => {
@@ -593,6 +640,9 @@ impl Reader {
             });
         }
 
+        self.tetrahedral_centres(&ids, &mut builder);
+        self.double_bond_geometries(&mut builder)?;
+
         let molecule = builder
             .build()
             .map_err(|e| Error {
@@ -621,6 +671,95 @@ impl Reader {
             directions,
             ring_closures,
         })
+    }
+}
+
+impl Reader {
+    /// Gives the builder the handedness of each atom written with `@` or
+    /// `@@` that has four neighbours to be handed.
+    fn tetrahedral_centres(&self, ids: &[AtomId], builder: &mut MoleculeBuilder) {
+        for (i, written) in self.atoms.iter().enumerate() {
+            let winding = match &written.chirality {
+                Some(Chirality::Anticlockwise) => Winding::Anticlockwise,
+                Some(Chirality::Clockwise) => Winding::Clockwise,
+                Some(Chirality::Extended(form)) if form == "@TH1" => Winding::Anticlockwise,
+                Some(Chirality::Extended(form)) if form == "@TH2" => Winding::Clockwise,
+                _ => continue,
+            };
+            let atom = self.atom_values[i].0;
+            let mut neighbours: Vec<Neighbour> = self.neighbours[i]
+                .iter()
+                .map(|n| Neighbour::Atom(n.expect("every ring is closed")))
+                .collect();
+            let has_lone_pair = matches!(atom.element.group().number(), 15 | 16);
+            let unwritten = match (neighbours.len(), atom.hydrogens) {
+                (4, Some(0)) => None,
+                (3, Some(1)) => Some(Neighbour::Hydrogen),
+                (3, Some(0)) if has_lone_pair => Some(Neighbour::LonePair),
+                _ => continue,
+            };
+            if let Some(unwritten) = unwritten {
+                // It counts where the atom itself is written: after the
+                // atom before it, if this one was reached from another.
+                neighbours.insert(usize::from(self.reached[i]), unwritten);
+            }
+            let neighbours: [Neighbour; 4] = neighbours.try_into().expect("four, counted above");
+            builder
+                .set_tetrahedral(ids[i], neighbours, winding)
+                .expect("the atom's own neighbours");
+        }
+    }
+
+    /// Gives the builder the geometry of each double bond with a `/` or
+    /// `\` neighbour at both ends.
+    fn double_bond_geometries(&self, builder: &mut MoleculeBuilder) -> Result<(), Error> {
+        // Whether the second atom is above the first, for both ways round
+        // each marked bond.
+        let mut above: HashMap<(AtomId, AtomId), bool> = HashMap::new();
+        for &(a, b, direction) in &self.directions {
+            above.insert((a, b), direction == Direction::Up);
+            above.insert((b, a), direction == Direction::Down);
+        }
+        if above.is_empty() {
+            return Ok(());
+        }
+        // A marked neighbour of `end` off the double bond, and whether it
+        // is above `end`.
+        let marked = |end: AtomId, other: AtomId| {
+            let mut found: Option<(AtomId, bool)> = None;
+            for n in self.neighbours[end.index()].iter().flatten() {
+                let Some(&side) = above.get(&(end, *n)).filter(|_| *n != other) else {
+                    continue;
+                };
+                if found.is_some_and(|(_, earlier)| earlier == side) {
+                    return Err(Error {
+                        offset: self.atoms[end.index()].offset,
+                        kind: ErrorKind::ConflictingDirections,
+                    });
+                }
+                found.get_or_insert((*n, side));
+            }
+            Ok(found)
+        };
+        for &(a, b, link) in &self.links {
+            if !matches!(link, Link::Order(BondOrder::Double)) {
+                continue;
+            }
+            let (Some((beside_a, a_above)), Some((beside_b, b_above))) =
+                (marked(a, b)?, marked(b, a)?)
+            else {
+                continue;
+            };
+            let geometry = if a_above == b_above {
+                Geometry::Cis
+            } else {
+                Geometry::Trans
+            };
+            // Refused only for an end with too many neighbours to be
+            // planar, where the marks mean nothing.
+            let _ = builder.set_bond_stereo((a, beside_a), (b, beside_b), geometry);
+        }
+        Ok(())
     }
 }
 

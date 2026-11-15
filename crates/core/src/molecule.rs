@@ -18,6 +18,10 @@
 //!
 //! Building a molecule also finds its rings ([`Molecule::rings`]), and gives
 //! any aromatic bonds whose order was left open single or double orders.
+//!
+//! Where the source states them, a molecule also holds its tetrahedral
+//! centres and double-bond geometries: see the [`stereo`](crate::stereo)
+//! module.
 
 use std::ops::Deref;
 
@@ -25,6 +29,7 @@ use thiserror::Error;
 
 use crate::kekule::{self, KekuleError};
 use crate::rings::{Ring, RingSystem, Rings};
+use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
 use crate::{Atom, Bond, BondId, BondOrder, Formula};
 
 /// Names one atom of a [`Molecule`].
@@ -70,6 +75,7 @@ pub struct MoleculeBuilder {
     adjacency: Vec<Vec<usize>>,
     /// The aromatic bonds whose order [`MoleculeBuilder::build`] chooses.
     open: Vec<usize>,
+    stereocentres: Vec<Tetrahedral>,
 }
 
 impl MoleculeBuilder {
@@ -138,10 +144,123 @@ impl MoleculeBuilder {
             b,
             order,
             aromatic,
+            stereo: None,
         });
         self.adjacency[a.index()].push(bond);
         self.adjacency[b.index()].push(bond);
         Ok(bond)
+    }
+
+    /// States the handedness of a tetrahedral centre. Looking from the first
+    /// of `neighbours` towards `centre`, the other three run `winding` in
+    /// the order given.
+    ///
+    /// `neighbours` must be every atom bonded to `centre`, so set this once
+    /// its bonds are added, made up to four with its hydrogen
+    /// ([`Neighbour::Hydrogen`], if it has exactly one held as a count) or
+    /// its lone pair. The order is free: the molecule keeps the centre in
+    /// one fixed form ([`Tetrahedral`]). Setting a centre again replaces
+    /// what was set.
+    pub fn set_tetrahedral(
+        &mut self,
+        centre: AtomId,
+        neighbours: [Neighbour; 4],
+        winding: Winding,
+    ) -> Result<(), StereoError> {
+        let Some(atom) = self.atoms.get(centre.index()) else {
+            return Err(StereoError::UnknownAtom(centre));
+        };
+        let bonded = &self.adjacency[centre.index()];
+        let mut sorted = neighbours;
+        sorted.sort();
+        let distinct = sorted.windows(2).all(|pair| pair[0] != pair[1]);
+        let mut atoms = 0;
+        let all_bonded = neighbours.iter().all(|n| match *n {
+            Neighbour::Atom(id) => {
+                atoms += 1;
+                bonded
+                    .iter()
+                    .any(|&bond| self.bonds[bond].joins(centre, id))
+            }
+            _ => true,
+        });
+        let has_hydrogen = neighbours.contains(&Neighbour::Hydrogen);
+        let hydrogens_agree = match atom.hydrogens {
+            Some(n) => n == u8::from(has_hydrogen),
+            None => true,
+        };
+        if !(distinct && all_bonded && atoms == bonded.len() && hydrogens_agree) {
+            return Err(StereoError::NotTheNeighbours(centre));
+        }
+        self.stereocentres.retain(|t| t.centre != centre);
+        self.stereocentres
+            .push(Tetrahedral::new(centre, neighbours, winding));
+        Ok(())
+    }
+
+    /// States the geometry of the double bond between `a` and `b`:
+    /// `beside_a`, a neighbour of `a`, and `beside_b`, a neighbour of `b`,
+    /// are `geometry` across it.
+    ///
+    /// Either neighbour of an end will do: the molecule keeps the geometry
+    /// in one fixed form ([`BondStereo`]), so set this once the bonds
+    /// around both ends are added. The bond must have been added as
+    /// [`BondOrder::Double`], not as an aromatic bond with its order left
+    /// open.
+    pub fn set_bond_stereo(
+        &mut self,
+        (a, beside_a): (AtomId, AtomId),
+        (b, beside_b): (AtomId, AtomId),
+        geometry: Geometry,
+    ) -> Result<(), StereoError> {
+        for id in [a, beside_a, b, beside_b] {
+            if id.index() >= self.atoms.len() {
+                return Err(StereoError::UnknownAtom(id));
+            }
+        }
+        let bond = self.adjacency[a.index()]
+            .iter()
+            .copied()
+            .find(|&bond| self.bonds[bond].joins(a, b))
+            .filter(|bond| {
+                self.bonds[*bond].order == BondOrder::Double && !self.open.contains(bond)
+            })
+            .ok_or(StereoError::NotADoubleBond(a, b))?;
+
+        // The lowest neighbour of `end` off the double bond, and whether
+        // `beside` is it.
+        let reference = |end: AtomId, other: AtomId, beside: AtomId| {
+            let off: Vec<AtomId> = self.adjacency[end.index()]
+                .iter()
+                .filter_map(|&i| self.bonds[i].other(end))
+                .filter(|&n| n != other)
+                .collect();
+            if !off.contains(&beside) {
+                return Err(StereoError::NotASubstituent(beside, end));
+            }
+            if off.len() > 2 {
+                return Err(StereoError::NotPlanar(end));
+            }
+            let lowest = off.into_iter().min().expect("holds `beside`");
+            Ok((lowest, lowest == beside))
+        };
+        let (reference_a, a_is_lowest) = reference(a, b, beside_a)?;
+        let (reference_b, b_is_lowest) = reference(b, a, beside_b)?;
+        let geometry = if a_is_lowest == b_is_lowest {
+            geometry
+        } else {
+            geometry.reversed()
+        };
+        let references = if self.bonds[bond].a == a {
+            (reference_a, reference_b)
+        } else {
+            (reference_b, reference_a)
+        };
+        self.bonds[bond].stereo = Some(BondStereo {
+            references,
+            geometry,
+        });
+        Ok(())
     }
 
     /// Freezes the molecule. Every id this builder handed out names the same
@@ -153,11 +272,14 @@ impl MoleculeBuilder {
     pub fn build(self) -> Result<Molecule, KekuleError> {
         let mut bonds = self.bonds;
         kekule::assign(&self.atoms, &mut bonds, &self.adjacency, &self.open)?;
+        let mut stereocentres = self.stereocentres;
+        stereocentres.sort_by_key(|t| t.centre);
         let mut molecule = Molecule {
             atoms: self.atoms,
             bonds,
             adjacency: self.adjacency,
             rings: Rings::default(),
+            stereocentres,
         };
         molecule.rings = Rings::find(&molecule);
         Ok(molecule)
@@ -173,6 +295,8 @@ pub struct Molecule {
     pub(crate) adjacency: Vec<Vec<usize>>,
     /// Found from the bonds when the molecule is built.
     rings: Rings,
+    /// Sorted by centre, each centre at most once.
+    stereocentres: Vec<Tetrahedral>,
 }
 
 impl Molecule {
@@ -264,6 +388,40 @@ impl Molecule {
             .map(|&bond| BondId(bond as u32))
     }
 
+    /// Every tetrahedral centre whose handedness is stated, in order of
+    /// the centre's id.
+    pub fn stereocentres(&self) -> &[Tetrahedral] {
+        &self.stereocentres
+    }
+
+    /// Whether `x` and `y` are cis or trans across double bond `id`, for
+    /// any neighbour of one end and any neighbour of the other, given
+    /// either way round. `None` if the bond's geometry is not stated
+    /// ([`Bond::stereo`]), or `x` and `y` are not such a pair.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is out of range, which means it came from a different molecule.
+    pub fn geometry(&self, id: BondId, x: AtomId, y: AtomId) -> Option<Geometry> {
+        let bond = self.bond(id);
+        let stereo = bond.stereo?;
+        let (a, b) = bond.atoms();
+        let beside = |end, other, n| n != other && self.bond_between(end, n).is_some();
+        let (x, y) = if beside(a, b, x) && beside(b, a, y) {
+            (x, y)
+        } else if beside(a, b, y) && beside(b, a, x) {
+            (y, x)
+        } else {
+            return None;
+        };
+        let (reference_a, reference_b) = stereo.references;
+        Some(if (x == reference_a) == (y == reference_b) {
+            stereo.geometry
+        } else {
+            stereo.geometry.reversed()
+        })
+    }
+
     /// The molecular formula, hydrogens included.
     pub fn formula(&self) -> Formula {
         Formula::of(self)
@@ -325,6 +483,16 @@ impl<'m> AtomRef<'m> {
                 bond,
             )
         })
+    }
+
+    /// This atom's handedness as a tetrahedral centre, where the source
+    /// stated one.
+    pub fn stereo(self) -> Option<&'m Tetrahedral> {
+        let centres = &self.molecule.stereocentres;
+        centres
+            .binary_search_by_key(&self.id, |t| t.centre)
+            .ok()
+            .map(|i| &centres[i])
     }
 
     /// The number of atoms bonded to this one, not counting hydrogens held
@@ -520,6 +688,130 @@ mod tests {
         let mol = b.build().unwrap().infer_hydrogens();
         assert_eq!(mol.atom(iron).hydrogens, None);
         assert_eq!(mol.atom(ammonium).hydrogens, None);
+    }
+
+    /// A carbon bonded to F, Cl and Br, with one hydrogen held as a count.
+    fn halomethane() -> (MoleculeBuilder, AtomId, [Neighbour; 3]) {
+        let mut b = MoleculeBuilder::new();
+        let f = b.add_atom(Element::Fluorine);
+        let c = b.add_atom(Atom {
+            hydrogens: Some(1),
+            ..Atom::new(Element::Carbon)
+        });
+        let cl = b.add_atom(Element::Chlorine);
+        let br = b.add_atom(Element::Bromine);
+        for x in [f, cl, br] {
+            b.add_bond(c, x, BondOrder::Single).unwrap();
+        }
+        (b, c, [f, cl, br].map(Neighbour::Atom))
+    }
+
+    #[test]
+    fn a_tetrahedral_centre_is_the_same_given_in_any_order() {
+        let h = Neighbour::Hydrogen;
+        let (mut b, c, [f, cl, br]) = halomethane();
+        b.set_tetrahedral(c, [f, h, cl, br], Winding::Clockwise)
+            .unwrap();
+        let first = b.build().unwrap();
+
+        let (mut b, c, _) = halomethane();
+        b.set_tetrahedral(c, [br, cl, h, f], Winding::Clockwise)
+            .unwrap();
+        // Set again, it is replaced: the same centre seen from the hydrogen.
+        b.set_tetrahedral(c, [h, f, cl, br], Winding::Anticlockwise)
+            .unwrap();
+        let second = b.build().unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first.stereocentres().len(), 1);
+        assert_eq!(first.atom(c).stereo().unwrap().neighbours(), [f, cl, br, h]);
+
+        let (mut b, c, _) = halomethane();
+        b.set_tetrahedral(c, [f, h, br, cl], Winding::Clockwise)
+            .unwrap();
+        assert_ne!(first, b.build().unwrap(), "the mirror image");
+        let (b, _, _) = halomethane();
+        assert_ne!(first, b.build().unwrap(), "no handedness stated");
+    }
+
+    #[test]
+    fn a_tetrahedral_centre_needs_its_own_four_neighbours() {
+        let h = Neighbour::Hydrogen;
+        let (mut b, c, [f, cl, br]) = halomethane();
+        let stray = b.add_atom(Element::Iodine);
+        let not_them = Err(StereoError::NotTheNeighbours(c));
+        for neighbours in [
+            [f, cl, br, Neighbour::LonePair],
+            [f, cl, cl, h],
+            [f, cl, Neighbour::Atom(stray), h],
+            [f, cl, h, Neighbour::LonePair],
+        ] {
+            assert_eq!(
+                b.set_tetrahedral(c, neighbours, Winding::Clockwise),
+                not_them
+            );
+        }
+        assert!(b.build().unwrap().stereocentres().is_empty());
+    }
+
+    /// 1-bromo-1-chloro-2-fluoroethene: Cl and Br on one carbon, F on the
+    /// other.
+    fn haloethene() -> (MoleculeBuilder, [AtomId; 5]) {
+        let mut b = MoleculeBuilder::new();
+        let ids @ [cl, c1, br, c2, f] = [
+            Element::Chlorine,
+            Element::Carbon,
+            Element::Bromine,
+            Element::Carbon,
+            Element::Fluorine,
+        ]
+        .map(|e| b.add_atom(e));
+        b.add_bond(cl, c1, BondOrder::Single).unwrap();
+        b.add_bond(c1, br, BondOrder::Single).unwrap();
+        b.add_bond(c1, c2, BondOrder::Double).unwrap();
+        b.add_bond(c2, f, BondOrder::Single).unwrap();
+        (b, ids)
+    }
+
+    #[test]
+    fn double_bond_geometry_is_the_same_given_by_either_neighbour() {
+        let (mut b, [cl, c1, _, c2, f]) = haloethene();
+        b.set_bond_stereo((c1, cl), (c2, f), Geometry::Trans)
+            .unwrap();
+        let first = b.build().unwrap();
+
+        // Br is across from Cl, so cis to F; and the ends may be swapped.
+        let (mut b, [cl, c1, br, c2, f]) = haloethene();
+        b.set_bond_stereo((c2, f), (c1, br), Geometry::Cis).unwrap();
+        let second = b.build().unwrap();
+        assert_eq!(first, second);
+
+        let double = first.bond_between(c1, c2).unwrap();
+        let stereo = first.bond(double).stereo().unwrap();
+        assert_eq!(stereo.references(), (cl, f));
+        assert_eq!(stereo.geometry(), Geometry::Trans);
+        assert_eq!(first.geometry(double, f, br), Some(Geometry::Cis));
+        assert_eq!(first.geometry(double, cl, br), None);
+        assert_eq!(
+            first.bond(first.bond_between(cl, c1).unwrap()).stereo(),
+            None
+        );
+    }
+
+    #[test]
+    fn double_bond_geometry_needs_a_double_bond_and_its_neighbours() {
+        let (mut b, [cl, c1, br, c2, f]) = haloethene();
+        assert_eq!(
+            b.set_bond_stereo((cl, c1), (c1, br), Geometry::Cis),
+            Err(StereoError::NotADoubleBond(cl, c1))
+        );
+        assert_eq!(
+            b.set_bond_stereo((c1, c2), (c2, f), Geometry::Cis),
+            Err(StereoError::NotASubstituent(c2, c1))
+        );
+        assert_eq!(
+            b.set_bond_stereo((c1, f), (c2, f), Geometry::Cis),
+            Err(StereoError::NotASubstituent(f, c1))
+        );
     }
 
     #[test]

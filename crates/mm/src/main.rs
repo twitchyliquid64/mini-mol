@@ -18,8 +18,8 @@ enum Command {
     /// Read a SMILES string and describe the molecule
     #[command(
         long_about = "Read a SMILES string and describe the molecule: its formula, weight, \
-                      atoms, bonds and rings, and whether each ring is aromatic.\n\n\
-                      Ring atoms are shown as their element and their position in the order the SMILES writes them, from 1: N#2 is the second atom written. These are not IUPAC locants.\n\n   \
+                      atoms, bonds, stereo and rings, and whether each ring is aromatic.\n\n\
+                      Atoms are shown as their element and their position in the order the SMILES writes them, from 1: N#2 is the second atom written. These are not IUPAC locants.\n\n   \
                       mm smiles 'Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine'"
     )]
     Smiles(smiles::SmilesArgs),

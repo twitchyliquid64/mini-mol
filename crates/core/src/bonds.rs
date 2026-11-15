@@ -1,6 +1,7 @@
 //! Bonds: the edges between atoms in a molecule.
 
 use crate::molecule::AtomId;
+use crate::stereo::BondStereo;
 
 /// Names one bond of a [`Molecule`](crate::Molecule), the way [`AtomId`]
 /// names an atom: only the molecule hands them out, and one is meaningful
@@ -55,6 +56,7 @@ pub struct Bond {
     pub(crate) b: AtomId,
     pub(crate) order: BondOrder,
     pub(crate) aromatic: bool,
+    pub(crate) stereo: Option<BondStereo>,
 }
 
 impl Bond {
@@ -75,6 +77,13 @@ impl Bond {
     /// check.
     pub const fn is_aromatic(&self) -> bool {
         self.aromatic
+    }
+
+    /// For a double bond, whether its neighbours are cis or trans across it,
+    /// where the source said. `None` is not stated, which is also what a
+    /// bond with nothing to tell apart has.
+    pub const fn stereo(&self) -> Option<BondStereo> {
+        self.stereo
     }
 
     /// The atom at the other end from `atom`, or `None` if `atom` is not on

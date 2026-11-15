@@ -8,6 +8,7 @@ pub mod kekule;
 pub mod molecule;
 pub mod periodic;
 pub mod rings;
+pub mod stereo;
 
 pub use atoms::Atom;
 pub use bonds::{Bond, BondId, BondOrder};
@@ -17,3 +18,4 @@ pub use kekule::KekuleError;
 pub use molecule::{AtomId, AtomRef, BondError, Molecule, MoleculeBuilder};
 pub use periodic::{Block, Group, Period};
 pub use rings::{Huckel, Ring, RingSystem};
+pub use stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};

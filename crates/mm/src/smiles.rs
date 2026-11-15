@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
-use mm_core::{Huckel, Molecule, Ring};
+use mm_core::{AtomId, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
 use mm_parse::smiles::{self, Smiles};
 
 #[derive(Args)]
@@ -36,9 +36,9 @@ pub fn run(args: SmilesArgs) -> ExitCode {
 fn describe(parsed: &Smiles) -> String {
     let mol = parsed.molecule();
     let formula = mol.formula();
-    let mut out = String::new();
+    let mut head = String::new();
     let mut line = |label: &str, value: String| {
-        let _ = writeln!(out, "{label:<9}{value}");
+        let _ = writeln!(head, "{label:<9}{value}");
     };
 
     if let Some(name) = parsed.name() {
@@ -62,27 +62,14 @@ fn describe(parsed: &Smiles) -> String {
     if parts > 1 {
         line("parts", parts.to_string());
     }
-    let chiral = mol
-        .atoms()
-        .filter(|a| parsed.chirality(a.id()).is_some())
-        .count();
-    let directed = mol
-        .bonds()
-        .iter()
-        .filter_map(|b| mol.bond_between(b.atoms().0, b.atoms().1))
-        .filter(|&b| parsed.direction(b).is_some())
-        .count();
-    let stereo = chiral + directed;
-    if stereo > 0 {
-        let marks = if stereo == 1 { "mark" } else { "marks" };
-        line(
-            "stereo",
-            format!("{stereo} {marks}, kept but not interpreted"),
-        );
-    }
+    let mut out = head;
+    let name = |id: AtomId| format!("{}#{}", mol.atom(id).element.symbol(), id.index() + 1);
+    stereo(parsed, &name, &mut out);
 
     let systems = mol.ring_systems().len();
-    line(
+    let _ = writeln!(
+        out,
+        "{:<9}{}",
         "rings",
         match mol.rings().len() {
             0 => "none".to_owned(),
@@ -96,11 +83,7 @@ fn describe(parsed: &Smiles) -> String {
         .rings()
         .iter()
         .map(|ring| {
-            let atoms: Vec<String> = ring
-                .atoms()
-                .iter()
-                .map(|&id| format!("{}#{}", mol.atom(id).element.symbol(), id.index() + 1))
-                .collect();
+            let atoms: Vec<String> = ring.atoms().iter().map(|&id| name(id)).collect();
             (atoms.join(" "), ring)
         })
         .collect();
@@ -114,6 +97,95 @@ fn describe(parsed: &Smiles) -> String {
         );
     }
     out
+}
+
+/// The molecule's stereo: each tetrahedral centre and each double bond with
+/// a geometry, and how many of the SMILES's marks went into neither.
+fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
+    let mol = parsed.molecule();
+    let centres = mol.stereocentres();
+    let doubles: Vec<_> = mol
+        .bonds()
+        .iter()
+        .filter(|b| b.stereo().is_some())
+        .collect();
+
+    // A `@` on an atom that is no centre, and a `/` or `\` on a bond beside
+    // no double bond with a geometry.
+    let on_stereo_bond = |id: AtomId| {
+        doubles
+            .iter()
+            .any(|b| b.atoms().0 == id || b.atoms().1 == id)
+    };
+    let unused = mol
+        .atoms()
+        .filter(|a| parsed.chirality(a.id()).is_some() && a.stereo().is_none())
+        .count()
+        + mol
+            .bonds()
+            .iter()
+            .filter(|b| {
+                let (a, b) = b.atoms();
+                let id = mol.bond_between(a, b).expect("a bond of the molecule");
+                parsed.direction(id).is_some() && !on_stereo_bond(a) && !on_stereo_bond(b)
+            })
+            .count();
+    if centres.is_empty() && doubles.is_empty() && unused == 0 {
+        return;
+    }
+
+    let count = |n: usize, one: &str, many: &str| match n {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {many}")),
+    };
+    let summary: Vec<String> = [
+        count(centres.len(), "tetrahedral centre", "tetrahedral centres"),
+        count(
+            doubles.len(),
+            "cis/trans double bond",
+            "cis/trans double bonds",
+        ),
+        count(unused, "mark not interpreted", "marks not interpreted"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let _ = writeln!(out, "{:<9}{}", "stereo", summary.join(", "));
+
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for centre in centres {
+        let [from, rest @ ..] = centre.neighbours().map(|n| match n {
+            Neighbour::Atom(id) => name(id),
+            Neighbour::Hydrogen => "H".to_owned(),
+            Neighbour::LonePair => "lone pair".to_owned(),
+        });
+        let winding = match centre.winding() {
+            Winding::Clockwise => "clockwise",
+            Winding::Anticlockwise => "anticlockwise",
+        };
+        rows.push((
+            name(centre.centre()),
+            format!("seen from {from}: {} run {winding}", rest.join(", ")),
+        ));
+    }
+    for bond in doubles {
+        let (a, b) = bond.atoms();
+        let stereo = bond.stereo().expect("kept for having one");
+        let (beside_a, beside_b) = stereo.references();
+        let geometry = match stereo.geometry() {
+            Geometry::Cis => "cis",
+            Geometry::Trans => "trans",
+        };
+        rows.push((
+            format!("{}={}", name(a), name(b)),
+            format!("{} and {} are {geometry}", name(beside_a), name(beside_b)),
+        ));
+    }
+    let width = rows.iter().map(|(what, _)| what.len()).max().unwrap_or(0);
+    for (what, how) in rows {
+        let _ = writeln!(out, "  {what:<width$}  {how}");
+    }
 }
 
 /// Whether a ring is aromatic: as stated by the SMILES, and by Hückel's
@@ -179,12 +251,29 @@ rings    2, in 1 ring system; atoms #1, #2, ... in the order written
     }
 
     #[test]
-    fn salts_charges_and_stereo() {
+    fn salts_and_charges() {
         let out = describe_str("[Na+].[Cl-]");
         assert!(out.contains("parts    2\n"), "{out}");
         assert!(!out.contains("charge"), "{out}");
         assert!(describe_str("[NH4+]").contains("charge   +1\n"));
-        assert!(describe_str("F/C=C/F").contains("stereo   2 marks"));
+        assert!(describe_str("CCO").contains("rings    none\n"));
+        assert!(!describe_str("CCO").contains("stereo"));
+    }
+
+    #[test]
+    fn stereo() {
+        let out = describe_str("C/C=C/[C@@H](O)Cl");
+        assert!(
+            out.contains(
+                "\
+stereo   1 tetrahedral centre, 1 cis/trans double bond
+  C#4      seen from C#3: O#5, Cl#6, H run clockwise
+  C#2=C#3  C#1 and C#4 are trans
+"
+            ),
+            "{out}"
+        );
+        assert!(describe_str("F/C=CF").contains("stereo   1 mark not interpreted\n"));
         assert!(describe_str("CCO").contains("rings    none\n"));
     }
 }

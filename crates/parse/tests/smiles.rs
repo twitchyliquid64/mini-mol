@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use mm_core::{BondOrder, Element, Huckel, Molecule};
+use mm_core::{BondOrder, Element, Geometry, Huckel, Molecule, Neighbour, Winding};
 use mm_parse::ccd;
 use mm_parse::smiles::{self, Chirality, Direction, ErrorKind};
 
@@ -132,6 +132,203 @@ fn how_it_was_written_is_kept() {
     assert_eq!(numbers, [2, 1]);
 }
 
+/// The handedness of the molecule's one stated centre, read with its
+/// neighbours in an order that does not depend on how it was written: by
+/// element, then by how many atoms each is bonded to.
+fn handedness(input: &str) -> Winding {
+    let mol = read(input);
+    let [centre] = mol.stereocentres() else {
+        panic!("{input}: {} centres", mol.stereocentres().len());
+    };
+    let key = |n: &Neighbour| match *n {
+        Neighbour::Atom(id) => (mol.atom(id).element.atomic_number(), mol.atom(id).degree()),
+        Neighbour::Hydrogen => (1, 0),
+        Neighbour::LonePair => (0, 0),
+    };
+    let mut order = centre.neighbours();
+    order.sort_by_key(key);
+    assert!(
+        order.windows(2).all(|pair| key(&pair[0]) != key(&pair[1])),
+        "{input}: neighbours not told apart"
+    );
+    centre.winding_of(order).unwrap()
+}
+
+#[test]
+fn a_centre_is_the_same_however_it_is_written() {
+    for (same, mirror) in [
+        // L-alanine, and D-alanine.
+        (
+            vec![
+                "N[C@@H](C)C(=O)O",
+                "C[C@H](N)C(=O)O",
+                "[C@H](N)(C)C(=O)O",
+                "OC(=O)[C@@H](N)C",
+                "[H][C@](N)(C)C(=O)O",
+                "N[C@TH2H](C)C(=O)O",
+            ],
+            vec!["N[C@H](C)C(=O)O", "C[C@@H](N)C(=O)O"],
+        ),
+        // The OpenSMILES specification's own list.
+        (
+            vec![
+                "N[C@](Br)(O)C",
+                "Br[C@](O)(N)C",
+                "O[C@](Br)(C)N",
+                "Br[C@](C)(O)N",
+                "C[C@](Br)(N)O",
+                "Br[C@](N)(C)O",
+                "C[C@@](Br)(O)N",
+                "Br[C@@](N)(O)C",
+                "[C@@](C)(Br)(O)N",
+                "[C@@](Br)(N)(O)C",
+            ],
+            vec!["N[C@@](Br)(O)C"],
+        ),
+        // Ring-closure digits count where they are written.
+        (
+            vec!["C[C@H]1CCCCO1", "O1CCCC[C@@H]1C", "[C@H]1(C)CCCCO1"],
+            vec!["C[C@@H]1CCCCO1"],
+        ),
+        // A sulfoxide: the lone pair counts where the sulfur is written.
+        (
+            vec!["C[S@](=O)CC", "O=[S@@](C)CC", "[S@@](C)(=O)CC"],
+            vec!["C[S@@](=O)CC"],
+        ),
+    ] {
+        let expected = handedness(same[0]);
+        for input in same {
+            assert_eq!(handedness(input), expected, "{input}");
+        }
+        for input in mirror {
+            assert_eq!(handedness(input), expected.reversed(), "{input}");
+        }
+    }
+}
+
+#[test]
+fn a_centre_is_held_in_one_form() {
+    // Looking from N towards the centre: H, CH3, COOH run clockwise, so
+    // CH3, COOH, H do too.
+    let mol = read("N[C@@H](C)C(=O)O");
+    let ids: Vec<_> = mol.atoms().map(|a| a.id()).collect();
+    let centre = mol.atom(ids[1]).stereo().unwrap();
+    assert_eq!(centre.centre(), ids[1]);
+    assert_eq!(
+        centre.neighbours(),
+        [
+            Neighbour::Atom(ids[0]),
+            Neighbour::Atom(ids[2]),
+            Neighbour::Atom(ids[3]),
+            Neighbour::Hydrogen
+        ]
+    );
+    assert_eq!(centre.winding(), Winding::Clockwise);
+    assert!(mol.atom(ids[0]).stereo().is_none());
+}
+
+#[test]
+fn marks_that_fix_no_centre_are_left_alone() {
+    for input in [
+        "NCC(=O)O",
+        // Two hydrogens, or only three neighbours and no lone pair.
+        "N[C@H2]C",
+        "C[C@](=O)C",
+        // Forms a molecule cannot hold.
+        "C[C@AL1]=C",
+        "F[Pt@SP1](Cl)(Br)I",
+    ] {
+        let s = smiles::parse(input).unwrap();
+        assert!(s.molecule().stereocentres().is_empty(), "{input}");
+    }
+}
+
+/// The geometry of each double bond with one stated, as the elements of
+/// its two reference neighbours.
+fn geometries(input: &str) -> Vec<(&'static str, &'static str, Geometry)> {
+    let mol = read(input);
+    mol.bonds()
+        .iter()
+        .filter_map(|bond| {
+            let stereo = bond.stereo()?;
+            let (a, b) = stereo.references();
+            Some((
+                mol.atom(a).element.symbol(),
+                mol.atom(b).element.symbol(),
+                stereo.geometry(),
+            ))
+        })
+        .collect()
+}
+
+#[test]
+fn double_bond_geometry() {
+    for input in [
+        "F/C=C/F",
+        "F\\C=C\\F",
+        "C(\\F)=C/F",
+        "F/C=C/1.F1",
+        "F/C=C1.F\\1",
+    ] {
+        assert_eq!(geometries(input), [("F", "F", Geometry::Trans)], "{input}");
+    }
+    for input in [
+        "F/C=C\\F",
+        "F\\C=C/F",
+        "C(/F)=C/F",
+        "F/C=C\\1.F1",
+        "F/C=C1.F/1",
+    ] {
+        assert_eq!(geometries(input), [("F", "F", Geometry::Cis)], "{input}");
+    }
+    // Stated at one end only, or not at all, is not stated.
+    for input in ["F/C=CF", "FC=CF"] {
+        assert_eq!(geometries(input), [], "{input}");
+    }
+    // One single bond between two double bonds serves both.
+    assert_eq!(
+        geometries("F/C=C/C=C/Cl"),
+        [("F", "C", Geometry::Trans), ("C", "Cl", Geometry::Trans)]
+    );
+    assert_eq!(
+        geometries("F/C=C\\C=C/Cl"),
+        [("F", "C", Geometry::Cis), ("C", "Cl", Geometry::Cis)]
+    );
+}
+
+#[test]
+fn double_bond_geometry_answers_for_either_neighbour() {
+    // Cl and F are trans, so Br, on the carbon with Cl, is cis to F.
+    for input in [
+        "Cl/C(Br)=C/F",
+        "BrC(\\Cl)=C/F",
+        "Br\\C(Cl)=C/F",
+        "F/C=C(Br)/Cl",
+    ] {
+        let mol = read(input);
+        let find = |element| mol.atoms().find(|a| a.element == element).unwrap().id();
+        let (cl, br, f) = (
+            find(Element::Chlorine),
+            find(Element::Bromine),
+            find(Element::Fluorine),
+        );
+        let double = mol
+            .bonds()
+            .iter()
+            .position(|b| b.order() == BondOrder::Double)
+            .unwrap();
+        let (a, b) = mol.bonds()[double].atoms();
+        let double = mol.bond_between(a, b).unwrap();
+        assert_eq!(
+            mol.geometry(double, cl, f),
+            Some(Geometry::Trans),
+            "{input}"
+        );
+        assert_eq!(mol.geometry(double, f, br), Some(Geometry::Cis), "{input}");
+        assert_eq!(mol.geometry(double, cl, br), None, "{input}");
+    }
+}
+
 #[test]
 fn several_parts_and_branches() {
     let mol = read("CC(C)(C)C.O");
@@ -171,6 +368,9 @@ fn errors() {
     assert_eq!(kind("C*"), ErrorKind::Wildcard);
     assert_eq!(kind("C$C"), ErrorKind::QuadrupleBond);
     assert_eq!(kind("Cc"), ErrorKind::AromaticAtomWithoutRing);
+    assert_eq!(kind("F/C(\\Cl)=C/F"), ErrorKind::ConflictingDirections);
+    assert_eq!(at("F/C(\\Cl)=C/F"), 2);
+    assert!(smiles::parse("F/C(/Cl)=C/F").is_ok());
     assert_eq!(kind("C[C"), ErrorKind::Syntax);
     assert_eq!(at("CC[C+x]"), 5);
     assert_eq!(kind("CQ"), ErrorKind::Syntax);
