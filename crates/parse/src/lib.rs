@@ -3,6 +3,8 @@
 //! - [`cif`]: the CIF format, as tables of values, with no chemistry in it.
 //! - [`ccd`]: the PDB's Chemical Component Dictionary, read from CIF into
 //!   [`mm_core::Molecule`]s.
+//! - [`smiles`]: SMILES strings, such as `CCO` and `c1ccccc1`.
 
 pub mod ccd;
 pub mod cif;
+pub mod smiles;
