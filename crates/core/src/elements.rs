@@ -4,6 +4,8 @@
 //! actually meet. Each [`Element`] is one, and its properties are read off
 //! it with methods rather than looked up in a separate table.
 
+use crate::periodic::{Block, Group, Period};
+
 /// Defines [`Element`] and its property methods from one table, so everything known
 /// about an element sits on one row rather than being spread across a `match`
 /// per property.
@@ -49,13 +51,13 @@ macro_rules! elements {
 
             /// The periodic table row, which is also the principal quantum
             /// number of the valence shell.
-            pub const fn period(self) -> u8 {
-                match self { $(Element::$variant => $period,)* }
+            pub const fn period(self) -> Period {
+                match self { $(Element::$variant => Period($period),)* }
             }
 
-            /// The periodic table column, 1 through 18 (IUPAC numbering).
-            pub const fn group(self) -> u8 {
-                match self { $(Element::$variant => $group,)* }
+            /// The periodic table column.
+            pub const fn group(self) -> Group {
+                match self { $(Element::$variant => Group($group),)* }
             }
 
             /// The number of electrons in the outermost (valence) shell of the
@@ -156,6 +158,17 @@ elements! {
 }
 
 impl Element {
+    /// The periodic table block: which subshell the element's highest-energy
+    /// electrons fill.
+    pub const fn block(self) -> Block {
+        match (self, self.group().number()) {
+            // Helium sits over the noble gases but fills only 1s.
+            (Element::Helium, _) | (_, 1 | 2) => Block::S,
+            (_, 3..=12) => Block::D,
+            _ => Block::P,
+        }
+    }
+
     /// Parses an element's name, ignoring ASCII case: `"carbon"`, `"Carbon"`.
     /// Besides the names [`Element::name`] returns, the spellings `"aluminum"`
     /// and `"sulphur"` are accepted.
@@ -210,7 +223,7 @@ mod tests {
     #[test]
     fn main_group_valence_electrons_follow_the_group() {
         for &element in Element::ALL {
-            let expected = match (element, element.group()) {
+            let expected = match (element, element.group().number()) {
                 (Element::Helium, _) => 2,
                 (_, g @ 1..=2) => g,
                 (_, g @ 13..=18) => g - 10,
@@ -225,6 +238,9 @@ mod tests {
         let c = Element::Carbon;
         assert_eq!(c.atomic_number(), 6);
         assert_eq!(c.period(), 2);
+        assert_eq!(c.group(), 14);
+        assert_eq!(c.group().cas(), "IVA");
+        assert_eq!(c.block(), Block::P);
         assert_eq!(c.valence_electrons(), 4);
         assert_eq!(c.normal_valences(), &[4]);
         assert_eq!(c.electronegativity(), Some(2.55));
@@ -244,7 +260,7 @@ mod tests {
     #[test]
     fn main_group_elements_have_normal_valences() {
         for &element in Element::ALL {
-            let main_group = matches!(element.group(), 1 | 2 | 13..=18);
+            let main_group = element.group().is_main_group();
             let has_valences = !element.normal_valences().is_empty();
             // Zinc counts too: group 12, but always two bonds.
             let expected = main_group || element == Element::Zinc;
@@ -260,6 +276,26 @@ mod tests {
         assert_eq!(Element::Silicon.implicit_hydrogens(0), Some(4)); // silane
         assert_eq!(Element::Selenium.implicit_hydrogens(0), Some(2)); // H2Se
         assert_eq!(Element::Neon.implicit_hydrogens(0), Some(0));
+    }
+
+    #[test]
+    fn table_periods_and_groups_are_in_range() {
+        // The table builds these directly, skipping the range check.
+        for &element in Element::ALL {
+            assert!(Period::new(element.period().number()).is_some());
+            assert!(Group::new(element.group().number()).is_some());
+        }
+    }
+
+    #[test]
+    fn blocks() {
+        assert_eq!(Element::Hydrogen.block(), Block::S);
+        assert_eq!(Element::Helium.block(), Block::S);
+        assert_eq!(Element::Neon.block(), Block::P);
+        assert_eq!(Element::Calcium.block(), Block::S);
+        assert_eq!(Element::Iron.block(), Block::D);
+        assert_eq!(Element::Zinc.block(), Block::D);
+        assert_eq!(Element::Iodine.block(), Block::P);
     }
 
     #[test]
