@@ -1,5 +1,9 @@
+use std::process::ExitCode;
+
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
+
+mod smiles;
 
 #[derive(Parser)]
 #[command(name = "mm", version)]
@@ -11,6 +15,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Read a SMILES string and describe the molecule
+    #[command(
+        long_about = "Read a SMILES string and describe the molecule: its formula, weight, \
+                      atoms, bonds and rings, and whether each ring is aromatic.\n\n\
+                      Ring atoms are shown as their element and their position in the order the SMILES writes them, from 1: N#2 is the second atom written. These are not IUPAC locants.\n\n   \
+                      mm smiles 'Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine'"
+    )]
+    Smiles(smiles::SmilesArgs),
     /// Generate shell completion script
     #[command(
         long_about = "Generate a shell tab-completion script for mm.\nSupported shells include bash, zsh, elvish and fish.\n\n   source <(mm completions bash)"
@@ -24,8 +36,9 @@ struct CompletionsArgs {
     shell: Shell,
 }
 
-fn main() {
+fn main() -> ExitCode {
     match Cli::parse().command {
+        Command::Smiles(args) => smiles::run(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,
@@ -33,6 +46,7 @@ fn main() {
                 "mm",
                 &mut std::io::stdout(),
             );
+            ExitCode::SUCCESS
         }
     }
 }

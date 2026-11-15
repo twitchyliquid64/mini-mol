@@ -1,0 +1,114 @@
+//! Molecular formulas: how many atoms of each element a molecule has.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use crate::{Element, Molecule};
+
+/// A molecule's formula, counting both hydrogen atoms and the hydrogens
+/// held as counts on other atoms ([`Atom::hydrogens`](crate::Atom::hydrogens)).
+///
+/// Written in Hill order by [`Display`](fmt::Display): carbon, then
+/// hydrogen, then the rest alphabetically, or everything alphabetically if
+/// there is no carbon. `C8H10N4O2`, `ClNa`. The charge is not written; see
+/// [`Formula::charge`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Formula {
+    counts: BTreeMap<Element, u32>,
+    charge: i32,
+}
+
+impl Formula {
+    /// The formula of `molecule`. A hydrogen count still unknown counts as
+    /// none.
+    pub fn of(molecule: &Molecule) -> Formula {
+        let mut formula = Formula::default();
+        for atom in molecule.atoms() {
+            *formula.counts.entry(atom.element).or_default() += 1;
+            if let Some(h) = atom.hydrogens.filter(|&h| h > 0) {
+                *formula.counts.entry(Element::Hydrogen).or_default() += u32::from(h);
+            }
+            formula.charge += i32::from(atom.charge);
+        }
+        formula
+    }
+
+    /// How many atoms of `element`.
+    pub fn count(&self, element: Element) -> u32 {
+        self.counts.get(&element).copied().unwrap_or(0)
+    }
+
+    /// Each element present and its count, in atomic number order.
+    pub fn iter(&self) -> impl Iterator<Item = (Element, u32)> + '_ {
+        self.counts.iter().map(|(&element, &n)| (element, n))
+    }
+
+    /// The total formal charge.
+    pub fn charge(&self) -> i32 {
+        self.charge
+    }
+
+    /// The molecular weight in g/mol, from standard atomic weights.
+    pub fn weight(&self) -> f64 {
+        self.iter()
+            .map(|(element, n)| element.atomic_weight() * f64::from(n))
+            .sum()
+    }
+}
+
+impl fmt::Display for Formula {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut order: Vec<_> = self.iter().collect();
+        let carbon = self.count(Element::Carbon) > 0;
+        order.sort_by_key(|&(element, _)| match element {
+            Element::Carbon if carbon => (0, ""),
+            Element::Hydrogen if carbon => (1, ""),
+            _ => (2, element.symbol()),
+        });
+        for (element, n) in order {
+            f.write_str(element.symbol())?;
+            if n > 1 {
+                write!(f, "{n}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Atom, BondOrder, MoleculeBuilder};
+
+    fn with_h(element: Element, hydrogens: u8) -> Atom {
+        Atom {
+            hydrogens: Some(hydrogens),
+            ..Atom::new(element)
+        }
+    }
+
+    #[test]
+    fn hill_order() {
+        // Chloromethane, CH3Cl: carbon first, then hydrogen, then Cl.
+        let mut b = MoleculeBuilder::new();
+        let c = b.add_atom(with_h(Element::Carbon, 3));
+        let cl = b.add_atom(with_h(Element::Chlorine, 0));
+        b.add_bond(c, cl, BondOrder::Single).unwrap();
+        assert_eq!(b.build().unwrap().formula().to_string(), "CH3Cl");
+
+        // No carbon: alphabetical, hydrogen included. Ammonium chloride.
+        let mut b = MoleculeBuilder::new();
+        b.add_atom(Atom {
+            charge: 1,
+            ..with_h(Element::Nitrogen, 4)
+        });
+        b.add_atom(Atom {
+            charge: -1,
+            ..with_h(Element::Chlorine, 0)
+        });
+        let formula = b.build().unwrap().formula();
+        assert_eq!(formula.to_string(), "ClH4N");
+        assert_eq!(formula.charge(), 0);
+        assert_eq!(formula.count(Element::Hydrogen), 4);
+    }
+}

@@ -13,34 +13,11 @@ fn read(input: &str) -> Molecule {
         .into_molecule()
 }
 
-/// The molecular formula in Hill order: C, then H, then the rest
-/// alphabetically (alphabetically throughout if there is no carbon).
+/// The molecular formula in Hill order, checking every hydrogen count
+/// was inferred.
 fn formula(mol: &Molecule) -> String {
-    let mut counts: BTreeMap<&str, u32> = BTreeMap::new();
-    for atom in mol.atoms() {
-        *counts.entry(atom.element.symbol()).or_default() += 1;
-        let hydrogens = atom.hydrogens.expect("SMILES hydrogens are all known");
-        if hydrogens > 0 {
-            *counts.entry("H").or_default() += u32::from(hydrogens);
-        }
-    }
-    let mut out = String::new();
-    let mut write = |symbol: &str, n: u32| {
-        out.push_str(symbol);
-        if n > 1 {
-            out.push_str(&n.to_string());
-        }
-    };
-    if let Some(c) = counts.remove("C") {
-        write("C", c);
-        if let Some(h) = counts.remove("H") {
-            write("H", h);
-        }
-    }
-    for (symbol, n) in counts {
-        write(symbol, n);
-    }
-    out
+    assert!(mol.atoms().all(|a| a.hydrogens.is_some()));
+    mol.formula().to_string()
 }
 
 #[test]

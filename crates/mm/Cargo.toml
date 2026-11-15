@@ -12,3 +12,4 @@ clap_complete.workspace = true
 
 # Our crates
 mm-core.workspace = true
+mm-parse.workspace = true

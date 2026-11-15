@@ -132,6 +132,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "mm-core",
+ "mm-parse",
 ]
 
 [[package]]

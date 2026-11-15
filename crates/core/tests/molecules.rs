@@ -77,23 +77,13 @@ fn cyclohexane() -> Molecule {
     b.build().unwrap()
 }
 
-/// Element counts, folding counted hydrogens in with hydrogen atoms.
+/// The formula as counts by element, to compare against.
 fn formula(mol: &Molecule) -> BTreeMap<Element, u32> {
-    let mut counts = BTreeMap::new();
-    for atom in mol.atoms() {
-        *counts.entry(atom.element).or_default() += 1;
-        if let Some(h) = atom.hydrogens.filter(|&h| h > 0) {
-            *counts.entry(Element::Hydrogen).or_default() += u32::from(h);
-        }
-    }
-    counts
+    mol.formula().iter().collect()
 }
 
 fn molecular_weight(mol: &Molecule) -> f64 {
-    formula(mol)
-        .iter()
-        .map(|(element, &n)| element.atomic_weight() * f64::from(n))
-        .sum()
+    mol.formula().weight()
 }
 
 /// The atoms reachable from `start`, breadth first.

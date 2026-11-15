@@ -25,7 +25,7 @@ use thiserror::Error;
 
 use crate::kekule::{self, KekuleError};
 use crate::rings::{Ring, RingSystem, Rings};
-use crate::{Atom, Bond, BondId, BondOrder};
+use crate::{Atom, Bond, BondId, BondOrder, Formula};
 
 /// Names one atom of a [`Molecule`].
 ///
@@ -43,14 +43,21 @@ impl AtomId {
     }
 }
 
+/// Written as its [`index`](AtomId::index): `3`.
+impl std::fmt::Display for AtomId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.index().fmt(f)
+    }
+}
+
 /// Why a bond could not be added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum BondError {
-    #[error("atom {0:?} is not in this molecule")]
+    #[error("atom {0} is not in this molecule")]
     UnknownAtom(AtomId),
-    #[error("atom {0:?} cannot be bonded to itself")]
+    #[error("atom {0} cannot be bonded to itself")]
     SelfBond(AtomId),
-    #[error("atoms {0:?} and {1:?} are already bonded")]
+    #[error("atoms {0} and {1} are already bonded")]
     AlreadyBonded(AtomId, AtomId),
 }
 
@@ -255,6 +262,11 @@ impl Molecule {
             .iter()
             .find(|&&bond| self.bonds[bond].joins(a, b))
             .map(|&bond| BondId(bond as u32))
+    }
+
+    /// The molecular formula, hydrogens included.
+    pub fn formula(&self) -> Formula {
+        Formula::of(self)
     }
 
     /// Every ring: the relevant cycles, smallest first. See the

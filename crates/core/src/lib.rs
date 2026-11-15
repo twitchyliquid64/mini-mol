@@ -3,6 +3,7 @@
 pub mod atoms;
 pub mod bonds;
 pub mod elements;
+pub mod formula;
 pub mod kekule;
 pub mod molecule;
 pub mod periodic;
@@ -11,6 +12,7 @@ pub mod rings;
 pub use atoms::Atom;
 pub use bonds::{Bond, BondId, BondOrder};
 pub use elements::Element;
+pub use formula::Formula;
 pub use kekule::KekuleError;
 pub use molecule::{AtomId, AtomRef, BondError, Molecule, MoleculeBuilder};
 pub use periodic::{Block, Group, Period};

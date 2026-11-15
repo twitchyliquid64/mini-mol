@@ -21,7 +21,7 @@ use crate::{Atom, AtomId, Bond, BondOrder, Element};
 
 /// The aromatic bonds around an atom could not be made single and double.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("no arrangement of single and double bonds fits the aromatic bonds around atom {atom:?}")]
+#[error("no arrangement of single and double bonds fits the aromatic bonds around atom {atom}")]
 pub struct KekuleError {
     /// The lowest-numbered atom of the group of aromatic atoms that could
     /// not be paired.
