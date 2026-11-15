@@ -27,6 +27,8 @@
 //! Not read: the wildcard atom `*` (a molecule has no unknown element), the
 //! quadruple bond `$`, and ring numbers above 99 (`%(123)`).
 //!
+//! [`write()`] goes the other way, from a [`Molecule`] to a SMILES string.
+//!
 //! # Stereo
 //!
 //! `@` and `@@` say which way an atom's neighbours run, anticlockwise or
@@ -51,6 +53,8 @@
 //! stack rather than by recursion, so deeply nested branches cannot
 //! overflow the stack.
 
+mod write;
+
 use std::collections::HashMap;
 
 use mm_core::{
@@ -69,6 +73,8 @@ use nom::{
     sequence::{pair, preceded},
 };
 use thiserror::Error;
+
+pub use write::write;
 
 /// A molecule read from SMILES, with how it was written.
 #[derive(Debug, Clone, PartialEq, Eq)]

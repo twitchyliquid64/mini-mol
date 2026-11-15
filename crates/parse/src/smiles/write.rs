@@ -1,0 +1,718 @@
+//! Writing a [`Molecule`] as SMILES: see [`write`].
+
+use std::fmt::Write as _;
+
+use mm_core::{
+    Atom, AtomId, Bond, BondOrder, Element, Molecule, MoleculeBuilder, Neighbour, Winding,
+};
+
+/// Writes `molecule` as SMILES.
+///
+/// The string is one of the many that describe the molecule, not a
+/// canonical one: it follows the molecule's atom ids, so the same molecule
+/// with its atoms in another order is written differently.
+///
+/// Atoms are written by walking each part of the molecule from its lowest
+/// atom, always on to the lowest neighbour not yet written. A bond back to
+/// an atom already written becomes a ring-closure digit; where the walk
+/// forks, all but the last way on are branches.
+///
+/// Reading the string back gives the same molecule, with these limits:
+///
+/// - **Atom ids** follow the order written, so they may be renumbered.
+///   Writing what was read back gives the same string again.
+/// - **Aromatic rings** are written lowercase where the reader can take them
+///   back, and it then chooses the single and double bonds again, which may
+///   be the ring's other arrangement. Where it cannot — an element with no
+///   lowercase form, an aromatic bond on no ring, or bonds its valence rule
+///   reads differently — the bonds are written single and double as held,
+///   and read back not flagged aromatic.
+/// - **Hydrogens not known** ([`Atom::hydrogens`](mm_core::Atom::hydrogens)
+///   `None`) are left for the reader to infer, where the atom can be written
+///   without brackets. A bracket atom has to state a count: the inferred
+///   one for a neutral atom, none for a charged one.
+/// - **Stereo** is written with `@`, `@@`, `/` and `\`. A tetrahedral centre
+///   the reader would not take back is written without its mark: one with
+///   both a hydrogen and a lone pair, or a lone pair on an element outside
+///   nitrogen's and sulfur's groups. So is a double bond with no single
+///   bond to mark at one end. SMILES marks the bonds beside a double bond,
+///   not the double bond, so in a chain of alternating bonds a double bond
+///   with no geometry stated can pick one up from its neighbours' marks.
+/// - **More than 99 rings open at once** are numbered `%(100)` and up, which
+///   the reader here does not take.
+pub fn write(molecule: &Molecule) -> String {
+    let graph = Graph::new(molecule);
+    let aromatic = written_aromatic(&graph);
+    let walk = Walk::new(&graph);
+    let mut marks = Marks::new(&graph, &aromatic, &walk);
+
+    let mut out = String::new();
+    let mut digits = Digits::default();
+    // The ring-closure digit each ring was opened with.
+    let mut ring_digits = vec![0; walk.rings.len()];
+    enum Step {
+        Atom(usize),
+        Open,
+        Close,
+    }
+    for &root in &walk.roots {
+        if !out.is_empty() {
+            out.push('.');
+        }
+        let mut steps = vec![Step::Atom(root)];
+        while let Some(step) = steps.pop() {
+            let atom = match step {
+                Step::Open => {
+                    out.push('(');
+                    continue;
+                }
+                Step::Close => {
+                    out.push(')');
+                    continue;
+                }
+                Step::Atom(atom) => atom,
+            };
+            if let Some(parent) = walk.parent[atom] {
+                out.push_str(bond_symbol(&graph, &aromatic, &mut marks, parent, atom));
+            }
+            write_atom(&mut out, &graph, &aromatic, &walk, atom);
+            for &ring in &walk.closes[atom] {
+                digits.write(&mut out, ring_digits[ring]);
+            }
+            for &ring in &walk.opens[atom] {
+                let (_, closer) = walk.rings[ring];
+                out.push_str(bond_symbol(&graph, &aromatic, &mut marks, atom, closer));
+                ring_digits[ring] = digits.take();
+                digits.write(&mut out, ring_digits[ring]);
+            }
+            for &ring in &walk.closes[atom] {
+                digits.free(ring_digits[ring]);
+            }
+            let children = &walk.children[atom];
+            for (i, &child) in children.iter().enumerate().rev() {
+                if i + 1 < children.len() {
+                    steps.push(Step::Close);
+                    steps.push(Step::Atom(child));
+                    steps.push(Step::Open);
+                } else {
+                    steps.push(Step::Atom(child));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The molecule with its atoms and bonds as indices.
+struct Graph<'m> {
+    molecule: &'m Molecule,
+    ids: Vec<AtomId>,
+    /// For each atom, its neighbours and the bonds to them, lowest first.
+    neighbours: Vec<Vec<(usize, usize)>>,
+}
+
+impl<'m> Graph<'m> {
+    fn new(molecule: &'m Molecule) -> Graph<'m> {
+        let ids: Vec<AtomId> = molecule.atoms().map(|a| a.id()).collect();
+        let mut neighbours = vec![Vec::new(); ids.len()];
+        for (i, bond) in molecule.bonds().iter().enumerate() {
+            let (a, b) = bond.atoms();
+            neighbours[a.index()].push((b.index(), i));
+            neighbours[b.index()].push((a.index(), i));
+        }
+        for list in &mut neighbours {
+            list.sort_unstable();
+        }
+        Graph {
+            molecule,
+            ids,
+            neighbours,
+        }
+    }
+
+    fn atom(&self, i: usize) -> Atom {
+        *self.molecule.atom(self.ids[i])
+    }
+
+    fn bond(&self, i: usize) -> &'m Bond {
+        &self.molecule.bonds()[i]
+    }
+
+    fn bond_between(&self, a: usize, b: usize) -> usize {
+        let &(_, bond) = self.neighbours[a]
+            .iter()
+            .find(|&&(n, _)| n == b)
+            .expect("only asked of bonded atoms");
+        bond
+    }
+
+    fn bond_sum(&self, i: usize) -> u8 {
+        self.molecule.atom(self.ids[i]).bond_sum()
+    }
+
+    /// The hydrogens to state for atom `i` in brackets.
+    fn hydrogens(&self, i: usize) -> u8 {
+        let atom = self.atom(i);
+        atom.hydrogens.unwrap_or_else(|| {
+            if atom.charge == 0 {
+                atom.element
+                    .implicit_hydrogens(self.bond_sum(i))
+                    .unwrap_or(0)
+            } else {
+                0
+            }
+        })
+    }
+
+    /// Whether atom `i` is written in brackets, given whether it is written
+    /// lowercase and has a double bond among its aromatic bonds.
+    fn in_brackets(&self, i: usize, lowercase: bool, aromatic_double: bool) -> bool {
+        let atom = self.atom(i);
+        let organic = if lowercase {
+            matches!(
+                atom.element,
+                Element::Boron
+                    | Element::Carbon
+                    | Element::Nitrogen
+                    | Element::Oxygen
+                    | Element::Phosphorus
+                    | Element::Sulfur
+            )
+        } else {
+            matches!(
+                atom.element,
+                Element::Boron
+                    | Element::Carbon
+                    | Element::Nitrogen
+                    | Element::Oxygen
+                    | Element::Phosphorus
+                    | Element::Sulfur
+                    | Element::Fluorine
+                    | Element::Chlorine
+                    | Element::Bromine
+                    | Element::Iodine
+            )
+        };
+        let inferred = atom.element.implicit_hydrogens(self.bond_sum(i));
+        let hydrogens_inferred = atom.hydrogens.is_none() || atom.hydrogens == inferred;
+        // A lowercase atom written bare takes a double bond in its ring
+        // before any hydrogen: pyrrole's nitrogen has to be `[nH]`.
+        let double_agrees = !lowercase || aromatic_double || self.hydrogens(i) == 0;
+        let plain = organic
+            && atom.charge == 0
+            && atom.isotope.is_none()
+            && self.molecule.atom(self.ids[i]).stereo().is_none()
+            && hydrogens_inferred
+            && double_agrees;
+        !plain
+    }
+}
+
+/// Which bonds are written aromatic, between lowercase atoms.
+struct Aromatic {
+    bonds: Vec<bool>,
+    /// For each atom, whether it is written lowercase.
+    atoms: Vec<bool>,
+    /// For each atom, whether one of its aromatic bonds is double.
+    doubles: Vec<bool>,
+}
+
+impl Aromatic {
+    fn of(graph: &Graph<'_>, bonds: Vec<bool>) -> Aromatic {
+        let mut atoms = vec![false; graph.ids.len()];
+        let mut doubles = vec![false; graph.ids.len()];
+        for (i, _) in bonds.iter().enumerate().filter(|&(_, &written)| written) {
+            let bond = graph.bond(i);
+            for end in [bond.atoms().0.index(), bond.atoms().1.index()] {
+                atoms[end] = true;
+                doubles[end] |= bond.order() == BondOrder::Double;
+            }
+        }
+        Aromatic {
+            bonds,
+            atoms,
+            doubles,
+        }
+    }
+
+    fn in_brackets(&self, graph: &Graph<'_>, i: usize) -> bool {
+        graph.in_brackets(i, self.atoms[i], self.doubles[i])
+    }
+}
+
+/// Chooses the bonds to write aromatic: each connected group of bonds the
+/// molecule flags aromatic, where the reader would take the group back with
+/// every atom's bonds summing as they do now.
+fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
+    let molecule = graph.molecule;
+    let bonds = molecule.bonds();
+
+    // Number the groups of aromatic bonds that share atoms.
+    let mut group_of_atom: Vec<Option<usize>> = vec![None; graph.ids.len()];
+    let mut groups = 0;
+    for start in 0..graph.ids.len() {
+        let flagged = |&&(_, bond): &&(usize, usize)| bonds[bond].is_aromatic();
+        if group_of_atom[start].is_some() || !graph.neighbours[start].iter().any(|n| flagged(&n)) {
+            continue;
+        }
+        group_of_atom[start] = Some(groups);
+        let mut stack = vec![start];
+        while let Some(atom) = stack.pop() {
+            for &(next, _) in graph.neighbours[atom].iter().filter(flagged) {
+                if group_of_atom[next].is_none() {
+                    group_of_atom[next] = Some(groups);
+                    stack.push(next);
+                }
+            }
+        }
+        groups += 1;
+    }
+    let group_of_bond = |i: usize| group_of_atom[bonds[i].atoms().0.index()];
+
+    // A group can be lowercase only if each atom has a lowercase form and
+    // each bond is on a ring.
+    let mut lowercase = vec![true; groups];
+    for (i, bond) in bonds.iter().enumerate().filter(|(_, b)| b.is_aromatic()) {
+        let (a, b) = bond.atoms();
+        let has_form = |id: AtomId| {
+            matches!(
+                molecule.atom(id).element,
+                Element::Boron
+                    | Element::Carbon
+                    | Element::Nitrogen
+                    | Element::Oxygen
+                    | Element::Phosphorus
+                    | Element::Sulfur
+                    | Element::Selenium
+                    | Element::Arsenic
+            )
+        };
+        let id = molecule.bond_between(a, b).expect("a bond of the molecule");
+        if !(has_form(a) && has_form(b) && molecule.ring_system_of(id).is_some()) {
+            lowercase[group_of_bond(i).expect("an aromatic bond")] = false;
+        }
+    }
+
+    // Read the choice back as the reader would, and write single and double
+    // any group it would not take, or would give different bonds.
+    loop {
+        let written: Vec<bool> = (0..bonds.len())
+            .map(|i| bonds[i].is_aromatic() && group_of_bond(i).is_some_and(|g| lowercase[g]))
+            .collect();
+        let aromatic = Aromatic::of(graph, written);
+        let mut builder = MoleculeBuilder::new();
+        let ids: Vec<AtomId> = (0..graph.ids.len())
+            .map(|i| {
+                let stated = aromatic.in_brackets(graph, i).then(|| graph.hydrogens(i));
+                builder.add_atom(Atom {
+                    hydrogens: stated,
+                    ..graph.atom(i)
+                })
+            })
+            .collect();
+        for (i, bond) in bonds.iter().enumerate() {
+            let (a, b) = (ids[bond.atoms().0.index()], ids[bond.atoms().1.index()]);
+            if aromatic.bonds[i] {
+                builder.add_aromatic_bond(a, b, None)
+            } else {
+                builder.add_bond(a, b, bond.order())
+            }
+            .expect("the molecule's own bonds");
+        }
+        let misread: Vec<usize> = match builder.build() {
+            Err(e) => vec![e.atom.index()],
+            Ok(read) => (0..graph.ids.len())
+                .filter(|&i| read.atom(ids[i]).bond_sum() != graph.bond_sum(i))
+                .collect(),
+        };
+        let mut changed = false;
+        for group in misread.into_iter().filter_map(|i| group_of_atom[i]) {
+            changed |= std::mem::replace(&mut lowercase[group], false);
+        }
+        if !changed {
+            return aromatic;
+        }
+    }
+}
+
+/// The order the atoms are written in, and what joins them.
+struct Walk {
+    /// The first atom of each disconnected part.
+    roots: Vec<usize>,
+    parent: Vec<Option<usize>>,
+    /// For each atom, the atoms written on from it, in order.
+    children: Vec<Vec<usize>>,
+    /// The bonds written as ring closures: the atom written first, which
+    /// opens the ring, and the atom that closes it.
+    rings: Vec<(usize, usize)>,
+    /// For each atom, the `rings` it opens and closes, in the order their
+    /// digits are written.
+    opens: Vec<Vec<usize>>,
+    closes: Vec<Vec<usize>>,
+    /// When each atom is written, counting from 1.
+    reached: Vec<usize>,
+}
+
+impl Walk {
+    fn new(graph: &Graph<'_>) -> Walk {
+        let n = graph.ids.len();
+        let mut walk = Walk {
+            roots: Vec::new(),
+            parent: vec![None; n],
+            children: vec![Vec::new(); n],
+            rings: Vec::new(),
+            opens: vec![Vec::new(); n],
+            closes: vec![Vec::new(); n],
+            reached: Vec::new(),
+        };
+        // 0 for an atom not yet reached.
+        let mut reached = vec![0usize; n];
+        let mut count = 0;
+        for root in 0..n {
+            if reached[root] != 0 {
+                continue;
+            }
+            walk.roots.push(root);
+            count += 1;
+            reached[root] = count;
+            // Each atom on the way down, with how many of its neighbours
+            // have been looked at.
+            let mut path = vec![(root, 0usize)];
+            while let Some((atom, looked)) = path.last_mut() {
+                let atom = *atom;
+                let Some(&(next, _)) = graph.neighbours[atom].get(*looked) else {
+                    path.pop();
+                    continue;
+                };
+                *looked += 1;
+                if reached[next] == 0 {
+                    count += 1;
+                    reached[next] = count;
+                    walk.parent[next] = Some(atom);
+                    walk.children[atom].push(next);
+                    path.push((next, 0));
+                } else if walk.parent[atom] != Some(next) && reached[next] < reached[atom] {
+                    let ring = walk.rings.len();
+                    walk.rings.push((next, atom));
+                    walk.opens[next].push(ring);
+                    walk.closes[atom].push(ring);
+                }
+            }
+        }
+        // An atom closing several rings closes the first opened first,
+        // whatever its neighbours' ids.
+        for closes in &mut walk.closes {
+            closes.sort_by_key(|&ring| reached[walk.rings[ring].0]);
+        }
+        walk.reached = reached;
+        walk
+    }
+
+    /// The neighbours of `atom` in the order they are written, which is the
+    /// order `@` and `@@` count them in.
+    fn written_neighbours(&self, atom: usize) -> impl Iterator<Item = usize> {
+        self.parent[atom]
+            .into_iter()
+            .chain(self.closes[atom].iter().map(|&ring| self.rings[ring].0))
+            .chain(self.opens[atom].iter().map(|&ring| self.rings[ring].1))
+            .chain(self.children[atom].iter().copied())
+    }
+}
+
+/// Ring-closure digits: the lowest not in use, from 1.
+#[derive(Default)]
+struct Digits {
+    in_use: Vec<bool>,
+}
+
+impl Digits {
+    fn take(&mut self) -> usize {
+        let free = self.in_use.iter().position(|&used| !used);
+        let i = free.unwrap_or(self.in_use.len());
+        if free.is_none() {
+            self.in_use.push(false);
+        }
+        self.in_use[i] = true;
+        i + 1
+    }
+
+    fn free(&mut self, digit: usize) {
+        self.in_use[digit - 1] = false;
+    }
+
+    fn write(&self, out: &mut String, digit: usize) {
+        let _ = match digit {
+            0..=9 => write!(out, "{digit}"),
+            10..=99 => write!(out, "%{digit}"),
+            _ => write!(out, "%({digit})"),
+        };
+    }
+}
+
+fn write_atom(out: &mut String, graph: &Graph<'_>, aromatic: &Aromatic, walk: &Walk, i: usize) {
+    let atom = graph.atom(i);
+    let symbol = atom.element.symbol();
+    let lowercase = aromatic.atoms[i];
+    let write_symbol = |out: &mut String| {
+        if lowercase {
+            out.push_str(&symbol.to_ascii_lowercase());
+        } else {
+            out.push_str(symbol);
+        }
+    };
+    if !aromatic.in_brackets(graph, i) {
+        write_symbol(out);
+        return;
+    }
+    out.push('[');
+    if let Some(isotope) = atom.isotope {
+        let _ = write!(out, "{isotope}");
+    }
+    write_symbol(out);
+    let hydrogens = graph.hydrogens(i);
+    match chirality(graph, walk, i, hydrogens) {
+        Some(Winding::Anticlockwise) => out.push('@'),
+        Some(Winding::Clockwise) => out.push_str("@@"),
+        None => {}
+    }
+    match hydrogens {
+        0 => {}
+        1 => out.push('H'),
+        n => {
+            let _ = write!(out, "H{n}");
+        }
+    }
+    match atom.charge {
+        0 => {}
+        1 => out.push('+'),
+        -1 => out.push('-'),
+        n => {
+            let _ = write!(out, "{n:+}");
+        }
+    }
+    out.push(']');
+}
+
+/// The way atom `i`'s neighbours run in the order they are written, if it
+/// is a tetrahedral centre the reader would take back.
+fn chirality(graph: &Graph<'_>, walk: &Walk, i: usize, hydrogens: u8) -> Option<Winding> {
+    let centre = graph.molecule.atom(graph.ids[i]).stereo()?;
+    let mut order: Vec<Neighbour> = walk
+        .written_neighbours(i)
+        .map(|n| Neighbour::Atom(graph.ids[n]))
+        .collect();
+    let has_lone_pair = matches!(graph.atom(i).element.group().number(), 15 | 16);
+    let unwritten = match (order.len(), hydrogens) {
+        (4, 0) => None,
+        (3, 1) => Some(Neighbour::Hydrogen),
+        (3, 0) if has_lone_pair => Some(Neighbour::LonePair),
+        _ => return None,
+    };
+    if let Some(unwritten) = unwritten {
+        // It counts where the atom itself is written.
+        order.insert(usize::from(walk.parent[i].is_some()), unwritten);
+    }
+    centre.winding_of(order.try_into().ok()?)
+}
+
+/// The symbol for the bond written from atom `from` to atom `to`: nothing
+/// for a single bond, or an aromatic one between lowercase atoms.
+fn bond_symbol(
+    graph: &Graph<'_>,
+    aromatic: &Aromatic,
+    marks: &mut Marks,
+    from: usize,
+    to: usize,
+) -> &'static str {
+    let i = graph.bond_between(from, to);
+    if aromatic.bonds[i] {
+        return "";
+    }
+    match graph.bond(i).order() {
+        BondOrder::Double => "=",
+        BondOrder::Triple => "#",
+        BondOrder::Single => match marks.above(graph, i, from) {
+            Some(true) => "/",
+            Some(false) => "\\",
+            // Unwritten, a bond between lowercase atoms is aromatic.
+            None if aromatic.atoms[from] && aromatic.atoms[to] => "-",
+            None => "",
+        },
+    }
+}
+
+/// The `/` and `\` marks: which single bonds carry one, and which way each
+/// points.
+///
+/// A mark says whether the atom a bond is written to is above or below the
+/// atom it is written from. Two atoms either side of a double bond are cis
+/// when both are above their end or both below. The marks are found as
+/// bonds whose ways up are tied together, each double bond tying one bond
+/// at each of its ends; the first bond written of each tied set is `/`.
+struct Marks {
+    marked: Vec<bool>,
+    ties: Ties,
+    /// For the head of each tied set, once one of its bonds is written.
+    up: Vec<Option<bool>>,
+}
+
+impl Marks {
+    fn new(graph: &Graph<'_>, aromatic: &Aromatic, walk: &Walk) -> Marks {
+        let molecule = graph.molecule;
+        let bonds = molecule.bonds();
+        let mut marks = Marks {
+            marked: vec![false; bonds.len()],
+            ties: Ties::new(bonds.len()),
+            up: vec![None; bonds.len()],
+        };
+        let is_double = |i: usize| !aromatic.bonds[i] && bonds[i].order() == BondOrder::Double;
+        // A single bond that can carry a mark: between lowercase atoms a
+        // mark would be read as an aromatic bond.
+        let markable = |i: usize| {
+            let (a, b) = bonds[i].atoms();
+            bonds[i].order() == BondOrder::Single
+                && !aromatic.bonds[i]
+                && !(aromatic.atoms[a.index()] && aromatic.atoms[b.index()])
+        };
+
+        // The double bonds with a geometry, in the order they are written,
+        // so that the marks chosen depend on that order and not on ids.
+        let written = |i: usize| {
+            let (a, b) = bonds[i].atoms();
+            let (a, b) = (walk.reached[a.index()], walk.reached[b.index()]);
+            (a.max(b), a.min(b))
+        };
+        let mut doubles: Vec<usize> = (0..bonds.len())
+            .filter(|&i| is_double(i) && bonds[i].stereo().is_some())
+            .collect();
+        doubles.sort_by_key(|&i| written(i));
+
+        for double in doubles {
+            let bond = &bonds[double];
+            let (a, b) = (bond.atoms().0.index(), bond.atoms().1.index());
+            // The bond to mark at `end`: one marked already, else the one
+            // to the neighbour written first.
+            let choose = |marks: &Marks, end: usize, other: usize| {
+                let off = || {
+                    graph.neighbours[end]
+                        .iter()
+                        .filter(move |&&(n, i)| n != other && markable(i))
+                };
+                off()
+                    .find(|&&(_, i)| marks.marked[i])
+                    .or_else(|| off().min_by_key(|&&(n, _)| walk.reached[n]))
+                    .copied()
+            };
+            let (Some((beside_a, bond_a)), Some((beside_b, bond_b))) =
+                (choose(&marks, a, b), choose(&marks, b, a))
+            else {
+                continue;
+            };
+            let id = molecule
+                .bond_between(graph.ids[a], graph.ids[b])
+                .expect("a bond of the molecule");
+            let Some(geometry) = molecule.geometry(id, graph.ids[beside_a], graph.ids[beside_b])
+            else {
+                continue;
+            };
+
+            let before = (marks.marked.clone(), marks.ties.clone());
+            let newly: Vec<usize> = [bond_a, bond_b]
+                .into_iter()
+                .filter(|&i| !std::mem::replace(&mut marks.marked[i], true))
+                .collect();
+            let trans = geometry == mm_core::Geometry::Trans;
+            let mut fits = marks.ties.tie(
+                bond_a,
+                bond_b,
+                trans ^ flipped(graph, bond_a, a) ^ flipped(graph, bond_b, b),
+            );
+            // The reader refuses two marked neighbours on the same side of
+            // one end of any double bond, so a new mark must be across from
+            // each mark it shares such an end with.
+            for &new in &newly {
+                let (x, y) = bonds[new].atoms();
+                for end in [x.index(), y.index()] {
+                    for &(other, _) in graph.neighbours[end].iter().filter(|&&(_, i)| is_double(i))
+                    {
+                        let beside: Vec<usize> = graph.neighbours[end]
+                            .iter()
+                            .filter(|&&(n, i)| n != other && marks.marked[i])
+                            .map(|&(_, i)| i)
+                            .collect();
+                        for (k, &first) in beside.iter().enumerate() {
+                            for &second in &beside[k + 1..] {
+                                fits &= marks.ties.tie(
+                                    first,
+                                    second,
+                                    !(flipped(graph, first, end) ^ flipped(graph, second, end)),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            if !fits {
+                (marks.marked, marks.ties) = before;
+            }
+        }
+        marks
+    }
+
+    /// Whether the far end of bond `i` is above atom `from`, if the bond is
+    /// marked. The first bond asked of a tied set is given as above.
+    fn above(&mut self, graph: &Graph<'_>, i: usize, from: usize) -> Option<bool> {
+        if !self.marked[i] {
+            return None;
+        }
+        let (head, differs) = self.ties.head(i);
+        let flip = differs ^ flipped(graph, i, from);
+        let up = *self.up[head].get_or_insert(!flip);
+        Some(up ^ flip)
+    }
+}
+
+/// Whether bond `i` is read backwards from atom `from`: a bond's way up is
+/// held as its second atom being above its first.
+fn flipped(graph: &Graph<'_>, i: usize, from: usize) -> bool {
+    graph.bond(i).atoms().0.index() != from
+}
+
+/// Sets of bonds tied so that each is the same way up as its set's head, or
+/// the other way.
+#[derive(Clone)]
+struct Ties {
+    /// For each bond, a bond nearer its set's head (itself, for the head)
+    /// and whether it differs from that bond.
+    link: Vec<(usize, bool)>,
+}
+
+impl Ties {
+    fn new(n: usize) -> Ties {
+        Ties {
+            link: (0..n).map(|i| (i, false)).collect(),
+        }
+    }
+
+    /// The head of the set bond `i` is in, and whether `i` differs from it.
+    fn head(&self, mut i: usize) -> (usize, bool) {
+        let mut differs = false;
+        while self.link[i].0 != i {
+            differs ^= self.link[i].1;
+            i = self.link[i].0;
+        }
+        (i, differs)
+    }
+
+    /// Ties bonds `a` and `b` to differ or not. `false` if they are tied
+    /// the other way already.
+    fn tie(&mut self, a: usize, b: usize, differ: bool) -> bool {
+        let (head_a, a_differs) = self.head(a);
+        let (head_b, b_differs) = self.head(b);
+        if head_a == head_b {
+            return (a_differs ^ b_differs) == differ;
+        }
+        self.link[head_a] = (head_b, a_differs ^ b_differs ^ differ);
+        true
+    }
+}
