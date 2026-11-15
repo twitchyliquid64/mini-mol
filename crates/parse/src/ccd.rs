@@ -1,0 +1,350 @@
+//! The PDB's Chemical Component Dictionary (CCD): every residue, ligand and
+//! ion that appears in a PDB structure, one CIF data block per component.
+//!
+//! Each component lists its atoms in `_chem_comp_atom` and its bonds in
+//! `_chem_comp_bond`. Every hydrogen is listed as an atom of its own and
+//! every charge is given, so a [`Component`]'s molecule needs nothing
+//! inferred: every atom's [`Atom::hydrogens`] is `Some(0)`.
+//!
+//! Atoms are named within their component (`CA`, `OXT`, `C1'`), and those
+//! names are how the PDB refers to them. [`Component::atom`] looks one up.
+//!
+//! Read, and for now dropped: coordinates, stereo configuration and the
+//! aromatic flags. Bonds come as single, double and triple even in aromatic
+//! rings, so the flags lose nothing a molecule can yet hold.
+
+use std::collections::HashMap;
+
+use mm_core::{Atom, AtomId, BondError, BondOrder, Element, Molecule, MoleculeBuilder};
+use thiserror::Error;
+
+use crate::cif::{self, Block, Row, Value};
+
+/// One component of the dictionary.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Component {
+    id: String,
+    name: Option<String>,
+    molecule: Molecule,
+    /// Each atom's name, indexed by [`AtomId::index`].
+    atom_names: Vec<String>,
+    by_name: HashMap<String, AtomId>,
+}
+
+impl Component {
+    /// The component's identifier: `"GLY"`, `"HOH"`.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// The component's name, as the CCD gives it: `"GLYCINE"`.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    pub fn molecule(&self) -> &Molecule {
+        &self.molecule
+    }
+
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
+    }
+
+    /// The atom the component names `name`: `"CA"`, `"OXT"`.
+    pub fn atom(&self, name: &str) -> Option<AtomId> {
+        self.by_name.get(name).copied()
+    }
+
+    /// The name the component gives atom `id`.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is not an atom of this component's molecule.
+    pub fn atom_name(&self, id: AtomId) -> &str {
+        &self.atom_names[id.index()]
+    }
+
+    /// Reads a component from its CIF data block.
+    pub fn from_block(block: &Block<'_>) -> Result<Component, ComponentError> {
+        read_component(block).map_err(|kind| ComponentError {
+            component: block.name.to_owned(),
+            kind,
+        })
+    }
+}
+
+/// Why a file of components could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum Error {
+    #[error(transparent)]
+    Cif(#[from] cif::Error),
+    #[error(transparent)]
+    Component(#[from] ComponentError),
+}
+
+/// Why one component could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("component {component}: {kind}")]
+pub struct ComponentError {
+    /// The name of the component's data block, which is its id.
+    pub component: String,
+    pub kind: ComponentErrorKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ComponentErrorKind {
+    #[error("no _{0} category")]
+    MissingCategory(&'static str),
+    #[error("no _{category}.{column} column")]
+    MissingColumn {
+        category: &'static str,
+        column: &'static str,
+    },
+    #[error("_{category}.{column} has no value")]
+    MissingValue {
+        category: &'static str,
+        column: &'static str,
+    },
+    #[error("atom {atom}: unknown element {symbol:?}")]
+    UnknownElement { atom: String, symbol: String },
+    #[error("atom {atom}: charge {charge:?} is not a whole number")]
+    InvalidCharge { atom: String, charge: String },
+    #[error("atom {0} is listed twice")]
+    DuplicateAtom(String),
+    #[error("a bond names atom {0}, which is not listed")]
+    UnknownAtom(String),
+    #[error("bond {atom_1}-{atom_2}: unsupported bond order {order:?}")]
+    UnsupportedBondOrder {
+        atom_1: String,
+        atom_2: String,
+        order: String,
+    },
+    #[error(transparent)]
+    Bond(#[from] BondError),
+}
+
+/// Reads every component in `input`, a CCD file such as `components.cif` or
+/// one component's own file.
+pub fn parse(input: &str) -> Result<Vec<Component>, Error> {
+    components(input).collect()
+}
+
+/// Reads the components of `input` one at a time, for files too large to
+/// hold parsed all at once.
+pub fn components(input: &str) -> impl Iterator<Item = Result<Component, Error>> + '_ {
+    cif::blocks(input).map(|block| Ok(Component::from_block(&block?)?))
+}
+
+type Kind = ComponentErrorKind;
+
+fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
+    let chem_comp = category(block, "chem_comp")?;
+    let info = chem_comp.rows().next().ok_or(Kind::MissingValue {
+        category: "chem_comp",
+        column: "id",
+    })?;
+    let id = required(&info, "chem_comp", "id")?.to_owned();
+    let name = info.get("name").and_then(Value::as_text).map(str::to_owned);
+
+    let mut builder = MoleculeBuilder::new();
+    let mut atom_names = Vec::new();
+    let mut by_name = HashMap::new();
+    for row in category(block, "chem_comp_atom")?.rows() {
+        let atom_name = required(&row, "chem_comp_atom", "atom_id")?;
+        let symbol = required(&row, "chem_comp_atom", "type_symbol")?;
+        let (element, isotope) = element(symbol).ok_or_else(|| Kind::UnknownElement {
+            atom: atom_name.to_owned(),
+            symbol: symbol.to_owned(),
+        })?;
+        let charge = match column(&row, "chem_comp_atom", "charge")?.as_text() {
+            None => 0,
+            Some(charge) => charge.parse().map_err(|_| Kind::InvalidCharge {
+                atom: atom_name.to_owned(),
+                charge: charge.to_owned(),
+            })?,
+        };
+
+        let atom = builder.add_atom(Atom {
+            element,
+            charge,
+            isotope,
+            hydrogens: Some(0),
+        });
+        if by_name.insert(atom_name.to_owned(), atom).is_some() {
+            return Err(Kind::DuplicateAtom(atom_name.to_owned()));
+        }
+        atom_names.push(atom_name.to_owned());
+    }
+
+    // A component of one atom, an ion, has no bonds and no bond category.
+    if let Some(bonds) = block.category("chem_comp_bond") {
+        for row in bonds.rows() {
+            let name_1 = required(&row, "chem_comp_bond", "atom_id_1")?;
+            let name_2 = required(&row, "chem_comp_bond", "atom_id_2")?;
+            let order = required(&row, "chem_comp_bond", "value_order")?;
+            let atom = |name: &str| {
+                by_name
+                    .get(name)
+                    .copied()
+                    .ok_or_else(|| Kind::UnknownAtom(name.to_owned()))
+            };
+            let bond_order = bond_order(order).ok_or_else(|| Kind::UnsupportedBondOrder {
+                atom_1: name_1.to_owned(),
+                atom_2: name_2.to_owned(),
+                order: order.to_owned(),
+            })?;
+            builder.add_bond(atom(name_1)?, atom(name_2)?, bond_order)?;
+        }
+    }
+
+    Ok(Component {
+        id,
+        name,
+        molecule: builder.build(),
+        atom_names,
+        by_name,
+    })
+}
+
+fn category<'b, 'a>(
+    block: &'b Block<'a>,
+    name: &'static str,
+) -> Result<&'b cif::Category<'a>, Kind> {
+    block.category(name).ok_or(Kind::MissingCategory(name))
+}
+
+fn column<'a>(
+    row: &Row<'_, 'a>,
+    category: &'static str,
+    column: &'static str,
+) -> Result<Value<'a>, Kind> {
+    row.get(column)
+        .ok_or(Kind::MissingColumn { category, column })
+}
+
+/// A column that must hold a value, not `?` or `.`.
+fn required<'a>(
+    row: &Row<'_, 'a>,
+    category: &'static str,
+    name: &'static str,
+) -> Result<&'a str, Kind> {
+    column(row, category, name)?
+        .as_text()
+        .ok_or(Kind::MissingValue {
+            category,
+            column: name,
+        })
+}
+
+/// The element a CCD type symbol names, and the isotope if the symbol names
+/// one. The CCD writes two-letter symbols in capitals (`CL`, `FE`); some
+/// files write deuterium as `D`.
+fn element(symbol: &str) -> Option<(Element, Option<u16>)> {
+    if symbol.eq_ignore_ascii_case("D") {
+        return Some((Element::Hydrogen, Some(2)));
+    }
+    let mut chars = symbol.chars();
+    let first = chars.next()?.to_ascii_uppercase();
+    let rest = chars.as_str().to_ascii_lowercase();
+    Some((Element::from_symbol(&format!("{first}{rest}"))?, None))
+}
+
+/// The CCD's bond order codes. It also has `AROM`, `DELO`, `PI`, `POLY` and
+/// `QUAD`, which a [`BondOrder`] cannot yet hold.
+fn bond_order(code: &str) -> Option<BondOrder> {
+    match code.to_ascii_uppercase().as_str() {
+        "SING" => Some(BondOrder::Single),
+        "DOUB" => Some(BondOrder::Double),
+        "TRIP" => Some(BondOrder::Triple),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn element_symbols_ignore_case() {
+        assert_eq!(element("CL"), Some((Element::Chlorine, None)));
+        assert_eq!(element("Fe"), Some((Element::Iron, None)));
+        assert_eq!(element("C"), Some((Element::Carbon, None)));
+        assert_eq!(element("D"), Some((Element::Hydrogen, Some(2))));
+        assert_eq!(element("XX"), None);
+        assert_eq!(element(""), None);
+    }
+
+    fn read(input: &str) -> Result<Component, ComponentError> {
+        let block = cif::parse(input).unwrap().remove(0);
+        Component::from_block(&block)
+    }
+
+    #[test]
+    fn errors() {
+        let header = "data_X\n_chem_comp.id X\n";
+        let atoms = "loop_\n_chem_comp_atom.atom_id\n_chem_comp_atom.type_symbol\n\
+                     _chem_comp_atom.charge\nA C 0\nB O 0\n";
+
+        let kind = |input: String| read(&input).unwrap_err().kind;
+
+        assert_eq!(kind(header.into()), Kind::MissingCategory("chem_comp_atom"));
+        assert_eq!(
+            kind(format!(
+                "{header}_chem_comp_atom.atom_id A\n_chem_comp_atom.type_symbol Xx\n\
+                 _chem_comp_atom.charge 0\n"
+            )),
+            Kind::UnknownElement {
+                atom: "A".into(),
+                symbol: "Xx".into()
+            }
+        );
+        assert_eq!(
+            kind(format!(
+                "{header}_chem_comp_atom.atom_id A\n_chem_comp_atom.type_symbol C\n\
+                 _chem_comp_atom.charge one\n"
+            )),
+            Kind::InvalidCharge {
+                atom: "A".into(),
+                charge: "one".into()
+            }
+        );
+        assert_eq!(
+            kind(format!(
+                "{header}loop_\n_chem_comp_atom.atom_id\n_chem_comp_atom.type_symbol\n\
+                 _chem_comp_atom.charge\nA C 0\nA C 0\n"
+            )),
+            Kind::DuplicateAtom("A".into())
+        );
+
+        let bond = |a: &str, b: &str, order: &str| {
+            format!(
+                "{header}{atoms}_chem_comp_bond.atom_id_1 {a}\n\
+                 _chem_comp_bond.atom_id_2 {b}\n_chem_comp_bond.value_order {order}\n"
+            )
+        };
+        assert_eq!(kind(bond("A", "Z", "SING")), Kind::UnknownAtom("Z".into()));
+        assert_eq!(
+            kind(bond("A", "B", "AROM")),
+            Kind::UnsupportedBondOrder {
+                atom_1: "A".into(),
+                atom_2: "B".into(),
+                order: "AROM".into()
+            }
+        );
+        assert!(matches!(
+            kind(bond("A", "A", "SING")),
+            Kind::Bond(BondError::SelfBond(_))
+        ));
+        assert!(read(&bond("A", "B", "doub")).is_ok());
+    }
+
+    #[test]
+    fn errors_name_the_component() {
+        let err = read("data_XYZ\n_chem_comp.id XYZ\n").unwrap_err();
+        assert_eq!(err.component, "XYZ");
+        assert_eq!(
+            err.to_string(),
+            "component XYZ: no _chem_comp_atom category"
+        );
+    }
+}

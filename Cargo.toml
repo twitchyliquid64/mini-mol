@@ -2,6 +2,7 @@
 members = [
     "crates/core",
     "crates/mm",
+    "crates/parse",
 ]
 resolver = "3"
 
@@ -20,8 +21,11 @@ codegen-units = 1
 [workspace.dependencies]
 clap = { version = "4.6", features = ["derive", "env", "string"] }
 clap_complete = { version = "4.6" }
+# Parser combinators for the file formats in mm-parse.
+nom = "8.0"
 thiserror = "2.0"
 
 # Our crates
 # Not named `core`: that would shadow the standard library's `core` crate.
 mm-core = { path = "crates/core" }
+mm-parse = { path = "crates/parse" }
