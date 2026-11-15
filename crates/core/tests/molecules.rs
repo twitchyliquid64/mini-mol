@@ -13,7 +13,7 @@ fn water_explicit() -> Molecule {
     let h2 = b.add_atom(Element::Hydrogen);
     b.add_bond(o, h1, BondOrder::Single).unwrap();
     b.add_bond(o, h2, BondOrder::Single).unwrap();
-    b.build()
+    b.build().unwrap()
 }
 
 /// Water as one oxygen holding its two hydrogens as a count.
@@ -23,7 +23,7 @@ fn water_implicit() -> Molecule {
         hydrogens: Some(2),
         ..Atom::new(Element::Oxygen)
     });
-    b.build()
+    b.build().unwrap()
 }
 
 /// An atom of `element` holding `hydrogens` hydrogens as a count.
@@ -53,7 +53,7 @@ fn glycine() -> (Molecule, Glycine) {
         .unwrap();
     b.add_bond(ids.carboxyl_c, ids.hydroxyl_o, BondOrder::Single)
         .unwrap();
-    (b.build(), ids)
+    (b.build().unwrap(), ids)
 }
 
 struct Glycine {
@@ -74,7 +74,7 @@ fn cyclohexane() -> Molecule {
         b.add_bond(ring[i], ring[(i + 1) % 6], BondOrder::Single)
             .unwrap();
     }
-    b.build()
+    b.build().unwrap()
 }
 
 /// Element counts, folding counted hydrogens in with hydrogen atoms.
@@ -185,7 +185,7 @@ fn glycine_hydrogens_are_inferred_from_the_skeleton() {
         let (x, y) = bond.atoms();
         b.add_bond(x, y, bond.order()).unwrap();
     }
-    let inferred = b.build();
+    let inferred = b.build().unwrap();
     assert!(inferred.atoms().all(|a| a.hydrogens.is_none()));
     assert_eq!(inferred.infer_hydrogens(), expected);
 }

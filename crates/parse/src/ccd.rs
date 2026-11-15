@@ -9,13 +9,19 @@
 //! Atoms are named within their component (`CA`, `OXT`, `C1'`), and those
 //! names are how the PDB refers to them. [`Component::atom`] looks one up.
 //!
-//! Read, and for now dropped: coordinates, stereo configuration and the
-//! aromatic flags. Bonds come as single, double and triple even in aromatic
-//! rings, so the flags lose nothing a molecule can yet hold.
+//! Bonds come as single, double and triple even in aromatic rings, a Kekulé
+//! form, with a flag on each bond saying whether it is aromatic; that flag
+//! becomes [`Bond::is_aromatic`](mm_core::Bond::is_aromatic). The rare `AROM`
+//! order is an aromatic bond with no Kekulé order given, which the molecule
+//! builder chooses.
+//!
+//! Read, and for now dropped: coordinates and stereo configuration.
 
 use std::collections::HashMap;
 
-use mm_core::{Atom, AtomId, BondError, BondOrder, Element, Molecule, MoleculeBuilder};
+use mm_core::{
+    Atom, AtomId, BondError, BondOrder, Element, KekuleError, Molecule, MoleculeBuilder,
+};
 use thiserror::Error;
 
 use crate::cif::{self, Block, Row, Value};
@@ -121,6 +127,8 @@ pub enum ComponentErrorKind {
     },
     #[error(transparent)]
     Bond(#[from] BondError),
+    #[error(transparent)]
+    Kekule(#[from] KekuleError),
 }
 
 /// Reads every component in `input`, a CCD file such as `components.cif` or
@@ -188,19 +196,32 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
                     .copied()
                     .ok_or_else(|| Kind::UnknownAtom(name.to_owned()))
             };
-            let bond_order = bond_order(order).ok_or_else(|| Kind::UnsupportedBondOrder {
-                atom_1: name_1.to_owned(),
-                atom_2: name_2.to_owned(),
-                order: order.to_owned(),
-            })?;
-            builder.add_bond(atom(name_1)?, atom(name_2)?, bond_order)?;
+            let (a, b) = (atom(name_1)?, atom(name_2)?);
+            let flagged = row
+                .get("pdbx_aromatic_flag")
+                .and_then(Value::as_text)
+                .is_some_and(|flag| flag.eq_ignore_ascii_case("Y"));
+            match bond_order(order) {
+                Some(Order::Kekule(order)) if flagged => {
+                    builder.add_aromatic_bond(a, b, Some(order))?
+                }
+                Some(Order::Kekule(order)) => builder.add_bond(a, b, order)?,
+                Some(Order::Aromatic) => builder.add_aromatic_bond(a, b, None)?,
+                None => {
+                    return Err(Kind::UnsupportedBondOrder {
+                        atom_1: name_1.to_owned(),
+                        atom_2: name_2.to_owned(),
+                        order: order.to_owned(),
+                    });
+                }
+            }
         }
     }
 
     Ok(Component {
         id,
         name,
-        molecule: builder.build(),
+        molecule: builder.build()?,
         atom_names,
         by_name,
     })
@@ -249,13 +270,21 @@ fn element(symbol: &str) -> Option<(Element, Option<u16>)> {
     Some((Element::from_symbol(&format!("{first}{rest}"))?, None))
 }
 
-/// The CCD's bond order codes. It also has `AROM`, `DELO`, `PI`, `POLY` and
-/// `QUAD`, which a [`BondOrder`] cannot yet hold.
-fn bond_order(code: &str) -> Option<BondOrder> {
+/// What a CCD bond order code says.
+enum Order {
+    Kekule(BondOrder),
+    /// `AROM`: aromatic, with the Kekulé order left open.
+    Aromatic,
+}
+
+/// The CCD's bond order codes. It also has `DELO`, `PI`, `POLY` and `QUAD`,
+/// which a molecule cannot yet hold.
+fn bond_order(code: &str) -> Option<Order> {
     match code.to_ascii_uppercase().as_str() {
-        "SING" => Some(BondOrder::Single),
-        "DOUB" => Some(BondOrder::Double),
-        "TRIP" => Some(BondOrder::Triple),
+        "SING" => Some(Order::Kekule(BondOrder::Single)),
+        "DOUB" => Some(Order::Kekule(BondOrder::Double)),
+        "TRIP" => Some(Order::Kekule(BondOrder::Triple)),
+        "AROM" => Some(Order::Aromatic),
         _ => None,
     }
 }
@@ -324,11 +353,11 @@ mod tests {
         };
         assert_eq!(kind(bond("A", "Z", "SING")), Kind::UnknownAtom("Z".into()));
         assert_eq!(
-            kind(bond("A", "B", "AROM")),
+            kind(bond("A", "B", "QUAD")),
             Kind::UnsupportedBondOrder {
                 atom_1: "A".into(),
                 atom_2: "B".into(),
-                order: "AROM".into()
+                order: "QUAD".into()
             }
         );
         assert!(matches!(

@@ -15,12 +15,17 @@
 //! alongside an owned molecule — the fallback is an owned id carrying a
 //! process-unique molecule id, taken from a global counter when the molecule
 //! is built and checked on every lookup. Nothing needs it yet.
+//!
+//! Building a molecule also finds its rings ([`Molecule::rings`]), and gives
+//! any aromatic bonds whose order was left open single or double orders.
 
 use std::ops::Deref;
 
 use thiserror::Error;
 
-use crate::{Atom, Bond, BondOrder};
+use crate::kekule::{self, KekuleError};
+use crate::rings::{Ring, RingSystem, Rings};
+use crate::{Atom, Bond, BondId, BondOrder};
 
 /// Names one atom of a [`Molecule`].
 ///
@@ -28,7 +33,7 @@ use crate::{Atom, Bond, BondOrder};
 /// is no way to make one from an integer. An id is meaningful only for the
 /// molecule it came from; see the [module docs](self).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct AtomId(u32);
+pub struct AtomId(pub(crate) u32);
 
 impl AtomId {
     /// The atom's position in the molecule, counting from 0 in the order the
@@ -56,6 +61,8 @@ pub struct MoleculeBuilder {
     bonds: Vec<Bond>,
     /// For each atom, the indices into `bonds` of the bonds it is on.
     adjacency: Vec<Vec<usize>>,
+    /// The aromatic bonds whose order [`MoleculeBuilder::build`] chooses.
+    open: Vec<usize>,
 }
 
 impl MoleculeBuilder {
@@ -74,6 +81,35 @@ impl MoleculeBuilder {
     /// Bonds two atoms already added. There is at most one bond between any
     /// pair of atoms; to make it double, add it as [`BondOrder::Double`].
     pub fn add_bond(&mut self, a: AtomId, b: AtomId, order: BondOrder) -> Result<(), BondError> {
+        self.push_bond(a, b, order, false).map(drop)
+    }
+
+    /// Bonds two atoms with a bond the source calls aromatic
+    /// ([`Bond::is_aromatic`]).
+    ///
+    /// `order` is the bond's order in a Kekulé form, where the source gives
+    /// one, as the CCD does. `None` leaves it to [`build`](Self::build) to
+    /// choose single or double, as SMILES's `c1ccccc1` does.
+    pub fn add_aromatic_bond(
+        &mut self,
+        a: AtomId,
+        b: AtomId,
+        order: Option<BondOrder>,
+    ) -> Result<(), BondError> {
+        let bond = self.push_bond(a, b, order.unwrap_or(BondOrder::Single), true)?;
+        if order.is_none() {
+            self.open.push(bond);
+        }
+        Ok(())
+    }
+
+    fn push_bond(
+        &mut self,
+        a: AtomId,
+        b: AtomId,
+        order: BondOrder,
+        aromatic: bool,
+    ) -> Result<usize, BondError> {
         for id in [a, b] {
             if id.index() >= self.atoms.len() {
                 return Err(BondError::UnknownAtom(id));
@@ -90,20 +126,34 @@ impl MoleculeBuilder {
         }
 
         let bond = self.bonds.len();
-        self.bonds.push(Bond { a, b, order });
+        self.bonds.push(Bond {
+            a,
+            b,
+            order,
+            aromatic,
+        });
         self.adjacency[a.index()].push(bond);
         self.adjacency[b.index()].push(bond);
-        Ok(())
+        Ok(bond)
     }
 
     /// Freezes the molecule. Every id this builder handed out names the same
     /// atom in the molecule.
-    pub fn build(self) -> Molecule {
-        Molecule {
+    ///
+    /// Aromatic bonds added with no order are made single or double first,
+    /// as the [`crate::kekule`] module describes, which fails if no
+    /// arrangement fits. Then the molecule's rings are found.
+    pub fn build(self) -> Result<Molecule, KekuleError> {
+        let mut bonds = self.bonds;
+        kekule::assign(&self.atoms, &mut bonds, &self.adjacency, &self.open)?;
+        let mut molecule = Molecule {
             atoms: self.atoms,
-            bonds: self.bonds,
+            bonds,
             adjacency: self.adjacency,
-        }
+            rings: Rings::default(),
+        };
+        molecule.rings = Rings::find(&molecule);
+        Ok(molecule)
     }
 }
 
@@ -111,9 +161,11 @@ impl MoleculeBuilder {
 /// unchangeable once built.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Molecule {
-    atoms: Vec<Atom>,
-    bonds: Vec<Bond>,
-    adjacency: Vec<Vec<usize>>,
+    pub(crate) atoms: Vec<Atom>,
+    pub(crate) bonds: Vec<Bond>,
+    pub(crate) adjacency: Vec<Vec<usize>>,
+    /// Found from the bonds when the molecule is built.
+    rings: Rings,
 }
 
 impl Molecule {
@@ -131,7 +183,8 @@ impl Molecule {
     ///   reads one this way yet.
     ///
     /// Only hydrogen counts change, never atoms or bonds, so every [`AtomId`]
-    /// still names the same atom.
+    /// still names the same atom and the rings are the same rings. Their
+    /// [`Ring::huckel`] is checked again, since it can turn on hydrogens.
     pub fn infer_hydrogens(mut self) -> Molecule {
         for i in 0..self.atoms.len() {
             let atom = self.atoms[i];
@@ -141,6 +194,9 @@ impl Molecule {
             let bond_sum = self.atom(AtomId(i as u32)).bond_sum();
             self.atoms[i].hydrogens = atom.element.implicit_hydrogens(bond_sum);
         }
+        let mut rings = std::mem::take(&mut self.rings);
+        rings.assess(&self);
+        self.rings = rings;
         self
     }
 
@@ -175,9 +231,50 @@ impl Molecule {
         })
     }
 
-    /// Every bond, in the order they were added.
+    /// Every bond, in the order they were added: [`BondId::index`] is the
+    /// position here.
     pub fn bonds(&self) -> &[Bond] {
         &self.bonds
+    }
+
+    /// The bond `id` names.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is out of range, which means it came from a different molecule.
+    pub fn bond(&self, id: BondId) -> &Bond {
+        self.bonds
+            .get(id.index())
+            .unwrap_or_else(|| panic!("{id:?} is not in this molecule"))
+    }
+
+    /// The bond joining `a` and `b`, if they are bonded.
+    pub fn bond_between(&self, a: AtomId, b: AtomId) -> Option<BondId> {
+        self.adjacency
+            .get(a.index())?
+            .iter()
+            .find(|&&bond| self.bonds[bond].joins(a, b))
+            .map(|&bond| BondId(bond as u32))
+    }
+
+    /// Every ring: the relevant cycles, smallest first. See the
+    /// [`rings`](crate::rings) module for which rings these are.
+    pub fn rings(&self) -> &[Ring] {
+        &self.rings.rings
+    }
+
+    /// Every ring system, in order of their lowest atom id.
+    pub fn ring_systems(&self) -> &[RingSystem] {
+        &self.rings.systems
+    }
+
+    /// The ring system bond `id` is on, or `None` if it is on no ring.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is out of range, which means it came from a different molecule.
+    pub fn ring_system_of(&self, id: BondId) -> Option<&RingSystem> {
+        self.rings.by_bond[id.index()].map(|i| &self.rings.systems[i])
     }
 }
 
@@ -224,6 +321,24 @@ impl<'m> AtomRef<'m> {
         self.molecule.adjacency[self.id.index()].len()
     }
 
+    /// The rings this atom is on, smallest first.
+    pub fn rings(self) -> impl Iterator<Item = &'m Ring> {
+        let rings = &self.molecule.rings;
+        rings.by_atom[self.id.index()]
+            .iter()
+            .map(|&i| &rings.rings[i])
+    }
+
+    pub fn is_in_ring(self) -> bool {
+        !self.molecule.rings.by_atom[self.id.index()].is_empty()
+    }
+
+    /// Whether the source called any of this atom's bonds aromatic, which is
+    /// what a lowercase SMILES atom means.
+    pub fn is_aromatic(self) -> bool {
+        self.neighbours().any(|(_, bond)| bond.is_aromatic())
+    }
+
     /// The total order of this atom's bonds: what is compared against
     /// [`Element::normal_valences`](crate::Element::normal_valences) to infer
     /// its hydrogens.
@@ -267,7 +382,10 @@ mod tests {
         b.add_bond(methyl, carboxyl, BondOrder::Single).unwrap();
         b.add_bond(carboxyl, carbonyl_o, BondOrder::Double).unwrap();
         b.add_bond(carboxyl, hydroxyl_o, BondOrder::Single).unwrap();
-        (b.build(), [methyl, carboxyl, carbonyl_o, hydroxyl_o])
+        (
+            b.build().unwrap(),
+            [methyl, carboxyl, carbonyl_o, hydroxyl_o],
+        )
     }
 
     #[test]
@@ -360,7 +478,7 @@ mod tests {
                 let o = b.add_atom(Element::Oxygen);
                 b.add_bond(s, o, order).unwrap();
             }
-            b.build().infer_hydrogens().atom(s).hydrogens
+            b.build().unwrap().infer_hydrogens().atom(s).hydrogens
         };
         assert_eq!(sulfur_h(&[]), Some(1));
         assert_eq!(sulfur_h(&[BondOrder::Double]), Some(0));
@@ -375,7 +493,7 @@ mod tests {
             hydrogens: Some(0),
             ..Atom::new(Element::Carbon)
         });
-        let mol = b.build().infer_hydrogens();
+        let mol = b.build().unwrap().infer_hydrogens();
         assert_eq!(mol.atom(bare).hydrogens, Some(0));
     }
 
@@ -387,7 +505,7 @@ mod tests {
             charge: 1,
             ..Atom::new(Element::Nitrogen)
         });
-        let mol = b.build().infer_hydrogens();
+        let mol = b.build().unwrap().infer_hydrogens();
         assert_eq!(mol.atom(iron).hydrogens, None);
         assert_eq!(mol.atom(ammonium).hydrogens, None);
     }

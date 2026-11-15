@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use mm_core::{BondOrder, Element, Molecule};
+use mm_core::{BondOrder, Element, Huckel, Molecule};
 use mm_parse::{ccd, cif};
 
 const GLY: &str = include_str!("data/GLY.cif");
@@ -139,6 +139,17 @@ fn benzene_is_a_kekule_ring() {
         .filter(|b| b.order() == BondOrder::Double)
         .count();
     assert_eq!(doubles, 3);
+
+    // One ring, which the CCD flags aromatic and Hückel's rule agrees.
+    let [ring] = mol.rings() else {
+        panic!("{} rings", mol.rings().len())
+    };
+    assert_eq!(ring.len(), 6);
+    assert!(ring.is_stated_aromatic());
+    assert_eq!(ring.huckel(), Huckel::Aromatic);
+    // The C-H bonds are not flagged.
+    let aromatic = mol.bonds().iter().filter(|b| b.is_aromatic()).count();
+    assert_eq!(aromatic, 6);
 }
 
 #[test]
