@@ -1,8 +1,13 @@
 //! The chemical elements mini-mol knows about.
 //!
-//! Not the whole periodic table: the elements organic and introductory chemistry
-//! actually meet. Each [`Element`] is one, and its properties are read off
-//! it with methods rather than looked up in a separate table.
+//! Every element through period 6 with a stable isotope, except the
+//! lanthanides: hydrogen through bismuth, less technetium and the f-block
+//! (lanthanum through lutetium). Each [`Element`] is one, and its properties
+//! are read off it with methods rather than looked up in a separate table.
+//!
+//! The property values come from the `mendeleev` Python package, one source
+//! for all of them, so they agree with each other if not always with every
+//! other table: Pauling electronegativities in particular vary by source.
 
 use crate::periodic::{Block, Group, Period};
 
@@ -62,7 +67,8 @@ macro_rules! elements {
 
             /// The number of electrons in the outermost (valence) shell of the
             /// ground-state atom. For the transition metals this counts the
-            /// outer `s` electrons only, not the `d` electrons beneath them.
+            /// outer `s` electrons only, not the `d` electrons beneath them,
+            /// so palladium, whose 5s is empty, has 0.
             pub const fn valence_electrons(self) -> u8 {
                 match self { $(Element::$variant => $valence_electrons,)* }
             }
@@ -89,9 +95,10 @@ macro_rules! elements {
             /// 5 for nitro groups written without charges. The other main-group
             /// elements have their textbook valences.
             ///
-            /// Iron and copper return an empty slice: transition metals form a
-            /// varying number of bonds depending on what they are bonded to,
-            /// so no count of hydrogens can be inferred from their bonds.
+            /// The transition metals of groups 3 through 11 return an empty
+            /// slice: they form a varying number of bonds depending on what
+            /// they are bonded to, so no count of hydrogens can be inferred
+            /// from their bonds. Group 12 (zinc, cadmium, mercury) forms two.
             pub const fn normal_valences(self) -> &'static [u8] {
                 match self { $(Element::$variant => $normal_valences,)* }
             }
@@ -133,6 +140,7 @@ elements! {
     Hydrogen   { number: 1,  symbol: "H",  name: "hydrogen",   period: 1, group: 1,  valence_electrons: 1, weight: 1.008,   electronegativity: Some(2.20), normal_valences: &[1], }
     Helium     { number: 2,  symbol: "He", name: "helium",     period: 1, group: 18, valence_electrons: 2, weight: 4.0026,  electronegativity: None,       normal_valences: &[0], }
     Lithium    { number: 3,  symbol: "Li", name: "lithium",    period: 2, group: 1,  valence_electrons: 1, weight: 6.94,    electronegativity: Some(0.98), normal_valences: &[1], }
+    Beryllium  { number: 4,  symbol: "Be", name: "beryllium",  period: 2, group: 2,  valence_electrons: 2, weight: 9.012,   electronegativity: Some(1.57), normal_valences: &[2], }
     Boron      { number: 5,  symbol: "B",  name: "boron",      period: 2, group: 13, valence_electrons: 3, weight: 10.81,   electronegativity: Some(2.04), normal_valences: &[3], }
     Carbon     { number: 6,  symbol: "C",  name: "carbon",     period: 2, group: 14, valence_electrons: 4, weight: 12.011,  electronegativity: Some(2.55), normal_valences: &[4], }
     Nitrogen   { number: 7,  symbol: "N",  name: "nitrogen",   period: 2, group: 15, valence_electrons: 5, weight: 14.007,  electronegativity: Some(3.04), normal_valences: &[3, 5], }
@@ -149,12 +157,53 @@ elements! {
     Argon      { number: 18, symbol: "Ar", name: "argon",      period: 3, group: 18, valence_electrons: 8, weight: 39.95,   electronegativity: None,       normal_valences: &[0], }
     Potassium  { number: 19, symbol: "K",  name: "potassium",  period: 4, group: 1,  valence_electrons: 1, weight: 39.098,  electronegativity: Some(0.82), normal_valences: &[1], }
     Calcium    { number: 20, symbol: "Ca", name: "calcium",    period: 4, group: 2,  valence_electrons: 2, weight: 40.078,  electronegativity: Some(1.00), normal_valences: &[2], }
+    Scandium   { number: 21, symbol: "Sc", name: "scandium",   period: 4, group: 3,  valence_electrons: 2, weight: 44.956,  electronegativity: Some(1.36), normal_valences: &[], }
+    Titanium   { number: 22, symbol: "Ti", name: "titanium",   period: 4, group: 4,  valence_electrons: 2, weight: 47.867,  electronegativity: Some(1.54), normal_valences: &[], }
+    Vanadium   { number: 23, symbol: "V",  name: "vanadium",   period: 4, group: 5,  valence_electrons: 2, weight: 50.941,  electronegativity: Some(1.63), normal_valences: &[], }
+    Chromium   { number: 24, symbol: "Cr", name: "chromium",   period: 4, group: 6,  valence_electrons: 1, weight: 51.996,  electronegativity: Some(1.66), normal_valences: &[], }
+    Manganese  { number: 25, symbol: "Mn", name: "manganese",  period: 4, group: 7,  valence_electrons: 2, weight: 54.938,  electronegativity: Some(1.55), normal_valences: &[], }
     Iron       { number: 26, symbol: "Fe", name: "iron",       period: 4, group: 8,  valence_electrons: 2, weight: 55.845,  electronegativity: Some(1.83), normal_valences: &[], }
+    Cobalt     { number: 27, symbol: "Co", name: "cobalt",     period: 4, group: 9,  valence_electrons: 2, weight: 58.933,  electronegativity: Some(1.88), normal_valences: &[], }
+    Nickel     { number: 28, symbol: "Ni", name: "nickel",     period: 4, group: 10, valence_electrons: 2, weight: 58.693,  electronegativity: Some(1.91), normal_valences: &[], }
     Copper     { number: 29, symbol: "Cu", name: "copper",     period: 4, group: 11, valence_electrons: 1, weight: 63.546,  electronegativity: Some(1.90), normal_valences: &[], }
     Zinc       { number: 30, symbol: "Zn", name: "zinc",       period: 4, group: 12, valence_electrons: 2, weight: 65.38,   electronegativity: Some(1.65), normal_valences: &[2], }
+    Gallium    { number: 31, symbol: "Ga", name: "gallium",    period: 4, group: 13, valence_electrons: 3, weight: 69.723,  electronegativity: Some(1.81), normal_valences: &[3], }
+    Germanium  { number: 32, symbol: "Ge", name: "germanium",  period: 4, group: 14, valence_electrons: 4, weight: 72.63,   electronegativity: Some(2.01), normal_valences: &[4], }
+    Arsenic    { number: 33, symbol: "As", name: "arsenic",    period: 4, group: 15, valence_electrons: 5, weight: 74.922,  electronegativity: Some(2.18), normal_valences: &[3, 5], }
     Selenium   { number: 34, symbol: "Se", name: "selenium",   period: 4, group: 16, valence_electrons: 6, weight: 78.971,  electronegativity: Some(2.55), normal_valences: &[2, 4, 6], }
     Bromine    { number: 35, symbol: "Br", name: "bromine",    period: 4, group: 17, valence_electrons: 7, weight: 79.904,  electronegativity: Some(2.96), normal_valences: &[1], }
+    Krypton    { number: 36, symbol: "Kr", name: "krypton",    period: 4, group: 18, valence_electrons: 8, weight: 83.798,  electronegativity: None,       normal_valences: &[0], }
+    Rubidium   { number: 37, symbol: "Rb", name: "rubidium",   period: 5, group: 1,  valence_electrons: 1, weight: 85.468,  electronegativity: Some(0.82), normal_valences: &[1], }
+    Strontium  { number: 38, symbol: "Sr", name: "strontium",  period: 5, group: 2,  valence_electrons: 2, weight: 87.62,   electronegativity: Some(0.95), normal_valences: &[2], }
+    Yttrium    { number: 39, symbol: "Y",  name: "yttrium",    period: 5, group: 3,  valence_electrons: 2, weight: 88.906,  electronegativity: Some(1.22), normal_valences: &[], }
+    Zirconium  { number: 40, symbol: "Zr", name: "zirconium",  period: 5, group: 4,  valence_electrons: 2, weight: 91.224,  electronegativity: Some(1.33), normal_valences: &[], }
+    Niobium    { number: 41, symbol: "Nb", name: "niobium",    period: 5, group: 5,  valence_electrons: 1, weight: 92.906,  electronegativity: Some(1.60), normal_valences: &[], }
+    Molybdenum { number: 42, symbol: "Mo", name: "molybdenum", period: 5, group: 6,  valence_electrons: 1, weight: 95.95,   electronegativity: Some(2.16), normal_valences: &[], }
+    Ruthenium  { number: 44, symbol: "Ru", name: "ruthenium",  period: 5, group: 8,  valence_electrons: 1, weight: 101.07,  electronegativity: Some(2.20), normal_valences: &[], }
+    Rhodium    { number: 45, symbol: "Rh", name: "rhodium",    period: 5, group: 9,  valence_electrons: 1, weight: 102.906, electronegativity: Some(2.28), normal_valences: &[], }
+    Palladium  { number: 46, symbol: "Pd", name: "palladium",  period: 5, group: 10, valence_electrons: 0, weight: 106.42,  electronegativity: Some(2.20), normal_valences: &[], }
+    Silver     { number: 47, symbol: "Ag", name: "silver",     period: 5, group: 11, valence_electrons: 1, weight: 107.868, electronegativity: Some(1.93), normal_valences: &[], }
+    Cadmium    { number: 48, symbol: "Cd", name: "cadmium",    period: 5, group: 12, valence_electrons: 2, weight: 112.414, electronegativity: Some(1.69), normal_valences: &[2], }
+    Indium     { number: 49, symbol: "In", name: "indium",     period: 5, group: 13, valence_electrons: 3, weight: 114.818, electronegativity: Some(1.78), normal_valences: &[3], }
+    Tin        { number: 50, symbol: "Sn", name: "tin",        period: 5, group: 14, valence_electrons: 4, weight: 118.71,  electronegativity: Some(1.96), normal_valences: &[2, 4], }
+    Antimony   { number: 51, symbol: "Sb", name: "antimony",   period: 5, group: 15, valence_electrons: 5, weight: 121.76,  electronegativity: Some(2.05), normal_valences: &[3, 5], }
+    Tellurium  { number: 52, symbol: "Te", name: "tellurium",  period: 5, group: 16, valence_electrons: 6, weight: 127.6,   electronegativity: Some(2.10), normal_valences: &[2, 4, 6], }
     Iodine     { number: 53, symbol: "I",  name: "iodine",     period: 5, group: 17, valence_electrons: 7, weight: 126.90,  electronegativity: Some(2.66), normal_valences: &[1], }
+    Xenon      { number: 54, symbol: "Xe", name: "xenon",      period: 5, group: 18, valence_electrons: 8, weight: 131.293, electronegativity: Some(2.60), normal_valences: &[0, 2, 4, 6], }
+    Caesium    { number: 55, symbol: "Cs", name: "caesium",    period: 6, group: 1,  valence_electrons: 1, weight: 132.905, electronegativity: Some(0.79), normal_valences: &[1], }
+    Barium     { number: 56, symbol: "Ba", name: "barium",     period: 6, group: 2,  valence_electrons: 2, weight: 137.327, electronegativity: Some(0.89), normal_valences: &[2], }
+    Hafnium    { number: 72, symbol: "Hf", name: "hafnium",    period: 6, group: 4,  valence_electrons: 2, weight: 178.49,  electronegativity: Some(1.30), normal_valences: &[], }
+    Tantalum   { number: 73, symbol: "Ta", name: "tantalum",   period: 6, group: 5,  valence_electrons: 2, weight: 180.948, electronegativity: Some(1.50), normal_valences: &[], }
+    Tungsten   { number: 74, symbol: "W",  name: "tungsten",   period: 6, group: 6,  valence_electrons: 2, weight: 183.84,  electronegativity: Some(1.70), normal_valences: &[], }
+    Rhenium    { number: 75, symbol: "Re", name: "rhenium",    period: 6, group: 7,  valence_electrons: 2, weight: 186.207, electronegativity: Some(1.90), normal_valences: &[], }
+    Osmium     { number: 76, symbol: "Os", name: "osmium",     period: 6, group: 8,  valence_electrons: 2, weight: 190.23,  electronegativity: Some(2.20), normal_valences: &[], }
+    Iridium    { number: 77, symbol: "Ir", name: "iridium",    period: 6, group: 9,  valence_electrons: 2, weight: 192.217, electronegativity: Some(2.20), normal_valences: &[], }
+    Platinum   { number: 78, symbol: "Pt", name: "platinum",   period: 6, group: 10, valence_electrons: 1, weight: 195.084, electronegativity: Some(2.20), normal_valences: &[], }
+    Gold       { number: 79, symbol: "Au", name: "gold",       period: 6, group: 11, valence_electrons: 1, weight: 196.967, electronegativity: Some(2.40), normal_valences: &[], }
+    Mercury    { number: 80, symbol: "Hg", name: "mercury",    period: 6, group: 12, valence_electrons: 2, weight: 200.592, electronegativity: Some(1.90), normal_valences: &[2], }
+    Thallium   { number: 81, symbol: "Tl", name: "thallium",   period: 6, group: 13, valence_electrons: 3, weight: 204.38,  electronegativity: Some(1.80), normal_valences: &[1, 3], }
+    Lead       { number: 82, symbol: "Pb", name: "lead",       period: 6, group: 14, valence_electrons: 4, weight: 207.2,   electronegativity: Some(1.80), normal_valences: &[2, 4], }
+    Bismuth    { number: 83, symbol: "Bi", name: "bismuth",    period: 6, group: 15, valence_electrons: 5, weight: 208.98,  electronegativity: Some(1.90), normal_valences: &[3, 5], }
 }
 
 impl Element {
@@ -170,13 +219,14 @@ impl Element {
     }
 
     /// Parses an element's name, ignoring ASCII case: `"carbon"`, `"Carbon"`.
-    /// Besides the names [`Element::name`] returns, the spellings `"aluminum"`
-    /// and `"sulphur"` are accepted.
+    /// Besides the names [`Element::name`] returns, the spellings
+    /// `"aluminum"`, `"sulphur"` and `"cesium"` are accepted.
     pub fn from_name(name: &str) -> Option<Element> {
         let name = name.to_ascii_lowercase();
         match name.as_str() {
             "aluminum" => Some(Element::Aluminium),
             "sulphur" => Some(Element::Sulfur),
+            "cesium" => Some(Element::Caesium),
             _ => Element::ALL
                 .iter()
                 .copied()
@@ -217,6 +267,7 @@ mod tests {
         assert_eq!(Element::from_name("OXYGEN"), Some(Element::Oxygen));
         assert_eq!(Element::from_name("aluminum"), Some(Element::Aluminium));
         assert_eq!(Element::from_name("Sulphur"), Some(Element::Sulfur));
+        assert_eq!(Element::from_name("cesium"), Some(Element::Caesium));
         assert_eq!(Element::from_name("unobtainium"), None);
     }
 
@@ -262,8 +313,8 @@ mod tests {
         for &element in Element::ALL {
             let main_group = element.group().is_main_group();
             let has_valences = !element.normal_valences().is_empty();
-            // Zinc counts too: group 12, but always two bonds.
-            let expected = main_group || element == Element::Zinc;
+            // Group 12 counts too: d-block, but always two bonds.
+            let expected = main_group || element.group() == 12;
             assert_eq!(has_valences, expected, "{element:?}");
             assert!(element.normal_valences().is_sorted(), "{element:?}");
         }
@@ -295,6 +346,9 @@ mod tests {
         assert_eq!(Element::Calcium.block(), Block::S);
         assert_eq!(Element::Iron.block(), Block::D);
         assert_eq!(Element::Zinc.block(), Block::D);
+        assert_eq!(Element::Platinum.block(), Block::D);
+        assert_eq!(Element::Caesium.block(), Block::S);
+        assert_eq!(Element::Bismuth.block(), Block::P);
         assert_eq!(Element::Iodine.block(), Block::P);
     }
 

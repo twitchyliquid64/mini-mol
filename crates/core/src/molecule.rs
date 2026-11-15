@@ -123,7 +123,8 @@ impl Molecule {
     /// An atom whose count is already known, zero included, is left alone. So
     /// is one that cannot be inferred, which stays `None`:
     ///
-    /// - an element with no normal valences: iron and copper;
+    /// - an element with no normal valences: the transition metals of
+    ///   groups 3 through 11;
     /// - a charged atom. Charge changes the valence (N⁺ takes four bonds, O⁻
     ///   one) and the valence table describes neutral atoms only. SMILES
     ///   never leaves a charged atom's hydrogens to be inferred, so nothing
