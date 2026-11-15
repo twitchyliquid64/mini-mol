@@ -84,6 +84,27 @@ let double = mol.bonds().iter().find_map(|b| b.stereo()).unwrap();
 assert_eq!(double.geometry(), Geometry::Trans);
 ```
 
+Ask whether two molecules are the same one, however each is written:
+
+```rust
+let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+
+// Atom order, Kekulé form, and hydrogens as atoms or counts do not matter.
+let toluene = read("Cc1ccccc1");
+assert!(toluene.is_same_molecule(&read("C1=CC=C(C)C=C1")));
+assert!(toluene.is_same_molecule(&read("[H]C([H])([H])c1ccccc1")));
+assert!(!toluene.is_same_molecule(&read("C1=CC=CC=CC1"))); // cycloheptatriene
+
+// Stereo does: L-alanine is not D-alanine.
+let alanine = read("N[C@@H](C)C(=O)O");
+assert!(alanine.is_same_molecule(&read("OC(=O)[C@@H](N)C")));
+assert!(!alanine.is_same_molecule(&read("N[C@H](C)C(=O)O")));
+
+// Which atom is which: the methyl carbon, first here, is fifth there.
+let map = toluene.map_onto(&read("c1ccc(C)cc1")).unwrap();
+assert_eq!(map[0].unwrap().index(), 4);
+```
+
 Read a component of the PDB's Chemical Component Dictionary, and find atoms by their PDB names:
 
 ```rust,no_run

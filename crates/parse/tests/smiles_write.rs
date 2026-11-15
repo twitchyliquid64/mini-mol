@@ -207,6 +207,7 @@ fn what_is_written_reads_back_as_the_same_molecule() {
         let written = write(&mol);
         let back = read(&written);
         assert_eq!(signature(&back), signature(&mol), "{input} as {written}");
+        assert!(back.is_same_molecule(&mol), "{input} as {written}");
         assert_eq!(write(&back), written, "{input}: written again");
     }
 }
@@ -224,11 +225,16 @@ fn atoms_in_another_order_are_the_same_molecule() {
                 continue;
             }
             let other = renumbered(&mol, order);
+            assert!(other.is_same_molecule(&mol), "{input}, order {which}");
             let written = write(&other);
             let back = read(&written);
             assert_eq!(
                 signature(&back),
                 signature(&mol),
+                "{input}, order {which}, as {written}"
+            );
+            assert!(
+                back.is_same_molecule(&mol),
                 "{input}, order {which}, as {written}"
             );
             assert_eq!(write(&back), written, "{input}: written again");

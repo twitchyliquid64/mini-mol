@@ -5,6 +5,7 @@ pub mod bonds;
 pub mod elements;
 pub mod formula;
 pub mod kekule;
+pub mod matching;
 pub mod molecule;
 pub mod periodic;
 pub mod rings;
