@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use mm_algo::neutralise;
 use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Ring};
 
+use crate::atoms::NucleotideAtom;
 use crate::chain::chains;
 use crate::heavy;
 use crate::named::{Named, reference};
@@ -26,23 +27,38 @@ pub enum Nucleobase {
 }
 
 /// Each base with its name and its nucleoside written as SMILES.
-const TABLE: [(Nucleobase, &str, &str); 5] = [
-    (Nucleobase::A, "adenine", "Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O"),
-    (Nucleobase::C, "cytosine", "Nc1ccn(c(=O)n1)C1OC(CO)C(O)C1O"),
+/// Each base with its name, its nucleoside written as SMILES base first,
+/// and the names of the base's atoms in the order written.
+const TABLE: [(Nucleobase, &str, &str, &str); 5] = [
+    (
+        Nucleobase::A,
+        "adenine",
+        "Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O",
+        "N6 C6 N1 C2 N3 C4 C5 N7 C8 N9",
+    ),
+    (
+        Nucleobase::C,
+        "cytosine",
+        "Nc1ccn(c(=O)n1)C1OC(CO)C(O)C1O",
+        "N4 C4 C5 C6 N1 C2 O2 N3",
+    ),
     (
         Nucleobase::G,
         "guanine",
         "Nc1nc2n(cnc2c(=O)[nH]1)C1OC(CO)C(O)C1O",
+        "N2 C2 N3 C4 N9 C8 N7 C5 C6 O6 N1",
     ),
     (
         Nucleobase::T,
         "thymine",
         "Cc1cn(c(=O)[nH]c1=O)C1OC(CO)C(O)C1",
+        "C7 C5 C6 N1 C2 O2 N3 C4 O4",
     ),
     (
         Nucleobase::U,
         "uracil",
         "O=c1ccn(c(=O)[nH]1)C1OC(CO)C(O)C1O",
+        "O4 C4 C5 C6 N1 C2 O2 N3",
     ),
 ];
 
@@ -99,9 +115,32 @@ pub struct Nucleotide {
     pub base_atoms: Vec<AtomId>,
     /// Which base it is, if one of the five.
     pub base: Option<Nucleobase>,
+    /// The atoms that have names.
+    names: Vec<(NucleotideAtom, AtomId)>,
 }
 
 impl Nucleotide {
+    /// The atom called `name`: `C1'`, `P`, or adenine's `N6`. `None` if
+    /// this nucleotide has no such atom, or the name is one of the base's
+    /// and the base is not one of the five.
+    ///
+    /// The phosphate named is the one on the 5′ oxygen. Of its oxygens
+    /// that join nothing else, the double bonded one is `OP1` and the
+    /// rest follow in id order. Hydrogens have no names.
+    pub fn atom(&self, name: NucleotideAtom) -> Option<AtomId> {
+        self.names.iter().find(|n| n.0 == name).map(|n| n.1)
+    }
+
+    /// The name of atom `id`, if it is in this nucleotide and has one.
+    pub fn atom_name(&self, id: AtomId) -> Option<NucleotideAtom> {
+        self.names.iter().find(|n| n.1 == id).map(|n| n.0)
+    }
+
+    /// Every atom with a name: the phosphate's, the sugar's, the base's.
+    pub fn named_atoms(&self) -> &[(NucleotideAtom, AtomId)] {
+        &self.names
+    }
+
     /// The base's letter, or `N` if it is not one of the five.
     pub fn letter(&self) -> char {
         self.base.map_or('N', Nucleobase::letter)
@@ -135,6 +174,18 @@ impl NucleicAcid {
     pub fn sequence(&self) -> NucleicSequence {
         NucleicSequence::new(self.kind(), self.nucleotides.iter().map(|n| n.base))
     }
+
+    /// The nucleotide at `position`, counted from 1 at the 5′ end as
+    /// sequences are numbered.
+    pub fn nucleotide(&self, position: usize) -> Option<&Nucleotide> {
+        self.nucleotides.get(position.checked_sub(1)?)
+    }
+
+    /// The atom called `name` in the nucleotide at `position`, counted
+    /// from 1: `atom(3, NucleotideAtom::N9)`.
+    pub fn atom(&self, position: usize, name: NucleotideAtom) -> Option<AtomId> {
+        self.nucleotide(position)?.atom(name)
+    }
 }
 
 /// Every run of nucleotides in `mol` joined by phosphates, a nucleotide or
@@ -167,11 +218,17 @@ pub fn nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
         .collect();
     let nucleotide = |unit: &Unit| {
         let base_atoms = base_atoms(mol, unit);
+        let found = bases().find(0, mol, &base_atoms);
+        let (base, base_names) = found.map_or((None, Vec::new()), |(b, l)| (Some(b), l));
+        let mut names = phosphate_names(mol, unit);
+        names.extend(unit.names());
+        names.extend(base_names);
         Nucleotide {
             sugar: unit.sugar,
             anomeric: unit.c1,
-            base: bases().name(0, mol, &base_atoms),
+            base,
             base_atoms,
+            names,
         }
     };
     chains(&follows)
@@ -188,10 +245,59 @@ struct Unit {
     c1: AtomId,
     /// The base's nitrogen on `c1`.
     n: AtomId,
-    /// The oxygens on the 3′ and 5′ carbons.
+    c2: AtomId,
+    c3: AtomId,
+    c4: AtomId,
+    c5: AtomId,
+    /// The ring's oxygen.
+    o4: AtomId,
+    /// The oxygens on the 2′, 3′ and 5′ carbons.
+    o2: Option<AtomId>,
     o3: Option<AtomId>,
     o5: Option<AtomId>,
     sugar: Sugar,
+}
+
+impl Unit {
+    /// The sugar's atoms by name, from the 5′ end round to 1′.
+    fn names(&self) -> Vec<(NucleotideAtom, AtomId)> {
+        use NucleotideAtom::*;
+        [
+            (O5Prime, self.o5),
+            (C5Prime, Some(self.c5)),
+            (C4Prime, Some(self.c4)),
+            (O4Prime, Some(self.o4)),
+            (C3Prime, Some(self.c3)),
+            (O3Prime, self.o3),
+            (C2Prime, Some(self.c2)),
+            (O2Prime, self.o2),
+            (C1Prime, Some(self.c1)),
+        ]
+        .into_iter()
+        .filter_map(|(name, id)| Some((name, id?)))
+        .collect()
+    }
+}
+
+/// The phosphorus on a unit's 5′ oxygen and its oxygens that join nothing
+/// else, by name: the double bonded one first, then in id order.
+fn phosphate_names(mol: &Molecule, unit: &Unit) -> Vec<(NucleotideAtom, AtomId)> {
+    use NucleotideAtom::*;
+    let phosphorus = unit
+        .o5
+        .and_then(|o5| heavy(mol.atom(o5)).find(|p| p.element == Element::Phosphorus));
+    let Some(phosphorus) = phosphorus else {
+        return Vec::new();
+    };
+    let mut oxygens: Vec<(bool, AtomId)> = phosphorus
+        .neighbours()
+        .filter(|(to, _)| to.element == Element::Oxygen && heavy(*to).count() == 1)
+        .map(|(to, bond)| (bond.order() != BondOrder::Double, to.id()))
+        .collect();
+    oxygens.sort();
+    let mut names = vec![(P, phosphorus.id())];
+    names.extend([OP1, OP2, OP3].into_iter().zip(oxygens.iter().map(|o| o.1)));
+    names
 }
 
 fn units(mol: &Molecule) -> Vec<Unit> {
@@ -229,14 +335,21 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Unit> {
         let [c1, c2, c3, c4] = steps.map(at);
         let n = on(c1, Element::Nitrogen)?;
         let c5 = on(c4, Element::Carbon)?;
+        let o2 = on(c2, Element::Oxygen).map(|o| o.id());
         Some(Unit {
             c1,
             n: n.id(),
+            c2,
+            c3,
+            c4,
+            c5: c5.id(),
+            o4: at(0),
+            o2,
             o3: on(c3, Element::Oxygen).map(|o| o.id()),
             o5: heavy(c5)
                 .find(|to| to.element == Element::Oxygen)
                 .map(|o| o.id()),
-            sugar: if on(c2, Element::Oxygen).is_some() {
+            sugar: if o2.is_some() {
                 Sugar::Ribose
             } else {
                 Sugar::Deoxyribose
@@ -268,14 +381,26 @@ fn base_atoms(mol: &Molecule, unit: &Unit) -> Vec<AtomId> {
 
 /// The five bases, cut from [`TABLE`] the way they are cut from any
 /// molecule.
-fn bases() -> &'static Named<Nucleobase> {
-    static BASES: OnceLock<Named<Nucleobase>> = OnceLock::new();
+fn bases() -> &'static Named<Nucleobase, NucleotideAtom> {
+    static BASES: OnceLock<Named<Nucleobase, NucleotideAtom>> = OnceLock::new();
     BASES.get_or_init(|| {
         let mut named = Named::new();
-        for (base, _, smiles) in TABLE {
+        for (base, _, smiles, names) in TABLE {
             let mol = reference(smiles);
             let unit = &units(&mol)[0];
-            named.add(base, 0, &mol, &base_atoms(&mol, unit));
+            let atoms = base_atoms(&mol, unit);
+            // The base is written first, so its atoms are the first ids.
+            let labels: Vec<(AtomId, NucleotideAtom)> = mol
+                .atoms()
+                .zip(names.split(' '))
+                .map(|(atom, name)| {
+                    assert!(atoms.contains(&atom.id()), "{smiles}: {name}");
+                    let name = NucleotideAtom::from_name(name);
+                    (atom.id(), name.unwrap_or_else(|| panic!("{smiles}")))
+                })
+                .collect();
+            assert_eq!(labels.len(), atoms.len(), "{smiles}");
+            named.add(base, 0, &mol, &atoms, &labels);
         }
         named
     })

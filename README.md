@@ -161,6 +161,29 @@ assert!(serine.is_modified() && serine.is_capped());
 assert!(AminoAcid::Ser.side_chain().is_same_molecule(&read("[CH2]O")));
 ```
 
+Find atoms by the names they go by, and by position in a chain:
+
+```rust
+use mm_bio::{AminoAtom, NucleotideAtom, nucleic_acids, peptides};
+use mm_core::Element;
+
+let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+
+// Gly-Ser: the side chain oxygen of residue 2.
+let mol = read("NCC(=O)N[C@@H](CO)C(=O)O");
+let peptide = &peptides(&mol)[0];
+let oxygen = peptide.atom(2, AminoAtom::OG).unwrap();
+assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
+assert_eq!(peptide.residues[1].atom_name(oxygen), Some(AminoAtom::OG));
+assert_eq!(peptide.atom(1, AminoAtom::CB), None); // glycine has none
+
+// Adenosine: the amine on the base, and the 5′ oxygen.
+let mol = read("Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O");
+let rna = &nucleic_acids(&mol)[0];
+assert_eq!(rna.atom(1, NucleotideAtom::N6).unwrap().index(), 0);
+assert!(rna.atom(1, NucleotideAtom::O5Prime).is_some());
+```
+
 Read DNA off a structure:
 
 ```rust
@@ -223,12 +246,19 @@ ends      N acetyl, C amide
 modified  2 phosphoserine, 3 N-methylalanine
 ```
 
+```console
+$ mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA
+S2.OG     O#8
+1.CA      C#2
+```
+
 ## What `mm-bio` recognises
 
 - **Amino acids and residues.** The twenty, L or D, free or with an end open as cut from a chain. Charges, Kekulé forms and hydrogens as atoms or counts do not matter.
 - **Variants.** Each belongs to one of the twenty and reads as its letter: histidine's tautomers and protonated form, disulfide cysteine, phosphoserine, phosphothreonine, phosphotyrosine, selenocysteine, selenomethionine, methionine sulfoxide, hydroxyproline, acetyllysine, pyroglutamate, citrulline. A methyl on the backbone nitrogen is a flag on the residue.
 - **Ends.** Free, open, a peptide bond, a named cap (acetyl, formyl, amide, N-methylamide, methyl ester), or other.
 - **Peptides.** The sequence from N to C terminus, linear or cyclic, `X` for a residue not known.
+- **Atom names.** The PDB's names for the heavy atoms of a residue (`CA`, `OG`, `NE2`) and of a nucleotide (`C5'`, `P`, `N9`), alone or by position in a chain. Atoms that cannot be told apart, such as valine's two methyls, are numbered by id.
 - **DNA and RNA.** The sequence 5′ to 3′, `N` for a base not known; then complement, transcription and translation by any genetic code.
 
 Every kind of chain is found the same way: find the units, say which follows which, and name each unit by comparing its variable part with one cut from a reference molecule. A new variant, cap or base is a row in a table.

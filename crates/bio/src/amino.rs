@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use mm_algo::{fragment, neutralise};
 use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Winding};
 
+use crate::atoms::AminoAtom;
 use crate::chain::chains;
 use crate::named::{Named, reference};
 use crate::{heavy, hydrogens};
@@ -36,84 +37,168 @@ pub enum AminoAcid {
 
 /// Each amino acid with its letter, name, and itself written as SMILES,
 /// in each form its side chain is met in that is not a [`Variant`].
-const TABLE: [(AminoAcid, char, &str, &[&str]); 20] = [
-    (AminoAcid::Ala, 'A', "alanine", &["N[C@@H](C)C(=O)O"]),
+/// A form of an amino acid as SMILES, and the name of each atom in the
+/// order written.
+type Form = (&'static str, &'static str);
+
+const TABLE: [(AminoAcid, char, &str, &[Form]); 20] = [
+    (
+        AminoAcid::Ala,
+        'A',
+        "alanine",
+        &[("N[C@@H](C)C(=O)O", "N CA CB C O OXT")],
+    ),
     (
         AminoAcid::Arg,
         'R',
         "arginine",
         // The guanidine's double bond to the end, or to the chain.
-        &["N[C@@H](CCCNC(=N)N)C(=O)O", "N[C@@H](CCCN=C(N)N)C(=O)O"],
+        &[
+            (
+                "N[C@@H](CCCNC(=N)N)C(=O)O",
+                "N CA CB CG CD NE CZ NH2 NH1 C O OXT",
+            ),
+            (
+                "N[C@@H](CCCN=C(N)N)C(=O)O",
+                "N CA CB CG CD NE CZ NH1 NH2 C O OXT",
+            ),
+            // Charged, for when the hydrogens are atoms and the charge
+            // cannot be taken off.
+            (
+                "N[C@@H](CCCNC(N)=[NH2+])C(=O)O",
+                "N CA CB CG CD NE CZ NH1 NH2 C O OXT",
+            ),
+            (
+                "N[C@@H](CCC[NH+]=C(N)N)C(=O)O",
+                "N CA CB CG CD NE CZ NH1 NH2 C O OXT",
+            ),
+        ],
     ),
     (
         AminoAcid::Asn,
         'N',
         "asparagine",
-        &["N[C@@H](CC(=O)N)C(=O)O"],
+        &[("N[C@@H](CC(=O)N)C(=O)O", "N CA CB CG OD1 ND2 C O OXT")],
     ),
     (
         AminoAcid::Asp,
         'D',
         "aspartic acid",
-        &["N[C@@H](CC(=O)O)C(=O)O"],
+        &[("N[C@@H](CC(=O)O)C(=O)O", "N CA CB CG OD1 OD2 C O OXT")],
     ),
-    (AminoAcid::Cys, 'C', "cysteine", &["N[C@@H](CS)C(=O)O"]),
+    (
+        AminoAcid::Cys,
+        'C',
+        "cysteine",
+        &[("N[C@@H](CS)C(=O)O", "N CA CB SG C O OXT")],
+    ),
     (
         AminoAcid::Gln,
         'Q',
         "glutamine",
-        &["N[C@@H](CCC(=O)N)C(=O)O"],
+        &[("N[C@@H](CCC(=O)N)C(=O)O", "N CA CB CG CD OE1 NE2 C O OXT")],
     ),
     (
         AminoAcid::Glu,
         'E',
         "glutamic acid",
-        &["N[C@@H](CCC(=O)O)C(=O)O"],
+        &[("N[C@@H](CCC(=O)O)C(=O)O", "N CA CB CG CD OE1 OE2 C O OXT")],
     ),
-    (AminoAcid::Gly, 'G', "glycine", &["NCC(=O)O"]),
+    (
+        AminoAcid::Gly,
+        'G',
+        "glycine",
+        &[("NCC(=O)O", "N CA C O OXT")],
+    ),
     (
         AminoAcid::His,
         'H',
         "histidine",
         // The other tautomer is a [`Variant`].
-        &["N[C@@H](Cc1c[nH]cn1)C(=O)O"],
+        &[(
+            "N[C@@H](Cc1c[nH]cn1)C(=O)O",
+            "N CA CB CG CD2 NE2 CE1 ND1 C O OXT",
+        )],
     ),
     (
         AminoAcid::Ile,
         'I',
         "isoleucine",
-        &["N[C@@H]([C@@H](C)CC)C(=O)O"],
+        &[("N[C@@H]([C@@H](C)CC)C(=O)O", "N CA CB CG2 CG1 CD1 C O OXT")],
     ),
-    (AminoAcid::Leu, 'L', "leucine", &["N[C@@H](CC(C)C)C(=O)O"]),
-    (AminoAcid::Lys, 'K', "lysine", &["N[C@@H](CCCCN)C(=O)O"]),
-    (AminoAcid::Met, 'M', "methionine", &["N[C@@H](CCSC)C(=O)O"]),
+    (
+        AminoAcid::Leu,
+        'L',
+        "leucine",
+        &[("N[C@@H](CC(C)C)C(=O)O", "N CA CB CG CD1 CD2 C O OXT")],
+    ),
+    (
+        AminoAcid::Lys,
+        'K',
+        "lysine",
+        &[
+            ("N[C@@H](CCCCN)C(=O)O", "N CA CB CG CD CE NZ C O OXT"),
+            // Charged, as for arginine.
+            ("N[C@@H](CCCC[NH3+])C(=O)O", "N CA CB CG CD CE NZ C O OXT"),
+        ],
+    ),
+    (
+        AminoAcid::Met,
+        'M',
+        "methionine",
+        &[("N[C@@H](CCSC)C(=O)O", "N CA CB CG SD CE C O OXT")],
+    ),
     (
         AminoAcid::Phe,
         'F',
         "phenylalanine",
-        &["N[C@@H](Cc1ccccc1)C(=O)O"],
+        &[(
+            "N[C@@H](Cc1ccccc1)C(=O)O",
+            "N CA CB CG CD1 CE1 CZ CE2 CD2 C O OXT",
+        )],
     ),
-    (AminoAcid::Pro, 'P', "proline", &["N1CCC[C@H]1C(=O)O"]),
-    (AminoAcid::Ser, 'S', "serine", &["N[C@@H](CO)C(=O)O"]),
+    (
+        AminoAcid::Pro,
+        'P',
+        "proline",
+        &[("N1CCC[C@H]1C(=O)O", "N CD CG CB CA C O OXT")],
+    ),
+    (
+        AminoAcid::Ser,
+        'S',
+        "serine",
+        &[("N[C@@H](CO)C(=O)O", "N CA CB OG C O OXT")],
+    ),
     (
         AminoAcid::Thr,
         'T',
         "threonine",
-        &["N[C@@H]([C@H](O)C)C(=O)O"],
+        &[("N[C@@H]([C@H](O)C)C(=O)O", "N CA CB OG1 CG2 C O OXT")],
     ),
     (
         AminoAcid::Trp,
         'W',
         "tryptophan",
-        &["N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O"],
+        &[(
+            "N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O",
+            "N CA CB CG CD1 NE1 CE2 CZ2 CH2 CZ3 CE3 CD2 C O OXT",
+        )],
     ),
     (
         AminoAcid::Tyr,
         'Y',
         "tyrosine",
-        &["N[C@@H](Cc1ccc(O)cc1)C(=O)O"],
+        &[(
+            "N[C@@H](Cc1ccc(O)cc1)C(=O)O",
+            "N CA CB CG CD1 CE1 CZ OH CE2 CD2 C O OXT",
+        )],
     ),
-    (AminoAcid::Val, 'V', "valine", &["N[C@@H](C(C)C)C(=O)O"]),
+    (
+        AminoAcid::Val,
+        'V',
+        "valine",
+        &[("N[C@@H](C(C)C)C(=O)O", "N CA CB CG1 CG2 C O OXT")],
+    ),
 ];
 
 impl AminoAcid {
@@ -151,7 +236,7 @@ impl AminoAcid {
 
     /// The free L-amino acid as SMILES, neutral.
     pub const fn smiles(self) -> &'static str {
-        TABLE[self as usize].3[0]
+        TABLE[self as usize].3[0].0
     }
 
     /// The side chain on its own, neutral: everything on the α carbon but
@@ -202,90 +287,104 @@ pub enum Variant {
 
 /// Each variant with the amino acid it is a form of, its name, and that
 /// amino acid in this form as SMILES.
-const VARIANTS: [(Variant, AminoAcid, &str, &str); 14] = [
+const VARIANTS: [(Variant, AminoAcid, &str, &str, &str); 14] = [
     (
         Variant::HisDelta,
         AminoAcid::His,
         "histidine (Nδ1-H)",
         "N[C@@H](Cc1cnc[nH]1)C(=O)O",
+        "N CA CB CG CD2 NE2 CE1 ND1 C O OXT",
     ),
     (
         Variant::HisEpsilon,
         AminoAcid::His,
         "histidine (Nε2-H)",
         "N[C@@H](Cc1c[nH]cn1)C(=O)O",
+        "N CA CB CG CD2 NE2 CE1 ND1 C O OXT",
     ),
     (
         Variant::HisProtonated,
         AminoAcid::His,
         "histidine (protonated)",
         "N[C@@H](Cc1c[nH]c[nH+]1)C(=O)O",
+        "N CA CB CG CD2 NE2 CE1 ND1 C O OXT",
     ),
     (
         Variant::CysDisulfide,
         AminoAcid::Cys,
         "cysteine (disulfide)",
         "N[C@@H](C[S])C(=O)O",
+        "N CA CB SG C O OXT",
     ),
     (
         Variant::Phosphoserine,
         AminoAcid::Ser,
         "phosphoserine",
         "N[C@@H](COP(=O)(O)O)C(=O)O",
+        "N CA CB OG - - - - C O OXT",
     ),
     (
         Variant::Phosphothreonine,
         AminoAcid::Thr,
         "phosphothreonine",
         "N[C@@H]([C@H](OP(=O)(O)O)C)C(=O)O",
+        "N CA CB OG1 - - - - CG2 C O OXT",
     ),
     (
         Variant::Phosphotyrosine,
         AminoAcid::Tyr,
         "phosphotyrosine",
         "N[C@@H](Cc1ccc(OP(=O)(O)O)cc1)C(=O)O",
+        "N CA CB CG CD1 CE1 CZ OH - - - - CE2 CD2 C O OXT",
     ),
     (
         Variant::Selenocysteine,
         AminoAcid::Cys,
         "selenocysteine",
         "N[C@@H](C[SeH])C(=O)O",
+        "N CA CB - C O OXT",
     ),
     (
         Variant::Selenomethionine,
         AminoAcid::Met,
         "selenomethionine",
         "N[C@@H](CC[Se]C)C(=O)O",
+        "N CA CB CG - CE C O OXT",
     ),
     (
         Variant::MethionineSulfoxide,
         AminoAcid::Met,
         "methionine sulfoxide",
         "N[C@@H](CCS(C)=O)C(=O)O",
+        "N CA CB CG SD CE - C O OXT",
     ),
     (
         Variant::Hydroxyproline,
         AminoAcid::Pro,
         "hydroxyproline",
         "C1[C@H](CN[C@@H]1C(=O)O)O",
+        "CB CG CD N CA C O OXT -",
     ),
     (
         Variant::Acetyllysine,
         AminoAcid::Lys,
         "acetyllysine",
         "N[C@@H](CCCCNC(C)=O)C(=O)O",
+        "N CA CB CG CD CE NZ - - - C O OXT",
     ),
     (
         Variant::Pyroglutamate,
         AminoAcid::Glu,
         "pyroglutamic acid",
         "O=C1CC[C@H](N1)C(=O)O",
+        "OE1 CD CG CB CA N C O OXT",
     ),
     (
         Variant::Citrulline,
         AminoAcid::Arg,
         "citrulline",
         "N[C@@H](CCCNC(N)=O)C(=O)O",
+        "N CA CB CG CD NE CZ - - C O OXT",
     ),
 ];
 
@@ -423,9 +522,38 @@ pub struct Residue {
     pub n_end: End,
     /// What is on the carbonyl carbon.
     pub c_end: End,
+    /// The atoms that have names, the backbone's first.
+    names: Vec<(AminoAtom, AtomId)>,
 }
 
 impl Residue {
+    /// The atom called `name`: `CA`, or serine's `OG`. `None` if this
+    /// residue has no such atom, or its amino acid is not known.
+    ///
+    /// The backbone's atoms always have their names. A side chain's have
+    /// theirs if it is one of the twenty or a [`Variant`], in which case
+    /// the atoms the variant adds have none. Hydrogens have none.
+    ///
+    /// A charged side chain has the names of the neutral one.
+    ///
+    /// Where two atoms cannot be told apart, the one with the lower id is
+    /// numbered 1: valine's `CG1` and `CG2`, leucine's `CD1` and `CD2`,
+    /// the two sides of phenylalanine's and tyrosine's ring, and
+    /// arginine's `NH1` and `NH2` when neither has the double bond.
+    pub fn atom(&self, name: AminoAtom) -> Option<AtomId> {
+        self.names.iter().find(|n| n.0 == name).map(|n| n.1)
+    }
+
+    /// The name of atom `id`, if it is in this residue and has one.
+    pub fn atom_name(&self, id: AtomId) -> Option<AminoAtom> {
+        self.names.iter().find(|n| n.1 == id).map(|n| n.0)
+    }
+
+    /// Every atom with a name, the backbone's first.
+    pub fn named_atoms(&self) -> &[(AminoAtom, AtomId)] {
+        &self.names
+    }
+
     /// The one-letter code of the residue's amino acid, whatever form it
     /// is in, or `X` if it is not one of the twenty or a variant of one.
     pub fn letter(&self) -> char {
@@ -461,6 +589,18 @@ impl Peptide {
     pub fn sequence(&self) -> String {
         self.residues.iter().map(Residue::letter).collect()
     }
+
+    /// The residue at `position`, counted from 1 at the N terminus as
+    /// sequences are numbered.
+    pub fn residue(&self, position: usize) -> Option<&Residue> {
+        self.residues.get(position.checked_sub(1)?)
+    }
+
+    /// The atom called `name` in the residue at `position`, counted from
+    /// 1: `atom(12, AminoAtom::OG)` for Ser12's side chain oxygen.
+    pub fn atom(&self, position: usize, name: AminoAtom) -> Option<AtomId> {
+        self.residue(position)?.atom(name)
+    }
 }
 
 /// Every amino acid residue in `mol`, in order of its α carbon.
@@ -489,8 +629,25 @@ pub fn residues(mol: &Molecule) -> Vec<Residue> {
         .iter()
         .map(|unit| {
             let side = Side::of(mol, unit, &backbone);
-            let named = side_chains().name(side.to_nitrogen, mol, &side.atoms);
+            let found = side_chains().find(side.to_nitrogen, mol, &side.atoms);
+            let (named, mut side_names) = found.map_or((None, Vec::new()), |(n, l)| (Some(n), l));
+            if let Some((amino_acid, _)) = named {
+                settle(mol, amino_acid, unit.ca, &mut side_names);
+            }
             let (n_end, n_methyl) = n_end(mol, unit, &side.atoms, &units, &backbone);
+            let c_end = c_end(mol, unit, &units, &backbone);
+            let mut names = vec![
+                (AminoAtom::N, unit.n),
+                (AminoAtom::CA, unit.ca),
+                (AminoAtom::C, unit.c),
+                (AminoAtom::O, unit.o),
+            ];
+            if c_end == End::Free {
+                let hydroxyl =
+                    heavy(mol.atom(unit.c)).find(|to| ![unit.ca, unit.o].contains(&to.id()));
+                names.extend(hydroxyl.map(|to| (AminoAtom::OXT, to.id())));
+            }
+            names.extend(side_names);
             Residue {
                 nitrogen: unit.n,
                 alpha: unit.ca,
@@ -501,8 +658,9 @@ pub fn residues(mol: &Molecule) -> Vec<Residue> {
                 n_methyl,
                 chirality: chirality(mol, unit, &side.roots),
                 n_end,
-                c_end: c_end(mol, unit, &units, &backbone),
+                c_end,
                 side_chain: side.atoms,
+                names,
             }
         })
         .collect()
@@ -650,28 +808,94 @@ impl Side {
     }
 }
 
+type SideChains = Named<(AminoAcid, Option<Variant>), AminoAtom>;
+
 /// The side chains of the twenty and their variants, cut from [`TABLE`]
 /// and [`VARIANTS`] the way they are cut from any molecule.
-fn side_chains() -> &'static Named<(AminoAcid, Option<Variant>)> {
-    static SIDE_CHAINS: OnceLock<Named<(AminoAcid, Option<Variant>)>> = OnceLock::new();
+fn side_chains() -> &'static SideChains {
+    static SIDE_CHAINS: OnceLock<SideChains> = OnceLock::new();
     SIDE_CHAINS.get_or_init(|| {
         let mut named = Named::new();
-        let mut add = |name, smiles| {
+        let mut add = |name, smiles: &str, names: &str| {
             let (mol, side) = reference_side(smiles);
-            named.add(name, side.to_nitrogen, &mol, &side.atoms);
+            let names: Vec<&str> = names.split(' ').collect();
+            assert_eq!(names.len(), mol.len(), "{smiles}");
+            let labels: Vec<(AtomId, AminoAtom)> = side
+                .atoms
+                .iter()
+                .filter(|id| names[id.index()] != "-")
+                .map(|&id| {
+                    let name = AminoAtom::from_name(names[id.index()]);
+                    (
+                        id,
+                        name.unwrap_or_else(|| panic!("{smiles}: {}", names[id.index()])),
+                    )
+                })
+                .collect();
+            named.add(name, side.to_nitrogen, &mol, &side.atoms, &labels);
         };
         // The variants first: where one is also listed as its amino acid,
         // as a histidine tautomer is, the first to match is the name.
-        for (variant, amino_acid, _, smiles) in VARIANTS {
-            add((amino_acid, Some(variant)), smiles);
+        for (variant, amino_acid, _, smiles, names) in VARIANTS {
+            add((amino_acid, Some(variant)), smiles, names);
         }
         for (amino_acid, _, _, forms) in TABLE {
-            for smiles in forms {
-                add((amino_acid, None), smiles);
+            for (smiles, names) in forms {
+                add((amino_acid, None), smiles, names);
             }
         }
         named
     })
+}
+
+/// Puts right the names of a side chain's atoms that the side chain alone
+/// does not tell apart, which the reference named either way.
+///
+/// Proline's ring is the same from either end once cut out, so its `CB`
+/// is the end on the α carbon `ca`. Atoms that really are alike are
+/// numbered by id: the one with the lower id is 1.
+fn settle(mol: &Molecule, amino_acid: AminoAcid, ca: AtomId, names: &mut [(AminoAtom, AtomId)]) {
+    use AminoAtom::*;
+    let id = |names: &[(AminoAtom, AtomId)], name| names.iter().find(|n| n.0 == name).map(|n| n.1);
+    let swap = |names: &mut [(AminoAtom, AtomId)], pairs: &[(AminoAtom, AminoAtom)]| {
+        for (name, _) in names.iter_mut() {
+            for &(a, b) in pairs {
+                if *name == a {
+                    *name = b;
+                } else if *name == b {
+                    *name = a;
+                }
+            }
+        }
+    };
+    if amino_acid == AminoAcid::Pro {
+        let on_alpha = |at| mol.bond_between(at, ca).is_some();
+        if id(names, CB).is_some_and(|cb| !on_alpha(cb)) && id(names, CD).is_some_and(on_alpha) {
+            swap(names, &[(CB, CD)]);
+        }
+        return;
+    }
+    let pairs: &[(AminoAtom, AminoAtom)] = match amino_acid {
+        AminoAcid::Val => &[(CG1, CG2)],
+        AminoAcid::Leu => &[(CD1, CD2)],
+        // The two sides of the ring, each δ beside its ε.
+        AminoAcid::Phe | AminoAcid::Tyr => &[(CD1, CD2), (CE1, CE2)],
+        AminoAcid::Arg => &[(NH1, NH2)],
+        _ => return,
+    };
+    let (Some(one), Some(two)) = (id(names, pairs[0].0), id(names, pairs[0].1)) else {
+        return;
+    };
+    if amino_acid == AminoAcid::Arg {
+        // Alike only when neither has the guanidine's double bond.
+        let order = |n| Some(mol.bond(mol.bond_between(id(names, CZ)?, n)?).order());
+        if order(one) != order(two) {
+            return;
+        }
+    }
+    if one > two {
+        swap(names, pairs);
+    }
 }
 
 /// `variant` as found with charges taken off, put right for the molecule
@@ -736,7 +960,7 @@ fn caps() -> &'static [Named<Cap>; 2] {
                     .find(|&to| to != unit.ca && to != unit.o)
                     .expect("a capped end");
                 let atoms = group(&mol, first, end(unit), &backbone).expect("a cap");
-                named.add(cap, 0, &mol, &atoms);
+                named.add(cap, 0, &mol, &atoms, &[]);
             }
             named
         };

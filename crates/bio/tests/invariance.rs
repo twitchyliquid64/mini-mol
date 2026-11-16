@@ -129,6 +129,8 @@ struct Facts {
     n_methyl: bool,
     charge: i8,
     side_chain_atoms: usize,
+    /// The names its atoms have, sorted.
+    names: Vec<&'static str>,
 }
 
 fn facts(mol: &Molecule, residue: &Residue) -> Facts {
@@ -141,6 +143,11 @@ fn facts(mol: &Molecule, residue: &Residue) -> Facts {
         n_methyl: residue.n_methyl,
         charge: residue.side_chain_charge,
         side_chain_atoms: residue.side_chain.iter().filter(heavy).count(),
+        names: {
+            let mut names: Vec<_> = residue.named_atoms().iter().map(|n| n.0.name()).collect();
+            names.sort();
+            names
+        },
     }
 }
 
@@ -150,7 +157,14 @@ enum Reading {
     AminoAcid(Facts),
     Residue(Facts),
     Peptide(bool, Vec<Facts>),
-    Nucleic(NucleicKind, bool, String, Vec<Sugar>),
+    /// With the names each nucleotide's atoms have, sorted.
+    Nucleic(
+        NucleicKind,
+        bool,
+        String,
+        Vec<Sugar>,
+        Vec<Vec<&'static str>>,
+    ),
     Other,
 }
 
@@ -179,16 +193,26 @@ fn reading(mol: &Molecule) -> Reading {
         Classification::NucleicAcid(found) => {
             let letters: Vec<char> = found.nucleotides.iter().map(|n| n.letter()).collect();
             let sugars: Vec<Sugar> = found.nucleotides.iter().map(|n| n.sugar).collect();
-            let (letters, sugars) = if found.cyclic {
-                (turned(&letters), turned(&sugars))
+            let names: Vec<Vec<&str>> = found
+                .nucleotides
+                .iter()
+                .map(|n| {
+                    let mut names: Vec<_> = n.named_atoms().iter().map(|a| a.0.name()).collect();
+                    names.sort();
+                    names
+                })
+                .collect();
+            let (letters, sugars, names) = if found.cyclic {
+                (turned(&letters), turned(&sugars), turned(&names))
             } else {
-                (letters, sugars)
+                (letters, sugars, names)
             };
             Reading::Nucleic(
                 found.kind(),
                 found.cyclic,
                 letters.into_iter().collect(),
                 sugars,
+                names,
             )
         }
         Classification::Other => Reading::Other,
@@ -243,8 +267,8 @@ fn neutral() -> Vec<String> {
     all
 }
 
-/// Molecules with charges, which are only taken off hydrogens held as
-/// counts.
+/// Molecules with charges. A charge is only taken off hydrogens held as
+/// counts, so with hydrogens as atoms these are read charged.
 const CHARGED: [&str; 6] = [
     "[NH3+][C@@H](C)C(=O)[O-]",
     "[NH3+][C@@H](CCCC[NH3+])C(=O)[O-]",
@@ -268,9 +292,7 @@ fn a_molecule_reads_the_same_however_it_is_held() {
         let expected = reading(&mol);
         assert_ne!(expected, Reading::Other, "{input}");
         for (way, other) in every_way(&mol) {
-            if !way.ends_with("hydrogen atoms") {
-                assert_eq!(reading(&other), expected, "{input}, {way}");
-            }
+            assert_eq!(reading(&other), expected, "{input}, {way}");
         }
     }
 }
@@ -300,6 +322,11 @@ fn the_finders_agree_with_each_other() {
             assert!(mol.bond_between(residue.alpha, residue.carbonyl).is_some());
             assert!(residue.side_chain.iter().all(|id| !backbone.contains(id)));
             assert!(residue.side_chain.is_sorted());
+            for &(name, id) in residue.named_atoms() {
+                assert!(name.name().starts_with(mol.atom(id).element.symbol()));
+                let in_residue = residue.side_chain.contains(&id) || backbone.contains(&id);
+                assert!(in_residue || mol.bond_between(id, residue.carbonyl).is_some());
+            }
             if let Some(variant) = residue.variant {
                 assert_eq!(Some(variant.amino_acid()), residue.amino_acid, "{input}");
             }

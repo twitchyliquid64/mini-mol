@@ -36,6 +36,7 @@
 //! [`side_chain_charge`](Residue::side_chain_charge) and [`Variant`].
 
 mod amino;
+mod atoms;
 mod chain;
 mod classify;
 mod named;
@@ -43,6 +44,7 @@ mod nucleic;
 pub mod sequence;
 
 pub use amino::{AminoAcid, Cap, Chirality, End, Peptide, Residue, Variant, peptides, residues};
+pub use atoms::{AminoAtom, NucleotideAtom};
 pub use classify::{Classification, classify};
 pub use nucleic::{NucleicAcid, Nucleobase, Nucleotide, Sugar, nucleic_acids};
 

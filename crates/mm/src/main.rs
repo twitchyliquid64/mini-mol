@@ -4,6 +4,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 
 mod classify;
+mod locate;
 mod smiles;
 
 #[derive(Parser)]
@@ -30,6 +31,12 @@ enum Command {
                       mm classify 'NCC(=O)N[C@@H](C)C(=O)O'"
     )]
     Classify(classify::ClassifyArgs),
+    /// Find atoms of a peptide or nucleic acid by their names
+    #[command(
+        long_about = "Read a SMILES string of an amino acid, peptide, DNA or RNA and find atoms by position in the chain and atom name: 2.OG is the OG of the second residue, and S2.OG also checks that residue is serine. Positions count from 1, from the N terminus or the 5′ end. Nucleotide atoms are named as in 1.C5' and 1.N9. With no locants, every named atom is listed.\n\nAtoms are shown as their element and their position in the order the SMILES writes them, from 1.\n\n   \
+                      mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA"
+    )]
+    Locate(locate::LocateArgs),
     /// Generate shell completion script
     #[command(
         long_about = "Generate a shell tab-completion script for mm.\nSupported shells include bash, zsh, elvish and fish.\n\n   source <(mm completions bash)"
@@ -47,6 +54,7 @@ fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Smiles(args) => smiles::run(args),
         Command::Classify(args) => classify::run(args),
+        Command::Locate(args) => locate::run(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,

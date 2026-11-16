@@ -206,6 +206,7 @@ fn amino_acids_outside_the_twenty() {
 fn variants_belong_to_their_amino_acid() {
     for (i, variant) in Variant::ALL.into_iter().enumerate() {
         assert_eq!(variant as usize, i);
+        assert!(!variant.name().is_empty());
         let found = residues(&read(variant.smiles()));
         assert_eq!(found.len(), 1, "{variant:?}");
         assert_eq!(found[0].variant, Some(variant), "{variant:?}");

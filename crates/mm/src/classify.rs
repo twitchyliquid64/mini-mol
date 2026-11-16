@@ -171,4 +171,48 @@ mod tests {
             "kind      not an amino acid, peptide or nucleic acid\n"
         );
     }
+
+    #[test]
+    fn describes_ends_variants_and_modifications() {
+        // Capped, with a phosphoserine and an N-methylalanine.
+        assert_eq!(
+            described("CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N"),
+            "kind      peptide, 3 residues\nsequence  GSA\n\
+             ends      N acetyl, C amide\nmodified  2 phosphoserine, 3 N-methylalanine\n"
+        );
+        // A methyl ester, and an end that is no cap with a name.
+        assert_eq!(
+            described("NCC(=O)NCC(=O)OC"),
+            "kind      peptide, 2 residues\nsequence  GG\nends      N free, C methyl ester\n"
+        );
+        assert_eq!(
+            described("O=C(c1ccccc1)NCC(=O)NCC(=O)O"),
+            "kind      peptide, 2 residues\nsequence  GG\nends      N other, C free\n"
+        );
+        // A ring has no ends to speak of.
+        assert_eq!(
+            described("C1C(=O)N[C@@H](C)C(=O)N1"),
+            "kind      cyclic peptide, 2 residues\nsequence  GA\n"
+        );
+        assert_eq!(
+            described("N[C@H](COP(=O)(O)O)C(=O)O"),
+            "kind      amino acid\nis        D-phosphoserine, a form of serine (Ser, S)\n"
+        );
+        assert_eq!(
+            described("CNCC(=O)O"),
+            "kind      amino acid\nis        N-methylglycine, a form of glycine (Gly, G)\n"
+        );
+        assert_eq!(
+            described("NCCC[C@H](N)C(=O)O"),
+            "kind      amino acid\nis        not one of the twenty\n"
+        );
+        assert_eq!(
+            described("N[C@@H](C)[C]=O"),
+            "kind      amino acid residue\nis        L-alanine (Ala, A)\nends      N free, C open\n"
+        );
+        assert_eq!(
+            described("OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)CC1O"),
+            "kind      DNA, 2 nucleotides\nsequence  TA\n"
+        );
+    }
 }
