@@ -4,8 +4,8 @@
 use mm_algo::neutralise;
 use mm_bio::sequence::NucleicKind;
 use mm_bio::{
-    AminoAcid, Chirality, Classification, End, Residue, Sugar, Variant, classify, nucleic_acids,
-    peptides, residues,
+    AminoAcid, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, Residue, Sugar, Variant,
+    classify, nucleic_acids, peptides, residues,
 };
 use mm_core::{Atom, AtomId, BondOrder, Element, Molecule, MoleculeBuilder, Neighbour};
 use mm_parse::smiles;
@@ -165,6 +165,13 @@ enum Reading {
         Vec<Sugar>,
         Vec<Vec<&'static str>>,
     ),
+    /// The name of each sugar, and the two ends of each bond between
+    /// them: a sugar's name and the number of its carbon. Sorted, as the
+    /// units come in atom order, and a bond between two anomeric carbons
+    /// is given from the earlier.
+    Sugar(Vec<String>, Vec<[(String, usize); 2]>),
+    /// The kind of lipid, with its chains sorted.
+    Lipid(String),
     Other,
 }
 
@@ -215,6 +222,41 @@ fn reading(mol: &Molecule) -> Reading {
                 names,
             )
         }
+        Classification::Saccharide(sugar) => {
+            let name = |unit: usize| sugar.units[unit].name();
+            let mut names: Vec<String> = (0..sugar.units.len()).map(name).collect();
+            let mut links: Vec<_> = sugar
+                .links
+                .iter()
+                .map(|link| {
+                    let anomeric = match sugar.units[link.from].carbonyl {
+                        Carbonyl::Aldose => 1,
+                        Carbonyl::Ketose => 2,
+                    };
+                    let mut ends = [(name(link.from), anomeric), (name(link.to), link.position)];
+                    ends.sort();
+                    ends
+                })
+                .collect();
+            names.sort();
+            links.sort();
+            Reading::Sugar(names, links)
+        }
+        Classification::Lipid(found) => {
+            let sorted = |chains: &[FattyAcid]| {
+                let mut each: Vec<String> = chains.iter().map(|c| c.shorthand()).collect();
+                each.sort();
+                each.join(" ")
+            };
+            Reading::Lipid(match found {
+                Lipid::FattyAcid(acid) => format!("fatty acid {:?}", acid.name()),
+                Lipid::Glyceride(found) => format!("{} {}", found.name(), sorted(&found.chains)),
+                Lipid::Phospholipid(found) => {
+                    format!("{:?} {}", found.head, sorted(&found.chains))
+                }
+                Lipid::Steroid(found) => format!("steroid {}", found.nucleus.len()),
+            })
+        }
         Classification::Other => Reading::Other,
     }
 }
@@ -261,6 +303,17 @@ fn neutral() -> Vec<String> {
             "Nc1ncnc2c1ncn2C1OC(COP(=O)(O)OP(=O)(O)OP(=O)(O)O)C(O)C1O",
             "CC(=O)Oc1ccccc1C(=O)O",
             "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
+            // α-D-glucose as a ring, D-fructose open, sucrose and lactose.
+            "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O)O)O)O)O",
+            "C([C@H]([C@H]([C@@H](C(=O)CO)O)O)O)O",
+            "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O",
+            "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]2[C@H](O[C@H]([C@@H]([C@H]2O)O)O)CO)O)O)O)O",
+            // Linoleic acid, a triglyceride, a phosphatidylethanolamine
+            // and cholesterol.
+            r"CCCCC/C=C\C/C=C\CCCCCCCC(=O)O",
+            r"CCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCC/C=C\CCCCCCCC)COC(=O)CCCCCCCCCCCCCCC",
+            "CCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCCN)OC(=O)CCCCCCCCCCCCC",
+            "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C",
         ]
         .map(str::to_owned),
     );
@@ -269,7 +322,9 @@ fn neutral() -> Vec<String> {
 
 /// Molecules with charges. A charge is only taken off hydrogens held as
 /// counts, so with hydrogens as atoms these are read charged.
-const CHARGED: [&str; 6] = [
+const CHARGED: [&str; 8] = [
+    "CCCCCCCCCCCCCCCC(=O)[O-]",
+    "CCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCCCCCCCC",
     "[NH3+][C@@H](C)C(=O)[O-]",
     "[NH3+][C@@H](CCCC[NH3+])C(=O)[O-]",
     "N[C@@H](Cc1c[nH]c[nH+]1)C(=O)O",

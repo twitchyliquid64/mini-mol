@@ -1,12 +1,16 @@
 //! Recognising the molecules of biochemistry in a
 //! [`Molecule`](mm_core::Molecule): amino acids and their residues,
-//! peptides, and DNA and RNA, with the sequences they spell.
+//! peptides, and DNA and RNA, with the sequences they spell; simple sugars
+//! and the chains they make; fatty acids, glycerides, phospholipids and
+//! steroids.
 //!
 //! Start with [`classify`], which says which of these a molecule is. The
 //! finders behind it are there for molecules that are more than one thing,
-//! or that hold these as parts: [`residues`], [`peptides`] and
-//! [`nucleic_acids`]. Sequences as text, and translating one into protein,
-//! are in [`sequence`].
+//! or that hold these as parts: [`residues`], [`peptides`],
+//! [`nucleic_acids`], [`saccharides`] and [`lipid`]. Sequences as text, and
+//! translating one into protein, are in [`sequence`]. A molecule that is
+//! none of these may still be an alcohol or a ketone: its functional groups
+//! are found by [`mm_algo::functional_groups`].
 //!
 //! # How a chain is found
 //!
@@ -39,14 +43,20 @@ mod amino;
 mod atoms;
 mod chain;
 mod classify;
+mod lipid;
 mod named;
 mod nucleic;
 pub mod sequence;
+mod sugar;
 
 pub use amino::{AminoAcid, Cap, Chirality, End, Peptide, Residue, Variant, peptides, residues};
 pub use atoms::{AminoAtom, NucleotideAtom};
 pub use classify::{Classification, classify};
+pub use lipid::{DoubleBond, FattyAcid, Glyceride, HeadGroup, Lipid, Phospholipid, Steroid, lipid};
 pub use nucleic::{NucleicAcid, Nucleobase, Nucleotide, Sugar, nucleic_acids};
+pub use sugar::{
+    Anomer, Carbonyl, Glycosidic, Monosaccharide, RingForm, Saccharide, SugarName, saccharides,
+};
 
 use mm_core::{AtomRef, Element};
 

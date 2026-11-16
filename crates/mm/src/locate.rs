@@ -86,7 +86,9 @@ impl Chain {
             }
             Classification::Peptide(peptide) => Ok(Chain::Peptide(peptide)),
             Classification::NucleicAcid(found) => Ok(Chain::Nucleic(found)),
-            Classification::Other => Err("not an amino acid, peptide or nucleic acid".to_owned()),
+            Classification::Saccharide(_) | Classification::Lipid(_) | Classification::Other => {
+                Err("not an amino acid, peptide or nucleic acid".to_owned())
+            }
         }
     }
 

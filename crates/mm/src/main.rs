@@ -25,9 +25,9 @@ enum Command {
                       mm smiles 'Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine'"
     )]
     Smiles(smiles::SmilesArgs),
-    /// Say whether a molecule is an amino acid, peptide, DNA or RNA
+    /// Say what kind of molecule a SMILES is: a peptide, DNA, a sugar, an alcohol
     #[command(
-        long_about = "Read a SMILES string and say whether the molecule is an amino acid, an amino acid residue, a peptide, or DNA or RNA, with the sequence of a peptide or nucleic acid.\n\n   \
+        long_about = "Read a SMILES string and say whether the molecule is an amino acid, an amino acid residue, a peptide, or DNA or RNA, with the sequence of a peptide or nucleic acid; a simple sugar, by name; or a fatty acid, glyceride, phospholipid or steroid. A molecule that is none of these is given by its functional groups: an alcohol, a ketone, an alkane.\n\n   \
                       mm classify 'NCC(=O)N[C@@H](C)C(=O)O'"
     )]
     Classify(classify::ClassifyArgs),

@@ -193,8 +193,9 @@ fn amino_acids_outside_the_twenty() {
         "N[C@@H](C)C(=O)OC",
         "N[C@@H](C)C=O",
         "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
-        "OCC1OC(O)C(O)C(O)C1O",
-        "OCC1OC(O)C(O)C1O",
+        // Methyl glycosides: a sugar, with something on it.
+        "OCC1OC(OC)C(O)C(O)C1O",
+        "OCC1OC(OC)C(O)C1O",
         "O",
         "",
     ] {

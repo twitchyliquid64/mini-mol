@@ -1,13 +1,15 @@
-//! `mm classify`: say whether a molecule is an amino acid, a peptide or a
-//! nucleic acid, and its sequence.
+//! `mm classify`: say whether a molecule is an amino acid, a peptide, a
+//! nucleic acid, a sugar or a lipid, or failing those what its functional
+//! groups make it.
 
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
+use mm_algo::{FunctionalGroup, GroupKind, functional_groups};
 use mm_bio::sequence::NucleicKind;
-use mm_bio::{Chirality, Classification, End, Residue};
-use mm_core::Molecule;
+use mm_bio::{Chirality, Classification, End, FattyAcid, Lipid, Residue, Saccharide};
+use mm_core::{Element, Molecule};
 use mm_parse::smiles;
 
 #[derive(Args)]
@@ -90,14 +92,152 @@ fn describe(mol: &Molecule) -> String {
             line("kind", format!("{ring}{kind}, {n} nucleotide{s}"));
             line("sequence", found.sequence().to_string());
         }
+        Classification::Saccharide(sugar) => saccharide(&sugar, &mut line),
+        Classification::Lipid(Lipid::FattyAcid(acid)) => {
+            line("kind", "fatty acid".to_owned());
+            line("is", chain(&acid));
+        }
+        Classification::Lipid(Lipid::Glyceride(found)) => {
+            line("kind", found.name().to_owned());
+            line("chains", chains(&found.chains));
+        }
+        Classification::Lipid(Lipid::Phospholipid(found)) => {
+            line("kind", "phospholipid".to_owned());
+            if let Some(name) = found.name() {
+                line("is", name.to_owned());
+            }
+            line("chains", chains(&found.chains));
+        }
+        Classification::Lipid(Lipid::Steroid(_)) => line("kind", "steroid".to_owned()),
         Classification::Other => {
+            let groups = functional_groups(mol);
             line(
                 "kind",
-                "not an amino acid, peptide or nucleic acid".to_owned(),
+                simple_kind(mol, &groups).unwrap_or("other").to_owned(),
             );
+            if !groups.is_empty() {
+                line("groups", counted(&groups));
+            }
         }
     }
     out
+}
+
+fn saccharide(sugar: &Saccharide, line: &mut impl FnMut(&str, String)) {
+    let names: Vec<String> = sugar.units.iter().map(|unit| unit.name()).collect();
+    if let [unit] = &sugar.units[..] {
+        line("kind", "monosaccharide".to_owned());
+        let class = match unit.sugar {
+            Some(_) => format!(" ({})", unit.class()),
+            None => String::new(),
+        };
+        line("is", format!("{}{class}", names[0]));
+        return;
+    }
+    line(
+        "kind",
+        match sugar.units.len() {
+            2 => "disaccharide".to_owned(),
+            3 => "trisaccharide".to_owned(),
+            n => format!("oligosaccharide, {n} units"),
+        },
+    );
+    line("units", names.join(", "));
+    let links: Vec<String> = sugar
+        .links
+        .iter()
+        .map(|link| {
+            let from = sugar.units[link.from].carbons.iter();
+            let anomeric = sugar.units[link.from].anomeric();
+            let carbon = from.take_while(|&&c| c != anomeric).count() + 1;
+            format!(
+                "{} C{carbon} to {} C{}",
+                link.from + 1,
+                link.to + 1,
+                link.position
+            )
+        })
+        .collect();
+    line("links", links.join(", "));
+}
+
+/// A fatty acid by name and shorthand: `oleic acid, 18:1 (9Z)`.
+fn chain(acid: &FattyAcid) -> String {
+    match acid.name() {
+        Some(name) => format!("{name}, {}", acid.shorthand()),
+        None => acid.shorthand(),
+    }
+}
+
+fn chains(acids: &[FattyAcid]) -> String {
+    let each: Vec<String> = acids.iter().map(chain).collect();
+    each.join("; ")
+}
+
+/// The class of compound a molecule's groups make it, where it has
+/// groups of one kind only and no atom that is in none: an alcohol, a
+/// ketone. Double bonds and aromatic rings do not count against that, and
+/// with no other group they are the kind.
+fn simple_kind(mol: &Molecule, groups: &[FunctionalGroup]) -> Option<&'static str> {
+    let carbon_only = |kind| {
+        matches!(
+            kind,
+            GroupKind::Alkene | GroupKind::Alkyne | GroupKind::Arene
+        )
+    };
+    let in_group = |id| {
+        let mut holding = groups.iter().filter(|group| group.atoms.contains(&id));
+        holding.any(|group| !carbon_only(group.kind))
+    };
+    let known = mol.atoms().all(|atom| {
+        matches!(atom.element, Element::Carbon | Element::Hydrogen) || in_group(atom.id())
+    });
+    if !known || !mol.atoms().any(|atom| atom.element == Element::Carbon) {
+        return None;
+    }
+    let has = |kind| groups.iter().any(|group| group.kind == kind);
+    let mut classes: Vec<&str> = groups
+        .iter()
+        .filter_map(|group| match group.kind {
+            kind if carbon_only(kind) => None,
+            GroupKind::Alcohol(_) => Some("alcohol"),
+            GroupKind::Amine(_) => Some("amine"),
+            kind => Some(kind.name()),
+        })
+        .collect();
+    let count = classes.len();
+    classes.sort();
+    classes.dedup();
+    Some(match (&classes[..], count) {
+        (&[], _) if has(GroupKind::Arene) => "aromatic hydrocarbon",
+        (&[], _) if has(GroupKind::Alkyne) => "alkyne",
+        (&[], _) if has(GroupKind::Alkene) => "alkene",
+        (&[], _) => "alkane",
+        (&["alcohol"], 2) => "diol",
+        (&["alcohol"], 3) => "triol",
+        (&["alcohol"], 4..) => "polyol",
+        (&["nitro group"], _) => "nitro compound",
+        (&[class], _) => class,
+        _ => return None,
+    })
+}
+
+/// Each kind of group with how many there are: `2 primary alcohols`.
+fn counted(groups: &[FunctionalGroup]) -> String {
+    let mut kinds: Vec<GroupKind> = groups.iter().map(|group| group.kind).collect();
+    kinds.sort();
+    kinds.dedup();
+    let each: Vec<String> = kinds
+        .iter()
+        .map(|kind| {
+            let n = groups.iter().filter(|group| group.kind == *kind).count();
+            match n {
+                1 => kind.name().to_owned(),
+                _ => format!("{n} {}s", kind.name()),
+            }
+        })
+        .collect();
+    each.join(", ")
 }
 
 fn name(residue: &Residue) -> String {
@@ -168,8 +308,78 @@ mod tests {
         );
         assert_eq!(
             described("CCO"),
-            "kind      not an amino acid, peptide or nucleic acid\n"
+            "kind      alcohol\ngroups    primary alcohol\n"
         );
+    }
+
+    #[test]
+    fn describes_sugars_and_lipids() {
+        assert_eq!(
+            described("C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O)O)O)O)O"),
+            "kind      monosaccharide\nis        α-D-glucopyranose (aldohexose)\n"
+        );
+        assert_eq!(
+            described("OCC1OC(O)C(O)C(O)C1O"),
+            "kind      monosaccharide\nis        aldohexopyranose\n"
+        );
+        // Sucrose.
+        assert_eq!(
+            described(
+                "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O"
+            ),
+            "kind      disaccharide\nunits     α-D-glucopyranose, β-D-fructofuranose\n\
+             links     1 C1 to 2 C2\n"
+        );
+        assert_eq!(
+            described("CCCCCCCC/C=C\\CCCCCCCC(=O)O"),
+            "kind      fatty acid\nis        oleic acid, 18:1 (9Z)\n"
+        );
+        assert_eq!(
+            described("CCCCCCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCCC=CCCCCCCCC)COC(=O)CCCCCCCCCCC"),
+            "kind      triglyceride\n\
+             chains    palmitic acid, 16:0; 18:1 (9); lauric acid, 12:0\n"
+        );
+        assert_eq!(
+            described("CCCCCCCCCCCCCCCC(=O)OCC(COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCCCCCCCCCC"),
+            "kind      phospholipid\nis        phosphatidylcholine\n\
+             chains    palmitic acid, 16:0; palmitic acid, 16:0\n"
+        );
+        // Testosterone.
+        assert_eq!(
+            described("C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C"),
+            "kind      steroid\n"
+        );
+    }
+
+    #[test]
+    fn describes_other_molecules_by_their_groups() {
+        for (input, expected) in [
+            ("CCCC", "kind      alkane\n"),
+            ("C=CC", "kind      alkene\ngroups    alkene\n"),
+            (
+                "Cc1ccccc1",
+                "kind      aromatic hydrocarbon\ngroups    aromatic ring\n",
+            ),
+            (
+                "OCC(O)CO",
+                "kind      triol\ngroups    2 primary alcohols, secondary alcohol\n",
+            ),
+            ("CC(C)=O", "kind      ketone\ngroups    ketone\n"),
+            (
+                "Oc1ccccc1",
+                "kind      phenol\ngroups    aromatic ring, phenol\n",
+            ),
+            // Groups of more than one kind.
+            (
+                "NCCO",
+                "kind      other\ngroups    primary alcohol, primary amine\n",
+            ),
+            // An atom in no group known: pyridine's nitrogen, and water.
+            ("c1ccncc1", "kind      other\ngroups    aromatic ring\n"),
+            ("O", "kind      other\n"),
+        ] {
+            assert_eq!(described(input), expected, "{input}");
+        }
     }
 
     #[test]

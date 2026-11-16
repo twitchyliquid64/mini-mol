@@ -8,8 +8,8 @@ A small library for chemistry and molecular work: representing molecules, naming
 |-----------|------|
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF. |
-| `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments. |
-| `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences. |
+| `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups. |
+| `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |
 
 ## Examples
@@ -198,6 +198,38 @@ assert_eq!(found.kind(), NucleicKind::Dna);
 assert_eq!(found.sequence().to_string(), "AA");
 ```
 
+Name a sugar, a fat, and the groups of anything else:
+
+```rust
+use mm_algo::{Degree, GroupKind, functional_groups};
+use mm_bio::{Classification, Lipid, classify};
+
+let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+
+// Sucrose: glucose and fructose joined at their anomeric carbons.
+let sucrose =
+    read("C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O");
+let Classification::Saccharide(sugar) = classify(&sucrose) else {
+    panic!("not a sugar");
+};
+let names: Vec<String> = sugar.units.iter().map(|unit| unit.name()).collect();
+assert_eq!(names, ["α-D-glucopyranose", "β-D-fructofuranose"]);
+assert_eq!((sugar.links[0].from, sugar.links[0].to, sugar.links[0].position), (0, 1, 2));
+
+let Classification::Lipid(Lipid::FattyAcid(oleic)) = classify(&read(r"CCCCCCCC/C=C\CCCCCCCC(=O)O"))
+else {
+    panic!("not a fatty acid");
+};
+assert_eq!(oleic.name(), Some("oleic acid"));
+assert_eq!(oleic.shorthand(), "18:1 (9Z)");
+
+// Isopropanol is none of these, but it has a group.
+let isopropanol = read("CC(C)O");
+assert_eq!(classify(&isopropanol), Classification::Other);
+let groups = functional_groups(&isopropanol);
+assert_eq!(groups[0].kind, GroupKind::Alcohol(Degree::Secondary));
+```
+
 Take charges off, cut a piece out, and compare without stereo (`mm-algo`):
 
 ```rust
@@ -247,6 +279,25 @@ modified  2 phosphoserine, 3 N-methylalanine
 ```
 
 ```console
+$ mm classify 'C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O)O)O)O)O'
+kind      monosaccharide
+is        α-D-glucopyranose (aldohexose)
+```
+
+```console
+$ mm classify 'CCCCCCCCCCCCCCCC(=O)OCC(COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCC/C=C\CCCCCCCC'
+kind      phospholipid
+is        phosphatidylcholine
+chains    palmitic acid, 16:0; oleic acid, 18:1 (9Z)
+```
+
+```console
+$ mm classify 'OCC(O)CO'
+kind      triol
+groups    2 primary alcohols, secondary alcohol
+```
+
+```console
 $ mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA
 S2.OG     O#8
 1.CA      C#2
@@ -260,6 +311,12 @@ S2.OG     O#8
 - **Peptides.** The sequence from N to C terminus, linear or cyclic, `X` for a residue not known.
 - **Atom names.** The PDB's names for the heavy atoms of a residue (`CA`, `OG`, `NE2`) and of a nucleotide (`C5'`, `P`, `N9`), alone or by position in a chain. Atoms that cannot be told apart, such as valine's two methyls, are numbered by id.
 - **DNA and RNA.** The sequence 5′ to 3′, `N` for a base not known; then complement, transcription and translation by any genetic code.
+- **Sugars.** Monosaccharides of three to six carbons, open or as a furanose or pyranose ring, named from their stereo (glucose, galactose, fructose, ribose and the rest), D or L, α or β; deoxyribose, fucose and rhamnose; and the disaccharides and longer that glycosidic bonds make of them. Without stereo a sugar goes by its class, as `aldohexopyranose`.
+- **Lipids.** Fatty acids, with their common names and shorthand (`18:1 (9Z)`); mono-, di- and triglycerides; glycerophospholipids by head group (choline, ethanolamine, serine, glycerol, inositol, or none); and steroids, by their four rings.
+
+`classify` says which one of these a molecule is. A sugar, fatty acid, glyceride or phospholipid must be the whole molecule, as an amino acid must.
+
+For anything else, `mm_algo::functional_groups` lists its groups: alcohols (primary, secondary, tertiary), phenols, enols, ethers, hemiacetals and acetals, aldehydes, ketones, carboxylic acids, esters, amides, amines, nitriles, nitro groups, thiols, sulfides, disulfides, halides, phosphates, alkenes, alkynes and aromatic rings. `mm classify` names a molecule by them where they are all of one kind: an alcohol, a diol, a ketone, an alkane.
 
 Every kind of chain is found the same way: find the units, say which follows which, and name each unit by comparing its variable part with one cut from a reference molecule. A new variant, cap or base is a row in a table.
 
@@ -269,3 +326,6 @@ Not yet told apart or handled:
 - Residues joined through their side chains other than by a disulfide read as `X`.
 - Pyrrolysine, and bases joined through carbon such as pseudouridine.
 - A charge on an atom whose hydrogens are all atoms is not taken off.
+- Amino sugars, uronic acids, sugars of seven carbons or more, and sugars with anything on their oxygens other than another sugar: `saccharides` finds a glycoside's or a sugar phosphate's sugar, but `classify` says `Other`.
+- Branched and hydroxy fatty acids, ether lipids, sphingolipids, waxes and cardiolipin.
+- Functional groups not listed above, such as ureas, carbamates, anhydrides, acyl halides, sulfonates and nitrogens in aromatic rings.

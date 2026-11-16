@@ -1,0 +1,623 @@
+//! Simple sugars: monosaccharides, open or closed into a ring, and what
+//! glycosidic bonds make of them.
+
+use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Ring, Winding};
+
+use crate::{Chirality, heavy, hydrogens};
+
+/// The sugars that have names here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SugarName {
+    Glyceraldehyde,
+    Dihydroxyacetone,
+    Erythrose,
+    Threose,
+    Erythrulose,
+    Ribose,
+    Arabinose,
+    Xylose,
+    Lyxose,
+    Ribulose,
+    Xylulose,
+    Allose,
+    Altrose,
+    Glucose,
+    Mannose,
+    Gulose,
+    Idose,
+    Galactose,
+    Talose,
+    Psicose,
+    Fructose,
+    Sorbose,
+    Tagatose,
+    /// 2-Deoxyribose.
+    Deoxyribose,
+    /// 6-Deoxygalactose.
+    Fucose,
+    /// 6-Deoxymannose.
+    Rhamnose,
+}
+
+use SugarName::*;
+
+/// Each aldose with the side its oxygens are on in the Fischer projection
+/// of its D form, from carbon 2 down to the last but one.
+const ALDOSES: [(SugarName, &str); 15] = [
+    (Glyceraldehyde, "R"),
+    (Erythrose, "RR"),
+    (Threose, "LR"),
+    (Ribose, "RRR"),
+    (Arabinose, "LRR"),
+    (Xylose, "RLR"),
+    (Lyxose, "LLR"),
+    (Allose, "RRRR"),
+    (Altrose, "LRRR"),
+    (Glucose, "RLRR"),
+    (Mannose, "LLRR"),
+    (Gulose, "RRLR"),
+    (Idose, "LRLR"),
+    (Galactose, "RLLR"),
+    (Talose, "LLLR"),
+];
+
+/// Each ketose likewise, from carbon 3.
+const KETOSES: [(SugarName, &str); 8] = [
+    (Dihydroxyacetone, ""),
+    (Erythrulose, "R"),
+    (Ribulose, "RR"),
+    (Xylulose, "LR"),
+    (Psicose, "RRR"),
+    (Fructose, "LRR"),
+    (Sorbose, "RLR"),
+    (Tagatose, "LLR"),
+];
+
+impl SugarName {
+    /// The sugar's name: `glucose`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Glyceraldehyde => "glyceraldehyde",
+            Dihydroxyacetone => "dihydroxyacetone",
+            Erythrose => "erythrose",
+            Threose => "threose",
+            Erythrulose => "erythrulose",
+            Ribose => "ribose",
+            Arabinose => "arabinose",
+            Xylose => "xylose",
+            Lyxose => "lyxose",
+            Ribulose => "ribulose",
+            Xylulose => "xylulose",
+            Allose => "allose",
+            Altrose => "altrose",
+            Glucose => "glucose",
+            Mannose => "mannose",
+            Gulose => "gulose",
+            Idose => "idose",
+            Galactose => "galactose",
+            Talose => "talose",
+            Psicose => "psicose",
+            Fructose => "fructose",
+            Sorbose => "sorbose",
+            Tagatose => "tagatose",
+            Deoxyribose => "deoxyribose",
+            Fucose => "fucose",
+            Rhamnose => "rhamnose",
+        }
+    }
+}
+
+/// Where a sugar's C=O is, or was before the ring closed on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Carbonyl {
+    /// On carbon 1, an aldehyde.
+    Aldose,
+    /// On carbon 2, a ketone.
+    Ketose,
+}
+
+/// Whether a sugar is an open chain or a ring.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RingForm {
+    Open,
+    /// A ring of five: four carbons and an oxygen.
+    Furanose,
+    /// A ring of six: five carbons and an oxygen.
+    Pyranose,
+}
+
+/// Which way the oxygen on a ring's anomeric carbon points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Anomer {
+    /// To the side of the oxygen that makes the sugar D or L, in the
+    /// Fischer projection.
+    Alpha,
+    /// To the other side.
+    Beta,
+}
+
+/// One monosaccharide: a chain of three to six carbons, one of them a C=O
+/// or the anomeric carbon of a ring, the rest each with one oxygen, save
+/// at most one that is deoxy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Monosaccharide {
+    /// The carbons of the chain, from carbon 1.
+    pub carbons: Vec<AtomId>,
+    /// The oxygen on each of [`carbons`](Self::carbons), `None` on a deoxy
+    /// carbon. On a ring's anomeric carbon it is the oxygen off the ring,
+    /// and on the carbon that closes the ring, the ring's.
+    pub oxygens: Vec<Option<AtomId>>,
+    pub carbonyl: Carbonyl,
+    pub form: RingForm,
+    /// Which sugar this is. `None` if its stereo is not all stated, or it
+    /// is deoxy in a way that has no name here.
+    pub sugar: Option<SugarName>,
+    /// D or L, by the oxygen on the last carbon that has a handedness.
+    pub chirality: Chirality,
+    /// `None` for an open chain, and where stereo is not stated.
+    pub anomer: Option<Anomer>,
+}
+
+impl Monosaccharide {
+    /// The carbon of the C=O, or the ring's anomeric carbon.
+    pub fn anomeric(&self) -> AtomId {
+        self.carbons[self.anomeric_index()]
+    }
+
+    fn anomeric_index(&self) -> usize {
+        match self.carbonyl {
+            Carbonyl::Aldose => 0,
+            Carbonyl::Ketose => 1,
+        }
+    }
+
+    /// The numbers of the carbons with no oxygen, counting from 1.
+    pub fn deoxy(&self) -> Vec<usize> {
+        let missing = |(i, o): (usize, &Option<AtomId>)| o.is_none().then_some(i + 1);
+        self.oxygens
+            .iter()
+            .enumerate()
+            .filter_map(missing)
+            .collect()
+    }
+
+    /// What kind of sugar this is by its C=O and its carbons: `aldohexose`.
+    pub fn class(&self) -> String {
+        let carbonyl = match self.carbonyl {
+            Carbonyl::Aldose => "aldo",
+            Carbonyl::Ketose => "keto",
+        };
+        let size = ["triose", "tetrose", "pentose", "hexose"][self.carbons.len() - 3];
+        format!("{carbonyl}{size}")
+    }
+
+    /// The sugar's name with its anomer, hand and ring:
+    /// `α-D-glucopyranose`. One with no name goes by its
+    /// [`class`](Self::class): `2-deoxyaldohexopyranose`.
+    pub fn name(&self) -> String {
+        let anomer = match self.anomer {
+            Some(Anomer::Alpha) => "α-",
+            Some(Anomer::Beta) => "β-",
+            None => "",
+        };
+        let hand = match self.chirality {
+            Chirality::D => "D-",
+            Chirality::L => "L-",
+            Chirality::Unstated | Chirality::Achiral => "",
+        };
+        let name = match self.sugar {
+            Some(sugar) => sugar.name().to_owned(),
+            None => {
+                let deoxy: String = self.deoxy().iter().map(|n| format!("{n}-deoxy")).collect();
+                format!("{deoxy}{}", self.class())
+            }
+        };
+        let ring = match self.form {
+            RingForm::Open => return format!("{hand}{name}"),
+            RingForm::Furanose => "furanose",
+            RingForm::Pyranose => "pyranose",
+        };
+        // glucose, glucopyranose.
+        let stem = name.strip_suffix("se").unwrap_or(&name);
+        format!("{anomer}{hand}{stem}{ring}")
+    }
+
+    /// The sugar's carbons and the oxygens on them.
+    pub fn atoms(&self) -> Vec<AtomId> {
+        let mut atoms = self.carbons.clone();
+        atoms.extend(self.oxygens.iter().flatten());
+        atoms.sort();
+        atoms.dedup();
+        atoms
+    }
+}
+
+/// A glycosidic bond: the anomeric carbon of one sugar joined through an
+/// oxygen to a carbon of another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Glycosidic {
+    /// The sugar whose anomeric carbon it is, as an index into
+    /// [`Saccharide::units`].
+    pub from: usize,
+    /// The sugar it is joined to.
+    pub to: usize,
+    /// The number of the carbon of `to` it is joined at, from 1. Where
+    /// that is `to`'s own anomeric carbon, as in sucrose, the bond is
+    /// given once, from the earlier unit.
+    pub position: usize,
+    pub oxygen: AtomId,
+}
+
+/// One or more monosaccharides joined by glycosidic bonds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saccharide {
+    /// In order of each one's carbon 1.
+    pub units: Vec<Monosaccharide>,
+    pub links: Vec<Glycosidic>,
+}
+
+impl Saccharide {
+    /// The atoms of every unit.
+    pub fn atoms(&self) -> Vec<AtomId> {
+        let mut atoms: Vec<AtomId> = self.units.iter().flat_map(|unit| unit.atoms()).collect();
+        atoms.sort();
+        atoms.dedup();
+        atoms
+    }
+}
+
+/// Every sugar in `mol`: each monosaccharide, with those joined by
+/// glycosidic bonds together as one [`Saccharide`].
+///
+/// A monosaccharide is found in two forms:
+///
+/// - open: an unbranched chain of carbons with a C=O at carbon 1 or 2;
+/// - a ring of four or five carbons and an oxygen, all single bonds, where
+///   one carbon beside the oxygen, the anomeric one, has a second oxygen.
+///
+/// Either way the chain is three to six carbons, each with one oxygen and
+/// nothing else, though one carbon of five or six may have none (a deoxy
+/// sugar). What is on the
+/// oxygens is not looked at, so a sugar is found in a glycoside or a sugar
+/// phosphate; [`classify`](crate::classify) asks for more.
+///
+/// Not found: amino sugars, uronic acids, sugar alcohols, ketoses with the
+/// C=O past carbon 2, and a nucleoside's sugar, whose anomeric carbon has
+/// a nitrogen.
+pub fn saccharides(mol: &Molecule) -> Vec<Saccharide> {
+    let mut units: Vec<Monosaccharide> = mol
+        .rings()
+        .iter()
+        .filter_map(|ring| cyclic(mol, ring))
+        .chain(mol.atoms().filter_map(open))
+        .filter_map(|found| monosaccharide(mol, found))
+        .collect();
+    units.sort_by_key(|unit| unit.carbons[0]);
+
+    let mut links = Vec::new();
+    for (from, unit) in units.iter().enumerate() {
+        let at = unit.anomeric_index();
+        let (Some(oxygen), true) = (unit.oxygens[at], unit.form != RingForm::Open) else {
+            continue;
+        };
+        for (to, other) in units.iter().enumerate() {
+            let Some(i) = other.oxygens.iter().position(|&o| o == Some(oxygen)) else {
+                continue;
+            };
+            let both_anomeric = i == other.anomeric_index() && other.form != RingForm::Open;
+            if to != from && !(both_anomeric && to < from) {
+                links.push((from, to, i + 1, oxygen));
+            }
+        }
+    }
+
+    // Units joined, directly or through others, share a group: the lowest
+    // unit in it.
+    let mut group: Vec<usize> = (0..units.len()).collect();
+    for _ in 0..units.len() {
+        for &(from, to, ..) in &links {
+            let low = group[from].min(group[to]);
+            (group[from], group[to]) = (low, low);
+        }
+    }
+    let mut found = Vec::new();
+    for first in 0..units.len() {
+        let members: Vec<usize> = (0..units.len()).filter(|&i| group[i] == first).collect();
+        if members.is_empty() {
+            continue;
+        }
+        let index = |unit: usize| members.iter().position(|&i| i == unit);
+        found.push(Saccharide {
+            units: members.iter().map(|&i| units[i].clone()).collect(),
+            links: links
+                .iter()
+                .filter_map(|&(from, to, position, oxygen)| {
+                    Some(Glycosidic {
+                        from: index(from)?,
+                        to: index(to)?,
+                        position,
+                        oxygen,
+                    })
+                })
+                .collect(),
+        });
+    }
+    found
+}
+
+/// The chain of a sugar, before its carbons are checked.
+struct Found {
+    carbons: Vec<AtomId>,
+    /// The index of the carbon of the C=O, or the anomeric carbon.
+    carbonyl: usize,
+    /// The ring's oxygen and the index of the carbon that closes the ring
+    /// on it.
+    ring: Option<(AtomId, usize)>,
+}
+
+fn is_carbon(atom: &AtomRef<'_>) -> bool {
+    atom.element == Element::Carbon
+}
+
+/// The carbons from `start` on, away from `from`, to the end of the
+/// chain. `None` if the chain branches or meets a ring.
+fn walk(mol: &Molecule, from: AtomId, start: AtomId) -> Option<Vec<AtomId>> {
+    let mut chain = vec![start];
+    let mut before = from;
+    loop {
+        let at = mol.atom(*chain.last()?);
+        let mut onward = heavy(at).filter(|to| is_carbon(to) && to.id() != before);
+        let next = onward.next();
+        if at.is_in_ring() || onward.next().is_some() || chain.len() > 6 {
+            return None;
+        }
+        let Some(next) = next else {
+            return Some(chain);
+        };
+        before = at.id();
+        chain.push(next.id());
+    }
+}
+
+/// The chain of a sugar that is a ring.
+fn cyclic(mol: &Molecule, ring: &Ring) -> Option<Found> {
+    let atoms = ring.atoms();
+    let size = atoms.len();
+    let alone = atoms.iter().all(|&id| mol.atom(id).rings().count() == 1);
+    let is = |id: AtomId, element| mol.atom(id).element == element;
+    let carbons = atoms.iter().filter(|&&id| is(id, Element::Carbon)).count();
+    if !matches!(size, 5 | 6) || carbons != size - 1 || !alone {
+        return None;
+    }
+    let oxygen = atoms.iter().position(|&id| is(id, Element::Oxygen))?;
+    // The atoms on `id` and off the ring, of `element`.
+    let off = |id: AtomId, element: Element| {
+        heavy(mol.atom(id)).filter(move |to| to.element == element && !ring.contains(to.id()))
+    };
+
+    // Either way round from the oxygen: the anomeric carbon first.
+    let forward: Vec<AtomId> = (1..size)
+        .map(|step| atoms[(oxygen + step) % size])
+        .collect();
+    let backward: Vec<AtomId> = forward.iter().rev().copied().collect();
+    [forward, backward].into_iter().find_map(|in_ring| {
+        let (first, last) = (in_ring[0], *in_ring.last()?);
+        if off(first, Element::Oxygen).count() != 1 || off(last, Element::Oxygen).count() != 0 {
+            return None;
+        }
+        // A ketose has carbon 1 on its anomeric carbon.
+        let mut before = off(first, Element::Carbon);
+        let mut carbons: Vec<AtomId> = before.next().map(|c| c.id()).into_iter().collect();
+        if before.next().is_some() {
+            return None;
+        }
+        let carbonyl = carbons.len();
+        carbons.extend(&in_ring);
+        let closes = carbons.len() - 1;
+        let mut tail = off(last, Element::Carbon);
+        if let Some(next) = tail.next() {
+            carbons.extend(walk(mol, last, next.id())?);
+        }
+        Some(Found {
+            carbons,
+            carbonyl,
+            ring: Some((atoms[oxygen], closes)),
+        })
+    })
+}
+
+/// The chain of an open sugar whose C=O is on `c`.
+fn open(c: AtomRef<'_>) -> Option<Found> {
+    let mol = c.molecule();
+    let double = c
+        .neighbours()
+        .any(|(to, bond)| to.element == Element::Oxygen && bond.order() == BondOrder::Double);
+    if !is_carbon(&c) || !double || c.is_in_ring() {
+        return None;
+    }
+    let beside: Vec<AtomRef<'_>> = heavy(c).filter(is_carbon).collect();
+    let ends = |atom: &AtomRef<'_>| heavy(*atom).filter(is_carbon).count() == 1;
+    let (mut carbons, next) = match beside[..] {
+        [next] if hydrogens(c) == 1 => (vec![c.id()], next),
+        // Carbon 1 is the one the chain ends at.
+        [a, b] if ends(&a) => (vec![a.id(), c.id()], b),
+        [a, b] if ends(&b) => (vec![b.id(), c.id()], a),
+        _ => return None,
+    };
+    let carbonyl = carbons.len() - 1;
+    carbons.extend(walk(mol, c.id(), next.id())?);
+    Some(Found {
+        carbons,
+        carbonyl,
+        ring: None,
+    })
+}
+
+/// The sugar of a chain, if each of its carbons is as a sugar's should be.
+fn monosaccharide(mol: &Molecule, found: Found) -> Option<Monosaccharide> {
+    let Found {
+        carbons,
+        carbonyl,
+        ring,
+    } = found;
+    let n = carbons.len();
+    let mut oxygens = Vec::new();
+    for (i, &id) in carbons.iter().enumerate() {
+        let c = mol.atom(id);
+        let in_chain = usize::from(i > 0) + usize::from(i + 1 < n);
+        let on: Vec<AtomRef<'_>> = heavy(c).filter(|to| !is_carbon(to)).collect();
+        let all_oxygen = on.iter().all(|to| to.element == Element::Oxygen);
+        if heavy(c).count() != in_chain + on.len() || !all_oxygen {
+            return None;
+        }
+        let double = c
+            .neighbours()
+            .filter(|(_, bond)| bond.order() != BondOrder::Single)
+            .count();
+        let is_ring_oxygen = |o: &AtomRef<'_>| ring.is_some_and(|(oxygen, _)| o.id() == oxygen);
+        let expected = match ring {
+            None if i == carbonyl => (1, 1),
+            Some(_) if i == carbonyl => (2, 0),
+            _ => (on.len().min(1), 0),
+        };
+        if (on.len(), double) != expected {
+            return None;
+        }
+        let closes = ring.is_some_and(|(_, closes)| i == closes);
+        if on.iter().any(is_ring_oxygen) != (closes || (ring.is_some() && i == carbonyl)) {
+            return None;
+        }
+        // On the anomeric carbon, the oxygen off the ring.
+        let oxygen = on.iter().find(|o| closes || !is_ring_oxygen(o));
+        oxygens.push(oxygen.map(|o| o.id()));
+    }
+    let deoxy = oxygens.iter().filter(|o| o.is_none()).count();
+    if !(3..=6).contains(&n) || deoxy > 1 || (deoxy == 1 && n < 5) {
+        return None;
+    }
+
+    // The side each oxygen is on, down the carbons that have a hand.
+    let sides: Vec<Option<Side>> = (carbonyl + 1..n - 1)
+        .filter_map(|i| {
+            Some(side(
+                mol,
+                carbons[i],
+                carbons[i - 1],
+                carbons[i + 1],
+                oxygens[i]?,
+            ))
+        })
+        .collect();
+    let last = sides.last().copied();
+    let chirality = match last {
+        None => Chirality::Achiral,
+        Some(None) => Chirality::Unstated,
+        Some(Some(Side::Right)) => Chirality::D,
+        Some(Some(Side::Left)) => Chirality::L,
+    };
+    let kind = match carbonyl {
+        0 => Carbonyl::Aldose,
+        _ => Carbonyl::Ketose,
+    };
+    let form = match ring {
+        None => RingForm::Open,
+        // By the carbons in the ring.
+        Some((_, closes)) if closes - carbonyl == 3 => RingForm::Furanose,
+        Some(_) => RingForm::Pyranose,
+    };
+    let anomer = ring.and_then(|(ring_oxygen, _)| {
+        // The Fischer projection of a ring is drawn with the ring's oxygen
+        // above the anomeric carbon, and a ketose's carbon 1 to one side.
+        let at = side(
+            mol,
+            carbons[carbonyl],
+            ring_oxygen,
+            carbons[carbonyl + 1],
+            oxygens[carbonyl]?,
+        )?;
+        Some(if at == last?? {
+            Anomer::Alpha
+        } else {
+            Anomer::Beta
+        })
+    });
+    let deoxy_at = oxygens.iter().position(|o| o.is_none()).map(|i| i + 1);
+    let sugar = name(kind, n, deoxy_at, &sides);
+    Some(Monosaccharide {
+        carbons,
+        oxygens,
+        carbonyl: kind,
+        form,
+        sugar,
+        chirality,
+        anomer,
+    })
+}
+
+/// A side of the chain in a Fischer projection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Left,
+    Right,
+}
+
+/// The side `x` is on at `centre` in a Fischer projection: the chain drawn
+/// down the page with `above` over `centre` and `below` under it, both
+/// going back into the page.
+fn side(mol: &Molecule, centre: AtomId, above: AtomId, below: AtomId, x: AtomId) -> Option<Side> {
+    let stated = mol.atom(centre).stereo()?;
+    let known = [above, below, x].map(Neighbour::Atom);
+    let fourth = stated
+        .neighbours()
+        .into_iter()
+        .find(|neighbour| !known.contains(neighbour))?;
+    // Seen from above, the one below, the right and the left run
+    // clockwise.
+    Some(
+        match stated.winding_of([known[0], known[1], known[2], fourth])? {
+            Winding::Clockwise => Side::Right,
+            Winding::Anticlockwise => Side::Left,
+        },
+    )
+}
+
+/// The sugar with oxygens on these `sides`, if every one is stated. The
+/// L form of each is the D form with every side changed.
+fn name(
+    carbonyl: Carbonyl,
+    carbons: usize,
+    deoxy: Option<usize>,
+    sides: &[Option<Side>],
+) -> Option<SugarName> {
+    let sides: Vec<Side> = sides.iter().copied().collect::<Option<_>>()?;
+    let mirrored = sides.last() == Some(&Side::Left);
+    let pattern: String = sides
+        .iter()
+        .map(|&side| {
+            if (side == Side::Right) != mirrored {
+                'R'
+            } else {
+                'L'
+            }
+        })
+        .collect();
+    let table: &[(SugarName, &str)] = match carbonyl {
+        Carbonyl::Aldose => &ALDOSES,
+        Carbonyl::Ketose => &KETOSES,
+    };
+    let named = || {
+        let found = table.iter().find(|(_, known)| *known == pattern);
+        found.map(|&(sugar, _)| sugar)
+    };
+    match (deoxy, carbonyl) {
+        (None, _) => named(),
+        // The last carbon has no hand, so the rest reads as it did.
+        (Some(at), _) if at == carbons => match named()? {
+            Galactose => Some(Fucose),
+            Mannose => Some(Rhamnose),
+            _ => None,
+        },
+        (Some(2), Carbonyl::Aldose) if pattern == "RR" => Some(Deoxyribose),
+        _ => None,
+    }
+}
