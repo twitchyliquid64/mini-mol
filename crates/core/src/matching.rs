@@ -67,6 +67,12 @@ impl Molecule {
         self.map_onto(other).is_some()
     }
 
+    /// [`is_same_molecule`](Self::is_same_molecule), compared as `matching`
+    /// says.
+    pub fn is_same_molecule_with(&self, other: &Molecule, matching: Matching) -> bool {
+        self.map_onto_with(other, matching).is_some()
+    }
+
     /// The atom of `other` each atom of this molecule corresponds to, if
     /// they are the same molecule as [`is_same_molecule`](Self::is_same_molecule)
     /// has it: entry `i` is for the atom with [`AtomId::index`] `i`.
@@ -76,9 +82,22 @@ impl Molecule {
     /// neighbour has no entry (`None`), since `other` may hold it only as a
     /// count.
     pub fn map_onto(&self, other: &Molecule) -> Option<Vec<Option<AtomId>>> {
-        let (a, b) = (View::new(self), View::new(other));
+        self.map_onto_with(other, Matching::default())
+    }
+
+    /// [`map_onto`](Self::map_onto), compared as `matching` says.
+    pub fn map_onto_with(
+        &self,
+        other: &Molecule,
+        matching: Matching,
+    ) -> Option<Vec<Option<AtomId>>> {
+        let (a, b) = (
+            View::new(self, matching.stereo),
+            View::new(other, matching.stereo),
+        );
         let classes = classes(&a, &b)?;
-        let image = Search::new(&a, &b, &classes).run()?;
+        let lenient = matching.stereo == StereoMatching::WhereStated;
+        let image = Search::new(&a, &b, &classes, lenient).run()?;
         Some(
             image
                 .into_iter()
@@ -86,6 +105,27 @@ impl Molecule {
                 .collect(),
         )
     }
+}
+
+/// How two molecules are compared by
+/// [`Molecule::is_same_molecule_with`]. The default is what
+/// [`Molecule::is_same_molecule`] does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Matching {
+    pub stereo: StereoMatching,
+}
+
+/// How far stereo has to agree for two molecules to be the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StereoMatching {
+    /// The same centres and double bonds have it stated, the same way.
+    #[default]
+    Exact,
+    /// Compared only where both molecules state it: one with nothing
+    /// stated matches any of its stereoisomers.
+    WhereStated,
+    /// Not compared: stereoisomers are the same molecule.
+    Ignored,
 }
 
 /// What an atom is, apart from its bonds.
@@ -145,7 +185,7 @@ struct View {
 }
 
 impl View {
-    fn new(mol: &Molecule) -> View {
+    fn new(mol: &Molecule, stereo: StereoMatching) -> View {
         let counted: Vec<bool> = mol.atoms().map(is_counted_hydrogen).collect();
         let is_counted = |id: AtomId| counted[id.index()];
 
@@ -173,13 +213,20 @@ impl View {
         let geometries: Vec<Option<Across>> = mol
             .bonds()
             .iter()
-            .map(|bond| across(mol, bond, &counted))
+            .map(|bond| match stereo {
+                StereoMatching::Ignored => None,
+                _ => across(mol, bond, &counted),
+            })
             .collect();
+        // Whether having stereo stated sets an atom or bond apart.
+        let stated_differs = stereo == StereoMatching::Exact;
 
         let centres: Vec<Option<([Neighbour; 4], Winding)>> = mol
             .atoms()
             .map(|atom| {
-                let stated = atom.stereo()?;
+                let stated = atom
+                    .stereo()
+                    .filter(|_| stereo != StereoMatching::Ignored)?;
                 let neighbours = stated.neighbours().map(|n| match n {
                     Neighbour::Atom(id) if is_counted(id) => Neighbour::Hydrogen,
                     other => other,
@@ -214,7 +261,7 @@ impl View {
                     } else {
                         hydrogen_atoms
                     },
-                    centre: centres[atom.id().index()].is_some(),
+                    centre: stated_differs && centres[atom.id().index()].is_some(),
                 })
             })
             .collect();
@@ -234,7 +281,7 @@ impl View {
             };
             let link = Link {
                 kind,
-                stereo: geometries[i].is_some(),
+                stereo: stated_differs && geometries[i].is_some(),
             };
             neighbours[x].push((y, i, link));
             neighbours[y].push((x, i, link));
@@ -381,11 +428,14 @@ struct Search<'v> {
     image: Vec<Option<usize>>,
     /// The atoms of `b` mapped to so far.
     taken: Vec<bool>,
+    /// Whether stereo stated in `a` carries over to where `b` states none.
+    lenient: bool,
 }
 
 impl<'v> Search<'v> {
-    fn new(a: &'v View, b: &'v View, classes: &'v [Vec<u32>; 2]) -> Search<'v> {
+    fn new(a: &'v View, b: &'v View, classes: &'v [Vec<u32>; 2], lenient: bool) -> Search<'v> {
         Search {
+            lenient,
             a,
             b,
             classes,
@@ -537,7 +587,7 @@ impl<'v> Search<'v> {
             }
         }
         let Some((other_neighbours, other_winding)) = self.b.centres[image] else {
-            return false;
+            return self.lenient;
         };
         // Sorted the same way, the same neighbours run the same way round.
         let id = AtomId(image as u32);
@@ -565,7 +615,7 @@ impl<'v> Search<'v> {
             .bond_between(a, b)
             .and_then(|bond| self.b.geometries[bond])
         else {
-            return false;
+            return self.lenient;
         };
         let other_beside = if other.ends.0 == a {
             other.beside

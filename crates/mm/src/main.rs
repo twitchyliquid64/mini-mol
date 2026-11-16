@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 
+mod classify;
 mod smiles;
 
 #[derive(Parser)]
@@ -23,6 +24,12 @@ enum Command {
                       mm smiles 'Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine'"
     )]
     Smiles(smiles::SmilesArgs),
+    /// Say whether a molecule is an amino acid, peptide, DNA or RNA
+    #[command(
+        long_about = "Read a SMILES string and say whether the molecule is an amino acid, an amino acid residue, a peptide, or DNA or RNA, with the sequence of a peptide or nucleic acid.\n\n   \
+                      mm classify 'NCC(=O)N[C@@H](C)C(=O)O'"
+    )]
+    Classify(classify::ClassifyArgs),
     /// Generate shell completion script
     #[command(
         long_about = "Generate a shell tab-completion script for mm.\nSupported shells include bash, zsh, elvish and fish.\n\n   source <(mm completions bash)"
@@ -39,6 +46,7 @@ struct CompletionsArgs {
 fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Smiles(args) => smiles::run(args),
+        Command::Classify(args) => classify::run(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,

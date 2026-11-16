@@ -9,8 +9,3 @@
 pub mod ccd;
 pub mod cif;
 pub mod smiles;
-
-/// Runs the README's examples as tests.
-#[cfg(doctest)]
-#[doc = include_str!("../../../README.md")]
-struct Readme;

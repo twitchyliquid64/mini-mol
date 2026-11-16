@@ -1,5 +1,7 @@
 [workspace]
 members = [
+    "crates/algo",
+    "crates/bio",
     "crates/core",
     "crates/mm",
     "crates/parse",
@@ -27,5 +29,7 @@ thiserror = "2.0"
 
 # Our crates
 # Not named `core`: that would shadow the standard library's `core` crate.
+mm-algo = { path = "crates/algo" }
+mm-bio = { path = "crates/bio" }
 mm-core = { path = "crates/core" }
 mm-parse = { path = "crates/parse" }

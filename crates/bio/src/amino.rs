@@ -1,0 +1,841 @@
+//! Amino acid residues, and the peptides they make.
+
+use std::sync::OnceLock;
+
+use mm_algo::{fragment, neutralise};
+use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Winding};
+
+use crate::chain::chains;
+use crate::named::{Named, reference};
+use crate::{heavy, hydrogens};
+
+/// The twenty amino acids of the standard genetic code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum AminoAcid {
+    Ala,
+    Arg,
+    Asn,
+    Asp,
+    Cys,
+    Gln,
+    Glu,
+    Gly,
+    His,
+    Ile,
+    Leu,
+    Lys,
+    Met,
+    Phe,
+    Pro,
+    Ser,
+    Thr,
+    Trp,
+    Tyr,
+    Val,
+}
+
+/// Each amino acid with its letter, name, and itself written as SMILES,
+/// in each form its side chain is met in that is not a [`Variant`].
+const TABLE: [(AminoAcid, char, &str, &[&str]); 20] = [
+    (AminoAcid::Ala, 'A', "alanine", &["N[C@@H](C)C(=O)O"]),
+    (
+        AminoAcid::Arg,
+        'R',
+        "arginine",
+        // The guanidine's double bond to the end, or to the chain.
+        &["N[C@@H](CCCNC(=N)N)C(=O)O", "N[C@@H](CCCN=C(N)N)C(=O)O"],
+    ),
+    (
+        AminoAcid::Asn,
+        'N',
+        "asparagine",
+        &["N[C@@H](CC(=O)N)C(=O)O"],
+    ),
+    (
+        AminoAcid::Asp,
+        'D',
+        "aspartic acid",
+        &["N[C@@H](CC(=O)O)C(=O)O"],
+    ),
+    (AminoAcid::Cys, 'C', "cysteine", &["N[C@@H](CS)C(=O)O"]),
+    (
+        AminoAcid::Gln,
+        'Q',
+        "glutamine",
+        &["N[C@@H](CCC(=O)N)C(=O)O"],
+    ),
+    (
+        AminoAcid::Glu,
+        'E',
+        "glutamic acid",
+        &["N[C@@H](CCC(=O)O)C(=O)O"],
+    ),
+    (AminoAcid::Gly, 'G', "glycine", &["NCC(=O)O"]),
+    (
+        AminoAcid::His,
+        'H',
+        "histidine",
+        // The other tautomer is a [`Variant`].
+        &["N[C@@H](Cc1c[nH]cn1)C(=O)O"],
+    ),
+    (
+        AminoAcid::Ile,
+        'I',
+        "isoleucine",
+        &["N[C@@H]([C@@H](C)CC)C(=O)O"],
+    ),
+    (AminoAcid::Leu, 'L', "leucine", &["N[C@@H](CC(C)C)C(=O)O"]),
+    (AminoAcid::Lys, 'K', "lysine", &["N[C@@H](CCCCN)C(=O)O"]),
+    (AminoAcid::Met, 'M', "methionine", &["N[C@@H](CCSC)C(=O)O"]),
+    (
+        AminoAcid::Phe,
+        'F',
+        "phenylalanine",
+        &["N[C@@H](Cc1ccccc1)C(=O)O"],
+    ),
+    (AminoAcid::Pro, 'P', "proline", &["N1CCC[C@H]1C(=O)O"]),
+    (AminoAcid::Ser, 'S', "serine", &["N[C@@H](CO)C(=O)O"]),
+    (
+        AminoAcid::Thr,
+        'T',
+        "threonine",
+        &["N[C@@H]([C@H](O)C)C(=O)O"],
+    ),
+    (
+        AminoAcid::Trp,
+        'W',
+        "tryptophan",
+        &["N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O"],
+    ),
+    (
+        AminoAcid::Tyr,
+        'Y',
+        "tyrosine",
+        &["N[C@@H](Cc1ccc(O)cc1)C(=O)O"],
+    ),
+    (AminoAcid::Val, 'V', "valine", &["N[C@@H](C(C)C)C(=O)O"]),
+];
+
+impl AminoAcid {
+    /// All twenty, in alphabetical order of their three-letter codes.
+    pub const ALL: [AminoAcid; 20] = {
+        let mut all = [AminoAcid::Ala; 20];
+        let mut i = 0;
+        while i < 20 {
+            all[i] = TABLE[i].0;
+            i += 1;
+        }
+        all
+    };
+
+    /// The one-letter code: `A` for alanine.
+    pub const fn letter(self) -> char {
+        TABLE[self as usize].1
+    }
+
+    /// The three-letter code: `Ala`.
+    pub fn code(self) -> String {
+        format!("{self:?}")
+    }
+
+    /// The name in lowercase: `alanine`.
+    pub const fn name(self) -> &'static str {
+        TABLE[self as usize].2
+    }
+
+    /// The amino acid with one-letter code `letter`, in either case.
+    pub fn from_letter(letter: char) -> Option<AminoAcid> {
+        let letter = letter.to_ascii_uppercase();
+        TABLE.iter().find(|row| row.1 == letter).map(|row| row.0)
+    }
+
+    /// The free L-amino acid as SMILES, neutral.
+    pub const fn smiles(self) -> &'static str {
+        TABLE[self as usize].3[0]
+    }
+
+    /// The side chain on its own, neutral: everything on the α carbon but
+    /// the backbone and its hydrogen. Glycine's is the empty molecule.
+    ///
+    /// The bond to the α carbon is cut and not capped, so that atom is a
+    /// hydrogen short: alanine's is `[CH3]`, serine's `[CH2]O`. Proline's
+    /// is short at both ends, `[CH2]C[CH2]`, being bonded to the nitrogen
+    /// too. A centre that the α carbon was a neighbour of is not kept, so
+    /// isoleucine's and threonine's have no stereo.
+    pub fn side_chain(self) -> Molecule {
+        let (mol, side) = reference_side(self.smiles());
+        fragment(&mol, &side.atoms)
+    }
+}
+
+/// A form one of the twenty is met in that is worth telling apart: a
+/// tautomer or bridge, or a side chain changed after the protein was made.
+/// Each belongs to one amino acid, [`Variant::amino_acid`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Variant {
+    /// Histidine with its ring hydrogen on Nδ1, the nitrogen nearer the
+    /// backbone.
+    HisDelta,
+    /// Histidine with its ring hydrogen on Nε2.
+    HisEpsilon,
+    /// Histidine with a hydrogen on both ring nitrogens, charged.
+    HisProtonated,
+    /// Cysteine whose sulfur is in a disulfide bridge: half of a cystine.
+    CysDisulfide,
+    Phosphoserine,
+    Phosphothreonine,
+    Phosphotyrosine,
+    /// Cysteine with selenium for its sulfur.
+    Selenocysteine,
+    /// Methionine with selenium for its sulfur.
+    Selenomethionine,
+    MethionineSulfoxide,
+    /// Proline with an OH on its γ carbon.
+    Hydroxyproline,
+    /// Lysine with an acetyl group on its side chain nitrogen.
+    Acetyllysine,
+    /// Glutamic acid whose side chain has closed onto its own nitrogen.
+    Pyroglutamate,
+    /// Arginine with an oxygen for its guanidine's =NH.
+    Citrulline,
+}
+
+/// Each variant with the amino acid it is a form of, its name, and that
+/// amino acid in this form as SMILES.
+const VARIANTS: [(Variant, AminoAcid, &str, &str); 14] = [
+    (
+        Variant::HisDelta,
+        AminoAcid::His,
+        "histidine (Nδ1-H)",
+        "N[C@@H](Cc1cnc[nH]1)C(=O)O",
+    ),
+    (
+        Variant::HisEpsilon,
+        AminoAcid::His,
+        "histidine (Nε2-H)",
+        "N[C@@H](Cc1c[nH]cn1)C(=O)O",
+    ),
+    (
+        Variant::HisProtonated,
+        AminoAcid::His,
+        "histidine (protonated)",
+        "N[C@@H](Cc1c[nH]c[nH+]1)C(=O)O",
+    ),
+    (
+        Variant::CysDisulfide,
+        AminoAcid::Cys,
+        "cysteine (disulfide)",
+        "N[C@@H](C[S])C(=O)O",
+    ),
+    (
+        Variant::Phosphoserine,
+        AminoAcid::Ser,
+        "phosphoserine",
+        "N[C@@H](COP(=O)(O)O)C(=O)O",
+    ),
+    (
+        Variant::Phosphothreonine,
+        AminoAcid::Thr,
+        "phosphothreonine",
+        "N[C@@H]([C@H](OP(=O)(O)O)C)C(=O)O",
+    ),
+    (
+        Variant::Phosphotyrosine,
+        AminoAcid::Tyr,
+        "phosphotyrosine",
+        "N[C@@H](Cc1ccc(OP(=O)(O)O)cc1)C(=O)O",
+    ),
+    (
+        Variant::Selenocysteine,
+        AminoAcid::Cys,
+        "selenocysteine",
+        "N[C@@H](C[SeH])C(=O)O",
+    ),
+    (
+        Variant::Selenomethionine,
+        AminoAcid::Met,
+        "selenomethionine",
+        "N[C@@H](CC[Se]C)C(=O)O",
+    ),
+    (
+        Variant::MethionineSulfoxide,
+        AminoAcid::Met,
+        "methionine sulfoxide",
+        "N[C@@H](CCS(C)=O)C(=O)O",
+    ),
+    (
+        Variant::Hydroxyproline,
+        AminoAcid::Pro,
+        "hydroxyproline",
+        "C1[C@H](CN[C@@H]1C(=O)O)O",
+    ),
+    (
+        Variant::Acetyllysine,
+        AminoAcid::Lys,
+        "acetyllysine",
+        "N[C@@H](CCCCNC(C)=O)C(=O)O",
+    ),
+    (
+        Variant::Pyroglutamate,
+        AminoAcid::Glu,
+        "pyroglutamic acid",
+        "O=C1CC[C@H](N1)C(=O)O",
+    ),
+    (
+        Variant::Citrulline,
+        AminoAcid::Arg,
+        "citrulline",
+        "N[C@@H](CCCNC(N)=O)C(=O)O",
+    ),
+];
+
+impl Variant {
+    /// Every variant, in the order they are declared.
+    pub const ALL: [Variant; 14] = {
+        let mut all = [Variant::HisDelta; 14];
+        let mut i = 0;
+        while i < 14 {
+            all[i] = VARIANTS[i].0;
+            i += 1;
+        }
+        all
+    };
+
+    /// The amino acid this is a form of.
+    pub const fn amino_acid(self) -> AminoAcid {
+        VARIANTS[self as usize].1
+    }
+
+    /// The name in lowercase: `phosphoserine`.
+    pub const fn name(self) -> &'static str {
+        VARIANTS[self as usize].2
+    }
+
+    /// The free L-amino acid in this form as SMILES. The half cystine of
+    /// [`Variant::CysDisulfide`] is written with its sulfur a bond short.
+    pub const fn smiles(self) -> &'static str {
+        VARIANTS[self as usize].3
+    }
+
+    /// Whether this is a changed side chain, with atoms the amino acid
+    /// does not have, and not a tautomer or a bridge.
+    pub const fn is_modification(self) -> bool {
+        !matches!(
+            self,
+            Variant::HisDelta
+                | Variant::HisEpsilon
+                | Variant::HisProtonated
+                | Variant::CysDisulfide
+        )
+    }
+}
+
+/// Which mirror image an amino acid residue is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Chirality {
+    /// The form proteins are made of.
+    L,
+    D,
+    /// The α carbon is a stereocentre whose handedness the molecule does
+    /// not state, or it carries two side chains and L and D do not apply.
+    Unstated,
+    /// The α carbon has two hydrogens, as glycine's does.
+    Achiral,
+}
+
+/// What is on one end of a residue's backbone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum End {
+    /// Finished as in the free amino acid: the amine with its hydrogens,
+    /// or the acid with its OH.
+    Free,
+    /// Nothing, where a bond is missing: the nitrogen a hydrogen short, or
+    /// the carbonyl carbon with nothing in place of the OH. A residue cut
+    /// out of a chain looks like this.
+    Open,
+    /// The backbone of another residue: a peptide bond.
+    Peptide,
+    /// A group that finishes the chain, one of those with a name.
+    Capped(Cap),
+    /// Anything else: a cap without a name here, or a bond to another
+    /// residue's side chain.
+    Other,
+}
+
+/// A group that finishes one end of a chain in place of the free amine or
+/// acid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Cap {
+    /// On the nitrogen: `CH3C(=O)-`.
+    Acetyl,
+    /// On the nitrogen: `HC(=O)-`.
+    Formyl,
+    /// On the carbonyl carbon: `-NH2`.
+    Amide,
+    /// On the carbonyl carbon: `-NHCH3`.
+    MethylAmide,
+    /// On the carbonyl carbon: `-OCH3`.
+    MethylEster,
+}
+
+impl Cap {
+    /// The name in lowercase: `acetyl`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Cap::Acetyl => "acetyl",
+            Cap::Formyl => "formyl",
+            Cap::Amide => "amide",
+            Cap::MethylAmide => "N-methylamide",
+            Cap::MethylEster => "methyl ester",
+        }
+    }
+}
+
+/// One amino acid residue found in a molecule: an α carbon between a
+/// nitrogen and a carbonyl carbon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Residue {
+    /// The backbone nitrogen.
+    pub nitrogen: AtomId,
+    /// The α carbon.
+    pub alpha: AtomId,
+    /// The backbone carbonyl carbon.
+    pub carbonyl: AtomId,
+    /// The side chain's atoms, hydrogen atoms included, in id order. Empty
+    /// for glycine. Proline's reaches round to the nitrogen.
+    pub side_chain: Vec<AtomId>,
+    /// Which amino acid the side chain makes this, if one of the twenty
+    /// or a [`Variant`] of one. Stereo inside the side chain is not looked
+    /// at, so allo-threonine is threonine here.
+    pub amino_acid: Option<AminoAcid>,
+    /// Which form of [`amino_acid`](Self::amino_acid) this is, if one
+    /// with a name. Told from where the hydrogens are before any charge
+    /// is taken off.
+    pub variant: Option<Variant>,
+    /// The charges on the side chain's atoms as the molecule states them,
+    /// added up: +1 for lysine written `[NH3+]`.
+    pub side_chain_charge: i8,
+    /// Whether the nitrogen carries a methyl group, which is not counted
+    /// as part of [`n_end`](Self::n_end).
+    pub n_methyl: bool,
+    pub chirality: Chirality,
+    /// What is on the nitrogen.
+    pub n_end: End,
+    /// What is on the carbonyl carbon.
+    pub c_end: End,
+}
+
+impl Residue {
+    /// The one-letter code of the residue's amino acid, whatever form it
+    /// is in, or `X` if it is not one of the twenty or a variant of one.
+    pub fn letter(&self) -> char {
+        self.amino_acid.map_or('X', AminoAcid::letter)
+    }
+
+    /// Whether the residue is a changed amino acid: its side chain is a
+    /// [`Variant`] that [is a modification](Variant::is_modification), or
+    /// its nitrogen is methylated.
+    pub fn is_modified(&self) -> bool {
+        self.n_methyl || self.variant.is_some_and(Variant::is_modification)
+    }
+
+    /// Whether either end of the backbone has a cap on it.
+    pub fn is_capped(&self) -> bool {
+        matches!(self.n_end, End::Capped(_)) || matches!(self.c_end, End::Capped(_))
+    }
+}
+
+/// A run of residues joined by peptide bonds, from the N terminus to the C
+/// terminus.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peptide {
+    pub residues: Vec<Residue>,
+    /// Whether the last residue is bonded back to the first, in which case
+    /// the residues start from the one found first.
+    pub cyclic: bool,
+}
+
+impl Peptide {
+    /// The sequence in one-letter codes, N terminus first, with `X` for a
+    /// residue that is not one of the twenty: `GAVX`.
+    pub fn sequence(&self) -> String {
+        self.residues.iter().map(Residue::letter).collect()
+    }
+}
+
+/// Every amino acid residue in `mol`, in order of its α carbon.
+///
+/// A residue is an sp³ carbon bonded to a nitrogen and to a carbon that
+/// has a double bond to an oxygen and otherwise only an oxygen, nitrogen
+/// or sulfur, or nothing. So this finds a free amino acid, a residue on
+/// its own with its ends open, and each residue of a chain, D as well as
+/// L, whatever is on the nitrogen.
+///
+/// The side chain is everything reached from the α carbon without passing
+/// through a backbone atom of any residue, stopping at a disulfide bridge.
+/// Two residues whose side chains are joined any other way share those
+/// atoms, and neither is recognised.
+pub fn residues(mol: &Molecule) -> Vec<Residue> {
+    let stated = mol;
+    let mol = &neutralise(mol);
+    let units = units(mol);
+    let mut backbone = vec![false; mol.len()];
+    for unit in &units {
+        for id in [unit.n, unit.ca, unit.c] {
+            backbone[id.index()] = true;
+        }
+    }
+    units
+        .iter()
+        .map(|unit| {
+            let side = Side::of(mol, unit, &backbone);
+            let named = side_chains().name(side.to_nitrogen, mol, &side.atoms);
+            let (n_end, n_methyl) = n_end(mol, unit, &side.atoms, &units, &backbone);
+            Residue {
+                nitrogen: unit.n,
+                alpha: unit.ca,
+                carbonyl: unit.c,
+                amino_acid: named.map(|(amino_acid, _)| amino_acid),
+                variant: named.and_then(|(_, variant)| as_stated(variant?, stated, &side.atoms)),
+                side_chain_charge: side.atoms.iter().map(|&id| stated.atom(id).charge).sum(),
+                n_methyl,
+                chirality: chirality(mol, unit, &side.roots),
+                n_end,
+                c_end: c_end(mol, unit, &units, &backbone),
+                side_chain: side.atoms,
+            }
+        })
+        .collect()
+}
+
+/// Every run of residues in `mol` joined by peptide bonds, a residue
+/// joined to no other as a run of one. In order of each run's first
+/// residue as [`residues`] orders them.
+///
+/// Only bonds from one residue's carbonyl carbon to the next one's
+/// backbone nitrogen join a run. Residues joined through their side
+/// chains, as by a disulfide bridge, are in separate runs.
+pub fn peptides(mol: &Molecule) -> Vec<Peptide> {
+    let residues = residues(mol);
+    let follows: Vec<Option<usize>> = residues
+        .iter()
+        .enumerate()
+        .map(|(i, residue)| {
+            mol.atom(residue.carbonyl).neighbours().find_map(|(to, _)| {
+                residues
+                    .iter()
+                    .position(|next| next.nitrogen == to.id())
+                    .filter(|&next| next != i)
+            })
+        })
+        .collect();
+    chains(&follows)
+        .into_iter()
+        .map(|chain| Peptide {
+            residues: chain.units.iter().map(|&i| residues[i].clone()).collect(),
+            cyclic: chain.cyclic,
+        })
+        .collect()
+}
+
+/// The backbone atoms of one residue.
+struct Unit {
+    n: AtomId,
+    ca: AtomId,
+    c: AtomId,
+    /// The carbonyl oxygen.
+    o: AtomId,
+}
+
+fn units(mol: &Molecule) -> Vec<Unit> {
+    mol.atoms()
+        .filter_map(|ca| {
+            let sp3 = ca
+                .neighbours()
+                .all(|(_, bond)| bond.order() == BondOrder::Single);
+            if ca.element != Element::Carbon || !sp3 {
+                return None;
+            }
+            let n = heavy(ca).find(|to| to.element == Element::Nitrogen)?;
+            let (c, o) = heavy(ca).find_map(|c| Some((c, carbonyl_oxygen(c, ca)?)))?;
+            Some(Unit {
+                n: n.id(),
+                ca: ca.id(),
+                c: c.id(),
+                o: o.id(),
+            })
+        })
+        .collect()
+}
+
+/// The oxygen double bonded to `c`, if `c` is the carbonyl carbon of a
+/// residue whose α carbon is `ca`.
+fn carbonyl_oxygen<'m>(c: AtomRef<'m>, ca: AtomRef<'m>) -> Option<AtomRef<'m>> {
+    if c.element != Element::Carbon || hydrogens(c) != 0 {
+        return None;
+    }
+    let mut oxygen = None;
+    let mut others = 0;
+    for (to, bond) in c.neighbours() {
+        if to == ca {
+            continue;
+        }
+        match bond.order() {
+            BondOrder::Double if to.element == Element::Oxygen && oxygen.is_none() => {
+                oxygen = Some(to);
+            }
+            BondOrder::Single
+                if matches!(
+                    to.element,
+                    Element::Oxygen | Element::Nitrogen | Element::Sulfur
+                ) =>
+            {
+                others += 1;
+            }
+            _ => return None,
+        }
+    }
+    oxygen.filter(|_| others <= 1)
+}
+
+/// The side chain of one residue.
+struct Side {
+    /// The atoms on the α carbon that are not the backbone or hydrogen.
+    roots: Vec<AtomId>,
+    atoms: Vec<AtomId>,
+    /// How many of the atoms are bonded to the residue's own nitrogen: one
+    /// for proline.
+    to_nitrogen: usize,
+}
+
+impl Side {
+    fn of(mol: &Molecule, unit: &Unit, backbone: &[bool]) -> Side {
+        let roots: Vec<AtomId> = heavy(mol.atom(unit.ca))
+            .map(|to| to.id())
+            .filter(|&to| to != unit.n && to != unit.c)
+            .collect();
+        let mut seen = vec![false; mol.len()];
+        let mut stack: Vec<AtomId> = roots
+            .iter()
+            .copied()
+            .filter(|to| !backbone[to.index()])
+            .collect();
+        for id in &stack {
+            seen[id.index()] = true;
+        }
+        let mut atoms = Vec::new();
+        while let Some(id) = stack.pop() {
+            atoms.push(id);
+            let atom = mol.atom(id);
+            for to in atom.neighbours().map(|(to, _)| to) {
+                let bridge = atom.element == Element::Sulfur
+                    && to.element == Element::Sulfur
+                    && heavy(to).count() > 1;
+                if !seen[to.id().index()] && !backbone[to.id().index()] && !bridge {
+                    seen[to.id().index()] = true;
+                    stack.push(to.id());
+                }
+            }
+        }
+        atoms.sort();
+        let to_nitrogen = atoms
+            .iter()
+            .filter(|&&id| mol.bond_between(id, unit.n).is_some())
+            .count();
+        Side {
+            roots,
+            atoms,
+            to_nitrogen,
+        }
+    }
+}
+
+/// The side chains of the twenty and their variants, cut from [`TABLE`]
+/// and [`VARIANTS`] the way they are cut from any molecule.
+fn side_chains() -> &'static Named<(AminoAcid, Option<Variant>)> {
+    static SIDE_CHAINS: OnceLock<Named<(AminoAcid, Option<Variant>)>> = OnceLock::new();
+    SIDE_CHAINS.get_or_init(|| {
+        let mut named = Named::new();
+        let mut add = |name, smiles| {
+            let (mol, side) = reference_side(smiles);
+            named.add(name, side.to_nitrogen, &mol, &side.atoms);
+        };
+        // The variants first: where one is also listed as its amino acid,
+        // as a histidine tautomer is, the first to match is the name.
+        for (variant, amino_acid, _, smiles) in VARIANTS {
+            add((amino_acid, Some(variant)), smiles);
+        }
+        for (amino_acid, _, _, forms) in TABLE {
+            for smiles in forms {
+                add((amino_acid, None), smiles);
+            }
+        }
+        named
+    })
+}
+
+/// `variant` as found with charges taken off, put right for the molecule
+/// as `stated`: a histidine with a hydrogen on both ring nitrogens was
+/// found as one tautomer or the other.
+fn as_stated(variant: Variant, stated: &Molecule, side: &[AtomId]) -> Option<Variant> {
+    if variant.amino_acid() != AminoAcid::His {
+        return Some(variant);
+    }
+    let with_hydrogen = side
+        .iter()
+        .map(|&id| stated.atom(id))
+        .filter(|atom| atom.element == Element::Nitrogen && hydrogens(*atom) > 0)
+        .count();
+    Some(match with_hydrogen {
+        2 => Variant::HisProtonated,
+        _ => variant,
+    })
+}
+
+/// The group on one end of a backbone: every atom reached from `first`
+/// without passing through `end`, the backbone atom it is on. `None` if
+/// that reaches the backbone of a residue.
+fn group(mol: &Molecule, first: AtomId, end: AtomId, backbone: &[bool]) -> Option<Vec<AtomId>> {
+    let mut seen = vec![false; mol.len()];
+    seen[first.index()] = true;
+    seen[end.index()] = true;
+    let mut stack = vec![first];
+    let mut atoms = Vec::new();
+    while let Some(id) = stack.pop() {
+        if backbone[id.index()] {
+            return None;
+        }
+        atoms.push(id);
+        for (to, _) in mol.atom(id).neighbours() {
+            if !seen[to.id().index()] {
+                seen[to.id().index()] = true;
+                stack.push(to.id());
+            }
+        }
+    }
+    atoms.sort();
+    Some(atoms)
+}
+
+/// The caps with names, for the nitrogen and for the carbonyl carbon, cut
+/// from capped glycines.
+fn caps() -> &'static [Named<Cap>; 2] {
+    static CAPS: OnceLock<[Named<Cap>; 2]> = OnceLock::new();
+    CAPS.get_or_init(|| {
+        let table = |caps: &[(Cap, &str)], end: fn(&Unit) -> AtomId| {
+            let mut named = Named::new();
+            for &(cap, smiles) in caps {
+                let mol = reference(smiles);
+                let unit = &units(&mol)[0];
+                let backbone: Vec<bool> = mol
+                    .atoms()
+                    .map(|atom| [unit.n, unit.ca, unit.c].contains(&atom.id()))
+                    .collect();
+                let first = heavy(mol.atom(end(unit)))
+                    .map(|to| to.id())
+                    .find(|&to| to != unit.ca && to != unit.o)
+                    .expect("a capped end");
+                let atoms = group(&mol, first, end(unit), &backbone).expect("a cap");
+                named.add(cap, 0, &mol, &atoms);
+            }
+            named
+        };
+        [
+            table(
+                &[
+                    (Cap::Acetyl, "CC(=O)NCC(=O)O"),
+                    (Cap::Formyl, "O=CNCC(=O)O"),
+                ],
+                |unit| unit.n,
+            ),
+            table(
+                &[
+                    (Cap::Amide, "NCC(=O)N"),
+                    (Cap::MethylAmide, "NCC(=O)NC"),
+                    (Cap::MethylEster, "NCC(=O)OC"),
+                ],
+                |unit| unit.c,
+            ),
+        ]
+    })
+}
+
+/// What the group starting at `first` on the backbone atom `end` is, given
+/// it is not another residue's backbone.
+fn capped(mol: &Molecule, first: AtomId, end: AtomId, backbone: &[bool], caps: &Named<Cap>) -> End {
+    group(mol, first, end, backbone)
+        .and_then(|atoms| caps.name(0, mol, &atoms))
+        .map_or(End::Other, End::Capped)
+}
+
+/// A free amino acid read from SMILES, and its side chain.
+fn reference_side(smiles: &str) -> (Molecule, Side) {
+    let mol = reference(smiles);
+    let unit = &units(&mol)[0];
+    let backbone: Vec<bool> = mol
+        .atoms()
+        .map(|atom| [unit.n, unit.ca, unit.c].contains(&atom.id()))
+        .collect();
+    let side = Side::of(&mol, unit, &backbone);
+    (mol, side)
+}
+
+/// L or D by the CORN rule: with the α carbon's hydrogen towards you, the
+/// carbonyl carbon, the side chain and the nitrogen run clockwise in L.
+fn chirality(mol: &Molecule, unit: &Unit, roots: &[AtomId]) -> Chirality {
+    let ca = mol.atom(unit.ca);
+    if hydrogens(ca) >= 2 {
+        return Chirality::Achiral;
+    }
+    let (&[root], 1, Some(stated)) = (roots, hydrogens(ca), ca.stereo()) else {
+        return Chirality::Unstated;
+    };
+    let hydrogen = ca
+        .neighbours()
+        .find(|(to, _)| to.element == Element::Hydrogen)
+        .map_or(Neighbour::Hydrogen, |(to, _)| Neighbour::Atom(to.id()));
+    let order = [hydrogen, unit.c.into(), root.into(), unit.n.into()];
+    match stated.winding_of(order) {
+        Some(Winding::Clockwise) => Chirality::L,
+        Some(Winding::Anticlockwise) => Chirality::D,
+        None => Chirality::Unstated,
+    }
+}
+
+/// What is on the nitrogen, and whether it carries a methyl group.
+fn n_end(
+    mol: &Molecule,
+    unit: &Unit,
+    side: &[AtomId],
+    units: &[Unit],
+    backbone: &[bool],
+) -> (End, bool) {
+    let n = mol.atom(unit.n);
+    let is_methyl = |atom: AtomRef<'_>| {
+        atom.element == Element::Carbon && hydrogens(atom) == 3 && heavy(atom).count() == 1
+    };
+    let methyl = heavy(n).any(is_methyl);
+    let others: Vec<AtomId> = heavy(n)
+        .filter(|&to| to.id() != unit.ca && !side.contains(&to.id()) && !is_methyl(to))
+        .map(|to| to.id())
+        .collect();
+    let end = match others[..] {
+        [] if heavy(n).count() + hydrogens(n) >= 3 => End::Free,
+        [] => End::Open,
+        [first] if units.iter().any(|other| other.c == first) => End::Peptide,
+        [first] => capped(mol, first, unit.n, backbone, &caps()[0]),
+        _ => End::Other,
+    };
+    (end, methyl)
+}
+
+fn c_end(mol: &Molecule, unit: &Unit, units: &[Unit], backbone: &[bool]) -> End {
+    let mut others = heavy(mol.atom(unit.c)).filter(|to| to.id() != unit.ca && to.id() != unit.o);
+    match others.next() {
+        None => End::Open,
+        // An acid's OH: an oxygen bonded to nothing else.
+        Some(to) if to.element == Element::Oxygen && heavy(to).count() == 1 => End::Free,
+        Some(to) if units.iter().any(|other| other.n == to.id()) => End::Peptide,
+        Some(to) => capped(mol, to.id(), unit.c, backbone, &caps()[1]),
+    }
+}

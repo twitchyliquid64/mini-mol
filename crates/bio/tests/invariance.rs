@@ -1,0 +1,344 @@
+//! What is recognised does not depend on how a molecule is held: the order
+//! of its atoms, hydrogens as atoms or as counts, or a trip through SMILES.
+
+use mm_algo::neutralise;
+use mm_bio::sequence::NucleicKind;
+use mm_bio::{
+    AminoAcid, Chirality, Classification, End, Residue, Sugar, Variant, classify, nucleic_acids,
+    peptides, residues,
+};
+use mm_core::{Atom, AtomId, BondOrder, Element, Molecule, MoleculeBuilder, Neighbour};
+use mm_parse::smiles;
+
+fn read(input: &str) -> Molecule {
+    smiles::parse(input)
+        .unwrap_or_else(|e| panic!("{input}: {e}"))
+        .into_molecule()
+}
+
+/// The same molecule held another way: atom `i` becomes atom `order(i)`,
+/// and if `explicit` every counted hydrogen becomes an atom, after the
+/// others.
+fn held(mol: &Molecule, order: impl Fn(usize) -> usize, explicit: bool) -> Molecule {
+    let n = mol.len();
+    let old: Vec<_> = mol.atoms().collect();
+    let mut from = vec![0; n];
+    for i in 0..n {
+        from[order(i)] = i;
+    }
+    let mut b = MoleculeBuilder::new();
+    let new: Vec<AtomId> = from
+        .iter()
+        .map(|&i| {
+            let mut atom: Atom = *old[i];
+            if explicit {
+                atom.hydrogens = Some(0);
+            }
+            b.add_atom(atom)
+        })
+        .collect();
+    let id = |old: AtomId| new[order(old.index())];
+    for bond in mol.bonds() {
+        let (x, y) = bond.atoms();
+        if bond.is_aromatic() {
+            b.add_aromatic_bond(id(x), id(y), Some(bond.order()))
+                .unwrap();
+        } else {
+            b.add_bond(id(x), id(y), bond.order()).unwrap();
+        }
+    }
+    // The hydrogen atom that stands for each atom's first counted one.
+    let mut first_hydrogen = vec![None; n];
+    if explicit {
+        for atom in &old {
+            for _ in 0..atom.hydrogens.unwrap_or(0) {
+                let mut hydrogen: Atom = Element::Hydrogen.into();
+                hydrogen.hydrogens = Some(0);
+                let h = b.add_atom(hydrogen);
+                b.add_bond(id(atom.id()), h, BondOrder::Single).unwrap();
+                first_hydrogen[atom.id().index()].get_or_insert(h);
+            }
+        }
+    }
+    for centre in mol.stereocentres() {
+        let neighbours = centre.neighbours().map(|n| match n {
+            Neighbour::Atom(a) => Neighbour::Atom(id(a)),
+            Neighbour::Hydrogen => {
+                first_hydrogen[centre.centre().index()].map_or(Neighbour::Hydrogen, Neighbour::Atom)
+            }
+            other => other,
+        });
+        b.set_tetrahedral(id(centre.centre()), neighbours, centre.winding())
+            .unwrap();
+    }
+    for bond in mol.bonds() {
+        if let Some(stereo) = bond.stereo() {
+            let (x, y) = bond.atoms();
+            let (beside_x, beside_y) = stereo.references();
+            b.set_bond_stereo(
+                (id(x), id(beside_x)),
+                (id(y), id(beside_y)),
+                stereo.geometry(),
+            )
+            .unwrap();
+        }
+    }
+    b.build().unwrap()
+}
+
+/// Where each atom goes when a molecule's atoms are put in another order.
+type Order = Box<dyn Fn(usize) -> usize>;
+
+/// Every way of holding `mol` tried here, with what each is.
+fn every_way(mol: &Molecule) -> Vec<(String, Molecule)> {
+    let n = mol.len();
+    // A step that shares no factor with n visits every atom.
+    let gcd = |mut a: usize, mut b: usize| {
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        a
+    };
+    let step = (7..).find(|&k| gcd(k, n.max(1)) == 1).unwrap();
+    let orders: [(&str, Order); 3] = [
+        ("as written", Box::new(|i| i)),
+        ("backwards", Box::new(move |i| n - 1 - i)),
+        ("scattered", Box::new(move |i| (i * step + 3) % n)),
+    ];
+    let mut ways = Vec::new();
+    for (name, order) in &orders {
+        for explicit in [false, true] {
+            let hydrogens = if explicit { "hydrogen atoms" } else { "counts" };
+            ways.push((format!("{name}, {hydrogens}"), held(mol, order, explicit)));
+        }
+    }
+    ways.push((
+        "through SMILES".to_owned(),
+        read(&smiles::write(&held(mol, &orders[2].1, false))),
+    ));
+    ways
+}
+
+/// What a residue is, without its atom ids.
+#[derive(Debug, Clone, PartialEq)]
+struct Facts {
+    amino_acid: Option<AminoAcid>,
+    variant: Option<Variant>,
+    chirality: Chirality,
+    ends: (End, End),
+    n_methyl: bool,
+    charge: i8,
+    side_chain_atoms: usize,
+}
+
+fn facts(mol: &Molecule, residue: &Residue) -> Facts {
+    let heavy = |id: &&AtomId| mol.atom(**id).element != Element::Hydrogen;
+    Facts {
+        amino_acid: residue.amino_acid,
+        variant: residue.variant,
+        chirality: residue.chirality,
+        ends: (residue.n_end, residue.c_end),
+        n_methyl: residue.n_methyl,
+        charge: residue.side_chain_charge,
+        side_chain_atoms: residue.side_chain.iter().filter(heavy).count(),
+    }
+}
+
+/// What a molecule is, in terms that do not depend on how it is held.
+#[derive(Debug, PartialEq)]
+enum Reading {
+    AminoAcid(Facts),
+    Residue(Facts),
+    Peptide(bool, Vec<Facts>),
+    Nucleic(NucleicKind, bool, String, Vec<Sugar>),
+    Other,
+}
+
+/// The rotation of a ring's members that sorts first, as a ring may be
+/// read from any of them.
+fn turned<T: Clone + std::fmt::Debug>(ring: &[T]) -> Vec<T> {
+    (0..ring.len().max(1))
+        .map(|by| {
+            let mut turned = ring.to_vec();
+            turned.rotate_left(by);
+            turned
+        })
+        .min_by_key(|turned| format!("{turned:?}"))
+        .unwrap()
+}
+
+fn reading(mol: &Molecule) -> Reading {
+    match classify(mol) {
+        Classification::AminoAcid(residue) => Reading::AminoAcid(facts(mol, &residue)),
+        Classification::AminoAcidResidue(residue) => Reading::Residue(facts(mol, &residue)),
+        Classification::Peptide(peptide) => {
+            let all: Vec<Facts> = peptide.residues.iter().map(|r| facts(mol, r)).collect();
+            let all = if peptide.cyclic { turned(&all) } else { all };
+            Reading::Peptide(peptide.cyclic, all)
+        }
+        Classification::NucleicAcid(found) => {
+            let letters: Vec<char> = found.nucleotides.iter().map(|n| n.letter()).collect();
+            let sugars: Vec<Sugar> = found.nucleotides.iter().map(|n| n.sugar).collect();
+            let (letters, sugars) = if found.cyclic {
+                (turned(&letters), turned(&sugars))
+            } else {
+                (letters, sugars)
+            };
+            Reading::Nucleic(
+                found.kind(),
+                found.cyclic,
+                letters.into_iter().collect(),
+                sugars,
+            )
+        }
+        Classification::Other => Reading::Other,
+    }
+}
+
+/// Molecules with no charges, so hydrogens as atoms change nothing.
+fn neutral() -> Vec<String> {
+    let mut all: Vec<String> = AminoAcid::ALL
+        .iter()
+        .map(|a| a.smiles().to_owned())
+        .collect();
+    all.extend(
+        Variant::ALL
+            .iter()
+            .filter(|&&v| v != Variant::HisProtonated)
+            .map(|v| v.smiles().to_owned()),
+    );
+    all.extend(
+        [
+            // D-alanine, alanine with no stereo, sarcosine, ornithine.
+            "N[C@H](C)C(=O)O",
+            "NC(C)C(=O)O",
+            "CNCC(=O)O",
+            "NCCC[C@H](N)C(=O)O",
+            // Residues with open ends.
+            "[NH][C@@H](C)[C]=O",
+            "[N]1CCC[C@H]1[C]=O",
+            // Met-enkephalin, and a chain of the awkward side chains.
+            "N[C@@H](Cc1ccc(O)cc1)C(=O)NCC(=O)NCC(=O)N[C@@H](Cc1ccccc1)C(=O)N[C@@H](CCSC)C(=O)O",
+            "N[C@@H](Cc1c[nH]cn1)C(=O)N1CCC[C@H]1C(=O)N[C@@H](CCCNC(=N)N)C(=O)N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O",
+            // Capped, with a phosphoserine and an N-methylalanine.
+            "CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N",
+            // D and L together, an ornithine, a methyl ester.
+            "N[C@H](C)C(=O)N[C@@H](CCCN)C(=O)N[C@@H](C)C(=O)OC",
+            // cyclo(Gly-Ala), cyclo(Ala-Val-Ser-Phe), glutathione, and two
+            // chains joined by a disulfide bridge.
+            "C1C(=O)N[C@@H](C)C(=O)N1",
+            "C[C@H]1NC(=O)[C@H](Cc2ccccc2)NC(=O)[C@H](CO)NC(=O)[C@H](C(C)C)NC1=O",
+            "N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O",
+            "N[C@@H](CSSC[C@H](NC(=O)[C@H](C)N)C(=O)O)C(=O)NCC(=O)NCC(=O)O",
+            // d(GAT), r(GAU), adenosine, ATP, and none of these.
+            "OCC1OC(n2cnc3c(=O)[nH]c(N)nc23)CC1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)CC1OP(=O)(O)OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1O",
+            "OCC1OC(n2cnc3c(=O)[nH]c(N)nc23)C(O)C1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)C(O)C1OP(=O)(O)OCC1OC(n2ccc(=O)[nH]c2=O)C(O)C1O",
+            "Nc1ncnc2c1ncn2[C@@H]1O[C@H](CO)[C@@H](O)[C@H]1O",
+            "Nc1ncnc2c1ncn2C1OC(COP(=O)(O)OP(=O)(O)OP(=O)(O)O)C(O)C1O",
+            "CC(=O)Oc1ccccc1C(=O)O",
+            "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
+        ]
+        .map(str::to_owned),
+    );
+    all
+}
+
+/// Molecules with charges, which are only taken off hydrogens held as
+/// counts.
+const CHARGED: [&str; 6] = [
+    "[NH3+][C@@H](C)C(=O)[O-]",
+    "[NH3+][C@@H](CCCC[NH3+])C(=O)[O-]",
+    "N[C@@H](Cc1c[nH]c[nH+]1)C(=O)O",
+    "[NH3+][C@@H](COP(=O)([O-])[O-])C(=O)[O-]",
+    "[NH3+]CC(=O)N[C@@H](CCCNC(N)=[NH2+])C(=O)N[C@@H](CC(=O)[O-])C(=O)[O-]",
+    "OCC1OC(n2cnc3c(N)ncnc23)CC1OP(=O)([O-])OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1O",
+];
+
+#[test]
+fn a_molecule_reads_the_same_however_it_is_held() {
+    for input in neutral() {
+        let mol = read(&input);
+        let expected = reading(&mol);
+        for (way, other) in every_way(&mol) {
+            assert_eq!(reading(&other), expected, "{input}, {way}");
+        }
+    }
+    for input in CHARGED {
+        let mol = read(input);
+        let expected = reading(&mol);
+        assert_ne!(expected, Reading::Other, "{input}");
+        for (way, other) in every_way(&mol) {
+            if !way.ends_with("hydrogen atoms") {
+                assert_eq!(reading(&other), expected, "{input}, {way}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_finders_agree_with_each_other() {
+    for input in neutral().iter().map(String::as_str).chain(CHARGED) {
+        let mol = read(input);
+        let found = residues(&mol);
+        // Every residue is in exactly one run, and no atom is in the
+        // backbone or side chain of two residues, but for a bridge.
+        let runs = peptides(&mol);
+        let in_runs: usize = runs.iter().map(|run| run.residues.len()).sum();
+        assert_eq!(in_runs, found.len(), "{input}");
+        let mut backbone: Vec<AtomId> = found
+            .iter()
+            .flat_map(|r| [r.nitrogen, r.alpha, r.carbonyl])
+            .collect();
+        backbone.sort();
+        backbone.dedup();
+        assert_eq!(backbone.len(), 3 * found.len(), "{input}");
+        for residue in &found {
+            assert_eq!(mol.atom(residue.nitrogen).element, Element::Nitrogen);
+            assert_eq!(mol.atom(residue.alpha).element, Element::Carbon);
+            assert_eq!(mol.atom(residue.carbonyl).element, Element::Carbon);
+            assert!(mol.bond_between(residue.nitrogen, residue.alpha).is_some());
+            assert!(mol.bond_between(residue.alpha, residue.carbonyl).is_some());
+            assert!(residue.side_chain.iter().all(|id| !backbone.contains(id)));
+            assert!(residue.side_chain.is_sorted());
+            if let Some(variant) = residue.variant {
+                assert_eq!(Some(variant.amino_acid()), residue.amino_acid, "{input}");
+            }
+        }
+        // Along a run each residue's C end meets the next one's N end.
+        for run in &runs {
+            let n = run.residues.len();
+            for (i, residue) in run.residues.iter().enumerate() {
+                let joined_on = i + 1 < n || run.cyclic;
+                assert_eq!(residue.c_end == End::Peptide, joined_on, "{input}");
+                let next = &run.residues[(i + 1) % n];
+                if joined_on {
+                    assert!(
+                        mol.bond_between(residue.carbonyl, next.nitrogen).is_some(),
+                        "{input}"
+                    );
+                    assert_eq!(next.n_end, End::Peptide, "{input}");
+                }
+            }
+        }
+        // Nucleotides likewise are each in one run, with their base on
+        // their anomeric carbon.
+        for run in nucleic_acids(&mol) {
+            for nucleotide in &run.nucleotides {
+                assert_eq!(mol.atom(nucleotide.anomeric).element, Element::Carbon);
+                assert!(
+                    nucleotide
+                        .base_atoms
+                        .iter()
+                        .any(|&id| mol.bond_between(id, nucleotide.anomeric).is_some()),
+                    "{input}"
+                );
+            }
+        }
+        // Taking the charges off first changes nothing but the charge.
+        let neutral = neutralise(&mol);
+        let letters =
+            |mol: &Molecule| -> Vec<char> { residues(mol).iter().map(Residue::letter).collect() };
+        assert_eq!(letters(&neutral), letters(&mol), "{input}");
+        assert!(residues(&neutral).iter().all(|r| r.side_chain_charge == 0));
+    }
+}

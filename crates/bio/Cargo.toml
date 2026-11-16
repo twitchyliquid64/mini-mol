@@ -1,0 +1,13 @@
+[package]
+name = "mm-bio"
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Our crates
+mm-algo.workspace = true
+mm-core.workspace = true
+mm-parse.workspace = true

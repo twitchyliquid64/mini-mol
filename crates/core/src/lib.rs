@@ -16,6 +16,7 @@ pub use bonds::{Bond, BondId, BondOrder};
 pub use elements::Element;
 pub use formula::Formula;
 pub use kekule::KekuleError;
+pub use matching::{Matching, StereoMatching};
 pub use molecule::{AtomId, AtomRef, BondError, Molecule, MoleculeBuilder};
 pub use periodic::{Block, Group, Period};
 pub use rings::{Huckel, Ring, RingSystem};

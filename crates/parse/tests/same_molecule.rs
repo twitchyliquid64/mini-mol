@@ -1,7 +1,7 @@
 //! `Molecule::is_same_molecule`: one molecule written several ways is the
 //! same molecule, and different molecules are not.
 
-use mm_core::{Atom, BondOrder, Element, Molecule, MoleculeBuilder};
+use mm_core::{Atom, BondOrder, Element, Matching, Molecule, MoleculeBuilder, StereoMatching};
 use mm_parse::{ccd, smiles};
 
 fn read(input: &str) -> Molecule {
@@ -294,4 +294,33 @@ fn large_symmetric_molecules_are_quick() {
     let branched = format!("{}(C)C", "C".repeat(398));
     assert!(read(&chain).is_same_molecule(&read(&chain)));
     assert!(!read(&chain).is_same_molecule(&read(&branched)));
+}
+
+#[test]
+fn stereo_can_be_compared_less_strictly() {
+    let same = |x: &str, y: &str, stereo| {
+        let matching = Matching { stereo };
+        let forwards = read(x).is_same_molecule_with(&read(y), matching);
+        assert_eq!(read(y).is_same_molecule_with(&read(x), matching), forwards);
+        forwards
+    };
+    use StereoMatching::{Exact, Ignored, WhereStated};
+    let (l, d, plain) = ("N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O", "NC(C)C(=O)O");
+    assert!(!same(l, d, Exact) && !same(l, plain, Exact));
+    assert!(!same(l, d, WhereStated) && same(l, plain, WhereStated));
+    assert!(same(l, d, Ignored) && same(l, plain, Ignored));
+
+    let (trans, cis, plain) = ("F/C=C/F", "F/C=C\\F", "FC=CF");
+    assert!(!same(trans, cis, Exact) && !same(trans, plain, Exact));
+    assert!(!same(trans, cis, WhereStated) && same(trans, plain, WhereStated));
+    assert!(same(trans, cis, Ignored) && same(trans, plain, Ignored));
+
+    // One centre stated in each, and not the same one: they can agree.
+    let half = ("C[C@@H](O)C(N)C(=O)O", "CC(O)[C@H](N)C(=O)O");
+    assert!(!same(half.0, half.1, Exact));
+    assert!(same(half.0, half.1, WhereStated));
+    // Stereo aside, they must still be the same.
+    assert!(!same(l, "N[C@@H](CC)C(=O)O", Ignored));
+    assert!(!same(l, "N[C@@H](CC)C(=O)O", WhereStated));
+    assert_eq!(Matching::default().stereo, Exact);
 }
