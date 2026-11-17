@@ -134,6 +134,8 @@ dependencies = [
  "mm-algo",
  "mm-bio",
  "mm-core",
+ "mm-draw",
+ "mm-layout",
  "mm-parse",
 ]
 
@@ -151,6 +153,8 @@ version = "0.0.1"
 dependencies = [
  "mm-algo",
  "mm-core",
+ "mm-draw",
+ "mm-layout",
  "mm-parse",
 ]
 
@@ -159,6 +163,23 @@ name = "mm-core"
 version = "0.0.1"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "mm-draw"
+version = "0.0.1"
+dependencies = [
+ "mm-core",
+ "mm-layout",
+ "mm-parse",
+]
+
+[[package]]
+name = "mm-layout"
+version = "0.0.1"
+dependencies = [
+ "mm-core",
+ "mm-parse",
 ]
 
 [[package]]

@@ -11,3 +11,8 @@ publish.workspace = true
 mm-algo.workspace = true
 mm-core.workspace = true
 mm-parse.workspace = true
+
+[dev-dependencies]
+# For the README's examples, which run as this crate's doctests.
+mm-draw.workspace = true
+mm-layout.workspace = true

@@ -4,6 +4,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 
 mod classify;
+mod draw;
 mod locate;
 mod smiles;
 
@@ -37,6 +38,12 @@ enum Command {
                       mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA"
     )]
     Locate(locate::LocateArgs),
+    /// Draw a SMILES string as an SVG image
+    #[command(
+        long_about = "Read a SMILES string and draw the molecule as a skeletal formula, in SVG. The coordinates are made up for the drawing: rings are regular polygons and chains zigzag. Stereo bonds are not drawn as wedges yet.\n\n   \
+                      mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' -o caffeine.svg"
+    )]
+    Draw(draw::DrawArgs),
     /// Generate shell completion script
     #[command(
         long_about = "Generate a shell tab-completion script for mm.\nSupported shells include bash, zsh, elvish and fish.\n\n   source <(mm completions bash)"
@@ -55,6 +62,7 @@ fn main() -> ExitCode {
         Command::Smiles(args) => smiles::run(args),
         Command::Classify(args) => classify::run(args),
         Command::Locate(args) => locate::run(args),
+        Command::Draw(args) => draw::run(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,

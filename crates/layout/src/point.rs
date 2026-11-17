@@ -1,0 +1,95 @@
+//! A point in the plane, and the little vector arithmetic layout needs.
+
+use std::ops::{Add, Mul, Sub};
+
+/// A point in the plane, or the step from one point to another.
+///
+/// Layout works with x to the right and y **up**, as in mathematics; an
+/// image format with y down flips it when drawing.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Point {
+    pub const fn new(x: f64, y: f64) -> Point {
+        Point { x, y }
+    }
+
+    /// One unit from the origin at `angle`, in radians anticlockwise from
+    /// the x axis.
+    pub fn unit(angle: f64) -> Point {
+        Point::new(angle.cos(), angle.sin())
+    }
+
+    /// The distance from the origin.
+    pub fn length(self) -> f64 {
+        self.x.hypot(self.y)
+    }
+
+    /// The distance to `other`.
+    pub fn distance(self, other: Point) -> f64 {
+        (self - other).length()
+    }
+
+    /// The direction from the origin, in radians anticlockwise from the x
+    /// axis, between -π and π.
+    pub fn angle(self) -> f64 {
+        self.y.atan2(self.x)
+    }
+
+    /// Turned anticlockwise about the origin by `angle` radians.
+    pub fn rotated(self, angle: f64) -> Point {
+        let (sin, cos) = angle.sin_cos();
+        Point::new(self.x * cos - self.y * sin, self.x * sin + self.y * cos)
+    }
+
+    /// The z component of the cross product: positive when `other` is
+    /// anticlockwise of this, which is to its left.
+    pub fn cross(self, other: Point) -> f64 {
+        self.x * other.y - self.y * other.x
+    }
+}
+
+impl Add for Point {
+    type Output = Point;
+    fn add(self, other: Point) -> Point {
+        Point::new(self.x + other.x, self.y + other.y)
+    }
+}
+
+impl Sub for Point {
+    type Output = Point;
+    fn sub(self, other: Point) -> Point {
+        Point::new(self.x - other.x, self.y - other.y)
+    }
+}
+
+impl Mul<f64> for Point {
+    type Output = Point;
+    fn mul(self, by: f64) -> Point {
+        Point::new(self.x * by, self.y * by)
+    }
+}
+
+/// The middle of `points`, or the origin if there are none.
+pub(crate) fn centroid(points: impl IntoIterator<Item = Point>) -> Point {
+    let (sum, n) = points
+        .into_iter()
+        .fold((Point::default(), 0usize), |(sum, n), p| (sum + p, n + 1));
+    if n == 0 { sum } else { sum * (1.0 / n as f64) }
+}
+
+/// How crowded `point` is by `others`: larger the nearer they are, and
+/// very large for one on top of it. Used to pick between otherwise equal
+/// placements.
+pub(crate) fn crowding(point: Point, others: impl IntoIterator<Item = Point>) -> f64 {
+    others
+        .into_iter()
+        .map(|other| {
+            let d = point.distance(other);
+            1.0 / (d * d + 0.01)
+        })
+        .sum()
+}

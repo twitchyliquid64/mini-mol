@@ -1,0 +1,261 @@
+//! Checks on layouts that hold whatever the molecule: bonds one long, atoms
+//! kept apart, stated cis and trans drawn as such.
+
+use mm_core::{Geometry, Molecule};
+use mm_layout::{Layout, Point, layout};
+
+fn mol(smiles: &str) -> Molecule {
+    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+}
+
+/// Molecules with no bridged rings, which should lay out cleanly.
+const PLAIN: &[&str] = &[
+    "CCO",
+    "CCCCCCCCCC",
+    "c1ccccc1",
+    "Cc1ccccc1",
+    "c1ccc2ccccc2c1",
+    "c1ccc2cc3ccccc3cc2c1",
+    "c1ccc2c(c1)ccc1ccccc12",
+    "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
+    "CC(=O)Oc1ccccc1C(=O)O",
+    "CC(C)Cc1ccc(cc1)C(C)C(=O)O",
+    "c1ccc2[nH]ccc2c1",
+    "C1CCC2(CC1)CCCC2",
+    "CC12CCC3C(CCC4=CC(=O)CCC34C)C1CCC2O",
+    "c1ccc(cc1)-c1ccccc1",
+    "CC(C)(C)O",
+    "CC1=C(C(CCC1)(C)C)/C=C/C(=C/C=C/C(=C/CO)/C)/C",
+    "NCC(=O)N[C@@H](C)C(=O)N[C@@H](CO)C(=O)O",
+    "C1CCCCCCCCC1",
+    "CN1C(=O)CN=C(c2ccccc2)c2cc(Cl)ccc12",
+    "OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O",
+    "C1CC1",
+    "C1CC2CCCC2C1",
+    "CC#CC",
+    "C=C=C",
+];
+
+fn bond_lengths(mol: &Molecule, layout: &Layout) -> Vec<f64> {
+    mol.bonds()
+        .iter()
+        .map(|b| {
+            let (x, y) = b.atoms();
+            layout.position(x).distance(layout.position(y))
+        })
+        .collect()
+}
+
+fn closest_pair(layout: &Layout) -> f64 {
+    let points = layout.points();
+    let mut closest = f64::INFINITY;
+    for (i, p) in points.iter().enumerate() {
+        for q in &points[i + 1..] {
+            closest = closest.min(p.distance(*q));
+        }
+    }
+    closest
+}
+
+#[test]
+fn every_bond_is_one_long() {
+    for smiles in PLAIN {
+        let mol = mol(smiles);
+        let layout = layout(&mol);
+        for length in bond_lengths(&mol, &layout) {
+            assert!(
+                (length - 1.0).abs() < 1e-6,
+                "{smiles}: a bond {length} long"
+            );
+        }
+    }
+}
+
+#[test]
+fn no_two_atoms_are_close() {
+    for smiles in PLAIN {
+        let layout = layout(&mol(smiles));
+        let closest = closest_pair(&layout);
+        assert!(closest > 0.7, "{smiles}: two atoms {closest} apart");
+    }
+}
+
+#[test]
+fn every_point_is_a_number() {
+    for smiles in PLAIN.iter().chain(&[
+        "C12C3C4C1C5C2C3C45",
+        "C1C2CC3CC1CC(C2)C3",
+        "CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5",
+        "[Na+].[Cl-]",
+        "O",
+    ]) {
+        let layout = layout(&mol(smiles));
+        assert!(
+            layout
+                .points()
+                .iter()
+                .all(|p| p.x.is_finite() && p.y.is_finite()),
+            "{smiles}"
+        );
+    }
+}
+
+#[test]
+fn rings_are_regular_polygons() {
+    let mol = mol("c1ccc2ccccc2c1");
+    let layout = layout(&mol);
+    for ring in mol.rings() {
+        let centre = ring
+            .atoms()
+            .iter()
+            .fold(Point::default(), |s, &a| s + layout.position(a))
+            * (1.0 / ring.len() as f64);
+        for &atom in ring.atoms() {
+            assert!((layout.position(atom).distance(centre) - 1.0).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn a_triple_bond_is_straight() {
+    let mol = mol("CC#CC");
+    let layout = layout(&mol);
+    let p: Vec<Point> = layout.points().to_vec();
+    assert!((p[0].distance(p[3]) - 3.0).abs() < 1e-6);
+}
+
+/// Whether atoms `x` and `y`, either side of the double bond between `a`
+/// and `b`, are drawn on the same side of it.
+fn drawn(layout: &Layout, mol: &Molecule, x: usize, a: usize, b: usize, y: usize) -> Geometry {
+    let id = |i: usize| mol.atoms().nth(i).unwrap().id();
+    let (pa, pb) = (layout.position(id(a)), layout.position(id(b)));
+    let axis = pb - pa;
+    let side = |i: usize| axis.cross(layout.position(id(i)) - pa);
+    if side(x) * side(y) > 0.0 {
+        Geometry::Cis
+    } else {
+        Geometry::Trans
+    }
+}
+
+#[test]
+fn cis_and_trans_are_drawn_as_stated() {
+    for (smiles, x, a, b, y, geometry) in [
+        ("C/C=C/C", 0, 1, 2, 3, Geometry::Trans),
+        (r"C/C=C\C", 0, 1, 2, 3, Geometry::Cis),
+        (r"CCCC/C=C\CCCC", 3, 4, 5, 6, Geometry::Cis),
+        ("CCCC/C=C/CCCC", 3, 4, 5, 6, Geometry::Trans),
+        (r"OC(=O)/C=C\C(=O)O", 1, 3, 4, 5, Geometry::Cis),
+        ("F/C(Cl)=C(/Br)I", 0, 1, 3, 4, Geometry::Trans),
+    ] {
+        let mol = mol(smiles);
+        let layout = layout(&mol);
+        assert_eq!(drawn(&layout, &mol, x, a, b, y), geometry, "{smiles}");
+    }
+}
+
+#[test]
+fn every_double_bond_of_retinol_is_drawn_as_stated() {
+    let mol = mol("CC1=C(C(CCC1)(C)C)/C=C/C(=C/C=C/C(=C/CO)/C)/C");
+    let layout = layout(&mol);
+    let mut checked = 0;
+    for (i, bond) in mol.bonds().iter().enumerate() {
+        if bond.stereo().is_none() {
+            continue;
+        }
+        let (a, b) = bond.atoms();
+        let id = mol.bond_between(a, b).unwrap();
+        assert_eq!(id.index(), i);
+        for (x, _) in mol.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
+            for (y, _) in mol.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
+                let stated = mol.geometry(id, x.id(), y.id()).unwrap();
+                let axis = layout.position(b) - layout.position(a);
+                let side = |p: Point| axis.cross(p - layout.position(a));
+                let same = side(layout.position(x.id())) * side(layout.position(y.id())) > 0.0;
+                assert_eq!(same, stated == Geometry::Cis);
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked >= 4);
+}
+
+#[test]
+fn parts_are_set_side_by_side() {
+    let mol = mol("CCO.c1ccccc1.[Na+]");
+    let layout = layout(&mol);
+    let parts = [0..3, 3..9, 9..10];
+    let span = |range: std::ops::Range<usize>| {
+        let xs: Vec<f64> = layout.points()[range].iter().map(|p| p.x).collect();
+        (
+            xs.iter().copied().fold(f64::INFINITY, f64::min),
+            xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        )
+    };
+    let spans: Vec<_> = parts.into_iter().map(span).collect();
+    assert!(
+        spans[0].1 < spans[1].0 && spans[1].1 < spans[2].0,
+        "{spans:?}"
+    );
+}
+
+#[test]
+fn a_chain_lies_along_the_page() {
+    let layout = layout(&mol("CCCCCCCC"));
+    let (low, high) = layout.bounds().unwrap();
+    assert!(high.x - low.x > 5.0 * (high.y - low.y));
+}
+
+#[test]
+fn bridged_systems_keep_their_atoms_apart() {
+    for smiles in [
+        "C12C3C4C1C5C2C3C45",
+        "C1C2CC3CC1CC(C2)C3",
+        "C1CC2CCC1CC2",
+        "C1CC2CCC1C2",
+        "C1CC2CC1C2C",
+    ] {
+        let mol = mol(smiles);
+        let layout = layout(&mol);
+        assert!(closest_pair(&layout) > 0.35, "{smiles}");
+        for length in bond_lengths(&mol, &layout) {
+            assert!(
+                (0.5..1.6).contains(&length),
+                "{smiles}: a bond {length} long"
+            );
+        }
+    }
+}
+
+#[test]
+fn bicyclooctane_is_drawn_without_crossings() {
+    let mol = mol("C1CC2CCC1CC2");
+    let layout = layout(&mol);
+    let lines: Vec<_> = mol.bonds().iter().map(|b| b.atoms()).collect();
+    for (i, &(a, b)) in lines.iter().enumerate() {
+        for &(c, d) in &lines[i + 1..] {
+            if [c, d].contains(&a) || [c, d].contains(&b) {
+                continue;
+            }
+            let (p, q) = (layout.position(a), layout.position(b));
+            let (r, s) = (layout.position(c), layout.position(d));
+            let side = |o: Point, t: Point, x: Point| (t - o).cross(x - o);
+            let crossed =
+                side(r, s, p) * side(r, s, q) < 0.0 && side(p, q, r) * side(p, q, s) < 0.0;
+            assert!(!crossed);
+        }
+    }
+}
+
+#[test]
+fn the_same_molecule_gets_the_same_layout() {
+    let smiles = "CC12CCC3C(CCC4=CC(=O)CCC34C)C1CCC2O";
+    assert_eq!(layout(&mol(smiles)), layout(&mol(smiles)));
+}
+
+#[test]
+fn nothing_lays_out_as_nothing() {
+    let layout = layout(&mm_core::MoleculeBuilder::new().build().unwrap());
+    assert!(layout.points().is_empty());
+    assert_eq!(layout.bounds(), None);
+}

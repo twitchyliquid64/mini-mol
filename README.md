@@ -9,6 +9,8 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups. |
+| `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, zigzag chains, cis and trans kept. |
+| `mm-draw` (`crates/draw`) | Drawing a molecule as an SVG skeletal formula, from a layout. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |
 
@@ -301,6 +303,19 @@ groups    2 primary alcohols, secondary alcohol
 $ mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA
 S2.OG     O#8
 1.CA      C#2
+```
+
+```console
+$ mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' -o caffeine.svg
+```
+
+Draw a molecule from Rust: lay it out, then draw the layout. A layout is plain coordinates, one per atom, so one from elsewhere draws the same way:
+
+```rust
+let mol = mm_parse::smiles::parse("CC(=O)Oc1ccccc1C(=O)O").unwrap().into_molecule(); // aspirin
+let layout = mm_layout::layout(&mol);
+let image: String = mm_draw::svg(&mol, &layout);
+assert!(image.starts_with("<svg"));
 ```
 
 ## What `mm-bio` recognises

@@ -1,0 +1,15 @@
+[package]
+name = "mm-draw"
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Our crates
+mm-core.workspace = true
+mm-layout.workspace = true
+
+[dev-dependencies]
+mm-parse.workspace = true

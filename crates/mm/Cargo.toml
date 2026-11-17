@@ -14,4 +14,6 @@ clap_complete.workspace = true
 mm-algo.workspace = true
 mm-bio.workspace = true
 mm-core.workspace = true
+mm-draw.workspace = true
+mm-layout.workspace = true
 mm-parse.workspace = true
