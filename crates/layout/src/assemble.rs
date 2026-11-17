@@ -8,9 +8,10 @@ use std::f64::consts::{FRAC_PI_6, PI, TAU};
 use mm_core::{AtomId, BondId, BondOrder, Geometry, Molecule};
 
 use crate::point::{Point, centroid, crowding};
-use crate::rings;
+use crate::rings::{self, SystemLayout};
 use crate::untangle;
 use crate::wedges::{self, Wedge, WedgeStyle};
+use crate::{Layout, Quality};
 
 /// The gap left between connected parts set side by side, in bond lengths.
 const PART_GAP: f64 = 1.5;
@@ -30,6 +31,9 @@ struct Assembly<'m> {
     /// Each ring system's own layout, in the order of
     /// [`Molecule::ring_systems`].
     systems: Vec<BTreeMap<AtomId, Point>>,
+    /// Whether each ring system has a right way up, being drawn from a
+    /// template.
+    upright: Vec<bool>,
     system_placed: Vec<bool>,
     /// The ring systems each atom is on.
     systems_of: Vec<Vec<usize>>,
@@ -38,11 +42,67 @@ struct Assembly<'m> {
     placed: Vec<Point>,
 }
 
+/// A connected part of the molecule.
+struct Part {
+    atoms: Vec<AtomId>,
+    /// The ring system it was built out from, if that has a right way up:
+    /// the part is then turned to show it that way, not to lie along the
+    /// page.
+    frame: Option<usize>,
+}
+
 pub(crate) fn assemble(mol: &Molecule) -> Vec<Point> {
-    let systems: Vec<_> = mol
+    let layouts: Vec<SystemLayout> = mol
         .ring_systems()
         .iter()
         .map(|system| rings::layout_system(mol, system))
+        .collect();
+
+    // Where a ring system can be drawn more than one way, each way is
+    // tried with the rest of the molecule laid out round it, one system at
+    // a time, and the one with the fewest faults kept.
+    let mut choice = vec![0; layouts.len()];
+    let mut best = attempt(mol, &layouts, &choice);
+    if layouts.iter().any(|l| l.drawings.len() > 1) {
+        let mut best_score = score(mol, &best);
+        for i in 0..layouts.len() {
+            for drawing in 1..layouts[i].drawings.len() {
+                let mut trial = choice.clone();
+                trial[i] = drawing;
+                let points = attempt(mol, &layouts, &trial);
+                let trial_score = score(mol, &points);
+                if trial_score < best_score {
+                    (best, best_score, choice) = (points, trial_score, trial);
+                }
+            }
+        }
+    }
+    best
+}
+
+/// How bad a finished layout looks, for choosing between ways to draw its
+/// ring systems: its faults, weighted, then whether it shows more hashed
+/// wedges than solid ones. A crossing, or stereo drawn wrongly, outweighs
+/// any number of uneven bonds in a cage.
+fn score(mol: &Molecule, points: &[Point]) -> (usize, bool) {
+    let layout = Layout::new(mol, |atom| points[atom.id().index()]);
+    let q = Quality::of(mol, &layout);
+    let faults = 20 * (q.crossings + q.wrong_geometry + q.wrong_chirality)
+        + 6 * (q.close_atoms + q.atoms_on_bonds)
+        + q.uneven_bonds;
+    let hashed = layout
+        .wedges()
+        .filter(|(_, w)| w.style == WedgeStyle::Hashed)
+        .count();
+    (faults, 2 * hashed > layout.wedges().len())
+}
+
+/// Lays the molecule out with drawing `choice[i]` of ring system `i`.
+fn attempt(mol: &Molecule, layouts: &[SystemLayout], choice: &[usize]) -> Vec<Point> {
+    let systems: Vec<BTreeMap<AtomId, Point>> = layouts
+        .iter()
+        .zip(choice)
+        .map(|(layout, &i)| layout.drawings[i].clone())
         .collect();
     let mut systems_of = vec![Vec::new(); mol.len()];
     for (i, system) in mol.ring_systems().iter().enumerate() {
@@ -53,6 +113,7 @@ pub(crate) fn assemble(mol: &Molecule) -> Vec<Point> {
     let mut assembly = Assembly {
         mol,
         system_placed: vec![false; systems.len()],
+        upright: layouts.iter().map(|l| l.upright).collect(),
         systems,
         systems_of,
         position: vec![None; mol.len()],
@@ -71,16 +132,61 @@ pub(crate) fn assemble(mol: &Molecule) -> Vec<Point> {
         .map(|p| p.expect("every atom is in some part"))
         .collect();
     for part in &parts {
-        untangle::untangle(mol, part, &mut points);
+        untangle::untangle(mol, &part.atoms, &mut points);
+        if let Some(system) = part.frame {
+            set_upright(&assembly.systems[system], &part.atoms, &mut points);
+        }
     }
     arrange(mol, &parts, &mut points);
     points
 }
 
+/// Turns `part`, and mirrors it if it has to, so that the ring system
+/// drawn as `local` lies the way `local` has it. Untangling can have
+/// swung it round.
+fn set_upright(local: &BTreeMap<AtomId, Point>, part: &[AtomId], points: &mut [Point]) {
+    let now_middle = centroid(local.keys().map(|a| points[a.index()]));
+    let then_middle = centroid(local.values().copied());
+    // The turn that best takes each atom from where it is to where it was,
+    // with the atoms' positions first mirrored or not, and how far off it
+    // leaves them.
+    let fit = |mirror: f64| {
+        let (mut sin, mut cos) = (0.0, 0.0);
+        for (atom, &then) in local {
+            let now = points[atom.index()] - now_middle;
+            let now = Point::new(now.x * mirror, now.y);
+            let then = then - then_middle;
+            sin += now.cross(then);
+            cos += now.x * then.x + now.y * then.y;
+        }
+        let turn = sin.atan2(cos);
+        let off: f64 = local
+            .iter()
+            .map(|(atom, &then)| {
+                let now = points[atom.index()] - now_middle;
+                Point::new(now.x * mirror, now.y)
+                    .rotated(turn)
+                    .distance(then - then_middle)
+            })
+            .sum();
+        (off, mirror, turn)
+    };
+    let (plain, mirrored) = (fit(1.0), fit(-1.0));
+    let (_, mirror, turn) = if mirrored.0 < plain.0 {
+        mirrored
+    } else {
+        plain
+    };
+    for atom in part {
+        let p = points[atom.index()] - now_middle;
+        points[atom.index()] = Point::new(p.x * mirror, p.y).rotated(turn) + then_middle;
+    }
+}
+
 impl Assembly<'_> {
     /// Places the connected part of the molecule holding `seed`, and
     /// returns its atoms.
-    fn place_part(&mut self, seed: AtomId) -> Vec<AtomId> {
+    fn place_part(&mut self, seed: AtomId) -> Part {
         self.placed.clear();
 
         // The part's atoms, nearest `seed` first.
@@ -103,6 +209,7 @@ impl Assembly<'_> {
             .iter()
             .flat_map(|atom| self.systems_of[atom.index()].iter().copied())
             .max_by_key(|&i| (self.systems[i].len(), std::cmp::Reverse(i)));
+        let frame = largest.filter(|&system| self.upright[system]);
         match largest {
             // Start from the largest ring system, as it lies.
             Some(system) => {
@@ -124,7 +231,10 @@ impl Assembly<'_> {
         while let Some(atom) = queue.pop_front() {
             self.grow(atom, &mut queue);
         }
-        members
+        Part {
+            atoms: members,
+            frame,
+        }
     }
 
     fn put(&mut self, atom: AtomId, at: Point) {
@@ -437,18 +547,21 @@ fn choices(slots: usize, count: usize) -> Vec<Vec<usize>> {
 
 /// Turns each part to lie along the page, the way round it reads best, and
 /// sets the parts side by side, left to right in the order given.
-fn arrange(mol: &Molecule, parts: &[Vec<AtomId>], points: &mut [Point]) {
-    for part in parts {
-        level(part, points);
+///
+/// A part with a right way up, built out from a ring system drawn from a
+/// template, is left the way it is.
+fn arrange(mol: &Molecule, parts: &[Part], points: &mut [Point]) {
+    for part in parts.iter().filter(|part| part.frame.is_none()) {
+        level(&part.atoms, points);
     }
     // Wedges are chosen again once the layout is done, but the same bonds
     // whichever way round it is: a mirror image only swaps solid for hashed.
     let wedges = wedges::choose(mol, points);
-    for part in parts {
-        orient(mol, part, &wedges, points);
+    for part in parts.iter().filter(|part| part.frame.is_none()) {
+        orient(mol, &part.atoms, &wedges, points);
     }
     let mut left = 0.0;
-    for part in parts {
+    for part in parts.iter().map(|part| &part.atoms) {
         let (low, high) = span(part.iter().map(|a| points[a.index()].x));
         let (bottom, top) = span(part.iter().map(|a| points[a.index()].y));
         let shift = Point::new(left - low, -(bottom + top) / 2.0);

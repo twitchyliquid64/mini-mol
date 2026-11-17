@@ -90,6 +90,10 @@ C1CCC2CCCCC2C1 decalin
 C1CC2CCCC2C1 octahydropentalene
 CC12CCC3C(CCC4=CC(=O)CCC34C)C1CCC2O testosterone
 CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C cholesterol
+C[C@]12CC[C@H]3[C@@H](CCc4cc(O)ccc34)[C@@H]1CC[C@@H]2O estradiol
+C1CCCC/C=C/CCC1 trans-cyclodecene
+C1CCC/C=C/CC1 trans-cyclooctene
+C1CC/C=C/CC/C=C\CC1 cis-trans-cyclodecadiene
 
 # Bridged
 C1CC2CCC1C2 norbornane
@@ -102,12 +106,18 @@ CC1(C)C2CCC1(C)C(=O)C2 camphor
 CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5 morphine
 O=C7N2c1ccccc1[C@@]64[C@@H]2[C@@H]3[C@@H](OC/C=C5\[C@@H]3C[C@@H]6N(CC4)C5)C7 strychnine
 COC(=O)[C@H]1[C@@H](OC(=O)c2ccccc2)C[C@@H]2CC[C@H]1N2C cocaine
+CN1[C@@H]2CC[C@H]1C[C@@H](C2)OC(=O)C(CO)c1ccccc1 atropine
+CC1(C)[C@@H]2CC[C@@]1(C)[C@H](O)C2 borneol
+C1CC2CC1C=C2 norbornene
+COc1ccc2C[C@H]3N(C)CC[C@@]45[C@@H](Oc1c24)C(=O)CC[C@@]35O oxycodone
+COc1ccc2c(c1)[C@@]13CCCC[C@@H]3[C@H](C2)N(C)CC1 dextromethorphan
 CC1=C2[C@@]([C@]([C@H]([C@@H]3[C@]4([C@H](OC4)C[C@@H]([C@]3(C(=O)[C@@H]2OC(=O)C)C)O)OC(=O)C)OC(=O)c5ccccc5)(C[C@@H]1OC(=O)[C@H](O)[C@@H](NC(=O)c6ccccc6)c7ccccc7)O)(C)C paclitaxel
 
 # Macrocycles
 C1COCCOCCOCCOCCOCCO1 18-crown-6
 c1cc2cc3ccc(cc4ccc(cc5ccc(cc1n2)[nH]5)n4)[nH]3 porphine
 O=C1CNC(=O)CNC(=O)CNC(=O)CNC(=O)CNC(=O)CN1 cyclo-hexaglycine
+C1CCCCCC/C=C/CCCCCC/C=C/C1 trans-trans-cyclohexadecadiene
 
 # Biomolecules
 OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O glucose

@@ -211,23 +211,25 @@ fn a_chain_lies_along_the_page() {
 
 #[test]
 fn bridged_systems_keep_their_atoms_apart() {
-    for smiles in [
-        "C12C3C4C1C5C2C3C45",
-        "C1C2CC3CC1CC(C2)C3",
-        "C1CC2CCC1CC2",
-        "C1CC2CCC1C2",
-        "C1CC2CC1C2C",
+    // A cage drawn flat cannot keep its bonds even. One drawn from a
+    // template keeps them near: norbornane's back bridge is drawn shorter
+    // than its front one, as in perspective. One worked out from scratch
+    // can stray further: cubane's outer square is drawn larger than its
+    // inner one.
+    for (smiles, lengths) in [
+        ("C1CC2CCC1C2", 0.6..1.4),
+        ("CC1(C)C2CCC1(C)C(=O)C2", 0.6..1.4),
+        ("CN1C2CCC1CC(O)C2", 0.6..1.4),
+        ("C12C3C4C1C5C2C3C45", 0.4..1.8),
+        ("C1C2CC3CC1CC(C2)C3", 0.4..1.8),
+        ("C1CC2CCC1CC2", 0.4..1.8),
+        ("C1CC2CC1C2C", 0.4..1.8),
     ] {
         let mol = mol(smiles);
         let layout = layout(&mol);
         assert!(closest_pair(&layout) > 0.35, "{smiles}");
-        // A cage drawn flat cannot keep its bonds even: cubane's outer
-        // square is drawn larger than its inner one.
         for length in bond_lengths(&mol, &layout) {
-            assert!(
-                (0.4..1.8).contains(&length),
-                "{smiles}: a bond {length} long"
-            );
+            assert!(lengths.contains(&length), "{smiles}: a bond {length} long");
         }
     }
 }
@@ -497,6 +499,11 @@ fn cages_are_drawn_without_crossings() {
         "C1CC2CCC1CC2",
         "C1CN2CCC1CC2",
         "C1CC2CCC1C2",
+        // With substituents, which have to find room outside the cage.
+        "CC1(C)C2CCC1(C)C(=O)C2",
+        "CC1(C)[C@@H]2CC[C@@]1(C)[C@H](O)C2",
+        "COC(=O)[C@H]1[C@@H](OC(=O)c2ccccc2)C[C@@H]2CC[C@H]1N2C",
+        "CN1[C@@H]2CC[C@H]1C[C@@H](C2)OC(=O)C(CO)c1ccccc1",
     ] {
         let mol = mol(smiles);
         let quality = mm_layout::Quality::of(&mol, &layout(&mol));
@@ -516,5 +523,66 @@ fn untangling_keeps_cis_and_trans() {
         let mol = mol(smiles);
         let quality = mm_layout::Quality::of(&mol, &layout(&mol));
         assert_eq!(quality.wrong_geometry, 0, "{smiles}");
+    }
+}
+
+#[test]
+fn a_morphinan_crosses_only_once() {
+    // The bridge to the nitrogen has to cross one bond, with the
+    // nitrogen's substituent outside: no flat drawing avoids it.
+    for smiles in [
+        "CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5",
+        "COc1ccc2C[C@H]3N(C)CC[C@@]45[C@@H](Oc1c24)C(=O)CC[C@@]35O",
+        "COc1ccc2c(c1)[C@@]13CCCC[C@@H]3[C@H](C2)N(C)CC1",
+    ] {
+        let mol = mol(smiles);
+        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        assert_eq!(quality.crossings, 1, "{smiles}: {quality}");
+        assert_eq!(quality.close_atoms, 0, "{smiles}: {quality}");
+        assert_eq!(quality.atoms_on_bonds, 0, "{smiles}: {quality}");
+        assert_eq!(quality.wrong_chirality, 0, "{smiles}: {quality}");
+    }
+}
+
+#[test]
+fn a_steroid_rises_to_the_right() {
+    // The textbook pose: ring A at the bottom left, ring D at the top right,
+    // rings A and B side by side.
+    let mol = mol("C[C@]12CC[C@H]3[C@@H](CCc4cc(O)ccc34)[C@@H]1CC[C@@H]2O");
+    let layout = layout(&mol);
+    let middle = |ring: &mm_core::Ring| {
+        ring.atoms()
+            .iter()
+            .fold(Point::default(), |s, &a| s + layout.position(a))
+            * (1.0 / ring.len() as f64)
+    };
+    let aromatic = mol.rings().iter().find(|r| r.is_stated_aromatic()).unwrap();
+    let five = mol.rings().iter().find(|r| r.len() == 5).unwrap();
+    let (a, d) = (middle(aromatic), middle(five));
+    assert!(d.x > a.x + 3.0 && d.y > a.y + 1.0, "A at {a:?}, D at {d:?}");
+    let b = mol
+        .rings()
+        .iter()
+        .filter(|r| r.len() == 6 && !r.is_stated_aromatic())
+        .map(middle)
+        .min_by(|p, q| p.distance(a).total_cmp(&q.distance(a)))
+        .unwrap();
+    assert!((b.y - a.y).abs() < 1e-6, "A at {a:?}, B at {b:?}");
+}
+
+#[test]
+fn trans_double_bonds_in_rings_are_drawn_trans() {
+    for smiles in [
+        "C1CCCC/C=C/CCC1",
+        r"C1CCCC/C=C\CCC1",
+        "C1CCC/C=C/CC1",
+        r"C1CC/C=C/CC/C=C\CC1",
+        r"C/C1=C\CCCCCCC1",
+        "O=C1CCCCC/C=C/CCCCC1",
+        "C1CCCCCC/C=C/CCCCCC/C=C/C1",
+    ] {
+        let mol = mol(smiles);
+        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        assert!(quality.is_clean(), "{smiles}: {quality}");
     }
 }

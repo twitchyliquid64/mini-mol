@@ -6,18 +6,29 @@
 //!
 //! It works in five steps:
 //!
-//! 1. **Ring systems**, each on its own. The first ring is a regular
-//!    polygon; each further ring is closed with an arc of unit bonds between
-//!    the atoms it shares with those already placed. For a ring fused along
-//!    one bond that arc is again a regular polygon. A bridged system that
-//!    comes out of that badly (stretched bonds, atoms near each other or on
-//!    bonds, bonds crossing, or an atom with something hanging off it shut
-//!    inside a ring) is laid out again as a whole. Candidates come from
-//!    Tutte embeddings, each with one of the larger rings as the outline,
-//!    and from stress majorisation; the one with fewest faults is kept.
-//!    That draws cubane as a square in a square, adamantane as a hexagon
-//!    with a Y inside and bicyclo\[2.2.2\]octane as a hexagon with a bridge
-//!    across.
+//! 1. **Ring systems**, each on its own. A system with a common skeleton
+//!    is drawn from a template, the way a chemist draws it: norbornane
+//!    (camphor) and tropane (cocaine) in perspective, morphinans as in
+//!    textbooks, and steroids in their tilted textbook pose. A template is
+//!    matched by bonds alone, so it serves every molecule on that
+//!    skeleton, and offers each of its poses under each symmetry of the
+//!    skeleton; which suits the molecule best is chosen once all of it is
+//!    laid out, so camphor's methyls and cocaine's esters end up outside
+//!    the cage. Any other system is laid out ring by ring: the first ring
+//!    is a regular polygon, and each further ring is closed with an arc of
+//!    unit bonds between the atoms it shares with those already placed.
+//!    For a ring fused along one bond that arc is again a regular polygon.
+//!    A bridged system that comes out of that badly (stretched bonds,
+//!    atoms near each other or on bonds, bonds crossing, or an atom with
+//!    something hanging off it shut inside a ring) is laid out again as a
+//!    whole. Candidates come from Tutte embeddings, each with one of the
+//!    larger rings as the outline, and from stress majorisation; the few
+//!    with fewest faults are kept, and again the one that suits the whole
+//!    molecule is used. That draws cubane as a square in a square,
+//!    adamantane as a hexagon with a Y inside and bicyclo\[2.2.2\]octane as
+//!    a hexagon with a bridge across. Last, a double bond in a ring stated
+//!    trans, as in trans-cyclodecene, has one end turned into the ring so
+//!    that it is drawn trans.
 //! 2. **Assembly.** Starting from the largest ring system (or the end of the
 //!    longest chain), atoms are added outwards. What hangs off an atom is
 //!    spread over the widest free angle around it, a chain turns 120° at
@@ -30,12 +41,12 @@
 //!    crossing is made, again and again, until none helps. Stated cis and
 //!    trans are kept. This is what keeps the chains of a long, branched
 //!    molecule such as atorvastatin or paclitaxel out of each other's way.
-//! 4. **Orientation.** Each connected part is turned to lie along the page,
-//!    in steps of 30° so bonds stay at the usual angles, then mirrored or
+//! 4. **Orientation.** A part built out from a template keeps the
+//!    template's way up. Any other part is turned to lie along the page, in
+//!    steps of 30° so bonds stay at the usual angles, then mirrored or
 //!    turned half round to read best: more solid wedges than hashed, rings
 //!    on the left and chains on the right, and failing that solid wedges
-//!    pointing up, as a steroid's β groups are drawn. The parts are then set
-//!    side by side.
+//!    pointing up. The parts are then set side by side.
 //! 5. **Wedges.** Each tetrahedral centre whose handedness is stated gets
 //!    one wedged or hashed bond, narrow end at the centre, that shows it.
 //!    A bond whose far end is another centre is avoided, then a ring bond,
@@ -45,15 +56,15 @@
 //! elsewhere: crossed bonds, atoms too close or lying on bonds, uneven
 //! bonds, and cis/trans or tetrahedral centres drawn wrong.
 //!
-//! Not done yet: the geometry of double bonds within rings, and templates
-//! for cages. A flat drawing of a cage cannot keep its bonds even, and some
-//! still have a crossed bond: camphor, cocaine and morphine each have one,
-//! where a chemist would draw the cage in perspective.
+//! A flat drawing of a cage cannot keep its bonds even, and a morphinan
+//! cannot be drawn without one crossed bond: the bridge to its nitrogen
+//! has to pass over ring B, as it does in textbooks.
 
 mod assemble;
 mod point;
 mod quality;
 mod rings;
+mod templates;
 mod untangle;
 mod wedges;
 

@@ -8,9 +8,30 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use mm_core::{AtomId, Molecule, Ring, RingSystem};
 
 use crate::point::{Point, centroid, crowding, distance_to_segment};
+use crate::templates;
 
-/// Coordinates for the atoms of `system`, in a frame of its own.
-pub(crate) fn layout_system(mol: &Molecule, system: &RingSystem) -> BTreeMap<AtomId, Point> {
+/// How a ring system is drawn on its own, before it is placed in the
+/// molecule.
+pub(crate) struct SystemLayout {
+    /// Ways to draw it, each in a frame of its own, the one preferred
+    /// first. Where there are several, whichever suits the whole molecule
+    /// best is used.
+    pub drawings: Vec<BTreeMap<AtomId, Point>>,
+    /// Whether it is drawn from a template, which has a right way up.
+    pub upright: bool,
+}
+
+/// The ways to draw `system`: from a template if one has its skeleton,
+/// otherwise ring by ring.
+pub(crate) fn layout_system(mol: &Molecule, system: &RingSystem) -> SystemLayout {
+    let drawings = templates::drawings(mol, system);
+    if !drawings.is_empty() {
+        return SystemLayout {
+            drawings,
+            upright: true,
+        };
+    }
+
     let rings: Vec<&Ring> = system.rings().iter().map(|&i| &mol.rings()[i]).collect();
     let mut placed = BTreeMap::new();
 
@@ -26,7 +47,10 @@ pub(crate) fn layout_system(mol: &Molecule, system: &RingSystem) -> BTreeMap<Ato
             .count()
     };
     let Some(first) = (0..rings.len()).max_by_key(|&i| (fused(i), Reverse(i))) else {
-        return placed;
+        return SystemLayout {
+            drawings: vec![placed],
+            upright: false,
+        };
     };
     polygon(rings[first], 0, Point::default(), FRAC_PI_2, &mut placed);
 
@@ -49,11 +73,148 @@ pub(crate) fn layout_system(mol: &Molecule, system: &RingSystem) -> BTreeMap<Ato
     }
 
     // A bridged system can come out of that with bonds stretched or atoms
-    // on top of one another. If so, it is laid out again as a whole.
-    if !is_clean(mol, system, &placed) {
-        relax(mol, system, &mut placed);
+    // on top of one another. If so, it is laid out again as a whole, which
+    // gives a few drawings to choose from.
+    let mut drawings = if is_clean(mol, system, &placed) {
+        vec![placed]
+    } else {
+        relax(mol, system, &placed)
+    };
+    for drawing in &mut drawings {
+        keep_ring_geometry(mol, system, drawing);
     }
-    placed
+    SystemLayout {
+        drawings,
+        upright: false,
+    }
+}
+
+/// Redraws the double bonds of `system` whose stated cis or trans
+/// `placed` gets wrong. A ring drawn as a regular polygon has every double
+/// bond in it cis, so trans-cyclodecene needs this: one end of the bond is
+/// reflected in the line through its two neighbours on the ring, which
+/// keeps every bond its length and turns that corner of the ring inwards.
+/// Either end can be, if it is on no other ring; the one that leaves the
+/// fewest faults is, and an end with nothing else on it before one that
+/// has. Nothing is done where every way makes the drawing worse.
+fn keep_ring_geometry(mol: &Molecule, system: &RingSystem, placed: &mut BTreeMap<AtomId, Point>) {
+    for &id in system.bonds() {
+        if mol.bond(id).stereo().is_none() || wrong_in_system(mol, system, placed) == 0 {
+            continue;
+        }
+        let (a, b) = mol.bond(id).atoms();
+        let before = (
+            wrong_in_system(mol, system, placed),
+            faults(mol, system, placed),
+        );
+        let mut best: Option<((usize, usize, usize), AtomId, Point)> = None;
+        for (moved, other) in [(a, b), (b, a)] {
+            let on_rings: Vec<AtomId> = mol
+                .atom(moved)
+                .neighbours()
+                .map(|(n, _)| n.id())
+                .filter(|n| placed.contains_key(n))
+                .collect();
+            let [x, y] = on_rings[..] else { continue };
+            let far = if x == other { y } else { x };
+            let to = reflected(placed[&moved], placed[&far], placed[&other]);
+            let old = placed.insert(moved, to).expect("the atom is placed");
+            let after = (
+                wrong_in_system(mol, system, placed),
+                faults(mol, system, placed),
+                mol.atom(moved).degree() - 2,
+            );
+            placed.insert(moved, old);
+            if after.0 < before.0
+                && after.1 <= before.1
+                && best.as_ref().is_none_or(|(score, _, _)| after < *score)
+            {
+                best = Some((after, moved, to));
+            }
+        }
+        if let Some((_, moved, to)) = best {
+            placed.insert(moved, to);
+        }
+    }
+}
+
+/// `point` reflected in the line through `a` and `b`.
+fn reflected(point: Point, a: Point, b: Point) -> Point {
+    let along = b - a;
+    let length = along.length().max(1e-9);
+    let along = along * (1.0 / length);
+    let p = point - a;
+    let foot = a + along * (p.x * along.x + p.y * along.y);
+    foot * 2.0 - point
+}
+
+/// How many pairs of atoms of `system`, across a double bond whose
+/// geometry is stated, `placed` draws cis where it is trans or trans where
+/// it is cis.
+fn wrong_in_system(mol: &Molecule, system: &RingSystem, placed: &BTreeMap<AtomId, Point>) -> usize {
+    let mut wrong = 0;
+    for &id in system.bonds() {
+        if mol.bond(id).stereo().is_none() {
+            continue;
+        }
+        let (a, b) = mol.bond(id).atoms();
+        let axis = placed[&b] - placed[&a];
+        for (x, _) in mol.atom(a).neighbours() {
+            for (y, _) in mol.atom(b).neighbours() {
+                let (Some(&px), Some(&py)) = (placed.get(&x.id()), placed.get(&y.id())) else {
+                    continue;
+                };
+                if x.id() == b || y.id() == a {
+                    continue;
+                }
+                let Some(stated) = mol.geometry(id, x.id(), y.id()) else {
+                    continue;
+                };
+                let same_side = axis.cross(px - placed[&a]) * axis.cross(py - placed[&a]) > 0.0;
+                if same_side != (stated == mm_core::Geometry::Cis) {
+                    wrong += 1;
+                }
+            }
+        }
+    }
+    wrong
+}
+
+/// What is wrong with `placed` as a drawing of `system` on its own: bonds
+/// crossing, atoms too near each other, and atoms on bonds, counted.
+fn faults(mol: &Molecule, system: &RingSystem, placed: &BTreeMap<AtomId, Point>) -> usize {
+    let lines: Vec<(Point, Point, AtomId, AtomId)> = system
+        .bonds()
+        .iter()
+        .map(|&id| {
+            let (a, b) = mol.bond(id).atoms();
+            (placed[&a], placed[&b], a, b)
+        })
+        .collect();
+    let mut count = 0;
+    for (i, &(p, q, a, b)) in lines.iter().enumerate() {
+        for &(r, s, c, d) in &lines[i + 1..] {
+            if ![c, d].contains(&a) && ![c, d].contains(&b) && crosses((p, q), (r, s)) {
+                count += 1;
+            }
+        }
+    }
+    let points: Vec<(AtomId, Point)> = placed.iter().map(|(&a, &p)| (a, p)).collect();
+    for (i, &(_, p)) in points.iter().enumerate() {
+        count += points[i + 1..]
+            .iter()
+            .filter(|(_, q)| p.distance(*q) < CLEAR)
+            .count();
+    }
+    for &(atom, p) in &points {
+        count += lines
+            .iter()
+            .filter(|&&(r, s, c, d)| {
+                atom != c && atom != d && distance_to_segment(p, r, s) < CLEAR_OF_BONDS
+            })
+            .count();
+    }
+    count
 }
 
 /// Places `ring` as a regular polygon, with the atom at `anchor` in the
@@ -322,16 +483,24 @@ pub(crate) fn crosses((p, q): (Point, Point), (r, s): (Point, Point)) -> bool {
 /// with each of the larger rings as the outline and the other atoms bunched
 /// inside it, and from the Tutte embedding with each of the larger rings as
 /// the outline, which is also a candidate as it is. The one with fewest
-/// faults wins: a crossed bond or a substituted atom shut inside a ring
-/// counting three, an atom lying on a bond or with its bonds drawn straight
-/// through or squashed together two, and a pair of atoms too close one. Then the one closest to its target distances. Each Tutte start is also relaxed with
-/// its outline held still, which spreads the atoms inside without letting
-/// them out.
+/// faults rank first: a crossed bond or a substituted atom shut inside a
+/// ring counting three, an atom lying on a bond or with its bonds drawn
+/// straight through or squashed together two, and a pair of atoms too
+/// close one; then the one closest to its target distances. Each Tutte
+/// start is also relaxed with its outline held still, which spreads the
+/// atoms inside without letting them out.
+///
+/// The best few are returned, best first: which suits the molecule best
+/// can depend on what hangs off the system.
 ///
 /// It does not make regular polygons, but it draws cages the usual way:
 /// cubane as a square within a square, bicyclo[2.2.2]octane as a hexagon
 /// with a bridge across.
-fn relax(mol: &Molecule, system: &RingSystem, placed: &mut BTreeMap<AtomId, Point>) {
+fn relax(
+    mol: &Molecule,
+    system: &RingSystem,
+    placed: &BTreeMap<AtomId, Point>,
+) -> Vec<BTreeMap<AtomId, Point>> {
     let atoms = system.atoms();
     let n = atoms.len();
     let index: BTreeMap<AtomId, usize> = atoms.iter().enumerate().map(|(i, &a)| (a, i)).collect();
@@ -378,7 +547,7 @@ fn relax(mol: &Molecule, system: &RingSystem, placed: &mut BTreeMap<AtomId, Poin
         candidates.push(start);
     }
 
-    let best = candidates
+    let mut ranked: Vec<(usize, f64, Vec<Point>)> = candidates
         .into_iter()
         .map(|points| {
             let points = scaled(points, &bonds);
@@ -415,12 +584,20 @@ fn relax(mol: &Molecule, system: &RingSystem, placed: &mut BTreeMap<AtomId, Poin
             let faults = 3 * crossed + 2 * on_bonds + 2 * bent + close + 3 * enclosed;
             (faults, stress, points)
         })
-        .min_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)))
-        .expect("there is always the first start");
-    for (&atom, point) in atoms.iter().zip(best.2) {
-        placed.insert(atom, point);
-    }
+        .collect();
+    ranked.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
+    // Ones that differ only by a turn or a mirror image are one drawing:
+    // their stress is the same.
+    ranked.dedup_by(|x, y| x.0 == y.0 && (x.1 - y.1).abs() < 1e-6);
+    ranked
+        .into_iter()
+        .take(RELAXED_KEPT)
+        .map(|(_, _, points)| atoms.iter().copied().zip(points).collect())
+        .collect()
 }
+
+/// How many of its best drawings [`relax`] returns.
+const RELAXED_KEPT: usize = 3;
 
 /// How many atoms of a ring system have bonds that read wrongly: an atom on
 /// two bonds drawn straight through, which looks like no atom at all, or

@@ -121,6 +121,7 @@ impl std::fmt::Display for Quality {
                 "wrong or unshown centre",
                 "wrong or unshown centres",
             ),
+            (self.atoms_on_bonds, "atom on a bond", "atoms on bonds"),
         ]
         .into_iter()
         .filter(|&(n, _, _)| n > 0)
