@@ -39,7 +39,7 @@ mod point;
 mod quality;
 mod rings;
 
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, AtomRef, Molecule};
 
 pub use point::Point;
 pub use quality::{BOND_TOLERANCE, Quality, TOO_CLOSE};
@@ -49,18 +49,26 @@ pub const BOND_LENGTH: f64 = 1.0;
 
 /// Where each atom of a molecule sits in the plane.
 ///
-/// Like an [`AtomId`], a layout is meaningful only for the molecule it was
-/// made for.
+/// Every point is held against its atom's [`AtomId`]: look one up with
+/// [`position`](Layout::position), or go through them all with
+/// [`iter`](Layout::iter). Like an [`AtomId`], a layout is meaningful only
+/// for the molecule it was made for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
-    points: Vec<Point>,
+    /// In the order of the molecule's atoms, so atom `i` is at index `i`.
+    atoms: Vec<(AtomId, Point)>,
 }
 
 impl Layout {
-    /// A layout from coordinates found elsewhere, one per atom in the order
-    /// of the molecule's atoms.
-    pub fn from_points(points: Vec<Point>) -> Layout {
-        Layout { points }
+    /// A layout from coordinates found elsewhere, such as a file:
+    /// `position` is asked where each atom of `molecule` is.
+    pub fn new(molecule: &Molecule, mut position: impl FnMut(AtomRef<'_>) -> Point) -> Layout {
+        Layout {
+            atoms: molecule
+                .atoms()
+                .map(|atom| (atom.id(), position(atom)))
+                .collect(),
+        }
     }
 
     /// Where atom `id` is.
@@ -69,19 +77,37 @@ impl Layout {
     ///
     /// If `id` is out of range, which means it came from a different molecule.
     pub fn position(&self, id: AtomId) -> Point {
-        self.points[id.index()]
+        let (atom, point) = self.atoms[id.index()];
+        debug_assert_eq!(atom, id);
+        point
     }
 
-    /// Every atom's position, in the order of the molecule's atoms.
-    pub fn points(&self) -> &[Point] {
-        &self.points
+    /// Every atom and where it is, in the order of the molecule's atoms.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (AtomId, Point)> + '_ {
+        self.atoms.iter().copied()
+    }
+
+    /// The number of atoms placed: the molecule's [`len`](Molecule::len).
+    pub fn len(&self) -> usize {
+        self.atoms.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.atoms.is_empty()
+    }
+
+    /// Whether this layout could be for `molecule`: it places as many atoms.
+    /// That is all a layout can check, as an [`AtomId`] cannot tell which
+    /// molecule it came from.
+    pub fn fits(&self, molecule: &Molecule) -> bool {
+        self.atoms.len() == molecule.len()
     }
 
     /// The corners of the smallest upright box holding every atom, lowest
     /// x and y first, or `None` for a molecule of no atoms.
     pub fn bounds(&self) -> Option<(Point, Point)> {
-        let first = *self.points.first()?;
-        Some(self.points.iter().fold((first, first), |(min, max), p| {
+        let (_, first) = *self.atoms.first()?;
+        Some(self.iter().fold((first, first), |(min, max), (_, p)| {
             (
                 Point::new(min.x.min(p.x), min.y.min(p.y)),
                 Point::new(max.x.max(p.x), max.y.max(p.y)),
@@ -94,7 +120,6 @@ impl Layout {
 ///
 /// The same molecule, built the same way, always gets the same layout.
 pub fn layout(molecule: &Molecule) -> Layout {
-    Layout {
-        points: assemble::assemble(molecule),
-    }
+    let points = assemble::assemble(molecule);
+    Layout::new(molecule, |atom| points[atom.id().index()])
 }

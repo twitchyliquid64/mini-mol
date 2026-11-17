@@ -3,8 +3,8 @@
 
 use mm_core::{Geometry, Molecule};
 
-use crate::Layout;
 use crate::rings::crosses;
+use crate::{Layout, Point};
 
 /// Atoms nearer than this, in bond lengths, count as too close.
 pub const TOO_CLOSE: f64 = 0.6;
@@ -37,13 +37,10 @@ impl Quality {
     ///
     /// # Panics
     ///
-    /// If `layout` is not for `molecule`: it has too few points.
+    /// If `layout` does not [fit](Layout::fits) `molecule`.
     pub fn of(molecule: &Molecule, layout: &Layout) -> Quality {
-        let points = layout.points();
-        assert!(
-            points.len() >= molecule.len(),
-            "the layout is not for this molecule"
-        );
+        assert!(layout.fits(molecule), "the layout is not for this molecule");
+        let points: Vec<Point> = layout.iter().map(|(_, p)| p).collect();
         let lines: Vec<_> = molecule.bonds().iter().map(|b| b.atoms()).collect();
 
         let mut quality = Quality::default();
@@ -61,8 +58,8 @@ impl Quality {
                 }
             }
         }
-        for (i, p) in points[..molecule.len()].iter().enumerate() {
-            quality.close_atoms += points[i + 1..molecule.len()]
+        for (i, p) in points.iter().enumerate() {
+            quality.close_atoms += points[i + 1..]
                 .iter()
                 .filter(|q| p.distance(**q) < TOO_CLOSE * crate::BOND_LENGTH)
                 .count();

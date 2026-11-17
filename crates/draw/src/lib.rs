@@ -2,7 +2,7 @@
 //!
 //! [`svg`] draws a skeletal formula as an SVG document. The coordinates are
 //! a [`Layout`], which [`mm_layout::layout`] makes up, or
-//! [`Layout::from_points`] takes from elsewhere:
+//! [`Layout::new`] takes from elsewhere:
 //!
 //! ```
 //! let caffeine = mm_parse::smiles::parse("Cn1cnc2c1c(=O)n(C)c(=O)n2C").unwrap().into_molecule();
@@ -72,23 +72,20 @@ impl Default for Style {
 ///
 /// # Panics
 ///
-/// If `layout` has fewer points than `molecule` has atoms, which means it
-/// was made for a different molecule.
+/// If `layout` does not [fit](Layout::fits) `molecule`, which means it was
+/// made for a different molecule.
 pub fn svg(molecule: &Molecule, layout: &Layout) -> String {
     svg_with(molecule, layout, &Style::default())
 }
 
 /// As [`svg`], in a `style` of your choosing.
 pub fn svg_with(molecule: &Molecule, layout: &Layout, style: &Style) -> String {
-    assert!(
-        layout.points().len() >= molecule.len(),
-        "the layout is not for this molecule"
-    );
+    assert!(layout.fits(molecule), "the layout is not for this molecule");
     // Onto the page: scaled up, and flipped, since y runs down in SVG.
+    // Indexed by atom, as the layout is.
     let points: Vec<Point> = layout
-        .points()
         .iter()
-        .map(|p| Point::new(p.x * style.bond_length, -p.y * style.bond_length))
+        .map(|(_, p)| Point::new(p.x * style.bond_length, -p.y * style.bond_length))
         .collect();
 
     let labels: Vec<Option<Label>> = molecule

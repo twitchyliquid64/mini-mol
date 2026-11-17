@@ -47,7 +47,7 @@ fn bond_lengths(mol: &Molecule, layout: &Layout) -> Vec<f64> {
 }
 
 fn closest_pair(layout: &Layout) -> f64 {
-    let points = layout.points();
+    let points: Vec<Point> = layout.iter().map(|(_, p)| p).collect();
     let mut closest = f64::INFINITY;
     for (i, p) in points.iter().enumerate() {
         for q in &points[i + 1..] {
@@ -92,9 +92,8 @@ fn every_point_is_a_number() {
         let layout = layout(&mol(smiles));
         assert!(
             layout
-                .points()
                 .iter()
-                .all(|p| p.x.is_finite() && p.y.is_finite()),
+                .all(|(_, p)| p.x.is_finite() && p.y.is_finite()),
             "{smiles}"
         );
     }
@@ -120,7 +119,7 @@ fn rings_are_regular_polygons() {
 fn a_triple_bond_is_straight() {
     let mol = mol("CC#CC");
     let layout = layout(&mol);
-    let p: Vec<Point> = layout.points().to_vec();
+    let p: Vec<Point> = layout.iter().map(|(_, p)| p).collect();
     assert!((p[0].distance(p[3]) - 3.0).abs() < 1e-6);
 }
 
@@ -186,7 +185,11 @@ fn parts_are_set_side_by_side() {
     let layout = layout(&mol);
     let parts = [0..3, 3..9, 9..10];
     let span = |range: std::ops::Range<usize>| {
-        let xs: Vec<f64> = layout.points()[range].iter().map(|p| p.x).collect();
+        let xs: Vec<f64> = layout
+            .iter()
+            .filter(|(atom, _)| range.contains(&atom.index()))
+            .map(|(_, p)| p.x)
+            .collect();
         (
             xs.iter().copied().fold(f64::INFINITY, f64::min),
             xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
@@ -256,7 +259,7 @@ fn the_same_molecule_gets_the_same_layout() {
 #[test]
 fn nothing_lays_out_as_nothing() {
     let layout = layout(&mm_core::MoleculeBuilder::new().build().unwrap());
-    assert!(layout.points().is_empty());
+    assert!(layout.is_empty());
     assert_eq!(layout.bounds(), None);
 }
 
@@ -291,4 +294,32 @@ fn cis_and_trans_are_kept_at_a_ring() {
             }
         }
     }
+}
+
+#[test]
+fn every_point_is_held_against_its_atom() {
+    let mol = mol("CC(=O)O");
+    let layout = layout(&mol);
+    assert!(layout.fits(&mol));
+    let ids: Vec<_> = layout.iter().map(|(atom, _)| atom).collect();
+    let expected: Vec<_> = mol.atoms().map(|a| a.id()).collect();
+    assert_eq!(ids, expected);
+    for (atom, point) in layout.iter() {
+        assert_eq!(layout.position(atom), point);
+    }
+}
+
+#[test]
+fn a_layout_can_come_from_elsewhere() {
+    let mol = mol("CCO");
+    // Say, from a file: x is the atom's index, y its element's number.
+    let layout = Layout::new(&mol, |atom| {
+        Point::new(
+            atom.id().index() as f64,
+            f64::from(atom.element.atomic_number()),
+        )
+    });
+    let oxygen = mol.atoms().nth(2).unwrap().id();
+    assert_eq!(layout.position(oxygen), Point::new(2.0, 8.0));
+    assert!(!layout.fits(&self::mol("CCCC")));
 }
