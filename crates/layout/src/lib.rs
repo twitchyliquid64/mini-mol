@@ -4,53 +4,63 @@
 //! chemist would sketch it. Bonds are one unit long ([`BOND_LENGTH`]), rings
 //! are regular polygons, and chains zigzag.
 //!
-//! It works in three steps:
+//! It works in five steps:
 //!
 //! 1. **Ring systems**, each on its own. The first ring is a regular
 //!    polygon; each further ring is closed with an arc of unit bonds between
 //!    the atoms it shares with those already placed. For a ring fused along
 //!    one bond that arc is again a regular polygon. A bridged system that
-//!    comes out of that with stretched bonds, atoms on top of each other or
-//!    bonds crossing is laid out again as a whole, by stress majorisation on
-//!    the number of bonds between each pair of atoms.
+//!    comes out of that badly (stretched bonds, atoms near each other or on
+//!    bonds, bonds crossing, or an atom with something hanging off it shut
+//!    inside a ring) is laid out again as a whole. Candidates come from
+//!    Tutte embeddings, each with one of the larger rings as the outline,
+//!    and from stress majorisation; the one with fewest faults is kept.
+//!    That draws cubane as a square in a square, adamantane as a hexagon
+//!    with a Y inside and bicyclo\[2.2.2\]octane as a hexagon with a bridge
+//!    across.
 //! 2. **Assembly.** Starting from the largest ring system (or the end of the
 //!    longest chain), atoms are added outwards. What hangs off an atom is
 //!    spread over the widest free angle around it, a chain turns 120° at
 //!    each atom, and a ring system is swung into place whole. Where a double
 //!    bond's geometry is stated ([`Molecule::geometry`]), cis and trans are
 //!    drawn as such.
-//! 3. **Orientation.** Each connected part is turned to lie along the page,
+//! 3. **Untangling.** Each bond on no ring is a hinge: what hangs off one
+//!    end can be flipped over it, or swung about the other end. The move
+//!    that most reduces atoms colliding, atoms lying on bonds and bonds
+//!    crossing is made, again and again, until none helps. Stated cis and
+//!    trans are kept. This is what keeps the chains of a long, branched
+//!    molecule such as atorvastatin or paclitaxel out of each other's way.
+//! 4. **Orientation.** Each connected part is turned to lie along the page,
 //!    in steps of 30° so bonds stay at the usual angles, then mirrored or
 //!    turned half round to read best: more solid wedges than hashed, rings
 //!    on the left and chains on the right, and failing that solid wedges
 //!    pointing up, as a steroid's β groups are drawn. The parts are then set
 //!    side by side.
-//! 4. **Wedges.** Each tetrahedral centre whose handedness is stated gets
+//! 5. **Wedges.** Each tetrahedral centre whose handedness is stated gets
 //!    one wedged or hashed bond, narrow end at the centre, that shows it.
 //!    A bond whose far end is another centre is avoided, then a ring bond,
 //!    then one to an atom with more bonds of its own.
 //!
 //! [`Quality`] counts what is wrong with a layout, this one's or one from
-//! elsewhere: crossed bonds, atoms too close, uneven bonds, and cis/trans
-//! or tetrahedral centres drawn wrong.
+//! elsewhere: crossed bonds, atoms too close or lying on bonds, uneven
+//! bonds, and cis/trans or tetrahedral centres drawn wrong.
 //!
-//! Not done yet: untangling parts that land
-//! on top of each other in crowded molecules, and the geometry of double
-//! bonds within rings. Bridged polycycles such as morphine and strychnine
-//! are legible but can have a crossed bond, and substituents on a bridge
-//! can crowd it, as in camphor; templates for common cages would fix most
-//! of that.
+//! Not done yet: the geometry of double bonds within rings, and templates
+//! for cages. A flat drawing of a cage cannot keep its bonds even, and some
+//! still have a crossed bond: camphor, cocaine and morphine each have one,
+//! where a chemist would draw the cage in perspective.
 
 mod assemble;
 mod point;
 mod quality;
 mod rings;
+mod untangle;
 mod wedges;
 
 use mm_core::{AtomId, AtomRef, BondId, Molecule, Tetrahedral, Winding};
 
 pub use point::Point;
-pub use quality::{BOND_TOLERANCE, Quality, TOO_CLOSE};
+pub use quality::{BOND_TOLERANCE, ON_BOND, Quality, TOO_CLOSE};
 pub use wedges::{Wedge, WedgeStyle};
 
 /// The length [`layout`] gives every bond, wherever the molecule allows.

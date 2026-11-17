@@ -73,6 +73,18 @@ impl Mul<f64> for Point {
     }
 }
 
+/// How far `point` is from the line segment from `a` to `b`.
+pub(crate) fn distance_to_segment(point: Point, a: Point, b: Point) -> f64 {
+    let along = b - a;
+    let length = along.x * along.x + along.y * along.y;
+    if length < 1e-18 {
+        return point.distance(a);
+    }
+    let p = point - a;
+    let t = ((p.x * along.x + p.y * along.y) / length).clamp(0.0, 1.0);
+    point.distance(a + along * t)
+}
+
 /// The middle of `points`, or the origin if there are none.
 pub(crate) fn centroid(points: impl IntoIterator<Item = Point>) -> Point {
     let (sum, n) = points

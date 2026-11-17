@@ -9,6 +9,7 @@ use mm_core::{AtomId, BondId, BondOrder, Geometry, Molecule};
 
 use crate::point::{Point, centroid, crowding};
 use crate::rings;
+use crate::untangle;
 use crate::wedges::{self, Wedge, WedgeStyle};
 
 /// The gap left between connected parts set side by side, in bond lengths.
@@ -69,6 +70,9 @@ pub(crate) fn assemble(mol: &Molecule) -> Vec<Point> {
         .into_iter()
         .map(|p| p.expect("every atom is in some part"))
         .collect();
+    for part in &parts {
+        untangle::untangle(mol, part, &mut points);
+    }
     arrange(mol, &parts, &mut points);
     points
 }

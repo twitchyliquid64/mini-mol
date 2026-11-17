@@ -3,11 +3,16 @@
 
 use mm_core::{Geometry, Molecule};
 
+use crate::point::distance_to_segment;
 use crate::rings::crosses;
 use crate::{Layout, Point};
 
 /// Atoms nearer than this, in bond lengths, count as too close.
 pub const TOO_CLOSE: f64 = 0.6;
+
+/// Atoms nearer than this to a bond they are not on, in bond lengths, look
+/// as if they were on it.
+pub const ON_BOND: f64 = 0.3;
 
 /// How far a bond can be from [`BOND_LENGTH`](crate::BOND_LENGTH), as a
 /// fraction of it, before it counts as stretched or squashed.
@@ -33,6 +38,9 @@ pub struct Quality {
     /// Tetrahedral centres whose stated handedness the wedges do not show:
     /// shown the wrong way round, or not at all.
     pub wrong_chirality: usize,
+    /// Atoms nearer than [`ON_BOND`] to a bond they are not on, which reads
+    /// as if they were on it.
+    pub atoms_on_bonds: usize,
 }
 
 impl Quality {
@@ -67,29 +75,14 @@ impl Quality {
                 .filter(|q| p.distance(**q) < TOO_CLOSE * crate::BOND_LENGTH)
                 .count();
         }
-        for (i, bond) in molecule.bonds().iter().enumerate() {
-            if bond.stereo().is_none() {
-                continue;
-            }
-            let (a, b) = bond.atoms();
-            let id = molecule
-                .bond_between(a, b)
-                .expect("a bond joins its own atoms");
-            debug_assert_eq!(id.index(), i);
-            let (pa, axis) = (layout.position(a), layout.position(b) - layout.position(a));
-            for (x, _) in molecule.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
-                for (y, _) in molecule.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
-                    let Some(stated) = molecule.geometry(id, x.id(), y.id()) else {
-                        continue;
-                    };
-                    let side_x = axis.cross(layout.position(x.id()) - pa);
-                    let side_y = axis.cross(layout.position(y.id()) - pa);
-                    if (side_x * side_y > 0.0) != (stated == Geometry::Cis) {
-                        quality.wrong_geometry += 1;
-                    }
-                }
-            }
-        }
+        quality.wrong_geometry = wrong_geometry(molecule, &points);
+        quality.atoms_on_bonds = atoms_on_bonds(
+            molecule.bonds().iter().map(|b| {
+                let (a, b) = b.atoms();
+                (a.index(), b.index())
+            }),
+            &points,
+        );
         quality.wrong_chirality = molecule
             .stereocentres()
             .iter()
@@ -110,6 +103,7 @@ impl Quality {
             && self.uneven_bonds <= other.uneven_bonds
             && self.wrong_geometry <= other.wrong_geometry
             && self.wrong_chirality <= other.wrong_chirality
+            && self.atoms_on_bonds <= other.atoms_on_bonds
     }
 }
 
@@ -138,4 +132,55 @@ impl std::fmt::Display for Quality {
             f.write_str(&faults.join(", "))
         }
     }
+}
+
+/// How many pairs of atoms across double bonds with a stated geometry are
+/// drawn cis where it is trans, or trans where it is cis, with atom `i` at
+/// `points[i]`.
+pub(crate) fn wrong_geometry(molecule: &Molecule, points: &[Point]) -> usize {
+    let mut wrong = 0;
+    for bond in molecule.bonds() {
+        if bond.stereo().is_none() {
+            continue;
+        }
+        let (a, b) = bond.atoms();
+        let id = molecule
+            .bond_between(a, b)
+            .expect("a bond joins its own atoms");
+        let pa = points[a.index()];
+        let axis = points[b.index()] - pa;
+        for (x, _) in molecule.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
+            for (y, _) in molecule.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
+                let Some(stated) = molecule.geometry(id, x.id(), y.id()) else {
+                    continue;
+                };
+                let side_x = axis.cross(points[x.id().index()] - pa);
+                let side_y = axis.cross(points[y.id().index()] - pa);
+                if (side_x * side_y > 0.0) != (stated == Geometry::Cis) {
+                    wrong += 1;
+                }
+            }
+        }
+    }
+    wrong
+}
+
+/// How many atoms of `points` lie nearer than [`ON_BOND`] to one of `bonds`,
+/// given as pairs of indices into `points`, that they are not on. Each atom
+/// counts once.
+pub(crate) fn atoms_on_bonds(
+    bonds: impl Iterator<Item = (usize, usize)>,
+    points: &[Point],
+) -> usize {
+    let bonds: Vec<(usize, usize)> = bonds.collect();
+    (0..points.len())
+        .filter(|&i| {
+            bonds.iter().any(|&(a, b)| {
+                a != i
+                    && b != i
+                    && distance_to_segment(points[i], points[a], points[b])
+                        < ON_BOND * crate::BOND_LENGTH
+            })
+        })
+        .count()
 }

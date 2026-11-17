@@ -221,9 +221,11 @@ fn bridged_systems_keep_their_atoms_apart() {
         let mol = mol(smiles);
         let layout = layout(&mol);
         assert!(closest_pair(&layout) > 0.35, "{smiles}");
+        // A cage drawn flat cannot keep its bonds even: cubane's outer
+        // square is drawn larger than its inner one.
         for length in bond_lengths(&mol, &layout) {
             assert!(
-                (0.5..1.6).contains(&length),
+                (0.4..1.8).contains(&length),
                 "{smiles}: a bond {length} long"
             );
         }
@@ -472,4 +474,47 @@ fn a_centre_drawn_flat_gets_no_wedge() {
     let layout = Layout::new(&mol, |atom| Point::new(atom.id().index() as f64, 0.0));
     assert_eq!(layout.wedges().len(), 0);
     assert_eq!(layout.drawn_winding(&mol, &mol.stereocentres()[0]), None);
+}
+
+#[test]
+fn crowded_molecules_are_untangled() {
+    // Long, branched molecules whose chains used to run into each other.
+    for smiles in [
+        "CC(C)c1c(C(=O)Nc2ccccc2)c(-c2ccccc2)c(-c2ccc(F)cc2)n1CC[C@@H](O)C[C@@H](O)CC(=O)O",
+        "NCCCC[C@H](N[C@@H](CCc1ccccc1)C(=O)O)C(=O)N1CCC[C@H]1C(=O)O",
+    ] {
+        let mol = mol(smiles);
+        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        assert!(quality.is_clean(), "{smiles}: {quality}");
+    }
+}
+
+#[test]
+fn cages_are_drawn_without_crossings() {
+    for smiles in [
+        "C12C3C4C1C5C2C3C45",
+        "C1C2CC3CC1CC(C2)C3",
+        "C1CC2CCC1CC2",
+        "C1CN2CCC1CC2",
+        "C1CC2CCC1C2",
+    ] {
+        let mol = mol(smiles);
+        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        assert_eq!(quality.crossings, 0, "{smiles}: {quality}");
+        assert_eq!(quality.atoms_on_bonds, 0, "{smiles}: {quality}");
+    }
+}
+
+#[test]
+fn untangling_keeps_cis_and_trans() {
+    // A crowded molecule with stated double bonds: moves that would draw
+    // one wrongly are never made.
+    for smiles in [
+        "CC/C(=C(\\c1ccccc1)/c1ccc(OCCN(C)C)cc1)/c1ccccc1",
+        "CC2=C(\\C=C\\C(C)=C\\C=C\\C(C)=C\\C=C\\C=C(C)\\C=C\\C=C(C)\\C=C\\C1=C(C)CCCC1(C)C)C(C)(C)CCC2",
+    ] {
+        let mol = mol(smiles);
+        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        assert_eq!(quality.wrong_geometry, 0, "{smiles}");
+    }
 }

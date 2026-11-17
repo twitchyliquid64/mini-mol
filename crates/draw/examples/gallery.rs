@@ -58,7 +58,12 @@ fn main() {
     // Faulty first, worst first; the sort is stable, so ties keep file order.
     cards.sort_by_key(|(q, _)| {
         std::cmp::Reverse(
-            q.crossings + q.close_atoms + q.uneven_bonds + q.wrong_geometry + q.wrong_chirality,
+            q.crossings
+                + q.close_atoms
+                + q.uneven_bonds
+                + q.wrong_geometry
+                + q.wrong_chirality
+                + q.atoms_on_bonds,
         )
     });
 
