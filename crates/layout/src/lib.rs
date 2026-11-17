@@ -23,6 +23,10 @@
 //!    in steps of 30° so bonds stay at the usual angles, and the parts are
 //!    set side by side.
 //!
+//! [`Quality`] counts what is wrong with a layout, this one's or one from
+//! elsewhere: crossed bonds, atoms too close, uneven bonds and cis/trans
+//! drawn wrong.
+//!
 //! Not done yet: wedges for tetrahedral centres, untangling parts that land
 //! on top of each other in crowded molecules, and the geometry of double
 //! bonds within rings. Bridged polycycles such as morphine and strychnine
@@ -32,11 +36,13 @@
 
 mod assemble;
 mod point;
+mod quality;
 mod rings;
 
 use mm_core::{AtomId, Molecule};
 
 pub use point::Point;
+pub use quality::{BOND_TOLERANCE, Quality, TOO_CLOSE};
 
 /// The length [`layout`] gives every bond, wherever the molecule allows.
 pub const BOND_LENGTH: f64 = 1.0;
