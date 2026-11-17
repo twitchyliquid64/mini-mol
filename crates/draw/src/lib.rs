@@ -16,7 +16,9 @@
 //! rings are drawn as the molecule holds them, with alternating single and
 //! double bonds.
 //!
-//! Not drawn yet: wedged and hashed bonds for tetrahedral centres.
+//! A tetrahedral centre is shown by the wedge its layout gives it
+//! ([`Layout::wedge`]): a filled wedge for a bond towards the viewer, a
+//! hashed one for a bond away, narrow at the centre.
 //!
 //! There is no font to measure text with, so label widths are estimated;
 //! see [`Style`] for what can be changed.
@@ -106,13 +108,13 @@ pub fn svg_with(molecule: &Molecule, layout: &Layout, style: &Style) -> String {
         .map(|label| label.as_ref().map(|l| l.keep_clear))
         .collect();
 
-    let lines: Vec<bond::Line> = (0..molecule.bonds().len())
+    let shapes: Vec<bond::Shape> = (0..molecule.bonds().len())
         .flat_map(|i| {
             let (a, b) = molecule.bonds()[i].atoms();
             let id: BondId = molecule
                 .bond_between(a, b)
                 .expect("a bond joins its own atoms");
-            bond::lines(molecule, id, &points, &keep_clear, style)
+            bond::shapes(molecule, id, layout.wedge(id), &points, &keep_clear, style)
         })
         .collect();
 
@@ -162,21 +164,41 @@ pub fn svg_with(molecule: &Molecule, layout: &Layout, style: &Style) -> String {
             escape(background),
         );
     }
-    if !lines.is_empty() {
+    if shapes.iter().any(|s| matches!(s, bond::Shape::Line(_))) {
         let _ = writeln!(
             out,
             r##"<g stroke="#000000" stroke-width="{}" stroke-linecap="round">"##,
             num(style.line_width),
         );
-        for (from, to) in lines {
-            let _ = writeln!(
-                out,
-                r#"<line x1="{}" y1="{}" x2="{}" y2="{}"/>"#,
-                num(from.x),
-                num(from.y),
-                num(to.x),
-                num(to.y),
-            );
+        for shape in &shapes {
+            if let bond::Shape::Line((from, to)) = shape {
+                let _ = writeln!(
+                    out,
+                    r#"<line x1="{}" y1="{}" x2="{}" y2="{}"/>"#,
+                    num(from.x),
+                    num(from.y),
+                    num(to.x),
+                    num(to.y),
+                );
+            }
+        }
+        out.push_str("</g>\n");
+    }
+    if shapes.iter().any(|s| matches!(s, bond::Shape::Polygon(_))) {
+        // Wedges, outlined as thick as a line so their points are not lost.
+        let _ = writeln!(
+            out,
+            r##"<g fill="#000000" stroke="#000000" stroke-width="{}" stroke-linejoin="round">"##,
+            num(style.line_width / 2.0),
+        );
+        for shape in &shapes {
+            if let bond::Shape::Polygon(corners) = shape {
+                let corners: Vec<String> = corners
+                    .iter()
+                    .map(|p| format!("{},{}", num(p.x), num(p.y)))
+                    .collect();
+                let _ = writeln!(out, r#"<polygon points="{}"/>"#, corners.join(" "));
+            }
         }
         out.push_str("</g>\n");
     }

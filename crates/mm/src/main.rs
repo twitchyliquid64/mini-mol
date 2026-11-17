@@ -40,7 +40,7 @@ enum Command {
     Locate(locate::LocateArgs),
     /// Draw a SMILES string as an SVG image
     #[command(
-        long_about = "Read a SMILES string and draw the molecule as a skeletal formula, in SVG. The coordinates are made up for the drawing: rings are regular polygons and chains zigzag. Stereo bonds are not drawn as wedges yet.\n\n   \
+        long_about = "Read a SMILES string and draw the molecule as a skeletal formula, in SVG. The coordinates are made up for the drawing: rings are regular polygons and chains zigzag. Double bonds are drawn cis or trans as stated, and each tetrahedral centre with a stated handedness gets a wedged or hashed bond.\n\n   \
                       mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' -o caffeine.svg"
     )]
     Draw(draw::DrawArgs),

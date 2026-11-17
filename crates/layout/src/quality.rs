@@ -30,6 +30,9 @@ pub struct Quality {
     /// Pairs of atoms across a double bond whose geometry is stated, drawn
     /// cis where it is trans or trans where it is cis.
     pub wrong_geometry: usize,
+    /// Tetrahedral centres whose stated handedness the wedges do not show:
+    /// shown the wrong way round, or not at all.
+    pub wrong_chirality: usize,
 }
 
 impl Quality {
@@ -87,6 +90,11 @@ impl Quality {
                 }
             }
         }
+        quality.wrong_chirality = molecule
+            .stereocentres()
+            .iter()
+            .filter(|centre| layout.drawn_winding(molecule, centre) != Some(centre.winding()))
+            .count();
         quality
     }
 
@@ -101,6 +109,7 @@ impl Quality {
             && self.close_atoms <= other.close_atoms
             && self.uneven_bonds <= other.uneven_bonds
             && self.wrong_geometry <= other.wrong_geometry
+            && self.wrong_chirality <= other.wrong_chirality
     }
 }
 
@@ -113,6 +122,11 @@ impl std::fmt::Display for Quality {
             (self.close_atoms, "close atom pair", "close atom pairs"),
             (self.uneven_bonds, "uneven bond", "uneven bonds"),
             (self.wrong_geometry, "wrong cis/trans", "wrong cis/trans"),
+            (
+                self.wrong_chirality,
+                "wrong or unshown centre",
+                "wrong or unshown centres",
+            ),
         ]
         .into_iter()
         .filter(|&(n, _, _)| n > 0)

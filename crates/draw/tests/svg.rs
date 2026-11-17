@@ -122,3 +122,15 @@ fn nothing_draws_as_an_empty_picture() {
     let image = svg(&mol, &layout(&mol));
     assert!(image.starts_with("<svg") && !image.contains("<line") && !image.contains("<text"));
 }
+
+#[test]
+fn a_centre_is_drawn_with_one_wedge() {
+    // A solid wedge is a polygon; a hashed one is rungs, more lines.
+    let solid = draw("N[C@H](C)C(=O)O");
+    let hashed = draw("N[C@@H](C)C(=O)O");
+    let plain = draw("NC(C)C(=O)O");
+    assert_eq!(count(&solid, "<polygon"), 1);
+    assert_eq!(count(&hashed, "<polygon"), 0);
+    assert_eq!(count(&solid, "<line"), count(&plain, "<line") - 1);
+    assert!(count(&hashed, "<line") >= count(&plain, "<line") + 2);
+}

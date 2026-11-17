@@ -1,12 +1,28 @@
 //! The lines that make up each bond.
 
 use mm_core::{AtomId, BondId, BondOrder, Molecule};
-use mm_layout::Point;
+use mm_layout::{Point, Wedge, WedgeStyle};
 
 use crate::Style;
 use crate::label::Rect;
 
 pub(crate) type Line = (Point, Point);
+
+/// One piece of a drawn bond.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Shape {
+    /// A stroked line.
+    Line(Line),
+    /// A filled outline.
+    Polygon(Vec<Point>),
+}
+
+/// How wide a wedge is at its wide end, as a fraction of a bond's length.
+const WEDGE_WIDTH: f64 = 0.18;
+
+/// How far apart the rungs of a hashed wedge are, as a fraction of a
+/// bond's length.
+const HASH_SPACING: f64 = 0.1;
 
 /// Where a double bond's second line goes.
 enum Second {
@@ -19,9 +35,69 @@ enum Second {
     Beside(f64),
 }
 
+/// The shapes for bond `id`, between atoms drawn at `points`, stopping
+/// short of any label at either end. A `wedge` is drawn in place of a
+/// single bond's line.
+pub(crate) fn shapes(
+    mol: &Molecule,
+    id: BondId,
+    wedge: Option<Wedge>,
+    points: &[Point],
+    keep_clear: &[Option<Rect>],
+    style: &Style,
+) -> Vec<Shape> {
+    let bond = mol.bond(id);
+    let (a, b) = bond.atoms();
+    if let Some(wedge) = wedge.filter(|_| bond.order() == BondOrder::Single) {
+        let wide = if wedge.narrow == a { b } else { a };
+        let (narrow, wide) = (wedge.narrow.index(), wide.index());
+        let (Some(start), Some(end)) = (
+            clear_of(points[narrow], points[wide], keep_clear[narrow]),
+            clear_of(points[wide], points[narrow], keep_clear[wide]),
+        ) else {
+            return Vec::new();
+        };
+        return wedge_shapes(start, end, wedge.style, style);
+    }
+    lines(mol, id, points, keep_clear, style)
+        .into_iter()
+        .map(Shape::Line)
+        .collect()
+}
+
+/// A wedge from its narrow point at `start` to its wide end at `end`.
+fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, style: &Style) -> Vec<Shape> {
+    let length = start.distance(end);
+    if length < 1e-9 {
+        return Vec::new();
+    }
+    let along = (end - start) * (1.0 / length);
+    let across = Point::new(-along.y, along.x);
+    let half = style.bond_length * WEDGE_WIDTH / 2.0;
+    match wedge {
+        WedgeStyle::Solid => vec![Shape::Polygon(vec![
+            start,
+            end + across * half,
+            end - across * half,
+        ])],
+        // Rungs across the wedge's outline, widening away from the centre.
+        WedgeStyle::Hashed => {
+            let rungs = ((length / (style.bond_length * HASH_SPACING)).round() as usize).max(3);
+            (1..=rungs)
+                .map(|i| {
+                    let t = i as f64 / rungs as f64;
+                    let middle = start + (end - start) * t;
+                    let width = (half * t).max(style.line_width);
+                    Shape::Line((middle + across * width, middle - across * width))
+                })
+                .collect()
+        }
+    }
+}
+
 /// The lines for bond `id`, between atoms drawn at `points`, stopping short
 /// of any label at either end.
-pub(crate) fn lines(
+fn lines(
     mol: &Molecule,
     id: BondId,
     points: &[Point],

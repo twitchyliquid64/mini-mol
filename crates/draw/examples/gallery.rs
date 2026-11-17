@@ -57,7 +57,9 @@ fn main() {
     let clean = cards.iter().filter(|(q, _)| q.is_clean()).count();
     // Faulty first, worst first; the sort is stable, so ties keep file order.
     cards.sort_by_key(|(q, _)| {
-        std::cmp::Reverse(q.crossings + q.close_atoms + q.uneven_bonds + q.wrong_geometry)
+        std::cmp::Reverse(
+            q.crossings + q.close_atoms + q.uneven_bonds + q.wrong_geometry + q.wrong_chirality,
+        )
     });
 
     let mut page = String::new();

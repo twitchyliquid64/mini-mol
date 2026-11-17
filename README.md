@@ -9,7 +9,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups. |
-| `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, zigzag chains, cis and trans kept. |
+| `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as an SVG skeletal formula, from a layout. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |

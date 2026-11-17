@@ -48,6 +48,7 @@ fn parse_baseline(text: &str) -> BTreeMap<String, Quality> {
                     close_atoms: n(2),
                     uneven_bonds: n(3),
                     wrong_geometry: n(4),
+                    wrong_chirality: n(5),
                 },
             )
         })
@@ -67,12 +68,14 @@ fn no_layout_gets_worse() {
         .collect();
 
     if std::env::var_os("MM_BLESS").is_some() {
-        let mut out = String::from("name\tcrossings\tclose_atoms\tuneven_bonds\twrong_geometry\n");
+        let mut out = String::from(
+            "name\tcrossings\tclose_atoms\tuneven_bonds\twrong_geometry\twrong_chirality\n",
+        );
         for (name, q) in &measured {
             let _ = writeln!(
                 out,
-                "{name}\t{}\t{}\t{}\t{}",
-                q.crossings, q.close_atoms, q.uneven_bonds, q.wrong_geometry
+                "{name}\t{}\t{}\t{}\t{}\t{}",
+                q.crossings, q.close_atoms, q.uneven_bonds, q.wrong_geometry, q.wrong_chirality
             );
         }
         std::fs::write(baseline_path(), out).expect("the baseline can be written");

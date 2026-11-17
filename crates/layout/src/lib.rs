@@ -22,12 +22,16 @@
 //! 3. **Orientation.** Each connected part is turned to lie along the page,
 //!    in steps of 30° so bonds stay at the usual angles, and the parts are
 //!    set side by side.
+//! 4. **Wedges.** Each tetrahedral centre whose handedness is stated gets
+//!    one wedged or hashed bond, narrow end at the centre, that shows it.
+//!    A bond whose far end is another centre is avoided, then a ring bond,
+//!    then one to an atom with more bonds of its own.
 //!
 //! [`Quality`] counts what is wrong with a layout, this one's or one from
-//! elsewhere: crossed bonds, atoms too close, uneven bonds and cis/trans
-//! drawn wrong.
+//! elsewhere: crossed bonds, atoms too close, uneven bonds, and cis/trans
+//! or tetrahedral centres drawn wrong.
 //!
-//! Not done yet: wedges for tetrahedral centres, untangling parts that land
+//! Not done yet: untangling parts that land
 //! on top of each other in crowded molecules, and the geometry of double
 //! bonds within rings. Bridged polycycles such as morphine and strychnine
 //! are legible but can have a crossed bond, and substituents on a bridge
@@ -38,37 +42,66 @@ mod assemble;
 mod point;
 mod quality;
 mod rings;
+mod wedges;
 
-use mm_core::{AtomId, AtomRef, Molecule};
+use mm_core::{AtomId, AtomRef, BondId, Molecule, Tetrahedral, Winding};
 
 pub use point::Point;
 pub use quality::{BOND_TOLERANCE, Quality, TOO_CLOSE};
+pub use wedges::{Wedge, WedgeStyle};
 
 /// The length [`layout`] gives every bond, wherever the molecule allows.
 pub const BOND_LENGTH: f64 = 1.0;
 
-/// Where each atom of a molecule sits in the plane.
+/// A molecule as drawn: where each atom sits in the plane, and which bonds
+/// are wedged to show the handedness of tetrahedral centres.
 ///
 /// Every point is held against its atom's [`AtomId`]: look one up with
 /// [`position`](Layout::position), or go through them all with
-/// [`iter`](Layout::iter). Like an [`AtomId`], a layout is meaningful only
-/// for the molecule it was made for.
+/// [`iter`](Layout::iter). Wedges are held against their bond's
+/// [`BondId`]. Like those ids, a layout is meaningful only for the molecule
+/// it was made for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
     /// In the order of the molecule's atoms, so atom `i` is at index `i`.
     atoms: Vec<(AtomId, Point)>,
+    /// Sorted by bond.
+    wedges: Vec<(BondId, Wedge)>,
+    /// The molecule's number of bonds, for [`fits`](Layout::fits).
+    bonds: usize,
 }
 
 impl Layout {
     /// A layout from coordinates found elsewhere, such as a file:
     /// `position` is asked where each atom of `molecule` is.
+    ///
+    /// Wedges are chosen for those coordinates, one for each tetrahedral
+    /// centre whose handedness is stated and can be shown: a centre drawn
+    /// with its neighbours in a straight line, say, cannot.
     pub fn new(molecule: &Molecule, mut position: impl FnMut(AtomRef<'_>) -> Point) -> Layout {
+        let atoms: Vec<(AtomId, Point)> = molecule
+            .atoms()
+            .map(|atom| (atom.id(), position(atom)))
+            .collect();
+        let points: Vec<Point> = atoms.iter().map(|&(_, p)| p).collect();
         Layout {
-            atoms: molecule
-                .atoms()
-                .map(|atom| (atom.id(), position(atom)))
-                .collect(),
+            atoms,
+            wedges: wedges::choose(molecule, &points),
+            bonds: molecule.bonds().len(),
         }
+    }
+
+    /// The wedge on bond `id`, if it has one.
+    pub fn wedge(&self, id: BondId) -> Option<Wedge> {
+        self.wedges
+            .binary_search_by_key(&id, |&(bond, _)| bond)
+            .ok()
+            .map(|i| self.wedges[i].1)
+    }
+
+    /// Every wedged bond and its wedge, in order of bond.
+    pub fn wedges(&self) -> impl ExactSizeIterator<Item = (BondId, Wedge)> + '_ {
+        self.wedges.iter().copied()
     }
 
     /// Where atom `id` is.
@@ -96,11 +129,22 @@ impl Layout {
         self.atoms.is_empty()
     }
 
-    /// Whether this layout could be for `molecule`: it places as many atoms.
-    /// That is all a layout can check, as an [`AtomId`] cannot tell which
+    /// Whether this layout could be for `molecule`: it has as many atoms and
+    /// bonds. That is all a layout can check, as an id cannot tell which
     /// molecule it came from.
     pub fn fits(&self, molecule: &Molecule) -> bool {
-        self.atoms.len() == molecule.len()
+        self.atoms.len() == molecule.len() && self.bonds == molecule.bonds().len()
+    }
+
+    /// The handedness the drawing shows tetrahedral centre `centre` with,
+    /// read from its wedge, or `None` if it shows none.
+    ///
+    /// # Panics
+    ///
+    /// If `centre` is not of the molecule this layout is for.
+    pub fn drawn_winding(&self, molecule: &Molecule, centre: &Tetrahedral) -> Option<Winding> {
+        let points: Vec<Point> = self.iter().map(|(_, p)| p).collect();
+        wedges::drawn_winding(molecule, centre, &points, &self.wedges)
     }
 
     /// The corners of the smallest upright box holding every atom, lowest

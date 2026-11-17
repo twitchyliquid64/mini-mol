@@ -323,3 +323,97 @@ fn a_layout_can_come_from_elsewhere() {
     assert_eq!(layout.position(oxygen), Point::new(2.0, 8.0));
     assert!(!layout.fits(&self::mol("CCCC")));
 }
+
+/// Molecules with stated tetrahedral centres, of many kinds.
+const STEREO: &[&str] = &[
+    "N[C@@H](C)C(=O)O",
+    "N[C@H](C)C(=O)O",
+    "F[C@](Cl)(Br)I",
+    "F[C@@](Cl)(Br)I",
+    "C[S@](=O)c1ccccc1",
+    "OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O",
+    "CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C",
+    "CC1(C)S[C@@H]2[C@H](NC(=O)Cc3ccccc3)C(=O)N2[C@H]1C(=O)O",
+    "COC(=O)[C@H]1[C@@H](OC(=O)c2ccccc2)C[C@@H]2CC[C@H]1N2C",
+    "C[C@H](O)[C@@H](C)O",
+    "[H][C@@](C)(O)CC",
+    "C1C[C@H]2CC[C@@H]1C2",
+];
+
+#[test]
+fn every_stated_centre_is_shown() {
+    for smiles in STEREO {
+        let mol = mol(smiles);
+        let layout = layout(&mol);
+        for centre in mol.stereocentres() {
+            assert_eq!(
+                layout.drawn_winding(&mol, centre),
+                Some(centre.winding()),
+                "{smiles}: centre {}",
+                centre.centre()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_wedge_is_narrow_at_its_centre_and_one_to_a_bond() {
+    for smiles in STEREO {
+        let mol = mol(smiles);
+        let layout = layout(&mol);
+        assert_eq!(layout.wedges().len(), mol.stereocentres().len(), "{smiles}");
+        for (bond, wedge) in layout.wedges() {
+            let (a, b) = mol.bond(bond).atoms();
+            assert!(wedge.narrow == a || wedge.narrow == b);
+            assert!(mol.atom(wedge.narrow).stereo().is_some());
+            assert_eq!(layout.wedge(bond), Some(wedge));
+        }
+        let centres: Vec<_> = layout.wedges().map(|(_, w)| w.narrow).collect();
+        let mut distinct = centres.clone();
+        distinct.dedup();
+        assert_eq!(
+            centres.len(),
+            distinct.len(),
+            "{smiles}: a centre wedged twice"
+        );
+    }
+}
+
+#[test]
+fn mirror_images_are_drawn_alike_but_wedged_opposite() {
+    let l = mol("N[C@@H](C)C(=O)O");
+    let d = mol("N[C@H](C)C(=O)O");
+    let (layout_l, layout_d) = (layout(&l), layout(&d));
+    let points = |layout: &Layout| layout.iter().map(|(_, p)| p).collect::<Vec<_>>();
+    assert_eq!(points(&layout_l), points(&layout_d));
+    let (bond, wedge) = layout_l.wedges().next().unwrap();
+    assert_eq!(layout_d.wedge(bond).unwrap().style, wedge.style.reversed());
+}
+
+#[test]
+fn coordinates_from_elsewhere_get_wedges_too() {
+    // F[C@](Cl)(Br)I with Cl, Br and I anticlockwise round the carbon and
+    // the fluorine below: the fluorine comes towards the viewer.
+    let mol = mol("F[C@](Cl)(Br)I");
+    let angles = [270.0f64, 0.0, 0.0, 90.0, 180.0];
+    let layout = Layout::new(&mol, |atom| match atom.id().index() {
+        1 => Point::default(),
+        i => Point::unit(angles[i].to_radians()),
+    });
+    let centre = &mol.stereocentres()[0];
+    assert_eq!(layout.drawn_winding(&mol, centre), Some(centre.winding()));
+    let (bond, wedge) = layout.wedges().next().unwrap();
+    let fluorine = mol.atoms().next().unwrap().id();
+    if mol.bond(bond).atoms().0 == fluorine || mol.bond(bond).atoms().1 == fluorine {
+        assert_eq!(wedge.style, mm_layout::WedgeStyle::Solid);
+    }
+}
+
+#[test]
+fn a_centre_drawn_flat_gets_no_wedge() {
+    // Every neighbour on one line: no wedge can show a handedness.
+    let mol = mol("F[C@](Cl)(Br)I");
+    let layout = Layout::new(&mol, |atom| Point::new(atom.id().index() as f64, 0.0));
+    assert_eq!(layout.wedges().len(), 0);
+    assert_eq!(layout.drawn_winding(&mol, &mol.stereocentres()[0]), None);
+}
