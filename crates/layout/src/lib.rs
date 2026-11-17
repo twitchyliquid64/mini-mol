@@ -20,8 +20,11 @@
 //!    bond's geometry is stated ([`Molecule::geometry`]), cis and trans are
 //!    drawn as such.
 //! 3. **Orientation.** Each connected part is turned to lie along the page,
-//!    in steps of 30° so bonds stay at the usual angles, and the parts are
-//!    set side by side.
+//!    in steps of 30° so bonds stay at the usual angles, then mirrored or
+//!    turned half round to read best: more solid wedges than hashed, rings
+//!    on the left and chains on the right, and failing that solid wedges
+//!    pointing up, as a steroid's β groups are drawn. The parts are then set
+//!    side by side.
 //! 4. **Wedges.** Each tetrahedral centre whose handedness is stated gets
 //!    one wedged or hashed bond, narrow end at the centre, that shows it.
 //!    A bond whose far end is another centre is avoided, then a ring bond,

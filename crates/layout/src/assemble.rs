@@ -1,14 +1,15 @@
 //! Putting a molecule together: ring systems and chain atoms placed
 //! outwards from a starting point, then each connected part turned to lie
-//! along the page.
+//! along the page, the way round it reads best.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::f64::consts::{FRAC_PI_6, PI, TAU};
 
-use mm_core::{AtomId, BondOrder, Geometry, Molecule};
+use mm_core::{AtomId, BondId, BondOrder, Geometry, Molecule};
 
 use crate::point::{Point, centroid, crowding};
 use crate::rings;
+use crate::wedges::{self, Wedge, WedgeStyle};
 
 /// The gap left between connected parts set side by side, in bond lengths.
 const PART_GAP: f64 = 1.5;
@@ -68,7 +69,7 @@ pub(crate) fn assemble(mol: &Molecule) -> Vec<Point> {
         .into_iter()
         .map(|p| p.expect("every atom is in some part"))
         .collect();
-    arrange(&parts, &mut points);
+    arrange(mol, &parts, &mut points);
     points
 }
 
@@ -430,46 +431,126 @@ fn choices(slots: usize, count: usize) -> Vec<Vec<usize>> {
     all
 }
 
-/// Turns each part to lie along the page and sets the parts side by side,
-/// left to right in the order given.
-fn arrange(parts: &[Vec<AtomId>], points: &mut [Point]) {
+/// Turns each part to lie along the page, the way round it reads best, and
+/// sets the parts side by side, left to right in the order given.
+fn arrange(mol: &Molecule, parts: &[Vec<AtomId>], points: &mut [Point]) {
+    for part in parts {
+        level(part, points);
+    }
+    // Wedges are chosen again once the layout is done, but the same bonds
+    // whichever way round it is: a mirror image only swaps solid for hashed.
+    let wedges = wedges::choose(mol, points);
+    for part in parts {
+        orient(mol, part, &wedges, points);
+    }
     let mut left = 0.0;
     for part in parts {
-        let middle = centroid(part.iter().map(|a| points[a.index()]));
-        let (mut xx, mut yy, mut xy) = (0.0, 0.0, 0.0);
-        for atom in part {
-            let p = points[atom.index()] - middle;
-            xx += p.x * p.x;
-            yy += p.y * p.y;
-            xy += p.x * p.y;
-        }
-        // The direction the part is longest in, unless it is as long every
-        // way. Turned level in steps of 30°, which keeps the bonds of
-        // hexagons and zigzags at their usual angles.
-        let spread = (xx - yy).hypot(2.0 * xy);
-        let turn = if spread > 1e-6 * (xx + yy).max(1.0) {
-            let long = 0.5 * (2.0 * xy).atan2(xx - yy);
-            -(long / FRAC_PI_6).round() * FRAC_PI_6
-        } else {
-            0.0
-        };
-        debug_assert!(turn.abs() <= PI);
-
-        let turned: Vec<Point> = part
-            .iter()
-            .map(|a| (points[a.index()] - middle).rotated(turn))
-            .collect();
-        let low = turned.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
-        let high = turned.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
-        let (bottom, top) = turned
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(b, t), p| {
-                (b.min(p.y), t.max(p.y))
-            });
+        let (low, high) = span(part.iter().map(|a| points[a.index()].x));
+        let (bottom, top) = span(part.iter().map(|a| points[a.index()].y));
         let shift = Point::new(left - low, -(bottom + top) / 2.0);
-        for (atom, p) in part.iter().zip(turned) {
-            points[atom.index()] = p + shift;
+        for atom in part {
+            points[atom.index()] = points[atom.index()] + shift;
         }
         left += high - low + PART_GAP;
+    }
+}
+
+/// The lowest and highest of `values`.
+fn span(values: impl Iterator<Item = f64>) -> (f64, f64) {
+    values.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+        (low.min(v), high.max(v))
+    })
+}
+
+/// Centres `part` on the origin and turns it to lie along the page: its
+/// longest direction level, unless it is as long every way. Turned in steps
+/// of 30°, which keeps the bonds of hexagons and zigzags at their usual
+/// angles.
+fn level(part: &[AtomId], points: &mut [Point]) {
+    let middle = centroid(part.iter().map(|a| points[a.index()]));
+    let (mut xx, mut yy, mut xy) = (0.0, 0.0, 0.0);
+    for atom in part {
+        let p = points[atom.index()] - middle;
+        xx += p.x * p.x;
+        yy += p.y * p.y;
+        xy += p.x * p.y;
+    }
+    let spread = (xx - yy).hypot(2.0 * xy);
+    let turn = if spread > 1e-6 * (xx + yy).max(1.0) {
+        let long = 0.5 * (2.0 * xy).atan2(xx - yy);
+        -(long / FRAC_PI_6).round() * FRAC_PI_6
+    } else {
+        0.0
+    };
+    debug_assert!(turn.abs() <= PI);
+    for atom in part {
+        points[atom.index()] = (points[atom.index()] - middle).rotated(turn);
+    }
+}
+
+/// Picks which way round a levelled `part`, centred on the origin, is
+/// drawn, from the four that keep it level: as it is, mirrored left to
+/// right or top to bottom, or turned half round.
+///
+/// 1. More solid wedges than hashed ones: a mirror image swaps them, and
+///    solid wedges are what a drawing is usually read by. A steroid comes
+///    out with its β groups solid, as it is drawn by convention.
+/// 2. Then its rings to the left and its chains to the right, the way a
+///    molecule is usually read: cholesterol's rings, then its tail. Turning
+///    half round keeps the wedges as they are.
+/// 3. If that does not decide it, solid wedges pointing up and hashed ones
+///    down, as β and α groups are drawn: testosterone's methyls stand up.
+fn orient(mol: &Molecule, part: &[AtomId], wedges: &[(BondId, Wedge)], points: &mut [Point]) {
+    let (mut solid, mut hashed) = (0, 0);
+    for (_, wedge) in wedges {
+        if part.contains(&wedge.narrow) {
+            match wedge.style {
+                WedgeStyle::Solid => solid += 1,
+                WedgeStyle::Hashed => hashed += 1,
+            }
+        }
+    }
+    if hashed > solid {
+        for atom in part {
+            let p = points[atom.index()];
+            points[atom.index()] = Point::new(-p.x, p.y);
+        }
+    }
+
+    // The rings' middle, against the part's, which is the origin. Less
+    // than a third of a bond off counts as balanced: biphenyl stays put.
+    let rings = part.iter().filter(|a| mol.atom(**a).is_in_ring());
+    let (count, sum) = rings.fold((0, 0.0), |(n, x), a| (n + 1, x + points[a.index()].x));
+    let rings_at = if count > 0 && count < part.len() {
+        sum / count as f64
+    } else {
+        0.0
+    };
+    let turn = if rings_at.abs() > 1.0 / 3.0 {
+        rings_at > 0.0
+    } else {
+        // Balanced, as a steroid that is all rings is: solid wedges up and
+        // hashed ones down, as β and α groups are drawn.
+        let mut up = 0.0;
+        for &(id, wedge) in wedges {
+            if !part.contains(&wedge.narrow) {
+                continue;
+            }
+            let wide = mol
+                .bond(id)
+                .other(wedge.narrow)
+                .expect("a wedge is on its own bond");
+            let rise = (points[wide.index()].y - points[wedge.narrow.index()].y).signum();
+            up += match wedge.style {
+                WedgeStyle::Solid => rise,
+                WedgeStyle::Hashed => -rise,
+            };
+        }
+        up < 0.0
+    };
+    if turn {
+        for atom in part {
+            points[atom.index()] = points[atom.index()] * -1.0;
+        }
     }
 }

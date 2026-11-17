@@ -380,14 +380,70 @@ fn a_wedge_is_narrow_at_its_centre_and_one_to_a_bond() {
 }
 
 #[test]
-fn mirror_images_are_drawn_alike_but_wedged_opposite() {
+fn mirror_images_are_drawn_as_mirror_images() {
+    // Each is drawn the way round that shows its centre with a solid wedge,
+    // so the two drawings are reflections of one another.
     let l = mol("N[C@@H](C)C(=O)O");
     let d = mol("N[C@H](C)C(=O)O");
     let (layout_l, layout_d) = (layout(&l), layout(&d));
     let points = |layout: &Layout| layout.iter().map(|(_, p)| p).collect::<Vec<_>>();
-    assert_eq!(points(&layout_l), points(&layout_d));
-    let (bond, wedge) = layout_l.wedges().next().unwrap();
-    assert_eq!(layout_d.wedge(bond).unwrap().style, wedge.style.reversed());
+    let (p, q) = (points(&layout_l), points(&layout_d));
+    // Reflections keep every distance and reverse every turn.
+    for i in 0..p.len() {
+        for j in 0..p.len() {
+            assert!((p[i].distance(p[j]) - q[i].distance(q[j])).abs() < 1e-6);
+        }
+    }
+    let turn = |r: &[Point]| (r[1] - r[0]).cross(r[2] - r[0]);
+    assert!(turn(&p) * turn(&q) < 0.0);
+    let style = |layout: &Layout| layout.wedges().next().unwrap().1.style;
+    assert_eq!(style(&layout_l), mm_layout::WedgeStyle::Solid);
+    assert_eq!(style(&layout_d), mm_layout::WedgeStyle::Solid);
+}
+
+#[test]
+fn solid_wedges_outnumber_hashed_ones() {
+    for smiles in STEREO {
+        let layout = layout(&mol(smiles));
+        let solid = layout
+            .wedges()
+            .filter(|(_, w)| w.style == mm_layout::WedgeStyle::Solid)
+            .count();
+        assert!(2 * solid >= layout.wedges().len(), "{smiles}");
+    }
+}
+
+#[test]
+fn rings_come_first_reading_left_to_right() {
+    // Cholesterol: its rings on the left, its tail on the right.
+    let mol = mol("CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C");
+    let layout = layout(&mol);
+    let mean = |ring: bool| {
+        let xs: Vec<f64> = layout
+            .iter()
+            .filter(|(a, _)| mol.atom(*a).is_in_ring() == ring)
+            .map(|(_, p)| p.x)
+            .collect();
+        xs.iter().sum::<f64>() / xs.len() as f64
+    };
+    assert!(mean(true) < mean(false));
+}
+
+#[test]
+fn steroid_methyls_stand_up() {
+    // Testosterone's two angular methyls are β: solid wedges, pointing up.
+    let mol = mol("C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@@H]2O");
+    let layout = layout(&mol);
+    let mut methyls = 0;
+    for (bond, wedge) in layout.wedges() {
+        let wide = mol.bond(bond).other(wedge.narrow).unwrap();
+        if mol.atom(wide).degree() == 1 && mol.atom(wide).element == mm_core::Element::Carbon {
+            assert_eq!(wedge.style, mm_layout::WedgeStyle::Solid);
+            assert!(layout.position(wide).y > layout.position(wedge.narrow).y);
+            methyls += 1;
+        }
+    }
+    assert_eq!(methyls, 2);
 }
 
 #[test]

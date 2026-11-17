@@ -125,12 +125,32 @@ fn nothing_draws_as_an_empty_picture() {
 
 #[test]
 fn a_centre_is_drawn_with_one_wedge() {
-    // A solid wedge is a polygon; a hashed one is rungs, more lines.
-    let solid = draw("N[C@H](C)C(=O)O");
-    let hashed = draw("N[C@@H](C)C(=O)O");
-    let plain = draw("NC(C)C(=O)O");
+    // F[C@](Cl)(Br)I laid out by hand, then mirrored: the same bond is
+    // wedged both times, solid one way round and hashed the other.
+    let mol = mm_parse::smiles::parse("F[C@](Cl)(Br)I")
+        .unwrap()
+        .into_molecule();
+    let angles = [270.0f64, 0.0, 0.0, 90.0, 180.0];
+    let at = |index: usize, mirror: f64| match index {
+        1 => mm_layout::Point::default(),
+        i => {
+            let p = mm_layout::Point::unit(angles[i].to_radians());
+            mm_layout::Point::new(p.x * mirror, p.y)
+        }
+    };
+    let drawn = |mirror: f64| {
+        let layout = mm_layout::Layout::new(&mol, |atom| at(atom.id().index(), mirror));
+        svg(&mol, &layout)
+    };
+    let (one, other) = (drawn(1.0), drawn(-1.0));
+    let (solid, hashed) = if count(&one, "<polygon") == 1 {
+        (one, other)
+    } else {
+        (other, one)
+    };
     assert_eq!(count(&solid, "<polygon"), 1);
     assert_eq!(count(&hashed, "<polygon"), 0);
-    assert_eq!(count(&solid, "<line"), count(&plain, "<line") - 1);
-    assert!(count(&hashed, "<line") >= count(&plain, "<line") + 2);
+    // Four bonds: three lines and a wedge, or three lines and its rungs.
+    assert_eq!(count(&solid, "<line"), 3);
+    assert!(count(&hashed, "<line") >= 3 + 3);
 }
