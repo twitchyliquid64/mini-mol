@@ -255,7 +255,9 @@ impl Assembly<'_> {
                         })
                         .collect()
                 };
-                let score = |points: &[(AtomId, Point)]| -> f64 {
+                // Whichever way round keeps more stated cis and trans, and
+                // then is less crowded.
+                let crowd = |points: &[(AtomId, Point)]| -> f64 {
                     points
                         .iter()
                         .filter(|(a, _)| *a != anchor)
@@ -263,7 +265,11 @@ impl Assembly<'_> {
                         .sum()
                 };
                 let (plain, flipped) = (place(1.0), place(-1.0));
-                if score(&flipped) < score(&plain) - 1e-9 {
+                let (kept_plain, kept_flipped) =
+                    (self.geometry_score(&plain), self.geometry_score(&flipped));
+                if kept_flipped > kept_plain
+                    || (kept_flipped == kept_plain && crowd(&flipped) < crowd(&plain) - 1e-9)
+                {
                     flipped
                 } else {
                     plain
@@ -328,6 +334,61 @@ impl Assembly<'_> {
             }
         }
         kept
+    }
+}
+
+impl Assembly<'_> {
+    /// How well the stated geometry of double bonds is drawn, if the atoms
+    /// in `candidate` were put where it says and every other atom stays as
+    /// placed: one up for each pair of neighbours across such a bond rightly
+    /// cis or trans, one down for each wrongly. Pairs with an atom not yet
+    /// placed are not counted.
+    fn geometry_score(&self, candidate: &[(AtomId, Point)]) -> i32 {
+        let at = |atom: AtomId| {
+            candidate
+                .iter()
+                .find(|(a, _)| *a == atom)
+                .map(|&(_, p)| p)
+                .or(self.position[atom.index()])
+        };
+        let mut score = 0;
+        for bond in self.mol.bonds() {
+            if bond.stereo().is_none() {
+                continue;
+            }
+            let (a, b) = bond.atoms();
+            let (Some(pa), Some(pb)) = (at(a), at(b)) else {
+                continue;
+            };
+            // Only bonds the candidate touches can change.
+            let touched = |atom: AtomId| candidate.iter().any(|(c, _)| *c == atom);
+            let id = self
+                .mol
+                .bond_between(a, b)
+                .expect("a bond joins its own atoms");
+            let axis = pb - pa;
+            for (x, _) in self.mol.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
+                for (y, _) in self.mol.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
+                    if ![a, b, x.id(), y.id()].into_iter().any(touched) {
+                        continue;
+                    }
+                    let (Some(px), Some(py), Some(geometry)) = (
+                        at(x.id()),
+                        at(y.id()),
+                        self.mol.geometry(id, x.id(), y.id()),
+                    ) else {
+                        continue;
+                    };
+                    let same_side = axis.cross(px - pa) * axis.cross(py - pa) > 0.0;
+                    score += if same_side == (geometry == Geometry::Cis) {
+                        1
+                    } else {
+                        -1
+                    };
+                }
+            }
+        }
+        score
     }
 }
 

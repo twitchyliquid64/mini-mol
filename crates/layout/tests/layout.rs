@@ -259,3 +259,36 @@ fn nothing_lays_out_as_nothing() {
     assert!(layout.points().is_empty());
     assert_eq!(layout.bounds(), None);
 }
+
+#[test]
+fn cis_and_trans_are_kept_at_a_ring() {
+    // Double bonds with one end on a ring, which is placed whole and so
+    // turned whichever way keeps the stated geometry.
+    for smiles in [
+        "O/N=C1/CCCCC1C",
+        r"O/N=C1\CCCCC1C",
+        "C/C=C1/CCCC(C)C1",
+        r"C/C=C1\CCCC(C)C1",
+        "CC1CCC/C1=C/c1ccccc1",
+        r"CC1CCC/C1=C\c1ccccc1",
+        "c1ccccc1/C=C/c1ccccc1",
+        r"c1ccccc1/C=C\c1ccccc1",
+        r"CC1=CC=CC=C1/C=C\C1=CC=CC(C)=C1",
+    ] {
+        let mol = mol(smiles);
+        let layout = layout(&mol);
+        for bond in mol.bonds().iter().filter(|b| b.stereo().is_some()) {
+            let (a, b) = bond.atoms();
+            let id = mol.bond_between(a, b).unwrap();
+            for (x, _) in mol.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
+                for (y, _) in mol.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
+                    let stated = mol.geometry(id, x.id(), y.id()).unwrap();
+                    let axis = layout.position(b) - layout.position(a);
+                    let side = |p: Point| axis.cross(p - layout.position(a));
+                    let same = side(layout.position(x.id())) * side(layout.position(y.id())) > 0.0;
+                    assert_eq!(same, stated == Geometry::Cis, "{smiles}");
+                }
+            }
+        }
+    }
+}
