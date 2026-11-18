@@ -9,8 +9,8 @@
 //! 1. **Ring systems**, each on its own. A system with a common skeleton
 //!    is drawn from a template, the way a chemist draws it: norbornane
 //!    (camphor), tropane (cocaine) and bicyclo\[2.2.2\]octane (quinuclidine)
-//!    in perspective, adamantane, morphinans as in textbooks, and steroids
-//!    in their tilted textbook pose. A template is matched by bonds alone,
+//!    in perspective, adamantane and morphinans as in textbooks, cubane as
+//!    a cube, and steroids in their tilted textbook pose. A template is matched by bonds alone,
 //!    so it serves every molecule on that skeleton, and offers each of its
 //!    poses under each symmetry of the skeleton; which suits the molecule
 //!    best is chosen once all of it is laid out, so camphor's methyls and
@@ -25,7 +25,8 @@
 //!    whole. Candidates come from Tutte embeddings, each with one of the
 //!    larger rings as the outline, and from stress majorisation; the few
 //!    with fewest faults are kept, and again the one that suits the whole
-//!    molecule is used. That draws cubane as a square in a square. Last, a double bond in a ring stated
+//!    molecule is used. That draws bicyclo\[1.1.1\]pentane as a rhombus
+//!    with a bridge across. Last, a double bond in a ring stated
 //!    trans, as in trans-cyclodecene, has one end turned into the ring so
 //!    that it is drawn trans.
 //! 2. **Assembly.** Starting from the largest ring system (or the end of the
@@ -52,14 +53,16 @@
 //!    then one to an atom with more bonds of its own.
 //!
 //! [`Quality`] counts what is wrong with a layout, this one's or one from
-//! elsewhere: crossed bonds, atoms too close or lying on bonds, uneven
-//! bonds, and cis/trans or tetrahedral centres drawn wrong.
+//! elsewhere: crossed bonds, atoms too close or lying on bonds, atoms
+//! hidden where their two bonds run straight on, uneven bonds, and
+//! cis/trans or tetrahedral centres drawn wrong.
 //!
 //! A flat drawing of a cage cannot keep its bonds even, and a morphinan
 //! cannot be drawn without one crossed bond: the bridge to its nitrogen
 //! has to pass over ring B, as it does in textbooks. Adamantane is drawn
 //! with its two back bonds crossed, as in textbooks too: without the
-//! crossing it would have atoms half-way along straight lines.
+//! crossing it would have atoms half-way along straight lines. Cubane,
+//! drawn as a cube, has two of its back bonds cross two of its front ones.
 
 mod assemble;
 mod faults;

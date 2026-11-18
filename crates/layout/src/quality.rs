@@ -41,6 +41,10 @@ pub struct Quality {
     /// Atoms nearer than [`ON_BOND`] to a bond they are not on, which reads
     /// as if they were on it.
     pub atoms_on_bonds: usize,
+    /// Atoms with two bonds drawn within 15° of a straight line, other
+    /// than those that hold their bonds so, as the carbons of an alkyne
+    /// do. Such an atom cannot be seen: its two bonds read as one long one.
+    pub hidden_atoms: usize,
 }
 
 impl Quality {
@@ -75,6 +79,7 @@ impl Quality {
                 })
                 .count(),
             atoms_on_bonds: faults::atoms_on_bonds(points, &bonds, ON_BOND * BOND_LENGTH),
+            hidden_atoms: faults::hidden_atoms(molecule, points),
         }
     }
 
@@ -91,6 +96,7 @@ impl Quality {
             && self.wrong_geometry <= other.wrong_geometry
             && self.wrong_chirality <= other.wrong_chirality
             && self.atoms_on_bonds <= other.atoms_on_bonds
+            && self.hidden_atoms <= other.hidden_atoms
     }
 }
 
@@ -109,6 +115,7 @@ impl std::fmt::Display for Quality {
                 "wrong or unshown centres",
             ),
             (self.atoms_on_bonds, "atom on a bond", "atoms on bonds"),
+            (self.hidden_atoms, "hidden atom", "hidden atoms"),
         ]
         .into_iter()
         .filter(|&(n, _, _)| n > 0)

@@ -7,7 +7,7 @@ use std::f64::consts::{FRAC_PI_6, PI, TAU};
 
 use mm_core::{AtomId, BondId, BondOrder, Molecule};
 
-use crate::faults::geometry_tally;
+use crate::faults::{geometry_tally, is_linear};
 use crate::point::{Point, Transform, centroid, crowding, move_atoms};
 use crate::quality::{BOND_TOLERANCE, Quality};
 use crate::rings::{self, SystemLayout};
@@ -96,7 +96,7 @@ fn score(mol: &Molecule, points: &[Point]) -> (usize, usize, bool) {
     let wedges = wedges::choose(mol, points);
     let q = Quality::measure(mol, points, &wedges);
     let faults = 20 * (q.crossings + q.wrong_geometry + q.wrong_chirality)
-        + 6 * (q.close_atoms + q.atoms_on_bonds)
+        + 6 * (q.close_atoms + q.atoms_on_bonds + q.hidden_atoms)
         + q.uneven_bonds;
     let short_multiples = mol
         .bonds()
@@ -299,7 +299,7 @@ impl Assembly<'_> {
         let count = branches.len();
         let options: Vec<Vec<f64>> = if taken.is_empty() {
             vec![(0..count).map(|i| TAU * i as f64 / count as f64).collect()]
-        } else if taken.len() == 1 && count == 1 && !self.is_linear(atom) {
+        } else if taken.len() == 1 && count == 1 && !is_linear(self.mol, atom) {
             // A chain turns 120° one way or the other.
             vec![vec![taken[0] + TAU / 3.0, taken[0] - TAU / 3.0]]
         } else {
@@ -425,20 +425,6 @@ impl Assembly<'_> {
             }
             queue.push_back(atom);
         }
-    }
-
-    /// Whether `atom` holds its neighbours in a straight line: it has a
-    /// triple bond, or two double bonds.
-    fn is_linear(&self, atom: AtomId) -> bool {
-        let (mut doubles, mut triples) = (0, 0);
-        for (_, bond) in self.mol.atom(atom).neighbours() {
-            match bond.order() {
-                BondOrder::Single => {}
-                BondOrder::Double => doubles += 1,
-                BondOrder::Triple => triples += 1,
-            }
-        }
-        triples > 0 || doubles > 1
     }
 
     /// How well the stated geometry of the double bonds among `bonds` would

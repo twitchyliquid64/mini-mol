@@ -7,7 +7,8 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use mm_core::{Molecule, RingSystem};
 
 use crate::faults::{
-    atoms_on_bonds, close_pairs, crossings, geometry_tally, near_bonds, uneven_bonds,
+    STRAIGHT, angle_between, atoms_on_bonds, close_pairs, crossings, geometry_tally, near_bonds,
+    uneven_bonds,
 };
 use crate::frame::Frame;
 use crate::point::{Point, centroid, crowding};
@@ -151,8 +152,8 @@ fn wrong_in_system(frame: &Frame, drawing: &[Point]) -> usize {
 /// bonds crossing, atoms too near each other, and atoms on bonds, counted.
 fn faults(frame: &Frame, drawing: &[Point]) -> usize {
     crossings(drawing, &frame.bonds)
-        + close_pairs(drawing, CLEAR)
-        + near_bonds(drawing, &frame.bonds, CLEAR_OF_BONDS).count()
+        + close_pairs(drawing, TOO_CLOSE)
+        + near_bonds(drawing, &frame.bonds, ON_BOND).count()
 }
 
 /// Places `ring` as a regular polygon, with the atom at `anchor` in the
@@ -276,32 +277,18 @@ fn arc(from: Point, to: Point, count: usize, side: f64) -> Vec<Point> {
         .collect()
 }
 
-/// How near two atoms of a ring system can be, in bond lengths, before its
-/// layout is done again. The nearest in any regular layout are across a
-/// four-membered ring, √2 apart.
-const CLEAR: f64 = 0.8;
-
-/// An atom on two ring bonds this far from a turn, in radians, reads as
-/// one straight bond.
-const STRAIGHT: f64 = 165.0 * PI / 180.0;
-
 /// Two bonds of an atom nearer than this, in radians, read as one.
 const SQUASHED: f64 = 35.0 * PI / 180.0;
-
-/// How near an atom can be to a bond of its ring system it is not on.
-const CLEAR_OF_BONDS: f64 = 0.6;
 
 /// Whether every bond of the system is about one long, its atoms and bonds
 /// are well clear of each other, no two of its bonds cross, and no atom
 /// with something hanging off it is shut in.
 fn is_clean(frame: &Frame, drawing: &[Point]) -> bool {
     uneven_bonds(drawing, &frame.bonds, 0.05) == 0
-        && close_pairs(drawing, CLEAR) == 0
+        && close_pairs(drawing, TOO_CLOSE) == 0
         && crossings(drawing, &frame.bonds) == 0
         && enclosed(frame, drawing) == 0
-        && near_bonds(drawing, &frame.bonds, CLEAR_OF_BONDS)
-            .next()
-            .is_none()
+        && near_bonds(drawing, &frame.bonds, ON_BOND).next().is_none()
 }
 
 /// How many bonds leave the system from an atom shut in by its rings, as
@@ -382,9 +369,10 @@ fn contains(outline: &[Point], point: Point) -> bool {
 /// The best few are returned, best first: which suits the molecule best
 /// can depend on what hangs off the system.
 ///
-/// It does not make regular polygons, but it draws cages the usual way:
-/// cubane as a square within a square, bicyclo[2.2.2]octane as a hexagon
-/// with a bridge across.
+/// It does not make regular polygons, but it draws a cage with no
+/// template of its own the usual way, one of its rings as the outline and
+/// the rest inside: bicyclo[1.1.1]pentane as a rhombus with a bridge
+/// across.
 fn relax(frame: &Frame, drawing: &[Point]) -> Vec<Vec<Point>> {
     let n = frame.len();
     let bonds = &frame.bonds;
@@ -456,18 +444,15 @@ fn badly_bent(points: &[Point], bonds: &[(usize, usize)]) -> usize {
         directions[a].push((points[b] - points[a]).angle());
         directions[b].push((points[a] - points[b]).angle());
     }
-    let between = |x: f64, y: f64| {
-        let d = (x - y).rem_euclid(TAU);
-        d.min(TAU - d)
-    };
     directions
         .iter()
         .filter(|angles| {
-            let straight = angles.len() == 2 && between(angles[0], angles[1]) > STRAIGHT;
-            let squashed = angles
-                .iter()
-                .enumerate()
-                .any(|(i, &x)| angles[i + 1..].iter().any(|&y| between(x, y) < SQUASHED));
+            let straight = angles.len() == 2 && angle_between(angles[0], angles[1]) > STRAIGHT;
+            let squashed = angles.iter().enumerate().any(|(i, &x)| {
+                angles[i + 1..]
+                    .iter()
+                    .any(|&y| angle_between(x, y) < SQUASHED)
+            });
             straight || squashed
         })
         .count()

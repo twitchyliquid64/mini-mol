@@ -207,9 +207,9 @@ fn a_chain_lies_along_the_page() {
 fn bridged_systems_keep_their_atoms_apart() {
     // A cage drawn flat cannot keep its bonds even. One drawn from a
     // template keeps them near: norbornane's back bridge is drawn shorter
-    // than its front one, as in perspective. One worked out from scratch
-    // can stray further: cubane's outer square is drawn larger than its
-    // inner one.
+    // than its front one, as in perspective, and so are the bonds from
+    // cubane's front face to its back one. One worked out from scratch
+    // can stray further.
     for (smiles, lengths) in [
         ("C1CC2CCC1C2", 0.6..1.4),
         ("CC1(C)C2CCC1(C)C(=O)C2", 0.6..1.4),
@@ -217,7 +217,7 @@ fn bridged_systems_keep_their_atoms_apart() {
         ("C1CC2CCC1CC2", 0.6..1.4),
         ("C1CN2CCC1CC2", 0.6..1.4),
         ("C1C2CC3CC1CC(C2)C3", 0.85..1.15),
-        ("C12C3C4C1C5C2C3C45", 0.4..1.8),
+        ("C12C3C4C1C5C2C3C45", 0.6..1.4),
         ("C1CC2CC1C2C", 0.4..1.8),
     ] {
         let mol = mol(smiles);
@@ -489,7 +489,6 @@ fn crowded_molecules_are_untangled() {
 #[test]
 fn cages_are_drawn_without_crossings() {
     for smiles in [
-        "C12C3C4C1C5C2C3C45",
         "C1CC2CCC1CC2",
         "C1CN2CCC1CC2",
         "C1CN2CCN1CC2",
@@ -506,6 +505,49 @@ fn cages_are_drawn_without_crossings() {
         assert_eq!(quality.crossings, 0, "{smiles}: {quality}");
         assert_eq!(quality.atoms_on_bonds, 0, "{smiles}: {quality}");
     }
+}
+
+#[test]
+fn cubane_is_drawn_as_a_cube() {
+    // One square behind another: two bonds of the back face cross two of
+    // the front, and nothing else is wrong but the short bonds between
+    // the faces. Whatever is on it finds room outside.
+    for smiles in [
+        "C12C3C4C1C5C2C3C45",
+        "OC(=O)C12C3C4C1C5C2C3C45",
+        "OC(=O)C12C3C4C1C5C4C3C25C(=O)O",
+    ] {
+        let mol = mol(smiles);
+        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let cube = mm_layout::Quality {
+            crossings: 2,
+            uneven_bonds: 4,
+            ..mm_layout::Quality::default()
+        };
+        assert_eq!(quality, cube, "{smiles}: {quality}");
+    }
+}
+
+#[test]
+fn an_atom_is_not_hidden_between_two_bonds_in_a_line() {
+    // Bicyclo[2.1.1]hexane can be drawn with one of its one-atom bridges
+    // straight across, where it reads as a bond between the bridgeheads.
+    // Adamantane's back bridges are bent enough to show their atoms.
+    for smiles in ["C1CC2CC1C2", "C12CC(C1)C2", "C1C2CC3CC1CC(C2)C3", "CCCCCC"] {
+        let mol = mol(smiles);
+        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        assert_eq!(quality.hidden_atoms, 0, "{smiles}: {quality}");
+    }
+    // An alkyne's carbons hold their bonds in a line, and are not hidden;
+    // a chain drawn out straight by hand is.
+    let butyne = mol("CC#CC");
+    assert_eq!(
+        mm_layout::Quality::of(&butyne, &layout(&butyne)).hidden_atoms,
+        0
+    );
+    let propane = mol("CCC");
+    let straight = Layout::new(&propane, |atom| Point::new(atom.id().index() as f64, 0.0));
+    assert_eq!(mm_layout::Quality::of(&propane, &straight).hidden_atoms, 1);
 }
 
 #[test]

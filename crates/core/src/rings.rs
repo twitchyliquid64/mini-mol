@@ -116,6 +116,139 @@ impl RingSystem {
     }
 }
 
+impl RingSystem {
+    /// Every way to lay a skeleton over this system, atom on atom and bond
+    /// on bond, whatever the elements and bond orders: `skeleton` is the
+    /// skeleton's bonds, between its atoms numbered from 0, and entry `t`
+    /// of a mapping is where skeleton atom `t` goes, as an index into
+    /// [`atoms`](RingSystem::atoms).
+    ///
+    /// Empty unless the skeleton has just this system's atoms and bonds.
+    /// A skeleton with symmetry maps more than one way, and every way is
+    /// given, up to `limit` of them. The skeleton must be in one piece.
+    pub fn skeleton_mappings(
+        &self,
+        mol: &Molecule,
+        skeleton: &[(usize, usize)],
+        limit: usize,
+    ) -> Vec<Vec<usize>> {
+        let n = self.atoms.len();
+        let size = skeleton
+            .iter()
+            .map(|&(a, b)| a.max(b) + 1)
+            .max()
+            .unwrap_or(0);
+        if size != n || skeleton.len() != self.bonds.len() {
+            return Vec::new();
+        }
+        let mut adjacent = vec![vec![false; n]; n];
+        for &id in &self.bonds {
+            let (a, b) = mol.bond(id).atoms();
+            let index = |atom| {
+                self.atoms
+                    .binary_search(&atom)
+                    .expect("an atom of the system")
+            };
+            let (a, b) = (index(a), index(b));
+            adjacent[a][b] = true;
+            adjacent[b][a] = true;
+        }
+        let mut linked = vec![vec![false; n]; n];
+        for &(a, b) in skeleton {
+            linked[a][b] = true;
+            linked[b][a] = true;
+        }
+        let degree = |rows: &[Vec<bool>], i: usize| rows[i].iter().filter(|&&b| b).count();
+        let wanted: Vec<usize> = (0..n).map(|i| degree(&linked, i)).collect();
+        let have: Vec<usize> = (0..n).map(|i| degree(&adjacent, i)).collect();
+        let mut sorted_wanted = wanted.clone();
+        let mut sorted_have = have.clone();
+        sorted_wanted.sort_unstable();
+        sorted_have.sort_unstable();
+        if sorted_wanted != sorted_have {
+            return Vec::new();
+        }
+
+        // Skeleton atoms in the order a search outwards from atom 0 meets
+        // them, so each after the first has a neighbour mapped before it.
+        let mut order = vec![0];
+        let mut seen = vec![false; n];
+        seen[0] = true;
+        let mut next = 0;
+        while next < order.len() {
+            for j in 0..n {
+                if linked[order[next]][j] && !seen[j] {
+                    seen[j] = true;
+                    order.push(j);
+                }
+            }
+            next += 1;
+        }
+        if order.len() != n {
+            return Vec::new();
+        }
+
+        let mut search = SkeletonSearch {
+            order: &order,
+            linked: &linked,
+            adjacent: &adjacent,
+            wanted: &wanted,
+            have: &have,
+            limit,
+            image: vec![usize::MAX; n],
+            used: vec![false; n],
+            found: Vec::new(),
+        };
+        search.extend(0);
+        search.found
+    }
+}
+
+/// The search behind [`RingSystem::skeleton_mappings`].
+struct SkeletonSearch<'a> {
+    order: &'a [usize],
+    linked: &'a [Vec<bool>],
+    adjacent: &'a [Vec<bool>],
+    wanted: &'a [usize],
+    have: &'a [usize],
+    limit: usize,
+    /// Where each skeleton atom mapped so far goes.
+    image: Vec<usize>,
+    /// Which system atoms are taken.
+    used: Vec<bool>,
+    found: Vec<Vec<usize>>,
+}
+
+impl SkeletonSearch<'_> {
+    /// Maps `order[k..]` in every way that agrees with what is mapped
+    /// already.
+    fn extend(&mut self, k: usize) {
+        if self.found.len() >= self.limit {
+            return;
+        }
+        let Some(&t) = self.order.get(k) else {
+            self.found.push(self.image.clone());
+            return;
+        };
+        for s in 0..self.adjacent.len() {
+            if self.used[s] || self.have[s] != self.wanted[t] {
+                continue;
+            }
+            let fits = self.order[..k]
+                .iter()
+                .all(|&u| self.linked[t][u] == self.adjacent[s][self.image[u]]);
+            if !fits {
+                continue;
+            }
+            self.image[t] = s;
+            self.used[s] = true;
+            self.extend(k + 1);
+            self.used[s] = false;
+            self.image[t] = usize::MAX;
+        }
+    }
+}
+
 /// Whether atoms pass Hückel's rule: a flat, closed loop in which every
 /// atom offers a p orbital, holding 4n + 2 π electrons (2, 6, 10, ...).
 ///

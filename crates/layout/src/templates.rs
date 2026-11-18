@@ -153,6 +153,39 @@ const BICYCLOOCTANE: Template = Template {
     mirror: true,
 };
 
+/// Cubane. Atoms 0 to 3 are one face, in order round it, and 4 to 7 the
+/// face behind, each bonded to the atom four before it. Drawn as a cube
+/// is, one square behind another and off to the side, so two of the back
+/// face's bonds cross two of the front's: flat, it is a square within a
+/// square, which reads as no cube and shuts four of its atoms in.
+const CUBANE: Template = Template {
+    bonds: &[
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 0),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 4),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
+    ],
+    poses: &[&[
+        (-0.75, -0.71),
+        (0.25, -0.71),
+        (0.25, 0.29),
+        (-0.75, 0.29),
+        (-0.25, -0.29),
+        (0.75, -0.29),
+        (0.75, 0.71),
+        (-0.25, 0.71),
+    ]],
+    mirror: false,
+};
+
 /// Adamantane: amantadine, memantine. Atoms 0 to 3 are the bridgeheads,
 /// 4 to 9 the atoms between them. Drawn as in textbooks, looking along a
 /// bond-free diagonal, so the two bonds furthest back cross: every flat
@@ -182,8 +215,8 @@ const ADAMANTANE: Template = Template {
         (0.000, -1.400),
         (-1.346, 0.024),
         (1.346, 0.024),
-        (0.354, -0.021),
-        (-0.354, -0.021),
+        (0.410, 0.050),
+        (-0.410, 0.050),
     ]],
     mirror: true,
 };
@@ -329,6 +362,7 @@ const TEMPLATES: &[Template] = &[
     TROPANE,
     BICYCLOOCTANE,
     ADAMANTANE,
+    CUBANE,
     EPOXYMORPHINAN,
     MORPHINAN,
     STEROID,
@@ -343,15 +377,9 @@ const MAX_MAPPINGS: usize = 48;
 /// first pose unmirrored first. Empty if no template has its skeleton.
 pub(crate) fn drawings(frame: &Frame) -> Vec<Vec<Point>> {
     let n = frame.len();
-    let mut adjacent = vec![vec![false; n]; n];
-    for &(a, b) in &frame.bonds {
-        adjacent[a][b] = true;
-        adjacent[b][a] = true;
-    }
-
     let mut drawings: Vec<Vec<Point>> = Vec::new();
     for template in TEMPLATES {
-        let mappings = mappings(template, &adjacent);
+        let mappings = mappings(template, frame);
         for pose in template.poses {
             let mirrors: &[bool] = if template.mirror {
                 &[false, true]
@@ -383,111 +411,13 @@ pub(crate) fn drawings(frame: &Frame) -> Vec<Vec<Point>> {
     drawings
 }
 
-/// Every way to map `template`'s atoms one to one onto the atoms of a
-/// system whose bonds are `adjacent`, bonds onto bonds: entry `t` of a
-/// mapping is the system atom template atom `t` goes to.
-fn mappings(template: &Template, adjacent: &[Vec<bool>]) -> Vec<Vec<usize>> {
-    let n = adjacent.len();
-    let size = template
-        .bonds
-        .iter()
-        .map(|&(a, b)| a.max(b) + 1)
-        .max()
-        .unwrap_or(0);
-    let system_bonds = adjacent.iter().flatten().filter(|&&b| b).count() / 2;
-    if size != n || template.bonds.len() != system_bonds {
-        return Vec::new();
-    }
-    let mut linked = vec![vec![false; n]; n];
-    for &(a, b) in template.bonds {
-        linked[a][b] = true;
-        linked[b][a] = true;
-    }
-    let degree = |rows: &[Vec<bool>], i: usize| rows[i].iter().filter(|&&b| b).count();
-    let wanted: Vec<usize> = (0..n).map(|i| degree(&linked, i)).collect();
-    let have: Vec<usize> = (0..n).map(|i| degree(adjacent, i)).collect();
-    let mut sorted_wanted = wanted.clone();
-    let mut sorted_have = have.clone();
-    sorted_wanted.sort_unstable();
-    sorted_have.sort_unstable();
-    if sorted_wanted != sorted_have {
-        return Vec::new();
-    }
-
-    // Template atoms in the order a search outwards from atom 0 meets
-    // them, so each after the first has a neighbour mapped before it.
-    let mut order = vec![0];
-    let mut seen = vec![false; n];
-    seen[0] = true;
-    let mut next = 0;
-    while next < order.len() {
-        for j in 0..n {
-            if linked[order[next]][j] && !seen[j] {
-                seen[j] = true;
-                order.push(j);
-            }
-        }
-        next += 1;
-    }
-    if order.len() != n {
-        return Vec::new();
-    }
-
-    let mut found = Vec::new();
-    let mut image = vec![usize::MAX; n];
-    let mut used = vec![false; n];
-    extend(
-        &order, 0, &linked, adjacent, &wanted, &have, &mut image, &mut used, &mut found,
-    );
-    found
-}
-
-/// Maps `order[k..]` in every way that agrees with what is mapped already.
-#[allow(clippy::too_many_arguments)]
-fn extend(
-    order: &[usize],
-    k: usize,
-    linked: &[Vec<bool>],
-    adjacent: &[Vec<bool>],
-    wanted: &[usize],
-    have: &[usize],
-    image: &mut [usize],
-    used: &mut [bool],
-    found: &mut Vec<Vec<usize>>,
-) {
-    if found.len() >= MAX_MAPPINGS {
-        return;
-    }
-    let Some(&t) = order.get(k) else {
-        found.push(image.to_vec());
-        return;
-    };
-    for s in 0..adjacent.len() {
-        if used[s] || have[s] != wanted[t] {
-            continue;
-        }
-        let fits = order[..k]
-            .iter()
-            .all(|&u| linked[t][u] == adjacent[s][image[u]]);
-        if !fits {
-            continue;
-        }
-        image[t] = s;
-        used[s] = true;
-        extend(
-            order,
-            k + 1,
-            linked,
-            adjacent,
-            wanted,
-            have,
-            image,
-            used,
-            found,
-        );
-        used[s] = false;
-        image[t] = usize::MAX;
-    }
+/// Every way to map `template`'s atoms one to one onto the atoms of the
+/// system of `frame`, bonds onto bonds: entry `t` of a mapping is the
+/// number of the system atom template atom `t` goes to.
+fn mappings(template: &Template, frame: &Frame) -> Vec<Vec<usize>> {
+    frame
+        .system
+        .skeleton_mappings(frame.mol, template.bonds, MAX_MAPPINGS)
 }
 
 #[cfg(test)]

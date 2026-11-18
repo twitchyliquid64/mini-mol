@@ -6,7 +6,9 @@
 //! so it serves a whole molecule, with atom `i` at `points[i]`, and a ring
 //! system on its own ([`Frame`](crate::frame::Frame)) alike.
 
-use mm_core::{AtomId, BondId, Geometry, Molecule};
+use std::f64::consts::PI;
+
+use mm_core::{AtomId, BondId, BondOrder, Geometry, Molecule};
 
 use crate::BOND_LENGTH;
 use crate::point::{Point, crosses, distance_to_segment};
@@ -89,6 +91,49 @@ pub(crate) fn atoms_on_bonds(points: &[Point], bonds: &[(usize, usize)], nearer:
         .collect();
     atoms.dedup();
     atoms.len()
+}
+
+/// Two bonds of an atom this far from a turn, in radians, read as one
+/// straight bond with no atom on it.
+pub(crate) const STRAIGHT: f64 = 165.0 * PI / 180.0;
+
+/// The angle between two directions, in radians, from none to π.
+pub(crate) fn angle_between(x: f64, y: f64) -> f64 {
+    let d = (x - y).rem_euclid(2.0 * PI);
+    d.min(2.0 * PI - d)
+}
+
+/// Whether `atom` holds its neighbours in a straight line: it has a
+/// triple bond, or two double bonds.
+pub(crate) fn is_linear(mol: &Molecule, atom: AtomId) -> bool {
+    let (mut doubles, mut triples) = (0, 0);
+    for (_, bond) in mol.atom(atom).neighbours() {
+        match bond.order() {
+            BondOrder::Single => {}
+            BondOrder::Double => doubles += 1,
+            BondOrder::Triple => triples += 1,
+        }
+    }
+    triples > 0 || doubles > 1
+}
+
+/// How many atoms with two bonds have them drawn [`STRAIGHT`] through,
+/// with atom `i` at `points[i]`, other than those that [hold their bonds
+/// so](is_linear). Such an atom cannot be seen: its two bonds read as one.
+pub(crate) fn hidden_atoms(mol: &Molecule, points: &[Point]) -> usize {
+    mol.atoms()
+        .filter(|atom| atom.degree() == 2 && !is_linear(mol, atom.id()))
+        .filter(|atom| {
+            let here = points[atom.id().index()];
+            let mut ways = atom
+                .neighbours()
+                .map(|(n, _)| (points[n.id().index()] - here).angle());
+            match (ways.next(), ways.next()) {
+                (Some(x), Some(y)) => angle_between(x, y) > STRAIGHT,
+                _ => false,
+            }
+        })
+        .count()
 }
 
 /// How atoms at `x` and `y` are drawn across the double bond from `a` to
