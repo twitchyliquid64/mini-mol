@@ -7,8 +7,10 @@
 mod fragment;
 mod groups;
 mod neutral;
+mod numbering;
 mod rebuild;
 
 pub use fragment::fragment;
 pub use groups::{Degree, FunctionalGroup, GroupKind, functional_groups};
 pub use neutral::neutralise;
+pub use numbering::{RingNumbering, ring_numberings};

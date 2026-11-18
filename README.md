@@ -6,9 +6,9 @@ A small library for chemistry and molecular work: representing molecules, naming
 
 | Crate     | Role |
 |-----------|------|
-| `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. |
+| `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF. |
-| `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups. |
+| `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
@@ -252,6 +252,30 @@ let either_hand = Matching { stereo: StereoMatching::Ignored };
 assert!(alanine.is_same_molecule_with(&read("N[C@H](C)C(=O)O"), either_hand));
 ```
 
+Find atoms by the names chemists give them. Each numbering is a `Locants`, whatever it comes from: a ring numbered as its parent (`mm-algo`), a residue's or nucleotide's atom names (`mm-bio`), or a component's from the CCD (`mm-parse`):
+
+```rust
+use mm_algo::ring_numberings;
+use mm_bio::peptides;
+use mm_core::Element;
+
+let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+
+// Caffeine is 1,3,7-trimethylpurine-2,6-dione, however it is written.
+let caffeine = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
+let purine = &ring_numberings(&caffeine)[0];
+assert_eq!(purine.parent, "purine");
+let n7 = purine.locants.atom("7").unwrap();
+assert_eq!(caffeine.atom(n7).element, Element::Nitrogen);
+assert_eq!(purine.locants.label(n7), Some("7"));
+
+// Gly-Ser: the serine's side chain oxygen.
+let gly_ser = read("NCC(=O)N[C@@H](CO)C(=O)O");
+let names = peptides(&gly_ser)[0].locants();
+let og = names.atom("2.OG").unwrap();
+assert_eq!(gly_ser.atom(og).element, Element::Oxygen);
+```
+
 From the command line:
 
 ```console
@@ -303,6 +327,9 @@ groups    2 primary alcohols, secondary alcohol
 $ mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA
 S2.OG     O#8
 1.CA      C#2
+$ mm locate 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' N7 purine.C8
+N7         N#2
+purine.C8  C#3
 ```
 
 ```console

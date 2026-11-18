@@ -96,6 +96,25 @@ fn describe(parsed: &Smiles) -> String {
             aromaticity(ring)
         );
     }
+    // The ring systems with a numbering of their own, each atom by its
+    // locant there and its place in the SMILES.
+    for (i, numbering) in mm_algo::ring_numberings(mol).iter().enumerate() {
+        let atoms: Vec<String> = numbering
+            .locants
+            .iter()
+            .map(|(label, id)| {
+                let symbol = mol.atom(id).element.symbol();
+                format!("{symbol}{label} is #{}", id.index() + 1)
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "{:<9}as {}: {}",
+            if i == 0 { "locants" } else { "" },
+            numbering.parent,
+            atoms.join(", ")
+        );
+    }
     out
 }
 
@@ -244,6 +263,7 @@ bonds    15
 rings    2, in 1 ring system; atoms #1, #2, ... in the order written
    5  N#2 C#3 N#4 C#5 C#6        aromatic
    6  C#5 C#6 C#7 N#9 C#11 N#13  aromatic
+locants  as purine: N1 is #9, C2 is #11, N3 is #13, C4 is #5, C5 is #6, C6 is #7, N7 is #2, C8 is #3, N9 is #4
 "
         );
     }

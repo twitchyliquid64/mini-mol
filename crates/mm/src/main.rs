@@ -22,7 +22,7 @@ enum Command {
     #[command(
         long_about = "Read a SMILES string and describe the molecule: its formula, weight, \
                       atoms, bonds, stereo and rings, and whether each ring is aromatic.\n\n\
-                      Atoms are shown as their element and their position in the order the SMILES writes them, from 1: N#2 is the second atom written. These are not IUPAC locants.\n\n   \
+                      Atoms are shown as their element and their position in the order the SMILES writes them, from 1: N#2 is the second atom written. These are not IUPAC locants; where a ring has a numbering of its own, as purine and indole have, its locants are listed too.\n\n   \
                       mm smiles 'Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine'"
     )]
     Smiles(smiles::SmilesArgs),
@@ -32,10 +32,11 @@ enum Command {
                       mm classify 'NCC(=O)N[C@@H](C)C(=O)O'"
     )]
     Classify(classify::ClassifyArgs),
-    /// Find atoms of a peptide or nucleic acid by their names
+    /// Find atoms by their names in a peptide or nucleic acid, or their locants on a ring
     #[command(
-        long_about = "Read a SMILES string of an amino acid, peptide, DNA or RNA and find atoms by position in the chain and atom name: 2.OG is the OG of the second residue, and S2.OG also checks that residue is serine. Positions count from 1, from the N terminus or the 5′ end. Nucleotide atoms are named as in 1.C5' and 1.N9. With no locants, every named atom is listed.\n\nAtoms are shown as their element and their position in the order the SMILES writes them, from 1.\n\n   \
-                      mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA"
+        long_about = "Read a SMILES string and find atoms by the names chemists give them.\n\nIn an amino acid, peptide, DNA or RNA, by position in the chain and atom name: 2.OG is the OG of the second residue, and S2.OG also checks that residue is serine. Positions count from 1, from the N terminus or the 5′ end; with a minus sign they count back from the C terminus or the 3′ end, so -1.O3' is the O3' of the last nucleotide. Nucleotide atoms are named as in 1.C5' and 1.N9.\n\nOn a ring with a numbering of its own, such as purine, indole, pyridine or a steroid's four rings, by locant: 9, or N9 to also check that atom is a nitrogen, or purine.N9 where more than one ring has a 9. A ring is numbered as its parent whatever is on it and however saturated it is. Benzene and other rings whose numbering depends on what is on them are not numbered.\n\nWith no locants, every named atom is listed. Atoms are shown as their element and their position in the order the SMILES writes them, from 1.\n\n   \
+                      mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA\n   \
+                      mm locate 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' N7 purine.C8"
     )]
     Locate(locate::LocateArgs),
     /// Draw a SMILES string, as an SVG image or in the terminal

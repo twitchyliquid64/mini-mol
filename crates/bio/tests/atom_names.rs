@@ -292,6 +292,21 @@ fn atoms_by_position_in_a_peptide() {
     // Every heavy atom but the caps' is in one residue.
     let named: usize = peptide.residues.iter().map(|r| r.named_atoms().len()).sum();
     assert_eq!(named, heavy_atoms(&mol) - 4);
+    // Its ends, and its residues counted from the far one.
+    assert_eq!(peptide.n_terminus(), peptide.atom(1, N));
+    assert_eq!(peptide.c_terminus(), peptide.atom(3, C));
+    assert_eq!(peptide.residue_from_end(1), peptide.residue(3));
+    assert_eq!(peptide.residue_from_end(3), peptide.residue(1));
+    assert!(peptide.residue_from_end(0).is_none() && peptide.residue_from_end(4).is_none());
+    // As a numbering, each name comes after its residue's position.
+    let locants = peptide.locants();
+    assert_eq!(locants.len(), named);
+    assert_eq!(locants.atom("2.OG"), Some(oxygen));
+    assert_eq!(locants.label(oxygen), Some("2.OG"));
+    assert_eq!(locants.atom_ignoring_case("3.ca"), peptide.atom(3, CA));
+    assert_eq!(locants.atom("1.CB"), None);
+    let serine = peptide.residue(2).unwrap().locants();
+    assert_eq!(serine.atom("OG"), Some(oxygen));
 
     // The last residue of a free chain has its OXT.
     let mol = read("NCC(=O)N[C@@H](C)C(=O)O");
@@ -689,4 +704,21 @@ fn nucleotide_names_agree_with_the_ccd() {
             assert!(name.name() == theirs || alike, "{id}: {name} is {theirs}");
         }
     }
+}
+
+#[test]
+fn a_strand_has_two_ends() {
+    use NucleotideAtom::*;
+    let mol = read(&strand("ACG", false));
+    let found = &nucleic_acids(&mol)[0];
+    assert_eq!(found.nucleotides.len(), 3);
+    assert_eq!(found.five_prime_end(), found.atom(1, C5Prime));
+    assert_eq!(found.three_prime_end(), found.atom(3, C3Prime));
+    assert_eq!(found.nucleotide_from_end(1), found.nucleotide(3));
+    assert_eq!(found.nucleotide_from_end(3), found.nucleotide(1));
+    assert!(found.nucleotide_from_end(0).is_none() && found.nucleotide_from_end(4).is_none());
+    // As a numbering, each name comes after its nucleotide's position.
+    let locants = found.locants();
+    assert_eq!(locants.atom("3.O3'"), found.atom(3, O3Prime));
+    assert_eq!(locants.atom("1.N9"), found.atom(1, N9));
 }

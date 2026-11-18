@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use mm_algo::{fragment, neutralise};
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Winding};
+use mm_core::{AtomId, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, Winding};
 
 use crate::atoms::AminoAtom;
 use crate::chain::chains;
@@ -554,6 +554,12 @@ impl Residue {
         &self.names
     }
 
+    /// The residue's atom names as a numbering: `CA`, `OG`.
+    pub fn locants(&self) -> Locants {
+        let named = self.names.iter().map(|&(name, id)| (name.name(), id));
+        Locants::from_pairs(named).expect("a residue names each atom once")
+    }
+
     /// The one-letter code of the residue's amino acid, whatever form it
     /// is in, or `X` if it is not one of the twenty or a variant of one.
     pub fn letter(&self) -> char {
@@ -601,6 +607,46 @@ impl Peptide {
     pub fn atom(&self, position: usize, name: AminoAtom) -> Option<AtomId> {
         self.residue(position)?.atom(name)
     }
+
+    /// The residue `back` from the C terminus, counted from 1: the last
+    /// residue is `residue_from_end(1)`.
+    pub fn residue_from_end(&self, back: usize) -> Option<&Residue> {
+        self.residue((self.residues.len() + 1).checked_sub(back)?)
+    }
+
+    /// The N terminus: the backbone nitrogen of the first residue. `None`
+    /// for a cyclic peptide, which has no ends, and for one of no residues.
+    pub fn n_terminus(&self) -> Option<AtomId> {
+        let first = self.residues.first().filter(|_| !self.cyclic)?;
+        Some(first.nitrogen)
+    }
+
+    /// The C terminus: the backbone carbonyl carbon of the last residue.
+    /// `None` for a cyclic peptide and for one of no residues.
+    pub fn c_terminus(&self) -> Option<AtomId> {
+        let last = self.residues.last().filter(|_| !self.cyclic)?;
+        Some(last.carbonyl)
+    }
+
+    /// Every named atom of the chain as one numbering, each name after
+    /// its residue's position: `2.OG`, `12.CA`.
+    pub fn locants(&self) -> Locants {
+        chain_locants(self.residues.iter().map(Residue::locants))
+    }
+}
+
+/// The numberings of the units of a chain as one, each label after its
+/// unit's position, counted from 1: `2.OG`. An atom two units name keeps
+/// the first's name.
+pub(crate) fn chain_locants(units: impl Iterator<Item = Locants>) -> Locants {
+    let mut chain = Locants::new();
+    for (i, unit) in units.enumerate() {
+        for (label, atom) in unit.prefixed(&format!("{}.", i + 1)).iter() {
+            // The position makes the label new; only the atom can be taken.
+            let _ = chain.insert(label, atom);
+        }
+    }
+    chain
 }
 
 /// Every amino acid residue in `mol`, in order of its α carbon.

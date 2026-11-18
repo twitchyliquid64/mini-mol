@@ -160,3 +160,16 @@ fn several_components_in_one_file() {
         .collect();
     assert_eq!(ids, ["GLY", "HOH", "CL", "BNZ"]);
 }
+
+#[test]
+fn a_component_names_its_atoms_as_a_numbering() {
+    let gly = component(GLY);
+    let locants = gly.locants();
+    assert_eq!(locants.len(), gly.molecule().len());
+    for atom in gly.molecule().atoms() {
+        let name = gly.atom_name(atom.id());
+        assert_eq!(locants.label(atom.id()), Some(name));
+        assert_eq!(locants.atom(name), Some(atom.id()));
+    }
+    assert_eq!(locants.atom("CA"), gly.atom("CA"));
+}

@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Ring};
+use mm_core::{AtomId, AtomRef, BondOrder, Element, Locants, Molecule, Ring};
 
 use crate::atoms::NucleotideAtom;
 use crate::chain::chains;
@@ -141,6 +141,12 @@ impl Nucleotide {
         &self.names
     }
 
+    /// The nucleotide's atom names as a numbering: `C5'`, `N9`.
+    pub fn locants(&self) -> Locants {
+        let named = self.names.iter().map(|&(name, id)| (name.name(), id));
+        Locants::from_pairs(named).expect("a nucleotide names each atom once")
+    }
+
     /// The base's letter, or `N` if it is not one of the five.
     pub fn letter(&self) -> char {
         self.base.map_or('N', Nucleobase::letter)
@@ -185,6 +191,33 @@ impl NucleicAcid {
     /// from 1: `atom(3, NucleotideAtom::N9)`.
     pub fn atom(&self, position: usize, name: NucleotideAtom) -> Option<AtomId> {
         self.nucleotide(position)?.atom(name)
+    }
+
+    /// The nucleotide `back` from the 3′ end, counted from 1: the last
+    /// nucleotide is `nucleotide_from_end(1)`.
+    pub fn nucleotide_from_end(&self, back: usize) -> Option<&Nucleotide> {
+        self.nucleotide((self.nucleotides.len() + 1).checked_sub(back)?)
+    }
+
+    /// The 5′ end: the 5′ carbon of the first nucleotide, whatever is on
+    /// its oxygen. `None` for a cyclic chain, which has no ends, and for
+    /// one of no nucleotides.
+    pub fn five_prime_end(&self) -> Option<AtomId> {
+        let first = self.nucleotides.first().filter(|_| !self.cyclic)?;
+        first.atom(NucleotideAtom::C5Prime)
+    }
+
+    /// The 3′ end: the 3′ carbon of the last nucleotide. `None` for a
+    /// cyclic chain and for one of no nucleotides.
+    pub fn three_prime_end(&self) -> Option<AtomId> {
+        let last = self.nucleotides.last().filter(|_| !self.cyclic)?;
+        last.atom(NucleotideAtom::C3Prime)
+    }
+
+    /// Every named atom of the chain as one numbering, each name after
+    /// its nucleotide's position: `3.N9`, `1.C5'`.
+    pub fn locants(&self) -> Locants {
+        crate::amino::chain_locants(self.nucleotides.iter().map(Nucleotide::locants))
     }
 }
 

@@ -20,7 +20,7 @@
 use std::collections::HashMap;
 
 use mm_core::{
-    Atom, AtomId, BondError, BondOrder, Element, KekuleError, Molecule, MoleculeBuilder,
+    Atom, AtomId, BondError, BondOrder, Element, KekuleError, Locants, Molecule, MoleculeBuilder,
 };
 use thiserror::Error;
 
@@ -68,6 +68,14 @@ impl Component {
     /// If `id` is not an atom of this component's molecule.
     pub fn atom_name(&self, id: AtomId) -> &str {
         &self.atom_names[id.index()]
+    }
+
+    /// The component's atom names as a numbering: every atom, by the
+    /// name the component gives it.
+    pub fn locants(&self) -> Locants {
+        let names = self.atom_names.iter().map(String::as_str);
+        let atoms = self.molecule.atoms().map(|atom| atom.id());
+        Locants::from_pairs(names.zip(atoms)).expect("a component names each atom once")
     }
 
     /// Reads a component from its CIF data block.
