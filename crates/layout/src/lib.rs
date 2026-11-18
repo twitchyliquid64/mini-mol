@@ -8,13 +8,14 @@
 //!
 //! 1. **Ring systems**, each on its own. A system with a common skeleton
 //!    is drawn from a template, the way a chemist draws it: norbornane
-//!    (camphor) and tropane (cocaine) in perspective, morphinans as in
-//!    textbooks, and steroids in their tilted textbook pose. A template is
-//!    matched by bonds alone, so it serves every molecule on that
-//!    skeleton, and offers each of its poses under each symmetry of the
-//!    skeleton; which suits the molecule best is chosen once all of it is
-//!    laid out, so camphor's methyls and cocaine's esters end up outside
-//!    the cage. Any other system is laid out ring by ring: the first ring
+//!    (camphor), tropane (cocaine) and bicyclo\[2.2.2\]octane (quinuclidine)
+//!    in perspective, adamantane, morphinans as in textbooks, and steroids
+//!    in their tilted textbook pose. A template is matched by bonds alone,
+//!    so it serves every molecule on that skeleton, and offers each of its
+//!    poses under each symmetry of the skeleton; which suits the molecule
+//!    best is chosen once all of it is laid out, so camphor's methyls and
+//!    cocaine's esters end up outside the cage, and norbornene's double
+//!    bond on the front bridge, not the short one behind. Any other system is laid out ring by ring: the first ring
 //!    is a regular polygon, and each further ring is closed with an arc of
 //!    unit bonds between the atoms it shares with those already placed.
 //!    For a ring fused along one bond that arc is again a regular polygon.
@@ -24,9 +25,7 @@
 //!    whole. Candidates come from Tutte embeddings, each with one of the
 //!    larger rings as the outline, and from stress majorisation; the few
 //!    with fewest faults are kept, and again the one that suits the whole
-//!    molecule is used. That draws cubane as a square in a square,
-//!    adamantane as a hexagon with a Y inside and bicyclo\[2.2.2\]octane as
-//!    a hexagon with a bridge across. Last, a double bond in a ring stated
+//!    molecule is used. That draws cubane as a square in a square. Last, a double bond in a ring stated
 //!    trans, as in trans-cyclodecene, has one end turned into the ring so
 //!    that it is drawn trans.
 //! 2. **Assembly.** Starting from the largest ring system (or the end of the
@@ -58,7 +57,9 @@
 //!
 //! A flat drawing of a cage cannot keep its bonds even, and a morphinan
 //! cannot be drawn without one crossed bond: the bridge to its nitrogen
-//! has to pass over ring B, as it does in textbooks.
+//! has to pass over ring B, as it does in textbooks. Adamantane is drawn
+//! with its two back bonds crossed, as in textbooks too: without the
+//! crossing it would have atoms half-way along straight lines.
 
 mod assemble;
 mod point;

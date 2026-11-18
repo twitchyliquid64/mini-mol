@@ -114,6 +114,83 @@ const TROPANE: Template = Template {
     mirror: true,
 };
 
+/// Bicyclo[2.2.2]octane: quinuclidine, DABCO. Atoms 0 and 1 are the
+/// bridgeheads; each bridge is two atoms.
+const BICYCLOOCTANE: Template = Template {
+    bonds: &[
+        (0, 2),
+        (2, 3),
+        (3, 1),
+        (0, 4),
+        (4, 5),
+        (5, 1),
+        (0, 6),
+        (6, 7),
+        (7, 1),
+    ],
+    poses: &[
+        // In perspective: two bridges make a hexagon standing on a corner,
+        // and the third is behind them, inside it, drawn short.
+        &[
+            (0.000, 1.150),
+            (0.000, -1.150),
+            (-0.870, 0.550),
+            (-0.870, -0.550),
+            (0.870, 0.550),
+            (0.870, -0.550),
+            (0.250, 0.380),
+            (0.250, -0.380),
+        ],
+        // The same lying down, the bridge behind raised above the middle.
+        &[
+            (-1.150, 0.000),
+            (1.150, 0.000),
+            (-0.550, -0.870),
+            (0.550, -0.870),
+            (-0.550, 0.870),
+            (0.550, 0.870),
+            (-0.380, 0.250),
+            (0.380, 0.250),
+        ],
+    ],
+    mirror: true,
+};
+
+/// Adamantane: amantadine, memantine. Atoms 0 to 3 are the bridgeheads,
+/// 4 to 9 the atoms between them. Drawn as in textbooks, looking along a
+/// bond-free diagonal, so the two bonds furthest back cross: every flat
+/// drawing without that crossing hides atoms half-way along straight lines
+/// and reads as a cube.
+const ADAMANTANE: Template = Template {
+    bonds: &[
+        (0, 4),
+        (0, 6),
+        (0, 8),
+        (1, 4),
+        (1, 7),
+        (1, 9),
+        (2, 5),
+        (2, 6),
+        (2, 9),
+        (3, 5),
+        (3, 7),
+        (3, 8),
+    ],
+    poses: &[&[
+        (-0.479, 0.676),
+        (0.479, 0.676),
+        (-0.882, -0.768),
+        (0.882, -0.768),
+        (0.000, 1.456),
+        (0.000, -1.400),
+        (-1.346, 0.024),
+        (1.346, 0.024),
+        (0.354, -0.021),
+        (-0.354, -0.021),
+    ]],
+    mirror: true,
+};
+
 /// 4,5-Epoxymorphinan: morphine, codeine, heroin, oxycodone, naloxone.
 /// Drawn as in textbooks, the aromatic ring at the top, the oxygen bridge
 /// on the left and the nitrogen on the right. The bridge to the nitrogen
@@ -250,7 +327,15 @@ const STEROID: Template = Template {
     mirror: false,
 };
 
-const TEMPLATES: &[Template] = &[NORBORNANE, TROPANE, EPOXYMORPHINAN, MORPHINAN, STEROID];
+const TEMPLATES: &[Template] = &[
+    NORBORNANE,
+    TROPANE,
+    BICYCLOOCTANE,
+    ADAMANTANE,
+    EPOXYMORPHINAN,
+    MORPHINAN,
+    STEROID,
+];
 
 /// The most ways of mapping a template onto a system that are tried. The
 /// templates' skeletons have few symmetries, so this is never reached.

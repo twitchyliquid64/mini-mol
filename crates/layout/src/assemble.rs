@@ -81,20 +81,32 @@ pub(crate) fn assemble(mol: &Molecule) -> Vec<Point> {
 }
 
 /// How bad a finished layout looks, for choosing between ways to draw its
-/// ring systems: its faults, weighted, then whether it shows more hashed
-/// wedges than solid ones. A crossing, or stereo drawn wrongly, outweighs
-/// any number of uneven bonds in a cage.
-fn score(mol: &Molecule, points: &[Point]) -> (usize, bool) {
+/// ring systems: its faults, weighted, then how many double and triple
+/// bonds it draws short, then whether it shows more hashed wedges than
+/// solid ones. A crossing, or stereo drawn wrongly, outweighs any number of
+/// uneven bonds in a cage; of a cage's bonds, those drawn short are behind,
+/// and a double bond reads best in front.
+fn score(mol: &Molecule, points: &[Point]) -> (usize, usize, bool) {
     let layout = Layout::new(mol, |atom| points[atom.id().index()]);
     let q = Quality::of(mol, &layout);
     let faults = 20 * (q.crossings + q.wrong_geometry + q.wrong_chirality)
         + 6 * (q.close_atoms + q.atoms_on_bonds)
         + q.uneven_bonds;
+    let short_multiples = mol
+        .bonds()
+        .iter()
+        .filter(|bond| bond.order() != BondOrder::Single)
+        .filter(|bond| {
+            let (a, b) = bond.atoms();
+            let length = layout.position(a).distance(layout.position(b));
+            length < crate::BOND_LENGTH * (1.0 - crate::quality::BOND_TOLERANCE)
+        })
+        .count();
     let hashed = layout
         .wedges()
         .filter(|(_, w)| w.style == WedgeStyle::Hashed)
         .count();
-    (faults, 2 * hashed > layout.wedges().len())
+    (faults, short_multiples, 2 * hashed > layout.wedges().len())
 }
 
 /// Lays the molecule out with drawing `choice[i]` of ring system `i`.

@@ -220,9 +220,10 @@ fn bridged_systems_keep_their_atoms_apart() {
         ("C1CC2CCC1C2", 0.6..1.4),
         ("CC1(C)C2CCC1(C)C(=O)C2", 0.6..1.4),
         ("CN1C2CCC1CC(O)C2", 0.6..1.4),
+        ("C1CC2CCC1CC2", 0.6..1.4),
+        ("C1CN2CCC1CC2", 0.6..1.4),
+        ("C1C2CC3CC1CC(C2)C3", 0.85..1.15),
         ("C12C3C4C1C5C2C3C45", 0.4..1.8),
-        ("C1C2CC3CC1CC(C2)C3", 0.4..1.8),
-        ("C1CC2CCC1CC2", 0.4..1.8),
         ("C1CC2CC1C2C", 0.4..1.8),
     ] {
         let mol = mol(smiles);
@@ -495,10 +496,11 @@ fn crowded_molecules_are_untangled() {
 fn cages_are_drawn_without_crossings() {
     for smiles in [
         "C12C3C4C1C5C2C3C45",
-        "C1C2CC3CC1CC(C2)C3",
         "C1CC2CCC1CC2",
         "C1CN2CCC1CC2",
+        "C1CN2CCN1CC2",
         "C1CC2CCC1C2",
+        "COc1ccc2nccc([C@@H](O)[C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)c2c1",
         // With substituents, which have to find room outside the cage.
         "CC1(C)C2CCC1(C)C(=O)C2",
         "CC1(C)[C@@H]2CC[C@@]1(C)[C@H](O)C2",
@@ -523,6 +525,42 @@ fn untangling_keeps_cis_and_trans() {
         let mol = mol(smiles);
         let quality = mm_layout::Quality::of(&mol, &layout(&mol));
         assert_eq!(quality.wrong_geometry, 0, "{smiles}");
+    }
+}
+
+#[test]
+fn adamantane_is_drawn_as_in_textbooks() {
+    // Every flat drawing of adamantane without a crossing hides atoms
+    // half-way along straight lines, and reads as a cube; the textbook
+    // drawing has its two back bonds cross, and nothing else wrong.
+    for smiles in [
+        "C1C2CC3CC1CC(C2)C3",
+        "NC12CC3CC(CC(C3)C1)C2",
+        "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+    ] {
+        let mol = mol(smiles);
+        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        assert_eq!(quality.crossings, 1, "{smiles}: {quality}");
+        assert_eq!(quality.close_atoms, 0, "{smiles}: {quality}");
+        assert_eq!(quality.atoms_on_bonds, 0, "{smiles}: {quality}");
+        assert_eq!(quality.uneven_bonds, 0, "{smiles}: {quality}");
+    }
+}
+
+#[test]
+fn a_cage_double_bond_is_drawn_in_front() {
+    // Norbornene's double bond on the bridge drawn full length, not on the
+    // one behind, drawn short.
+    for smiles in ["C1=CC2CC1CC2", "C1CC2C=CC1C2", "CC1(C)C2CC=C1C2"] {
+        let mol = mol(smiles);
+        let layout = layout(&mol);
+        for bond in mol.bonds() {
+            if bond.order() == mm_core::BondOrder::Double {
+                let (a, b) = bond.atoms();
+                let length = layout.position(a).distance(layout.position(b));
+                assert!(length > 0.9, "{smiles}: the double bond is {length} long");
+            }
+        }
     }
 }
 

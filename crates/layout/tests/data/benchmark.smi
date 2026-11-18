@@ -143,3 +143,7 @@ CC(C)(C)c1cc(C(C)(C)C)cc(C(C)(C)C)c1 tri-tert-butylbenzene
 c1ccc(cc1)C(c1ccccc1)c1ccccc1 triphenylmethane
 c1ccc(cc1)C(c1ccccc1)(c1ccccc1)c1ccccc1 tetraphenylmethane
 c1ccc(cc1)-c1c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c1-c1ccccc1 hexaphenylbenzene
+C1CN2CCN1CC2 dabco
+COc1ccc2nccc([C@@H](O)[C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)c2c1 quinine
+NC12CC3CC(CC(C3)C1)C2 amantadine
+CC12CC3CC(C)(C1)CC(N)(C3)C2 memantine

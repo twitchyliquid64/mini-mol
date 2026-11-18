@@ -81,11 +81,11 @@ trans-cyclodecene	0	0	0	0	0	0
 trans-cyclooctene	0	0	0	0	0	0
 cis-trans-cyclodecadiene	0	0	0	0	0	0
 norbornane	0	0	3	0	0	0
-bicyclo-2.2.2-octane	0	0	9	0	0	0
+bicyclo-2.2.2-octane	0	0	5	0	0	0
 bicyclo-2.1.1-hexane	0	0	2	0	0	0
-adamantane	0	0	12	0	0	0
+adamantane	1	0	0	0	0	0
 cubane	0	4	12	0	0	0
-quinuclidine	0	0	9	0	0	0
+quinuclidine	0	0	5	0	0	0
 camphor	0	0	3	0	0	0
 morphine	1	0	1	0	0	0
 strychnine	0	0	0	0	0	0
@@ -119,3 +119,7 @@ tri-tert-butylbenzene	0	0	0	0	0	0
 triphenylmethane	0	0	0	0	0	0
 tetraphenylmethane	0	0	0	0	0	0
 hexaphenylbenzene	0	0	0	0	0	0
+dabco	0	0	5	0	0	0
+quinine	0	0	3	0	0	0
+amantadine	1	0	0	0	0	0
+memantine	1	0	0	0	0	0
