@@ -10,11 +10,8 @@
 //! mirrored where that is allowed, and the one that suits the molecule's
 //! substituents best is chosen once the whole molecule is laid out.
 
-use std::collections::BTreeMap;
-
-use mm_core::{AtomId, Molecule, RingSystem};
-
 use crate::Point;
+use crate::frame::Frame;
 
 /// A skeleton, and the ways to draw it.
 struct Template {
@@ -341,43 +338,40 @@ const TEMPLATES: &[Template] = &[
 /// templates' skeletons have few symmetries, so this is never reached.
 const MAX_MAPPINGS: usize = 48;
 
-/// Every way to draw `system` from a template: a point for each of its
-/// atoms, in the template's frame, the template's first pose unmirrored
-/// first. Empty if no template has its skeleton.
-pub(crate) fn drawings(mol: &Molecule, system: &RingSystem) -> Vec<BTreeMap<AtomId, Point>> {
-    let atoms = system.atoms();
-    let index: BTreeMap<AtomId, usize> = atoms.iter().enumerate().map(|(i, &a)| (a, i)).collect();
-    let mut adjacent = vec![vec![false; atoms.len()]; atoms.len()];
-    for &id in system.bonds() {
-        let (a, b) = mol.bond(id).atoms();
-        let (a, b) = (index[&a], index[&b]);
+/// Every way to draw the system of `frame` from a template: a point for
+/// each of its atoms by number, in the template's frame, the template's
+/// first pose unmirrored first. Empty if no template has its skeleton.
+pub(crate) fn drawings(frame: &Frame) -> Vec<Vec<Point>> {
+    let n = frame.len();
+    let mut adjacent = vec![vec![false; n]; n];
+    for &(a, b) in &frame.bonds {
         adjacent[a][b] = true;
         adjacent[b][a] = true;
     }
 
-    let mut drawings: Vec<BTreeMap<AtomId, Point>> = Vec::new();
+    let mut drawings: Vec<Vec<Point>> = Vec::new();
     for template in TEMPLATES {
         let mappings = mappings(template, &adjacent);
         for pose in template.poses {
-            let sides: &[f64] = if template.mirror {
-                &[1.0, -1.0]
+            let mirrors: &[bool] = if template.mirror {
+                &[false, true]
             } else {
-                &[1.0]
+                &[false]
             };
-            for &side in sides {
+            for &mirror in mirrors {
                 for mapping in &mappings {
-                    let drawing: BTreeMap<AtomId, Point> = mapping
-                        .iter()
-                        .enumerate()
-                        .map(|(t, &s)| {
-                            let (x, y) = pose[t];
-                            (atoms[s], Point::new(x * side, y))
-                        })
-                        .collect();
+                    let mut drawing = vec![Point::default(); n];
+                    for (t, &s) in mapping.iter().enumerate() {
+                        let point = Point::new(pose[t].0, pose[t].1);
+                        drawing[s] = if mirror { point.mirrored() } else { point };
+                    }
                     // A symmetric pose comes out the same under some
                     // mappings: keep one of each.
-                    let same = |other: &BTreeMap<AtomId, Point>| {
-                        other.iter().all(|(a, p)| p.distance(drawing[a]) < 1e-6)
+                    let same = |other: &Vec<Point>| {
+                        other
+                            .iter()
+                            .zip(&drawing)
+                            .all(|(p, q)| p.distance(*q) < 1e-6)
                     };
                     if !drawings.iter().any(same) {
                         drawings.push(drawing);

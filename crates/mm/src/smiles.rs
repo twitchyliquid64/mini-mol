@@ -122,11 +122,9 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
         .filter(|a| parsed.chirality(a.id()).is_some() && a.stereo().is_none())
         .count()
         + mol
-            .bonds()
-            .iter()
-            .filter(|b| {
-                let (a, b) = b.atoms();
-                let id = mol.bond_between(a, b).expect("a bond of the molecule");
+            .bonds_with_ids()
+            .filter(|&(id, bond)| {
+                let (a, b) = bond.atoms();
                 parsed.direction(id).is_some() && !on_stereo_bond(a) && !on_stereo_bond(b)
             })
             .count();

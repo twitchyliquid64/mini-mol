@@ -2,16 +2,17 @@
 //! outwards from a starting point, then each connected part turned to lie
 //! along the page, the way round it reads best.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_6, PI, TAU};
 
-use mm_core::{AtomId, BondId, BondOrder, Geometry, Molecule};
+use mm_core::{AtomId, BondId, BondOrder, Molecule};
 
-use crate::point::{Point, centroid, crowding};
+use crate::faults::geometry_tally;
+use crate::point::{Point, Transform, centroid, crowding, move_atoms};
+use crate::quality::{BOND_TOLERANCE, Quality};
 use crate::rings::{self, SystemLayout};
 use crate::untangle;
 use crate::wedges::{self, Wedge, WedgeStyle};
-use crate::{Layout, Quality};
 
 /// The gap left between connected parts set side by side, in bond lengths.
 const PART_GAP: f64 = 1.5;
@@ -30,13 +31,12 @@ struct Assembly<'m> {
     mol: &'m Molecule,
     /// Each ring system's own layout, in the order of
     /// [`Molecule::ring_systems`].
-    systems: Vec<BTreeMap<AtomId, Point>>,
-    /// Whether each ring system has a right way up, being drawn from a
-    /// template.
-    upright: Vec<bool>,
+    layouts: &'m [SystemLayout<'m>],
+    /// Which of its drawings each ring system is drawn as.
+    choice: &'m [usize],
     system_placed: Vec<bool>,
     /// The ring systems each atom is on.
-    systems_of: Vec<Vec<usize>>,
+    systems_of: &'m [Vec<usize>],
     position: Vec<Option<Point>>,
     /// The positions given so far in the part being placed.
     placed: Vec<Point>,
@@ -57,19 +57,25 @@ pub(crate) fn assemble(mol: &Molecule) -> Vec<Point> {
         .iter()
         .map(|system| rings::layout_system(mol, system))
         .collect();
+    let mut systems_of = vec![Vec::new(); mol.len()];
+    for (i, system) in mol.ring_systems().iter().enumerate() {
+        for atom in system.atoms() {
+            systems_of[atom.index()].push(i);
+        }
+    }
 
     // Where a ring system can be drawn more than one way, each way is
     // tried with the rest of the molecule laid out round it, one system at
     // a time, and the one with the fewest faults kept.
     let mut choice = vec![0; layouts.len()];
-    let mut best = attempt(mol, &layouts, &choice);
+    let mut best = attempt(mol, &layouts, &systems_of, &choice);
     if layouts.iter().any(|l| l.drawings.len() > 1) {
         let mut best_score = score(mol, &best);
         for i in 0..layouts.len() {
             for drawing in 1..layouts[i].drawings.len() {
                 let mut trial = choice.clone();
                 trial[i] = drawing;
-                let points = attempt(mol, &layouts, &trial);
+                let points = attempt(mol, &layouts, &systems_of, &trial);
                 let trial_score = score(mol, &points);
                 if trial_score < best_score {
                     (best, best_score, choice) = (points, trial_score, trial);
@@ -87,8 +93,8 @@ pub(crate) fn assemble(mol: &Molecule) -> Vec<Point> {
 /// uneven bonds in a cage; of a cage's bonds, those drawn short are behind,
 /// and a double bond reads best in front.
 fn score(mol: &Molecule, points: &[Point]) -> (usize, usize, bool) {
-    let layout = Layout::new(mol, |atom| points[atom.id().index()]);
-    let q = Quality::of(mol, &layout);
+    let wedges = wedges::choose(mol, points);
+    let q = Quality::measure(mol, points, &wedges);
     let faults = 20 * (q.crossings + q.wrong_geometry + q.wrong_chirality)
         + 6 * (q.close_atoms + q.atoms_on_bonds)
         + q.uneven_bonds;
@@ -98,35 +104,29 @@ fn score(mol: &Molecule, points: &[Point]) -> (usize, usize, bool) {
         .filter(|bond| bond.order() != BondOrder::Single)
         .filter(|bond| {
             let (a, b) = bond.atoms();
-            let length = layout.position(a).distance(layout.position(b));
-            length < crate::BOND_LENGTH * (1.0 - crate::quality::BOND_TOLERANCE)
+            let length = points[a.index()].distance(points[b.index()]);
+            length < crate::BOND_LENGTH * (1.0 - BOND_TOLERANCE)
         })
         .count();
-    let hashed = layout
-        .wedges()
+    let hashed = wedges
+        .iter()
         .filter(|(_, w)| w.style == WedgeStyle::Hashed)
         .count();
-    (faults, short_multiples, 2 * hashed > layout.wedges().len())
+    (faults, short_multiples, 2 * hashed > wedges.len())
 }
 
 /// Lays the molecule out with drawing `choice[i]` of ring system `i`.
-fn attempt(mol: &Molecule, layouts: &[SystemLayout], choice: &[usize]) -> Vec<Point> {
-    let systems: Vec<BTreeMap<AtomId, Point>> = layouts
-        .iter()
-        .zip(choice)
-        .map(|(layout, &i)| layout.drawings[i].clone())
-        .collect();
-    let mut systems_of = vec![Vec::new(); mol.len()];
-    for (i, system) in mol.ring_systems().iter().enumerate() {
-        for atom in system.atoms() {
-            systems_of[atom.index()].push(i);
-        }
-    }
+fn attempt(
+    mol: &Molecule,
+    layouts: &[SystemLayout],
+    systems_of: &[Vec<usize>],
+    choice: &[usize],
+) -> Vec<Point> {
     let mut assembly = Assembly {
         mol,
-        system_placed: vec![false; systems.len()],
-        upright: layouts.iter().map(|l| l.upright).collect(),
-        systems,
+        layouts,
+        choice,
+        system_placed: vec![false; layouts.len()],
         systems_of,
         position: vec![None; mol.len()],
         placed: Vec::new(),
@@ -140,62 +140,80 @@ fn attempt(mol: &Molecule, layouts: &[SystemLayout], choice: &[usize]) -> Vec<Po
     }
     let mut points: Vec<Point> = assembly
         .position
-        .into_iter()
+        .iter()
         .map(|p| p.expect("every atom is in some part"))
         .collect();
     for part in &parts {
         untangle::untangle(mol, &part.atoms, &mut points);
         if let Some(system) = part.frame {
-            set_upright(&assembly.systems[system], &part.atoms, &mut points);
+            set_upright(
+                layouts[system].frame.atoms(),
+                assembly.drawing(system),
+                &part.atoms,
+                &mut points,
+            );
         }
     }
     arrange(mol, &parts, &mut points);
     points
 }
 
-/// Turns `part`, and mirrors it if it has to, so that the ring system
-/// drawn as `local` lies the way `local` has it. Untangling can have
-/// swung it round.
-fn set_upright(local: &BTreeMap<AtomId, Point>, part: &[AtomId], points: &mut [Point]) {
-    let now_middle = centroid(local.keys().map(|a| points[a.index()]));
-    let then_middle = centroid(local.values().copied());
+/// Turns `part`, and mirrors it if it has to, so that the ring system of
+/// `atoms`, drawn with each at the point of `local` in turn, lies the way
+/// `local` has it. Untangling can have swung it round.
+fn set_upright(atoms: &[AtomId], local: &[Point], part: &[AtomId], points: &mut [Point]) {
+    let now_middle = centroid(atoms.iter().map(|a| points[a.index()]));
+    let then_middle = centroid(local.iter().copied());
     // The turn that best takes each atom from where it is to where it was,
     // with the atoms' positions first mirrored or not, and how far off it
     // leaves them.
-    let fit = |mirror: f64| {
+    let fit = |mirror: bool| {
+        let mut about = Transform {
+            from: now_middle,
+            mirror,
+            turn: 0.0,
+            to: Point::default(),
+        };
         let (mut sin, mut cos) = (0.0, 0.0);
-        for (atom, &then) in local {
+        for (atom, &then) in atoms.iter().zip(local) {
             let now = points[atom.index()] - now_middle;
-            let now = Point::new(now.x * mirror, now.y);
+            let now = if mirror { now.mirrored() } else { now };
             let then = then - then_middle;
             sin += now.cross(then);
-            cos += now.x * then.x + now.y * then.y;
+            cos += now.dot(then);
         }
-        let turn = sin.atan2(cos);
-        let off: f64 = local
+        about.turn = sin.atan2(cos);
+        let off: f64 = atoms
             .iter()
+            .zip(local)
             .map(|(atom, &then)| {
-                let now = points[atom.index()] - now_middle;
-                Point::new(now.x * mirror, now.y)
-                    .rotated(turn)
+                about
+                    .apply(points[atom.index()])
                     .distance(then - then_middle)
             })
             .sum();
-        (off, mirror, turn)
+        (off, about)
     };
-    let (plain, mirrored) = (fit(1.0), fit(-1.0));
-    let (_, mirror, turn) = if mirrored.0 < plain.0 {
+    let ((off_plain, plain), (off_mirrored, mirrored)) = (fit(false), fit(true));
+    let about = if off_mirrored < off_plain {
         mirrored
     } else {
         plain
     };
-    for atom in part {
-        let p = points[atom.index()] - now_middle;
-        points[atom.index()] = Point::new(p.x * mirror, p.y).rotated(turn) + then_middle;
-    }
+    let upright = Transform {
+        to: then_middle,
+        ..about
+    };
+    move_atoms(part, points, |p| upright.apply(p));
 }
 
 impl Assembly<'_> {
+    /// The drawing chosen for ring system `system`: a point for each of
+    /// its atoms, by number in its frame.
+    fn drawing(&self, system: usize) -> &[Point] {
+        &self.layouts[system].drawings[self.choice[system]]
+    }
+
     /// Places the connected part of the molecule holding `seed`, and
     /// returns its atoms.
     fn place_part(&mut self, seed: AtomId) -> Part {
@@ -220,16 +238,13 @@ impl Assembly<'_> {
         let largest = members
             .iter()
             .flat_map(|atom| self.systems_of[atom.index()].iter().copied())
-            .max_by_key(|&i| (self.systems[i].len(), std::cmp::Reverse(i)));
-        let frame = largest.filter(|&system| self.upright[system]);
+            .max_by_key(|&i| (self.layouts[i].frame.len(), std::cmp::Reverse(i)));
+        let frame = largest.filter(|&system| self.layouts[system].from_template);
         match largest {
             // Start from the largest ring system, as it lies.
             Some(system) => {
-                let anchor = *self.systems[system]
-                    .keys()
-                    .next()
-                    .expect("a ring system has atoms");
-                let at = self.systems[system][&anchor];
+                let anchor = self.layouts[system].frame.atoms()[0];
+                let at = self.drawing(system)[0];
                 self.place_system(system, anchor, at, None, &mut queue);
             }
             // No rings: start from the atom furthest from `seed`, which is
@@ -264,19 +279,14 @@ impl Assembly<'_> {
             .map(|&system| Branch::Spiro(system))
             .collect();
         let mut taken = Vec::new();
-        for (neighbour, _) in self.mol.atom(atom).neighbours() {
+        for (bond, neighbour) in self.mol.atom(atom).bonds() {
             match self.position[neighbour.id().index()] {
                 Some(at) => taken.push((at - here).angle()),
-                None => {
-                    let bond = self
-                        .mol
-                        .bond_between(atom, neighbour.id())
-                        .expect("neighbours are bonded");
-                    // A ring bond's far end comes with its ring system.
-                    if self.mol.ring_system_of(bond).is_none() {
-                        branches.push(Branch::Atom(neighbour.id()));
-                    }
+                // A ring bond's far end comes with its ring system.
+                None if self.mol.ring_system_of(bond).is_none() => {
+                    branches.push(Branch::Atom(neighbour.id()));
                 }
+                None => {}
             }
         }
         if branches.is_empty() {
@@ -308,17 +318,21 @@ impl Assembly<'_> {
         // Which branch takes which: first whatever draws the most double
         // bonds with their stated geometry, then whatever is least crowded.
         let mut best: Option<(i32, f64, Vec<f64>)> = None;
+        let own_bonds: Vec<BondId> = self.mol.atom(atom).bonds().map(|(id, _)| id).collect();
         for slots in &options {
             for choice in choices(slots.len(), count) {
-                let mut stereo = 0;
                 let mut crowd = 0.0;
+                let mut put: Vec<(AtomId, Point)> = Vec::new();
                 for (branch, &slot) in branches.iter().zip(&choice) {
-                    let direction = Point::unit(slots[slot]);
+                    let at = here + Point::unit(slots[slot]);
                     if let Branch::Atom(to) = *branch {
-                        stereo += self.geometry_kept(atom, to, direction);
+                        put.push((to, at));
                     }
-                    crowd += crowding(here + direction, self.placed.iter().copied());
+                    crowd += crowding(at, self.placed.iter().copied());
                 }
+                let stereo = self.geometry_kept(own_bonds.iter().copied(), |atom| {
+                    put.iter().find(|(a, _)| *a == atom).map(|&(_, p)| p)
+                });
                 let better = match &best {
                     None => true,
                     Some((s, c, _)) => stereo > *s || (stereo == *s && crowd < *c - 1e-9),
@@ -359,41 +373,42 @@ impl Assembly<'_> {
         inward: Option<f64>,
         queue: &mut VecDeque<AtomId>,
     ) {
-        let local = &self.systems[system];
-        let origin = local[&anchor];
-        let points: Vec<(AtomId, Point)> = match inward {
-            None => local
-                .iter()
-                .map(|(&a, &p)| (a, at + (p - origin)))
-                .collect(),
+        let frame = &self.layouts[system].frame;
+        let local = self.drawing(system);
+        let anchor_at = frame.number(anchor).expect("the anchor is of the system");
+        let origin = local[anchor_at];
+        // Where each atom of the system goes, by number.
+        let points: Vec<Point> = match inward {
+            None => local.iter().map(|&p| at + (p - origin)).collect(),
             Some(inward) => {
-                let beside = self
-                    .mol
-                    .atom(anchor)
-                    .neighbours()
-                    .filter_map(|(n, _)| local.get(&n.id()).copied());
+                let beside = frame.beside(anchor).map(|i| local[i]);
                 let body = (centroid(beside) - origin).angle();
-                let place = |flip: f64| -> Vec<(AtomId, Point)> {
+                let place = |flip: bool| -> Vec<Point> {
                     local
                         .iter()
-                        .map(|(&a, &p)| {
+                        .map(|&p| {
                             let p = (p - origin).rotated(-body);
-                            (a, at + Point::new(p.x, p.y * flip).rotated(inward))
+                            let p = if flip { Point::new(p.x, -p.y) } else { p };
+                            at + p.rotated(inward)
                         })
                         .collect()
                 };
                 // Whichever way round keeps more stated cis and trans, and
                 // then is less crowded.
-                let crowd = |points: &[(AtomId, Point)]| -> f64 {
+                let kept = |points: &[Point]| {
+                    let bonds = self.mol.bonds_with_ids().map(|(id, _)| id);
+                    self.geometry_kept(bonds, |atom| frame.number(atom).map(|i| points[i]))
+                };
+                let crowd = |points: &[Point]| -> f64 {
                     points
                         .iter()
-                        .filter(|(a, _)| *a != anchor)
-                        .map(|&(_, p)| crowding(p, self.placed.iter().copied()))
+                        .enumerate()
+                        .filter(|&(i, _)| i != anchor_at)
+                        .map(|(_, &p)| crowding(p, self.placed.iter().copied()))
                         .sum()
                 };
-                let (plain, flipped) = (place(1.0), place(-1.0));
-                let (kept_plain, kept_flipped) =
-                    (self.geometry_score(&plain), self.geometry_score(&flipped));
+                let (plain, flipped) = (place(false), place(true));
+                let (kept_plain, kept_flipped) = (kept(&plain), kept(&flipped));
                 if kept_flipped > kept_plain
                     || (kept_flipped == kept_plain && crowd(&flipped) < crowd(&plain) - 1e-9)
                 {
@@ -404,7 +419,7 @@ impl Assembly<'_> {
             }
         };
         self.system_placed[system] = true;
-        for (atom, point) in points {
+        for (&atom, point) in frame.atoms().iter().zip(points) {
             if self.position[atom.index()].is_none() {
                 self.put(atom, point);
             }
@@ -426,96 +441,20 @@ impl Assembly<'_> {
         triples > 0 || doubles > 1
     }
 
-    /// How placing `to` in `direction` from its neighbour `atom` sits with
-    /// the stated geometry of `atom`'s double bonds: one up for each placed
-    /// atom across such a bond that `to` would be rightly cis or trans to,
-    /// one down for each it would be wrongly.
-    fn geometry_kept(&self, atom: AtomId, to: AtomId, direction: Point) -> i32 {
-        let here = self.position[atom.index()].expect("only placed atoms are grown from");
-        let mut kept = 0;
-        for (end, bond) in self.mol.atom(atom).neighbours() {
-            let Some(far) = self.position[end.id().index()] else {
-                continue;
-            };
-            if bond.stereo().is_none() {
-                continue;
-            }
-            let id = self
-                .mol
-                .bond_between(atom, end.id())
-                .expect("neighbours are bonded");
-            let axis = far - here;
-            for (across, _) in end.neighbours() {
-                let (Some(at), Some(geometry)) = (
-                    self.position[across.id().index()],
-                    self.mol.geometry(id, to, across.id()),
-                ) else {
-                    continue;
-                };
-                let same_side = axis.cross(direction) * axis.cross(at - here) > 0.0;
-                kept += if same_side == (geometry == Geometry::Cis) {
-                    1
-                } else {
-                    -1
-                };
-            }
-        }
-        kept
-    }
-}
-
-impl Assembly<'_> {
-    /// How well the stated geometry of double bonds is drawn, if the atoms
-    /// in `candidate` were put where it says and every other atom stays as
-    /// placed: one up for each pair of neighbours across such a bond rightly
-    /// cis or trans, one down for each wrongly. Pairs with an atom not yet
-    /// placed are not counted.
-    fn geometry_score(&self, candidate: &[(AtomId, Point)]) -> i32 {
-        let at = |atom: AtomId| {
-            candidate
-                .iter()
-                .find(|(a, _)| *a == atom)
-                .map(|&(_, p)| p)
-                .or(self.position[atom.index()])
-        };
-        let mut score = 0;
-        for bond in self.mol.bonds() {
-            if bond.stereo().is_none() {
-                continue;
-            }
-            let (a, b) = bond.atoms();
-            let (Some(pa), Some(pb)) = (at(a), at(b)) else {
-                continue;
-            };
-            // Only bonds the candidate touches can change.
-            let touched = |atom: AtomId| candidate.iter().any(|(c, _)| *c == atom);
-            let id = self
-                .mol
-                .bond_between(a, b)
-                .expect("a bond joins its own atoms");
-            let axis = pb - pa;
-            for (x, _) in self.mol.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
-                for (y, _) in self.mol.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
-                    if ![a, b, x.id(), y.id()].into_iter().any(touched) {
-                        continue;
-                    }
-                    let (Some(px), Some(py), Some(geometry)) = (
-                        at(x.id()),
-                        at(y.id()),
-                        self.mol.geometry(id, x.id(), y.id()),
-                    ) else {
-                        continue;
-                    };
-                    let same_side = axis.cross(px - pa) * axis.cross(py - pa) > 0.0;
-                    score += if same_side == (geometry == Geometry::Cis) {
-                        1
-                    } else {
-                        -1
-                    };
-                }
-            }
-        }
-        score
+    /// How well the stated geometry of the double bonds among `bonds` would
+    /// be drawn, with each atom where `moved` puts it, or failing that
+    /// where it is placed: one up for each pair of atoms across such a bond
+    /// rightly cis or trans, one down for each wrongly. Pairs with an atom
+    /// not yet placed are not counted.
+    fn geometry_kept(
+        &self,
+        bonds: impl IntoIterator<Item = BondId>,
+        moved: impl Fn(AtomId) -> Option<Point>,
+    ) -> i32 {
+        let (right, wrong) = geometry_tally(self.mol, bonds, |atom| {
+            moved(atom).or(self.position[atom.index()])
+        });
+        right as i32 - wrong as i32
     }
 }
 
@@ -577,9 +516,7 @@ fn arrange(mol: &Molecule, parts: &[Part], points: &mut [Point]) {
         let (low, high) = span(part.iter().map(|a| points[a.index()].x));
         let (bottom, top) = span(part.iter().map(|a| points[a.index()].y));
         let shift = Point::new(left - low, -(bottom + top) / 2.0);
-        for atom in part {
-            points[atom.index()] = points[atom.index()] + shift;
-        }
+        move_atoms(part, points, |p| p + shift);
         left += high - low + PART_GAP;
     }
 }
@@ -612,9 +549,13 @@ fn level(part: &[AtomId], points: &mut [Point]) {
         0.0
     };
     debug_assert!(turn.abs() <= PI);
-    for atom in part {
-        points[atom.index()] = (points[atom.index()] - middle).rotated(turn);
-    }
+    let level = Transform {
+        from: middle,
+        mirror: false,
+        turn,
+        to: Point::default(),
+    };
+    move_atoms(part, points, |p| level.apply(p));
 }
 
 /// Picks which way round a levelled `part`, centred on the origin, is
@@ -640,10 +581,7 @@ fn orient(mol: &Molecule, part: &[AtomId], wedges: &[(BondId, Wedge)], points: &
         }
     }
     if hashed > solid {
-        for atom in part {
-            let p = points[atom.index()];
-            points[atom.index()] = Point::new(-p.x, p.y);
-        }
+        move_atoms(part, points, Point::mirrored);
     }
 
     // The rings' middle, against the part's, which is the origin. Less
@@ -678,8 +616,6 @@ fn orient(mol: &Molecule, part: &[AtomId], wedges: &[(BondId, Wedge)], points: &
         up < 0.0
     };
     if turn {
-        for atom in part {
-            points[atom.index()] = points[atom.index()] * -1.0;
-        }
+        move_atoms(part, points, |p| -p);
     }
 }

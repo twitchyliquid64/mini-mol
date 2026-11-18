@@ -1,11 +1,11 @@
 //! How good a layout looks, measured: what a chemist would object to on
 //! sight, counted.
 
-use mm_core::{Geometry, Molecule};
+use mm_core::{BondId, Molecule};
 
-use crate::point::distance_to_segment;
-use crate::rings::crosses;
-use crate::{Layout, Point};
+use crate::faults;
+use crate::wedges::{Wedge, drawn_winding};
+use crate::{BOND_LENGTH, Layout, Point};
 
 /// Atoms nearer than this, in bond lengths, count as too close.
 pub const TOO_CLOSE: f64 = 0.6;
@@ -14,7 +14,7 @@ pub const TOO_CLOSE: f64 = 0.6;
 /// as if they were on it.
 pub const ON_BOND: f64 = 0.3;
 
-/// How far a bond can be from [`BOND_LENGTH`](crate::BOND_LENGTH), as a
+/// How far a bond can be from [`BOND_LENGTH`], as a
 /// fraction of it, before it counts as stretched or squashed.
 pub const BOND_TOLERANCE: f64 = 0.1;
 
@@ -30,7 +30,7 @@ pub struct Quality {
     /// Pairs of atoms nearer than [`TOO_CLOSE`].
     pub close_atoms: usize,
     /// Bonds more than [`BOND_TOLERANCE`] longer or shorter than
-    /// [`BOND_LENGTH`](crate::BOND_LENGTH).
+    /// [`BOND_LENGTH`].
     pub uneven_bonds: usize,
     /// Pairs of atoms across a double bond whose geometry is stated, drawn
     /// cis where it is trans or trans where it is cis.
@@ -51,44 +51,31 @@ impl Quality {
     /// If `layout` does not [fit](Layout::fits) `molecule`.
     pub fn of(molecule: &Molecule, layout: &Layout) -> Quality {
         assert!(layout.fits(molecule), "the layout is not for this molecule");
-        let points: Vec<Point> = layout.iter().map(|(_, p)| p).collect();
-        let lines: Vec<_> = molecule.bonds().iter().map(|b| b.atoms()).collect();
+        Quality::measure(molecule, &layout.points, &layout.wedges)
+    }
 
-        let mut quality = Quality::default();
-        for (i, &(a, b)) in lines.iter().enumerate() {
-            let (p, q) = (layout.position(a), layout.position(b));
-            if ((p.distance(q) - crate::BOND_LENGTH) / crate::BOND_LENGTH).abs() > BOND_TOLERANCE {
-                quality.uneven_bonds += 1;
-            }
-            for &(c, d) in &lines[i + 1..] {
-                if ![c, d].contains(&a)
-                    && ![c, d].contains(&b)
-                    && crosses((p, q), (layout.position(c), layout.position(d)))
-                {
-                    quality.crossings += 1;
-                }
-            }
-        }
-        for (i, p) in points.iter().enumerate() {
-            quality.close_atoms += points[i + 1..]
+    /// The faults of a drawing of `molecule` with atom `i` at `points[i]`
+    /// and `wedges`, sorted by bond.
+    pub(crate) fn measure(
+        molecule: &Molecule,
+        points: &[Point],
+        wedges: &[(BondId, Wedge)],
+    ) -> Quality {
+        let bonds = faults::bonds_of(molecule);
+        Quality {
+            crossings: faults::crossings(points, &bonds),
+            close_atoms: faults::close_pairs(points, TOO_CLOSE * BOND_LENGTH),
+            uneven_bonds: faults::uneven_bonds(points, &bonds, BOND_TOLERANCE),
+            wrong_geometry: faults::wrong_geometry(molecule, points),
+            wrong_chirality: molecule
+                .stereocentres()
                 .iter()
-                .filter(|q| p.distance(**q) < TOO_CLOSE * crate::BOND_LENGTH)
-                .count();
+                .filter(|centre| {
+                    drawn_winding(molecule, centre, points, wedges) != Some(centre.winding())
+                })
+                .count(),
+            atoms_on_bonds: faults::atoms_on_bonds(points, &bonds, ON_BOND * BOND_LENGTH),
         }
-        quality.wrong_geometry = wrong_geometry(molecule, &points);
-        quality.atoms_on_bonds = atoms_on_bonds(
-            molecule.bonds().iter().map(|b| {
-                let (a, b) = b.atoms();
-                (a.index(), b.index())
-            }),
-            &points,
-        );
-        quality.wrong_chirality = molecule
-            .stereocentres()
-            .iter()
-            .filter(|centre| layout.drawn_winding(molecule, centre) != Some(centre.winding()))
-            .count();
-        quality
     }
 
     /// Whether there is nothing to object to.
@@ -133,55 +120,4 @@ impl std::fmt::Display for Quality {
             f.write_str(&faults.join(", "))
         }
     }
-}
-
-/// How many pairs of atoms across double bonds with a stated geometry are
-/// drawn cis where it is trans, or trans where it is cis, with atom `i` at
-/// `points[i]`.
-pub(crate) fn wrong_geometry(molecule: &Molecule, points: &[Point]) -> usize {
-    let mut wrong = 0;
-    for bond in molecule.bonds() {
-        if bond.stereo().is_none() {
-            continue;
-        }
-        let (a, b) = bond.atoms();
-        let id = molecule
-            .bond_between(a, b)
-            .expect("a bond joins its own atoms");
-        let pa = points[a.index()];
-        let axis = points[b.index()] - pa;
-        for (x, _) in molecule.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
-            for (y, _) in molecule.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
-                let Some(stated) = molecule.geometry(id, x.id(), y.id()) else {
-                    continue;
-                };
-                let side_x = axis.cross(points[x.id().index()] - pa);
-                let side_y = axis.cross(points[y.id().index()] - pa);
-                if (side_x * side_y > 0.0) != (stated == Geometry::Cis) {
-                    wrong += 1;
-                }
-            }
-        }
-    }
-    wrong
-}
-
-/// How many atoms of `points` lie nearer than [`ON_BOND`] to one of `bonds`,
-/// given as pairs of indices into `points`, that they are not on. Each atom
-/// counts once.
-pub(crate) fn atoms_on_bonds(
-    bonds: impl Iterator<Item = (usize, usize)>,
-    points: &[Point],
-) -> usize {
-    let bonds: Vec<(usize, usize)> = bonds.collect();
-    (0..points.len())
-        .filter(|&i| {
-            bonds.iter().any(|&(a, b)| {
-                a != i
-                    && b != i
-                    && distance_to_segment(points[i], points[a], points[b])
-                        < ON_BOND * crate::BOND_LENGTH
-            })
-        })
-        .count()
 }

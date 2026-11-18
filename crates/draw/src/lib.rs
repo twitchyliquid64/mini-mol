@@ -28,7 +28,7 @@ mod label;
 
 use std::fmt::Write as _;
 
-use mm_core::{BondId, Molecule};
+use mm_core::Molecule;
 use mm_layout::{Layout, Point};
 
 use label::{Anchor, Label, Rect};
@@ -108,12 +108,9 @@ pub fn svg_with(molecule: &Molecule, layout: &Layout, style: &Style) -> String {
         .map(|label| label.as_ref().map(|l| l.keep_clear))
         .collect();
 
-    let shapes: Vec<bond::Shape> = (0..molecule.bonds().len())
-        .flat_map(|i| {
-            let (a, b) = molecule.bonds()[i].atoms();
-            let id: BondId = molecule
-                .bond_between(a, b)
-                .expect("a bond joins its own atoms");
+    let shapes: Vec<bond::Shape> = molecule
+        .bonds_with_ids()
+        .flat_map(|(id, _)| {
             bond::shapes(molecule, id, layout.wedge(id), &points, &keep_clear, style)
         })
         .collect();

@@ -368,6 +368,14 @@ impl Molecule {
         &self.bonds
     }
 
+    /// Every bond with its id, in the order of [`bonds`](Molecule::bonds).
+    pub fn bonds_with_ids(&self) -> impl ExactSizeIterator<Item = (BondId, &Bond)> {
+        self.bonds
+            .iter()
+            .enumerate()
+            .map(|(i, bond)| (BondId(i as u32), bond))
+    }
+
     /// The bond `id` names.
     ///
     /// # Panics
@@ -470,17 +478,24 @@ impl<'m> AtomRef<'m> {
     /// The bonds this atom is on, each with the atom at its other end.
     pub fn neighbours(self) -> impl Iterator<Item = (AtomRef<'m>, &'m Bond)> {
         let molecule = self.molecule;
+        self.bonds()
+            .map(move |(id, other)| (other, &molecule.bonds[id.index()]))
+    }
+
+    /// The ids of the bonds this atom is on, each with the atom at its
+    /// other end, in the order of [`neighbours`](AtomRef::neighbours).
+    pub fn bonds(self) -> impl Iterator<Item = (BondId, AtomRef<'m>)> {
+        let molecule = self.molecule;
         molecule.adjacency[self.id.index()].iter().map(move |&i| {
-            let bond = &molecule.bonds[i];
-            let other = bond
+            let other = molecule.bonds[i]
                 .other(self.id)
                 .expect("adjacency lists only the atom's own bonds");
             (
+                BondId(i as u32),
                 AtomRef {
                     molecule,
                     id: other,
                 },
-                bond,
             )
         })
     }

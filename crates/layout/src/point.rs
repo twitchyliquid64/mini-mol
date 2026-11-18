@@ -1,6 +1,8 @@
 //! A point in the plane, and the little vector arithmetic layout needs.
 
-use std::ops::{Add, Mul, Sub};
+use std::ops::{Add, Mul, Neg, Sub};
+
+use mm_core::AtomId;
 
 /// A point in the plane, or the step from one point to another.
 ///
@@ -45,6 +47,25 @@ impl Point {
         Point::new(self.x * cos - self.y * sin, self.x * sin + self.y * cos)
     }
 
+    /// The dot product: how far `other` goes along this, times this one's
+    /// length.
+    pub fn dot(self, other: Point) -> f64 {
+        self.x * other.x + self.y * other.y
+    }
+
+    /// Mirrored left to right, in the y axis.
+    pub fn mirrored(self) -> Point {
+        Point::new(-self.x, self.y)
+    }
+
+    /// Mirrored in the line through `a` and `b`.
+    pub fn reflected_in(self, a: Point, b: Point) -> Point {
+        let axis = b - a;
+        let along = axis * (1.0 / axis.length().max(1e-12));
+        let p = self - a;
+        a + (along * (2.0 * p.dot(along)) - p)
+    }
+
     /// The z component of the cross product: positive when `other` is
     /// anticlockwise of this, which is to its left.
     pub fn cross(self, other: Point) -> f64 {
@@ -73,16 +94,57 @@ impl Mul<f64> for Point {
     }
 }
 
+impl Neg for Point {
+    type Output = Point;
+    fn neg(self) -> Point {
+        Point::new(-self.x, -self.y)
+    }
+}
+
+/// A rigid move of the plane: a point is taken relative to `from`, mirrored
+/// left to right if `mirror` says so, turned anticlockwise by `turn`
+/// radians, and set down relative to `to`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Transform {
+    pub from: Point,
+    pub mirror: bool,
+    pub turn: f64,
+    pub to: Point,
+}
+
+impl Transform {
+    pub fn apply(&self, point: Point) -> Point {
+        let p = point - self.from;
+        let p = if self.mirror { p.mirrored() } else { p };
+        p.rotated(self.turn) + self.to
+    }
+}
+
+/// Moves each of `atoms` from where `points` has it to where `to` sends
+/// that point, with atom `i` at `points[i]`.
+pub(crate) fn move_atoms(atoms: &[AtomId], points: &mut [Point], to: impl Fn(Point) -> Point) {
+    for atom in atoms {
+        points[atom.index()] = to(points[atom.index()]);
+    }
+}
+
 /// How far `point` is from the line segment from `a` to `b`.
 pub(crate) fn distance_to_segment(point: Point, a: Point, b: Point) -> f64 {
     let along = b - a;
-    let length = along.x * along.x + along.y * along.y;
+    let length = along.dot(along);
     if length < 1e-18 {
         return point.distance(a);
     }
-    let p = point - a;
-    let t = ((p.x * along.x + p.y * along.y) / length).clamp(0.0, 1.0);
+    let t = ((point - a).dot(along) / length).clamp(0.0, 1.0);
     point.distance(a + along * t)
+}
+
+/// Whether two line segments cross, other than at their ends.
+pub(crate) fn crosses((p, q): (Point, Point), (r, s): (Point, Point)) -> bool {
+    let side = |a: Point, b: Point, c: Point| (b - a).cross(c - a);
+    let (d1, d2) = (side(r, s, p), side(r, s, q));
+    let (d3, d4) = (side(p, q, r), side(p, q, s));
+    d1 * d2 < -1e-9 && d3 * d4 < -1e-9
 }
 
 /// The middle of `points`, or the origin if there are none.

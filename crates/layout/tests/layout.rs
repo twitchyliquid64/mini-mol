@@ -123,18 +123,12 @@ fn a_triple_bond_is_straight() {
     assert!((p[0].distance(p[3]) - 3.0).abs() < 1e-6);
 }
 
-/// Whether atoms `x` and `y`, either side of the double bond between `a`
-/// and `b`, are drawn on the same side of it.
+/// How atoms `x` and `y`, either side of the double bond between `a` and
+/// `b`, are drawn.
 fn drawn(layout: &Layout, mol: &Molecule, x: usize, a: usize, b: usize, y: usize) -> Geometry {
     let id = |i: usize| mol.atoms().nth(i).unwrap().id();
-    let (pa, pb) = (layout.position(id(a)), layout.position(id(b)));
-    let axis = pb - pa;
-    let side = |i: usize| axis.cross(layout.position(id(i)) - pa);
-    if side(x) * side(y) > 0.0 {
-        Geometry::Cis
-    } else {
-        Geometry::Trans
-    }
+    let bond = mol.bond_between(id(a), id(b)).unwrap();
+    layout.drawn_geometry(mol, bond, id(x), id(y))
 }
 
 #[test]

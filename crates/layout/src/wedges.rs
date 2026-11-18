@@ -67,10 +67,9 @@ pub(crate) fn choose(mol: &Molecule, points: &[Point]) -> Vec<(BondId, Wedge)> {
         // Every bond from the centre that could carry its wedge, best
         // first. Each is scored: lower is better.
         let mut best: Option<(Score, BondId, Wedge)> = None;
-        for (neighbour, bond) in mol.atom(c).neighbours() {
+        for (id, neighbour) in mol.atom(c).bonds() {
             let n = neighbour.id();
-            let id = mol.bond_between(c, n).expect("neighbours are bonded");
-            if chosen.iter().any(|(b, _)| *b == id) || bond.order() != BondOrder::Single {
+            if chosen.iter().any(|(b, _)| *b == id) || mol.bond(id).order() != BondOrder::Single {
                 continue;
             }
             // Which style shows the stated winding, and how plainly.
@@ -118,6 +117,14 @@ pub(crate) fn choose(mol: &Molecule, points: &[Point]) -> Vec<(BondId, Wedge)> {
     chosen
 }
 
+/// The wedge on bond `id` among `wedges`, which are sorted by bond.
+pub(crate) fn wedge_on(wedges: &[(BondId, Wedge)], id: BondId) -> Option<Wedge> {
+    wedges
+        .binary_search_by_key(&id, |&(bond, _)| bond)
+        .ok()
+        .map(|i| wedges[i].1)
+}
+
 /// The handedness `centre` is drawn with, at `points` and with `wedges`
 /// (sorted by bond), or `None` if the drawing does not show one: no wedge
 /// at it, or one that leaves it flat.
@@ -130,9 +137,9 @@ pub(crate) fn drawn_winding(
     let c = centre.centre();
     let depth = |atom: AtomId| {
         let id = mol.bond_between(c, atom).expect("neighbours are bonded");
-        match wedges.binary_search_by_key(&id, |&(b, _)| b) {
+        match wedge_on(wedges, id) {
             // Only the narrow end says anything.
-            Ok(i) if wedges[i].1.narrow == c => wedges[i].1.style.depth(),
+            Some(wedge) if wedge.narrow == c => wedge.style.depth(),
             _ => 0.0,
         }
     };
@@ -274,8 +281,7 @@ mod tests {
             .unwrap()
             .into_molecule();
         let centre = mol.stereocentres()[0];
-        let points = crate::layout(&mol);
-        let points: Vec<Point> = points.iter().map(|(_, p)| p).collect();
+        let points = crate::assemble::assemble(&mol);
         let wedges = choose(&mol, &points);
         assert_eq!(wedges.len(), 1);
         assert_eq!(
