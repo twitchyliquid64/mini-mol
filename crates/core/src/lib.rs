@@ -2,6 +2,7 @@
 
 pub mod atoms;
 pub mod bonds;
+pub mod configuration;
 pub mod elements;
 pub mod formula;
 pub mod hybridisation;
@@ -15,6 +16,7 @@ pub mod stereo;
 
 pub use atoms::Atom;
 pub use bonds::{Bond, BondId, BondOrder};
+pub use configuration::{Configuration, Orbital, Subshell};
 pub use elements::Element;
 pub use formula::Formula;
 pub use hybridisation::Hybridisation;
