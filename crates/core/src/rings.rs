@@ -765,7 +765,7 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &[bool]) -> Result<u32, Huckel> {
 /// The metals: the elements whose bonds to a ring atom are a lone pair
 /// given, not one of the atom's own bonds. The s- and d-blocks, less
 /// hydrogen and helium, and the p-block metals.
-fn is_metal(element: Element) -> bool {
+pub(crate) fn is_metal(element: Element) -> bool {
     use Element::*;
     match element.block() {
         Block::S => !matches!(element, Hydrogen | Helium),
