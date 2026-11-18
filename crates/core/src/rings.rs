@@ -33,6 +33,7 @@ pub struct Ring {
     system: usize,
     stated_aromatic: bool,
     huckel: Huckel,
+    pi_electrons: Option<u32>,
 }
 
 impl Ring {
@@ -82,6 +83,19 @@ impl Ring {
     pub fn huckel(&self) -> Huckel {
         self.huckel
     }
+
+    /// The π electrons the ring's atoms hold, counted on their own by the
+    /// rules on [`Huckel`]: 6 for benzene and pyrrole, 4 for
+    /// cyclobutadiene, 5 and 7 for azulene's two rings. An atom double
+    /// bonded into a fused neighbour ring still counts 1 here, so each of
+    /// naphthalene's rings counts 6.
+    ///
+    /// `None` if an atom offers no p orbital, as a CH₂ does, or one with
+    /// single bonds only has hydrogens not yet known
+    /// ([`Molecule::infer_hydrogens`]).
+    pub fn pi_electrons(&self) -> Option<u32> {
+        self.pi_electrons
+    }
 }
 
 /// A block of fused, bridged or single rings that share bonds.
@@ -91,6 +105,7 @@ pub struct RingSystem {
     bonds: Vec<BondId>,
     rings: Vec<usize>,
     huckel: Huckel,
+    pi_electrons: Option<u32>,
 }
 
 impl RingSystem {
@@ -113,6 +128,13 @@ impl RingSystem {
     /// passes Hückel's rule.
     pub fn huckel(&self) -> Huckel {
         self.huckel
+    }
+
+    /// The π electrons of the whole system, every atom counted once: 10
+    /// for naphthalene and for azulene. `None` as for
+    /// [`Ring::pi_electrons`].
+    pub fn pi_electrons(&self) -> Option<u32> {
+        self.pi_electrons
     }
 }
 
@@ -311,6 +333,7 @@ impl Rings {
                     bonds: bonds.into_iter().map(|b| BondId(b as u32)).collect(),
                     rings: Vec::new(),
                     huckel: Huckel::Unknown,
+                    pi_electrons: None,
                 }
             })
             .collect();
@@ -356,10 +379,14 @@ impl Rings {
             for atom in &system.atoms {
                 in_system[atom.index()] = true;
             }
-            system.huckel = huckel(mol, &system.atoms, &in_system);
+            let count = pi_count(mol, &system.atoms, &in_system);
+            system.pi_electrons = count.ok();
+            system.huckel = huckel(count);
             for &ring in &system.rings {
-                let own = huckel(mol, &self.rings[ring].atoms, &in_system);
-                self.rings[ring].huckel = either(own, system.huckel);
+                let count = pi_count(mol, &self.rings[ring].atoms, &in_system);
+                let ring = &mut self.rings[ring];
+                ring.pi_electrons = count.ok();
+                ring.huckel = either(huckel(count), system.huckel);
             }
 
             // Each pair of rings sharing a bond, checked as one.
@@ -377,7 +404,7 @@ impl Rings {
                 atoms.extend(&self.rings[b].atoms);
                 atoms.sort_unstable();
                 atoms.dedup();
-                let pair = huckel(mol, &atoms, &in_system);
+                let pair = huckel(pi_count(mol, &atoms, &in_system));
                 for ring in [a, b] {
                     self.rings[ring].huckel = either(self.rings[ring].huckel, pair);
                 }
@@ -419,6 +446,7 @@ fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: usize) -> Ring {
         system,
         stated_aromatic,
         huckel: Huckel::Unknown,
+        pi_electrons: None,
     }
 }
 
@@ -703,24 +731,33 @@ fn reduce(basis: &[Option<Vec<u64>>], mut bits: Vec<u64>) -> Option<(usize, Vec<
     }
 }
 
-/// Hückel's rule over `atoms`, a ring or a whole ring system, where
-/// `in_system` marks the atoms of its system.
-fn huckel(mol: &Molecule, atoms: &[AtomId], in_system: &[bool]) -> Huckel {
+/// The π electrons of `atoms`, a ring or a whole ring system, where
+/// `in_system` marks the atoms of its system. The error is what Hückel's
+/// rule makes of an atom that gives no count: not aromatic, or unknown.
+/// Not aromatic wins, as no hydrogen count could make up for it.
+fn pi_count(mol: &Molecule, atoms: &[AtomId], in_system: &[bool]) -> Result<u32, Huckel> {
     let mut electrons = 0;
     let mut unknown = false;
     for &id in atoms {
         match pi_electrons(mol.atom(id), in_system) {
             Ok(n) => electrons += n,
-            Err(Huckel::NotAromatic) => return Huckel::NotAromatic,
+            Err(Huckel::NotAromatic) => return Err(Huckel::NotAromatic),
             Err(_) => unknown = true,
         }
     }
     if unknown {
-        Huckel::Unknown
-    } else if electrons % 4 == 2 {
-        Huckel::Aromatic
+        Err(Huckel::Unknown)
     } else {
-        Huckel::NotAromatic
+        Ok(electrons)
+    }
+}
+
+/// Hückel's rule on a π count: 4n + 2 is aromatic.
+fn huckel(count: Result<u32, Huckel>) -> Huckel {
+    match count {
+        Ok(electrons) if electrons % 4 == 2 => Huckel::Aromatic,
+        Ok(_) => Huckel::NotAromatic,
+        Err(huckel) => huckel,
     }
 }
 

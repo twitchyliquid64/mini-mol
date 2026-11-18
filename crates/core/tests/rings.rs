@@ -75,6 +75,10 @@ fn huckels(mol: &Molecule) -> Vec<Huckel> {
     mol.rings().iter().map(|r| r.huckel()).collect()
 }
 
+fn pi_counts(mol: &Molecule) -> Vec<Option<u32>> {
+    mol.rings().iter().map(|r| r.pi_electrons()).collect()
+}
+
 fn doubles(mol: &Molecule) -> usize {
     mol.bonds()
         .iter()
@@ -209,6 +213,50 @@ fn two_pyridone_counts_its_carbonyl_carbon_as_empty() {
 }
 
 #[test]
+fn pi_electron_counts_of_single_rings() {
+    for (name, atoms, bonds, count) in [
+        ("benzene", "C C C C C C", kekule_cycle(6), 6),
+        ("cyclobutadiene", "C C C C", kekule_cycle(4), 4),
+        ("cyclooctatetraene", "C C C C C C C C", kekule_cycle(8), 8),
+        ("pyridine", "N C C C C C", cycle(6, ':'), 6),
+        ("pyrrole", "NH C C C C", cycle(5, ':'), 6),
+        ("thiophene", "S C C C C", cycle(5, ':'), 6),
+        ("cyclopentadienyl anion", "CH- C C C C", cycle(5, ':'), 6),
+        // Two C=O pointing out give 0 each.
+        (
+            "benzoquinone",
+            "C O C C C O C C",
+            "0=1 0-2 2=3 3-4 4=5 4-6 6=7 7-0".to_owned(),
+            4,
+        ),
+        // The heme pyrrolide: the bond to iron is not counted.
+        (
+            "heme ring",
+            "NH0- C C C C Fe",
+            "0-1 1=2 2-3 3=4 4-0 0-5".to_owned(),
+            6,
+        ),
+    ] {
+        let mol = molecule(atoms, &bonds).infer_hydrogens();
+        let [ring] = mol.rings() else {
+            panic!("{name}")
+        };
+        assert_eq!(ring.pi_electrons(), Some(count), "{name}");
+        assert_eq!(mol.ring_systems()[0].pi_electrons(), Some(count), "{name}");
+    }
+}
+
+#[test]
+fn a_ch2_has_no_pi_count_and_unknown_hydrogens_none_yet() {
+    let cyclopentadiene = molecule("C C C C C", "0=1 1-2 2=3 3-4 4-0");
+    assert_eq!(pi_counts(&cyclopentadiene), [None]);
+    assert_eq!(pi_counts(&cyclopentadiene.infer_hydrogens()), [None]);
+    // Cyclohexane: nothing to count at all.
+    let cyclohexane = molecule("C C C C C C", &cycle(6, '-')).infer_hydrogens();
+    assert_eq!(pi_counts(&cyclohexane), [None]);
+}
+
+#[test]
 fn naphthalene_is_two_rings_in_one_system() {
     let naphthalene = molecule(
         "C C C C C C C C C C",
@@ -220,6 +268,9 @@ fn naphthalene_is_two_rings_in_one_system() {
     assert_eq!(naphthalene.ring_systems().len(), 1);
     assert_eq!(doubles(&naphthalene), 5);
     assert_eq!(huckels(&naphthalene), [Huckel::Aromatic, Huckel::Aromatic]);
+    // The fusion atoms' double bond counts in both rings, but once in all.
+    assert_eq!(pi_counts(&naphthalene), [Some(6), Some(6)]);
+    assert_eq!(naphthalene.ring_systems()[0].pi_electrons(), Some(10));
     // The two fusion atoms are on both rings and carry no hydrogen.
     for fusion in [4, 5] {
         let atom = naphthalene.atoms().nth(fusion).unwrap();
@@ -243,6 +294,8 @@ fn azulene_is_aromatic_only_as_a_whole() {
     };
     assert_eq!(system.huckel(), Huckel::Aromatic);
     assert_eq!(huckels(&azulene), [Huckel::Aromatic, Huckel::Aromatic]);
+    assert_eq!(pi_counts(&azulene), [Some(5), Some(7)]);
+    assert_eq!(system.pi_electrons(), Some(10));
 }
 
 #[test]
@@ -268,6 +321,10 @@ fn indolizine_rings_pass_as_a_pair() {
         .map(|r| (r.len(), r.huckel()))
         .collect();
     assert!(aromatic.contains(&(6, Huckel::Aromatic)));
+    let six = fused.rings().iter().find(|r| r.len() == 6).unwrap();
+    assert_eq!(six.pi_electrons(), Some(7));
+    // The CH2s leave the system as a whole with no count.
+    assert_eq!(system.pi_electrons(), None);
     assert_eq!(
         aromatic.iter().filter(|r| r.1 == Huckel::Aromatic).count(),
         2,
