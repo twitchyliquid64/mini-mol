@@ -28,7 +28,7 @@ use std::ops::Deref;
 use thiserror::Error;
 
 use crate::kekule::{self, KekuleError};
-use crate::rings::{Ring, RingSystem, Rings};
+use crate::rings::{Ring, RingSystem, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
 use crate::{Atom, Bond, BondId, BondOrder, Formula};
 
@@ -313,6 +313,17 @@ impl Molecule {
     ///   never leaves a charged atom's hydrogens to be inferred, so nothing
     ///   reads one this way yet.
     ///
+    /// One departure from [`Element::implicit_hydrogens`](crate::Element::implicit_hydrogens), and so from
+    /// OpenSMILES: an atom bonded to a metal whose bonds already take it past
+    /// its lowest normal valence gets no hydrogens. Its bonds to the metal are
+    /// lone pairs lent, not bonds of its own, as for the nitrogen of a
+    /// pyridine or amine bound to copper, `C1=CC=N([Cu])C=C1` or
+    /// `CN(C)(C)[Cu]`, the phosphorus of a phosphine bound to palladium, or
+    /// the sulfur of a thioether bound to iron. Counting them would make it up
+    /// to a higher valence with a hydrogen no one meant: an N–H with five
+    /// bonds. An atom within its lowest valence is inferred as usual, so
+    /// `N[Cu]` is still an NH₂ bound to copper.
+    ///
     /// Only hydrogen counts change, never atoms or bonds, so every [`AtomId`]
     /// still names the same atom and the rings are the same rings. Their
     /// [`Ring::huckel`] is checked again, since it can turn on hydrogens.
@@ -322,8 +333,16 @@ impl Molecule {
             if atom.hydrogens.is_some() || atom.charge != 0 {
                 continue;
             }
-            let bond_sum = self.atom(AtomId(i as u32)).bond_sum();
-            self.atoms[i].hydrogens = atom.element.implicit_hydrogens(bond_sum);
+            let this = self.atom(AtomId(i as u32));
+            let bond_sum = this.bond_sum();
+            let lowest = atom.element.normal_valences().first().copied();
+            let lent_to_metal = lowest.is_some_and(|lowest| bond_sum > lowest)
+                && this.neighbours().any(|(other, _)| is_metal(other.element));
+            self.atoms[i].hydrogens = if lent_to_metal {
+                Some(0)
+            } else {
+                atom.element.implicit_hydrogens(bond_sum)
+            };
         }
         let mut rings = std::mem::take(&mut self.rings);
         rings.assess(&self);
@@ -703,6 +722,124 @@ mod tests {
         let mol = b.build().unwrap().infer_hydrogens();
         assert_eq!(mol.atom(iron).hydrogens, None);
         assert_eq!(mol.atom(ammonium).hydrogens, None);
+    }
+
+    /// Atom 0's inferred hydrogens in a molecule built from `atoms` (all
+    /// neutral, hydrogens unknown) and single, double or triple `bonds`
+    /// between them by index.
+    fn inferred(atoms: &[Element], bonds: &[(usize, usize, BondOrder)]) -> Option<u8> {
+        let mut b = MoleculeBuilder::new();
+        let ids: Vec<_> = atoms.iter().map(|&e| b.add_atom(e)).collect();
+        for &(x, y, order) in bonds {
+            b.add_bond(ids[x], ids[y], order).unwrap();
+        }
+        b.build().unwrap().infer_hydrogens().atom(ids[0]).hydrogens
+    }
+
+    #[test]
+    fn infer_hydrogens_takes_bonds_past_the_lowest_valence_to_a_metal_as_lent() {
+        use BondOrder::*;
+        use Element::*;
+        // Trimethylamine on copper, trimethylphosphine on palladium, and
+        // dimethyl sulfide on iron: no hydrogen to make up a higher valence.
+        let ligand = |centre, metal| {
+            inferred(
+                &[centre, Carbon, Carbon, Carbon, metal],
+                &[
+                    (0, 1, Single),
+                    (0, 2, Single),
+                    (0, 3, Single),
+                    (0, 4, Single),
+                ],
+            )
+        };
+        assert_eq!(ligand(Nitrogen, Copper), Some(0));
+        assert_eq!(ligand(Phosphorus, Palladium), Some(0));
+        let sulfide = inferred(
+            &[Sulfur, Carbon, Carbon, Iron],
+            &[(0, 1, Single), (0, 2, Single), (0, 3, Single)],
+        );
+        assert_eq!(sulfide, Some(0));
+        // An imine nitrogen, as in a pyridine, on copper.
+        let imine = inferred(
+            &[Nitrogen, Carbon, Carbon, Copper],
+            &[(0, 1, Double), (0, 2, Single), (0, 3, Single)],
+        );
+        assert_eq!(imine, Some(0));
+        // DMSO bound through its sulfur.
+        let dmso = inferred(
+            &[Sulfur, Carbon, Carbon, Oxygen, Ruthenium],
+            &[
+                (0, 1, Single),
+                (0, 2, Single),
+                (0, 3, Double),
+                (0, 4, Single),
+            ],
+        );
+        assert_eq!(dmso, Some(0));
+        // Bridging two metals.
+        let bridge = inferred(
+            &[Sulfur, Carbon, Iron, Iron],
+            &[(0, 1, Single), (0, 2, Single), (0, 3, Single)],
+        );
+        assert_eq!(bridge, Some(0));
+    }
+
+    #[test]
+    fn infer_hydrogens_within_the_lowest_valence_counts_metal_bonds() {
+        use BondOrder::*;
+        use Element::*;
+        // An amido and a hydroxo ligand, as OpenSMILES reads `N[Cu]`, `O[Cu]`.
+        assert_eq!(inferred(&[Nitrogen, Copper], &[(0, 1, Single)]), Some(2));
+        assert_eq!(inferred(&[Oxygen, Copper], &[(0, 1, Single)]), Some(1));
+        assert_eq!(
+            inferred(
+                &[Nitrogen, Carbon, Copper],
+                &[(0, 1, Single), (0, 2, Single)]
+            ),
+            Some(1)
+        );
+        // Organometallic carbons: methyl on magnesium, on zinc.
+        assert_eq!(inferred(&[Carbon, Magnesium], &[(0, 1, Single)]), Some(3));
+        assert_eq!(inferred(&[Carbon, Zinc], &[(0, 1, Single)]), Some(3));
+    }
+
+    #[test]
+    fn infer_hydrogens_still_reaches_higher_valences_without_metals() {
+        use BondOrder::*;
+        use Element::*;
+        // Methylphosphinic acid, CP(=O)O: P–H to make up 5.
+        let phosphinic = inferred(
+            &[Phosphorus, Carbon, Oxygen, Oxygen],
+            &[(0, 1, Single), (0, 2, Double), (0, 3, Single)],
+        );
+        assert_eq!(phosphinic, Some(1));
+        // A nitrogen with four single bonds to carbon and no charge, as
+        // OpenSMILES reads it.
+        let nitrogen = inferred(
+            &[Nitrogen, Carbon, Carbon, Carbon, Carbon],
+            &[
+                (0, 1, Single),
+                (0, 2, Single),
+                (0, 3, Single),
+                (0, 4, Single),
+            ],
+        );
+        assert_eq!(nitrogen, Some(1));
+    }
+
+    #[test]
+    fn infer_hydrogens_on_a_metal_bound_atom_with_a_known_count_is_unchanged() {
+        let mut b = MoleculeBuilder::new();
+        let n = b.add_atom(Atom {
+            hydrogens: Some(3),
+            ..Atom::new(Element::Nitrogen)
+        });
+        let cu = b.add_atom(Element::Copper);
+        b.add_bond(n, cu, BondOrder::Single).unwrap();
+        let mol = b.build().unwrap().infer_hydrogens();
+        assert_eq!(mol.atom(n).hydrogens, Some(3));
+        assert_eq!(mol.atom(cu).hydrogens, None);
     }
 
     /// A carbon bonded to F, Cl and Br, with one hydrogen held as a count.

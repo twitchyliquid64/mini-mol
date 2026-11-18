@@ -198,6 +198,14 @@ const MOLECULES: &[&str] = &[
     "C/C=C/[C@@H](O)Cl",
     "C/C=C\\[C@H](O)Cl",
     "CC(C)=C/C=C/C(C)=N/O",
+    // Ligands bound to metals.
+    "N[Cu]",
+    "CN(C)(C)[Cu]",
+    "C1=CC=N([Cu])C=C1",
+    "CP(C)(C)[Pd]",
+    "CS(C)[Fe]",
+    "CS(=O)(C)[Ru]",
+    "C[Mg]Br",
 ];
 
 #[test]
@@ -280,6 +288,12 @@ fn written_as_read_when_the_walk_is_the_same() {
         // Marks that fix nothing are not written.
         ("F/C=CF", "FC=CF"),
         ("N[C@H2]C", "NCC"),
+        // A metal-bound atom read with no hydrogens, where OpenSMILES would
+        // give one, is bracketed so that every reader agrees.
+        ("CN(C)(C)[Cu]", "C[N](C)(C)[Cu]"),
+        ("CP(C)(C)[Pd]", "C[P](C)(C)[Pd]"),
+        ("C1=CC=N([Cu])C=C1", "C1=CC=[N]([Cu])C=C1"),
+        ("N[Cu]", "N[Cu]"),
     ] {
         assert_eq!(write(&read(input)), written, "{input}");
     }

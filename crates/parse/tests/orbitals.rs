@@ -358,13 +358,9 @@ fn bonds_to_metals() {
 #[test]
 fn a_pyridine_bound_to_a_metal_lends_its_lone_pair() {
     let mut b = MoleculeBuilder::new();
-    // The nitrogen's hydrogens are stated, as the CCD states them: inferred,
-    // its four bonds would make it up to a valence of 5 with a hydrogen.
-    let nitrogen = Atom {
-        hydrogens: Some(0),
-        ..Atom::new(Element::Nitrogen)
-    };
-    let mut ring = vec![b.add_atom(nitrogen)];
+    // Hydrogens left to be inferred: the bond to copper is a lent pair, so
+    // the nitrogen takes none.
+    let mut ring = vec![b.add_atom(Element::Nitrogen)];
     ring.extend((0..5).map(|_| b.add_atom(Element::Carbon)));
     for i in 0..6 {
         let order = if i % 2 == 0 {
@@ -381,11 +377,31 @@ fn a_pyridine_bound_to_a_metal_lends_its_lone_pair() {
     b.add_bond(ring[0], copper, BondOrder::Single).unwrap();
     let mol = b.build().unwrap().infer_hydrogens();
     check(&mol);
+    assert_eq!(mol.atom(ring[0]).hydrogens, Some(0));
     let nitrogen = mol.atom(ring[0]).valence_orbitals().unwrap();
     assert_eq!(nitrogen.to_string(), "sp2 (σ, σ, dative) p (π)");
     let copper_bond = mol.bond_between(ring[0], copper).unwrap();
     assert_eq!(nitrogen.hybrids()[2], Occupant::Dative(copper_bond));
     assert_eq!(nitrogen.hybrids()[2].electrons(), 2);
+}
+
+#[test]
+fn metal_bound_ligands_read_from_smiles() {
+    // σ bonds in the order written: the ring, the copper, then the ring again.
+    assert_eq!(orbitals("C1=CC=N([Cu])C=C1", 3), "sp2 (σ, dative, σ) p (π)");
+    assert_eq!(orbitals("CN(C)(C)[Cu]", 1), "sp3 (σ, σ, σ, dative)");
+    assert_eq!(orbitals("CP(C)(C)[Pd]", 1), "sp3 (σ, σ, σ, dative)");
+    assert_eq!(orbitals("CS(C)[Fe]", 1), "sp3 (σ, σ, dative, lone pair)");
+    // An amido ligand shares a bond with copper, and keeps its pair.
+    assert_eq!(orbitals("N[Cu]", 0), "sp3 (σ, σH, σH, lone pair)");
+    for input in [
+        "C1=CC=N([Cu])C=C1",
+        "CN(C)(C)[Cu]",
+        "CP(C)(C)[Pd]",
+        "CS(C)[Fe]",
+    ] {
+        check(&read(input));
+    }
 }
 
 #[test]
