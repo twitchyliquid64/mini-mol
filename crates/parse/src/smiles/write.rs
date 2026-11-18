@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use mm_core::{
-    Atom, AtomId, Bond, BondOrder, Element, Molecule, MoleculeBuilder, Neighbour, Winding,
+    Atom, AtomId, Bond, BondId, BondOrder, Element, Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 
 /// Writes `molecule` as SMILES.
@@ -272,7 +272,7 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     // A group can be lowercase only if each atom has a lowercase form and
     // each bond is on a ring.
     let mut lowercase = vec![true; groups];
-    for (i, bond) in bonds.iter().enumerate().filter(|(_, b)| b.is_aromatic()) {
+    for (id, bond) in molecule.bonds_with_ids().filter(|(_, b)| b.is_aromatic()) {
         let (a, b) = bond.atoms();
         let has_form = |id: AtomId| {
             matches!(
@@ -287,9 +287,8 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
                     | Element::Arsenic
             )
         };
-        let id = molecule.bond_between(a, b).expect("a bond of the molecule");
         if !(has_form(a) && has_form(b) && molecule.ring_system_of(id).is_some()) {
-            lowercase[group_of_bond(i).expect("an aromatic bond")] = false;
+            lowercase[group_of_bond(id.index()).expect("an aromatic bond")] = false;
         }
     }
 
@@ -582,13 +581,15 @@ impl Marks {
             let (a, b) = (walk.reached[a.index()], walk.reached[b.index()]);
             (a.max(b), a.min(b))
         };
-        let mut doubles: Vec<usize> = (0..bonds.len())
-            .filter(|&i| is_double(i) && bonds[i].stereo().is_some())
+        let mut doubles: Vec<BondId> = molecule
+            .bonds_with_ids()
+            .filter(|&(id, bond)| is_double(id.index()) && bond.stereo().is_some())
+            .map(|(id, _)| id)
             .collect();
-        doubles.sort_by_key(|&i| written(i));
+        doubles.sort_by_key(|id| written(id.index()));
 
-        for double in doubles {
-            let bond = &bonds[double];
+        for id in doubles {
+            let bond = &bonds[id.index()];
             let (a, b) = (bond.atoms().0.index(), bond.atoms().1.index());
             // The bond to mark at `end`: one marked already, else the one
             // to the neighbour written first.
@@ -608,9 +609,6 @@ impl Marks {
             else {
                 continue;
             };
-            let id = molecule
-                .bond_between(graph.ids[a], graph.ids[b])
-                .expect("a bond of the molecule");
             let Some(geometry) = molecule.geometry(id, graph.ids[beside_a], graph.ids[beside_b])
             else {
                 continue;
