@@ -3,8 +3,7 @@
 use mm_core::{AtomId, BondId, BondOrder, Molecule};
 use mm_layout::{Point, Wedge, WedgeStyle};
 
-use crate::Style;
-use crate::label::Rect;
+use crate::scene::{Pen, Rect};
 
 pub(crate) type Line = (Point, Point);
 
@@ -16,13 +15,6 @@ pub(crate) enum Shape {
     /// A filled outline.
     Polygon(Vec<Point>),
 }
-
-/// How wide a wedge is at its wide end, as a fraction of a bond's length.
-const WEDGE_WIDTH: f64 = 0.18;
-
-/// How far apart the rungs of a hashed wedge are, as a fraction of a
-/// bond's length.
-const HASH_SPACING: f64 = 0.1;
 
 /// Where a double bond's second line goes.
 enum Second {
@@ -44,7 +36,7 @@ pub(crate) fn shapes(
     wedge: Option<Wedge>,
     points: &[Point],
     keep_clear: &[Option<Rect>],
-    style: &Style,
+    pen: &Pen,
 ) -> Vec<Shape> {
     let bond = mol.bond(id);
     let (a, b) = bond.atoms();
@@ -57,23 +49,23 @@ pub(crate) fn shapes(
         ) else {
             return Vec::new();
         };
-        return wedge_shapes(start, end, wedge.style, style);
+        return wedge_shapes(start, end, wedge.style, pen);
     }
-    lines(mol, id, points, keep_clear, style)
+    lines(mol, id, points, keep_clear, pen)
         .into_iter()
         .map(Shape::Line)
         .collect()
 }
 
 /// A wedge from its narrow point at `start` to its wide end at `end`.
-fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, style: &Style) -> Vec<Shape> {
+fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, pen: &Pen) -> Vec<Shape> {
     let length = start.distance(end);
     if length < 1e-9 {
         return Vec::new();
     }
     let along = (end - start) * (1.0 / length);
     let across = Point::new(-along.y, along.x);
-    let half = style.bond_length * WEDGE_WIDTH / 2.0;
+    let half = pen.wedge_width / 2.0;
     match wedge {
         WedgeStyle::Solid => vec![Shape::Polygon(vec![
             start,
@@ -82,12 +74,12 @@ fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, style: &Style) -> V
         ])],
         // Rungs across the wedge's outline, widening away from the centre.
         WedgeStyle::Hashed => {
-            let rungs = ((length / (style.bond_length * HASH_SPACING)).round() as usize).max(3);
+            let rungs = ((length / pen.hash_spacing).round() as usize).max(3);
             (1..=rungs)
                 .map(|i| {
                     let t = i as f64 / rungs as f64;
                     let middle = start + (end - start) * t;
-                    let width = (half * t).max(style.line_width);
+                    let width = (half * t).max(pen.line_width);
                     Shape::Line((middle + across * width, middle - across * width))
                 })
                 .collect()
@@ -102,7 +94,7 @@ fn lines(
     id: BondId,
     points: &[Point],
     keep_clear: &[Option<Rect>],
-    style: &Style,
+    pen: &Pen,
 ) -> Vec<Line> {
     let bond = mol.bond(id);
     let (a, b) = bond.atoms();
@@ -113,7 +105,7 @@ fn lines(
     }
     let along = (to - from) * (1.0 / length);
     let normal = Point::new(-along.y, along.x);
-    let gap = style.bond_length * style.double_gap;
+    let gap = pen.double_gap;
 
     let mut lines = Vec::new();
     match bond.order() {

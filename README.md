@@ -10,7 +10,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
-| `mm-draw` (`crates/draw`) | Drawing a molecule as an SVG skeletal formula, from a layout. |
+| `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |
 
@@ -309,6 +309,22 @@ S2.OG     O#8
 $ mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' -o caffeine.svg
 ```
 
+To a terminal, `mm draw` draws in text instead, with the bonds in braille dots; `--format` asks for one or the other wherever it is going:
+
+```console
+$ mm draw 'CC(=O)Nc1ccc(O)cc1'
+                            H
+            ⡠⠔⠊⠒⠤⣀       ⢀⠤⠂N⠐⠤⣀     ⢀⡠⠔⠊⡁O
+        ⢀⡠⠔⠉   ⠈⠒⠤⡑⠢⢄⡀⣀⠔⠊⠁      ⠉⠢⢄⡔⠊⢁⡠⠒⠉
+        ⡇⢀        ⠈⠑ ⢸             ⢸⠊⠁
+        ⡇⢸           ⢸             ⢸
+        ⡇⢸           ⢸             ⢸
+        ⡇⠘         ⢀ ⢸             ⢸
+     ⣀⠤⠒⠑⠢⢄     ⣀⠔⢊⡡⠔⠊             ⠈
+  ⠠⠒⠉      ⠉⠢⢄⡀⣈⠤⠒⠁
+HO            ⠈
+```
+
 Draw a molecule from Rust: lay it out, then draw the layout. A layout is plain coordinates, one per atom, so one from elsewhere draws the same way:
 
 ```rust
@@ -316,6 +332,7 @@ let mol = mm_parse::smiles::parse("CC(=O)Oc1ccccc1C(=O)O").unwrap().into_molecul
 let layout = mm_layout::layout(&mol);
 let image: String = mm_draw::svg(&mol, &layout);
 assert!(image.starts_with("<svg"));
+let in_text: String = mm_draw::text(&mol, &layout);
 ```
 
 ## What `mm-bio` recognises

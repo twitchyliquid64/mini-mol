@@ -1,6 +1,6 @@
 //! Drawing a [`Molecule`] as an image, from coordinates for its atoms.
 //!
-//! [`svg`] draws a skeletal formula as an SVG document. The coordinates are
+//! [`svg()`] draws a skeletal formula as an SVG document. The coordinates are
 //! a [`Layout`], which [`mm_layout::layout`] makes up, or
 //! [`Layout::new`] takes from elsewhere:
 //!
@@ -22,19 +22,31 @@
 //!
 //! There is no font to measure text with, so label widths are estimated;
 //! see [`Style`] for what can be changed.
+//!
+//! [`text()`] draws the same formula in the characters of a terminal: bonds
+//! in braille dots, and labels as themselves.
+//!
+//! ```
+//! let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+//! let drawing = mm_draw::text(&ethanol, &mm_layout::layout(&ethanol));
+//! assert!(drawing.contains("HO"));
+//! ```
+//!
+//! Both are made from one drawing of the molecule, which says where each
+//! bond's lines and each atom's label go; an image is that drawing written
+//! out one way or another.
 
 mod bond;
 mod label;
-
-use std::fmt::Write as _;
+mod scene;
+mod svg;
+mod text;
 
 use mm_core::Molecule;
-use mm_layout::{Layout, Point};
+use mm_layout::Layout;
 
-use label::{Anchor, Label, Rect};
-
-/// How a drawing looks. Lengths are in SVG user units, which are pixels at
-/// the image's natural size.
+/// How an SVG drawing looks. Lengths are in SVG user units, which are
+/// pixels at the image's natural size.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Style {
     /// The length of a bond one [`mm_layout::BOND_LENGTH`] long.
@@ -69,6 +81,34 @@ impl Default for Style {
     }
 }
 
+/// How a drawing in text looks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextStyle {
+    /// The length of a bond one [`mm_layout::BOND_LENGTH`] long, in
+    /// characters across. A bond drawn up the page takes half as many
+    /// lines, a character being about twice as tall as wide.
+    pub bond_length: f64,
+    /// The most characters a line may take, or `None` for as many as the
+    /// drawing wants. A drawing too wide has its bonds shortened to fit,
+    /// down to three characters; a molecule too big even then is drawn
+    /// wider than asked.
+    pub columns: Option<usize>,
+    /// Whether labels take their element's usual colour, by the escape
+    /// codes a terminal understands. Leave it off for text going anywhere
+    /// else.
+    pub colour: bool,
+}
+
+impl Default for TextStyle {
+    fn default() -> TextStyle {
+        TextStyle {
+            bond_length: 8.0,
+            columns: None,
+            colour: false,
+        }
+    }
+}
+
 /// Draws `molecule` as an SVG document, with its atoms where `layout` puts
 /// them, in the default [`Style`].
 ///
@@ -80,190 +120,29 @@ pub fn svg(molecule: &Molecule, layout: &Layout) -> String {
     svg_with(molecule, layout, &Style::default())
 }
 
-/// As [`svg`], in a `style` of your choosing.
+/// As [`svg()`], in a `style` of your choosing.
 pub fn svg_with(molecule: &Molecule, layout: &Layout, style: &Style) -> String {
-    assert!(layout.fits(molecule), "the layout is not for this molecule");
-    // Onto the page: scaled up, and flipped, since y runs down in SVG.
-    // Indexed by atom, as the layout is.
-    let points: Vec<Point> = layout
-        .iter()
-        .map(|(_, p)| Point::new(p.x * style.bond_length, -p.y * style.bond_length))
-        .collect();
-
-    let labels: Vec<Option<Label>> = molecule
-        .atoms()
-        .map(|atom| {
-            let at = points[atom.id().index()];
-            let bonds: Vec<Point> = atom
-                .neighbours()
-                .map(|(n, _)| points[n.id().index()] - at)
-                .filter(|step| step.length() > 1e-9)
-                .map(|step| step * (1.0 / step.length()))
-                .collect();
-            label::label(atom, at, &bonds, style)
-        })
-        .collect();
-    let keep_clear: Vec<Option<Rect>> = labels
-        .iter()
-        .map(|label| label.as_ref().map(|l| l.keep_clear))
-        .collect();
-
-    let shapes: Vec<bond::Shape> = molecule
-        .bonds_with_ids()
-        .flat_map(|(id, _)| {
-            bond::shapes(molecule, id, layout.wedge(id), &points, &keep_clear, style)
-        })
-        .collect();
-
-    // The page is whatever holds every atom and label, plus the margin.
-    let mut extent: Option<Rect> = None;
-    let mut include = |rect: Rect| extent = Some(extent.map_or(rect, |e| e.union(rect)));
-    for p in &points {
-        include(Rect {
-            left: p.x,
-            top: p.y,
-            right: p.x,
-            bottom: p.y,
-        });
-    }
-    for label in labels.iter().flatten() {
-        include(label.extent);
-    }
-    let page = extent
-        .unwrap_or(Rect {
-            left: 0.0,
-            top: 0.0,
-            right: 0.0,
-            bottom: 0.0,
-        })
-        .grown(style.padding + style.line_width);
-    let (width, height) = (page.right - page.left, page.bottom - page.top);
-
-    let mut out = String::new();
-    let _ = writeln!(
-        out,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {} {}" width="{}" height="{}">"#,
-        num(page.left),
-        num(page.top),
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-    );
-    if let Some(background) = &style.background {
-        let _ = writeln!(
-            out,
-            r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#,
-            num(page.left),
-            num(page.top),
-            num(width),
-            num(height),
-            escape(background),
-        );
-    }
-    if shapes.iter().any(|s| matches!(s, bond::Shape::Line(_))) {
-        let _ = writeln!(
-            out,
-            r##"<g stroke="#000000" stroke-width="{}" stroke-linecap="round">"##,
-            num(style.line_width),
-        );
-        for shape in &shapes {
-            if let bond::Shape::Line((from, to)) = shape {
-                let _ = writeln!(
-                    out,
-                    r#"<line x1="{}" y1="{}" x2="{}" y2="{}"/>"#,
-                    num(from.x),
-                    num(from.y),
-                    num(to.x),
-                    num(to.y),
-                );
-            }
-        }
-        out.push_str("</g>\n");
-    }
-    if shapes.iter().any(|s| matches!(s, bond::Shape::Polygon(_))) {
-        // Wedges, outlined as thick as a line so their points are not lost.
-        let _ = writeln!(
-            out,
-            r##"<g fill="#000000" stroke="#000000" stroke-width="{}" stroke-linejoin="round">"##,
-            num(style.line_width / 2.0),
-        );
-        for shape in &shapes {
-            if let bond::Shape::Polygon(corners) = shape {
-                let corners: Vec<String> = corners
-                    .iter()
-                    .map(|p| format!("{},{}", num(p.x), num(p.y)))
-                    .collect();
-                let _ = writeln!(out, r#"<polygon points="{}"/>"#, corners.join(" "));
-            }
-        }
-        out.push_str("</g>\n");
-    }
-    if labels.iter().any(Option::is_some) {
-        let _ = writeln!(
-            out,
-            r#"<g font-family="Helvetica, Arial, sans-serif" font-size="{}">"#,
-            num(style.font_size),
-        );
-        for label in labels.iter().flatten() {
-            for text in &label.texts {
-                let _ = write!(
-                    out,
-                    r#"<text x="{}" y="{}""#,
-                    num(text.at.x),
-                    num(text.at.y)
-                );
-                match text.anchor {
-                    Anchor::Start => {}
-                    Anchor::Middle => out.push_str(r#" text-anchor="middle""#),
-                    Anchor::End => out.push_str(r#" text-anchor="end""#),
-                }
-                if text.size != style.font_size {
-                    let _ = write!(out, r#" font-size="{}""#, num(text.size));
-                }
-                let _ = writeln!(
-                    out,
-                    r#" fill="{}">{}</text>"#,
-                    label.colour,
-                    escape(&text.text)
-                );
-            }
-        }
-        out.push_str("</g>\n");
-    }
-    out.push_str("</svg>\n");
-    out
+    svg::svg(molecule, layout, style)
 }
 
-/// A number as SVG wants it: two decimal places at most, and no trailing
-/// zeros.
-fn num(value: f64) -> String {
-    let text = format!("{value:.2}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" {
-        "0".to_owned()
-    } else {
-        text.to_owned()
-    }
+/// Draws `molecule` in text, with its atoms where `layout` puts them, in
+/// the default [`TextStyle`]: lines of braille characters for the bonds,
+/// with the labels written among them. Each line ends in a newline; a
+/// molecule of no atoms is the empty string.
+///
+/// It wants a font of fixed width with the braille characters in it, as a
+/// terminal's has. A solid wedge is drawn as a line that thickens, and a
+/// hashed one as a dotted line.
+///
+/// # Panics
+///
+/// If `layout` does not [fit](Layout::fits) `molecule`, which means it was
+/// made for a different molecule.
+pub fn text(molecule: &Molecule, layout: &Layout) -> String {
+    text_with(molecule, layout, &TextStyle::default())
 }
 
-/// Text made safe to sit in XML, as content or in a quoted attribute.
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn numbers_are_written_short() {
-        assert_eq!(num(12.0), "12");
-        assert_eq!(num(1.50), "1.5");
-        assert_eq!(num(-0.001), "0");
-        assert_eq!(num(4.12345), "4.12");
-    }
+/// As [`text()`], in a `style` of your choosing.
+pub fn text_with(molecule: &Molecule, layout: &Layout, style: &TextStyle) -> String {
+    text::text(molecule, layout, style)
 }

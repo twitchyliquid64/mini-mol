@@ -38,9 +38,10 @@ enum Command {
                       mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA"
     )]
     Locate(locate::LocateArgs),
-    /// Draw a SMILES string as an SVG image
+    /// Draw a SMILES string, as an SVG image or in the terminal
     #[command(
-        long_about = "Read a SMILES string and draw the molecule as a skeletal formula, in SVG. The coordinates are made up for the drawing: rings are regular polygons and chains zigzag. Double bonds are drawn cis or trans as stated, and each tetrahedral centre with a stated handedness gets a wedged or hashed bond.\n\n   \
+        long_about = "Read a SMILES string and draw the molecule as a skeletal formula: in SVG, or in text, with the bonds in braille dots, which is what a terminal is shown. The coordinates are made up for the drawing: rings are regular polygons and chains zigzag. Double bonds are drawn cis or trans as stated, and each tetrahedral centre with a stated handedness gets a wedged or hashed bond; in text a wedge is a line that thickens, and a hashed bond a dotted one.\n\n   \
+                      mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C'\n   \
                       mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' -o caffeine.svg"
     )]
     Draw(draw::DrawArgs),
