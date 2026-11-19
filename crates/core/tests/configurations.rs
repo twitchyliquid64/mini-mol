@@ -432,3 +432,166 @@ fn charges_past_the_electrons_are_refused() {
     );
     assert_eq!(over(Element::Bismuth, -36), None);
 }
+
+/// Every element's ion of `charge`, where it has the electrons to lose.
+fn every_ion(charges: std::ops::RangeInclusive<i8>) -> Vec<(Element, i8, Configuration)> {
+    let mut ions = Vec::new();
+    for &element in Element::ALL {
+        for charge in charges.clone() {
+            let atom = Atom {
+                charge,
+                ..Atom::new(element)
+            };
+            let has = i16::from(element.atomic_number()) >= i16::from(charge);
+            let configuration = atom.electron_configuration();
+            assert_eq!(configuration.is_some(), has, "{element:?} {charge}");
+            if let Some(configuration) = configuration {
+                ions.push((element, charge, configuration));
+            }
+        }
+    }
+    ions
+}
+
+#[test]
+fn every_ion_holds_its_electrons_within_capacity() {
+    let ions = every_ion(-3..=3);
+    assert!(ions.len() > 450, "only {} ions", ions.len());
+    for (element, charge, ion) in ions {
+        let expected = i16::from(element.atomic_number()) - i16::from(charge);
+        assert_eq!(i16::from(ion.electrons()), expected, "{element:?} {charge}");
+        for (subshell, electrons) in ion.subshells() {
+            assert!(
+                electrons <= subshell.capacity(),
+                "{element:?} {charge}: {subshell}"
+            );
+        }
+        let unpaired = ion.unpaired_electrons();
+        assert!(unpaired <= ion.electrons(), "{element:?} {charge}");
+        assert_eq!(
+            unpaired % 2,
+            ion.electrons() % 2,
+            "{element:?} {charge}: an odd count leaves one unpaired"
+        );
+    }
+}
+
+#[test]
+fn each_charge_moves_one_electron_in_one_subshell() {
+    for &element in Element::ALL {
+        let neutral = element.electron_configuration();
+        for charge in -3i8..=2 {
+            let (Some(this), Some(next)) = (neutral.ionised(charge), neutral.ionised(charge + 1))
+            else {
+                continue;
+            };
+            let changed: Vec<_> = Configuration::FILLING_ORDER
+                .iter()
+                .filter(|&&s| this.occupancy(s) != next.occupancy(s))
+                .collect();
+            let [subshell] = changed[..] else {
+                panic!("{element:?} {charge}: {changed:?} changed");
+            };
+            assert_eq!(
+                this.occupancy(*subshell),
+                next.occupancy(*subshell) + 1,
+                "{element:?} {charge}"
+            );
+        }
+    }
+}
+
+#[test]
+fn cations_lose_from_the_highest_subshell_and_anions_gain_in_filling_order() {
+    for &element in Element::ALL {
+        let neutral = element.electron_configuration();
+        if let Some(cation) = neutral.ionised(1) {
+            let (highest, _) = neutral.subshells().max().unwrap();
+            assert_eq!(
+                cation.occupancy(highest) + 1,
+                neutral.occupancy(highest),
+                "{element:?}"
+            );
+        }
+        let anion = neutral.ionised(-1).unwrap();
+        let first_open = Configuration::FILLING_ORDER
+            .iter()
+            .copied()
+            .find(|&s| neutral.occupancy(s) < s.capacity())
+            .unwrap();
+        assert_eq!(
+            anion.occupancy(first_open),
+            neutral.occupancy(first_open) + 1,
+            "{element:?}"
+        );
+    }
+}
+
+#[test]
+fn ions_charged_in_steps_match_ions_charged_at_once() {
+    for (element, charge, ion) in every_ion(-3..=3) {
+        let neutral = element.electron_configuration();
+        let step = charge.signum();
+        let stepped = (0..charge.abs()).try_fold(neutral, |c, _| c.ionised(step));
+        assert_eq!(stepped, Some(ion), "{element:?} {charge}");
+    }
+}
+
+#[test]
+fn main_group_ions_keep_their_valence_in_the_outer_shell() {
+    // For the s and p blocks, an ion's electrons past its noble-gas core
+    // (and any full d and f beneath) sit in the shell of its period, as
+    // long as there is room there: s² p⁶, or s² alone for the s-block,
+    // whose next electrons go to the d beneath in period 4 and later.
+    let mut checked = 0;
+    for (element, charge, ion) in every_ion(-3..=3) {
+        let room = match element.block() {
+            Block::S => 2,
+            Block::P => 8,
+            _ => continue,
+        };
+        let valence = i16::from(element.valence_electrons()) - i16::from(charge);
+        if element.period().number() == 1 {
+            if !(0..=2).contains(&valence) {
+                continue;
+            }
+        } else if !(0..=room).contains(&valence) {
+            continue;
+        }
+        let shell = element.period().number();
+        assert_eq!(
+            i16::from(ion.shell_electrons(shell)),
+            valence,
+            "{element:?} {charge}: {ion}"
+        );
+        checked += 1;
+    }
+    assert!(checked > 200, "only {checked} checked");
+}
+
+#[test]
+fn more_transition_metal_ions() {
+    use Element::*;
+    // The exceptions lose their lone s electron first.
+    assert_eq!(ion(Chromium, 1), "[Ar] 3d5");
+    assert_eq!(ion(Copper, 1), "[Ar] 3d10");
+    assert_eq!(ion(Silver, 1), "[Kr] 4d10");
+    assert_eq!(ion(Gold, 1), "[Xe] 4f14 5d10");
+    assert_eq!(ion(Molybdenum, 1), "[Kr] 4d5");
+    // Palladium has no s to lose, so loses d.
+    assert_eq!(ion(Palladium, 1), "[Kr] 4d9");
+    assert_eq!(ion(Palladium, 2), "[Kr] 4d8");
+    assert_eq!(ion(Platinum, 2), "[Xe] 4f14 5d8");
+    // Common biological and catalytic ions.
+    assert_eq!(ion(Manganese, 2), "[Ar] 3d5");
+    assert_eq!(ion(Cobalt, 3), "[Ar] 3d6");
+    assert_eq!(ion(Nickel, 2), "[Ar] 3d8");
+    assert_eq!(ion(Zinc, 2), "[Ar] 3d10");
+    assert_eq!(ion(Vanadium, 3), "[Ar] 3d2");
+    // Argon's count, written as argon is: a core is strictly smaller.
+    assert_eq!(ion(Titanium, 4), "[Ne] 3s2 3p6");
+    // p-block metals keep their s pair: the inert pair.
+    assert_eq!(ion(Tin, 2), "[Kr] 4d10 5s2");
+    assert_eq!(ion(Thallium, 1), "[Xe] 4f14 5d10 6s2");
+    assert_eq!(ion(Bismuth, 3), "[Xe] 4f14 5d10 6s2");
+}
