@@ -1,8 +1,12 @@
-//! DNA and RNA sequences as text, and translating them into protein.
+//! Sequences of DNA, RNA and protein, and translating the one into the
+//! other.
 //!
-//! None of this looks at a molecule: a [`NucleicSequence`] is read from a
-//! string, or from the nucleotides
-//! [`NucleicAcid::sequence`](crate::NucleicAcid::sequence) found.
+//! None of this looks at a molecule. A [`NucleicSequence`] or an
+//! [`AminoSequence`] is read from a string, made from the bases or amino
+//! acids themselves, or read off a chain found in a molecule
+//! ([`NucleicAcid::sequence`](crate::NucleicAcid::sequence),
+//! [`Peptide::sequence`](crate::Peptide::sequence)). Going the other way,
+//! [`build`](crate::build) makes the molecule a sequence spells.
 
 use std::fmt;
 use std::str::FromStr;
@@ -29,6 +33,9 @@ pub struct NucleicSequence {
 pub enum SequenceError {
     /// A letter that is not one of `ACGTUN`, and where it is.
     NotABase(char, usize),
+    /// A letter that is not the code of one of the twenty amino acids or
+    /// `X`, and where it is.
+    NotAnAminoAcid(char, usize),
     /// Both `T` and `U`, so neither DNA nor RNA.
     ThymineAndUracil,
 }
@@ -40,6 +47,12 @@ impl fmt::Display for SequenceError {
                 write!(
                     f,
                     "'{letter}' at position {at} is not one of A, C, G, T, U or N"
+                )
+            }
+            SequenceError::NotAnAminoAcid(letter, at) => {
+                write!(
+                    f,
+                    "'{letter}' at position {at} is not the letter of an amino acid, or X"
                 )
             }
             SequenceError::ThymineAndUracil => {
@@ -117,26 +130,23 @@ impl NucleicSequence {
         NucleicSequence::new(kind, self.bases.iter().map(|base| base.map(swap)))
     }
 
-    /// The protein this codes for, in one-letter codes: one for each three
-    /// bases from the start, T and U read alike. A stop codon is `*` and
-    /// translation carries on past it; a codon with a base not known is
-    /// `X`; one or two bases left at the end are dropped.
+    /// What this codes for: the meaning of each three bases from the
+    /// start, T and U read alike. Stop codons are read and passed, so a
+    /// [`Translation`] may hold several; one or two bases left at the end
+    /// are dropped.
     ///
     /// For another reading frame, translate the sequence from
     /// [`skip`](Self::skip), or its [`reverse_complement`](Self::reverse_complement).
-    pub fn translate(&self, table: &CodonTable) -> String {
-        self.bases
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|codon| match *codon {
-                [Some(a), Some(b), Some(c)] => match table.codon([a, b, c]) {
-                    Codon::AminoAcid(amino_acid) => amino_acid.letter(),
-                    Codon::Stop => '*',
-                },
-                _ => 'X',
-            })
-            .collect()
+    pub fn translate(&self, table: &CodonTable) -> Translation {
+        let codons = self.bases.as_chunks::<3>().0.iter();
+        Translation {
+            codons: codons
+                .map(|codon| match *codon {
+                    [Some(a), Some(b), Some(c)] => Some(table.codon([a, b, c])),
+                    _ => None,
+                })
+                .collect(),
+        }
     }
 
     /// The sequence without its first `n` bases.
@@ -181,11 +191,209 @@ impl FromStr for NucleicSequence {
     }
 }
 
+impl NucleicSequence {
+    /// A sequence of bases all known.
+    pub fn of(kind: NucleicKind, bases: impl IntoIterator<Item = Nucleobase>) -> NucleicSequence {
+        NucleicSequence::new(kind, bases.into_iter().map(Some))
+    }
+}
+
+/// The amino acids of a protein or peptide, N terminus to C terminus. One
+/// that is not known, or not one of the twenty, is `None`, written `X`.
+///
+/// ```
+/// use mm_bio::AminoAcid::{Ala, Gly, Val};
+/// use mm_bio::sequence::AminoSequence;
+///
+/// let typed = AminoSequence::from([Gly, Ala, Val]);
+/// let read: AminoSequence = "GAV".parse().unwrap();
+/// assert_eq!(typed, read);
+/// assert_eq!(typed, "GAV");
+/// assert_eq!(typed.to_string(), "GAV");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct AminoSequence {
+    residues: Vec<Option<AminoAcid>>,
+}
+
+impl AminoSequence {
+    pub fn new(residues: impl IntoIterator<Item = Option<AminoAcid>>) -> AminoSequence {
+        AminoSequence {
+            residues: residues.into_iter().collect(),
+        }
+    }
+
+    /// Each residue's amino acid, `None` for one not known.
+    pub fn residues(&self) -> &[Option<AminoAcid>] {
+        &self.residues
+    }
+
+    pub fn len(&self) -> usize {
+        self.residues.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.residues.is_empty()
+    }
+}
+
+impl FromIterator<AminoAcid> for AminoSequence {
+    fn from_iter<I: IntoIterator<Item = AminoAcid>>(residues: I) -> AminoSequence {
+        AminoSequence::new(residues.into_iter().map(Some))
+    }
+}
+
+impl FromIterator<Option<AminoAcid>> for AminoSequence {
+    fn from_iter<I: IntoIterator<Item = Option<AminoAcid>>>(residues: I) -> AminoSequence {
+        AminoSequence::new(residues)
+    }
+}
+
+impl From<&[AminoAcid]> for AminoSequence {
+    fn from(residues: &[AminoAcid]) -> AminoSequence {
+        residues.iter().copied().collect()
+    }
+}
+
+impl<const N: usize> From<[AminoAcid; N]> for AminoSequence {
+    fn from(residues: [AminoAcid; N]) -> AminoSequence {
+        residues.into_iter().collect()
+    }
+}
+
+impl From<Vec<AminoAcid>> for AminoSequence {
+    fn from(residues: Vec<AminoAcid>) -> AminoSequence {
+        residues.into_iter().collect()
+    }
+}
+
+/// Written in one-letter codes, `X` for a residue not known: `GAVX`.
+impl fmt::Display for AminoSequence {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let letters: String = self
+            .residues
+            .iter()
+            .map(|residue| residue.map_or('X', AminoAcid::letter))
+            .collect();
+        f.pad(&letters)
+    }
+}
+
+/// Read from one-letter codes in either case, `X` for a residue not known.
+impl FromStr for AminoSequence {
+    type Err = SequenceError;
+
+    fn from_str(s: &str) -> Result<AminoSequence, SequenceError> {
+        s.chars()
+            .enumerate()
+            .map(|(at, letter)| match AminoAcid::from_letter(letter) {
+                Some(amino_acid) => Ok(Some(amino_acid)),
+                None if letter.eq_ignore_ascii_case(&'X') => Ok(None),
+                None => Err(SequenceError::NotAnAminoAcid(letter, at)),
+            })
+            .collect()
+    }
+}
+
+/// A sequence is equal to its letters as [written](AminoSequence#impl-Display-for-AminoSequence).
+impl PartialEq<str> for AminoSequence {
+    fn eq(&self, letters: &str) -> bool {
+        let written = self.residues.iter();
+        written
+            .map(|r| r.map_or('X', AminoAcid::letter))
+            .eq(letters.chars())
+    }
+}
+
+impl PartialEq<&str> for AminoSequence {
+    fn eq(&self, letters: &&str) -> bool {
+        self == *letters
+    }
+}
+
+impl PartialEq<String> for AminoSequence {
+    fn eq(&self, letters: &String) -> bool {
+        self == letters.as_str()
+    }
+}
+
 /// What a codon means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Codon {
     AminoAcid(AminoAcid),
     Stop,
+}
+
+/// A sequence of bases read three at a time: what each codon means, or
+/// `None` for one with a base not known.
+///
+/// ```
+/// use mm_bio::AminoAcid::{Ala, Met};
+/// use mm_bio::sequence::{AminoSequence, Codon, CodonTable, NucleicSequence};
+///
+/// let dna: NucleicSequence = "ATGGCCTAAGCC".parse().unwrap();
+/// let read = dna.translate(&CodonTable::STANDARD);
+/// assert_eq!(read.codons()[2], Some(Codon::Stop));
+/// assert_eq!(read.stop(), Some(2));
+/// assert_eq!(read.protein(), AminoSequence::from([Met, Ala]));
+/// assert_eq!(read, "MA*A");
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Translation {
+    codons: Vec<Option<Codon>>,
+}
+
+impl Translation {
+    /// What each codon means, in order.
+    pub fn codons(&self) -> &[Option<Codon>] {
+        &self.codons
+    }
+
+    /// Which codon is the first stop, counted from 0, if there is one.
+    pub fn stop(&self) -> Option<usize> {
+        self.codons.iter().position(|c| *c == Some(Codon::Stop))
+    }
+
+    /// The protein made by reading from the first codon to the first
+    /// stop, or to the end if there is none. A codon with a base not
+    /// known is a residue not known.
+    pub fn protein(&self) -> AminoSequence {
+        let read = self.codons.iter().map_while(|codon| match codon {
+            Some(Codon::AminoAcid(amino_acid)) => Some(Some(*amino_acid)),
+            Some(Codon::Stop) => None,
+            None => Some(None),
+        });
+        read.collect()
+    }
+
+    fn letters(&self) -> impl Iterator<Item = char> + '_ {
+        self.codons.iter().map(|codon| match codon {
+            Some(Codon::AminoAcid(amino_acid)) => amino_acid.letter(),
+            Some(Codon::Stop) => '*',
+            None => 'X',
+        })
+    }
+}
+
+/// Written in one-letter codes, with `*` for a stop codon and `X` for a
+/// codon with a base not known: `MA*`.
+impl fmt::Display for Translation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(&self.letters().collect::<String>())
+    }
+}
+
+/// A translation is equal to its letters as [written](Translation#impl-Display-for-Translation).
+impl PartialEq<str> for Translation {
+    fn eq(&self, letters: &str) -> bool {
+        self.letters().eq(letters.chars())
+    }
+}
+
+impl PartialEq<&str> for Translation {
+    fn eq(&self, letters: &&str) -> bool {
+        self == *letters
+    }
 }
 
 /// A genetic code: what each of the 64 codons means.

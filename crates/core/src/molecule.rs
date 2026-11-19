@@ -9,7 +9,7 @@
 //! which borrow the molecule they came from and so cannot be pointed at a
 //! different one. A bare [`AtomId`] or [`BondId`] is only for *storing* a
 //! reference to an atom or bond, in a field or in an
-//! [`AtomMap`](crate::AtomMap).
+//! [`AtomMap`].
 //!
 //! An [`AtomId`] does not record which molecule it came from, so one used on
 //! the wrong molecule is caught only if it is out of range there. If borrowing

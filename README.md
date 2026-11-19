@@ -11,7 +11,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
-| `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
+| `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; building a peptide or a strand from its sequence; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |
 
 ## Examples
@@ -153,7 +153,41 @@ for gly_ala_val in [
 // A sequence as text, translated with the standard genetic code.
 let dna: mm_bio::sequence::NucleicSequence = "ATGGCCTAA".parse().unwrap();
 assert_eq!(dna.to_rna().to_string(), "AUGGCCUAA");
-assert_eq!(dna.translate(&CodonTable::STANDARD), "MA*");
+let read = dna.translate(&CodonTable::STANDARD);
+assert_eq!(read, "MA*");
+assert_eq!(read.protein(), "MA"); // an AminoSequence, up to the stop
+```
+
+Go the other way, and build the molecule a sequence spells. The sequence is typed, and the chain comes with the molecule, so its atoms can be asked for by name at once (`mm-bio`):
+
+```rust
+use mm_bio::AminoAcid::{Ala, Gly, Ser};
+use mm_bio::build::{self, NucleicOptions, PeptideOptions};
+use mm_bio::sequence::{AminoSequence, NucleicSequence};
+use mm_bio::{AminoAtom, Cap, NucleotideAtom, Variant, peptides};
+
+// Acetyl-Gly-phosphoSer-Ala amide.
+let sequence = AminoSequence::from([Gly, Ser, Ala]);
+let options = PeptideOptions {
+    n_cap: Some(Cap::Acetyl),
+    c_cap: Some(Cap::Amide),
+    variants: vec![(2, Variant::Phosphoserine)],
+    ..PeptideOptions::default()
+};
+let built = build::peptide(&sequence, &options).unwrap();
+let oxygen = built.chain.atom(2, AminoAtom::OG).unwrap();
+assert_eq!(built.molecule.atom(oxygen).degree(), 2); // the serine's, now carrying the phosphate
+assert_eq!(peptides(&built.molecule)[0], built.chain); // what is found is what was built
+
+// A sequence read from text is a parse away; one with an X in it cannot be built.
+let read: AminoSequence = "GXA".parse().unwrap();
+assert!(build::peptide(&read, &PeptideOptions::default()).is_err());
+
+// DNA, with its sugars' handedness stated.
+let dna: NucleicSequence = "GATTACA".parse().unwrap();
+let strand = build::nucleic_acid(&dna, &NucleicOptions::default()).unwrap();
+assert_eq!(strand.chain.sequence(), dna);
+assert!(strand.chain.atom(2, NucleotideAtom::P).is_some());
 ```
 
 Look at each residue: its variant, its ends, its side chain (`mm-bio`):

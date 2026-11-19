@@ -61,7 +61,7 @@ fn amino_acid(input: &str) -> mm_bio::Residue {
 
 fn sequence_of(input: &str) -> String {
     match classify(&read(input)) {
-        Classification::Peptide(peptide) => peptide.sequence(),
+        Classification::Peptide(peptide) => peptide.sequence().to_string(),
         other => panic!("{input}: {other:?}"),
     }
 }
@@ -404,7 +404,10 @@ fn peptides_with_rings_and_bridges() {
     // Glutathione: Glu joined through its side chain to Cys-Gly, so the
     // run is Cys-Gly and the Glu is a residue apart, not recognised.
     let mol = read("N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O");
-    let runs: Vec<String> = peptides(&mol).iter().map(|p| p.sequence()).collect();
+    let runs: Vec<String> = peptides(&mol)
+        .iter()
+        .map(|p| p.sequence().to_string())
+        .collect();
     assert_eq!(runs, ["X", "CG"]);
     assert_eq!(
         sequence_of("N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O"),
@@ -413,7 +416,10 @@ fn peptides_with_rings_and_bridges() {
 
     // Two chains joined by a disulfide bridge: Cys-Gly and Ala-Cys.
     let mol = read("N[C@@H](CSSC[C@H](NC(=O)[C@H](C)N)C(=O)O)C(=O)NCC(=O)O");
-    let mut runs: Vec<String> = peptides(&mol).iter().map(|p| p.sequence()).collect();
+    let mut runs: Vec<String> = peptides(&mol)
+        .iter()
+        .map(|p| p.sequence().to_string())
+        .collect();
     runs.sort();
     assert_eq!(runs, ["AC", "CG"]);
 }
@@ -587,6 +593,7 @@ fn a_structure_translates_through_its_sequence() {
     };
     let protein = found.sequence().translate(&CodonTable::STANDARD);
     assert_eq!(protein, "MA");
+    let protein = protein.protein().to_string();
     assert_eq!(sequence_of(&peptide(&protein)), protein);
 }
 
@@ -742,7 +749,7 @@ fn chains_that_branch_or_come_in_pieces() {
     let runs = |input: &str| {
         let mut runs: Vec<String> = peptides(&read(input))
             .iter()
-            .map(|p| p.sequence())
+            .map(|p| p.sequence().to_string())
             .collect();
         runs.sort();
         runs
@@ -892,7 +899,7 @@ fn sequences_at_their_edges() {
     for table in [&CodonTable::STANDARD, &CodonTable::VERTEBRATE_MITOCHONDRIAL] {
         for frame in 0..3 {
             let protein = gene.skip(frame).translate(table);
-            assert_eq!(protein.len(), (gene.len() - frame) / 3);
+            assert_eq!(protein.codons().len(), (gene.len() - frame) / 3);
             assert_eq!(gene.to_rna().skip(frame).translate(table), protein);
         }
     }

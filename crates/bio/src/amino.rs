@@ -10,6 +10,7 @@ use mm_core::{
 use crate::atoms::AminoAtom;
 use crate::chain::{Chain, Unit, chains, names};
 use crate::named::{Named, reference};
+use crate::sequence::AminoSequence;
 
 /// The twenty amino acids of the standard genetic code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -524,7 +525,7 @@ pub struct Residue {
     /// What is on the carbonyl carbon.
     pub c_end: End,
     /// The atoms that have names, the backbone's first.
-    names: Locants<AminoAtom>,
+    pub(crate) names: Locants<AminoAtom>,
 }
 
 /// The atoms by name: [`atom`](Unit::atom) gives the one called `CA`, or
@@ -575,10 +576,13 @@ impl Residue {
 pub type Peptide = Chain<Residue>;
 
 impl Chain<Residue> {
-    /// The sequence in one-letter codes, N terminus first, with `X` for a
-    /// residue that is not one of the twenty: `GAVX`.
-    pub fn sequence(&self) -> String {
-        self.letters()
+    /// The sequence, N terminus first, with a residue that is not one of
+    /// the twenty not known: written, `GAVX`.
+    pub fn sequence(&self) -> AminoSequence {
+        self.units
+            .iter()
+            .map(|residue| residue.amino_acid)
+            .collect()
     }
 
     /// The N terminus: the backbone nitrogen of the first residue. `None`

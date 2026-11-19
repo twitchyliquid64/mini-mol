@@ -59,7 +59,7 @@ fn describe(mol: &Molecule) -> String {
         Classification::Peptide(peptide) => {
             let ring = if peptide.cyclic { "cyclic " } else { "" };
             line("kind", format!("{ring}peptide, {} residues", peptide.len()));
-            line("sequence", peptide.sequence());
+            line("sequence", peptide.sequence().to_string());
             let (first, last) = (&peptide.units[0], peptide.units.last().unwrap());
             if !peptide.cyclic && (first.n_end, last.c_end) != (End::Free, End::Free) {
                 line(

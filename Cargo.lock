@@ -156,6 +156,7 @@ dependencies = [
  "mm-draw",
  "mm-layout",
  "mm-parse",
+ "thiserror",
 ]
 
 [[package]]

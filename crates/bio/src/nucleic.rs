@@ -62,6 +62,16 @@ const TABLE: [(Nucleobase, &str, &str, &str); 5] = [
 ];
 
 impl Nucleobase {
+    /// The base as SMILES up to the nitrogen that carries the sugar, for
+    /// a sugar's 1′ carbon to be written after.
+    pub(crate) fn attached(self) -> &'static str {
+        let nucleoside = TABLE[self as usize].2;
+        let sugar = nucleoside
+            .rfind("C1OC(")
+            .expect("each is written base first");
+        &nucleoside[..sugar]
+    }
+
     pub const ALL: [Nucleobase; 5] = [
         Nucleobase::A,
         Nucleobase::C,
@@ -115,7 +125,7 @@ pub struct Nucleotide {
     /// Which base it is, if one of the five.
     pub base: Option<Nucleobase>,
     /// The atoms that have names.
-    names: Locants<NucleotideAtom>,
+    pub(crate) names: Locants<NucleotideAtom>,
 }
 
 /// The atoms by name: [`atom`](Unit::atom) gives the one called `C1'`,

@@ -8,7 +8,8 @@
 //! finders behind it are there for molecules that are more than one thing,
 //! or that hold these as parts: [`residues`], [`peptides`],
 //! [`nucleic_acids`], [`saccharides`] and [`lipid`]. Sequences as text, and
-//! translating one into protein, are in [`sequence`]. A molecule that is
+//! translating one into protein, are in [`sequence`]; making the molecule a
+//! sequence spells is [`build`]. A molecule that is
 //! none of these may still be an alcohol or a ketone: its functional groups
 //! are found by [`mm_algo::functional_groups`].
 //!
@@ -44,6 +45,7 @@
 
 mod amino;
 mod atoms;
+pub mod build;
 mod chain;
 mod classify;
 mod lipid;
