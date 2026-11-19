@@ -32,7 +32,7 @@ use thiserror::Error;
 use crate::kekule::{self, KekuleError};
 use crate::rings::{Ring, RingSystem, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
-use crate::{Atom, Bond, BondId, BondOrder, Element, Formula};
+use crate::{Atom, AtomMap, Bond, BondId, BondOrder, Element, Formula};
 
 /// Names one atom of a [`Molecule`].
 ///
@@ -263,6 +263,111 @@ impl MoleculeBuilder {
             geometry,
         });
         Ok(())
+    }
+
+    /// Adds a copy of `molecule`, or of part of it: the atoms `atom` gives,
+    /// as it gives them, in their order, with every bond between two atoms
+    /// that are kept. The map says which new atom each atom of `molecule`
+    /// became, `None` for one left out.
+    ///
+    /// This is how a molecule is changed, by building it again, and how
+    /// several are joined into one: copy each in, then bond them.
+    ///
+    /// ```
+    /// use mm_core::{Atom, BondOrder, Element, MoleculeBuilder};
+    ///
+    /// let mut b = MoleculeBuilder::new();
+    /// let carbon = b.add_atom(Element::Carbon);
+    /// let oxygen = b.add_atom(Element::Oxygen);
+    /// b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+    /// let methanol = b.build().unwrap().infer_hydrogens();
+    ///
+    /// // Two methanols less a water: dimethyl ether.
+    /// let mut b = MoleculeBuilder::new();
+    /// let first = b.append(&methanol, |atom| match atom.id() == oxygen {
+    ///     true => Some(Atom { hydrogens: Some(0), ..*atom }),
+    ///     false => Some(*atom),
+    /// });
+    /// let second = b.append(&methanol, |atom| (atom.id() != oxygen).then_some(*atom));
+    /// b.add_bond(first[oxygen].unwrap(), second[carbon].unwrap(), BondOrder::Single).unwrap();
+    /// let ether = b.build().unwrap();
+    /// assert_eq!(ether.formula().to_string(), "C2H6O");
+    /// assert_eq!(second[oxygen], None);
+    /// ```
+    ///
+    /// Stereo is kept where everything it is told by is kept. A centre that
+    /// lost its one hydrogen has a lone pair in its place, and the other
+    /// way round; one whose neighbours no longer fit is no longer stated.
+    /// As when it is set by hand, a centre or a double bond's geometry
+    /// wants the bonds around it added first, so bond a copied centre to
+    /// nothing more.
+    pub fn append(
+        &mut self,
+        molecule: &Molecule,
+        mut atom: impl FnMut(AtomRef<'_>) -> Option<Atom>,
+    ) -> AtomMap<Option<AtomId>> {
+        let new: AtomMap<Option<(AtomId, Atom)>> = molecule
+            .atoms()
+            .map(|old| atom(old).map(|atom| (self.add_atom(atom), atom)))
+            .collect();
+        let id = |old: AtomId| new[old].map(|(id, _)| id);
+
+        for bond in &molecule.bonds {
+            let (Some(x), Some(y)) = (id(bond.a), id(bond.b)) else {
+                continue;
+            };
+            self.push_bond(x, y, bond.order, bond.aromatic)
+                .expect("the bond was in the molecule, so its atoms are distinct and joined once");
+        }
+
+        for centre in &molecule.stereocentres {
+            let Some((at, atom)) = new[centre.centre] else {
+                continue;
+            };
+            let old = centre.neighbours();
+            let has = |n: Neighbour| old.contains(&n);
+            let swap = match atom.hydrogens {
+                Some(0) if has(Neighbour::Hydrogen) && !has(Neighbour::LonePair) => {
+                    Some((Neighbour::Hydrogen, Neighbour::LonePair))
+                }
+                Some(1) if has(Neighbour::LonePair) && !has(Neighbour::Hydrogen) => {
+                    Some((Neighbour::LonePair, Neighbour::Hydrogen))
+                }
+                _ => None,
+            };
+            let mut kept = true;
+            let neighbours = old.map(|n| match n {
+                Neighbour::Atom(old) => match id(old) {
+                    Some(to) => Neighbour::Atom(to),
+                    None => {
+                        kept = false;
+                        n
+                    }
+                },
+                other => match swap {
+                    Some((from, to)) if other == from => to,
+                    _ => other,
+                },
+            });
+            if kept {
+                // Refused if the neighbours no longer fit the atom.
+                let _ = self.set_tetrahedral(at, neighbours, centre.winding());
+            }
+        }
+
+        for bond in &molecule.bonds {
+            let Some(stereo) = bond.stereo else {
+                continue;
+            };
+            let (beside_x, beside_y) = stereo.references();
+            if let (Some(x), Some(y), Some(beside_x), Some(beside_y)) =
+                (id(bond.a), id(bond.b), id(beside_x), id(beside_y))
+            {
+                let _ = self.set_bond_stereo((x, beside_x), (y, beside_y), stereo.geometry());
+            }
+        }
+
+        new.iter().map(|(_, new)| new.map(|(id, _)| id)).collect()
     }
 
     /// Freezes the molecule. Every id this builder handed out names the same
