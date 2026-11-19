@@ -68,11 +68,11 @@ impl<'m> AtomRef<'m> {
     /// five-bonded carbon would.
     ///
     /// ```
-    /// use mm_core::{Element, MoleculeBuilder};
+    /// use mm_core::{Element, Hydrogens, MoleculeBuilder};
     ///
     /// let mut b = MoleculeBuilder::new();
     /// let o = b.add_atom(Element::Oxygen);
-    /// let water = b.build()?.infer_hydrogens();
+    /// let water = b.build(Hydrogens::Infer)?;
     /// assert_eq!(water.atom(o).lone_pairs(), Some(2));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -97,7 +97,7 @@ impl<'m> AtomRef<'m> {
     /// `None` when [`lone_pairs`](Self::lone_pairs) is.
     ///
     /// ```
-    /// use mm_core::{BondOrder, Element, MoleculeBuilder};
+    /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
     ///
     /// // Formaldehyde: two hydrogens and an oxygen around the carbon, one
     /// // carbon and two lone pairs around the oxygen.
@@ -105,7 +105,7 @@ impl<'m> AtomRef<'m> {
     /// let c = b.add_atom(Element::Carbon);
     /// let o = b.add_atom(Element::Oxygen);
     /// b.add_bond(c, o, BondOrder::Double)?;
-    /// let formaldehyde = b.build()?.infer_hydrogens();
+    /// let formaldehyde = b.build(Hydrogens::Infer)?;
     /// assert_eq!(formaldehyde.atom(c).steric_number(), Some(3));
     /// assert_eq!(formaldehyde.atom(o).steric_number(), Some(3));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -142,7 +142,7 @@ impl<'m> AtomRef<'m> {
     /// bonding; their steric numbers, 5 and 6, still give their shapes.
     ///
     /// ```
-    /// use mm_core::{BondOrder, Element, Hybridisation, MoleculeBuilder};
+    /// use mm_core::{BondOrder, Element, Hybridisation, Hydrogens, MoleculeBuilder};
     ///
     /// // Acetonitrile, CH₃–C≡N.
     /// let mut b = MoleculeBuilder::new();
@@ -151,7 +151,7 @@ impl<'m> AtomRef<'m> {
     /// let n = b.add_atom(Element::Nitrogen);
     /// b.add_bond(methyl, nitrile, BondOrder::Single)?;
     /// b.add_bond(nitrile, n, BondOrder::Triple)?;
-    /// let mol = b.build()?.infer_hydrogens();
+    /// let mol = b.build(Hydrogens::Infer)?;
     /// assert_eq!(mol.atom(methyl).hybridisation(), Some(Hybridisation::Sp3));
     /// assert_eq!(mol.atom(nitrile).hybridisation(), Some(Hybridisation::Sp));
     /// assert_eq!(mol.atom(n).hybridisation(), Some(Hybridisation::Sp));

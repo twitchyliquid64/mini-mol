@@ -78,6 +78,7 @@ impl fmt::Display for Formula {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Hydrogens;
     use crate::{Atom, BondOrder, MoleculeBuilder};
 
     fn with_h(element: Element, hydrogens: u8) -> Atom {
@@ -94,7 +95,10 @@ mod tests {
         let c = b.add_atom(with_h(Element::Carbon, 3));
         let cl = b.add_atom(with_h(Element::Chlorine, 0));
         b.add_bond(c, cl, BondOrder::Single).unwrap();
-        assert_eq!(b.build().unwrap().formula().to_string(), "CH3Cl");
+        assert_eq!(
+            b.build(Hydrogens::AsStated).unwrap().formula().to_string(),
+            "CH3Cl"
+        );
 
         // No carbon: alphabetical, hydrogen included. Ammonium chloride.
         let mut b = MoleculeBuilder::new();
@@ -106,7 +110,7 @@ mod tests {
             charge: -1,
             ..with_h(Element::Chlorine, 0)
         });
-        let formula = b.build().unwrap().formula();
+        let formula = b.build(Hydrogens::AsStated).unwrap().formula();
         assert_eq!(formula.to_string(), "ClH4N");
         assert_eq!(formula.charge(), 0);
         assert_eq!(formula.count(Element::Hydrogen), 4);

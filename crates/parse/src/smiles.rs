@@ -58,8 +58,8 @@ mod write;
 use std::collections::HashMap;
 
 use mm_core::{
-    Atom, AtomId, AtomMap, BondError, BondId, BondMap, BondOrder, Element, Geometry, KekuleError,
-    Molecule, MoleculeBuilder, Neighbour, Winding,
+    Atom, AtomId, AtomMap, BondError, BondId, BondMap, BondOrder, Element, Geometry, Hydrogens,
+    KekuleError, Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 use nom::{
     IResult, Parser,
@@ -180,6 +180,27 @@ pub struct Error {
     /// The byte offset in the input the problem was found at.
     pub offset: usize,
     pub kind: ErrorKind,
+}
+
+impl Error {
+    /// The error for someone to read, with the SMILES it is in and a mark
+    /// under where it was found:
+    ///
+    /// ```
+    /// let input = "CC(C";
+    /// let error = mm_parse::smiles::parse(input).unwrap_err();
+    /// assert_eq!(error.pointed(input), "branch not closed\n  CC(C\n    ^");
+    /// ```
+    ///
+    /// `input` is what was given to [`parse`]. The mark is placed by
+    /// characters, not bytes, so it sits right under a title that is not
+    /// ASCII.
+    pub fn pointed(&self, input: &str) -> String {
+        // An offset off the end, or inside a character, marks the end.
+        let before = input.get(..self.offset).unwrap_or(input);
+        let column = before.chars().count();
+        format!("{}\n  {input}\n  {}^", self.kind, " ".repeat(column))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -603,7 +624,7 @@ impl Reader {
         }
 
         let skeleton = std::mem::take(&mut self.skeleton)
-            .build()
+            .build(Hydrogens::AsStated)
             .expect("single bonds always have a Kekulé form");
         let on_ring = |a, b| {
             let bond = skeleton.bond_between(a, b).expect("bonded when read");
@@ -648,13 +669,10 @@ impl Reader {
         self.tetrahedral_centres(&ids, &mut builder);
         self.double_bond_geometries(&mut builder)?;
 
-        let molecule = builder
-            .build()
-            .map_err(|e| Error {
-                offset: self.atoms[e.atom.index()].offset,
-                kind: e.into(),
-            })?
-            .infer_hydrogens();
+        let molecule = builder.build(Hydrogens::Infer).map_err(|e| Error {
+            offset: self.atoms[e.atom.index()].offset,
+            kind: e.into(),
+        })?;
 
         let bond = |a, b| {
             let bond = molecule.bond_between(a, b).expect("bonded when read");

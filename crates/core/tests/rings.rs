@@ -1,7 +1,9 @@
 //! Rings, ring systems, Kekulé forms and Hückel's rule, on molecules whose
 //! answers are known.
 
-use mm_core::{Atom, BondOrder, Element, Huckel, KekuleError, Molecule, MoleculeBuilder};
+use mm_core::{
+    Atom, BondOrder, Element, Huckel, Hydrogens, KekuleError, Molecule, MoleculeBuilder,
+};
 
 /// Builds a molecule from a compact description.
 ///
@@ -28,7 +30,7 @@ fn build(atoms: &str, bonds: &str) -> Result<Molecule, KekuleError> {
         }
         .unwrap();
     }
-    b.build()
+    b.build(Hydrogens::AsStated)
 }
 
 fn atom(token: &str) -> Atom {

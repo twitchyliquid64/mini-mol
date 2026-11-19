@@ -26,7 +26,7 @@ pub use kekule::KekuleError;
 pub use locants::{Label, LocantError, Locants};
 pub use maps::{AtomMap, BondMap, IdMap};
 pub use matching::{Matching, StereoMatching};
-pub use molecule::{AtomId, AtomRef, BondError, BondRef, Molecule, MoleculeBuilder};
+pub use molecule::{AtomId, AtomRef, BondError, BondRef, Hydrogens, Molecule, MoleculeBuilder};
 pub use orbitals::{Occupant, ValenceOrbitals};
 pub use periodic::{Block, Group, Period};
 pub use rings::{Huckel, Ring, RingSystem};

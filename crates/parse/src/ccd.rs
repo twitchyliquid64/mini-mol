@@ -18,7 +18,8 @@
 //! Read, and for now dropped: coordinates and stereo configuration.
 
 use mm_core::{
-    Atom, AtomId, BondError, BondOrder, Element, KekuleError, Locants, Molecule, MoleculeBuilder,
+    Atom, AtomId, BondError, BondOrder, Element, Hydrogens, KekuleError, Locants, Molecule,
+    MoleculeBuilder,
 };
 use thiserror::Error;
 
@@ -223,7 +224,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
     Ok(Component {
         id,
         name,
-        molecule: builder.build()?,
+        molecule: builder.build(Hydrogens::AsStated)?,
         names,
     })
 }

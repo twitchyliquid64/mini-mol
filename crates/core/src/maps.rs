@@ -6,13 +6,13 @@
 //! [`BondMap`] the same by [`BondId`]:
 //!
 //! ```
-//! use mm_core::{AtomMap, BondOrder, Element, MoleculeBuilder};
+//! use mm_core::{AtomMap, BondOrder, Element, Hydrogens, MoleculeBuilder};
 //!
 //! let mut b = MoleculeBuilder::new();
 //! let carbon = b.add_atom(Element::Carbon);
 //! let oxygen = b.add_atom(Element::Oxygen);
 //! b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
-//! let methanol = b.build().unwrap();
+//! let methanol = b.build(Hydrogens::AsStated).unwrap();
 //!
 //! let mut seen = AtomMap::new(&methanol, false);
 //! seen[oxygen] = true;
@@ -196,6 +196,7 @@ impl<I: Id, T> IndexMut<I> for IdMap<I, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Hydrogens;
     use crate::{BondOrder, Element, MoleculeBuilder};
 
     #[test]
@@ -205,7 +206,7 @@ mod tests {
             [Element::Carbon, Element::Nitrogen, Element::Oxygen].map(|e| b.add_atom(e));
         b.add_bond(c, n, BondOrder::Single).unwrap();
         b.add_bond(c, o, BondOrder::Double).unwrap();
-        let mol = b.build().unwrap();
+        let mol = b.build(Hydrogens::AsStated).unwrap();
 
         let mut atoms = AtomMap::new(&mol, 0);
         atoms[o] += 2;

@@ -185,7 +185,7 @@ fn each_atom_has_the_orbitals_it_has_read_from_the_components_smiles() {
             .map_onto_with(&read, ignore_stereo)
             .unwrap_or_else(|| panic!("{}: not the same molecule as {input}", component.id()));
         for atom in mol.atoms() {
-            let Some(other) = image[atom.id().index()] else {
+            let Some(other) = image[atom.id()] else {
                 continue;
             };
             let other = read.atom(other);

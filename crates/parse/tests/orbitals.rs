@@ -3,7 +3,9 @@
 mod common;
 
 use common::check;
-use mm_core::{Atom, BondOrder, Element, Molecule, MoleculeBuilder, Occupant, ValenceOrbitals};
+use mm_core::{
+    Atom, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder, Occupant, ValenceOrbitals,
+};
 use mm_parse::smiles;
 
 fn read(input: &str) -> Molecule {
@@ -319,7 +321,7 @@ fn a_pyridine_bound_to_a_metal_lends_its_lone_pair() {
         ..Atom::new(Element::Copper)
     });
     b.add_bond(ring[0], copper, BondOrder::Single).unwrap();
-    let mol = b.build().unwrap().infer_hydrogens();
+    let mol = b.build(Hydrogens::Infer).unwrap();
     check(&mol);
     assert_eq!(mol.atom(ring[0]).hydrogens, Some(0));
     let nitrogen = mol.atom(ring[0]).valence_orbitals().unwrap();
@@ -352,7 +354,7 @@ fn metal_bound_ligands_read_from_smiles() {
 fn unknown_hydrogens_give_no_answer() {
     let mut b = MoleculeBuilder::new();
     let c = b.add_atom(Element::Carbon);
-    let mol = b.build().unwrap();
+    let mol = b.build(Hydrogens::AsStated).unwrap();
     assert_eq!(mol.atom(c).valence_orbitals(), None);
     assert!(mol.infer_hydrogens().atom(c).valence_orbitals().is_some());
 }

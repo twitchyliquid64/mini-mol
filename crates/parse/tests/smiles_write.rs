@@ -2,7 +2,7 @@
 //! gives the same molecule.
 
 use mm_core::{
-    AtomId, BondOrder, Element, Geometry, Molecule, MoleculeBuilder, Neighbour, Winding,
+    AtomId, BondOrder, Element, Geometry, Hydrogens, Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 use mm_parse::ccd;
 use mm_parse::smiles::{self, write};
@@ -137,7 +137,7 @@ fn renumbered(mol: &Molecule, order: impl Fn(usize) -> usize) -> Molecule {
             .unwrap();
         }
     }
-    b.build().unwrap()
+    b.build(Hydrogens::AsStated).unwrap()
 }
 
 const MOLECULES: &[&str] = &[
@@ -306,7 +306,7 @@ fn aromatic_bonds_the_reader_would_not_take_are_written_as_held() {
     let c2 = b.add_atom(Element::Carbon);
     b.add_aromatic_bond(c1, c2, Some(BondOrder::Double))
         .unwrap();
-    assert_eq!(write(&b.build().unwrap()), "C=C");
+    assert_eq!(write(&b.build(Hydrogens::AsStated).unwrap()), "C=C");
 
     // A ring holding an element with no lowercase form.
     let mut b = MoleculeBuilder::new();
@@ -321,7 +321,7 @@ fn aromatic_bonds_the_reader_would_not_take_are_written_as_held() {
         b.add_aromatic_bond(ring[i], ring[(i + 1) % 6], Some(order))
             .unwrap();
     }
-    let written = write(&b.build().unwrap().infer_hydrogens());
+    let written = write(&b.build(Hydrogens::Infer).unwrap());
     assert_eq!(written, "[SiH]1=CC=[SiH]C=C1");
     assert_eq!(read(&written).formula().to_string(), "C4H6Si2");
 }
@@ -334,7 +334,7 @@ fn hydrogens_not_known_are_left_to_the_reader() {
     let fe = b.add_atom(Element::Iron);
     b.add_bond(c, o, BondOrder::Single).unwrap();
     b.add_bond(o, fe, BondOrder::Single).unwrap();
-    assert_eq!(write(&b.build().unwrap()), "CO[Fe]");
+    assert_eq!(write(&b.build(Hydrogens::AsStated).unwrap()), "CO[Fe]");
 }
 
 /// The CCD's molecules, with their hydrogens as atoms, read back with the

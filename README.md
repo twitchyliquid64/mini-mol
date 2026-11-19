@@ -32,7 +32,7 @@ assert_eq!(smiles::write(mol), "Cn1cnc2c1c(=O)n(C)c(=O)n2C");
 Build a molecule by hand. A built molecule never changes, so its ids stay valid:
 
 ```rust
-use mm_core::{BondOrder, Element, MoleculeBuilder};
+use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
 
 // Formic acid.
 let mut b = MoleculeBuilder::new();
@@ -41,7 +41,7 @@ let carbonyl = b.add_atom(Element::Oxygen);
 let hydroxyl = b.add_atom(Element::Oxygen);
 b.add_bond(carbon, carbonyl, BondOrder::Double).unwrap();
 b.add_bond(carbon, hydroxyl, BondOrder::Single).unwrap();
-let mol = b.build().unwrap().infer_hydrogens();
+let mol = b.build(Hydrogens::Infer).unwrap();
 
 assert_eq!(mol.atom(hydroxyl).hydrogens, Some(1));
 assert_eq!(mol.formula().to_string(), "CH2O2");
@@ -118,7 +118,8 @@ assert!(!alanine.is_same_molecule(&read("N[C@H](C)C(=O)O")));
 
 // Which atom is which: the methyl carbon, first here, is fifth there.
 let map = toluene.map_onto(&read("c1ccc(C)cc1")).unwrap();
-assert_eq!(map[0].unwrap().index(), 4);
+let methyl = toluene.atoms().next().unwrap().id();
+assert_eq!(map[methyl].unwrap().index(), 4);
 ```
 
 Read a component of the PDB's Chemical Component Dictionary, and find atoms by their PDB names:

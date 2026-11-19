@@ -28,10 +28,7 @@ pub fn run(args: ClassifyArgs) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            let column = input[..e.offset.min(input.len())].chars().count();
-            eprintln!("error: {}", e.kind);
-            eprintln!("  {input}");
-            eprintln!("  {}^", " ".repeat(column));
+            eprintln!("error: {}", e.pointed(&input));
             ExitCode::FAILURE
         }
     }

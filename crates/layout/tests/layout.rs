@@ -258,7 +258,9 @@ fn the_same_molecule_gets_the_same_layout() {
 
 #[test]
 fn nothing_lays_out_as_nothing() {
-    let empty = mm_core::MoleculeBuilder::new().build().unwrap();
+    let empty = mm_core::MoleculeBuilder::new()
+        .build(mm_core::Hydrogens::AsStated)
+        .unwrap();
     let layout = layout(&empty);
     assert!(layout.is_empty());
     assert_eq!(layout.bounds(), None);

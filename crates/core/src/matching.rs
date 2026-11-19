@@ -42,9 +42,9 @@ impl Molecule {
     /// - **Atoms** agree in element, charge, isotope and number of
     ///   hydrogens. Hydrogens count the same as atoms of their own or as a
     ///   count on their neighbour ([`Atom::hydrogens`](crate::Atom::hydrogens)).
-    ///   A count not yet known matches only another not known, so call
-    ///   [`infer_hydrogens`](Molecule::infer_hydrogens) first on a molecule
-    ///   built by hand.
+    ///   A count not yet known matches only another not known, so build a
+    ///   molecule made by hand with
+    ///   [`Hydrogens::Infer`](crate::Hydrogens::Infer).
     /// - **Bonds** agree in order, except that rings of alternating single
     ///   and double bonds may have them either way round: the two Kekulé
     ///   forms of a benzene ring are the same molecule. Whether the source
@@ -75,13 +75,13 @@ impl Molecule {
 
     /// The atom of `other` each atom of this molecule corresponds to, if
     /// they are the same molecule as [`is_same_molecule`](Self::is_same_molecule)
-    /// has it: entry `i` is for the atom with [`AtomId::index`] `i`.
+    /// has it, looked up by this molecule's atom: `map[atom]`.
     ///
     /// Where the molecule has symmetry there are several ways to map it and
     /// this is one of them. A hydrogen atom that was counted on its
-    /// neighbour has no entry (`None`), since `other` may hold it only as a
-    /// count.
-    pub fn map_onto(&self, other: &Molecule) -> Option<Vec<Option<AtomId>>> {
+    /// neighbour maps to nothing (`None`), since `other` may hold it only
+    /// as a count.
+    pub fn map_onto(&self, other: &Molecule) -> Option<AtomMap<Option<AtomId>>> {
         self.map_onto_with(other, Matching::default())
     }
 
@@ -90,7 +90,7 @@ impl Molecule {
         &self,
         other: &Molecule,
         matching: Matching,
-    ) -> Option<Vec<Option<AtomId>>> {
+    ) -> Option<AtomMap<Option<AtomId>>> {
         let (a, b) = (
             View::new(self, matching.stereo),
             View::new(other, matching.stereo),

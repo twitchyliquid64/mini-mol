@@ -36,9 +36,8 @@
 //! Charges that a hydrogen accounts for are taken off first
 //! ([`mm_algo::neutralise`]), so a zwitterion or a phosphate written `[O-]`
 //! is read like the neutral form. Hydrogens may be atoms or counts, but the
-//! counts must be known: call
-//! [`infer_hydrogens`](mm_core::Molecule::infer_hydrogens) on a molecule
-//! built by hand. Tautomers are told apart by the references, which list
+//! counts must be known: build a molecule made by hand with
+//! [`Hydrogens::Infer`](mm_core::Hydrogens::Infer). Tautomers are told apart by the references, which list
 //! both forms of histidine's ring and arginine's guanidine. What a residue
 //! was before its charges were taken off is kept as its
 //! [`side_chain_charge`](Residue::side_chain_charge) and [`Variant`].

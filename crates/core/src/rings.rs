@@ -97,7 +97,7 @@ impl Ring {
     /// ([`Molecule::infer_hydrogens`]).
     ///
     /// ```
-    /// use mm_core::{BondOrder, Element, Huckel, MoleculeBuilder};
+    /// use mm_core::{BondOrder, Element, Huckel, Hydrogens, MoleculeBuilder};
     ///
     /// // Benzene, drawn in one of its Kekulé forms.
     /// let mut b = MoleculeBuilder::new();
@@ -106,7 +106,7 @@ impl Ring {
     ///     let order = if i % 2 == 0 { BondOrder::Double } else { BondOrder::Single };
     ///     b.add_bond(atoms[i], atoms[(i + 1) % 6], order)?;
     /// }
-    /// let benzene = b.build()?.infer_hydrogens();
+    /// let benzene = b.build(Hydrogens::Infer)?;
     /// let ring = &benzene.rings()[0];
     /// assert_eq!(ring.pi_electrons(), Some(6));
     /// assert_eq!(ring.huckel(), Huckel::Aromatic);

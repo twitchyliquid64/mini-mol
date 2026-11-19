@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use mm_core::{
-    Atom, AtomId, BondId, BondOrder, BondRef, Element, Molecule, MoleculeBuilder, Neighbour,
-    Winding,
+    Atom, AtomId, BondId, BondOrder, BondRef, Element, Hydrogens, Molecule, MoleculeBuilder,
+    Neighbour, Winding,
 };
 
 /// Writes `molecule` as SMILES.
@@ -322,7 +322,7 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
             }
             .expect("the molecule's own bonds");
         }
-        let misread: Vec<usize> = match builder.build() {
+        let misread: Vec<usize> = match builder.build(Hydrogens::AsStated) {
             Err(e) => vec![e.atom.index()],
             Ok(read) => (0..graph.ids.len())
                 .filter(|&i| read.atom(ids[i]).bond_sum() != graph.bond_sum(i))

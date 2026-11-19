@@ -160,7 +160,7 @@ impl<'m> AtomRef<'m> {
     /// `C[N+](=O)[O-]`, they have an answer.
     ///
     /// ```
-    /// use mm_core::{BondOrder, Element, MoleculeBuilder, Occupant};
+    /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder, Occupant};
     ///
     /// // Formaldehyde's oxygen: a σ bond and two lone pairs in its sp²
     /// // hybrids, and the π bond in its p orbital.
@@ -168,7 +168,7 @@ impl<'m> AtomRef<'m> {
     /// let c = b.add_atom(Element::Carbon);
     /// let o = b.add_atom(Element::Oxygen);
     /// b.add_bond(c, o, BondOrder::Double)?;
-    /// let formaldehyde = b.build()?.infer_hydrogens();
+    /// let formaldehyde = b.build(Hydrogens::Infer)?;
     /// let orbitals = formaldehyde.atom(o).valence_orbitals().unwrap();
     /// assert_eq!(orbitals.to_string(), "sp2 (σ, lone pair, lone pair) p (π)");
     /// assert_eq!(orbitals.count(Occupant::LonePair), 2);
@@ -233,6 +233,7 @@ impl<'m> AtomRef<'m> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Hydrogens;
     use crate::{Atom, BondOrder, Element, Molecule, MoleculeBuilder};
 
     /// Two atoms joined by a bond of `order`, hydrogens inferred.
@@ -241,7 +242,7 @@ mod tests {
         let x = builder.add_atom(a);
         let y = builder.add_atom(b);
         builder.add_bond(x, y, order).unwrap();
-        builder.build().unwrap().infer_hydrogens()
+        builder.build(Hydrogens::Infer).unwrap()
     }
 
     fn first(mol: &Molecule) -> ValenceOrbitals {
@@ -282,7 +283,7 @@ mod tests {
         let methane = {
             let mut b = MoleculeBuilder::new();
             b.add_atom(Element::Carbon);
-            b.build().unwrap().infer_hydrogens()
+            b.build(Hydrogens::Infer).unwrap()
         };
         assert_eq!(first(&methane).to_string(), "sp3 (σH, σH, σH, σH)");
         let formaldehyde = pair(Element::Oxygen, Element::Carbon, BondOrder::Double);
@@ -323,7 +324,7 @@ mod tests {
                 hydrogens: Some(hydrogens),
                 ..Atom::new(Element::Carbon)
             });
-            first(&b.build().unwrap())
+            first(&b.build(Hydrogens::AsStated).unwrap())
         };
         let cation = methyl(1, 3);
         let radical = methyl(0, 3);
@@ -343,7 +344,7 @@ mod tests {
         let o = b.add_atom(Element::Oxygen);
         let h = b.add_atom(Element::Hydrogen);
         b.add_bond(o, h, BondOrder::Single).unwrap();
-        let mol = b.build().unwrap().infer_hydrogens();
+        let mol = b.build(Hydrogens::Infer).unwrap();
         let oxygen = mol.atom(o).valence_orbitals().unwrap();
         // One hydrogen as an atom, one inferred as a count.
         assert_eq!(oxygen.count(Occupant::Hydrogen), 1);

@@ -1,7 +1,7 @@
 //! Lone pairs, steric numbers and hybridisation of atoms in well-known
 //! molecules, read from SMILES.
 
-use mm_core::{Element, Hybridisation, Molecule};
+use mm_core::{Element, Hybridisation, Hydrogens, Molecule};
 use mm_parse::smiles;
 
 use Hybridisation::{S, Sp, Sp2, Sp3};
@@ -154,7 +154,7 @@ fn bonds_to_metals() {
 fn unknown_hydrogens_give_no_answer() {
     let mut b = mm_core::MoleculeBuilder::new();
     let c = b.add_atom(Element::Carbon);
-    let mol = b.build().unwrap();
+    let mol = b.build(Hydrogens::AsStated).unwrap();
     let atom = mol.atom(c);
     assert_eq!(atom.lone_pairs(), None);
     assert_eq!(atom.steric_number(), None);

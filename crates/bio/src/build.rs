@@ -31,7 +31,7 @@
 
 use std::collections::HashMap;
 
-use mm_core::{Atom, AtomId, AtomMap, BondOrder, Element, Molecule, MoleculeBuilder};
+use mm_core::{Atom, AtomId, AtomMap, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder};
 use thiserror::Error;
 
 use crate::amino::{Cap, End, Residue, Variant};
@@ -249,7 +249,9 @@ pub fn peptide(
     }
 
     Ok(Built {
-        molecule: b.build().expect("no aromatic bond is left open"),
+        molecule: b
+            .build(Hydrogens::AsStated)
+            .expect("no aromatic bond is left open"),
         chain: Chain {
             units,
             cyclic: options.cyclic,
@@ -367,7 +369,9 @@ pub fn nucleic_acid(
     }
 
     Ok(Built {
-        molecule: b.build().expect("no aromatic bond is left open"),
+        molecule: b
+            .build(Hydrogens::AsStated)
+            .expect("no aromatic bond is left open"),
         chain: Chain {
             units,
             cyclic: false,

@@ -80,6 +80,7 @@ impl<T: Copy, L: Copy> Named<T, L> {
             .find_map(|known| {
                 let onto = part.map_onto_with(&known.mol, matching)?;
                 let labels = onto
+                    .values()
                     .iter()
                     .zip(&atoms)
                     .filter_map(|(to, &id)| Some((known.labels[(*to)?.index()]?, id)))

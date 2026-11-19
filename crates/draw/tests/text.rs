@@ -113,6 +113,8 @@ fn wedges_are_drawn_solid_or_dotted() {
 
 #[test]
 fn nothing_draws_as_nothing() {
-    let mol = mm_core::MoleculeBuilder::new().build().unwrap();
+    let mol = mm_core::MoleculeBuilder::new()
+        .build(mm_core::Hydrogens::AsStated)
+        .unwrap();
     assert_eq!(text(&layout(&mol)), "");
 }

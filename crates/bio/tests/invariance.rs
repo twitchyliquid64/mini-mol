@@ -7,7 +7,7 @@ use mm_bio::{
     AminoAcid, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, Residue, Sugar, Unit,
     Variant, classify, nucleic_acids, peptides, residues,
 };
-use mm_core::{Atom, AtomId, BondOrder, Element, Molecule, MoleculeBuilder, Neighbour};
+use mm_core::{Atom, AtomId, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour};
 use mm_parse::smiles;
 
 fn read(input: &str) -> Molecule {
@@ -83,7 +83,7 @@ fn held(mol: &Molecule, order: impl Fn(usize) -> usize, explicit: bool) -> Molec
             .unwrap();
         }
     }
-    b.build().unwrap()
+    b.build(Hydrogens::AsStated).unwrap()
 }
 
 /// Where each atom goes when a molecule's atoms are put in another order.

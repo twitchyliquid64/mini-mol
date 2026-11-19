@@ -68,6 +68,50 @@ pub enum BondError {
     AlreadyBonded(AtomId, AtomId),
 }
 
+/// What [`MoleculeBuilder::build`] does about hydrogens the atoms do not
+/// state: those whose [`Atom::hydrogens`] is `None`.
+///
+/// Every build says which, because the two give different molecules and
+/// neither is a safe thing to get by not thinking about it. A carbon added
+/// as a bare [`Element`] with one bond is a methyl group if its hydrogens
+/// are inferred, and an atom of unknown hydrogen count if not, which reads
+/// as none wherever a count is needed: in the formula, in matching, in
+/// what the molecule is recognised as.
+///
+/// ```
+/// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
+///
+/// let mut b = MoleculeBuilder::new();
+/// let carbon = b.add_atom(Element::Carbon);
+/// let oxygen = b.add_atom(Element::Oxygen);
+/// b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+///
+/// let methanol = b.clone().build(Hydrogens::Infer).unwrap();
+/// assert_eq!(methanol.atom(carbon).hydrogens, Some(3));
+/// assert_eq!(methanol.formula().to_string(), "CH4O");
+///
+/// let skeleton = b.build(Hydrogens::AsStated).unwrap();
+/// assert_eq!(skeleton.atom(carbon).hydrogens, None);
+/// assert_eq!(skeleton.formula().to_string(), "CO");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Hydrogens {
+    /// Fill in each count not stated from the atom's bonds and its
+    /// element's usual valences, as SMILES does for `C` and `O`: what
+    /// [`Molecule::infer_hydrogens`] does, which says what it cannot
+    /// infer. Counts that are stated, zero included, are kept.
+    ///
+    /// This is what a molecule built by hand from elements and bonds
+    /// nearly always wants.
+    Infer,
+    /// Leave each count as the atoms state it, `None` where they do not.
+    ///
+    /// For a source that states every count, as the CCD does by listing
+    /// each hydrogen as an atom, and for a skeleton whose hydrogens are
+    /// not wanted or not yet known.
+    AsStated,
+}
+
 /// Assembles a [`Molecule`] an atom and a bond at a time.
 #[derive(Debug, Clone, Default)]
 pub struct MoleculeBuilder {
@@ -274,13 +318,13 @@ impl MoleculeBuilder {
     /// several are joined into one: copy each in, then bond them.
     ///
     /// ```
-    /// use mm_core::{Atom, BondOrder, Element, MoleculeBuilder};
+    /// use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
     ///
     /// let mut b = MoleculeBuilder::new();
     /// let carbon = b.add_atom(Element::Carbon);
     /// let oxygen = b.add_atom(Element::Oxygen);
     /// b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
-    /// let methanol = b.build().unwrap().infer_hydrogens();
+    /// let methanol = b.build(Hydrogens::Infer).unwrap();
     ///
     /// // Two methanols less a water: dimethyl ether.
     /// let mut b = MoleculeBuilder::new();
@@ -290,7 +334,7 @@ impl MoleculeBuilder {
     /// });
     /// let second = b.append(&methanol, |atom| (atom.id() != oxygen).then_some(*atom));
     /// b.add_bond(first[oxygen].unwrap(), second[carbon].unwrap(), BondOrder::Single).unwrap();
-    /// let ether = b.build().unwrap();
+    /// let ether = b.build(Hydrogens::AsStated).unwrap();
     /// assert_eq!(ether.formula().to_string(), "C2H6O");
     /// assert_eq!(second[oxygen], None);
     /// ```
@@ -373,10 +417,14 @@ impl MoleculeBuilder {
     /// Freezes the molecule. Every id this builder handed out names the same
     /// atom in the molecule.
     ///
+    /// `hydrogens` says what to do about atoms that do not state how many
+    /// hydrogens they have: [`Hydrogens::Infer`] them, or leave them
+    /// [`Hydrogens::AsStated`].
+    ///
     /// Aromatic bonds added with no order are made single or double first,
     /// as the [`crate::kekule`] module describes, which fails if no
     /// arrangement fits. Then the molecule's rings are found.
-    pub fn build(self) -> Result<Molecule, KekuleError> {
+    pub fn build(self, hydrogens: Hydrogens) -> Result<Molecule, KekuleError> {
         let mut bonds = self.bonds;
         kekule::assign(&self.atoms, &mut bonds, &self.adjacency, &self.open)?;
         let mut stereocentres = self.stereocentres;
@@ -389,7 +437,10 @@ impl MoleculeBuilder {
             stereocentres,
         };
         molecule.rings = Rings::find(&molecule);
-        Ok(molecule)
+        Ok(match hydrogens {
+            Hydrogens::Infer => molecule.infer_hydrogens(),
+            Hydrogens::AsStated => molecule,
+        })
     }
 }
 
@@ -781,7 +832,7 @@ mod tests {
         b.add_bond(carboxyl, carbonyl_o, BondOrder::Double).unwrap();
         b.add_bond(carboxyl, hydroxyl_o, BondOrder::Single).unwrap();
         (
-            b.build().unwrap(),
+            b.build(Hydrogens::AsStated).unwrap(),
             [methyl, carboxyl, carbonyl_o, hydroxyl_o],
         )
     }
@@ -876,7 +927,7 @@ mod tests {
                 let o = b.add_atom(Element::Oxygen);
                 b.add_bond(s, o, order).unwrap();
             }
-            b.build().unwrap().infer_hydrogens().atom(s).hydrogens
+            b.build(Hydrogens::Infer).unwrap().atom(s).hydrogens
         };
         assert_eq!(sulfur_h(&[]), Some(1));
         assert_eq!(sulfur_h(&[BondOrder::Double]), Some(0));
@@ -891,7 +942,7 @@ mod tests {
             hydrogens: Some(0),
             ..Atom::new(Element::Carbon)
         });
-        let mol = b.build().unwrap().infer_hydrogens();
+        let mol = b.build(Hydrogens::Infer).unwrap();
         assert_eq!(mol.atom(bare).hydrogens, Some(0));
     }
 
@@ -903,7 +954,7 @@ mod tests {
             charge: 1,
             ..Atom::new(Element::Nitrogen)
         });
-        let mol = b.build().unwrap().infer_hydrogens();
+        let mol = b.build(Hydrogens::Infer).unwrap();
         assert_eq!(mol.atom(iron).hydrogens, None);
         assert_eq!(mol.atom(ammonium).hydrogens, None);
     }
@@ -917,7 +968,7 @@ mod tests {
         for &(x, y, order) in bonds {
             b.add_bond(ids[x], ids[y], order).unwrap();
         }
-        b.build().unwrap().infer_hydrogens().atom(ids[0]).hydrogens
+        b.build(Hydrogens::Infer).unwrap().atom(ids[0]).hydrogens
     }
 
     #[test]
@@ -1021,7 +1072,7 @@ mod tests {
         });
         let cu = b.add_atom(Element::Copper);
         b.add_bond(n, cu, BondOrder::Single).unwrap();
-        let mol = b.build().unwrap().infer_hydrogens();
+        let mol = b.build(Hydrogens::Infer).unwrap();
         assert_eq!(mol.atom(n).hydrogens, Some(3));
         assert_eq!(mol.atom(cu).hydrogens, None);
     }
@@ -1048,7 +1099,7 @@ mod tests {
         let (mut b, c, [f, cl, br]) = halomethane();
         b.set_tetrahedral(c, [f, h, cl, br], Winding::Clockwise)
             .unwrap();
-        let first = b.build().unwrap();
+        let first = b.build(Hydrogens::AsStated).unwrap();
 
         let (mut b, c, _) = halomethane();
         b.set_tetrahedral(c, [br, cl, h, f], Winding::Clockwise)
@@ -1056,7 +1107,7 @@ mod tests {
         // Set again, it is replaced: the same centre seen from the hydrogen.
         b.set_tetrahedral(c, [h, f, cl, br], Winding::Anticlockwise)
             .unwrap();
-        let second = b.build().unwrap();
+        let second = b.build(Hydrogens::AsStated).unwrap();
         assert_eq!(first, second);
         assert_eq!(first.stereocentres().len(), 1);
         assert_eq!(first.atom(c).stereo().unwrap().neighbours(), [f, cl, br, h]);
@@ -1064,9 +1115,17 @@ mod tests {
         let (mut b, c, _) = halomethane();
         b.set_tetrahedral(c, [f, h, br, cl], Winding::Clockwise)
             .unwrap();
-        assert_ne!(first, b.build().unwrap(), "the mirror image");
+        assert_ne!(
+            first,
+            b.build(Hydrogens::AsStated).unwrap(),
+            "the mirror image"
+        );
         let (b, _, _) = halomethane();
-        assert_ne!(first, b.build().unwrap(), "no handedness stated");
+        assert_ne!(
+            first,
+            b.build(Hydrogens::AsStated).unwrap(),
+            "no handedness stated"
+        );
     }
 
     #[test]
@@ -1086,7 +1145,12 @@ mod tests {
                 not_them
             );
         }
-        assert!(b.build().unwrap().stereocentres().is_empty());
+        assert!(
+            b.build(Hydrogens::AsStated)
+                .unwrap()
+                .stereocentres()
+                .is_empty()
+        );
     }
 
     /// 1-bromo-1-chloro-2-fluoroethene: Cl and Br on one carbon, F on the
@@ -1113,12 +1177,12 @@ mod tests {
         let (mut b, [cl, c1, _, c2, f]) = haloethene();
         b.set_bond_stereo((c1, cl), (c2, f), Geometry::Trans)
             .unwrap();
-        let first = b.build().unwrap();
+        let first = b.build(Hydrogens::AsStated).unwrap();
 
         // Br is across from Cl, so cis to F; and the ends may be swapped.
         let (mut b, [cl, c1, br, c2, f]) = haloethene();
         b.set_bond_stereo((c2, f), (c1, br), Geometry::Cis).unwrap();
-        let second = b.build().unwrap();
+        let second = b.build(Hydrogens::AsStated).unwrap();
         assert_eq!(first, second);
 
         let double = first.bond_between(c1, c2).unwrap();

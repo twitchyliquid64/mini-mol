@@ -118,7 +118,9 @@ fn the_picture_holds_everything_drawn() {
 
 #[test]
 fn nothing_draws_as_an_empty_picture() {
-    let mol = mm_core::MoleculeBuilder::new().build().unwrap();
+    let mol = mm_core::MoleculeBuilder::new()
+        .build(mm_core::Hydrogens::AsStated)
+        .unwrap();
     let image = svg(&layout(&mol));
     assert!(image.starts_with("<svg") && !image.contains("<line") && !image.contains("<text"));
 }

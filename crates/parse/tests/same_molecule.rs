@@ -1,7 +1,9 @@
 //! `Molecule::is_same_molecule`: one molecule written several ways is the
 //! same molecule, and different molecules are not.
 
-use mm_core::{Atom, BondOrder, Element, Matching, Molecule, MoleculeBuilder, StereoMatching};
+use mm_core::{
+    Atom, BondOrder, Element, Hydrogens, Matching, Molecule, MoleculeBuilder, StereoMatching,
+};
 use mm_parse::{ccd, smiles};
 
 fn read(input: &str) -> Molecule {
@@ -143,7 +145,7 @@ fn hydrogens_not_known_match_only_not_known() {
             hydrogens,
             ..Atom::new(Element::Carbon)
         });
-        b.build().unwrap()
+        b.build(Hydrogens::AsStated).unwrap()
     };
     assert!(methane(None).is_same_molecule(&methane(None)));
     assert!(!methane(None).is_same_molecule(&methane(Some(4))));
@@ -246,6 +248,7 @@ fn map_onto_says_which_atom_is_which() {
     let other = read("OCC");
     let map = ethanol.map_onto(&other).unwrap();
     let elements: Vec<_> = map
+        .values()
         .iter()
         .map(|to| other.atom(to.unwrap()).element)
         .collect();
@@ -253,20 +256,21 @@ fn map_onto_says_which_atom_is_which() {
         elements,
         [Element::Carbon, Element::Carbon, Element::Oxygen]
     );
-    assert_eq!(other.atom(map[0].unwrap()).hydrogens, Some(3));
+    let methyl = ethanol.atoms().next().unwrap().id();
+    assert_eq!(other.atom(map[methyl].unwrap()).hydrogens, Some(3));
     assert_eq!(ethanol.map_onto(&read("COC")), None);
 
     // Bonds map onto bonds, and each atom is used once.
     let caffeine = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
     let other = read("O=c1n(C)c(=O)c2n(C)cnc2n1C");
     let map = caffeine.map_onto(&other).unwrap();
-    let mut used: Vec<_> = map.iter().map(|to| to.unwrap()).collect();
+    let mut used: Vec<_> = map.values().iter().map(|to| to.unwrap()).collect();
     used.sort();
     used.dedup();
     assert_eq!(used.len(), caffeine.len());
     for bond in caffeine.bonds() {
         let (x, y) = bond.atoms();
-        let (x, y) = (map[x.index()].unwrap(), map[y.index()].unwrap());
+        let (x, y) = (map[x].unwrap(), map[y].unwrap());
         assert!(other.bond_between(x, y).is_some());
     }
 
@@ -278,10 +282,10 @@ fn map_onto_says_which_atom_is_which() {
         ..Atom::new(Element::Oxygen)
     });
     b.add_bond(h, o, BondOrder::Single).unwrap();
-    let water = b.build().unwrap();
+    let water = b.build(Hydrogens::AsStated).unwrap();
     let map = water.map_onto(&read("O")).unwrap();
-    assert_eq!(map[h.index()], None);
-    assert!(map[o.index()].is_some());
+    assert_eq!(map[h], None);
+    assert!(map[o].is_some());
 }
 
 #[test]

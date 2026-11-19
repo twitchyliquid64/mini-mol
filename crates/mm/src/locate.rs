@@ -30,7 +30,7 @@ pub fn run(args: LocateArgs) -> ExitCode {
     let mol = match smiles::parse(&args.smiles) {
         Ok(parsed) => parsed.into_molecule(),
         Err(e) => {
-            eprintln!("error: {}", e.kind);
+            eprintln!("error: {}", e.pointed(&args.smiles));
             return ExitCode::FAILURE;
         }
     };

@@ -49,10 +49,7 @@ pub fn run(args: DrawArgs) -> ExitCode {
     let parsed = match smiles::parse(&input) {
         Ok(parsed) => parsed,
         Err(e) => {
-            let column = input[..e.offset.min(input.len())].chars().count();
-            eprintln!("error: {}", e.kind);
-            eprintln!("  {input}");
-            eprintln!("  {}^", " ".repeat(column));
+            eprintln!("error: {}", e.pointed(&input));
             return ExitCode::FAILURE;
         }
     };
