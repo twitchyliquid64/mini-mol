@@ -2,7 +2,8 @@
 //! answers are known.
 
 use mm_core::{
-    Atom, BondOrder, Element, Huckel, Hydrogens, KekuleError, Molecule, MoleculeBuilder,
+    Atom, BondOrder, Element, Huckel, Hydrogens, KekuleError, Molecule, MoleculeBuilder, RingMap,
+    RingSystemMap,
 };
 
 /// Builds a molecule from a compact description.
@@ -96,8 +97,18 @@ fn check_invariants(mol: &Molecule) {
             assert!(mol.bond(bond).joins(a, b));
             assert!(mol.ring_system_of(bond).is_some());
         }
-        let system = &mol.ring_systems()[ring.system()];
+        let system = mol.ring_system(ring.system());
         assert!(ring.atoms().iter().all(|a| system.atoms().contains(a)));
+        // A ring and its system name each other, and an id names its own.
+        assert!(system.rings().contains(&ring.id()));
+        assert!(std::ptr::eq(mol.ring(ring.id()), ring));
+        for &atom in ring.atoms() {
+            assert!(mol.atom(atom).rings().any(|r| r.id() == ring.id()));
+            assert!(mol.atom(atom).ring_systems().any(|s| s.id() == system.id()));
+        }
+    }
+    for (i, ring) in mol.rings().iter().enumerate() {
+        assert_eq!(ring.id().index(), i);
     }
     // At least one ring per independent cycle: bonds - atoms + parts.
     let ring_bonds: usize = mol.ring_systems().iter().map(|s| s.bonds().len()).sum();
@@ -108,8 +119,37 @@ fn check_invariants(mol: &Molecule) {
         "{} rings, rank {rank}",
         mol.rings().len()
     );
-    for system in mol.ring_systems() {
+    for (i, system) in mol.ring_systems().iter().enumerate() {
         assert!(!system.rings().is_empty());
+        assert_eq!(system.id().index(), i);
+        assert!(std::ptr::eq(mol.ring_system(system.id()), system));
+        let rings: Vec<_> = mol.rings_of(system.id()).map(|r| r.id()).collect();
+        assert_eq!(rings, system.rings());
+        assert!(mol.rings_of(system.id()).all(|r| r.system() == system.id()));
+        for &bond in system.bonds() {
+            assert_eq!(
+                mol.bond(bond).ring_system().map(|s| s.id()),
+                Some(system.id())
+            );
+        }
+    }
+    // An atom on no ring is in no system, and one is in as many as there
+    // are that hold it.
+    for atom in mol.atoms() {
+        let holding = mol
+            .ring_systems()
+            .iter()
+            .filter(|s| s.atoms().contains(&atom.id()));
+        assert_eq!(atom.ring_systems().count(), holding.count());
+        assert_eq!(atom.ring_systems().count() > 0, atom.is_in_ring());
+    }
+    // A table for each ring, and one for each system.
+    let sizes = RingMap::from_fn(mol, |id| mol.ring(id).len());
+    let counts = RingSystemMap::from_fn(mol, |id| mol.rings_of(id).count());
+    assert_eq!(sizes.len(), mol.rings().len());
+    assert_eq!(counts.values().iter().sum::<usize>(), mol.rings().len());
+    for ring in mol.rings() {
+        assert_eq!(sizes[ring.id()], ring.len());
     }
 }
 

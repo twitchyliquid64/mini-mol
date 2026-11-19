@@ -30,7 +30,7 @@ use std::ops::Deref;
 use thiserror::Error;
 
 use crate::kekule::{self, KekuleError};
-use crate::rings::{Ring, RingSystem, Rings, is_metal};
+use crate::rings::{Ring, RingId, RingSystem, RingSystemId, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
 use crate::{Atom, AtomMap, Bond, BondId, BondOrder, Element, Formula};
 
@@ -615,12 +615,40 @@ impl Molecule {
     /// Every ring: the relevant cycles, smallest first. See the
     /// [`rings`](crate::rings) module for which rings these are.
     pub fn rings(&self) -> &[Ring] {
-        &self.rings.rings
+        self.rings.rings.values()
+    }
+
+    /// The ring `id` names.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is out of range, which means it came from a different molecule.
+    pub fn ring(&self, id: RingId) -> &Ring {
+        &self.rings.rings[id]
     }
 
     /// Every ring system, in order of their lowest atom id.
     pub fn ring_systems(&self) -> &[RingSystem] {
-        &self.rings.systems
+        self.rings.systems.values()
+    }
+
+    /// The ring system `id` names.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is out of range, which means it came from a different molecule.
+    pub fn ring_system(&self, id: RingSystemId) -> &RingSystem {
+        &self.rings.systems[id]
+    }
+
+    /// The rings of ring system `id`, smallest first.
+    ///
+    /// # Panics
+    ///
+    /// If `id` is out of range, which means it came from a different molecule.
+    pub fn rings_of(&self, id: RingSystemId) -> impl ExactSizeIterator<Item = &Ring> {
+        let rings = self.ring_system(id).rings().iter();
+        rings.map(|&ring| self.ring(ring))
     }
 
     /// The ring system bond `id` is on, or `None` if it is on no ring.
@@ -629,7 +657,7 @@ impl Molecule {
     ///
     /// If `id` is out of range, which means it came from a different molecule.
     pub fn ring_system_of(&self, id: BondId) -> Option<&RingSystem> {
-        self.rings.by_bond[id].map(|i| &self.rings.systems[i])
+        self.rings.by_bond[id].map(|system| &self.rings.systems[system])
     }
 }
 
@@ -713,9 +741,18 @@ impl<'m> AtomRef<'m> {
     }
 
     /// The rings this atom is on, smallest first.
-    pub fn rings(self) -> impl Iterator<Item = &'m Ring> {
+    pub fn rings(self) -> impl ExactSizeIterator<Item = &'m Ring> {
         let rings = &self.molecule.rings;
-        rings.by_atom[self.id].iter().map(|&i| &rings.rings[i])
+        rings.by_atom[self.id].iter().map(|&id| &rings.rings[id])
+    }
+
+    /// The ring systems this atom is in: none for an atom on no ring, one
+    /// for most ring atoms, and two or more for a spiro atom, which joins
+    /// them.
+    pub fn ring_systems(self) -> impl ExactSizeIterator<Item = &'m RingSystem> {
+        let rings = &self.molecule.rings;
+        let systems = rings.systems_by_atom[self.id].iter();
+        systems.map(|&id| &rings.systems[id])
     }
 
     pub fn is_in_ring(self) -> bool {

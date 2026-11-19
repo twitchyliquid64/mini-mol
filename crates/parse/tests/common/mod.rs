@@ -144,8 +144,7 @@ pub fn check_ring_pi_counts(mol: &Molecule, label: &str) -> usize {
             assert_eq!(sum, count, "{label}: the system of {atoms:?}");
             checked += 1;
         }
-        for &ring in system.rings() {
-            let ring = &mol.rings()[ring];
+        for ring in mol.rings_of(system.id()) {
             if let Some(count) = ring.pi_electrons() {
                 let sum: u32 = ring
                     .atoms()

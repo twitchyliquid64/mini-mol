@@ -433,7 +433,7 @@ fn heads() -> &'static Named<HeadGroup> {
 /// in a row, each of the two in the middle bent as phenanthrene is.
 fn steroid(mol: &Molecule) -> Option<Steroid> {
     mol.ring_systems().iter().find_map(|system| {
-        let rings: Vec<_> = system.rings().iter().map(|&i| &mol.rings()[i]).collect();
+        let rings: Vec<_> = mol.rings_of(system.id()).collect();
         let carbons = system
             .atoms()
             .iter()

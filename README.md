@@ -71,6 +71,10 @@ let ring = &mol.rings()[0];
 assert_eq!((ring.len(), ring.huckel()), (6, Huckel::Aromatic));
 assert!(!ring.contains(oxygen.id()));
 
+// A ring names its ring system by id, and the molecule gives it back.
+let system = mol.ring_system(ring.system());
+assert_eq!(system.rings(), [ring.id()]);
+
 // An atom's bonds each come with the atom at the other end.
 let (bond, carbon) = oxygen.bonds().next().unwrap();
 assert_eq!((bond.order(), carbon.element), (BondOrder::Single, Element::Carbon));

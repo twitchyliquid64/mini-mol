@@ -1,9 +1,11 @@
-//! Tables that hold one value for each atom, or each bond, of a molecule.
+//! Tables that hold one value for each atom of a molecule, or each bond,
+//! ring or ring system.
 //!
 //! An algorithm over a molecule keeps things by atom: whether it has been
 //! visited, where it is drawn, which group it is in. An [`AtomMap`] is the
-//! table for that, looked up by [`AtomId`] as a molecule is, and a
-//! [`BondMap`] the same by [`BondId`]:
+//! table for that, looked up by [`AtomId`] as a molecule is. A [`BondMap`]
+//! is the same by [`BondId`], and a [`RingMap`] and [`RingSystemMap`] by
+//! [`RingId`] and [`RingSystemId`]:
 //!
 //! ```
 //! use mm_core::{AtomMap, BondOrder, Element, Hydrogens, MoleculeBuilder};
@@ -28,7 +30,7 @@
 use std::marker::PhantomData;
 use std::ops::{Index, IndexMut};
 
-use crate::{AtomId, BondId, Molecule};
+use crate::{AtomId, BondId, Molecule, RingId, RingSystemId};
 
 /// One value for each atom of a molecule, looked up by [`AtomId`].
 pub type AtomMap<T> = IdMap<AtomId, T>;
@@ -36,7 +38,15 @@ pub type AtomMap<T> = IdMap<AtomId, T>;
 /// One value for each bond of a molecule, looked up by [`BondId`].
 pub type BondMap<T> = IdMap<BondId, T>;
 
-/// What an [`IdMap`] is looked up by: [`AtomId`] or [`BondId`].
+/// One value for each ring of a molecule, looked up by [`RingId`].
+pub type RingMap<T> = IdMap<RingId, T>;
+
+/// One value for each ring system of a molecule, looked up by
+/// [`RingSystemId`].
+pub type RingSystemMap<T> = IdMap<RingSystemId, T>;
+
+/// What an [`IdMap`] is looked up by: [`AtomId`], [`BondId`], [`RingId`]
+/// or [`RingSystemId`].
 pub trait Id: Copy + sealed::Sealed {
     #[doc(hidden)]
     fn count(molecule: &Molecule) -> usize;
@@ -50,6 +60,8 @@ mod sealed {
     pub trait Sealed {}
     impl Sealed for crate::AtomId {}
     impl Sealed for crate::BondId {}
+    impl Sealed for crate::RingId {}
+    impl Sealed for crate::RingSystemId {}
 }
 
 impl Id for AtomId {
@@ -80,8 +92,37 @@ impl Id for BondId {
     }
 }
 
-/// One value for each atom or each bond of a molecule: an [`AtomMap`] or a
-/// [`BondMap`]. See the [module docs](self).
+impl Id for RingId {
+    fn count(molecule: &Molecule) -> usize {
+        molecule.rings().len()
+    }
+
+    fn at(index: usize) -> RingId {
+        RingId(index as u32)
+    }
+
+    fn position(self) -> usize {
+        self.index()
+    }
+}
+
+impl Id for RingSystemId {
+    fn count(molecule: &Molecule) -> usize {
+        molecule.ring_systems().len()
+    }
+
+    fn at(index: usize) -> RingSystemId {
+        RingSystemId(index as u32)
+    }
+
+    fn position(self) -> usize {
+        self.index()
+    }
+}
+
+/// One value for each atom, bond, ring or ring system of a molecule: an
+/// [`AtomMap`], a [`BondMap`], a [`RingMap`] or a [`RingSystemMap`]. See
+/// the [module docs](self).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IdMap<I, T> {
     values: Vec<T>,

@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_6, PI, TAU};
 
-use mm_core::{AtomId, AtomMap, BondId, BondOrder, Molecule};
+use mm_core::{AtomId, AtomMap, BondId, BondOrder, Molecule, RingSystemId, RingSystemMap};
 
 use crate::faults::{geometry_tally, is_linear};
 use crate::point::{Point, Transform, centroid, crowding, move_atoms};
@@ -24,19 +24,17 @@ enum Branch {
     Atom(AtomId),
     /// A ring system the atom is itself on, by index: the atom is a spiro
     /// centre, with another of its ring systems already placed.
-    Spiro(usize),
+    Spiro(RingSystemId),
 }
 
 struct Assembly<'m> {
     mol: &'m Molecule,
     /// Each ring system's own layout, in the order of
     /// [`Molecule::ring_systems`].
-    layouts: &'m [SystemLayout<'m>],
+    layouts: &'m RingSystemMap<SystemLayout<'m>>,
     /// Which of its drawings each ring system is drawn as.
-    choice: &'m [usize],
-    system_placed: Vec<bool>,
-    /// The ring systems each atom is on.
-    systems_of: &'m AtomMap<Vec<usize>>,
+    choice: &'m RingSystemMap<usize>,
+    system_placed: RingSystemMap<bool>,
     position: AtomMap<Option<Point>>,
     /// The positions given so far in the part being placed.
     placed: Vec<Point>,
@@ -48,34 +46,28 @@ struct Part {
     /// The ring system it was built out from, if that has a right way up:
     /// the part is then turned to show it that way, not to lie along the
     /// page.
-    frame: Option<usize>,
+    frame: Option<RingSystemId>,
 }
 
 pub(crate) fn assemble(mol: &Molecule) -> AtomMap<Point> {
-    let layouts: Vec<SystemLayout> = mol
+    let layouts: RingSystemMap<SystemLayout> = mol
         .ring_systems()
         .iter()
         .map(|system| rings::layout_system(mol, system))
         .collect();
-    let mut systems_of = AtomMap::new(mol, Vec::new());
-    for (i, system) in mol.ring_systems().iter().enumerate() {
-        for &atom in system.atoms() {
-            systems_of[atom].push(i);
-        }
-    }
 
     // Where a ring system can be drawn more than one way, each way is
     // tried with the rest of the molecule laid out round it, one system at
     // a time, and the one with the fewest faults kept.
-    let mut choice = vec![0; layouts.len()];
-    let mut best = attempt(mol, &layouts, &systems_of, &choice);
-    if layouts.iter().any(|l| l.drawings.len() > 1) {
+    let mut choice = RingSystemMap::new(mol, 0);
+    let mut best = attempt(mol, &layouts, &choice);
+    if layouts.values().iter().any(|l| l.drawings.len() > 1) {
         let mut best_score = score(mol, &best);
-        for i in 0..layouts.len() {
-            for drawing in 1..layouts[i].drawings.len() {
+        for system in layouts.ids() {
+            for drawing in 1..layouts[system].drawings.len() {
                 let mut trial = choice.clone();
-                trial[i] = drawing;
-                let points = attempt(mol, &layouts, &systems_of, &trial);
+                trial[system] = drawing;
+                let points = attempt(mol, &layouts, &trial);
                 let trial_score = score(mol, &points);
                 if trial_score < best_score {
                     (best, best_score, choice) = (points, trial_score, trial);
@@ -117,16 +109,14 @@ fn score(mol: &Molecule, points: &AtomMap<Point>) -> (usize, usize, bool) {
 /// Lays the molecule out with drawing `choice[i]` of ring system `i`.
 fn attempt(
     mol: &Molecule,
-    layouts: &[SystemLayout],
-    systems_of: &AtomMap<Vec<usize>>,
-    choice: &[usize],
+    layouts: &RingSystemMap<SystemLayout>,
+    choice: &RingSystemMap<usize>,
 ) -> AtomMap<Point> {
     let mut assembly = Assembly {
         mol,
         layouts,
         choice,
-        system_placed: vec![false; layouts.len()],
-        systems_of,
+        system_placed: RingSystemMap::new(mol, false),
         position: AtomMap::new(mol, None),
         placed: Vec::new(),
     };
@@ -206,7 +196,7 @@ fn set_upright(atoms: &[AtomId], local: &[Point], part: &[AtomId], points: &mut 
 impl Assembly<'_> {
     /// The drawing chosen for ring system `system`: a point for each of
     /// its atoms, by number in its frame.
-    fn drawing(&self, system: usize) -> &[Point] {
+    fn drawing(&self, system: RingSystemId) -> &[Point] {
         &self.layouts[system].drawings[self.choice[system]]
     }
 
@@ -233,7 +223,7 @@ impl Assembly<'_> {
         let mut queue = VecDeque::new();
         let largest = members
             .iter()
-            .flat_map(|&atom| self.systems_of[atom].iter().copied())
+            .flat_map(|&atom| self.mol.atom(atom).ring_systems().map(|system| system.id()))
             .max_by_key(|&i| (self.layouts[i].frame.len(), std::cmp::Reverse(i)));
         let frame = largest.filter(|&system| self.layouts[system].from_template);
         match largest {
@@ -269,10 +259,13 @@ impl Assembly<'_> {
     fn grow(&mut self, atom: AtomId, queue: &mut VecDeque<AtomId>) {
         let here = self.position[atom].expect("only placed atoms are grown from");
 
-        let mut branches: Vec<Branch> = self.systems_of[atom]
-            .iter()
-            .filter(|&&system| !self.system_placed[system])
-            .map(|&system| Branch::Spiro(system))
+        let mut branches: Vec<Branch> = self
+            .mol
+            .atom(atom)
+            .ring_systems()
+            .map(|system| system.id())
+            .filter(|&system| !self.system_placed[system])
+            .map(Branch::Spiro)
             .collect();
         let mut taken = Vec::new();
         for (bond, neighbour) in self.mol.atom(atom).bonds() {
@@ -349,8 +342,8 @@ impl Assembly<'_> {
             match branch {
                 Branch::Atom(to) => {
                     let at = here + Point::unit(angle);
-                    match self.systems_of[to].first() {
-                        Some(&system) => self.place_system(system, to, at, Some(angle), queue),
+                    match self.mol.atom(to).ring_systems().next() {
+                        Some(system) => self.place_system(system.id(), to, at, Some(angle), queue),
                         None => {
                             self.put(to, at);
                             queue.push_back(to);
@@ -368,7 +361,7 @@ impl Assembly<'_> {
     /// was laid out.
     fn place_system(
         &mut self,
-        system: usize,
+        system: RingSystemId,
         anchor: AtomId,
         at: Point,
         inward: Option<f64>,

@@ -17,6 +17,17 @@
 //!   that count but 3 six-membered rings, all alike. Found by Vismara's
 //!   method (1997).
 //!
+//! A ring and a ring system are each named by an id of their own kind, as
+//! an atom and a bond are: a [`RingId`] and a [`RingSystemId`]. A ring says
+//! which system it is in by that system's id ([`Ring::system`]), a system
+//! lists its rings by theirs ([`RingSystem::rings`]), and the molecule
+//! gives back the ring or system an id names ([`Molecule::ring`],
+//! [`Molecule::ring_system`]). The two kinds cannot be taken for each
+//! other, or for a number: there are usually fewer systems than rings, so
+//! a ring's place among the rings says nothing of a system's among the
+//! systems. To keep something for each ring or each system, there is a
+//! [`RingMap`] and a [`RingSystemMap`].
+//!
 //! Each ring and ring system also says whether it is aromatic, two ways:
 //! as the source stated, from [`Bond::is_aromatic`](crate::Bond::is_aromatic), and by Hückel's rule,
 //! as checked here ([`Huckel`]).
@@ -24,21 +35,53 @@
 use std::collections::HashSet;
 
 use crate::{
-    AtomId, AtomMap, Block, BondId, BondMap, BondOrder, Element, Molecule, molecule::AtomRef,
+    AtomId, AtomMap, Block, BondId, BondMap, BondOrder, Element, Molecule, RingMap, RingSystemMap,
+    molecule::AtomRef,
 };
+
+/// Names one ring of a [`Molecule`], the way [`AtomId`] names an atom:
+/// only the molecule hands them out, and one is meaningful only for the
+/// molecule it came from. [`Molecule::ring`] gives the ring.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RingId(pub(crate) u32);
+
+impl RingId {
+    /// The ring's position in [`Molecule::rings`], counting from 0.
+    pub const fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// Names one ring system of a [`Molecule`], as [`RingId`] names a ring.
+/// [`Molecule::ring_system`] gives the system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RingSystemId(pub(crate) u32);
+
+impl RingSystemId {
+    /// The system's position in [`Molecule::ring_systems`], counting from 0.
+    pub const fn index(self) -> usize {
+        self.0 as usize
+    }
+}
 
 /// One ring of a molecule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ring {
+    id: RingId,
     atoms: Vec<AtomId>,
     bonds: Vec<BondId>,
-    system: usize,
+    system: RingSystemId,
     stated_aromatic: bool,
     huckel: Huckel,
     pi_electrons: Option<u32>,
 }
 
 impl Ring {
+    /// The id that names this ring in its molecule.
+    pub fn id(&self) -> RingId {
+        self.id
+    }
+
     /// The atoms in order around the ring, starting from the lowest id and
     /// heading towards the lower of its two ring neighbours.
     pub fn atoms(&self) -> &[AtomId] {
@@ -67,7 +110,7 @@ impl Ring {
 
     /// The ring system this ring belongs to, as an index into
     /// [`Molecule::ring_systems`].
-    pub fn system(&self) -> usize {
+    pub fn system(&self) -> RingSystemId {
         self.system
     }
 
@@ -120,14 +163,20 @@ impl Ring {
 /// A block of fused, bridged or single rings that share bonds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RingSystem {
+    id: RingSystemId,
     atoms: Vec<AtomId>,
     bonds: Vec<BondId>,
-    rings: Vec<usize>,
+    rings: Vec<RingId>,
     huckel: Huckel,
     pi_electrons: Option<u32>,
 }
 
 impl RingSystem {
+    /// The id that names this system in its molecule.
+    pub fn id(&self) -> RingSystemId {
+        self.id
+    }
+
     /// The system's atoms, by id.
     pub fn atoms(&self) -> &[AtomId] {
         &self.atoms
@@ -138,8 +187,9 @@ impl RingSystem {
         &self.bonds
     }
 
-    /// The rings of this system, as indices into [`Molecule::rings`].
-    pub fn rings(&self) -> &[usize] {
+    /// The rings of this system, by id, smallest first.
+    /// [`Molecule::rings_of`] gives the rings themselves.
+    pub fn rings(&self) -> &[RingId] {
         &self.rings
     }
 
@@ -323,12 +373,14 @@ pub enum Huckel {
 /// Everything about a molecule's rings, kept in its [`Molecule`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Rings {
-    pub(crate) rings: Vec<Ring>,
-    pub(crate) systems: Vec<RingSystem>,
-    /// For each atom, the indices of the rings it is on.
-    pub(crate) by_atom: AtomMap<Vec<usize>>,
-    /// For each bond, the index of its ring system.
-    pub(crate) by_bond: BondMap<Option<usize>>,
+    pub(crate) rings: RingMap<Ring>,
+    pub(crate) systems: RingSystemMap<RingSystem>,
+    /// For each atom, the rings it is on.
+    pub(crate) by_atom: AtomMap<Vec<RingId>>,
+    /// For each atom, the ring systems it is in: two for a spiro atom.
+    pub(crate) systems_by_atom: AtomMap<Vec<RingSystemId>>,
+    /// For each bond, its ring system.
+    pub(crate) by_bond: BondMap<Option<RingSystemId>>,
 }
 
 impl Rings {
@@ -348,6 +400,8 @@ impl Rings {
                 atoms.sort_unstable();
                 atoms.dedup();
                 RingSystem {
+                    // Set once the systems are in order.
+                    id: RingSystemId(0),
                     atoms,
                     bonds: bonds.into_iter().map(|b| BondId(b as u32)).collect(),
                     rings: Vec::new(),
@@ -359,31 +413,38 @@ impl Rings {
         systems.sort_by_key(|s| s.atoms[0]);
 
         let mut rings = Vec::new();
-        for (index, system) in systems.iter().enumerate() {
+        for (index, system) in systems.iter_mut().enumerate() {
+            system.id = RingSystemId(index as u32);
             for atoms in relevant_cycles(mol, system) {
-                rings.push(ring(mol, atoms, index));
+                rings.push(ring(mol, atoms, system.id));
             }
         }
         rings.sort_by(|a, b| (a.len(), &a.atoms).cmp(&(b.len(), &b.atoms)));
 
         let mut by_atom = AtomMap::new(mol, Vec::new());
-        for (index, ring) in rings.iter().enumerate() {
-            systems[ring.system].rings.push(index);
+        for (index, ring) in rings.iter_mut().enumerate() {
+            ring.id = RingId(index as u32);
+            systems[ring.system.index()].rings.push(ring.id);
             for atom in &ring.atoms {
-                by_atom[*atom].push(index);
+                by_atom[*atom].push(ring.id);
             }
         }
         let mut by_bond = BondMap::new(mol, None);
-        for (index, system) in systems.iter().enumerate() {
+        let mut systems_by_atom = AtomMap::new(mol, Vec::new());
+        for system in &systems {
             for bond in &system.bonds {
-                by_bond[*bond] = Some(index);
+                by_bond[*bond] = Some(system.id);
+            }
+            for atom in &system.atoms {
+                systems_by_atom[*atom].push(system.id);
             }
         }
 
         let mut found = Rings {
-            rings,
-            systems,
+            rings: rings.into(),
+            systems: systems.into(),
             by_atom,
+            systems_by_atom,
             by_bond,
         };
         found.assess(mol);
@@ -394,7 +455,7 @@ impl Rings {
     /// these are the rings of.
     pub(crate) fn assess(&mut self, mol: &Molecule) {
         let mut in_system = AtomMap::new(mol, false);
-        for system in &mut self.systems {
+        for system in self.systems.values_mut() {
             for atom in &system.atoms {
                 in_system[*atom] = true;
             }
@@ -446,7 +507,7 @@ fn either(a: Huckel, b: Huckel) -> Huckel {
 
 /// A ring from its atoms in cycle order, turned to start at the lowest id
 /// and head towards the lower of its two neighbours.
-fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: usize) -> Ring {
+fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: RingSystemId) -> Ring {
     let start = (0..atoms.len()).min_by_key(|&i| atoms[i]).unwrap_or(0);
     atoms.rotate_left(start);
     if atoms.len() > 2 && atoms[atoms.len() - 1] < atoms[1] {
@@ -461,6 +522,8 @@ fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: usize) -> Ring {
         .collect();
     let stated_aromatic = bonds.iter().all(|&b| mol.bond(b).is_aromatic());
     Ring {
+        // Set once the rings are in order.
+        id: RingId(0),
         atoms,
         bonds,
         system,

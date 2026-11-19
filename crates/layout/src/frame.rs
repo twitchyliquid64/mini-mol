@@ -37,7 +37,7 @@ impl<'m> Frame<'m> {
         let rings = system
             .rings()
             .iter()
-            .map(|&i| mol.rings()[i].atoms().iter().map(|&a| number(a)).collect())
+            .map(|&ring| mol.ring(ring).atoms().iter().map(|&a| number(a)).collect())
             .collect();
         frame.bonds = bonds;
         frame.rings = rings;

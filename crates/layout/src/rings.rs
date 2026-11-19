@@ -45,7 +45,7 @@ pub(crate) fn layout_system<'m>(mol: &'m Molecule, system: &'m RingSystem) -> Sy
 
     // Start from the ring fused to the most others, so the rest grow
     // outwards from the middle.
-    let ring_bonds = |i: usize| mol.rings()[system.rings()[i]].bonds();
+    let ring_bonds = |i: usize| mol.ring(system.rings()[i]).bonds();
     let fused = |i: usize| {
         (0..rings.len())
             .filter(|&j| j != i && ring_bonds(i).iter().any(|b| ring_bonds(j).contains(b)))

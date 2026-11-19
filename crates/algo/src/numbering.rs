@@ -13,7 +13,7 @@
 //! purpose: every atom of theirs is alike, so which is 1 is decided by
 //! what is on the ring and how senior each group is, which is naming.
 
-use mm_core::{AtomId, Element, Locants, Molecule, RingSystem};
+use mm_core::{AtomId, Element, Locants, Molecule, RingSystem, RingSystemId};
 
 /// A ring system with a numbering of its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,9 +21,8 @@ pub struct RingNumbering {
     /// The parent ring whose numbering it is, by its unsaturated name:
     /// `"purine"`, `"pyridine"` for piperidine too, `"steroid"`.
     pub parent: &'static str,
-    /// Which ring system, as an index into
-    /// [`Molecule::ring_systems`].
-    pub system: usize,
+    /// Which ring system: [`Molecule::ring_system`] gives it.
+    pub system: RingSystemId,
     /// The label of each ring atom, in order: `1`, `2`, `3`, `3a`, `4`.
     pub locants: Locants,
 }
@@ -146,8 +145,7 @@ impl Parent {
 pub fn ring_numberings(mol: &Molecule) -> Vec<RingNumbering> {
     mol.ring_systems()
         .iter()
-        .enumerate()
-        .filter_map(|(index, system)| {
+        .filter_map(|system| {
             let (parent, atoms) = PARENTS.iter().find_map(|parent| {
                 let atoms = numbered(mol, system, parent)?;
                 Some((parent, atoms))
@@ -155,7 +153,7 @@ pub fn ring_numberings(mol: &Molecule) -> Vec<RingNumbering> {
             let labels = parent.atoms().into_iter().map(|(_, locant)| locant);
             Some(RingNumbering {
                 parent: parent.name,
-                system: index,
+                system: system.id(),
                 locants: Locants::from_pairs(labels.zip(atoms))
                     .expect("a parent's locants and a mapping's atoms are each distinct"),
             })

@@ -50,7 +50,8 @@ fn caffeine_is_numbered_as_purine() {
     let mol = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
     let numbering = only(&mol);
     assert_eq!(numbering.parent, "purine");
-    assert_eq!(numbering.system, 0);
+    assert_eq!(numbering.system, mol.ring_systems()[0].id());
+    assert_eq!(mol.ring_system(numbering.system).atoms().len(), 9);
     let labels: Vec<&str> = numbering.locants.iter().map(|(label, _)| label).collect();
     assert_eq!(labels, ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
     assert_eq!(
@@ -119,8 +120,8 @@ fn each_ring_system_is_numbered_on_its_own() {
     let found = ring_numberings(&mol);
     let parents: Vec<&str> = found.iter().map(|n| n.parent).collect();
     assert_eq!(parents, ["pyrrole", "pyridine"]);
-    assert_eq!(found[0].system, 0);
-    assert_eq!(found[1].system, 1);
+    let systems: Vec<_> = found.iter().map(|n| n.system.index()).collect();
+    assert_eq!(systems, [0, 1]);
     // 3-(1-Methylpyrrolidin-2-yl)pyridine.
     assert_eq!(
         pairs(&substituents(&mol, &found[0])),
