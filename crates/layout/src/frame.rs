@@ -66,6 +66,6 @@ impl<'m> Frame<'m> {
         self.mol
             .atom(atom)
             .neighbours()
-            .filter_map(|(n, _)| self.number(n.id()))
+            .filter_map(|n| self.number(n.id()))
     }
 }

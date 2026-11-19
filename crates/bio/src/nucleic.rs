@@ -3,11 +3,10 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Locants, Molecule, Ring};
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Ring};
 
 use crate::atoms::NucleotideAtom;
 use crate::chain::{Chain, Unit, chains, names};
-use crate::heavy;
 use crate::named::{Named, reference};
 use crate::sequence::{NucleicKind, NucleicSequence};
 
@@ -191,9 +190,11 @@ pub fn nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
         .iter()
         .enumerate()
         .map(|(i, unit)| {
-            let phosphorus =
-                heavy(mol.atom(unit.o3?)).find(|p| p.element == Element::Phosphorus)?;
-            heavy(phosphorus).find_map(|o| {
+            let phosphorus = mol
+                .atom(unit.o3?)
+                .heavy_neighbours()
+                .find(|p| p.element == Element::Phosphorus)?;
+            phosphorus.heavy_neighbours().find_map(|o| {
                 units
                     .iter()
                     .position(|next| next.o5 == Some(o.id()))
@@ -269,16 +270,18 @@ impl Placed {
 /// else, by name: the double bonded one first, then in id order.
 fn phosphate_names(mol: &Molecule, unit: &Placed) -> Vec<(NucleotideAtom, AtomId)> {
     use NucleotideAtom::*;
-    let phosphorus = unit
-        .o5
-        .and_then(|o5| heavy(mol.atom(o5)).find(|p| p.element == Element::Phosphorus));
+    let phosphorus = unit.o5.and_then(|o5| {
+        mol.atom(o5)
+            .heavy_neighbours()
+            .find(|p| p.element == Element::Phosphorus)
+    });
     let Some(phosphorus) = phosphorus else {
         return Vec::new();
     };
     let mut oxygens: Vec<(bool, AtomId)> = phosphorus
-        .neighbours()
-        .filter(|(to, _)| to.element == Element::Oxygen && heavy(*to).count() == 1)
-        .map(|(to, bond)| (bond.order() != BondOrder::Double, to.id()))
+        .bonds()
+        .filter(|(_, to)| to.element == Element::Oxygen && to.heavy_neighbours().count() == 1)
+        .map(|(bond, to)| (bond.order() != BondOrder::Double, to.id()))
         .collect();
     oxygens.sort();
     let mut names = vec![(P, phosphorus.id())];
@@ -312,7 +315,9 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
     let at = |step: usize| atoms[(oxygen + step) % 5];
     // An atom of `element` on `id` and off the ring.
     let on = |id: AtomId, element: Element| -> Option<AtomRef<'_>> {
-        heavy(mol.atom(id)).find(|to| to.element == element && !ring.contains(to.id()))
+        mol.atom(id)
+            .heavy_neighbours()
+            .find(|to| to.element == element && !ring.contains(to.id()))
     };
 
     // Numbered either way round from the oxygen: 1′ is the carbon with
@@ -332,7 +337,8 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
             o4: at(0),
             o2,
             o3: on(c3, Element::Oxygen).map(|o| o.id()),
-            o5: heavy(c5)
+            o5: c5
+                .heavy_neighbours()
                 .find(|to| to.element == Element::Oxygen)
                 .map(|o| o.id()),
             sugar: if o2.is_some() {
@@ -347,16 +353,16 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
 /// The base: everything reached from its nitrogen without going back to
 /// the sugar.
 fn base_atoms(mol: &Molecule, unit: &Placed) -> Vec<AtomId> {
-    let mut seen = vec![false; mol.len()];
-    seen[unit.c1.index()] = true;
-    seen[unit.n.index()] = true;
+    let mut seen = AtomMap::new(mol, false);
+    seen[unit.c1] = true;
+    seen[unit.n] = true;
     let mut stack = vec![unit.n];
     let mut atoms = Vec::new();
     while let Some(id) = stack.pop() {
         atoms.push(id);
-        for (to, _) in mol.atom(id).neighbours() {
-            if !seen[to.id().index()] {
-                seen[to.id().index()] = true;
+        for to in mol.atom(id).neighbours() {
+            if !seen[to.id()] {
+                seen[to.id()] = true;
                 stack.push(to.id());
             }
         }

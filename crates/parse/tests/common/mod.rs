@@ -53,7 +53,8 @@ pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
     );
     // One σ per bond of the molecule, and one π per order past single,
     // each on a bond this atom is on.
-    for (id, _) in atom.bonds() {
+    for (bond, _) in atom.bonds() {
+        let id = bond.id();
         let sigma = orbitals
             .all()
             .filter(|o| matches!(o, Occupant::Sigma(b) | Occupant::Dative(b) if *b == id))
@@ -62,7 +63,7 @@ pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
             .all()
             .filter(|o| matches!(o, Occupant::Pi(b) if *b == id))
             .count();
-        let order = usize::from(mol.bond(id).order().valence());
+        let order = usize::from(bond.order().valence());
         assert_eq!((sigma, pi), (1, order - 1), "{name}: {orbitals}");
     }
     assert_eq!(

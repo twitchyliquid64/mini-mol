@@ -3,7 +3,8 @@
 use std::fmt::Write as _;
 
 use mm_core::{
-    Atom, AtomId, Bond, BondId, BondOrder, Element, Molecule, MoleculeBuilder, Neighbour, Winding,
+    Atom, AtomId, BondId, BondOrder, BondRef, Element, Molecule, MoleculeBuilder, Neighbour,
+    Winding,
 };
 
 /// Writes `molecule` as SMILES.
@@ -115,7 +116,7 @@ impl<'m> Graph<'m> {
     fn new(molecule: &'m Molecule) -> Graph<'m> {
         let ids: Vec<AtomId> = molecule.atoms().map(|a| a.id()).collect();
         let mut neighbours = vec![Vec::new(); ids.len()];
-        for (i, bond) in molecule.bonds().iter().enumerate() {
+        for (i, bond) in molecule.bonds().enumerate() {
             let (a, b) = bond.atoms();
             neighbours[a.index()].push((b.index(), i));
             neighbours[b.index()].push((a.index(), i));
@@ -134,8 +135,11 @@ impl<'m> Graph<'m> {
         *self.molecule.atom(self.ids[i])
     }
 
-    fn bond(&self, i: usize) -> &'m Bond {
-        &self.molecule.bonds()[i]
+    fn bond(&self, i: usize) -> BondRef<'m> {
+        self.molecule
+            .bonds()
+            .nth(i)
+            .expect("only asked of the molecule's bonds")
     }
 
     fn bond_between(&self, a: usize, b: usize) -> usize {
@@ -245,7 +249,7 @@ impl Aromatic {
 /// every atom's bonds summing as they do now.
 fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     let molecule = graph.molecule;
-    let bonds = molecule.bonds();
+    let bonds: Vec<_> = molecule.bonds().collect();
 
     // Number the groups of aromatic bonds that share atoms.
     let mut group_of_atom: Vec<Option<usize>> = vec![None; graph.ids.len()];
@@ -272,8 +276,8 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     // A group can be lowercase only if each atom has a lowercase form and
     // each bond is on a ring.
     let mut lowercase = vec![true; groups];
-    for (id, bond) in molecule.bonds_with_ids().filter(|(_, b)| b.is_aromatic()) {
-        let (a, b) = bond.atoms();
+    for bond in molecule.bonds().filter(|b| b.is_aromatic()) {
+        let (id, (a, b)) = (bond.id(), bond.atoms());
         let has_form = |id: AtomId| {
             matches!(
                 molecule.atom(id).element,
@@ -558,7 +562,7 @@ struct Marks {
 impl Marks {
     fn new(graph: &Graph<'_>, aromatic: &Aromatic, walk: &Walk) -> Marks {
         let molecule = graph.molecule;
-        let bonds = molecule.bonds();
+        let bonds: Vec<_> = molecule.bonds().collect();
         let mut marks = Marks {
             marked: vec![false; bonds.len()],
             ties: Ties::new(bonds.len()),
@@ -582,9 +586,9 @@ impl Marks {
             (a.max(b), a.min(b))
         };
         let mut doubles: Vec<BondId> = molecule
-            .bonds_with_ids()
-            .filter(|&(id, bond)| is_double(id.index()) && bond.stereo().is_some())
-            .map(|(id, _)| id)
+            .bonds()
+            .filter(|bond| is_double(bond.id().index()) && bond.stereo().is_some())
+            .map(|bond| bond.id())
             .collect();
         doubles.sort_by_key(|id| written(id.index()));
 

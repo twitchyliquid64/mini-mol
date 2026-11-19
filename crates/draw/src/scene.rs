@@ -5,7 +5,7 @@
 //! differs between them is how big things are, which a [`Pen`] says, and
 //! how a label is set in type, which is asked of whoever makes the scene.
 
-use mm_core::Molecule;
+use mm_core::{AtomMap, Molecule};
 use mm_layout::{Layout, Point};
 
 use crate::bond::{self, Shape};
@@ -106,8 +106,8 @@ impl<T> Scene<T> {
     ) -> Scene<T> {
         assert!(layout.fits(molecule), "the layout is not for this molecule");
         // Onto the page: scaled up, and flipped, since y runs down in an
-        // image. Indexed by atom, as the layout is.
-        let points: Vec<Point> = layout
+        // image.
+        let points: AtomMap<Point> = layout
             .iter()
             .map(|(_, p)| Point::new(p.x * pen.bond_length, -p.y * pen.bond_length))
             .collect();
@@ -115,30 +115,32 @@ impl<T> Scene<T> {
         let labels: Vec<Option<Placed<T>>> = molecule
             .atoms()
             .map(|atom| {
-                let at = points[atom.id().index()];
+                let at = points[atom.id()];
                 let bonds: Vec<Point> = atom
                     .neighbours()
-                    .map(|(n, _)| points[n.id().index()] - at)
+                    .map(|n| points[n.id()] - at)
                     .filter(|step| step.length() > 1e-9)
                     .map(|step| step * (1.0 / step.length()))
                     .collect();
                 label::label(atom, &bonds).map(|label| typeset(&label, at))
             })
             .collect();
-        let keep_clear: Vec<Option<Rect>> = labels
+        let keep_clear: AtomMap<Option<Rect>> = labels
             .iter()
             .map(|label| label.as_ref().map(|l| l.keep_clear))
             .collect();
 
         let shapes: Vec<Shape> = molecule
-            .bonds_with_ids()
-            .flat_map(|(id, _)| {
-                bond::shapes(molecule, id, layout.wedge(id), &points, &keep_clear, pen)
+            .bonds()
+            .flat_map(|bond| {
+                let wedge = layout.wedge(bond.id());
+                bond::shapes(bond, wedge, &points, &keep_clear, pen)
             })
             .collect();
 
         let labels: Vec<Placed<T>> = labels.into_iter().flatten().collect();
         let extent = points
+            .values()
             .iter()
             .map(|&p| Rect::at(p))
             .chain(labels.iter().map(|label| label.extent))

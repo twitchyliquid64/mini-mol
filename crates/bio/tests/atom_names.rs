@@ -3,7 +3,7 @@
 use mm_bio::{
     AminoAcid, AminoAtom, NucleotideAtom, Residue, Unit, Variant, nucleic_acids, peptides, residues,
 };
-use mm_core::{AtomId, BondOrder, Element, Molecule};
+use mm_core::{AtomId, AtomMap, BondOrder, Element, Molecule};
 use mm_parse::{ccd, smiles};
 
 fn read(input: &str) -> Molecule {
@@ -24,14 +24,14 @@ fn bonded(mol: &Molecule, a: Option<AtomId>, b: Option<AtomId>) -> bool {
 
 /// How many bonds each atom is from the α carbon, not going through the
 /// backbone nitrogen.
-fn from_alpha(mol: &Molecule, residue: &Residue) -> Vec<Option<usize>> {
-    let mut far = vec![None; mol.len()];
-    far[residue.alpha.index()] = Some(0);
+fn from_alpha(mol: &Molecule, residue: &Residue) -> AtomMap<Option<usize>> {
+    let mut far = AtomMap::new(mol, None);
+    far[residue.alpha] = Some(0);
     let mut queue = std::collections::VecDeque::from([residue.alpha]);
     while let Some(id) = queue.pop_front() {
-        for (to, _) in mol.atom(id).neighbours() {
-            if far[to.id().index()].is_none() && to.id() != residue.nitrogen {
-                far[to.id().index()] = far[id.index()].map(|d| d + 1);
+        for to in mol.atom(id).neighbours() {
+            if far[to.id()].is_none() && to.id() != residue.nitrogen {
+                far[to.id()] = far[id].map(|d| d + 1);
                 queue.push_back(to.id());
             }
         }
@@ -60,7 +60,7 @@ fn check_names(mol: &Molecule, residue: &Residue, input: &str) {
         if side_chain {
             let letter = name.name().chars().nth(1).unwrap();
             let expected = "ABGDEZH".find(letter).unwrap();
-            assert_eq!(far[id.index()], Some(expected), "{input}: {name}");
+            assert_eq!(far[id], Some(expected), "{input}: {name}");
         }
     }
     assert_eq!(residue.atom(AminoAtom::N), Some(residue.nitrogen));
@@ -68,7 +68,7 @@ fn check_names(mol: &Molecule, residue: &Residue, input: &str) {
     assert_eq!(residue.atom(AminoAtom::C), Some(residue.carbonyl));
     let oxygen = residue.atom(AminoAtom::O).unwrap();
     let bond = mol.bond_between(residue.carbonyl, oxygen).unwrap();
-    assert_eq!(mol.bond(bond).order(), BondOrder::Double, "{input}");
+    assert_eq!(bond.order(), BondOrder::Double, "{input}");
 }
 
 #[test]
@@ -92,8 +92,7 @@ fn names_of_particular_atoms() {
     let one = |input: &str| (read(input), residues(&read(input)).remove(0));
     let element = |mol: &Molecule, id: Option<AtomId>| mol.atom(id.unwrap()).element;
     let order = |mol: &Molecule, a: Option<AtomId>, b: Option<AtomId>| {
-        mol.bond(mol.bond_between(a.unwrap(), b.unwrap()).unwrap())
-            .order()
+        mol.bond_between(a.unwrap(), b.unwrap()).unwrap().order()
     };
 
     let (mol, ser) = one("N[C@@H](CO)C(=O)O");
@@ -403,7 +402,7 @@ fn every_atom_of_a_strand_has_its_name() {
             }
             assert_eq!(at(position, C1Prime), Some(nucleotide.anomeric));
             let double = mol.bond_between(at(position, P).unwrap(), at(position, OP1).unwrap());
-            assert_eq!(mol.bond(double.unwrap()).order(), BondOrder::Double);
+            assert_eq!(double.unwrap().order(), BondOrder::Double);
             // The 3′ oxygen is on the next one's phosphorus.
             if position < sequence.len() {
                 assert!(bonded(&mol, at(position, O3Prime), at(position + 1, P)));

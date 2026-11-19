@@ -5,9 +5,11 @@
 //! stays valid for that molecule's whole life, with nothing that could delete
 //! the atom out from under it. Changing a molecule means building a new one.
 //!
-//! Walking a molecule is done through [`AtomRef`] handles, which borrow the
-//! molecule they came from and so cannot be pointed at a different one. A bare
-//! [`AtomId`] is only for *storing* a reference to an atom.
+//! Walking a molecule is done through [`AtomRef`] and [`BondRef`] handles,
+//! which borrow the molecule they came from and so cannot be pointed at a
+//! different one. A bare [`AtomId`] or [`BondId`] is only for *storing* a
+//! reference to an atom or bond, in a field or in an
+//! [`AtomMap`](crate::AtomMap).
 //!
 //! An [`AtomId`] does not record which molecule it came from, so one used on
 //! the wrong molecule is caught only if it is out of range there. If borrowing
@@ -30,7 +32,7 @@ use thiserror::Error;
 use crate::kekule::{self, KekuleError};
 use crate::rings::{Ring, RingSystem, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
-use crate::{Atom, Bond, BondId, BondOrder, Formula};
+use crate::{Atom, Bond, BondId, BondOrder, Element, Formula};
 
 /// Names one atom of a [`Molecule`].
 ///
@@ -337,7 +339,7 @@ impl Molecule {
             let bond_sum = this.bond_sum();
             let lowest = atom.element.normal_valences().first().copied();
             let lent_to_metal = lowest.is_some_and(|lowest| bond_sum > lowest)
-                && this.neighbours().any(|(other, _)| is_metal(other.element));
+                && this.neighbours().any(|other| is_metal(other.element));
             self.atoms[i].hydrogens = if lent_to_metal {
                 Some(0)
             } else {
@@ -383,16 +385,11 @@ impl Molecule {
 
     /// Every bond, in the order they were added: [`BondId::index`] is the
     /// position here.
-    pub fn bonds(&self) -> &[Bond] {
-        &self.bonds
-    }
-
-    /// Every bond with its id, in the order of [`bonds`](Molecule::bonds).
-    pub fn bonds_with_ids(&self) -> impl ExactSizeIterator<Item = (BondId, &Bond)> {
-        self.bonds
-            .iter()
-            .enumerate()
-            .map(|(i, bond)| (BondId(i as u32), bond))
+    pub fn bonds(&self) -> impl ExactSizeIterator<Item = BondRef<'_>> + Clone {
+        (0..self.bonds.len()).map(|i| BondRef {
+            molecule: self,
+            id: BondId(i as u32),
+        })
     }
 
     /// The bond `id` names.
@@ -400,19 +397,24 @@ impl Molecule {
     /// # Panics
     ///
     /// If `id` is out of range, which means it came from a different molecule.
-    pub fn bond(&self, id: BondId) -> &Bond {
-        self.bonds
-            .get(id.index())
-            .unwrap_or_else(|| panic!("{id:?} is not in this molecule"))
+    pub fn bond(&self, id: BondId) -> BondRef<'_> {
+        assert!(
+            id.index() < self.bonds.len(),
+            "{id:?} is not in this molecule"
+        );
+        BondRef { molecule: self, id }
     }
 
     /// The bond joining `a` and `b`, if they are bonded.
-    pub fn bond_between(&self, a: AtomId, b: AtomId) -> Option<BondId> {
+    pub fn bond_between(&self, a: AtomId, b: AtomId) -> Option<BondRef<'_>> {
         self.adjacency
             .get(a.index())?
             .iter()
             .find(|&&bond| self.bonds[bond].joins(a, b))
-            .map(|&bond| BondId(bond as u32))
+            .map(|&bond| BondRef {
+                molecule: self,
+                id: BondId(bond as u32),
+            })
     }
 
     /// Every tetrahedral centre whose handedness is stated, in order of
@@ -431,7 +433,7 @@ impl Molecule {
     /// If `id` is out of range, which means it came from a different molecule.
     pub fn geometry(&self, id: BondId, x: AtomId, y: AtomId) -> Option<Geometry> {
         let bond = self.bond(id);
-        let stereo = bond.stereo?;
+        let stereo = bond.stereo()?;
         let (a, b) = bond.atoms();
         let beside = |end, other, n| n != other && self.bond_between(end, n).is_some();
         let (x, y) = if beside(a, b, x) && beside(b, a, y) {
@@ -471,7 +473,7 @@ impl Molecule {
     ///
     /// If `id` is out of range, which means it came from a different molecule.
     pub fn ring_system_of(&self, id: BondId) -> Option<&RingSystem> {
-        self.rings.by_bond[id.index()].map(|i| &self.rings.systems[i])
+        self.rings.by_bond[id].map(|i| &self.rings.systems[i])
     }
 }
 
@@ -494,29 +496,48 @@ impl<'m> AtomRef<'m> {
         self.molecule
     }
 
-    /// The bonds this atom is on, each with the atom at its other end.
-    pub fn neighbours(self) -> impl Iterator<Item = (AtomRef<'m>, &'m Bond)> {
-        let molecule = self.molecule;
-        self.bonds()
-            .map(move |(id, other)| (other, &molecule.bonds[id.index()]))
+    /// The atoms bonded to this one, in the order their bonds were added.
+    /// Hydrogens held as a count are not atoms, and are not among them.
+    pub fn neighbours(self) -> impl ExactSizeIterator<Item = AtomRef<'m>> {
+        self.bonds().map(|(_, other)| other)
     }
 
-    /// The ids of the bonds this atom is on, each with the atom at its
-    /// other end, in the order of [`neighbours`](AtomRef::neighbours).
-    pub fn bonds(self) -> impl Iterator<Item = (BondId, AtomRef<'m>)> {
+    /// The neighbours that are not hydrogen.
+    pub fn heavy_neighbours(self) -> impl Iterator<Item = AtomRef<'m>> {
+        self.neighbours()
+            .filter(|to| to.element != Element::Hydrogen)
+    }
+
+    /// The bonds this atom is on, each with the atom at its other end, in
+    /// the order of [`neighbours`](AtomRef::neighbours).
+    pub fn bonds(self) -> impl ExactSizeIterator<Item = (BondRef<'m>, AtomRef<'m>)> {
         let molecule = self.molecule;
         molecule.adjacency[self.id.index()].iter().map(move |&i| {
             let other = molecule.bonds[i]
                 .other(self.id)
                 .expect("adjacency lists only the atom's own bonds");
             (
-                BondId(i as u32),
+                BondRef {
+                    molecule,
+                    id: BondId(i as u32),
+                },
                 AtomRef {
                     molecule,
                     id: other,
                 },
             )
         })
+    }
+
+    /// How many hydrogens are on this atom, whichever way they are held:
+    /// its count ([`Atom::hydrogens`]) and its neighbours that are hydrogen
+    /// atoms. A count not yet known adds none.
+    pub fn hydrogen_count(self) -> usize {
+        let atoms = self
+            .neighbours()
+            .filter(|to| to.element == Element::Hydrogen)
+            .count();
+        usize::from(self.hydrogens.unwrap_or(0)) + atoms
     }
 
     /// This atom's handedness as a tetrahedral centre, where the source
@@ -538,27 +559,25 @@ impl<'m> AtomRef<'m> {
     /// The rings this atom is on, smallest first.
     pub fn rings(self) -> impl Iterator<Item = &'m Ring> {
         let rings = &self.molecule.rings;
-        rings.by_atom[self.id.index()]
-            .iter()
-            .map(|&i| &rings.rings[i])
+        rings.by_atom[self.id].iter().map(|&i| &rings.rings[i])
     }
 
     pub fn is_in_ring(self) -> bool {
-        !self.molecule.rings.by_atom[self.id.index()].is_empty()
+        !self.molecule.rings.by_atom[self.id].is_empty()
     }
 
     /// Whether the source called any of this atom's bonds aromatic, which is
     /// what a lowercase SMILES atom means.
     pub fn is_aromatic(self) -> bool {
-        self.neighbours().any(|(_, bond)| bond.is_aromatic())
+        self.bonds().any(|(bond, _)| bond.is_aromatic())
     }
 
     /// The total order of this atom's bonds: what is compared against
     /// [`Element::normal_valences`](crate::Element::normal_valences) to infer
     /// its hydrogens.
     pub fn bond_sum(self) -> u8 {
-        self.neighbours()
-            .map(|(_, bond)| bond.order().valence())
+        self.bonds()
+            .map(|(bond, _)| bond.order().valence())
             .fold(0, u8::saturating_add)
     }
 }
@@ -580,6 +599,66 @@ impl PartialEq for AtomRef<'_> {
 }
 
 impl Eq for AtomRef<'_> {}
+
+/// One bond of a [`Molecule`], with the molecule it belongs to.
+///
+/// Dereferences to the [`Bond`] itself, so `bond.order()` and
+/// `bond.atoms()` read straight through.
+#[derive(Debug, Clone, Copy)]
+pub struct BondRef<'m> {
+    molecule: &'m Molecule,
+    id: BondId,
+}
+
+impl<'m> BondRef<'m> {
+    pub fn id(self) -> BondId {
+        self.id
+    }
+
+    pub fn molecule(self) -> &'m Molecule {
+        self.molecule
+    }
+
+    /// The atoms at the two ends, in the order the bond was added: those
+    /// of [`Bond::atoms`], as handles.
+    pub fn ends(self) -> (AtomRef<'m>, AtomRef<'m>) {
+        let (a, b) = self.atoms();
+        (self.molecule.atom(a), self.molecule.atom(b))
+    }
+
+    /// The ring system this bond is on, or `None` if it is on no ring.
+    pub fn ring_system(self) -> Option<&'m RingSystem> {
+        self.molecule.ring_system_of(self.id)
+    }
+
+    pub fn is_in_ring(self) -> bool {
+        self.ring_system().is_some()
+    }
+
+    /// Whether `x` and `y` are cis or trans across this double bond: see
+    /// [`Molecule::geometry`].
+    pub fn geometry(self, x: AtomId, y: AtomId) -> Option<Geometry> {
+        self.molecule.geometry(self.id, x, y)
+    }
+}
+
+impl Deref for BondRef<'_> {
+    type Target = Bond;
+
+    fn deref(&self) -> &Bond {
+        &self.molecule.bonds[self.id.index()]
+    }
+}
+
+/// Two handles are equal when they name the same bond of the same molecule
+/// (the same molecule in memory, not merely an equal one).
+impl PartialEq for BondRef<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.molecule, other.molecule) && self.id == other.id
+    }
+}
+
+impl Eq for BondRef<'_> {}
 
 #[cfg(test)]
 mod tests {
@@ -616,8 +695,8 @@ mod tests {
         let (mol, [methyl, carboxyl, carbonyl_o, _]) = acetic_acid();
         let mut seen: Vec<_> = mol
             .atom(carboxyl)
-            .neighbours()
-            .map(|(atom, bond)| (atom.element, bond.order()))
+            .bonds()
+            .map(|(bond, atom)| (atom.element, bond.order()))
             .collect();
         seen.sort();
         assert_eq!(
@@ -628,7 +707,7 @@ mod tests {
                 (Element::Oxygen, BondOrder::Double),
             ]
         );
-        let (oxygen, _) = mol.atom(carbonyl_o).neighbours().next().unwrap();
+        let oxygen = mol.atom(carbonyl_o).neighbours().next().unwrap();
         assert_eq!(oxygen, mol.atom(carboxyl));
         assert_ne!(oxygen, mol.atom(methyl));
     }
@@ -938,15 +1017,12 @@ mod tests {
         assert_eq!(first, second);
 
         let double = first.bond_between(c1, c2).unwrap();
-        let stereo = first.bond(double).stereo().unwrap();
+        let stereo = double.stereo().unwrap();
         assert_eq!(stereo.references(), (cl, f));
         assert_eq!(stereo.geometry(), Geometry::Trans);
-        assert_eq!(first.geometry(double, f, br), Some(Geometry::Cis));
-        assert_eq!(first.geometry(double, cl, br), None);
-        assert_eq!(
-            first.bond(first.bond_between(cl, c1).unwrap()).stereo(),
-            None
-        );
+        assert_eq!(double.geometry(f, br), Some(Geometry::Cis));
+        assert_eq!(first.geometry(double.id(), cl, br), None);
+        assert_eq!(first.bond_between(cl, c1).unwrap().stereo(), None);
     }
 
     #[test]

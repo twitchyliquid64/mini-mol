@@ -192,8 +192,8 @@ impl<'m> AtomRef<'m> {
 
         let mut hybrids = Vec::with_capacity(hybrid_count);
         let mut p = Vec::with_capacity(p_count);
-        for (id, other) in self.bonds() {
-            let order = self.molecule().bond(id).order().valence();
+        for (bond, other) in self.bonds() {
+            let (id, order) = (bond.id(), bond.order().valence());
             if odd && order == 1 && is_metal(other.element) {
                 hybrids.push(Occupant::Dative(id));
                 odd = false;
@@ -267,7 +267,7 @@ mod tests {
             (BondOrder::Triple, Hybridisation::Sp, &[Hydrogen][..], 2),
         ] {
             let mol = pair(Element::Carbon, Element::Carbon, order);
-            let (bond, _) = mol.bonds_with_ids().next().unwrap();
+            let bond = mol.bonds().next().unwrap().id();
             let orbitals = first(&mol);
             assert_eq!(orbitals.hybridisation(), hybridisation);
             assert_eq!(orbitals.hybrids()[0], Sigma(bond));
@@ -295,7 +295,7 @@ mod tests {
     #[test]
     fn occupants_display() {
         let mol = pair(Element::Carbon, Element::Carbon, BondOrder::Single);
-        let (bond, _) = mol.bonds_with_ids().next().unwrap();
+        let bond = mol.bonds().next().unwrap().id();
         let shown: Vec<_> = [
             Occupant::Sigma(bond),
             Occupant::Hydrogen,
@@ -347,13 +347,11 @@ mod tests {
         let oxygen = mol.atom(o).valence_orbitals().unwrap();
         // One hydrogen as an atom, one inferred as a count.
         assert_eq!(oxygen.count(Occupant::Hydrogen), 1);
-        assert_eq!(oxygen.hybrids()[0].bond(), mol.bond_between(o, h));
+        let oh = mol.bond_between(o, h).unwrap().id();
+        assert_eq!(oxygen.hybrids()[0].bond(), Some(oh));
         let hydrogen = mol.atom(h).valence_orbitals().unwrap();
         assert_eq!(hydrogen.hybridisation(), Hybridisation::S);
-        assert_eq!(
-            hydrogen.hybrids(),
-            [Occupant::Sigma(mol.bond_between(o, h).unwrap())]
-        );
+        assert_eq!(hydrogen.hybrids(), [Occupant::Sigma(oh)]);
         assert!(hydrogen.p().is_empty());
     }
 }

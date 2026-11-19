@@ -9,9 +9,9 @@
 
 use std::f64::consts::FRAC_PI_6;
 
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, AtomMap, Molecule};
 
-use crate::faults::{bonds_of, wrong_geometry};
+use crate::faults::wrong_geometry;
 use crate::point::{Point, Transform, crosses, distance_to_segment, move_atoms};
 
 /// Atoms nearer than this, in bond lengths, are pushed apart.
@@ -65,14 +65,15 @@ struct Hinge {
     /// Every atom on the moving side, `end` included.
     side: Vec<AtomId>,
     /// Whether each atom of the molecule is on the moving side.
-    moving: Vec<bool>,
+    moving: AtomMap<bool>,
 }
 
-/// Untangles the connected `part` of `mol`, with atom `i` at `points[i]`.
-pub(crate) fn untangle(mol: &Molecule, part: &[AtomId], points: &mut [Point]) {
-    let in_part = membership(mol.len(), part);
-    // Bonds of the part, as pairs of atom indices.
-    let mut bonds = bonds_of(mol);
+/// Untangles the connected `part` of `mol`, with each atom where `points`
+/// has it.
+pub(crate) fn untangle(mol: &Molecule, part: &[AtomId], points: &mut AtomMap<Point>) {
+    let in_part = membership(mol, part);
+    // Bonds of the part, as pairs of atoms.
+    let mut bonds: Vec<(AtomId, AtomId)> = mol.bonds().map(|bond| bond.atoms()).collect();
     bonds.retain(|&(a, _)| in_part[a]);
     let hinges = hinges(mol, part.len(), &in_part);
     if hinges.is_empty() {
@@ -105,17 +106,17 @@ pub(crate) fn untangle(mol: &Molecule, part: &[AtomId], points: &mut [Point]) {
         }
         let Some((_, h, step)) = best else { break };
         let moved = apply(points, &hinges[h], step);
-        points.copy_from_slice(&moved);
+        *points = moved;
     }
 }
 
 /// Every bond on no ring of a part of `size` atoms, which `in_part` marks,
 /// each with its smaller side to move.
-fn hinges(mol: &Molecule, size: usize, in_part: &[bool]) -> Vec<Hinge> {
+fn hinges(mol: &Molecule, size: usize, in_part: &AtomMap<bool>) -> Vec<Hinge> {
     let mut hinges = Vec::new();
-    for (id, bond) in mol.bonds_with_ids() {
+    for bond in mol.bonds() {
         let (a, b) = bond.atoms();
-        if !in_part[a.index()] || mol.ring_system_of(id).is_some() {
+        if !in_part[a] || bond.is_in_ring() {
             continue;
         }
         let side_b = beyond(mol, a, b);
@@ -129,7 +130,7 @@ fn hinges(mol: &Molecule, size: usize, in_part: &[bool]) -> Vec<Hinge> {
         hinges.push(Hinge {
             pivot,
             end,
-            moving: membership(mol.len(), &side),
+            moving: membership(mol, &side),
             side,
         });
     }
@@ -139,15 +140,15 @@ fn hinges(mol: &Molecule, size: usize, in_part: &[bool]) -> Vec<Hinge> {
 /// The atoms reached from `end` without crossing back to `from`, `end`
 /// included. Across a bond on no ring that is everything on `end`'s side.
 fn beyond(mol: &Molecule, from: AtomId, end: AtomId) -> Vec<AtomId> {
-    let mut seen = vec![false; mol.len()];
-    seen[from.index()] = true;
-    seen[end.index()] = true;
+    let mut seen = AtomMap::new(mol, false);
+    seen[from] = true;
+    seen[end] = true;
     let mut side = vec![end];
     let mut next = 0;
     while next < side.len() {
-        for (neighbour, _) in mol.atom(side[next]).neighbours() {
-            if !seen[neighbour.id().index()] {
-                seen[neighbour.id().index()] = true;
+        for neighbour in mol.atom(side[next]).neighbours() {
+            if !seen[neighbour.id()] {
+                seen[neighbour.id()] = true;
                 side.push(neighbour.id());
             }
         }
@@ -156,20 +157,20 @@ fn beyond(mol: &Molecule, from: AtomId, end: AtomId) -> Vec<AtomId> {
     side
 }
 
-/// Which of `len` atoms are among `atoms`.
-fn membership(len: usize, atoms: &[AtomId]) -> Vec<bool> {
-    let mut is = vec![false; len];
-    for atom in atoms {
-        is[atom.index()] = true;
+/// Which atoms of `mol` are among `atoms`.
+fn membership(mol: &Molecule, atoms: &[AtomId]) -> AtomMap<bool> {
+    let mut is = AtomMap::new(mol, false);
+    for &atom in atoms {
+        is[atom] = true;
     }
     is
 }
 
 /// The positions after moving `hinge`'s side by `step`.
-fn apply(points: &[Point], hinge: &Hinge, step: Move) -> Vec<Point> {
-    let mut moved = points.to_vec();
-    let pivot = points[hinge.pivot.index()];
-    let end = points[hinge.end.index()];
+fn apply(points: &AtomMap<Point>, hinge: &Hinge, step: Move) -> AtomMap<Point> {
+    let mut moved = points.clone();
+    let pivot = points[hinge.pivot];
+    let end = points[hinge.end];
     match step {
         Move::Flip => move_atoms(&hinge.side, &mut moved, |p| p.reflected_in(pivot, end)),
         Move::Swing(turn) => {
@@ -190,18 +191,23 @@ fn apply(points: &[Point], hinge: &Hinge, step: Move) -> Vec<Point> {
 /// crossings of bonds with a moving end. What
 /// lies wholly on either side is the same before and after a move, so is
 /// left out where that is cheap to do.
-fn local_cost(points: &[Point], part: &[AtomId], bonds: &[(usize, usize)], moving: &[bool]) -> f64 {
+fn local_cost(
+    points: &AtomMap<Point>,
+    part: &[AtomId],
+    bonds: &[(AtomId, AtomId)],
+    moving: &AtomMap<bool>,
+) -> f64 {
     let mut cost = 0.0;
     for &m in part {
-        if !moving[m.index()] {
+        if !moving[m] {
             continue;
         }
-        let p = points[m.index()];
+        let p = points[m];
         for &other in part {
-            if moving[other.index()] {
+            if moving[other] {
                 continue;
             }
-            let d = p.distance(points[other.index()]);
+            let d = p.distance(points[other]);
             if d < REACH {
                 let short = (REACH - d) / REACH;
                 cost += CLASH * short * short;
@@ -209,8 +215,7 @@ fn local_cost(points: &[Point], part: &[AtomId], bonds: &[(usize, usize)], movin
         }
     }
     // Atoms on bonds, where one or the other moves.
-    for &atom in part {
-        let i = atom.index();
+    for &i in part {
         for &(a, b) in bonds {
             // All three moving together, or all still, keeps their distance.
             let together = moving[i] == moving[a] && moving[a] == moving[b];
@@ -246,19 +251,20 @@ mod tests {
     fn a_flip_mirrors_in_the_bond() {
         let mol = mm_parse::smiles::parse("CCC").unwrap().into_molecule();
         let ids: Vec<AtomId> = mol.atoms().map(|a| a.id()).collect();
-        let points = [
+        let points: AtomMap<Point> = AtomMap::from(vec![
             Point::new(0.0, 0.0),
             Point::new(1.0, 0.0),
             Point::new(1.5, 0.8),
-        ];
+        ]);
         let hinge = Hinge {
             pivot: ids[0],
             end: ids[1],
             side: vec![ids[1], ids[2]],
-            moving: vec![false, true, true],
+            moving: vec![false, true, true].into(),
         };
         let moved = apply(&points, &hinge, Move::Flip);
-        assert_eq!(moved[1], points[1]);
-        assert!((moved[2].y + 0.8).abs() < 1e-12 && (moved[2].x - 1.5).abs() < 1e-12);
+        assert_eq!(moved[ids[1]], points[ids[1]]);
+        let flipped = moved[ids[2]];
+        assert!((flipped.y + 0.8).abs() < 1e-12 && (flipped.x - 1.5).abs() < 1e-12);
     }
 }

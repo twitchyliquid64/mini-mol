@@ -3,12 +3,13 @@
 use std::sync::OnceLock;
 
 use mm_algo::{fragment, neutralise};
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, Winding};
+use mm_core::{
+    AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, Winding,
+};
 
 use crate::atoms::AminoAtom;
 use crate::chain::{Chain, Unit, chains, names};
 use crate::named::{Named, reference};
-use crate::{heavy, hydrogens};
 
 /// The twenty amino acids of the standard genetic code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -609,10 +610,10 @@ pub fn residues(mol: &Molecule) -> Vec<Residue> {
     let stated = mol;
     let mol = &neutralise(mol);
     let units = units(mol);
-    let mut backbone = vec![false; mol.len()];
+    let mut backbone = AtomMap::new(mol, false);
     for unit in &units {
         for id in [unit.n, unit.ca, unit.c] {
-            backbone[id.index()] = true;
+            backbone[id] = true;
         }
     }
     units
@@ -633,8 +634,10 @@ pub fn residues(mol: &Molecule) -> Vec<Residue> {
                 (AminoAtom::O, unit.o),
             ];
             if c_end == End::Free {
-                let hydroxyl =
-                    heavy(mol.atom(unit.c)).find(|to| ![unit.ca, unit.o].contains(&to.id()));
+                let hydroxyl = mol
+                    .atom(unit.c)
+                    .heavy_neighbours()
+                    .find(|to| ![unit.ca, unit.o].contains(&to.id()));
                 names.extend(hydroxyl.map(|to| (AminoAtom::OXT, to.id())));
             }
             names.extend(side_names);
@@ -670,7 +673,7 @@ pub fn peptides(mol: &Molecule) -> Vec<Peptide> {
         .iter()
         .enumerate()
         .map(|(i, residue)| {
-            mol.atom(residue.carbonyl).neighbours().find_map(|(to, _)| {
+            mol.atom(residue.carbonyl).neighbours().find_map(|to| {
                 residues
                     .iter()
                     .position(|next| next.nitrogen == to.id())
@@ -700,13 +703,17 @@ fn units(mol: &Molecule) -> Vec<Backbone> {
     mol.atoms()
         .filter_map(|ca| {
             let sp3 = ca
-                .neighbours()
-                .all(|(_, bond)| bond.order() == BondOrder::Single);
+                .bonds()
+                .all(|(bond, _)| bond.order() == BondOrder::Single);
             if ca.element != Element::Carbon || !sp3 {
                 return None;
             }
-            let n = heavy(ca).find(|to| to.element == Element::Nitrogen)?;
-            let (c, o) = heavy(ca).find_map(|c| Some((c, carbonyl_oxygen(c, ca)?)))?;
+            let n = ca
+                .heavy_neighbours()
+                .find(|to| to.element == Element::Nitrogen)?;
+            let (c, o) = ca
+                .heavy_neighbours()
+                .find_map(|c| Some((c, carbonyl_oxygen(c, ca)?)))?;
             Some(Backbone {
                 n: n.id(),
                 ca: ca.id(),
@@ -720,12 +727,12 @@ fn units(mol: &Molecule) -> Vec<Backbone> {
 /// The oxygen double bonded to `c`, if `c` is the carbonyl carbon of a
 /// residue whose α carbon is `ca`.
 fn carbonyl_oxygen<'m>(c: AtomRef<'m>, ca: AtomRef<'m>) -> Option<AtomRef<'m>> {
-    if c.element != Element::Carbon || hydrogens(c) != 0 {
+    if c.element != Element::Carbon || c.hydrogen_count() != 0 {
         return None;
     }
     let mut oxygen = None;
     let mut others = 0;
-    for (to, bond) in c.neighbours() {
+    for (bond, to) in c.bonds() {
         if to == ca {
             continue;
         }
@@ -758,30 +765,28 @@ struct Side {
 }
 
 impl Side {
-    fn of(mol: &Molecule, unit: &Backbone, backbone: &[bool]) -> Side {
-        let roots: Vec<AtomId> = heavy(mol.atom(unit.ca))
+    fn of(mol: &Molecule, unit: &Backbone, backbone: &AtomMap<bool>) -> Side {
+        let roots: Vec<AtomId> = mol
+            .atom(unit.ca)
+            .heavy_neighbours()
             .map(|to| to.id())
             .filter(|&to| to != unit.n && to != unit.c)
             .collect();
-        let mut seen = vec![false; mol.len()];
-        let mut stack: Vec<AtomId> = roots
-            .iter()
-            .copied()
-            .filter(|to| !backbone[to.index()])
-            .collect();
+        let mut seen = AtomMap::new(mol, false);
+        let mut stack: Vec<AtomId> = roots.iter().copied().filter(|&to| !backbone[to]).collect();
         for id in &stack {
-            seen[id.index()] = true;
+            seen[*id] = true;
         }
         let mut atoms = Vec::new();
         while let Some(id) = stack.pop() {
             atoms.push(id);
             let atom = mol.atom(id);
-            for to in atom.neighbours().map(|(to, _)| to) {
+            for to in atom.neighbours() {
                 let bridge = atom.element == Element::Sulfur
                     && to.element == Element::Sulfur
-                    && heavy(to).count() > 1;
-                if !seen[to.id().index()] && !backbone[to.id().index()] && !bridge {
-                    seen[to.id().index()] = true;
+                    && to.heavy_neighbours().count() > 1;
+                if !seen[to.id()] && !backbone[to.id()] && !bridge {
+                    seen[to.id()] = true;
                     stack.push(to.id());
                 }
             }
@@ -879,7 +884,7 @@ fn settle(mol: &Molecule, amino_acid: AminoAcid, ca: AtomId, names: &mut [(Amino
     };
     if amino_acid == AminoAcid::Arg {
         // Alike only when neither has the guanidine's double bond.
-        let order = |n| Some(mol.bond(mol.bond_between(id(names, CZ)?, n)?).order());
+        let order = |n| Some(mol.bond_between(id(names, CZ)?, n)?.order());
         if order(one) != order(two) {
             return;
         }
@@ -899,7 +904,7 @@ fn as_stated(variant: Variant, stated: &Molecule, side: &[AtomId]) -> Option<Var
     let with_hydrogen = side
         .iter()
         .map(|&id| stated.atom(id))
-        .filter(|atom| atom.element == Element::Nitrogen && hydrogens(*atom) > 0)
+        .filter(|atom| atom.element == Element::Nitrogen && atom.hydrogen_count() > 0)
         .count();
     Some(match with_hydrogen {
         2 => Variant::HisProtonated,
@@ -910,20 +915,25 @@ fn as_stated(variant: Variant, stated: &Molecule, side: &[AtomId]) -> Option<Var
 /// The group on one end of a backbone: every atom reached from `first`
 /// without passing through `end`, the backbone atom it is on. `None` if
 /// that reaches the backbone of a residue.
-fn group(mol: &Molecule, first: AtomId, end: AtomId, backbone: &[bool]) -> Option<Vec<AtomId>> {
-    let mut seen = vec![false; mol.len()];
-    seen[first.index()] = true;
-    seen[end.index()] = true;
+fn group(
+    mol: &Molecule,
+    first: AtomId,
+    end: AtomId,
+    backbone: &AtomMap<bool>,
+) -> Option<Vec<AtomId>> {
+    let mut seen = AtomMap::new(mol, false);
+    seen[first] = true;
+    seen[end] = true;
     let mut stack = vec![first];
     let mut atoms = Vec::new();
     while let Some(id) = stack.pop() {
-        if backbone[id.index()] {
+        if backbone[id] {
             return None;
         }
         atoms.push(id);
-        for (to, _) in mol.atom(id).neighbours() {
-            if !seen[to.id().index()] {
-                seen[to.id().index()] = true;
+        for to in mol.atom(id).neighbours() {
+            if !seen[to.id()] {
+                seen[to.id()] = true;
                 stack.push(to.id());
             }
         }
@@ -942,11 +952,13 @@ fn caps() -> &'static [Named<Cap>; 2] {
             for &(cap, smiles) in caps {
                 let mol = reference(smiles);
                 let unit = &units(&mol)[0];
-                let backbone: Vec<bool> = mol
+                let backbone: AtomMap<bool> = mol
                     .atoms()
                     .map(|atom| [unit.n, unit.ca, unit.c].contains(&atom.id()))
                     .collect();
-                let first = heavy(mol.atom(end(unit)))
+                let first = mol
+                    .atom(end(unit))
+                    .heavy_neighbours()
                     .map(|to| to.id())
                     .find(|&to| to != unit.ca && to != unit.o)
                     .expect("a capped end");
@@ -977,7 +989,13 @@ fn caps() -> &'static [Named<Cap>; 2] {
 
 /// What the group starting at `first` on the backbone atom `end` is, given
 /// it is not another residue's backbone.
-fn capped(mol: &Molecule, first: AtomId, end: AtomId, backbone: &[bool], caps: &Named<Cap>) -> End {
+fn capped(
+    mol: &Molecule,
+    first: AtomId,
+    end: AtomId,
+    backbone: &AtomMap<bool>,
+    caps: &Named<Cap>,
+) -> End {
     group(mol, first, end, backbone)
         .and_then(|atoms| caps.name(0, mol, &atoms))
         .map_or(End::Other, End::Capped)
@@ -987,7 +1005,7 @@ fn capped(mol: &Molecule, first: AtomId, end: AtomId, backbone: &[bool], caps: &
 fn reference_side(smiles: &str) -> (Molecule, Side) {
     let mol = reference(smiles);
     let unit = &units(&mol)[0];
-    let backbone: Vec<bool> = mol
+    let backbone: AtomMap<bool> = mol
         .atoms()
         .map(|atom| [unit.n, unit.ca, unit.c].contains(&atom.id()))
         .collect();
@@ -999,16 +1017,16 @@ fn reference_side(smiles: &str) -> (Molecule, Side) {
 /// carbonyl carbon, the side chain and the nitrogen run clockwise in L.
 fn chirality(mol: &Molecule, unit: &Backbone, roots: &[AtomId]) -> Chirality {
     let ca = mol.atom(unit.ca);
-    if hydrogens(ca) >= 2 {
+    if ca.hydrogen_count() >= 2 {
         return Chirality::Achiral;
     }
-    let (&[root], 1, Some(stated)) = (roots, hydrogens(ca), ca.stereo()) else {
+    let (&[root], 1, Some(stated)) = (roots, ca.hydrogen_count(), ca.stereo()) else {
         return Chirality::Unstated;
     };
     let hydrogen = ca
         .neighbours()
-        .find(|(to, _)| to.element == Element::Hydrogen)
-        .map_or(Neighbour::Hydrogen, |(to, _)| Neighbour::Atom(to.id()));
+        .find(|to| to.element == Element::Hydrogen)
+        .map_or(Neighbour::Hydrogen, |to| Neighbour::Atom(to.id()));
     let order = [hydrogen, unit.c.into(), root.into(), unit.n.into()];
     match stated.winding_of(order) {
         Some(Winding::Clockwise) => Chirality::L,
@@ -1023,19 +1041,22 @@ fn n_end(
     unit: &Backbone,
     side: &[AtomId],
     units: &[Backbone],
-    backbone: &[bool],
+    backbone: &AtomMap<bool>,
 ) -> (End, bool) {
     let n = mol.atom(unit.n);
     let is_methyl = |atom: AtomRef<'_>| {
-        atom.element == Element::Carbon && hydrogens(atom) == 3 && heavy(atom).count() == 1
+        atom.element == Element::Carbon
+            && atom.hydrogen_count() == 3
+            && atom.heavy_neighbours().count() == 1
     };
-    let methyl = heavy(n).any(is_methyl);
-    let others: Vec<AtomId> = heavy(n)
+    let methyl = n.heavy_neighbours().any(is_methyl);
+    let others: Vec<AtomId> = n
+        .heavy_neighbours()
         .filter(|&to| to.id() != unit.ca && !side.contains(&to.id()) && !is_methyl(to))
         .map(|to| to.id())
         .collect();
     let end = match others[..] {
-        [] if heavy(n).count() + hydrogens(n) >= 3 => End::Free,
+        [] if n.heavy_neighbours().count() + n.hydrogen_count() >= 3 => End::Free,
         [] => End::Open,
         [first] if units.iter().any(|other| other.c == first) => End::Peptide,
         [first] => capped(mol, first, unit.n, backbone, &caps()[0]),
@@ -1044,12 +1065,17 @@ fn n_end(
     (end, methyl)
 }
 
-fn c_end(mol: &Molecule, unit: &Backbone, units: &[Backbone], backbone: &[bool]) -> End {
-    let mut others = heavy(mol.atom(unit.c)).filter(|to| to.id() != unit.ca && to.id() != unit.o);
+fn c_end(mol: &Molecule, unit: &Backbone, units: &[Backbone], backbone: &AtomMap<bool>) -> End {
+    let mut others = mol
+        .atom(unit.c)
+        .heavy_neighbours()
+        .filter(|to| to.id() != unit.ca && to.id() != unit.o);
     match others.next() {
         None => End::Open,
         // An acid's OH: an oxygen bonded to nothing else.
-        Some(to) if to.element == Element::Oxygen && heavy(to).count() == 1 => End::Free,
+        Some(to) if to.element == Element::Oxygen && to.heavy_neighbours().count() == 1 => {
+            End::Free
+        }
         Some(to) if units.iter().any(|other| other.n == to.id()) => End::Peptide,
         Some(to) => capped(mol, to.id(), unit.c, backbone, &caps()[1]),
     }

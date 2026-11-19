@@ -1,6 +1,6 @@
 //! Cutting part of a molecule out as a molecule of its own: [`fragment`].
 
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, AtomMap, Molecule};
 
 use crate::rebuild::rebuild;
 
@@ -20,9 +20,9 @@ use crate::rebuild::rebuild;
 ///
 /// If an id is out of range, which means it came from a different molecule.
 pub fn fragment(mol: &Molecule, atoms: &[AtomId]) -> Molecule {
-    let mut keep = vec![false; mol.len()];
+    let mut keep = AtomMap::new(mol, false);
     for &id in atoms {
-        keep[mol.atom(id).id().index()] = true;
+        keep[id] = true;
     }
-    rebuild(mol, |atom| keep[atom.id().index()].then_some(*atom))
+    rebuild(mol, |atom| keep[atom.id()].then_some(*atom))
 }

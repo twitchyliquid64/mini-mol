@@ -81,7 +81,6 @@ fn pi_counts(mol: &Molecule) -> Vec<Option<u32>> {
 
 fn doubles(mol: &Molecule) -> usize {
     mol.bonds()
-        .iter()
         .filter(|b| b.order() == BondOrder::Double)
         .count()
 }
@@ -359,7 +358,8 @@ fn biphenyls_linking_bond_is_on_no_ring() {
             biphenyl.atoms().nth(6).unwrap().id(),
         )
         .unwrap();
-    assert!(biphenyl.ring_system_of(link).is_none());
+    assert!(!link.is_in_ring());
+    assert!(biphenyl.ring_system_of(link.id()).is_none());
 }
 
 #[test]

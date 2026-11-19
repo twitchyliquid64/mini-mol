@@ -91,7 +91,7 @@ fn walk(mol: &Molecule, start: AtomId) -> Vec<AtomId> {
     let mut seen = vec![start];
     let mut queue = VecDeque::from([start]);
     while let Some(id) = queue.pop_front() {
-        for (next, _) in mol.atom(id).neighbours() {
+        for next in mol.atom(id).neighbours() {
             if !seen.contains(&next.id()) {
                 seen.push(next.id());
                 queue.push_back(next.id());
@@ -110,7 +110,7 @@ fn water_is_h2o_either_way() {
     assert_eq!(explicit.len(), 3);
     assert_eq!(explicit.bonds().len(), 2);
     assert_eq!(implicit.len(), 1);
-    assert!(implicit.bonds().is_empty());
+    assert_eq!(implicit.bonds().len(), 0);
 
     assert_eq!(formula(&explicit), h2o);
     assert_eq!(formula(&implicit), h2o);
@@ -125,8 +125,8 @@ fn water_oxygen_is_bonded_to_both_hydrogens() {
     assert_eq!(oxygen.bond_sum(), 2);
     assert!(
         oxygen
-            .neighbours()
-            .all(|(atom, bond)| atom.element == Element::Hydrogen
+            .bonds()
+            .all(|(bond, atom)| atom.element == Element::Hydrogen
                 && bond.order() == BondOrder::Single)
     );
 }
@@ -201,9 +201,9 @@ fn glycine_backbone_bonds() {
     // The carbonyl oxygen is double bonded, the hydroxyl single.
     let order_to = |id| {
         carboxyl
-            .neighbours()
-            .find(|(atom, _)| atom.id() == id)
-            .map(|(_, bond)| bond.order())
+            .bonds()
+            .find(|(_, atom)| atom.id() == id)
+            .map(|(bond, _)| bond.order())
     };
     assert_eq!(order_to(g.carbonyl_o), Some(BondOrder::Double));
     assert_eq!(order_to(g.hydroxyl_o), Some(BondOrder::Single));
@@ -212,7 +212,7 @@ fn glycine_backbone_bonds() {
     let alpha_neighbours: Vec<_> = mol
         .atom(g.alpha_c)
         .neighbours()
-        .map(|(atom, _)| atom.element)
+        .map(|atom| atom.element)
         .collect();
     assert_eq!(alpha_neighbours, [Element::Nitrogen, Element::Carbon]);
 }

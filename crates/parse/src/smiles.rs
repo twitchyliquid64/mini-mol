@@ -58,8 +58,8 @@ mod write;
 use std::collections::HashMap;
 
 use mm_core::{
-    Atom, AtomId, BondError, BondId, BondOrder, Element, Geometry, KekuleError, Molecule,
-    MoleculeBuilder, Neighbour, Winding,
+    Atom, AtomId, AtomMap, BondError, BondId, BondMap, BondOrder, Element, Geometry, KekuleError,
+    Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 use nom::{
     IResult, Parser,
@@ -81,9 +81,8 @@ pub use write::write;
 pub struct Smiles {
     molecule: Molecule,
     name: Option<String>,
-    atoms: Vec<Written>,
-    /// Indexed by [`BondId::index`].
-    directions: Vec<Option<Direction>>,
+    atoms: AtomMap<Written>,
+    directions: BondMap<Option<Direction>>,
     ring_closures: Vec<RingClosure>,
 }
 
@@ -116,18 +115,18 @@ impl Smiles {
     ///
     /// If `id` is not an atom of this molecule; so for the others.
     pub fn offset(&self, id: AtomId) -> usize {
-        self.atoms[id.index()].offset
+        self.atoms[id].offset
     }
 
     /// The atom's class, as in `[CH3:1]`.
     pub fn atom_class(&self, id: AtomId) -> Option<u32> {
-        self.atoms[id.index()].class
+        self.atoms[id].class
     }
 
     /// The atom's chirality, as written. What it means for the molecule is
     /// on the atom: [`AtomRef::stereo`](mm_core::AtomRef::stereo).
     pub fn chirality(&self, id: AtomId) -> Option<&Chirality> {
-        self.atoms[id.index()].chirality.as_ref()
+        self.atoms[id].chirality.as_ref()
     }
 
     /// The direction written on bond `id`, `/` or `\`. It reads from the
@@ -137,7 +136,7 @@ impl Smiles {
     /// marks mean for the molecule is on its double bonds:
     /// [`Bond::stereo`](mm_core::Bond::stereo).
     pub fn direction(&self, id: BondId) -> Option<Direction> {
-        self.directions[id.index()]
+        self.directions[id]
     }
 
     /// The bonds written as ring closures, in the order they were closed.
@@ -608,7 +607,7 @@ impl Reader {
             .expect("single bonds always have a Kekulé form");
         let on_ring = |a, b| {
             let bond = skeleton.bond_between(a, b).expect("bonded when read");
-            skeleton.ring_system_of(bond).is_some()
+            bond.is_in_ring()
         };
         let mut builder = MoleculeBuilder::new();
         let mut aromatic_bonds = vec![false; self.atom_values.len()];
@@ -657,10 +656,13 @@ impl Reader {
             })?
             .infer_hydrogens();
 
-        let bond = |a, b| molecule.bond_between(a, b).expect("bonded when read");
-        let mut directions = vec![None; molecule.bonds().len()];
+        let bond = |a, b| {
+            let bond = molecule.bond_between(a, b).expect("bonded when read");
+            bond.id()
+        };
+        let mut directions = BondMap::new(&molecule, None);
         for &(a, b, direction) in &self.directions {
-            directions[bond(a, b).index()] = Some(direction);
+            directions[bond(a, b)] = Some(direction);
         }
         let ring_closures = self
             .closures
@@ -673,7 +675,7 @@ impl Reader {
         Ok(Smiles {
             molecule,
             name,
-            atoms: self.atoms,
+            atoms: self.atoms.into(),
             directions,
             ring_closures,
         })

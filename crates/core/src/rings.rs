@@ -23,7 +23,9 @@
 
 use std::collections::HashSet;
 
-use crate::{AtomId, Block, BondId, BondOrder, Element, Molecule, molecule::AtomRef};
+use crate::{
+    AtomId, AtomMap, Block, BondId, BondMap, BondOrder, Element, Molecule, molecule::AtomRef,
+};
 
 /// One ring of a molecule.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,9 +326,9 @@ pub(crate) struct Rings {
     pub(crate) rings: Vec<Ring>,
     pub(crate) systems: Vec<RingSystem>,
     /// For each atom, the indices of the rings it is on.
-    pub(crate) by_atom: Vec<Vec<usize>>,
+    pub(crate) by_atom: AtomMap<Vec<usize>>,
     /// For each bond, the index of its ring system.
-    pub(crate) by_bond: Vec<Option<usize>>,
+    pub(crate) by_bond: BondMap<Option<usize>>,
 }
 
 impl Rings {
@@ -364,17 +366,17 @@ impl Rings {
         }
         rings.sort_by(|a, b| (a.len(), &a.atoms).cmp(&(b.len(), &b.atoms)));
 
-        let mut by_atom = vec![Vec::new(); mol.atoms.len()];
+        let mut by_atom = AtomMap::new(mol, Vec::new());
         for (index, ring) in rings.iter().enumerate() {
             systems[ring.system].rings.push(index);
             for atom in &ring.atoms {
-                by_atom[atom.index()].push(index);
+                by_atom[*atom].push(index);
             }
         }
-        let mut by_bond = vec![None; mol.bonds.len()];
+        let mut by_bond = BondMap::new(mol, None);
         for (index, system) in systems.iter().enumerate() {
             for bond in &system.bonds {
-                by_bond[bond.index()] = Some(index);
+                by_bond[*bond] = Some(index);
             }
         }
 
@@ -391,10 +393,10 @@ impl Rings {
     /// Runs Hückel's rule over every ring and ring system of `mol`, which
     /// these are the rings of.
     pub(crate) fn assess(&mut self, mol: &Molecule) {
-        let mut in_system = vec![false; mol.atoms.len()];
+        let mut in_system = AtomMap::new(mol, false);
         for system in &mut self.systems {
             for atom in &system.atoms {
-                in_system[atom.index()] = true;
+                in_system[*atom] = true;
             }
             let count = pi_count(mol, &system.atoms, &in_system);
             system.pi_electrons = count.ok();
@@ -427,7 +429,7 @@ impl Rings {
                 }
             }
             for atom in &system.atoms {
-                in_system[atom.index()] = false;
+                in_system[*atom] = false;
             }
         }
     }
@@ -454,6 +456,7 @@ fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: usize) -> Ring {
         .map(|i| {
             mol.bond_between(atoms[i], atoms[(i + 1) % atoms.len()])
                 .expect("consecutive ring atoms are bonded")
+                .id()
         })
         .collect();
     let stated_aromatic = bonds.iter().all(|&b| mol.bond(b).is_aromatic());
@@ -752,7 +755,7 @@ fn reduce(basis: &[Option<Vec<u64>>], mut bits: Vec<u64>) -> Option<(usize, Vec<
 /// `in_system` marks the atoms of its system. The error is what Hückel's
 /// rule makes of an atom that gives no count: not aromatic, or unknown.
 /// Not aromatic wins, as no hydrogen count could make up for it.
-fn pi_count(mol: &Molecule, atoms: &[AtomId], in_system: &[bool]) -> Result<u32, Huckel> {
+fn pi_count(mol: &Molecule, atoms: &[AtomId], in_system: &AtomMap<bool>) -> Result<u32, Huckel> {
     let mut electrons = 0;
     let mut unknown = false;
     for &id in atoms {
@@ -779,12 +782,12 @@ fn huckel(count: Result<u32, Huckel>) -> Huckel {
 }
 
 /// The π electrons one atom gives a ring, by the rules on [`Huckel`].
-fn pi_electrons(atom: AtomRef<'_>, in_system: &[bool]) -> Result<u32, Huckel> {
+fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huckel> {
     let mut multiple_in = false;
     let mut multiple_out = false;
-    for (other, bond) in atom.neighbours() {
+    for (bond, other) in atom.bonds() {
         if bond.order() != BondOrder::Single {
-            if in_system[other.id().index()] {
+            if in_system[other.id()] {
                 multiple_in = true;
             } else {
                 multiple_out = true;
@@ -800,7 +803,7 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &[bool]) -> Result<u32, Huckel> {
     let hydrogens = atom.hydrogens.ok_or(Huckel::Unknown)?;
     let mut on_metal = false;
     let mut total = hydrogens;
-    for (other, bond) in atom.neighbours() {
+    for (bond, other) in atom.bonds() {
         if is_metal(other.element) {
             on_metal = true;
         } else {

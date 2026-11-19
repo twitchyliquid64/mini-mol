@@ -38,7 +38,6 @@ const PLAIN: &[&str] = &[
 
 fn bond_lengths(mol: &Molecule, layout: &Layout) -> Vec<f64> {
     mol.bonds()
-        .iter()
         .map(|b| {
             let (x, y) = b.atoms();
             layout.position(x).distance(layout.position(y))
@@ -128,7 +127,7 @@ fn a_triple_bond_is_straight() {
 fn drawn(layout: &Layout, mol: &Molecule, x: usize, a: usize, b: usize, y: usize) -> Geometry {
     let id = |i: usize| mol.atoms().nth(i).unwrap().id();
     let bond = mol.bond_between(id(a), id(b)).unwrap();
-    layout.drawn_geometry(mol, bond, id(x), id(y))
+    layout.drawn_geometry(mol, bond.id(), id(x), id(y))
 }
 
 #[test]
@@ -152,16 +151,15 @@ fn every_double_bond_of_retinol_is_drawn_as_stated() {
     let mol = mol("CC1=C(C(CCC1)(C)C)/C=C/C(=C/C=C/C(=C/CO)/C)/C");
     let layout = layout(&mol);
     let mut checked = 0;
-    for (i, bond) in mol.bonds().iter().enumerate() {
+    for (i, bond) in mol.bonds().enumerate() {
         if bond.stereo().is_none() {
             continue;
         }
         let (a, b) = bond.atoms();
-        let id = mol.bond_between(a, b).unwrap();
-        assert_eq!(id.index(), i);
-        for (x, _) in mol.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
-            for (y, _) in mol.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
-                let stated = mol.geometry(id, x.id(), y.id()).unwrap();
+        assert_eq!(bond.id().index(), i);
+        for x in mol.atom(a).neighbours().filter(|n| n.id() != b) {
+            for y in mol.atom(b).neighbours().filter(|n| n.id() != a) {
+                let stated = bond.geometry(x.id(), y.id()).unwrap();
                 let axis = layout.position(b) - layout.position(a);
                 let side = |p: Point| axis.cross(p - layout.position(a));
                 let same = side(layout.position(x.id())) * side(layout.position(y.id())) > 0.0;
@@ -233,7 +231,7 @@ fn bridged_systems_keep_their_atoms_apart() {
 fn bicyclooctane_is_drawn_without_crossings() {
     let mol = mol("C1CC2CCC1CC2");
     let layout = layout(&mol);
-    let lines: Vec<_> = mol.bonds().iter().map(|b| b.atoms()).collect();
+    let lines: Vec<_> = mol.bonds().map(|b| b.atoms()).collect();
     for (i, &(a, b)) in lines.iter().enumerate() {
         for &(c, d) in &lines[i + 1..] {
             if [c, d].contains(&a) || [c, d].contains(&b) {
@@ -279,12 +277,11 @@ fn cis_and_trans_are_kept_at_a_ring() {
     ] {
         let mol = mol(smiles);
         let layout = layout(&mol);
-        for bond in mol.bonds().iter().filter(|b| b.stereo().is_some()) {
+        for bond in mol.bonds().filter(|b| b.stereo().is_some()) {
             let (a, b) = bond.atoms();
-            let id = mol.bond_between(a, b).unwrap();
-            for (x, _) in mol.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
-                for (y, _) in mol.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
-                    let stated = mol.geometry(id, x.id(), y.id()).unwrap();
+            for x in mol.atom(a).neighbours().filter(|n| n.id() != b) {
+                for y in mol.atom(b).neighbours().filter(|n| n.id() != a) {
+                    let stated = bond.geometry(x.id(), y.id()).unwrap();
                     let axis = layout.position(b) - layout.position(a);
                     let side = |p: Point| axis.cross(p - layout.position(a));
                     let same = side(layout.position(x.id())) * side(layout.position(y.id())) > 0.0;

@@ -27,8 +27,8 @@ fn substituents(mol: &Molecule, numbering: &RingNumbering) -> Vec<(String, Strin
             let mut off: Vec<&str> = mol
                 .atom(atom)
                 .neighbours()
-                .filter(|(n, _)| numbering.locants.label(n.id()).is_none())
-                .map(|(n, _)| n.element.symbol())
+                .filter(|n| numbering.locants.label(n.id()).is_none())
+                .map(|n| n.element.symbol())
                 .collect();
             off.sort_unstable();
             (!off.is_empty()).then(|| (label.to_owned(), off.concat()))
@@ -84,7 +84,7 @@ fn cholesterol_is_numbered_as_a_steroid() {
     );
     let atom = |label: &str| numbering.locants.atom(label).unwrap();
     let double = mol.bond_between(atom("5"), atom("6")).unwrap();
-    assert_eq!(mol.bond(double).order(), BondOrder::Double);
+    assert_eq!(double.order(), BondOrder::Double);
 }
 
 #[test]

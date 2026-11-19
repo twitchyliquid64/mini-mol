@@ -176,14 +176,14 @@ fn numbered(mol: &Molecule, system: &RingSystem, parent: &Parent) -> Option<Vec<
     let substituted = |atom: AtomId| {
         mol.atom(atom)
             .neighbours()
-            .any(|(n, _)| !in_system(n.id()) && n.element != Element::Hydrogen)
+            .any(|n| !in_system(n.id()) && n.element != Element::Hydrogen)
     };
     let has_hydrogen = |atom: AtomId| {
         mol.atom(atom).hydrogens.unwrap_or(0) > 0
             || mol
                 .atom(atom)
                 .neighbours()
-                .any(|(n, _)| n.element == Element::Hydrogen)
+                .any(|n| n.element == Element::Hydrogen)
     };
 
     system

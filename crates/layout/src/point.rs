@@ -2,7 +2,7 @@
 
 use std::ops::{Add, Mul, Neg, Sub};
 
-use mm_core::AtomId;
+use mm_core::{AtomId, AtomMap};
 
 /// A point in the plane, or the step from one point to another.
 ///
@@ -121,10 +121,14 @@ impl Transform {
 }
 
 /// Moves each of `atoms` from where `points` has it to where `to` sends
-/// that point, with atom `i` at `points[i]`.
-pub(crate) fn move_atoms(atoms: &[AtomId], points: &mut [Point], to: impl Fn(Point) -> Point) {
-    for atom in atoms {
-        points[atom.index()] = to(points[atom.index()]);
+/// that point.
+pub(crate) fn move_atoms(
+    atoms: &[AtomId],
+    points: &mut AtomMap<Point>,
+    to: impl Fn(Point) -> Point,
+) {
+    for &atom in atoms {
+        points[atom] = to(points[atom]);
     }
 }
 

@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
-use mm_core::{AtomId, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
+use mm_core::{AtomId, AtomMap, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
 use mm_parse::smiles::{self, Smiles};
 
 #[derive(Args)]
@@ -123,11 +123,7 @@ fn describe(parsed: &Smiles) -> String {
 fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     let mol = parsed.molecule();
     let centres = mol.stereocentres();
-    let doubles: Vec<_> = mol
-        .bonds()
-        .iter()
-        .filter(|b| b.stereo().is_some())
-        .collect();
+    let doubles: Vec<_> = mol.bonds().filter(|b| b.stereo().is_some()).collect();
 
     // A `@` on an atom that is no centre, and a `/` or `\` on a bond beside
     // no double bond with a geometry.
@@ -141,10 +137,10 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
         .filter(|a| parsed.chirality(a.id()).is_some() && a.stereo().is_none())
         .count()
         + mol
-            .bonds_with_ids()
-            .filter(|&(id, bond)| {
+            .bonds()
+            .filter(|bond| {
                 let (a, b) = bond.atoms();
-                parsed.direction(id).is_some() && !on_stereo_bond(a) && !on_stereo_bond(b)
+                parsed.direction(bond.id()).is_some() && !on_stereo_bond(a) && !on_stereo_bond(b)
             })
             .count();
     if centres.is_empty() && doubles.is_empty() && unused == 0 {
@@ -220,19 +216,19 @@ fn aromaticity(ring: &Ring) -> &'static str {
 
 /// How many disconnected parts the molecule has, as `.` separates them.
 fn parts(mol: &Molecule) -> usize {
-    let mut seen = vec![false; mol.len()];
+    let mut seen = AtomMap::new(mol, false);
     let mut parts = 0;
     for start in mol.atoms() {
-        if seen[start.id().index()] {
+        if seen[start.id()] {
             continue;
         }
         parts += 1;
-        seen[start.id().index()] = true;
+        seen[start.id()] = true;
         let mut stack = vec![start];
         while let Some(atom) = stack.pop() {
-            for (next, _) in atom.neighbours() {
-                if !seen[next.id().index()] {
-                    seen[next.id().index()] = true;
+            for next in atom.neighbours() {
+                if !seen[next.id()] {
+                    seen[next.id()] = true;
                     stack.push(next);
                 }
             }

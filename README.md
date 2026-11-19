@@ -51,25 +51,37 @@ assert_eq!(mm_parse::smiles::write(&mol), "C(=O)O");
 Walk the atoms, bonds and rings:
 
 ```rust
-use mm_core::{BondOrder, Element, Huckel};
+use mm_core::{AtomMap, BondOrder, Element, Huckel};
 
 let mol = mm_parse::smiles::parse("Oc1ccccc1").unwrap().into_molecule(); // phenol
 
 for atom in mol.atoms() {
-    let bonded: Vec<_> = atom.neighbours().map(|(to, _)| to.element.symbol()).collect();
+    let bonded: Vec<_> = atom.neighbours().map(|to| to.element.symbol()).collect();
     println!("{} {} H{:?} -> {bonded:?}", atom.id(), atom.element.symbol(), atom.hydrogens);
 }
 let oxygen = mol.atoms().find(|a| a.element == Element::Oxygen).unwrap();
 assert_eq!((oxygen.degree(), oxygen.hydrogens, oxygen.is_in_ring()), (1, Some(1), false));
 
 // Aromatic rings are held as single and double bonds, flagged aromatic.
-let doubles = mol.bonds().iter().filter(|b| b.order() == BondOrder::Double).count();
-let aromatic = mol.bonds().iter().filter(|b| b.is_aromatic()).count();
+let doubles = mol.bonds().filter(|b| b.order() == BondOrder::Double).count();
+let aromatic = mol.bonds().filter(|b| b.is_aromatic()).count();
 assert_eq!((doubles, aromatic), (3, 6));
 
 let ring = &mol.rings()[0];
 assert_eq!((ring.len(), ring.huckel()), (6, Huckel::Aromatic));
 assert!(!ring.contains(oxygen.id()));
+
+// An atom's bonds each come with the atom at the other end.
+let (bond, carbon) = oxygen.bonds().next().unwrap();
+assert_eq!((bond.order(), carbon.element), (BondOrder::Single, Element::Carbon));
+assert!(!bond.is_in_ring() && carbon.is_in_ring());
+
+// A table with something for each atom, looked up by the atom's id.
+let mut on_ring = AtomMap::new(&mol, false);
+for &id in ring.atoms() {
+    on_ring[id] = true;
+}
+assert!(on_ring[carbon.id()] && !on_ring[oxygen.id()]);
 ```
 
 Stereo is held against the molecule's own atoms, not as written:
@@ -84,7 +96,7 @@ let centre = mol.stereocentres()[0];
 assert_eq!(centre.winding(), Winding::Clockwise);
 assert_eq!(mol.atom(centre.centre()).stereo(), Some(&centre));
 
-let double = mol.bonds().iter().find_map(|b| b.stereo()).unwrap();
+let double = mol.bonds().find_map(|b| b.stereo()).unwrap();
 assert_eq!(double.geometry(), Geometry::Trans);
 ```
 

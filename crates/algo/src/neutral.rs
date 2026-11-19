@@ -51,7 +51,7 @@ fn neutral_hydrogens(atom: AtomRef<'_>) -> Option<u8> {
     let neutral = if charge < 0 {
         let held = atom
             .neighbours()
-            .any(|(to, _)| to.charge > 0 && neutral_hydrogens(to).is_none());
+            .any(|to| to.charge > 0 && neutral_hydrogens(to).is_none());
         if held {
             return None;
         }

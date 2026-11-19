@@ -184,7 +184,7 @@ impl<'m> AtomRef<'m> {
         );
         Some(
             second_period
-                && self.neighbours().any(|(other, _)| {
+                && self.neighbours().any(|other| {
                     !is_metal(other.element) && matches!(other.steric_number(), Some(2 | 3))
                 }),
         )

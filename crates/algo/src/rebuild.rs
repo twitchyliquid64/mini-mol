@@ -1,6 +1,6 @@
 //! Making a molecule over again with some of its atoms changed or left out.
 
-use mm_core::{Atom, AtomId, AtomRef, Molecule, MoleculeBuilder, Neighbour};
+use mm_core::{Atom, AtomId, AtomMap, AtomRef, Molecule, MoleculeBuilder, Neighbour};
 
 /// Builds `mol` again from the atoms `atom` gives, as it gives them, in the
 /// same order, with every bond between two atoms that are kept.
@@ -10,11 +10,11 @@ use mm_core::{Atom, AtomId, AtomRef, Molecule, MoleculeBuilder, Neighbour};
 /// round; one whose neighbours no longer fit is no longer stated.
 pub(crate) fn rebuild(mol: &Molecule, atom: impl Fn(AtomRef<'_>) -> Option<Atom>) -> Molecule {
     let mut b = MoleculeBuilder::new();
-    let new: Vec<Option<(AtomId, Atom)>> = mol
+    let new: AtomMap<Option<(AtomId, Atom)>> = mol
         .atoms()
         .map(|old| atom(old).map(|atom| (b.add_atom(atom), atom)))
         .collect();
-    let id = |old: AtomId| new[old.index()].map(|(id, _)| id);
+    let id = |old: AtomId| new[old].map(|(id, _)| id);
 
     for bond in mol.bonds() {
         let (x, y) = bond.atoms();
@@ -30,7 +30,7 @@ pub(crate) fn rebuild(mol: &Molecule, atom: impl Fn(AtomRef<'_>) -> Option<Atom>
     }
 
     for centre in mol.stereocentres() {
-        let Some((at, atom)) = new[centre.centre().index()] else {
+        let Some((at, atom)) = new[centre.centre()] else {
             continue;
         };
         let old = centre.neighbours();

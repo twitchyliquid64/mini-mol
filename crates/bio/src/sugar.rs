@@ -3,7 +3,7 @@
 
 use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Ring, Winding};
 
-use crate::{Chirality, heavy, hydrogens};
+use crate::Chirality;
 
 /// The sugars that have names here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -366,7 +366,9 @@ fn walk(mol: &Molecule, from: AtomId, start: AtomId) -> Option<Vec<AtomId>> {
     let mut before = from;
     loop {
         let at = mol.atom(*chain.last()?);
-        let mut onward = heavy(at).filter(|to| is_carbon(to) && to.id() != before);
+        let mut onward = at
+            .heavy_neighbours()
+            .filter(|to| is_carbon(to) && to.id() != before);
         let next = onward.next();
         if at.is_in_ring() || onward.next().is_some() || chain.len() > 6 {
             return None;
@@ -392,7 +394,9 @@ fn cyclic(mol: &Molecule, ring: &Ring) -> Option<Found> {
     let oxygen = atoms.iter().position(|&id| is(id, Element::Oxygen))?;
     // The atoms on `id` and off the ring, of `element`.
     let off = |id: AtomId, element: Element| {
-        heavy(mol.atom(id)).filter(move |to| to.element == element && !ring.contains(to.id()))
+        mol.atom(id)
+            .heavy_neighbours()
+            .filter(move |to| to.element == element && !ring.contains(to.id()))
     };
 
     // Either way round from the oxygen: the anomeric carbon first.
@@ -430,15 +434,15 @@ fn cyclic(mol: &Molecule, ring: &Ring) -> Option<Found> {
 fn open(c: AtomRef<'_>) -> Option<Found> {
     let mol = c.molecule();
     let double = c
-        .neighbours()
-        .any(|(to, bond)| to.element == Element::Oxygen && bond.order() == BondOrder::Double);
+        .bonds()
+        .any(|(bond, to)| to.element == Element::Oxygen && bond.order() == BondOrder::Double);
     if !is_carbon(&c) || !double || c.is_in_ring() {
         return None;
     }
-    let beside: Vec<AtomRef<'_>> = heavy(c).filter(is_carbon).collect();
-    let ends = |atom: &AtomRef<'_>| heavy(*atom).filter(is_carbon).count() == 1;
+    let beside: Vec<AtomRef<'_>> = c.heavy_neighbours().filter(is_carbon).collect();
+    let ends = |atom: &AtomRef<'_>| atom.heavy_neighbours().filter(is_carbon).count() == 1;
     let (mut carbons, next) = match beside[..] {
-        [next] if hydrogens(c) == 1 => (vec![c.id()], next),
+        [next] if c.hydrogen_count() == 1 => (vec![c.id()], next),
         // Carbon 1 is the one the chain ends at.
         [a, b] if ends(&a) => (vec![a.id(), c.id()], b),
         [a, b] if ends(&b) => (vec![b.id(), c.id()], a),
@@ -465,14 +469,14 @@ fn monosaccharide(mol: &Molecule, found: Found) -> Option<Monosaccharide> {
     for (i, &id) in carbons.iter().enumerate() {
         let c = mol.atom(id);
         let in_chain = usize::from(i > 0) + usize::from(i + 1 < n);
-        let on: Vec<AtomRef<'_>> = heavy(c).filter(|to| !is_carbon(to)).collect();
+        let on: Vec<AtomRef<'_>> = c.heavy_neighbours().filter(|to| !is_carbon(to)).collect();
         let all_oxygen = on.iter().all(|to| to.element == Element::Oxygen);
-        if heavy(c).count() != in_chain + on.len() || !all_oxygen {
+        if c.heavy_neighbours().count() != in_chain + on.len() || !all_oxygen {
             return None;
         }
         let double = c
-            .neighbours()
-            .filter(|(_, bond)| bond.order() != BondOrder::Single)
+            .bonds()
+            .filter(|(bond, _)| bond.order() != BondOrder::Single)
             .count();
         let is_ring_oxygen = |o: &AtomRef<'_>| ring.is_some_and(|(oxygen, _)| o.id() == oxygen);
         let expected = match ring {

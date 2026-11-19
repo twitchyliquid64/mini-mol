@@ -4,10 +4,9 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Geometry, Molecule};
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Geometry, Molecule};
 
 use crate::named::{Named, reference};
-use crate::{heavy, hydrogens};
 
 /// A double bond of a fatty acid's chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -214,7 +213,8 @@ pub fn lipid(mol: &Molecule) -> Option<Lipid> {
         // The chain, the C=O's oxygen and the OH.
         let whole = heavy_atoms == chain.carbons.len() + 2;
         // An OH, or the anion's oxygen where the charge was not taken off.
-        let acid = heavy(oxygen).count() == 1 && (hydrogens(oxygen) == 1 || oxygen.charge == -1);
+        let acid = oxygen.heavy_neighbours().count() == 1
+            && (oxygen.hydrogen_count() == 1 || oxygen.charge == -1);
         (whole && acid).then_some(chain)
     });
     if let Some(chain) = free {
@@ -234,20 +234,20 @@ fn is(atom: AtomRef<'_>, element: Element) -> bool {
 /// to that carbon: an OH, or the oxygen of an ester.
 fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
     let mol = c.molecule();
-    let around: Vec<_> = c.neighbours().collect();
+    let around: Vec<_> = c.bonds().collect();
     let on = |element, order| {
         let mut found = around
             .iter()
-            .filter(move |(to, bond)| is(*to, element) && bond.order() == order);
+            .filter(move |(bond, to)| is(*to, element) && bond.order() == order);
         found
             .next()
-            .map(|(to, _)| *to)
+            .map(|(_, to)| *to)
             .filter(|_| found.next().is_none())
     };
     let _carbonyl = on(Element::Oxygen, BondOrder::Double)?;
     let oxygen = on(Element::Oxygen, BondOrder::Single)?;
     let next = on(Element::Carbon, BondOrder::Single)?;
-    if !is(c, Element::Carbon) || heavy(c).count() != 3 {
+    if !is(c, Element::Carbon) || c.heavy_neighbours().count() != 3 {
         return None;
     }
 
@@ -257,15 +257,15 @@ fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
         let n = carbons.len();
         let (before, at) = (carbons[n - 2], mol.atom(carbons[n - 1]));
         let mut onward = at
-            .neighbours()
-            .filter(|(to, _)| to.id() != before && !is(*to, Element::Hydrogen));
+            .bonds()
+            .filter(|(_, to)| to.id() != before && !is(*to, Element::Hydrogen));
         let next = onward.next();
         // Carbons only, and one way on, or the chain branches.
-        let plain = heavy(at).all(|to| is(to, Element::Carbon));
+        let plain = at.heavy_neighbours().all(|to| is(to, Element::Carbon));
         if at.is_in_ring() || !plain || onward.next().is_some() {
             return None;
         }
-        let Some((next, bond)) = next else {
+        let Some((bond, next)) = next else {
             break;
         };
         match bond.order() {
@@ -285,7 +285,7 @@ fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
             // side of them.
             let geometry = carbons.get(position + 1).and_then(|&after| {
                 let bond = mol.bond_between(carbons[position - 1], carbons[position])?;
-                mol.geometry(bond, carbons[position - 2], after)
+                bond.geometry(carbons[position - 2], after)
             });
             DoubleBond { position, geometry }
         })
@@ -302,7 +302,8 @@ fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
 /// The glyceride or phospholipid whose glycerol has `middle` as its middle
 /// carbon, if it is the whole molecule.
 fn glycerolipid(middle: AtomRef<'_>, heavy_atoms: usize) -> Option<Lipid> {
-    let ends: Vec<AtomRef<'_>> = heavy(middle)
+    let ends: Vec<AtomRef<'_>> = middle
+        .heavy_neighbours()
         .filter(|to| is(*to, Element::Carbon))
         .collect();
     let [first, last] = ends[..] else {
@@ -314,16 +315,18 @@ fn glycerolipid(middle: AtomRef<'_>, heavy_atoms: usize) -> Option<Lipid> {
     let mut chains = Vec::new();
     let mut phosphate = None;
     for (i, c) in glycerol.into_iter().enumerate() {
-        let single = c
-            .neighbours()
-            .all(|(_, bond)| bond.order() == BondOrder::Single);
+        let single = c.bonds().all(|(bond, _)| bond.order() == BondOrder::Single);
         let carbons = if i == 1 { 2 } else { 1 };
-        let oxygen = heavy(c).find(|to| is(*to, Element::Oxygen))?;
-        if !is(c, Element::Carbon) || !single || c.is_in_ring() || heavy(c).count() != carbons + 1 {
+        let oxygen = c.heavy_neighbours().find(|to| is(*to, Element::Oxygen))?;
+        if !is(c, Element::Carbon)
+            || !single
+            || c.is_in_ring()
+            || c.heavy_neighbours().count() != carbons + 1
+        {
             return None;
         }
         covered += 2;
-        let mut beyond = heavy(oxygen).filter(|to| *to != c);
+        let mut beyond = oxygen.heavy_neighbours().filter(|to| *to != c);
         match (beyond.next(), beyond.next()) {
             (None, _) => {}
             (Some(to), None) if is(to, Element::Phosphorus) && phosphate.is_none() => {
@@ -363,11 +366,11 @@ fn glycerolipid(middle: AtomRef<'_>, heavy_atoms: usize) -> Option<Lipid> {
 /// hydrogens.
 fn head_group(p: AtomRef<'_>, from: AtomRef<'_>) -> Option<(HeadGroup, usize)> {
     let mol = p.molecule();
-    let oxygens: Vec<AtomRef<'_>> = heavy(p).filter(|to| *to != from).collect();
+    let oxygens: Vec<AtomRef<'_>> = p.heavy_neighbours().filter(|to| *to != from).collect();
     if oxygens.len() != 3 || oxygens.iter().any(|o| !is(*o, Element::Oxygen)) {
         return None;
     }
-    let mut joined = oxygens.iter().filter(|o| heavy(**o).count() > 1);
+    let mut joined = oxygens.iter().filter(|o| o.heavy_neighbours().count() > 1);
     let head = match (joined.next(), joined.next()) {
         (None, _) => return Some((HeadGroup::None, 4)),
         (Some(oxygen), None) => head_atoms(mol, p.id(), *oxygen)?,
@@ -383,9 +386,10 @@ fn head_group(p: AtomRef<'_>, from: AtomRef<'_>) -> Option<(HeadGroup, usize)> {
 /// Everything past `oxygen`, away from phosphorus `p`, hydrogens that are
 /// atoms among it. `None` if that comes back round to the phosphorus.
 fn head_atoms(mol: &Molecule, p: AtomId, oxygen: AtomRef<'_>) -> Option<Vec<AtomId>> {
-    let mut seen = vec![false; mol.len()];
-    seen[oxygen.id().index()] = true;
-    let mut stack: Vec<AtomId> = heavy(oxygen)
+    let mut seen = AtomMap::new(mol, false);
+    seen[oxygen.id()] = true;
+    let mut stack: Vec<AtomId> = oxygen
+        .heavy_neighbours()
         .map(|to| to.id())
         .filter(|&id| id != p)
         .collect();
@@ -394,11 +398,11 @@ fn head_atoms(mol: &Molecule, p: AtomId, oxygen: AtomRef<'_>) -> Option<Vec<Atom
         if id == p {
             return None;
         }
-        if std::mem::replace(&mut seen[id.index()], true) {
+        if std::mem::replace(&mut seen[id], true) {
             continue;
         }
         atoms.push(id);
-        stack.extend(mol.atom(id).neighbours().map(|(to, _)| to.id()));
+        stack.extend(mol.atom(id).neighbours().map(|to| to.id()));
     }
     Some(atoms)
 }
@@ -413,7 +417,9 @@ fn heads() -> &'static Named<HeadGroup> {
             let mol = reference(smiles);
             let p = mol.atoms().find(|atom| is(*atom, Element::Phosphorus));
             let cut = p.and_then(|p| {
-                let oxygen = heavy(p).find(|o| heavy(*o).count() > 1)?;
+                let oxygen = p
+                    .heavy_neighbours()
+                    .find(|o| o.heavy_neighbours().count() > 1)?;
                 head_atoms(&mol, p.id(), oxygen)
             });
             let atoms = cut.unwrap_or_else(|| panic!("{smiles}"));

@@ -74,7 +74,7 @@ mod templates;
 mod untangle;
 mod wedges;
 
-use mm_core::{AtomId, AtomRef, BondId, Geometry, Molecule, Tetrahedral, Winding};
+use mm_core::{AtomId, AtomMap, AtomRef, BondId, Geometry, Molecule, Tetrahedral, Winding};
 
 pub use point::Point;
 pub use quality::{BOND_TOLERANCE, ON_BOND, Quality, TOO_CLOSE};
@@ -93,10 +93,8 @@ pub const BOND_LENGTH: f64 = 1.0;
 /// it was made for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
-    /// The molecule's atoms, in its order.
-    ids: Vec<AtomId>,
-    /// Where each atom is: atom `i` is at index `i`.
-    points: Vec<Point>,
+    /// Where each atom is.
+    points: AtomMap<Point>,
     /// Sorted by bond.
     wedges: Vec<(BondId, Wedge)>,
     /// The molecule's number of bonds, for [`fits`](Layout::fits).
@@ -114,10 +112,9 @@ impl Layout {
         Layout::from_points(molecule, molecule.atoms().map(position).collect())
     }
 
-    /// A layout with atom `i` of `molecule` at `points[i]`.
-    fn from_points(molecule: &Molecule, points: Vec<Point>) -> Layout {
+    /// A layout with each atom of `molecule` where `points` has it.
+    fn from_points(molecule: &Molecule, points: AtomMap<Point>) -> Layout {
         Layout {
-            ids: molecule.atoms().map(|atom| atom.id()).collect(),
             wedges: wedges::choose(molecule, &points),
             points,
             bonds: molecule.bonds().len(),
@@ -140,13 +137,12 @@ impl Layout {
     ///
     /// If `id` is out of range, which means it came from a different molecule.
     pub fn position(&self, id: AtomId) -> Point {
-        debug_assert_eq!(self.ids[id.index()], id);
-        self.points[id.index()]
+        self.points[id]
     }
 
     /// Every atom and where it is, in the order of the molecule's atoms.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (AtomId, Point)> + '_ {
-        self.ids.iter().copied().zip(self.points.iter().copied())
+        self.points.iter().map(|(id, &point)| (id, point))
     }
 
     /// The number of atoms placed: the molecule's [`len`](Molecule::len).
@@ -202,8 +198,9 @@ impl Layout {
     /// The corners of the smallest upright box holding every atom, lowest
     /// x and y first, or `None` for a molecule of no atoms.
     pub fn bounds(&self) -> Option<(Point, Point)> {
-        let first = *self.points.first()?;
-        Some(self.points.iter().fold((first, first), |(min, max), p| {
+        let points = self.points.values();
+        let first = *points.first()?;
+        Some(points.iter().fold((first, first), |(min, max), p| {
             (
                 Point::new(min.x.min(p.x), min.y.min(p.y)),
                 Point::new(max.x.max(p.x), max.y.max(p.y)),

@@ -75,12 +75,11 @@ fn signature(mol: &Molecule) -> Signature {
         .collect();
     centres.sort_by_key(|&(e, w)| (e, w == Winding::Clockwise));
     let mut geometries = Vec::new();
-    for bond in mol.bonds().iter().filter(|b| b.stereo().is_some()) {
+    for bond in mol.bonds().filter(|b| b.stereo().is_some()) {
         let (a, b) = bond.atoms();
-        let id = mol.bond_between(a, b).unwrap();
-        for (x, _) in mol.atom(a).neighbours().filter(|(x, _)| x.id() != b) {
-            for (y, _) in mol.atom(b).neighbours().filter(|(y, _)| y.id() != a) {
-                let geometry = mol.geometry(id, x.id(), y.id()).unwrap();
+        for x in mol.atom(a).neighbours().filter(|x| x.id() != b) {
+            for y in mol.atom(b).neighbours().filter(|y| y.id() != a) {
+                let geometry = bond.geometry(x.id(), y.id()).unwrap();
                 let (x, y) = (element(x.id()), element(y.id()));
                 geometries.push((x.min(y), x.max(y), geometry));
             }
@@ -90,7 +89,7 @@ fn signature(mol: &Molecule) -> Signature {
     Signature {
         formula: mol.formula().to_string(),
         atoms,
-        aromatic_bonds: mol.bonds().iter().filter(|b| b.is_aromatic()).count(),
+        aromatic_bonds: mol.bonds().filter(|b| b.is_aromatic()).count(),
         rings,
         centres,
         geometries,

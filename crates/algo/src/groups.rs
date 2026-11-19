@@ -1,6 +1,6 @@
 //! Finding a molecule's functional groups: [`functional_groups`].
 
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Huckel, Molecule};
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Molecule};
 
 use crate::neutralise;
 
@@ -114,7 +114,7 @@ pub fn functional_groups(mol: &Molecule) -> Vec<FunctionalGroup> {
     let mol = &neutralise(mol);
     let mut found = Found {
         groups: Vec::new(),
-        used: vec![false; mol.len()],
+        used: AtomMap::new(mol, false),
     };
     for atom in mol.atoms() {
         carbonyl(atom, &mut found);
@@ -131,7 +131,7 @@ pub fn functional_groups(mol: &Molecule) -> Vec<FunctionalGroup> {
         phosphate_or_nitro(atom, &mut found);
     }
     for atom in mol.atoms() {
-        if !found.used[atom.id().index()] && atom.charge == 0 {
+        if !found.used[atom.id()] && atom.charge == 0 {
             lone(atom, &mut found);
         }
     }
@@ -143,13 +143,13 @@ pub fn functional_groups(mol: &Molecule) -> Vec<FunctionalGroup> {
 struct Found {
     groups: Vec<FunctionalGroup>,
     /// The atoms other than carbon that a group has taken.
-    used: Vec<bool>,
+    used: AtomMap<bool>,
 }
 
 impl Found {
     fn add(&mut self, kind: GroupKind, atoms: Vec<AtomId>) {
         for &id in &atoms {
-            self.used[id.index()] = true;
+            self.used[id] = true;
         }
         self.groups.push(FunctionalGroup { kind, atoms });
     }
@@ -159,28 +159,15 @@ fn is(atom: AtomRef<'_>, element: Element) -> bool {
     atom.element == element
 }
 
-/// The neighbours of `atom` that are not hydrogen.
-fn heavy<'m>(atom: AtomRef<'m>) -> impl Iterator<Item = AtomRef<'m>> {
-    atom.neighbours()
-        .map(|(to, _)| to)
-        .filter(|to| !is(*to, Element::Hydrogen))
-}
-
-/// The hydrogens on `atom`, as a count and as atoms.
-fn hydrogens(atom: AtomRef<'_>) -> usize {
-    let atoms = atom.neighbours().count() - heavy(atom).count();
-    usize::from(atom.hydrogens.unwrap_or(0)) + atoms
-}
-
 fn single_bonds_only(atom: AtomRef<'_>) -> bool {
-    atom.neighbours()
-        .all(|(_, bond)| bond.order() == BondOrder::Single)
+    atom.bonds()
+        .all(|(bond, _)| bond.order() == BondOrder::Single)
 }
 
 /// Whether `atom` has a double or triple bond to something not carbon.
 fn multiple_to_hetero(atom: AtomRef<'_>) -> bool {
-    atom.neighbours()
-        .any(|(to, bond)| bond.order() != BondOrder::Single && !is(to, Element::Carbon))
+    atom.bonds()
+        .any(|(bond, to)| bond.order() != BondOrder::Single && !is(to, Element::Carbon))
 }
 
 fn in_aromatic_ring(atom: AtomRef<'_>) -> bool {
@@ -195,7 +182,7 @@ fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
     }
     let mut double = None;
     let mut others = Vec::new();
-    for (to, bond) in c.neighbours() {
+    for (bond, to) in c.bonds() {
         match bond.order() {
             _ if is(to, Element::Hydrogen) => {}
             BondOrder::Single => others.push(to),
@@ -212,14 +199,16 @@ fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
         .filter(|to| !is(*to, Element::Carbon))
         .collect();
     let (kind, other) = match hetero[..] {
-        [] if hydrogens(c) > 0 => (GroupKind::Aldehyde, None),
+        [] if c.hydrogen_count() > 0 => (GroupKind::Aldehyde, None),
         [] if others.len() == 2 => (GroupKind::Ketone, None),
-        [o] if is(o, Element::Oxygen) && hydrogens(o) == 1 => (GroupKind::CarboxylicAcid, Some(o)),
+        [o] if is(o, Element::Oxygen) && o.hydrogen_count() == 1 => {
+            (GroupKind::CarboxylicAcid, Some(o))
+        }
         // The oxygen's other carbon is no C=O: that is an anhydride.
         [o] if is(o, Element::Oxygen)
-            && heavy(o)
+            && o.heavy_neighbours()
                 .all(|to| is(to, Element::Carbon) && (to == c || !multiple_to_hetero(to)))
-            && heavy(o).count() == 2 =>
+            && o.heavy_neighbours().count() == 2 =>
         {
             (GroupKind::Ester, Some(o))
         }
@@ -235,22 +224,23 @@ fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
 
 /// A carbon with two or more oxygens not yet used, each an OH or going on
 /// to a carbon.
-fn acetal(c: AtomRef<'_>, used: &[bool]) -> Option<FunctionalGroup> {
+fn acetal(c: AtomRef<'_>, used: &AtomMap<bool>) -> Option<FunctionalGroup> {
     if !is(c, Element::Carbon) || !single_bonds_only(c) {
         return None;
     }
-    let oxygens: Vec<AtomRef<'_>> = heavy(c)
+    let oxygens: Vec<AtomRef<'_>> = c
+        .heavy_neighbours()
         .filter(|o| {
             is(*o, Element::Oxygen)
-                && !used[o.id().index()]
+                && !used[o.id()]
                 && o.charge == 0
-                && heavy(*o).all(|to| is(to, Element::Carbon))
+                && o.heavy_neighbours().all(|to| is(to, Element::Carbon))
         })
         .collect();
     if oxygens.len() < 2 {
         return None;
     }
-    let kind = if oxygens.iter().any(|o| hydrogens(*o) > 0) {
+    let kind = if oxygens.iter().any(|o| o.hydrogen_count() > 0) {
         GroupKind::Hemiacetal
     } else {
         GroupKind::Acetal
@@ -261,17 +251,18 @@ fn acetal(c: AtomRef<'_>, used: &[bool]) -> Option<FunctionalGroup> {
 }
 
 fn phosphate_or_nitro(atom: AtomRef<'_>, found: &mut Found) {
-    let oxygens: Vec<AtomId> = heavy(atom)
+    let oxygens: Vec<AtomId> = atom
+        .heavy_neighbours()
         .filter(|to| is(*to, Element::Oxygen))
         .map(|o| o.id())
         .collect();
-    let others = heavy(atom).count() - oxygens.len();
+    let others = atom.heavy_neighbours().count() - oxygens.len();
     let kind = match atom.element {
         Element::Phosphorus if oxygens.len() == 4 && others == 0 => GroupKind::Phosphate,
         Element::Nitrogen
             if oxygens.len() == 2
                 && others == 1
-                && heavy(atom).all(|to| {
+                && atom.heavy_neighbours().all(|to| {
                     is(to, Element::Carbon) || (is(to, Element::Oxygen) && to.degree() == 1)
                 }) =>
         {
@@ -286,7 +277,7 @@ fn phosphate_or_nitro(atom: AtomRef<'_>, found: &mut Found) {
 
 /// The groups of one atom that is not carbon, and the carbons it is on.
 fn lone(atom: AtomRef<'_>, found: &mut Found) {
-    let around: Vec<AtomRef<'_>> = heavy(atom).collect();
+    let around: Vec<AtomRef<'_>> = atom.heavy_neighbours().collect();
     let carbons = around.iter().filter(|to| is(**to, Element::Carbon)).count();
     // On carbons only, by single bonds, none of them a C=O or the like.
     let plain = single_bonds_only(atom)
@@ -299,9 +290,12 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
         _ => Degree::Tertiary,
     };
     let kind = match atom.element {
-        Element::Oxygen if plain && carbons == 1 && hydrogens(atom) == 1 => {
+        Element::Oxygen if plain && carbons == 1 && atom.hydrogen_count() == 1 => {
             let c = around[0];
-            let beside = heavy(c).filter(|to| is(*to, Element::Carbon)).count();
+            let beside = c
+                .heavy_neighbours()
+                .filter(|to| is(*to, Element::Carbon))
+                .count();
             if in_aromatic_ring(c) {
                 GroupKind::Phenol
             } else if !single_bonds_only(c) {
@@ -318,26 +312,29 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
         Element::Nitrogen if plain && !in_aromatic_ring(atom) => GroupKind::Amine(degree),
         Element::Nitrogen
             if around.len() == 1
-                && atom.neighbours().all(|(to, bond)| {
+                && atom.bonds().all(|(bond, to)| {
                     is(to, Element::Carbon) && bond.order() == BondOrder::Triple
                 }) =>
         {
             GroupKind::Nitrile
         }
-        Element::Sulfur if plain && carbons == 1 && hydrogens(atom) == 1 => GroupKind::Thiol,
+        Element::Sulfur if plain && carbons == 1 && atom.hydrogen_count() == 1 => GroupKind::Thiol,
         Element::Sulfur if plain && carbons == 2 && !in_aromatic_ring(atom) => GroupKind::Sulfide,
         Element::Sulfur if single_bonds_only(atom) && carbons == 1 && around.len() == 2 => {
             // C–S–S–C, found from the first of its sulfurs.
             let Some(other) = around.iter().find(|to| {
                 is(**to, Element::Sulfur)
                     && single_bonds_only(**to)
-                    && heavy(**to).count() == 2
-                    && heavy(**to).any(|c| is(c, Element::Carbon))
+                    && to.heavy_neighbours().count() == 2
+                    && to.heavy_neighbours().any(|c| is(c, Element::Carbon))
             }) else {
                 return;
             };
-            let carbon =
-                |s: AtomRef<'_>| heavy(s).find(|c| is(*c, Element::Carbon)).map(|c| c.id());
+            let carbon = |s: AtomRef<'_>| {
+                s.heavy_neighbours()
+                    .find(|c| is(*c, Element::Carbon))
+                    .map(|c| c.id())
+            };
             let atoms = [
                 carbon(atom),
                 carbon(*other),
@@ -370,7 +367,7 @@ fn carbon_only(mol: &Molecule, found: &mut Found) {
         found.add(GroupKind::Arene, ring.atoms().to_vec());
     }
     for atom in mol.atoms().filter(|atom| is(*atom, Element::Carbon)) {
-        for (to, bond) in atom.neighbours() {
+        for (bond, to) in atom.bonds() {
             if !is(to, Element::Carbon) || to.id() < atom.id() {
                 continue;
             }

@@ -62,27 +62,8 @@ pub use sugar::{
     Anomer, Carbonyl, Glycosidic, Monosaccharide, RingForm, Saccharide, SugarName, saccharides,
 };
 
-use mm_core::{AtomRef, Element};
-
 /// Runs the README's examples as tests. They are run from here because
 /// this crate can see all the others.
 #[cfg(doctest)]
 #[doc = include_str!("../../../README.md")]
 struct Readme;
-
-/// The neighbours of `atom` that are not hydrogen.
-fn heavy<'m>(atom: AtomRef<'m>) -> impl Iterator<Item = AtomRef<'m>> {
-    atom.neighbours()
-        .map(|(to, _)| to)
-        .filter(|to| to.element != Element::Hydrogen)
-}
-
-/// The hydrogens on `atom`, as a count and as atoms. One not known counts
-/// as none.
-fn hydrogens(atom: AtomRef<'_>) -> usize {
-    let atoms = atom
-        .neighbours()
-        .filter(|(to, _)| to.element == Element::Hydrogen)
-        .count();
-    usize::from(atom.hydrogens.unwrap_or(0)) + atoms
-}

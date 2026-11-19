@@ -29,9 +29,9 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use crate::molecule::AtomRef;
+use crate::molecule::{AtomRef, BondRef};
 use crate::stereo::Tetrahedral;
-use crate::{AtomId, Bond, BondOrder, Element, Geometry, Molecule, Neighbour, Winding};
+use crate::{AtomId, AtomMap, BondOrder, Element, Geometry, Molecule, Neighbour, Winding};
 
 impl Molecule {
     /// Whether `other` is the same molecule as this one, however its atoms
@@ -48,7 +48,7 @@ impl Molecule {
     /// - **Bonds** agree in order, except that rings of alternating single
     ///   and double bonds may have them either way round: the two Kekulé
     ///   forms of a benzene ring are the same molecule. Whether the source
-    ///   called a bond aromatic ([`Bond::is_aromatic`]) is not compared.
+    ///   called a bond aromatic ([`Bond::is_aromatic`](crate::Bond::is_aromatic)) is not compared.
     /// - **Stereo** agrees: the same centres and double bonds have it
     ///   stated, and with the same handedness and geometry. A molecule and
     ///   its mirror image differ, and so do one with a centre stated and
@@ -186,33 +186,29 @@ struct View {
 
 impl View {
     fn new(mol: &Molecule, stereo: StereoMatching) -> View {
-        let counted: Vec<bool> = mol.atoms().map(is_counted_hydrogen).collect();
-        let is_counted = |id: AtomId| counted[id.index()];
+        let counted: AtomMap<bool> = mol.atoms().map(is_counted_hydrogen).collect();
+        let is_counted = |id: AtomId| counted[id];
 
         // Atoms with exactly one double bond, to another such atom.
-        let doubles: Vec<usize> = mol
+        let doubles: AtomMap<usize> = mol
             .atoms()
             .map(|atom| {
-                atom.neighbours()
-                    .filter(|(_, bond)| bond.order() == BondOrder::Double)
+                atom.bonds()
+                    .filter(|(bond, _)| bond.order() == BondOrder::Double)
                     .count()
             })
             .collect();
-        let mut paired = vec![false; mol.len()];
+        let mut paired = AtomMap::new(mol, false);
         for bond in mol.bonds() {
             let (x, y) = bond.atoms();
-            if bond.order() == BondOrder::Double
-                && doubles[x.index()] == 1
-                && doubles[y.index()] == 1
-            {
-                paired[x.index()] = true;
-                paired[y.index()] = true;
+            if bond.order() == BondOrder::Double && doubles[x] == 1 && doubles[y] == 1 {
+                paired[x] = true;
+                paired[y] = true;
             }
         }
 
         let geometries: Vec<Option<Across>> = mol
             .bonds()
-            .iter()
             .map(|bond| match stereo {
                 StereoMatching::Ignored => None,
                 _ => across(mol, bond, &counted),
@@ -248,7 +244,7 @@ impl View {
                 }
                 let hydrogen_atoms = atom
                     .neighbours()
-                    .filter(|(to, _)| is_counted(to.id()))
+                    .filter(|to| is_counted(to.id()))
                     .count()
                     .min(usize::from(u8::MAX)) as u8;
                 Some(Label {
@@ -267,18 +263,18 @@ impl View {
             .collect();
 
         let mut neighbours = vec![Vec::new(); mol.len()];
-        for (i, bond) in mol.bonds().iter().enumerate() {
+        for (i, bond) in mol.bonds().enumerate() {
             let (x, y) = bond.atoms();
             if is_counted(x) || is_counted(y) {
                 continue;
             }
-            let (x, y) = (x.index(), y.index());
             let kind = match bond.order() {
                 BondOrder::Triple => Kind::Triple,
                 _ if paired[x] && paired[y] => Kind::Alternating,
                 BondOrder::Single => Kind::Single,
                 BondOrder::Double => Kind::Double,
             };
+            let (x, y) = (x.index(), y.index());
             let link = Link {
                 kind,
                 stereo: stated_differs && geometries[i].is_some(),
@@ -317,11 +313,11 @@ fn is_counted_hydrogen(atom: AtomRef<'_>) -> bool {
         && atom.charge == 0
         && atom.isotope.is_none()
         && atom.hydrogens.unwrap_or(0) == 0;
-    let mut bonds = atom.neighbours();
+    let mut bonds = atom.bonds();
     plain
         && matches!(
             (bonds.next(), bonds.next()),
-            (Some((to, bond)), None)
+            (Some((bond, to)), None)
                 if bond.order() == BondOrder::Single && to.element != Element::Hydrogen
         )
 }
@@ -329,7 +325,7 @@ fn is_counted_hydrogen(atom: AtomRef<'_>) -> bool {
 /// The stated geometry of `bond`, told by neighbours that are not counted
 /// hydrogens. `None` if not stated, or if an end has no such neighbour and
 /// so nothing to tell apart.
-fn across(mol: &Molecule, bond: &Bond, counted: &[bool]) -> Option<Across> {
+fn across(mol: &Molecule, bond: BondRef<'_>, counted: &AtomMap<bool>) -> Option<Across> {
     let stereo = bond.stereo()?;
     let (a, b) = bond.atoms();
     let (beside_a, beside_b) = stereo.references();
@@ -337,14 +333,14 @@ fn across(mol: &Molecule, bond: &Bond, counted: &[bool]) -> Option<Across> {
     // A counted hydrogen gives way to the end's other neighbour, which is
     // on the other side.
     let mut kept = |end: AtomId, other: AtomId, beside: AtomId| {
-        if !counted[beside.index()] {
+        if !counted[beside] {
             return Some(beside);
         }
         geometry = geometry.reversed();
         mol.atom(end)
             .neighbours()
-            .map(|(to, _)| to.id())
-            .find(|&to| to != other && !counted[to.index()])
+            .map(|to| to.id())
+            .find(|&to| to != other && !counted[to])
     };
     let beside_a = kept(a, b, beside_a)?;
     let beside_b = kept(b, a, beside_b)?;

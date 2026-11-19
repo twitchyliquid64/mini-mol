@@ -73,8 +73,8 @@ fn glycine() {
     let c = mol.atom(gly.atom("C").unwrap());
     assert_eq!(c.element, Element::Carbon);
     let mut neighbours: Vec<_> = c
-        .neighbours()
-        .map(|(atom, bond)| (gly.atom_name(atom.id()), bond.order()))
+        .bonds()
+        .map(|(bond, atom)| (gly.atom_name(atom.id()), bond.order()))
         .collect();
     neighbours.sort();
     assert_eq!(
@@ -102,7 +102,7 @@ fn water() {
     let hoh = component(HOH);
     let o = hoh.molecule().atom(hoh.atom("O").unwrap());
     assert_eq!(o.degree(), 2);
-    assert!(o.neighbours().all(|(a, _)| a.element == Element::Hydrogen));
+    assert!(o.neighbours().all(|a| a.element == Element::Hydrogen));
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn chloride_is_one_charged_atom_with_no_bonds() {
     assert_eq!(cl.name(), Some("CHLORIDE ION"));
     let mol = cl.molecule();
     assert_eq!(mol.len(), 1);
-    assert!(mol.bonds().is_empty());
+    assert_eq!(mol.bonds().len(), 0);
     let atom = mol.atom(cl.atom("CL").unwrap());
     assert_eq!(atom.element, Element::Chlorine);
     assert_eq!(atom.charge, -1);
@@ -135,7 +135,6 @@ fn benzene_is_a_kekule_ring() {
     }
     let doubles = mol
         .bonds()
-        .iter()
         .filter(|b| b.order() == BondOrder::Double)
         .count();
     assert_eq!(doubles, 3);
@@ -148,7 +147,7 @@ fn benzene_is_a_kekule_ring() {
     assert!(ring.is_stated_aromatic());
     assert_eq!(ring.huckel(), Huckel::Aromatic);
     // The C-H bonds are not flagged.
-    let aromatic = mol.bonds().iter().filter(|b| b.is_aromatic()).count();
+    let aromatic = mol.bonds().filter(|b| b.is_aromatic()).count();
     assert_eq!(aromatic, 6);
 }
 

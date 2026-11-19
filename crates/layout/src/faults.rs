@@ -2,21 +2,26 @@
 //! [`Quality`](crate::Quality), which judges a finished layout, and by the
 //! steps of layout that choose between drawings.
 //!
-//! Each works on points and on bonds given as pairs of indices into them,
-//! so it serves a whole molecule, with atom `i` at `points[i]`, and a ring
-//! system on its own ([`Frame`](crate::frame::Frame)) alike.
+//! The counts of crossings, close pairs and uneven bonds work on a slice
+//! of points and on bonds given as pairs of indices into it, so they serve
+//! a whole molecule, with its points in order of atom
+//! ([`AtomMap::values`]), and a ring system numbered on its own
+//! ([`Frame`](crate::frame::Frame)) alike. The rest ask a molecule, and
+//! take its points by atom.
 
 use std::f64::consts::PI;
 
-use mm_core::{AtomId, BondId, BondOrder, Geometry, Molecule};
+use mm_core::{AtomId, AtomMap, BondId, BondOrder, Geometry, Molecule};
 
 use crate::BOND_LENGTH;
 use crate::point::{Point, crosses, distance_to_segment};
 
-/// Every bond of `mol` as the indices of its two atoms, in order of bond.
+/// Every bond of `mol` as the indices of its two atoms, in order of bond:
+/// what the counts below take, with the points in order of atom
+/// ([`AtomMap::values`]). They count over the atoms of a ring system
+/// numbered on its own just as well.
 pub(crate) fn bonds_of(mol: &Molecule) -> Vec<(usize, usize)> {
     mol.bonds()
-        .iter()
         .map(|bond| {
             let (a, b) = bond.atoms();
             (a.index(), b.index())
@@ -107,7 +112,7 @@ pub(crate) fn angle_between(x: f64, y: f64) -> f64 {
 /// triple bond, or two double bonds.
 pub(crate) fn is_linear(mol: &Molecule, atom: AtomId) -> bool {
     let (mut doubles, mut triples) = (0, 0);
-    for (_, bond) in mol.atom(atom).neighbours() {
+    for (bond, _) in mol.atom(atom).bonds() {
         match bond.order() {
             BondOrder::Single => {}
             BondOrder::Double => doubles += 1,
@@ -118,16 +123,14 @@ pub(crate) fn is_linear(mol: &Molecule, atom: AtomId) -> bool {
 }
 
 /// How many atoms with two bonds have them drawn [`STRAIGHT`] through,
-/// with atom `i` at `points[i]`, other than those that [hold their bonds
+/// with each atom where `points` has it, other than those that [hold their bonds
 /// so](is_linear). Such an atom cannot be seen: its two bonds read as one.
-pub(crate) fn hidden_atoms(mol: &Molecule, points: &[Point]) -> usize {
+pub(crate) fn hidden_atoms(mol: &Molecule, points: &AtomMap<Point>) -> usize {
     mol.atoms()
         .filter(|atom| atom.degree() == 2 && !is_linear(mol, atom.id()))
         .filter(|atom| {
-            let here = points[atom.id().index()];
-            let mut ways = atom
-                .neighbours()
-                .map(|(n, _)| (points[n.id().index()] - here).angle());
+            let here = points[atom.id()];
+            let mut ways = atom.neighbours().map(|n| (points[n.id()] - here).angle());
             match (ways.next(), ways.next()) {
                 (Some(x), Some(y)) => angle_between(x, y) > STRAIGHT,
                 _ => false,
@@ -167,10 +170,10 @@ pub(crate) fn geometry_tally(
         let (Some(pa), Some(pb)) = (at(a), at(b)) else {
             continue;
         };
-        for (x, _) in mol.atom(a).neighbours().filter(|(n, _)| n.id() != b) {
-            for (y, _) in mol.atom(b).neighbours().filter(|(n, _)| n.id() != a) {
+        for x in mol.atom(a).neighbours().filter(|n| n.id() != b) {
+            for y in mol.atom(b).neighbours().filter(|n| n.id() != a) {
                 let (Some(stated), Some(px), Some(py)) =
-                    (mol.geometry(id, x.id(), y.id()), at(x.id()), at(y.id()))
+                    (bond.geometry(x.id(), y.id()), at(x.id()), at(y.id()))
                 else {
                     continue;
                 };
@@ -186,9 +189,9 @@ pub(crate) fn geometry_tally(
 }
 
 /// How many pairs of atoms across double bonds with a stated geometry are
-/// drawn cis where it is trans, or trans where it is cis, with atom `i` at
-/// `points[i]`.
-pub(crate) fn wrong_geometry(mol: &Molecule, points: &[Point]) -> usize {
-    let bonds = mol.bonds_with_ids().map(|(id, _)| id);
-    geometry_tally(mol, bonds, |atom| Some(points[atom.index()])).1
+/// drawn cis where it is trans, or trans where it is cis, with each atom
+/// where `points` has it.
+pub(crate) fn wrong_geometry(mol: &Molecule, points: &AtomMap<Point>) -> usize {
+    let bonds = mol.bonds().map(|bond| bond.id());
+    geometry_tally(mol, bonds, |atom| Some(points[atom])).1
 }

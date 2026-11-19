@@ -1,6 +1,6 @@
 //! The lines that make up each bond.
 
-use mm_core::{AtomId, BondId, BondOrder, Molecule};
+use mm_core::{AtomId, AtomMap, BondOrder, BondRef};
 use mm_layout::{Point, Wedge, WedgeStyle};
 
 use crate::scene::{Pen, Rect};
@@ -27,22 +27,20 @@ enum Second {
     Beside(f64),
 }
 
-/// The shapes for bond `id`, between atoms drawn at `points`, stopping
+/// The shapes for `bond`, between atoms drawn at `points`, stopping
 /// short of any label at either end. A `wedge` is drawn in place of a
 /// single bond's line.
 pub(crate) fn shapes(
-    mol: &Molecule,
-    id: BondId,
+    bond: BondRef<'_>,
     wedge: Option<Wedge>,
-    points: &[Point],
-    keep_clear: &[Option<Rect>],
+    points: &AtomMap<Point>,
+    keep_clear: &AtomMap<Option<Rect>>,
     pen: &Pen,
 ) -> Vec<Shape> {
-    let bond = mol.bond(id);
     let (a, b) = bond.atoms();
     if let Some(wedge) = wedge.filter(|_| bond.order() == BondOrder::Single) {
         let wide = if wedge.narrow == a { b } else { a };
-        let (narrow, wide) = (wedge.narrow.index(), wide.index());
+        let narrow = wedge.narrow;
         let (Some(start), Some(end)) = (
             clear_of(points[narrow], points[wide], keep_clear[narrow]),
             clear_of(points[wide], points[narrow], keep_clear[wide]),
@@ -51,7 +49,7 @@ pub(crate) fn shapes(
         };
         return wedge_shapes(start, end, wedge.style, pen);
     }
-    lines(mol, id, points, keep_clear, pen)
+    lines(bond, points, keep_clear, pen)
         .into_iter()
         .map(Shape::Line)
         .collect()
@@ -87,18 +85,16 @@ fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, pen: &Pen) -> Vec<S
     }
 }
 
-/// The lines for bond `id`, between atoms drawn at `points`, stopping short
+/// The lines for `bond`, between atoms drawn at `points`, stopping short
 /// of any label at either end.
 fn lines(
-    mol: &Molecule,
-    id: BondId,
-    points: &[Point],
-    keep_clear: &[Option<Rect>],
+    bond: BondRef<'_>,
+    points: &AtomMap<Point>,
+    keep_clear: &AtomMap<Option<Rect>>,
     pen: &Pen,
 ) -> Vec<Line> {
-    let bond = mol.bond(id);
     let (a, b) = bond.atoms();
-    let (from, to) = (points[a.index()], points[b.index()]);
+    let (from, to) = (points[a], points[b]);
     let length = from.distance(to);
     if length < 1e-9 {
         return Vec::new();
@@ -110,7 +106,7 @@ fn lines(
     let mut lines = Vec::new();
     match bond.order() {
         BondOrder::Single => lines.push((from, to)),
-        BondOrder::Double => match second_line(mol, id, points) {
+        BondOrder::Double => match second_line(bond, points) {
             Second::Straddling => {
                 let off = normal * (gap / 2.0);
                 lines.push((from + off, to + off));
@@ -136,17 +132,18 @@ fn lines(
     lines
         .into_iter()
         .filter_map(|(start, end)| {
-            let start = clear_of(start, end, keep_clear[a.index()])?;
-            let end = clear_of(end, start, keep_clear[b.index()])?;
+            let start = clear_of(start, end, keep_clear[a])?;
+            let end = clear_of(end, start, keep_clear[b])?;
             Some((start, end))
         })
         .collect()
 }
 
-/// Which way to draw double bond `id`.
-fn second_line(mol: &Molecule, id: BondId, points: &[Point]) -> Second {
-    let (a, b) = mol.bond(id).atoms();
-    let (from, to) = (points[a.index()], points[b.index()]);
+/// Which way to draw double bond `bond`.
+fn second_line(bond: BondRef<'_>, points: &AtomMap<Point>) -> Second {
+    let (mol, id) = (bond.molecule(), bond.id());
+    let (a, b) = bond.atoms();
+    let (from, to) = (points[a], points[b]);
     let axis = to - from;
     let side_of = |p: Point| axis.cross(p - from);
 
@@ -162,7 +159,7 @@ fn second_line(mol: &Molecule, id: BondId, points: &[Point]) -> Second {
         let centre = ring
             .atoms()
             .iter()
-            .fold(Point::default(), |sum, atom| sum + points[atom.index()])
+            .fold(Point::default(), |sum, &atom| sum + points[atom])
             * (1.0 / n);
         return Second::Beside(if side_of(centre) >= 0.0 { 1.0 } else { -1.0 });
     }
@@ -172,8 +169,8 @@ fn second_line(mol: &Molecule, id: BondId, points: &[Point]) -> Second {
     let others = |atom: AtomId, other: AtomId| {
         mol.atom(atom)
             .neighbours()
-            .filter(move |(n, _)| n.id() != other)
-            .map(|(n, _)| points[n.id().index()])
+            .filter(move |n| n.id() != other)
+            .map(|n| points[n.id()])
             .collect::<Vec<_>>()
     };
     let (beside_a, beside_b) = (others(a, b), others(b, a));

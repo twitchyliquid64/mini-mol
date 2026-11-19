@@ -6,7 +6,7 @@
 //! the page. Each centre gets one wedge, chosen so that reading the drawing
 //! back gives the centre's stated [`Winding`].
 
-use mm_core::{AtomId, BondId, BondOrder, Molecule, Neighbour, Tetrahedral, Winding};
+use mm_core::{AtomId, AtomMap, BondId, BondOrder, Molecule, Neighbour, Tetrahedral, Winding};
 
 use crate::Point;
 
@@ -56,8 +56,8 @@ type Score = (u32, u32, u32, usize, i64);
 const FLAT: f64 = 0.05;
 
 /// A wedge for each stated tetrahedral centre of `mol` that can be shown,
-/// with atom `i` at `points[i]`. Sorted by bond.
-pub(crate) fn choose(mol: &Molecule, points: &[Point]) -> Vec<(BondId, Wedge)> {
+/// with each atom where `points` has it. Sorted by bond.
+pub(crate) fn choose(mol: &Molecule, points: &AtomMap<Point>) -> Vec<(BondId, Wedge)> {
     let centres = mol.stereocentres();
     let is_centre = |atom: AtomId| mol.atom(atom).stereo().is_some();
     let mut chosen: Vec<(BondId, Wedge)> = Vec::new();
@@ -67,9 +67,9 @@ pub(crate) fn choose(mol: &Molecule, points: &[Point]) -> Vec<(BondId, Wedge)> {
         // Every bond from the centre that could carry its wedge, best
         // first. Each is scored: lower is better.
         let mut best: Option<(Score, BondId, Wedge)> = None;
-        for (id, neighbour) in mol.atom(c).bonds() {
-            let n = neighbour.id();
-            if chosen.iter().any(|(b, _)| *b == id) || mol.bond(id).order() != BondOrder::Single {
+        for (bond, neighbour) in mol.atom(c).bonds() {
+            let (id, n) = (bond.id(), neighbour.id());
+            if chosen.iter().any(|(b, _)| *b == id) || bond.order() != BondOrder::Single {
                 continue;
             }
             // Which style shows the stated winding, and how plainly.
@@ -97,7 +97,7 @@ pub(crate) fn choose(mol: &Molecule, points: &[Point]) -> Vec<(BondId, Wedge)> {
             let score = (
                 // The wide end at another centre reads as a wedge for it.
                 u32::from(is_centre(n)),
-                u32::from(mol.ring_system_of(id).is_some()),
+                u32::from(bond.is_in_ring()),
                 // A wedge to the end of a chain, as to a methyl, is plainest.
                 u32::from(neighbour.degree() > 1),
                 neighbour.degree(),
@@ -131,13 +131,13 @@ pub(crate) fn wedge_on(wedges: &[(BondId, Wedge)], id: BondId) -> Option<Wedge> 
 pub(crate) fn drawn_winding(
     mol: &Molecule,
     centre: &Tetrahedral,
-    points: &[Point],
+    points: &AtomMap<Point>,
     wedges: &[(BondId, Wedge)],
 ) -> Option<Winding> {
     let c = centre.centre();
     let depth = |atom: AtomId| {
         let id = mol.bond_between(c, atom).expect("neighbours are bonded");
-        match wedge_on(wedges, id) {
+        match wedge_on(wedges, id.id()) {
             // Only the narrow end says anything.
             Some(wedge) if wedge.narrow == c => wedge.style.depth(),
             _ => 0.0,
@@ -166,17 +166,17 @@ fn winding(volume: f64) -> Winding {
 /// from the other three. `None` if two or more are not drawn.
 fn signed_volume(
     centre: &Tetrahedral,
-    points: &[Point],
+    points: &AtomMap<Point>,
     depth: impl Fn(AtomId) -> f64,
 ) -> Option<f64> {
     let c = centre.centre();
-    let here = points[c.index()];
+    let here = points[c];
     let mut vectors = [[0.0f64; 3]; 4];
     let mut unplaced = None;
     for (slot, neighbour) in centre.neighbours().into_iter().enumerate() {
         match neighbour {
             Neighbour::Atom(atom) => {
-                let step = points[atom.index()] - here;
+                let step = points[atom] - here;
                 let length = step.length();
                 if length < 1e-9 {
                     return None;
@@ -230,15 +230,15 @@ mod tests {
         // Cl, Br and I anticlockwise round the carbon on the page, and the
         // fluorine towards the viewer: someone above the page sees it as
         // drawn, so this is the stated handedness.
-        let points = [
+        let points: AtomMap<Point> = AtomMap::from(vec![
             Point::unit(300f64.to_radians()),
             Point::default(),
             Point::unit(0.0),
             Point::unit(120f64.to_radians()),
             Point::unit(240f64.to_radians()),
-        ];
+        ]);
         let (c, f) = (centre.centre(), mol.atoms().next().unwrap().id());
-        let bond = mol.bond_between(c, f).unwrap();
+        let bond = mol.bond_between(c, f).unwrap().id();
         let towards = [(
             bond,
             Wedge {

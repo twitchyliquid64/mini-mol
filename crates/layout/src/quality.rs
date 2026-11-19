@@ -1,7 +1,7 @@
 //! How good a layout looks, measured: what a chemist would object to on
 //! sight, counted.
 
-use mm_core::{BondId, Molecule};
+use mm_core::{AtomMap, BondId, Molecule};
 
 use crate::faults;
 use crate::wedges::{Wedge, drawn_winding};
@@ -58,18 +58,19 @@ impl Quality {
         Quality::measure(molecule, &layout.points, &layout.wedges)
     }
 
-    /// The faults of a drawing of `molecule` with atom `i` at `points[i]`
-    /// and `wedges`, sorted by bond.
+    /// The faults of a drawing of `molecule` with each atom where `points`
+    /// has it and `wedges`, sorted by bond.
     pub(crate) fn measure(
         molecule: &Molecule,
-        points: &[Point],
+        points: &AtomMap<Point>,
         wedges: &[(BondId, Wedge)],
     ) -> Quality {
         let bonds = faults::bonds_of(molecule);
+        let placed = points.values();
         Quality {
-            crossings: faults::crossings(points, &bonds),
-            close_atoms: faults::close_pairs(points, TOO_CLOSE * BOND_LENGTH),
-            uneven_bonds: faults::uneven_bonds(points, &bonds, BOND_TOLERANCE),
+            crossings: faults::crossings(placed, &bonds),
+            close_atoms: faults::close_pairs(placed, TOO_CLOSE * BOND_LENGTH),
+            uneven_bonds: faults::uneven_bonds(placed, &bonds, BOND_TOLERANCE),
             wrong_geometry: faults::wrong_geometry(molecule, points),
             wrong_chirality: molecule
                 .stereocentres()
@@ -78,7 +79,7 @@ impl Quality {
                     drawn_winding(molecule, centre, points, wedges) != Some(centre.winding())
                 })
                 .count(),
-            atoms_on_bonds: faults::atoms_on_bonds(points, &bonds, ON_BOND * BOND_LENGTH),
+            atoms_on_bonds: faults::atoms_on_bonds(placed, &bonds, ON_BOND * BOND_LENGTH),
             hidden_atoms: faults::hidden_atoms(molecule, points),
         }
     }

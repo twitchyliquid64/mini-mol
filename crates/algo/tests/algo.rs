@@ -99,11 +99,11 @@ fn a_fragment_keeps_the_stereo_it_holds_all_of() {
     // Without the chlorine the centre is gone; the double bond is not.
     let cut = fragment(&mol, &ids[..5]);
     assert!(cut.stereocentres().is_empty());
-    assert!(cut.bonds().iter().any(|b| b.stereo().is_some()));
+    assert!(cut.bonds().any(|b| b.stereo().is_some()));
     // Without the methyl the double bond has nothing to be told by.
     let cut = fragment(&mol, &ids[1..]);
     assert_eq!(cut.stereocentres().len(), 1);
-    assert!(cut.bonds().iter().all(|b| b.stereo().is_none()));
+    assert!(cut.bonds().all(|b| b.stereo().is_none()));
 }
 
 #[test]
@@ -200,7 +200,7 @@ fn neutralising_changes_only_charges_and_hydrogens() {
                 "{input}"
             );
         }
-        for (old, new) in mol.bonds().iter().zip(made.bonds()) {
+        for (old, new) in mol.bonds().zip(made.bonds()) {
             assert_eq!((old.atoms(), old.order()), (new.atoms(), new.order()));
             assert_eq!(old.is_aromatic(), new.is_aromatic(), "{input}");
         }
@@ -243,7 +243,6 @@ fn fragments_of_every_sort() {
             // Each bond between two of them, and no other.
             let inside = mol
                 .bonds()
-                .iter()
                 .filter(|b| pick.contains(&b.atoms().0) && pick.contains(&b.atoms().1))
                 .count();
             assert_eq!(cut.bonds().len(), inside, "{input}");
@@ -263,7 +262,7 @@ fn fragments_of_rings() {
     let cut = fragment(&naphthalene, &ring);
     assert_eq!(cut.formula().to_string(), "C6H4");
     assert_eq!(cut.rings().len(), 1);
-    assert!(cut.bonds().iter().all(|b| b.is_aromatic()));
+    assert!(cut.bonds().all(|b| b.is_aromatic()));
     // A ring opened is a chain, and its bonds are as they were held.
     let benzene = read("c1ccccc1");
     let ids: Vec<AtomId> = benzene.atoms().map(|a| a.id()).collect();
@@ -273,6 +272,6 @@ fn fragments_of_rings() {
     // Atoms not bonded to each other are a fragment in pieces.
     let pieces = fragment(&benzene, &[ids[0], ids[2], ids[4]]);
     assert_eq!(pieces.len(), 3);
-    assert!(pieces.bonds().is_empty());
+    assert_eq!(pieces.bonds().len(), 0);
     assert!(pieces.is_same_molecule(&read("[CH].[CH].[CH]")));
 }

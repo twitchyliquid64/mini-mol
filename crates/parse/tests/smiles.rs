@@ -69,15 +69,14 @@ fn aromatic_rings_come_out_kekule_and_aromatic() {
     let benzene = read("c1ccccc1");
     let doubles = benzene
         .bonds()
-        .iter()
         .filter(|b| b.order() == BondOrder::Double)
         .count();
     assert_eq!(doubles, 3);
-    assert!(benzene.bonds().iter().all(|b| b.is_aromatic()));
+    assert!(benzene.bonds().all(|b| b.is_aromatic()));
 
     // Biphenyl's linking bond is written `-`: single, and not aromatic.
     let biphenyl = read("c1ccccc1-c1ccccc1");
-    let aromatic = biphenyl.bonds().iter().filter(|b| b.is_aromatic()).count();
+    let aromatic = biphenyl.bonds().filter(|b| b.is_aromatic()).count();
     assert_eq!(aromatic, 12);
     // Unwritten, it is the same: a bond on no ring cannot be aromatic.
     assert_eq!(read("c1ccccc1c1ccccc1"), biphenyl);
@@ -103,7 +102,6 @@ fn ring_closures_may_carry_a_bond_at_either_end() {
         let mol = read(input);
         let doubles = mol
             .bonds()
-            .iter()
             .filter(|b| b.order() == BondOrder::Double)
             .count();
         assert_eq!(doubles, 1, "{input}");
@@ -122,8 +120,8 @@ fn how_it_was_written_is_kept() {
     assert_eq!(s.chirality(atoms[3]), Some(&Chirality::Clockwise));
     assert_eq!(s.offset(atoms[3]), 12);
 
-    let first = mol.bond_between(atoms[0], atoms[1]).unwrap();
-    let last = mol.bond_between(atoms[2], atoms[3]).unwrap();
+    let first = mol.bond_between(atoms[0], atoms[1]).unwrap().id();
+    let last = mol.bond_between(atoms[2], atoms[3]).unwrap().id();
     assert_eq!(s.direction(first), Some(Direction::Up));
     assert_eq!(s.direction(last), Some(Direction::Up));
 
@@ -248,7 +246,6 @@ fn marks_that_fix_no_centre_are_left_alone() {
 fn geometries(input: &str) -> Vec<(&'static str, &'static str, Geometry)> {
     let mol = read(input);
     mol.bonds()
-        .iter()
         .filter_map(|bond| {
             let stereo = bond.stereo()?;
             let (a, b) = stereo.references();
@@ -314,18 +311,11 @@ fn double_bond_geometry_answers_for_either_neighbour() {
         );
         let double = mol
             .bonds()
-            .iter()
-            .position(|b| b.order() == BondOrder::Double)
+            .find(|b| b.order() == BondOrder::Double)
             .unwrap();
-        let (a, b) = mol.bonds()[double].atoms();
-        let double = mol.bond_between(a, b).unwrap();
-        assert_eq!(
-            mol.geometry(double, cl, f),
-            Some(Geometry::Trans),
-            "{input}"
-        );
-        assert_eq!(mol.geometry(double, f, br), Some(Geometry::Cis), "{input}");
-        assert_eq!(mol.geometry(double, cl, br), None, "{input}");
+        assert_eq!(double.geometry(cl, f), Some(Geometry::Trans), "{input}");
+        assert_eq!(double.geometry(f, br), Some(Geometry::Cis), "{input}");
+        assert_eq!(double.geometry(cl, br), None, "{input}");
     }
 }
 

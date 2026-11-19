@@ -136,7 +136,7 @@ fn triple_bonds_and_cumulenes_use_both_p_orbitals() {
 fn a_triple_bonds_two_pi_bonds_are_the_same_bond() {
     let ethyne = read("C#C");
     let orbitals = orbitals_of(&ethyne, 0).unwrap();
-    let (bond, _) = ethyne.bonds_with_ids().next().unwrap();
+    let bond = ethyne.bonds().next().unwrap().id();
     assert_eq!(orbitals.p(), [Occupant::Pi(bond), Occupant::Pi(bond)]);
     assert_eq!(orbitals.hybrids()[0], Occupant::Sigma(bond));
 }
@@ -155,7 +155,10 @@ fn an_allenes_middle_carbon_has_a_pi_bond_to_each_side() {
     );
     assert_eq!(
         middle.p(),
-        [Occupant::Pi(left.unwrap()), Occupant::Pi(right.unwrap())]
+        [
+            Occupant::Pi(left.unwrap().id()),
+            Occupant::Pi(right.unwrap().id())
+        ]
     );
 }
 
@@ -164,7 +167,7 @@ fn sigma_bonds_name_their_bonds_in_neighbour_order() {
     let ethanol = read("CCO");
     let carbon = ethanol.atoms().nth(1).unwrap();
     let orbitals = carbon.valence_orbitals().unwrap();
-    let bonds: Vec<_> = carbon.bonds().map(|(id, _)| Some(id)).collect();
+    let bonds: Vec<_> = carbon.bonds().map(|(bond, _)| Some(bond.id())).collect();
     let named: Vec<_> = orbitals.hybrids().iter().map(|o| o.bond()).collect();
     assert_eq!(named[..2], bonds[..]);
     assert_eq!(named[2..], [None, None]);
@@ -321,7 +324,7 @@ fn a_pyridine_bound_to_a_metal_lends_its_lone_pair() {
     assert_eq!(mol.atom(ring[0]).hydrogens, Some(0));
     let nitrogen = mol.atom(ring[0]).valence_orbitals().unwrap();
     assert_eq!(nitrogen.to_string(), "sp2 (σ, σ, dative) p (π)");
-    let copper_bond = mol.bond_between(ring[0], copper).unwrap();
+    let copper_bond = mol.bond_between(ring[0], copper).unwrap().id();
     assert_eq!(nitrogen.hybrids()[2], Occupant::Dative(copper_bond));
     assert_eq!(nitrogen.hybrids()[2].electrons(), 2);
 }
@@ -357,7 +360,7 @@ fn unknown_hydrogens_give_no_answer() {
 #[test]
 fn occupant_electrons_and_bonds() {
     let mol = read("CC");
-    let (bond, _) = mol.bonds_with_ids().next().unwrap();
+    let bond = mol.bonds().next().unwrap().id();
     for (occupant, electrons, has_bond) in [
         (Occupant::Sigma(bond), 1, true),
         (Occupant::Hydrogen, 1, false),
@@ -380,7 +383,7 @@ fn counting_occupants() {
     assert_eq!(water.count(Occupant::Empty), 0);
     assert_eq!(water.electrons(), 6);
     let acetylene = read("C#C");
-    let (bond, _) = acetylene.bonds_with_ids().next().unwrap();
+    let bond = acetylene.bonds().next().unwrap().id();
     let carbon = orbitals_of(&acetylene, 0).unwrap();
     // Any bond id stands for the kind.
     assert_eq!(carbon.count(Occupant::Pi(bond)), 2);
