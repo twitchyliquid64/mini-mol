@@ -158,6 +158,23 @@ impl<'m> AtomRef<'m> {
     /// or a sulfone, or a nitro group drawn with two N=O, are double bonds
     /// past an octet. Written with charges separated, `C[S+]([O-])C` and
     /// `C[N+](=O)[O-]`, they have an answer.
+    ///
+    /// ```
+    /// use mm_core::{BondOrder, Element, MoleculeBuilder, Occupant};
+    ///
+    /// // Formaldehyde's oxygen: a σ bond and two lone pairs in its sp²
+    /// // hybrids, and the π bond in its p orbital.
+    /// let mut b = MoleculeBuilder::new();
+    /// let c = b.add_atom(Element::Carbon);
+    /// let o = b.add_atom(Element::Oxygen);
+    /// b.add_bond(c, o, BondOrder::Double)?;
+    /// let formaldehyde = b.build()?.infer_hydrogens();
+    /// let orbitals = formaldehyde.atom(o).valence_orbitals().unwrap();
+    /// assert_eq!(orbitals.to_string(), "sp2 (σ, lone pair, lone pair) p (π)");
+    /// assert_eq!(orbitals.count(Occupant::LonePair), 2);
+    /// assert_eq!(orbitals.electrons(), 6);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn valence_orbitals(self) -> Option<ValenceOrbitals> {
         let hybridisation = self.hybridisation()?;
         let (hybrid_count, p_count) = match hybridisation {

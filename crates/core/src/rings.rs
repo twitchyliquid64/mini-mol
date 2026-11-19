@@ -93,6 +93,23 @@ impl Ring {
     /// `None` if an atom offers no p orbital, as a CH₂ does, or one with
     /// single bonds only has hydrogens not yet known
     /// ([`Molecule::infer_hydrogens`]).
+    ///
+    /// ```
+    /// use mm_core::{BondOrder, Element, Huckel, MoleculeBuilder};
+    ///
+    /// // Benzene, drawn in one of its Kekulé forms.
+    /// let mut b = MoleculeBuilder::new();
+    /// let atoms: Vec<_> = (0..6).map(|_| b.add_atom(Element::Carbon)).collect();
+    /// for i in 0..6 {
+    ///     let order = if i % 2 == 0 { BondOrder::Double } else { BondOrder::Single };
+    ///     b.add_bond(atoms[i], atoms[(i + 1) % 6], order)?;
+    /// }
+    /// let benzene = b.build()?.infer_hydrogens();
+    /// let ring = &benzene.rings()[0];
+    /// assert_eq!(ring.pi_electrons(), Some(6));
+    /// assert_eq!(ring.huckel(), Huckel::Aromatic);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn pi_electrons(&self) -> Option<u32> {
         self.pi_electrons
     }

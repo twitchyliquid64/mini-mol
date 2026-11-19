@@ -130,6 +130,20 @@ const NOBLE_GASES: [Element; 5] = [
 /// and then kind: `[Ar] 3d6 4s2` for iron. The alternate form, `{:#}`, writes
 /// every subshell: `1s2 2s2 2p6 3s2 3p6 3d6 4s2`. A configuration with no
 /// electrons, a bare proton's, writes as nothing.
+///
+/// ```
+/// use mm_core::{Configuration, Orbital, Subshell};
+///
+/// // Phosphorus's 15 electrons, filled in order.
+/// let phosphorus = Configuration::aufbau(15).unwrap();
+/// let p3 = Subshell::new(3, Orbital::P).unwrap();
+/// assert_eq!(phosphorus.occupancy(p3), 3);
+/// assert_eq!(phosphorus.shell_electrons(3), 5);
+/// assert_eq!(phosphorus.outer_shell(), Some(3));
+/// assert_eq!(phosphorus.to_string(), "[Ne] 3s2 3p3");
+/// // P³⁻ has argon's count.
+/// assert_eq!(phosphorus.ionised(-3).unwrap().electrons(), 18);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Configuration {
     /// Electrons per subshell, in the order of [`FILLING`].
@@ -296,6 +310,16 @@ impl Element {
     /// \[Ar] 3d¹⁰ 4s¹, and likewise niobium, molybdenum, ruthenium, rhodium,
     /// silver, platinum and gold. Palladium moves both, to \[Kr] 4d¹⁰. These
     /// are the measured ground states, as NIST lists them.
+    ///
+    /// ```
+    /// use mm_core::Element;
+    ///
+    /// let iron = Element::Iron.electron_configuration();
+    /// assert_eq!(iron.to_string(), "[Ar] 3d6 4s2");
+    /// assert_eq!(format!("{iron:#}"), "1s2 2s2 2p6 3s2 3p6 3d6 4s2");
+    /// assert_eq!(iron.unpaired_electrons(), 4);
+    /// assert_eq!(Element::Copper.electron_configuration().to_string(), "[Ar] 3d10 4s1");
+    /// ```
     pub fn electron_configuration(self) -> Configuration {
         let mut configuration =
             Configuration::aufbau(self.atomic_number()).expect("every element fits through 7p");
@@ -335,6 +359,15 @@ impl Atom {
     /// an atom's orbitals there.
     ///
     /// `None` if the charge takes away more electrons than the atom has.
+    ///
+    /// ```
+    /// use mm_core::{Atom, Element};
+    ///
+    /// let ferrous = Atom { charge: 2, ..Atom::new(Element::Iron) };
+    /// let ion = ferrous.electron_configuration().unwrap();
+    /// assert_eq!(ion.to_string(), "[Ar] 3d6");
+    /// assert_eq!(ion.unpaired_electrons(), 4);
+    /// ```
     pub fn electron_configuration(&self) -> Option<Configuration> {
         self.element.electron_configuration().ionised(self.charge)
     }

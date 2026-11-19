@@ -66,6 +66,16 @@ impl<'m> AtomRef<'m> {
     /// known ([`Molecule::infer_hydrogens`](crate::Molecule::infer_hydrogens)),
     /// it is a metal, or its bonds use more electrons than it has, as a
     /// five-bonded carbon would.
+    ///
+    /// ```
+    /// use mm_core::{Element, MoleculeBuilder};
+    ///
+    /// let mut b = MoleculeBuilder::new();
+    /// let o = b.add_atom(Element::Oxygen);
+    /// let water = b.build()?.infer_hydrogens();
+    /// assert_eq!(water.atom(o).lone_pairs(), Some(2));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn lone_pairs(self) -> Option<u8> {
         if is_metal(self.element) || matches!(self.element.block(), Block::D | Block::F) {
             return None;
@@ -85,6 +95,21 @@ impl<'m> AtomRef<'m> {
     /// [`hybridisation`](Self::hybridisation) for that.
     ///
     /// `None` when [`lone_pairs`](Self::lone_pairs) is.
+    ///
+    /// ```
+    /// use mm_core::{BondOrder, Element, MoleculeBuilder};
+    ///
+    /// // Formaldehyde: two hydrogens and an oxygen around the carbon, one
+    /// // carbon and two lone pairs around the oxygen.
+    /// let mut b = MoleculeBuilder::new();
+    /// let c = b.add_atom(Element::Carbon);
+    /// let o = b.add_atom(Element::Oxygen);
+    /// b.add_bond(c, o, BondOrder::Double)?;
+    /// let formaldehyde = b.build()?.infer_hydrogens();
+    /// assert_eq!(formaldehyde.atom(c).steric_number(), Some(3));
+    /// assert_eq!(formaldehyde.atom(o).steric_number(), Some(3));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn steric_number(self) -> Option<u8> {
         let lone_pairs = self.lone_pairs()?;
         let bonded = u8::try_from(self.degree()).ok()?;
@@ -115,6 +140,23 @@ impl<'m> AtomRef<'m> {
     /// steric numbers past 4. The sp³d and sp³d² long given to PCl₅ and SF₆
     /// have their d orbitals barely used, by today's account of their
     /// bonding; their steric numbers, 5 and 6, still give their shapes.
+    ///
+    /// ```
+    /// use mm_core::{BondOrder, Element, Hybridisation, MoleculeBuilder};
+    ///
+    /// // Acetonitrile, CH₃–C≡N.
+    /// let mut b = MoleculeBuilder::new();
+    /// let methyl = b.add_atom(Element::Carbon);
+    /// let nitrile = b.add_atom(Element::Carbon);
+    /// let n = b.add_atom(Element::Nitrogen);
+    /// b.add_bond(methyl, nitrile, BondOrder::Single)?;
+    /// b.add_bond(nitrile, n, BondOrder::Triple)?;
+    /// let mol = b.build()?.infer_hydrogens();
+    /// assert_eq!(mol.atom(methyl).hybridisation(), Some(Hybridisation::Sp3));
+    /// assert_eq!(mol.atom(nitrile).hybridisation(), Some(Hybridisation::Sp));
+    /// assert_eq!(mol.atom(n).hybridisation(), Some(Hybridisation::Sp));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn hybridisation(self) -> Option<Hybridisation> {
         let steric = self.steric_number()?;
         Some(match steric {
