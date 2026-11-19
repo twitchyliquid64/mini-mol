@@ -1,8 +1,9 @@
 //! What the valence orbitals of atoms in well-known molecules hold.
 
-use mm_core::{
-    Atom, BondOrder, Element, Hybridisation, Molecule, MoleculeBuilder, Occupant, ValenceOrbitals,
-};
+mod common;
+
+use common::check;
+use mm_core::{Atom, BondOrder, Element, Molecule, MoleculeBuilder, Occupant, ValenceOrbitals};
 use mm_parse::smiles;
 
 fn read(input: &str) -> Molecule {
@@ -18,66 +19,6 @@ fn orbitals_of(mol: &Molecule, index: usize) -> Option<ValenceOrbitals> {
 /// Atom `index` of `input`'s orbitals, written out, or "none".
 fn orbitals(input: &str, index: usize) -> String {
     orbitals_of(&read(input), index).map_or("none".to_owned(), |o| o.to_string())
-}
-
-/// Every check that should hold of any atom's orbitals.
-fn check(mol: &Molecule) {
-    for atom in mol.atoms() {
-        let Some(orbitals) = atom.valence_orbitals() else {
-            continue;
-        };
-        let name = format!("{:?} {} in {:?}", atom.element, atom.id(), mol.formula());
-        // The atom's electrons are all accounted for.
-        assert_eq!(
-            i16::from(orbitals.electrons()),
-            i16::from(atom.element.valence_electrons()) - i16::from(atom.charge),
-            "{name}: {orbitals}"
-        );
-        // One s and three p, or a hydrogen's 1s.
-        let (hybrids, p) = match orbitals.hybridisation() {
-            Hybridisation::S => (1, 0),
-            Hybridisation::Sp => (2, 2),
-            Hybridisation::Sp2 => (3, 1),
-            Hybridisation::Sp3 => (4, 0),
-        };
-        assert_eq!(orbitals.hybrids().len(), hybrids, "{name}: {orbitals}");
-        assert_eq!(orbitals.p().len(), p, "{name}: {orbitals}");
-        assert_eq!(Some(orbitals.hybridisation()), atom.hybridisation());
-        // σ in hybrids and π in p orbitals, never the other way.
-        assert!(
-            orbitals
-                .hybrids()
-                .iter()
-                .all(|o| !matches!(o, Occupant::Pi(_)))
-        );
-        assert!(orbitals.p().iter().all(|o| !matches!(
-            o,
-            Occupant::Sigma(_) | Occupant::Dative(_) | Occupant::Hydrogen
-        )));
-        // One σ per bond of the molecule, and one π per order past single,
-        // each on a bond this atom is on.
-        for (id, _) in atom.bonds() {
-            let sigma = orbitals
-                .all()
-                .filter(|o| matches!(o, Occupant::Sigma(b) | Occupant::Dative(b) if *b == id))
-                .count();
-            let pi = orbitals
-                .all()
-                .filter(|o| matches!(o, Occupant::Pi(b) if *b == id))
-                .count();
-            let order = usize::from(mol.bond(id).order().valence());
-            assert_eq!((sigma, pi), (1, order - 1), "{name}: {orbitals}");
-        }
-        assert_eq!(
-            orbitals.count(Occupant::Hydrogen),
-            usize::from(atom.hydrogens.unwrap())
-        );
-        assert_eq!(
-            orbitals.count(Occupant::LonePair),
-            usize::from(atom.lone_pairs().unwrap()),
-            "{name}: {orbitals}"
-        );
-    }
 }
 
 #[test]

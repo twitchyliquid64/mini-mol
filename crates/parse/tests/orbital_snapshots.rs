@@ -1,7 +1,8 @@
 //! Holds what is worked out about each atom and ring of some well-known
 //! molecules (hybridisation, steric number, lone pairs, valence orbitals,
 //! and Hückel's rule with π counts) to what is kept in
-//! `data/orbitals.txt`, so that a change to any of it is seen and meant.
+//! `data/orbitals.txt`, and the same of every CCD component in `data/` to
+//! `data/ccd_orbitals.txt`, so that a change to any of it is seen and meant.
 //!
 //! When a change is meant, look over the new file's diff and keep it with
 //!
@@ -12,7 +13,8 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use mm_parse::smiles;
+use mm_core::{AtomId, Molecule};
+use mm_parse::{ccd, smiles};
 
 const MOLECULES: &[(&str, &str)] = &[
     ("water", "O"),
@@ -54,71 +56,110 @@ const MOLECULES: &[(&str, &str)] = &[
     ("ammine copper", "[NH3][Cu]"),
 ];
 
-fn snapshot_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/orbitals.txt")
+fn snapshot_path(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
 }
 
 fn or_none<T: ToString>(value: Option<T>) -> String {
     value.map_or("-".to_owned(), |v| v.to_string())
 }
 
-/// Every molecule written out, each under a line of its name and SMILES:
-/// a line per atom, then a line per ring and ring system.
+/// `mol` written out under a line of `heading`: a line per atom, each with
+/// what `name` gives for it, then a line per ring and ring system.
+fn write_molecule(
+    out: &mut String,
+    heading: &str,
+    mol: &Molecule,
+    name: impl Fn(AtomId) -> String,
+) {
+    let _ = writeln!(out, "## {heading}");
+    for atom in mol.atoms() {
+        let charge = match atom.charge {
+            0 => String::new(),
+            c => format!("{c:+}"),
+        };
+        let _ = writeln!(
+            out,
+            "{:>3} {}{:<4} H{} steric {} lone pairs {}: {}",
+            atom.id().index(),
+            name(atom.id()),
+            format!("{}{charge}", atom.element.symbol()),
+            or_none(atom.hydrogens),
+            or_none(atom.steric_number()),
+            or_none(atom.lone_pairs()),
+            or_none(atom.valence_orbitals()),
+        );
+    }
+    for ring in mol.rings() {
+        let atoms: Vec<_> = ring.atoms().iter().map(|a| a.index()).collect();
+        let _ = writeln!(
+            out,
+            "    ring {atoms:?}: {:?}, π {}",
+            ring.huckel(),
+            or_none(ring.pi_electrons())
+        );
+    }
+    for system in mol.ring_systems().iter().filter(|s| s.rings().len() > 1) {
+        let atoms: Vec<_> = system.atoms().iter().map(|a| a.index()).collect();
+        let _ = writeln!(
+            out,
+            "    system {atoms:?}: {:?}, π {}",
+            system.huckel(),
+            or_none(system.pi_electrons())
+        );
+    }
+    out.push('\n');
+}
+
+/// Every molecule written out, each under a line of its name and SMILES.
 fn written() -> String {
     let mut out = String::new();
     for &(name, input) in MOLECULES {
         let mol = smiles::parse(input)
             .unwrap_or_else(|e| panic!("{input}: {e}"))
             .into_molecule();
-        let _ = writeln!(out, "## {name}: {input}");
-        for atom in mol.atoms() {
-            let charge = match atom.charge {
-                0 => String::new(),
-                c => format!("{c:+}"),
-            };
-            let _ = writeln!(
-                out,
-                "{:>3} {:<4} H{} steric {} lone pairs {}: {}",
-                atom.id().index(),
-                format!("{}{charge}", atom.element.symbol()),
-                or_none(atom.hydrogens),
-                or_none(atom.steric_number()),
-                or_none(atom.lone_pairs()),
-                or_none(atom.valence_orbitals()),
-            );
-        }
-        for ring in mol.rings() {
-            let atoms: Vec<_> = ring.atoms().iter().map(|a| a.index()).collect();
-            let _ = writeln!(
-                out,
-                "    ring {atoms:?}: {:?}, π {}",
-                ring.huckel(),
-                or_none(ring.pi_electrons())
-            );
-        }
-        for system in mol.ring_systems().iter().filter(|s| s.rings().len() > 1) {
-            let atoms: Vec<_> = system.atoms().iter().map(|a| a.index()).collect();
-            let _ = writeln!(
-                out,
-                "    system {atoms:?}: {:?}, π {}",
-                system.huckel(),
-                or_none(system.pi_electrons())
-            );
-        }
-        out.push('\n');
+        write_molecule(&mut out, &format!("{name}: {input}"), &mol, |_| {
+            String::new()
+        });
     }
     out
 }
 
-#[test]
-fn orbitals_and_rings_are_as_they_were() {
-    let now = written();
+/// Every component in `data/` written out, in file name order, each under
+/// a line of its id and name, and each atom with its CCD name.
+fn written_components() -> String {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let mut paths: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "cif"))
+        .collect();
+    paths.sort();
+    let mut out = String::new();
+    for path in paths {
+        let text = std::fs::read_to_string(&path).unwrap();
+        for component in ccd::parse(&text).unwrap_or_else(|e| panic!("{path:?}: {e}")) {
+            let heading = format!("{}: {}", component.id(), component.name().unwrap_or("-"));
+            write_molecule(&mut out, &heading, component.molecule(), |id| {
+                format!("{:<4} ", component.atom_name(id))
+            });
+        }
+    }
+    out
+}
+
+/// Holds `now` to the snapshot kept in `data/{name}`, or with `MM_BLESS`
+/// set, keeps `now` as the snapshot.
+fn assert_as_kept(name: &str, now: &str) {
+    let path = snapshot_path(name);
     if std::env::var_os("MM_BLESS").is_some() {
-        std::fs::write(snapshot_path(), now).expect("the snapshot can be written");
+        std::fs::write(path, now).expect("the snapshot can be written");
         return;
     }
-    let kept = std::fs::read_to_string(snapshot_path())
-        .expect("no snapshot kept: run with MM_BLESS=1 to write it");
+    let kept = std::fs::read_to_string(path)
+        .unwrap_or_else(|_| panic!("no snapshot {name} kept: run with MM_BLESS=1 to write it"));
     // Molecule by molecule, so that a failure shows the one that changed.
     let split = |text: &str| -> Vec<String> {
         text.split("## ")
@@ -126,12 +167,26 @@ fn orbitals_and_rings_are_as_they_were() {
             .map(|molecule| format!("## {molecule}"))
             .collect()
     };
-    let (kept, now) = (split(&kept), split(&now));
-    assert_eq!(kept.len(), now.len(), "a different number of molecules");
+    let (kept, now) = (split(&kept), split(now));
+    assert_eq!(
+        kept.len(),
+        now.len(),
+        "a different number of molecules in {name}"
+    );
     for (kept, now) in kept.iter().zip(&now) {
         assert!(
             kept == now,
             "a molecule has changed; if it is meant, MM_BLESS=1 keeps it.\nwas:\n{kept}\nnow:\n{now}"
         );
     }
+}
+
+#[test]
+fn orbitals_and_rings_are_as_they_were() {
+    assert_as_kept("orbitals.txt", &written());
+}
+
+#[test]
+fn the_components_orbitals_and_rings_are_as_they_were() {
+    assert_as_kept("ccd_orbitals.txt", &written_components());
 }

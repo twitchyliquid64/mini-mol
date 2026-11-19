@@ -4,7 +4,13 @@
 //! molecule. Each is written without the other, so agreement between them
 //! is evidence that both are right.
 
-use mm_core::{AtomId, Block, Huckel, Molecule, Occupant};
+mod common;
+
+use common::{
+    check_aromatic_atoms_are_sp2, check_aromatic_rings_pass_alone_or_fused, check_ion_shells,
+    check_ring_pi_counts,
+};
+use mm_core::Molecule;
 use mm_parse::smiles;
 
 fn read(input: &str) -> Molecule {
@@ -54,113 +60,28 @@ const RINGED: &[&str] = &[
     "c1ccc2c(c1)[nH]c1ccccc12",
 ];
 
-/// The π electrons an atom's p orbitals give the ring system made of
-/// `system`'s atoms: two for a lone pair, one for each π bond within the
-/// system, and none for an empty orbital or a π bond leaving it.
-fn p_electrons(mol: &Molecule, atom: AtomId, system: &[AtomId]) -> u32 {
-    let orbitals = mol
-        .atom(atom)
-        .valence_orbitals()
-        .unwrap_or_else(|| panic!("{atom} has no orbitals"));
-    orbitals
-        .p()
-        .iter()
-        .map(|occupant| match occupant {
-            Occupant::Pi(bond) => {
-                let bond = mol.bond(*bond);
-                let (a, b) = (bond.atoms().0, bond.atoms().1);
-                u32::from(system.contains(&a) && system.contains(&b))
-            }
-            other => u32::from(other.electrons()),
-        })
-        .sum()
-}
-
 #[test]
 fn every_atom_of_an_aromatic_ring_is_sp2() {
-    let mut checked = 0;
-    for input in RINGED {
-        let mol = read(input);
-        for ring in mol.rings() {
-            if ring.huckel() != Huckel::Aromatic {
-                continue;
-            }
-            for &atom in ring.atoms() {
-                assert_eq!(
-                    mol.atom(atom).hybridisation().map(|h| h.to_string()),
-                    Some("sp2".to_owned()),
-                    "{input}: {atom}"
-                );
-                checked += 1;
-            }
-        }
-        for system in mol.ring_systems() {
-            if system.huckel() != Huckel::Aromatic {
-                continue;
-            }
-            for &atom in system.atoms() {
-                assert_eq!(
-                    mol.atom(atom).hybridisation().map(|h| h.to_string()),
-                    Some("sp2".to_owned()),
-                    "{input}: {atom}"
-                );
-            }
-        }
-    }
+    let checked: usize = RINGED
+        .iter()
+        .map(|input| check_aromatic_atoms_are_sp2(&read(input), input))
+        .sum();
     assert!(checked > 150, "only {checked} atoms checked");
 }
 
 #[test]
 fn ring_pi_counts_are_the_sums_of_their_atoms_p_orbitals() {
-    let mut checked = 0;
-    for input in RINGED {
-        let mol = read(input);
-        for system in mol.ring_systems() {
-            let atoms = system.atoms();
-            if let Some(count) = system.pi_electrons() {
-                let sum: u32 = atoms.iter().map(|&a| p_electrons(&mol, a, atoms)).sum();
-                assert_eq!(sum, count, "{input}: the system of {atoms:?}");
-                checked += 1;
-            }
-            for &ring in system.rings() {
-                let ring = &mol.rings()[ring];
-                if let Some(count) = ring.pi_electrons() {
-                    let sum: u32 = ring
-                        .atoms()
-                        .iter()
-                        .map(|&a| p_electrons(&mol, a, atoms))
-                        .sum();
-                    assert_eq!(sum, count, "{input}: the ring {:?}", ring.atoms());
-                    checked += 1;
-                }
-            }
-        }
-    }
+    let checked: usize = RINGED
+        .iter()
+        .map(|input| check_ring_pi_counts(&read(input), input))
+        .sum();
     assert!(checked > 60, "only {checked} counts checked");
 }
 
 #[test]
 fn aromatic_rings_pass_alone_or_fused() {
-    // An aromatic ring either has 4n + 2 π electrons of its own, or shares
-    // a bond with a ring it passes with, as azulene's 5 and 7 make 10.
     for input in RINGED {
-        let mol = read(input);
-        for ring in mol.rings() {
-            if ring.huckel() != Huckel::Aromatic {
-                continue;
-            }
-            let alone = ring.pi_electrons().is_some_and(|n| n % 4 == 2);
-            let fused = mol
-                .rings()
-                .iter()
-                .filter(|other| !std::ptr::eq(*other, ring))
-                .any(|other| other.bonds().iter().any(|b| ring.bonds().contains(b)));
-            assert!(alone || fused, "{input}: {:?}", ring.atoms());
-        }
-        for system in mol.ring_systems() {
-            let passes = system.pi_electrons().is_some_and(|n| n % 4 == 2);
-            assert_eq!(passes, system.huckel() == Huckel::Aromatic, "{input}");
-        }
+        check_aromatic_rings_pass_alone_or_fused(&read(input), input);
     }
 }
 
@@ -220,27 +141,10 @@ const MAIN_GROUP: &[&str] = &[
 fn orbitals_hold_the_ions_valence_shell() {
     // An atom's electrons in its orbitals are those of its free ion's
     // outer shell, for an element whose valence is its s and p.
-    let mut checked = 0;
-    for input in MAIN_GROUP.iter().chain(RINGED) {
-        let mol = read(input);
-        for atom in mol.atoms() {
-            if !matches!(atom.element.block(), Block::S | Block::P) {
-                continue;
-            }
-            let Some(orbitals) = atom.valence_orbitals() else {
-                continue;
-            };
-            let ion = atom.electron_configuration().unwrap();
-            let shell = atom.element.period().number();
-            assert_eq!(
-                ion.shell_electrons(shell),
-                orbitals.electrons(),
-                "{input}: {:?} {} is {ion} but holds {orbitals}",
-                atom.element,
-                atom.charge
-            );
-            checked += 1;
-        }
-    }
+    let checked: usize = MAIN_GROUP
+        .iter()
+        .chain(RINGED)
+        .map(|input| check_ion_shells(&read(input), input))
+        .sum();
     assert!(checked > 200, "only {checked} atoms checked");
 }
