@@ -6,12 +6,12 @@ use mm_layout::layout;
 
 fn draw(smiles: &str) -> String {
     let mol = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
-    text(&mol, &layout(&mol))
+    text(&layout(&mol))
 }
 
 fn draw_with(smiles: &str, style: &TextStyle) -> String {
     let mol = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
-    text_with(&mol, &layout(&mol), style)
+    text_with(&layout(&mol), style)
 }
 
 fn is_braille(c: char) -> bool {
@@ -114,5 +114,5 @@ fn wedges_are_drawn_solid_or_dotted() {
 #[test]
 fn nothing_draws_as_nothing() {
     let mol = mm_core::MoleculeBuilder::new().build().unwrap();
-    assert_eq!(text(&mol, &layout(&mol)), "");
+    assert_eq!(text(&layout(&mol)), "");
 }

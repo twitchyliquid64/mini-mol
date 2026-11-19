@@ -8,7 +8,7 @@
 //!
 //! The scene's units are dots.
 
-use mm_core::{Element, Molecule};
+use mm_core::Element;
 use mm_layout::{Layout, Point};
 
 use crate::TextStyle;
@@ -39,7 +39,7 @@ struct Type {
     cells: Vec<(i64, i64, char)>,
 }
 
-pub(crate) fn text(molecule: &Molecule, layout: &Layout, style: &TextStyle) -> String {
+pub(crate) fn text(layout: &Layout<'_>, style: &TextStyle) -> String {
     let bond_length = fitted(layout, style);
     let pen = Pen {
         bond_length,
@@ -48,7 +48,7 @@ pub(crate) fn text(molecule: &Molecule, layout: &Layout, style: &TextStyle) -> S
         wedge_width: (0.2 * bond_length).max(2.0),
         hash_spacing: 2.0,
     };
-    let scene = Scene::new(molecule, layout, &pen, typeset);
+    let scene = Scene::new(layout, &pen, typeset);
     let Some(extent) = scene.extent else {
         return String::new();
     };
@@ -71,7 +71,7 @@ pub(crate) fn text(molecule: &Molecule, layout: &Layout, style: &TextStyle) -> S
 
 /// How many dots long a bond is drawn: as long as `style` asks, or as
 /// long as fits its width, but no shorter than [`SHORTEST_BOND`].
-fn fitted(layout: &Layout, style: &TextStyle) -> f64 {
+fn fitted(layout: &Layout<'_>, style: &TextStyle) -> f64 {
     let wanted = style.bond_length * CELL.0 as f64;
     let (Some(columns), Some((low, high))) = (style.columns, layout.bounds()) else {
         return wanted;

@@ -41,7 +41,7 @@ fn drawings() -> String {
             columns: Some(columns),
             ..TextStyle::default()
         };
-        let drawing = text_with(&mol, &mm_layout::layout(&mol), &style);
+        let drawing = text_with(&mm_layout::layout(&mol), &style);
         let _ = writeln!(out, "## {name}: {smiles}\n{drawing}");
     }
     out

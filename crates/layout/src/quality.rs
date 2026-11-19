@@ -48,14 +48,10 @@ pub struct Quality {
 }
 
 impl Quality {
-    /// The faults of `layout`, made for `molecule`.
-    ///
-    /// # Panics
-    ///
-    /// If `layout` does not [fit](Layout::fits) `molecule`.
-    pub fn of(molecule: &Molecule, layout: &Layout) -> Quality {
-        assert!(layout.fits(molecule), "the layout is not for this molecule");
-        Quality::measure(molecule, &layout.points, &layout.wedges)
+    /// The faults of `layout`.
+    pub fn of(layout: &Layout<'_>) -> Quality {
+        let coordinates = layout.coordinates();
+        Quality::measure(layout.molecule(), &coordinates.points, &coordinates.wedges)
     }
 
     /// The faults of a drawing of `molecule` with each atom where `points`

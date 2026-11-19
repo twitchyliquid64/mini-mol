@@ -9,7 +9,7 @@ fn main() {
         match mm_parse::smiles::parse(&smiles) {
             Ok(parsed) => {
                 let mol = parsed.into_molecule();
-                let quality = mm_layout::Quality::of(&mol, &mm_layout::layout(&mol));
+                let quality = mm_layout::Quality::of(&mm_layout::layout(&mol));
                 println!("{quality}\t{smiles}");
             }
             Err(e) => println!("error: {}\t{smiles}", e.kind),

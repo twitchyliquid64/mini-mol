@@ -6,7 +6,7 @@ use mm_layout::layout;
 
 fn draw(smiles: &str) -> String {
     let mol = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
-    svg(&mol, &layout(&mol))
+    svg(&layout(&mol))
 }
 
 fn count(haystack: &str, needle: &str) -> usize {
@@ -59,7 +59,7 @@ fn bonds_stop_short_of_labels() {
     // Water as H-O-H spelled out: the bonds must not reach the oxygen.
     let mol = mm_parse::smiles::parse("[H]O[H]").unwrap().into_molecule();
     let layout = layout(&mol);
-    let image = svg(&mol, &layout);
+    let image = svg(&layout);
     let oxygen = layout.position(mol.atoms().nth(1).unwrap().id());
     let at = (
         oxygen.x * Style::default().bond_length,
@@ -86,7 +86,7 @@ fn colour_can_be_turned_off() {
         background: None,
         ..Style::default()
     };
-    let image = svg_with(&mol, &layout(&mol), &style);
+    let image = svg_with(&layout(&mol), &style);
     assert!(!image.contains("#cc2222"));
     assert!(!image.contains("<rect"));
 }
@@ -119,7 +119,7 @@ fn the_picture_holds_everything_drawn() {
 #[test]
 fn nothing_draws_as_an_empty_picture() {
     let mol = mm_core::MoleculeBuilder::new().build().unwrap();
-    let image = svg(&mol, &layout(&mol));
+    let image = svg(&layout(&mol));
     assert!(image.starts_with("<svg") && !image.contains("<line") && !image.contains("<text"));
 }
 
@@ -140,7 +140,7 @@ fn a_centre_is_drawn_with_one_wedge() {
     };
     let drawn = |mirror: f64| {
         let layout = mm_layout::Layout::new(&mol, |atom| at(atom.id().index(), mirror));
-        svg(&mol, &layout)
+        svg(&layout)
     };
     let (one, other) = (drawn(1.0), drawn(-1.0));
     let (solid, hashed) = if count(&one, "<polygon") == 1 {

@@ -74,6 +74,8 @@ mod templates;
 mod untangle;
 mod wedges;
 
+use std::ops::Deref;
+
 use mm_core::{AtomId, AtomMap, AtomRef, BondId, Geometry, Molecule, Tetrahedral, Winding};
 
 pub use point::Point;
@@ -83,42 +85,163 @@ pub use wedges::{Wedge, WedgeStyle};
 /// The length [`layout`] gives every bond, wherever the molecule allows.
 pub const BOND_LENGTH: f64 = 1.0;
 
-/// A molecule as drawn: where each atom sits in the plane, and which bonds
-/// are wedged to show the handedness of tetrahedral centres.
+/// A molecule as drawn: the molecule, with where each of its atoms sits in
+/// the plane and which bonds are wedged to show the handedness of
+/// tetrahedral centres.
 ///
-/// Every point is held against its atom's [`AtomId`]: look one up with
-/// [`position`](Layout::position), or go through them all with
-/// [`iter`](Layout::iter). Wedges are held against their bond's
-/// [`BondId`]. Like those ids, a layout is meaningful only for the molecule
-/// it was made for.
+/// A layout borrows the molecule it is of, so whatever draws or measures
+/// it has both, and they cannot be mismatched. Its points and wedges are
+/// its [`Coordinates`], which it reads straight through to:
+/// `layout.position(id)`, `layout.wedge(bond)`. To keep those apart from
+/// the molecule, or beside one you own, take them with
+/// [`into_coordinates`](Layout::into_coordinates).
 #[derive(Debug, Clone, PartialEq)]
-pub struct Layout {
-    /// Where each atom is.
-    points: AtomMap<Point>,
-    /// Sorted by bond.
-    wedges: Vec<(BondId, Wedge)>,
-    /// The molecule's number of bonds, for [`fits`](Layout::fits).
-    bonds: usize,
+pub struct Layout<'m> {
+    molecule: &'m Molecule,
+    coordinates: Coordinates,
 }
 
-impl Layout {
+impl<'m> Layout<'m> {
     /// A layout from coordinates found elsewhere, such as a file:
     /// `position` is asked where each atom of `molecule` is.
     ///
     /// Wedges are chosen for those coordinates, one for each tetrahedral
     /// centre whose handedness is stated and can be shown: a centre drawn
     /// with its neighbours in a straight line, say, cannot.
-    pub fn new(molecule: &Molecule, position: impl FnMut(AtomRef<'_>) -> Point) -> Layout {
+    pub fn new(molecule: &'m Molecule, position: impl FnMut(AtomRef<'_>) -> Point) -> Layout<'m> {
         Layout::from_points(molecule, molecule.atoms().map(position).collect())
     }
 
     /// A layout with each atom of `molecule` where `points` has it.
-    fn from_points(molecule: &Molecule, points: AtomMap<Point>) -> Layout {
+    fn from_points(molecule: &'m Molecule, points: AtomMap<Point>) -> Layout<'m> {
         Layout {
-            wedges: wedges::choose(molecule, &points),
-            points,
-            bonds: molecule.bonds().len(),
+            molecule,
+            coordinates: Coordinates {
+                wedges: wedges::choose(molecule, &points),
+                points,
+                bonds: molecule.bonds().len(),
+            },
         }
+    }
+
+    /// The molecule this is a layout of.
+    pub fn molecule(&self) -> &'m Molecule {
+        self.molecule
+    }
+
+    /// The points and wedges, without the molecule.
+    pub fn coordinates(&self) -> &Coordinates {
+        &self.coordinates
+    }
+
+    /// The points and wedges on their own, to keep without borrowing the
+    /// molecule. [`Coordinates::for_molecule`] makes a layout of them
+    /// again.
+    pub fn into_coordinates(self) -> Coordinates {
+        self.coordinates
+    }
+
+    /// The handedness the drawing shows tetrahedral centre `centre` with,
+    /// read from its wedge, or `None` if it shows none.
+    ///
+    /// # Panics
+    ///
+    /// If `centre` is not of this layout's molecule.
+    pub fn drawn_winding(&self, centre: &Tetrahedral) -> Option<Winding> {
+        let Coordinates { points, wedges, .. } = &self.coordinates;
+        wedges::drawn_winding(self.molecule, centre, points, wedges)
+    }
+
+    /// How the drawing shows atoms `x` and `y` across double bond `bond`:
+    /// cis if they are on the same side of the line through the bond,
+    /// trans if not. `x` is bonded to one end of the bond and `y` to the
+    /// other, either way round.
+    ///
+    /// # Panics
+    ///
+    /// If `bond`, `x` or `y` is not of this layout's molecule.
+    pub fn drawn_geometry(&self, bond: BondId, x: AtomId, y: AtomId) -> Geometry {
+        let (a, b) = self.molecule.bond(bond).atoms();
+        faults::drawn_geometry(
+            self.position(a),
+            self.position(b),
+            self.position(x),
+            self.position(y),
+        )
+    }
+}
+
+impl Deref for Layout<'_> {
+    type Target = Coordinates;
+
+    fn deref(&self) -> &Coordinates {
+        &self.coordinates
+    }
+}
+
+/// Where each atom of a molecule sits in the plane, and which of its bonds
+/// are wedged: a [`Layout`] without its molecule.
+///
+/// Every point is held against its atom's [`AtomId`], and every wedge
+/// against its bond's [`BondId`]. Like those ids, coordinates are
+/// meaningful only for the molecule they were made for, and unlike a
+/// layout they do not hold it: [`for_molecule`](Coordinates::for_molecule)
+/// puts the two together again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Coordinates {
+    /// Where each atom is.
+    points: AtomMap<Point>,
+    /// Sorted by bond.
+    wedges: Vec<(BondId, Wedge)>,
+    /// The molecule's number of bonds, for [`fits`](Coordinates::fits).
+    bonds: usize,
+}
+
+/// Coordinates were put to a molecule they are not for: it has a different
+/// number of atoms or bonds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotForThisMolecule {
+    /// How many atoms and bonds the coordinates are for.
+    pub coordinates: (usize, usize),
+    /// How many the molecule has.
+    pub molecule: (usize, usize),
+}
+
+impl std::fmt::Display for NotForThisMolecule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (atoms, bonds) = self.coordinates;
+        let (has_atoms, has_bonds) = self.molecule;
+        write!(
+            f,
+            "coordinates for {atoms} atoms and {bonds} bonds do not fit a molecule \
+             of {has_atoms} atoms and {has_bonds} bonds"
+        )
+    }
+}
+
+impl std::error::Error for NotForThisMolecule {}
+
+impl Coordinates {
+    /// These coordinates as a layout of `molecule`, which they must
+    /// [fit](Coordinates::fits).
+    pub fn for_molecule(self, molecule: &Molecule) -> Result<Layout<'_>, NotForThisMolecule> {
+        if !self.fits(molecule) {
+            return Err(NotForThisMolecule {
+                coordinates: (self.points.len(), self.bonds),
+                molecule: (molecule.len(), molecule.bonds().len()),
+            });
+        }
+        Ok(Layout {
+            molecule,
+            coordinates: self,
+        })
+    }
+
+    /// Whether these could be for `molecule`: it has as many atoms and
+    /// bonds. That is all that can be checked, as an id cannot tell which
+    /// molecule it came from.
+    pub fn fits(&self, molecule: &Molecule) -> bool {
+        self.points.len() == molecule.len() && self.bonds == molecule.bonds().len()
     }
 
     /// The wedge on bond `id`, if it has one.
@@ -154,47 +277,6 @@ impl Layout {
         self.points.is_empty()
     }
 
-    /// Whether this layout could be for `molecule`: it has as many atoms and
-    /// bonds. That is all a layout can check, as an id cannot tell which
-    /// molecule it came from.
-    pub fn fits(&self, molecule: &Molecule) -> bool {
-        self.points.len() == molecule.len() && self.bonds == molecule.bonds().len()
-    }
-
-    /// The handedness the drawing shows tetrahedral centre `centre` with,
-    /// read from its wedge, or `None` if it shows none.
-    ///
-    /// # Panics
-    ///
-    /// If `centre` is not of the molecule this layout is for.
-    pub fn drawn_winding(&self, molecule: &Molecule, centre: &Tetrahedral) -> Option<Winding> {
-        wedges::drawn_winding(molecule, centre, &self.points, &self.wedges)
-    }
-
-    /// How the drawing shows atoms `x` and `y` across double bond `bond` of
-    /// `molecule`: cis if they are on the same side of the line through the
-    /// bond, trans if not. `x` is bonded to one end of the bond and `y` to
-    /// the other, either way round.
-    ///
-    /// # Panics
-    ///
-    /// If `bond`, `x` or `y` is not of the molecule this layout is for.
-    pub fn drawn_geometry(
-        &self,
-        molecule: &Molecule,
-        bond: BondId,
-        x: AtomId,
-        y: AtomId,
-    ) -> Geometry {
-        let (a, b) = molecule.bond(bond).atoms();
-        faults::drawn_geometry(
-            self.position(a),
-            self.position(b),
-            self.position(x),
-            self.position(y),
-        )
-    }
-
     /// The corners of the smallest upright box holding every atom, lowest
     /// x and y first, or `None` for a molecule of no atoms.
     pub fn bounds(&self) -> Option<(Point, Point)> {
@@ -212,6 +294,6 @@ impl Layout {
 /// Lays `molecule` out in the plane. See the [crate docs](crate) for how.
 ///
 /// The same molecule, built the same way, always gets the same layout.
-pub fn layout(molecule: &Molecule) -> Layout {
+pub fn layout(molecule: &Molecule) -> Layout<'_> {
     Layout::from_points(molecule, assemble::assemble(molecule))
 }

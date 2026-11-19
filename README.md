@@ -398,14 +398,20 @@ $ mm draw 'CC(=O)Nc1ccc(O)cc1'
 HO            ⠈
 ```
 
-Draw a molecule from Rust: lay it out, then draw the layout. A layout is plain coordinates, one per atom, so one from elsewhere draws the same way:
+Draw a molecule from Rust: lay it out, then draw the layout. A layout is the molecule with a point for each atom, so one made from coordinates found elsewhere draws the same way:
 
 ```rust
 let mol = mm_parse::smiles::parse("CC(=O)Oc1ccccc1C(=O)O").unwrap().into_molecule(); // aspirin
 let layout = mm_layout::layout(&mol);
-let image: String = mm_draw::svg(&mol, &layout);
+let image: String = mm_draw::svg(&layout);
 assert!(image.starts_with("<svg"));
-let in_text: String = mm_draw::text(&mol, &layout);
+let in_text: String = mm_draw::text(&layout);
+
+// The layout borrows the molecule. Its coordinates can be kept without it,
+// and put back to it later.
+let coordinates = layout.into_coordinates();
+let layout = coordinates.for_molecule(&mol).unwrap();
+assert_eq!(mm_draw::svg(&layout), image);
 ```
 
 ## What `mm-bio` recognises

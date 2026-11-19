@@ -73,7 +73,8 @@ fn every_bond_is_one_long() {
 #[test]
 fn no_two_atoms_are_close() {
     for smiles in PLAIN {
-        let layout = layout(&mol(smiles));
+        let mol = mol(smiles);
+        let layout = layout(&mol);
         let closest = closest_pair(&layout);
         assert!(closest > 0.7, "{smiles}: two atoms {closest} apart");
     }
@@ -88,7 +89,8 @@ fn every_point_is_a_number() {
         "[Na+].[Cl-]",
         "O",
     ]) {
-        let layout = layout(&mol(smiles));
+        let mol = mol(smiles);
+        let layout = layout(&mol);
         assert!(
             layout
                 .iter()
@@ -127,7 +129,7 @@ fn a_triple_bond_is_straight() {
 fn drawn(layout: &Layout, mol: &Molecule, x: usize, a: usize, b: usize, y: usize) -> Geometry {
     let id = |i: usize| mol.atoms().nth(i).unwrap().id();
     let bond = mol.bond_between(id(a), id(b)).unwrap();
-    layout.drawn_geometry(mol, bond.id(), id(x), id(y))
+    layout.drawn_geometry(bond.id(), id(x), id(y))
 }
 
 #[test]
@@ -196,7 +198,8 @@ fn parts_are_set_side_by_side() {
 
 #[test]
 fn a_chain_lies_along_the_page() {
-    let layout = layout(&mol("CCCCCCCC"));
+    let mol = mol("CCCCCCCC");
+    let layout = layout(&mol);
     let (low, high) = layout.bounds().unwrap();
     assert!(high.x - low.x > 5.0 * (high.y - low.y));
 }
@@ -255,7 +258,8 @@ fn the_same_molecule_gets_the_same_layout() {
 
 #[test]
 fn nothing_lays_out_as_nothing() {
-    let layout = layout(&mm_core::MoleculeBuilder::new().build().unwrap());
+    let empty = mm_core::MoleculeBuilder::new().build().unwrap();
+    let layout = layout(&empty);
     assert!(layout.is_empty());
     assert_eq!(layout.bounds(), None);
 }
@@ -320,6 +324,32 @@ fn a_layout_can_come_from_elsewhere() {
     assert!(!layout.fits(&self::mol("CCCC")));
 }
 
+#[test]
+fn coordinates_are_kept_apart_and_put_back() {
+    let ethanol = mol("CCO");
+    let drawn = layout(&ethanol);
+    assert!(std::ptr::eq(drawn.molecule(), &ethanol));
+    // Without the molecule, to keep beside it or anywhere else.
+    let coordinates = drawn.clone().into_coordinates();
+    assert_eq!(&coordinates, drawn.coordinates());
+    assert_eq!(coordinates.len(), 3);
+
+    // Put to the same molecule, or an equal one, they are that layout.
+    let again = coordinates.clone().for_molecule(&ethanol).unwrap();
+    assert_eq!(again, drawn);
+    let other = mol("CCO");
+    assert_eq!(coordinates.clone().for_molecule(&other).unwrap(), drawn);
+
+    // To one they cannot be for, they are refused.
+    let butane = mol("CCCC");
+    let refused = coordinates.for_molecule(&butane).unwrap_err();
+    assert_eq!((refused.coordinates, refused.molecule), ((3, 2), (4, 3)));
+    assert_eq!(
+        refused.to_string(),
+        "coordinates for 3 atoms and 2 bonds do not fit a molecule of 4 atoms and 3 bonds"
+    );
+}
+
 /// Molecules with stated tetrahedral centres, of many kinds.
 const STEREO: &[&str] = &[
     "N[C@@H](C)C(=O)O",
@@ -343,7 +373,7 @@ fn every_stated_centre_is_shown() {
         let layout = layout(&mol);
         for centre in mol.stereocentres() {
             assert_eq!(
-                layout.drawn_winding(&mol, centre),
+                layout.drawn_winding(centre),
                 Some(centre.winding()),
                 "{smiles}: centre {}",
                 centre.centre()
@@ -400,7 +430,8 @@ fn mirror_images_are_drawn_as_mirror_images() {
 #[test]
 fn solid_wedges_outnumber_hashed_ones() {
     for smiles in STEREO {
-        let layout = layout(&mol(smiles));
+        let mol = mol(smiles);
+        let layout = layout(&mol);
         let solid = layout
             .wedges()
             .filter(|(_, w)| w.style == mm_layout::WedgeStyle::Solid)
@@ -453,7 +484,7 @@ fn coordinates_from_elsewhere_get_wedges_too() {
         i => Point::unit(angles[i].to_radians()),
     });
     let centre = &mol.stereocentres()[0];
-    assert_eq!(layout.drawn_winding(&mol, centre), Some(centre.winding()));
+    assert_eq!(layout.drawn_winding(centre), Some(centre.winding()));
     let (bond, wedge) = layout.wedges().next().unwrap();
     let fluorine = mol.atoms().next().unwrap().id();
     if mol.bond(bond).atoms().0 == fluorine || mol.bond(bond).atoms().1 == fluorine {
@@ -467,7 +498,7 @@ fn a_centre_drawn_flat_gets_no_wedge() {
     let mol = mol("F[C@](Cl)(Br)I");
     let layout = Layout::new(&mol, |atom| Point::new(atom.id().index() as f64, 0.0));
     assert_eq!(layout.wedges().len(), 0);
-    assert_eq!(layout.drawn_winding(&mol, &mol.stereocentres()[0]), None);
+    assert_eq!(layout.drawn_winding(&mol.stereocentres()[0]), None);
 }
 
 #[test]
@@ -478,7 +509,7 @@ fn crowded_molecules_are_untangled() {
         "NCCCC[C@H](N[C@@H](CCc1ccccc1)C(=O)O)C(=O)N1CCC[C@H]1C(=O)O",
     ] {
         let mol = mol(smiles);
-        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let quality = mm_layout::Quality::of(&layout(&mol));
         assert!(quality.is_clean(), "{smiles}: {quality}");
     }
 }
@@ -498,7 +529,7 @@ fn cages_are_drawn_without_crossings() {
         "CN1[C@@H]2CC[C@H]1C[C@@H](C2)OC(=O)C(CO)c1ccccc1",
     ] {
         let mol = mol(smiles);
-        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.crossings, 0, "{smiles}: {quality}");
         assert_eq!(quality.atoms_on_bonds, 0, "{smiles}: {quality}");
     }
@@ -515,7 +546,7 @@ fn cubane_is_drawn_as_a_cube() {
         "OC(=O)C12C3C4C1C5C4C3C25C(=O)O",
     ] {
         let mol = mol(smiles);
-        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let quality = mm_layout::Quality::of(&layout(&mol));
         let cube = mm_layout::Quality {
             crossings: 2,
             uneven_bonds: 4,
@@ -532,19 +563,16 @@ fn an_atom_is_not_hidden_between_two_bonds_in_a_line() {
     // Adamantane's back bridges are bent enough to show their atoms.
     for smiles in ["C1CC2CC1C2", "C12CC(C1)C2", "C1C2CC3CC1CC(C2)C3", "CCCCCC"] {
         let mol = mol(smiles);
-        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.hidden_atoms, 0, "{smiles}: {quality}");
     }
     // An alkyne's carbons hold their bonds in a line, and are not hidden;
     // a chain drawn out straight by hand is.
     let butyne = mol("CC#CC");
-    assert_eq!(
-        mm_layout::Quality::of(&butyne, &layout(&butyne)).hidden_atoms,
-        0
-    );
+    assert_eq!(mm_layout::Quality::of(&layout(&butyne)).hidden_atoms, 0);
     let propane = mol("CCC");
     let straight = Layout::new(&propane, |atom| Point::new(atom.id().index() as f64, 0.0));
-    assert_eq!(mm_layout::Quality::of(&propane, &straight).hidden_atoms, 1);
+    assert_eq!(mm_layout::Quality::of(&straight).hidden_atoms, 1);
 }
 
 #[test]
@@ -556,7 +584,7 @@ fn untangling_keeps_cis_and_trans() {
         "CC2=C(\\C=C\\C(C)=C\\C=C\\C(C)=C\\C=C\\C=C(C)\\C=C\\C=C(C)\\C=C\\C1=C(C)CCCC1(C)C)C(C)(C)CCC2",
     ] {
         let mol = mol(smiles);
-        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.wrong_geometry, 0, "{smiles}");
     }
 }
@@ -572,7 +600,7 @@ fn adamantane_is_drawn_as_in_textbooks() {
         "CC12CC3CC(C)(C1)CC(N)(C3)C2",
     ] {
         let mol = mol(smiles);
-        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.crossings, 1, "{smiles}: {quality}");
         assert_eq!(quality.close_atoms, 0, "{smiles}: {quality}");
         assert_eq!(quality.atoms_on_bonds, 0, "{smiles}: {quality}");
@@ -607,7 +635,7 @@ fn a_morphinan_crosses_only_once() {
         "COc1ccc2c(c1)[C@@]13CCCC[C@@H]3[C@H](C2)N(C)CC1",
     ] {
         let mol = mol(smiles);
-        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.crossings, 1, "{smiles}: {quality}");
         assert_eq!(quality.close_atoms, 0, "{smiles}: {quality}");
         assert_eq!(quality.atoms_on_bonds, 0, "{smiles}: {quality}");
@@ -653,7 +681,7 @@ fn trans_double_bonds_in_rings_are_drawn_trans() {
         "C1CCCCCC/C=C/CCCCCC/C=C/C1",
     ] {
         let mol = mol(smiles);
-        let quality = mm_layout::Quality::of(&mol, &layout(&mol));
+        let quality = mm_layout::Quality::of(&layout(&mol));
         assert!(quality.is_clean(), "{smiles}: {quality}");
     }
 }

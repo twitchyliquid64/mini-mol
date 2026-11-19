@@ -5,7 +5,7 @@
 //! differs between them is how big things are, which a [`Pen`] says, and
 //! how a label is set in type, which is asked of whoever makes the scene.
 
-use mm_core::{AtomMap, Molecule};
+use mm_core::AtomMap;
 use mm_layout::{Layout, Point};
 
 use crate::bond::{self, Shape};
@@ -94,17 +94,12 @@ pub(crate) struct Scene<T> {
 impl<T> Scene<T> {
     /// The drawing of `molecule` with its atoms where `layout` puts them.
     /// `typeset` sets each label in type, given the point its atom is at.
-    ///
-    /// # Panics
-    ///
-    /// If `layout` does not [fit](Layout::fits) `molecule`.
     pub(crate) fn new(
-        molecule: &Molecule,
-        layout: &Layout,
+        layout: &Layout<'_>,
         pen: &Pen,
         mut typeset: impl FnMut(&Label, Point) -> Placed<T>,
     ) -> Scene<T> {
-        assert!(layout.fits(molecule), "the layout is not for this molecule");
+        let molecule = layout.molecule();
         // Onto the page: scaled up, and flipped, since y runs down in an
         // image.
         let points: AtomMap<Point> = layout

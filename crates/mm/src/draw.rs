@@ -70,7 +70,7 @@ pub fn run(args: DrawArgs) -> ExitCode {
                 colour: !args.no_colour,
                 ..mm_draw::Style::default()
             };
-            mm_draw::svg_with(mol, &layout, &style)
+            mm_draw::svg_with(&layout, &style)
         }
         Format::Text => {
             let columns = args
@@ -83,7 +83,7 @@ pub fn run(args: DrawArgs) -> ExitCode {
                 colour: to_terminal && !args.no_colour,
                 ..mm_draw::TextStyle::default()
             };
-            mm_draw::text_with(mol, &layout, &style)
+            mm_draw::text_with(&layout, &style)
         }
     };
     match args.output {

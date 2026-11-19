@@ -65,7 +65,7 @@ fn no_layout_gets_worse() {
             let mol = mm_parse::smiles::parse(smiles)
                 .unwrap_or_else(|e| panic!("{name}: {}", e.kind))
                 .into_molecule();
-            (name, Quality::of(&mol, &layout(&mol)))
+            (name, Quality::of(&layout(&mol)))
         })
         .collect();
 

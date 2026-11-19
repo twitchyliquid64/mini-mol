@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use mm_core::{Element, Molecule};
+use mm_core::Element;
 use mm_layout::{Layout, Point};
 
 use crate::Style;
@@ -42,7 +42,7 @@ struct Type {
     colour: &'static str,
 }
 
-pub(crate) fn svg(molecule: &Molecule, layout: &Layout, style: &Style) -> String {
+pub(crate) fn svg(layout: &Layout<'_>, style: &Style) -> String {
     let pen = Pen {
         bond_length: style.bond_length,
         line_width: style.line_width,
@@ -50,9 +50,7 @@ pub(crate) fn svg(molecule: &Molecule, layout: &Layout, style: &Style) -> String
         wedge_width: style.bond_length * WEDGE_WIDTH,
         hash_spacing: style.bond_length * HASH_SPACING,
     };
-    let scene = Scene::new(molecule, layout, &pen, |label, at| {
-        typeset(label, at, style)
-    });
+    let scene = Scene::new(layout, &pen, |label, at| typeset(label, at, style));
 
     // The page is whatever holds every atom and label, plus the margin.
     let page = scene

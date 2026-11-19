@@ -33,7 +33,7 @@ fn main() {
             }
         };
         let layout = layout(&mol);
-        let quality = Quality::of(&mol, &layout);
+        let quality = Quality::of(&layout);
         if faulty_only && quality.is_clean() {
             continue;
         }
@@ -46,7 +46,7 @@ fn main() {
             } else {
                 "faulty"
             },
-            mm_draw::svg(&mol, &layout),
+            mm_draw::svg(&layout),
             escape(name),
             quality,
             escape(smiles),

@@ -1,12 +1,13 @@
-//! Drawing a [`Molecule`] as an image, from coordinates for its atoms.
+//! Drawing a [`Molecule`](mm_core::Molecule) as an image, from coordinates
+//! for its atoms.
 //!
-//! [`svg()`] draws a skeletal formula as an SVG document. The coordinates are
-//! a [`Layout`], which [`mm_layout::layout`] makes up, or
-//! [`Layout::new`] takes from elsewhere:
+//! [`svg()`] draws a skeletal formula as an SVG document. What it draws is
+//! a [`Layout`], a molecule with coordinates for its atoms, which
+//! [`mm_layout::layout`] makes up, or [`Layout::new`] takes from elsewhere:
 //!
 //! ```
 //! let caffeine = mm_parse::smiles::parse("Cn1cnc2c1c(=O)n(C)c(=O)n2C").unwrap().into_molecule();
-//! let image = mm_draw::svg(&caffeine, &mm_layout::layout(&caffeine));
+//! let image = mm_draw::svg(&mm_layout::layout(&caffeine));
 //! assert!(image.starts_with("<svg"));
 //! ```
 //!
@@ -17,7 +18,7 @@
 //! double bonds.
 //!
 //! A tetrahedral centre is shown by the wedge its layout gives it
-//! ([`Layout::wedge`]): a filled wedge for a bond towards the viewer, a
+//! ([`Coordinates::wedge`](mm_layout::Coordinates::wedge)): a filled wedge for a bond towards the viewer, a
 //! hashed one for a bond away, narrow at the centre.
 //!
 //! There is no font to measure text with, so label widths are estimated;
@@ -28,7 +29,7 @@
 //!
 //! ```
 //! let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
-//! let drawing = mm_draw::text(&ethanol, &mm_layout::layout(&ethanol));
+//! let drawing = mm_draw::text(&mm_layout::layout(&ethanol));
 //! assert!(drawing.contains("HO"));
 //! ```
 //!
@@ -42,7 +43,6 @@ mod scene;
 mod svg;
 mod text;
 
-use mm_core::Molecule;
 use mm_layout::Layout;
 
 /// How an SVG drawing looks. Lengths are in SVG user units, which are
@@ -109,23 +109,18 @@ impl Default for TextStyle {
     }
 }
 
-/// Draws `molecule` as an SVG document, with its atoms where `layout` puts
+/// Draws a molecule as an SVG document, with its atoms where `layout` puts
 /// them, in the default [`Style`].
-///
-/// # Panics
-///
-/// If `layout` does not [fit](Layout::fits) `molecule`, which means it was
-/// made for a different molecule.
-pub fn svg(molecule: &Molecule, layout: &Layout) -> String {
-    svg_with(molecule, layout, &Style::default())
+pub fn svg(layout: &Layout<'_>) -> String {
+    svg_with(layout, &Style::default())
 }
 
 /// As [`svg()`], in a `style` of your choosing.
-pub fn svg_with(molecule: &Molecule, layout: &Layout, style: &Style) -> String {
-    svg::svg(molecule, layout, style)
+pub fn svg_with(layout: &Layout<'_>, style: &Style) -> String {
+    svg::svg(layout, style)
 }
 
-/// Draws `molecule` in text, with its atoms where `layout` puts them, in
+/// Draws a molecule in text, with its atoms where `layout` puts them, in
 /// the default [`TextStyle`]: lines of braille characters for the bonds,
 /// with the labels written among them. Each line ends in a newline; a
 /// molecule of no atoms is the empty string.
@@ -133,16 +128,11 @@ pub fn svg_with(molecule: &Molecule, layout: &Layout, style: &Style) -> String {
 /// It wants a font of fixed width with the braille characters in it, as a
 /// terminal's has. A solid wedge is drawn as a line that thickens, and a
 /// hashed one as a dotted line.
-///
-/// # Panics
-///
-/// If `layout` does not [fit](Layout::fits) `molecule`, which means it was
-/// made for a different molecule.
-pub fn text(molecule: &Molecule, layout: &Layout) -> String {
-    text_with(molecule, layout, &TextStyle::default())
+pub fn text(layout: &Layout<'_>) -> String {
+    text_with(layout, &TextStyle::default())
 }
 
 /// As [`text()`], in a `style` of your choosing.
-pub fn text_with(molecule: &Molecule, layout: &Layout, style: &TextStyle) -> String {
-    text::text(molecule, layout, style)
+pub fn text_with(layout: &Layout<'_>, style: &TextStyle) -> String {
+    text::text(layout, style)
 }
