@@ -1,0 +1,332 @@
+## water: O
+  0 O    H2 steric 4 lone pairs 2: sp3 (σH, σH, lone pair, lone pair)
+
+## ammonium: [NH4+]
+  0 N+1  H4 steric 4 lone pairs 0: sp3 (σH, σH, σH, σH)
+
+## acetonitrile: CC#N
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 C    H0 steric 2 lone pairs 0: sp (σ, σ) p (π, π)
+  2 N    H0 steric 2 lone pairs 1: sp (σ, lone pair) p (π, π)
+
+## acetone: CC(=O)C
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  2 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  3 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+
+## acetate: CC(=O)[O-]
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  2 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  3 O-1  H0 steric 4 lone pairs 3: sp2 (σ, lone pair, lone pair) p (lone pair)
+
+## nitromethane: C[N+](=O)[O-]
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 N+1  H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  2 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  3 O-1  H0 steric 4 lone pairs 3: sp2 (σ, lone pair, lone pair) p (lone pair)
+
+## allyl cation: C=C[CH2+]
+  0 C    H2 steric 3 lone pairs 0: sp2 (σ, σH, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C+1  H2 steric 3 lone pairs 0: sp2 (σ, σH, σH) p (empty)
+
+## allyl anion: C=C[CH2-]
+  0 C    H2 steric 3 lone pairs 0: sp2 (σ, σH, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C-1  H2 steric 4 lone pairs 1: sp2 (σ, σH, σH) p (lone pair)
+
+## methyl radical: [CH3]
+  0 C    H3 steric 3 lone pairs 0: sp2 (σH, σH, σH) p (radical)
+
+## carbon dioxide: O=C=O
+  0 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  1 C    H0 steric 2 lone pairs 0: sp (σ, σ) p (π, π)
+  2 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+
+## allene: C=C=C
+  0 C    H2 steric 3 lone pairs 0: sp2 (σ, σH, σH) p (π)
+  1 C    H0 steric 2 lone pairs 0: sp (σ, σ) p (π, π)
+  2 C    H2 steric 3 lone pairs 0: sp2 (σ, σH, σH) p (π)
+
+## trimethylborane: CB(C)C
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 B    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (empty)
+  2 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  3 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+
+## dimethyl sulfoxide: C[S+]([O-])C
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 S+1  H0 steric 4 lone pairs 1: sp3 (σ, σ, σ, lone pair)
+  2 O-1  H0 steric 4 lone pairs 3: sp3 (σ, lone pair, lone pair, lone pair)
+  3 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+
+## benzene: c1ccccc1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [0, 1, 2, 3, 4, 5]: Aromatic, π 6
+
+## pyridine: c1ccncc1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [0, 1, 2, 3, 4, 5]: Aromatic, π 6
+
+## pyrrole: c1cc[nH]c1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [0, 1, 2, 3, 4]: Aromatic, π 6
+
+## furan: c1ccoc1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 O    H0 steric 4 lone pairs 2: sp2 (σ, σ, lone pair) p (lone pair)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [0, 1, 2, 3, 4]: Aromatic, π 6
+
+## imidazole: c1cnc[nH]1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  3 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  4 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+    ring [0, 1, 2, 3, 4]: Aromatic, π 6
+
+## 4-pyridone: O=c1cc[nH]cc1
+  0 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  1 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  4 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  6 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [1, 2, 3, 4, 5, 6]: Aromatic, π 6
+
+## cyclopentadienide: [cH-]1cccc1
+  0 C-1  H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [0, 1, 2, 3, 4]: Aromatic, π 6
+
+## tropylium: [cH+]1cccccc1
+  0 C+1  H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (empty)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  6 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [0, 1, 2, 3, 4, 5, 6]: Aromatic, π 6
+
+## cyclobutadiene: C1=CC=C1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [0, 1, 2, 3]: NotAromatic, π 4
+
+## naphthalene: c1ccc2ccccc2c1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  6 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  7 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  8 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  9 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [0, 1, 2, 3, 8, 9]: Aromatic, π 6
+    ring [3, 4, 5, 6, 7, 8]: Aromatic, π 6
+    system [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]: Aromatic, π 10
+
+## azulene: c1ccc2cccc2cc1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  6 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  7 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  8 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  9 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [3, 4, 5, 6, 7]: Aromatic, π 5
+    ring [0, 1, 2, 3, 7, 8, 9]: Aromatic, π 7
+    system [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]: Aromatic, π 10
+
+## indole: c1ccc2[nH]ccc2c1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  4 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  6 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  7 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  8 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [3, 4, 5, 6, 7]: Aromatic, π 6
+    ring [0, 1, 2, 3, 7, 8]: Aromatic, π 6
+    system [0, 1, 2, 3, 4, 5, 6, 7, 8]: Aromatic, π 10
+
+## purine: c1ncc2nc[nH]c2n1
+  0 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  1 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  4 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  6 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  7 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  8 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+    ring [3, 4, 5, 6, 7]: Aromatic, π 6
+    ring [0, 1, 2, 3, 7, 8]: Aromatic, π 6
+    system [0, 1, 2, 3, 4, 5, 6, 7, 8]: Aromatic, π 10
+
+## glycine: NCC(=O)O
+  0 N    H2 steric 4 lone pairs 1: sp3 (σ, σH, σH, lone pair)
+  1 C    H2 steric 4 lone pairs 0: sp3 (σ, σ, σH, σH)
+  2 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  3 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  4 O    H1 steric 4 lone pairs 2: sp2 (σ, σH, lone pair) p (lone pair)
+
+## glycine zwitterion: [NH3+]CC(=O)[O-]
+  0 N+1  H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 C    H2 steric 4 lone pairs 0: sp3 (σ, σ, σH, σH)
+  2 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  3 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  4 O-1  H0 steric 4 lone pairs 3: sp2 (σ, lone pair, lone pair) p (lone pair)
+
+## L-histidine: N[C@@H](Cc1cnc[nH]1)C(=O)O
+  0 N    H2 steric 4 lone pairs 1: sp3 (σ, σH, σH, lone pair)
+  1 C    H1 steric 4 lone pairs 0: sp3 (σ, σ, σ, σH)
+  2 C    H2 steric 4 lone pairs 0: sp3 (σ, σ, σH, σH)
+  3 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  5 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  6 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  7 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  8 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  9 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+ 10 O    H1 steric 4 lone pairs 2: sp2 (σ, σH, lone pair) p (lone pair)
+    ring [3, 4, 5, 6, 7]: Aromatic, π 6
+
+## L-tryptophan: N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O
+  0 N    H2 steric 4 lone pairs 1: sp3 (σ, σH, σH, lone pair)
+  1 C    H1 steric 4 lone pairs 0: sp3 (σ, σ, σ, σH)
+  2 C    H2 steric 4 lone pairs 0: sp3 (σ, σ, σH, σH)
+  3 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  4 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  5 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  6 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  7 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  8 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  9 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+ 10 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+ 11 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+ 12 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+ 13 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+ 14 O    H1 steric 4 lone pairs 2: sp2 (σ, σH, lone pair) p (lone pair)
+    ring [3, 4, 5, 6, 11]: Aromatic, π 6
+    ring [6, 7, 8, 9, 10, 11]: Aromatic, π 6
+    system [3, 4, 5, 6, 7, 8, 9, 10, 11]: Aromatic, π 10
+
+## aspirin: CC(=O)Oc1ccccc1C(=O)O
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  2 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  3 O    H0 steric 4 lone pairs 2: sp2 (σ, σ, lone pair) p (lone pair)
+  4 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  6 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  7 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  8 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  9 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+ 10 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+ 11 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+ 12 O    H1 steric 4 lone pairs 2: sp2 (σ, σH, lone pair) p (lone pair)
+    ring [4, 5, 6, 7, 8, 9]: Aromatic, π 6
+
+## paracetamol: CC(=O)Nc1ccc(O)cc1
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  2 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  3 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  4 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  5 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  6 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  7 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  8 O    H1 steric 4 lone pairs 2: sp2 (σ, σH, lone pair) p (lone pair)
+  9 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+ 10 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+    ring [4, 5, 6, 7, 9, 10]: Aromatic, π 6
+
+## caffeine: Cn1cnc2c1c(=O)n(C)c(=O)n2C
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 N    H0 steric 4 lone pairs 1: sp2 (σ, σ, σ) p (lone pair)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  4 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  5 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  6 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  7 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  8 N    H0 steric 4 lone pairs 1: sp2 (σ, σ, σ) p (lone pair)
+  9 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+ 10 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+ 11 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+ 12 N    H0 steric 4 lone pairs 1: sp2 (σ, σ, σ) p (lone pair)
+ 13 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+    ring [1, 2, 3, 4, 5]: Aromatic, π 6
+    ring [4, 5, 6, 8, 10, 12]: Aromatic, π 6
+    system [1, 2, 3, 4, 5, 6, 8, 10, 12]: Aromatic, π 10
+
+## thymine: Cc1c[nH]c(=O)[nH]c1=O
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  2 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  3 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  4 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  5 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+  6 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  7 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  8 O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
+    ring [1, 2, 3, 4, 6, 7]: Aromatic, π 6
+
+## adenine: Nc1ncnc2[nH]cnc12
+  0 N    H2 steric 4 lone pairs 1: sp2 (σ, σH, σH) p (lone pair)
+  1 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  2 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  3 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  4 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  5 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+  6 N    H1 steric 4 lone pairs 1: sp2 (σ, σ, σH) p (lone pair)
+  7 C    H1 steric 3 lone pairs 0: sp2 (σ, σ, σH) p (π)
+  8 N    H0 steric 3 lone pairs 1: sp2 (σ, σ, lone pair) p (π)
+  9 C    H0 steric 3 lone pairs 0: sp2 (σ, σ, σ) p (π)
+    ring [5, 6, 7, 8, 9]: Aromatic, π 6
+    ring [1, 2, 3, 4, 5, 9]: Aromatic, π 6
+    system [1, 2, 3, 4, 5, 6, 7, 8, 9]: Aromatic, π 10
+
+## methylmagnesium bromide: C[Mg]Br
+  0 C    H3 steric 4 lone pairs 0: sp3 (σ, σH, σH, σH)
+  1 Mg   H0 steric - lone pairs -: -
+  2 Br   H0 steric 4 lone pairs 3: sp3 (σ, lone pair, lone pair, lone pair)
+
+## ammine copper: [NH3][Cu]
+  0 N    H3 steric 4 lone pairs 0: sp3 (dative, σH, σH, σH)
+  1 Cu   H0 steric - lone pairs -: -
+
