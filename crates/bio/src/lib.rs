@@ -22,7 +22,10 @@
 //! 2. Say which unit *follows* which: the one whose nitrogen this one's
 //!    carbonyl carbon is bonded to, or whose 5′ oxygen shares a phosphorus
 //!    with this one's 3′ oxygen.
-//! 3. Put the units in order along each chain (the `chain` module).
+//! 3. Put the units in order along each chain (the `chain` module), as a
+//!    [`Chain`] of them: a [`Peptide`] is a chain of [`Residue`]s and a
+//!    [`NucleicAcid`] a chain of [`Nucleotide`]s, and both are asked the
+//!    same things.
 //! 4. Name each unit by cutting out the part that varies, its side chain
 //!    or base, and comparing it with the same part cut from a reference
 //!    molecule (the `named` module).
@@ -51,6 +54,7 @@ mod sugar;
 
 pub use amino::{AminoAcid, Cap, Chirality, End, Peptide, Residue, Variant, peptides, residues};
 pub use atoms::{AminoAtom, NucleotideAtom};
+pub use chain::{Chain, Unit};
 pub use classify::{Classification, classify};
 pub use lipid::{DoubleBond, FattyAcid, Glyceride, HeadGroup, Lipid, Phospholipid, Steroid, lipid};
 pub use nucleic::{NucleicAcid, Nucleobase, Nucleotide, Sugar, nucleic_acids};

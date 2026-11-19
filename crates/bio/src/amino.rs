@@ -6,7 +6,7 @@ use mm_algo::{fragment, neutralise};
 use mm_core::{AtomId, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, Winding};
 
 use crate::atoms::AminoAtom;
-use crate::chain::chains;
+use crate::chain::{Chain, Unit, chains, names};
 use crate::named::{Named, reference};
 use crate::{heavy, hydrogens};
 
@@ -523,49 +523,39 @@ pub struct Residue {
     /// What is on the carbonyl carbon.
     pub c_end: End,
     /// The atoms that have names, the backbone's first.
-    names: Vec<(AminoAtom, AtomId)>,
+    names: Locants<AminoAtom>,
 }
 
-impl Residue {
-    /// The atom called `name`: `CA`, or serine's `OG`. `None` if this
-    /// residue has no such atom, or its amino acid is not known.
-    ///
-    /// The backbone's atoms always have their names. A side chain's have
-    /// theirs if it is one of the twenty or a [`Variant`], in which case
-    /// the atoms the variant adds have none. Hydrogens have none.
-    ///
-    /// A charged side chain has the names of the neutral one.
-    ///
-    /// Where two atoms cannot be told apart, the one with the lower id is
-    /// numbered 1: valine's `CG1` and `CG2`, leucine's `CD1` and `CD2`,
-    /// the two sides of phenylalanine's and tyrosine's ring, and
-    /// arginine's `NH1` and `NH2` when neither has the double bond.
-    pub fn atom(&self, name: AminoAtom) -> Option<AtomId> {
-        self.names.iter().find(|n| n.0 == name).map(|n| n.1)
-    }
-
-    /// The name of atom `id`, if it is in this residue and has one.
-    pub fn atom_name(&self, id: AtomId) -> Option<AminoAtom> {
-        self.names.iter().find(|n| n.1 == id).map(|n| n.0)
-    }
-
-    /// Every atom with a name, the backbone's first.
-    pub fn named_atoms(&self) -> &[(AminoAtom, AtomId)] {
-        &self.names
-    }
-
-    /// The residue's atom names as a numbering: `CA`, `OG`.
-    pub fn locants(&self) -> Locants {
-        let named = self.names.iter().map(|&(name, id)| (name.name(), id));
-        Locants::from_pairs(named).expect("a residue names each atom once")
-    }
+/// The atoms by name: [`atom`](Unit::atom) gives the one called `CA`, or
+/// serine's `OG`, and `None` if this residue has no such atom, or its
+/// amino acid is not known.
+///
+/// The backbone's atoms always have their names. A side chain's have
+/// theirs if it is one of the twenty or a [`Variant`], in which case
+/// the atoms the variant adds have none. Hydrogens have none.
+///
+/// A charged side chain has the names of the neutral one.
+///
+/// Where two atoms cannot be told apart, the one with the lower id is
+/// numbered 1: valine's `CG1` and `CG2`, leucine's `CD1` and `CD2`,
+/// the two sides of phenylalanine's and tyrosine's ring, and
+/// arginine's `NH1` and `NH2` when neither has the double bond.
+impl Unit for Residue {
+    type Atom = AminoAtom;
 
     /// The one-letter code of the residue's amino acid, whatever form it
     /// is in, or `X` if it is not one of the twenty or a variant of one.
-    pub fn letter(&self) -> char {
+    fn letter(&self) -> char {
         self.amino_acid.map_or('X', AminoAcid::letter)
     }
 
+    /// Every atom with a name, the backbone's first.
+    fn names(&self) -> &Locants<AminoAtom> {
+        &self.names
+    }
+}
+
+impl Residue {
     /// Whether the residue is a changed amino acid: its side chain is a
     /// [`Variant`] that [is a modification](Variant::is_modification), or
     /// its nitrogen is methylated.
@@ -580,73 +570,27 @@ impl Residue {
 }
 
 /// A run of residues joined by peptide bonds, from the N terminus to the C
-/// terminus.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Peptide {
-    pub residues: Vec<Residue>,
-    /// Whether the last residue is bonded back to the first, in which case
-    /// the residues start from the one found first.
-    pub cyclic: bool,
-}
+/// terminus: a [`Chain`] of [`Residue`]s.
+pub type Peptide = Chain<Residue>;
 
-impl Peptide {
+impl Chain<Residue> {
     /// The sequence in one-letter codes, N terminus first, with `X` for a
     /// residue that is not one of the twenty: `GAVX`.
     pub fn sequence(&self) -> String {
-        self.residues.iter().map(Residue::letter).collect()
-    }
-
-    /// The residue at `position`, counted from 1 at the N terminus as
-    /// sequences are numbered.
-    pub fn residue(&self, position: usize) -> Option<&Residue> {
-        self.residues.get(position.checked_sub(1)?)
-    }
-
-    /// The atom called `name` in the residue at `position`, counted from
-    /// 1: `atom(12, AminoAtom::OG)` for Ser12's side chain oxygen.
-    pub fn atom(&self, position: usize, name: AminoAtom) -> Option<AtomId> {
-        self.residue(position)?.atom(name)
-    }
-
-    /// The residue `back` from the C terminus, counted from 1: the last
-    /// residue is `residue_from_end(1)`.
-    pub fn residue_from_end(&self, back: usize) -> Option<&Residue> {
-        self.residue((self.residues.len() + 1).checked_sub(back)?)
+        self.letters()
     }
 
     /// The N terminus: the backbone nitrogen of the first residue. `None`
     /// for a cyclic peptide, which has no ends, and for one of no residues.
     pub fn n_terminus(&self) -> Option<AtomId> {
-        let first = self.residues.first().filter(|_| !self.cyclic)?;
-        Some(first.nitrogen)
+        Some(self.start()?.nitrogen)
     }
 
     /// The C terminus: the backbone carbonyl carbon of the last residue.
     /// `None` for a cyclic peptide and for one of no residues.
     pub fn c_terminus(&self) -> Option<AtomId> {
-        let last = self.residues.last().filter(|_| !self.cyclic)?;
-        Some(last.carbonyl)
+        Some(self.end()?.carbonyl)
     }
-
-    /// Every named atom of the chain as one numbering, each name after
-    /// its residue's position: `2.OG`, `12.CA`.
-    pub fn locants(&self) -> Locants {
-        chain_locants(self.residues.iter().map(Residue::locants))
-    }
-}
-
-/// The numberings of the units of a chain as one, each label after its
-/// unit's position, counted from 1: `2.OG`. An atom two units name keeps
-/// the first's name.
-pub(crate) fn chain_locants(units: impl Iterator<Item = Locants>) -> Locants {
-    let mut chain = Locants::new();
-    for (i, unit) in units.enumerate() {
-        for (label, atom) in unit.prefixed(&format!("{}.", i + 1)).iter() {
-            // The position makes the label new; only the atom can be taken.
-            let _ = chain.insert(label, atom);
-        }
-    }
-    chain
 }
 
 /// Every amino acid residue in `mol`, in order of its α carbon.
@@ -694,6 +638,7 @@ pub fn residues(mol: &Molecule) -> Vec<Residue> {
                 names.extend(hydroxyl.map(|to| (AminoAtom::OXT, to.id())));
             }
             names.extend(side_names);
+            let names = self::names(names);
             Residue {
                 nitrogen: unit.n,
                 alpha: unit.ca,
@@ -735,15 +680,15 @@ pub fn peptides(mol: &Molecule) -> Vec<Peptide> {
         .collect();
     chains(&follows)
         .into_iter()
-        .map(|chain| Peptide {
-            residues: chain.units.iter().map(|&i| residues[i].clone()).collect(),
-            cyclic: chain.cyclic,
+        .map(|run| Chain {
+            units: run.units.iter().map(|&i| residues[i].clone()).collect(),
+            cyclic: run.cyclic,
         })
         .collect()
 }
 
 /// The backbone atoms of one residue.
-struct Unit {
+struct Backbone {
     n: AtomId,
     ca: AtomId,
     c: AtomId,
@@ -751,7 +696,7 @@ struct Unit {
     o: AtomId,
 }
 
-fn units(mol: &Molecule) -> Vec<Unit> {
+fn units(mol: &Molecule) -> Vec<Backbone> {
     mol.atoms()
         .filter_map(|ca| {
             let sp3 = ca
@@ -762,7 +707,7 @@ fn units(mol: &Molecule) -> Vec<Unit> {
             }
             let n = heavy(ca).find(|to| to.element == Element::Nitrogen)?;
             let (c, o) = heavy(ca).find_map(|c| Some((c, carbonyl_oxygen(c, ca)?)))?;
-            Some(Unit {
+            Some(Backbone {
                 n: n.id(),
                 ca: ca.id(),
                 c: c.id(),
@@ -813,7 +758,7 @@ struct Side {
 }
 
 impl Side {
-    fn of(mol: &Molecule, unit: &Unit, backbone: &[bool]) -> Side {
+    fn of(mol: &Molecule, unit: &Backbone, backbone: &[bool]) -> Side {
         let roots: Vec<AtomId> = heavy(mol.atom(unit.ca))
             .map(|to| to.id())
             .filter(|&to| to != unit.n && to != unit.c)
@@ -992,7 +937,7 @@ fn group(mol: &Molecule, first: AtomId, end: AtomId, backbone: &[bool]) -> Optio
 fn caps() -> &'static [Named<Cap>; 2] {
     static CAPS: OnceLock<[Named<Cap>; 2]> = OnceLock::new();
     CAPS.get_or_init(|| {
-        let table = |caps: &[(Cap, &str)], end: fn(&Unit) -> AtomId| {
+        let table = |caps: &[(Cap, &str)], end: fn(&Backbone) -> AtomId| {
             let mut named = Named::new();
             for &(cap, smiles) in caps {
                 let mol = reference(smiles);
@@ -1052,7 +997,7 @@ fn reference_side(smiles: &str) -> (Molecule, Side) {
 
 /// L or D by the CORN rule: with the α carbon's hydrogen towards you, the
 /// carbonyl carbon, the side chain and the nitrogen run clockwise in L.
-fn chirality(mol: &Molecule, unit: &Unit, roots: &[AtomId]) -> Chirality {
+fn chirality(mol: &Molecule, unit: &Backbone, roots: &[AtomId]) -> Chirality {
     let ca = mol.atom(unit.ca);
     if hydrogens(ca) >= 2 {
         return Chirality::Achiral;
@@ -1075,9 +1020,9 @@ fn chirality(mol: &Molecule, unit: &Unit, roots: &[AtomId]) -> Chirality {
 /// What is on the nitrogen, and whether it carries a methyl group.
 fn n_end(
     mol: &Molecule,
-    unit: &Unit,
+    unit: &Backbone,
     side: &[AtomId],
-    units: &[Unit],
+    units: &[Backbone],
     backbone: &[bool],
 ) -> (End, bool) {
     let n = mol.atom(unit.n);
@@ -1099,7 +1044,7 @@ fn n_end(
     (end, methyl)
 }
 
-fn c_end(mol: &Molecule, unit: &Unit, units: &[Unit], backbone: &[bool]) -> End {
+fn c_end(mol: &Molecule, unit: &Backbone, units: &[Backbone], backbone: &[bool]) -> End {
     let mut others = heavy(mol.atom(unit.c)).filter(|to| to.id() != unit.ca && to.id() != unit.o);
     match others.next() {
         None => End::Open,

@@ -8,8 +8,8 @@ use std::process::ExitCode;
 
 use clap::Args;
 use mm_algo::{RingNumbering, ring_numberings};
-use mm_bio::{AminoAcid, AminoAtom, Classification, NucleicAcid, Nucleobase, NucleotideAtom};
-use mm_bio::{Peptide, Residue};
+use mm_bio::{AminoAcid, AminoAtom, Chain, Classification, Nucleobase, Nucleotide};
+use mm_bio::{NucleotideAtom, Residue, Unit};
 use mm_core::{AtomId, Molecule};
 use mm_parse::smiles;
 
@@ -84,63 +84,64 @@ fn written(locant: &str) -> Result<Written<'_>, String> {
     })
 }
 
-/// The chain atoms are found in.
-enum Chain {
-    Peptide(Peptide),
-    Nucleic(NucleicAcid),
+/// A kind of unit as it is written in a locant.
+trait Lettered: Unit {
+    /// What its atom names are names of, for saying one is not.
+    const NAMES: &'static str;
+
+    /// Whether `letter` is the letter of any unit of this kind.
+    fn is_letter(letter: char) -> bool;
+
+    /// The atom name written `name`, in either case.
+    fn atom_named(name: &str) -> Option<Self::Atom>;
 }
 
-impl Chain {
-    /// The chain `mol` is, if it is one.
-    fn of(mol: &Molecule) -> Option<Chain> {
-        let one = |residue: Residue| Peptide {
-            residues: vec![residue],
-            cyclic: false,
-        };
-        match mm_bio::classify(mol) {
-            Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
-                Some(Chain::Peptide(one(residue)))
-            }
-            Classification::Peptide(peptide) => Some(Chain::Peptide(peptide)),
-            Classification::NucleicAcid(found) => Some(Chain::Nucleic(found)),
-            Classification::Saccharide(_) | Classification::Lipid(_) | Classification::Other => {
-                None
-            }
-        }
+impl Lettered for Residue {
+    const NAMES: &'static str = "an amino acid";
+
+    fn is_letter(letter: char) -> bool {
+        AminoAcid::from_letter(letter).is_some()
     }
 
-    fn len(&self) -> usize {
-        match self {
-            Chain::Peptide(peptide) => peptide.residues.len(),
-            Chain::Nucleic(found) => found.nucleotides.len(),
-        }
+    fn atom_named(name: &str) -> Option<AminoAtom> {
+        AminoAtom::from_name(name)
+    }
+}
+
+impl Lettered for Nucleotide {
+    const NAMES: &'static str = "a nucleotide";
+
+    fn is_letter(letter: char) -> bool {
+        Nucleobase::from_letter(letter).is_some()
     }
 
-    /// The letter of what is at `position`, which is in the chain.
-    fn letter(&self, position: usize) -> char {
-        match self {
-            Chain::Peptide(peptide) => peptide.residues[position - 1].letter(),
-            Chain::Nucleic(found) => found.nucleotides[position - 1].letter(),
-        }
+    fn atom_named(name: &str) -> Option<NucleotideAtom> {
+        NucleotideAtom::from_name(name)
     }
+}
 
-    /// Every named atom at `position`, with its name.
-    fn atoms(&self, position: usize) -> Vec<(&'static str, AtomId)> {
-        match self {
-            Chain::Peptide(peptide) => peptide.residues[position - 1]
-                .named_atoms()
-                .iter()
-                .map(|&(name, id)| (name.name(), id))
-                .collect(),
-            Chain::Nucleic(found) => found.nucleotides[position - 1]
-                .named_atoms()
-                .iter()
-                .map(|&(name, id)| (name.name(), id))
-                .collect(),
-        }
-    }
+/// A chain atoms are found in, whatever its units are.
+trait Named {
+    /// Every named atom, as its unit's letter and position and its name:
+    /// `S2.OG`.
+    fn atoms(&self) -> Vec<(String, AtomId)>;
 
     /// The atom a written locant names.
+    fn find(&self, locant: &str) -> Result<AtomId, String>;
+}
+
+impl<U: Lettered> Named for Chain<U> {
+    fn atoms(&self) -> Vec<(String, AtomId)> {
+        let units = self.units.iter().enumerate();
+        units
+            .flat_map(|(i, unit)| {
+                let letter = unit.letter();
+                let names = unit.names().iter();
+                names.map(move |(name, id)| (format!("{letter}{}.{name}", i + 1), id))
+            })
+            .collect()
+    }
+
     fn find(&self, locant: &str) -> Result<AtomId, String> {
         let Written {
             letter,
@@ -148,42 +149,51 @@ impl Chain {
             from_end,
             atom,
         } = written(locant)?;
-        if position == 0 || position > self.len() {
+        let unit = if from_end {
+            self.unit_from_end(position)
+        } else {
+            self.unit(position)
+        };
+        let Some(unit) = unit else {
             let sign = if from_end { "-" } else { "" };
             return Err(format!(
                 "{locant}: no position {sign}{position}, the chain has 1 to {len}, \
                  or -1 to -{len} from the other end",
                 len = self.len()
             ));
-        }
+        };
         // From here on, counted from the start.
         let position = if from_end {
             self.len() + 1 - position
         } else {
             position
         };
-        let found = self.letter(position);
-        let (known, id) = match self {
-            Chain::Peptide(peptide) => (
-                letter.is_none_or(|c| AminoAcid::from_letter(c).is_some()),
-                AminoAtom::from_name(atom)
-                    .ok_or_else(|| format!("{locant}: {atom} is not an amino acid atom name"))
-                    .map(|name| peptide.atom(position, name))?,
-            ),
-            Chain::Nucleic(nucleic) => (
-                letter.is_none_or(|c| Nucleobase::from_letter(c).is_some()),
-                NucleotideAtom::from_name(atom)
-                    .ok_or_else(|| format!("{locant}: {atom} is not a nucleotide atom name"))
-                    .map(|name| nucleic.atom(position, name))?,
-            ),
-        };
+        let name = U::atom_named(atom)
+            .ok_or_else(|| format!("{locant}: {atom} is not {} atom name", U::NAMES))?;
+        let found = unit.letter();
         match letter {
-            Some(letter) if !known => Err(format!("{locant}: {letter} is not a residue letter")),
+            Some(letter) if !U::is_letter(letter) => {
+                Err(format!("{locant}: {letter} is not a residue letter"))
+            }
             Some(letter) if letter != found => Err(format!(
                 "{locant}: position {position} is {found}, not {letter}"
             )),
-            _ => id.ok_or_else(|| format!("{locant}: {found}{position} has no atom {atom}")),
+            _ => unit
+                .atom(name)
+                .ok_or_else(|| format!("{locant}: {found}{position} has no atom {atom}")),
         }
+    }
+}
+
+/// The chain `mol` is, if it is one.
+fn chain(mol: &Molecule) -> Option<Box<dyn Named>> {
+    match mm_bio::classify(mol) {
+        Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
+            Some(Box::new(Chain::lone(residue)))
+        }
+        Classification::Peptide(peptide) => Some(Box::new(peptide)),
+        Classification::NucleicAcid(found) => Some(Box::new(found)),
+        Classification::Saccharide(_) | Classification::Lipid(_) | Classification::Other => None,
     }
 }
 
@@ -281,7 +291,7 @@ impl<'m> Rings<'m> {
 /// Each locant with the atom it names, a line each; or every named atom
 /// if there are no locants.
 fn located(mol: &Molecule, locants: &[String]) -> Result<String, String> {
-    let chain = Chain::of(mol);
+    let chain = chain(mol);
     let rings = Rings::of(mol);
     if chain.is_none() && rings.numbered.is_empty() {
         return Err(
@@ -294,12 +304,7 @@ fn located(mol: &Molecule, locants: &[String]) -> Result<String, String> {
     let mut found: Vec<(String, AtomId)> = Vec::new();
     if locants.is_empty() {
         if let Some(chain) = &chain {
-            for position in 1..=chain.len() {
-                let letter = chain.letter(position);
-                for (name, id) in chain.atoms(position) {
-                    found.push((format!("{letter}{position}.{name}"), id));
-                }
-            }
+            found.extend(chain.atoms());
         }
         found.extend(rings.atoms());
     }

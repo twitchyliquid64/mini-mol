@@ -3,7 +3,7 @@
 use mm_core::{Element, Molecule};
 
 use crate::{
-    End, Lipid, NucleicAcid, Peptide, Residue, Saccharide, lipid, nucleic_acids, peptides,
+    Chain, End, Lipid, NucleicAcid, Peptide, Residue, Saccharide, lipid, nucleic_acids, peptides,
     saccharides,
 };
 
@@ -45,15 +45,15 @@ pub enum Classification {
 /// its oxygens, such as a glycoside's methyl or a phosphate, is `Other`,
 /// though [`saccharides`] finds the sugar.
 pub fn classify(mol: &Molecule) -> Classification {
-    if let Some(found) = longest(nucleic_acids(mol), |run| run.nucleotides.len()) {
+    if let Some(found) = longest(nucleic_acids(mol), Chain::len) {
         return Classification::NucleicAcid(found);
     }
     let mut lone = None;
-    if let Some(peptide) = longest(peptides(mol), |run| run.residues.len()) {
-        if peptide.residues.len() > 1 {
+    if let Some(peptide) = longest(peptides(mol), Chain::len) {
+        if peptide.len() > 1 {
             return Classification::Peptide(peptide);
         }
-        lone = lone_residue(mol, &peptide.residues[0]);
+        lone = lone_residue(mol, &peptide.units[0]);
     }
     // An amino acid not known may be something else that is: the serine
     // on a phospholipid makes an amino acid of the whole of it.

@@ -4,8 +4,8 @@
 use mm_algo::neutralise;
 use mm_bio::sequence::NucleicKind;
 use mm_bio::{
-    AminoAcid, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, Residue, Sugar, Variant,
-    classify, nucleic_acids, peptides, residues,
+    AminoAcid, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, Residue, Sugar, Unit,
+    Variant, classify, nucleic_acids, peptides, residues,
 };
 use mm_core::{Atom, AtomId, BondOrder, Element, Molecule, MoleculeBuilder, Neighbour};
 use mm_parse::smiles;
@@ -144,7 +144,7 @@ fn facts(mol: &Molecule, residue: &Residue) -> Facts {
         charge: residue.side_chain_charge,
         side_chain_atoms: residue.side_chain.iter().filter(heavy).count(),
         names: {
-            let mut names: Vec<_> = residue.named_atoms().iter().map(|n| n.0.name()).collect();
+            let mut names: Vec<_> = residue.names().iter().map(|n| n.0.name()).collect();
             names.sort();
             names
         },
@@ -193,18 +193,18 @@ fn reading(mol: &Molecule) -> Reading {
         Classification::AminoAcid(residue) => Reading::AminoAcid(facts(mol, &residue)),
         Classification::AminoAcidResidue(residue) => Reading::Residue(facts(mol, &residue)),
         Classification::Peptide(peptide) => {
-            let all: Vec<Facts> = peptide.residues.iter().map(|r| facts(mol, r)).collect();
+            let all: Vec<Facts> = peptide.units.iter().map(|r| facts(mol, r)).collect();
             let all = if peptide.cyclic { turned(&all) } else { all };
             Reading::Peptide(peptide.cyclic, all)
         }
         Classification::NucleicAcid(found) => {
-            let letters: Vec<char> = found.nucleotides.iter().map(|n| n.letter()).collect();
-            let sugars: Vec<Sugar> = found.nucleotides.iter().map(|n| n.sugar).collect();
+            let letters: Vec<char> = found.units.iter().map(|n| n.letter()).collect();
+            let sugars: Vec<Sugar> = found.units.iter().map(|n| n.sugar).collect();
             let names: Vec<Vec<&str>> = found
-                .nucleotides
+                .units
                 .iter()
                 .map(|n| {
-                    let mut names: Vec<_> = n.named_atoms().iter().map(|a| a.0.name()).collect();
+                    let mut names: Vec<_> = n.names().iter().map(|a| a.0.name()).collect();
                     names.sort();
                     names
                 })
@@ -360,7 +360,7 @@ fn the_finders_agree_with_each_other() {
         // Every residue is in exactly one run, and no atom is in the
         // backbone or side chain of two residues, but for a bridge.
         let runs = peptides(&mol);
-        let in_runs: usize = runs.iter().map(|run| run.residues.len()).sum();
+        let in_runs: usize = runs.iter().map(|run| run.units.len()).sum();
         assert_eq!(in_runs, found.len(), "{input}");
         let mut backbone: Vec<AtomId> = found
             .iter()
@@ -377,7 +377,7 @@ fn the_finders_agree_with_each_other() {
             assert!(mol.bond_between(residue.alpha, residue.carbonyl).is_some());
             assert!(residue.side_chain.iter().all(|id| !backbone.contains(id)));
             assert!(residue.side_chain.is_sorted());
-            for &(name, id) in residue.named_atoms() {
+            for (name, id) in residue.names().iter() {
                 assert!(name.name().starts_with(mol.atom(id).element.symbol()));
                 let in_residue = residue.side_chain.contains(&id) || backbone.contains(&id);
                 assert!(in_residue || mol.bond_between(id, residue.carbonyl).is_some());
@@ -388,11 +388,11 @@ fn the_finders_agree_with_each_other() {
         }
         // Along a run each residue's C end meets the next one's N end.
         for run in &runs {
-            let n = run.residues.len();
-            for (i, residue) in run.residues.iter().enumerate() {
+            let n = run.units.len();
+            for (i, residue) in run.units.iter().enumerate() {
                 let joined_on = i + 1 < n || run.cyclic;
                 assert_eq!(residue.c_end == End::Peptide, joined_on, "{input}");
-                let next = &run.residues[(i + 1) % n];
+                let next = &run.units[(i + 1) % n];
                 if joined_on {
                     assert!(
                         mol.bond_between(residue.carbonyl, next.nitrogen).is_some(),
@@ -405,7 +405,7 @@ fn the_finders_agree_with_each_other() {
         // Nucleotides likewise are each in one run, with their base on
         // their anomeric carbon.
         for run in nucleic_acids(&mol) {
-            for nucleotide in &run.nucleotides {
+            for nucleotide in &run.units {
                 assert_eq!(mol.atom(nucleotide.anomeric).element, Element::Carbon);
                 assert!(
                     nucleotide

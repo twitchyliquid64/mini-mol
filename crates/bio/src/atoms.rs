@@ -4,7 +4,9 @@
 //! A name is a value of [`AminoAtom`] or [`NucleotideAtom`], and
 //! [`Residue::atom`](crate::Residue::atom) or
 //! [`Nucleotide::atom`](crate::Nucleotide::atom) gives the atom that has
-//! it. Reading a name from text is `from_name`.
+//! it. Reading a name from text is `from_name`. Either can be the label of
+//! a [`Locants`](mm_core::Locants), which is how a residue or nucleotide
+//! holds its names.
 
 use std::fmt;
 
@@ -33,6 +35,14 @@ macro_rules! atom_names {
                     .iter()
                     .copied()
                     .find(|atom| atom.name().eq_ignore_ascii_case(name))
+            }
+        }
+
+        impl mm_core::Label for $name {
+            type View<'a> = $name;
+
+            fn view(&self) -> $name {
+                *self
             }
         }
 

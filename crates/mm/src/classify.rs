@@ -58,12 +58,9 @@ fn describe(mol: &Molecule) -> String {
         }
         Classification::Peptide(peptide) => {
             let ring = if peptide.cyclic { "cyclic " } else { "" };
-            line(
-                "kind",
-                format!("{ring}peptide, {} residues", peptide.residues.len()),
-            );
+            line("kind", format!("{ring}peptide, {} residues", peptide.len()));
             line("sequence", peptide.sequence());
-            let (first, last) = (&peptide.residues[0], peptide.residues.last().unwrap());
+            let (first, last) = (&peptide.units[0], peptide.units.last().unwrap());
             if !peptide.cyclic && (first.n_end, last.c_end) != (End::Free, End::Free) {
                 line(
                     "ends",
@@ -71,7 +68,7 @@ fn describe(mol: &Molecule) -> String {
                 );
             }
             let changed: Vec<String> = peptide
-                .residues
+                .units
                 .iter()
                 .enumerate()
                 .filter(|(_, residue)| residue.is_modified())
@@ -86,7 +83,7 @@ fn describe(mol: &Molecule) -> String {
                 NucleicKind::Dna => "DNA",
                 NucleicKind::Rna => "RNA",
             };
-            let n = found.nucleotides.len();
+            let n = found.len();
             let ring = if found.cyclic { "cyclic " } else { "" };
             let s = if n == 1 { "" } else { "s" };
             line("kind", format!("{ring}{kind}, {n} nucleotide{s}"));

@@ -6,7 +6,7 @@ use mm_algo::neutralise;
 use mm_core::{AtomId, AtomRef, BondOrder, Element, Locants, Molecule, Ring};
 
 use crate::atoms::NucleotideAtom;
-use crate::chain::chains;
+use crate::chain::{Chain, Unit, chains, names};
 use crate::heavy;
 use crate::named::{Named, reference};
 use crate::sequence::{NucleicKind, NucleicSequence};
@@ -116,60 +116,38 @@ pub struct Nucleotide {
     /// Which base it is, if one of the five.
     pub base: Option<Nucleobase>,
     /// The atoms that have names.
-    names: Vec<(NucleotideAtom, AtomId)>,
+    names: Locants<NucleotideAtom>,
 }
 
-impl Nucleotide {
-    /// The atom called `name`: `C1'`, `P`, or adenine's `N6`. `None` if
-    /// this nucleotide has no such atom, or the name is one of the base's
-    /// and the base is not one of the five.
-    ///
-    /// The phosphate named is the one on the 5′ oxygen. Of its oxygens
-    /// that join nothing else, the double bonded one is `OP1` and the
-    /// rest follow in id order. Hydrogens have no names.
-    pub fn atom(&self, name: NucleotideAtom) -> Option<AtomId> {
-        self.names.iter().find(|n| n.0 == name).map(|n| n.1)
-    }
+/// The atoms by name: [`atom`](Unit::atom) gives the one called `C1'`,
+/// `P`, or adenine's `N6`, and `None` if this nucleotide has no such atom,
+/// or the name is one of the base's and the base is not one of the five.
+///
+/// The phosphate named is the one on the 5′ oxygen. Of its oxygens
+/// that join nothing else, the double bonded one is `OP1` and the
+/// rest follow in id order. Hydrogens have no names.
+impl Unit for Nucleotide {
+    type Atom = NucleotideAtom;
 
-    /// The name of atom `id`, if it is in this nucleotide and has one.
-    pub fn atom_name(&self, id: AtomId) -> Option<NucleotideAtom> {
-        self.names.iter().find(|n| n.1 == id).map(|n| n.0)
+    /// The base's letter, or `N` if it is not one of the five.
+    fn letter(&self) -> char {
+        self.base.map_or('N', Nucleobase::letter)
     }
 
     /// Every atom with a name: the phosphate's, the sugar's, the base's.
-    pub fn named_atoms(&self) -> &[(NucleotideAtom, AtomId)] {
+    fn names(&self) -> &Locants<NucleotideAtom> {
         &self.names
-    }
-
-    /// The nucleotide's atom names as a numbering: `C5'`, `N9`.
-    pub fn locants(&self) -> Locants {
-        let named = self.names.iter().map(|&(name, id)| (name.name(), id));
-        Locants::from_pairs(named).expect("a nucleotide names each atom once")
-    }
-
-    /// The base's letter, or `N` if it is not one of the five.
-    pub fn letter(&self) -> char {
-        self.base.map_or('N', Nucleobase::letter)
     }
 }
 
 /// A run of nucleotides joined 3′ to 5′ by phosphates, from the 5′ end to
-/// the 3′ end.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NucleicAcid {
-    pub nucleotides: Vec<Nucleotide>,
-    /// Whether the last nucleotide is joined back to the first.
-    pub cyclic: bool,
-}
+/// the 3′ end: a [`Chain`] of [`Nucleotide`]s.
+pub type NucleicAcid = Chain<Nucleotide>;
 
-impl NucleicAcid {
+impl Chain<Nucleotide> {
     /// DNA if every sugar is deoxyribose, otherwise RNA.
     pub fn kind(&self) -> NucleicKind {
-        if self
-            .nucleotides
-            .iter()
-            .all(|n| n.sugar == Sugar::Deoxyribose)
-        {
+        if self.units.iter().all(|n| n.sugar == Sugar::Deoxyribose) {
             NucleicKind::Dna
         } else {
             NucleicKind::Rna
@@ -178,46 +156,20 @@ impl NucleicAcid {
 
     /// The bases 5′ to 3′, with `N` for one that is not one of the five.
     pub fn sequence(&self) -> NucleicSequence {
-        NucleicSequence::new(self.kind(), self.nucleotides.iter().map(|n| n.base))
-    }
-
-    /// The nucleotide at `position`, counted from 1 at the 5′ end as
-    /// sequences are numbered.
-    pub fn nucleotide(&self, position: usize) -> Option<&Nucleotide> {
-        self.nucleotides.get(position.checked_sub(1)?)
-    }
-
-    /// The atom called `name` in the nucleotide at `position`, counted
-    /// from 1: `atom(3, NucleotideAtom::N9)`.
-    pub fn atom(&self, position: usize, name: NucleotideAtom) -> Option<AtomId> {
-        self.nucleotide(position)?.atom(name)
-    }
-
-    /// The nucleotide `back` from the 3′ end, counted from 1: the last
-    /// nucleotide is `nucleotide_from_end(1)`.
-    pub fn nucleotide_from_end(&self, back: usize) -> Option<&Nucleotide> {
-        self.nucleotide((self.nucleotides.len() + 1).checked_sub(back)?)
+        NucleicSequence::new(self.kind(), self.units.iter().map(|n| n.base))
     }
 
     /// The 5′ end: the 5′ carbon of the first nucleotide, whatever is on
     /// its oxygen. `None` for a cyclic chain, which has no ends, and for
     /// one of no nucleotides.
     pub fn five_prime_end(&self) -> Option<AtomId> {
-        let first = self.nucleotides.first().filter(|_| !self.cyclic)?;
-        first.atom(NucleotideAtom::C5Prime)
+        self.start()?.atom(NucleotideAtom::C5Prime)
     }
 
     /// The 3′ end: the 3′ carbon of the last nucleotide. `None` for a
     /// cyclic chain and for one of no nucleotides.
     pub fn three_prime_end(&self) -> Option<AtomId> {
-        let last = self.nucleotides.last().filter(|_| !self.cyclic)?;
-        last.atom(NucleotideAtom::C3Prime)
-    }
-
-    /// Every named atom of the chain as one numbering, each name after
-    /// its nucleotide's position: `3.N9`, `1.C5'`.
-    pub fn locants(&self) -> Locants {
-        crate::amino::chain_locants(self.nucleotides.iter().map(Nucleotide::locants))
+        self.end()?.atom(NucleotideAtom::C3Prime)
     }
 }
 
@@ -249,13 +201,14 @@ pub fn nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
             })
         })
         .collect();
-    let nucleotide = |unit: &Unit| {
+    let nucleotide = |unit: &Placed| {
         let base_atoms = base_atoms(mol, unit);
         let found = bases().find(0, mol, &base_atoms);
         let (base, base_names) = found.map_or((None, Vec::new()), |(b, l)| (Some(b), l));
         let mut names = phosphate_names(mol, unit);
         names.extend(unit.names());
         names.extend(base_names);
+        let names = self::names(names);
         Nucleotide {
             sugar: unit.sugar,
             anomeric: unit.c1,
@@ -266,15 +219,15 @@ pub fn nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
     };
     chains(&follows)
         .into_iter()
-        .map(|chain| NucleicAcid {
-            nucleotides: chain.units.iter().map(|&i| nucleotide(&units[i])).collect(),
-            cyclic: chain.cyclic,
+        .map(|run| Chain {
+            units: run.units.iter().map(|&i| nucleotide(&units[i])).collect(),
+            cyclic: run.cyclic,
         })
         .collect()
 }
 
 /// The atoms that place one nucleotide.
-struct Unit {
+struct Placed {
     c1: AtomId,
     /// The base's nitrogen on `c1`.
     n: AtomId,
@@ -291,7 +244,7 @@ struct Unit {
     sugar: Sugar,
 }
 
-impl Unit {
+impl Placed {
     /// The sugar's atoms by name, from the 5′ end round to 1′.
     fn names(&self) -> Vec<(NucleotideAtom, AtomId)> {
         use NucleotideAtom::*;
@@ -314,7 +267,7 @@ impl Unit {
 
 /// The phosphorus on a unit's 5′ oxygen and its oxygens that join nothing
 /// else, by name: the double bonded one first, then in id order.
-fn phosphate_names(mol: &Molecule, unit: &Unit) -> Vec<(NucleotideAtom, AtomId)> {
+fn phosphate_names(mol: &Molecule, unit: &Placed) -> Vec<(NucleotideAtom, AtomId)> {
     use NucleotideAtom::*;
     let phosphorus = unit
         .o5
@@ -333,8 +286,8 @@ fn phosphate_names(mol: &Molecule, unit: &Unit) -> Vec<(NucleotideAtom, AtomId)>
     names
 }
 
-fn units(mol: &Molecule) -> Vec<Unit> {
-    let mut units: Vec<Unit> = mol
+fn units(mol: &Molecule) -> Vec<Placed> {
+    let mut units: Vec<Placed> = mol
         .rings()
         .iter()
         .filter_map(|ring| unit(mol, ring))
@@ -343,7 +296,7 @@ fn units(mol: &Molecule) -> Vec<Unit> {
     units
 }
 
-fn unit(mol: &Molecule, ring: &Ring) -> Option<Unit> {
+fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
     let atoms = ring.atoms();
     let single = ring
         .bonds()
@@ -369,7 +322,7 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Unit> {
         let n = on(c1, Element::Nitrogen)?;
         let c5 = on(c4, Element::Carbon)?;
         let o2 = on(c2, Element::Oxygen).map(|o| o.id());
-        Some(Unit {
+        Some(Placed {
             c1,
             n: n.id(),
             c2,
@@ -393,7 +346,7 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Unit> {
 
 /// The base: everything reached from its nitrogen without going back to
 /// the sugar.
-fn base_atoms(mol: &Molecule, unit: &Unit) -> Vec<AtomId> {
+fn base_atoms(mol: &Molecule, unit: &Placed) -> Vec<AtomId> {
     let mut seen = vec![false; mol.len()];
     seen[unit.c1.index()] = true;
     seen[unit.n.index()] = true;

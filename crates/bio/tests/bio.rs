@@ -3,7 +3,7 @@
 
 use mm_bio::sequence::{Codon, CodonTable, NucleicKind, NucleicSequence, SequenceError};
 use mm_bio::{
-    AminoAcid, Cap, Chirality, Classification, End, Nucleobase, Sugar, Variant, classify,
+    AminoAcid, Cap, Chirality, Classification, End, Nucleobase, Sugar, Unit, Variant, classify,
     nucleic_acids, peptides, residues,
 };
 use mm_core::Molecule;
@@ -245,7 +245,7 @@ fn variants_belong_to_their_amino_acid() {
         panic!();
     };
     assert_eq!(found.sequence(), "GSA");
-    let modified: Vec<_> = found.residues.iter().map(|r| r.is_modified()).collect();
+    let modified: Vec<_> = found.units.iter().map(|r| r.is_modified()).collect();
     assert_eq!(modified, [false, true, false]);
 }
 
@@ -254,7 +254,7 @@ fn ends_say_what_is_on_them() {
     let ends = |input: &str| {
         let found = peptides(&read(input));
         assert_eq!(found.len(), 1, "{input}");
-        let residues = &found[0].residues;
+        let residues = &found[0].units;
         (residues[0].n_end, residues.last().unwrap().c_end)
     };
     for (input, n_end, c_end) in [
@@ -297,8 +297,8 @@ fn ends_say_what_is_on_them() {
         panic!();
     };
     assert_eq!(found.sequence(), "GA");
-    assert_eq!(found.residues[1].n_end, End::Peptide);
-    assert!(found.residues[1].n_methyl && !found.residues[0].n_methyl);
+    assert_eq!(found.units[1].n_end, End::Peptide);
+    assert!(found.units[1].n_methyl && !found.units[0].n_methyl);
 }
 
 #[test]
@@ -385,10 +385,10 @@ fn peptides_spell_their_sequence() {
         panic!();
     };
     assert_eq!(found.sequence(), "AA");
-    let hands: Vec<_> = found.residues.iter().map(|r| r.chirality).collect();
+    let hands: Vec<_> = found.units.iter().map(|r| r.chirality).collect();
     assert_eq!(hands, [Chirality::D, Chirality::L]);
     assert!(!found.cyclic);
-    let ends: Vec<_> = found.residues.iter().map(|r| (r.n_end, r.c_end)).collect();
+    let ends: Vec<_> = found.units.iter().map(|r| (r.n_end, r.c_end)).collect();
     assert_eq!(ends, [(End::Free, End::Peptide), (End::Peptide, End::Free)]);
 }
 
@@ -437,8 +437,8 @@ fn dna_and_rna_spell_their_sequence() {
     }
     let found = nucleic(&strand("ACGNT", Sugar::Deoxyribose, "P(=O)(O)"));
     assert_eq!(found.sequence().to_string(), "ACGNT");
-    assert_eq!(found.nucleotides[3].base, None);
-    assert_eq!(found.nucleotides[0].base_atoms.len(), 10);
+    assert_eq!(found.units[3].base, None);
+    assert_eq!(found.units[0].base_atoms.len(), 10);
 
     // A phosphate on the 5′ end, as a strand usually has.
     let capped = format!(
@@ -453,8 +453,8 @@ fn nucleosides_and_nucleotides_alone() {
     let one = |input: &str| {
         let runs = nucleic_acids(&read(input));
         assert_eq!(runs.len(), 1, "{input}");
-        assert_eq!(runs[0].nucleotides.len(), 1, "{input}");
-        (runs[0].nucleotides[0].sugar, runs[0].nucleotides[0].base)
+        assert_eq!(runs[0].units.len(), 1, "{input}");
+        (runs[0].units[0].sugar, runs[0].units[0].base)
     };
     use Nucleobase::*;
     // Adenosine, with its stereo.
@@ -667,7 +667,7 @@ fn each_of_the_twenty_in_every_form() {
         };
         assert_eq!(found.sequence(), format!("G{}G", acid.letter()));
         assert_eq!(
-            found.residues[1].chirality,
+            found.units[1].chirality,
             each_as(str::to_owned)[acid as usize].1.chirality
         );
     }
@@ -691,9 +691,9 @@ fn each_variant_inside_a_chain() {
         };
         let found = peptides(&read(&input));
         assert_eq!(found.len(), 1, "{input}");
-        let residue = &found[0].residues[at];
+        let residue = &found[0].units[at];
         assert_eq!(residue.variant, Some(variant), "{input}");
-        assert_eq!(found[0].residues.len(), at + 2, "{input}");
+        assert_eq!(found[0].units.len(), at + 2, "{input}");
         assert_eq!(residue.c_end, End::Peptide, "{input}");
     }
 }
@@ -764,9 +764,9 @@ fn chains_that_branch_or_come_in_pieces() {
     assert_eq!(runs(branched), ["AXA", "G"]);
     let glycine = &peptides(&read(branched))
         .into_iter()
-        .find(|run| run.residues.len() == 1)
+        .find(|run| run.units.len() == 1)
         .unwrap()
-        .residues[0];
+        .units[0];
     assert_eq!((glycine.n_end, glycine.c_end), (End::Free, End::Other));
 
     // A chain three hundred long.
@@ -785,10 +785,10 @@ fn chains_that_branch_or_come_in_pieces() {
         panic!("{ring}");
     };
     assert!(found.cyclic);
-    assert_eq!(found.residues.len(), 8);
+    assert_eq!(found.units.len(), 8);
     assert!(
         found
-            .residues
+            .units
             .iter()
             .all(|r| (r.n_end, r.c_end) == (End::Peptide, End::Peptide))
     );
@@ -813,16 +813,16 @@ fn nucleic_acids_that_are_not_plain_strands() {
     let found = runs(&mixed);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].kind(), NucleicKind::Rna);
-    assert_eq!(found[0].nucleotides.len(), 4);
-    let letters: String = found[0].nucleotides.iter().map(|n| n.letter()).collect();
+    assert_eq!(found[0].units.len(), 4);
+    let letters: String = found[0].units.iter().map(|n| n.letter()).collect();
     assert_eq!(letters, "AGAT");
 
     // A phosphorothioate link, and a 2′-O-methyl ribose.
     let thio = strand("GAT", Sugar::Deoxyribose, "P(=S)(O)");
     assert_eq!(runs(&thio)[0].sequence().to_string(), "GAT");
     let methyl = runs("COC1C(O)C(CO)OC1n1ccc(=O)[nH]c1=O");
-    assert_eq!(methyl[0].nucleotides[0].sugar, Sugar::Ribose);
-    assert_eq!(methyl[0].nucleotides[0].base, Some(Nucleobase::U));
+    assert_eq!(methyl[0].units[0].sugar, Sugar::Ribose);
+    assert_eq!(methyl[0].units[0].base, Some(Nucleobase::U));
 
     // A ring of two: the 3′ end of each on the 5′ end of the other.
     let ring = "O1CC2OC(n3cnc4c(N)ncnc34)CC2OP(=O)(O)OCC2OC(n3cnc4c(N)ncnc34)CC2OP1(=O)O";
@@ -832,10 +832,7 @@ fn nucleic_acids_that_are_not_plain_strands() {
     assert_eq!(found[0].sequence().to_string(), "AA");
 
     // Bases that are not the five: 5-methylcytosine, and a base missing.
-    assert_eq!(
-        runs("OCC1OC(n2cc(C)c(N)nc2=O)CC1O")[0].nucleotides[0].base,
-        None
-    );
+    assert_eq!(runs("OCC1OC(n2cc(C)c(N)nc2=O)CC1O")[0].units[0].base, None);
     assert_eq!(runs("OCC1OC(O)CC1O"), []);
     // Sugars that are not: a six-ring, a ring with sulfur, a carbocycle.
     for input in [

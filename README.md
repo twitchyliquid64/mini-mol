@@ -166,7 +166,7 @@ assert!(AminoAcid::Ser.side_chain().is_same_molecule(&read("[CH2]O")));
 Find atoms by the names they go by, and by position in a chain:
 
 ```rust
-use mm_bio::{AminoAtom, NucleotideAtom, nucleic_acids, peptides};
+use mm_bio::{AminoAtom, NucleotideAtom, Unit, nucleic_acids, peptides};
 use mm_core::Element;
 
 let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
@@ -176,7 +176,7 @@ let mol = read("NCC(=O)N[C@@H](CO)C(=O)O");
 let peptide = &peptides(&mol)[0];
 let oxygen = peptide.atom(2, AminoAtom::OG).unwrap();
 assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
-assert_eq!(peptide.residues[1].atom_name(oxygen), Some(AminoAtom::OG));
+assert_eq!(peptide.units[1].atom_name(oxygen), Some(AminoAtom::OG));
 assert_eq!(peptide.atom(1, AminoAtom::CB), None); // glycine has none
 
 // Adenosine: the amine on the base, and the 5′ oxygen.
