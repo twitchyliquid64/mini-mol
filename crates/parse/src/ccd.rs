@@ -17,8 +17,6 @@
 //!
 //! Read, and for now dropped: coordinates and stereo configuration.
 
-use std::collections::HashMap;
-
 use mm_core::{
     Atom, AtomId, BondError, BondOrder, Element, KekuleError, Locants, Molecule, MoleculeBuilder,
 };
@@ -32,9 +30,8 @@ pub struct Component {
     id: String,
     name: Option<String>,
     molecule: Molecule,
-    /// Each atom's name, indexed by [`AtomId::index`].
-    atom_names: Vec<String>,
-    by_name: HashMap<String, AtomId>,
+    /// Every atom by its name, in the molecule's order.
+    names: Locants,
 }
 
 impl Component {
@@ -58,7 +55,7 @@ impl Component {
 
     /// The atom the component names `name`: `"CA"`, `"OXT"`.
     pub fn atom(&self, name: &str) -> Option<AtomId> {
-        self.by_name.get(name).copied()
+        self.names.atom(name)
     }
 
     /// The name the component gives atom `id`.
@@ -67,15 +64,15 @@ impl Component {
     ///
     /// If `id` is not an atom of this component's molecule.
     pub fn atom_name(&self, id: AtomId) -> &str {
-        &self.atom_names[id.index()]
+        self.names
+            .label(id)
+            .unwrap_or_else(|| panic!("{id:?} is not in this component"))
     }
 
     /// The component's atom names as a numbering: every atom, by the
     /// name the component gives it.
-    pub fn locants(&self) -> Locants {
-        let names = self.atom_names.iter().map(String::as_str);
-        let atoms = self.molecule.atoms().map(|atom| atom.id());
-        Locants::from_pairs(names.zip(atoms)).expect("a component names each atom once")
+    pub fn locants(&self) -> &Locants {
+        &self.names
     }
 
     /// Reads a component from its CIF data block.
@@ -163,8 +160,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
     let name = info.get("name").and_then(Value::as_text).map(str::to_owned);
 
     let mut builder = MoleculeBuilder::new();
-    let mut atom_names = Vec::new();
-    let mut by_name = HashMap::new();
+    let mut names = Locants::new();
     for row in category(block, "chem_comp_atom")?.rows() {
         let atom_name = required(&row, "chem_comp_atom", "atom_id")?;
         let symbol = required(&row, "chem_comp_atom", "type_symbol")?;
@@ -186,10 +182,9 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
             isotope,
             hydrogens: Some(0),
         });
-        if by_name.insert(atom_name.to_owned(), atom).is_some() {
+        if names.insert(atom_name, atom).is_err() {
             return Err(Kind::DuplicateAtom(atom_name.to_owned()));
         }
-        atom_names.push(atom_name.to_owned());
     }
 
     // A component of one atom, an ion, has no bonds and no bond category.
@@ -199,9 +194,8 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
             let name_2 = required(&row, "chem_comp_bond", "atom_id_2")?;
             let order = required(&row, "chem_comp_bond", "value_order")?;
             let atom = |name: &str| {
-                by_name
-                    .get(name)
-                    .copied()
+                names
+                    .atom(name)
                     .ok_or_else(|| Kind::UnknownAtom(name.to_owned()))
             };
             let (a, b) = (atom(name_1)?, atom(name_2)?);
@@ -230,8 +224,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         id,
         name,
         molecule: builder.build()?,
-        atom_names,
-        by_name,
+        names,
     })
 }
 

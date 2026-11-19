@@ -22,7 +22,7 @@ pub use elements::Element;
 pub use formula::Formula;
 pub use hybridisation::Hybridisation;
 pub use kekule::KekuleError;
-pub use locants::{LocantError, Locants};
+pub use locants::{Label, LocantError, Locants};
 pub use matching::{Matching, StereoMatching};
 pub use molecule::{AtomId, AtomRef, BondError, Molecule, MoleculeBuilder};
 pub use orbitals::{Occupant, ValenceOrbitals};
