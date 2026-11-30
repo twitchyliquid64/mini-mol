@@ -133,7 +133,6 @@
   .none { color: var(--muted); }
   details > summary { cursor: pointer; color: var(--muted); }
   pre { margin: 10px 0 0; font: 12.5px/1.25 var(--mono); overflow-x: auto; }
-  #text { line-height: 1.05; }
   footer { margin-top: 20px; color: var(--muted); font-size: 13px; }
 </style>
 </head>
@@ -411,9 +410,8 @@ function bonds(r) {
 
 function extras(r) {
   return section("More", null,
-    h("details", null, h("summary", null, "Drawn in text"), h("pre", { id: "text" }, r.drawing.text)),
     h("details", null, h("summary", null, "The whole report, as JSON"),
-      h("pre", null, JSON.stringify(r, (key, value) => (key === "svg" || key === "text" ? "…" : value), 2))));
+      h("pre", null, JSON.stringify(r, (key, value) => (key === "svg" ? "…" : value), 2))));
 }
 
 // The drawing, with a mark behind each atom to light up.

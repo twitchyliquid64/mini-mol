@@ -106,8 +106,6 @@ export interface Report {
   drawing: {
     /** A skeletal formula, with nothing behind it. */
     svg: string;
-    /** The same in text, its bonds in braille dots. */
-    text: string;
     /** The length of a bond in the SVG, in its units. */
     bondLength: number;
   };

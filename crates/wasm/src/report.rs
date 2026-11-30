@@ -13,7 +13,7 @@ use mm_bio::{
     Monosaccharide, Nucleotide, Residue, RingForm, Saccharide, Sugar, Unit,
 };
 use mm_core::{AtomId, AtomMap, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
-use mm_draw::{Style, TextStyle};
+use mm_draw::Style;
 use mm_layout::{Layout, WedgeStyle};
 use mm_parse::smiles::{self, Direction, Smiles};
 
@@ -135,10 +135,6 @@ fn report(input: &str, parsed: &Smiles) -> Json {
             "drawing",
             Json::object([
                 ("svg", mm_draw::svg_with(&layout, &style).into()),
-                (
-                    "text",
-                    mm_draw::text_with(&layout, &TextStyle::default()).into(),
-                ),
                 ("bondLength", style.bond_length.into()),
             ]),
         ),
@@ -1024,7 +1020,6 @@ mod tests {
     fn draws_the_molecule_with_its_atoms_where_they_are_listed() {
         let report = describe("CCO").to_string();
         assert!(report.contains(r#""svg":"<svg "#), "{report}");
-        assert!(report.contains("HO"), "{report}");
         // No background, and the first atom's place is a place in the image.
         assert!(!report.contains("<rect"), "{report}");
         assert!(report.contains(r#""bondLength":36"#), "{report}");
