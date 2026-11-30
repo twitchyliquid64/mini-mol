@@ -431,6 +431,42 @@ impl Variant {
     }
 }
 
+/// What a residue's side chain makes it. Which mirror image it is, and
+/// what is on its nitrogen, are told apart from this: D-arginine is
+/// [`Standard`](SideChain::Standard)`(Arg)` with [`Chirality::D`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SideChain {
+    /// One of the twenty, as proteins have it.
+    Standard(AminoAcid),
+    /// One of the twenty in a form with a name of its own. Still that
+    /// amino acid, and written with its letter.
+    Variant(Variant),
+}
+
+impl SideChain {
+    /// The amino acid this is, whatever form it is in.
+    pub const fn amino_acid(self) -> Option<AminoAcid> {
+        match self {
+            SideChain::Standard(amino_acid) => Some(amino_acid),
+            SideChain::Variant(variant) => Some(variant.amino_acid()),
+        }
+    }
+
+    /// The amino acid this is, or is made from or named after: tyrosine
+    /// for phosphotyrosine. `None` for one that comes from none of them.
+    pub const fn parent(self) -> Option<AminoAcid> {
+        self.amino_acid()
+    }
+
+    /// The name in lowercase: `serine`, `phosphoserine`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            SideChain::Standard(amino_acid) => amino_acid.name(),
+            SideChain::Variant(variant) => variant.name(),
+        }
+    }
+}
+
 /// Which mirror image an amino acid residue is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Chirality {
@@ -505,14 +541,11 @@ pub struct Residue {
     /// The side chain's atoms, hydrogen atoms included, in id order. Empty
     /// for glycine. Proline's reaches round to the nitrogen.
     pub side_chain: Vec<AtomId>,
-    /// Which amino acid the side chain makes this, if one of the twenty
-    /// or a [`Variant`] of one. Stereo inside the side chain is not looked
-    /// at, so allo-threonine is threonine here.
-    pub amino_acid: Option<AminoAcid>,
-    /// Which form of [`amino_acid`](Self::amino_acid) this is, if one
-    /// with a name. Told from where the hydrogens are before any charge
-    /// is taken off.
-    pub variant: Option<Variant>,
+    /// What the side chain makes this residue, if it is one with a name.
+    /// Stereo inside the side chain is not looked at, so allo-threonine is
+    /// threonine here. A [`Variant`] is told from where the hydrogens are
+    /// before any charge is taken off.
+    pub kind: Option<SideChain>,
     /// The charges on the side chain's atoms as the molecule states them,
     /// added up: +1 for lysine written `[NH3+]`.
     pub side_chain_charge: i8,
@@ -548,7 +581,7 @@ impl Unit for Residue {
     /// The one-letter code of the residue's amino acid, whatever form it
     /// is in, or `X` if it is not one of the twenty or a variant of one.
     fn letter(&self) -> char {
-        self.amino_acid.map_or('X', AminoAcid::letter)
+        self.amino_acid().map_or('X', AminoAcid::letter)
     }
 
     /// Every atom with a name, the backbone's first.
@@ -558,11 +591,25 @@ impl Unit for Residue {
 }
 
 impl Residue {
+    /// The amino acid this residue is, whatever form it is in: `None` if
+    /// its side chain is not one of the twenty or a [`Variant`] of one.
+    pub fn amino_acid(&self) -> Option<AminoAcid> {
+        self.kind.and_then(SideChain::amino_acid)
+    }
+
+    /// The form of its amino acid this residue is in, if one with a name.
+    pub fn variant(&self) -> Option<Variant> {
+        match self.kind {
+            Some(SideChain::Variant(variant)) => Some(variant),
+            _ => None,
+        }
+    }
+
     /// Whether the residue is a changed amino acid: its side chain is a
     /// [`Variant`] that [is a modification](Variant::is_modification), or
     /// its nitrogen is methylated.
     pub fn is_modified(&self) -> bool {
-        self.n_methyl || self.variant.is_some_and(Variant::is_modification)
+        self.n_methyl || self.variant().is_some_and(Variant::is_modification)
     }
 
     /// Whether either end of the backbone has a cap on it.
@@ -579,10 +626,7 @@ impl Chain<Residue> {
     /// The sequence, N terminus first, with a residue that is not one of
     /// the twenty not known: written, `GAVX`.
     pub fn sequence(&self) -> AminoSequence {
-        self.units
-            .iter()
-            .map(|residue| residue.amino_acid)
-            .collect()
+        self.units.iter().map(Residue::amino_acid).collect()
     }
 
     /// The N terminus: the backbone nitrogen of the first residue. `None`
@@ -625,9 +669,9 @@ pub fn residues(mol: &Molecule) -> Vec<Residue> {
         .map(|unit| {
             let side = Side::of(mol, unit, &backbone);
             let found = side_chains().find(side.to_nitrogen, mol, &side.atoms);
-            let (named, mut side_names) = found.map_or((None, Vec::new()), |(n, l)| (Some(n), l));
-            if let Some((amino_acid, _)) = named {
-                settle(mol, amino_acid, unit.ca, &mut side_names);
+            let (kind, mut side_names) = found.map_or((None, Vec::new()), |(n, l)| (Some(n), l));
+            if let Some(parent) = kind.and_then(SideChain::parent) {
+                settle(mol, parent, unit.ca, &mut side_names);
             }
             let (n_end, n_methyl) = n_end(mol, unit, &side.atoms, &units, &backbone);
             let c_end = c_end(mol, unit, &units, &backbone);
@@ -650,8 +694,7 @@ pub fn residues(mol: &Molecule) -> Vec<Residue> {
                 nitrogen: unit.n,
                 alpha: unit.ca,
                 carbonyl: unit.c,
-                amino_acid: named.map(|(amino_acid, _)| amino_acid),
-                variant: named.and_then(|(_, variant)| as_stated(variant?, stated, &side.atoms)),
+                kind: kind.map(|kind| as_stated(kind, stated, &side.atoms)),
                 side_chain_charge: side.atoms.iter().map(|&id| stated.atom(id).charge).sum(),
                 n_methyl,
                 chirality: chirality(mol, unit, &side.roots),
@@ -808,7 +851,7 @@ impl Side {
     }
 }
 
-type SideChains = Named<(AminoAcid, Option<Variant>), AminoAtom>;
+type SideChains = Named<SideChain, AminoAtom>;
 
 /// The side chains of the twenty and their variants, cut from [`TABLE`]
 /// and [`VARIANTS`] the way they are cut from any molecule.
@@ -837,11 +880,12 @@ fn side_chains() -> &'static SideChains {
         // The variants first: where one is also listed as its amino acid,
         // as a histidine tautomer is, the first to match is the name.
         for (variant, amino_acid, _, smiles, names) in VARIANTS {
-            add((amino_acid, Some(variant)), smiles, names);
+            debug_assert_eq!(variant.amino_acid(), amino_acid);
+            add(SideChain::Variant(variant), smiles, names);
         }
         for (amino_acid, _, _, forms) in TABLE {
             for (smiles, names) in forms {
-                add((amino_acid, None), smiles, names);
+                add(SideChain::Standard(amino_acid), smiles, names);
             }
         }
         named
@@ -898,19 +942,22 @@ fn settle(mol: &Molecule, amino_acid: AminoAcid, ca: AtomId, names: &mut [(Amino
     }
 }
 
-/// `variant` as found with charges taken off, put right for the molecule
-/// as `stated`: a histidine with a hydrogen on both ring nitrogens was
-/// found as one tautomer or the other.
-fn as_stated(variant: Variant, stated: &Molecule, side: &[AtomId]) -> Option<Variant> {
+/// `kind` as found with charges taken off, put right for the molecule as
+/// `stated`: a histidine with a hydrogen on both ring nitrogens was found
+/// as one tautomer or the other.
+fn as_stated(kind: SideChain, stated: &Molecule, side: &[AtomId]) -> SideChain {
+    let SideChain::Variant(variant) = kind else {
+        return kind;
+    };
     if variant.amino_acid() != AminoAcid::His {
-        return Some(variant);
+        return kind;
     }
     let with_hydrogen = side
         .iter()
         .map(|&id| stated.atom(id))
         .filter(|atom| atom.element == Element::Nitrogen && atom.hydrogen_count() > 0)
         .count();
-    Some(match with_hydrogen {
+    SideChain::Variant(match with_hydrogen {
         2 => Variant::HisProtonated,
         _ => variant,
     })

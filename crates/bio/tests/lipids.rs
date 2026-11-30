@@ -252,6 +252,6 @@ fn classify_says_lipid() {
     // One not known and no lipid stays an amino acid too.
     assert!(matches!(
         classify(&read("NCCC[C@H](N)C(=O)O")),
-        Classification::AminoAcid(residue) if residue.amino_acid.is_none()
+        Classification::AminoAcid(residue) if residue.amino_acid().is_none()
     ));
 }

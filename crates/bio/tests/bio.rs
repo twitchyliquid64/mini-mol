@@ -86,7 +86,7 @@ fn the_tables_are_in_order() {
 fn each_of_the_twenty_is_itself() {
     for acid in AminoAcid::ALL {
         let found = amino_acid(acid.smiles());
-        assert_eq!(found.amino_acid, Some(acid));
+        assert_eq!(found.amino_acid(), Some(acid));
         let chirality = if acid == AminoAcid::Gly {
             Chirality::Achiral
         } else {
@@ -136,7 +136,7 @@ fn amino_acids_however_written() {
     let is = |input: &str, acid, chirality| {
         let found = amino_acid(input);
         assert_eq!(
-            (found.amino_acid, found.chirality),
+            (found.amino_acid(), found.chirality),
             (Some(acid), chirality),
             "{input}"
         );
@@ -170,7 +170,7 @@ fn amino_acids_however_written() {
     let Classification::AminoAcid(found) = classify(glycine[0].molecule()) else {
         panic!("GLY.cif");
     };
-    assert_eq!(found.amino_acid, Some(Gly));
+    assert_eq!(found.amino_acid(), Some(Gly));
     assert_eq!(found.chirality, Achiral);
     assert_eq!(glycine[0].atom("CA"), Some(found.alpha));
     assert_eq!(glycine[0].atom("N"), Some(found.nitrogen));
@@ -181,7 +181,7 @@ fn amino_acids_however_written() {
 fn amino_acids_outside_the_twenty() {
     // Ornithine, norvaline, and 2-aminoisobutyric acid with two methyls.
     for input in ["NCCC[C@H](N)C(=O)O", "CCC[C@H](N)C(=O)O", "CC(C)(N)C(=O)O"] {
-        assert_eq!(amino_acid(input).amino_acid, None, "{input}");
+        assert_eq!(amino_acid(input).amino_acid(), None, "{input}");
     }
     // Not α-amino acids, or not only that.
     for input in [
@@ -210,35 +210,38 @@ fn variants_belong_to_their_amino_acid() {
         assert!(!variant.name().is_empty());
         let found = residues(&read(variant.smiles()));
         assert_eq!(found.len(), 1, "{variant:?}");
-        assert_eq!(found[0].variant, Some(variant), "{variant:?}");
-        assert_eq!(found[0].amino_acid, Some(variant.amino_acid()));
+        assert_eq!(found[0].variant(), Some(variant), "{variant:?}");
+        assert_eq!(found[0].amino_acid(), Some(variant.amino_acid()));
         assert_eq!(found[0].letter(), variant.amino_acid().letter());
         assert_eq!(found[0].is_modified(), variant.is_modification());
         assert_eq!(found[0].chirality, Chirality::L, "{variant:?}");
     }
     // The twenty as written have no variant, but for histidine's tautomer.
     for acid in AminoAcid::ALL {
-        let variant = amino_acid(acid.smiles()).variant;
+        let variant = amino_acid(acid.smiles()).variant();
         let tautomer = (acid == AminoAcid::His).then_some(Variant::HisEpsilon);
         assert_eq!(variant, tautomer, "{acid:?}");
     }
 
     // Charges are reported, and do not hide the form.
     let lys = amino_acid("[NH3+][C@@H](CCCC[NH3+])C(=O)[O-]");
-    assert_eq!((lys.amino_acid, lys.variant), (Some(AminoAcid::Lys), None));
+    assert_eq!(
+        (lys.amino_acid(), lys.variant()),
+        (Some(AminoAcid::Lys), None)
+    );
     assert_eq!(lys.side_chain_charge, 1);
     let sep = amino_acid("[NH3+][C@@H](COP(=O)([O-])[O-])C(=O)[O-]");
-    assert_eq!(sep.variant, Some(Variant::Phosphoserine));
+    assert_eq!(sep.variant(), Some(Variant::Phosphoserine));
     assert_eq!(sep.side_chain_charge, -2);
     let hip = amino_acid("N[C@@H](Cc1c[nH+]c[nH]1)C(=O)O");
-    assert_eq!(hip.variant, Some(Variant::HisProtonated));
+    assert_eq!(hip.variant(), Some(Variant::HisProtonated));
     assert_eq!(hip.side_chain_charge, 1);
     assert_eq!(amino_acid("NCC(=O)O").side_chain_charge, 0);
 
     // Each half of cystine, and a phosphoserine inside a chain.
     let cystine = residues(&read("N[C@@H](CSSC[C@H](N)C(=O)O)C(=O)O"));
-    assert_eq!(cystine[0].variant, Some(Variant::CysDisulfide));
-    assert_eq!(cystine[1].variant, Some(Variant::CysDisulfide));
+    assert_eq!(cystine[0].variant(), Some(Variant::CysDisulfide));
+    assert_eq!(cystine[1].variant(), Some(Variant::CysDisulfide));
     let Classification::Peptide(found) =
         classify(&read("NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N[C@@H](C)C(=O)O"))
     else {
@@ -291,7 +294,7 @@ fn ends_say_what_is_on_them() {
 
     // Sarcosine is N-methylglycine, and a methyl is no cap.
     let sarcosine = amino_acid("CNCC(=O)O");
-    assert_eq!(sarcosine.amino_acid, Some(AminoAcid::Gly));
+    assert_eq!(sarcosine.amino_acid(), Some(AminoAcid::Gly));
     assert!(sarcosine.n_methyl && sarcosine.is_modified() && !sarcosine.is_capped());
     let Classification::Peptide(found) = classify(&read("NCC(=O)N(C)[C@@H](C)C(=O)O")) else {
         panic!();
@@ -309,20 +312,20 @@ fn residues_on_their_own() {
     };
     // Alanine as it sits in a chain: -NH-CH(CH3)-CO-.
     let ala = residue("[NH][C@@H](C)[C]=O");
-    assert_eq!(ala.amino_acid, Some(AminoAcid::Ala));
+    assert_eq!(ala.amino_acid(), Some(AminoAcid::Ala));
     assert_eq!(ala.chirality, Chirality::L);
     assert_eq!((ala.n_end, ala.c_end), (End::Open, End::Open));
     // At the C terminus, and at the N terminus.
     let last = residue("[NH][C@@H](CO)C(=O)O");
-    assert_eq!(last.amino_acid, Some(AminoAcid::Ser));
+    assert_eq!(last.amino_acid(), Some(AminoAcid::Ser));
     assert_eq!((last.n_end, last.c_end), (End::Open, End::Free));
     let first = residue("N[C@@H](CO)[C]=O");
     assert_eq!((first.n_end, first.c_end), (End::Free, End::Open));
     // Proline's nitrogen has no hydrogen in a chain.
     let pro = residue("[N]1CCC[C@H]1[C]=O");
-    assert_eq!(pro.amino_acid, Some(AminoAcid::Pro));
+    assert_eq!(pro.amino_acid(), Some(AminoAcid::Pro));
     assert_eq!((pro.n_end, pro.c_end), (End::Open, End::Open));
-    assert_eq!(residue("[NH]C[C]=O").amino_acid, Some(AminoAcid::Gly));
+    assert_eq!(residue("[NH]C[C]=O").amino_acid(), Some(AminoAcid::Gly));
 }
 
 #[test]
@@ -331,7 +334,7 @@ fn residues_inside_other_molecules() {
     let mol = read("CC(=O)N[C@@H](C)C(=O)OC");
     let found = residues(&mol);
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].amino_acid, Some(AminoAcid::Ala));
+    assert_eq!(found[0].amino_acid(), Some(AminoAcid::Ala));
     assert_eq!(
         (found[0].n_end, found[0].c_end),
         (End::Capped(Cap::Acetyl), End::Capped(Cap::MethylEster))
@@ -344,7 +347,7 @@ fn residues_inside_other_molecules() {
     let found = residues(&mol);
     assert_eq!(found.len(), 2);
     for residue in &found {
-        assert_eq!(residue.amino_acid, Some(AminoAcid::Cys));
+        assert_eq!(residue.amino_acid(), Some(AminoAcid::Cys));
         assert_eq!(residue.chirality, Chirality::L);
         assert_eq!(residue.side_chain.len(), 2);
     }
@@ -605,7 +608,7 @@ fn each_as(change: impl Fn(&str) -> String) -> Vec<(AminoAcid, mm_bio::Residue)>
             let input = change(acid.smiles());
             let found = residues(&read(&input));
             assert_eq!(found.len(), 1, "{input}");
-            assert_eq!(found[0].amino_acid, Some(acid), "{input}");
+            assert_eq!(found[0].amino_acid(), Some(acid), "{input}");
             (acid, found[0].clone())
         })
         .collect()
@@ -699,7 +702,7 @@ fn each_variant_inside_a_chain() {
         let found = peptides(&read(&input));
         assert_eq!(found.len(), 1, "{input}");
         let residue = &found[0].units[at];
-        assert_eq!(residue.variant, Some(variant), "{input}");
+        assert_eq!(residue.variant(), Some(variant), "{input}");
         assert_eq!(found[0].units.len(), at + 2, "{input}");
         assert_eq!(residue.c_end, End::Peptide, "{input}");
     }
@@ -981,7 +984,7 @@ fn side_chains_fit_their_residues() {
     let found = residues(&mol);
     assert_eq!(found.len(), 20);
     for residue in &found {
-        let acid = residue.amino_acid.unwrap();
+        let acid = residue.amino_acid().unwrap();
         let cut = mm_algo::fragment(&mol, &residue.side_chain);
         let matching = mm_core::Matching {
             stereo: mm_core::StereoMatching::Ignored,

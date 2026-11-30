@@ -53,7 +53,9 @@ mod nucleic;
 pub mod sequence;
 mod sugar;
 
-pub use amino::{AminoAcid, Cap, Chirality, End, Peptide, Residue, Variant, peptides, residues};
+pub use amino::{
+    AminoAcid, Cap, Chirality, End, Peptide, Residue, SideChain, Variant, peptides, residues,
+};
 pub use atoms::{AminoAtom, NucleotideAtom};
 pub use chain::{Chain, Unit};
 pub use classify::{Classification, classify};

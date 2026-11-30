@@ -270,7 +270,7 @@ fn atoms_by_position_in_a_peptide() {
     let oxygen = peptide.atom(2, OG).unwrap();
     assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
     assert_eq!(mol.atom(oxygen).hydrogens, Some(1));
-    assert_eq!(peptide.unit(2).unwrap().amino_acid, Some(AminoAcid::Ser));
+    assert_eq!(peptide.unit(2).unwrap().amino_acid(), Some(AminoAcid::Ser));
     // Each peptide bond joins one residue's C to the next one's N.
     for position in 1..3 {
         assert!(bonded(
@@ -501,7 +501,7 @@ fn names_through_a_whole_peptide() {
     let mut seen = Vec::new();
     for (i, residue) in peptide.units.iter().enumerate() {
         check_names(&mol, residue, &chain);
-        let alone = residues(&read(residue.amino_acid.unwrap().smiles())).remove(0);
+        let alone = residues(&read(residue.amino_acid().unwrap().smiles())).remove(0);
         // The names it has alone, less the OXT of all but the last.
         let last = i + 1 == all.len();
         let expected = alone.names().len() - usize::from(!last);
@@ -659,7 +659,7 @@ fn amino_acid_names_agree_with_the_ccd() {
         let found = residues(mol);
         assert_eq!(found.len(), 1, "{id}");
         let residue = &found[0];
-        assert_eq!(residue.amino_acid, Some(acid), "{id}");
+        assert_eq!(residue.amino_acid(), Some(acid), "{id}");
         assert_eq!(residue.names().len(), heavy_atoms(mol), "{id}");
         check_names(mol, residue, &id);
         // Every name is the file's, or all of them are with twins

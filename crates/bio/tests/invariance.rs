@@ -136,8 +136,8 @@ struct Facts {
 fn facts(mol: &Molecule, residue: &Residue) -> Facts {
     let heavy = |id: &&AtomId| mol.atom(**id).element != Element::Hydrogen;
     Facts {
-        amino_acid: residue.amino_acid,
-        variant: residue.variant,
+        amino_acid: residue.amino_acid(),
+        variant: residue.variant(),
         chirality: residue.chirality,
         ends: (residue.n_end, residue.c_end),
         n_methyl: residue.n_methyl,
@@ -381,9 +381,6 @@ fn the_finders_agree_with_each_other() {
                 assert!(name.name().starts_with(mol.atom(id).element.symbol()));
                 let in_residue = residue.side_chain.contains(&id) || backbone.contains(&id);
                 assert!(in_residue || mol.bond_between(id, residue.carbonyl).is_some());
-            }
-            if let Some(variant) = residue.variant {
-                assert_eq!(Some(variant.amino_acid()), residue.amino_acid, "{input}");
             }
         }
         // Along a run each residue's C end meets the next one's N end.

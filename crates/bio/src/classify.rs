@@ -59,7 +59,7 @@ pub fn classify(mol: &Molecule) -> Classification {
     // on a phospholipid makes an amino acid of the whole of it.
     let known = |found: &Classification| match found {
         Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
-            residue.amino_acid.is_some()
+            residue.kind.is_some()
         }
         _ => false,
     };

@@ -192,7 +192,7 @@ fn caps_rings_and_variants() {
         ..PeptideOptions::default()
     };
     let built = peptide("GSG", &phospho);
-    assert_eq!(built.chain.units[1].variant, Some(Variant::Phosphoserine));
+    assert_eq!(built.chain.units[1].variant(), Some(Variant::Phosphoserine));
     assert_eq!(built.chain.sequence(), "GSG");
     assert_eq!(built.molecule.formula().count(Element::Phosphorus), 1);
     assert_eq!(peptides(&built.molecule)[0], built.chain);

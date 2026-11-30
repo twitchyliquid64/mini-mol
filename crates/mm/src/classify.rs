@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use clap::Args;
 use mm_algo::{FunctionalGroup, GroupKind, compound_class, functional_groups};
 use mm_bio::sequence::NucleicKind;
-use mm_bio::{Chirality, Classification, End, FattyAcid, Lipid, Residue, Saccharide};
+use mm_bio::{Chirality, Classification, End, FattyAcid, Lipid, Residue, Saccharide, SideChain};
 use mm_core::Molecule;
 use mm_parse::smiles;
 
@@ -192,8 +192,8 @@ fn name(residue: &Residue) -> String {
         Chirality::D => "D-",
         Chirality::Unstated | Chirality::Achiral => "",
     };
-    match residue.amino_acid {
-        Some(acid) if residue.variant.is_some() || residue.n_methyl => format!(
+    match residue.amino_acid() {
+        Some(acid) if residue.variant().is_some() || residue.n_methyl => format!(
             "{hand}{}, a form of {} ({}, {})",
             form(residue),
             acid.name(),
@@ -208,11 +208,7 @@ fn name(residue: &Residue) -> String {
 /// The name of the form a residue of a known amino acid is in.
 fn form(residue: &Residue) -> String {
     let methyl = if residue.n_methyl { "N-methyl" } else { "" };
-    let name = match (residue.variant, residue.amino_acid) {
-        (Some(variant), _) => variant.name(),
-        (None, Some(acid)) => acid.name(),
-        (None, None) => "residue",
-    };
+    let name = residue.kind.map_or("residue", SideChain::name);
     format!("{methyl}{name}")
 }
 

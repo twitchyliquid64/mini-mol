@@ -199,15 +199,15 @@ assert!(strand.chain.atom(2, NucleotideAtom::P).is_some());
 Look at each residue: its variant, its ends, its side chain (`mm-bio`):
 
 ```rust
-use mm_bio::{AminoAcid, Cap, End, Variant, residues};
+use mm_bio::{AminoAcid, Cap, End, SideChain, Variant, residues};
 
 let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 
 // Acetyl-phosphoserine amide, with the phosphate charged.
 let found = residues(&read("CC(=O)N[C@@H](COP(=O)([O-])[O-])C(=O)N"));
 let serine = &found[0];
-assert_eq!(serine.amino_acid, Some(AminoAcid::Ser));
-assert_eq!(serine.variant, Some(Variant::Phosphoserine));
+assert_eq!(serine.kind, Some(SideChain::Variant(Variant::Phosphoserine)));
+assert_eq!(serine.amino_acid(), Some(AminoAcid::Ser));
 assert_eq!(serine.side_chain_charge, -2);
 assert_eq!((serine.n_end, serine.c_end), (End::Capped(Cap::Acetyl), End::Capped(Cap::Amide)));
 assert!(serine.is_modified() && serine.is_capped());

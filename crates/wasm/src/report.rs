@@ -10,7 +10,7 @@ use mm_algo::{RingNumbering, compound_class, functional_groups, ring_numberings}
 use mm_bio::sequence::{CodonTable, NucleicKind};
 use mm_bio::{
     Anomer, Carbonyl, Chain, Chirality, Classification, End, FattyAcid, HeadGroup, Lipid,
-    Monosaccharide, Nucleotide, Residue, RingForm, Saccharide, Sugar, Unit,
+    Monosaccharide, Nucleotide, Residue, RingForm, Saccharide, SideChain, Sugar, Unit,
 };
 use mm_core::{AtomId, AtomMap, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
 use mm_draw::Style;
@@ -677,11 +677,7 @@ fn end(end: End) -> &'static str {
 /// `phosphoserine`.
 fn form(residue: &Residue) -> String {
     let methyl = if residue.n_methyl { "N-methyl" } else { "" };
-    let name = match (residue.variant, residue.amino_acid) {
-        (Some(variant), _) => variant.name(),
-        (None, Some(acid)) => acid.name(),
-        (None, None) => "residue",
-    };
+    let name = residue.kind.map_or("residue", SideChain::name);
     format!("{methyl}{name}")
 }
 
@@ -693,8 +689,8 @@ fn residue_name(residue: &Residue) -> String {
         Chirality::D => "D-",
         Chirality::Unstated | Chirality::Achiral => "",
     };
-    match residue.amino_acid {
-        Some(acid) if residue.variant.is_some() || residue.n_methyl => format!(
+    match residue.amino_acid() {
+        Some(acid) if residue.variant().is_some() || residue.n_methyl => format!(
             "{hand}{}, a form of {} ({}, {})",
             form(residue),
             acid.name(),
@@ -717,7 +713,7 @@ fn residue_atoms(residue: &Residue) -> Vec<AtomId> {
 }
 
 fn residue(residue: &Residue) -> Json {
-    let amino_acid = residue.amino_acid.map(|acid| {
+    let amino_acid = residue.amino_acid().map(|acid| {
         Json::object([
             ("name", acid.name().into()),
             ("code", acid.code().into()),
@@ -729,7 +725,7 @@ fn residue(residue: &Residue) -> Json {
         ("name", residue_name(residue).into()),
         ("form", form(residue).into()),
         ("aminoAcid", amino_acid.into()),
-        ("variant", residue.variant.map(|v| v.name()).into()),
+        ("variant", residue.variant().map(|v| v.name()).into()),
         ("chirality", hand(residue.chirality).into()),
         ("nEnd", end(residue.n_end).into()),
         ("cEnd", end(residue.c_end).into()),
