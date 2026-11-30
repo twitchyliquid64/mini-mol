@@ -3,8 +3,8 @@
 
 use mm_bio::sequence::{Codon, CodonTable, NucleicKind, NucleicSequence, SequenceError};
 use mm_bio::{
-    AminoAcid, Cap, Chirality, Classification, End, Nucleobase, Sugar, Unit, Variant, classify,
-    nucleic_acids, peptides, residues,
+    AminoAcid, Cap, Chirality, Classification, End, Noncanonical, Nucleobase, SideChain, Sugar,
+    Unit, Variant, classify, nucleic_acids, peptides, residues,
 };
 use mm_core::Molecule;
 use mm_parse::{ccd, smiles};
@@ -179,10 +179,20 @@ fn amino_acids_however_written() {
 
 #[test]
 fn amino_acids_outside_the_twenty() {
-    // Ornithine, norvaline, and 2-aminoisobutyric acid with two methyls.
-    for input in ["NCCC[C@H](N)C(=O)O", "CCC[C@H](N)C(=O)O", "CC(C)(N)C(=O)O"] {
-        assert_eq!(amino_acid(input).amino_acid(), None, "{input}");
+    // Ornithine, norvaline, and 2-aminoisobutyric acid with two methyls,
+    // however written.
+    for (input, noncanonical) in [
+        ("NCCC[C@H](N)C(=O)O", Noncanonical::Ornithine),
+        ("CCC[C@H](N)C(=O)O", Noncanonical::Norvaline),
+        ("CC(C)(N)C(=O)O", Noncanonical::Aib),
+    ] {
+        let found = amino_acid(input);
+        assert_eq!(found.amino_acid(), None, "{input}");
+        assert_eq!(found.kind, Some(SideChain::Noncanonical(noncanonical)));
     }
+    // An α-amino acid in no table: homolysine.
+    let homolysine = amino_acid("N[C@@H](CCCCCN)C(=O)O");
+    assert_eq!((homolysine.kind, homolysine.letter()), (None, 'X'));
     // Not α-amino acids, or not only that.
     for input in [
         "NCCC(=O)O",
@@ -201,6 +211,57 @@ fn amino_acids_outside_the_twenty() {
     ] {
         assert_eq!(classify(&read(input)), Classification::Other, "{input}");
     }
+}
+
+#[test]
+fn noncanonical_amino_acids_are_themselves() {
+    for (i, noncanonical) in Noncanonical::ALL.into_iter().enumerate() {
+        assert_eq!(noncanonical as usize, i);
+        assert!(!noncanonical.name().is_empty() && !noncanonical.code().is_empty());
+        let kind = Some(SideChain::Noncanonical(noncanonical));
+        let found = amino_acid(noncanonical.smiles());
+        assert_eq!(found.kind, kind, "{noncanonical:?}");
+        assert_eq!(found.amino_acid(), None);
+        assert_eq!(found.letter(), 'X');
+        assert!(!found.is_modified());
+        let chirality = match noncanonical {
+            Noncanonical::Aib => Chirality::Unstated,
+            _ => Chirality::L,
+        };
+        assert_eq!(found.chirality, chirality, "{noncanonical:?}");
+
+        // Inside a chain, between two glycines.
+        let middle = noncanonical.smiles().strip_suffix('O').unwrap();
+        let input = format!("NCC(=O){middle}NCC(=O)O");
+        let found = peptides(&read(&input));
+        assert_eq!(found.len(), 1, "{input}");
+        assert_eq!(found[0].units[1].kind, kind, "{input}");
+        assert_eq!(found[0].sequence(), "GXG");
+    }
+    // Its D form, and its N-methyl form, are it.
+    let d = amino_acid("CN[C@H](CCCC)C(=O)O");
+    assert_eq!(
+        d.kind,
+        Some(SideChain::Noncanonical(Noncanonical::Norleucine))
+    );
+    assert_eq!((d.chirality, d.n_methyl), (Chirality::D, true));
+}
+
+#[test]
+fn elamipretide() {
+    // SS-31: D-Arg-Dmt-Lys-Phe-NH2, its Dmt named as tyrosine is.
+    let input = "CC1=CC(=CC(=C1C[C@@H](C(=O)N[C@@H](CCCCN)C(=O)N[C@@H](CC2=CC=CC=C2)C(=O)N)NC(=O)[C@@H](CCCN=C(N)N)N)C)O";
+    let mol = read(input);
+    let Classification::Peptide(found) = classify(&mol) else {
+        panic!("{input}");
+    };
+    assert_eq!(found.sequence(), "RXKF");
+    let dmt = &found.units[1];
+    assert_eq!(dmt.kind, Some(SideChain::Noncanonical(Noncanonical::Dmt)));
+    assert_eq!(dmt.kind.unwrap().parent(), Some(AminoAcid::Tyr));
+    let oh = dmt.atom(mm_bio::AminoAtom::OH).unwrap();
+    assert_eq!(mol.atom(oh).element, mm_core::Element::Oxygen);
+    assert_eq!(found.units[3].c_end, End::Capped(Cap::Amide));
 }
 
 #[test]

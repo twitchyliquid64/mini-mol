@@ -4,8 +4,8 @@
 use mm_algo::neutralise;
 use mm_bio::sequence::NucleicKind;
 use mm_bio::{
-    AminoAcid, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, Residue, Sugar, Unit,
-    Variant, classify, nucleic_acids, peptides, residues,
+    AminoAcid, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, Noncanonical, Residue,
+    Sugar, Unit, Variant, classify, nucleic_acids, peptides, residues,
 };
 use mm_core::{Atom, AtomId, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour};
 use mm_parse::smiles;
@@ -273,6 +273,7 @@ fn neutral() -> Vec<String> {
             .filter(|&&v| v != Variant::HisProtonated)
             .map(|v| v.smiles().to_owned()),
     );
+    all.extend(Noncanonical::ALL.iter().map(|n| n.smiles().to_owned()));
     all.extend(
         [
             // D-alanine, alanine with no stereo, sarcosine, ornithine.

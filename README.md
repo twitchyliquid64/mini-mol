@@ -457,7 +457,7 @@ and open <http://localhost:8000/demo/>.
 
 For anything else, `mm_algo::functional_groups` lists its groups: alcohols (primary, secondary, tertiary), phenols, enols, ethers, hemiacetals and acetals, aldehydes, ketones, carboxylic acids, esters, amides, amines, nitriles, nitro groups, thiols, sulfides, disulfides, halides, phosphates, alkenes, alkynes and aromatic rings. `mm classify` names a molecule by them where they are all of one kind: an alcohol, a diol, a ketone, an alkane.
 
-Every kind of chain is found the same way: find the units, say which follows which, and name each unit by comparing its variable part with one cut from a reference molecule. A new variant, cap or base is a row in a table.
+Every kind of chain is found the same way: find the units, say which follows which, and name each unit by comparing its variable part with one cut from a reference molecule. A new variant, noncanonical amino acid, cap or base is a row in a table.
 
 Not yet told apart or handled:
 

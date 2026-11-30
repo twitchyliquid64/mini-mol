@@ -689,6 +689,13 @@ fn residue_name(residue: &Residue) -> String {
         Chirality::D => "D-",
         Chirality::Unstated | Chirality::Achiral => "",
     };
+    if let Some(SideChain::Noncanonical(noncanonical)) = residue.kind {
+        return format!(
+            "{hand}{} ({}), not one of the twenty",
+            form(residue),
+            noncanonical.code()
+        );
+    }
     match residue.amino_acid() {
         Some(acid) if residue.variant().is_some() || residue.n_methyl => format!(
             "{hand}{}, a form of {} ({}, {})",
@@ -720,12 +727,24 @@ fn residue(residue: &Residue) -> Json {
             ("letter", acid.letter().into()),
         ])
     });
+    let noncanonical = match residue.kind {
+        Some(SideChain::Noncanonical(noncanonical)) => Some(Json::object([
+            ("name", noncanonical.name().into()),
+            ("code", noncanonical.code().into()),
+            (
+                "parent",
+                noncanonical.parent().map(|acid| acid.name()).into(),
+            ),
+        ])),
+        _ => None,
+    };
     Json::object([
         ("letter", residue.letter().into()),
         ("name", residue_name(residue).into()),
         ("form", form(residue).into()),
         ("aminoAcid", amino_acid.into()),
         ("variant", residue.variant().map(|v| v.name()).into()),
+        ("noncanonical", noncanonical.into()),
         ("chirality", hand(residue.chirality).into()),
         ("nEnd", end(residue.n_end).into()),
         ("cEnd", end(residue.c_end).into()),

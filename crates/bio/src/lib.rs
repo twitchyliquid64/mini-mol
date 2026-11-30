@@ -54,7 +54,8 @@ pub mod sequence;
 mod sugar;
 
 pub use amino::{
-    AminoAcid, Cap, Chirality, End, Peptide, Residue, SideChain, Variant, peptides, residues,
+    AminoAcid, Cap, Chirality, End, Noncanonical, Peptide, Residue, SideChain, Variant, peptides,
+    residues,
 };
 pub use atoms::{AminoAtom, NucleotideAtom};
 pub use chain::{Chain, Unit};

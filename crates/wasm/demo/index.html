@@ -259,7 +259,9 @@ function residueRows(residues) {
     ["", "residue", "form", "hand", "N end", "C end", "side chain charge"],
     residues.map((res, i) => h("tr", { atoms: res.atoms },
       h("td", null, h("b", null, `${res.letter}${i + 1}`)),
-      h("td", null, res.aminoAcid ? `${res.aminoAcid.name} (${res.aminoAcid.code})` : "not one of the twenty"),
+      h("td", null, res.aminoAcid ? `${res.aminoAcid.name} (${res.aminoAcid.code})`
+        : res.noncanonical ? `${res.noncanonical.name} (${res.noncanonical.code})`
+        : "not one of the twenty"),
       h("td", null, res.modified || res.variant ? res.form : none()),
       h("td", null, res.chirality),
       h("td", null, res.nEnd),

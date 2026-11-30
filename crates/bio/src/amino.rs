@@ -431,6 +431,186 @@ impl Variant {
     }
 }
 
+/// An α-amino acid that is not one of the twenty, nor a form of one: a
+/// building block of peptides made by chemists, or by enzymes other than
+/// the ribosome. Its D form and its N-methyl form are not listed apart:
+/// they are this with [`Chirality::D`] or [`Residue::n_methyl`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Noncanonical {
+    /// 2,6-Dimethyltyrosine, of opioid peptides such as elamipretide.
+    Dmt,
+    /// 2-Aminoisobutyric acid, with two methyls on its α carbon.
+    Aib,
+    /// 2-Aminobutyric acid.
+    Abu,
+    Norvaline,
+    Norleucine,
+    Ornithine,
+    /// 2,4-Diaminobutyric acid, of the polymyxins.
+    Dab,
+    /// 2,3-Diaminopropionic acid.
+    Dap,
+    Homocysteine,
+    /// 3-Cyclohexylalanine.
+    Cha,
+    /// 3-(2-Naphthyl)alanine.
+    Nal2,
+    /// 1,2,3,4-Tetrahydroisoquinoline-3-carboxylic acid: phenylalanine
+    /// with its ring closed onto its nitrogen.
+    Tic,
+}
+
+/// A noncanonical amino acid, its parent, abbreviation, name, SMILES and
+/// atom names: a row of [`NONCANONICAL`].
+type NoncanonicalRow = (
+    Noncanonical,
+    Option<AminoAcid>,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+/// Each noncanonical amino acid with the amino acid it is made from or
+/// named after, its abbreviation, its name, and itself as the free
+/// L-amino acid in SMILES, with the names of its atoms. Where it has a
+/// parent its atoms are named as the parent's are, and the atoms it adds
+/// have none; where it has none, only the atoms that cannot be mistaken
+/// for one another have names.
+const NONCANONICAL: [NoncanonicalRow; 12] = [
+    (
+        Noncanonical::Dmt,
+        Some(AminoAcid::Tyr),
+        "Dmt",
+        "2,6-dimethyltyrosine",
+        "N[C@@H](Cc1c(C)cc(O)cc1C)C(=O)O",
+        "N CA CB CG CD1 - CE1 CZ OH CE2 CD2 - C O OXT",
+    ),
+    (
+        Noncanonical::Aib,
+        None,
+        "Aib",
+        "2-aminoisobutyric acid",
+        "NC(C)(C)C(=O)O",
+        "N CA - - C O OXT",
+    ),
+    (
+        Noncanonical::Abu,
+        None,
+        "Abu",
+        "2-aminobutyric acid",
+        "N[C@@H](CC)C(=O)O",
+        "N CA CB CG C O OXT",
+    ),
+    (
+        Noncanonical::Norvaline,
+        None,
+        "Nva",
+        "norvaline",
+        "N[C@@H](CCC)C(=O)O",
+        "N CA CB CG CD C O OXT",
+    ),
+    (
+        Noncanonical::Norleucine,
+        None,
+        "Nle",
+        "norleucine",
+        "N[C@@H](CCCC)C(=O)O",
+        "N CA CB CG CD CE C O OXT",
+    ),
+    (
+        Noncanonical::Ornithine,
+        None,
+        "Orn",
+        "ornithine",
+        "N[C@@H](CCCN)C(=O)O",
+        "N CA CB CG CD NE C O OXT",
+    ),
+    (
+        Noncanonical::Dab,
+        None,
+        "Dab",
+        "2,4-diaminobutyric acid",
+        "N[C@@H](CCN)C(=O)O",
+        "N CA CB CG - C O OXT",
+    ),
+    (
+        Noncanonical::Dap,
+        None,
+        "Dap",
+        "2,3-diaminopropionic acid",
+        "N[C@@H](CN)C(=O)O",
+        "N CA CB - C O OXT",
+    ),
+    (
+        Noncanonical::Homocysteine,
+        None,
+        "Hcy",
+        "homocysteine",
+        "N[C@@H](CCS)C(=O)O",
+        "N CA CB CG SD C O OXT",
+    ),
+    (
+        Noncanonical::Cha,
+        None,
+        "Cha",
+        "3-cyclohexylalanine",
+        "N[C@@H](CC1CCCCC1)C(=O)O",
+        "N CA CB CG - - - - - C O OXT",
+    ),
+    (
+        Noncanonical::Nal2,
+        None,
+        "2-Nal",
+        "3-(2-naphthyl)alanine",
+        "N[C@@H](Cc1ccc2ccccc2c1)C(=O)O",
+        "N CA CB CG - - - - - - - - - C O OXT",
+    ),
+    (
+        Noncanonical::Tic,
+        Some(AminoAcid::Phe),
+        "Tic",
+        "tetrahydroisoquinoline-3-carboxylic acid",
+        "N1[C@@H](Cc2ccccc2C1)C(=O)O",
+        "N CA CB CG - - - - - - C O OXT",
+    ),
+];
+
+impl Noncanonical {
+    /// Every noncanonical amino acid, in the order they are declared.
+    pub const ALL: [Noncanonical; 12] = {
+        let mut all = [Noncanonical::Dmt; 12];
+        let mut i = 0;
+        while i < 12 {
+            all[i] = NONCANONICAL[i].0;
+            i += 1;
+        }
+        all
+    };
+
+    /// The amino acid this is made from or named after, if it is one of
+    /// the twenty with something added: tyrosine for
+    /// [`Dmt`](Noncanonical::Dmt).
+    pub const fn parent(self) -> Option<AminoAcid> {
+        NONCANONICAL[self as usize].1
+    }
+
+    /// The abbreviation peptide chemists write it as: `Dmt`, `Orn`.
+    pub const fn code(self) -> &'static str {
+        NONCANONICAL[self as usize].2
+    }
+
+    /// The name in lowercase: `2,6-dimethyltyrosine`.
+    pub const fn name(self) -> &'static str {
+        NONCANONICAL[self as usize].3
+    }
+
+    /// The free L-amino acid as SMILES.
+    pub const fn smiles(self) -> &'static str {
+        NONCANONICAL[self as usize].4
+    }
+}
+
 /// What a residue's side chain makes it. Which mirror image it is, and
 /// what is on its nitrogen, are told apart from this: D-arginine is
 /// [`Standard`](SideChain::Standard)`(Arg)` with [`Chirality::D`].
@@ -441,21 +621,29 @@ pub enum SideChain {
     /// One of the twenty in a form with a name of its own. Still that
     /// amino acid, and written with its letter.
     Variant(Variant),
+    /// An amino acid that is not one of the twenty, written `X`.
+    Noncanonical(Noncanonical),
 }
 
 impl SideChain {
-    /// The amino acid this is, whatever form it is in.
+    /// The amino acid this is, whatever form it is in: `None` for a
+    /// noncanonical one, which is none of the twenty.
     pub const fn amino_acid(self) -> Option<AminoAcid> {
         match self {
             SideChain::Standard(amino_acid) => Some(amino_acid),
             SideChain::Variant(variant) => Some(variant.amino_acid()),
+            SideChain::Noncanonical(_) => None,
         }
     }
 
-    /// The amino acid this is, or is made from or named after: tyrosine
-    /// for phosphotyrosine. `None` for one that comes from none of them.
+    /// The amino acid this is, or is made from: tyrosine for
+    /// phosphotyrosine and for 2,6-dimethyltyrosine. `None` for one that
+    /// comes from none of them. The atoms have the names they have in it.
     pub const fn parent(self) -> Option<AminoAcid> {
-        self.amino_acid()
+        match self {
+            SideChain::Noncanonical(noncanonical) => noncanonical.parent(),
+            _ => self.amino_acid(),
+        }
     }
 
     /// The name in lowercase: `serine`, `phosphoserine`.
@@ -463,6 +651,7 @@ impl SideChain {
         match self {
             SideChain::Standard(amino_acid) => amino_acid.name(),
             SideChain::Variant(variant) => variant.name(),
+            SideChain::Noncanonical(noncanonical) => noncanonical.name(),
         }
     }
 }
@@ -853,8 +1042,8 @@ impl Side {
 
 type SideChains = Named<SideChain, AminoAtom>;
 
-/// The side chains of the twenty and their variants, cut from [`TABLE`]
-/// and [`VARIANTS`] the way they are cut from any molecule.
+/// The side chains of the twenty, their variants and the noncanonical
+/// amino acids, cut from [`TABLE`], [`VARIANTS`] and [`NONCANONICAL`] the way they are cut from any molecule.
 fn side_chains() -> &'static SideChains {
     static SIDE_CHAINS: OnceLock<SideChains> = OnceLock::new();
     SIDE_CHAINS.get_or_init(|| {
@@ -887,6 +1076,9 @@ fn side_chains() -> &'static SideChains {
             for (smiles, names) in forms {
                 add(SideChain::Standard(amino_acid), smiles, names);
             }
+        }
+        for (noncanonical, _, _, _, smiles, names) in NONCANONICAL {
+            add(SideChain::Noncanonical(noncanonical), smiles, names);
         }
         named
     })

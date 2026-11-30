@@ -241,9 +241,9 @@ fn variants_keep_the_names_of_their_amino_acid() {
     assert_eq!(sep.names().len(), heavy_atoms(&mol) - 4);
     // Nor has the side chain of a residue not known, though its backbone
     // has.
-    let mol = read("NCCC[C@H](N)C(=O)O");
-    let ornithine = &residues(&mol)[0];
-    let names: Vec<_> = ornithine.names().iter().map(|n| n.0.name()).collect();
+    let mol = read("N[C@@H](CCCCCN)C(=O)O");
+    let homolysine = &residues(&mol)[0];
+    let names: Vec<_> = homolysine.names().iter().map(|n| n.0.name()).collect();
     assert_eq!(names, ["N", "CA", "C", "O", "OXT"]);
 }
 
