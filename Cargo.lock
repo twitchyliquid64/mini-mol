@@ -193,6 +193,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-wasm"
+version = "0.0.1"
+dependencies = [
+ "mm-algo",
+ "mm-bio",
+ "mm-core",
+ "mm-draw",
+ "mm-layout",
+ "mm-parse",
+]
+
+[[package]]
 name = "nom"
 version = "8.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -13,6 +13,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; building a peptide or a strand from its sequence; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |
+| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it. |
 
 ## Examples
 
@@ -418,6 +419,28 @@ let coordinates = layout.into_coordinates();
 let layout = coordinates.for_molecule(&mol).unwrap();
 assert_eq!(mm_draw::svg(&layout), image);
 ```
+
+In a browser, from JavaScript (`mm-wasm`). `describe` takes what `mm` takes and gives everything the other crates say about the molecule as one object; its shape is written down in `crates/wasm/js/mini-mol.d.ts`:
+
+```js
+import { load } from "./crates/wasm/js/mini-mol.js";
+
+const mm = await load();
+const caffeine = mm.describe("Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine");
+caffeine.formula.text;    // "C8H10N4O2"
+caffeine.atoms[1].names;  // ["purine.N7"]
+caffeine.drawing.svg;     // "<svg ..."
+```
+
+Build the module, and see the page that shows all of it for a molecule you type:
+
+```console
+$ rustup target add wasm32-unknown-unknown
+$ crates/wasm/build.sh
+$ python3 -m http.server --directory crates/wasm 8000
+```
+
+and open <http://localhost:8000/demo/>.
 
 ## What `mm-bio` recognises
 

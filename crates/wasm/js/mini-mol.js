@@ -1,0 +1,125 @@
+// mini-mol in JavaScript: loads the WebAssembly module built from
+// crates/wasm and wraps what it exports.
+//
+//   import { load } from "./mini-mol.js";
+//
+//   const mm = await load();
+//   const caffeine = mm.describe("Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine");
+//   caffeine.formula.text;          // "C8H10N4O2"
+//   caffeine.classification.summary // "other"
+//   caffeine.drawing.svg;           // "<svg ..."
+//
+// The shape of a report is written down in mini-mol.d.ts. It runs in a
+// browser and in Node alike; in Node, give `load` the module's bytes.
+
+/** Where the module is, if `load` is not told: beside this file. */
+const BESIDE = new URL("mini_mol.wasm", import.meta.url);
+
+/** How many bytes say how long a result is, ahead of it. */
+const HEADER = 4;
+
+/** Why a SMILES string could not be read. */
+export class SmilesError extends Error {
+  /**
+   * @param {string} input The SMILES that could not be read.
+   * @param {{message: string, offset: number, column: number, pointed: string}} error
+   */
+  constructor(input, error) {
+    super(error.message);
+    this.name = "SmilesError";
+    /** The SMILES that could not be read, trimmed. */
+    this.input = input;
+    /** Where in `input` the problem was found, in bytes of UTF-8. */
+    this.offset = error.offset;
+    /** The same, in characters. */
+    this.column = error.column;
+    /** The message with the SMILES under it and a mark under the place. */
+    this.pointed = error.pointed;
+  }
+}
+
+/** The module, loaded. Make one with `load`. */
+export class MiniMol {
+  #exports;
+  #encoder = new TextEncoder();
+  #decoder = new TextDecoder();
+
+  /** @param {WebAssembly.Instance} instance */
+  constructor(instance) {
+    this.#exports = instance.exports;
+  }
+
+  /**
+   * Reads a SMILES string, with or without a title after it, and says
+   * everything about the molecule: its formula, atoms, bonds, stereo and
+   * rings, what kind of molecule it is, the names its atoms go by, and a
+   * drawing of it.
+   *
+   * @param {string} input The SMILES, as `mm` takes it: `CCO ethanol`.
+   * @returns {import("./mini-mol.d.ts").Report}
+   * @throws {SmilesError} If `input` is not SMILES.
+   */
+  describe(input) {
+    const report = this.#call("mm_describe", input);
+    if (!report.ok) {
+      throw new SmilesError(report.input, report.error);
+    }
+    return report;
+  }
+
+  /** Calls an export that takes a string and returns JSON. */
+  #call(name, text) {
+    const { memory, mm_alloc, mm_free } = this.#exports;
+    const bytes = this.#encoder.encode(text);
+    const input = mm_alloc(bytes.length);
+    let output;
+    try {
+      // The memory can grow on any call, which leaves an old view of it
+      // looking at nothing: take a new view each time.
+      new Uint8Array(memory.buffer, input, bytes.length).set(bytes);
+      output = this.#exports[name](input, bytes.length);
+    } finally {
+      mm_free(input, bytes.length);
+    }
+    const length = new DataView(memory.buffer).getUint32(output, true);
+    try {
+      const json = new Uint8Array(memory.buffer, output + HEADER, length);
+      return JSON.parse(this.#decoder.decode(json));
+    } finally {
+      mm_free(output, HEADER + length);
+    }
+  }
+}
+
+/**
+ * Loads the module.
+ *
+ * @param {string | URL | Response | Promise<Response> | BufferSource | WebAssembly.Module} [source]
+ *   Where the module is: its address, a response fetching it, its bytes,
+ *   or the module compiled already. Without one, `mini_mol.wasm` beside
+ *   this file, fetched.
+ * @returns {Promise<MiniMol>}
+ */
+export async function load(source = BESIDE) {
+  source = await source;
+  if (typeof source === "string" || source instanceof URL) {
+    source = await fetch(source);
+  }
+  let instance;
+  if (source instanceof WebAssembly.Module) {
+    instance = await WebAssembly.instantiate(source, {});
+  } else if (typeof Response !== "undefined" && source instanceof Response) {
+    if (!source.ok) {
+      throw new Error(`cannot fetch ${source.url}: ${source.status} ${source.statusText}`);
+    }
+    // Compiling as it arrives wants the server to call it application/wasm.
+    // Where it does not, wait for all of it.
+    const wasm = (source.headers.get("Content-Type") ?? "").startsWith("application/wasm");
+    ({ instance } = wasm
+      ? await WebAssembly.instantiateStreaming(source, {})
+      : await WebAssembly.instantiate(await source.arrayBuffer(), {}));
+  } else {
+    ({ instance } = await WebAssembly.instantiate(source, {}));
+  }
+  return new MiniMol(instance);
+}

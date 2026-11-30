@@ -1,0 +1,1040 @@
+//! Everything the other crates say about a molecule, as one [`Json`]
+//! value: [`describe`].
+//!
+//! Atoms, bonds, rings and ring systems are named by their index, from 0,
+//! which is the order the SMILES writes them in. Wherever a part of the
+//! report is about some atoms it lists them as `atoms`, so whoever shows
+//! the report can point at them in the drawing.
+
+use mm_algo::{RingNumbering, compound_class, functional_groups, ring_numberings};
+use mm_bio::sequence::{CodonTable, NucleicKind};
+use mm_bio::{
+    Anomer, Carbonyl, Chain, Chirality, Classification, End, FattyAcid, HeadGroup, Lipid,
+    Monosaccharide, Nucleotide, Residue, RingForm, Saccharide, Sugar, Unit,
+};
+use mm_core::{AtomId, AtomMap, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
+use mm_draw::{Style, TextStyle};
+use mm_layout::{Layout, WedgeStyle};
+use mm_parse::smiles::{self, Direction, Smiles};
+
+use crate::Json;
+
+/// Reads `input`, a SMILES string with or without a title after it, and
+/// says everything there is to say about the molecule.
+///
+/// The value is an object. Its `ok` is `true` and the rest is the report,
+/// or `ok` is `false` and `error` says why `input` could not be read and
+/// where. The shape of the report is written down for JavaScript in
+/// `js/mini-mol.d.ts`.
+///
+/// ```
+/// let report = mm_wasm::describe("CCO ethanol").to_string();
+/// assert!(report.starts_with(r#"{"ok":true,"input":"CCO ethanol","name":"ethanol","#));
+///
+/// let report = mm_wasm::describe("CC(C").to_string();
+/// assert!(report.contains(r#""message":"branch not closed""#));
+/// ```
+pub fn describe(input: &str) -> Json {
+    let input = input.trim();
+    match smiles::parse(input) {
+        Ok(parsed) => report(input, &parsed),
+        Err(e) => {
+            let before = input.get(..e.offset).unwrap_or(input);
+            Json::object([
+                ("ok", false.into()),
+                ("input", input.into()),
+                (
+                    "error",
+                    Json::object([
+                        ("message", e.kind.to_string().into()),
+                        ("offset", e.offset.into()),
+                        ("column", before.chars().count().into()),
+                        ("pointed", e.pointed(input).into()),
+                    ]),
+                ),
+            ])
+        }
+    }
+}
+
+/// The indices of `atoms`.
+fn ids<'a>(atoms: impl IntoIterator<Item = &'a AtomId>) -> Json {
+    Json::array(atoms.into_iter().map(|id| id.index()))
+}
+
+/// An atom as a person reads it: its element and its place in the SMILES,
+/// from 1, as `mm` writes it.
+fn label(mol: &Molecule, id: AtomId) -> String {
+    format!("{}#{}", mol.atom(id).element.symbol(), id.index() + 1)
+}
+
+fn report(input: &str, parsed: &Smiles) -> Json {
+    let mol = parsed.molecule();
+    let layout = mm_layout::layout(mol);
+    // Clear behind, so the page it is shown on shows through.
+    let style = Style {
+        background: None,
+        ..Style::default()
+    };
+    let class = mm_bio::classify(mol);
+    let numberings = ring_numberings(mol);
+    let named = Named::new(mol, &class, &numberings);
+    let formula = mol.formula();
+    let parts = parts(mol);
+    let implicit: u32 = mol
+        .atoms()
+        .map(|a| u32::from(a.hydrogens.unwrap_or(0)))
+        .sum();
+
+    Json::object([
+        ("ok", true.into()),
+        ("input", input.into()),
+        ("name", parsed.name().into()),
+        ("smiles", smiles::write(mol).into()),
+        (
+            "formula",
+            Json::object([
+                ("text", formula.to_string().into()),
+                ("weight", formula.weight().into()),
+                ("charge", formula.charge().into()),
+                (
+                    "elements",
+                    Json::array(formula.iter().map(|(element, count)| {
+                        Json::object([
+                            ("symbol", element.symbol().into()),
+                            ("name", element.name().into()),
+                            ("count", count.into()),
+                        ])
+                    })),
+                ),
+            ]),
+        ),
+        (
+            "counts",
+            Json::object([
+                ("atoms", mol.len().into()),
+                ("implicitHydrogens", implicit.into()),
+                ("bonds", mol.bonds().len().into()),
+                ("rings", mol.rings().len().into()),
+                ("ringSystems", mol.ring_systems().len().into()),
+                (
+                    "parts",
+                    parts.values().iter().max().map_or(0, |n| n + 1).into(),
+                ),
+            ]),
+        ),
+        ("classification", classification(mol, &class)),
+        ("groups", groups(mol)),
+        ("atoms", atoms(parsed, &layout, &style, &parts, &named)),
+        ("bonds", bonds(parsed, &layout)),
+        ("stereo", stereo(parsed)),
+        ("rings", Json::array(mol.rings().iter().map(ring))),
+        ("ringSystems", ring_systems(mol, &named)),
+        ("locants", named.json(mol)),
+        (
+            "drawing",
+            Json::object([
+                ("svg", mm_draw::svg_with(&layout, &style).into()),
+                (
+                    "text",
+                    mm_draw::text_with(&layout, &TextStyle::default()).into(),
+                ),
+                ("bondLength", style.bond_length.into()),
+            ]),
+        ),
+    ])
+}
+
+/// Which disconnected part of the molecule each atom is in, from 0 in
+/// order of each part's first atom.
+fn parts(mol: &Molecule) -> AtomMap<usize> {
+    let mut part = AtomMap::new(mol, usize::MAX);
+    let mut next = 0;
+    for start in mol.atoms() {
+        if part[start.id()] != usize::MAX {
+            continue;
+        }
+        part[start.id()] = next;
+        let mut stack = vec![start];
+        while let Some(atom) = stack.pop() {
+            for beside in atom.neighbours() {
+                if part[beside.id()] == usize::MAX {
+                    part[beside.id()] = next;
+                    stack.push(beside);
+                }
+            }
+        }
+        next += 1;
+    }
+    part
+}
+
+/// One set of names laid over some of the molecule's atoms: a ring
+/// numbered as its parent, or the atom names of a residue or nucleotide.
+struct Numbering {
+    /// `ring`, `residue` or `nucleotide`.
+    kind: &'static str,
+    /// What its names are told from another's by: `purine`, `pyridine(2)`,
+    /// `S2`.
+    name: String,
+    /// The ring system numbered, if it is a ring.
+    system: Option<usize>,
+    /// Each atom with its locant alone, `9` or `OG`, and in full,
+    /// `purine.N9` or `S2.OG`.
+    entries: Vec<(String, String, AtomId)>,
+}
+
+/// Every name an atom of the molecule goes by.
+struct Named {
+    numberings: Vec<Numbering>,
+}
+
+impl Named {
+    fn new(mol: &Molecule, class: &Classification, rings: &[RingNumbering]) -> Named {
+        let mut numberings = match class {
+            Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
+                units("residue", std::slice::from_ref(residue))
+            }
+            Classification::Peptide(peptide) => units("residue", &peptide.units),
+            Classification::NucleicAcid(found) => units("nucleotide", &found.units),
+            Classification::Saccharide(_) | Classification::Lipid(_) | Classification::Other => {
+                Vec::new()
+            }
+        };
+        for (i, numbering) in rings.iter().enumerate() {
+            // Two rings with the same parent are told apart by which one
+            // each is, as `mm locate` does: `pyridine(2)`.
+            let alike = |other: &&RingNumbering| other.parent == numbering.parent;
+            let name = if rings.iter().filter(alike).count() > 1 {
+                let nth = rings[..=i].iter().filter(alike).count();
+                format!("{}({nth})", numbering.parent)
+            } else {
+                numbering.parent.to_owned()
+            };
+            let entries = numbering.locants.iter().map(|(locant, id)| {
+                let symbol = mol.atom(id).element.symbol();
+                (locant.to_owned(), format!("{name}.{symbol}{locant}"), id)
+            });
+            numberings.push(Numbering {
+                kind: "ring",
+                entries: entries.collect(),
+                name,
+                system: Some(numbering.system.index()),
+            });
+        }
+        Named { numberings }
+    }
+
+    /// The names atom `id` goes by, in full.
+    fn of(&self, id: AtomId) -> Vec<&str> {
+        let entries = self.numberings.iter().flat_map(|n| &n.entries);
+        entries
+            .filter(|&&(_, _, atom)| atom == id)
+            .map(|(_, full, _)| full.as_str())
+            .collect()
+    }
+
+    fn json(&self, mol: &Molecule) -> Json {
+        Json::array(self.numberings.iter().map(|numbering| {
+            let entries = numbering.entries.iter().map(|(locant, full, id)| {
+                Json::object([
+                    ("locant", locant.as_str().into()),
+                    ("name", full.as_str().into()),
+                    ("atom", id.index().into()),
+                    ("label", label(mol, *id).into()),
+                ])
+            });
+            Json::object([
+                ("kind", numbering.kind.into()),
+                ("name", numbering.name.as_str().into()),
+                ("ringSystem", numbering.system.into()),
+                ("atoms", ids(numbering.entries.iter().map(|(_, _, id)| id))),
+                ("entries", Json::array(entries)),
+            ])
+        }))
+    }
+}
+
+/// The atom names of each unit of a chain, under its letter and position:
+/// `S2`.
+fn units<U: Unit>(kind: &'static str, units: &[U]) -> Vec<Numbering> {
+    let numbered = units.iter().enumerate().map(|(i, unit)| {
+        let name = format!("{}{}", unit.letter(), i + 1);
+        let entries = unit.names().iter().map(|(atom, id)| {
+            let atom = atom.to_string();
+            let full = format!("{name}.{atom}");
+            (atom, full, id)
+        });
+        Numbering {
+            kind,
+            entries: entries.collect(),
+            name,
+            system: None,
+        }
+    });
+    numbered.collect()
+}
+
+fn atoms(
+    parsed: &Smiles,
+    layout: &Layout<'_>,
+    style: &Style,
+    parts: &AtomMap<usize>,
+    named: &Named,
+) -> Json {
+    let mol = parsed.molecule();
+    Json::array(mol.atoms().map(|atom| {
+        let id = atom.id();
+        let element = atom.element;
+        // Where the drawing puts it: scaled, and y running down.
+        let at = layout.position(id);
+        let chirality = parsed.chirality(id).map(|written| match written {
+            smiles::Chirality::Anticlockwise => "@".to_owned(),
+            smiles::Chirality::Clockwise => "@@".to_owned(),
+            smiles::Chirality::Extended(text) => text.clone(),
+        });
+        Json::object([
+            ("index", id.index().into()),
+            ("label", label(mol, id).into()),
+            ("symbol", element.symbol().into()),
+            ("element", element.name().into()),
+            ("atomicNumber", element.atomic_number().into()),
+            ("atomicWeight", element.atomic_weight().into()),
+            ("electronegativity", element.electronegativity().into()),
+            ("charge", atom.charge.into()),
+            ("isotope", atom.isotope.into()),
+            ("hydrogens", atom.hydrogens.into()),
+            ("degree", atom.degree().into()),
+            ("bondSum", atom.bond_sum().into()),
+            (
+                "hybridisation",
+                atom.hybridisation().map(|h| h.to_string()).into(),
+            ),
+            ("lonePairs", atom.lone_pairs().into()),
+            (
+                "orbitals",
+                atom.valence_orbitals().map(|o| o.to_string()).into(),
+            ),
+            (
+                "configuration",
+                atom.electron_configuration().map(|c| c.to_string()).into(),
+            ),
+            ("aromatic", atom.is_aromatic().into()),
+            ("inRing", atom.is_in_ring().into()),
+            ("rings", Json::array(atom.rings().map(|r| r.id().index()))),
+            ("part", parts[id].into()),
+            (
+                "neighbours",
+                Json::array(atom.neighbours().map(|n| n.id().index())),
+            ),
+            ("stereocentre", atom.stereo().is_some().into()),
+            ("names", Json::array(named.of(id))),
+            (
+                "written",
+                Json::object([
+                    ("offset", parsed.offset(id).into()),
+                    ("class", parsed.atom_class(id).into()),
+                    ("chirality", chirality.into()),
+                ]),
+            ),
+            ("x", (at.x * style.bond_length).into()),
+            ("y", (-at.y * style.bond_length).into()),
+        ])
+    }))
+}
+
+fn bonds(parsed: &Smiles, layout: &Layout<'_>) -> Json {
+    let mol = parsed.molecule();
+    Json::array(mol.bonds().map(|bond| {
+        let (a, b) = bond.atoms();
+        let stereo = bond.stereo().map(|stereo| {
+            let (beside_a, beside_b) = stereo.references();
+            Json::object([
+                ("geometry", geometry(stereo.geometry()).into()),
+                ("references", ids([&beside_a, &beside_b])),
+            ])
+        });
+        let wedge = layout.wedge(bond.id()).map(|wedge| {
+            let style = match wedge.style {
+                WedgeStyle::Solid => "solid",
+                WedgeStyle::Hashed => "hashed",
+            };
+            Json::object([
+                ("style", style.into()),
+                ("narrow", wedge.narrow.index().into()),
+            ])
+        });
+        let direction = parsed
+            .direction(bond.id())
+            .map(|direction| match direction {
+                Direction::Up => "/",
+                Direction::Down => "\\",
+            });
+        let closures = parsed.ring_closures().iter();
+        let closure = closures.clone().find(|c| c.bond == bond.id());
+        Json::object([
+            ("index", bond.id().index().into()),
+            ("atoms", ids([&a, &b])),
+            (
+                "label",
+                format!(
+                    "{}{}{}",
+                    label(mol, a),
+                    order_mark(bond.order()),
+                    label(mol, b)
+                )
+                .into(),
+            ),
+            ("order", bond.order().valence().into()),
+            ("aromatic", bond.is_aromatic().into()),
+            ("inRing", bond.is_in_ring().into()),
+            (
+                "ringSystem",
+                bond.ring_system().map(|s| s.id().index()).into(),
+            ),
+            ("stereo", stereo.into()),
+            ("wedge", wedge.into()),
+            (
+                "written",
+                Json::object([
+                    ("direction", direction.into()),
+                    ("ringClosure", closure.map(|c| c.number).into()),
+                ]),
+            ),
+        ])
+    }))
+}
+
+fn order_mark(order: BondOrder) -> char {
+    match order {
+        BondOrder::Single => '–',
+        BondOrder::Double => '=',
+        BondOrder::Triple => '≡',
+    }
+}
+
+fn geometry(geometry: Geometry) -> &'static str {
+    match geometry {
+        Geometry::Cis => "cis",
+        Geometry::Trans => "trans",
+    }
+}
+
+/// The molecule's stereo: each tetrahedral centre and each double bond
+/// with a geometry, and how many of the SMILES's marks went into neither.
+fn stereo(parsed: &Smiles) -> Json {
+    let mol = parsed.molecule();
+    let name = |id: AtomId| label(mol, id);
+    let doubles: Vec<_> = mol.bonds().filter(|b| b.stereo().is_some()).collect();
+
+    let centres = mol.stereocentres().iter().map(|centre| {
+        let neighbours = centre.neighbours();
+        let [from, rest @ ..] = neighbours.map(|n| match n {
+            Neighbour::Atom(id) => name(id),
+            Neighbour::Hydrogen => "H".to_owned(),
+            Neighbour::LonePair => "lone pair".to_owned(),
+        });
+        let winding = match centre.winding() {
+            Winding::Clockwise => "clockwise",
+            Winding::Anticlockwise => "anticlockwise",
+        };
+        let mut atoms = vec![centre.centre()];
+        atoms.extend(neighbours.iter().filter_map(|n| match n {
+            Neighbour::Atom(id) => Some(*id),
+            Neighbour::Hydrogen | Neighbour::LonePair => None,
+        }));
+        Json::object([
+            ("centre", centre.centre().index().into()),
+            ("label", name(centre.centre()).into()),
+            // Each an atom's index, or what is there in place of an atom.
+            (
+                "neighbours",
+                Json::array(neighbours.map(|n| match n {
+                    Neighbour::Atom(id) => id.index().into(),
+                    Neighbour::Hydrogen => Json::from("H"),
+                    Neighbour::LonePair => Json::from("lone pair"),
+                })),
+            ),
+            ("winding", winding.into()),
+            (
+                "text",
+                format!("seen from {from}: {} run {winding}", rest.join(", ")).into(),
+            ),
+            ("atoms", ids(&atoms)),
+        ])
+    });
+
+    let double_bonds = doubles.iter().map(|bond| {
+        let (a, b) = bond.atoms();
+        let stereo = bond.stereo().expect("kept for having one");
+        let (beside_a, beside_b) = stereo.references();
+        let geometry = geometry(stereo.geometry());
+        Json::object([
+            ("bond", bond.id().index().into()),
+            ("label", format!("{}={}", name(a), name(b)).into()),
+            ("references", ids([&beside_a, &beside_b])),
+            ("geometry", geometry.into()),
+            (
+                "text",
+                format!("{} and {} are {geometry}", name(beside_a), name(beside_b)).into(),
+            ),
+            ("atoms", ids([&beside_a, &a, &b, &beside_b])),
+        ])
+    });
+
+    // A `@` on an atom that is no centre, and a `/` or `\` on a bond beside
+    // no double bond with a geometry.
+    let on_stereo_bond = |id: AtomId| {
+        doubles
+            .iter()
+            .any(|b| b.atoms().0 == id || b.atoms().1 == id)
+    };
+    let unused_atoms = mol
+        .atoms()
+        .filter(|a| parsed.chirality(a.id()).is_some() && a.stereo().is_none())
+        .count();
+    let unused_bonds = mol
+        .bonds()
+        .filter(|bond| {
+            let (a, b) = bond.atoms();
+            parsed.direction(bond.id()).is_some() && !on_stereo_bond(a) && !on_stereo_bond(b)
+        })
+        .count();
+
+    Json::object([
+        ("centres", Json::array(centres)),
+        ("doubleBonds", Json::array(double_bonds)),
+        ("marksNotInterpreted", (unused_atoms + unused_bonds).into()),
+    ])
+}
+
+fn huckel(huckel: Huckel) -> &'static str {
+    match huckel {
+        Huckel::Aromatic => "aromatic",
+        Huckel::NotAromatic => "not aromatic",
+        Huckel::Unknown => "unknown",
+    }
+}
+
+fn ring(ring: &Ring) -> Json {
+    // As stated by the SMILES, and by Hückel's rule, saying so where the
+    // two differ.
+    let aromaticity = match (ring.is_stated_aromatic(), ring.huckel()) {
+        (true, Huckel::Aromatic) => "aromatic",
+        (false, Huckel::NotAromatic) => "not aromatic",
+        (false, Huckel::Aromatic) => "aromatic by Hückel's rule, though not written so",
+        (true, Huckel::NotAromatic) => "written aromatic, though not by Hückel's rule",
+        (true, Huckel::Unknown) => "written aromatic; Hückel's rule undecided",
+        (false, Huckel::Unknown) => "not written aromatic; Hückel's rule undecided",
+    };
+    Json::object([
+        ("index", ring.id().index().into()),
+        ("size", ring.len().into()),
+        ("atoms", ids(ring.atoms())),
+        ("bonds", Json::array(ring.bonds().iter().map(|b| b.index()))),
+        ("ringSystem", ring.system().index().into()),
+        ("writtenAromatic", ring.is_stated_aromatic().into()),
+        ("huckel", huckel(ring.huckel()).into()),
+        ("piElectrons", ring.pi_electrons().into()),
+        ("aromaticity", aromaticity.into()),
+    ])
+}
+
+fn ring_systems(mol: &Molecule, named: &Named) -> Json {
+    Json::array(mol.ring_systems().iter().map(|system| {
+        let index = system.id().index();
+        let numbered = named.numberings.iter().find(|n| n.system == Some(index));
+        Json::object([
+            ("index", index.into()),
+            ("atoms", ids(system.atoms())),
+            (
+                "bonds",
+                Json::array(system.bonds().iter().map(|b| b.index())),
+            ),
+            (
+                "rings",
+                Json::array(system.rings().iter().map(|r| r.index())),
+            ),
+            ("huckel", huckel(system.huckel()).into()),
+            ("piElectrons", system.pi_electrons().into()),
+            // The parent it is numbered as, if it has a numbering.
+            ("numberedAs", numbered.map(|n| n.name.as_str()).into()),
+        ])
+    }))
+}
+
+fn groups(mol: &Molecule) -> Json {
+    Json::array(functional_groups(mol).iter().map(|group| {
+        Json::object([
+            ("kind", group.kind.name().into()),
+            ("atoms", ids(&group.atoms)),
+        ])
+    }))
+}
+
+/// What the molecule is. `kind` is one of a few words to switch on,
+/// `summary` says it for a person, and the rest depends on the kind.
+fn classification(mol: &Molecule, class: &Classification) -> Json {
+    let of = |kind: &str, summary: String| {
+        Json::object([("kind", kind.into()), ("summary", summary.into())])
+    };
+    match class {
+        Classification::AminoAcid(found) => {
+            let mut out = of("amino acid", "amino acid".to_owned());
+            out.push("is", residue_name(found));
+            out.push("residue", residue(found));
+            out.push("atoms", ids(&residue_atoms(found)));
+            out
+        }
+        Classification::AminoAcidResidue(found) => {
+            let mut out = of("amino acid residue", "amino acid residue".to_owned());
+            out.push("is", residue_name(found));
+            out.push("residue", residue(found));
+            out.push("atoms", ids(&residue_atoms(found)));
+            out
+        }
+        Classification::Peptide(peptide) => {
+            let ring = if peptide.cyclic { "cyclic " } else { "" };
+            let mut out = of(
+                "peptide",
+                format!("{ring}peptide, {} residues", peptide.len()),
+            );
+            out.push("sequence", peptide.sequence().to_string());
+            out.push("cyclic", peptide.cyclic);
+            out.push("residues", Json::array(peptide.units.iter().map(residue)));
+            let atoms: Vec<AtomId> = peptide.units.iter().flat_map(residue_atoms).collect();
+            out.push("atoms", ids(&atoms));
+            out
+        }
+        Classification::NucleicAcid(found) => nucleic_acid(found),
+        Classification::Saccharide(sugar) => saccharide(sugar),
+        Classification::Lipid(Lipid::FattyAcid(acid)) => {
+            let mut out = of("fatty acid", "fatty acid".to_owned());
+            out.push("is", chain_name(acid));
+            out.push("chains", Json::array([fatty_acid(acid)]));
+            out.push("atoms", ids(&acid.carbons));
+            out
+        }
+        Classification::Lipid(Lipid::Glyceride(found)) => {
+            let mut out = of("glyceride", found.name().to_owned());
+            out.push("glycerol", ids(&found.glycerol));
+            out.push("chains", Json::array(found.chains.iter().map(fatty_acid)));
+            out.push("atoms", ids(&found.glycerol));
+            out
+        }
+        Classification::Lipid(Lipid::Phospholipid(found)) => {
+            let head = match found.head {
+                HeadGroup::None => "none",
+                HeadGroup::Choline => "choline",
+                HeadGroup::Ethanolamine => "ethanolamine",
+                HeadGroup::Serine => "serine",
+                HeadGroup::Glycerol => "glycerol",
+                HeadGroup::Inositol => "inositol",
+                HeadGroup::Other => "other",
+            };
+            let mut out = of("phospholipid", "phospholipid".to_owned());
+            out.push("is", found.name());
+            out.push("head", head);
+            out.push("glycerol", ids(&found.glycerol));
+            out.push("phosphorus", found.phosphorus.index());
+            out.push("chains", Json::array(found.chains.iter().map(fatty_acid)));
+            let mut atoms = found.glycerol.to_vec();
+            atoms.push(found.phosphorus);
+            out.push("atoms", ids(&atoms));
+            out
+        }
+        Classification::Lipid(Lipid::Steroid(found)) => {
+            let mut out = of("steroid", "steroid".to_owned());
+            out.push("atoms", ids(&found.nucleus));
+            out
+        }
+        Classification::Other => {
+            let class = compound_class(mol, &functional_groups(mol));
+            let mut out = of("other", class.unwrap_or("other").to_owned());
+            // Whether its groups give it a class, as an alcohol's do.
+            out.push("class", class);
+            out
+        }
+    }
+}
+
+fn hand(chirality: Chirality) -> &'static str {
+    match chirality {
+        Chirality::L => "L",
+        Chirality::D => "D",
+        Chirality::Unstated => "unstated",
+        Chirality::Achiral => "achiral",
+    }
+}
+
+fn end(end: End) -> &'static str {
+    match end {
+        End::Free => "free",
+        End::Open => "open",
+        End::Peptide => "peptide bond",
+        End::Capped(cap) => cap.name(),
+        End::Other => "other",
+    }
+}
+
+/// The name of the form a residue is in: `N-methylalanine`,
+/// `phosphoserine`.
+fn form(residue: &Residue) -> String {
+    let methyl = if residue.n_methyl { "N-methyl" } else { "" };
+    let name = match (residue.variant, residue.amino_acid) {
+        (Some(variant), _) => variant.name(),
+        (None, Some(acid)) => acid.name(),
+        (None, None) => "residue",
+    };
+    format!("{methyl}{name}")
+}
+
+/// A residue's name in full, as `mm classify` gives it:
+/// `D-phosphoserine, a form of serine (Ser, S)`.
+fn residue_name(residue: &Residue) -> String {
+    let hand = match residue.chirality {
+        Chirality::L => "L-",
+        Chirality::D => "D-",
+        Chirality::Unstated | Chirality::Achiral => "",
+    };
+    match residue.amino_acid {
+        Some(acid) if residue.variant.is_some() || residue.n_methyl => format!(
+            "{hand}{}, a form of {} ({}, {})",
+            form(residue),
+            acid.name(),
+            acid.code(),
+            acid.letter()
+        ),
+        Some(acid) => format!("{hand}{} ({}, {})", acid.name(), acid.code(), acid.letter()),
+        None => "not one of the twenty".to_owned(),
+    }
+}
+
+/// A residue's backbone, its named atoms and its side chain.
+fn residue_atoms(residue: &Residue) -> Vec<AtomId> {
+    let mut atoms = vec![residue.nitrogen, residue.alpha, residue.carbonyl];
+    atoms.extend(residue.names().iter().map(|(_, id)| id));
+    atoms.extend(&residue.side_chain);
+    atoms.sort();
+    atoms.dedup();
+    atoms
+}
+
+fn residue(residue: &Residue) -> Json {
+    let amino_acid = residue.amino_acid.map(|acid| {
+        Json::object([
+            ("name", acid.name().into()),
+            ("code", acid.code().into()),
+            ("letter", acid.letter().into()),
+        ])
+    });
+    Json::object([
+        ("letter", residue.letter().into()),
+        ("name", residue_name(residue).into()),
+        ("form", form(residue).into()),
+        ("aminoAcid", amino_acid.into()),
+        ("variant", residue.variant.map(|v| v.name()).into()),
+        ("chirality", hand(residue.chirality).into()),
+        ("nEnd", end(residue.n_end).into()),
+        ("cEnd", end(residue.c_end).into()),
+        ("nMethyl", residue.n_methyl.into()),
+        ("modified", residue.is_modified().into()),
+        ("capped", residue.is_capped().into()),
+        ("sideChainCharge", residue.side_chain_charge.into()),
+        ("nitrogen", residue.nitrogen.index().into()),
+        ("alpha", residue.alpha.index().into()),
+        ("carbonyl", residue.carbonyl.index().into()),
+        ("sideChain", ids(&residue.side_chain)),
+        ("atoms", ids(&residue_atoms(residue))),
+    ])
+}
+
+fn nucleotide(nucleotide: &Nucleotide) -> Json {
+    let sugar = match nucleotide.sugar {
+        Sugar::Ribose => "ribose",
+        Sugar::Deoxyribose => "deoxyribose",
+    };
+    let mut atoms: Vec<AtomId> = nucleotide.names().iter().map(|(_, id)| id).collect();
+    atoms.extend(&nucleotide.base_atoms);
+    atoms.sort();
+    atoms.dedup();
+    Json::object([
+        ("letter", nucleotide.letter().into()),
+        ("base", nucleotide.base.map(|base| base.name()).into()),
+        ("sugar", sugar.into()),
+        ("anomeric", nucleotide.anomeric.index().into()),
+        ("baseAtoms", ids(&nucleotide.base_atoms)),
+        ("atoms", ids(&atoms)),
+    ])
+}
+
+fn nucleic_acid(found: &Chain<Nucleotide>) -> Json {
+    let kind = match found.kind() {
+        NucleicKind::Dna => "DNA",
+        NucleicKind::Rna => "RNA",
+    };
+    let n = found.len();
+    let ring = if found.cyclic { "cyclic " } else { "" };
+    let s = if n == 1 { "" } else { "s" };
+    let sequence = found.sequence();
+    let units: Vec<Json> = found.units.iter().map(nucleotide).collect();
+    let atoms: Vec<AtomId> = found
+        .units
+        .iter()
+        .flat_map(|unit| unit.names().iter().map(|(_, id)| id))
+        .collect();
+    // What the standard genetic code reads in it, from its first base.
+    let translation = (n >= 3).then(|| sequence.translate(&CodonTable::STANDARD).to_string());
+    Json::object([
+        ("kind", "nucleic acid".into()),
+        ("summary", format!("{ring}{kind}, {n} nucleotide{s}").into()),
+        ("type", kind.into()),
+        ("sequence", sequence.to_string().into()),
+        ("cyclic", found.cyclic.into()),
+        ("complement", sequence.complement().to_string().into()),
+        (
+            "reverseComplement",
+            sequence.reverse_complement().to_string().into(),
+        ),
+        ("rna", sequence.to_rna().to_string().into()),
+        ("translation", translation.into()),
+        ("nucleotides", units.into()),
+        ("atoms", ids(&atoms)),
+    ])
+}
+
+fn monosaccharide(unit: &Monosaccharide) -> Json {
+    let carbonyl = match unit.carbonyl {
+        Carbonyl::Aldose => "aldose",
+        Carbonyl::Ketose => "ketose",
+    };
+    let form = match unit.form {
+        RingForm::Open => "open",
+        RingForm::Furanose => "furanose",
+        RingForm::Pyranose => "pyranose",
+    };
+    let anomer = unit.anomer.map(|anomer| match anomer {
+        Anomer::Alpha => "α",
+        Anomer::Beta => "β",
+    });
+    Json::object([
+        ("name", unit.name().into()),
+        ("class", unit.class().into()),
+        ("sugar", unit.sugar.map(|sugar| sugar.name()).into()),
+        ("carbonyl", carbonyl.into()),
+        ("form", form.into()),
+        ("chirality", hand(unit.chirality).into()),
+        ("anomer", anomer.into()),
+        ("deoxy", unit.deoxy().into()),
+        ("carbons", ids(&unit.carbons)),
+        (
+            "oxygens",
+            Json::array(unit.oxygens.iter().map(|o| o.map(|id| id.index()))),
+        ),
+        ("anomeric", unit.anomeric().index().into()),
+        ("atoms", ids(&unit.atoms())),
+    ])
+}
+
+fn saccharide(sugar: &Saccharide) -> Json {
+    let summary = match sugar.units.len() {
+        1 => "monosaccharide".to_owned(),
+        2 => "disaccharide".to_owned(),
+        3 => "trisaccharide".to_owned(),
+        n => format!("oligosaccharide, {n} units"),
+    };
+    let links = sugar.links.iter().map(|link| {
+        let from = &sugar.units[link.from];
+        let anomeric = from.anomeric();
+        let carbon = from.carbons.iter().take_while(|&&c| c != anomeric).count() + 1;
+        let to = sugar.units[link.to].carbons[link.position - 1];
+        Json::object([
+            ("from", link.from.into()),
+            ("fromCarbon", carbon.into()),
+            ("to", link.to.into()),
+            ("toCarbon", link.position.into()),
+            ("oxygen", link.oxygen.index().into()),
+            (
+                "text",
+                format!(
+                    "{} C{carbon} to {} C{}",
+                    link.from + 1,
+                    link.to + 1,
+                    link.position
+                )
+                .into(),
+            ),
+            ("atoms", ids([&anomeric, &link.oxygen, &to])),
+        ])
+    });
+    let mut out = Json::object([("kind", "saccharide".into()), ("summary", summary.into())]);
+    if let [unit] = &sugar.units[..] {
+        let class = match unit.sugar {
+            Some(_) => format!(" ({})", unit.class()),
+            None => String::new(),
+        };
+        out.push("is", format!("{}{class}", unit.name()));
+    }
+    out.push("units", Json::array(sugar.units.iter().map(monosaccharide)));
+    out.push("links", Json::array(links));
+    out.push("atoms", ids(&sugar.atoms()));
+    out
+}
+
+/// A fatty acid by name and shorthand: `oleic acid, 18:1 (9Z)`.
+fn chain_name(acid: &FattyAcid) -> String {
+    match acid.name() {
+        Some(name) => format!("{name}, {}", acid.shorthand()),
+        None => acid.shorthand(),
+    }
+}
+
+fn fatty_acid(acid: &FattyAcid) -> Json {
+    let double_bonds = acid.double_bonds.iter().map(|double| {
+        Json::object([
+            ("position", double.position.into()),
+            ("geometry", double.geometry.map(geometry).into()),
+        ])
+    });
+    Json::object([
+        ("name", acid.name().into()),
+        ("shorthand", acid.shorthand().into()),
+        ("text", chain_name(acid).into()),
+        ("carbons", ids(&acid.carbons)),
+        ("doubleBonds", Json::array(double_bonds)),
+        ("atoms", ids(&acid.carbons)),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The part of a report from `"key":` up to the next top-level key
+    /// given, for looking at one piece.
+    fn has(input: &str, piece: &str) {
+        let report = describe(input).to_string();
+        assert!(report.contains(piece), "{input}: no {piece} in\n{report}");
+    }
+
+    #[test]
+    fn says_what_was_written_and_what_it_weighs() {
+        let input = "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine";
+        has(
+            input,
+            r#""name":"caffeine","smiles":"Cn1cnc2c1c(=O)n(C)c(=O)n2C""#,
+        );
+        has(input, r#""text":"C8H10N4O2""#);
+        has(
+            input,
+            r#""counts":{"atoms":14,"implicitHydrogens":10,"bonds":15,"rings":2,"ringSystems":1,"parts":1}"#,
+        );
+        has("[Na+].[Cl-]", r#""parts":2"#);
+        has("[NH4+]", r#""charge":1,"elements""#);
+        has("  CCO  ", r#""input":"CCO","name":null"#);
+    }
+
+    #[test]
+    fn atoms_have_their_names_and_places() {
+        // Caffeine's N7 is the second atom written.
+        let input = "Cn1cnc2c1c(=O)n(C)c(=O)n2C";
+        has(
+            input,
+            r#""index":1,"label":"N#2","symbol":"N","element":"nitrogen""#,
+        );
+        has(input, r#""names":["purine.N7"]"#);
+        has(input, r#""numberedAs":"purine""#);
+        has(
+            input,
+            r#"{"locant":"7","name":"purine.N7","atom":1,"label":"N#2"}"#,
+        );
+        // Gly-Ser: the serine's side chain oxygen.
+        has(
+            "NCC(=O)N[C@@H](CO)C(=O)O",
+            r#"{"locant":"OG","name":"S2.OG","atom":7,"label":"O#8"}"#,
+        );
+        // Two rings alike are told apart.
+        has("n1ccccc1c1ccccn1", r#""name":"pyridine(2).N1""#);
+        // Tryptophan has a residue's names and a ring's.
+        has(
+            "N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O",
+            r#""names":["W1.NE1","indole.N1"]"#,
+        );
+    }
+
+    #[test]
+    fn stereo_is_told_as_mm_tells_it() {
+        let input = "C/C=C/[C@@H](O)Cl";
+        has(
+            input,
+            r#""text":"seen from C#3: O#5, Cl#6, H run clockwise""#,
+        );
+        has(input, r#""neighbours":[2,4,5,"H"],"winding":"clockwise""#);
+        has(input, r#""text":"C#1 and C#4 are trans""#);
+        has(input, r#""chirality":"@@""#);
+        has("F/C=CF", r#""marksNotInterpreted":1"#);
+    }
+
+    #[test]
+    fn classifies_each_kind() {
+        has(
+            "N[C@@H](C)C(=O)O",
+            r#""kind":"amino acid","summary":"amino acid","is":"L-alanine (Ala, A)""#,
+        );
+        has(
+            "CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N",
+            r#""kind":"peptide","summary":"peptide, 3 residues","sequence":"GSA","cyclic":false"#,
+        );
+        has(
+            "OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)CC1O",
+            r#""summary":"DNA, 2 nucleotides","type":"DNA","sequence":"TA","cyclic":false,"complement":"AT","reverseComplement":"TA","rna":"UA","translation":null"#,
+        );
+        has(
+            "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O)O)O)O)O",
+            r#""summary":"monosaccharide","is":"α-D-glucopyranose (aldohexose)""#,
+        );
+        has(
+            "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O",
+            r#""text":"1 C1 to 2 C2""#,
+        );
+        has(
+            r"CCCCCCCC/C=C\CCCCCCCC(=O)O",
+            r#""kind":"fatty acid","summary":"fatty acid","is":"oleic acid, 18:1 (9Z)""#,
+        );
+        has(
+            "CCCCCCCCCCCCCCCC(=O)OCC(COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCCCCCCCCCC",
+            r#""kind":"phospholipid","summary":"phospholipid","is":"phosphatidylcholine","head":"choline""#,
+        );
+        has(
+            "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C",
+            r#""kind":"steroid""#,
+        );
+        has(
+            "OCC(O)CO",
+            r#""classification":{"kind":"other","summary":"triol","class":"triol"}"#,
+        );
+        has("O", r#""kind":"other","summary":"other","class":null"#);
+        has(
+            "CC(C)O",
+            r#""groups":[{"kind":"secondary alcohol","atoms":[1,3]}]"#,
+        );
+    }
+
+    #[test]
+    fn draws_the_molecule_with_its_atoms_where_they_are_listed() {
+        let report = describe("CCO").to_string();
+        assert!(report.contains(r#""svg":"<svg "#), "{report}");
+        assert!(report.contains("HO"), "{report}");
+        // No background, and the first atom's place is a place in the image.
+        assert!(!report.contains("<rect"), "{report}");
+        assert!(report.contains(r#""bondLength":36"#), "{report}");
+    }
+
+    #[test]
+    fn says_where_a_smiles_goes_wrong() {
+        assert_eq!(
+            describe("CC(C").to_string(),
+            r#"{"ok":false,"input":"CC(C","error":{"message":"branch not closed","offset":2,"column":2,"pointed":"branch not closed\n  CC(C\n    ^"}}"#
+        );
+    }
+}

@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mini-mol</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f1;
+    --panel: #ffffff;
+    --ink: #1c1b19;
+    --muted: #6b6860;
+    --line: #dedbd2;
+    --accent: #0b6e6e;
+    --accent-soft: #0b6e6e1f;
+    --mark: #f2a900;
+    --bad: #b3261e;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614;
+      --panel: #1f1f1c;
+      --ink: #ecebe6;
+      --muted: #9a978d;
+      --line: #34332e;
+      --accent: #5cc8c0;
+      --accent-soft: #5cc8c026;
+      --mark: #ffc533;
+      --bad: #ff8a80;
+    }
+    /* The drawing is black on clear: turn it over, and its colours back. */
+    #diagram svg { filter: invert(1) hue-rotate(180deg); }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 16px; color: var(--muted); }
+  code, .mono { font-family: var(--mono); font-size: 0.92em; }
+
+  #input {
+    width: 100%;
+    padding: 12px 14px;
+    font: 16px var(--mono);
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  #input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  button.chip, .chip {
+    font: inherit;
+    font-size: 13px;
+    padding: 2px 10px;
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  button.chip { cursor: pointer; color: var(--muted); }
+  button.chip:hover { color: var(--accent); border-color: var(--accent); }
+
+  #error {
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    color: var(--bad);
+    background: var(--panel);
+    border: 1px solid var(--bad);
+    border-radius: 8px;
+    font: 14px/1.4 var(--mono);
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  #top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+  @media (max-width: 760px) { #top { grid-template-columns: minmax(0, 1fr); } }
+  section, .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  section { margin-top: 16px; }
+  h2 {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  h2 small { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 6px; }
+  h3 { margin: 14px 0 6px; font-size: 14px; }
+
+  #diagram { display: flex; align-items: center; justify-content: center; min-height: 260px; }
+  #diagram svg { max-width: 100%; height: auto; max-height: 460px; overflow: visible; }
+  #diagram .halo { fill: var(--mark); opacity: 0; pointer-events: none; }
+  #diagram .halo.on { opacity: 0.5; }
+  #diagram .hit { fill: transparent; cursor: default; }
+  @media (prefers-color-scheme: dark) { #diagram .halo { fill: #3d5bff; } #diagram .halo.on { opacity: 0.6; } }
+
+  #title { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 0; overflow-wrap: anywhere; }
+  #kind { color: var(--accent); font-weight: 600; margin: 0 0 10px; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .big { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .sequence { font: 17px var(--mono); letter-spacing: 0.12em; overflow-wrap: anywhere; }
+  .sequence span { border-radius: 3px; padding: 1px 0; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip b { font-weight: 600; }
+  .chip i { font-style: normal; color: var(--muted); margin-left: 6px; }
+  [data-atoms] { cursor: default; transition: background-color 80ms; }
+  [data-atoms]:hover, .lit { background: var(--accent-soft); }
+  .chip[data-atoms]:hover { border-color: var(--accent); }
+
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; }
+  tr:last-child td { border-bottom: 0; }
+  td.wrap { white-space: normal; }
+  .none { color: var(--muted); }
+  details > summary { cursor: pointer; color: var(--muted); }
+  pre { margin: 10px 0 0; font: 12.5px/1.25 var(--mono); overflow-x: auto; }
+  #text { line-height: 1.05; }
+  footer { margin-top: 20px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>mini-mol</h1>
+    <p>Type a molecule as SMILES, with a name after it if you like. Everything below is worked out in your browser, by the Rust crates compiled to WebAssembly.</p>
+  </header>
+
+  <input id="input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+         aria-label="A molecule, as SMILES" placeholder="Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine">
+  <div id="examples"></div>
+
+  <div id="error" hidden></div>
+  <div id="report" hidden>
+    <div id="top">
+      <div class="panel" id="diagram"></div>
+      <div class="panel" id="summary"></div>
+    </div>
+    <div id="sections"></div>
+  </div>
+  <footer>Point at anything that names atoms to see them in the drawing, and at an atom in the drawing to find its row.</footer>
+</main>
+
+<script type="module">
+import { load, SmilesError } from "../js/mini-mol.js";
+
+const EXAMPLES = [
+  ["caffeine", "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine"],
+  ["aspirin", "CC(=O)Oc1ccccc1C(=O)O aspirin"],
+  ["a peptide", "CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N"],
+  ["tryptophan", "N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O tryptophan"],
+  ["DNA", "OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)CC1O"],
+  ["sucrose", "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O sucrose"],
+  ["oleic acid", "CCCCCCCC/C=C\\CCCCCCCC(=O)O"],
+  ["a phospholipid", "CCCCCCCCCCCCCCCC(=O)OCC(COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCC/C=C\\CCCCCCCC"],
+  ["testosterone", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C testosterone"],
+  ["nicotine", "CN1CCC[C@H]1c1cccnc1 nicotine"],
+  ["stereo", "C/C=C/[C@@H](O)Cl"],
+  ["a salt", "[Na+].[O-]C(=O)C sodium acetate"],
+];
+
+const $ = (id) => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+
+/** An element: `h("td", {class: "wrap"}, "text", child)`. */
+function h(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs ?? {})) {
+    if (key === "atoms") {
+      if (value?.length) node.dataset.atoms = value.join(",");
+    } else if (value !== null && value !== undefined && value !== false) {
+      node.setAttribute(key, value === true ? "" : value);
+    }
+  }
+  node.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+const none = () => h("span", { class: "none" }, "–");
+const or = (value) => (value === null || value === undefined || value === "" ? none() : String(value));
+const yes = (flag) => (flag ? "yes" : none());
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const signed = (n) => (n > 0 ? `+${n}` : String(n).replace("-", "−"));
+
+/** A formula with its counts set low: C8H10N4O2. */
+function formula(text) {
+  return text.split(/(\d+)/).map((part, i) => (i % 2 ? h("sub", null, part) : part));
+}
+
+function table(head, rows) {
+  return h("div", { class: "scroll" },
+    h("table", null,
+      h("thead", null, h("tr", null, head.map((title) => h("th", null, title)))),
+      h("tbody", null, rows)));
+}
+
+function section(title, note, ...body) {
+  return h("section", null, h("h2", null, title, note ? h("small", null, note) : null), ...body);
+}
+
+function chip(atoms, strong, rest) {
+  return h("span", { class: "chip", atoms }, h("b", null, strong), rest ? h("i", null, rest) : null);
+}
+
+// What the molecule is, in the panel beside the drawing.
+
+function summary(r) {
+  const c = r.classification;
+  const rows = [];
+  const row = (label, value) => rows.push(h("dt", null, label), h("dd", null, value));
+
+  if (c.is) row("is", c.is);
+  row("formula", h("span", { class: "big" }, formula(r.formula.text)));
+  row("weight", `${r.formula.weight.toFixed(2)} g/mol`);
+  if (r.formula.charge) row("charge", signed(r.formula.charge));
+  row("atoms", `${r.counts.atoms}, with ${plural(r.counts.implicitHydrogens, "implicit hydrogen")}`);
+  row("bonds", r.counts.bonds);
+  if (r.counts.parts > 1) row("parts", r.counts.parts);
+  row("rings", r.counts.rings
+    ? `${r.counts.rings}, in ${plural(r.counts.ringSystems, "ring system")}`
+    : "none");
+  const { centres, doubleBonds, marksNotInterpreted } = r.stereo;
+  const stereo = [
+    centres.length && plural(centres.length, "tetrahedral centre"),
+    doubleBonds.length && plural(doubleBonds.length, "cis/trans double bond"),
+    marksNotInterpreted && plural(marksNotInterpreted, "mark not interpreted", "marks not interpreted"),
+  ].filter(Boolean);
+  if (stereo.length) row("stereo", stereo.join(", "));
+  row("SMILES", h("code", null, r.smiles));
+
+  return [
+    h("p", { id: "title" }, r.name ?? c.is ?? formula(r.formula.text)),
+    h("p", { id: "kind", atoms: c.atoms }, c.summary),
+    h("dl", null, rows),
+  ];
+}
+
+// What kind of molecule it is, each kind in its own way.
+
+function residueRows(residues) {
+  return table(
+    ["", "residue", "form", "hand", "N end", "C end", "side chain charge"],
+    residues.map((res, i) => h("tr", { atoms: res.atoms },
+      h("td", null, h("b", null, `${res.letter}${i + 1}`)),
+      h("td", null, res.aminoAcid ? `${res.aminoAcid.name} (${res.aminoAcid.code})` : "not one of the twenty"),
+      h("td", null, res.modified || res.variant ? res.form : none()),
+      h("td", null, res.chirality),
+      h("td", null, res.nEnd),
+      h("td", null, res.cEnd),
+      h("td", null, res.sideChainCharge ? signed(res.sideChainCharge) : none()))));
+}
+
+function sequence(text, units) {
+  return h("p", { class: "sequence" },
+    [...text].map((letter, i) => h("span", { atoms: units[i]?.atoms }, letter)));
+}
+
+function chainRows(chains) {
+  return table(
+    ["chain", "shorthand", "carbons", "double bonds"],
+    chains.map((acid) => h("tr", { atoms: acid.atoms },
+      h("td", null, or(acid.name)),
+      h("td", null, acid.shorthand),
+      h("td", null, acid.carbons.length),
+      h("td", null, acid.doubleBonds.length
+        ? acid.doubleBonds.map((d) => `${d.position}${d.geometry ? " " + d.geometry : ""}`).join(", ")
+        : none()))));
+}
+
+function classification(r) {
+  const c = r.classification;
+  const note = c.summary;
+  switch (c.kind) {
+    case "amino acid":
+    case "amino acid residue":
+      return section("Amino acid", note, residueRows([c.residue]));
+    case "peptide":
+      return section("Peptide", note, sequence(c.sequence, c.residues), residueRows(c.residues));
+    case "nucleic acid": {
+      const facts = [
+        h("dt", null, "complement"), h("dd", { class: "mono" }, c.complement),
+        h("dt", null, "reverse complement"), h("dd", { class: "mono" }, c.reverseComplement),
+      ];
+      if (c.type === "DNA") facts.push(h("dt", null, "as RNA"), h("dd", { class: "mono" }, c.rna));
+      if (c.translation) facts.push(h("dt", null, "translated"), h("dd", { class: "mono" }, c.translation));
+      return section("Nucleic acid", note,
+        sequence(c.sequence, c.nucleotides),
+        h("dl", null, facts),
+        h("h3", null, "Nucleotides"),
+        table(["", "base", "sugar"], c.nucleotides.map((n, i) => h("tr", { atoms: n.atoms },
+          h("td", null, h("b", null, `${n.letter}${i + 1}`)),
+          h("td", { atoms: n.baseAtoms }, or(n.base)),
+          h("td", null, n.sugar)))));
+    }
+    case "saccharide":
+      return section("Sugar", note,
+        table(["", "unit", "class", "form", "hand", "anomer"], c.units.map((u, i) => h("tr", { atoms: u.atoms },
+          h("td", null, h("b", null, i + 1)),
+          h("td", null, u.name),
+          h("td", null, u.class),
+          h("td", null, u.form),
+          h("td", null, u.chirality),
+          h("td", null, or(u.anomer))))),
+        c.links.length ? h("h3", null, "Glycosidic bonds") : null,
+        c.links.length ? h("div", { class: "chips" }, c.links.map((l) => chip(l.atoms, l.text))) : null);
+    case "fatty acid":
+    case "glyceride":
+    case "phospholipid":
+      return section("Lipid", note,
+        c.head ? h("dl", null, h("dt", null, "head group"), h("dd", null, c.head)) : null,
+        chainRows(c.chains));
+    case "steroid":
+      return section("Lipid", note,
+        h("div", { class: "chips" }, chip(c.atoms, "steroid nucleus", plural(c.atoms.length, "atom"))));
+    default:
+      return null;
+  }
+}
+
+function groups(r) {
+  if (!r.groups.length) return null;
+  const label = (i) => r.atoms[i].label;
+  return section("Functional groups", plural(r.groups.length, "group"),
+    h("div", { class: "chips" }, r.groups.map((g) => chip(g.atoms, g.kind, g.atoms.map(label).join(" ")))));
+}
+
+function locants(r) {
+  if (!r.locants.length) return null;
+  const kinds = { ring: "ring, numbered as", residue: "residue", nucleotide: "nucleotide" };
+  return section("Locants", "the names atoms go by, as mm locate takes them",
+    r.locants.map((n) => [
+      h("h3", { atoms: n.atoms }, `${kinds[n.kind]} `, h("code", null, n.name)),
+      h("div", { class: "chips" }, n.entries.map((e) => chip([e.atom], e.name, e.label))),
+    ]));
+}
+
+function stereo(r) {
+  const { centres, doubleBonds } = r.stereo;
+  if (!centres.length && !doubleBonds.length) return null;
+  return section("Stereo", null, table(["where", "what"], [
+    ...centres.map((c) => h("tr", { atoms: c.atoms }, h("td", null, h("b", null, c.label)), h("td", { class: "wrap" }, c.text))),
+    ...doubleBonds.map((d) => h("tr", { atoms: d.atoms }, h("td", null, h("b", null, d.label)), h("td", { class: "wrap" }, d.text))),
+  ]));
+}
+
+function rings(r) {
+  if (!r.rings.length) return null;
+  const label = (i) => r.atoms[i].label;
+  return section("Rings", `${plural(r.rings.length, "ring")} in ${plural(r.ringSystems.length, "ring system")}`,
+    table(["size", "atoms", "π electrons", "aromatic?", "system", "numbered as"], r.rings.map((ring) => {
+      const system = r.ringSystems[ring.ringSystem];
+      return h("tr", { atoms: ring.atoms },
+        h("td", null, ring.size),
+        h("td", null, ring.atoms.map(label).join(" ")),
+        h("td", null, or(ring.piElectrons)),
+        h("td", { class: "wrap" }, ring.aromaticity),
+        h("td", { atoms: system.atoms }, system.index + 1),
+        h("td", null, or(system.numberedAs)));
+    })));
+}
+
+function atoms(r) {
+  return section("Atoms", "in the order written",
+    table(["atom", "element", "charge", "H", "bonded to", "hybridisation", "lone pairs", "orbitals", "ring", "names", "written"],
+      r.atoms.map((a) => h("tr", { atoms: [a.index], id: `atom-${a.index}` },
+        h("td", null, h("b", null, a.label)),
+        h("td", null, a.isotope ? `${a.element}-${a.isotope}` : a.element),
+        h("td", null, a.charge ? signed(a.charge) : none()),
+        h("td", null, or(a.hydrogens)),
+        h("td", null, a.neighbours.length ? a.neighbours.map((n) => r.atoms[n].label).join(" ") : none()),
+        h("td", null, or(a.hybridisation)),
+        h("td", null, or(a.lonePairs)),
+        h("td", null, or(a.orbitals)),
+        h("td", null, a.aromatic ? "aromatic" : yes(a.inRing)),
+        h("td", null, a.names.length ? a.names.join(", ") : none()),
+        h("td", { class: "mono" }, [a.written.chirality, a.written.class !== null && `:${a.written.class}`].filter(Boolean).join(" ") || none())))));
+}
+
+function bonds(r) {
+  if (!r.bonds.length) return null;
+  const orders = { 1: "single", 2: "double", 3: "triple" };
+  return section("Bonds", null,
+    table(["bond", "order", "aromatic", "in ring", "geometry", "drawn", "written"],
+      r.bonds.map((b) => h("tr", { atoms: b.atoms },
+        h("td", null, h("b", null, b.label)),
+        h("td", null, orders[b.order]),
+        h("td", null, yes(b.aromatic)),
+        h("td", null, yes(b.inRing)),
+        h("td", null, or(b.stereo?.geometry)),
+        h("td", null, b.wedge ? `${b.wedge.style} wedge from ${r.atoms[b.wedge.narrow].label}` : none()),
+        h("td", { class: "mono" }, [b.written.direction, b.written.ringClosure !== null && `ring ${b.written.ringClosure}`].filter(Boolean).join(" ") || none())))));
+}
+
+function extras(r) {
+  return section("More", null,
+    h("details", null, h("summary", null, "Drawn in text"), h("pre", { id: "text" }, r.drawing.text)),
+    h("details", null, h("summary", null, "The whole report, as JSON"),
+      h("pre", null, JSON.stringify(r, (key, value) => (key === "svg" || key === "text" ? "…" : value), 2))));
+}
+
+// The drawing, with a mark behind each atom to light up.
+
+let halos = [];
+
+function draw(r) {
+  const holder = $("diagram");
+  // The SVG is the module's own, with every label escaped as it is drawn.
+  holder.innerHTML = r.drawing.svg;
+  const svg = holder.querySelector("svg");
+  const radius = r.drawing.bondLength * 0.3;
+  const under = document.createElementNS(SVG, "g");
+  const over = document.createElementNS(SVG, "g");
+  halos = r.atoms.map((atom) => {
+    const circle = (cls) => {
+      const c = document.createElementNS(SVG, "circle");
+      c.setAttribute("cx", atom.x);
+      c.setAttribute("cy", atom.y);
+      c.setAttribute("r", radius);
+      c.setAttribute("class", cls);
+      return c;
+    };
+    const hit = circle("hit");
+    hit.dataset.atoms = atom.index;
+    hit.dataset.row = atom.index;
+    const title = document.createElementNS(SVG, "title");
+    title.textContent = [atom.label, ...atom.names].join(" · ");
+    hit.append(title);
+    over.append(hit);
+    return under.appendChild(circle("halo"));
+  });
+  svg.prepend(under);
+  svg.append(over);
+}
+
+function light(atoms) {
+  const on = new Set(atoms);
+  halos.forEach((halo, i) => halo.classList.toggle("on", on.has(i)));
+}
+
+let litRow = null;
+document.addEventListener("mouseover", (event) => {
+  const target = event.target.closest?.("[data-atoms]");
+  light(target ? target.dataset.atoms.split(",").map(Number) : []);
+  litRow?.classList.remove("lit");
+  litRow = target?.dataset.row !== undefined ? $(`atom-${target.dataset.row}`) : null;
+  litRow?.classList.add("lit");
+});
+$("diagram").addEventListener("click", (event) => {
+  const row = event.target.dataset?.row;
+  if (row !== undefined) $(`atom-${row}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+});
+
+// Reading the input.
+
+let mm = null;
+
+function show(input) {
+  const error = $("error"), report = $("report");
+  if (!input.trim()) {
+    error.hidden = report.hidden = true;
+    return;
+  }
+  try {
+    const r = mm.describe(input);
+    draw(r);
+    $("summary").replaceChildren(...summary(r));
+    $("sections").replaceChildren(...[classification, groups, locants, stereo, rings, atoms, bonds, extras]
+      .map((part) => part(r)).filter(Boolean));
+    error.hidden = true;
+    report.hidden = false;
+  } catch (e) {
+    // What it last showed stays up, under the reason this cannot be read.
+    error.textContent = e instanceof SmilesError ? e.pointed : `mini-mol failed: ${e.message}`;
+    error.hidden = false;
+    if (!(e instanceof SmilesError)) console.error(e);
+  }
+}
+
+function set(input) {
+  $("input").value = input;
+  history.replaceState(null, "", input ? `#${encodeURIComponent(input)}` : location.pathname);
+  if (mm) show(input);
+}
+
+$("examples").append(...EXAMPLES.map(([name, smiles]) => {
+  const button = h("button", { class: "chip", type: "button" }, name);
+  button.addEventListener("click", () => set(smiles));
+  return button;
+}));
+$("input").addEventListener("input", (event) => set(event.target.value));
+
+const start = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : EXAMPLES[0][1];
+$("input").value = start;
+try {
+  mm = await load();
+  show(start);
+} catch (e) {
+  $("error").textContent =
+    `Cannot load the WebAssembly module: ${e.message}\n\n` +
+    "Build it with crates/wasm/build.sh, and open this page over HTTP, not from a file:\n" +
+    "  python3 -m http.server --directory crates/wasm 8000";
+  $("error").hidden = false;
+}
+</script>
+</body>
+</html>

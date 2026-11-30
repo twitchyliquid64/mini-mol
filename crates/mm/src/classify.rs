@@ -6,10 +6,10 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
-use mm_algo::{FunctionalGroup, GroupKind, functional_groups};
+use mm_algo::{FunctionalGroup, GroupKind, compound_class, functional_groups};
 use mm_bio::sequence::NucleicKind;
 use mm_bio::{Chirality, Classification, End, FattyAcid, Lipid, Residue, Saccharide};
-use mm_core::{Element, Molecule};
+use mm_core::Molecule;
 use mm_parse::smiles;
 
 #[derive(Args)]
@@ -107,7 +107,7 @@ fn describe(mol: &Molecule) -> String {
             let groups = functional_groups(mol);
             line(
                 "kind",
-                simple_kind(mol, &groups).unwrap_or("other").to_owned(),
+                compound_class(mol, &groups).unwrap_or("other").to_owned(),
             );
             if !groups.is_empty() {
                 line("groups", counted(&groups));
@@ -166,54 +166,6 @@ fn chain(acid: &FattyAcid) -> String {
 fn chains(acids: &[FattyAcid]) -> String {
     let each: Vec<String> = acids.iter().map(chain).collect();
     each.join("; ")
-}
-
-/// The class of compound a molecule's groups make it, where it has
-/// groups of one kind only and no atom that is in none: an alcohol, a
-/// ketone. Double bonds and aromatic rings do not count against that, and
-/// with no other group they are the kind.
-fn simple_kind(mol: &Molecule, groups: &[FunctionalGroup]) -> Option<&'static str> {
-    let carbon_only = |kind| {
-        matches!(
-            kind,
-            GroupKind::Alkene | GroupKind::Alkyne | GroupKind::Arene
-        )
-    };
-    let in_group = |id| {
-        let mut holding = groups.iter().filter(|group| group.atoms.contains(&id));
-        holding.any(|group| !carbon_only(group.kind))
-    };
-    let known = mol.atoms().all(|atom| {
-        matches!(atom.element, Element::Carbon | Element::Hydrogen) || in_group(atom.id())
-    });
-    if !known || !mol.atoms().any(|atom| atom.element == Element::Carbon) {
-        return None;
-    }
-    let has = |kind| groups.iter().any(|group| group.kind == kind);
-    let mut classes: Vec<&str> = groups
-        .iter()
-        .filter_map(|group| match group.kind {
-            kind if carbon_only(kind) => None,
-            GroupKind::Alcohol(_) => Some("alcohol"),
-            GroupKind::Amine(_) => Some("amine"),
-            kind => Some(kind.name()),
-        })
-        .collect();
-    let count = classes.len();
-    classes.sort();
-    classes.dedup();
-    Some(match (&classes[..], count) {
-        (&[], _) if has(GroupKind::Arene) => "aromatic hydrocarbon",
-        (&[], _) if has(GroupKind::Alkyne) => "alkyne",
-        (&[], _) if has(GroupKind::Alkene) => "alkene",
-        (&[], _) => "alkane",
-        (&["alcohol"], 2) => "diol",
-        (&["alcohol"], 3) => "triol",
-        (&["alcohol"], 4..) => "polyol",
-        (&["nitro group"], _) => "nitro compound",
-        (&[class], _) => class,
-        _ => return None,
-    })
 }
 
 /// Each kind of group with how many there are: `2 primary alcohols`.

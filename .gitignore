@@ -1,6 +1,9 @@
 target/
 .scratch/
 
+# The WebAssembly module, built by crates/wasm/build.sh
+crates/wasm/js/*.wasm
+
 # Claude Code / git worktree scratch dirs (agent worktrees, embedded repos)
 .claude/
 .worktrees/
