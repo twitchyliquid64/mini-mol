@@ -294,7 +294,9 @@ function classification(r) {
     case "amino acid residue":
       return section("Amino acid", note, residueRows([c.residue]));
     case "peptide":
-      return section("Peptide", note, sequence(c.sequence, c.residues), residueRows(c.residues));
+      return section("Peptide", note, sequence(c.sequence, c.residues),
+        c.helm ? h("dl", null, h("dt", null, "HELM"), h("dd", { class: "mono" }, c.helm)) : null,
+        residueRows(c.residues));
     case "nucleic acid": {
       const facts = [
         h("dt", null, "complement"), h("dd", { class: "mono" }, c.complement),

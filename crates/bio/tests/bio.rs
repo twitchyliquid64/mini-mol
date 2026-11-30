@@ -256,12 +256,61 @@ fn elamipretide() {
         panic!("{input}");
     };
     assert_eq!(found.sequence(), "RXKF");
+    assert_eq!(
+        found.helm().as_deref(),
+        Some("PEPTIDE1{[dR].[Tyr_26diMe].K.F.[am]}$$$$V2.0")
+    );
     let dmt = &found.units[1];
     assert_eq!(dmt.kind, Some(SideChain::Noncanonical(Noncanonical::Dmt)));
     assert_eq!(dmt.kind.unwrap().parent(), Some(AminoAcid::Tyr));
     let oh = dmt.atom(mm_bio::AminoAtom::OH).unwrap();
     assert_eq!(mol.atom(oh).element, mm_core::Element::Oxygen);
     assert_eq!(found.units[3].c_end, End::Capped(Cap::Amide));
+}
+
+#[test]
+fn peptides_in_helm() {
+    let helm = |input: &str| {
+        let Classification::Peptide(found) = classify(&read(input)) else {
+            panic!("{input}");
+        };
+        found.helm()
+    };
+    let cases = [
+        // D, N-methyl, caps and a variant, each its own monomer.
+        (
+            "CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N",
+            "PEPTIDE1{[ac].G.[Ser_PO3H2].[meA].[am]}$$$$V2.0",
+        ),
+        (
+            "N[C@H](C)C(=O)N[C@@H](CCCN)C(=O)N[C@@H](C)C(=O)OC",
+            "PEPTIDE1{[dA].[Orn].A.[-OMe]}$$$$V2.0",
+        ),
+        (
+            "N[C@H](CCCN)C(=O)NCC(=O)NC",
+            "PEPTIDE1{[D-Orn].G.[NHMe]}$$$$V2.0",
+        ),
+        // A histidine tautomer and a disulfide half are written plainly.
+        (
+            "N[C@@H](Cc1c[nH]c[nH+]1)C(=O)NCC(=O)O",
+            "PEPTIDE1{H.G}$$$$V2.0",
+        ),
+        // Head to tail.
+        (
+            "C1C(=O)N[C@@H](C)C(=O)N1",
+            "PEPTIDE1{G.A}$PEPTIDE1,PEPTIDE1,2:R2-1:R1$$$V2.0",
+        ),
+        // No monomer: homolysine, D-N-methylalanine, D-Dmt.
+        (
+            "N[C@@H](CCCCCN)C(=O)NCC(=O)N(C)[C@H](C)C(=O)N[C@H](Cc1c(C)cc(O)cc1C)C(=O)O",
+            "PEPTIDE1{X.G.X.X}$$$$V2.0",
+        ),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(helm(input).as_deref(), Some(expected), "{input}");
+    }
+    // A formyl cap has no monomer, and is not left off.
+    assert_eq!(helm("O=CNCC(=O)NCC(=O)O"), None);
 }
 
 #[test]

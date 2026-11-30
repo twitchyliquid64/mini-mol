@@ -47,6 +47,7 @@ mod atoms;
 pub mod build;
 mod chain;
 mod classify;
+mod helm;
 mod lipid;
 mod named;
 mod nucleic;

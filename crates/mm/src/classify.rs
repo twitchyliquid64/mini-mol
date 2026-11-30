@@ -57,6 +57,9 @@ fn describe(mol: &Molecule) -> String {
             let ring = if peptide.cyclic { "cyclic " } else { "" };
             line("kind", format!("{ring}peptide, {} residues", peptide.len()));
             line("sequence", peptide.sequence().to_string());
+            if let Some(helm) = peptide.helm() {
+                line("helm", helm);
+            }
             let (first, last) = (&peptide.units[0], peptide.units.last().unwrap());
             if !peptide.cyclic && (first.n_end, last.c_end) != (End::Free, End::Free) {
                 line(
@@ -249,7 +252,7 @@ mod tests {
         );
         assert_eq!(
             described("NCC(=O)N[C@@H](C)C(=O)O"),
-            "kind      peptide, 2 residues\nsequence  GA\n"
+            "kind      peptide, 2 residues\nsequence  GA\nhelm      PEPTIDE1{G.A}$$$$V2.0\n"
         );
         assert_eq!(
             described("Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O"),
@@ -337,12 +340,14 @@ mod tests {
         assert_eq!(
             described("CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N"),
             "kind      peptide, 3 residues\nsequence  GSA\n\
+             helm      PEPTIDE1{[ac].G.[Ser_PO3H2].[meA].[am]}$$$$V2.0\n\
              ends      N acetyl, C amide\nmodified  2 phosphoserine, 3 N-methylalanine\n"
         );
         // A methyl ester, and an end that is no cap with a name.
         assert_eq!(
             described("NCC(=O)NCC(=O)OC"),
-            "kind      peptide, 2 residues\nsequence  GG\nends      N free, C methyl ester\n"
+            "kind      peptide, 2 residues\nsequence  GG\nhelm      PEPTIDE1{G.G.[-OMe]}$$$$V2.0\n\
+             ends      N free, C methyl ester\n"
         );
         assert_eq!(
             described("O=C(c1ccccc1)NCC(=O)NCC(=O)O"),
@@ -351,7 +356,8 @@ mod tests {
         // A ring has no ends to speak of.
         assert_eq!(
             described("C1C(=O)N[C@@H](C)C(=O)N1"),
-            "kind      cyclic peptide, 2 residues\nsequence  GA\n"
+            "kind      cyclic peptide, 2 residues\nsequence  GA\n\
+             helm      PEPTIDE1{G.A}$PEPTIDE1,PEPTIDE1,2:R2-1:R1$$$V2.0\n"
         );
         assert_eq!(
             described("N[C@H](COP(=O)(O)O)C(=O)O"),

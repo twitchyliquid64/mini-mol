@@ -596,6 +596,7 @@ fn classification(mol: &Molecule, class: &Classification) -> Json {
                 format!("{ring}peptide, {} residues", peptide.len()),
             );
             out.push("sequence", peptide.sequence().to_string());
+            out.push("helm", peptide.helm());
             out.push("cyclic", peptide.cyclic);
             out.push("residues", Json::array(peptide.units.iter().map(residue)));
             let atoms: Vec<AtomId> = peptide.units.iter().flat_map(residue_atoms).collect();
@@ -994,7 +995,7 @@ mod tests {
         );
         has(
             "CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N",
-            r#""kind":"peptide","summary":"peptide, 3 residues","sequence":"GSA","cyclic":false"#,
+            r#""kind":"peptide","summary":"peptide, 3 residues","sequence":"GSA","helm":"PEPTIDE1{[ac].G.[Ser_PO3H2].[meA].[am]}$$$$V2.0","cyclic":false"#,
         );
         has(
             "OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)CC1O",
