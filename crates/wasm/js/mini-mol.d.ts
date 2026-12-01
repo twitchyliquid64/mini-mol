@@ -53,6 +53,18 @@ export interface Report {
   classification: Classification;
   /** Functional groups, in order of the first atom of each. */
   groups: { kind: string; atoms: number[] }[];
+  /**
+   * The atoms likely to react, in order of atom: those that give a pair of
+   * electrons to a new bond, and those that take one. `kind` says why:
+   * `lone pair`, `carbonyl carbon`, `conjugate acceptor`. `score` runs from
+   * 0 to 1 and orders the sites of each role; it is no rate.
+   */
+  reactivity: {
+    atom: number;
+    role: "nucleophile" | "electrophile";
+    kind: string;
+    score: number;
+  }[];
   atoms: Atom[];
   bonds: Bond[];
   stereo: {
@@ -124,6 +136,8 @@ export interface Atom {
   atomicWeight: number;
   electronegativity: number | null;
   charge: number;
+  /** Its Gasteiger partial charge, from the pull of its neighbours. */
+  partialCharge: number;
   /** A mass number, if one is stated. */
   isotope: number | null;
   /** Hydrogens on it that are not atoms of their own. */

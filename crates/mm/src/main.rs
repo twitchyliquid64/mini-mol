@@ -6,6 +6,7 @@ use clap_complete::Shell;
 mod classify;
 mod draw;
 mod locate;
+mod react;
 mod smiles;
 
 #[derive(Parser)]
@@ -39,6 +40,12 @@ enum Command {
                       mm locate 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' N7 purine.C8"
     )]
     Locate(locate::LocateArgs),
+    /// Say which atoms are likely nucleophiles and which electrophiles
+    #[command(
+        long_about = "Read a SMILES string and list the atoms likely to give a pair of electrons to a new bond, the nucleophiles, and those likely to take one, the electrophiles, the strongest of each first.\n\nEach line gives the atom, a score from 0 to 1, the atom's partial charge, and why it is listed: a lone pair, a π bond, a carbonyl carbon, a conjugate acceptor, a leaving group. The sites are found by rule. A lone pair is scored by its element and charge, less what a π system beside it holds it by; a carbon of a π system by Hückel's method, as what the system loses when the carbon makes the new bond; a carbon with a leaving group by the group and by how crowded it is. The score orders the sites of a molecule and is no rate: nothing is known of the solvent or the other reactant. The partial charge is Gasteiger's.\n\nThe molecule is taken as written, so an amine is a nucleophile and an ammonium ion is not. Atoms are shown as their element and their position in the order the SMILES writes them, from 1.\n\n   \
+                      mm react 'C=CC(=O)Nc1ccccc1'"
+    )]
+    React(react::ReactArgs),
     /// Draw a SMILES string, as an SVG image or in the terminal
     #[command(
         long_about = "Read a SMILES string and draw the molecule as a skeletal formula: in SVG, or in text, with the bonds in braille dots, which is what a terminal is shown. The coordinates are made up for the drawing: rings are regular polygons and chains zigzag. Double bonds are drawn cis or trans as stated, and each tetrahedral centre with a stated handedness gets a wedged or hashed bond; in text a wedge is a line that thickens, and a hashed bond a dotted one.\n\n   \
@@ -64,6 +71,7 @@ fn main() -> ExitCode {
         Command::Smiles(args) => smiles::run(args),
         Command::Classify(args) => classify::run(args),
         Command::Locate(args) => locate::run(args),
+        Command::React(args) => react::run(args),
         Command::Draw(args) => draw::run(args),
         Command::Completions(args) => {
             clap_complete::generate(

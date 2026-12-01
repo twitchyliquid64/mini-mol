@@ -345,6 +345,18 @@ function groups(r) {
     h("div", { class: "chips" }, r.groups.map((g) => chip(g.atoms, g.kind, g.atoms.map(label).join(" ")))));
 }
 
+function reactivity(r) {
+  if (!r.reactivity.length) return null;
+  const of = (role) => r.reactivity.filter((s) => s.role === role).sort((a, b) => b.score - a.score);
+  const row = (title, sites) => sites.length ? [
+    h("h3", null, title),
+    h("div", { class: "chips" }, sites.map((s) => chip([s.atom], `${r.atoms[s.atom].label} ${s.score.toFixed(2)}`, s.kind))),
+  ] : [];
+  return section("Reactive sites", "scored from 0 to 1, strongest first",
+    ...row("Nucleophiles", of("nucleophile")),
+    ...row("Electrophiles", of("electrophile")));
+}
+
 function locants(r) {
   if (!r.locants.length) return null;
   const kinds = { ring: "ring, numbered as", residue: "residue", nucleotide: "nucleotide" };
@@ -382,11 +394,12 @@ function rings(r) {
 
 function atoms(r) {
   return section("Atoms", "in the order written",
-    table(["atom", "element", "charge", "H", "bonded to", "hybridisation", "lone pairs", "orbitals", "ring", "names", "written"],
+    table(["atom", "element", "charge", "δ", "H", "bonded to", "hybridisation", "lone pairs", "orbitals", "ring", "names", "written"],
       r.atoms.map((a) => h("tr", { atoms: [a.index], id: `atom-${a.index}` },
         h("td", null, h("b", null, a.label)),
         h("td", null, a.isotope ? `${a.element}-${a.isotope}` : a.element),
         h("td", null, a.charge ? signed(a.charge) : none()),
+        h("td", null, (a.partialCharge > 0 ? "+" : "") + a.partialCharge.toFixed(2)),
         h("td", null, or(a.hydrogens)),
         h("td", null, a.neighbours.length ? a.neighbours.map((n) => r.atoms[n].label).join(" ") : none()),
         h("td", null, or(a.hybridisation)),
@@ -484,7 +497,7 @@ function show(input) {
     const r = mm.describe(input);
     draw(r);
     $("summary").replaceChildren(...summary(r));
-    $("sections").replaceChildren(...[classification, groups, locants, stereo, rings, atoms, bonds, extras]
+    $("sections").replaceChildren(...[classification, groups, reactivity, locants, stereo, rings, atoms, bonds, extras]
       .map((part) => part(r)).filter(Boolean));
     error.hidden = true;
     report.hidden = false;

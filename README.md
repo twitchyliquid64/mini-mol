@@ -8,7 +8,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 |-----------|------|
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF. |
-| `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own. |
+| `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; building a peptide or a strand from its sequence; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
@@ -284,6 +284,37 @@ let groups = functional_groups(&isopropanol);
 assert_eq!(groups[0].kind, GroupKind::Alcohol(Degree::Secondary));
 ```
 
+Find where a molecule is likely to react (`mm-algo`):
+
+```rust
+use mm_algo::{Role, SiteKind, partial_charges, pi_systems, reactive_sites};
+
+let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+
+// Acrylamide, C=C–C(=O)–N. The far carbon of the double bond is where a
+// thiol adds, and the oxygen, not the nitrogen, is what gives a pair.
+let acrylamide = read("C=CC(=O)N");
+let sites = reactive_sites(&acrylamide);
+let best = |role| {
+    let of_role = sites.iter().filter(|site| site.role() == role);
+    of_role.max_by(|a, b| a.score.total_cmp(&b.score)).unwrap()
+};
+let electrophile = best(Role::Electrophile);
+assert_eq!((electrophile.atom.index(), electrophile.kind), (0, SiteKind::ConjugateAcceptor));
+assert_eq!(best(Role::Nucleophile).atom.index(), 3);
+
+// What the scores rest on. Gasteiger's partial charges, from the σ bonds:
+let charges = partial_charges(&acrylamide);
+assert!(charges.values()[2] > 0.2 && charges.values()[3] < -0.2);
+
+// and Hückel's method for the π electrons, which gives what it costs the
+// system to make a bond at each atom. Benzene's 2.536 is Wheland's.
+let benzene = read("c1ccccc1");
+let ring = &pi_systems(&benzene)[0];
+assert_eq!((ring.electrons, ring.homo.map(f64::round)), (6, Some(1.0)));
+assert!((ring.atoms[0].to_electrophile.unwrap() - 2.536).abs() < 1e-3);
+```
+
 Take charges off, cut a piece out, and compare without stereo (`mm-algo`):
 
 ```rust
@@ -376,6 +407,15 @@ groups    2 primary alcohols, secondary alcohol
 ```
 
 ```console
+$ mm react 'C=CC(=O)N'
+nucleophiles
+  O#4   0.51  -0.27  lone pair
+  N#5   0.30  -0.37  conjugated lone pair
+electrophiles
+  C#1   0.29  -0.09  conjugate acceptor
+```
+
+```console
 $ mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA
 S2.OG     O#8
 1.CA      C#2
@@ -456,6 +496,25 @@ and open <http://localhost:8000/demo/>.
 `classify` says which one of these a molecule is. A sugar, fatty acid, glyceride or phospholipid must be the whole molecule, as an amino acid must.
 
 For anything else, `mm_algo::functional_groups` lists its groups: alcohols (primary, secondary, tertiary), phenols, enols, ethers, hemiacetals and acetals, aldehydes, ketones, carboxylic acids, esters, amides, amines, nitriles, nitro groups, thiols, sulfides, disulfides, halides, phosphates, alkenes, alkynes and aromatic rings. `mm classify` names a molecule by them where they are all of one kind: an alcohol, a diol, a ketone, an alkane.
+
+## Nucleophiles and electrophiles
+
+`mm_algo::reactive_sites` lists the atoms of a molecule likely to give a pair of electrons to a new bond and those likely to take one, each with why and a score from 0 to 1. `mm react` prints them, and the WebAssembly report has them as `reactivity`.
+
+The sites are found by rule, and scored by three things:
+
+- **A lone pair** by its element and charge, less what a π system beside it holds it by: an amine over an aniline, far over an amide's nitrogen, which comes below the amide's own oxygen.
+- **A carbon of a π system** by Hückel's method (`pi_systems`), as its localisation energy: what the system loses when the carbon leaves it to make the new bond, which is the stability of the intermediate a chemist would draw. That puts an electrophile on the less substituted carbon of propene, the 2 and 4 positions of anisole and the 3 position of indole, and a nucleophile on a C=O carbon (acyl chloride over aldehyde over ketone over ester over amide), the far carbon of an enone or an acrylamide, and the carbon bearing the halogen of 4-fluoronitrobenzene.
+- **A carbon with a leaving group** by the group and by how crowded the carbon is; and likewise an epoxide's carbons, the sulfur of a sulfonyl halide and of a disulfide.
+
+Two of the pieces stand on their own and are tested against others' numbers. `partial_charges` is Gasteiger and Marsili's method with RDKit's parameters, and agrees with RDKit's `ComputeGasteigerCharges` to four places on the molecules tested. `pi_systems` reproduces the orbital energies and Wheland localisation energies in print for benzene, naphthalene, anthracene, phenanthrene, biphenyl, pyrene and azulene. Past hydrocarbons its parameters are fitted to the order of things, not taken from a paper, and so are the scores.
+
+What the score is not: a rate. Nothing is known of the solvent, the other reactant or its size, or whether the pair is hard or soft. Known to come out wrong or not at all:
+
+- Benzofuran and benzothiophene are given an electrophile at the 3 position, where they take one at 2.
+- Halogens on a benzene ring come out weakly activating, their pull through the σ bonds being left out of the ring.
+- Acidic hydrogens, metals and anything bonded to one, radicals, and pericyclic reactions.
+- A π system of more than 256 orbitals is too large for its carbons to be scored.
 
 Every kind of chain is found the same way: find the units, say which follows which, and name each unit by comparing its variable part with one cut from a reference molecule. A new variant, noncanonical amino acid, cap or base is a row in a table.
 

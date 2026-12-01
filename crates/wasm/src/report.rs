@@ -6,7 +6,10 @@
 //! report is about some atoms it lists them as `atoms`, so whoever shows
 //! the report can point at them in the drawing.
 
-use mm_algo::{RingNumbering, compound_class, functional_groups, ring_numberings};
+use mm_algo::{
+    RingNumbering, compound_class, functional_groups, partial_charges, reactive_sites,
+    ring_numberings,
+};
 use mm_bio::sequence::{CodonTable, NucleicKind};
 use mm_bio::{
     Anomer, Carbonyl, Chain, Chirality, Classification, End, FattyAcid, HeadGroup, Lipid,
@@ -125,6 +128,7 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         ),
         ("classification", classification(mol, &class)),
         ("groups", groups(mol)),
+        ("reactivity", reactivity(mol)),
         ("atoms", atoms(parsed, &layout, &style, &parts, &named)),
         ("bonds", bonds(parsed, &layout)),
         ("stereo", stereo(parsed)),
@@ -279,6 +283,7 @@ fn atoms(
     named: &Named,
 ) -> Json {
     let mol = parsed.molecule();
+    let charges = partial_charges(mol);
     Json::array(mol.atoms().map(|atom| {
         let id = atom.id();
         let element = atom.element;
@@ -298,6 +303,7 @@ fn atoms(
             ("atomicWeight", element.atomic_weight().into()),
             ("electronegativity", element.electronegativity().into()),
             ("charge", atom.charge.into()),
+            ("partialCharge", hundredths(charges[id]).into()),
             ("isotope", atom.isotope.into()),
             ("hydrogens", atom.hydrogens.into()),
             ("degree", atom.degree().into()),
@@ -557,6 +563,24 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
             ("numberedAs", numbered.map(|n| n.name.as_str()).into()),
         ])
     }))
+}
+
+/// The atoms likely to react as nucleophiles and as electrophiles.
+fn reactivity(mol: &Molecule) -> Json {
+    Json::array(reactive_sites(mol).iter().map(|site| {
+        Json::object([
+            ("atom", site.atom.index().into()),
+            ("role", site.role().name().into()),
+            ("kind", site.kind.name().into()),
+            ("score", hundredths(site.score).into()),
+        ])
+    }))
+}
+
+/// `value` to two places, which is all a score or a partial charge is
+/// good for.
+fn hundredths(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
 }
 
 fn groups(mol: &Molecule) -> Json {
