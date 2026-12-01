@@ -1,7 +1,7 @@
 //! `pi_systems`, against the values in print for hydrocarbons, which the
 //! method here treats as plain Hückel theory does.
 
-use mm_algo::{PiSystem, pi_systems};
+use mm_algo::{Cost, PiSystem, PiSystems, pi_systems};
 use mm_core::Molecule;
 use mm_parse::smiles;
 
@@ -11,15 +11,15 @@ fn read(input: &str) -> Molecule {
         .into_molecule()
 }
 
-fn systems(input: &str) -> Vec<PiSystem> {
+fn systems(input: &str) -> PiSystems {
     pi_systems(&read(input))
 }
 
 /// The one π system of `input`.
 fn system(input: &str) -> PiSystem {
-    let mut found = systems(input);
+    let found = systems(input);
     assert_eq!(found.len(), 1, "{input}");
-    found.remove(0)
+    found[0].clone()
 }
 
 fn close(found: Option<f64>, expected: f64, what: &str) {
@@ -112,8 +112,9 @@ fn localisation_energies_of_alternant_hydrocarbons() {
             .find(|part| part.atom.index() == atom)
             .unwrap_or_else(|| panic!("{input}: no atom {atom}"));
         let what = format!("{input}, atom {atom}");
-        close(part.to_electrophile, expected, &what);
-        close(part.to_nucleophile, expected, &what);
+        close(part.electrophile_cost.energy(), expected, &what);
+        close(part.nucleophile_cost.energy(), expected, &what);
+        assert_eq!(part.pair_delocalisation, Cost::NotPossible, "{what}");
     }
 }
 
@@ -122,19 +123,20 @@ fn azulene_takes_each_at_a_different_ring() {
     // Not alternant: an electrophile goes to the ring of five, at position
     // 1, and a nucleophile to the ring of seven, at 4 or 6.
     let azulene = system("c1ccc2cccc2cc1");
-    let best = |cost: fn(&mm_algo::PiAtom) -> Option<f64>| {
+    let best = |cost: fn(&mm_algo::PiAtom) -> Cost| {
+        let energy = |part| cost(part).energy().unwrap();
         azulene
             .atoms
             .iter()
-            .min_by(|a, b| cost(a).partial_cmp(&cost(b)).unwrap())
+            .min_by(|a, b| energy(a).total_cmp(&energy(b)))
             .map(|part| part.atom.index())
             .unwrap()
     };
     let five = [3, 4, 5, 6, 7];
-    assert!([4, 6].contains(&best(|part| part.to_electrophile)));
-    assert!(!five.contains(&best(|part| part.to_nucleophile)));
+    assert!([4, 6].contains(&best(|part| part.electrophile_cost)));
+    assert!(!five.contains(&best(|part| part.nucleophile_cost)));
     close(
-        azulene.atoms[4].to_electrophile,
+        azulene.atoms[4].electrophile_cost.energy(),
         1.924,
         "azulene, position 1",
     );
@@ -145,15 +147,19 @@ fn the_same_however_the_ring_is_written() {
     let (aromatic, kekule) = (system("Cc1ccccc1"), system("CC1=CC=CC=C1"));
     for (a, b) in aromatic.atoms.iter().zip(&kekule.atoms) {
         assert_eq!(a.atom, b.atom);
-        close(a.to_electrophile, b.to_electrophile.unwrap(), "toluene");
+        close(
+            a.electrophile_cost.energy(),
+            b.electrophile_cost.energy().unwrap(),
+            "toluene",
+        );
     }
     // A nitro group with its charges apart, and with two double bonds.
     let (apart, doubled) = (system("C=C[N+](=O)[O-]"), system("C=CN(=O)=O"));
     assert_eq!(apart.electrons, doubled.electrons);
     close(apart.lumo, doubled.lumo.unwrap(), "nitroethene");
     close(
-        apart.atoms[0].to_nucleophile,
-        doubled.atoms[0].to_nucleophile.unwrap(),
+        apart.atoms[0].nucleophile_cost.energy(),
+        doubled.atoms[0].nucleophile_cost.energy().unwrap(),
         "nitroethene",
     );
 }
@@ -183,26 +189,58 @@ fn which_atoms_are_in_a_system() {
     assert!(atoms("CS(C)(=O)=O").is_empty());
 }
 
-/// The lower of an atom's costs across the systems it is in.
-fn cost(input: &str, atom: usize, to_nucleophile: bool) -> f64 {
-    systems(input)
-        .iter()
-        .flat_map(|s| &s.atoms)
-        .filter(|part| part.atom.index() == atom)
-        .filter_map(|part| {
-            if to_nucleophile {
-                part.to_nucleophile
-            } else {
-                part.to_electrophile
-            }
-        })
-        .min_by(f64::total_cmp)
+/// What it costs to make a bond at `atom`, by its place in `input`.
+fn cost(input: &str, atom: usize, of: fn(&PiSystems, mm_core::AtomId) -> Cost) -> f64 {
+    let mol = read(input);
+    let id = mol.atoms().nth(atom).unwrap().id();
+    of(&pi_systems(&mol), id)
+        .energy()
         .unwrap_or_else(|| panic!("{input}: atom {atom} has none"))
 }
 
 #[test]
+fn one_atom_asked_about() {
+    let mol = read("CC(=O)N(C)C#C");
+    let pi = pi_systems(&mol);
+    let ids: Vec<_> = mol.atoms().map(|atom| atom.id()).collect();
+    // A methyl is in no system, and has no cost of any kind.
+    assert!(!pi.contains(ids[0]));
+    assert_eq!(pi.of(ids[0]).count(), 0);
+    assert_eq!(pi.electrophile_cost(ids[0]), Cost::NotPossible);
+    // The C=O carbon takes a pair or gives one; the nitrogen's pair is
+    // spread, and has no room for another.
+    assert!(pi.contains(ids[1]));
+    assert!(pi.nucleophile_cost(ids[1]).energy().is_some());
+    assert!(pi.electrophile_cost(ids[1]).energy().is_some());
+    assert_eq!(pi.pair_delocalisation(ids[1]), Cost::NotPossible);
+    assert!(pi.pair_delocalisation(ids[3]).energy().is_some());
+    assert_eq!(pi.electrophile_cost(ids[3]), Cost::NotPossible);
+    assert_eq!(pi.nucleophile_cost(ids[3]), Cost::NotPossible);
+    // A carbon of the triple bond is in two systems, and its cost is the
+    // lesser of the two.
+    let parts: Vec<f64> = pi
+        .of(ids[5])
+        .map(|(_, part)| part.electrophile_cost.energy().unwrap())
+        .collect();
+    assert_eq!(parts.len(), 2);
+    assert!(parts[0] != parts[1]);
+    let least = parts[0].min(parts[1]);
+    assert_eq!(pi.electrophile_cost(ids[5]), Cost::Energy(least));
+    // Each part comes with its system.
+    for (system, part) in pi.of(ids[5]) {
+        assert!(system.atoms.contains(part));
+    }
+    // An empty orbital has no electrons to give.
+    let borane = read("CB(C)C");
+    let boron = borane.atoms().nth(1).unwrap().id();
+    let pi = pi_systems(&borane);
+    assert_eq!(pi.electrophile_cost(boron), Cost::NotPossible);
+    assert_eq!(pi.nucleophile_cost(boron), Cost::Energy(0.0));
+}
+
+#[test]
 fn where_an_electrophile_goes() {
-    let to_e = |input, atom| cost(input, atom, false);
+    let to_e = |input, atom| cost(input, atom, PiSystems::electrophile_cost);
     // Markovnikov: the end of propene, not the middle.
     assert!(to_e("CC=C", 2) < to_e("CC=C", 1));
     // Toluene, anisole and aniline at 2 and 4, not 3; nitrobenzene at 3.
@@ -237,7 +275,7 @@ fn where_an_electrophile_goes() {
 
 #[test]
 fn where_a_nucleophile_goes() {
-    let to_n = |input, atom| cost(input, atom, true);
+    let to_n = |input, atom| cost(input, atom, PiSystems::nucleophile_cost);
     // The carbon of a C=O, the readier the less its neighbours give it.
     let carbonyls = [
         "CC(=O)[O-]",
@@ -293,16 +331,16 @@ fn where_a_nucleophile_goes() {
 
 #[test]
 fn what_a_lone_pair_gains() {
-    let to_e = |input, atom| cost(input, atom, false);
+    let held = |input, atom| cost(input, atom, PiSystems::pair_delocalisation);
     // More from a C=O than from a ring, and most as part of an aromatic
     // six electrons.
-    let amide = to_e("CC(=O)N(C)C", 3);
-    let aniline = to_e("Nc1ccccc1", 0);
-    let pyrrole = to_e("c1cc[nH]c1", 3);
+    let amide = held("CC(=O)N(C)C", 3);
+    let aniline = held("Nc1ccccc1", 0);
+    let pyrrole = held("c1cc[nH]c1", 3);
     assert!(aniline < amide && amide < pyrrole);
     assert!(aniline > 0.2);
     // A chlorine's hardly any.
-    assert!(to_e("Clc1ccccc1", 0) < 0.15);
+    assert!(held("Clc1ccccc1", 0) < 0.15);
 }
 
 #[test]
@@ -312,20 +350,20 @@ fn a_large_system() {
     let polyene = system(&"C=C".repeat(150));
     assert_eq!(polyene.atoms.len(), 300);
     assert!(polyene.homo.unwrap() > 0.0 && polyene.homo.unwrap() < 0.02);
-    assert!(
-        polyene
-            .atoms
-            .iter()
-            .all(|part| part.to_electrophile.is_none())
-    );
+    for part in &polyene.atoms {
+        assert_eq!(part.electrophile_cost, Cost::TooLarge);
+        assert_eq!(part.nucleophile_cost, Cost::TooLarge);
+        // Not for want of size: a carbon of a C=C has no pair to spread.
+        assert_eq!(part.pair_delocalisation, Cost::NotPossible);
+    }
     // Fullerene's 60, which is.
     let c60 = "c12c3c4c5c1c1c6c7c2c2c8c3c3c9c4c4c%10c5c5c1c1c6c6c%11c7c2c2c7c8c3c3c8c9c4c4c9c%10c5c5c1c1c6c6c%11c2c2c7c3c3c8c4c4c9c5c1c1c6c2c3c41";
     let c60 = system(c60);
     assert_eq!(c60.atoms.len(), 60);
     // Every atom is alike.
-    let first = c60.atoms[0].to_electrophile.unwrap();
+    let first = c60.atoms[0].electrophile_cost.energy().unwrap();
     for part in &c60.atoms {
-        close(part.to_electrophile, first, "fullerene");
+        close(part.electrophile_cost.energy(), first, "fullerene");
     }
     close(c60.homo, 0.618, "fullerene");
     close(c60.lumo, -0.139, "fullerene");

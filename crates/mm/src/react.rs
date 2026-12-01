@@ -39,8 +39,7 @@ fn describe(mol: &Molecule) -> String {
     let charges = partial_charges(mol);
     let mut out = String::new();
     for role in [Role::Nucleophile, Role::Electrophile] {
-        let mut found: Vec<&ReactiveSite> =
-            sites.iter().filter(|site| site.role() == role).collect();
+        let mut found: Vec<&ReactiveSite> = sites.of(role).iter().collect();
         // Stable, so sites that score alike stay in the order written.
         found.sort_by(|a, b| b.score.total_cmp(&a.score));
         let _ = writeln!(
@@ -60,6 +59,13 @@ fn describe(mol: &Molecule) -> String {
                 site.kind.name()
             );
         }
+    }
+    if !sites.unscored.is_empty() {
+        let _ = writeln!(
+            out,
+            "unscored  {} atoms of a π system too large to work through",
+            sites.unscored.len()
+        );
     }
     out
 }
@@ -85,6 +91,10 @@ mod tests {
         assert_eq!(
             described("CCCC"),
             "nucleophiles  none\nelectrophiles  none\n"
+        );
+        assert!(
+            described(&"C=C".repeat(150))
+                .ends_with("unscored  300 atoms of a π system too large to work through\n")
         );
         assert_eq!(
             described("CCBr"),

@@ -346,15 +346,18 @@ function groups(r) {
 }
 
 function reactivity(r) {
-  if (!r.reactivity.length) return null;
-  const of = (role) => r.reactivity.filter((s) => s.role === role).sort((a, b) => b.score - a.score);
+  const { nucleophiles, electrophiles, unscored } = r.reactivity;
+  if (!nucleophiles.length && !electrophiles.length && !unscored.length) return null;
   const row = (title, sites) => sites.length ? [
     h("h3", null, title),
-    h("div", { class: "chips" }, sites.map((s) => chip([s.atom], `${r.atoms[s.atom].label} ${s.score.toFixed(2)}`, s.kind))),
+    h("div", { class: "chips" }, [...sites].sort((a, b) => b.score - a.score)
+      .map((s) => chip([s.atom], `${r.atoms[s.atom].label} ${s.score.toFixed(2)}`, s.kind))),
   ] : [];
   return section("Reactive sites", "scored from 0 to 1, strongest first",
-    ...row("Nucleophiles", of("nucleophile")),
-    ...row("Electrophiles", of("electrophile")));
+    ...row("Nucleophiles", nucleophiles),
+    ...row("Electrophiles", electrophiles),
+    unscored.length ? h("div", { class: "chips" },
+      chip(unscored, "not scored", `${plural(unscored.length, "atom")} of a π system too large to work through`)) : null);
 }
 
 function locants(r) {

@@ -13,7 +13,7 @@ use mm_core::{
     AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Hybridisation, Molecule, Occupant,
 };
 
-use crate::pi_systems;
+use crate::{Cost, PiAtom, PiSystem, PiSystems, pi_systems};
 
 /// Which way the electrons go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -143,11 +143,10 @@ impl SiteKind {
 pub struct ReactiveSite {
     pub atom: AtomId,
     pub kind: SiteKind,
-    /// How strong, from 0 to 1. A thiolate or a carbocation is near 1, an
-    /// amine about 0.7, an aldehyde's carbon about 0.4, and the oxygen of
-    /// an ether or the carbon of an amide near 0. The two roles are scored
-    /// apart: a nucleophile's score says nothing against an
-    /// electrophile's.
+    /// How strong, from 0 to 1, among sites of the same [`Role`]. For a
+    /// nucleophile, a thiolate is near 1, an amine about 0.7 and the
+    /// oxygen of an ether near 0. For an electrophile, a carbocation is
+    /// near 1, an aldehyde's carbon about 0.4 and an ester's near 0.
     pub score: f64,
 }
 
@@ -157,9 +156,53 @@ impl ReactiveSite {
     }
 }
 
-/// The atoms of `mol` likely to react as nucleophiles and as electrophiles,
-/// in order of atom, an atom's nucleophile before its electrophile. An atom
-/// is listed at most once for each.
+/// The reactive sites of a molecule, as [`reactive_sites`] finds them.
+///
+/// The two roles are kept apart because their scores are on scales of
+/// their own: a nucleophile's 0.5 says nothing against an electrophile's.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ReactiveSites {
+    /// The atoms likely to give a pair of electrons, in order of atom. An
+    /// atom is listed at most once.
+    pub nucleophiles: Vec<ReactiveSite>,
+    /// The atoms likely to take a pair, in order of atom. An atom may be
+    /// in both lists.
+    pub electrophiles: Vec<ReactiveSite>,
+    /// The atoms of π systems too large to score, at more than 256
+    /// orbitals, in order of atom. One of these may be listed above all
+    /// the same, for a lone pair or a leaving group, but is not scored as
+    /// part of its π system, and one that is not listed might have been.
+    pub unscored: Vec<AtomId>,
+}
+
+impl ReactiveSites {
+    /// The sites of one role.
+    pub fn of(&self, role: Role) -> &[ReactiveSite] {
+        match role {
+            Role::Nucleophile => &self.nucleophiles,
+            Role::Electrophile => &self.electrophiles,
+        }
+    }
+
+    /// The site of `role` with the highest score, the first of those that
+    /// tie.
+    pub fn strongest(&self, role: Role) -> Option<&ReactiveSite> {
+        let mut best: Option<&ReactiveSite> = None;
+        for site in self.of(role) {
+            if best.is_none_or(|best| site.score > best.score) {
+                best = Some(site);
+            }
+        }
+        best
+    }
+
+    /// Whether there are no sites of either role.
+    pub fn is_empty(&self) -> bool {
+        self.nucleophiles.is_empty() && self.electrophiles.is_empty()
+    }
+}
+
+/// The atoms of `mol` likely to react as nucleophiles and as electrophiles.
 ///
 /// The molecule is taken as written: an amine is a nucleophile and the
 /// ammonium ion it becomes in acid is not, so the charges should be those
@@ -197,20 +240,18 @@ impl ReactiveSite {
 /// // Acrylamide, C=C–C(=O)–N: the far carbon is where a thiol adds.
 /// let acrylamide = mm_parse::smiles::parse("C=CC(=O)N").unwrap().into_molecule();
 /// let sites = reactive_sites(&acrylamide);
-/// let best = sites
-///     .iter()
-///     .filter(|site| site.role() == Role::Electrophile)
-///     .max_by(|a, b| a.score.total_cmp(&b.score))
-///     .unwrap();
+/// let best = sites.strongest(Role::Electrophile).unwrap();
 /// assert_eq!(best.atom.index(), 0);
 /// assert_eq!(best.kind, SiteKind::ConjugateAcceptor);
+/// // The oxygen and the nitrogen.
+/// assert_eq!(sites.nucleophiles.len(), 2);
 /// ```
-pub fn reactive_sites(mol: &Molecule) -> Vec<ReactiveSite> {
+pub fn reactive_sites(mol: &Molecule) -> ReactiveSites {
     let mut found = Found {
         nucleophiles: AtomMap::new(mol, None),
         electrophiles: AtomMap::new(mol, None),
     };
-    let pi = Pi::of(mol);
+    let pi = pi_systems(mol);
     for atom in mol.atoms() {
         lone_pair(atom, &pi, &mut found);
         pi_carbon(atom, &pi, &mut found);
@@ -220,26 +261,36 @@ pub fn reactive_sites(mol: &Molecule) -> Vec<ReactiveSite> {
     }
     share_between_oxygens(mol, &mut found);
 
-    let mut sites = Vec::new();
-    for id in found.nucleophiles.ids() {
-        for (kind, scale) in [found.nucleophiles[id], found.electrophiles[id]]
-            .into_iter()
-            .flatten()
-        {
-            let score = match kind.role() {
-                Role::Nucleophile => (scale + 8.0) / 30.0,
-                Role::Electrophile => (scale + 32.0) / 40.0,
-            };
-            if score >= LEAST {
-                sites.push(ReactiveSite {
-                    atom: id,
-                    kind,
-                    score: score.min(1.0),
-                });
-            }
-        }
+    // From a place on Mayr's scale to a score.
+    let listed = |sites: &AtomMap<Option<(SiteKind, f64)>>, least: f64, span: f64| {
+        sites
+            .iter()
+            .filter_map(|(atom, site)| {
+                let (kind, scale) = (*site)?;
+                let score = ((scale - least) / span).min(1.0);
+                (score >= LEAST).then_some(ReactiveSite { atom, kind, score })
+            })
+            .collect()
+    };
+    let too_large = |atom: AtomId| {
+        pi.of(atom).any(|(_, part)| {
+            [
+                part.electrophile_cost,
+                part.nucleophile_cost,
+                part.pair_delocalisation,
+            ]
+            .contains(&Cost::TooLarge)
+        })
+    };
+    ReactiveSites {
+        nucleophiles: listed(&found.nucleophiles, -8.0, 30.0),
+        electrophiles: listed(&found.electrophiles, -32.0, 40.0),
+        unscored: mol
+            .atoms()
+            .map(|atom| atom.id())
+            .filter(|&id| too_large(id))
+            .collect(),
     }
-    sites
 }
 
 /// The lowest score that is listed.
@@ -268,63 +319,41 @@ impl Found {
     }
 }
 
-/// Each atom's part in the π systems it is in, and whether each of those
-/// has a positive charge over all.
-#[derive(Clone, Copy)]
-struct System {
-    cation: bool,
-    lumo: Option<f64>,
+/// What it costs to give a pair at `atom`, from a π bond or as a lone pair
+/// spread over a π system, with the part of the atom's that costs least.
+fn giving(pi: &PiSystems, atom: AtomRef<'_>) -> Option<(PiAtom, f64)> {
+    pi.of(atom.id())
+        .filter_map(|(_, part)| {
+            let cost = match part.gives {
+                2 => part.pair_delocalisation,
+                _ => part.electrophile_cost,
+            };
+            Some((*part, cost.energy()?))
+        })
+        .min_by(|(_, a), (_, b)| a.total_cmp(b))
 }
 
-struct Pi {
-    of_atom: AtomMap<Vec<(crate::PiAtom, System)>>,
+/// What it costs to take a pair at `atom`, with the part of the atom's
+/// that costs least and its system.
+fn taking<'a>(pi: &'a PiSystems, atom: AtomRef<'_>) -> Option<(&'a PiSystem, PiAtom, f64)> {
+    pi.of(atom.id())
+        .filter_map(|(system, part)| Some((system, *part, part.nucleophile_cost.energy()?)))
+        .min_by(|(.., a), (.., b)| a.total_cmp(b))
 }
 
-impl Pi {
-    fn of(mol: &Molecule) -> Pi {
-        let mut of_atom = AtomMap::new(mol, Vec::new());
-        for system in pi_systems(mol) {
-            let charge: i32 = system
-                .atoms
-                .iter()
-                .map(|part| i32::from(mol.atom(part.atom).charge))
-                .sum();
-            for &part in &system.atoms {
-                let system = System {
-                    cation: charge > 0,
-                    lumo: system.lumo,
-                };
-                of_atom[part.atom].push((part, system));
-            }
-        }
-        Pi { of_atom }
-    }
+/// Whether the atom gives a lone pair to a π system.
+fn gives_pair(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
+    pi.of(atom.id()).any(|(_, part)| part.gives == 2)
+}
 
-    /// The least it costs any of the atom's systems to give a pair there.
-    fn to_electrophile(&self, atom: AtomRef<'_>) -> Option<crate::PiAtom> {
-        self.of_atom[atom.id()]
-            .iter()
-            .map(|&(part, _)| part)
-            .filter(|part| part.to_electrophile.is_some())
-            .min_by(|a, b| a.to_electrophile.partial_cmp(&b.to_electrophile).unwrap())
-    }
-
-    /// The least it costs any of the atom's systems to take a pair there,
-    /// and that system.
-    fn to_nucleophile(&self, atom: AtomRef<'_>) -> Option<(crate::PiAtom, System)> {
-        self.of_atom[atom.id()]
-            .iter()
-            .copied()
-            .filter(|(part, _)| part.to_nucleophile.is_some())
-            .min_by(|(a, _), (b, _)| a.to_nucleophile.partial_cmp(&b.to_nucleophile).unwrap())
-    }
-
-    /// Whether the atom gives a lone pair to a π system.
-    fn gives_pair(&self, atom: AtomRef<'_>) -> bool {
-        self.of_atom[atom.id()]
-            .iter()
-            .any(|(part, _)| part.gives == 2)
-    }
+/// Whether the atoms of `system` have a positive charge between them.
+fn is_cation(system: &PiSystem, mol: &Molecule) -> bool {
+    let charge: i32 = system
+        .atoms
+        .iter()
+        .map(|part| i32::from(mol.atom(part.atom).charge))
+        .sum();
+    charge > 0
 }
 
 fn is(atom: AtomRef<'_>, element: Element) -> bool {
@@ -363,7 +392,7 @@ fn is_halogen(atom: AtomRef<'_>) -> bool {
 }
 
 /// A nucleophile by a lone pair.
-fn lone_pair(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
+fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     let Some(orbitals) = atom.valence_orbitals() else {
         return;
     };
@@ -407,10 +436,8 @@ fn lone_pair(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
         // The oxygen of a C=O, more willing where the carbon has a donor,
         // as an amide's does.
         Element::Oxygen if around.len() == 1 && atom.hydrogen_count() == 0 => {
-            let cost = pi
-                .to_electrophile(atom)
-                .and_then(|part| part.to_electrophile);
-            (SiteKind::LonePair, 2.0 + 12.0 * (1.1 - cost.unwrap_or(1.1)))
+            let cost = pi.electrophile_cost(atom.id()).energy().unwrap_or(1.1);
+            (SiteKind::LonePair, 2.0 + 12.0 * (1.1 - cost))
         }
         Element::Oxygen if atom.hydrogen_count() > 0 => (SiteKind::LonePair, 6.0),
         Element::Oxygen => (SiteKind::LonePair, 4.0),
@@ -448,7 +475,7 @@ fn lone_pair(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
         scale -= 8.0;
     }
     // A carbon giving its pair to a π system is scored as part of it.
-    if is(atom, Element::Carbon) && pi.gives_pair(atom) {
+    if is(atom, Element::Carbon) && gives_pair(pi, atom) {
         return;
     }
     let kind = if free || kind != SiteKind::LonePair {
@@ -456,11 +483,8 @@ fn lone_pair(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
     } else {
         SiteKind::ConjugatedLonePair
     };
-    if pi.gives_pair(atom) {
-        let gained = pi
-            .to_electrophile(atom)
-            .and_then(|part| part.to_electrophile)
-            .unwrap_or(0.0);
+    if gives_pair(pi, atom) {
+        let gained = pi.pair_delocalisation(atom.id()).energy().unwrap_or(0.0);
         scale -= HELD * gained * gained;
     }
     // A sulfonamide's nitrogen, a sulfonate's or a phosphate's oxygen.
@@ -472,19 +496,18 @@ fn lone_pair(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
 }
 
 /// A carbon that gives electrons from a π system.
-fn pi_carbon(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
+fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     if !is(atom, Element::Carbon) {
         return;
     }
-    let Some(part) = pi.to_electrophile(atom) else {
+    let Some((part, cost)) = giving(pi, atom) else {
         return;
     };
-    let cost = part.to_electrophile.expect("chosen for having one");
     // No nucleophile if it would sooner take a pair than give one.
-    if part.gives < 2
-        && part
-            .to_nucleophile
-            .is_some_and(|taking| taking + 0.1 < cost)
+    if part
+        .nucleophile_cost
+        .energy()
+        .is_some_and(|taking| taking + 0.1 < cost)
     {
         return;
     }
@@ -494,7 +517,7 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
     let pushed = |carbon: AtomRef<'_>| {
         carbon
             .neighbours()
-            .any(|to| !is(to, Element::Carbon) && pi.gives_pair(to))
+            .any(|to| !is(to, Element::Carbon) && gives_pair(pi, to))
     };
     let donor = pushed(atom)
         || atom
@@ -519,14 +542,13 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
 
 /// A carbon or boron that takes electrons into a π system or an empty
 /// orbital.
-fn pi_acceptor(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
+fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     if !matches!(atom.element, Element::Carbon | Element::Boron) {
         return;
     }
-    let Some((part, system)) = pi.to_nucleophile(atom) else {
+    let Some((system, part, cost)) = taking(pi, atom) else {
         return;
     };
-    let cost = part.to_nucleophile.expect("chosen for having one");
     let aromatic = in_aromatic_ring(atom);
     // A system pulled from both ends, as a maleimide's or a quinone's is,
     // has an empty orbital lower than the cost of adding to it lets on.
@@ -556,7 +578,8 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
     // only if the system is pulled towards something further on, which
     // shows as its being readier to take than to give.
     let pulled = part
-        .to_electrophile
+        .electrophile_cost
+        .energy()
         .is_none_or(|giving| cost + 0.1 < giving);
     if matches!(
         kind,
@@ -583,7 +606,7 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &Pi, found: &mut Found) {
     // A cation takes a pair far more readily than its π energy says, there
     // being no charges to pull apart: most where the charge is drawn, and
     // on the carbons of a ring that share it, less.
-    if system.cation {
+    if is_cation(system, atom.molecule()) {
         scale += if aromatic { 8.0 } else { 20.0 };
     }
     match kind {

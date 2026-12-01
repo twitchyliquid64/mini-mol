@@ -65,6 +65,10 @@ pub struct PiSystem {
 }
 
 /// One atom's part in a [`PiSystem`].
+///
+/// Its three costs are energies in units of β, and the less a cost, the
+/// readier the atom. Which of them it has turns on what it
+/// [`gives`](Self::gives).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PiAtom {
     pub atom: AtomId,
@@ -73,26 +77,149 @@ pub struct PiAtom {
     pub gives: u8,
     /// What it costs the system to give two electrons at this atom to a
     /// bond with an electrophile: Wheland's localisation energy, the π
-    /// energy lost when the atom and two electrons are taken out, in units
-    /// of β. The less, the readier: 2 for a carbon of ethene, 2.54 for one
-    /// of benzene, and 1.2 for the far carbon of an enamine. For an atom
-    /// giving a lone pair it is what the pair gains by being spread over
-    /// the system, and so loses on being used: 0.8 for the nitrogen of an
-    /// amide.
+    /// energy lost when the atom and two electrons are taken out. 2 for a
+    /// carbon of ethene, 2.54 for one of benzene, and 1.2 for the far
+    /// carbon of an enamine.
     ///
-    /// `None` if the system has not two electrons to give, or is too large
-    /// to work through, at more than 256 orbitals.
-    pub to_electrophile: Option<f64>,
+    /// [`NotPossible`](Cost::NotPossible) for an atom giving a lone pair,
+    /// which has [`pair_delocalisation`](Self::pair_delocalisation) in its
+    /// place, and where the system has not two electrons to give.
+    pub electrophile_cost: Cost,
     /// What it costs the system to take a nucleophile's pair at this atom:
     /// the π energy lost when the atom is taken out and its electrons stay.
     /// 2 for a carbon of ethene, 1.5 for that of a ketone and nothing for a
-    /// carbocation with no neighbours to help it.
+    /// carbocation with no neighbours to help it. Less by one and a half
+    /// times what a carbon's σ charge adds to its `h`, the new bond being
+    /// the stronger for it.
     ///
-    /// `None` for an atom giving a lone pair, which has no room, where the
-    /// rest of the system has no room either, or where it is too large.
-    /// Less by one and a half times what the carbon's σ charge adds to its
-    /// `h`, the new bond being the stronger for it.
-    pub to_nucleophile: Option<f64>,
+    /// [`NotPossible`](Cost::NotPossible) for an atom giving a lone pair,
+    /// which has no room, and where the rest of the system has none.
+    pub nucleophile_cost: Cost,
+    /// For an atom giving a lone pair, what the pair gains by being spread
+    /// over the system, and so loses on being used to make a bond: 0.8 for
+    /// the nitrogen of an amide, 0.45 for that of aniline, and next to
+    /// nothing for a chlorine on a benzene ring. It is a localisation
+    /// energy as [`electrophile_cost`](Self::electrophile_cost) is, but
+    /// counted from the pair on its own atom, so one is to be set against
+    /// the other only for carbon.
+    ///
+    /// [`NotPossible`](Cost::NotPossible) for any other atom.
+    pub pair_delocalisation: Cost,
+}
+
+/// What a bond at one atom costs its π system, or why there is no saying.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Cost {
+    /// An energy in units of β. The less, the readier.
+    Energy(f64),
+    /// No such bond can be made at this atom: it has no pair to give or no
+    /// room to take one, or the system has not the electrons or the room.
+    NotPossible,
+    /// The system is too large to work through atom by atom, at more than
+    /// 256 orbitals. The bond may well be possible.
+    TooLarge,
+}
+
+impl Cost {
+    /// The energy, if there is one.
+    pub const fn energy(self) -> Option<f64> {
+        match self {
+            Cost::Energy(energy) => Some(energy),
+            Cost::NotPossible | Cost::TooLarge => None,
+        }
+    }
+
+    fn map(self, with: impl FnOnce(f64) -> f64) -> Cost {
+        match self {
+            Cost::Energy(energy) => Cost::Energy(with(energy)),
+            other => other,
+        }
+    }
+
+    /// The lesser of two: the lower energy, and failing an energy, that
+    /// there might have been one.
+    fn least(self, other: Cost) -> Cost {
+        match (self, other) {
+            (Cost::Energy(a), Cost::Energy(b)) => Cost::Energy(a.min(b)),
+            (Cost::Energy(a), _) | (_, Cost::Energy(a)) => Cost::Energy(a),
+            (Cost::TooLarge, _) | (_, Cost::TooLarge) => Cost::TooLarge,
+            (Cost::NotPossible, Cost::NotPossible) => Cost::NotPossible,
+        }
+    }
+}
+
+/// The π systems of a molecule, as [`pi_systems`] finds them: a slice of
+/// [`PiSystem`], in order of the first atom of each, that can also be asked
+/// about one atom.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PiSystems {
+    systems: Vec<PiSystem>,
+    /// For each atom, the systems it is in and its place in each.
+    of_atom: AtomMap<Vec<(usize, usize)>>,
+}
+
+impl PiSystems {
+    /// The systems, in order of the first atom of each.
+    pub fn systems(&self) -> &[PiSystem] {
+        &self.systems
+    }
+
+    /// The parts `atom` has in π systems, each with its system: none for an
+    /// atom with no p orbital in one, and two for a carbon of a triple
+    /// bond.
+    pub fn of(&self, atom: AtomId) -> impl Iterator<Item = (&PiSystem, &PiAtom)> {
+        let places = self.of_atom.get(atom).map_or(&[][..], Vec::as_slice);
+        places.iter().map(|&(system, part)| {
+            let system = &self.systems[system];
+            (system, &system.atoms[part])
+        })
+    }
+
+    /// Whether `atom` is in a π system.
+    pub fn contains(&self, atom: AtomId) -> bool {
+        self.of(atom).next().is_some()
+    }
+
+    /// The least [`electrophile_cost`](PiAtom::electrophile_cost) of `atom`
+    /// across the systems it is in. [`NotPossible`](Cost::NotPossible) for
+    /// an atom in none.
+    pub fn electrophile_cost(&self, atom: AtomId) -> Cost {
+        self.least(atom, |part| part.electrophile_cost)
+    }
+
+    /// The least [`nucleophile_cost`](PiAtom::nucleophile_cost) of `atom`
+    /// across the systems it is in.
+    pub fn nucleophile_cost(&self, atom: AtomId) -> Cost {
+        self.least(atom, |part| part.nucleophile_cost)
+    }
+
+    /// The [`pair_delocalisation`](PiAtom::pair_delocalisation) of `atom`.
+    pub fn pair_delocalisation(&self, atom: AtomId) -> Cost {
+        self.least(atom, |part| part.pair_delocalisation)
+    }
+
+    fn least(&self, atom: AtomId, cost: impl Fn(&PiAtom) -> Cost) -> Cost {
+        self.of(atom)
+            .map(|(_, part)| cost(part))
+            .fold(Cost::NotPossible, Cost::least)
+    }
+}
+
+impl std::ops::Deref for PiSystems {
+    type Target = [PiSystem];
+
+    fn deref(&self) -> &[PiSystem] {
+        &self.systems
+    }
+}
+
+impl<'a> IntoIterator for &'a PiSystems {
+    type Item = &'a PiSystem;
+    type IntoIter = std::slice::Iter<'a, PiSystem>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.systems.iter()
+    }
 }
 
 /// The π systems of `mol`, in order of the first atom of each.
@@ -115,12 +242,14 @@ pub struct PiAtom {
 /// // Acrolein, C=C–C=O. A nucleophile adds to the carbonyl carbon or the
 /// // far end of the double bond, and not to the carbon between.
 /// let acrolein = mm_parse::smiles::parse("C=CC=O").unwrap().into_molecule();
-/// let systems = pi_systems(&acrolein);
-/// let [far, between, carbonyl, _oxygen] = systems[0].atoms[..] else { panic!() };
-/// assert!(carbonyl.to_nucleophile < between.to_nucleophile);
-/// assert!(far.to_nucleophile < between.to_nucleophile);
+/// let pi = pi_systems(&acrolein);
+/// assert_eq!((pi.len(), pi[0].electrons), (1, 4));
+/// let ids: Vec<_> = acrolein.atoms().map(|atom| atom.id()).collect();
+/// let cost = |atom: usize| pi.nucleophile_cost(ids[atom]).energy().unwrap();
+/// let (far, between, carbonyl) = (cost(0), cost(1), cost(2));
+/// assert!(far < between && carbonyl < between);
 /// ```
-pub fn pi_systems(mol: &Molecule) -> Vec<PiSystem> {
+pub fn pi_systems(mol: &Molecule) -> PiSystems {
     let basis = Basis::of(mol);
     let mut seen = vec![false; basis.orbitals.len()];
     let mut systems = Vec::new();
@@ -145,7 +274,13 @@ pub fn pi_systems(mol: &Molecule) -> Vec<PiSystem> {
         systems.push(basis.solve(&members));
     }
     systems.sort_by_key(|system| system.atoms[0].atom);
-    systems
+    let mut of_atom = AtomMap::new(mol, Vec::new());
+    for (index, system) in systems.iter().enumerate() {
+        for (place, part) in system.atoms.iter().enumerate() {
+            of_atom[part.atom].push((index, place));
+        }
+    }
+    PiSystems { systems, of_atom }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -349,16 +484,23 @@ impl Basis {
         };
         let lumo = energies.get(full).copied();
 
-        // The system without one atom, holding `left` electrons.
-        let without = |row: usize, left: Option<u32>| -> Option<f64> {
+        // What the system loses without one atom, the rest holding `left`
+        // electrons.
+        let without = |row: usize, left: Option<u32>| -> Cost {
+            let Some(left) = left else {
+                return Cost::NotPossible;
+            };
             if n > MOST_LOCALISED {
-                return None;
+                return Cost::TooLarge;
             }
             let mut rest = Vec::with_capacity((n - 1) * (n - 1));
             for i in (0..n).filter(|&i| i != row) {
                 rest.extend((0..n).filter(|&j| j != row).map(|j| matrix[i * n + j]));
             }
-            filled_energy(&eigenvalues(rest, n - 1), left?)
+            match filled_energy(&eigenvalues(rest, n - 1), left) {
+                Some(rest) => Cost::Energy(whole - rest),
+                None => Cost::NotPossible,
+            }
         };
         let atoms = members
             .iter()
@@ -372,21 +514,20 @@ impl Basis {
                     induced,
                     ..
                 } = self.orbitals[orbital];
+                let pair = gives == 2;
                 // The two electrons end on the atom, which holds them at
                 // its own energy.
-                let to_electrophile =
-                    without(row, electrons.checked_sub(2)).map(|rest| whole - rest - 2.0 * h);
+                let giving = without(row, electrons.checked_sub(2)).map(|lost| lost - 2.0 * h);
                 // The new bond is the stronger for the pull of the atom's
                 // neighbours.
-                let to_nucleophile = match gives {
-                    2 => None,
-                    _ => without(row, Some(electrons)).map(|rest| whole - rest - 1.5 * induced),
-                };
+                let taking = without(row, Some(electrons)).map(|lost| lost - 1.5 * induced);
+                let unless = |not: bool, cost: Cost| if not { Cost::NotPossible } else { cost };
                 PiAtom {
                     atom,
                     gives,
-                    to_electrophile,
-                    to_nucleophile,
+                    electrophile_cost: unless(pair, giving),
+                    nucleophile_cost: unless(pair, taking),
+                    pair_delocalisation: unless(!pair, giving),
                 }
             })
             .collect();

@@ -7,8 +7,8 @@
 //! the report can point at them in the drawing.
 
 use mm_algo::{
-    RingNumbering, compound_class, functional_groups, partial_charges, reactive_sites,
-    ring_numberings,
+    ReactiveSite, RingNumbering, compound_class, functional_groups, partial_charges,
+    reactive_sites, ring_numberings,
 };
 use mm_bio::sequence::{CodonTable, NucleicKind};
 use mm_bio::{
@@ -567,14 +567,21 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
 
 /// The atoms likely to react as nucleophiles and as electrophiles.
 fn reactivity(mol: &Molecule) -> Json {
-    Json::array(reactive_sites(mol).iter().map(|site| {
-        Json::object([
-            ("atom", site.atom.index().into()),
-            ("role", site.role().name().into()),
-            ("kind", site.kind.name().into()),
-            ("score", hundredths(site.score).into()),
-        ])
-    }))
+    let found = reactive_sites(mol);
+    let sites = |sites: &[ReactiveSite]| {
+        Json::array(sites.iter().map(|site| {
+            Json::object([
+                ("atom", site.atom.index().into()),
+                ("kind", site.kind.name().into()),
+                ("score", hundredths(site.score).into()),
+            ])
+        }))
+    };
+    Json::object([
+        ("nucleophiles", sites(&found.nucleophiles)),
+        ("electrophiles", sites(&found.electrophiles)),
+        ("unscored", ids(&found.unscored)),
+    ])
 }
 
 /// `value` to two places, which is all a score or a partial charge is
@@ -1054,6 +1061,11 @@ mod tests {
             "CC(C)O",
             r#""groups":[{"kind":"secondary alcohol","atoms":[1,3]}]"#,
         );
+        has(
+            "CCBr",
+            r#""reactivity":{"nucleophiles":[],"electrophiles":[{"atom":1,"kind":"leaving group","score":0.5}],"unscored":[]}"#,
+        );
+        has("CCBr", r#""partialCharge":-0.09"#);
     }
 
     #[test]

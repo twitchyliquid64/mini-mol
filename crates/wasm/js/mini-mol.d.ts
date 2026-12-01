@@ -54,17 +54,17 @@ export interface Report {
   /** Functional groups, in order of the first atom of each. */
   groups: { kind: string; atoms: number[] }[];
   /**
-   * The atoms likely to react, in order of atom: those that give a pair of
-   * electrons to a new bond, and those that take one. `kind` says why:
-   * `lone pair`, `carbonyl carbon`, `conjugate acceptor`. `score` runs from
-   * 0 to 1 and orders the sites of each role; it is no rate.
+   * The atoms likely to react: those that give a pair of electrons to a new
+   * bond, and those that take one, each in order of atom. The two are
+   * scored on scales of their own, so a score orders the sites of one list
+   * and says nothing against the other. It is no rate.
    */
   reactivity: {
-    atom: number;
-    role: "nucleophile" | "electrophile";
-    kind: string;
-    score: number;
-  }[];
+    nucleophiles: ReactiveSite[];
+    electrophiles: ReactiveSite[];
+    /** Atoms of a π system too large to score as part of it. */
+    unscored: number[];
+  };
   atoms: Atom[];
   bonds: Bond[];
   stereo: {
@@ -124,6 +124,14 @@ export interface Report {
 }
 
 export type Huckel = "aromatic" | "not aromatic" | "unknown";
+
+export interface ReactiveSite {
+  atom: number;
+  /** Why: `lone pair`, `carbonyl carbon`, `conjugate acceptor`. */
+  kind: string;
+  /** From 0 to 1. */
+  score: number;
+}
 
 export interface Atom {
   index: number;

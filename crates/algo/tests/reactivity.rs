@@ -1,12 +1,12 @@
 //! `reactive_sites`, on molecules read from SMILES. Atoms are given by
 //! their place in the SMILES, from 0.
 
-use mm_algo::{ReactiveSite, Role, SiteKind, reactive_sites};
+use mm_algo::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 use mm_parse::smiles;
 
 use Role::{Electrophile, Nucleophile};
 
-fn sites(input: &str) -> Vec<ReactiveSite> {
+fn sites(input: &str) -> ReactiveSites {
     let mol = smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
         .into_molecule();
@@ -14,9 +14,12 @@ fn sites(input: &str) -> Vec<ReactiveSite> {
 }
 
 fn site(input: &str, atom: usize, role: Role) -> Option<ReactiveSite> {
-    sites(input)
-        .into_iter()
-        .find(|site| site.atom.index() == atom && site.role() == role)
+    let found = sites(input);
+    found
+        .of(role)
+        .iter()
+        .find(|site| site.atom.index() == atom)
+        .copied()
 }
 
 /// The score of `atom` in `role`, or zero if it is not listed.
@@ -27,9 +30,7 @@ fn score(input: &str, atom: usize, role: Role) -> f64 {
 /// The atom with the best score in `role`, and why.
 fn best(input: &str, role: Role) -> (usize, SiteKind) {
     sites(input)
-        .into_iter()
-        .filter(|site| site.role() == role)
-        .max_by(|a, b| a.score.total_cmp(&b.score))
+        .strongest(role)
         .map(|site| (site.atom.index(), site.kind))
         .unwrap_or_else(|| panic!("{input}: no {}", role.name()))
 }
@@ -64,14 +65,19 @@ fn scores_are_between_nought_and_one_and_in_order_of_atom() {
     ] {
         let found = sites(input);
         assert!(!found.is_empty(), "{input}");
-        for site in &found {
-            assert!((0.05..=1.0).contains(&site.score), "{input}: {site:?}");
+        assert!(found.unscored.is_empty(), "{input}");
+        for role in [Nucleophile, Electrophile] {
+            let of_role = found.of(role);
+            for site in of_role {
+                assert_eq!(site.role(), role, "{input}: {site:?}");
+                assert!((0.05..=1.0).contains(&site.score), "{input}: {site:?}");
+            }
+            // In order of atom, each once.
+            assert!(of_role.windows(2).all(|pair| pair[0].atom < pair[1].atom));
+            let strongest = found.strongest(role).map(|site| site.score);
+            let highest = of_role.iter().map(|site| site.score).reduce(f64::max);
+            assert_eq!(strongest, highest, "{input}");
         }
-        let places: Vec<_> = found.iter().map(|site| (site.atom, site.role())).collect();
-        let mut sorted = places.clone();
-        sorted.sort();
-        sorted.dedup();
-        assert_eq!(places, sorted, "{input}");
     }
 }
 
@@ -127,11 +133,7 @@ fn an_amide_reacts_at_oxygen() {
 fn a_charge_makes_and_unmakes_a_nucleophile() {
     // An ammonium ion has no pair to give.
     assert!(site("CC[NH3+]", 2, Nucleophile).is_none());
-    assert!(
-        sites("C[N+](C)(C)C")
-            .iter()
-            .all(|site| site.role() == Electrophile)
-    );
+    assert!(sites("C[N+](C)(C)C").nucleophiles.is_empty());
     // A carboxylate over its acid, a phenoxide over its phenol.
     assert!(score("CC(=O)[O-]", 3, Nucleophile) > score("CC(=O)O", 3, Nucleophile));
     assert!(score("[O-]c1ccccc1", 0, Nucleophile) > score("Oc1ccccc1", 0, Nucleophile));
@@ -148,10 +150,9 @@ fn groups_that_hold_a_pair_back() {
     assert!(score("CS(=O)(=O)NC", 4, Nucleophile) < score("CNC", 1, Nucleophile) - 0.3);
     // The oxygens of a nitro group and of a sulfone are no nucleophiles.
     for input in ["C[N+](=O)[O-]", "CN(=O)=O", "CS(C)(=O)=O"] {
-        let oxygens = sites(input)
-            .into_iter()
-            .filter(|site| site.role() == Nucleophile && site.kind == SiteKind::LonePair)
-            .count();
+        let found = sites(input);
+        let pairs = found.nucleophiles.iter();
+        let oxygens = pairs.filter(|site| site.kind == SiteKind::LonePair).count();
         assert_eq!(oxygens, 0, "{input}");
     }
 }
@@ -203,11 +204,7 @@ fn aromatic_rings() {
     let anisole = "COc1ccccc1";
     assert!(score(anisole, 3, Nucleophile) > score(anisole, 4, Nucleophile));
     assert!(score(anisole, 5, Nucleophile) > score(anisole, 4, Nucleophile));
-    assert!(
-        sites("O=[N+]([O-])c1ccccc1")
-            .iter()
-            .all(|site| site.role() == Electrophile)
-    );
+    assert!(sites("O=[N+]([O-])c1ccccc1").nucleophiles.is_empty());
 }
 
 #[test]
@@ -321,11 +318,7 @@ fn strained_rings() {
     assert!(score(epoxide, 2, Electrophile) > score(epoxide, 1, Electrophile));
     assert!(score("C1CO1", 0, Electrophile) > score("C1CN1", 0, Electrophile));
     // Tetrahydrofuran is not strained.
-    assert!(
-        sites("C1CCOC1")
-            .iter()
-            .all(|site| site.role() == Nucleophile)
-    );
+    assert!(sites("C1CCOC1").electrophiles.is_empty());
 }
 
 #[test]
@@ -373,11 +366,23 @@ fn acidic_carbons() {
     assert!(site("CC(=O)N(C)C", 0, Nucleophile).is_none());
     assert!(site("CC(C)(C)C(C)=O", 1, Nucleophile).is_none());
     // No Cα of a peptide.
-    assert!(
-        sites("NCC(=O)NC(C)C(=O)O")
-            .iter()
-            .all(|site| site.kind != SiteKind::AlphaCarbon)
-    );
+    let peptide = sites("NCC(=O)NC(C)C(=O)O");
+    let mut kinds = peptide.nucleophiles.iter().map(|site| site.kind);
+    assert!(kinds.all(|kind| kind != SiteKind::AlphaCarbon));
+}
+
+#[test]
+fn a_system_too_large_to_score_is_said_to_be() {
+    // A chain of 300 carbons with an amine at one end and a bromide at the
+    // other: the two ends are found, and the chain is listed as unscored.
+    let found = sites(&format!("NC{}CBr", "C=C".repeat(150)));
+    assert_eq!(found.unscored.len(), 300);
+    assert_eq!(found.unscored[0].index(), 2);
+    let kinds = |sites: &[ReactiveSite]| sites.iter().map(|site| site.kind).collect::<Vec<_>>();
+    assert_eq!(kinds(&found.nucleophiles), [SiteKind::LonePair]);
+    assert_eq!(kinds(&found.electrophiles), [SiteKind::LeavingGroup]);
+    // One small enough has none.
+    assert!(sites(&"C=C".repeat(20)).unscored.is_empty());
 }
 
 #[test]

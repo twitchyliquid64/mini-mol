@@ -287,7 +287,7 @@ assert_eq!(groups[0].kind, GroupKind::Alcohol(Degree::Secondary));
 Find where a molecule is likely to react (`mm-algo`):
 
 ```rust
-use mm_algo::{Role, SiteKind, partial_charges, pi_systems, reactive_sites};
+use mm_algo::{Cost, Role, SiteKind, partial_charges, pi_systems, reactive_sites};
 
 let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 
@@ -295,24 +295,32 @@ let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 // thiol adds, and the oxygen, not the nitrogen, is what gives a pair.
 let acrylamide = read("C=CC(=O)N");
 let sites = reactive_sites(&acrylamide);
-let best = |role| {
-    let of_role = sites.iter().filter(|site| site.role() == role);
-    of_role.max_by(|a, b| a.score.total_cmp(&b.score)).unwrap()
-};
-let electrophile = best(Role::Electrophile);
+let electrophile = sites.strongest(Role::Electrophile).unwrap();
 assert_eq!((electrophile.atom.index(), electrophile.kind), (0, SiteKind::ConjugateAcceptor));
-assert_eq!(best(Role::Nucleophile).atom.index(), 3);
+assert_eq!(sites.strongest(Role::Nucleophile).unwrap().atom.index(), 3);
+// Nucleophiles and electrophiles are scored on scales of their own, and
+// kept in lists of their own.
+assert_eq!((sites.nucleophiles.len(), sites.electrophiles.len()), (2, 1));
 
 // What the scores rest on. Gasteiger's partial charges, from the σ bonds:
 let charges = partial_charges(&acrylamide);
 assert!(charges.values()[2] > 0.2 && charges.values()[3] < -0.2);
 
 // and Hückel's method for the π electrons, which gives what it costs the
-// system to make a bond at each atom. Benzene's 2.536 is Wheland's.
+// system to make a bond at each atom: the less, the readier.
+let pi = pi_systems(&acrylamide);
+let ids: Vec<_> = acrylamide.atoms().map(|atom| atom.id()).collect();
+let taking = |atom: usize| pi.nucleophile_cost(ids[atom]).energy().unwrap();
+assert!(taking(0) < taking(2) && taking(2) < taking(1));
+// The nitrogen has no room for a pair, having given its own to the system.
+assert_eq!(pi.nucleophile_cost(ids[4]), Cost::NotPossible);
+assert!(pi.pair_delocalisation(ids[4]).energy().unwrap() > 0.5);
+
+// Benzene's 2.536 is Wheland's.
 let benzene = read("c1ccccc1");
 let ring = &pi_systems(&benzene)[0];
 assert_eq!((ring.electrons, ring.homo.map(f64::round)), (6, Some(1.0)));
-assert!((ring.atoms[0].to_electrophile.unwrap() - 2.536).abs() < 1e-3);
+assert_eq!(ring.atoms[0].electrophile_cost.energy().map(|cost| (cost * 1e3).round()), Some(2536.0));
 ```
 
 Take charges off, cut a piece out, and compare without stereo (`mm-algo`):
@@ -499,7 +507,7 @@ For anything else, `mm_algo::functional_groups` lists its groups: alcohols (prim
 
 ## Nucleophiles and electrophiles
 
-`mm_algo::reactive_sites` lists the atoms of a molecule likely to give a pair of electrons to a new bond and those likely to take one, each with why and a score from 0 to 1. `mm react` prints them, and the WebAssembly report has them as `reactivity`.
+`mm_algo::reactive_sites` lists the atoms of a molecule likely to give a pair of electrons to a new bond and those likely to take one, each with why and a score from 0 to 1. `mm react` prints them, and the WebAssembly report has them as `reactivity`. The two roles come as two lists, their scores being on scales of their own.
 
 The sites are found by rule, and scored by three things:
 
@@ -514,7 +522,7 @@ What the score is not: a rate. Nothing is known of the solvent, the other reacta
 - Benzofuran and benzothiophene are given an electrophile at the 3 position, where they take one at 2.
 - Halogens on a benzene ring come out weakly activating, their pull through the σ bonds being left out of the ring.
 - Acidic hydrogens, metals and anything bonded to one, radicals, and pericyclic reactions.
-- A π system of more than 256 orbitals is too large for its carbons to be scored.
+- A π system of more than 256 orbitals is too large for its carbons to be scored. Its atoms are listed as `unscored`, and their costs are `Cost::TooLarge`, which is not the `Cost::NotPossible` of a bond that cannot be made.
 
 Every kind of chain is found the same way: find the units, say which follows which, and name each unit by comparing its variable part with one cut from a reference molecule. A new variant, noncanonical amino acid, cap or base is a row in a table.
 
