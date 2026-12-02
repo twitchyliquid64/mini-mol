@@ -101,8 +101,17 @@
   h2 small { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 6px; }
   h3 { margin: 14px 0 6px; font-size: 14px; }
 
-  #diagram { display: flex; align-items: center; justify-content: center; min-height: 260px; }
+  #diagram { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 260px; }
+  #drawing { display: flex; align-items: center; justify-content: center; }
   #diagram svg { max-width: 100%; height: auto; max-height: 460px; overflow: visible; }
+  /* Shrunk to fit past reading: drag to pan, pinch or ⌘/Ctrl-scroll to zoom. */
+  #diagram.zoomable svg { cursor: grab; touch-action: pan-x pan-y; }
+  #diagram.zoomed svg { overflow: hidden; touch-action: none; }
+  #diagram.panning svg { cursor: grabbing; }
+  #zoom { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; align-items: center; padding: 2px; border-radius: 999px; background: var(--panel); }
+  #zoom[hidden] { display: none; }
+  #zoom span { font-size: 12px; color: var(--muted); margin-right: 4px; }
+  #zoom button { min-width: 28px; padding: 2px 8px; background: var(--panel); }
   #diagram .halo { fill: var(--mark); opacity: 0; pointer-events: none; }
   #diagram .halo.on { opacity: 0.5; }
   #diagram .hit { fill: transparent; cursor: default; }
@@ -150,7 +159,15 @@
   <div id="error" hidden></div>
   <div id="report" hidden>
     <div id="top">
-      <div class="panel" id="diagram"></div>
+      <div class="panel" id="diagram">
+        <div id="drawing"></div>
+        <div id="zoom" hidden>
+          <span>drag · pinch or ⌘-scroll</span>
+          <button class="chip" type="button" data-zoom="out" aria-label="Zoom out">−</button>
+          <button class="chip" type="button" data-zoom="in" aria-label="Zoom in">+</button>
+          <button class="chip" type="button" data-zoom="fit">fit</button>
+        </div>
+      </div>
       <div class="panel" id="summary"></div>
     </div>
     <div id="sections"></div>
@@ -439,7 +456,7 @@ function extras(r) {
 let halos = [];
 
 function draw(r) {
-  const holder = $("diagram");
+  const holder = $("drawing");
   // The SVG is the module's own, with every label escaped as it is drawn.
   holder.innerHTML = r.drawing.svg;
   const svg = holder.querySelector("svg");
@@ -466,7 +483,152 @@ function draw(r) {
   });
   svg.prepend(under);
   svg.append(over);
+  view.attach(svg);
 }
+
+// Panning and zooming, by moving the drawing's viewBox, for when fitting it
+// to the panel leaves it too small to read.
+
+const view = (() => {
+  const panel = $("diagram"), controls = $("zoom");
+  const SMALL = 0.75; // shrunk below this much, it can be zoomed
+  const MOST = 2; // and zoomed in to twice its natural size
+  let svg = null, whole = null, box = null, natural = 1;
+
+  const pixels = () => svg.getBoundingClientRect();
+  // Drawing units per screen pixel, as it stands.
+  const unit = () => box.w / pixels().width;
+  const zoomed = () => box.w < whole.w - 1e-6;
+
+  function apply() {
+    // Never smaller than the whole drawing, and never off its edges.
+    const least = Math.min(1, pixels().width / (natural * MOST) / whole.w);
+    const k = Math.min(1, Math.max(box.w / whole.w, least));
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    box.w = whole.w * k;
+    box.h = whole.h * k;
+    box.x = Math.min(Math.max(cx - box.w / 2, whole.x), whole.x + whole.w - box.w);
+    box.y = Math.min(Math.max(cy - box.h / 2, whole.y), whole.y + whole.h - box.h);
+    svg.setAttribute("viewBox", `${box.x} ${box.y} ${box.w} ${box.h}`);
+    panel.classList.toggle("zoomed", zoomed());
+  }
+
+  /** Zooms by `factor` about a point on the screen, the middle by default. */
+  function zoom(factor, clientX, clientY) {
+    const r = pixels();
+    const fx = clientX === undefined ? 0.5 : (clientX - r.left) / r.width;
+    const fy = clientY === undefined ? 0.5 : (clientY - r.top) / r.height;
+    const px = box.x + fx * box.w, py = box.y + fy * box.h;
+    box.w /= factor;
+    box.h /= factor;
+    box.x = px - fx * box.w;
+    box.y = py - fy * box.h;
+    apply();
+  }
+
+  function fit() {
+    box = { ...whole };
+    apply();
+  }
+
+  // Whether it is shrunk enough to want this; checked again as the page resizes.
+  function check() {
+    if (!svg) return;
+    const can = pixels().width / whole.w < natural * SMALL;
+    panel.classList.toggle("zoomable", can);
+    controls.hidden = !can;
+    if (!can) fit();
+  }
+  new ResizeObserver(check).observe(panel);
+
+  function attach(element) {
+    svg = element;
+    const [x, y, w, h] = svg.getAttribute("viewBox").split(/[\s,]+/).map(Number);
+    whole = { x, y, w, h };
+    natural = Number(svg.getAttribute("width")) / w || 1;
+    box = { ...whole };
+    panel.classList.remove("zoomed", "panning");
+    check();
+  }
+
+  const on = () => svg && panel.classList.contains("zoomable");
+
+  controls.addEventListener("click", (event) => {
+    const what = event.target.dataset?.zoom;
+    if (!on() || !what) return;
+    if (what === "fit") fit();
+    else zoom(what === "in" ? 1.5 : 1 / 1.5);
+  });
+
+  // A pinch on a trackpad comes as a wheel with Ctrl held.
+  panel.addEventListener("wheel", (event) => {
+    if (!on() || !(event.ctrlKey || event.metaKey) || !svg.contains(event.target)) return;
+    event.preventDefault();
+    const step = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+    zoom(Math.exp(-step * 0.005), event.clientX, event.clientY);
+  }, { passive: false });
+
+  // One pointer drags, two pinch. A drag only starts once it has moved, so a
+  // click on an atom is still a click.
+  const pointers = new Map();
+  let dragged = false, pinch = null;
+  const spread = () => {
+    const [a, b] = [...pointers.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+
+  panel.addEventListener("pointerdown", (event) => {
+    if (!on() || !svg.contains(event.target) || event.button !== 0) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    dragged = false;
+    pinch = pointers.size === 2 ? spread() : null;
+  });
+  panel.addEventListener("pointermove", (event) => {
+    const last = pointers.get(event.pointerId);
+    if (!last) return;
+    const now = { x: event.clientX, y: event.clientY };
+    if (pointers.size === 2) {
+      pointers.set(event.pointerId, now);
+      const next = spread();
+      if (pinch && pinch.d > 0) {
+        const u = unit();
+        box.x -= (next.x - pinch.x) * u;
+        box.y -= (next.y - pinch.y) * u;
+        zoom(next.d / pinch.d, next.x, next.y);
+      }
+      pinch = next;
+      dragged = true;
+      return;
+    }
+    if (!dragged && Math.hypot(now.x - last.x, now.y - last.y) < 4) return;
+    if (!dragged) {
+      dragged = true;
+      svg.setPointerCapture(event.pointerId);
+      panel.classList.add("panning");
+    }
+    const u = unit();
+    box.x -= (now.x - last.x) * u;
+    box.y -= (now.y - last.y) * u;
+    pointers.set(event.pointerId, now);
+    apply();
+  });
+  const up = (event) => {
+    pointers.delete(event.pointerId);
+    pinch = pointers.size === 2 ? spread() : null;
+    if (!pointers.size) panel.classList.remove("panning");
+  };
+  panel.addEventListener("pointerup", up);
+  panel.addEventListener("pointercancel", up);
+  // A drag that ends on an atom is not a click on it.
+  panel.addEventListener("click", (event) => {
+    if (dragged) {
+      dragged = false;
+      event.stopPropagation();
+    }
+  }, true);
+
+  return { attach };
+})();
 
 function light(atoms) {
   const on = new Set(atoms);
