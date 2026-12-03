@@ -4,7 +4,8 @@ use std::sync::OnceLock;
 
 use mm_algo::{fragment, neutralise};
 use mm_core::{
-    AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, Winding,
+    AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, UnknownHydrogens,
+    Winding,
 };
 
 use crate::atoms::AminoAtom;
@@ -843,7 +844,16 @@ impl Chain<Residue> {
 /// through a backbone atom of any residue, stopping at a disulfide bridge.
 /// Two residues whose side chains are joined any other way share those
 /// atoms, and neither is recognised.
-pub fn residues(mol: &Molecule) -> Vec<Residue> {
+///
+/// `Err` if any atom's hydrogen count is not known
+/// ([`Molecule::check_hydrogens`]).
+pub fn residues(mol: &Molecule) -> Result<Vec<Residue>, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(find_residues(mol))
+}
+
+/// [`residues`], on a molecule whose hydrogen counts are known.
+pub(crate) fn find_residues(mol: &Molecule) -> Vec<Residue> {
     let stated = mol;
     let mol = &neutralise(mol);
     let units = units(mol);
@@ -903,8 +913,17 @@ pub fn residues(mol: &Molecule) -> Vec<Residue> {
 /// Only bonds from one residue's carbonyl carbon to the next one's
 /// backbone nitrogen join a run. Residues joined through their side
 /// chains, as by a disulfide bridge, are in separate runs.
-pub fn peptides(mol: &Molecule) -> Vec<Peptide> {
-    let residues = residues(mol);
+///
+/// `Err` if any atom's hydrogen count is not known
+/// ([`Molecule::check_hydrogens`]).
+pub fn peptides(mol: &Molecule) -> Result<Vec<Peptide>, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(find_peptides(mol))
+}
+
+/// [`peptides`], on a molecule whose hydrogen counts are known.
+pub(crate) fn find_peptides(mol: &Molecule) -> Vec<Peptide> {
+    let residues = find_residues(mol);
     let follows: Vec<Option<usize>> = residues
         .iter()
         .enumerate()

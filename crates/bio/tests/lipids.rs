@@ -16,7 +16,7 @@ fn read(input: &str) -> Molecule {
 }
 
 fn fatty_acid(input: &str) -> FattyAcid {
-    match lipid(&read(input)) {
+    match lipid(&read(input)).unwrap() {
         Some(Lipid::FattyAcid(acid)) => acid,
         other => panic!("{input}: {other:?}"),
     }
@@ -110,7 +110,7 @@ fn what_is_not_a_fatty_acid() {
         "CCCCCCCC(=O)OC",
         "CCCCCCCC(N)=O",
     ] {
-        assert_eq!(lipid(&read(input)), None, "{input}");
+        assert_eq!(lipid(&read(input)).unwrap(), None, "{input}");
     }
 }
 
@@ -132,7 +132,7 @@ fn glycerides() {
             vec!["16:0", "18:0", "12:0"],
         ),
     ] {
-        let Some(Lipid::Glyceride(found)) = lipid(&read(&input)) else {
+        let Some(Lipid::Glyceride(found)) = lipid(&read(&input)).unwrap() else {
             panic!("{input}");
         };
         let each: Vec<String> = found.chains.iter().map(|chain| chain.shorthand()).collect();
@@ -147,7 +147,7 @@ fn glycerides() {
         "CC(=O)OCC(O)CO".to_owned(),
         format!("{c16}OCC(O)COCCCCCCCC"),
     ] {
-        assert_eq!(lipid(&read(&input)), None, "{input}");
+        assert_eq!(lipid(&read(&input)).unwrap(), None, "{input}");
     }
 }
 
@@ -189,7 +189,8 @@ fn phospholipids_by_head_group() {
         ("OCCC", HeadGroup::Other, None),
     ] {
         let input = format!("{c16}OC[C@H](COP(=O)([O-]){head})O{on_16}");
-        let Classification::Lipid(Lipid::Phospholipid(found)) = classify(&read(&input)) else {
+        let Classification::Lipid(Lipid::Phospholipid(found)) = classify(&read(&input)).unwrap()
+        else {
             panic!("{input}");
         };
         assert_eq!((found.head, found.name()), (expected, name), "{input}");
@@ -202,10 +203,10 @@ fn phospholipids_by_head_group() {
     // One chain, the other oxygen free.
     let lyso = format!("{c16}OCC(O)COP(=O)(O)OCC[N+](C)(C)C");
     assert!(
-        matches!(lipid(&read(&lyso)), Some(Lipid::Phospholipid(found)) if found.chains.len() == 1)
+        matches!(lipid(&read(&lyso)).unwrap(), Some(Lipid::Phospholipid(found)) if found.chains.len() == 1)
     );
     // Glycerol 3-phosphate has no chains.
-    assert_eq!(lipid(&read("OCC(O)COP(=O)(O)O")), None);
+    assert_eq!(lipid(&read("OCC(O)COP(=O)(O)O")).unwrap(), None);
 }
 
 #[test]
@@ -218,7 +219,7 @@ fn steroids() {
         // The rings alone: gonane.
         "C1CCC2C(C1)CCC1C2CCC2CCCC12",
     ] {
-        let Some(Lipid::Steroid(found)) = lipid(&read(input)) else {
+        let Some(Lipid::Steroid(found)) = lipid(&read(input)).unwrap() else {
             panic!("{input}");
         };
         assert_eq!(found.nucleus.len(), 17, "{input}");
@@ -230,28 +231,28 @@ fn steroids() {
         "C1CCC2CC3CC4CCCC4CC3CC2C1",
         "CCCCCCCC",
     ] {
-        assert_eq!(lipid(&read(input)), None, "{input}");
+        assert_eq!(lipid(&read(input)).unwrap(), None, "{input}");
     }
 }
 
 #[test]
 fn classify_says_lipid() {
     assert!(matches!(
-        classify(&read(PALMITIC)),
+        classify(&read(PALMITIC)).unwrap(),
         Classification::Lipid(Lipid::FattyAcid(_))
     ));
     assert!(matches!(
-        classify(&read(CHOLESTEROL)),
+        classify(&read(CHOLESTEROL)).unwrap(),
         Classification::Lipid(Lipid::Steroid(_))
     ));
     // An amino acid that is known stays one, with or without a long chain.
     assert!(matches!(
-        classify(&read("N[C@@H](CO)C(=O)O")),
+        classify(&read("N[C@@H](CO)C(=O)O")).unwrap(),
         Classification::AminoAcid(_)
     ));
     // One not known and no lipid stays an amino acid too.
     assert!(matches!(
-        classify(&read("NCCC[C@H](N)C(=O)O")),
+        classify(&read("NCCC[C@H](N)C(=O)O")).unwrap(),
         Classification::AminoAcid(residue) if residue.amino_acid().is_none()
     ));
 }

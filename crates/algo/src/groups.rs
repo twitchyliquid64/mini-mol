@@ -1,6 +1,6 @@
 //! Finding a molecule's functional groups: [`functional_groups`].
 
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Molecule};
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Molecule, UnknownHydrogens};
 
 use crate::neutralise;
 
@@ -102,7 +102,8 @@ pub struct FunctionalGroup {
 ///
 /// Charges that a hydrogen accounts for are taken off first
 /// ([`neutralise`]), so a carboxylate is a carboxylic acid and an ammonium
-/// an amine. Hydrogen counts must be known.
+/// an amine. `Err` if any atom's hydrogen count is not known
+/// ([`Molecule::check_hydrogens`]): an alcohol is told from an ether by it.
 ///
 /// An atom other than carbon and hydrogen that is in no group returned is
 /// in something not known here: a urea, a carbamate, an anhydride, an acyl
@@ -110,7 +111,13 @@ pub struct FunctionalGroup {
 /// ring. A group is not hidden by a larger one it is part of, except that
 /// the oxygens of an acid, ester, acetal or phosphate and the nitrogen of
 /// an amide are not also an alcohol, ether or amine.
-pub fn functional_groups(mol: &Molecule) -> Vec<FunctionalGroup> {
+pub fn functional_groups(mol: &Molecule) -> Result<Vec<FunctionalGroup>, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(groups_of(mol))
+}
+
+/// [`functional_groups`], on a molecule whose hydrogen counts are known.
+fn groups_of(mol: &Molecule) -> Vec<FunctionalGroup> {
     let mol = &neutralise(mol);
     let mut found = Found {
         groups: Vec::new(),

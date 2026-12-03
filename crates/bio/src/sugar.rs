@@ -1,7 +1,9 @@
 //! Simple sugars: monosaccharides, open or closed into a ring, and what
 //! glycosidic bonds make of them.
 
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Ring, Winding};
+use mm_core::{
+    AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Ring, UnknownHydrogens, Winding,
+};
 
 use crate::Chirality;
 
@@ -284,7 +286,16 @@ impl Saccharide {
 /// Not found: amino sugars, uronic acids, sugar alcohols, ketoses with the
 /// C=O past carbon 2, and a nucleoside's sugar, whose anomeric carbon has
 /// a nitrogen.
-pub fn saccharides(mol: &Molecule) -> Vec<Saccharide> {
+///
+/// `Err` if any atom's hydrogen count is not known
+/// ([`Molecule::check_hydrogens`]).
+pub fn saccharides(mol: &Molecule) -> Result<Vec<Saccharide>, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(find_saccharides(mol))
+}
+
+/// [`saccharides`], on a molecule whose hydrogen counts are known.
+pub(crate) fn find_saccharides(mol: &Molecule) -> Vec<Saccharide> {
     let mut units: Vec<Monosaccharide> = mol
         .rings()
         .iter()

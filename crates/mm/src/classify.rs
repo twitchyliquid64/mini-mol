@@ -40,7 +40,7 @@ fn describe(mol: &Molecule) -> String {
     let mut line = |label: &str, value: String| {
         let _ = writeln!(out, "{label:<10}{value}");
     };
-    match mm_bio::classify(mol) {
+    match mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count") {
         Classification::AminoAcid(residue) => {
             line("kind", "amino acid".to_owned());
             line("is", name(&residue));
@@ -107,7 +107,8 @@ fn describe(mol: &Molecule) -> String {
         }
         Classification::Lipid(Lipid::Steroid(_)) => line("kind", "steroid".to_owned()),
         Classification::Other => {
-            let groups = functional_groups(mol);
+            let groups =
+                functional_groups(mol).expect("SMILES states or infers every hydrogen count");
             line(
                 "kind",
                 compound_class(mol, &groups).unwrap_or("other").to_owned(),

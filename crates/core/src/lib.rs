@@ -28,6 +28,7 @@ pub use maps::{AtomMap, BondMap, IdMap, RingMap, RingSystemMap};
 pub use matching::{Matching, StereoMatching};
 pub use molecule::{
     AtomId, AtomRef, BondError, BondRef, BuildError, Hydrogens, Molecule, MoleculeBuilder,
+    UnknownHydrogens,
 };
 pub use orbitals::{Occupant, ValenceOrbitals};
 pub use periodic::{Block, Group, Period};

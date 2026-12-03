@@ -66,14 +66,14 @@ fn the_chain_given_is_the_chain_found() {
     for options in [&PeptideOptions::default(), &capped, &ring, &mirrored] {
         for sequence in ["GA", "GSW", ALL] {
             let built = peptide(sequence, options);
-            let found = peptides(&built.molecule);
+            let found = peptides(&built.molecule).unwrap();
             assert_eq!(found.len(), 1, "{sequence} {options:?}");
             assert_eq!(found[0], built.chain, "{sequence} {options:?}");
         }
     }
     // One residue, which no ring can be made of, is still a chain.
     let glycine = peptide("G", &capped);
-    assert_eq!(peptides(&glycine.molecule)[0], glycine.chain);
+    assert_eq!(peptides(&glycine.molecule).unwrap()[0], glycine.chain);
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn caps_rings_and_variants() {
     assert_eq!(built.chain.units[1].variant(), Some(Variant::Phosphoserine));
     assert_eq!(built.chain.sequence(), "GSG");
     assert_eq!(built.molecule.formula().count(Element::Phosphorus), 1);
-    assert_eq!(peptides(&built.molecule)[0], built.chain);
+    assert_eq!(peptides(&built.molecule).unwrap()[0], built.chain);
     // Every variant can be built into a chain, and is found there.
     for variant in Variant::ALL {
         let letter = variant.amino_acid().letter();
@@ -204,7 +204,11 @@ fn caps_rings_and_variants() {
             ..PeptideOptions::default()
         };
         let built = peptide(&format!("G{letter}G"), &options);
-        assert_eq!(peptides(&built.molecule)[0], built.chain, "{variant:?}");
+        assert_eq!(
+            peptides(&built.molecule).unwrap()[0],
+            built.chain,
+            "{variant:?}"
+        );
     }
 }
 
@@ -316,7 +320,7 @@ fn a_strand_is_the_molecule_its_sequence_spells() {
                 "{sequence}: {}",
                 smiles::write(&built.molecule)
             );
-            let found = nucleic_acids(&built.molecule);
+            let found = nucleic_acids(&built.molecule).unwrap();
             assert_eq!(found.len(), 1, "{sequence}");
             assert_eq!(found[0], built.chain, "{sequence}");
             assert_eq!(built.chain.sequence(), typed);
@@ -375,7 +379,7 @@ fn the_sugars_are_the_natural_ones() {
         (NucleicKind::Rna, "O[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O"),
         (NucleicKind::Dna, "O[C@H]3C[C@@H]([C@H](O3)CO)O"),
     ] {
-        let found = saccharides(&read(sugar));
+        let found = saccharides(&read(sugar)).unwrap();
         let name = found[0].units[0].name();
         assert!(
             name.contains("β-D-") && name.contains("ribofuranose"),

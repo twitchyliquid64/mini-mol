@@ -79,7 +79,7 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         background: None,
         ..Style::default()
     };
-    let class = mm_bio::classify(mol);
+    let class = mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count");
     let numberings = ring_numberings(mol);
     let named = Named::new(mol, &class, &numberings);
     let formula = mol.formula();
@@ -567,7 +567,7 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
 
 /// The atoms likely to react as nucleophiles and as electrophiles.
 fn reactivity(mol: &Molecule) -> Json {
-    let found = reactive_sites(mol);
+    let found = reactive_sites(mol).expect("SMILES states or infers every hydrogen count");
     let sites = |sites: &[ReactiveSite]| {
         Json::array(sites.iter().map(|site| {
             Json::object([
@@ -591,12 +591,17 @@ fn hundredths(value: f64) -> f64 {
 }
 
 fn groups(mol: &Molecule) -> Json {
-    Json::array(functional_groups(mol).iter().map(|group| {
-        Json::object([
-            ("kind", group.kind.name().into()),
-            ("atoms", ids(&group.atoms)),
-        ])
-    }))
+    Json::array(
+        functional_groups(mol)
+            .expect("SMILES states or infers every hydrogen count")
+            .iter()
+            .map(|group| {
+                Json::object([
+                    ("kind", group.kind.name().into()),
+                    ("atoms", ids(&group.atoms)),
+                ])
+            }),
+    )
 }
 
 /// What the molecule is. `kind` is one of a few words to switch on,
@@ -677,7 +682,10 @@ fn classification(mol: &Molecule, class: &Classification) -> Json {
             out
         }
         Classification::Other => {
-            let class = compound_class(mol, &functional_groups(mol));
+            let class = compound_class(
+                mol,
+                &functional_groups(mol).expect("SMILES states or infers every hydrogen count"),
+            );
             let mut out = of("other", class.unwrap_or("other").to_owned());
             // Whether its groups give it a class, as an alcohol's do.
             out.push("class", class);

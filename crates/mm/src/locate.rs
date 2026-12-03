@@ -187,7 +187,7 @@ impl<U: Lettered> Named for Chain<U> {
 
 /// The chain `mol` is, if it is one.
 fn chain(mol: &Molecule) -> Option<Box<dyn Named>> {
-    match mm_bio::classify(mol) {
+    match mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count") {
         Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
             Some(Box::new(Chain::lone(residue)))
         }

@@ -275,3 +275,27 @@ fn fragments_of_rings() {
     assert_eq!(pieces.bonds().len(), 0);
     assert!(pieces.is_same_molecule(&read("[CH].[CH].[CH]")));
 }
+
+#[test]
+fn what_turns_on_hydrogens_is_refused_where_they_are_not_known() {
+    use mm_algo::{functional_groups, pi_systems, reactive_sites};
+    use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
+
+    // C–O: methanol or dimethyl ether's half or a methoxide, by its
+    // hydrogens.
+    let mut b = MoleculeBuilder::new();
+    let carbon = b.add_atom(Element::Carbon);
+    let oxygen = b.add_atom(Element::Oxygen);
+    b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+    let skeleton = b.clone().build(Hydrogens::AsStated).unwrap();
+    let unknown = [carbon, oxygen];
+    assert_eq!(functional_groups(&skeleton).unwrap_err().atoms(), unknown);
+    assert_eq!(pi_systems(&skeleton).unwrap_err().atoms(), unknown);
+    assert_eq!(reactive_sites(&skeleton).unwrap_err().atoms(), unknown);
+
+    let methanol = b.build(Hydrogens::Infer).unwrap();
+    assert_eq!(methanol, read("CO"));
+    assert_eq!(functional_groups(&methanol).unwrap().len(), 1);
+    assert!(pi_systems(&methanol).unwrap().is_empty());
+    assert!(!reactive_sites(&methanol).unwrap().is_empty());
+}

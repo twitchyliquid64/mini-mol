@@ -16,6 +16,7 @@ fn read(input: &str) -> Molecule {
 /// The kinds of the groups of `input`, sorted.
 fn kinds(input: &str) -> Vec<GroupKind> {
     let mut kinds: Vec<GroupKind> = functional_groups(&read(input))
+        .unwrap()
         .iter()
         .map(|group| group.kind)
         .collect();
@@ -123,7 +124,7 @@ fn what_is_not_known_is_in_no_group() {
     }
     // The ring, but not the nitrogen in it.
     let pyridine = read("c1ccncc1");
-    let groups = functional_groups(&pyridine);
+    let groups = functional_groups(&pyridine).unwrap();
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].kind, Arene);
 }
@@ -132,6 +133,7 @@ fn what_is_not_known_is_in_no_group() {
 fn atoms_are_the_carbons_then_the_rest() {
     let index = |input: &str| -> Vec<Vec<usize>> {
         functional_groups(&read(input))
+            .unwrap()
             .iter()
             .map(|group| group.atoms.iter().map(|id| id.index()).collect())
             .collect()

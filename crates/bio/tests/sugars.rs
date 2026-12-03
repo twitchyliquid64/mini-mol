@@ -20,7 +20,7 @@ fn read(input: &str) -> Molecule {
 }
 
 fn sugar(input: &str) -> Saccharide {
-    match classify(&read(input)) {
+    match classify(&read(input)).unwrap() {
         Classification::Saccharide(found) => found,
         other => panic!("{input}: {other:?}"),
     }
@@ -153,7 +153,7 @@ fn a_sugar_without_stereo_goes_by_its_class() {
 fn carbons_are_numbered_from_the_carbonyl_end() {
     // O6 C6 C5 O5 C1 O1 C2 O2 C3 O3 C4 O4.
     let mol = read("OCC1OC(O)C(O)C(O)C1O");
-    let found = &saccharides(&mol)[0].units[0];
+    let found = &saccharides(&mol).unwrap()[0].units[0];
     let index =
         |ids: &[_]| -> Vec<usize> { ids.iter().map(|id: &mm_core::AtomId| id.index()).collect() };
     assert_eq!(index(&found.carbons), [4, 6, 8, 10, 2, 1]);
@@ -166,7 +166,7 @@ fn carbons_are_numbered_from_the_carbonyl_end() {
 
     // Fructose as a ring: carbon 1 is off the anomeric carbon.
     let mol = read("OCC1OC(O)(CO)C(O)C1O");
-    let found = &saccharides(&mol)[0].units[0];
+    let found = &saccharides(&mol).unwrap()[0].units[0];
     assert_eq!(index(&found.carbons), [6, 4, 8, 10, 2, 1]);
     assert_eq!(found.anomeric().index(), 4);
 }
@@ -208,13 +208,13 @@ fn only_a_sugar_is_classified_as_one() {
         "OP(=O)(O)OCC1OC(O)C(O)C(O)C1O",
     ] {
         let mol = read(input);
-        assert_eq!(saccharides(&mol).len(), 1, "{input}");
-        assert_eq!(classify(&mol), Classification::Other, "{input}");
+        assert_eq!(saccharides(&mol).unwrap().len(), 1, "{input}");
+        assert_eq!(classify(&mol).unwrap(), Classification::Other, "{input}");
     }
     // Two sugars not joined.
     let mol = read("OCC(=O)CO.OCC(O)C=O");
-    assert_eq!(saccharides(&mol).len(), 2);
-    assert_eq!(classify(&mol), Classification::Other);
+    assert_eq!(saccharides(&mol).unwrap().len(), 2);
+    assert_eq!(classify(&mol).unwrap(), Classification::Other);
 }
 
 #[test]
@@ -235,13 +235,13 @@ fn what_is_not_a_sugar() {
         // Seven carbons.
         "OCC(O)C(O)C(O)C(O)C(O)C=O",
     ] {
-        assert_eq!(saccharides(&read(input)), [], "{input}");
+        assert_eq!(saccharides(&read(input)).unwrap(), [], "{input}");
     }
     // A nucleoside's sugar is the nucleic acid's.
     let adenosine = read("Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O");
-    assert_eq!(saccharides(&adenosine), []);
+    assert_eq!(saccharides(&adenosine).unwrap(), []);
     assert!(matches!(
-        classify(&adenosine),
+        classify(&adenosine).unwrap(),
         Classification::NucleicAcid(_)
     ));
 }

@@ -80,6 +80,34 @@ pub enum BuildError {
     Stereo(#[from] StereoError),
 }
 
+/// Some atoms' hydrogen counts are not known ([`Atom::hydrogens`] is
+/// `None`), and what was asked turns on them: a lone pair or a C–H, an
+/// alcohol or an ether. From [`Molecule::check_hydrogens`].
+///
+/// A molecule built with [`Hydrogens::Infer`] has every count known but
+/// those of charged atoms and of the transition metals, which no valence
+/// says. A molecule read from SMILES or the CCD has every count known.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{} not known", Self::list(&self.atoms))]
+pub struct UnknownHydrogens {
+    atoms: Vec<AtomId>,
+}
+
+impl UnknownHydrogens {
+    /// The atoms whose count is not known, in order of id. Never empty.
+    pub fn atoms(&self) -> &[AtomId] {
+        &self.atoms
+    }
+
+    fn list(atoms: &[AtomId]) -> String {
+        let ids: Vec<String> = atoms.iter().map(AtomId::to_string).collect();
+        match ids.as_slice() {
+            [one] => format!("the hydrogen count of atom {one} is"),
+            _ => format!("the hydrogen counts of atoms {} are", ids.join(", ")),
+        }
+    }
+}
+
 /// What [`MoleculeBuilder::build`] does about hydrogens the atoms do not
 /// state: those whose [`Atom::hydrogens`] is `None`.
 ///
@@ -592,6 +620,41 @@ impl Molecule {
         rings.assess(&self);
         self.rings = rings;
         self
+    }
+
+    /// Whether every atom's hydrogen count is known: `Err` with those that
+    /// are not if any is not.
+    ///
+    /// The functions that tell what a molecule is, its functional groups,
+    /// π systems and reactive sites, and what mm-bio recognises, need the
+    /// counts, and check them with this before they start.
+    ///
+    /// ```
+    /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
+    ///
+    /// let mut b = MoleculeBuilder::new();
+    /// let carbon = b.add_atom(Element::Carbon);
+    /// let oxygen = b.add_atom(Element::Oxygen);
+    /// b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+    ///
+    /// let skeleton = b.clone().build(Hydrogens::AsStated).unwrap();
+    /// let unknown = skeleton.check_hydrogens().unwrap_err();
+    /// assert_eq!(unknown.atoms(), [carbon, oxygen]);
+    ///
+    /// let methanol = b.build(Hydrogens::Infer).unwrap();
+    /// assert!(methanol.check_hydrogens().is_ok());
+    /// ```
+    pub fn check_hydrogens(&self) -> Result<(), UnknownHydrogens> {
+        let atoms: Vec<AtomId> = self
+            .atoms()
+            .filter(|atom| atom.hydrogens.is_none())
+            .map(AtomRef::id)
+            .collect();
+        if atoms.is_empty() {
+            Ok(())
+        } else {
+            Err(UnknownHydrogens { atoms })
+        }
     }
 
     /// The number of atoms, not counting hydrogens held as a count on their
@@ -1331,6 +1394,39 @@ mod tests {
         assert_eq!(
             b.set_bond_stereo((c1, f), (c2, f), Geometry::Cis),
             Err(StereoError::NotASubstituent(f, c1))
+        );
+    }
+
+    #[test]
+    fn check_hydrogens_names_each_atom_whose_count_is_not_known() {
+        let (skeleton, [methyl, carboxyl, carbonyl_o, hydroxyl_o]) = acetic_acid();
+        let unknown = skeleton.check_hydrogens().unwrap_err();
+        assert_eq!(unknown.atoms(), [methyl, carboxyl, carbonyl_o, hydroxyl_o]);
+        assert_eq!(
+            unknown.to_string(),
+            "the hydrogen counts of atoms 0, 1, 2, 3 are not known"
+        );
+
+        let acid = skeleton.infer_hydrogens();
+        assert_eq!(acid.check_hydrogens(), Ok(()));
+
+        // Inference leaves a charged atom unknown: an acetate's oxygen
+        // given its charge but not its count.
+        let mut b = MoleculeBuilder::new();
+        let carbon = b.add_atom(Element::Carbon);
+        let oxygen = b.add_atom(Atom {
+            charge: -1,
+            ..Atom::new(Element::Oxygen)
+        });
+        b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+        let unknown = b.build(Hydrogens::Infer).unwrap().check_hydrogens();
+        assert_eq!(
+            unknown.as_ref().map_err(UnknownHydrogens::atoms),
+            Err(&[oxygen][..])
+        );
+        assert_eq!(
+            unknown.unwrap_err().to_string(),
+            "the hydrogen count of atom 1 is not known"
         );
     }
 

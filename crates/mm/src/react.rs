@@ -35,7 +35,7 @@ pub fn run(args: ReactArgs) -> ExitCode {
 /// of each first, one a line: the atom, its score, its partial charge and
 /// why it is one.
 fn describe(mol: &Molecule) -> String {
-    let sites = reactive_sites(mol);
+    let sites = reactive_sites(mol).expect("SMILES states or infers every hydrogen count");
     let charges = partial_charges(mol);
     let mut out = String::new();
     for role in [Role::Nucleophile, Role::Electrophile] {

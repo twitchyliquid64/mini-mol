@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Geometry, Molecule};
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Geometry, Molecule, UnknownHydrogens};
 
 use crate::named::{Named, reference};
 
@@ -202,7 +202,16 @@ pub enum Lipid {
 /// anion is its fatty acid. Not found: branched and hydroxy fatty acids,
 /// ether lipids, sphingolipids, waxes, and lipids with two phosphates such
 /// as cardiolipin.
-pub fn lipid(mol: &Molecule) -> Option<Lipid> {
+///
+/// `Err` if any atom's hydrogen count is not known
+/// ([`Molecule::check_hydrogens`]).
+pub fn lipid(mol: &Molecule) -> Result<Option<Lipid>, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(find_lipid(mol))
+}
+
+/// [`lipid`], on a molecule whose hydrogen counts are known.
+pub(crate) fn find_lipid(mol: &Molecule) -> Option<Lipid> {
     let mol = &neutralise(mol);
     let heavy_atoms = mol
         .atoms()

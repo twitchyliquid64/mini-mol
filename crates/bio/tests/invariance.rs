@@ -189,7 +189,7 @@ fn turned<T: Clone + std::fmt::Debug>(ring: &[T]) -> Vec<T> {
 }
 
 fn reading(mol: &Molecule) -> Reading {
-    match classify(mol) {
+    match classify(mol).unwrap() {
         Classification::AminoAcid(residue) => Reading::AminoAcid(facts(mol, &residue)),
         Classification::AminoAcidResidue(residue) => Reading::Residue(facts(mol, &residue)),
         Classification::Peptide(peptide) => {
@@ -357,10 +357,10 @@ fn a_molecule_reads_the_same_however_it_is_held() {
 fn the_finders_agree_with_each_other() {
     for input in neutral().iter().map(String::as_str).chain(CHARGED) {
         let mol = read(input);
-        let found = residues(&mol);
+        let found = residues(&mol).unwrap();
         // Every residue is in exactly one run, and no atom is in the
         // backbone or side chain of two residues, but for a bridge.
-        let runs = peptides(&mol);
+        let runs = peptides(&mol).unwrap();
         let in_runs: usize = runs.iter().map(|run| run.units.len()).sum();
         assert_eq!(in_runs, found.len(), "{input}");
         let mut backbone: Vec<AtomId> = found
@@ -402,7 +402,7 @@ fn the_finders_agree_with_each_other() {
         }
         // Nucleotides likewise are each in one run, with their base on
         // their anomeric carbon.
-        for run in nucleic_acids(&mol) {
+        for run in nucleic_acids(&mol).unwrap() {
             for nucleotide in &run.units {
                 assert_eq!(mol.atom(nucleotide.anomeric).element, Element::Carbon);
                 assert!(
@@ -416,9 +416,15 @@ fn the_finders_agree_with_each_other() {
         }
         // Taking the charges off first changes nothing but the charge.
         let neutral = neutralise(&mol);
-        let letters =
-            |mol: &Molecule| -> Vec<char> { residues(mol).iter().map(Residue::letter).collect() };
+        let letters = |mol: &Molecule| -> Vec<char> {
+            residues(mol).unwrap().iter().map(Residue::letter).collect()
+        };
         assert_eq!(letters(&neutral), letters(&mol), "{input}");
-        assert!(residues(&neutral).iter().all(|r| r.side_chain_charge == 0));
+        assert!(
+            residues(&neutral)
+                .unwrap()
+                .iter()
+                .all(|r| r.side_chain_charge == 0)
+        );
     }
 }

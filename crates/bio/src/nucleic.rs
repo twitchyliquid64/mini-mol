@@ -3,7 +3,9 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Ring};
+use mm_core::{
+    AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Ring, UnknownHydrogens,
+};
 
 use crate::atoms::NucleotideAtom;
 use crate::chain::{Chain, Unit, chains, names};
@@ -193,7 +195,16 @@ impl Chain<Nucleotide> {
 ///
 /// The sugar's stereo is not looked at, so arabinose reads as ribose, and
 /// a base bonded through carbon, as in pseudouridine, is not found.
-pub fn nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
+///
+/// `Err` if any atom's hydrogen count is not known
+/// ([`Molecule::check_hydrogens`]).
+pub fn nucleic_acids(mol: &Molecule) -> Result<Vec<NucleicAcid>, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(find_nucleic_acids(mol))
+}
+
+/// [`nucleic_acids`], on a molecule whose hydrogen counts are known.
+pub(crate) fn find_nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
     let mol = &neutralise(mol);
     let units = units(mol);
     let follows: Vec<Option<usize>> = units

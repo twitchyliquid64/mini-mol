@@ -11,9 +11,11 @@
 
 use mm_core::{
     AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Hybridisation, Molecule, Occupant,
+    UnknownHydrogens,
 };
 
-use crate::{Cost, PiAtom, PiSystem, PiSystems, pi_systems};
+use crate::huckel::systems_of;
+use crate::{Cost, PiAtom, PiSystem, PiSystems};
 
 /// Which way the electrons go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -206,7 +208,9 @@ impl ReactiveSites {
 ///
 /// The molecule is taken as written: an amine is a nucleophile and the
 /// ammonium ion it becomes in acid is not, so the charges should be those
-/// of the conditions in mind. Hydrogen counts must be known.
+/// of the conditions in mind. `Err` if any atom's hydrogen count is not
+/// known ([`Molecule::check_hydrogens`]): an alcohol's oxygen is told from
+/// an alkoxide's by it.
 ///
 /// # What the score is
 ///
@@ -239,19 +243,25 @@ impl ReactiveSites {
 ///
 /// // Acrylamide, C=C–C(=O)–N: the far carbon is where a thiol adds.
 /// let acrylamide = mm_parse::smiles::parse("C=CC(=O)N").unwrap().into_molecule();
-/// let sites = reactive_sites(&acrylamide);
+/// let sites = reactive_sites(&acrylamide).unwrap();
 /// let best = sites.strongest(Role::Electrophile).unwrap();
 /// assert_eq!(best.atom.index(), 0);
 /// assert_eq!(best.kind, SiteKind::ConjugateAcceptor);
 /// // The oxygen and the nitrogen.
 /// assert_eq!(sites.nucleophiles.len(), 2);
 /// ```
-pub fn reactive_sites(mol: &Molecule) -> ReactiveSites {
+pub fn reactive_sites(mol: &Molecule) -> Result<ReactiveSites, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(sites_of(mol))
+}
+
+/// [`reactive_sites`], on a molecule whose hydrogen counts are known.
+fn sites_of(mol: &Molecule) -> ReactiveSites {
     let mut found = Found {
         nucleophiles: AtomMap::new(mol, None),
         electrophiles: AtomMap::new(mol, None),
     };
-    let pi = pi_systems(mol);
+    let pi = systems_of(mol);
     for atom in mol.atoms() {
         lone_pair(atom, &pi, &mut found);
         pi_carbon(atom, &pi, &mut found);

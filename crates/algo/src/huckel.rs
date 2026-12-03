@@ -25,7 +25,9 @@
 //!   weak acceptor, an empty orbital, which is what makes a vinyl sulfone
 //!   take a nucleophile.
 
-use mm_core::{AtomId, AtomMap, AtomRef, BondId, BondOrder, Element, Hybridisation, Molecule};
+use mm_core::{
+    AtomId, AtomMap, AtomRef, BondId, BondOrder, Element, Hybridisation, Molecule, UnknownHydrogens,
+};
 
 use crate::charges::is_nitro_past_octet;
 use crate::partial_charges;
@@ -234,7 +236,8 @@ impl<'a> IntoIterator for &'a PiSystems {
 /// P=O of a phosphate are not π bonds as a C=O is. A nitro group is taken
 /// the same however it is written.
 ///
-/// Hydrogen counts must be known.
+/// `Err` if any atom's hydrogen count is not known
+/// ([`Molecule::check_hydrogens`]): a lone pair is told from a C–H by it.
 ///
 /// ```
 /// use mm_algo::pi_systems;
@@ -242,14 +245,20 @@ impl<'a> IntoIterator for &'a PiSystems {
 /// // Acrolein, C=C–C=O. A nucleophile adds to the carbonyl carbon or the
 /// // far end of the double bond, and not to the carbon between.
 /// let acrolein = mm_parse::smiles::parse("C=CC=O").unwrap().into_molecule();
-/// let pi = pi_systems(&acrolein);
+/// let pi = pi_systems(&acrolein).unwrap();
 /// assert_eq!((pi.len(), pi[0].electrons), (1, 4));
 /// let ids: Vec<_> = acrolein.atoms().map(|atom| atom.id()).collect();
 /// let cost = |atom: usize| pi.nucleophile_cost(ids[atom]).energy().unwrap();
 /// let (far, between, carbonyl) = (cost(0), cost(1), cost(2));
 /// assert!(far < between && carbonyl < between);
 /// ```
-pub fn pi_systems(mol: &Molecule) -> PiSystems {
+pub fn pi_systems(mol: &Molecule) -> Result<PiSystems, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(systems_of(mol))
+}
+
+/// [`pi_systems`], on a molecule whose hydrogen counts are known.
+pub(crate) fn systems_of(mol: &Molecule) -> PiSystems {
     let basis = Basis::of(mol);
     let mut seen = vec![false; basis.orbitals.len()];
     let mut systems = Vec::new();

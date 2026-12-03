@@ -75,7 +75,7 @@ fn check_names(mol: &Molecule, residue: &Residue, input: &str) {
 fn every_atom_of_the_twenty_has_its_name() {
     for acid in AminoAcid::ALL {
         let mol = read(acid.smiles());
-        let residue = &residues(&mol)[0];
+        let residue = &residues(&mol).unwrap()[0];
         check_names(&mol, residue, acid.smiles());
         assert_eq!(residue.names().len(), heavy_atoms(&mol), "{acid:?}");
         assert!(bonded(
@@ -89,7 +89,7 @@ fn every_atom_of_the_twenty_has_its_name() {
 #[test]
 fn names_of_particular_atoms() {
     use AminoAtom::*;
-    let one = |input: &str| (read(input), residues(&read(input)).remove(0));
+    let one = |input: &str| (read(input), residues(&read(input)).unwrap().remove(0));
     let element = |mol: &Molecule, id: Option<AtomId>| mol.atom(id.unwrap()).element;
     let order = |mol: &Molecule, a: Option<AtomId>, b: Option<AtomId>| {
         mol.bond_between(a.unwrap(), b.unwrap()).unwrap().order()
@@ -186,7 +186,7 @@ fn atoms_alike_are_numbered_by_id() {
         "N[C@@H](CCCN=C(N)N)C(=O)O",
     ] {
         let mol = read(input);
-        let residue = &residues(&mol)[0];
+        let residue = &residues(&mol).unwrap()[0];
         check_names(&mol, residue, input);
         for (one, two) in [(CG1, CG2), (CD1, CD2), (CE1, CE2), (NH1, NH2)] {
             if let (Some(one), Some(two)) = (residue.atom(one), residue.atom(two)) {
@@ -211,10 +211,12 @@ fn atoms_alike_are_numbered_by_id() {
 fn variants_keep_the_names_of_their_amino_acid() {
     for variant in Variant::ALL {
         let mol = read(variant.smiles());
-        let residue = &residues(&mol)[0];
+        let residue = &residues(&mol).unwrap()[0];
         check_names(&mol, residue, variant.smiles());
         // Every atom the amino acid has, but for those the variant changed.
-        let parent = residues(&read(variant.amino_acid().smiles())).remove(0);
+        let parent = residues(&read(variant.amino_acid().smiles()))
+            .unwrap()
+            .remove(0);
         let missing = parent
             .names()
             .iter()
@@ -232,7 +234,7 @@ fn variants_keep_the_names_of_their_amino_acid() {
     }
     // What a variant adds has no name.
     let mol = read("N[C@@H](COP(=O)(O)O)C(=O)O");
-    let sep = &residues(&mol)[0];
+    let sep = &residues(&mol).unwrap()[0];
     let phosphorus = mol
         .atoms()
         .find(|a| a.element == Element::Phosphorus)
@@ -242,7 +244,7 @@ fn variants_keep_the_names_of_their_amino_acid() {
     // Nor has the side chain of a residue not known, though its backbone
     // has.
     let mol = read("N[C@@H](CCCCCN)C(=O)O");
-    let homolysine = &residues(&mol)[0];
+    let homolysine = &residues(&mol).unwrap()[0];
     let names: Vec<_> = homolysine.names().iter().map(|n| n.0.name()).collect();
     assert_eq!(names, ["N", "CA", "C", "O", "OXT"]);
 }
@@ -252,7 +254,7 @@ fn names_agree_with_the_ccd() {
     // Hydrogens as atoms, and names the file gives to check against.
     let glycine = ccd::parse(include_str!("../../parse/tests/data/GLY.cif")).unwrap();
     let mol = glycine[0].molecule();
-    let residue = &residues(mol)[0];
+    let residue = &residues(mol).unwrap()[0];
     assert_eq!(residue.names().len(), 5);
     for (name, id) in residue.names().iter() {
         assert_eq!(glycine[0].atom_name(id), name.name());
@@ -265,7 +267,7 @@ fn atoms_by_position_in_a_peptide() {
     use AminoAtom::*;
     // Gly-Ser-Ala, capped.
     let mol = read("CC(=O)NCC(=O)N[C@@H](CO)C(=O)N[C@@H](C)C(=O)N");
-    let peptide = &peptides(&mol)[0];
+    let peptide = &peptides(&mol).unwrap()[0];
     assert_eq!(peptide.sequence(), "GSA");
     let oxygen = peptide.atom(2, OG).unwrap();
     assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
@@ -309,7 +311,7 @@ fn atoms_by_position_in_a_peptide() {
 
     // The last residue of a free chain has its OXT.
     let mol = read("NCC(=O)N[C@@H](C)C(=O)O");
-    let peptide = &peptides(&mol)[0];
+    let peptide = &peptides(&mol).unwrap()[0];
     assert!(peptide.atom(2, OXT).is_some() && peptide.atom(1, OXT).is_none());
 }
 
@@ -363,7 +365,7 @@ fn every_atom_of_a_strand_has_its_name() {
     use NucleotideAtom::*;
     for (sequence, ribose) in [("GATC", false), ("GAUC", true), ("A", true), ("TT", false)] {
         let mol = read(&strand(sequence, ribose));
-        let found = &nucleic_acids(&mol)[0];
+        let found = &nucleic_acids(&mol).unwrap()[0];
         assert_eq!(found.sequence().to_string(), sequence);
         let at = |position, name| found.atom(position, name);
         let mut seen = Vec::new();
@@ -453,7 +455,7 @@ fn names_of_particular_nucleotide_atoms() {
     use NucleotideAtom::*;
     let one = |input: &str| {
         let mol = read(input);
-        let nucleotide = nucleic_acids(&mol)[0].units[0].clone();
+        let nucleotide = nucleic_acids(&mol).unwrap()[0].units[0].clone();
         (mol, nucleotide)
     };
     // Adenosine: no phosphate, so none of its names.
@@ -496,12 +498,14 @@ fn names_through_a_whole_peptide() {
     }
     chain.push('O');
     let mol = read(&chain);
-    let peptide = &peptides(&mol)[0];
+    let peptide = &peptides(&mol).unwrap()[0];
     assert_eq!(peptide.sequence(), all);
     let mut seen = Vec::new();
     for (i, residue) in peptide.units.iter().enumerate() {
         check_names(&mol, residue, &chain);
-        let alone = residues(&read(residue.amino_acid().unwrap().smiles())).remove(0);
+        let alone = residues(&read(residue.amino_acid().unwrap().smiles()))
+            .unwrap()
+            .remove(0);
         // The names it has alone, less the OXT of all but the last.
         let last = i + 1 == all.len();
         let expected = alone.names().len() - usize::from(!last);
@@ -515,7 +519,7 @@ fn names_through_a_whole_peptide() {
 
     // A ring of residues, D-residues, and both halves of a cystine.
     let mol = read("C[C@H]1NC(=O)[C@H](Cc2ccccc2)NC(=O)[C@H](CO)NC(=O)[C@H](C(C)C)NC1=O");
-    let ring = &peptides(&mol)[0];
+    let ring = &peptides(&mol).unwrap()[0];
     assert!(ring.cyclic);
     for position in 1..=4 {
         check_names(&mol, ring.unit(position).unwrap(), "ring");
@@ -524,11 +528,11 @@ fn names_through_a_whole_peptide() {
         assert!(bonded(&mol, ring.atom(position, C), ring.atom(next, N)));
     }
     let mol = read("N[C@H](CO)C(=O)N[C@H](CC(C)C)C(=O)O");
-    for residue in &peptides(&mol)[0].units {
+    for residue in &peptides(&mol).unwrap()[0].units {
         check_names(&mol, residue, "D");
     }
     let mol = read("N[C@@H](CSSC[C@H](N)C(=O)O)C(=O)O");
-    let halves = residues(&mol);
+    let halves = residues(&mol).unwrap();
     assert!(bonded(&mol, halves[0].atom(SG), halves[1].atom(SG)));
     assert_ne!(halves[0].atom(SG), halves[1].atom(SG));
 }
@@ -553,9 +557,9 @@ fn names_do_not_turn_on_charge() {
         ),
     ] {
         let mol = read(charged);
-        let residue = &residues(&mol)[0];
+        let residue = &residues(&mol).unwrap()[0];
         check_names(&mol, residue, charged);
-        let plain = residues(&read(neutral)).remove(0);
+        let plain = residues(&read(neutral)).unwrap().remove(0);
         let names = |r: &Residue| -> Vec<AminoAtom> {
             let mut names: Vec<_> = r.names().iter().map(|n| n.0).collect();
             names.sort();
@@ -566,11 +570,11 @@ fn names_do_not_turn_on_charge() {
     // A carboxylate's charged oxygen is OXT, the lysine's charged
     // nitrogen NZ, the guanidinium's charged nitrogen NH2.
     let mol = read("[NH3+][C@@H](CCCC[NH3+])C(=O)[O-]");
-    let lys = &residues(&mol)[0];
+    let lys = &residues(&mol).unwrap()[0];
     assert_eq!(mol.atom(lys.atom(OXT).unwrap()).charge, -1);
     assert_eq!(mol.atom(lys.atom(NZ).unwrap()).charge, 1);
     let mol = read("[NH3+][C@@H](CCCNC(N)=[NH2+])C(=O)[O-]");
-    let arg = &residues(&mol)[0];
+    let arg = &residues(&mol).unwrap()[0];
     assert_eq!(mol.atom(arg.atom(NH2).unwrap()).charge, 1);
     assert_eq!(mol.atom(arg.atom(NH1).unwrap()).charge, 0);
 }
@@ -582,7 +586,7 @@ fn phosphates_that_are_not_plain() {
     // A phosphorothioate link: the sulfur has no name, and the one oxygen
     // left is OP1.
     let mol = read(&format!("{da}P(=S)(O){da}"));
-    let found = &nucleic_acids(&mol)[0];
+    let found = &nucleic_acids(&mol).unwrap()[0];
     assert_eq!(found.units.len(), 2);
     let oxygen = found.atom(2, OP1).unwrap();
     assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
@@ -601,7 +605,7 @@ fn phosphates_that_are_not_plain() {
     // A phosphate on the 3′ end is on no nucleotide's 5′ oxygen, so it
     // has no name.
     let mol = read(&format!("{da}P(=O)(O)O"));
-    let found = &nucleic_acids(&mol)[0];
+    let found = &nucleic_acids(&mol).unwrap()[0];
     let phosphorus = mol
         .atoms()
         .find(|a| a.element == Element::Phosphorus)
@@ -612,7 +616,7 @@ fn phosphates_that_are_not_plain() {
     // A ring of two: each has a phosphate, on the other's 3′ oxygen.
     let ring = "O1CC2OC(n3cnc4c(N)ncnc34)CC2OP(=O)(O)OCC2OC(n3cnc4c(N)ncnc34)CC2OP1(=O)O";
     let mol = read(ring);
-    let found = &nucleic_acids(&mol)[0];
+    let found = &nucleic_acids(&mol).unwrap()[0];
     assert!(found.cyclic);
     assert!(bonded(&mol, found.atom(1, O3Prime), found.atom(2, P)));
     assert!(bonded(&mol, found.atom(2, O3Prime), found.atom(1, P)));
@@ -656,7 +660,7 @@ fn amino_acid_names_agree_with_the_ccd() {
         let id = acid.code().to_uppercase();
         let component = component(&id);
         let mol = component.molecule();
-        let found = residues(mol);
+        let found = residues(mol).unwrap();
         assert_eq!(found.len(), 1, "{id}");
         let residue = &found[0];
         assert_eq!(residue.amino_acid(), Some(acid), "{id}");
@@ -682,7 +686,7 @@ fn nucleotide_names_agree_with_the_ccd() {
     for (id, letter) in [("A", 'A'), ("C", 'C'), ("G", 'G'), ("U", 'U'), ("DT", 'T')] {
         let component = component(id);
         let mol = component.molecule();
-        let found = nucleic_acids(mol);
+        let found = nucleic_acids(mol).unwrap();
         assert_eq!(found.len(), 1, "{id}");
         let nucleotide = &found[0].units[0];
         assert_eq!(nucleotide.letter(), letter, "{id}");
@@ -700,7 +704,7 @@ fn nucleotide_names_agree_with_the_ccd() {
 fn a_strand_has_two_ends() {
     use NucleotideAtom::*;
     let mol = read(&strand("ACG", false));
-    let found = &nucleic_acids(&mol)[0];
+    let found = &nucleic_acids(&mol).unwrap()[0];
     assert_eq!(found.units.len(), 3);
     assert_eq!(found.five_prime_end(), found.atom(1, C5Prime));
     assert_eq!(found.three_prime_end(), found.atom(3, C3Prime));

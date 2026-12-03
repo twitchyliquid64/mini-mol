@@ -150,7 +150,7 @@ for gly_ala_val in [
     "NCC(=O)N[C@@H](C)C(=O)N[C@@H](C(C)C)C(=O)O",
     "OC(=O)[C@H](C(C)C)NC(=O)[C@H](C)NC(=O)CN",
 ] {
-    let Classification::Peptide(peptide) = classify(&read(gly_ala_val)) else {
+    let Classification::Peptide(peptide) = classify(&read(gly_ala_val)).unwrap() else {
         panic!("not a peptide");
     };
     assert_eq!(peptide.sequence(), "GAV");
@@ -183,7 +183,7 @@ let options = PeptideOptions {
 let built = build::peptide(&sequence, &options).unwrap();
 let oxygen = built.chain.atom(2, AminoAtom::OG).unwrap();
 assert_eq!(built.molecule.atom(oxygen).degree(), 2); // the serine's, now carrying the phosphate
-assert_eq!(peptides(&built.molecule)[0], built.chain); // what is found is what was built
+assert_eq!(peptides(&built.molecule).unwrap()[0], built.chain); // what is found is what was built
 
 // A sequence read from text is a parse away; one with an X in it cannot be built.
 let read: AminoSequence = "GXA".parse().unwrap();
@@ -204,7 +204,7 @@ use mm_bio::{AminoAcid, Cap, End, SideChain, Variant, residues};
 let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 
 // Acetyl-phosphoserine amide, with the phosphate charged.
-let found = residues(&read("CC(=O)N[C@@H](COP(=O)([O-])[O-])C(=O)N"));
+let found = residues(&read("CC(=O)N[C@@H](COP(=O)([O-])[O-])C(=O)N")).unwrap();
 let serine = &found[0];
 assert_eq!(serine.kind, Some(SideChain::Variant(Variant::Phosphoserine)));
 assert_eq!(serine.amino_acid(), Some(AminoAcid::Ser));
@@ -225,7 +225,7 @@ let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 
 // Gly-Ser: the side chain oxygen of residue 2.
 let mol = read("NCC(=O)N[C@@H](CO)C(=O)O");
-let peptide = &peptides(&mol)[0];
+let peptide = &peptides(&mol).unwrap()[0];
 let oxygen = peptide.atom(2, AminoAtom::OG).unwrap();
 assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
 assert_eq!(peptide.units[1].atom_name(oxygen), Some(AminoAtom::OG));
@@ -233,7 +233,7 @@ assert_eq!(peptide.atom(1, AminoAtom::CB), None); // glycine has none
 
 // Adenosine: the amine on the base, and the 5′ oxygen.
 let mol = read("Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O");
-let rna = &nucleic_acids(&mol)[0];
+let rna = &nucleic_acids(&mol).unwrap()[0];
 assert_eq!(rna.atom(1, NucleotideAtom::N6).unwrap().index(), 0);
 assert!(rna.atom(1, NucleotideAtom::O5Prime).is_some());
 ```
@@ -247,7 +247,7 @@ use mm_bio::{nucleic_acids, sequence::NucleicKind};
 let da = "OCC1OC(n2cnc3c(N)ncnc23)CC1O";
 let strand = format!("{da}P(=O)(O){da}");
 let mol = mm_parse::smiles::parse(&strand).unwrap().into_molecule();
-let found = &nucleic_acids(&mol)[0];
+let found = &nucleic_acids(&mol).unwrap()[0];
 assert_eq!(found.kind(), NucleicKind::Dna);
 assert_eq!(found.sequence().to_string(), "AA");
 ```
@@ -263,14 +263,14 @@ let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 // Sucrose: glucose and fructose joined at their anomeric carbons.
 let sucrose =
     read("C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O");
-let Classification::Saccharide(sugar) = classify(&sucrose) else {
+let Classification::Saccharide(sugar) = classify(&sucrose).unwrap() else {
     panic!("not a sugar");
 };
 let names: Vec<String> = sugar.units.iter().map(|unit| unit.name()).collect();
 assert_eq!(names, ["α-D-glucopyranose", "β-D-fructofuranose"]);
 assert_eq!((sugar.links[0].from, sugar.links[0].to, sugar.links[0].position), (0, 1, 2));
 
-let Classification::Lipid(Lipid::FattyAcid(oleic)) = classify(&read(r"CCCCCCCC/C=C\CCCCCCCC(=O)O"))
+let Classification::Lipid(Lipid::FattyAcid(oleic)) = classify(&read(r"CCCCCCCC/C=C\CCCCCCCC(=O)O")).unwrap()
 else {
     panic!("not a fatty acid");
 };
@@ -279,8 +279,8 @@ assert_eq!(oleic.shorthand(), "18:1 (9Z)");
 
 // Isopropanol is none of these, but it has a group.
 let isopropanol = read("CC(C)O");
-assert_eq!(classify(&isopropanol), Classification::Other);
-let groups = functional_groups(&isopropanol);
+assert_eq!(classify(&isopropanol).unwrap(), Classification::Other);
+let groups = functional_groups(&isopropanol).unwrap();
 assert_eq!(groups[0].kind, GroupKind::Alcohol(Degree::Secondary));
 ```
 
@@ -294,7 +294,7 @@ let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 // Acrylamide, C=C–C(=O)–N. The far carbon of the double bond is where a
 // thiol adds, and the oxygen, not the nitrogen, is what gives a pair.
 let acrylamide = read("C=CC(=O)N");
-let sites = reactive_sites(&acrylamide);
+let sites = reactive_sites(&acrylamide).unwrap();
 let electrophile = sites.strongest(Role::Electrophile).unwrap();
 assert_eq!((electrophile.atom.index(), electrophile.kind), (0, SiteKind::ConjugateAcceptor));
 assert_eq!(sites.strongest(Role::Nucleophile).unwrap().atom.index(), 3);
@@ -308,7 +308,7 @@ assert!(charges.values()[2] > 0.2 && charges.values()[3] < -0.2);
 
 // and Hückel's method for the π electrons, which gives what it costs the
 // system to make a bond at each atom: the less, the readier.
-let pi = pi_systems(&acrylamide);
+let pi = pi_systems(&acrylamide).unwrap();
 let ids: Vec<_> = acrylamide.atoms().map(|atom| atom.id()).collect();
 let taking = |atom: usize| pi.nucleophile_cost(ids[atom]).energy().unwrap();
 assert!(taking(0) < taking(2) && taking(2) < taking(1));
@@ -318,7 +318,7 @@ assert!(pi.pair_delocalisation(ids[4]).energy().unwrap() > 0.5);
 
 // Benzene's 2.536 is Wheland's.
 let benzene = read("c1ccccc1");
-let ring = &pi_systems(&benzene)[0];
+let ring = &pi_systems(&benzene).unwrap()[0];
 assert_eq!((ring.electrons, ring.homo.map(f64::round)), (6, Some(1.0)));
 assert_eq!(ring.atoms[0].electrophile_cost.energy().map(|cost| (cost * 1e3).round()), Some(2536.0));
 ```
@@ -362,7 +362,7 @@ assert_eq!(purine.locants.label(n7), Some("7"));
 
 // Gly-Ser: the serine's side chain oxygen.
 let gly_ser = read("NCC(=O)N[C@@H](CO)C(=O)O");
-let names = peptides(&gly_ser)[0].locants();
+let names = peptides(&gly_ser).unwrap()[0].locants();
 let og = names.atom("2.OG").unwrap();
 assert_eq!(gly_ser.atom(og).element, Element::Oxygen);
 ```

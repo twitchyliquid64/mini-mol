@@ -10,7 +10,7 @@ fn sites(input: &str) -> ReactiveSites {
     let mol = smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
         .into_molecule();
-    reactive_sites(&mol)
+    reactive_sites(&mol).unwrap()
 }
 
 fn site(input: &str, atom: usize, role: Role) -> Option<ReactiveSite> {

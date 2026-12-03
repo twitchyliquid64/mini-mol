@@ -415,3 +415,25 @@ fn agrees_with_the_ccd() {
         assert_eq!(stated(&from_smiles), stated(from_ccd), "{input}");
     }
 }
+
+#[test]
+fn smiles_leaves_no_hydrogen_count_unknown() {
+    // A bracket atom states its count, zero if it writes none, and every
+    // element written bare has valences to infer it from: so the mm
+    // command and the WebAssembly report may take every count as known.
+    for input in [
+        "CCO",
+        "[NH4+]",
+        "[O-]C(=O)C",
+        "[Cu]",
+        "[Fe+2]",
+        "C1=CC=N([Cu])C=C1",
+        "FC(F)(F)(F)F",
+        "[C]",
+        "c1ccccc1B(O)O",
+        "S(=O)(=O)(O)O",
+        "BrI",
+    ] {
+        assert_eq!(read(input).check_hydrogens(), Ok(()), "{input}");
+    }
+}

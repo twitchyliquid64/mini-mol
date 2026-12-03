@@ -181,7 +181,7 @@ pub fn peptide(
         let smiles = variant.map_or(amino_acid.smiles(), |v| v.1.smiles());
         let Reference { molecule, residue } = references.entry(smiles).or_insert_with(|| {
             let molecule = reference(&handed(smiles, options.handedness));
-            let residue = crate::residues(&molecule).remove(0);
+            let residue = crate::amino::find_residues(&molecule).remove(0);
             Reference { molecule, residue }
         });
 
@@ -310,7 +310,10 @@ pub fn nucleic_acid(
         let (molecule, nucleoside) = references.entry(base).or_insert_with(|| {
             let written = format!("{}{}", base.attached(), sugar(sequence.kind()));
             let molecule = reference(&written);
-            let nucleoside = crate::nucleic_acids(&molecule).remove(0).units.remove(0);
+            let nucleoside = crate::nucleic::find_nucleic_acids(&molecule)
+                .remove(0)
+                .units
+                .remove(0);
             (molecule, nucleoside)
         });
 

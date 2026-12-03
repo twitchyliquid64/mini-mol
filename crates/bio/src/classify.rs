@@ -1,11 +1,12 @@
 //! Saying what kind of molecule a molecule is: [`classify`].
 
-use mm_core::{Element, Molecule};
+use mm_core::{Element, Molecule, UnknownHydrogens};
 
-use crate::{
-    Chain, End, Lipid, NucleicAcid, Peptide, Residue, Saccharide, lipid, nucleic_acids, peptides,
-    saccharides,
-};
+use crate::amino::find_peptides;
+use crate::lipid::find_lipid;
+use crate::nucleic::find_nucleic_acids;
+use crate::sugar::find_saccharides;
+use crate::{Chain, End, Lipid, NucleicAcid, Peptide, Residue, Saccharide};
 
 /// What a molecule is, of the kinds this crate knows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,12 +45,21 @@ pub enum Classification {
 /// the alanine in it and the cap on it. Likewise a sugar with anything on
 /// its oxygens, such as a glycoside's methyl or a phosphate, is `Other`,
 /// though [`saccharides`] finds the sugar.
-pub fn classify(mol: &Molecule) -> Classification {
-    if let Some(found) = longest(nucleic_acids(mol), Chain::len) {
+///
+/// `Err` if any atom's hydrogen count is not known
+/// ([`Molecule::check_hydrogens`]).
+pub fn classify(mol: &Molecule) -> Result<Classification, UnknownHydrogens> {
+    mol.check_hydrogens()?;
+    Ok(find_classification(mol))
+}
+
+/// [`classify`], on a molecule whose hydrogen counts are known.
+pub(crate) fn find_classification(mol: &Molecule) -> Classification {
+    if let Some(found) = longest(find_nucleic_acids(mol), Chain::len) {
         return Classification::NucleicAcid(found);
     }
     let mut lone = None;
-    if let Some(peptide) = longest(peptides(mol), Chain::len) {
+    if let Some(peptide) = longest(find_peptides(mol), Chain::len) {
         if peptide.len() > 1 {
             return Classification::Peptide(peptide);
         }
@@ -68,13 +78,13 @@ pub fn classify(mol: &Molecule) -> Classification {
     }
     let is_heavy = |element| element != Element::Hydrogen;
     let heavy_atoms = mol.atoms().filter(|atom| is_heavy(atom.element)).count();
-    let mut sugars = saccharides(mol);
+    let mut sugars = find_saccharides(mol);
     if let (Some(sugar), true) = (sugars.pop(), sugars.is_empty())
         && sugar.atoms().len() == heavy_atoms
     {
         return Classification::Saccharide(sugar);
     }
-    lipid(mol)
+    find_lipid(mol)
         .map(Classification::Lipid)
         .or(lone)
         .unwrap_or(Classification::Other)
