@@ -670,9 +670,12 @@ pub enum Chirality {
     Achiral,
 }
 
-/// What is on one end of a residue's backbone.
+/// What is on one end of a residue's backbone: an [`NCap`] can finish the
+/// nitrogen's end and a [`CCap`] the carbonyl carbon's, so a residue's
+/// [`n_end`](Residue::n_end) is an `End<NCap>` and its
+/// [`c_end`](Residue::c_end) an `End<CCap>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum End {
+pub enum End<C> {
     /// Finished as in the free amino acid: the amine with its hydrogens,
     /// or the acid with its OH.
     Free,
@@ -683,37 +686,63 @@ pub enum End {
     /// The backbone of another residue: a peptide bond.
     Peptide,
     /// A group that finishes the chain, one of those with a name.
-    Capped(Cap),
+    Capped(C),
     /// Anything else: a cap without a name here, or a bond to another
     /// residue's side chain.
     Other,
 }
 
-/// A group that finishes one end of a chain in place of the free amine or
-/// acid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Cap {
-    /// On the nitrogen: `CH3C(=O)-`.
-    Acetyl,
-    /// On the nitrogen: `HC(=O)-`.
-    Formyl,
-    /// On the carbonyl carbon: `-NH2`.
-    Amide,
-    /// On the carbonyl carbon: `-NHCH3`.
-    MethylAmide,
-    /// On the carbonyl carbon: `-OCH3`.
-    MethylEster,
+impl<C> End<C> {
+    /// The same end, with `cap` made of its cap if it has one:
+    /// `end.map(NCap::name)` to write it.
+    pub fn map<D>(self, cap: impl FnOnce(C) -> D) -> End<D> {
+        match self {
+            End::Free => End::Free,
+            End::Open => End::Open,
+            End::Peptide => End::Peptide,
+            End::Capped(c) => End::Capped(cap(c)),
+            End::Other => End::Other,
+        }
+    }
 }
 
-impl Cap {
+/// A group that finishes a chain's N terminus in place of the free amine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NCap {
+    /// `CH3C(=O)-`.
+    Acetyl,
+    /// `HC(=O)-`.
+    Formyl,
+}
+
+impl NCap {
     /// The name in lowercase: `acetyl`.
     pub const fn name(self) -> &'static str {
         match self {
-            Cap::Acetyl => "acetyl",
-            Cap::Formyl => "formyl",
-            Cap::Amide => "amide",
-            Cap::MethylAmide => "N-methylamide",
-            Cap::MethylEster => "methyl ester",
+            NCap::Acetyl => "acetyl",
+            NCap::Formyl => "formyl",
+        }
+    }
+}
+
+/// A group that finishes a chain's C terminus in place of the free acid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CCap {
+    /// `-NH2`.
+    Amide,
+    /// `-NHCH3`.
+    MethylAmide,
+    /// `-OCH3`.
+    MethylEster,
+}
+
+impl CCap {
+    /// The name in lowercase: `amide`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            CCap::Amide => "amide",
+            CCap::MethylAmide => "N-methylamide",
+            CCap::MethylEster => "methyl ester",
         }
     }
 }
@@ -744,9 +773,9 @@ pub struct Residue {
     pub n_methyl: bool,
     pub chirality: Chirality,
     /// What is on the nitrogen.
-    pub n_end: End,
+    pub n_end: End<NCap>,
     /// What is on the carbonyl carbon.
-    pub c_end: End,
+    pub c_end: End<CCap>,
     /// The atoms that have names, the backbone's first.
     pub(crate) names: Locants<AminoAtom>,
 }
@@ -1206,58 +1235,60 @@ fn group(
 
 /// The caps with names, for the nitrogen and for the carbonyl carbon, cut
 /// from capped glycines.
-fn caps() -> &'static [Named<Cap>; 2] {
-    static CAPS: OnceLock<[Named<Cap>; 2]> = OnceLock::new();
+fn caps() -> &'static (Named<NCap>, Named<CCap>) {
+    static CAPS: OnceLock<(Named<NCap>, Named<CCap>)> = OnceLock::new();
     CAPS.get_or_init(|| {
-        let table = |caps: &[(Cap, &str)], end: fn(&Backbone) -> AtomId| {
-            let mut named = Named::new();
-            for &(cap, smiles) in caps {
-                let mol = reference(smiles);
-                let unit = &units(&mol)[0];
-                let backbone: AtomMap<bool> = mol
-                    .atoms()
-                    .map(|atom| [unit.n, unit.ca, unit.c].contains(&atom.id()))
-                    .collect();
-                let first = mol
-                    .atom(end(unit))
-                    .heavy_neighbours()
-                    .map(|to| to.id())
-                    .find(|&to| to != unit.ca && to != unit.o)
-                    .expect("a capped end");
-                let atoms = group(&mol, first, end(unit), &backbone).expect("a cap");
-                named.add(cap, 0, &mol, &atoms, &[]);
-            }
-            named
-        };
-        [
-            table(
+        (
+            cap_table(
                 &[
-                    (Cap::Acetyl, "CC(=O)NCC(=O)O"),
-                    (Cap::Formyl, "O=CNCC(=O)O"),
+                    (NCap::Acetyl, "CC(=O)NCC(=O)O"),
+                    (NCap::Formyl, "O=CNCC(=O)O"),
                 ],
                 |unit| unit.n,
             ),
-            table(
+            cap_table(
                 &[
-                    (Cap::Amide, "NCC(=O)N"),
-                    (Cap::MethylAmide, "NCC(=O)NC"),
-                    (Cap::MethylEster, "NCC(=O)OC"),
+                    (CCap::Amide, "NCC(=O)N"),
+                    (CCap::MethylAmide, "NCC(=O)NC"),
+                    (CCap::MethylEster, "NCC(=O)OC"),
                 ],
                 |unit| unit.c,
             ),
-        ]
+        )
     })
+}
+
+/// The caps of one end, each cut from a glycine capped on that end.
+fn cap_table<C: Copy>(caps: &[(C, &str)], end: fn(&Backbone) -> AtomId) -> Named<C> {
+    let mut named = Named::new();
+    for &(cap, smiles) in caps {
+        let mol = reference(smiles);
+        let unit = &units(&mol)[0];
+        let backbone: AtomMap<bool> = mol
+            .atoms()
+            .map(|atom| [unit.n, unit.ca, unit.c].contains(&atom.id()))
+            .collect();
+        let first = mol
+            .atom(end(unit))
+            .heavy_neighbours()
+            .map(|to| to.id())
+            .find(|&to| to != unit.ca && to != unit.o)
+            .expect("a capped end");
+        let atoms = group(&mol, first, end(unit), &backbone).expect("a cap");
+        named.add(cap, 0, &mol, &atoms, &[]);
+    }
+    named
 }
 
 /// What the group starting at `first` on the backbone atom `end` is, given
 /// it is not another residue's backbone.
-fn capped(
+fn capped<C: Copy>(
     mol: &Molecule,
     first: AtomId,
     end: AtomId,
     backbone: &AtomMap<bool>,
-    caps: &Named<Cap>,
-) -> End {
+    caps: &Named<C>,
+) -> End<C> {
     group(mol, first, end, backbone)
         .and_then(|atoms| caps.name(0, mol, &atoms))
         .map_or(End::Other, End::Capped)
@@ -1304,7 +1335,7 @@ fn n_end(
     side: &[AtomId],
     units: &[Backbone],
     backbone: &AtomMap<bool>,
-) -> (End, bool) {
+) -> (End<NCap>, bool) {
     let n = mol.atom(unit.n);
     let is_methyl = |atom: AtomRef<'_>| {
         atom.element == Element::Carbon
@@ -1321,13 +1352,18 @@ fn n_end(
         [] if n.heavy_neighbours().count() + n.hydrogen_count() >= 3 => End::Free,
         [] => End::Open,
         [first] if units.iter().any(|other| other.c == first) => End::Peptide,
-        [first] => capped(mol, first, unit.n, backbone, &caps()[0]),
+        [first] => capped(mol, first, unit.n, backbone, &caps().0),
         _ => End::Other,
     };
     (end, methyl)
 }
 
-fn c_end(mol: &Molecule, unit: &Backbone, units: &[Backbone], backbone: &AtomMap<bool>) -> End {
+fn c_end(
+    mol: &Molecule,
+    unit: &Backbone,
+    units: &[Backbone],
+    backbone: &AtomMap<bool>,
+) -> End<CCap> {
     let mut others = mol
         .atom(unit.c)
         .heavy_neighbours()
@@ -1339,6 +1375,6 @@ fn c_end(mol: &Molecule, unit: &Backbone, units: &[Backbone], backbone: &AtomMap
             End::Free
         }
         Some(to) if units.iter().any(|other| other.n == to.id()) => End::Peptide,
-        Some(to) => capped(mol, to.id(), unit.c, backbone, &caps()[1]),
+        Some(to) => capped(mol, to.id(), unit.c, backbone, &caps().1),
     }
 }

@@ -12,8 +12,8 @@ use mm_algo::{
 };
 use mm_bio::sequence::{CodonTable, NucleicKind};
 use mm_bio::{
-    Anomer, Carbonyl, Chain, Chirality, Classification, End, FattyAcid, HeadGroup, Lipid,
-    Monosaccharide, Nucleotide, Residue, RingForm, Saccharide, SideChain, Sugar, Unit,
+    Anomer, CCap, Carbonyl, Chain, Chirality, Classification, End, FattyAcid, HeadGroup, Lipid,
+    Monosaccharide, NCap, Nucleotide, Residue, RingForm, Saccharide, SideChain, Sugar, Unit,
 };
 use mm_core::{AtomId, AtomMap, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
 use mm_draw::Style;
@@ -703,12 +703,12 @@ fn hand(chirality: Chirality) -> &'static str {
     }
 }
 
-fn end(end: End) -> &'static str {
+fn end(end: End<&'static str>) -> &'static str {
     match end {
         End::Free => "free",
         End::Open => "open",
         End::Peptide => "peptide bond",
-        End::Capped(cap) => cap.name(),
+        End::Capped(cap) => cap,
         End::Other => "other",
     }
 }
@@ -786,8 +786,8 @@ fn residue(residue: &Residue) -> Json {
         ("variant", residue.variant().map(|v| v.name()).into()),
         ("noncanonical", noncanonical.into()),
         ("chirality", hand(residue.chirality).into()),
-        ("nEnd", end(residue.n_end).into()),
-        ("cEnd", end(residue.c_end).into()),
+        ("nEnd", end(residue.n_end.map(NCap::name)).into()),
+        ("cEnd", end(residue.c_end.map(CCap::name)).into()),
         ("nMethyl", residue.n_methyl.into()),
         ("modified", residue.is_modified().into()),
         ("capped", residue.is_capped().into()),

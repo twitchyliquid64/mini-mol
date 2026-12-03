@@ -2,11 +2,11 @@
 //! is the molecule the sequence spells, and the chain given with it is the
 //! chain the recognisers find in it.
 
-use mm_bio::build::{self, BuildError, Handedness, NucleicOptions, PeptideOptions};
+use mm_bio::build::{self, BuildError, Ends, Handedness, Monomer, NucleicOptions, PeptideOptions};
 use mm_bio::sequence::{AminoSequence, NucleicKind, NucleicSequence};
 use mm_bio::{
-    AminoAcid, AminoAtom, Cap, Chirality, End, Nucleobase, NucleotideAtom, Sugar, Unit, Variant,
-    nucleic_acids, peptides, saccharides,
+    AminoAcid, AminoAtom, CCap, Chirality, End, NCap, Nucleobase, NucleotideAtom, Sugar, Unit,
+    Variant, nucleic_acids, peptides, saccharides,
 };
 use mm_core::{Element, Matching, Molecule, StereoMatching};
 use mm_parse::smiles;
@@ -29,8 +29,27 @@ fn written(sequence: &str) -> String {
     out
 }
 
+fn monomers(sequence: &str) -> Vec<Monomer> {
+    let sequence: AminoSequence = sequence.parse().unwrap();
+    sequence.monomers().unwrap()
+}
+
 fn peptide(sequence: &str, options: &PeptideOptions) -> build::Built<mm_bio::Residue> {
-    build::peptide(&sequence.parse().unwrap(), options).unwrap()
+    build::peptide(&monomers(sequence), options).unwrap()
+}
+
+fn capped(n_cap: Option<NCap>, c_cap: Option<CCap>) -> PeptideOptions {
+    PeptideOptions {
+        ends: Ends::Linear { n_cap, c_cap },
+        ..PeptideOptions::default()
+    }
+}
+
+fn cyclic() -> PeptideOptions {
+    PeptideOptions {
+        ends: Ends::Cyclic,
+        ..PeptideOptions::default()
+    }
 }
 
 const ALL: &str = "ACDEFGHIKLMNPQRSTVWY";
@@ -50,15 +69,8 @@ fn a_peptide_is_the_molecule_its_sequence_spells() {
 
 #[test]
 fn the_chain_given_is_the_chain_found() {
-    let capped = PeptideOptions {
-        n_cap: Some(Cap::Acetyl),
-        c_cap: Some(Cap::MethylAmide),
-        ..PeptideOptions::default()
-    };
-    let ring = PeptideOptions {
-        cyclic: true,
-        ..PeptideOptions::default()
-    };
+    let capped = capped(Some(NCap::Acetyl), Some(CCap::MethylAmide));
+    let ring = cyclic();
     let mirrored = PeptideOptions {
         handedness: Handedness::D,
         ..PeptideOptions::default()
@@ -89,9 +101,12 @@ fn a_sequence_is_typed_or_read() {
     assert!("GBV".parse::<AminoSequence>().is_err());
 
     let options = PeptideOptions::default();
-    let built = build::peptide(&typed, &options).unwrap();
+    let built = build::peptide(&typed.monomers().unwrap(), &options).unwrap();
     assert_eq!(built, peptide("GAV", &options));
     assert_eq!(built.molecule.formula().to_string(), "C10H19N3O4");
+    let by_hand: Vec<Monomer> = vec![Gly.into(), Ala.into(), Val.into()];
+    assert_eq!(typed.monomers().unwrap(), by_hand);
+    assert_eq!(build::peptide(&by_hand, &options).unwrap(), built);
 }
 
 #[test]
@@ -151,34 +166,21 @@ fn handedness_is_as_asked() {
 
 #[test]
 fn caps_rings_and_variants() {
-    let capped = PeptideOptions {
-        n_cap: Some(Cap::Acetyl),
-        c_cap: Some(Cap::Amide),
-        ..PeptideOptions::default()
-    };
-    let built = peptide("GA", &capped);
+    let built = peptide("GA", &capped(Some(NCap::Acetyl), Some(CCap::Amide)));
     assert!(
         built
             .molecule
             .is_same_molecule(&read("CC(=O)NCC(=O)N[C@@H](C)C(=O)N"))
     );
-    assert_eq!(built.chain.units[0].n_end, End::Capped(Cap::Acetyl));
-    assert_eq!(built.chain.units[1].c_end, End::Capped(Cap::Amide));
-    for (cap, tail) in [(Cap::MethylAmide, "NC"), (Cap::MethylEster, "OC")] {
-        let options = PeptideOptions {
-            n_cap: Some(Cap::Formyl),
-            c_cap: Some(cap),
-            ..PeptideOptions::default()
-        };
+    assert_eq!(built.chain.units[0].n_end, End::Capped(NCap::Acetyl));
+    assert_eq!(built.chain.units[1].c_end, End::Capped(CCap::Amide));
+    for (cap, tail) in [(CCap::MethylAmide, "NC"), (CCap::MethylEster, "OC")] {
+        let options = capped(Some(NCap::Formyl), Some(cap));
         let expected = read(&format!("O=CNCC(=O){tail}"));
         assert!(peptide("G", &options).molecule.is_same_molecule(&expected));
     }
 
-    let ring = PeptideOptions {
-        cyclic: true,
-        ..PeptideOptions::default()
-    };
-    let built = peptide("GAG", &ring);
+    let built = peptide("GAG", &cyclic());
     assert!(built.chain.cyclic);
     assert!(
         built
@@ -187,23 +189,19 @@ fn caps_rings_and_variants() {
     );
     assert_eq!(built.chain.n_terminus(), None);
 
-    let phospho = PeptideOptions {
-        variants: vec![(2, Variant::Phosphoserine)],
-        ..PeptideOptions::default()
-    };
-    let built = peptide("GSG", &phospho);
+    use AminoAcid::Gly;
+    let plain = PeptideOptions::default();
+    let phospho = [Gly.into(), Variant::Phosphoserine.into(), Gly.into()];
+    let built = build::peptide(&phospho, &plain).unwrap();
     assert_eq!(built.chain.units[1].variant(), Some(Variant::Phosphoserine));
     assert_eq!(built.chain.sequence(), "GSG");
     assert_eq!(built.molecule.formula().count(Element::Phosphorus), 1);
     assert_eq!(peptides(&built.molecule).unwrap()[0], built.chain);
     // Every variant can be built into a chain, and is found there.
     for variant in Variant::ALL {
-        let letter = variant.amino_acid().letter();
-        let options = PeptideOptions {
-            variants: vec![(2, variant)],
-            ..PeptideOptions::default()
-        };
-        let built = peptide(&format!("G{letter}G"), &options);
+        let monomer = Monomer::from(variant);
+        assert_eq!(monomer.amino_acid(), variant.amino_acid());
+        let built = build::peptide(&[Gly.into(), monomer, Gly.into()], &plain).unwrap();
         assert_eq!(
             peptides(&built.molecule).unwrap()[0],
             built.chain,
@@ -215,50 +213,19 @@ fn caps_rings_and_variants() {
 #[test]
 fn what_cannot_be_built_says_why() {
     let plain = PeptideOptions::default();
-    let build = |sequence: &str, options: &PeptideOptions| {
-        build::peptide(&sequence.parse().unwrap(), options).map(|built| built.molecule)
-    };
-    assert_eq!(build("GXA", &plain), Err(BuildError::Unknown(2)));
-    let with = |n_cap, c_cap, cyclic| PeptideOptions {
-        n_cap,
-        c_cap,
-        cyclic,
-        ..PeptideOptions::default()
-    };
+    // An X has no monomer to build.
+    let unknown: AminoSequence = "GXA".parse().unwrap();
+    assert_eq!(unknown.monomers(), Err(BuildError::Unknown(2)));
     assert_eq!(
-        build("GA", &with(Some(Cap::Amide), None, false)),
-        Err(BuildError::CapOnWrongEnd(Cap::Amide))
-    );
-    assert_eq!(
-        build("GA", &with(None, Some(Cap::Acetyl), false)),
-        Err(BuildError::CapOnWrongEnd(Cap::Acetyl))
-    );
-    assert_eq!(
-        build("GA", &with(Some(Cap::Acetyl), None, true)),
-        Err(BuildError::CapOnARing)
-    );
-    assert_eq!(
-        build("G", &with(None, None, true)),
+        build::peptide(&monomers("G"), &cyclic()).map(|built| built.molecule),
         Err(BuildError::RingTooShort)
-    );
-    let variant = |position, variant| PeptideOptions {
-        variants: vec![(position, variant)],
-        ..PeptideOptions::default()
-    };
-    assert_eq!(
-        build("GA", &variant(2, Variant::Phosphoserine)),
-        Err(BuildError::VariantOfAnother(2, Variant::Phosphoserine))
-    );
-    assert_eq!(
-        build("GS", &variant(3, Variant::Phosphoserine)),
-        Err(BuildError::NoSuchPosition(3, Variant::Phosphoserine))
     );
     assert_eq!(
         BuildError::Unknown(2).to_string(),
         "position 2 is not known, so there is nothing to build there"
     );
     // Nothing is something: the empty molecule.
-    let nothing = build::peptide(&AminoSequence::default(), &plain).unwrap();
+    let nothing = build::peptide(&[], &plain).unwrap();
     assert!(nothing.molecule.is_empty() && nothing.chain.is_empty());
 }
 
@@ -400,4 +367,15 @@ fn the_sugars_are_the_natural_ones() {
         };
         assert!(built.molecule.is_same_molecule(&read(uridine)));
     }
+}
+
+#[test]
+fn an_end_keeps_its_kind_when_its_cap_is_written() {
+    let built = peptide("GA", &capped(Some(NCap::Formyl), None));
+    let [first, last] = &built.chain.units[..] else {
+        panic!("two residues");
+    };
+    assert_eq!(first.n_end.map(NCap::name), End::Capped("formyl"));
+    assert_eq!(first.c_end.map(CCap::name), End::Peptide);
+    assert_eq!(last.c_end.map(CCap::name), End::Free);
 }

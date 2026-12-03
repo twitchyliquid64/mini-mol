@@ -8,7 +8,9 @@ use std::process::ExitCode;
 use clap::Args;
 use mm_algo::{FunctionalGroup, GroupKind, compound_class, functional_groups};
 use mm_bio::sequence::NucleicKind;
-use mm_bio::{Chirality, Classification, End, FattyAcid, Lipid, Residue, Saccharide, SideChain};
+use mm_bio::{
+    CCap, Chirality, Classification, End, FattyAcid, Lipid, NCap, Residue, Saccharide, SideChain,
+};
 use mm_core::Molecule;
 use mm_parse::smiles;
 
@@ -50,7 +52,11 @@ fn describe(mol: &Molecule) -> String {
             line("is", name(&residue));
             line(
                 "ends",
-                format!("N {}, C {}", end(residue.n_end), end(residue.c_end)),
+                format!(
+                    "N {}, C {}",
+                    end(residue.n_end.map(NCap::name)),
+                    end(residue.c_end.map(CCap::name))
+                ),
             );
         }
         Classification::Peptide(peptide) => {
@@ -64,7 +70,11 @@ fn describe(mol: &Molecule) -> String {
             if !peptide.cyclic && (first.n_end, last.c_end) != (End::Free, End::Free) {
                 line(
                     "ends",
-                    format!("N {}, C {}", end(first.n_end), end(last.c_end)),
+                    format!(
+                        "N {}, C {}",
+                        end(first.n_end.map(NCap::name)),
+                        end(last.c_end.map(CCap::name))
+                    ),
                 );
             }
             let changed: Vec<String> = peptide
@@ -223,12 +233,12 @@ fn form(residue: &Residue) -> String {
     format!("{methyl}{name}")
 }
 
-fn end(end: End) -> &'static str {
+fn end(end: End<&'static str>) -> &'static str {
     match end {
         End::Free => "free",
         End::Open => "open",
         End::Peptide => "peptide bond",
-        End::Capped(cap) => cap.name(),
+        End::Capped(cap) => cap,
         End::Other => "other",
     }
 }

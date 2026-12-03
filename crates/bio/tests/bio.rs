@@ -3,8 +3,8 @@
 
 use mm_bio::sequence::{Codon, CodonTable, NucleicKind, NucleicSequence, SequenceError};
 use mm_bio::{
-    AminoAcid, Cap, Chirality, Classification, End, Noncanonical, Nucleobase, SideChain, Sugar,
-    Unit, Variant, classify, nucleic_acids, peptides, residues,
+    AminoAcid, CCap, Chirality, Classification, End, NCap, Noncanonical, Nucleobase, SideChain,
+    Sugar, Unit, Variant, classify, nucleic_acids, peptides, residues,
 };
 use mm_core::Molecule;
 use mm_parse::{ccd, smiles};
@@ -269,7 +269,7 @@ fn elamipretide() {
     assert_eq!(dmt.kind.unwrap().parent(), Some(AminoAcid::Tyr));
     let oh = dmt.atom(mm_bio::AminoAtom::OH).unwrap();
     assert_eq!(mol.atom(oh).element, mm_core::Element::Oxygen);
-    assert_eq!(found.units[3].c_end, End::Capped(Cap::Amide));
+    assert_eq!(found.units[3].c_end, End::Capped(CCap::Amide));
 }
 
 #[test]
@@ -375,18 +375,18 @@ fn ends_say_what_is_on_them() {
         (residues[0].n_end, residues.last().unwrap().c_end)
     };
     for (input, n_end, c_end) in [
-        ("CC(=O)NCC(=O)NC", Cap::Acetyl, Cap::MethylAmide),
-        ("O=CN[C@@H](CCSC)C(=O)N", Cap::Formyl, Cap::Amide),
+        ("CC(=O)NCC(=O)NC", NCap::Acetyl, CCap::MethylAmide),
+        ("O=CN[C@@H](CCSC)C(=O)N", NCap::Formyl, CCap::Amide),
         (
             "CC(=O)N[C@@H](C)C(=O)NCC(=O)OC",
-            Cap::Acetyl,
-            Cap::MethylEster,
+            NCap::Acetyl,
+            CCap::MethylEster,
         ),
         // With the hydrogens as atoms.
         (
             "[H]C([H])([H])C(=O)N([H])C([H])([H])C(=O)N([H])[H]",
-            Cap::Acetyl,
-            Cap::Amide,
+            NCap::Acetyl,
+            CCap::Amide,
         ),
     ] {
         assert_eq!(
@@ -452,7 +452,7 @@ fn residues_inside_other_molecules() {
     assert_eq!(found[0].amino_acid(), Some(AminoAcid::Ala));
     assert_eq!(
         (found[0].n_end, found[0].c_end),
-        (End::Capped(Cap::Acetyl), End::Capped(Cap::MethylEster))
+        (End::Capped(NCap::Acetyl), End::Capped(CCap::MethylEster))
     );
     assert_eq!(found[0].side_chain.len(), 1);
     assert_eq!(mol.atom(found[0].alpha).hydrogens, Some(1));

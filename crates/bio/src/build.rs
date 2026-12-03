@@ -8,21 +8,24 @@
 //! ```
 //! use mm_bio::AminoAcid::{Gly, Ser};
 //! use mm_bio::build::{self, PeptideOptions};
-//! use mm_bio::sequence::AminoSequence;
 //! use mm_bio::AminoAtom;
 //! use mm_core::Element;
 //!
-//! let gly_ser = AminoSequence::from([Gly, Ser]);
-//! let built = build::peptide(&gly_ser, &PeptideOptions::default()).unwrap();
+//! let built = build::peptide(&[Gly.into(), Ser.into()], &PeptideOptions::default()).unwrap();
 //! assert_eq!(built.molecule.formula().to_string(), "C5H10N2O4");
 //!
 //! let oxygen = built.chain.atom(2, AminoAtom::OG).unwrap();
 //! assert_eq!(built.molecule.atom(oxygen).element, Element::Oxygen);
 //! ```
 //!
-//! A sequence is typed, so there is nothing to get wrong in it but a
-//! residue or base not known (`X`, `N`), which cannot be built. One read
-//! from text is a `parse` away: `"GS".parse::<AminoSequence>()`.
+//! What is asked for is typed, so little can be wrong in it. A peptide is
+//! a slice of [`Monomer`]s, each an amino acid or a [`Variant`] of one, so
+//! a variant is always where its amino acid is; its [`Ends`] are capped or
+//! joined, never both, and each cap goes on the end it is for. A strand's
+//! [`NucleicSequence`] may have a base not known (`N`), which cannot be
+//! built. A sequence read from text is a `parse` away, and an
+//! [`AminoSequence`]'s [`monomers`](AminoSequence::monomers) are what
+//! [`peptide`] takes: `"GS".parse::<AminoSequence>()?.monomers()?`.
 //!
 //! What is built is neutral, with its hydrogens as counts. Each unit is the
 //! reference the recognisers know it by, so
@@ -34,7 +37,7 @@ use std::collections::HashMap;
 use mm_core::{Atom, AtomId, AtomMap, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder};
 use thiserror::Error;
 
-use crate::amino::{Cap, End, Residue, Variant};
+use crate::amino::{AminoAcid, CCap, End, NCap, Residue, Variant};
 use crate::atoms::{AminoAtom, NucleotideAtom};
 use crate::chain::{Chain, Unit};
 use crate::named::reference;
@@ -55,18 +58,8 @@ pub enum BuildError {
     /// The residue or base at this position, counted from 1, is not known.
     #[error("position {0} is not known, so there is nothing to build there")]
     Unknown(usize),
-    #[error("{name} goes on the other end of a peptide", name = .0.name())]
-    CapOnWrongEnd(Cap),
-    #[error("a cyclic peptide has no ends to cap")]
-    CapOnARing,
     #[error("a ring needs at least two residues")]
     RingTooShort,
-    /// A variant was asked for at a position the sequence does not have.
-    #[error("there is no position {0} for {name} to be at", name = .1.name())]
-    NoSuchPosition(usize, Variant),
-    /// A variant was asked for where the sequence has another amino acid.
-    #[error("position {0} is not {of}, which {name} is a form of", of = .1.amino_acid().name(), name = .1.name())]
-    VariantOfAnother(usize, Variant),
     /// The residue at this position has no hydrogen on its nitrogen to
     /// give up for a bond.
     #[error("the nitrogen at position {0} has no hydrogen to give up for a bond")]
@@ -86,26 +79,118 @@ pub enum Handedness {
     Unstated,
 }
 
-/// What a sequence does not say about the peptide to build.
+/// One residue of a peptide to build: an amino acid as it is usually
+/// written, or a [`Variant`] of one, such as phosphoserine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Monomer {
+    AminoAcid(AminoAcid),
+    Variant(Variant),
+}
+
+impl Monomer {
+    /// The amino acid this is, or is a form of.
+    pub const fn amino_acid(self) -> AminoAcid {
+        match self {
+            Monomer::AminoAcid(amino_acid) => amino_acid,
+            Monomer::Variant(variant) => variant.amino_acid(),
+        }
+    }
+
+    /// The SMILES of the free amino acid as it is built.
+    const fn smiles(self) -> &'static str {
+        match self {
+            Monomer::AminoAcid(amino_acid) => amino_acid.smiles(),
+            Monomer::Variant(variant) => variant.smiles(),
+        }
+    }
+}
+
+impl From<AminoAcid> for Monomer {
+    fn from(amino_acid: AminoAcid) -> Monomer {
+        Monomer::AminoAcid(amino_acid)
+    }
+}
+
+impl From<Variant> for Monomer {
+    fn from(variant: Variant) -> Monomer {
+        Monomer::Variant(variant)
+    }
+}
+
+impl AminoSequence {
+    /// Each residue as a [`Monomer`] to build, its amino acid as it is
+    /// usually written.
+    ///
+    /// # Errors
+    ///
+    /// [`BuildError::Unknown`] at the first residue not known (`X`), which
+    /// cannot be built.
+    pub fn monomers(&self) -> Result<Vec<Monomer>, BuildError> {
+        self.residues()
+            .iter()
+            .enumerate()
+            .map(|(i, residue)| residue.map(Monomer::from).ok_or(BuildError::Unknown(i + 1)))
+            .collect()
+    }
+}
+
+/// How a peptide's chain ends: in two ends, each free or capped, or joined
+/// into a ring, which has no ends to cap.
+///
+/// ```
+/// use mm_bio::build::Ends;
+/// use mm_bio::{CCap, NCap};
+///
+/// let capped = Ends::Linear { n_cap: Some(NCap::Acetyl), c_cap: Some(CCap::Amide) };
+/// ```
+///
+/// A cap goes only on the end it is for:
+///
+/// ```compile_fail
+/// use mm_bio::build::Ends;
+/// use mm_bio::CCap;
+///
+/// let backwards = Ends::Linear { n_cap: Some(CCap::Amide), c_cap: None };
+/// ```
+///
+/// and a ring has no ends to put one on:
+///
+/// ```compile_fail
+/// use mm_bio::build::Ends;
+/// use mm_bio::NCap;
+///
+/// let capped_ring = Ends::Cyclic { n_cap: Some(NCap::Acetyl) };
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Ends {
+    /// A free amine at the N terminus and a free acid at the C terminus,
+    /// or a cap in place of either.
+    Linear {
+        n_cap: Option<NCap>,
+        c_cap: Option<CCap>,
+    },
+    /// The last residue joined back to the first.
+    Cyclic,
+}
+
+/// A free amine at one end and a free acid at the other.
+impl Default for Ends {
+    fn default() -> Ends {
+        Ends::Linear {
+            n_cap: None,
+            c_cap: None,
+        }
+    }
+}
+
+/// What the residues do not say about the peptide to build.
 ///
 /// The default is the plain peptide: L residues, a free amine at one end
-/// and a free acid at the other, each side chain neutral and as its amino
-/// acid is usually written.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// and a free acid at the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PeptideOptions {
     pub handedness: Handedness,
-    /// A cap on the N terminus in place of the free amine:
-    /// [`Cap::Acetyl`] or [`Cap::Formyl`].
-    pub n_cap: Option<Cap>,
-    /// A cap on the C terminus in place of the free acid: [`Cap::Amide`],
-    /// [`Cap::MethylAmide`] or [`Cap::MethylEster`].
-    pub c_cap: Option<Cap>,
-    /// Residues to build in a form other than the usual, each by its
-    /// position counted from 1: `(2, Variant::Phosphoserine)`. The
-    /// sequence must have that variant's amino acid there.
-    pub variants: Vec<(usize, Variant)>,
-    /// Whether the last residue is joined back to the first.
-    pub cyclic: bool,
+    pub ends: Ends,
 }
 
 /// A free amino acid as it is built from: read from its SMILES, with what
@@ -128,36 +213,19 @@ fn handed(smiles: &str, handedness: Handedness) -> String {
     }
 }
 
-/// The peptide `sequence` spells, N terminus first.
+/// The peptide of `residues`, N terminus first, each side chain neutral.
 ///
-/// An empty sequence builds the empty molecule and a chain of no residues.
+/// An empty slice builds the empty molecule and a chain of no residues.
 pub fn peptide(
-    sequence: &AminoSequence,
+    residues: &[Monomer],
     options: &PeptideOptions,
 ) -> Result<Built<Residue>, BuildError> {
-    let count = sequence.len();
-    for &(position, variant) in &options.variants {
-        match position
-            .checked_sub(1)
-            .and_then(|i| sequence.residues().get(i))
-        {
-            None => return Err(BuildError::NoSuchPosition(position, variant)),
-            Some(&residue) if residue != Some(variant.amino_acid()) => {
-                return Err(BuildError::VariantOfAnother(position, variant));
-            }
-            Some(_) => {}
-        }
-    }
-    let on_n = |cap| matches!(cap, Cap::Acetyl | Cap::Formyl);
-    match (options.n_cap, options.c_cap) {
-        (Some(cap), _) if !on_n(cap) => return Err(BuildError::CapOnWrongEnd(cap)),
-        (_, Some(cap)) if on_n(cap) => return Err(BuildError::CapOnWrongEnd(cap)),
-        (n, c) if options.cyclic && (n.is_some() || c.is_some()) => {
-            return Err(BuildError::CapOnARing);
-        }
-        _ => {}
-    }
-    if options.cyclic && count < 2 {
+    let count = residues.len();
+    let (cyclic, n_cap, c_cap) = match options.ends {
+        Ends::Linear { n_cap, c_cap } => (false, n_cap, c_cap),
+        Ends::Cyclic => (true, None, None),
+    };
+    if cyclic && count < 2 {
         return Err(BuildError::RingTooShort);
     }
 
@@ -174,11 +242,9 @@ pub fn peptide(
             .expect("atoms just added, and not yet bonded");
     };
 
-    for (i, &amino_acid) in sequence.residues().iter().enumerate() {
+    for (i, &monomer) in residues.iter().enumerate() {
         let position = i + 1;
-        let amino_acid = amino_acid.ok_or(BuildError::Unknown(position))?;
-        let variant = options.variants.iter().find(|v| v.0 == position);
-        let smiles = variant.map_or(amino_acid.smiles(), |v| v.1.smiles());
+        let smiles = monomer.smiles();
         let Reference { molecule, residue } = references.entry(smiles).or_insert_with(|| {
             let molecule = reference(&handed(smiles, options.handedness));
             let residue = crate::amino::find_residues(&molecule).remove(0);
@@ -186,12 +252,12 @@ pub fn peptide(
         });
 
         let (first, last) = (i == 0, position == count);
-        let n_end = match (first && !options.cyclic, options.n_cap) {
+        let n_end = match (first && !cyclic, n_cap) {
             (true, None) => End::Free,
             (true, Some(cap)) => End::Capped(cap),
             (false, _) => End::Peptide,
         };
-        let c_end = match (last && !options.cyclic, options.c_cap) {
+        let c_end = match (last && !cyclic, c_cap) {
             (true, None) => End::Free,
             (true, Some(cap)) => End::Capped(cap),
             (false, _) => End::Peptide,
@@ -220,10 +286,10 @@ pub fn peptide(
             bond(&mut b, before.carbonyl, unit.nitrogen, single);
         }
         if let End::Capped(cap) = n_end {
-            let carbonyl = b.add_atom(cap_atom(Element::Carbon, u8::from(cap == Cap::Formyl)));
+            let carbonyl = b.add_atom(cap_atom(Element::Carbon, u8::from(cap == NCap::Formyl)));
             let oxygen = b.add_atom(cap_atom(Element::Oxygen, 0));
             bond(&mut b, carbonyl, oxygen, BondOrder::Double);
-            if cap == Cap::Acetyl {
+            if cap == NCap::Acetyl {
                 let methyl = b.add_atom(cap_atom(Element::Carbon, 3));
                 bond(&mut b, carbonyl, methyl, single);
             }
@@ -231,20 +297,20 @@ pub fn peptide(
         }
         if let End::Capped(cap) = c_end {
             let on = match cap {
-                Cap::MethylEster => cap_atom(Element::Oxygen, 0),
-                Cap::MethylAmide => cap_atom(Element::Nitrogen, 1),
-                _ => cap_atom(Element::Nitrogen, 2),
+                CCap::MethylEster => cap_atom(Element::Oxygen, 0),
+                CCap::MethylAmide => cap_atom(Element::Nitrogen, 1),
+                CCap::Amide => cap_atom(Element::Nitrogen, 2),
             };
             let on = b.add_atom(on);
             bond(&mut b, unit.carbonyl, on, single);
-            if cap != Cap::Amide {
+            if cap != CCap::Amide {
                 let methyl = b.add_atom(cap_atom(Element::Carbon, 3));
                 bond(&mut b, on, methyl, single);
             }
         }
         units.push(unit);
     }
-    if let (true, Some(first), Some(last)) = (options.cyclic, units.first(), units.last()) {
+    if let (true, Some(first), Some(last)) = (cyclic, units.first(), units.last()) {
         bond(&mut b, last.carbonyl, first.nitrogen, single);
     }
 
@@ -252,10 +318,7 @@ pub fn peptide(
         molecule: b
             .build(Hydrogens::AsStated)
             .expect("no aromatic bond is left open"),
-        chain: Chain {
-            units,
-            cyclic: options.cyclic,
-        },
+        chain: Chain { units, cyclic },
     })
 }
 
@@ -390,7 +453,7 @@ pub(crate) fn moved_atoms(atoms: &[AtomId], to: &AtomMap<Option<AtomId>>) -> Vec
 impl Residue {
     /// This residue of a reference as copied into a molecule being built,
     /// with each atom where `to` has it and its ends as given.
-    fn moved(&self, to: &AtomMap<Option<AtomId>>, n_end: End, c_end: End) -> Residue {
+    fn moved(&self, to: &AtomMap<Option<AtomId>>, n_end: End<NCap>, c_end: End<CCap>) -> Residue {
         let at = |id: AtomId| to[id].expect("the backbone is kept");
         let names = self.names().iter();
         Residue {

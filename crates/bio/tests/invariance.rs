@@ -4,8 +4,8 @@
 use mm_algo::neutralise;
 use mm_bio::sequence::NucleicKind;
 use mm_bio::{
-    AminoAcid, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, Noncanonical, Residue,
-    Sugar, Unit, Variant, classify, nucleic_acids, peptides, residues,
+    AminoAcid, CCap, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, NCap,
+    Noncanonical, Residue, Sugar, Unit, Variant, classify, nucleic_acids, peptides, residues,
 };
 use mm_core::{Atom, AtomId, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour};
 use mm_parse::smiles;
@@ -125,7 +125,7 @@ struct Facts {
     amino_acid: Option<AminoAcid>,
     variant: Option<Variant>,
     chirality: Chirality,
-    ends: (End, End),
+    ends: (End<NCap>, End<CCap>),
     n_methyl: bool,
     charge: i8,
     side_chain_atoms: usize,

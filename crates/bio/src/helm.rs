@@ -7,7 +7,9 @@
 //! monomer for is written `X`, the monomer HELM keeps for one not known.
 //! Caps are monomers at the ends of the chain, `[ac]` and `[am]`.
 
-use crate::amino::{Cap, Chirality, End, Noncanonical, Peptide, Residue, SideChain, Variant};
+use crate::amino::{
+    CCap, Chirality, End, NCap, Noncanonical, Peptide, Residue, SideChain, Variant,
+};
 
 impl Peptide {
     /// The peptide in HELM, as one simple polymer, `PEPTIDE1`. A cyclic
@@ -27,7 +29,7 @@ impl Peptide {
         let last = self.units.last()?;
         let mut monomers = Vec::with_capacity(self.units.len() + 2);
         if !self.cyclic {
-            monomers.extend(end(first.n_end)?);
+            monomers.extend(end(first.n_end.map(n_cap_symbol))?);
         }
         monomers.extend(
             self.units
@@ -35,7 +37,7 @@ impl Peptide {
                 .map(|residue| monomer(residue).unwrap_or("X".into())),
         );
         if !self.cyclic {
-            monomers.extend(end(last.c_end)?);
+            monomers.extend(end(last.c_end.map(c_cap_symbol))?);
         }
         let monomers: Vec<String> = monomers
             .into_iter()
@@ -55,24 +57,31 @@ impl Peptide {
     }
 }
 
-/// The monomer on an end of the chain: `Some(None)` where there is
-/// nothing to write, and `None` where what is there cannot be written.
-fn end(end: End) -> Option<Option<String>> {
+/// The monomer on an end of the chain, its cap given as the library's
+/// monomer for it: `Some(None)` where there is nothing to write, and
+/// `None` where what is there cannot be written.
+fn end(end: End<Option<&'static str>>) -> Option<Option<String>> {
     match end {
         End::Free | End::Open => Some(None),
-        End::Capped(cap) => Some(Some(cap_symbol(cap)?.to_owned())),
+        End::Capped(symbol) => Some(Some(symbol?.to_owned())),
         End::Peptide | End::Other => None,
     }
 }
 
-/// The library's monomer for a cap.
-fn cap_symbol(cap: Cap) -> Option<&'static str> {
+/// The library's monomer for a cap on the N terminus.
+fn n_cap_symbol(cap: NCap) -> Option<&'static str> {
     match cap {
-        Cap::Acetyl => Some("ac"),
-        Cap::Amide => Some("am"),
-        Cap::MethylAmide => Some("NHMe"),
-        Cap::MethylEster => Some("-OMe"),
-        Cap::Formyl => None,
+        NCap::Acetyl => Some("ac"),
+        NCap::Formyl => None,
+    }
+}
+
+/// The library's monomer for a cap on the C terminus.
+fn c_cap_symbol(cap: CCap) -> Option<&'static str> {
+    match cap {
+        CCap::Amide => Some("am"),
+        CCap::MethylAmide => Some("NHMe"),
+        CCap::MethylEster => Some("-OMe"),
     }
 }
 

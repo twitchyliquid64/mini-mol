@@ -164,30 +164,31 @@ assert_eq!(read, "MA*");
 assert_eq!(read.protein(), "MA"); // an AminoSequence, up to the stop
 ```
 
-Go the other way, and build the molecule a sequence spells. The sequence is typed, and the chain comes with the molecule, so its atoms can be asked for by name at once (`mm-bio`):
+Go the other way, and build the molecule a sequence spells. What is asked for is typed: each residue an amino acid or a variant of one, and the ends capped or joined into a ring, each cap on the end it is for. The chain comes with the molecule, so its atoms can be asked for by name at once (`mm-bio`):
 
 ```rust
-use mm_bio::AminoAcid::{Ala, Gly, Ser};
-use mm_bio::build::{self, NucleicOptions, PeptideOptions};
+use mm_bio::AminoAcid::{Ala, Gly};
+use mm_bio::build::{self, Ends, NucleicOptions, PeptideOptions};
 use mm_bio::sequence::{AminoSequence, NucleicSequence};
-use mm_bio::{AminoAtom, Cap, NucleotideAtom, Variant, peptides};
+use mm_bio::{AminoAtom, CCap, NCap, NucleotideAtom, Variant, peptides};
 
 // Acetyl-Gly-phosphoSer-Ala amide.
-let sequence = AminoSequence::from([Gly, Ser, Ala]);
+let residues = [Gly.into(), Variant::Phosphoserine.into(), Ala.into()];
 let options = PeptideOptions {
-    n_cap: Some(Cap::Acetyl),
-    c_cap: Some(Cap::Amide),
-    variants: vec![(2, Variant::Phosphoserine)],
+    ends: Ends::Linear { n_cap: Some(NCap::Acetyl), c_cap: Some(CCap::Amide) },
     ..PeptideOptions::default()
 };
-let built = build::peptide(&sequence, &options).unwrap();
+let built = build::peptide(&residues, &options).unwrap();
 let oxygen = built.chain.atom(2, AminoAtom::OG).unwrap();
 assert_eq!(built.molecule.atom(oxygen).degree(), 2); // the serine's, now carrying the phosphate
 assert_eq!(peptides(&built.molecule).unwrap()[0], built.chain); // what is found is what was built
 
-// A sequence read from text is a parse away; one with an X in it cannot be built.
-let read: AminoSequence = "GXA".parse().unwrap();
-assert!(build::peptide(&read, &PeptideOptions::default()).is_err());
+// A sequence read from text is a parse away, and its monomers are what is built;
+// one with an X in it has none to build there.
+let read: AminoSequence = "GSA".parse().unwrap();
+let plain = build::peptide(&read.monomers().unwrap(), &PeptideOptions::default()).unwrap();
+assert_eq!(plain.chain.sequence(), read);
+assert!("GXA".parse::<AminoSequence>().unwrap().monomers().is_err());
 
 // DNA, with its sugars' handedness stated.
 let dna: NucleicSequence = "GATTACA".parse().unwrap();
@@ -199,7 +200,7 @@ assert!(strand.chain.atom(2, NucleotideAtom::P).is_some());
 Look at each residue: its variant, its ends, its side chain (`mm-bio`):
 
 ```rust
-use mm_bio::{AminoAcid, Cap, End, SideChain, Variant, residues};
+use mm_bio::{AminoAcid, CCap, End, NCap, SideChain, Variant, residues};
 
 let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 
@@ -209,7 +210,7 @@ let serine = &found[0];
 assert_eq!(serine.kind, Some(SideChain::Variant(Variant::Phosphoserine)));
 assert_eq!(serine.amino_acid(), Some(AminoAcid::Ser));
 assert_eq!(serine.side_chain_charge, -2);
-assert_eq!((serine.n_end, serine.c_end), (End::Capped(Cap::Acetyl), End::Capped(Cap::Amide)));
+assert_eq!((serine.n_end, serine.c_end), (End::Capped(NCap::Acetyl), End::Capped(CCap::Amide)));
 assert!(serine.is_modified() && serine.is_capped());
 
 assert!(AminoAcid::Ser.side_chain().is_same_molecule(&read("[CH2]O")));
