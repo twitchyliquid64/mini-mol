@@ -2,8 +2,8 @@
 //! answers are known.
 
 use mm_core::{
-    Atom, BondOrder, BuildError, Element, Huckel, Hydrogens, Molecule, MoleculeBuilder, RingMap,
-    RingSystemMap,
+    AromaticOrder, Atom, BondOrder, BuildError, Element, Huckel, Hydrogens, Molecule,
+    MoleculeBuilder, RingMap, RingSystemMap,
 };
 
 /// Builds a molecule from a compact description.
@@ -27,7 +27,7 @@ fn build(atoms: &str, bonds: &str) -> Result<Molecule, BuildError> {
             "-" => b.add_bond(x, y, BondOrder::Single),
             "=" => b.add_bond(x, y, BondOrder::Double),
             "#" => b.add_bond(x, y, BondOrder::Triple),
-            _ => b.add_aromatic_bond(x, y, None),
+            _ => b.add_aromatic_bond(x, y, AromaticOrder::Open),
         }
         .unwrap();
     }

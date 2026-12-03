@@ -58,8 +58,8 @@ mod write;
 use std::collections::HashMap;
 
 use mm_core::{
-    Atom, AtomId, AtomMap, BondError, BondId, BondMap, BondOrder, BuildError, Element, Geometry,
-    Hydrogens, KekuleError, Molecule, MoleculeBuilder, Neighbour, Winding,
+    AromaticOrder, Atom, AtomId, AtomMap, BondError, BondId, BondMap, BondOrder, BuildError,
+    Element, Geometry, Hydrogens, KekuleError, Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 use nom::{
     IResult, Parser,
@@ -641,7 +641,7 @@ impl Reader {
             match link {
                 Link::Aromatic if on_ring(a, b) => {
                     builder
-                        .add_aromatic_bond(a, b, None)
+                        .add_aromatic_bond(a, b, AromaticOrder::Open)
                         .expect("checked on the skeleton");
                     aromatic_bonds[a.index()] = true;
                     aromatic_bonds[b.index()] = true;

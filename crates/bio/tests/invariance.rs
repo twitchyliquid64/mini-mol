@@ -41,8 +41,8 @@ fn held(mol: &Molecule, order: impl Fn(usize) -> usize, explicit: bool) -> Molec
     for bond in mol.bonds() {
         let (x, y) = bond.atoms();
         if bond.is_aromatic() {
-            b.add_aromatic_bond(id(x), id(y), Some(bond.order()))
-                .unwrap();
+            let order = bond.order().try_into().expect("single or double");
+            b.add_aromatic_bond(id(x), id(y), order).unwrap();
         } else {
             b.add_bond(id(x), id(y), bond.order()).unwrap();
         }

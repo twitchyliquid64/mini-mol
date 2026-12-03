@@ -2,7 +2,8 @@
 //! gives the same molecule.
 
 use mm_core::{
-    AtomId, BondOrder, Element, Geometry, Hydrogens, Molecule, MoleculeBuilder, Neighbour, Winding,
+    AromaticOrder, AtomId, BondOrder, Element, Geometry, Hydrogens, Molecule, MoleculeBuilder,
+    Neighbour, Winding,
 };
 use mm_parse::ccd;
 use mm_parse::smiles::{self, write};
@@ -111,8 +112,8 @@ fn renumbered(mol: &Molecule, order: impl Fn(usize) -> usize) -> Molecule {
     for bond in mol.bonds() {
         let (x, y) = bond.atoms();
         if bond.is_aromatic() {
-            b.add_aromatic_bond(id(x), id(y), Some(bond.order()))
-                .unwrap();
+            let order = bond.order().try_into().expect("single or double");
+            b.add_aromatic_bond(id(x), id(y), order).unwrap();
         } else {
             b.add_bond(id(x), id(y), bond.order()).unwrap();
         }
@@ -304,8 +305,7 @@ fn aromatic_bonds_the_reader_would_not_take_are_written_as_held() {
     let mut b = MoleculeBuilder::new();
     let c1 = b.add_atom(Element::Carbon);
     let c2 = b.add_atom(Element::Carbon);
-    b.add_aromatic_bond(c1, c2, Some(BondOrder::Double))
-        .unwrap();
+    b.add_aromatic_bond(c1, c2, AromaticOrder::Double).unwrap();
     assert_eq!(write(&b.build(Hydrogens::AsStated).unwrap()), "C=C");
 
     // A ring holding an element with no lowercase form.
@@ -317,8 +317,8 @@ fn aromatic_bonds_the_reader_would_not_take_are_written_as_held() {
         .map(|e| b.add_atom(e))
         .collect();
     for i in 0..6 {
-        let order = [BondOrder::Double, BondOrder::Single][i % 2];
-        b.add_aromatic_bond(ring[i], ring[(i + 1) % 6], Some(order))
+        let order = [AromaticOrder::Double, AromaticOrder::Single][i % 2];
+        b.add_aromatic_bond(ring[i], ring[(i + 1) % 6], order)
             .unwrap();
     }
     let written = write(&b.build(Hydrogens::Infer).unwrap());

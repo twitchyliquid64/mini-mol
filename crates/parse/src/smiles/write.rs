@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use mm_core::{
-    Atom, AtomId, BondId, BondOrder, BondRef, BuildError, Element, Hydrogens, Molecule,
-    MoleculeBuilder, Neighbour, Winding,
+    AromaticOrder, Atom, AtomId, BondId, BondOrder, BondRef, BuildError, Element, Hydrogens,
+    Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 
 /// Writes `molecule` as SMILES.
@@ -316,7 +316,7 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
         for (i, bond) in bonds.iter().enumerate() {
             let (a, b) = (ids[bond.atoms().0.index()], ids[bond.atoms().1.index()]);
             if aromatic.bonds[i] {
-                builder.add_aromatic_bond(a, b, None)
+                builder.add_aromatic_bond(a, b, AromaticOrder::Open)
             } else {
                 builder.add_bond(a, b, bond.order())
             }

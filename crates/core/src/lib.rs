@@ -17,7 +17,7 @@ pub mod rings;
 pub mod stereo;
 
 pub use atoms::Atom;
-pub use bonds::{Bond, BondId, BondOrder};
+pub use bonds::{AromaticOrder, Bond, BondId, BondOrder, TripleAromaticBond};
 pub use configuration::{Configuration, Orbital, Subshell};
 pub use elements::Element;
 pub use formula::Formula;

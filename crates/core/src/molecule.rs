@@ -32,7 +32,7 @@ use thiserror::Error;
 use crate::kekule::{self, KekuleError};
 use crate::rings::{Ring, RingId, RingSystem, RingSystemId, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
-use crate::{Atom, AtomMap, Bond, BondId, BondOrder, Element, Formula};
+use crate::{AromaticOrder, Atom, AtomMap, Bond, BondId, BondOrder, Element, Formula};
 
 /// Names one atom of a [`Molecule`].
 ///
@@ -159,16 +159,21 @@ impl MoleculeBuilder {
     /// ([`Bond::is_aromatic`]).
     ///
     /// `order` is the bond's order in a Kekulé form, where the source gives
-    /// one, as the CCD does. `None` leaves it to [`build`](Self::build) to
-    /// choose single or double, as SMILES's `c1ccccc1` does.
+    /// one, as the CCD does, or [`AromaticOrder::Open`] to leave it to
+    /// [`build`](Self::build) to choose single or double, as SMILES's
+    /// `c1ccccc1` does.
     pub fn add_aromatic_bond(
         &mut self,
         a: AtomId,
         b: AtomId,
-        order: Option<BondOrder>,
+        order: AromaticOrder,
     ) -> Result<(), BondError> {
-        let bond = self.push_bond(a, b, order.unwrap_or(BondOrder::Single), true)?;
-        if order.is_none() {
+        let kekule = match order {
+            AromaticOrder::Single | AromaticOrder::Open => BondOrder::Single,
+            AromaticOrder::Double => BondOrder::Double,
+        };
+        let bond = self.push_bond(a, b, kekule, true)?;
+        if order == AromaticOrder::Open {
             self.open.push(bond);
         }
         Ok(())

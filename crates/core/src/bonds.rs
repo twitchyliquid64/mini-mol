@@ -1,5 +1,7 @@
 //! Bonds: the edges between atoms in a molecule.
 
+use thiserror::Error;
+
 use crate::molecule::AtomId;
 use crate::stereo::BondStereo;
 
@@ -37,6 +39,39 @@ impl BondOrder {
             BondOrder::Single => 1,
             BondOrder::Double => 2,
             BondOrder::Triple => 3,
+        }
+    }
+}
+
+/// The order an aromatic bond is added with
+/// ([`MoleculeBuilder::add_aromatic_bond`](crate::MoleculeBuilder::add_aromatic_bond)):
+/// its order in a Kekulé form, which is single or double, never triple, or
+/// left open for the builder to choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AromaticOrder {
+    Single,
+    Double,
+    /// Left for [`build`](crate::MoleculeBuilder::build) to make single or
+    /// double, as SMILES's `c1ccccc1` leaves it.
+    Open,
+}
+
+/// A triple bond was given as an aromatic bond's order, which in a Kekulé
+/// form is single or double.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("an aromatic bond is single or double in a Kekulé form, not triple")]
+pub struct TripleAromaticBond;
+
+/// An aromatic bond's order in a Kekulé form, as [`Bond::order`] gives it
+/// for a bond already in a molecule.
+impl TryFrom<BondOrder> for AromaticOrder {
+    type Error = TripleAromaticBond;
+
+    fn try_from(order: BondOrder) -> Result<AromaticOrder, TripleAromaticBond> {
+        match order {
+            BondOrder::Single => Ok(AromaticOrder::Single),
+            BondOrder::Double => Ok(AromaticOrder::Double),
+            BondOrder::Triple => Err(TripleAromaticBond),
         }
     }
 }
@@ -101,5 +136,40 @@ impl Bond {
     /// Whether this bond joins `x` and `y`, either way round.
     pub fn joins(&self, x: AtomId, y: AtomId) -> bool {
         (self.a, self.b) == (x, y) || (self.a, self.b) == (y, x)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Element, Hydrogens, MoleculeBuilder};
+
+    #[test]
+    fn an_aromatic_bond_is_single_or_double_never_triple() {
+        assert_eq!(
+            AromaticOrder::try_from(BondOrder::Single),
+            Ok(AromaticOrder::Single)
+        );
+        assert_eq!(
+            AromaticOrder::try_from(BondOrder::Double),
+            Ok(AromaticOrder::Double)
+        );
+        assert_eq!(
+            AromaticOrder::try_from(BondOrder::Triple),
+            Err(TripleAromaticBond)
+        );
+    }
+
+    #[test]
+    fn an_aromatic_bond_keeps_the_order_it_is_given() {
+        let mut b = MoleculeBuilder::new();
+        let [x, y] = [Element::Carbon; 2].map(|e| b.add_atom(e));
+        b.add_aromatic_bond(x, y, AromaticOrder::Double).unwrap();
+        let mol = b.build(Hydrogens::Infer).unwrap();
+        let bond = mol.bond_between(x, y).unwrap();
+        assert_eq!(
+            (bond.order(), bond.is_aromatic()),
+            (BondOrder::Double, true)
+        );
     }
 }

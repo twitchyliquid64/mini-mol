@@ -18,8 +18,8 @@
 //! Read, and for now dropped: coordinates and stereo configuration.
 
 use mm_core::{
-    Atom, AtomId, BondError, BondOrder, BuildError, Element, Hydrogens, KekuleError, Locants,
-    Molecule, MoleculeBuilder,
+    AromaticOrder, Atom, AtomId, BondError, BondOrder, BuildError, Element, Hydrogens, KekuleError,
+    Locants, Molecule, MoleculeBuilder,
 };
 use thiserror::Error;
 
@@ -131,6 +131,10 @@ pub enum ComponentErrorKind {
         atom_2: String,
         order: String,
     },
+    /// A triple bond flagged aromatic: in a Kekulé form an aromatic bond
+    /// is single or double.
+    #[error("bond {atom_1}-{atom_2}: a triple bond cannot be aromatic")]
+    AromaticTriple { atom_1: String, atom_2: String },
     #[error(transparent)]
     Bond(#[from] BondError),
     #[error(transparent)]
@@ -206,10 +210,14 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
                 .is_some_and(|flag| flag.eq_ignore_ascii_case("Y"));
             match bond_order(order) {
                 Some(Order::Kekule(order)) if flagged => {
-                    builder.add_aromatic_bond(a, b, Some(order))?
+                    let order = order.try_into().map_err(|_| Kind::AromaticTriple {
+                        atom_1: name_1.to_owned(),
+                        atom_2: name_2.to_owned(),
+                    })?;
+                    builder.add_aromatic_bond(a, b, order)?
                 }
                 Some(Order::Kekule(order)) => builder.add_bond(a, b, order)?,
-                Some(Order::Aromatic) => builder.add_aromatic_bond(a, b, None)?,
+                Some(Order::Aromatic) => builder.add_aromatic_bond(a, b, AromaticOrder::Open)?,
                 None => {
                     return Err(Kind::UnsupportedBondOrder {
                         atom_1: name_1.to_owned(),
@@ -370,6 +378,24 @@ mod tests {
             Kind::Bond(BondError::SelfBond(_))
         ));
         assert!(read(&bond("A", "B", "doub")).is_ok());
+
+        let aromatic = |order: &str| {
+            format!(
+                "{}_chem_comp_bond.pdbx_aromatic_flag Y\n",
+                bond("A", "B", order)
+            )
+        };
+        assert_eq!(
+            kind(aromatic("TRIP")),
+            Kind::AromaticTriple {
+                atom_1: "A".into(),
+                atom_2: "B".into()
+            }
+        );
+        let flagged = read(&aromatic("DOUB")).unwrap();
+        let only = flagged.molecule().bonds().next().unwrap();
+        assert!(only.is_aromatic());
+        assert_eq!(only.order(), BondOrder::Double);
     }
 
     #[test]
