@@ -2,7 +2,7 @@
 //! answers are known.
 
 use mm_core::{
-    Atom, BondOrder, Element, Huckel, Hydrogens, KekuleError, Molecule, MoleculeBuilder, RingMap,
+    Atom, BondOrder, BuildError, Element, Huckel, Hydrogens, Molecule, MoleculeBuilder, RingMap,
     RingSystemMap,
 };
 
@@ -13,7 +13,7 @@ use mm_core::{
 /// `H` the hydrogens are left unknown. `bonds` is space-separated pairs of
 /// atom indices joined by `-` (single), `=` (double), `#` (triple), or `:`
 /// (aromatic, order left open).
-fn build(atoms: &str, bonds: &str) -> Result<Molecule, KekuleError> {
+fn build(atoms: &str, bonds: &str) -> Result<Molecule, BuildError> {
     let mut b = MoleculeBuilder::new();
     let ids: Vec<_> = atoms
         .split_whitespace()
@@ -211,7 +211,9 @@ fn heteroaromatic_five_and_six_rings() {
 #[test]
 fn pyrrole_needs_its_hydrogen_to_have_a_kekule_form() {
     // `n1cccc1`: five atoms that each want a double bond can't pair off.
-    let err = build("N C C C C", &cycle(5, ':')).unwrap_err();
+    let Err(BuildError::Kekule(err)) = build("N C C C C", &cycle(5, ':')) else {
+        panic!("built, or refused for something else");
+    };
     assert_eq!(err.atom.index(), 0);
     assert!(build("C C C C C", &cycle(5, ':')).is_err());
 }

@@ -18,8 +18,8 @@
 //! Read, and for now dropped: coordinates and stereo configuration.
 
 use mm_core::{
-    Atom, AtomId, BondError, BondOrder, Element, Hydrogens, KekuleError, Locants, Molecule,
-    MoleculeBuilder,
+    Atom, AtomId, BondError, BondOrder, BuildError, Element, Hydrogens, KekuleError, Locants,
+    Molecule, MoleculeBuilder,
 };
 use thiserror::Error;
 
@@ -224,7 +224,10 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
     Ok(Component {
         id,
         name,
-        molecule: builder.build(Hydrogens::AsStated)?,
+        molecule: builder.build(Hydrogens::AsStated).map_err(|e| match e {
+            BuildError::Kekule(e) => e,
+            BuildError::Stereo(e) => unreachable!("no stereo is set: {e}"),
+        })?,
         names,
     })
 }

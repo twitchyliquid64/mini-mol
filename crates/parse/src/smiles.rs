@@ -58,8 +58,8 @@ mod write;
 use std::collections::HashMap;
 
 use mm_core::{
-    Atom, AtomId, AtomMap, BondError, BondId, BondMap, BondOrder, Element, Geometry, Hydrogens,
-    KekuleError, Molecule, MoleculeBuilder, Neighbour, Winding,
+    Atom, AtomId, AtomMap, BondError, BondId, BondMap, BondOrder, BuildError, Element, Geometry,
+    Hydrogens, KekuleError, Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 use nom::{
     IResult, Parser,
@@ -669,10 +669,16 @@ impl Reader {
         self.tetrahedral_centres(&ids, &mut builder);
         self.double_bond_geometries(&mut builder)?;
 
-        let molecule = builder.build(Hydrogens::Infer).map_err(|e| Error {
-            offset: self.atoms[e.atom.index()].offset,
-            kind: e.into(),
-        })?;
+        let molecule = match builder.build(Hydrogens::Infer) {
+            Ok(molecule) => molecule,
+            Err(BuildError::Kekule(e)) => {
+                return Err(Error {
+                    offset: self.atoms[e.atom.index()].offset,
+                    kind: e.into(),
+                });
+            }
+            Err(BuildError::Stereo(e)) => unreachable!("stereo is set once every bond is in: {e}"),
+        };
 
         let bond = |a, b| {
             let bond = molecule.bond_between(a, b).expect("bonded when read");
