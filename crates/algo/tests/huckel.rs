@@ -1,7 +1,7 @@
 //! `pi_systems`, against the values in print for hydrocarbons, which the
 //! method here treats as plain Hückel theory does.
 
-use mm_algo::{Cost, PiSystem, PiSystems, pi_systems};
+use mm_algo::{Cost, Gives, PiSystem, PiSystems, pi_systems};
 use mm_core::Molecule;
 use mm_parse::smiles;
 
@@ -112,9 +112,9 @@ fn localisation_energies_of_alternant_hydrocarbons() {
             .find(|part| part.atom.index() == atom)
             .unwrap_or_else(|| panic!("{input}: no atom {atom}"));
         let what = format!("{input}, atom {atom}");
-        close(part.electrophile_cost.energy(), expected, &what);
-        close(part.nucleophile_cost.energy(), expected, &what);
-        assert_eq!(part.pair_delocalisation, Cost::NotPossible, "{what}");
+        close(part.electrophile_cost().energy(), expected, &what);
+        close(part.nucleophile_cost().energy(), expected, &what);
+        assert_eq!(part.pair_delocalisation(), Cost::NotPossible, "{what}");
     }
 }
 
@@ -133,10 +133,10 @@ fn azulene_takes_each_at_a_different_ring() {
             .unwrap()
     };
     let five = [3, 4, 5, 6, 7];
-    assert!([4, 6].contains(&best(|part| part.electrophile_cost)));
-    assert!(!five.contains(&best(|part| part.nucleophile_cost)));
+    assert!([4, 6].contains(&best(|part| part.electrophile_cost())));
+    assert!(!five.contains(&best(|part| part.nucleophile_cost())));
     close(
-        azulene.atoms[4].electrophile_cost.energy(),
+        azulene.atoms[4].electrophile_cost().energy(),
         1.924,
         "azulene, position 1",
     );
@@ -148,8 +148,8 @@ fn the_same_however_the_ring_is_written() {
     for (a, b) in aromatic.atoms.iter().zip(&kekule.atoms) {
         assert_eq!(a.atom, b.atom);
         close(
-            a.electrophile_cost.energy(),
-            b.electrophile_cost.energy().unwrap(),
+            a.electrophile_cost().energy(),
+            b.electrophile_cost().energy().unwrap(),
             "toluene",
         );
     }
@@ -158,8 +158,8 @@ fn the_same_however_the_ring_is_written() {
     assert_eq!(apart.electrons, doubled.electrons);
     close(apart.lumo, doubled.lumo.unwrap(), "nitroethene");
     close(
-        apart.atoms[0].nucleophile_cost.energy(),
-        doubled.atoms[0].nucleophile_cost.energy().unwrap(),
+        apart.atoms[0].nucleophile_cost().energy(),
+        doubled.atoms[0].nucleophile_cost().energy().unwrap(),
         "nitroethene",
     );
 }
@@ -169,7 +169,12 @@ fn which_atoms_are_in_a_system() {
     let atoms = |input: &str| -> Vec<Vec<(usize, u8)>> {
         systems(input)
             .iter()
-            .map(|s| s.atoms.iter().map(|p| (p.atom.index(), p.gives)).collect())
+            .map(|s| {
+                s.atoms
+                    .iter()
+                    .map(|p| (p.atom.index(), p.electrons()))
+                    .collect()
+            })
             .collect()
     };
     assert!(atoms("CCO").is_empty());
@@ -220,7 +225,7 @@ fn one_atom_asked_about() {
     // lesser of the two.
     let parts: Vec<f64> = pi
         .of(ids[5])
-        .map(|(_, part)| part.electrophile_cost.energy().unwrap())
+        .map(|(_, part)| part.electrophile_cost().energy().unwrap())
         .collect();
     assert_eq!(parts.len(), 2);
     assert!(parts[0] != parts[1]);
@@ -351,20 +356,68 @@ fn a_large_system() {
     assert_eq!(polyene.atoms.len(), 300);
     assert!(polyene.homo.unwrap() > 0.0 && polyene.homo.unwrap() < 0.02);
     for part in &polyene.atoms {
-        assert_eq!(part.electrophile_cost, Cost::TooLarge);
-        assert_eq!(part.nucleophile_cost, Cost::TooLarge);
+        assert_eq!(part.electrophile_cost(), Cost::TooLarge);
+        assert_eq!(part.nucleophile_cost(), Cost::TooLarge);
         // Not for want of size: a carbon of a C=C has no pair to spread.
-        assert_eq!(part.pair_delocalisation, Cost::NotPossible);
+        assert_eq!(part.pair_delocalisation(), Cost::NotPossible);
     }
     // Fullerene's 60, which is.
     let c60 = "c12c3c4c5c1c1c6c7c2c2c8c3c3c9c4c4c%10c5c5c1c1c6c6c%11c7c2c2c7c8c3c3c8c9c4c4c9c%10c5c5c1c1c6c6c%11c2c2c7c3c3c8c4c4c9c5c1c1c6c2c3c41";
     let c60 = system(c60);
     assert_eq!(c60.atoms.len(), 60);
     // Every atom is alike.
-    let first = c60.atoms[0].electrophile_cost.energy().unwrap();
+    let first = c60.atoms[0].electrophile_cost().energy().unwrap();
     for part in &c60.atoms {
-        close(part.electrophile_cost.energy(), first, "fullerene");
+        close(part.electrophile_cost().energy(), first, "fullerene");
     }
     close(c60.homo, 0.618, "fullerene");
     close(c60.lumo, -0.139, "fullerene");
+}
+
+#[test]
+fn what_an_atom_gives_says_which_costs_it_has() {
+    // An amide: the carbonyl carbon and oxygen give one electron each, and
+    // the nitrogen its pair, which has what it gains in place of the two
+    // costs of a bond.
+    let amide = system("CC(=O)N(C)C");
+    let gives: Vec<Gives> = amide.atoms.iter().map(|part| part.gives).collect();
+    let [carbon, oxygen, nitrogen] = gives[..] else {
+        panic!("{gives:?}");
+    };
+    for one in [carbon, oxygen] {
+        let Gives::One {
+            electrophile_cost,
+            nucleophile_cost,
+        } = one
+        else {
+            panic!("{one:?}");
+        };
+        assert!(electrophile_cost.energy().is_some());
+        assert!(nucleophile_cost.energy().is_some());
+    }
+    let Gives::Pair { delocalisation } = nitrogen else {
+        panic!("{nitrogen:?}");
+    };
+    assert!(delocalisation.energy().unwrap() > 0.5);
+    let pair = amide.atoms[2];
+    assert_eq!(pair.electrons(), 2);
+    assert_eq!(pair.electrophile_cost(), Cost::NotPossible);
+    assert_eq!(pair.nucleophile_cost(), Cost::NotPossible);
+    assert_eq!(pair.pair_delocalisation(), delocalisation);
+
+    // The allyl cation: its empty end gives nothing, yet the system can
+    // give a pair there, and takes one there readily.
+    let allyl = system("[CH2+]C=C");
+    let empty = allyl.atoms[0];
+    assert_eq!(empty.electrons(), 0);
+    let Gives::Nothing {
+        electrophile_cost,
+        nucleophile_cost,
+    } = empty.gives
+    else {
+        panic!("{:?}", empty.gives);
+    };
+    assert!(electrophile_cost.energy().is_some());
+    assert!(nucleophile_cost.energy().unwrap() < 1.5);
+    assert_eq!(empty.pair_delocalisation(), Cost::NotPossible);
 }

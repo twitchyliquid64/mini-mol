@@ -320,7 +320,7 @@ assert!(pi.pair_delocalisation(ids[4]).energy().unwrap() > 0.5);
 let benzene = read("c1ccccc1");
 let ring = &pi_systems(&benzene).unwrap()[0];
 assert_eq!((ring.electrons, ring.homo.map(f64::round)), (6, Some(1.0)));
-assert_eq!(ring.atoms[0].electrophile_cost.energy().map(|cost| (cost * 1e3).round()), Some(2536.0));
+assert_eq!(ring.atoms[0].electrophile_cost().energy().map(|cost| (cost * 1e3).round()), Some(2536.0));
 ```
 
 Take charges off, cut a piece out, and compare without stereo (`mm-algo`):

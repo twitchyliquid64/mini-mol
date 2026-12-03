@@ -15,7 +15,7 @@ use mm_core::{
 };
 
 use crate::huckel::systems_of;
-use crate::{Cost, PiAtom, PiSystem, PiSystems};
+use crate::{Cost, Gives, PiAtom, PiSystem, PiSystems};
 
 /// Which way the electrons go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -285,9 +285,9 @@ fn sites_of(mol: &Molecule) -> ReactiveSites {
     let too_large = |atom: AtomId| {
         pi.of(atom).any(|(_, part)| {
             [
-                part.electrophile_cost,
-                part.nucleophile_cost,
-                part.pair_delocalisation,
+                part.electrophile_cost(),
+                part.nucleophile_cost(),
+                part.pair_delocalisation(),
             ]
             .contains(&Cost::TooLarge)
         })
@@ -335,8 +335,8 @@ fn giving(pi: &PiSystems, atom: AtomRef<'_>) -> Option<(PiAtom, f64)> {
     pi.of(atom.id())
         .filter_map(|(_, part)| {
             let cost = match part.gives {
-                2 => part.pair_delocalisation,
-                _ => part.electrophile_cost,
+                Gives::Pair { delocalisation } => delocalisation,
+                Gives::Nothing { .. } | Gives::One { .. } => part.electrophile_cost(),
             };
             Some((*part, cost.energy()?))
         })
@@ -347,13 +347,14 @@ fn giving(pi: &PiSystems, atom: AtomRef<'_>) -> Option<(PiAtom, f64)> {
 /// that costs least and its system.
 fn taking<'a>(pi: &'a PiSystems, atom: AtomRef<'_>) -> Option<(&'a PiSystem, PiAtom, f64)> {
     pi.of(atom.id())
-        .filter_map(|(system, part)| Some((system, *part, part.nucleophile_cost.energy()?)))
+        .filter_map(|(system, part)| Some((system, *part, part.nucleophile_cost().energy()?)))
         .min_by(|(.., a), (.., b)| a.total_cmp(b))
 }
 
 /// Whether the atom gives a lone pair to a π system.
 fn gives_pair(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
-    pi.of(atom.id()).any(|(_, part)| part.gives == 2)
+    pi.of(atom.id())
+        .any(|(_, part)| matches!(part.gives, Gives::Pair { .. }))
 }
 
 /// Whether the atoms of `system` have a positive charge between them.
@@ -515,7 +516,7 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     };
     // No nucleophile if it would sooner take a pair than give one.
     if part
-        .nucleophile_cost
+        .nucleophile_cost()
         .energy()
         .is_some_and(|taking| taking + 0.1 < cost)
     {
@@ -534,7 +535,7 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
             .bonds()
             .any(|(bond, to)| bond.order() != BondOrder::Single && pushed(to));
     let kind = match () {
-        () if part.gives == 2 => SiteKind::Carbanion,
+        () if matches!(part.gives, Gives::Pair { .. }) => SiteKind::Carbanion,
         () if aromatic => SiteKind::AromaticCarbon,
         () if donor => SiteKind::ActivatedPiBond,
         () => SiteKind::PiBond,
@@ -571,7 +572,7 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         .collect();
     let to = |element| partners.iter().any(|(_, to)| is(*to, element));
     let kind = match () {
-        () if part.gives == 0 => SiteKind::EmptyOrbital,
+        () if matches!(part.gives, Gives::Nothing { .. }) => SiteKind::EmptyOrbital,
         () if aromatic => SiteKind::ElectronPoorArene,
         () if to(Element::Oxygen) => SiteKind::Carbonyl,
         () if partners
@@ -588,7 +589,7 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     // only if the system is pulled towards something further on, which
     // shows as its being readier to take than to give.
     let pulled = part
-        .electrophile_cost
+        .electrophile_cost()
         .energy()
         .is_none_or(|giving| cost + 0.1 < giving);
     if matches!(

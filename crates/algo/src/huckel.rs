@@ -68,45 +68,121 @@ pub struct PiSystem {
 
 /// One atom's part in a [`PiSystem`].
 ///
-/// Its three costs are energies in units of β, and the less a cost, the
-/// readier the atom. Which of them it has turns on what it
-/// [`gives`](Self::gives).
+/// Its costs are energies in units of β, and the less a cost, the readier
+/// the atom. Which of them it has turns on what it [`gives`](Self::gives):
+/// an atom giving a pair has what the pair gains from the system, and any
+/// other what it costs to give or take a pair at the atom.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PiAtom {
     pub atom: AtomId,
+    pub gives: Gives,
+}
+
+/// What an atom gives a π system, and with it what a bond at the atom
+/// costs.
+///
+/// Two costs are kept for an atom giving one electron or none:
+///
+/// - `electrophile_cost`: what it costs the system to give two electrons
+///   at this atom to a bond with an electrophile: Wheland's localisation
+///   energy, the π energy lost when the atom and two electrons are taken
+///   out. 2 for a carbon of ethene, 2.54 for one of benzene, and 1.2 for
+///   the far carbon of an enamine. [`NotPossible`](Cost::NotPossible)
+///   where the system has not two electrons to give.
+/// - `nucleophile_cost`: what it costs the system to take a nucleophile's
+///   pair at this atom: the π energy lost when the atom is taken out and
+///   its electrons stay. 2 for a carbon of ethene, 1.5 for that of a
+///   ketone and nothing for a carbocation with no neighbours to help it.
+///   Less by one and a half times what a carbon's σ charge adds to its
+///   `h`, the new bond being the stronger for it.
+///   [`NotPossible`](Cost::NotPossible) where the rest of the system has
+///   no room.
+///
+/// An atom giving a pair has no room for a nucleophile's, and gives its
+/// own as a lone pair, so it has neither: it has its `delocalisation`
+/// instead.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Gives {
+    /// An empty orbital: a carbocation's or a borane's.
+    Nothing {
+        electrophile_cost: Cost,
+        nucleophile_cost: Cost,
+    },
+    /// One electron: an end of a π bond, or a radical's.
+    One {
+        electrophile_cost: Cost,
+        nucleophile_cost: Cost,
+    },
+    /// A pair: a lone pair beside a π bond, as an amide's nitrogen gives.
+    Pair {
+        /// What the pair gains by being spread over the system, and so
+        /// loses on being used to make a bond: 0.8 for the nitrogen of an
+        /// amide, 0.45 for that of aniline, and next to nothing for a
+        /// chlorine on a benzene ring. It is a localisation energy as an
+        /// electrophile cost is, but counted from the pair on its own atom,
+        /// so one is to be set against the other only for carbon.
+        delocalisation: Cost,
+    },
+}
+
+impl Gives {
+    /// The electrons given: none, one or two.
+    pub const fn electrons(self) -> u8 {
+        match self {
+            Gives::Nothing { .. } => 0,
+            Gives::One { .. } => 1,
+            Gives::Pair { .. } => 2,
+        }
+    }
+}
+
+impl PiAtom {
     /// The electrons the atom gives the system: one from each end of a π
     /// bond, two for a lone pair, none for an empty orbital.
-    pub gives: u8,
-    /// What it costs the system to give two electrons at this atom to a
-    /// bond with an electrophile: Wheland's localisation energy, the π
-    /// energy lost when the atom and two electrons are taken out. 2 for a
-    /// carbon of ethene, 2.54 for one of benzene, and 1.2 for the far
-    /// carbon of an enamine.
-    ///
-    /// [`NotPossible`](Cost::NotPossible) for an atom giving a lone pair,
-    /// which has [`pair_delocalisation`](Self::pair_delocalisation) in its
-    /// place, and where the system has not two electrons to give.
-    pub electrophile_cost: Cost,
-    /// What it costs the system to take a nucleophile's pair at this atom:
-    /// the π energy lost when the atom is taken out and its electrons stay.
-    /// 2 for a carbon of ethene, 1.5 for that of a ketone and nothing for a
-    /// carbocation with no neighbours to help it. Less by one and a half
-    /// times what a carbon's σ charge adds to its `h`, the new bond being
-    /// the stronger for it.
-    ///
-    /// [`NotPossible`](Cost::NotPossible) for an atom giving a lone pair,
-    /// which has no room, and where the rest of the system has none.
-    pub nucleophile_cost: Cost,
-    /// For an atom giving a lone pair, what the pair gains by being spread
-    /// over the system, and so loses on being used to make a bond: 0.8 for
-    /// the nitrogen of an amide, 0.45 for that of aniline, and next to
-    /// nothing for a chlorine on a benzene ring. It is a localisation
-    /// energy as [`electrophile_cost`](Self::electrophile_cost) is, but
-    /// counted from the pair on its own atom, so one is to be set against
-    /// the other only for carbon.
-    ///
-    /// [`NotPossible`](Cost::NotPossible) for any other atom.
-    pub pair_delocalisation: Cost,
+    pub const fn electrons(&self) -> u8 {
+        self.gives.electrons()
+    }
+
+    /// What it costs to give a pair at this atom to an electrophile
+    /// ([`Gives`]). [`NotPossible`](Cost::NotPossible) for an atom giving
+    /// a pair, which has its [`pair_delocalisation`](Self::pair_delocalisation)
+    /// in its place.
+    pub const fn electrophile_cost(&self) -> Cost {
+        match self.gives {
+            Gives::Nothing {
+                electrophile_cost, ..
+            }
+            | Gives::One {
+                electrophile_cost, ..
+            } => electrophile_cost,
+            Gives::Pair { .. } => Cost::NotPossible,
+        }
+    }
+
+    /// What it costs to take a nucleophile's pair at this atom
+    /// ([`Gives`]). [`NotPossible`](Cost::NotPossible) for an atom giving
+    /// a pair, which has no room.
+    pub const fn nucleophile_cost(&self) -> Cost {
+        match self.gives {
+            Gives::Nothing {
+                nucleophile_cost, ..
+            }
+            | Gives::One {
+                nucleophile_cost, ..
+            } => nucleophile_cost,
+            Gives::Pair { .. } => Cost::NotPossible,
+        }
+    }
+
+    /// What the atom's pair gains from the system
+    /// ([`Gives::Pair`]). [`NotPossible`](Cost::NotPossible) for an atom
+    /// giving one electron or none.
+    pub const fn pair_delocalisation(&self) -> Cost {
+        match self.gives {
+            Gives::Pair { delocalisation } => delocalisation,
+            Gives::Nothing { .. } | Gives::One { .. } => Cost::NotPossible,
+        }
+    }
 }
 
 /// What a bond at one atom costs its π system, or why there is no saying.
@@ -186,18 +262,18 @@ impl PiSystems {
     /// across the systems it is in. [`NotPossible`](Cost::NotPossible) for
     /// an atom in none.
     pub fn electrophile_cost(&self, atom: AtomId) -> Cost {
-        self.least(atom, |part| part.electrophile_cost)
+        self.least(atom, PiAtom::electrophile_cost)
     }
 
     /// The least [`nucleophile_cost`](PiAtom::nucleophile_cost) of `atom`
     /// across the systems it is in.
     pub fn nucleophile_cost(&self, atom: AtomId) -> Cost {
-        self.least(atom, |part| part.nucleophile_cost)
+        self.least(atom, PiAtom::nucleophile_cost)
     }
 
     /// The [`pair_delocalisation`](PiAtom::pair_delocalisation) of `atom`.
     pub fn pair_delocalisation(&self, atom: AtomId) -> Cost {
-        self.least(atom, |part| part.pair_delocalisation)
+        self.least(atom, PiAtom::pair_delocalisation)
     }
 
     fn least(&self, atom: AtomId, cost: impl Fn(&PiAtom) -> Cost) -> Cost {
@@ -518,26 +594,32 @@ impl Basis {
             .map(|(row, &orbital)| {
                 let Orbital {
                     atom,
-                    electrons: gives,
+                    electrons: given,
                     h,
                     induced,
                     ..
                 } = self.orbitals[orbital];
-                let pair = gives == 2;
                 // The two electrons end on the atom, which holds them at
                 // its own energy.
                 let giving = without(row, electrons.checked_sub(2)).map(|lost| lost - 2.0 * h);
                 // The new bond is the stronger for the pull of the atom's
                 // neighbours.
-                let taking = without(row, Some(electrons)).map(|lost| lost - 1.5 * induced);
-                let unless = |not: bool, cost: Cost| if not { Cost::NotPossible } else { cost };
-                PiAtom {
-                    atom,
-                    gives,
-                    electrophile_cost: unless(pair, giving),
-                    nucleophile_cost: unless(pair, taking),
-                    pair_delocalisation: unless(!pair, giving),
-                }
+                let taking = || without(row, Some(electrons)).map(|lost| lost - 1.5 * induced);
+                let gives = match given {
+                    0 => Gives::Nothing {
+                        electrophile_cost: giving,
+                        nucleophile_cost: taking(),
+                    },
+                    1 => Gives::One {
+                        electrophile_cost: giving,
+                        nucleophile_cost: taking(),
+                    },
+                    2 => Gives::Pair {
+                        delocalisation: giving,
+                    },
+                    _ => unreachable!("a p orbital holds at most two electrons"),
+                };
+                PiAtom { atom, gives }
             })
             .collect();
         // The level of a group standing in as a donor is not the system's.
