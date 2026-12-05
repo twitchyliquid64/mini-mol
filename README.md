@@ -7,7 +7,8 @@ A small library for chemistry and molecular work: representing molecules, naming
 | Crate     | Role |
 |-----------|------|
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
-| `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF. |
+| `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
+| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, and stereo read from coordinates. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
@@ -136,6 +137,62 @@ let cif = std::fs::read_to_string("GLY.cif").unwrap();
 let glycine = &ccd::parse(&cif).unwrap()[0];
 let alpha = glycine.atom("CA").unwrap();
 assert_eq!(glycine.molecule().atom(alpha).degree(), 4);
+```
+
+A component comes with coordinates, and its stereo is read from them (`mm-space`):
+
+```rust,no_run
+use mm_parse::ccd::{self, Coordinates};
+
+let cif = std::fs::read_to_string("ALA.cif").unwrap();
+let alanine = &ccd::parse(&cif).unwrap()[0];
+let [n, ca, c] = ["N", "CA", "C"].map(|name| alanine.atom(name).unwrap());
+
+// The component in the shape its ideal coordinates give it.
+let ideal = alanine.conformer(Coordinates::Ideal).unwrap();
+println!("{:.2} Å", ideal.distance(ca, c));
+println!("{:.1}°", ideal.angle(n, ca, c).unwrap().degrees());
+
+// The CCD marks CA as a stereocentre, and the coordinates say which hand.
+let l_alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule();
+assert!(alanine.molecule().is_same_molecule(&l_alanine));
+```
+
+Put a molecule in space. A conformer has the hand its molecule states, so coordinates of the mirror image are refused, and moving one changes nothing about it (`mm-space`):
+
+```rust
+use mm_core::Element::{Bromine, Chlorine, Fluorine, Iodine};
+use mm_space::{Angle, Conformer, Direction, Point3, Positions, Rigid, perceive_stereo};
+
+let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+
+// A carbon at the origin and four halogens at the corners of a tetrahedron.
+let place = |mirror: f64| move |atom: mm_core::AtomRef<'_>| match atom.element {
+    Fluorine => Point3::new(mirror, 1.0, 1.0),
+    Chlorine => Point3::new(mirror, -1.0, -1.0),
+    Bromine => Point3::new(-mirror, 1.0, -1.0),
+    Iodine => Point3::new(-mirror, -1.0, 1.0),
+    _ => Point3::ORIGIN,
+};
+let molecule = read("F[C@](Cl)(Br)I");
+let positions = Positions::new(&molecule, place(1.0)).unwrap();
+let conformer = Conformer::new(&molecule, &positions).unwrap();
+let mirror_image = Positions::new(&molecule, place(-1.0)).unwrap();
+assert!(Conformer::new(&molecule, &mirror_image).is_err());
+
+let ids: Vec<_> = molecule.atoms().map(|atom| atom.id()).collect();
+let (f, c, cl) = (ids[0], ids[1], ids[2]);
+assert_eq!(conformer.distance(f, c), 3f64.sqrt());
+assert_eq!(conformer.angle(f, c, cl).unwrap().degrees().round(), 109.0);
+
+// A rigid motion turns and shifts, and cannot mirror.
+let turned = positions.moved(&Rigid::rotation(Direction::Z, Angle::from_degrees(70.0))).unwrap();
+assert!(Conformer::new(&molecule, &turned).is_ok());
+
+// The other way: state on a molecule the hand its coordinates show.
+let unstated = read("FC(Cl)(Br)I");
+let read_from = perceive_stereo(&unstated, &mirror_image, [c], []).unwrap();
+assert!(read_from.molecule.is_same_molecule(&read("F[C@@](Cl)(Br)I")));
 ```
 
 Say what a molecule is, and read off its sequence (`mm-bio`):

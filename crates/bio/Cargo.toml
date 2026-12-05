@@ -18,3 +18,4 @@ mm-parse.workspace = true
 # For the README's examples, which run as this crate's doctests.
 mm-draw.workspace = true
 mm-layout.workspace = true
+mm-space.workspace = true

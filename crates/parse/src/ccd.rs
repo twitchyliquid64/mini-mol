@@ -15,12 +15,29 @@
 //! order is an aromatic bond with no Kekulé order given, which the molecule
 //! builder chooses.
 //!
-//! Read, and for now dropped: coordinates and stereo configuration.
+//! Each atom comes with two sets of coordinates, either of which may be
+//! missing: [`Coordinates::Ideal`], made by a program from the bonds
+//! alone, and [`Coordinates::Model`], taken from one structure the
+//! component was seen in. [`Component::positions`] gives either, and
+//! [`Component::conformer`] the component in that shape.
+//!
+//! Stereo is read from those coordinates. The CCD marks each stereocentre
+//! `R` or `S` and each double bond with a geometry `E` or `Z`, labels a
+//! molecule does not hold and that cannot be turned into what it does
+//! hold without ranking the neighbours by the CIP rules. But the labels
+//! say *where* the stereo is, and the coordinates show *which*: at each
+//! atom and bond so marked, the molecule states what the ideal
+//! coordinates show, or the model's if there are no ideal ones
+//! ([`Component::stereo_from`]). Where no coordinates are given, or they
+//! do not show it, the molecule states nothing, and
+//! [`Component::unread_centres`] and [`Component::unread_bonds`] say
+//! where.
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, BondError, BondOrder, BuildError, Element, Hydrogens, KekuleError,
-    Locants, Molecule, MoleculeBuilder,
+    AromaticOrder, Atom, AtomId, BondError, BondId, BondOrder, BuildError, Element, Hydrogens,
+    KekuleError, Locants, Molecule, MoleculeBuilder,
 };
+use mm_space::{Conformer, Point3, Positions, StereoMismatch, perceive_stereo};
 use thiserror::Error;
 
 use crate::cif::{self, Block, Row, Value};
@@ -33,6 +50,35 @@ pub struct Component {
     molecule: Molecule,
     /// Every atom by its name, in the molecule's order.
     names: Locants,
+    ideal: Option<Positions>,
+    model: Option<Positions>,
+    stereo_from: Option<Coordinates>,
+    unread_centres: Vec<AtomId>,
+    unread_bonds: Vec<BondId>,
+}
+
+/// One of the two sets of coordinates the CCD gives for a component.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Coordinates {
+    /// Worked out by a program from the atoms and bonds alone, with ideal
+    /// bond lengths and angles: `pdbx_model_Cartn_x_ideal` and its y and
+    /// z.
+    Ideal,
+    /// As the component was found in one structure of the PDB:
+    /// `model_Cartn_x` and its y and z.
+    Model,
+}
+
+/// Why a component has no conformer from one of its sets of coordinates.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum NoConformer {
+    /// The set is not given, or not for every atom.
+    #[error("the component does not give those coordinates for every atom")]
+    NotGiven,
+    /// The set shows other stereo than the molecule states, which was
+    /// read from the other set: the two disagree.
+    #[error(transparent)]
+    Stereo(#[from] StereoMismatch),
 }
 
 impl Component {
@@ -74,6 +120,52 @@ impl Component {
     /// name the component gives it.
     pub fn locants(&self) -> &Locants {
         &self.names
+    }
+
+    /// Where one of the component's sets of coordinates puts each atom,
+    /// if the component gives that set for every atom.
+    pub fn positions(&self, coordinates: Coordinates) -> Option<&Positions> {
+        match coordinates {
+            Coordinates::Ideal => self.ideal.as_ref(),
+            Coordinates::Model => self.model.as_ref(),
+        }
+    }
+
+    /// The component in the shape one of its sets of coordinates gives
+    /// it.
+    ///
+    /// The set the molecule's stereo was read from
+    /// ([`stereo_from`](Self::stereo_from)) always makes one. The other
+    /// does unless it shows other stereo, which is a fault in the
+    /// component.
+    pub fn conformer(&self, coordinates: Coordinates) -> Result<Conformer<'_>, NoConformer> {
+        let positions = self.positions(coordinates).ok_or(NoConformer::NotGiven)?;
+        Conformer::new(&self.molecule, positions).map_err(|e| match e {
+            mm_space::ConformerError::Stereo(mismatch) => NoConformer::Stereo(mismatch),
+            mm_space::ConformerError::NotForThisMolecule(e) => {
+                unreachable!("read with a position for each atom: {e}")
+            }
+        })
+    }
+
+    /// Which coordinates the molecule's stereo was read from: the ideal
+    /// ones, or the model's where no ideal ones are given. `None` if
+    /// neither is given, and the molecule then states no stereo.
+    pub fn stereo_from(&self) -> Option<Coordinates> {
+        self.stereo_from
+    }
+
+    /// The atoms the CCD marks as stereocentres, `R` or `S`, whose
+    /// handedness the molecule does not state: no coordinates are given,
+    /// or they do not show it.
+    pub fn unread_centres(&self) -> &[AtomId] {
+        &self.unread_centres
+    }
+
+    /// The bonds the CCD marks `E` or `Z` whose geometry the molecule
+    /// does not state: no coordinates are given, or they do not show it.
+    pub fn unread_bonds(&self) -> &[BondId] {
+        &self.unread_bonds
     }
 
     /// Reads a component from its CIF data block.
@@ -121,6 +213,8 @@ pub enum ComponentErrorKind {
     UnknownElement { atom: String, symbol: String },
     #[error("atom {atom}: charge {charge:?} is not a whole number")]
     InvalidCharge { atom: String, charge: String },
+    #[error("atom {atom}: coordinate {value:?} is not a finite number")]
+    InvalidCoordinate { atom: String, value: String },
     #[error("atom {0} is listed twice")]
     DuplicateAtom(String),
     #[error("a bond names atom {0}, which is not listed")]
@@ -166,6 +260,9 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
 
     let mut builder = MoleculeBuilder::new();
     let mut names = Locants::new();
+    let mut ideal = Some(Vec::new());
+    let mut model = Some(Vec::new());
+    let mut centres = Vec::new();
     for row in category(block, "chem_comp_atom")?.rows() {
         let atom_name = required(&row, "chem_comp_atom", "atom_id")?;
         let symbol = required(&row, "chem_comp_atom", "type_symbol")?;
@@ -190,9 +287,23 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         if names.insert(atom_name, atom).is_err() {
             return Err(Kind::DuplicateAtom(atom_name.to_owned()));
         }
+        if marked(&row, &["R", "S"]) {
+            centres.push(atom);
+        }
+        for (points, columns) in [(&mut ideal, IDEAL), (&mut model, MODEL)] {
+            match point(&row, atom_name, columns)? {
+                Some(point) => points.iter_mut().for_each(|points| points.push(point)),
+                // A set that leaves an atom out is not given.
+                None => *points = None,
+            }
+        }
     }
+    let [ideal, model] = [ideal, model].map(|points| {
+        Positions::from_points(points?).map_or_else(|e| unreachable!("each was checked: {e}"), Some)
+    });
 
     // A component of one atom, an ion, has no bonds and no bond category.
+    let mut double_bonds = Vec::new();
     if let Some(bonds) = block.category("chem_comp_bond") {
         for row in bonds.rows() {
             let name_1 = required(&row, "chem_comp_bond", "atom_id_1")?;
@@ -226,18 +337,87 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
                     });
                 }
             }
+            if marked(&row, &["E", "Z"]) {
+                double_bonds.push((a, b));
+            }
         }
     }
+
+    let molecule = builder.build(Hydrogens::AsStated).map_err(|e| match e {
+        BuildError::Kekule(e) => e,
+        BuildError::Stereo(e) => unreachable!("no stereo is set: {e}"),
+    })?;
+    let double_bonds: Vec<BondId> = double_bonds
+        .into_iter()
+        .map(|(a, b)| molecule.bond_between(a, b).expect("just added").id())
+        .collect();
+
+    let stereo_from = match (&ideal, &model) {
+        (Some(_), _) => Some(Coordinates::Ideal),
+        (None, Some(_)) => Some(Coordinates::Model),
+        (None, None) => None,
+    };
+    let (molecule, unread_centres, unread_bonds) = match ideal.as_ref().or(model.as_ref()) {
+        Some(positions) => {
+            let read = perceive_stereo(&molecule, positions, centres, double_bonds)
+                .unwrap_or_else(|e| unreachable!("read with a position for each atom: {e}"));
+            (read.molecule, read.unclear_centres, read.unclear_bonds)
+        }
+        None => (molecule, centres, double_bonds),
+    };
 
     Ok(Component {
         id,
         name,
-        molecule: builder.build(Hydrogens::AsStated).map_err(|e| match e {
-            BuildError::Kekule(e) => e,
-            BuildError::Stereo(e) => unreachable!("no stereo is set: {e}"),
-        })?,
+        molecule,
         names,
+        ideal,
+        model,
+        stereo_from,
+        unread_centres,
+        unread_bonds,
     })
+}
+
+/// The columns of `_chem_comp_atom` holding x, y and z.
+const IDEAL: [&str; 3] = [
+    "pdbx_model_Cartn_x_ideal",
+    "pdbx_model_Cartn_y_ideal",
+    "pdbx_model_Cartn_z_ideal",
+];
+const MODEL: [&str; 3] = ["model_Cartn_x", "model_Cartn_y", "model_Cartn_z"];
+
+/// Whether the row's `pdbx_stereo_config` is one of `marks`: `R` or `S`
+/// for an atom, `E` or `Z` for a bond. Anything else, `N` or nothing, is
+/// no stereo.
+fn marked(row: &Row<'_, '_>, marks: &[&str]) -> bool {
+    row.get("pdbx_stereo_config")
+        .and_then(Value::as_text)
+        .is_some_and(|config| marks.iter().any(|mark| config.eq_ignore_ascii_case(mark)))
+}
+
+/// Where `columns` put the atom of `row`, or `None` if they do not say:
+/// a column is not there, or holds `?` or `.`.
+fn point(
+    row: &Row<'_, '_>,
+    atom: &str,
+    columns: [&'static str; 3],
+) -> Result<Option<Point3>, Kind> {
+    let mut point = [0.0; 3];
+    for (coordinate, column) in point.iter_mut().zip(columns) {
+        let Some(value) = row.get(column).and_then(Value::as_text) else {
+            return Ok(None);
+        };
+        *coordinate = value
+            .parse()
+            .ok()
+            .filter(|x: &f64| x.is_finite())
+            .ok_or_else(|| Kind::InvalidCoordinate {
+                atom: atom.to_owned(),
+                value: value.to_owned(),
+            })?;
+    }
+    Ok(Some(point.into()))
 }
 
 fn category<'b, 'a>(

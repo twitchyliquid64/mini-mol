@@ -1,0 +1,15 @@
+[package]
+name = "mm-space"
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+# Our crates
+mm-core.workspace = true
+
+[dev-dependencies]
+mm-parse.workspace = true
