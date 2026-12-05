@@ -91,6 +91,15 @@ impl Rigid {
         }
     }
 
+    /// The turn that takes the directions `x` and `y`, which must be at
+    /// right angles and of length one, to the x and y axes.
+    pub(crate) fn onto_axes(x: Vec3, y: Vec3) -> Rigid {
+        Rigid {
+            rows: [x, y, x.cross(y)],
+            shift: Vec3::ZERO,
+        }
+    }
+
     /// A turn by `angle` about the line through `point` along `axis`.
     pub fn rotation_about(point: Point3, axis: Direction, angle: Angle) -> Rigid {
         let to_origin = Rigid::translation(-point.from_origin());

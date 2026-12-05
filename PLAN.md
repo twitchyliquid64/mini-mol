@@ -11,11 +11,12 @@ a `Layout` and a `Locants` are.
 
 | Crate | Holds | Depends on |
 |---|---|---|
-| `mm-space` | Geometry over a molecule: points, conformers, measurement, rigid motion, stereo from coordinates; later neighbour search, clashes, superposition | `mm-core` |
+| `mm-space` | Geometry over a molecule: points, conformers, measurement, rigid motion, stereo from coordinates, neighbour search, clashes, superposition, hydrogens, the surface as dots | `mm-core` |
 | `mm-parse` | CCD ideal and model coordinates and leaving atoms; mmCIF `_atom_site` and `_struct_conn` as rows, with no chemistry | adds `mm-space` |
 | `mm-structure` | What an experimental file is beyond one conformer: chains, residues, models, occupancy, B-factors | core, space, parse |
-| `mm-sim` | Force field assignment (UFF), energy and forces, minimisation, dynamics; later the field of point charges | core, space; later algo |
-| `mm-qm` (later, a demonstration) | Hartree–Fock on nuclei and an electron count | core, space |
+| `mm-sim` | Force field assignment (UFF), energy and forces, minimisation, dynamics, the field of point charges and their energy | core, space, algo |
+| `mm-qm` (a demonstration) | Hartree–Fock on nuclei and an electron count | core, space |
+| `mm-draw` | A conformer as balls and sticks, beside the skeletal formula it already drew | adds `mm-space` |
 
 `mm-core` gains only per-element data (van der Waals and covalent radii).
 
@@ -140,9 +141,9 @@ For hydrogens and `mm-sim` (step 4, done):
 
 Left for later in `mm-sim`:
 
-- No electrostatics. UFF is commonly run without; step 5 brings partial
-  charges for the field, and a Coulomb `Potential` could be summed with
-  `Uff` then.
+- Electrostatics are `Coulomb` beside `Uff` (step 5), with charges that
+  stay as they were assigned. UFF was not fitted with them, there is no
+  scaling of pairs three bonds apart, and no cutoff but the pair list's.
 - No thermostat, periodic box, bond constraints or solvent.
 - `Contacts::Within(reach)` makes its pair list once, from the starting
   shape. A list that is rebuilt as atoms move is not done, and nor is a
@@ -157,9 +158,69 @@ Left for later in `mm-sim`:
 - `add_hydrogens` does not turn hydroxyls and amines to make hydrogen
   bonds, or flip histidine, asparagine and glutamine.
 
-Drawing in 3D: `Positions` gives a flat buffer for WebAssembly; the scene
-is built in JavaScript or `mm-draw`. 3D to 2D already has a way in:
-`Layout::new(mol, |a| project(..))`.
+For the field of charges, drawing in 3D and `mm-qm` (step 5, done):
+
+- `mm_sim::PointCharges` is a charge at each atom's place:
+  `gasteiger(AllAtom)` from `mm_algo::partial_charges`, or `new` with
+  charges from anywhere. It gives the potential and the field at a
+  point, in kcal/mol for a unit of charge, and the dipole. Gasteiger's
+  takes an `AllAtom` because a counted hydrogen has a charge and no
+  place: with every hydrogen an atom the charges sum to the molecule's.
+- `mm_sim::Coulomb` is the energy those charges have from each other, a
+  `Potential` over the pairs `Contacts` says (the type UFF's van der
+  Waals terms use, now shared). Two potentials in a tuple are a
+  potential, and so is a reference to one: `minimise(&(&uff, &coulomb),
+  ..)`.
+- `mm_space::surface(conformer, probe, dots)` is the outside of a
+  molecule as dots, by Shrake and Rupley's method: where the field is
+  worth showing, and the solvent-accessible area as the sum of the
+  dots' areas. `Positions::broadside()` is the `Rigid` that turns a
+  shape to show the most of itself: its axes of inertia onto x, y and
+  z.
+- `mm_draw::model(conformer)` draws balls and sticks as SVG, seen from
+  along z with no perspective, far things first. There is no camera:
+  to see another side, move the positions by a `Rigid`, which is
+  decision 1 again. Colours are by element or one for each atom
+  (`Rgb::of_charge`).
+- For the web the scene is built in JavaScript, on a canvas, from
+  `mm_wasm::shape`: a CCD component's atoms turned broadside on, its
+  bonds, each atom's charge and the potential at each dot of its
+  surface, as JSON like `describe`. The page turns and repaints that
+  with no call back into the module. The colours are worked out in
+  Rust, so the page has no scheme of its own.
+- `mm_qm::hartree_fock(AllAtom, Limits)` is restricted Hartree–Fock in
+  STO-3G for hydrogen to argon. It takes the nuclei from the atoms and
+  the electron count from their formal charges, and does not look at
+  bonds. Integrals are McMurchie and Davidson's, over s and p functions
+  only; the field is found with DIIS. It gives the energy, orbital
+  energies, Mulliken charges, the dipole and the electrostatic
+  potential at a point. What it refuses, it names: elements with no
+  basis, an odd number of electrons, two nuclei in one place.
+- `mm-qm` depends on nothing but core and space: its matrices and its
+  eigenvalues (Jacobi) are its own, as `mm-space`'s are.
+- `mm shape FILE.cif` says what a component's shape is like and, with
+  `-o`, draws it.
+
+Left for later here:
+
+- 3D drawing takes a CCD component, not a structure: the wasm module
+  has no CCD to make a `Structure` with, and a ball for each of 100,000
+  atoms is not how anyone looks at a protein. Wants components from the
+  file itself (see `mm-structure` above), and ribbons or a surface.
+- No perspective, no depth cue, no labels in `mm_draw::model`.
+- The surface is dots: no mesh, and no molecular (Connolly) surface.
+- Hartree–Fock is closed shells only, with no forces on the nuclei, so
+  it cannot be minimised or simulated with. Integrals over every two
+  pairs of functions are kept in memory, and nothing runs on more than
+  one thread: about 130 basis functions, a nucleotide, is the practical
+  end.
+- Charges fitted to the Hartree–Fock potential (ESP charges) would be
+  the natural join between the two halves of this step. Not done.
+- Hartree–Fock is not in the wasm module: a second or more with the
+  page not answering wants a worker first.
+
+3D to 2D has a way in that was there already: `Layout::new(mol, |a|
+project(..))`.
 
 ## Not planned yet
 
@@ -265,6 +326,30 @@ UFF with contacts within 12 Å, 300 steps of minimisation. The energy
 falls, every centre keeps its hand, and the heavy atoms stay within
 0.5 Å RMSD of the crystal.
 
+Step 5. `hartree_fock` against PySCF 2.15.0 on 23 small molecules, ions
+and atoms from hydrogen to argon, each in a shape knocked out of true:
+the energy within 10⁻⁷ hartree for every one, orbital energies and
+Mulliken charges within 10⁻⁵, the dipole within 10⁻⁴ D and the
+potential at a point outside within 10⁻⁶. Benzene from its CCD
+component comes to −227.8912 hartree, which is the number in print.
+Built for release: alanine (37 functions) takes 1.3 s, benzene 1.1 s,
+AMP (133 functions) 94 s.
+
+Mulliken charges from STO-3G put back as point charges give a
+potential of the right sign 5 Å out along the dipole of water,
+formaldehyde and ammonia, and 0.4 to 1.1 of its size: a lone pair is
+charge off to one side of an atom, and a charge at the atom cannot say
+so. So the field of point charges is good for where and which way, and
+not for how much.
+
+`Coulomb`'s forces agree with the energy's numerical slope, and the
+field with the potential's. `surface` gives two overlapping spheres the
+area geometry says to half a part in a hundred with 2,000 dots each.
+
+The page was looked at in Chrome with AMP, and `mm_wasm::shape` run on
+ATP, heme, caffeine, glucose, NAD, cholesterol, aspirin, water and a
+zinc ion fetched from the PDB: each read and drawn in 15 ms or less.
+
 `superposition` pairs atoms as given. An RMSD that tries each way of
 mapping a symmetric molecule onto itself (`Molecule::map_onto` gives one
 mapping) is not done.
@@ -282,6 +367,9 @@ mapping) is not done.
    chains, residues, sites, models, missing atoms, gaps and departures.
 4. [x] `add_hydrogens` and `AllAtom` in `mm-space`; `mm-sim`: `Uff`,
    `Potential`, `minimise`, `Simulation`.
-5. [ ] Field of charges, 3D drawing, `mm-qm`.
+5. [x] `PointCharges` and `Coulomb` in `mm-sim`; `surface` and
+   `Positions::broadside` in `mm-space`; `mm_draw::model`; `mm-qm`:
+   `hartree_fock`; `mm shape`; `mm_wasm::shape` and the page's view in
+   three dimensions.
 
 One commit a step.

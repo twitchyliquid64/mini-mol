@@ -1,0 +1,210 @@
+//! Charges on atoms: their field, and their energy.
+
+mod common;
+
+use common::{Reference, references};
+use mm_core::AtomMap;
+use mm_sim::{COULOMB, Contacts, Coulomb, Limits, PointCharges, Potential, Uff, minimise};
+use mm_space::{AllAtom, Conformer, Vec3};
+
+fn reference(smiles: &str) -> Reference {
+    references()
+        .into_iter()
+        .find(|reference| reference.smiles == smiles)
+        .unwrap()
+}
+
+fn all_atom(reference: &Reference) -> AllAtom<'_> {
+    let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
+    AllAtom::new(conformer).unwrap()
+}
+
+const AXES: [Vec3; 3] = [
+    Vec3::new(1.0, 0.0, 0.0),
+    Vec3::new(0.0, 1.0, 0.0),
+    Vec3::new(0.0, 0.0, 1.0),
+];
+
+#[test]
+fn with_every_hydrogen_an_atom_the_charges_sum_to_the_molecules() {
+    for (smiles, charge) in [("CCO", 0.0), ("CC(=O)[O-]", -1.0), ("C[N+](C)(C)C", 1.0)] {
+        let molecule = reference(smiles);
+        let charges = PointCharges::gasteiger(all_atom(&molecule));
+        assert!((charges.total() - charge).abs() < 1e-9, "{smiles}");
+        assert_eq!(charges.charges().len(), molecule.molecule.len());
+    }
+}
+
+#[test]
+fn the_field_is_how_the_potential_falls() {
+    let acid = reference("CC(=O)O");
+    let charges = PointCharges::gasteiger(all_atom(&acid));
+    let centre = acid.positions.centroid().unwrap();
+    for step in [Vec3::new(4.0, 0.5, -1.0), Vec3::new(-2.0, 3.0, 2.5)] {
+        let point = centre + step;
+        let field = charges.field_at(point);
+        for axis in AXES {
+            let h = 1e-5;
+            let slope = (charges.potential_at(point + axis * h)
+                - charges.potential_at(point - axis * h))
+                / (2.0 * h);
+            assert!((field.dot(axis) + slope).abs() < 1e-6, "{field:?} {slope}");
+        }
+    }
+}
+
+#[test]
+fn from_far_off_an_ion_is_a_point_and_a_molecule_a_dipole() {
+    let acetate = reference("CC(=O)[O-]");
+    let charges = PointCharges::gasteiger(all_atom(&acetate));
+    let centre = acetate.positions.centroid().unwrap();
+    let far = centre + Vec3::new(300.0, 400.0, 0.0);
+    let potential = charges.potential_at(far);
+    assert!((potential - -COULOMB / 500.0).abs() < 0.01, "{potential}");
+    // At an atom the charges being points shows.
+    assert!(
+        charges
+            .potential_at(acetate.positions.as_slice()[0])
+            .is_infinite()
+    );
+
+    let ethanol = reference("CCO");
+    let charges = PointCharges::gasteiger(all_atom(&ethanol));
+    let dipole = charges.dipole();
+    // About a debye and a half, which is ethanol's 1.7 less what
+    // charges at the atoms cannot show.
+    let debye = dipole.length() * 4.803;
+    assert!((1.0..2.2).contains(&debye), "{debye}");
+    let centre = ethanol.positions.centroid().unwrap();
+    let out = dipole * (200.0 / dipole.length());
+    let expected = COULOMB * dipole.dot(out) / out.length().powi(3);
+    let potential = charges.potential_at(centre + out);
+    assert!(
+        (potential - expected).abs() < 0.05 * expected,
+        "{potential}"
+    );
+}
+
+#[test]
+fn charges_from_anywhere_make_a_field() {
+    let water = reference("OO");
+    let conformer = all_atom(&water).conformer();
+    let ids: Vec<_> = water.molecule.atoms().map(|atom| atom.id()).collect();
+    let mut given = AtomMap::new(&water.molecule, 0.0);
+    given[ids[0]] = 2.0;
+    let charges = PointCharges::new(conformer, given);
+    assert_eq!((charges.charge(ids[0]), charges.charge(ids[1])), (2.0, 0.0));
+    let point = conformer.position(ids[0]) + Vec3::new(0.0, 4.0, 0.0);
+    assert!((charges.potential_at(point) - 2.0 * COULOMB / 4.0).abs() < 1e-9);
+    let field = charges.field_at(point);
+    assert!((field - Vec3::new(0.0, 2.0 * COULOMB / 16.0, 0.0)).length() < 1e-9);
+}
+
+#[test]
+fn a_force_is_how_the_energy_falls_as_its_atom_moves() {
+    for smiles in ["CC(=O)[O-]", "NCC(=O)O", "C[N+](C)(C)C"] {
+        let molecule = reference(smiles);
+        let coulomb = Coulomb::gasteiger(all_atom(&molecule));
+        let at = molecule.positions.as_slice().to_vec();
+        let mut forces = vec![Vec3::ZERO; at.len()];
+        let energy = coulomb.add_forces(&at, &mut forces);
+        assert_eq!(energy, coulomb.energy(&at));
+        for atom in 0..at.len() {
+            for axis in AXES {
+                let h = 1e-5;
+                let (mut up, mut down) = (at.clone(), at.clone());
+                up[atom] += axis * h;
+                down[atom] -= axis * h;
+                let slope = (coulomb.energy(&up) - coulomb.energy(&down)) / (2.0 * h);
+                assert!(
+                    (forces[atom].dot(axis) + slope).abs() < 1e-5,
+                    "{smiles} atom {atom}"
+                );
+            }
+        }
+        // What one atom does to another, the other does back.
+        let net = forces.iter().fold(Vec3::ZERO, |sum, &force| sum + force);
+        assert!(net.length() < 1e-9);
+    }
+}
+
+#[test]
+fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
+    // In a peroxide's four atoms only the two hydrogens are three bonds
+    // apart.
+    let peroxide = reference("OO");
+    let all = all_atom(&peroxide);
+    let charges = PointCharges::gasteiger(all);
+    let hydrogens: Vec<_> = peroxide
+        .molecule
+        .atoms()
+        .filter(|atom| atom.element == mm_core::Element::Hydrogen)
+        .map(|atom| atom.id())
+        .collect();
+    let [a, b] = hydrogens[..] else { panic!() };
+    let expected = COULOMB * charges.charge(a) * charges.charge(b) / all.distance(a, b);
+    let coulomb = Coulomb::gasteiger(all);
+    let energy = coulomb.energy(peroxide.positions.as_slice());
+    assert!((energy - expected).abs() < 1e-9 && energy > 0.0);
+
+    // In water, less. And water is eighty times less.
+    let in_water = coulomb.clone().in_dielectric(80.0);
+    let wet = in_water.energy(peroxide.positions.as_slice());
+    assert!((wet - energy / 80.0).abs() < 1e-12);
+
+    // Pairs out of reach are left out.
+    let near = Coulomb::new(all, charges.charges(), Contacts::Within(0.5));
+    assert_eq!(near.energy(peroxide.positions.as_slice()), 0.0);
+    assert_eq!(coulomb.atoms(), 4);
+}
+
+#[test]
+fn two_potentials_are_one() {
+    let alanine = reference("C[C@H](N)C(=O)O");
+    let all = all_atom(&alanine);
+    let (uff, coulomb) = (Uff::assign(all).unwrap(), Coulomb::gasteiger(all));
+    let at = alanine.positions.as_slice();
+    let both = (&uff, &coulomb);
+    assert_eq!(both.atoms(), uff.atoms());
+    assert_eq!(both.energy(at), uff.energy(at) + coulomb.energy(at));
+
+    let mut forces = vec![Vec3::ZERO; at.len()];
+    let mut apart = vec![Vec3::ZERO; at.len()];
+    let energy = both.add_forces(at, &mut forces);
+    uff.add_forces(at, &mut apart);
+    coulomb.add_forces(at, &mut apart);
+    assert_eq!(energy, both.energy(at));
+    assert_eq!(forces, apart);
+
+    // Downhill on the sum, and still L-alanine at the bottom.
+    let found = minimise(&both, &alanine.positions, Limits::default()).unwrap();
+    assert!(found.converged && found.energy < energy);
+    assert!(Conformer::new(&alanine.molecule, &found.positions).is_ok());
+    // Not where UFF alone would stop.
+    let alone = minimise(&uff, &alanine.positions, Limits::default()).unwrap();
+    let moved = alone
+        .positions
+        .as_slice()
+        .iter()
+        .zip(found.positions.as_slice())
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0, f64::max);
+    assert!(moved > 0.01, "{moved}");
+}
+
+#[test]
+#[should_panic(expected = "potentials for other atoms")]
+fn potentials_for_different_molecules_do_not_add() {
+    let (ethane, ethanol) = (reference("CC"), reference("CCO"));
+    let a = Uff::assign(all_atom(&ethane)).unwrap();
+    let b = Coulomb::gasteiger(all_atom(&ethanol));
+    (a, b).atoms();
+}
+
+#[test]
+fn a_molecule_the_same_at_both_ends_has_next_to_no_dipole() {
+    // Not none: the shape was knocked out of true.
+    let ethane = reference("CC");
+    let charges = PointCharges::gasteiger(all_atom(&ethane));
+    assert!(charges.dipole().length() * 4.803 < 0.2);
+}

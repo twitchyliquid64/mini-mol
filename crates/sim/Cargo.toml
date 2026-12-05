@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 thiserror.workspace = true
 # Our crates
+mm-algo.workspace = true
 mm-core.workspace = true
 mm-space.workspace = true
 

@@ -137,6 +137,9 @@ dependencies = [
  "mm-draw",
  "mm-layout",
  "mm-parse",
+ "mm-qm",
+ "mm-sim",
+ "mm-space",
 ]
 
 [[package]]
@@ -156,6 +159,7 @@ dependencies = [
  "mm-draw",
  "mm-layout",
  "mm-parse",
+ "mm-qm",
  "mm-sim",
  "mm-space",
  "mm-structure",
@@ -176,6 +180,7 @@ dependencies = [
  "mm-core",
  "mm-layout",
  "mm-parse",
+ "mm-space",
 ]
 
 [[package]]
@@ -197,9 +202,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-qm"
+version = "0.0.1"
+dependencies = [
+ "mm-core",
+ "mm-parse",
+ "mm-sim",
+ "mm-space",
+ "thiserror",
+]
+
+[[package]]
 name = "mm-sim"
 version = "0.0.1"
 dependencies = [
+ "mm-algo",
  "mm-core",
  "mm-parse",
  "mm-space",
@@ -236,6 +253,8 @@ dependencies = [
  "mm-draw",
  "mm-layout",
  "mm-parse",
+ "mm-sim",
+ "mm-space",
 ]
 
 [[package]]

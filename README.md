@@ -8,15 +8,16 @@ A small library for chemistry and molecular work: representing molecules, naming
 |-----------|------|
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
-| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, one shape laid over another with the RMSD between them, and hydrogens given places. |
+| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, one shape laid over another with the RMSD between them, hydrogens given places, the surface a solvent can reach, and the turn that shows a shape broadside on. |
 | `mm-structure` (`crates/structure`) | Structures as files of the PDB give them. An mmCIF file and the components its residues name become one `Molecule` for the whole file, bonded within residues, along chains and where the file connects them, with the models' coordinates, chains, residues, occupancies and temperature factors laid over it. Says what is missing from the model and where its stereo is not its components'. |
-| `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation; molecular dynamics by velocity Verlet. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
+| `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation; molecular dynamics by velocity Verlet; and partial charges as points, with the electric field they make around the molecule and the energy they have from each other. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
+| `mm-qm` (`crates/qm`) | Quantum mechanics, as a demonstration: restricted Hartree–Fock in the STO-3G basis, for hydrogen to argon, from where the nuclei are and how many electrons there are. Gives the energy, the orbitals' energies, Mulliken charges, the dipole and the electrostatic potential. The same numbers as PySCF to seven places. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
-| `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
+| `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. And in three dimensions, from a conformer: balls and sticks in SVG. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; building a peptide or a strand from its sequence; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |
-| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it. |
+| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it, and turns one with coordinates about in three dimensions with the field of its charges around it. |
 
 ## Examples
 
@@ -263,6 +264,51 @@ assert!((simulation.total_energy() - energy).abs() < 0.1);
 // What comes back is checked: finite, and still the molecule that went in.
 let now = simulation.positions().unwrap();
 assert!(Conformer::new(&ethanol.molecule, &now).is_ok());
+```
+
+See what a molecule's charges do around it, and ask quantum mechanics the same (`mm-sim`, `mm-qm`):
+
+```rust
+use mm_qm::{DEBYE, HARTREE, hartree_fock};
+use mm_sim::{Coulomb, Limits, PointCharges, Potential, Uff, minimise};
+use mm_space::{Conformer, Point3, Positions, Vec3, add_hydrogens};
+
+// Water: an oxygen at the origin, and its two hydrogens placed for it.
+let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
+let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
+
+// A partial charge on each atom, and the field they make together.
+let charges = PointCharges::gasteiger(water.all_atom());
+let oxygen = water.molecule.atoms().next().unwrap().id();
+assert!(charges.charge(oxygen) < -0.4 && charges.total().abs() < 1e-9);
+// Out past the oxygen a positive charge is drawn in, and pushed back on the way.
+let away = Vec3::from(charges.dipole().direction().unwrap());
+let behind = Point3::ORIGIN - away * 3.0;
+assert!(charges.potential_at(behind) < 0.0); // kcal/mol for one unit of charge
+assert!(charges.field_at(behind).dot(away) > 0.0);
+
+// Hartree–Fock looks at no bonds: only where the nuclei are, and ten electrons.
+let found = hartree_fock(water.all_atom(), mm_qm::Limits::default()).unwrap();
+assert!(found.converged && (found.energy - -74.96).abs() < 0.01); // hartree
+assert_eq!((found.occupied, found.orbital_energies.len()), (5, 7));
+println!("{:.2} D", found.dipole().length() * DEBYE);
+// Its electrons make a field the same way round.
+assert!(found.potential_at(behind) * HARTREE < 0.0);
+// Its charges, by another way of sharing the electrons out, can stand in for Gasteiger's.
+let mulliken = PointCharges::new(water.all_atom().conformer(), found.mulliken_charges());
+assert!(mulliken.charge(oxygen) < -0.3);
+
+// The energy charges have from each other is a potential, to add to a force field's.
+let glycine = mm_parse::smiles::parse("[NH3+]CC(=O)[O-]").unwrap().into_molecule();
+let points = [[-1.9, 0.3, 0.0], [-0.6, -0.5, 0.0], [0.6, 0.4, 0.0], [0.5, 1.6, 0.0], [1.7, -0.2, 0.0]];
+let positions = Positions::from_points(points.map(Point3::from)).unwrap();
+let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
+let uff = Uff::assign(glycine.all_atom()).unwrap();
+let coulomb = Coulomb::gasteiger(glycine.all_atom());
+assert!(coulomb.energy(glycine.positions.as_slice()) < 0.0); // the two ends draw each other
+let settled = minimise(&(&uff, &coulomb), &glycine.positions, Limits::default()).unwrap();
+assert!(Conformer::new(&glycine.molecule, &settled.positions).is_ok());
 ```
 
 Find the atoms in each other's way, and lay one shape over another (`mm-space`):
@@ -599,6 +645,24 @@ purine.C8  C#3
 $ mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' -o caffeine.svg
 ```
 
+`mm shape` takes a molecule with coordinates, a component of the PDB's Chemical Component Dictionary (<https://files.rcsb.org/ligands/download/ALA.cif>), and draws it in three dimensions with `-o`:
+
+```console
+$ mm shape ALA.cif --hartree-fock -o alanine.svg
+ALA  ALANINE
+C3H7NO2, 13 atoms
+size      5.1 × 3.5 × 2.9 Å between the atoms furthest apart each way
+surface   241 Å² that water can reach
+clashes   none
+energy    13.6 kcal/mol by UFF: bonds 6.3, angles 0.0, torsions 1.0, inversions 0.0, van der Waals 6.3
+charges   from -0.48 on OXT to +0.32 on C, by Gasteiger's method; dipole 1.54 D
+Hartree–Fock in the STO-3G basis
+  energy    -317.678745 hartree after 16 rounds
+  orbitals  24 of 37 filled; the highest filled at -0.323 hartree and the lowest empty at +0.318
+  charges   from -0.40 on N to +0.33 on C, as Mulliken shares them; dipole 1.98 D
+drawn to alanine.svg
+```
+
 To a terminal, `mm draw` draws in text instead, with the bonds in braille dots; `--format` asks for one or the other wherever it is going:
 
 ```console
@@ -631,6 +695,36 @@ let layout = coordinates.for_molecule(&mol).unwrap();
 assert_eq!(mm_draw::svg(&layout), image);
 ```
 
+Draw one in three dimensions, from a conformer: balls and sticks, seen from along z, so turn it first to the side you want (`mm-draw`, `mm-space`):
+
+```rust
+use mm_draw::{ModelStyle, Paint, Rgb};
+use mm_space::{Conformer, Point3, Positions, WATER, add_hydrogens, surface};
+
+let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
+let positions = Positions::from_points(points.map(Point3::from)).unwrap();
+let ethanol = add_hydrogens(Conformer::new(&ethanol, &positions).unwrap()).unwrap();
+
+// Broadside on: the long way across the page, the thin way towards the eye.
+let facing = ethanol.positions.moved(&ethanol.positions.broadside()).unwrap();
+let conformer = Conformer::new(&ethanol.molecule, &facing).unwrap();
+let image: String = mm_draw::model(conformer);
+assert_eq!(image.matches("<circle").count(), 9);
+
+// Coloured by charge: red where negative, blue where positive.
+let charges = mm_algo::partial_charges(&ethanol.molecule);
+let colours = charges.values().iter().map(|&q| Rgb::of_charge(q, 0.5)).collect();
+let style = ModelStyle { paint: Paint::Each(colours), ..ModelStyle::default() };
+let by_charge = mm_draw::model_with(conformer, &style);
+assert_ne!(by_charge, image);
+
+// The surface water can reach, as dots, whose areas add up to its area.
+let dots = surface(conformer, WATER, 200);
+let area: f64 = dots.iter().map(|dot| dot.area).sum();
+assert!((area - 200.0).abs() < 30.0); // Å²
+```
+
 In a browser, from JavaScript (`mm-wasm`). `describe` takes what `mm` takes and gives everything the other crates say about the molecule as one object; its shape is written down in `crates/wasm/js/mini-mol.d.ts`:
 
 ```js
@@ -641,9 +735,15 @@ const caffeine = mm.describe("Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine");
 caffeine.formula.text;    // "C8H10N4O2"
 caffeine.atoms[1].names;  // ["purine.N7"]
 caffeine.drawing.svg;     // "<svg ..."
+
+// A molecule with coordinates, from the text of a component's CIF file:
+// where its atoms are, its bonds, and the field of its charges.
+const atp = mm.shape(await (await fetch("https://files.rcsb.org/ligands/download/ATP.cif")).text());
+atp.atoms[0];             // { name: "PG", symbol: "P", x: ..., y: ..., z: ..., charge: ..., ... }
+atp.field.dots[0];        // { x: ..., y: ..., z: ..., potential: ..., colour: "#..." }
 ```
 
-Build the module, and see the page that shows all of it for a molecule you type:
+Build the module, and see the page that shows all of it for a molecule you type, and a molecule in three dimensions to turn about:
 
 ```console
 $ rustup target add wasm32-unknown-unknown

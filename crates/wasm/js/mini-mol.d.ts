@@ -12,6 +12,87 @@ export function load(
 export class MiniMol {
   /** Everything about the molecule `input` writes: `CCO ethanol`. */
   describe(input: string): Report;
+  /**
+   * The molecule in the text of `cif`, a component of the PDB's Chemical
+   * Component Dictionary, in three dimensions.
+   */
+  shape(cif: string): Shape;
+}
+
+export class ShapeError extends Error {}
+
+/**
+ * A molecule in three dimensions. Lengths are in ångströms. The atoms are
+ * turned to show as much of the molecule as can be seen from one side: x
+ * runs across, y up, and z towards whoever is looking.
+ */
+export interface Shape {
+  ok: true;
+  /** The component's id: `ATP`. */
+  id: string;
+  name: string | null;
+  /** `C10H16N5O13P3` */
+  formula: string;
+  /**
+   * Which of the component's two sets of coordinates these are: worked
+   * out from ideal bond lengths, or as it was in one structure.
+   */
+  coordinates: "ideal" | "model";
+  /** How many hydrogens were only counted, and were given places here. */
+  hydrogensAdded: number;
+  atoms: {
+    index: number;
+    /** As the component names it, `CA`; null for a hydrogen added. */
+    name: string | null;
+    symbol: string;
+    x: number;
+    y: number;
+    z: number;
+    /** The atom's van der Waals radius. */
+    radius: number;
+    /** The colour models give its element, as CSS. */
+    colour: string;
+    formalCharge: number;
+    /**
+     * Its partial charge by Gasteiger's method, in elementary charges;
+     * null if not every hydrogen's place is known.
+     */
+    charge: number | null;
+    /** Red for a negative charge, blue for a positive, white for none. */
+    chargeColour: string | null;
+  }[];
+  bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
+  /** How far apart the furthest atoms are along x, y and z. */
+  size: [number, number, number];
+  /** The area water can reach, in Å². */
+  surfaceArea: number;
+  /** The molecule's charge. */
+  charge: number;
+  /** The dipole the partial charges make, in debye; null for an ion. */
+  dipole: number | null;
+  /** By the Universal Force Field, in kcal/mol; null if it has no parameters. */
+  energy: number | null;
+  /** The field of the partial charges; null where `charge` is. */
+  field: {
+    /** How far outside the atoms' own radii the dots are. */
+    probe: number;
+    /** The largest potential at any dot, less its sign. */
+    strongest: number;
+    dots: {
+      x: number;
+      y: number;
+      z: number;
+      /** The atom whose surface the dot is on. */
+      atom: number;
+      /**
+       * The energy a unit of positive charge would have here, in
+       * kcal/mol: negative where it is drawn in.
+       */
+      potential: number;
+      /** Red where negative, blue where positive, against `strongest`. */
+      colour: string;
+    }[];
+  } | null;
 }
 
 export class SmilesError extends Error {

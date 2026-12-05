@@ -35,3 +35,41 @@ pub trait Potential {
         self.add_forces(positions, &mut forces)
     }
 }
+
+impl<P: Potential + ?Sized> Potential for &P {
+    fn atoms(&self) -> usize {
+        (**self).atoms()
+    }
+
+    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+        (**self).add_forces(positions, forces)
+    }
+
+    fn energy(&self, positions: &[Point3]) -> f64 {
+        (**self).energy(positions)
+    }
+}
+
+/// Two potentials for the same atoms, added: the energy is the sum of
+/// the two, and so are the forces.
+///
+/// # Panics
+///
+/// From any of its methods, if the two are not for as many atoms as
+/// each other.
+impl<A: Potential, B: Potential> Potential for (A, B) {
+    fn atoms(&self) -> usize {
+        assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");
+        self.0.atoms()
+    }
+
+    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+        assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");
+        self.0.add_forces(positions, forces) + self.1.add_forces(positions, forces)
+    }
+
+    fn energy(&self, positions: &[Point3]) -> f64 {
+        assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");
+        self.0.energy(positions) + self.1.energy(positions)
+    }
+}

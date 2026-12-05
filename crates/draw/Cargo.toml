@@ -10,6 +10,7 @@ publish.workspace = true
 # Our crates
 mm-core.workspace = true
 mm-layout.workspace = true
+mm-space.workspace = true
 
 [dev-dependencies]
 mm-parse.workspace = true

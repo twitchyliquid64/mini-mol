@@ -7,6 +7,7 @@ members = [
     "crates/layout",
     "crates/mm",
     "crates/parse",
+    "crates/qm",
     "crates/sim",
     "crates/space",
     "crates/structure",
@@ -41,6 +42,7 @@ mm-core = { path = "crates/core" }
 mm-draw = { path = "crates/draw" }
 mm-layout = { path = "crates/layout" }
 mm-parse = { path = "crates/parse" }
+mm-qm = { path = "crates/qm" }
 mm-sim = { path = "crates/sim" }
 mm-space = { path = "crates/space" }
 mm-structure = { path = "crates/structure" }

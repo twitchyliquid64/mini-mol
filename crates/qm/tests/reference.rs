@@ -1,0 +1,336 @@
+//! Hartree–Fock against PySCF's.
+
+use std::time::Instant;
+
+use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
+use mm_qm::{BOHR, DEBYE, HartreeFock, Limits, NotComputed, hartree_fock};
+use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
+
+/// One molecule of `tests/data/hf_reference.txt`: every hydrogen an
+/// atom, and what PySCF found for it.
+struct Reference {
+    smiles: String,
+    /// The atoms, with their charges and no bonds: Hartree–Fock does not
+    /// look at bonds.
+    molecule: Molecule,
+    positions: Positions,
+    /// Hartree.
+    energy: f64,
+    nuclear_repulsion: f64,
+    /// Debye, about the origin.
+    dipole: Vec3,
+    /// Hartree per unit of charge, at [`probe`](Reference::probe).
+    potential: f64,
+    charges: Vec<f64>,
+    orbital_energies: Vec<f64>,
+}
+
+impl Reference {
+    fn all_atom(&self) -> AllAtom<'_> {
+        AllAtom::new(Conformer::new(&self.molecule, &self.positions).unwrap()).unwrap()
+    }
+
+    fn solve(&self) -> HartreeFock {
+        hartree_fock(self.all_atom(), Limits::default()).unwrap()
+    }
+
+    /// Where the potential was worked out.
+    fn probe(&self) -> Point3 {
+        self.positions.as_slice()[0] + Vec3::new(2.5, -1.5, 1.0) * BOHR
+    }
+}
+
+fn references() -> Vec<Reference> {
+    let text = include_str!("data/hf_reference.txt");
+    let number = |text: &str| text.parse::<f64>().unwrap();
+    let mut all = Vec::new();
+    let mut lines = text.lines();
+    while let Some(header) = lines.next() {
+        let fields: Vec<&str> = header.split_whitespace().collect();
+        let [
+            "molecule",
+            smiles,
+            atoms,
+            energy,
+            repulsion,
+            dx,
+            dy,
+            dz,
+            potential,
+        ] = fields[..]
+        else {
+            panic!("not a molecule: {header}")
+        };
+        let mut builder = MoleculeBuilder::new();
+        let (mut points, mut charges) = (Vec::new(), Vec::new());
+        for _ in 0..atoms.parse().unwrap() {
+            let fields: Vec<&str> = lines.next().unwrap().split_whitespace().collect();
+            let ["atom", symbol, charge, x, y, z, mulliken] = fields[..] else {
+                panic!("not an atom")
+            };
+            builder.add_atom(Atom {
+                element: Element::from_symbol(symbol).unwrap(),
+                charge: charge.parse().unwrap(),
+                isotope: None,
+                hydrogens: Some(0),
+            });
+            points.push(Point3::new(number(x), number(y), number(z)));
+            charges.push(number(mulliken));
+        }
+        let orbitals = lines.next().unwrap().strip_prefix("orbitals ").unwrap();
+        all.push(Reference {
+            smiles: smiles.to_owned(),
+            molecule: builder.build(Hydrogens::AsStated).unwrap(),
+            positions: Positions::from_points(points).unwrap(),
+            energy: number(energy),
+            nuclear_repulsion: number(repulsion),
+            dipole: Vec3::new(number(dx), number(dy), number(dz)),
+            potential: number(potential),
+            charges,
+            orbital_energies: orbitals.split_whitespace().map(number).collect(),
+        });
+    }
+    all
+}
+
+fn reference(smiles: &str) -> Reference {
+    references()
+        .into_iter()
+        .find(|reference| reference.smiles == smiles)
+        .unwrap()
+}
+
+#[test]
+fn everything_is_as_pyscf_has_it() {
+    let references = references();
+    assert_eq!(references.len(), 23);
+    for reference in &references {
+        let name = &reference.smiles;
+        let start = Instant::now();
+        let found = reference.solve();
+        println!(
+            "{name}: {} functions, {} rounds, {:?}",
+            found.orbital_energies.len(),
+            found.rounds,
+            start.elapsed()
+        );
+        assert!(found.converged, "{name}");
+        let close = |ours: f64, theirs: f64, within: f64| (ours - theirs).abs() < within;
+        assert!(
+            close(found.energy, reference.energy, 1e-7),
+            "{name}: {} and not {}",
+            found.energy,
+            reference.energy
+        );
+        assert!(close(
+            found.nuclear_repulsion,
+            reference.nuclear_repulsion,
+            1e-8
+        ));
+
+        assert_eq!(
+            found.orbital_energies.len(),
+            reference.orbital_energies.len()
+        );
+        for (ours, theirs) in found
+            .orbital_energies
+            .iter()
+            .zip(&reference.orbital_energies)
+        {
+            assert!(
+                close(*ours, *theirs, 1e-5),
+                "{name}: {ours} and not {theirs}"
+            );
+        }
+        let charges = found.mulliken_charges();
+        for (ours, theirs) in charges.values().iter().zip(&reference.charges) {
+            assert!(
+                close(*ours, *theirs, 1e-5),
+                "{name}: {ours} and not {theirs}"
+            );
+        }
+        let dipole = found.dipole() * DEBYE;
+        assert!(
+            (dipole - reference.dipole).length() < 1e-4,
+            "{name}: {dipole:?} and not {:?}",
+            reference.dipole
+        );
+        let potential = found.potential_at(reference.probe());
+        assert!(
+            close(potential, reference.potential, 1e-6),
+            "{name}: {potential} and not {}",
+            reference.potential
+        );
+    }
+}
+
+#[test]
+fn charges_sum_to_the_charge_of_the_molecule() {
+    for (smiles, charge) in [("O", 0.0), ("[OH3+]", 1.0), ("CC(=O)[O-]", -1.0)] {
+        let found = reference(smiles).solve();
+        let sum: f64 = found.mulliken_charges().values().iter().sum();
+        assert!((sum - charge).abs() < 1e-9, "{smiles}: {sum}");
+    }
+}
+
+#[test]
+fn turning_and_moving_a_molecule_leaves_its_energy_alone() {
+    use mm_space::{Angle, Rigid};
+
+    let water = reference("O");
+    let axis = Vec3::new(1.0, -2.0, 0.5).direction().unwrap();
+    let motion = Rigid::rotation(axis, Angle::from_degrees(77.0))
+        .then(Rigid::translation(Vec3::new(3.0, -8.0, 5.0)));
+    let moved = water.positions.moved(&motion).unwrap();
+    let conformer = Conformer::new(&water.molecule, &moved).unwrap();
+    let there = hartree_fock(AllAtom::new(conformer).unwrap(), Limits::default()).unwrap();
+    let here = water.solve();
+    assert!((there.energy - here.energy).abs() < 1e-9);
+    // The dipole of a molecule with no charge turns with it and is no
+    // longer or shorter.
+    assert!((there.dipole().length() - here.dipole().length()).abs() < 1e-7);
+}
+
+#[test]
+fn far_from_water_the_potential_is_its_dipoles() {
+    let water = reference("O");
+    let found = water.solve();
+    let dipole = found.dipole();
+    let centre = water.positions.centroid().unwrap();
+    // Out along the dipole and back along it, far enough that what is
+    // left over, which falls away faster, is a few parts in a hundred.
+    let along = dipole * (100.0 / dipole.length());
+    for step in [along, -along] {
+        // A dipole's potential, in atomic units: its part along the way
+        // out, over the distance squared.
+        let expected = dipole.dot(step) / step.length().powi(3) * BOHR;
+        let potential = found.potential_at(centre + step);
+        assert!(
+            (potential - expected).abs() < 0.05 * expected.abs(),
+            "{potential} and not {expected}"
+        );
+    }
+    // At a nucleus there is no end to it.
+    assert!(
+        found
+            .potential_at(water.positions.as_slice()[0])
+            .is_infinite()
+    );
+}
+
+#[test]
+fn what_cannot_be_computed_is_said() {
+    let build = |atoms: &[(Element, i8)]| {
+        let mut builder = MoleculeBuilder::new();
+        for &(element, charge) in atoms {
+            builder.add_atom(Atom {
+                element,
+                charge,
+                isotope: None,
+                hydrogens: Some(0),
+            });
+        }
+        builder.build(Hydrogens::AsStated).unwrap()
+    };
+    let line = |molecule: &Molecule| {
+        Positions::new(molecule, |atom| {
+            Point3::new(atom.id().index() as f64, 0.0, 0.0)
+        })
+        .unwrap()
+    };
+    let solve = |molecule: &Molecule, positions: &Positions| {
+        let conformer = Conformer::new(molecule, positions).unwrap();
+        hartree_fock(AllAtom::new(conformer).unwrap(), Limits::default())
+    };
+
+    let iron = build(&[(Element::Hydrogen, 0), (Element::Iron, 0)]);
+    let ids: Vec<_> = iron.atoms().map(|atom| atom.id()).collect();
+    assert_eq!(
+        solve(&iron, &line(&iron)).unwrap_err(),
+        NotComputed::NoBasis {
+            atoms: vec![ids[1]]
+        }
+    );
+
+    let atom = build(&[(Element::Hydrogen, 0)]);
+    assert_eq!(
+        solve(&atom, &line(&atom)).unwrap_err(),
+        NotComputed::OpenShell { electrons: 1 }
+    );
+
+    let stripped = build(&[(Element::Hydrogen, 2)]);
+    assert_eq!(
+        solve(&stripped, &line(&stripped)).unwrap_err().to_string(),
+        "-1 electrons do not go into 1 orbitals"
+    );
+    let crowded = build(&[(Element::Hydrogen, -3)]);
+    assert!(matches!(
+        solve(&crowded, &line(&crowded)),
+        Err(NotComputed::Electrons {
+            electrons: 4,
+            orbitals: 1
+        })
+    ));
+
+    let hydrogen = build(&[(Element::Hydrogen, 0), (Element::Hydrogen, 0)]);
+    let ids: Vec<_> = hydrogen.atoms().map(|atom| atom.id()).collect();
+    let heap = Positions::new(&hydrogen, |_| Point3::ORIGIN).unwrap();
+    assert_eq!(
+        solve(&hydrogen, &heap).unwrap_err(),
+        NotComputed::Coincident {
+            a: ids[0],
+            b: ids[1]
+        }
+    );
+
+    // A proton has no electrons, and that is an energy of nothing.
+    let proton = build(&[(Element::Hydrogen, 1)]);
+    let found = solve(&proton, &line(&proton)).unwrap();
+    assert_eq!((found.energy, found.occupied, found.homo()), (0.0, 0, None));
+    assert!(found.converged && found.lumo().is_some());
+}
+
+#[test]
+fn the_rounds_can_run_out() {
+    let water = reference("O");
+    let limits = Limits {
+        rounds: 2,
+        ..Limits::default()
+    };
+    let found = hartree_fock(water.all_atom(), limits).unwrap();
+    assert!(!found.converged);
+    assert_eq!(found.rounds, 2);
+    // Not there yet, and above where it ends: the energy of orbitals
+    // that are not the best is never below that of the best.
+    assert!(found.energy > water.energy);
+}
+
+#[test]
+fn its_charges_as_points_make_a_field_the_same_way_round_and_weaker() {
+    use mm_qm::HARTREE;
+    use mm_sim::PointCharges;
+
+    // Charges at the atoms are a rough stand-in for where the electrons
+    // are. Five ångströms out along the dipole they say which way the
+    // field is, and make it half as strong, give or take: a lone pair
+    // is electrons off to one side of an atom, which a charge at the
+    // atom cannot show.
+    for smiles in ["O", "C=O", "N"] {
+        let molecule = reference(smiles);
+        let found = molecule.solve();
+        let conformer = molecule.all_atom().conformer();
+        let points = PointCharges::new(conformer, found.mulliken_charges());
+        let centre = molecule.positions.centroid().unwrap();
+        let along = found.dipole() * (5.0 / found.dipole().length());
+        for step in [along, -along] {
+            let quantum = found.potential_at(centre + step) * HARTREE;
+            let classical = points.potential_at(centre + step);
+            let share = classical / quantum;
+            assert!(
+                (0.3..1.5).contains(&share),
+                "{smiles}: {classical} and {quantum}"
+            );
+        }
+        assert!(found.potential_at(centre + along) > 0.0);
+    }
+}

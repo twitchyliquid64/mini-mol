@@ -1,0 +1,365 @@
+//! `mm shape`: read a component of the PDB's Chemical Component
+//! Dictionary and say what its shape in three dimensions is like, and
+//! draw it.
+
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Args, ValueEnum};
+use mm_core::{AtomId, AtomMap, Formula};
+use mm_draw::{ModelStyle, Paint, Rgb};
+use mm_parse::ccd::{self, Component, Coordinates};
+use mm_qm::{DEBYE, hartree_fock};
+use mm_sim::{PointCharges, Potential, Uff};
+use mm_space::{
+    AllAtom, CLASH_TOLERANCE, Conformer, Point3, Vec3, WATER, add_hydrogens, clashes, surface,
+};
+
+/// What colours the atoms of a drawing.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Colour {
+    /// Each atom's element
+    Element,
+    /// Each atom's partial charge: red for negative, blue for positive
+    Charge,
+}
+
+#[derive(Args)]
+pub struct ShapeArgs {
+    /// A file of one or more components of the Chemical Component
+    /// Dictionary, as CIF: `ATP.cif`
+    file: PathBuf,
+
+    /// Which component of the file, by its id. Without it, the first
+    #[arg(short, long, value_name = "ID")]
+    component: Option<String>,
+
+    /// Use the coordinates the component had in a structure, not its
+    /// ideal ones
+    #[arg(long)]
+    model: bool,
+
+    /// Work out the energy and the charges by the Hartree–Fock method
+    /// too. Slow for more than thirty atoms or so
+    #[arg(long)]
+    hartree_fock: bool,
+
+    /// Draw the molecule as balls and sticks, in SVG, to this file
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+
+    /// What colours the atoms of the drawing
+    #[arg(long, value_enum, default_value = "element")]
+    colour: Colour,
+
+    /// Leave hydrogens out of the drawing
+    #[arg(long)]
+    no_hydrogens: bool,
+}
+
+pub fn run(args: ShapeArgs) -> ExitCode {
+    match shape(&args) {
+        Ok(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn shape(args: &ShapeArgs) -> Result<String, String> {
+    let file = args.file.display();
+    let text =
+        std::fs::read_to_string(&args.file).map_err(|e| format!("cannot read {file}: {e}"))?;
+    let components = ccd::parse(&text).map_err(|e| format!("{file}: {e}"))?;
+    let component = match &args.component {
+        None => components.first(),
+        Some(id) => components
+            .iter()
+            .find(|component| component.id().eq_ignore_ascii_case(id)),
+    }
+    .ok_or_else(|| format!("{file}: no such component"))?;
+    let coordinates = match args.model {
+        true => Coordinates::Model,
+        false => Coordinates::Ideal,
+    };
+    let conformer = component
+        .conformer(coordinates)
+        .map_err(|e| format!("{}: {e}", component.id()))?;
+
+    let mut out = describe(component, conformer, args.hartree_fock);
+    if let Some(path) = &args.output {
+        let image = draw(conformer, args.colour, !args.no_hydrogens);
+        std::fs::write(path, image).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        let _ = writeln!(out, "drawn to {}", path.display());
+    }
+    Ok(out)
+}
+
+/// The molecule turned broadside on and drawn.
+fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
+    let molecule = conformer.molecule();
+    let facing = conformer
+        .moved(&conformer.broadside())
+        .expect("a turn about the middle moves nothing far");
+    let facing = Conformer::new(molecule, &facing).expect("a turn keeps every hand");
+    let paint = match colour {
+        Colour::Element => Paint::Element,
+        Colour::Charge => {
+            let charges = mm_algo::partial_charges(molecule);
+            Paint::Each(
+                charges
+                    .values()
+                    .iter()
+                    .map(|&q| Rgb::of_charge(q, 0.5))
+                    .collect(),
+            )
+        }
+    };
+    let style = ModelStyle {
+        hydrogens,
+        paint,
+        ..ModelStyle::default()
+    };
+    mm_draw::model_with(facing, &style)
+}
+
+/// What there is to say of the component in the shape `conformer`.
+fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> String {
+    let molecule = conformer.molecule();
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "{}  {}",
+        component.id(),
+        component.name().unwrap_or("(no name)")
+    );
+    let _ = writeln!(
+        out,
+        "{}, {} atom{}",
+        Formula::of(molecule),
+        molecule.len(),
+        if molecule.len() == 1 { "" } else { "s" }
+    );
+
+    // How far it reaches each way, the longest first.
+    if let Ok(facing) = conformer.moved(&conformer.broadside())
+        && let Some((low, high)) = facing.bounds()
+    {
+        let mut size: [f64; 3] = (high - low).into();
+        size.sort_by(|a, b| b.total_cmp(a));
+        let _ = writeln!(
+            out,
+            "size      {:.1} × {:.1} × {:.1} Å between the atoms furthest apart each way",
+            size[0], size[1], size[2]
+        );
+    }
+    let open: f64 = surface(conformer, WATER, 200)
+        .iter()
+        .map(|dot| dot.area)
+        .sum();
+    let _ = writeln!(out, "surface   {open:.0} Å² that water can reach");
+    let found = clashes(conformer, CLASH_TOLERANCE);
+    match found.first() {
+        None => out.push_str("clashes   none\n"),
+        Some(worst) => {
+            let (a, b) = worst.atoms;
+            let _ = writeln!(
+                out,
+                "clashes   {}, the worst {} and {} {:.2} Å apart",
+                found.len(),
+                component.atom_name(a),
+                component.atom_name(b),
+                worst.distance
+            );
+        }
+    }
+
+    // An energy wants every hydrogen as an atom: as most components
+    // have them, and as can be made of the rest.
+    let with_hydrogens;
+    let all_atom = match AllAtom::new(conformer) {
+        Ok(all_atom) => all_atom,
+        Err(_) => match add_hydrogens(conformer) {
+            Ok(added) => {
+                with_hydrogens = added;
+                let _ = writeln!(
+                    out,
+                    "hydrogens {} given places",
+                    with_hydrogens.molecule.len() - molecule.len()
+                );
+                with_hydrogens.all_atom()
+            }
+            Err(_) => {
+                out.push_str("energy    none: not every atom's hydrogens are known\n");
+                return out;
+            }
+        },
+    };
+    // An atom by its name in the component, or as a hydrogen added.
+    let name = |id: AtomId| match id.index() < molecule.len() {
+        true => component.atom_name(id).to_owned(),
+        false => "an added H".to_owned(),
+    };
+    let extremes = |charges: &AtomMap<f64>| -> Option<String> {
+        let by_charge = |a: &(AtomId, &f64), b: &(AtomId, &f64)| a.1.total_cmp(b.1);
+        let (low, lowest) = charges.iter().min_by(by_charge)?;
+        let (high, highest) = charges.iter().max_by(by_charge)?;
+        Some(match low == high {
+            true => format!("{lowest:+.2} on {}", name(low)),
+            false => format!(
+                "from {lowest:+.2} on {} to {highest:+.2} on {}",
+                name(low),
+                name(high)
+            ),
+        })
+    };
+
+    match Uff::assign(all_atom) {
+        Ok(uff) => {
+            let terms = uff.terms(all_atom.as_slice());
+            let _ = writeln!(
+                out,
+                "energy    {:.1} kcal/mol by UFF: bonds {:.1}, angles {:.1}, torsions {:.1}, \
+                 inversions {:.1}, van der Waals {:.1}",
+                uff.energy(all_atom.as_slice()),
+                terms.bonds,
+                terms.angles,
+                terms.torsions,
+                terms.inversions,
+                terms.van_der_waals
+            );
+        }
+        Err(e) => {
+            let _ = writeln!(out, "energy    none by UFF: {e}");
+        }
+    }
+    // An ion's dipole depends on where it is measured from: from the
+    // middle of the molecule, then.
+    let middle = all_atom.centroid().map_or(Vec3::ZERO, Point3::from_origin);
+    let net: i32 = all_atom
+        .molecule()
+        .atoms()
+        .map(|atom| i32::from(atom.charge))
+        .sum();
+    let dipole = |dipole: Vec3| match net {
+        0 => format!("dipole {:.2} D", dipole.length() * DEBYE),
+        _ => format!(
+            "charge {net:+}, and dipole {:.2} D about its middle",
+            (dipole - middle * f64::from(net)).length() * DEBYE
+        ),
+    };
+    let charges = PointCharges::gasteiger(all_atom);
+    let _ = writeln!(
+        out,
+        "charges   {}, by Gasteiger's method; {}",
+        extremes(charges.charges()).unwrap_or_else(|| "none".to_owned()),
+        dipole(charges.dipole())
+    );
+
+    if quantum {
+        out.push_str("Hartree–Fock in the STO-3G basis\n");
+        match hartree_fock(all_atom, mm_qm::Limits::default()) {
+            Err(e) => {
+                let _ = writeln!(out, "  none: {e}");
+            }
+            Ok(found) => {
+                let settled = match found.converged {
+                    true => "",
+                    false => ", and not yet settled",
+                };
+                let _ = writeln!(
+                    out,
+                    "  energy    {:.6} hartree after {} rounds{settled}",
+                    found.energy, found.rounds
+                );
+                let _ = write!(
+                    out,
+                    "  orbitals  {} of {} filled",
+                    found.occupied,
+                    found.orbital_energies.len()
+                );
+                if let (Some(homo), Some(lumo)) = (found.homo(), found.lumo()) {
+                    let _ = write!(
+                        out,
+                        "; the highest filled at {homo:+.3} hartree and the lowest empty at {lumo:+.3}"
+                    );
+                }
+                out.push('\n');
+                let _ = writeln!(
+                    out,
+                    "  charges   {}, as Mulliken shares them; {}",
+                    extremes(&found.mulliken_charges()).unwrap_or_else(|| "none".to_owned()),
+                    dipole(found.dipole())
+                );
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WATER_FILE: &str = include_str!("../../parse/tests/data/HOH.cif");
+    const CHLORIDE: &str = include_str!("../../parse/tests/data/CL.cif");
+    const ALANINE: &str = include_str!("../../parse/tests/data/ALA.cif");
+
+    fn described(cif: &str, quantum: bool) -> String {
+        let component = &ccd::parse(cif).unwrap()[0];
+        describe(
+            component,
+            component.conformer(Coordinates::Ideal).unwrap(),
+            quantum,
+        )
+    }
+
+    #[test]
+    fn says_what_the_shape_is_like() {
+        assert_eq!(
+            described(WATER_FILE, true),
+            "HOH  WATER\n\
+             H2O, 3 atoms\n\
+             size      1.6 × 0.6 × 0.0 Å between the atoms furthest apart each way\n\
+             surface   115 Å² that water can reach\n\
+             clashes   none\n\
+             energy    0.7 kcal/mol by UFF: bonds 0.6, angles 0.1, torsions 0.0, \
+             inversions 0.0, van der Waals 0.0\n\
+             charges   from -0.41 on O to +0.21 on H2, by Gasteiger's method; dipole 1.14 D\n\
+             Hartree–Fock in the STO-3G basis\n  \
+               energy    -74.963042 hartree after 7 rounds\n  \
+               orbitals  5 of 7 filled; the highest filled at -0.389 hartree and the lowest \
+             empty at +0.592\n  \
+               charges   from -0.36 on O to +0.18 on H1, as Mulliken shares them; dipole 1.70 D\n"
+        );
+    }
+
+    #[test]
+    fn an_ion_has_its_charge_and_one_atom_one_charge() {
+        let text = described(CHLORIDE, true);
+        assert!(text.contains("Cl, 1 atom\n"), "{text}");
+        assert!(
+            text.contains("charges   -1.00 on CL, by Gasteiger's method; charge -1, and dipole 0.00 D about its middle\n"),
+            "{text}"
+        );
+        assert!(text.contains("orbitals  9 of 9 filled\n"), "{text}");
+    }
+
+    #[test]
+    fn draws_every_atom_or_all_but_the_hydrogens() {
+        let component = &ccd::parse(ALANINE).unwrap()[0];
+        let conformer = component.conformer(Coordinates::Ideal).unwrap();
+        let image = draw(conformer, Colour::Element, true);
+        assert_eq!(image.matches("<circle").count(), 13);
+        let image = draw(conformer, Colour::Charge, false);
+        assert_eq!(image.matches("<circle").count(), 6);
+        // No two atoms of alanine have quite the same charge but the
+        // carbons' colours are few: there are fewer colours than atoms.
+        assert!(image.matches("<radialGradient").count() > 3);
+    }
+}

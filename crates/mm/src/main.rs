@@ -7,6 +7,7 @@ mod classify;
 mod draw;
 mod locate;
 mod react;
+mod shape;
 mod smiles;
 
 #[derive(Parser)]
@@ -53,6 +54,13 @@ enum Command {
                       mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' -o caffeine.svg"
     )]
     Draw(draw::DrawArgs),
+    /// Describe and draw a molecule in three dimensions, from a file of its coordinates
+    #[command(
+        long_about = "Read a component of the PDB's Chemical Component Dictionary from a CIF file, with its coordinates, and say what its shape is like: how far it reaches each way, how much of its surface water can reach, whether any atoms are in each other's way, its energy by the Universal Force Field, and its partial charges with the dipole they make. Atoms are named as the component names them.\n\nWith --hartree-fock, also its energy, orbitals, charges and dipole by the Hartree–Fock method in the STO-3G basis: quantum mechanics from the nuclei and electrons alone. That takes no time for water, a second or so for an amino acid and a minute or two for a nucleotide.\n\nWith -o, draw the molecule as balls and sticks in SVG, turned to show as much of itself as it can.\n\nA component's file is at https://files.rcsb.org/ligands/download/ATP.cif, with its id in place of ATP.\n\n   \
+                      mm shape ALA.cif\n   \
+                      mm shape ATP.cif -o atp.svg --colour charge"
+    )]
+    Shape(shape::ShapeArgs),
     /// Generate shell completion script
     #[command(
         long_about = "Generate a shell tab-completion script for mm.\nSupported shells include bash, zsh, elvish and fish.\n\n   source <(mm completions bash)"
@@ -73,6 +81,7 @@ fn main() -> ExitCode {
         Command::Locate(args) => locate::run(args),
         Command::React(args) => react::run(args),
         Command::Draw(args) => draw::run(args),
+        Command::Shape(args) => shape::run(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,

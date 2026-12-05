@@ -294,7 +294,7 @@ fn char_width(c: char) -> f64 {
 
 /// A number as SVG wants it: two decimal places at most, and no trailing
 /// zeros.
-fn num(value: f64) -> String {
+pub(crate) fn num(value: f64) -> String {
     let text = format!("{value:.2}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" {
@@ -305,7 +305,7 @@ fn num(value: f64) -> String {
 }
 
 /// Text made safe to sit in XML, as content or in a quoted attribute.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

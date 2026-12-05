@@ -6,6 +6,9 @@
 //! - [`Uff`] is one: the Universal Force Field, which has parameters for
 //!   every element. [`Uff::assign`] works them out for a molecule, or
 //!   says which atoms it has none for.
+//! - [`PointCharges`] is a charge on each atom and the electric field
+//!   they make around the molecule, and [`Coulomb`] the energy they
+//!   have from each other: a potential to add to [`Uff`]'s.
 //! - [`minimise`] moves atoms downhill to the nearest shape of lowest
 //!   energy.
 //! - A [`Simulation`] sets them moving, by velocity Verlet.
@@ -66,16 +69,21 @@
 //!
 //! # What is not here
 //!
-//! Charges: [`Uff`] has no electrostatic term. A thermostat: a
+//! Charges that change as the atoms move, or that the force field was
+//! fitted with: [`Uff`] has no electrostatic term of its own, and
+//! [`Coulomb`] is fixed charges beside it. A thermostat: a
 //! [`Simulation`] keeps its energy, not its temperature. Periodic
 //! boundaries, constraints on bonds, and solvent. A neighbour list that
 //! keeps up with the atoms: see [`Contacts`].
 
+mod charges;
+mod contacts;
 mod dynamics;
 mod minimise;
 mod potential;
 pub mod uff;
 
+pub use charges::{COULOMB, Coulomb, PointCharges};
 pub use dynamics::Simulation;
 pub use minimise::{Limits, Minimised, minimise};
 pub use potential::Potential;

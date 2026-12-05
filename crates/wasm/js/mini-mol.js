@@ -9,6 +9,9 @@
 //   caffeine.classification.summary // "other"
 //   caffeine.drawing.svg;           // "<svg ..."
 //
+//   const atp = mm.shape(await (await fetch("ATP.cif")).text());
+//   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
+//
 // The shape of a report is written down in mini-mol.d.ts. It runs in a
 // browser and in Node alike; in Node, give `load` the module's bytes.
 
@@ -35,6 +38,15 @@ export class SmilesError extends Error {
     this.column = error.column;
     /** The message with the SMILES under it and a mark under the place. */
     this.pointed = error.pointed;
+  }
+}
+
+/** Why a file gave no molecule in three dimensions. */
+export class ShapeError extends Error {
+  /** @param {string} message */
+  constructor(message) {
+    super(message);
+    this.name = "ShapeError";
   }
 }
 
@@ -65,6 +77,25 @@ export class MiniMol {
       throw new SmilesError(report.input, report.error);
     }
     return report;
+  }
+
+  /**
+   * Reads a component of the PDB's Chemical Component Dictionary, as the
+   * text of its CIF file, and says where its atoms are in three
+   * dimensions: turned to show as much of the molecule as can be seen
+   * from one side, with the bonds between them, each atom's partial
+   * charge, and the field of those charges at dots on the surface.
+   *
+   * @param {string} cif The file's text. Its first component is read.
+   * @returns {import("./mini-mol.d.ts").Shape}
+   * @throws {ShapeError} If `cif` holds no component with coordinates.
+   */
+  shape(cif) {
+    const shape = this.#call("mm_shape", cif);
+    if (!shape.ok) {
+      throw new ShapeError(shape.error);
+    }
+    return shape;
   }
 
   /** Calls an export that takes a string and returns JSON. */

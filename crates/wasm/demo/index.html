@@ -42,7 +42,11 @@
   }
   main { max-width: 1100px; margin: 0 auto; padding: 28px 16px 64px; }
   h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
-  header p { margin: 2px 0 16px; color: var(--muted); }
+  header p { margin: 2px 0 10px; color: var(--muted); }
+  #modes { display: flex; gap: 6px; margin: 0 0 16px; }
+  #modes .chip { font-size: 14px; padding: 4px 14px; }
+  .lead { margin: 0 0 8px; color: var(--muted); }
+  #space { margin-top: 0; }
   code, .mono { font-family: var(--mono); font-size: 0.92em; }
 
   #input {
@@ -66,8 +70,8 @@
     border-radius: 999px;
     white-space: nowrap;
   }
-  button.chip { cursor: pointer; color: var(--muted); }
-  button.chip:hover { color: var(--accent); border-color: var(--accent); }
+  button.chip, label.chip { cursor: pointer; color: var(--muted); }
+  button.chip:hover, label.chip:hover { color: var(--accent); border-color: var(--accent); }
 
   #error {
     margin: 16px 0 0;
@@ -143,15 +147,36 @@
   details > summary { cursor: pointer; color: var(--muted); }
   pre { margin: 10px 0 0; font: 12.5px/1.25 var(--mono); overflow-x: auto; }
   footer { margin-top: 20px; color: var(--muted); font-size: 13px; }
+
+  #space-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #component { width: 7em; padding: 4px 10px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; text-transform: uppercase; }
+  #component:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #space-bar .gap { flex: 1; }
+  button.chip.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  #space-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre-wrap; }
+  #space-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 760px) { #space-top { grid-template-columns: minmax(0, 1fr); } }
+  #scene { width: 100%; height: 420px; display: block; cursor: grab; touch-action: none; border-radius: 6px; }
+  #scene.turning { cursor: grabbing; }
+  #space-hint { font-size: 12px; color: var(--muted); }
+  #space-at { min-height: 1.5em; font-variant-numeric: tabular-nums; }
+  #space-name { font-size: 18px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
+  .scale { display: inline-block; width: 90px; height: 9px; vertical-align: middle; margin: 0 6px; border-radius: 5px; border: 1px solid var(--line); background: linear-gradient(to right, #d71e1e, #ffffff, #1e46d7); }
 </style>
 </head>
 <body>
 <main>
   <header>
     <h1>mini-mol</h1>
-    <p>Type a molecule as SMILES, with a name after it if you like. Everything below is worked out in your browser, by the Rust crates compiled to WebAssembly.</p>
+    <p>Everything below is worked out in your browser, by the Rust crates compiled to WebAssembly.</p>
+    <nav id="modes">
+      <button class="chip on" type="button" data-mode="flat" aria-pressed="true">from SMILES</button>
+      <button class="chip" type="button" data-mode="space" aria-pressed="false">in three dimensions</button>
+    </nav>
   </header>
 
+  <div id="flat">
+  <p class="lead">Type a molecule as SMILES, with a name after it if you like.</p>
   <input id="input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
          aria-label="A molecule, as SMILES" placeholder="Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine">
   <div id="examples"></div>
@@ -173,10 +198,34 @@
     <div id="sections"></div>
   </div>
   <footer>Point at anything that names atoms to see them in the drawing, and at an atom in the drawing to find its row.</footer>
+  </div>
+
+  <section id="space" hidden>
+    <h2>A molecule with coordinates <small>a component of the PDB's Chemical Component Dictionary, by its id or from its file</small></h2>
+    <div id="space-bar">
+      <input id="component" type="text" maxlength="5" spellcheck="false" autocomplete="off" autocapitalize="characters"
+             aria-label="A component's id" placeholder="ATP">
+      <button class="chip" type="button" id="fetch">fetch from the PDB</button>
+      <label class="chip" role="button" tabindex="0" id="open">open a .cif file<input id="file" type="file" accept=".cif,text/plain" hidden></label>
+      <span id="components"></span>
+      <span class="gap"></span>
+      <button class="chip on" type="button" id="hydrogens" aria-pressed="true">hydrogens</button>
+      <button class="chip" type="button" id="by-charge" aria-pressed="false">colour by charge</button>
+      <button class="chip" type="button" id="field" aria-pressed="false">field</button>
+    </div>
+    <div id="space-error" hidden></div>
+    <div id="space-top">
+      <div>
+        <canvas id="scene" aria-label="The molecule as balls and sticks"></canvas>
+        <div id="space-hint">drag to turn · pinch or ⌘-scroll to zoom · point at an atom</div>
+      </div>
+      <div id="space-summary"></div>
+    </div>
+  </section>
 </main>
 
 <script type="module">
-import { load, SmilesError } from "../js/mini-mol.js";
+import { load, ShapeError, SmilesError } from "../js/mini-mol.js";
 
 const EXAMPLES = [
   ["caffeine", "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine"],
@@ -687,11 +736,306 @@ $("examples").append(...EXAMPLES.map(([name, smiles]) => {
 }));
 $("input").addEventListener("input", (event) => set(event.target.value));
 
-const start = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : EXAMPLES[0][1];
+
+// In three dimensions: a component with coordinates, drawn on a canvas as
+// balls and sticks. The module says where the atoms are; turning them and
+// painting them is done here.
+
+/** Components to fetch from the PDB by id. */
+const COMPONENTS = ["ATP", "HEM", "CFF", "GLC", "NAD", "CLR", "AIN"];
+
+const space = (() => {
+  const canvas = $("scene"), ctx = canvas.getContext("2d");
+  let shape = null;
+  // The turn so far, as the rows of a rotation matrix, and the zoom.
+  let turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], zoom = 1;
+  const options = { hydrogens: true, byCharge: false, field: false };
+  // What was painted last, nearest first, for finding the atom pointed at.
+  let balls = [];
+
+  const BALL = 0.25, STICK = 0.1;
+
+  const turned = (p) => turn.map((row) => row[0] * p.x + row[1] * p.y + row[2] * p.z);
+  const times = (a, b) => a.map((row) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
+  function turnBy(across, up) {
+    const [c1, s1, c2, s2] = [Math.cos(across), Math.sin(across), Math.cos(up), Math.sin(up)];
+    const aboutY = [[c1, 0, s1], [0, 1, 0], [-s1, 0, c1]];
+    const aboutX = [[1, 0, 0], [0, c2, -s2], [0, s2, c2]];
+    turn = times(aboutX, times(aboutY, turn));
+  }
+
+  /** A colour `amount` of the way to white (above 0) or black (below). */
+  function shade(css, amount) {
+    const to = amount > 0 ? 255 : 0, by = Math.abs(amount);
+    const part = (i) => Math.round(parseInt(css.slice(i, i + 2), 16) * (1 - by) + to * by);
+    return `rgb(${part(1)} ${part(3)} ${part(5)})`;
+  }
+
+  function paint() {
+    const ratio = window.devicePixelRatio || 1;
+    const { width, height } = canvas.getBoundingClientRect();
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    balls = [];
+    if (!shape) return;
+
+    // Room for the whole molecule however it is turned.
+    const reach = Math.max(...shape.atoms.map((a) => Math.hypot(a.x, a.y, a.z) + a.radius)) + (options.field ? shape.field?.probe ?? 0 : 0);
+    const scale = zoom * Math.min(width, height) / (2 * reach + 0.5);
+    const page = ([x, y, z]) => [width / 2 + x * scale, height / 2 - y * scale, z];
+
+    const seen = (atom) => options.hydrogens || atom.symbol !== "H";
+    const colour = (atom) => (options.byCharge && atom.chargeColour) || atom.colour;
+    const at = shape.atoms.map(turned);
+    const parts = [];
+    for (const atom of shape.atoms) {
+      if (!seen(atom)) continue;
+      const [x, y, z] = page(at[atom.index]);
+      parts.push({ z, ball: { x, y, r: atom.radius * BALL * scale, colour: colour(atom), atom } });
+    }
+    for (const bond of shape.bonds) {
+      const [a, b] = [shape.atoms[bond.a], shape.atoms[bond.b]];
+      if (!seen(a) || !seen(b)) continue;
+      const [from, to] = [at[bond.a], at[bond.b]];
+      const step = [0, 1, 2].map((k) => to[k] - from[k]);
+      const length = Math.hypot(...step);
+      const [clearA, clearB] = [a.radius * BALL, b.radius * BALL];
+      if (length <= clearA + clearB) continue;
+      const along = step.map((v) => v / length);
+      const flat = Math.hypot(along[0], along[1]);
+      const across = flat > 1e-9 ? [-along[1] / flat, along[0] / flat, 0] : [1, 0, 0];
+      const [thick, offsets] = bond.order === 2 ? [0.62, [-1, 1]] : bond.order === 3 ? [0.5, [-1.25, 0, 1.25]] : [1, [0]];
+      const middle = (length + clearA - clearB) / 2;
+      for (const offset of offsets) {
+        const aside = across.map((v) => v * offset * STICK);
+        const point = (d) => page([0, 1, 2].map((k) => from[k] + along[k] * d + aside[k]));
+        for (const [start, atom] of [[clearA, a], [length - clearB, b]]) {
+          const [p, q] = [point(start), point(middle)];
+          parts.push({ z: (p[2] + q[2]) / 2, stick: { p, q, w: 2 * STICK * thick * scale, colour: colour(atom) } });
+        }
+      }
+    }
+    if (options.field && shape.field) {
+      for (const dot of shape.field.dots) {
+        const [x, y, z] = page(turned(dot));
+        parts.push({ z, dot: { x, y, colour: dot.colour } });
+      }
+    }
+
+    // Furthest first, so that what is nearer is painted over it.
+    parts.sort((a, b) => a.z - b.z);
+    ctx.lineCap = "butt";
+    for (const { ball, stick, dot } of parts) {
+      if (ball) {
+        const { x, y, r, colour } = ball;
+        const light = ctx.createRadialGradient(x - 0.3 * r, y - 0.36 * r, 0, x - 0.3 * r, y - 0.36 * r, 1.5 * r);
+        light.addColorStop(0, shade(colour, 0.7));
+        light.addColorStop(0.5, colour);
+        light.addColorStop(1, shade(colour, -0.45));
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, 2 * Math.PI);
+        ctx.fillStyle = light;
+        ctx.fill();
+        ctx.lineWidth = 0.6;
+        ctx.strokeStyle = shade(colour, -0.6);
+        ctx.stroke();
+      } else if (stick) {
+        for (const [style, extra] of [[shade(stick.colour, -0.6), 1.2], [shade(stick.colour, -0.12), 0]]) {
+          ctx.beginPath();
+          ctx.moveTo(stick.p[0], stick.p[1]);
+          ctx.lineTo(stick.q[0], stick.q[1]);
+          ctx.lineWidth = stick.w + extra;
+          ctx.strokeStyle = style;
+          ctx.stroke();
+        }
+      } else {
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, 2.1, 0, 2 * Math.PI);
+        ctx.fillStyle = dot.colour;
+        ctx.globalAlpha = 0.85;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 0.4;
+        ctx.strokeStyle = "#00000055";
+        ctx.stroke();
+      }
+    }
+    balls = parts.filter((part) => part.ball).map((part) => part.ball).reverse();
+  }
+
+  const signed = (n, places) => (n < 0 ? "−" : "+") + Math.abs(n).toFixed(places);
+
+  function summary() {
+    const s = shape;
+    const charges = s.atoms.map((a) => a.charge).filter((q) => q !== null);
+    const rows = [
+      ["formula", formula(s.formula)],
+      ["atoms", `${s.atoms.length}` + (s.hydrogensAdded ? `, ${s.hydrogensAdded} of them hydrogens given places here` : "")],
+      ["coordinates", s.coordinates === "ideal" ? "ideal: worked out from ideal bond lengths and angles" : "model: as it was in one structure"],
+      ["size", [...s.size].sort((a, b) => b - a).map((x) => x.toFixed(1)).join(" × ") + " Å"],
+      ["surface", h("span", null, `${s.surfaceArea.toFixed(0)} Å² that water can reach`)],
+      ["energy", s.energy === null ? none() : `${s.energy.toFixed(1)} kcal/mol, by the Universal Force Field`],
+      ["charge", s.charge === 0 ? "none" : signed(s.charge, 0)],
+    ];
+    if (charges.length) {
+      rows.push(["partial charges", `${signed(Math.min(...charges), 2)} to ${signed(Math.max(...charges), 2)}, by Gasteiger's method`]);
+    }
+    if (s.dipole !== null) rows.push(["dipole", `${s.dipole.toFixed(2)} D`]);
+    if (s.field) {
+      rows.push(["field", h("span", null, `−${s.field.strongest.toFixed(0)}`, h("span", { class: "scale" }), `+${s.field.strongest.toFixed(0)} kcal/mol for a unit of positive charge, at the dots: where the middle of a water molecule can be`)]);
+    }
+    return [
+      h("p", { id: "space-name" }, s.id, s.name ? h("span", { class: "none" }, `  ${s.name.toLowerCase()}`) : null),
+      h("dl", null, ...rows.flatMap(([term, value]) => [h("dt", null, term), h("dd", null, value)])),
+      h("p", { id: "space-at", class: "mono" }),
+    ];
+  }
+
+  function pointAt(event) {
+    const box = canvas.getBoundingClientRect();
+    const [x, y] = [event.clientX - box.left, event.clientY - box.top];
+    const ball = balls.find((b) => Math.hypot(b.x - x, b.y - y) <= Math.max(b.r, 5));
+    const line = $("space-at");
+    if (!line) return;
+    if (!ball) {
+      line.textContent = "";
+      return;
+    }
+    const a = ball.atom;
+    line.textContent = [a.name ?? `${a.symbol} (added)`, a.symbol, a.charge === null ? null : `${signed(a.charge, 2)} e`,
+      a.formalCharge ? `formal charge ${signed(a.formalCharge, 0)}` : null].filter(Boolean).join(" · ");
+  }
+
+  let drag = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    drag = { x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture(event.pointerId);
+    canvas.classList.add("turning");
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drag) return pointAt(event);
+    turnBy((event.clientX - drag.x) * 0.01, (event.clientY - drag.y) * 0.01);
+    drag = { x: event.clientX, y: event.clientY };
+    paint();
+  });
+  const up = () => {
+    drag = null;
+    canvas.classList.remove("turning");
+  };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("wheel", (event) => {
+    // A pinch on a trackpad comes as a wheel with ctrl held.
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    zoom = Math.min(8, Math.max(0.3, zoom * Math.exp(-event.deltaY * 0.01)));
+    paint();
+  }, { passive: false });
+  new ResizeObserver(paint).observe(canvas);
+
+  for (const [id, option] of [["hydrogens", "hydrogens"], ["by-charge", "byCharge"], ["field", "field"]]) {
+    $(id).addEventListener("click", (event) => {
+      options[option] = !options[option];
+      event.target.classList.toggle("on", options[option]);
+      event.target.setAttribute("aria-pressed", options[option]);
+      paint();
+    });
+  }
+
+  function fail(message) {
+    $("space-error").textContent = message;
+    $("space-error").hidden = false;
+  }
+
+  /** Shows the component the text of a CIF file holds. */
+  function show(cif) {
+    try {
+      shape = mm.shape(cif);
+    } catch (e) {
+      // What it last showed stays up, under the reason this cannot be.
+      fail(e instanceof ShapeError ? `That cannot be read: ${e.message}` : `mini-mol failed: ${e.message}`);
+      if (!(e instanceof ShapeError)) console.error(e);
+      return;
+    }
+    $("space-error").hidden = true;
+    $("component").value = shape.id;
+    turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    zoom = 1;
+    $("space-summary").replaceChildren(...summary());
+    paint();
+  }
+
+  /** Fetches a file and shows it. */
+  async function get(url, what) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(response.status === 404 ? "there is none of that name" : `${response.status} ${response.statusText}`);
+      show(await response.text());
+    } catch (e) {
+      fail(`Cannot fetch ${what}: ${e.message}`);
+    }
+  }
+
+  const fromPdb = (id) => {
+    id = id.trim().toUpperCase();
+    if (/^[A-Z0-9]{1,5}$/.test(id)) get(`https://files.rcsb.org/ligands/download/${id}.cif`, `${id} from the PDB`);
+    else fail("A component's id is one to five letters and digits: ATP.");
+  };
+  $("fetch").addEventListener("click", () => fromPdb($("component").value));
+  $("component").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") fromPdb(event.target.value);
+  });
+  $("file").addEventListener("change", async (event) => {
+    const [file] = event.target.files;
+    if (file) show(await file.text());
+    event.target.value = "";
+  });
+  $("open").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") $("file").click();
+  });
+  $("components").append(...COMPONENTS.map((id) => {
+    const button = h("button", { class: "chip", type: "button" }, id);
+    button.addEventListener("click", () => fromPdb(id));
+    return button;
+  }));
+
+  // To begin with, one that is here already: nothing is fetched from
+  // anywhere else until it is asked for.
+  return { start: () => get("AMP.cif", "the example") };
+})();
+
+// The two halves of the page, one shown at a time. `#3d` in the address
+// is the second; anything else there is a SMILES for the first.
+const SPACE = "#3d";
+
+function mode(name) {
+  $("flat").hidden = name !== "flat";
+  $("space").hidden = name !== "space";
+  for (const button of $("modes").children) {
+    button.classList.toggle("on", button.dataset.mode === name);
+    button.setAttribute("aria-pressed", button.dataset.mode === name);
+  }
+}
+$("modes").addEventListener("click", (event) => {
+  const name = event.target.dataset.mode;
+  if (!name) return;
+  mode(name);
+  const smiles = $("input").value;
+  history.replaceState(null, "", name === "space" ? SPACE : smiles ? `#${encodeURIComponent(smiles)}` : location.pathname);
+});
+
+const inSpace = location.hash === SPACE;
+const start = location.hash.length > 1 && !inSpace ? decodeURIComponent(location.hash.slice(1)) : EXAMPLES[0][1];
+if (inSpace) mode("space");
 $("input").value = start;
 try {
   mm = await load();
   show(start);
+  space.start();
 } catch (e) {
   $("error").textContent =
     `Cannot load the WebAssembly module: ${e.message}\n\n` +

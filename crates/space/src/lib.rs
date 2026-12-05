@@ -18,6 +18,8 @@
 //!   the same names.
 //! - A [`Grid`] finds the atoms near a place without looking at them
 //!   all, and [`clashes`] the atoms in each other's way.
+//! - [`surface`] is the outside of a molecule, as dots: what a solvent
+//!   or another molecule can touch.
 //! - [`perceive_stereo`] goes the other way from the conformer's check:
 //!   it states on a molecule the stereo its coordinates show.
 //!
@@ -26,6 +28,7 @@
 mod angle;
 mod clash;
 mod conformer;
+mod eigen;
 mod ensemble;
 mod grid;
 mod hydrogens;
@@ -35,6 +38,7 @@ mod positions;
 mod rigid;
 pub mod stereo;
 mod superpose;
+mod surface;
 
 pub use angle::Angle;
 pub use clash::{CLASH_TOLERANCE, Clash, clashes};
@@ -51,3 +55,4 @@ pub use stereo::{
     shown_winding,
 };
 pub use superpose::{Superposition, rmsd, superposition};
+pub use surface::{SurfaceDot, WATER, surface};

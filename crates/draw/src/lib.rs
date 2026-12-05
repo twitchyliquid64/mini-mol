@@ -36,14 +36,55 @@
 //! Both are made from one drawing of the molecule, which says where each
 //! bond's lines and each atom's label go; an image is that drawing written
 //! out one way or another.
+//!
+//! # In three dimensions
+//!
+//! [`model()`] draws a molecule whose atoms have places in space, a
+//! [`Conformer`], as balls and sticks, seen from along the z axis:
+//!
+//! ```
+//! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+//!
+//! let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+//! let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
+//! let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
+//!
+//! // Turned to show as much of itself as it can.
+//! let facing = water.positions.moved(&water.positions.broadside()).unwrap();
+//! let image = mm_draw::model(Conformer::new(&water.molecule, &facing).unwrap());
+//! assert_eq!(image.matches("<circle").count(), 3);
+//! ```
+//!
+//! The same coordinates make a skeletal formula too, flattened: give
+//! [`Layout::new`] each atom's x and y.
+//!
+//! ```
+//! use mm_layout::{Layout, Point};
+//! use mm_space::{Point3, Positions};
+//!
+//! let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+//! let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
+//! let positions = Positions::from_points(points.map(Point3::from)).unwrap();
+//!
+//! // A layout's bonds are about one unit long, and these 1.5 Å.
+//! let flat = Layout::new(&ethanol, |atom| {
+//!     let at = positions.position(atom.id());
+//!     Point::new(at.x / 1.5, at.y / 1.5)
+//! });
+//! assert_eq!(mm_draw::svg(&flat).matches("<line").count(), 2);
+//! ```
 
 mod bond;
 mod label;
+mod model;
 mod scene;
 mod svg;
 mod text;
 
 use mm_layout::Layout;
+use mm_space::Conformer;
+
+pub use model::{ModelStyle, Paint, Rgb};
 
 /// How an SVG drawing looks. Lengths are in SVG user units, which are
 /// pixels at the image's natural size.
@@ -135,4 +176,34 @@ pub fn text(layout: &Layout<'_>) -> String {
 /// As [`text()`], in a `style` of your choosing.
 pub fn text_with(layout: &Layout<'_>, style: &TextStyle) -> String {
     text::text(layout, style)
+}
+
+/// Draws a molecule in three dimensions as an SVG document, in the
+/// default [`ModelStyle`]: a ball for each atom and a stick for each
+/// bond, as seen from far out along the z axis, with x to the right and
+/// y up.
+///
+/// To see it from another side, turn it:
+/// [`Positions::moved`](mm_space::Positions::moved) by a
+/// [`Rigid`](mm_space::Rigid), of which
+/// [`Positions::broadside`](mm_space::Positions::broadside) is the one
+/// that shows the most. There is no perspective: far atoms are as big
+/// as near ones, and are drawn first so that near ones cover them.
+///
+/// Only atoms are drawn, so a hydrogen held as a count is not there;
+/// [`add_hydrogens`](mm_space::add_hydrogens) makes atoms of them. A
+/// double bond is two sticks and a triple bond three, and an aromatic
+/// ring is drawn as the molecule holds it, with single and double bonds
+/// by turns.
+pub fn model(conformer: Conformer<'_>) -> String {
+    model_with(conformer, &ModelStyle::default())
+}
+
+/// As [`model()`], in a `style` of your choosing.
+///
+/// # Panics
+///
+/// If the style's [`Paint::Each`] is not for the conformer's molecule.
+pub fn model_with(conformer: Conformer<'_>, style: &ModelStyle) -> String {
+    model::model(conformer, style)
 }

@@ -35,11 +35,12 @@
 mod params;
 
 use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, BondRef, Element, Hybridisation};
-use mm_space::{AllAtom, Grid, Point3, Vec3};
+use mm_space::{AllAtom, Point3, Vec3};
 use thiserror::Error;
 
 use self::params::{ROWS, Row};
-use crate::Potential;
+pub use crate::contacts::Contacts;
+use crate::{Potential, contacts};
 
 /// A molecule's energy under the Universal Force Field: every term, with
 /// its parameters worked out.
@@ -54,20 +55,6 @@ pub struct Uff {
     torsions: Vec<Torsion>,
     inversions: Vec<Inversion>,
     contacts: Vec<Contact>,
-}
-
-/// Which pairs of atoms have a van der Waals term.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub enum Contacts {
-    /// Every pair. Right for a molecule; for `n` atoms there are about
-    /// `n²/2`, which for a protein is too many.
-    #[default]
-    All,
-    /// The pairs within this many ångströms of each other in the
-    /// conformer the parameters are assigned for. The list is made once:
-    /// atoms that start further apart and come together later do not see
-    /// each other, so make it generous, or assign again as things move.
-    Within(f64),
 }
 
 /// Atoms the force field has no parameters for.
@@ -674,34 +661,15 @@ fn assign(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameteri
         }
     }
 
-    // Atoms bonded to each other or to a common atom have no contact term.
-    let ids: Vec<AtomId> = molecule.atoms().map(|atom| atom.id()).collect();
-    let near = |a: usize, b: usize| {
-        let (a, b) = (molecule.atom(ids[a]), molecule.atom(ids[b]));
-        a.neighbours()
-            .any(|n| n.id() == b.id() || n.neighbours().any(|m| m.id() == b.id()))
-    };
-    let contact = |a: usize, b: usize| Contact {
-        a,
-        b,
-        distance: (rows[a].x1 * rows[b].x1).sqrt(),
-        depth: (rows[a].d1 * rows[b].d1).sqrt(),
-    };
-    let count = molecule.len();
-    let contacts = match contacts {
-        Contacts::All => (0..count)
-            .flat_map(|a| (a + 1..count).map(move |b| (a, b)))
-            .filter(|&(a, b)| !near(a, b))
-            .map(|(a, b)| contact(a, b))
-            .collect(),
-        Contacts::Within(reach) => Grid::new(all_atom.positions())
-            .pairs_within(reach)
-            .into_iter()
-            .map(|(a, b, _)| (a.index(), b.index()))
-            .filter(|&(a, b)| !near(a, b))
-            .map(|(a, b)| contact(a, b))
-            .collect(),
-    };
+    let contacts = contacts::pairs(all_atom, contacts)
+        .into_iter()
+        .map(|(a, b)| Contact {
+            a,
+            b,
+            distance: (rows[a].x1 * rows[b].x1).sqrt(),
+            depth: (rows[a].d1 * rows[b].d1).sqrt(),
+        })
+        .collect();
 
     Ok(Uff {
         types: rows.iter().map(|row| row.label).collect(),
