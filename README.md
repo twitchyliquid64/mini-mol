@@ -8,8 +8,9 @@ A small library for chemistry and molecular work: representing molecules, naming
 |-----------|------|
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
-| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, and one shape laid over another with the RMSD between them. |
+| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, one shape laid over another with the RMSD between them, and hydrogens given places. |
 | `mm-structure` (`crates/structure`) | Structures as files of the PDB give them. An mmCIF file and the components its residues name become one `Molecule` for the whole file, bonded within residues, along chains and where the file connects them, with the models' coordinates, chains, residues, occupancies and temperature factors laid over it. Says what is missing from the model and where its stereo is not its components'. |
+| `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation; molecular dynamics by velocity Verlet. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
@@ -222,6 +223,46 @@ println!("{} centres of the other hand", crambin.departures().centres.len());
 
 // The first model is a conformer, as anything in `mm-space` takes.
 let found = clashes(crambin.conformer(), CLASH_TOLERANCE);
+```
+
+Give a molecule its hydrogens, find the shape of lowest energy near where it is, and set it moving (`mm-space`, `mm-sim`):
+
+```rust
+use mm_sim::{Limits, Potential, Simulation, Uff, minimise};
+use mm_space::{AllAtom, Conformer, Point3, Positions, add_hydrogens};
+
+// Ethanol's three heavy atoms. SMILES counts the hydrogens and places none.
+let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
+let positions = Positions::from_points(points.map(Point3::from)).unwrap();
+let conformer = Conformer::new(&ethanol, &positions).unwrap();
+
+// A force field wants every hydrogen as an atom, and the types say so.
+assert!(AllAtom::new(conformer).is_err());
+let ethanol = add_hydrogens(conformer).unwrap();
+assert_eq!(ethanol.molecule.len(), 9);
+
+// The Universal Force Field: a type for each atom, or the atoms it has none for.
+let uff = Uff::assign(ethanol.all_atom()).unwrap();
+assert_eq!(uff.types().values()[..3], ["C_3", "C_3", "O_3"]);
+let rough = uff.terms(ethanol.positions.as_slice());
+println!("{:.1} kcal/mol, {:.1} of it in angles", rough.total(), rough.angles);
+
+// Downhill until no atom has a force on it.
+let settled = minimise(&uff, &ethanol.positions, Limits::default()).unwrap();
+assert!(settled.converged && settled.energy < rough.total());
+
+// Then a tenth of a picosecond at room temperature, in steps of half a femtosecond.
+let start = Conformer::new(&ethanol.molecule, &settled.positions).unwrap();
+let mut simulation = Simulation::new(&uff, AllAtom::new(start).unwrap());
+simulation.heat(300.0, 42);
+let energy = simulation.total_energy();
+simulation.run(200, 0.5);
+assert!((simulation.total_energy() - energy).abs() < 0.1);
+
+// What comes back is checked: finite, and still the molecule that went in.
+let now = simulation.positions().unwrap();
+assert!(Conformer::new(&ethanol.molecule, &now).is_ok());
 ```
 
 Find the atoms in each other's way, and lay one shape over another (`mm-space`):

@@ -14,7 +14,7 @@ a `Layout` and a `Locants` are.
 | `mm-space` | Geometry over a molecule: points, conformers, measurement, rigid motion, stereo from coordinates; later neighbour search, clashes, superposition | `mm-core` |
 | `mm-parse` | CCD ideal and model coordinates and leaving atoms; mmCIF `_atom_site` and `_struct_conn` as rows, with no chemistry | adds `mm-space` |
 | `mm-structure` | What an experimental file is beyond one conformer: chains, residues, models, occupancy, B-factors | core, space, parse |
-| `mm-sim` | Force field assignment, energy and forces, integrators, the field of point charges | core, space, algo |
+| `mm-sim` | Force field assignment (UFF), energy and forces, minimisation, dynamics; later the field of point charges | core, space; later algo |
 | `mm-qm` (later, a demonstration) | Hartree–Fock on nuclei and an electron count | core, space |
 
 `mm-core` gains only per-element data (van der Waals and covalent radii).
@@ -113,11 +113,49 @@ Left for later in `mm-structure`:
 - Unit cells and symmetry mates; `_struct_conn` rows to a symmetry mate
   are skipped.
 
-For `mm-sim` (step 4): `ForceField::assign(AllAtom) ->
-Result<Parameterised, Unparameterised { atoms }>`, so a missing parameter
-is found before the first step; a `Potential` trait for energy and
-forces; velocity Verlet. `field_at(conformer, &AtomMap<Charge>, point)`
-uses the partial charges of `mm-algo`.
+For hydrogens and `mm-sim` (step 4, done):
+
+- `mm_space::AllAtom<'a>` wraps a conformer whose every atom has
+  `hydrogens == Some(0)`. `add_hydrogens(conformer)` gives a
+  `WithHydrogens { molecule, positions }`: the old atoms keep their ids
+  (so no map is needed, a change from the sketch) and the hydrogens come
+  after. Places are from `AtomRef::hybridisation`, staggered against the
+  neighbour's bonds where there is a choice. A centre's counted hydrogen
+  becomes an atom on the side it was taken to be, so stereo is kept.
+- `MoleculeBuilder::append` now keeps a centre whose hydrogen atom is
+  left out and counted on the centre instead (the opposite of what
+  `add_hydrogens` does, and what cutting a component down to its heavy
+  atoms needs).
+- The force field is **UFF** (Rappé and others, 1992): parameters for
+  every element from a table of 126 atom types, typed here from element
+  and `hybridisation`. Chosen because a structure can hold anything in
+  the CCD. `Uff::assign(AllAtom) -> Result<Uff, Unparameterised {
+  atoms }>`: a missing parameter is found before the first step.
+- `Potential` is the trait a minimiser and an integrator take: atoms
+  count, and energy with forces added into a buffer, on bare slices.
+  `Uff` is the one implementation.
+- `minimise` (FIRE) and `Simulation` (velocity Verlet, NVE, seeded
+  Maxwell-Boltzmann start) work on their own buffers and hand back
+  `Positions`, which the caller makes a `Conformer` of: decision 1.
+
+Left for later in `mm-sim`:
+
+- No electrostatics. UFF is commonly run without; step 5 brings partial
+  charges for the field, and a Coulomb `Potential` could be summed with
+  `Uff` then.
+- No thermostat, periodic box, bond constraints or solvent.
+- `Contacts::Within(reach)` makes its pair list once, from the starting
+  shape. A list that is rebuilt as atoms move is not done, and nor is a
+  cutoff that goes smoothly to zero.
+- Metals take the first UFF type listed for their element. That fixes
+  their van der Waals terms, which is all an unbonded ion has; a metal
+  with bonds would want its geometry chosen.
+- Angles at sp² atoms in three- and four-membered rings use the general
+  form, where RDKit has special terms.
+- The amide C-N bond has order 1.41 as the paper says. RDKit leaves it
+  at 1, so amides are the one place the two differ in energy.
+- `add_hydrogens` does not turn hydroxyls and amines to make hydrogen
+  bonds, or flip histidine, asparagine and glutamine.
 
 Drawing in 3D: `Positions` gives a flat buffer for WebAssembly; the scene
 is built in JavaScript or `mm-draw`. 3D to 2D already has a way in:
@@ -209,6 +247,24 @@ The sweep found one fault in the first version: an atom whose neighbour
 was simply not modelled (a glycine with only its N) was taken to have
 lost it on bonding. Hence the leaving flags.
 
+Step 4. `Uff` against RDKit 2026.09.3 on 25 small molecules, each in a
+shape knocked out of true so no term is at its minimum: energy within a
+part in a million and every force within a part in 100,000 for 24 of
+them, across alkanes, alkenes, alkynes, aromatics, acids, amines,
+sulfur in three oxidation states, a phosphate, a peroxide, a disulfide,
+cyclopropane and two ions. The 25th is acetamide, which differs by the
+amide bond order above and agrees when that is set as RDKit has it.
+Forces also agree with the energy's numerical slope.
+
+`add_hydrogens` on the heavy atoms of twelve CCD components puts every
+hydrogen whose place its neighbours fix within 0.2 Å of the component's
+own.
+
+End to end: crambin from its file (327 atoms), hydrogens added (644),
+UFF with contacts within 12 Å, 300 steps of minimisation. The energy
+falls, every centre keeps its hand, and the heavy atoms stay within
+0.5 Å RMSD of the crystal.
+
 `superposition` pairs atoms as given. An RMSD that tries each way of
 mapping a symmetric molecule onto itself (`Molecule::map_onto` gives one
 mapping) is not done.
@@ -224,7 +280,8 @@ mapping) is not done.
 3. [x] `mm_parse::mmcif` (rows of `_atom_site` and `_struct_conn`),
    `Component::leaves`, and `mm-structure`: `Library`, `Structure` with
    chains, residues, sites, models, missing atoms, gaps and departures.
-4. [ ] Hydrogen placement, `AllAtom`, `mm-sim`.
+4. [x] `add_hydrogens` and `AllAtom` in `mm-space`; `mm-sim`: `Uff`,
+   `Potential`, `minimise`, `Simulation`.
 5. [ ] Field of charges, 3D drawing, `mm-qm`.
 
 One commit a step.

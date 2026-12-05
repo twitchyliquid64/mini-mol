@@ -1,0 +1,76 @@
+//! Molecules with coordinates, and the energy RDKit's UFF gives each.
+
+#![allow(dead_code)]
+
+use mm_core::{AromaticOrder, Atom, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder};
+use mm_space::{Point3, Positions, Vec3};
+
+/// One molecule of the reference: every hydrogen an atom, in a shape
+/// RDKit made, with RDKit's UFF energy there and its gradient.
+pub struct Reference {
+    pub smiles: String,
+    pub molecule: Molecule,
+    pub positions: Positions,
+    /// kcal/mol.
+    pub energy: f64,
+    /// How the energy changes with each atom's place: the forces, with
+    /// the sign turned round.
+    pub gradient: Vec<Vec3>,
+}
+
+/// Every molecule of `tests/data/uff_reference.txt`.
+pub fn references() -> Vec<Reference> {
+    let text = include_str!("../data/uff_reference.txt");
+    let mut all = Vec::new();
+    let mut lines = text.lines().peekable();
+    while let Some(header) = lines.next() {
+        let fields: Vec<&str> = header.split_whitespace().collect();
+        let ["molecule", smiles, atoms, bonds, energy] = fields[..] else {
+            panic!("not a molecule: {header}")
+        };
+        let number = |text: &str| text.parse::<f64>().unwrap();
+        let mut builder = MoleculeBuilder::new();
+        let (mut ids, mut points, mut gradient) = (Vec::new(), Vec::new(), Vec::new());
+        for _ in 0..atoms.parse().unwrap() {
+            let fields: Vec<&str> = lines.next().unwrap().split_whitespace().collect();
+            let ["atom", symbol, charge, x, y, z, gx, gy, gz] = fields[..] else {
+                panic!("not an atom")
+            };
+            ids.push(builder.add_atom(Atom {
+                element: Element::from_symbol(symbol).unwrap(),
+                charge: charge.parse().unwrap(),
+                isotope: None,
+                hydrogens: Some(0),
+            }));
+            points.push(Point3::new(number(x), number(y), number(z)));
+            gradient.push(Vec3::new(number(gx), number(gy), number(gz)));
+        }
+        for _ in 0..bonds.parse().unwrap() {
+            let fields: Vec<&str> = lines.next().unwrap().split_whitespace().collect();
+            let ["bond", a, b, order, aromatic] = fields[..] else {
+                panic!("not a bond")
+            };
+            let (a, b) = (
+                ids[a.parse::<usize>().unwrap()],
+                ids[b.parse::<usize>().unwrap()],
+            );
+            match (order, aromatic) {
+                ("1", "0") => builder.add_bond(a, b, BondOrder::Single),
+                ("2", "0") => builder.add_bond(a, b, BondOrder::Double),
+                ("3", "0") => builder.add_bond(a, b, BondOrder::Triple),
+                ("1", "1") => builder.add_aromatic_bond(a, b, AromaticOrder::Single),
+                ("2", "1") => builder.add_aromatic_bond(a, b, AromaticOrder::Double),
+                _ => panic!("no such bond"),
+            }
+            .unwrap();
+        }
+        all.push(Reference {
+            smiles: smiles.to_owned(),
+            molecule: builder.build(Hydrogens::AsStated).unwrap(),
+            positions: Positions::from_points(points).unwrap(),
+            energy: number(energy),
+            gradient,
+        });
+    }
+    all
+}

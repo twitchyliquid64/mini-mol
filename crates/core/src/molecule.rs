@@ -448,7 +448,9 @@ impl MoleculeBuilder {
     ///
     /// Stereo is kept where everything it is told by is kept. A centre that
     /// lost its one hydrogen has a lone pair in its place, and the other
-    /// way round; one whose neighbours no longer fit is no longer stated.
+    /// way round; one whose hydrogen was an atom that is left out, and
+    /// that now counts one hydrogen, has that in the atom's place; one
+    /// whose neighbours no longer fit is no longer stated.
     /// As when it is set by hand, a copied centre or double bond is
     /// checked again by [`build`](Self::build): bond a copied centre to
     /// something more, or give a copied double bond's end a third
@@ -488,9 +490,15 @@ impl MoleculeBuilder {
                 _ => None,
             };
             let mut kept = true;
+            // A hydrogen that was an atom and is now the centre's count.
+            let mut counted = atom.hydrogens == Some(1) && !has(Neighbour::Hydrogen);
             let neighbours = old.map(|n| match n {
                 Neighbour::Atom(old) => match id(old) {
                     Some(to) => Neighbour::Atom(to),
+                    None if counted && molecule.atoms[old.index()].element == Element::Hydrogen => {
+                        counted = false;
+                        Neighbour::Hydrogen
+                    }
                     None => {
                         kept = false;
                         n
@@ -1559,5 +1567,57 @@ mod tests {
         }
         let stray = other.add_atom(Element::Carbon);
         mol.atom(stray);
+    }
+
+    #[test]
+    fn a_copied_centre_keeps_its_hand_when_its_hydrogen_atom_becomes_a_count() {
+        // A carbon with F, Cl, Br and a hydrogen that is an atom.
+        let mut b = MoleculeBuilder::new();
+        let centre = b.add_atom(Atom {
+            hydrogens: Some(0),
+            ..Atom::from(Element::Carbon)
+        });
+        let around = [
+            Element::Fluorine,
+            Element::Chlorine,
+            Element::Bromine,
+            Element::Hydrogen,
+        ]
+        .map(|element| {
+            let atom = b.add_atom(Atom {
+                hydrogens: Some(0),
+                ..Atom::from(element)
+            });
+            b.add_bond(centre, atom, BondOrder::Single).unwrap();
+            atom
+        });
+        b.set_tetrahedral(centre, around.map(Neighbour::Atom), Winding::Clockwise)
+            .unwrap();
+        let explicit = b.build(Hydrogens::AsStated).unwrap();
+        let hydrogen = around[3];
+
+        // Leave the hydrogen out and count it on the carbon.
+        let mut b = MoleculeBuilder::new();
+        let map = b.append(&explicit, |atom| match atom.id() {
+            id if id == hydrogen => None,
+            id if id == centre => Some(Atom {
+                hydrogens: Some(1),
+                ..*atom
+            }),
+            _ => Some(*atom),
+        });
+        let counted = b.build(Hydrogens::AsStated).unwrap();
+        let stated = counted.atom(map[centre].unwrap()).stereo().unwrap();
+        let [f, cl, br] = [0, 1, 2].map(|i| Neighbour::Atom(map[around[i]].unwrap()));
+        assert_eq!(
+            stated.winding_of([f, cl, br, Neighbour::Hydrogen]),
+            Some(Winding::Clockwise)
+        );
+
+        // Left out and not counted, the centre has nothing to tell it by.
+        let mut b = MoleculeBuilder::new();
+        let map = b.append(&explicit, |atom| (atom.id() != hydrogen).then_some(*atom));
+        let short = b.build(Hydrogens::AsStated).unwrap();
+        assert!(short.atom(map[centre].unwrap()).stereo().is_none());
     }
 }

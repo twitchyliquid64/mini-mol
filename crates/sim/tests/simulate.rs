@@ -1,0 +1,213 @@
+//! Shapes minimised and molecules set moving.
+
+mod common;
+
+use common::{Reference, references};
+use mm_sim::{Contacts, Limits, Potential, Simulation, Uff, minimise};
+use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Point3, add_hydrogens, clashes};
+use mm_structure::{Library, Structure};
+
+fn reference(smiles: &str) -> Reference {
+    references()
+        .into_iter()
+        .find(|reference| reference.smiles == smiles)
+        .unwrap()
+}
+
+fn all_atom(reference: &Reference) -> AllAtom<'_> {
+    let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
+    AllAtom::new(conformer).unwrap()
+}
+
+#[test]
+fn ethane_settles_into_its_shape() {
+    let ethane = reference("CC");
+    let uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let found = minimise(&uff, &ethane.positions, Limits::default()).unwrap();
+    assert!(found.converged);
+    assert!(found.force <= 0.01);
+    assert!(found.energy < uff.energy(ethane.positions.as_slice()));
+    assert_eq!(found.energy, uff.energy(found.positions.as_slice()));
+
+    let settled = Conformer::new(&ethane.molecule, &found.positions).unwrap();
+    let ids: Vec<_> = ethane.molecule.atoms().map(|atom| atom.id()).collect();
+    // UFF's C-C and C-H, and its tetrahedral carbon.
+    assert!((settled.distance(ids[0], ids[1]) - 1.514).abs() < 0.01);
+    assert!((settled.distance(ids[0], ids[2]) - 1.11).abs() < 0.01);
+    let angle = settled.angle(ids[2], ids[0], ids[1]).unwrap().degrees();
+    assert!((angle - 110.0).abs() < 2.0, "{angle}");
+    // Staggered: each hydrogen is opposite one across the bond.
+    let turn = settled.dihedral(ids[2], ids[0], ids[1], ids[5]).unwrap();
+    let from_staggered = (turn.degrees().abs() - 60.0).rem_euclid(120.0);
+    assert!(from_staggered < 1.0 || from_staggered > 119.0, "{turn:?}");
+}
+
+#[test]
+fn benzene_settles_flat_and_regular() {
+    let benzene = reference("c1ccccc1");
+    let uff = Uff::assign(all_atom(&benzene)).unwrap();
+    let found = minimise(&uff, &benzene.positions, Limits::default()).unwrap();
+    assert!(found.converged);
+    let settled = Conformer::new(&benzene.molecule, &found.positions).unwrap();
+    let ids: Vec<_> = benzene.molecule.atoms().map(|atom| atom.id()).collect();
+    for i in 0..6 {
+        let (a, b, c, d) = (ids[i], ids[(i + 1) % 6], ids[(i + 2) % 6], ids[(i + 3) % 6]);
+        // A little longer than the bond's own 1.379 Å: the atoms across
+        // the ring push each other apart.
+        assert!((settled.distance(a, b) - 1.40).abs() < 0.01);
+        assert!((settled.angle(a, b, c).unwrap().degrees() - 120.0).abs() < 0.5);
+        assert!(settled.dihedral(a, b, c, d).unwrap().degrees().abs() < 0.5);
+    }
+}
+
+#[test]
+fn a_minimised_centre_keeps_its_hand() {
+    let alanine = reference("C[C@H](N)C(=O)O");
+    assert_eq!(alanine.molecule.stereocentres().len(), 0);
+    // The reference has no stereo stated; read it from the shape.
+    let centre = alanine.molecule.atoms().nth(1).unwrap().id();
+    let read =
+        mm_space::perceive_stereo(&alanine.molecule, &alanine.positions, [centre], []).unwrap();
+    assert!(read.unclear_centres.is_empty());
+    let conformer = Conformer::new(&read.molecule, &alanine.positions).unwrap();
+    let uff = Uff::assign(AllAtom::new(conformer).unwrap()).unwrap();
+    let found = minimise(&uff, &alanine.positions, Limits::default()).unwrap();
+    assert!(found.converged);
+    // Still a conformer of the molecule with that hand.
+    assert!(Conformer::new(&read.molecule, &found.positions).is_ok());
+}
+
+#[test]
+fn steps_running_out_is_not_convergence() {
+    let toluene = reference("Cc1ccccc1");
+    let uff = Uff::assign(all_atom(&toluene)).unwrap();
+    let limits = Limits {
+        steps: 3,
+        ..Limits::default()
+    };
+    let found = minimise(&uff, &toluene.positions, limits).unwrap();
+    assert!(!found.converged);
+    assert_eq!(found.steps, 3);
+    assert!(found.force > limits.force);
+}
+
+#[test]
+fn a_molecule_in_motion_keeps_its_energy() {
+    let ethanol = reference("CCO");
+    let uff = Uff::assign(all_atom(&ethanol)).unwrap();
+    let settled = minimise(&uff, &ethanol.positions, Limits::default()).unwrap();
+    let conformer = Conformer::new(&ethanol.molecule, &settled.positions).unwrap();
+    let mut simulation = Simulation::new(&uff, AllAtom::new(conformer).unwrap());
+    assert_eq!(simulation.kinetic_energy(), 0.0);
+    assert_eq!(simulation.potential_energy(), settled.energy);
+
+    simulation.heat(300.0, 1);
+    assert!((simulation.temperature() - 300.0).abs() < 1e-9);
+    let start = simulation.total_energy();
+    let mut coldest = f64::INFINITY;
+    for _ in 0..40 {
+        simulation.run(50, 0.5);
+        coldest = coldest.min(simulation.temperature());
+        let drift = simulation.total_energy() - start;
+        // It wobbles by a part in a hundred and goes nowhere.
+        assert!(drift.abs() < 0.1, "drifted {drift} from {start}");
+    }
+    // 2,000 steps of half a femtosecond: a picosecond.
+    assert_eq!(simulation.time(), 1000.0);
+    // Heat has gone into the bonds and angles, and some is still motion.
+    assert!(simulation.potential_energy() > settled.energy);
+    assert!(coldest > 20.0 && coldest < 300.0, "{coldest}");
+    // It is still ethanol, somewhere near where it started.
+    let now = simulation.positions().unwrap();
+    assert!(Conformer::new(&ethanol.molecule, &now).is_ok());
+    assert!(now.superposition_onto(&settled.positions).unwrap().rmsd < 1.5);
+}
+
+#[test]
+fn the_same_seed_gives_the_same_run() {
+    let ethane = reference("CC");
+    let uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let run = |seed| {
+        let mut simulation = Simulation::new(&uff, all_atom(&ethane));
+        simulation.heat(300.0, seed);
+        simulation.run(20, 0.5);
+        simulation.positions().unwrap()
+    };
+    assert_eq!(run(5), run(5));
+    assert_ne!(run(5), run(6));
+}
+
+#[test]
+fn a_step_far_too_long_ends_in_no_positions() {
+    let ethane = reference("CC");
+    let uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let mut simulation = Simulation::new(&uff, all_atom(&ethane));
+    simulation.heat(300.0, 1);
+    simulation.run(200, 500.0);
+    // The atoms have been thrown about without limit. Either that is
+    // caught as they are read, or they are too far apart to be ethane.
+    match simulation.positions() {
+        Err(_) => {}
+        Ok(positions) => {
+            let (low, high) = positions.bounds().unwrap();
+            assert!(low.distance(high) > 100.0);
+        }
+    }
+}
+
+#[test]
+fn crambin_from_its_file_to_a_lower_energy() {
+    let data = concat!(env!("CARGO_MANIFEST_DIR"), "/../");
+    let mut library = Library::new();
+    for entry in std::fs::read_dir(format!("{data}parse/tests/data")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "cif") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            library.extend(mm_parse::ccd::parse(&text).unwrap());
+        }
+    }
+    let file = std::fs::read_to_string(format!("{data}structure/tests/data/1CRN.cif")).unwrap();
+    let crambin = Structure::parse(&file, &library).unwrap();
+
+    // The file has no hydrogens. Give it them.
+    let with_hydrogens = add_hydrogens(crambin.conformer()).unwrap();
+    let all = with_hydrogens.all_atom();
+    assert_eq!(all.molecule().len(), 327 + 317);
+    assert_eq!(all.molecule().formula(), crambin.molecule().formula());
+    // The heavy atoms are the ones the structure has, under the same ids.
+    for atom in crambin.molecule().atoms() {
+        assert_eq!(
+            all.position(atom.id()),
+            crambin.positions().position(atom.id())
+        );
+    }
+
+    let uff = Uff::assign_with(all, Contacts::Within(12.0)).unwrap();
+    let before = uff.terms(with_hydrogens.positions.as_slice());
+    let limits = Limits {
+        steps: 300,
+        ..Limits::default()
+    };
+    let found = minimise(&uff, &with_hydrogens.positions, limits).unwrap();
+    let after = uff.terms(found.positions.as_slice());
+    assert!(after.total() < before.total());
+    assert!(after.bonds < before.bonds && after.angles < before.angles);
+
+    // Still crambin, hands and all, and not far from the crystal.
+    let settled = Conformer::new(&with_hydrogens.molecule, &found.positions).unwrap();
+    let heavy: Vec<(Point3, Point3)> = crambin
+        .molecule()
+        .atoms()
+        .map(|atom| {
+            (
+                crambin.positions().position(atom.id()),
+                settled.position(atom.id()),
+            )
+        })
+        .collect();
+    assert!(mm_space::rmsd(&heavy).unwrap() < 0.5);
+    let worst = clashes(settled, CLASH_TOLERANCE)
+        .first()
+        .map_or(0.0, |c| c.overlap);
+    assert!(worst < 0.8, "{worst}");
+}
