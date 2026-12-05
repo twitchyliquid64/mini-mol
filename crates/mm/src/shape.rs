@@ -12,9 +12,7 @@ use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, Component, Coordinates};
 use mm_qm::{DEBYE, hartree_fock};
 use mm_sim::{PointCharges, Potential, Uff};
-use mm_space::{
-    AllAtom, CLASH_TOLERANCE, Conformer, Point3, Vec3, WATER, add_hydrogens, clashes, surface,
-};
+use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Vec3, WATER, add_hydrogens, clashes, surface};
 
 /// What colours the atoms of a drawing.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -106,7 +104,6 @@ fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
     let facing = conformer
         .moved(&conformer.broadside())
         .expect("a turn about the middle moves nothing far");
-    let facing = Conformer::new(molecule, &facing).expect("a turn keeps every hand");
     let paint = match colour {
         Colour::Element => Paint::Element,
         Colour::Charge => {
@@ -125,7 +122,7 @@ fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
         paint,
         ..ModelStyle::default()
     };
-    mm_draw::model_with(facing, &style)
+    mm_draw::model_with(facing.conformer(), &style)
 }
 
 /// What there is to say of the component in the shape `conformer`.
@@ -206,9 +203,17 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
         false => "an added H".to_owned(),
     };
     let extremes = |charges: &AtomMap<f64>| -> Option<String> {
-        let by_charge = |a: &(AtomId, &f64), b: &(AtomId, &f64)| a.1.total_cmp(b.1);
-        let (low, lowest) = charges.iter().min_by(by_charge)?;
-        let (high, highest) = charges.iter().max_by(by_charge)?;
+        // Atoms a symmetry makes alike have charges that differ, if at
+        // all, in their last bit, and which way depends on the machine.
+        // So charges are compared as they are shown, to a hundredth, and
+        // of those that tie the first atom is named.
+        let shown = |charge: &f64| (charge * 100.0).round();
+        let (low, lowest) = charges
+            .iter()
+            .min_by(|a, b| shown(a.1).total_cmp(&shown(b.1)))?;
+        let (high, highest) = charges
+            .iter()
+            .min_by(|a, b| shown(b.1).total_cmp(&shown(a.1)))?;
         Some(match low == high {
             true => format!("{lowest:+.2} on {}", name(low)),
             false => format!(
@@ -238,9 +243,8 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
             let _ = writeln!(out, "energy    none by UFF: {e}");
         }
     }
-    // An ion's dipole depends on where it is measured from: from the
-    // middle of the molecule, then.
-    let middle = all_atom.centroid().map_or(Vec3::ZERO, Point3::from_origin);
+    // An ion's dipole depends on where it is measured from, so say
+    // where: both kinds measure from the middle of the atoms.
     let net: i32 = all_atom
         .molecule()
         .atoms()
@@ -250,7 +254,7 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
         0 => format!("dipole {:.2} D", dipole.length() * DEBYE),
         _ => format!(
             "charge {net:+}, and dipole {:.2} D about its middle",
-            (dipole - middle * f64::from(net)).length() * DEBYE
+            dipole.length() * DEBYE
         ),
     };
     let charges = PointCharges::gasteiger(all_atom);
@@ -330,7 +334,7 @@ mod tests {
              clashes   none\n\
              energy    0.7 kcal/mol by UFF: bonds 0.6, angles 0.1, torsions 0.0, \
              inversions 0.0, van der Waals 0.0\n\
-             charges   from -0.41 on O to +0.21 on H2, by Gasteiger's method; dipole 1.14 D\n\
+             charges   from -0.41 on O to +0.21 on H1, by Gasteiger's method; dipole 1.14 D\n\
              Hartree–Fock in the STO-3G basis\n  \
                energy    -74.963042 hartree after 7 rounds\n  \
                orbitals  5 of 7 filled; the highest filled at -0.389 hartree and the lowest \

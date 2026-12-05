@@ -188,9 +188,9 @@ let (f, c, cl) = (ids[0], ids[1], ids[2]);
 assert_eq!(conformer.distance(f, c), 3f64.sqrt());
 assert_eq!(conformer.angle(f, c, cl).unwrap().degrees().round(), 109.0);
 
-// A rigid motion turns and shifts, and cannot mirror.
-let turned = positions.moved(&Rigid::rotation(Direction::Z, Angle::from_degrees(70.0))).unwrap();
-assert!(Conformer::new(&molecule, &turned).is_ok());
+// A rigid motion turns and shifts, and cannot mirror: a conformer moved is one still.
+let turned = conformer.moved(&Rigid::rotation(Direction::Z, Angle::from_degrees(70.0))).unwrap();
+assert!((turned.conformer().distance(f, c) - 3f64.sqrt()).abs() < 1e-12);
 
 // The other way: state on a molecule the hand its coordinates show.
 let unstated = read("FC(Cl)(Br)I");
@@ -270,7 +270,7 @@ See what a molecule's charges do around it, and ask quantum mechanics the same (
 
 ```rust
 use mm_qm::{DEBYE, HARTREE, hartree_fock};
-use mm_sim::{Coulomb, Limits, PointCharges, Potential, Uff, minimise};
+use mm_sim::{Contacts, Coulomb, Limits, PointCharges, Potential, Uff, minimise};
 use mm_space::{Conformer, Point3, Positions, Vec3, add_hydrogens};
 
 // Water: an oxygen at the origin, and its two hydrogens placed for it.
@@ -296,7 +296,7 @@ println!("{:.2} D", found.dipole().length() * DEBYE);
 // Its electrons make a field the same way round.
 assert!(found.potential_at(behind) * HARTREE < 0.0);
 // Its charges, by another way of sharing the electrons out, can stand in for Gasteiger's.
-let mulliken = PointCharges::new(water.all_atom().conformer(), found.mulliken_charges());
+let mulliken = PointCharges::new(water.all_atom(), found.mulliken_charges());
 assert!(mulliken.charge(oxygen) < -0.3);
 
 // The energy charges have from each other is a potential, to add to a force field's.
@@ -305,7 +305,7 @@ let points = [[-1.9, 0.3, 0.0], [-0.6, -0.5, 0.0], [0.6, 0.4, 0.0], [0.5, 1.6, 0
 let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
 let uff = Uff::assign(glycine.all_atom()).unwrap();
-let coulomb = Coulomb::gasteiger(glycine.all_atom());
+let coulomb = Coulomb::new(&PointCharges::gasteiger(glycine.all_atom()), Contacts::All);
 assert!(coulomb.energy(glycine.positions.as_slice()) < 0.0); // the two ends draw each other
 let settled = minimise(&(&uff, &coulomb), &glycine.positions, Limits::default()).unwrap();
 assert!(Conformer::new(&glycine.molecule, &settled.positions).is_ok());
@@ -707,8 +707,9 @@ let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 let ethanol = add_hydrogens(Conformer::new(&ethanol, &positions).unwrap()).unwrap();
 
 // Broadside on: the long way across the page, the thin way towards the eye.
-let facing = ethanol.positions.moved(&ethanol.positions.broadside()).unwrap();
-let conformer = Conformer::new(&ethanol.molecule, &facing).unwrap();
+let shape = ethanol.all_atom();
+let facing = shape.moved(&shape.broadside()).unwrap();
+let conformer = facing.conformer();
 let image: String = mm_draw::model(conformer);
 assert_eq!(image.matches("<circle").count(), 9);
 

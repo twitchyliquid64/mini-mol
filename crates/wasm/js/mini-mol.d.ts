@@ -68,7 +68,10 @@ export interface Shape {
   surfaceArea: number;
   /** The molecule's charge. */
   charge: number;
-  /** The dipole the partial charges make, in debye; null for an ion. */
+  /**
+   * The dipole the partial charges make, in debye, measured from the
+   * middle of the atoms; null if there are no partial charges.
+   */
   dipole: number | null;
   /** By the Universal Force Field, in kcal/mol; null if it has no parameters. */
   energy: number | null;

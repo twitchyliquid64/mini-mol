@@ -3,7 +3,7 @@
 
 use mm_algo::partial_charges;
 use mm_core::{AtomId, AtomMap};
-use mm_space::{AllAtom, Conformer, Point3, Vec3};
+use mm_space::{AllAtom, Point3, Vec3};
 
 use crate::Potential;
 use crate::contacts::{self, Contacts};
@@ -46,35 +46,46 @@ pub const COULOMB: f64 = 332.063_713_3;
 /// let ahead = Point3::ORIGIN + Vec3::from(away) * 3.0;
 /// assert!(charges.potential_at(behind) < 0.0 && charges.potential_at(ahead) > 0.0);
 /// ```
+///
+/// The energy the charges have from each other, as the atoms move, is
+/// [`Coulomb`], which is made from these.
 #[derive(Debug, Clone, PartialEq)]
-pub struct PointCharges {
-    at: Vec<Point3>,
+pub struct PointCharges<'a> {
+    all_atom: AllAtom<'a>,
     charges: AtomMap<f64>,
 }
 
-impl PointCharges {
+impl<'a> PointCharges<'a> {
     /// The partial charges of Gasteiger and Marsili
     /// ([`mm_algo::partial_charges`]), each at its atom's place.
     ///
     /// It takes an [`AllAtom`] because a hydrogen that is only counted
     /// has a charge and no place to put it: with every hydrogen an
     /// atom, the charges sum to the molecule's own.
-    pub fn gasteiger(all_atom: AllAtom<'_>) -> PointCharges {
-        PointCharges::new(*all_atom, partial_charges(all_atom.molecule()))
+    pub fn gasteiger(all_atom: AllAtom<'a>) -> PointCharges<'a> {
+        PointCharges::new(all_atom, partial_charges(all_atom.molecule()))
     }
 
-    /// `charges`, each at its atom's place in `conformer`: charges from
-    /// anywhere, as those a quantum calculation gives.
+    /// `charges`, each at its atom's place: charges from anywhere, as
+    /// those a quantum calculation gives.
     ///
     /// # Panics
     ///
-    /// If `charges` is not for as many atoms as the conformer has.
-    pub fn new(conformer: Conformer<'_>, charges: AtomMap<f64>) -> PointCharges {
-        assert_eq!(charges.len(), conformer.len(), "charges for other atoms");
-        PointCharges {
-            at: conformer.as_slice().to_vec(),
-            charges,
-        }
+    /// If `charges` is not for as many atoms as the molecule has.
+    pub fn new(all_atom: AllAtom<'a>, charges: AtomMap<f64>) -> PointCharges<'a> {
+        assert_eq!(charges.len(), all_atom.len(), "charges for other atoms");
+        PointCharges { all_atom, charges }
+    }
+
+    /// The molecule the charges are on, in its shape.
+    pub fn all_atom(&self) -> AllAtom<'a> {
+        self.all_atom
+    }
+
+    /// Each atom's place and the charge there.
+    fn each(&self) -> impl Iterator<Item = (Point3, f64)> + '_ {
+        let at = self.all_atom.as_slice().iter();
+        at.copied().zip(self.charges.values().iter().copied())
     }
 
     /// The charge on atom `id`.
@@ -99,17 +110,24 @@ impl PointCharges {
     }
 
     /// The dipole moment, in elementary charges times ångströms, from
-    /// the negative end to the positive: each charge times where it is.
-    /// One elementary charge times one ångström is 4.803 debye.
+    /// the negative end to the positive: each charge times how far it
+    /// is from the middle of the atoms. One elementary charge times one
+    /// ångström is 4.803 debye.
     ///
-    /// It is measured from the origin, which makes no difference when
-    /// the charges sum to nothing, and otherwise means the dipole
-    /// depends on where the molecule is.
+    /// Where it is measured from makes no difference when the charges
+    /// sum to nothing. For an ion it does, and the middle of the atoms
+    /// ([`Positions::centroid`](mm_space::Positions::centroid)) is the
+    /// choice that moves and turns with the ion. For another, see
+    /// [`dipole_about`](Self::dipole_about).
     pub fn dipole(&self) -> Vec3 {
-        let each = self.at.iter().zip(self.charges.values());
-        each.fold(Vec3::ZERO, |sum, (&at, &charge)| {
-            sum + (at - Point3::ORIGIN) * charge
-        })
+        self.dipole_about(self.all_atom.centroid().unwrap_or(Point3::ORIGIN))
+    }
+
+    /// The [dipole moment](Self::dipole) measured from `centre`: each
+    /// charge times how far it is from there.
+    pub fn dipole_about(&self, centre: Point3) -> Vec3 {
+        self.each()
+            .fold(Vec3::ZERO, |sum, (at, charge)| sum + (at - centre) * charge)
     }
 
     /// The electrostatic potential at `point`: the energy, in kcal/mol,
@@ -121,10 +139,10 @@ impl PointCharges {
     /// molecule's electrons would do, and at an atom's own place it is
     /// not finite. It is for points outside the atoms.
     pub fn potential_at(&self, point: Point3) -> f64 {
-        let each = self.at.iter().zip(self.charges.values());
         COULOMB
-            * each
-                .map(|(&at, &charge)| charge / point.distance(at))
+            * self
+                .each()
+                .map(|(at, charge)| charge / point.distance(at))
                 .sum::<f64>()
     }
 
@@ -132,8 +150,7 @@ impl PointCharges {
     /// unit of positive charge there. It points the way the
     /// [potential](Self::potential_at) falls fastest.
     pub fn field_at(&self, point: Point3) -> Vec3 {
-        let each = self.at.iter().zip(self.charges.values());
-        each.fold(Vec3::ZERO, |sum, (&at, &charge)| {
+        self.each().fold(Vec3::ZERO, |sum, (at, charge)| {
             let step = point - at;
             sum + step * (COULOMB * charge / step.length().powi(3))
         })
@@ -148,7 +165,7 @@ impl PointCharges {
 /// two potentials together are a potential.
 ///
 /// ```
-/// use mm_sim::{Coulomb, Limits, Potential, Uff, minimise};
+/// use mm_sim::{Contacts, Coulomb, Limits, PointCharges, Potential, Uff, minimise};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
 /// // Glycine as it is in water, with a charge at each end.
@@ -158,7 +175,8 @@ impl PointCharges {
 /// let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
 ///
 /// let uff = Uff::assign(glycine.all_atom()).unwrap();
-/// let coulomb = Coulomb::gasteiger(glycine.all_atom());
+/// let charges = PointCharges::gasteiger(glycine.all_atom());
+/// let coulomb = Coulomb::new(&charges, Contacts::All);
 /// // The two ends draw each other.
 /// assert!(coulomb.energy(glycine.positions.as_slice()) < 0.0);
 ///
@@ -181,18 +199,17 @@ pub struct Coulomb {
 }
 
 impl Coulomb {
-    /// The energy of `charges`, one on each atom of the molecule,
-    /// between the pairs `contacts` says.
+    /// The energy `charges` have from each other, between the pairs of
+    /// atoms `contacts` says.
     ///
-    /// It takes an [`AllAtom`] as a force field does: a charge needs an
-    /// atom to be on.
-    ///
-    /// # Panics
-    ///
-    /// If `charges` is not for as many atoms as the molecule has.
-    pub fn new(all_atom: AllAtom<'_>, charges: &AtomMap<f64>, contacts: Contacts) -> Coulomb {
-        assert_eq!(charges.len(), all_atom.len(), "charges for other atoms");
-        let charges = charges.values();
+    /// The charges are those of [`PointCharges`], which knows the
+    /// molecule they are on: so the field around a molecule and the
+    /// energy within it come from the same charges, worked out once.
+    /// Only which atom has which charge is kept, not where the atoms
+    /// were.
+    pub fn new(charges: &PointCharges<'_>, contacts: Contacts) -> Coulomb {
+        let all_atom = charges.all_atom();
+        let charges = charges.charges().values();
         let pairs = contacts::pairs(all_atom, contacts)
             .into_iter()
             .map(|(a, b)| (a, b, COULOMB * charges[a] * charges[b]))
@@ -202,13 +219,6 @@ impl Coulomb {
             atoms: all_atom.len(),
             pairs,
         }
-    }
-
-    /// The energy of the molecule's Gasteiger charges
-    /// ([`mm_algo::partial_charges`]), between every pair of atoms.
-    pub fn gasteiger(all_atom: AllAtom<'_>) -> Coulomb {
-        let charges = partial_charges(all_atom.molecule());
-        Coulomb::new(all_atom, &charges, Contacts::All)
     }
 
     /// The same charges in a medium that weakens what they do to each

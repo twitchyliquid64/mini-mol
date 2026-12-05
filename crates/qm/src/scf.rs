@@ -407,10 +407,33 @@ impl HartreeFock {
     /// the negative end to the positive. Times [`DEBYE`](crate::DEBYE)
     /// it is in debye.
     ///
-    /// It is measured from the origin, which makes no difference for a
-    /// molecule with no charge, and for an ion means the dipole depends
-    /// on where the ion is.
+    /// Where it is measured from makes no difference for a molecule
+    /// with no charge. For an ion it does, and this measures from the
+    /// middle of the nuclei, each counted the same, which moves and
+    /// turns with the ion. For another place, see
+    /// [`dipole_about`](Self::dipole_about).
     pub fn dipole(&self) -> Vec3 {
+        let mut middle = [0.0; 3];
+        for nucleus in &self.nuclei {
+            for (middle, at) in middle.iter_mut().zip(nucleus.at) {
+                *middle += at * BOHR / self.nuclei.len() as f64;
+            }
+        }
+        self.dipole_about(Point3::from(middle))
+    }
+
+    /// The [dipole moment](Self::dipole) measured from `centre`, a
+    /// point in ångströms.
+    pub fn dipole_about(&self, centre: Point3) -> Vec3 {
+        let from_origin = self.dipole_about_origin();
+        // Moving the point it is measured from changes it by the
+        // charge of the whole times the move.
+        let electrons: f64 = 2.0 * self.occupied as f64;
+        let charge = self.nuclei.iter().map(|n| n.charge).sum::<f64>() - electrons;
+        from_origin - (centre - Point3::ORIGIN) * charge
+    }
+
+    fn dipole_about_origin(&self) -> Vec3 {
         let mut dipole = [0.0; 3];
         for nucleus in &self.nuclei {
             for (dipole, at) in dipole.iter_mut().zip(nucleus.at) {

@@ -884,7 +884,8 @@ const space = (() => {
     if (charges.length) {
       rows.push(["partial charges", `${signed(Math.min(...charges), 2)} to ${signed(Math.max(...charges), 2)}, by Gasteiger's method`]);
     }
-    if (s.dipole !== null) rows.push(["dipole", `${s.dipole.toFixed(2)} D`]);
+    if (s.dipole !== null)
+      rows.push(["dipole", `${s.dipole.toFixed(2)} D${s.charge === 0 ? "" : " about its middle"}`]);
     if (s.field) {
       rows.push(["field", h("span", null, `−${s.field.strongest.toFixed(0)}`, h("span", { class: "scale" }), `+${s.field.strongest.toFixed(0)} kcal/mol for a unit of positive charge, at the dots: where the middle of a water molecule can be`)]);
     }

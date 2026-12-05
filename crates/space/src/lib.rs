@@ -42,7 +42,7 @@ mod surface;
 
 pub use angle::Angle;
 pub use clash::{CLASH_TOLERANCE, Clash, clashes};
-pub use conformer::{Conformer, ConformerError};
+pub use conformer::{Conformer, ConformerError, Moved};
 pub use ensemble::{DifferentMolecule, Ensemble};
 pub use grid::{Grid, Near};
 pub use hydrogens::{AllAtom, HydrogensNotAtoms, WithHydrogens, add_hydrogens};

@@ -163,12 +163,19 @@ For the field of charges, drawing in 3D and `mm-qm` (step 5, done):
 - `mm_sim::PointCharges` is a charge at each atom's place:
   `gasteiger(AllAtom)` from `mm_algo::partial_charges`, or `new` with
   charges from anywhere. It gives the potential and the field at a
-  point, in kcal/mol for a unit of charge, and the dipole. Gasteiger's
-  takes an `AllAtom` because a counted hydrogen has a charge and no
-  place: with every hydrogen an atom the charges sum to the molecule's.
+  point, in kcal/mol for a unit of charge, and the dipole. It takes an
+  `AllAtom` because a counted hydrogen has a charge and no place: with
+  every hydrogen an atom the charges sum to the molecule's. It keeps
+  the `AllAtom`, so it knows the molecule its charges are on.
+- A dipole is measured from the middle of the atoms, here and in
+  `mm-qm`: for a molecule with no charge that changes nothing, and an
+  ion's then moves and turns with it. `dipole_about(point)` measures
+  from anywhere else, the origin for what PySCF says.
 - `mm_sim::Coulomb` is the energy those charges have from each other, a
   `Potential` over the pairs `Contacts` says (the type UFF's van der
-  Waals terms use, now shared). Two potentials in a tuple are a
+  Waals terms use, now shared). It is made from a `PointCharges` and
+  from nothing else, so there is one way to say what the charges are
+  and they are worked out once. Two potentials in a tuple are a
   potential, and so is a reference to one: `minimise(&(&uff, &coulomb),
   ..)`.
 - `mm_space::surface(conformer, probe, dots)` is the outside of a
@@ -177,9 +184,13 @@ For the field of charges, drawing in 3D and `mm-qm` (step 5, done):
   dots' areas. `Positions::broadside()` is the `Rigid` that turns a
   shape to show the most of itself: its axes of inertia onto x, y and
   z.
+- `Conformer::moved(&Rigid)` gives a `Moved`, which owns the new
+  positions and hands out a `Conformer` with nothing to check: a rigid
+  motion keeps every hand. `Positions::moved` is still there for
+  positions with no molecule.
 - `mm_draw::model(conformer)` draws balls and sticks as SVG, seen from
   along z with no perspective, far things first. There is no camera:
-  to see another side, move the positions by a `Rigid`, which is
+  to see another side, move the conformer by a `Rigid`, which is
   decision 1 again. Colours are by element or one for each atom
   (`Rgb::of_charge`).
 - For the web the scene is built in JavaScript, on a canvas, from

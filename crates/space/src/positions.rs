@@ -169,7 +169,8 @@ impl Positions {
 
     /// Every atom moved by `motion`. The shape is unchanged: if these
     /// make a [`Conformer`](crate::Conformer) of a molecule, so do the
-    /// moved ones.
+    /// moved ones, and [`Conformer::moved`](crate::Conformer::moved)
+    /// gives them as one.
     ///
     /// Fails only if an atom lands somewhere not finite, which takes
     /// coordinates or a shift near the largest number an `f64` holds.

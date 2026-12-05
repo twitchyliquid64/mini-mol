@@ -5,7 +5,7 @@ mod common;
 use common::{Reference, references};
 use mm_core::AtomMap;
 use mm_sim::{COULOMB, Contacts, Coulomb, Limits, PointCharges, Potential, Uff, minimise};
-use mm_space::{AllAtom, Conformer, Vec3};
+use mm_space::{AllAtom, Conformer, Point3, Rigid, Vec3};
 
 fn reference(smiles: &str) -> Reference {
     references()
@@ -17,6 +17,11 @@ fn reference(smiles: &str) -> Reference {
 fn all_atom(reference: &Reference) -> AllAtom<'_> {
     let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
     AllAtom::new(conformer).unwrap()
+}
+
+/// The energy of a molecule's Gasteiger charges, between every pair.
+fn gasteiger(all_atom: AllAtom<'_>) -> Coulomb {
+    Coulomb::new(&PointCharges::gasteiger(all_atom), Contacts::All)
 }
 
 const AXES: [Vec3; 3] = [
@@ -88,7 +93,7 @@ fn from_far_off_an_ion_is_a_point_and_a_molecule_a_dipole() {
 #[test]
 fn charges_from_anywhere_make_a_field() {
     let water = reference("OO");
-    let conformer = all_atom(&water).conformer();
+    let conformer = all_atom(&water);
     let ids: Vec<_> = water.molecule.atoms().map(|atom| atom.id()).collect();
     let mut given = AtomMap::new(&water.molecule, 0.0);
     given[ids[0]] = 2.0;
@@ -104,7 +109,7 @@ fn charges_from_anywhere_make_a_field() {
 fn a_force_is_how_the_energy_falls_as_its_atom_moves() {
     for smiles in ["CC(=O)[O-]", "NCC(=O)O", "C[N+](C)(C)C"] {
         let molecule = reference(smiles);
-        let coulomb = Coulomb::gasteiger(all_atom(&molecule));
+        let coulomb = gasteiger(all_atom(&molecule));
         let at = molecule.positions.as_slice().to_vec();
         let mut forces = vec![Vec3::ZERO; at.len()];
         let energy = coulomb.add_forces(&at, &mut forces);
@@ -143,7 +148,7 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
         .collect();
     let [a, b] = hydrogens[..] else { panic!() };
     let expected = COULOMB * charges.charge(a) * charges.charge(b) / all.distance(a, b);
-    let coulomb = Coulomb::gasteiger(all);
+    let coulomb = Coulomb::new(&charges, Contacts::All);
     let energy = coulomb.energy(peroxide.positions.as_slice());
     assert!((energy - expected).abs() < 1e-9 && energy > 0.0);
 
@@ -153,7 +158,7 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
     assert!((wet - energy / 80.0).abs() < 1e-12);
 
     // Pairs out of reach are left out.
-    let near = Coulomb::new(all, charges.charges(), Contacts::Within(0.5));
+    let near = Coulomb::new(&charges, Contacts::Within(0.5));
     assert_eq!(near.energy(peroxide.positions.as_slice()), 0.0);
     assert_eq!(coulomb.atoms(), 4);
 }
@@ -162,7 +167,7 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
 fn two_potentials_are_one() {
     let alanine = reference("C[C@H](N)C(=O)O");
     let all = all_atom(&alanine);
-    let (uff, coulomb) = (Uff::assign(all).unwrap(), Coulomb::gasteiger(all));
+    let (uff, coulomb) = (Uff::assign(all).unwrap(), gasteiger(all));
     let at = alanine.positions.as_slice();
     let both = (&uff, &coulomb);
     assert_eq!(both.atoms(), uff.atoms());
@@ -197,7 +202,7 @@ fn two_potentials_are_one() {
 fn potentials_for_different_molecules_do_not_add() {
     let (ethane, ethanol) = (reference("CC"), reference("CCO"));
     let a = Uff::assign(all_atom(&ethane)).unwrap();
-    let b = Coulomb::gasteiger(all_atom(&ethanol));
+    let b = gasteiger(all_atom(&ethanol));
     (a, b).atoms();
 }
 
@@ -207,4 +212,27 @@ fn a_molecule_the_same_at_both_ends_has_next_to_no_dipole() {
     let ethane = reference("CC");
     let charges = PointCharges::gasteiger(all_atom(&ethane));
     assert!(charges.dipole().length() * 4.803 < 0.2);
+}
+
+#[test]
+fn an_ions_dipole_goes_with_it_and_can_be_measured_from_anywhere() {
+    let acetate = reference("CC(=O)[O-]");
+    let here = PointCharges::gasteiger(all_atom(&acetate));
+    let shift = Vec3::new(30.0, -8.0, 5.0);
+    let motion = Rigid::translation(shift);
+    let moved = all_atom(&acetate).moved(&motion).unwrap();
+    let there = PointCharges::gasteiger(AllAtom::new(moved.conformer()).unwrap());
+    // From the middle of the atoms, the same wherever the ion is.
+    assert!((here.dipole() - there.dipole()).length() < 1e-9);
+    assert!(here.dipole().length() > 0.1);
+    // From a fixed point, not: it changes by the charge times the move.
+    let fixed = Point3::ORIGIN;
+    let change = there.dipole_about(fixed) - here.dipole_about(fixed);
+    assert!((change - shift * -1.0).length() < 1e-9);
+
+    // With no charge it is the same from anywhere.
+    let ethanol = reference("CCO");
+    let ethanol = PointCharges::gasteiger(all_atom(&ethanol));
+    let far = Point3::new(100.0, 200.0, -50.0);
+    assert!((ethanol.dipole() - ethanol.dipole_about(far)).length() < 1e-9);
 }

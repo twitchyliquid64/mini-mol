@@ -5,11 +5,11 @@
 //! the bonds between them, and the field of the atoms' charges at dots
 //! on the molecule's surface.
 
-use mm_core::{Formula, Molecule};
+use mm_core::Formula;
 use mm_draw::Rgb;
 use mm_parse::ccd::{self, Coordinates};
 use mm_sim::{PointCharges, Potential, Uff};
-use mm_space::{AllAtom, Conformer, Positions, WATER, add_hydrogens, surface};
+use mm_space::{AllAtom, WATER, add_hydrogens, surface};
 
 use crate::Json;
 
@@ -35,7 +35,7 @@ const DEBYE: f64 = 4.803_204_27;
 /// The first component of the input is the one read, in its ideal
 /// coordinates, or the ones it had in a structure if it has no ideal
 /// ones. The atoms are given turned broadside on
-/// ([`Positions::broadside`]): x across, y up and z towards whoever is
+/// ([`Positions::broadside`](mm_space::Positions::broadside)): x across, y up and z towards whoever is
 /// looking. Hydrogens the component only counts are made atoms and
 /// given places where that can be done.
 ///
@@ -66,14 +66,15 @@ fn read(input: &str) -> Result<Json, String> {
         Ok(_) => None,
         Err(_) => add_hydrogens(conformer).ok(),
     };
-    let (molecule, positions): (&Molecule, &Positions) = match &added {
-        Some(added) => (&added.molecule, &added.positions),
-        None => (conformer.molecule(), conformer.positions()),
+    let conformer = match &added {
+        Some(added) => added.all_atom().conformer(),
+        None => conformer,
     };
-    let facing = positions
-        .moved(&positions.broadside())
+    let molecule = conformer.molecule();
+    let facing = conformer
+        .moved(&conformer.broadside())
         .map_err(|e| e.to_string())?;
-    let conformer = Conformer::new(molecule, &facing).map_err(|e| e.to_string())?;
+    let conformer = facing.conformer();
     let all_atom = AllAtom::new(conformer).ok();
 
     // The field wants every hydrogen's charge to have a place.
@@ -155,7 +156,6 @@ fn read(input: &str) -> Result<Json, String> {
     let net: i32 = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();
     let dipole = charges
         .as_ref()
-        .filter(|_| net == 0)
         .map(|charges| charges.dipole().length() * DEBYE);
     let (low, high) = facing.bounds().unwrap_or_default();
     let size: [f64; 3] = (high - low).into();

@@ -149,7 +149,8 @@ fn everything_is_as_pyscf_has_it() {
                 "{name}: {ours} and not {theirs}"
             );
         }
-        let dipole = found.dipole() * DEBYE;
+        // PySCF measures an ion's from the origin.
+        let dipole = found.dipole_about(Point3::ORIGIN) * DEBYE;
         assert!(
             (dipole - reference.dipole).length() < 1e-4,
             "{name}: {dipole:?} and not {:?}",
@@ -318,8 +319,7 @@ fn its_charges_as_points_make_a_field_the_same_way_round_and_weaker() {
     for smiles in ["O", "C=O", "N"] {
         let molecule = reference(smiles);
         let found = molecule.solve();
-        let conformer = molecule.all_atom().conformer();
-        let points = PointCharges::new(conformer, found.mulliken_charges());
+        let points = PointCharges::new(molecule.all_atom(), found.mulliken_charges());
         let centre = molecule.positions.centroid().unwrap();
         let along = found.dipole() * (5.0 / found.dipole().length());
         for step in [along, -along] {

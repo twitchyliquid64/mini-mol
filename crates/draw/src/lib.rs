@@ -50,8 +50,9 @@
 //! let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 //!
 //! // Turned to show as much of itself as it can.
-//! let facing = water.positions.moved(&water.positions.broadside()).unwrap();
-//! let image = mm_draw::model(Conformer::new(&water.molecule, &facing).unwrap());
+//! let water = water.all_atom();
+//! let facing = water.moved(&water.broadside()).unwrap();
+//! let image = mm_draw::model(facing.conformer());
 //! assert_eq!(image.matches("<circle").count(), 3);
 //! ```
 //!
