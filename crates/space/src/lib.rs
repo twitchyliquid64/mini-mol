@@ -11,26 +11,35 @@
 //!   [`Conformer`] is a molecule and its positions together: checked to
 //!   fit, and to show the stereo the molecule states. An [`Ensemble`] is
 //!   several positions of one molecule.
-//! - [`Rigid`] moves things without changing their shape.
+//! - [`Rigid`] moves things without changing their shape, and
+//!   [`superposition`] finds the rigid motion that lays one set of points
+//!   over another, with the [`rmsd`] left between them.
 //! - [`angle`] and [`dihedral`] measure, as do a conformer's methods of
 //!   the same names.
+//! - A [`Grid`] finds the atoms near a place without looking at them
+//!   all, and [`clashes`] the atoms in each other's way.
 //! - [`perceive_stereo`] goes the other way from the conformer's check:
 //!   it states on a molecule the stereo its coordinates show.
 //!
 //! Coordinates are right-handed, and nothing here says which way is up.
 
 mod angle;
+mod clash;
 mod conformer;
 mod ensemble;
+mod grid;
 mod measure;
 mod point;
 mod positions;
 mod rigid;
 pub mod stereo;
+mod superpose;
 
 pub use angle::Angle;
+pub use clash::{CLASH_TOLERANCE, Clash, clashes};
 pub use conformer::{Conformer, ConformerError};
 pub use ensemble::{DifferentMolecule, Ensemble};
+pub use grid::{Grid, Near};
 pub use measure::{angle, dihedral};
 pub use point::{Direction, Point3, Vec3};
 pub use positions::{NotFinite, Positions};
@@ -39,3 +48,4 @@ pub use stereo::{
     Disagreement, NotForThisMolecule, Perceived, StereoMismatch, perceive_stereo, shown_geometry,
     shown_winding,
 };
+pub use superpose::{Superposition, rmsd, superposition};

@@ -8,7 +8,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 |-----------|------|
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
-| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, and stereo read from coordinates. |
+| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, and one shape laid over another with the RMSD between them. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
@@ -193,6 +193,41 @@ assert!(Conformer::new(&molecule, &turned).is_ok());
 let unstated = read("FC(Cl)(Br)I");
 let read_from = perceive_stereo(&unstated, &mirror_image, [c], []).unwrap();
 assert!(read_from.molecule.is_same_molecule(&read("F[C@@](Cl)(Br)I")));
+```
+
+Find the atoms in each other's way, and lay one shape over another (`mm-space`):
+
+```rust
+use mm_space::{Angle, CLASH_TOLERANCE, Conformer, Direction, Grid, Point3, Positions, Rigid, clashes};
+
+// Two waters, each hydrogen an atom, with a hydrogen bond between them
+// 1.9 Å long: nearer than a hydrogen and an oxygen otherwise come.
+let waters = mm_parse::smiles::parse("[H]O[H].[H]O[H]").unwrap().into_molecule();
+let place = |second: f64| {
+    let points = [
+        [0.96, 0.0, 0.0], [0.0, 0.0, 0.0], [-0.24, 0.93, 0.0],
+        [second + 0.54, 0.0, 0.93], [second, 0.0, 0.0], [second + 0.54, 0.0, -0.93],
+    ];
+    Positions::from_points(points.map(Point3::from)).unwrap()
+};
+let bonded = place(2.86);
+assert!(clashes(Conformer::new(&waters, &bonded).unwrap(), CLASH_TOLERANCE).is_empty());
+
+// Pushed a further ångström together, they are in each other's way.
+let pushed = place(1.86);
+let found = clashes(Conformer::new(&waters, &pushed).unwrap(), CLASH_TOLERANCE);
+assert!(found[0].overlap > 1.0); // the worst first: the two oxygens
+
+// The atoms within 2 Å of the first oxygen: itself, its hydrogens and the other's oxygen.
+let ids: Vec<_> = waters.atoms().map(|atom| atom.id()).collect();
+let grid = Grid::new(&pushed);
+assert_eq!(grid.within(pushed.position(ids[1]), 2.0).count(), 4);
+
+// The same shape somewhere else is no distance away once laid over it.
+let elsewhere = bonded.moved(&Rigid::rotation(Direction::Y, Angle::from_degrees(100.0))).unwrap();
+assert!(elsewhere.rmsd(&bonded).unwrap() > 1.0);
+let fit = elsewhere.superposition_onto(&bonded).unwrap();
+assert!(fit.rmsd < 1e-9);
 ```
 
 Say what a molecule is, and read off its sequence (`mm-bio`):

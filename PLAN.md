@@ -131,12 +131,28 @@ CACTVS and OpenEye):
 
 The whole file reads in about 8 seconds.
 
+Step 2: `clashes` at the usual 0.4 Å finds 13 pairs in the 50 shapes of
+the amino acid and nucleotide fixtures, all between 0.41 and 0.57 Å and
+four or five bonds apart, most of them two hydrogens 1.79 Å apart in an
+ideal shape. None at 0.6 Å. So the measure is sound but 0.4 Å is tight
+for hydrogens with these radii (H is 1.10 Å): expect a scatter of
+marginal hits in any all-atom structure. What `clashes` does not yet
+know: a clash is judged by element alone, so salt bridges and
+carbonyl-carbonyl contacts get no allowance, and there is no symmetry
+or periodic image.
+
+`superposition` pairs atoms as given. An RMSD that tries each way of
+mapping a symmetric molecule onto itself (`Molecule::map_onto` gives one
+mapping) is not done.
+
 ## Where we are
 
 1. [x] `mm-space`: points, angles, rigid motion, positions, conformers,
    ensembles, measurement, stereo checked and perceived. The CCD reader
    keeps ideal and model coordinates and states stereo from them.
-2. [ ] Neighbour grid, clashes, radii in `mm-core`, superposition, RMSD.
+2. [x] `Grid` (cells in a hash map, any radius), `clashes`, van der
+   Waals and covalent radii and `Element::is_metal` in `mm-core`,
+   `superposition` (Horn's quaternions, so never a mirror) and `rmsd`.
 3. [ ] `mm-structure` and the mmCIF reader.
 4. [ ] Hydrogen placement, `AllAtom`, `mm-sim`.
 5. [ ] Field of charges, 3D drawing, `mm-qm`.

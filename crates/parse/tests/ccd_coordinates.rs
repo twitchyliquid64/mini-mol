@@ -314,3 +314,26 @@ fn a_coordinate_that_is_not_a_number_is_an_error() {
         );
     }
 }
+
+#[test]
+fn one_shape_laid_over_the_other() {
+    // Benzene is stiff: its ideal shape and the one found in a structure
+    // are the same shape in two places.
+    let benzene = component(include_str!("data/BNZ.cif"));
+    let ideal = benzene.positions(Coordinates::Ideal).unwrap();
+    let model = benzene.positions(Coordinates::Model).unwrap();
+    assert!(ideal.rmsd(model).unwrap() > 5.0);
+    let fit = ideal.superposition_onto(model).unwrap();
+    assert!(fit.rmsd < 0.1, "{}", fit.rmsd);
+
+    // Alanine can turn about its bonds, so its two shapes differ, but
+    // laid over each other are near, and moving one leaves it alanine.
+    let alanine = component(include_str!("data/ALA.cif"));
+    let ideal = alanine.positions(Coordinates::Ideal).unwrap();
+    let model = alanine.positions(Coordinates::Model).unwrap();
+    let fit = ideal.superposition_onto(model).unwrap();
+    assert!(fit.rmsd > 0.1 && fit.rmsd < 1.5, "{}", fit.rmsd);
+    let moved = ideal.moved(&fit.motion).unwrap();
+    assert!((moved.rmsd(model).unwrap() - fit.rmsd).abs() < 1e-9);
+    assert!(mm_space::Conformer::new(alanine.molecule(), &moved).is_ok());
+}

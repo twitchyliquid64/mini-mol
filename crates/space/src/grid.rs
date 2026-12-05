@@ -1,0 +1,275 @@
+//! Finding the atoms near a place without looking at all of them.
+
+use std::collections::HashMap;
+
+use mm_core::AtomId;
+
+use crate::Point3;
+use crate::positions::Positions;
+
+/// The side of a cell where none is asked for, in ångströms: about as far
+/// as two atoms that are not bonded can be and still touch.
+const CELL: f64 = 4.0;
+
+/// The smallest side a cell is given.
+const SMALLEST_CELL: f64 = 0.5;
+
+/// The atoms of some [`Positions`], sorted into cubic cells so that those
+/// near a place can be found without measuring the distance to every one.
+///
+/// Asking which atoms are within a few ångströms of each of n atoms takes
+/// time in proportion to n this way, not n². A grid holds the points it
+/// was made from, so it does not borrow the positions.
+///
+/// ```
+/// use mm_space::{Grid, Point3, Positions};
+///
+/// let line = Positions::from_points((0..100).map(|i| Point3::new(i as f64, 0.0, 0.0))).unwrap();
+/// let grid = Grid::new(&line);
+/// let near: Vec<usize> = grid.within(Point3::new(41.6, 0.0, 0.0), 1.5).map(|n| n.atom.index()).collect();
+/// assert_eq!(near, [41, 42, 43]);
+/// assert_eq!(grid.pairs_within(1.0).len(), 99);
+/// ```
+#[derive(Debug, Clone)]
+pub struct Grid {
+    /// The side of a cell.
+    cell: f64,
+    /// Every atom and where it is, those of one cell together, and within
+    /// a cell in order of atom.
+    atoms: Vec<(AtomId, Point3)>,
+    /// For each cell that holds an atom, where its atoms are in `atoms`.
+    cells: HashMap<[i64; 3], (usize, usize)>,
+}
+
+/// An atom found near a place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Near {
+    pub atom: AtomId,
+    /// Where the atom is.
+    pub position: Point3,
+    /// How far it is from the place asked about, in ångströms.
+    pub distance: f64,
+}
+
+impl Grid {
+    /// A grid of the atoms of `positions`, with cells 4 Å across, which
+    /// suits asking about atoms within a few ångströms.
+    pub fn new(positions: &Positions) -> Grid {
+        Grid::with_cell(positions, CELL)
+    }
+
+    /// A grid with cells about `side` ångströms across. Any distance can
+    /// be asked about whatever the side: it changes only how long
+    /// answering takes, which is least with a side near the distance most
+    /// often asked about. A side that is not a number, or is under half
+    /// an ångström, is taken as half an ångström.
+    pub fn with_cell(positions: &Positions, side: f64) -> Grid {
+        let cell = if side >= SMALLEST_CELL && side.is_finite() {
+            side
+        } else {
+            SMALLEST_CELL
+        };
+        let mut atoms: Vec<([i64; 3], AtomId, Point3)> = positions
+            .iter()
+            .map(|(atom, at)| (cell_of(at, cell), atom, at))
+            .collect();
+        atoms.sort_by_key(|&(cell, atom, _)| (cell, atom));
+
+        let mut cells = HashMap::new();
+        let mut start = 0;
+        for chunk in atoms.chunk_by(|a, b| a.0 == b.0) {
+            cells.insert(chunk[0].0, (start, start + chunk.len()));
+            start += chunk.len();
+        }
+        Grid {
+            cell,
+            atoms: atoms.into_iter().map(|(_, atom, at)| (atom, at)).collect(),
+            cells,
+        }
+    }
+
+    /// How many atoms the grid holds.
+    pub fn len(&self) -> usize {
+        self.atoms.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.atoms.is_empty()
+    }
+
+    /// Every atom no further than `radius` ångströms from `centre`, in no
+    /// particular order. None if `radius` is negative or not a number.
+    pub fn within(&self, centre: Point3, radius: f64) -> impl Iterator<Item = Near> + '_ {
+        self.candidates(centre, radius)
+            .into_iter()
+            .flat_map(|(start, end)| &self.atoms[start..end])
+            .filter_map(move |&(atom, position)| {
+                let distance = centre.distance(position);
+                (distance <= radius).then_some(Near {
+                    atom,
+                    position,
+                    distance,
+                })
+            })
+    }
+
+    /// Every two atoms no further than `distance` ångströms apart, each
+    /// pair once with its lower atom first, in order of the atoms, and
+    /// how far apart they are.
+    pub fn pairs_within(&self, distance: f64) -> Vec<(AtomId, AtomId, f64)> {
+        let mut pairs: Vec<_> = self
+            .atoms
+            .iter()
+            .flat_map(|&(atom, at)| {
+                self.within(at, distance)
+                    .filter(move |near| atom < near.atom)
+                    .map(move |near| (atom, near.atom, near.distance))
+            })
+            .collect();
+        pairs.sort_by_key(|&(a, b, _)| (a, b));
+        pairs
+    }
+
+    /// The cells that could hold an atom within `radius` of `centre`, as
+    /// ranges of `atoms`.
+    fn candidates(&self, centre: Point3, radius: f64) -> Vec<(usize, usize)> {
+        if radius.is_nan() || radius < 0.0 || !centre.is_finite() {
+            return Vec::new();
+        }
+        let reach = Point3::new(radius, radius, radius).from_origin();
+        let low = cell_of(centre - reach, self.cell);
+        let high = cell_of(centre + reach, self.cell);
+        let span = |axis: usize| (high[axis] as i128 - low[axis] as i128 + 1) as u128;
+        // A radius of many cells reaches more cells than hold atoms, and
+        // it is then quicker to look at those that do.
+        if span(0).saturating_mul(span(1)).saturating_mul(span(2)) > self.cells.len() as u128 {
+            let inside =
+                |cell: &[i64; 3]| (0..3).all(|axis| (low[axis]..=high[axis]).contains(&cell[axis]));
+            return self
+                .cells
+                .iter()
+                .filter(|(cell, _)| inside(cell))
+                .map(|(_, &range)| range)
+                .collect();
+        }
+        let mut ranges = Vec::new();
+        for x in low[0]..=high[0] {
+            for y in low[1]..=high[1] {
+                for z in low[2]..=high[2] {
+                    ranges.extend(self.cells.get(&[x, y, z]));
+                }
+            }
+        }
+        ranges
+    }
+}
+
+/// The cell `point` is in. A coordinate too far out for an `i64` goes in
+/// the last cell that way, with everything else that far out.
+fn cell_of(point: Point3, side: f64) -> [i64; 3] {
+    [point.x, point.y, point.z].map(|coordinate| (coordinate / side).floor() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Points scattered through a box, the same every run.
+    fn scattered(count: usize, side: f64) -> Positions {
+        let mut state = 0x2545F4914F6CDD1Du64;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f64 / (1u64 << 53) as f64 * side
+        };
+        Positions::from_points((0..count).map(|_| Point3::new(next(), next(), next()))).unwrap()
+    }
+
+    fn pairs_the_slow_way(positions: &Positions, distance: f64) -> Vec<(AtomId, AtomId, f64)> {
+        let mut pairs = Vec::new();
+        for (a, at_a) in positions.iter() {
+            for (b, at_b) in positions.iter() {
+                if a < b && at_a.distance(at_b) <= distance {
+                    pairs.push((a, b, at_a.distance(at_b)));
+                }
+            }
+        }
+        pairs
+    }
+
+    #[test]
+    fn the_same_pairs_as_measuring_every_one() {
+        let positions = scattered(400, 20.0);
+        for cell in [0.5, 1.7, 4.0, 9.0, 50.0] {
+            let grid = Grid::with_cell(&positions, cell);
+            assert_eq!(grid.len(), 400);
+            for distance in [0.0, 1.0, 3.3, 8.0, 100.0] {
+                let found = grid.pairs_within(distance);
+                assert_eq!(
+                    found,
+                    pairs_the_slow_way(&positions, distance),
+                    "{cell} {distance}"
+                );
+            }
+        }
+        let all = Grid::new(&positions).pairs_within(f64::INFINITY);
+        assert_eq!(all.len(), 400 * 399 / 2);
+    }
+
+    #[test]
+    fn near_a_place() {
+        let positions = scattered(300, 15.0);
+        let grid = Grid::new(&positions);
+        let centre = Point3::new(7.0, 8.0, 6.0);
+        let mut found: Vec<_> = grid.within(centre, 5.0).collect();
+        found.sort_by_key(|near| near.atom);
+        let expected: Vec<_> = positions
+            .iter()
+            .filter(|(_, at)| centre.distance(*at) <= 5.0)
+            .map(|(atom, position)| Near {
+                atom,
+                position,
+                distance: centre.distance(position),
+            })
+            .collect();
+        assert!(!expected.is_empty());
+        assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn radii_and_sides_that_make_no_sense() {
+        let positions = scattered(50, 5.0);
+        let grid = Grid::new(&positions);
+        let centre = Point3::new(2.0, 2.0, 2.0);
+        assert_eq!(grid.within(centre, -1.0).count(), 0);
+        assert_eq!(grid.within(centre, f64::NAN).count(), 0);
+        assert_eq!(grid.within(Point3::new(f64::NAN, 0.0, 0.0), 5.0).count(), 0);
+        assert_eq!(grid.within(centre, f64::INFINITY).count(), 50);
+        for side in [0.0, -3.0, f64::NAN, f64::INFINITY, 1e-300] {
+            let grid = Grid::with_cell(&positions, side);
+            assert_eq!(grid.pairs_within(2.0), pairs_the_slow_way(&positions, 2.0));
+        }
+        let empty = Grid::new(&Positions::from_points([]).unwrap());
+        assert!(empty.is_empty());
+        assert_eq!(empty.within(centre, 10.0).count(), 0);
+    }
+
+    #[test]
+    fn atoms_far_apart_do_not_make_a_large_grid() {
+        let far = [
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [1e12, 0.0, 0.0],
+            [1e300, 1e300, -1e300],
+        ];
+        let positions = Positions::from_points(far.map(Point3::from)).unwrap();
+        let grid = Grid::new(&positions);
+        assert_eq!(grid.pairs_within(2.0).len(), 1);
+        assert_eq!(grid.pairs_within(1e13).len(), 3);
+        assert_eq!(
+            grid.within(Point3::new(1e300, 1e300, -1e300), 1.0).count(),
+            1
+        );
+    }
+}

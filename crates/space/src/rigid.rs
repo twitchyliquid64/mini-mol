@@ -63,6 +63,34 @@ impl Rigid {
         }
     }
 
+    /// The turn a quaternion stands for, given as its real part and then
+    /// its three others. It need not be of length one, but must not be
+    /// zero.
+    pub(crate) fn from_quaternion([w, x, y, z]: [f64; 4]) -> Rigid {
+        let length = (w * w + x * x + y * y + z * z).sqrt();
+        let [w, x, y, z] = [w, x, y, z].map(|part| part / length);
+        Rigid {
+            rows: [
+                Vec3::new(
+                    1.0 - 2.0 * (y * y + z * z),
+                    2.0 * (x * y - w * z),
+                    2.0 * (x * z + w * y),
+                ),
+                Vec3::new(
+                    2.0 * (x * y + w * z),
+                    1.0 - 2.0 * (x * x + z * z),
+                    2.0 * (y * z - w * x),
+                ),
+                Vec3::new(
+                    2.0 * (x * z - w * y),
+                    2.0 * (y * z + w * x),
+                    1.0 - 2.0 * (x * x + y * y),
+                ),
+            ],
+            shift: Vec3::ZERO,
+        }
+    }
+
     /// A turn by `angle` about the line through `point` along `axis`.
     pub fn rotation_about(point: Point3, axis: Direction, angle: Angle) -> Rigid {
         let to_origin = Rigid::translation(-point.from_origin());

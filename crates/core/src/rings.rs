@@ -35,7 +35,7 @@
 use std::collections::HashSet;
 
 use crate::{
-    AtomId, AtomMap, Block, BondId, BondMap, BondOrder, Element, Molecule, RingMap, RingSystemMap,
+    AtomId, AtomMap, BondId, BondMap, BondOrder, Element, Molecule, RingMap, RingSystemMap,
     molecule::AtomRef,
 };
 
@@ -886,13 +886,5 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huc
 /// given, not one of the atom's own bonds. The s- and d-blocks, less
 /// hydrogen and helium, and the p-block metals.
 pub(crate) fn is_metal(element: Element) -> bool {
-    use Element::*;
-    match element.block() {
-        Block::S => !matches!(element, Hydrogen | Helium),
-        Block::D => true,
-        _ => matches!(
-            element,
-            Aluminium | Gallium | Indium | Tin | Thallium | Lead | Bismuth
-        ),
-    }
+    element.is_metal()
 }
