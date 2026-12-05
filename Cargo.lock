@@ -157,6 +157,7 @@ dependencies = [
  "mm-layout",
  "mm-parse",
  "mm-space",
+ "mm-structure",
  "thiserror",
 ]
 
@@ -200,6 +201,16 @@ version = "0.0.1"
 dependencies = [
  "mm-core",
  "mm-parse",
+ "thiserror",
+]
+
+[[package]]
+name = "mm-structure"
+version = "0.0.1"
+dependencies = [
+ "mm-core",
+ "mm-parse",
+ "mm-space",
  "thiserror",
 ]
 

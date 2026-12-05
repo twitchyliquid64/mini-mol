@@ -1,0 +1,449 @@
+//! Structures read from files of the PDB, cut down to their atoms and
+//! connections.
+
+mod common;
+
+use common::{fixture, library};
+use mm_core::{AtomId, Element};
+use mm_parse::mmcif;
+use mm_space::{CLASH_TOLERANCE, Disagreement, Point3, clashes};
+use mm_structure::{Alternates, Gap, Residue, Structure};
+
+fn read(name: &str) -> Structure {
+    Structure::parse(&fixture(name), &library()).unwrap()
+}
+
+/// The residue of chain `chain` the file numbers `number` in its
+/// sequence.
+fn residue<'s>(structure: &'s Structure, chain: &str, number: u32) -> &'s Residue {
+    let chain = structure.chain_named(chain).unwrap();
+    chain
+        .residues()
+        .iter()
+        .map(|&id| structure.residue(id))
+        .find(|residue| residue.number() == Some(number))
+        .unwrap()
+}
+
+fn atom(structure: &Structure, chain: &str, number: u32, name: &str) -> AtomId {
+    let residue = residue(structure, chain, number);
+    structure
+        .atom(residue.id(), name)
+        .unwrap_or_else(|| panic!("no {name} in residue {number}"))
+}
+
+fn hydrogens(structure: &Structure, atom: AtomId) -> Option<u8> {
+    structure.molecule().atom(atom).hydrogens
+}
+
+fn bonded(structure: &Structure, a: AtomId, b: AtomId) -> bool {
+    structure.molecule().bond_between(a, b).is_some()
+}
+
+#[test]
+fn crambin_is_one_molecule_with_all_of_it_there() {
+    let crambin = read("1CRN.cif");
+    let molecule = crambin.molecule();
+    assert_eq!(molecule.len(), 327);
+    // What crambin is, hydrogens and all, though the file has none.
+    assert_eq!(molecule.formula().to_string(), "C202H317N55O64S6");
+    assert!(molecule.atoms().all(|atom| atom.hydrogens.is_some()));
+
+    let [chain] = crambin.chains() else {
+        panic!("one chain")
+    };
+    assert_eq!((chain.name(), chain.author_name()), ("A", Some("A")));
+    assert_eq!(chain.residues().len(), 46);
+    assert_eq!(crambin.residues().len(), 46);
+    assert_eq!(crambin.models().frames().len(), 1);
+
+    assert!(crambin.missing_atoms().is_empty());
+    assert!(crambin.gaps().is_empty());
+    assert!(crambin.unread().is_empty());
+}
+
+#[test]
+fn every_atom_knows_its_residue_and_every_residue_its_atoms() {
+    let crambin = read("1CRN.cif");
+    let mut seen = 0;
+    for residue in crambin.residues() {
+        assert_eq!(crambin.residue(residue.id()), residue);
+        assert!(
+            crambin
+                .chain(residue.chain())
+                .residues()
+                .contains(&residue.id())
+        );
+        for &atom in residue.atoms() {
+            let site = crambin.site(atom);
+            assert_eq!(site.residue(), residue.id());
+            assert_eq!(crambin.atom(residue.id(), site.name()), Some(atom));
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, crambin.molecule().len());
+
+    let first = residue(&crambin, "A", 1);
+    assert_eq!(first.component(), "THR");
+    assert_eq!(first.author_number(), Some(1));
+    assert_eq!(first.insertion(), None);
+    let names: Vec<&str> = first
+        .atoms()
+        .iter()
+        .map(|&atom| crambin.site(atom).name())
+        .collect();
+    assert_eq!(names, ["N", "CA", "C", "O", "CB", "OG1", "CG2"]);
+    let nitrogen = crambin.site(first.atoms()[0]);
+    assert_eq!(nitrogen.occupancy().get(), 1.0);
+    assert_eq!(nitrogen.b_factor(), Some(13.79));
+    assert_eq!(nitrogen.alternate(), None);
+    assert_eq!(
+        crambin.positions().position(first.atoms()[0]),
+        Point3::new(17.047, 14.099, 3.625)
+    );
+}
+
+#[test]
+fn residues_of_a_protein_are_joined_by_peptide_bonds() {
+    let crambin = read("1CRN.cif");
+    for number in 1..46 {
+        let carbon = atom(&crambin, "A", number, "C");
+        let nitrogen = atom(&crambin, "A", number + 1, "N");
+        assert!(bonded(&crambin, carbon, nitrogen), "after residue {number}");
+        // The carbon's OXT left; the nitrogen gave up a hydrogen, and a
+        // proline's had only the one to give.
+        assert_eq!(hydrogens(&crambin, carbon), Some(0));
+        let proline = residue(&crambin, "A", number + 1).component() == "PRO";
+        assert_eq!(hydrogens(&crambin, nitrogen), Some(u8::from(!proline)));
+    }
+    // The ends are as their components have them.
+    assert_eq!(hydrogens(&crambin, atom(&crambin, "A", 1, "N")), Some(2));
+    let last = atom(&crambin, "A", 46, "C");
+    assert!(bonded(&crambin, last, atom(&crambin, "A", 46, "OXT")));
+    assert_eq!(hydrogens(&crambin, atom(&crambin, "A", 46, "OXT")), Some(1));
+}
+
+#[test]
+fn a_disulfide_joins_two_sulfurs_and_takes_their_hydrogens() {
+    let crambin = read("1CRN.cif");
+    for (a, b) in [(3, 40), (4, 32), (16, 26)] {
+        let [a, b] = [a, b].map(|number| atom(&crambin, "A", number, "SG"));
+        assert!(bonded(&crambin, a, b));
+        assert_eq!(hydrogens(&crambin, a), Some(0));
+        assert_eq!(hydrogens(&crambin, b), Some(0));
+    }
+    // Each closes a ring through the backbone.
+    let large = crambin
+        .molecule()
+        .rings()
+        .iter()
+        .filter(|ring| ring.atoms().len() > 6)
+        .count();
+    assert_eq!(large, 3);
+}
+
+#[test]
+fn the_molecule_states_the_stereo_the_model_shows() {
+    let crambin = read("1CRN.cif");
+    // Each alpha carbon but glycine's, and the beta carbons of
+    // threonine and isoleucine.
+    let expected = crambin
+        .residues()
+        .iter()
+        .map(|residue| match residue.component() {
+            "GLY" => 0,
+            "THR" | "ILE" => 2,
+            _ => 1,
+        })
+        .sum::<usize>();
+    assert_eq!(expected, 53);
+    assert_eq!(crambin.molecule().stereocentres().len(), expected);
+    // All as the components have them.
+    assert!(crambin.departures().centres.is_empty());
+    assert!(crambin.departures().bonds.is_empty());
+    let conformer = crambin.conformer();
+    assert!(clashes(conformer, CLASH_TOLERANCE).is_empty());
+}
+
+#[test]
+fn a_mirrored_model_is_read_as_what_it_shows_and_every_centre_listed() {
+    let text = fixture("1CRN.cif");
+    let library = library();
+    let mut file = mmcif::parse(&text).unwrap();
+    let crambin = Structure::read(&file, &library, &Alternates::MostOccupied).unwrap();
+    for site in &mut file.sites {
+        site.position.x = -site.position.x;
+    }
+    let mirrored = Structure::read(&file, &library, &Alternates::MostOccupied).unwrap();
+
+    let centres = &mirrored.departures().centres;
+    assert_eq!(centres.len(), 53);
+    assert!(
+        centres
+            .iter()
+            .all(|&(_, how)| how == Disagreement::Opposite)
+    );
+    // The molecule is the mirror image, which is what the model is.
+    for (was, is) in crambin
+        .molecule()
+        .stereocentres()
+        .iter()
+        .zip(mirrored.molecule().stereocentres())
+    {
+        assert_eq!(was.centre(), is.centre());
+        assert_eq!(was.neighbours(), is.neighbours());
+        assert_eq!(was.winding(), is.winding().reversed());
+    }
+    mirrored.conformer();
+}
+
+#[test]
+fn a_skip_in_the_numbers_is_a_gap_and_its_edges_are_short_of_a_neighbour() {
+    let text = fixture("1CRN.cif");
+    let mut file = mmcif::parse(&text).unwrap();
+    file.sites
+        .retain(|site| !matches!(site.residue.sequence, Some(10..=12)));
+    file.connections.clear();
+    let broken = Structure::read(&file, &library(), &Alternates::MostOccupied).unwrap();
+
+    let before = residue(&broken, "A", 9).id();
+    let after = residue(&broken, "A", 13).id();
+    assert_eq!(
+        broken.gaps(),
+        [Gap {
+            after: before,
+            before: after,
+            residues: 3
+        }]
+    );
+    let (carbon, nitrogen) = (atom(&broken, "A", 9, "C"), atom(&broken, "A", 13, "N"));
+    assert!(!bonded(&broken, carbon, nitrogen));
+    // The carbon's third neighbour is neither there nor made up for.
+    assert_eq!(hydrogens(&broken, carbon), None);
+    let [missing] = broken.missing_atoms() else {
+        panic!("one residue")
+    };
+    assert_eq!(
+        (missing.residue, &missing.atoms[..]),
+        (before, &["OXT".to_owned()][..])
+    );
+    // The nitrogen is as its component has it: nothing of it is missing.
+    assert_eq!(hydrogens(&broken, nitrogen), Some(2));
+    // With no connections read, the sulfurs keep their hydrogens.
+    assert_eq!(hydrogens(&broken, atom(&broken, "A", 3, "SG")), Some(1));
+}
+
+#[test]
+fn strands_of_rna_are_joined_through_their_phosphates() {
+    let duplex = read("157D.cif");
+    let names: Vec<(&str, usize)> = duplex
+        .chains()
+        .iter()
+        .map(|chain| (chain.name(), chain.residues().len()))
+        .collect();
+    assert_eq!(names, [("A", 12), ("B", 12), ("C", 53), ("D", 44)]);
+
+    for strand in ["A", "B"] {
+        for number in 1..12 {
+            let oxygen = atom(&duplex, strand, number, "O3'");
+            let phosphorus = atom(&duplex, strand, number + 1, "P");
+            assert!(bonded(&duplex, oxygen, phosphorus));
+            assert_eq!(hydrogens(&duplex, oxygen), Some(0));
+            // Its OP3 left; OP2 keeps the hydrogen the component gives it.
+            assert_eq!(hydrogens(&duplex, phosphorus), Some(0));
+        }
+        // The strand starts at O5', with no phosphate modelled.
+        let start = residue(&duplex, strand, 1);
+        assert_eq!(duplex.atom(start.id(), "P"), None);
+        assert_eq!(hydrogens(&duplex, atom(&duplex, strand, 1, "O5'")), None);
+        // And ends in a hydroxyl.
+        assert_eq!(
+            hydrogens(&duplex, atom(&duplex, strand, 12, "O3'")),
+            Some(1)
+        );
+    }
+    let missing: Vec<_> = duplex
+        .missing_atoms()
+        .iter()
+        .map(|missing| (missing.residue, missing.atoms.join(" ")))
+        .collect();
+    assert_eq!(
+        missing,
+        [
+            (residue(&duplex, "A", 1).id(), "P OP1 OP2".to_owned()),
+            (residue(&duplex, "B", 1).id(), "P OP1 OP2".to_owned()),
+        ]
+    );
+    assert!(duplex.departures().centres.is_empty());
+    assert_eq!(duplex.molecule().stereocentres().len(), 96);
+}
+
+#[test]
+fn each_water_is_a_residue_of_one_oxygen_with_two_hydrogens() {
+    let duplex = read("157D.cif");
+    let waters = duplex.chain_named("C").unwrap();
+    assert_eq!(waters.author_name(), Some("A"));
+    for &id in waters.residues() {
+        let water = duplex.residue(id);
+        assert_eq!(water.component(), "HOH");
+        assert_eq!(water.number(), None);
+        let [oxygen] = water.atoms() else {
+            panic!("one atom")
+        };
+        let oxygen = duplex.molecule().atom(*oxygen);
+        assert_eq!(
+            (oxygen.element, oxygen.hydrogens),
+            (Element::Oxygen, Some(2))
+        );
+        assert_eq!(oxygen.degree(), 0);
+    }
+    // Told apart by the authors' numbers, which are all they have.
+    let mut numbers: Vec<_> = waters
+        .residues()
+        .iter()
+        .map(|&id| duplex.residue(id).author_number())
+        .collect();
+    numbers.sort();
+    numbers.dedup();
+    assert_eq!(numbers.len(), 53);
+}
+
+#[test]
+fn an_atom_in_two_places_is_read_in_the_one_most_occupied() {
+    let crambin = read("3NIR.cif");
+    // 1026 rows, 752 atoms.
+    assert_eq!(crambin.molecule().len(), 752);
+    for residue in crambin.residues() {
+        let mut names: Vec<&str> = residue
+            .atoms()
+            .iter()
+            .map(|&atom| crambin.site(atom).name())
+            .collect();
+        names.sort();
+        let all = names.len();
+        names.dedup();
+        assert_eq!(names.len(), all, "an atom twice in {residue:?}");
+        // One alternate for the whole residue.
+        let mut alternates: Vec<&str> = residue
+            .atoms()
+            .iter()
+            .filter_map(|&atom| crambin.site(atom).alternate())
+            .collect();
+        alternates.dedup();
+        assert!(alternates.len() <= 1, "{residue:?}");
+    }
+    let first = crambin.site(atom(&crambin, "A", 1, "N"));
+    assert_eq!(
+        (first.alternate(), first.occupancy().get()),
+        (Some("A"), 0.87)
+    );
+    // Tyrosine 29 is in three places, and A is the most occupied.
+    let tyrosine = crambin.site(atom(&crambin, "A", 29, "OH"));
+    assert_eq!(tyrosine.alternate(), Some("A"));
+    // The crystal is a mixture at two places, and the commoner is read.
+    assert_eq!(residue(&crambin, "A", 22).component(), "PRO");
+    assert_eq!(residue(&crambin, "A", 25).component(), "LEU");
+    assert!(crambin.departures().centres.is_empty());
+}
+
+#[test]
+fn a_named_alternate_is_read_wherever_there_is_one() {
+    let text = fixture("3NIR.cif");
+    let file = mmcif::parse(&text).unwrap();
+    let crambin = Structure::read(&file, &library(), &Alternates::Named("B".into())).unwrap();
+    assert_eq!(crambin.molecule().len(), 749);
+    let first = crambin.site(atom(&crambin, "A", 1, "N"));
+    assert_eq!(
+        (first.alternate(), first.occupancy().get()),
+        (Some("B"), 0.25)
+    );
+    // The other molecule of the mixture.
+    assert_eq!(residue(&crambin, "A", 22).component(), "SER");
+    assert_eq!(residue(&crambin, "A", 25).component(), "ILE");
+    // A residue with no B is read as it would be anyway.
+    let alternates: Vec<&str> = crambin
+        .sites()
+        .values()
+        .iter()
+        .filter_map(|site| site.alternate())
+        .collect();
+    assert!(alternates.contains(&"A"));
+    assert!(
+        crambin
+            .molecule()
+            .atoms()
+            .all(|atom| atom.hydrogens.is_some())
+    );
+    crambin.conformer();
+}
+
+#[test]
+fn hydrogens_the_file_places_are_atoms_and_the_rest_are_counted() {
+    let crambin = read("3NIR.cif");
+    // A backbone nitrogen with its hydrogen modelled.
+    let nitrogen = atom(&crambin, "A", 3, "N");
+    let hydrogen = atom(&crambin, "A", 3, "H");
+    assert!(bonded(&crambin, nitrogen, hydrogen));
+    assert_eq!(hydrogens(&crambin, nitrogen), Some(0));
+    // The first nitrogen is written as NH3+, with H1, H2 and H3. Its
+    // component is the neutral amine, with H and H2.
+    let unread: Vec<(usize, &str)> = crambin
+        .unread()
+        .iter()
+        .map(|unread| (unread.residue.index(), unread.name.as_str()))
+        .collect();
+    assert_eq!(unread, [(0, "H1"), (0, "H3")]);
+    let first = atom(&crambin, "A", 1, "N");
+    assert!(bonded(&crambin, first, atom(&crambin, "A", 1, "H2")));
+    assert_eq!(hydrogens(&crambin, first), Some(1));
+    // Ethanol, a ligand, is a chain of its own.
+    let ethanol = crambin.chain_named("B").unwrap();
+    let [id] = ethanol.residues() else {
+        panic!("one residue")
+    };
+    assert_eq!(crambin.residue(*id).component(), "EOH");
+    assert_eq!(crambin.residue(*id).number(), None);
+}
+
+#[test]
+fn a_glycan_is_bonded_as_the_file_connects_it() {
+    let glycan = read("6VXX_glycan.cif");
+    let [protein, sugars] = glycan.chains() else {
+        panic!("two chains")
+    };
+    assert_eq!((protein.name(), sugars.name()), ("A", "D"));
+    let [first, second] = sugars.residues() else {
+        panic!("two sugars")
+    };
+    let sugar = |id, name: &str| glycan.atom(id, name).unwrap();
+
+    // Asparagine's nitrogen to the first sugar.
+    let nitrogen = atom(&glycan, "A", 253, "ND2");
+    assert!(bonded(&glycan, nitrogen, sugar(*first, "C1")));
+    assert_eq!(hydrogens(&glycan, nitrogen), Some(1));
+    // The first sugar's O4 to the second.
+    assert!(bonded(&glycan, sugar(*first, "O4"), sugar(*second, "C1")));
+    assert_eq!(hydrogens(&glycan, sugar(*first, "O4")), Some(0));
+    assert_eq!(hydrogens(&glycan, sugar(*second, "O4")), Some(1));
+
+    // Each C1 lost its O1 and is a centre still, told by what took the
+    // oxygen's place.
+    for id in [*first, *second] {
+        assert_eq!(glycan.atom(id, "O1"), None);
+        let carbon = glycan.molecule().atom(sugar(id, "C1"));
+        assert_eq!(carbon.hydrogens, Some(1));
+        assert_eq!(carbon.degree(), 3);
+        assert!(carbon.stereo().is_some());
+    }
+    // Five centres a sugar, the three alpha carbons, and the beta
+    // carbons of the two isoleucines.
+    assert_eq!(glycan.molecule().stereocentres().len(), 15);
+    assert!(glycan.departures().centres.is_empty());
+
+    // The piece of chain is cut off after its third residue.
+    let [missing] = glycan.missing_atoms() else {
+        panic!("one residue")
+    };
+    assert_eq!(missing.residue, residue(&glycan, "A", 254).id());
+    assert_eq!(missing.atoms, ["OXT"]);
+}

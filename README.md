@@ -9,6 +9,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
 | `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, and one shape laid over another with the RMSD between them. |
+| `mm-structure` (`crates/structure`) | Structures as files of the PDB give them. An mmCIF file and the components its residues name become one `Molecule` for the whole file, bonded within residues, along chains and where the file connects them, with the models' coordinates, chains, residues, occupancies and temperature factors laid over it. Says what is missing from the model and where its stereo is not its components'. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. |
@@ -193,6 +194,34 @@ assert!(Conformer::new(&molecule, &turned).is_ok());
 let unstated = read("FC(Cl)(Br)I");
 let read_from = perceive_stereo(&unstated, &mirror_image, [c], []).unwrap();
 assert!(read_from.molecule.is_same_molecule(&read("F[C@@](Cl)(Br)I")));
+```
+
+Read a structure from the PDB. The file places atoms and says nothing of bonds, which come from the components its residues name (`mm-structure`):
+
+```rust,no_run
+use mm_space::{CLASH_TOLERANCE, clashes};
+use mm_structure::{Library, Structure};
+
+// The Chemical Component Dictionary, or just the components the file uses.
+let library = Library::parse(&std::fs::read_to_string("components.cif").unwrap()).unwrap();
+let crambin = Structure::parse(&std::fs::read_to_string("1crn.cif").unwrap(), &library).unwrap();
+
+// The whole file is one molecule, with the hydrogens the file leaves out counted.
+assert_eq!(crambin.molecule().formula().to_string(), "C202H317N55O64S6");
+
+// Chains and residues are tables over it, and atoms go by the file's names.
+let chain = crambin.chain_named("A").unwrap();
+let [third, fortieth] = [2, 39].map(|i| crambin.residue(chain.residues()[i]));
+let [a, b] = [third, fortieth].map(|residue| crambin.atom(residue.id(), "SG").unwrap());
+assert!(crambin.molecule().bond_between(a, b).is_some()); // a disulfide
+println!("B = {:?} Å²", crambin.site(a).b_factor());
+
+// What the model leaves out, and where its stereo is not its components'.
+println!("{} residues short of atoms", crambin.missing_atoms().len());
+println!("{} centres of the other hand", crambin.departures().centres.len());
+
+// The first model is a conformer, as anything in `mm-space` takes.
+let found = clashes(crambin.conformer(), CLASH_TOLERANCE);
 ```
 
 Find the atoms in each other's way, and lay one shape over another (`mm-space`):

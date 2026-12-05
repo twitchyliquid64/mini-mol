@@ -1,0 +1,118 @@
+data_6VXX
+#
+# From PDB entry 6VXX: three residues of chain A and the glycan (chain D) on the middle one, with the _struct_conn rows between them.
+#
+loop_
+_atom_site.group_PDB
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.label_atom_id
+_atom_site.label_alt_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_entity_id
+_atom_site.label_seq_id
+_atom_site.pdbx_PDB_ins_code
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.occupancy
+_atom_site.B_iso_or_equiv
+_atom_site.pdbx_formal_charge
+_atom_site.auth_seq_id
+_atom_site.auth_comp_id
+_atom_site.auth_asym_id
+_atom_site.auth_atom_id
+_atom_site.pdbx_PDB_model_num
+ATOM   1319  N N   . ILE A  1 252  ? 192.750 240.473 244.027 1.00 44.72  ? 233  ILE A N   1
+ATOM   1320  C CA  . ILE A  1 252  ? 191.344 240.740 244.290 1.00 44.89  ? 233  ILE A CA  1
+ATOM   1321  C C   . ILE A  1 252  ? 190.457 240.031 243.272 1.00 44.61  ? 233  ILE A C   1
+ATOM   1322  O O   . ILE A  1 252  ? 190.721 240.089 242.069 1.00 44.66  ? 233  ILE A O   1
+ATOM   1323  C CB  . ILE A  1 252  ? 191.035 242.262 244.298 1.00 45.26  ? 233  ILE A CB  1
+ATOM   1324  C CG1 . ILE A  1 252  ? 191.812 242.936 245.454 1.00 45.15  ? 233  ILE A CG1 1
+ATOM   1325  C CG2 . ILE A  1 252  ? 189.525 242.508 244.444 1.00 45.12  ? 233  ILE A CG2 1
+ATOM   1326  C CD1 . ILE A  1 252  ? 191.729 244.468 245.491 1.00 44.31  ? 233  ILE A CD1 1
+ATOM   1327  N N   . ASN A  1 253  ? 189.411 239.366 243.761 1.00 45.19  ? 234  ASN A N   1
+ATOM   1328  C CA  . ASN A  1 253  ? 188.413 238.695 242.927 1.00 45.24  ? 234  ASN A CA  1
+ATOM   1329  C C   . ASN A  1 253  ? 187.420 239.747 242.426 1.00 44.64  ? 234  ASN A C   1
+ATOM   1330  O O   . ASN A  1 253  ? 186.600 240.251 243.205 1.00 44.63  ? 234  ASN A O   1
+ATOM   1331  C CB  . ASN A  1 253  ? 187.731 237.580 243.714 1.00 46.28  ? 234  ASN A CB  1
+ATOM   1332  C CG  . ASN A  1 253  ? 186.584 236.883 242.961 1.00 47.63  ? 234  ASN A CG  1
+ATOM   1333  O OD1 . ASN A  1 253  ? 186.625 236.736 241.724 1.00 47.13  ? 234  ASN A OD1 1
+ATOM   1334  N ND2 . ASN A  1 253  ? 185.580 236.462 243.714 1.00 48.72  ? 234  ASN A ND2 1
+ATOM   1335  N N   . ILE A  1 254  ? 187.530 240.124 241.151 1.00 44.62  ? 235  ILE A N   1
+ATOM   1336  C CA  . ILE A  1 254  ? 186.731 241.180 240.525 1.00 44.57  ? 235  ILE A CA  1
+ATOM   1337  C C   . ILE A  1 254  ? 185.677 240.599 239.607 1.00 43.65  ? 235  ILE A C   1
+ATOM   1338  O O   . ILE A  1 254  ? 185.989 239.847 238.687 1.00 43.53  ? 235  ILE A O   1
+ATOM   1339  C CB  . ILE A  1 254  ? 187.647 242.158 239.762 1.00 42.94  ? 235  ILE A CB  1
+ATOM   1340  C CG1 . ILE A  1 254  ? 188.582 242.841 240.771 1.00 43.48  ? 235  ILE A CG1 1
+ATOM   1341  C CG2 . ILE A  1 254  ? 186.810 243.172 238.993 1.00 42.43  ? 235  ILE A CG2 1
+ATOM   1342  C CD1 . ILE A  1 254  ? 189.751 243.576 240.181 1.00 42.47  ? 235  ILE A CD1 1
+HETATM 22813 C C1  . NAG D  2 .    ? 184.392 235.762 243.099 1.00 49.81  ? 1    NAG D C1  1
+HETATM 22814 C C2  . NAG D  2 .    ? 184.504 234.208 243.306 1.00 50.04  ? 1    NAG D C2  1
+HETATM 22815 C C3  . NAG D  2 .    ? 183.240 233.541 242.674 1.00 49.84  ? 1    NAG D C3  1
+HETATM 22816 C C4  . NAG D  2 .    ? 181.961 234.088 243.373 1.00 50.21  ? 1    NAG D C4  1
+HETATM 22817 C C5  . NAG D  2 .    ? 181.930 235.644 243.181 1.00 49.41  ? 1    NAG D C5  1
+HETATM 22818 C C6  . NAG D  2 .    ? 180.757 236.292 243.920 1.00 49.62  ? 1    NAG D C6  1
+HETATM 22819 C C7  . NAG D  2 .    ? 186.552 232.844 243.220 1.00 52.73  ? 1    NAG D C7  1
+HETATM 22820 C C8  . NAG D  2 .    ? 187.752 232.408 242.436 1.00 56.97  ? 1    NAG D C8  1
+HETATM 22821 N N2  . NAG D  2 .    ? 185.714 233.702 242.650 1.00 50.62  ? 1    NAG D N2  1
+HETATM 22822 O O3  . NAG D  2 .    ? 183.319 232.112 242.859 1.00 50.61  ? 1    NAG D O3  1
+HETATM 22823 O O4  . NAG D  2 .    ? 180.832 233.523 242.646 1.00 50.29  ? 1    NAG D O4  1
+HETATM 22824 O O5  . NAG D  2 .    ? 183.166 236.240 243.737 1.00 48.22  ? 1    NAG D O5  1
+HETATM 22825 O O6  . NAG D  2 .    ? 180.806 237.708 243.828 1.00 47.96  ? 1    NAG D O6  1
+HETATM 22826 O O7  . NAG D  2 .    ? 186.339 232.401 244.364 1.00 54.80  ? 1    NAG D O7  1
+HETATM 22827 C C1  . NAG D  2 .    ? 179.974 232.562 243.429 1.00 50.28  ? 2    NAG D C1  1
+HETATM 22828 C C2  . NAG D  2 .    ? 178.484 232.651 242.940 1.00 50.58  ? 2    NAG D C2  1
+HETATM 22829 C C3  . NAG D  2 .    ? 177.626 231.714 243.829 1.00 50.38  ? 2    NAG D C3  1
+HETATM 22830 C C4  . NAG D  2 .    ? 178.174 230.259 243.714 1.00 50.43  ? 2    NAG D C4  1
+HETATM 22831 C C5  . NAG D  2 .    ? 179.657 230.239 244.193 1.00 50.28  ? 2    NAG D C5  1
+HETATM 22832 C C6  . NAG D  2 .    ? 180.284 228.855 244.032 1.00 50.44  ? 2    NAG D C6  1
+HETATM 22833 C C7  . NAG D  2 .    ? 177.553 234.766 241.995 1.00 50.71  ? 2    NAG D C7  1
+HETATM 22834 C C8  . NAG D  2 .    ? 177.063 236.164 242.268 1.00 50.04  ? 2    NAG D C8  1
+HETATM 22835 N N2  . NAG D  2 .    ? 177.977 234.040 243.033 1.00 50.50  ? 2    NAG D N2  1
+HETATM 22836 O O3  . NAG D  2 .    ? 176.254 231.764 243.401 1.00 50.67  ? 2    NAG D O3  1
+HETATM 22837 O O4  . NAG D  2 .    ? 177.385 229.386 244.518 1.00 50.29  ? 2    NAG D O4  1
+HETATM 22838 O O5  . NAG D  2 .    ? 180.442 231.181 243.371 1.00 50.41  ? 2    NAG D O5  1
+HETATM 22839 O O6  . NAG D  2 .    ? 181.568 228.793 244.641 1.00 51.39  ? 2    NAG D O6  1
+HETATM 22840 O O7  . NAG D  2 .    ? 177.563 234.314 240.842 1.00 50.55  ? 2    NAG D O7  1
+#
+loop_
+_struct_conn.id
+_struct_conn.conn_type_id
+_struct_conn.pdbx_leaving_atom_flag
+_struct_conn.pdbx_PDB_id
+_struct_conn.ptnr1_label_asym_id
+_struct_conn.ptnr1_label_comp_id
+_struct_conn.ptnr1_label_seq_id
+_struct_conn.ptnr1_label_atom_id
+_struct_conn.pdbx_ptnr1_label_alt_id
+_struct_conn.pdbx_ptnr1_PDB_ins_code
+_struct_conn.pdbx_ptnr1_standard_comp_id
+_struct_conn.ptnr1_symmetry
+_struct_conn.ptnr2_label_asym_id
+_struct_conn.ptnr2_label_comp_id
+_struct_conn.ptnr2_label_seq_id
+_struct_conn.ptnr2_label_atom_id
+_struct_conn.pdbx_ptnr2_label_alt_id
+_struct_conn.pdbx_ptnr2_PDB_ins_code
+_struct_conn.ptnr1_auth_asym_id
+_struct_conn.ptnr1_auth_comp_id
+_struct_conn.ptnr1_auth_seq_id
+_struct_conn.ptnr2_auth_asym_id
+_struct_conn.ptnr2_auth_comp_id
+_struct_conn.ptnr2_auth_seq_id
+_struct_conn.ptnr2_symmetry
+_struct_conn.pdbx_ptnr3_label_atom_id
+_struct_conn.pdbx_ptnr3_label_seq_id
+_struct_conn.pdbx_ptnr3_label_comp_id
+_struct_conn.pdbx_ptnr3_label_asym_id
+_struct_conn.pdbx_ptnr3_label_alt_id
+_struct_conn.pdbx_ptnr3_PDB_ins_code
+_struct_conn.details
+_struct_conn.pdbx_dist_value
+_struct_conn.pdbx_value_order
+_struct_conn.pdbx_role
+covale4 covale one ? A ASN 253 ND2 ? ? ? 1_555 D NAG . C1 ? ? A ASN 234 D NAG 1 1_555 ? ? ? ? ? ? ? 1.510 ? N-Glycosylation
+covale49 covale both ? D NAG . O4 ? ? ? 1_555 D NAG . C1 ? ? D NAG 1 D NAG 2 1_555 ? ? ? ? ? ? ? 1.508 ? ?
+#

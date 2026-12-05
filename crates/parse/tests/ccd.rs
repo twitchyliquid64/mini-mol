@@ -172,3 +172,24 @@ fn a_component_names_its_atoms_as_a_numbering() {
     }
     assert_eq!(locants.atom("CA"), gly.atom("CA"));
 }
+
+#[test]
+fn a_component_says_which_atoms_leave_when_it_is_joined() {
+    let gly = component(GLY);
+    let leaving: Vec<&str> = gly
+        .molecule()
+        .atoms()
+        .filter(|atom| gly.leaves(atom.id()))
+        .map(|atom| gly.atom_name(atom.id()))
+        .collect();
+    // The water lost in making a peptide bond on each side.
+    assert_eq!(leaving, ["OXT", "H2", "HXT"]);
+    // Water joins nothing.
+    let water = component(HOH);
+    assert!(
+        water
+            .molecule()
+            .atoms()
+            .all(|atom| !water.leaves(atom.id()))
+    );
+}

@@ -12,7 +12,7 @@ a `Layout` and a `Locants` are.
 | Crate | Holds | Depends on |
 |---|---|---|
 | `mm-space` | Geometry over a molecule: points, conformers, measurement, rigid motion, stereo from coordinates; later neighbour search, clashes, superposition | `mm-core` |
-| `mm-parse` | CCD ideal and model coordinates; later mmCIF `_atom_site` | adds `mm-space` |
+| `mm-parse` | CCD ideal and model coordinates and leaving atoms; mmCIF `_atom_site` and `_struct_conn` as rows, with no chemistry | adds `mm-space` |
 | `mm-structure` | What an experimental file is beyond one conformer: chains, residues, models, occupancy, B-factors | core, space, parse |
 | `mm-sim` | Force field assignment, energy and forces, integrators, the field of point charges | core, space, algo |
 | `mm-qm` (later, a demonstration) | Hartree–Fock on nuclei and an electron count | core, space |
@@ -64,21 +64,54 @@ Decisions made, with the reasons:
    places them from `Hybridisation`, giving a new molecule, positions and
    the map from old atoms to new.
 
-For `mm-structure` (step 3):
+For `mm-structure` (step 3, done):
 
-- `_atom_site` has no bonds. The reader takes a source of components (a
-  CCD, or the residues `mm-bio` builds) and `_struct_conn`. Bonds guessed
-  from distances are a separate entry point, named as a guess.
-- Components carry stereo (read from their ideal coordinates), `append`
-  keeps it, and the conformer check then says where the file's
-  coordinates disagree: a wrong hand in the model is found, not absorbed.
-- Alternate locations are chosen when reading (highest occupancy, or one
-  named), so two copies of an atom never share a graph.
-- Only observed atoms are in the molecule. Hydrogen counts come from the
-  component where all heavy neighbours are there and are `None` if not.
-  `Structure::missing()` lists the gaps.
-- Residue-scoped atom names are a `Locants` with a label of residue and
-  name.
+- `_atom_site` has no bonds. `mm_parse::mmcif` reads the rows as written,
+  and `Structure::read` makes a molecule of them with a `Library` of CCD
+  components. Bonds are the component's within a residue, `C`–`N` or
+  `O3'`–`P` between residues numbered one after the other in a chain,
+  and the covalent and disulfide rows of `_struct_conn`. Metal
+  coordination is not a bond. Nothing is guessed from distances.
+- **Stereo is what the first model shows**, read at the centres and
+  double bonds the components state, so `Structure::conformer()` cannot
+  fail. Where the model differs from the component,
+  `Structure::departures()` lists it (`Opposite` or `NotShown`). This is
+  decision 2 kept to the letter, and a change from the first sketch,
+  which had the molecule state the component's stereo and the conformer
+  check fail: then one flat centre in 100,000 atoms would leave a
+  structure with no conformer, so no clashes, nothing.
+- A centre whose hydrogen is not modelled is read with it as a count. A
+  centre whose neighbour left on bonding (a sugar's C1, its O1 gone) is
+  read with the atom of the other residue in that neighbour's place.
+- Alternate locations are chosen when reading, a residue at a time (the
+  most occupied on average, or one named), so two copies of an atom
+  never share a graph, and a position that is a mixture of two residues
+  is read as one of them.
+- Only observed atoms are in the molecule. An atom's hydrogen count is
+  its component's hydrogens that are not modelled, less one for each
+  bond to another residue beyond those that make up for a leaving atom
+  (the CCD's `pdbx_leaving_atom_flag`, now `Component::leaves`). It is
+  `None` if a neighbour that does not leave is not modelled, or one that
+  does is neither modelled nor made up for. `missing_atoms()` and
+  `gaps()` list what is not there.
+- Atom names are looked up within a residue, `Structure::atom(residue,
+  name)`. Not a `Locants`: that is a list searched from the front, fine
+  for a component and not for 300,000 atoms.
+
+Left for later in `mm-structure`:
+
+- Bonds guessed from distances, as a separate entry point named as a
+  guess, for files whose components are not to hand.
+- Components from the file itself. Files from the RCSB now carry
+  `_chem_comp_atom` and `_chem_comp_bond` for the components they use:
+  bonds, aromatic flags and the R/S and E/Z marks, but no charges and no
+  coordinates. Enough to read a file with no CCD if charges are taken
+  from `_atom_site.pdbx_formal_charge` or done without.
+- Components from the residues `mm-bio` builds.
+- A cyclic peptide or other join the file does not state is not made.
+- Residues missing from the ends of a chain (needs `_entity_poly_seq`).
+- Unit cells and symmetry mates; `_struct_conn` rows to a symmetry mate
+  are skipped.
 
 For `mm-sim` (step 4): `ForceField::assign(AllAtom) ->
 Result<Parameterised, Unparameterised { atoms }>`, so a missing parameter
@@ -101,6 +134,7 @@ is built in JavaScript or `mm-draw`. 3D to 2D already has a way in:
   class, or two do but lie on a ring through the centre that has another
   candidate.
 - Unit cells and crystal symmetry.
+- Writing mmCIF.
 
 ## What has been checked
 
@@ -141,6 +175,40 @@ know: a clash is judged by element alone, so salt bridges and
 carbonyl-carbonyl contacts get no allowance, and there is no symmetry
 or periodic image.
 
+Step 3, on whole entries from the PDB with the whole CCD (December
+2026), by a throwaway program:
+
+| Entry | What | Atoms | Read rows | Make structure |
+|---|---|---|---|---|
+| 1CRN | crambin | 327 | 0.3 ms | 0.7 ms |
+| 6VXX | spike, 51 glycan chains | 23,694 | 13 ms | 17 ms |
+| 1AON | GroEL/GroES | 58,870 | 29 ms | 24 ms |
+| 5XNL | photosystem II supercomplex | 98,986 | 52 ms | 54 ms |
+| 4YBB | two ribosomes | 294,856 | 187 ms | 453 ms |
+
+So the risk in decision 4 is retired: one `Molecule` for 300,000 atoms,
+rings and all, takes half a second. A disulfide closes a ring through
+the backbone and `Molecule::rings` finds it (crambin has 11 rings: 8 in
+side chains and 3 of these). That was not slow in anything tried,
+including laminin's EGF repeats (1KLO) and a cross-linked capsid (1OHG),
+but a protein with many nested disulfides is where ring finding would
+show it first.
+
+Crambin comes out as C202H317N55O64S6, which is its formula, from a file
+with no hydrogens. Every fixture component written out as a file of one
+residue reads back as the same molecule, and mirrored reads as its
+mirror image with every centre listed.
+
+Departures found: none in 16 of the 18 entries tried. 4HHB (1984) has 8:
+three threonine beta carbons of the other hand and five centres too
+flat to show one. 5XNL has 44 centres and 8 double bonds, the centres
+looked at all C8 of chlorophyll b; not checked whether the model or the
+component is at fault.
+
+The sweep found one fault in the first version: an atom whose neighbour
+was simply not modelled (a glycine with only its N) was taken to have
+lost it on bonding. Hence the leaving flags.
+
 `superposition` pairs atoms as given. An RMSD that tries each way of
 mapping a symmetric molecule onto itself (`Molecule::map_onto` gives one
 mapping) is not done.
@@ -153,7 +221,9 @@ mapping) is not done.
 2. [x] `Grid` (cells in a hash map, any radius), `clashes`, van der
    Waals and covalent radii and `Element::is_metal` in `mm-core`,
    `superposition` (Horn's quaternions, so never a mirror) and `rmsd`.
-3. [ ] `mm-structure` and the mmCIF reader.
+3. [x] `mm_parse::mmcif` (rows of `_atom_site` and `_struct_conn`),
+   `Component::leaves`, and `mm-structure`: `Library`, `Structure` with
+   chains, residues, sites, models, missing atoms, gaps and departures.
 4. [ ] Hydrogen placement, `AllAtom`, `mm-sim`.
 5. [ ] Field of charges, 3D drawing, `mm-qm`.
 

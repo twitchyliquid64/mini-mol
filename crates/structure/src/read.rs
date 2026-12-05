@@ -1,0 +1,729 @@
+//! Making a [`Structure`] of a file's rows and the components they name.
+//!
+//! The file says where each atom is and which residue it is in. What the
+//! atoms are and how they are bonded comes from three places:
+//!
+//! - within a residue, from its component: every bond between two atoms
+//!   that are both in the model;
+//! - along a polymer, from the sequence: a residue is joined to the one
+//!   numbered after it in its chain, `C` to `N` for amino acids and `O3'`
+//!   to `P` for nucleotides;
+//! - anywhere else, from the file's `_struct_conn`: its covalent bonds
+//!   and disulfides, which is where it lists a glycan's links and a
+//!   ligand bonded to a side chain. A metal's coordination is not made a
+//!   bond.
+//!
+//! No bond is guessed from a distance.
+
+use std::collections::{HashMap, HashSet};
+
+use mm_core::{
+    AromaticOrder, Atom, AtomId, AtomMap, BondOrder, BuildError, Element, Hydrogens,
+    MoleculeBuilder, Neighbour,
+};
+use mm_parse::ccd::Component;
+use mm_parse::mmcif::{self, AtomSite, ConnectionKind, ResidueKey};
+use mm_space::{Disagreement, Ensemble, Positions, StereoMismatch, shown_geometry, shown_winding};
+use thiserror::Error;
+
+use crate::Library;
+use crate::structure::{
+    Alternates, Chain, ChainId, Gap, MissingAtoms, Occupancy, Residue, ResidueId, Site, Structure,
+    Unread,
+};
+
+/// Why a file could not be made a [`Structure`].
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum Error {
+    #[error(transparent)]
+    File(#[from] mmcif::Error),
+    #[error("the file has no atoms")]
+    NoAtoms,
+    /// A residue's component is not in the [`Library`].
+    #[error("{residue}: component {component} is not in the library")]
+    UnknownComponent { component: String, residue: String },
+    /// The atoms read for one residue are of more than one component,
+    /// which a file does where a position holds a mixture and does not
+    /// mark the two as alternates.
+    #[error("{residue}: atoms of both {first} and {second}")]
+    MixedComponents {
+        residue: String,
+        first: String,
+        second: String,
+    },
+    #[error("{residue}: atom {atom} is given twice")]
+    DuplicateAtom { residue: String, atom: String },
+    #[error("{residue}: atom {atom} has occupancy {occupancy}, which is not from 0 to 1")]
+    InvalidOccupancy {
+        residue: String,
+        atom: String,
+        occupancy: f64,
+    },
+    /// A later model does not place an atom that the first does.
+    #[error("{residue}: model {model} has no atom {atom}, which the first model has")]
+    ModelsDiffer {
+        model: u32,
+        residue: String,
+        atom: String,
+    },
+    /// A later model places an atom twice.
+    #[error("{residue}: model {model} gives atom {atom} twice")]
+    DuplicateInModel {
+        model: u32,
+        residue: String,
+        atom: String,
+    },
+    #[error(transparent)]
+    Build(#[from] BuildError),
+}
+
+/// A residue as it is being put together.
+struct Draft<'f, 'a, 'l> {
+    key: ResidueKey<'a>,
+    component: &'l Component,
+    /// The alternate location read, where the residue has any.
+    alternate: Option<&'a str>,
+    /// Which atom of the model each atom of the component is.
+    placed: AtomMap<Option<usize>>,
+    /// The residue's atoms in the model, in the order written.
+    atoms: Vec<usize>,
+    first: &'f AtomSite<'a>,
+}
+
+/// An atom of the model as it is being put together.
+struct Placed<'f, 'a> {
+    residue: usize,
+    /// The atom of the component it is.
+    of: AtomId,
+    site: &'f AtomSite<'a>,
+}
+
+pub(crate) fn read(
+    file: &mmcif::File<'_>,
+    library: &Library,
+    alternates: &Alternates,
+) -> Result<Structure, Error> {
+    let first_model = file.sites.first().ok_or(Error::NoAtoms)?.model;
+
+    // The first model's rows, sorted into residues in the order each is
+    // first written.
+    let mut index: HashMap<ResidueKey<'_>, usize> = HashMap::new();
+    let mut rows: Vec<Vec<&AtomSite<'_>>> = Vec::new();
+    for site in file.sites.iter().filter(|site| site.model == first_model) {
+        let i = *index.entry(site.residue).or_insert_with(|| {
+            rows.push(Vec::new());
+            rows.len() - 1
+        });
+        rows[i].push(site);
+    }
+
+    // Which rows of each residue are read, and which atom of its
+    // component each is.
+    let mut drafts: Vec<Draft<'_, '_, '_>> = Vec::with_capacity(rows.len());
+    let mut atoms: Vec<Placed<'_, '_>> = Vec::new();
+    let mut unread = Vec::new();
+    for (r, rows) in rows.iter().enumerate() {
+        let alternate = choose(rows, alternates);
+        let mut read = rows
+            .iter()
+            .filter(|row| row.alternate.is_none() || row.alternate == alternate);
+        let first = *read.next().expect("an alternate is chosen from the rows");
+        let component = library
+            .get(first.component)
+            .ok_or_else(|| Error::UnknownComponent {
+                component: first.component.to_owned(),
+                residue: describe(&first.residue),
+            })?;
+        let mut draft = Draft {
+            key: first.residue,
+            component,
+            alternate,
+            placed: AtomMap::new(component.molecule(), None),
+            atoms: Vec::new(),
+            first,
+        };
+        for &site in std::iter::once(&first).chain(read) {
+            if site.component != first.component {
+                return Err(Error::MixedComponents {
+                    residue: describe(&site.residue),
+                    first: first.component.to_owned(),
+                    second: site.component.to_owned(),
+                });
+            }
+            let Some(of) = component.atom(site.atom) else {
+                unread.push(Unread {
+                    residue: ResidueId(r as u32),
+                    name: site.atom.to_owned(),
+                });
+                continue;
+            };
+            if draft.placed[of].is_some() {
+                return Err(Error::DuplicateAtom {
+                    residue: describe(&site.residue),
+                    atom: site.atom.to_owned(),
+                });
+            }
+            draft.placed[of] = Some(atoms.len());
+            draft.atoms.push(atoms.len());
+            atoms.push(Placed {
+                residue: r,
+                of,
+                site,
+            });
+        }
+        drafts.push(draft);
+    }
+
+    // Chains, in the order first named.
+    let mut chains: Vec<Chain> = Vec::new();
+    let mut chain_of: HashMap<&str, usize> = HashMap::new();
+    let mut residue_chain = Vec::with_capacity(drafts.len());
+    for (r, draft) in drafts.iter().enumerate() {
+        let c = *chain_of.entry(draft.key.chain).or_insert_with(|| {
+            chains.push(Chain {
+                id: ChainId(chains.len() as u32),
+                name: draft.key.chain.to_owned(),
+                author_name: draft.first.author_chain.map(str::to_owned),
+                entity: draft.first.entity.map(str::to_owned),
+                residues: Vec::new(),
+            });
+            chains.len() - 1
+        });
+        chains[c].residues.push(ResidueId(r as u32));
+        residue_chain.push(ChainId(c as u32));
+    }
+
+    // The bonds between residues, and the skips in each chain's numbers.
+    let mut links = Links::new(atoms.len());
+    let mut gaps = Vec::new();
+    for chain in &chains {
+        for pair in chain.residues.windows(2) {
+            let [before, after] = [pair[0], pair[1]].map(|id| &drafts[id.index()]);
+            let (Some(n), Some(m)) = (before.key.sequence, after.key.sequence) else {
+                continue;
+            };
+            if m == n + 1 {
+                // The first pair of names both residues have in the model.
+                let ends = POLYMER_BONDS
+                    .iter()
+                    .find_map(|(a, b)| Some((before.atom(a)?, after.atom(b)?)));
+                if let Some((a, b)) = ends {
+                    links.add(a, b, BondOrder::Single);
+                }
+            } else if m > n + 1 {
+                gaps.push(Gap {
+                    after: pair[0],
+                    before: pair[1],
+                    residues: m - n - 1,
+                });
+            }
+        }
+    }
+    for connection in &file.connections {
+        let covalent = matches!(
+            connection.kind,
+            ConnectionKind::Covalent | ConnectionKind::Disulfide
+        );
+        if !covalent || !connection.is_within_the_model() {
+            continue;
+        }
+        let end = |partner: &mmcif::Partner<'_>| {
+            let draft = &drafts[*index.get(&partner.residue)?];
+            let atom = draft.atom(partner.atom)?;
+            let same_component = draft.component.id() == partner.component;
+            let same_alternate =
+                partner.alternate.is_none() || partner.alternate == atoms[atom].site.alternate;
+            (same_component && same_alternate).then_some(atom)
+        };
+        let [a, b] = &connection.partners;
+        let (Some(a), Some(b)) = (end(a), end(b)) else {
+            continue;
+        };
+        // A connection the component already has as a bond adds nothing.
+        let (x, y) = (&atoms[a], &atoms[b]);
+        let within = x.residue == y.residue
+            && drafts[x.residue]
+                .component
+                .molecule()
+                .bond_between(x.of, y.of)
+                .is_some();
+        if a != b && !within {
+            links.add(a, b, connection.order.unwrap_or(BondOrder::Single));
+        }
+    }
+
+    // What is around each atom that is not in the model, and so how
+    // many hydrogens it has that are not atoms.
+    let around: Vec<Around> = atoms
+        .iter()
+        .enumerate()
+        .map(|(i, atom)| {
+            let draft = &drafts[atom.residue];
+            let of = draft.component.molecule().atom(atom.of);
+            let (mut hydrogens, mut left, mut absent) = (0u8, 0u8, false);
+            for (bond, neighbour) in of.bonds() {
+                if draft.placed[neighbour.id()].is_some() {
+                    continue;
+                }
+                if neighbour.element == Element::Hydrogen {
+                    hydrogens += 1;
+                } else if draft.component.leaves(neighbour.id()) {
+                    left += bond.order().valence();
+                } else {
+                    absent = true;
+                }
+            }
+            let gained = links.valence[i];
+            Around {
+                made_up: left <= gained,
+                // Each bond to another residue beyond those that make up
+                // for an atom that left is in place of a hydrogen.
+                hydrogens: (!absent && left <= gained)
+                    .then(|| hydrogens.saturating_sub(gained - left)),
+            }
+        })
+        .collect();
+    let hydrogens: Vec<Option<u8>> = around.iter().map(|around| around.hydrogens).collect();
+
+    let mut builder = MoleculeBuilder::new();
+    let ids: Vec<AtomId> = atoms
+        .iter()
+        .zip(&hydrogens)
+        .map(|(atom, &hydrogens)| {
+            let of = drafts[atom.residue].component.molecule().atom(atom.of);
+            builder.add_atom(Atom { hydrogens, ..*of })
+        })
+        .collect();
+
+    // Who is bonded to whom, by place in `atoms`.
+    let mut bonded: Vec<Vec<usize>> = vec![Vec::new(); atoms.len()];
+    for draft in &drafts {
+        for bond in draft.component.molecule().bonds() {
+            let (a, b) = bond.atoms();
+            let (Some(a), Some(b)) = (draft.placed[a], draft.placed[b]) else {
+                continue;
+            };
+            let added = match bond.is_aromatic() {
+                true => {
+                    let order = AromaticOrder::try_from(bond.order())
+                        .expect("an aromatic bond of a molecule is single or double");
+                    builder.add_aromatic_bond(ids[a], ids[b], order)
+                }
+                false => builder.add_bond(ids[a], ids[b], bond.order()),
+            };
+            added.expect("two atoms of one component, bonded once in it");
+            bonded[a].push(b);
+            bonded[b].push(a);
+        }
+    }
+    for &(a, b, order) in &links.bonds {
+        builder
+            .add_bond(ids[a], ids[b], order)
+            .expect("two atoms not bonded in a component, joined once");
+        bonded[a].push(b);
+        bonded[b].push(a);
+    }
+
+    let point = |atom: &Placed<'_, '_>| atom.site.position;
+    let first = Positions::from_points(atoms.iter().map(point))
+        .unwrap_or_else(|e| unreachable!("each coordinate was read as a finite number: {e}"));
+
+    // Stereo: where the components state it, what the model shows.
+    let mut odd_centres = Vec::new();
+    let mut odd_bonds = Vec::new();
+    for (r, draft) in drafts.iter().enumerate() {
+        let component = draft.component.molecule();
+        for centre in component.stereocentres() {
+            let Some(at) = draft.placed[centre.centre()] else {
+                continue;
+            };
+            let Some(order) = centre_in_model(draft, centre.neighbours(), at, &ids, |i| {
+                (hydrogens[i], links.partners(i))
+            }) else {
+                continue;
+            };
+            let mut sorted = order;
+            sorted.sort();
+            let stated = match is_odd(&order) {
+                true => centre.winding().reversed(),
+                false => centre.winding(),
+            };
+            match shown_winding(&first, ids[at], sorted) {
+                Some(shown) => {
+                    let set = builder.set_tetrahedral(ids[at], sorted, shown);
+                    if set.is_ok() && shown != stated {
+                        odd_centres.push((ids[at], Disagreement::Opposite));
+                    }
+                }
+                None => odd_centres.push((ids[at], Disagreement::NotShown)),
+            }
+        }
+        for bond in component.bonds() {
+            let Some(stereo) = bond.stereo() else {
+                continue;
+            };
+            let (a, b) = bond.atoms();
+            let (x, y) = stereo.references();
+            let (Some(at_a), Some(at_b)) = (draft.placed[a], draft.placed[b]) else {
+                continue;
+            };
+            // The neighbour of `end` the molecule will tell the geometry
+            // by, and whether it is on the side of the component's own.
+            let reference = |end: usize, other: usize, of: AtomId, stated: AtomId| {
+                let lowest = bonded[end].iter().copied().filter(|&n| n != other).min()?;
+                let same_side = if atoms[lowest].residue == r {
+                    atoms[lowest].of == stated
+                } else {
+                    // An atom of another residue, in the place of the one
+                    // neighbour that left.
+                    let mut left = component
+                        .atom(of)
+                        .neighbours()
+                        .map(|n| n.id())
+                        .filter(|&n| draft.placed[n].is_none());
+                    let only = left.next().filter(|_| left.next().is_none())?;
+                    only == stated
+                };
+                Some((lowest, same_side))
+            };
+            let (Some((beside_a, same_a)), Some((beside_b, same_b))) =
+                (reference(at_a, at_b, a, x), reference(at_b, at_a, b, y))
+            else {
+                continue;
+            };
+            let stated = match same_a == same_b {
+                true => stereo.geometry(),
+                false => stereo.geometry().reversed(),
+            };
+            let ends = (ids[at_a], ids[at_b]);
+            match shown_geometry(&first, ids[beside_a], ends, ids[beside_b]) {
+                Some(shown) => {
+                    let set = builder.set_bond_stereo(
+                        (ids[at_a], ids[beside_a]),
+                        (ids[at_b], ids[beside_b]),
+                        shown,
+                    );
+                    if set.is_ok() && shown != stated {
+                        odd_bonds.push((ends, Disagreement::Opposite));
+                    }
+                }
+                None => odd_bonds.push((ends, Disagreement::NotShown)),
+            }
+        }
+    }
+
+    let molecule = builder.build(Hydrogens::AsStated)?;
+    odd_centres.sort_by_key(|&(atom, _)| atom);
+    let mut odd_bonds: Vec<_> = odd_bonds
+        .into_iter()
+        .map(|((a, b), how)| {
+            let bond = molecule.bond_between(a, b).expect("just added");
+            (bond.id(), how)
+        })
+        .collect();
+    odd_bonds.sort_by_key(|&(bond, _)| bond);
+
+    // The other models: the same atoms, wherever each is written.
+    let mut models = Ensemble::new(first);
+    let mut numbers: Vec<u32> = Vec::new();
+    for site in &file.sites {
+        if site.model != first_model && !numbers.contains(&site.model) {
+            numbers.push(site.model);
+        }
+    }
+    if !numbers.is_empty() {
+        let named: HashMap<(usize, &str), usize> = atoms
+            .iter()
+            .enumerate()
+            .map(|(i, atom)| ((atom.residue, atom.site.atom), i))
+            .collect();
+        let place: HashMap<u32, usize> = numbers.iter().enumerate().map(|(i, &n)| (n, i)).collect();
+        let mut points = vec![vec![None; atoms.len()]; numbers.len()];
+        for site in file.sites.iter().filter(|site| site.model != first_model) {
+            let Some(&r) = index.get(&site.residue) else {
+                continue;
+            };
+            let draft = &drafts[r];
+            let read = site.component == draft.component.id()
+                && (site.alternate.is_none() || site.alternate == draft.alternate);
+            let Some(&i) = named.get(&(r, site.atom)).filter(|_| read) else {
+                continue;
+            };
+            let point = &mut points[place[&site.model]][i];
+            if point.is_some() {
+                return Err(Error::DuplicateInModel {
+                    model: site.model,
+                    residue: describe(&site.residue),
+                    atom: site.atom.to_owned(),
+                });
+            }
+            *point = Some(site.position);
+        }
+        for (points, &model) in points.into_iter().zip(&numbers) {
+            let points: Vec<_> = points
+                .into_iter()
+                .enumerate()
+                .map(|(i, point)| {
+                    point.ok_or_else(|| Error::ModelsDiffer {
+                        model,
+                        residue: describe(&atoms[i].site.residue),
+                        atom: atoms[i].site.atom.to_owned(),
+                    })
+                })
+                .collect::<Result<_, _>>()?;
+            let positions = Positions::from_points(points)
+                .unwrap_or_else(|e| unreachable!("each coordinate was read as finite: {e}"));
+            models
+                .push(positions)
+                .unwrap_or_else(|e| unreachable!("a point for each atom: {e}"));
+        }
+    }
+
+    // Atoms of a component that are not in the model and did not leave
+    // on bonding. One that can leave has if what it was bonded to is now
+    // bonded to another residue instead.
+    let mut missing_atoms = Vec::new();
+    for (r, draft) in drafts.iter().enumerate() {
+        let component = draft.component.molecule();
+        let names: Vec<String> = component
+            .atoms()
+            .filter(|atom| atom.element != Element::Hydrogen)
+            .filter(|atom| draft.placed[atom.id()].is_none())
+            .filter(|atom| {
+                !draft.component.leaves(atom.id())
+                    || atom
+                        .neighbours()
+                        .filter_map(|n| draft.placed[n.id()])
+                        .any(|i| !around[i].made_up)
+            })
+            .map(|atom| draft.component.atom_name(atom.id()).to_owned())
+            .collect();
+        if !names.is_empty() {
+            missing_atoms.push(MissingAtoms {
+                residue: ResidueId(r as u32),
+                atoms: names,
+            });
+        }
+    }
+
+    let sites = atoms
+        .iter()
+        .map(|atom| {
+            let site = atom.site;
+            let occupancy = match site.occupancy {
+                None => Occupancy::FULL,
+                Some(share) => Occupancy::new(share).ok_or_else(|| Error::InvalidOccupancy {
+                    residue: describe(&site.residue),
+                    atom: site.atom.to_owned(),
+                    occupancy: share,
+                })?,
+            };
+            Ok(Site {
+                residue: ResidueId(atom.residue as u32),
+                name: site.atom.to_owned(),
+                occupancy,
+                b_factor: site.b_factor,
+                alternate: site.alternate.map(str::to_owned),
+            })
+        })
+        .collect::<Result<AtomMap<Site>, Error>>()?;
+    let residues = drafts
+        .iter()
+        .enumerate()
+        .map(|(r, draft)| Residue {
+            id: ResidueId(r as u32),
+            component: draft.component.id().to_owned(),
+            chain: residue_chain[r],
+            number: draft.key.sequence,
+            author_number: draft.key.author_sequence,
+            insertion: draft.key.insertion.map(str::to_owned),
+            atoms: draft.atoms.iter().map(|&i| ids[i]).collect(),
+        })
+        .collect();
+
+    Ok(Structure {
+        molecule,
+        models,
+        sites,
+        residues,
+        chains,
+        missing_atoms,
+        gaps,
+        unread,
+        departures: StereoMismatch {
+            centres: odd_centres,
+            bonds: odd_bonds,
+        },
+    })
+}
+
+/// The atoms that join one residue of a polymer to the next: the first
+/// is of the residue before, the second of the one after.
+const POLYMER_BONDS: [(&str, &str); 2] = [("C", "N"), ("O3'", "P")];
+
+impl Draft<'_, '_, '_> {
+    /// The atom of the model this residue names `name`.
+    fn atom(&self, name: &str) -> Option<usize> {
+        self.placed[self.component.atom(name)?]
+    }
+}
+
+/// What the model has around one of its atoms.
+struct Around {
+    /// Whether every neighbour that can leave on bonding and is not in
+    /// the model is made up for by a bond to another residue.
+    made_up: bool,
+    /// How many hydrogens the atom has that are not atoms of the model.
+    /// `None` if a neighbour is neither in the model nor made up for:
+    /// the atom's surroundings are not all there, and nor is what is
+    /// known of its hydrogens.
+    hydrogens: Option<u8>,
+}
+
+/// The bonds between residues.
+struct Links {
+    bonds: Vec<(usize, usize, BondOrder)>,
+    joined: HashSet<(usize, usize)>,
+    /// What those bonds add to each atom's bond sum.
+    valence: Vec<u8>,
+    /// Each atom's neighbours in other residues. Few atoms have any.
+    partners: HashMap<usize, Vec<usize>>,
+}
+
+impl Links {
+    fn new(atoms: usize) -> Links {
+        Links {
+            bonds: Vec::new(),
+            joined: HashSet::new(),
+            valence: vec![0; atoms],
+            partners: HashMap::new(),
+        }
+    }
+
+    /// Joins `a` and `b`, unless they already are.
+    fn add(&mut self, a: usize, b: usize, order: BondOrder) {
+        if !self.joined.insert((a.min(b), a.max(b))) {
+            return;
+        }
+        self.bonds.push((a, b, order));
+        for (x, y) in [(a, b), (b, a)] {
+            self.valence[x] = self.valence[x].saturating_add(order.valence());
+            self.partners.entry(x).or_default().push(y);
+        }
+    }
+
+    fn partners(&self, atom: usize) -> &[usize] {
+        self.partners.get(&atom).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The alternate location to read for a residue with these rows, or
+/// `None` if it has only one.
+fn choose<'a>(rows: &[&AtomSite<'a>], alternates: &Alternates) -> Option<&'a str> {
+    // Each alternate with the sum of its occupancies and how many atoms
+    // it has, in the order first written.
+    let mut tallies: Vec<(&str, f64, u32)> = Vec::new();
+    for row in rows {
+        let Some(name) = row.alternate else {
+            continue;
+        };
+        let occupancy = row.occupancy.unwrap_or(1.0);
+        match tallies.iter_mut().find(|(n, ..)| *n == name) {
+            Some((_, sum, count)) => {
+                *sum += occupancy;
+                *count += 1;
+            }
+            None => tallies.push((name, occupancy, 1)),
+        }
+    }
+    if let Alternates::Named(wanted) = alternates
+        && let Some(&(name, ..)) = tallies.iter().find(|(name, ..)| name == wanted)
+    {
+        return Some(name);
+    }
+    let mut best: Option<(&str, f64)> = None;
+    for (name, sum, count) in tallies {
+        let mean = sum / f64::from(count);
+        if best.is_none_or(|(_, most)| mean > most) {
+            best = Some((name, mean));
+        }
+    }
+    best.map(|(name, _)| name)
+}
+
+/// A component's centre as it is in the model: its four neighbours in
+/// the component's order, each as what is now in its place. `None` if
+/// that cannot be told.
+///
+/// A neighbour in the model is itself. A hydrogen that is not is the
+/// centre's one hydrogen held as a count. Any other that is not has left
+/// on bonding (the centre's hydrogens would not be known otherwise), and
+/// the atom of another residue bonded to the centre is where it was, if
+/// there is one such atom and one such place.
+fn centre_in_model<'x>(
+    draft: &Draft<'_, '_, '_>,
+    neighbours: [Neighbour; 4],
+    at: usize,
+    ids: &[AtomId],
+    about: impl Fn(usize) -> (Option<u8>, &'x [usize]),
+) -> Option<[Neighbour; 4]> {
+    let component = draft.component.molecule();
+    let (hydrogens, partners) = about(at);
+    let mut counted = match hydrogens? {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
+    let mut partners = partners.iter();
+    let mut stood_in = 0;
+    let mut order = neighbours;
+    for neighbour in &mut order {
+        let Neighbour::Atom(old) = *neighbour else {
+            continue;
+        };
+        *neighbour = match draft.placed[old] {
+            Some(new) => Neighbour::Atom(ids[new]),
+            None if counted && component.atom(old).element == Element::Hydrogen => {
+                counted = false;
+                Neighbour::Hydrogen
+            }
+            None => {
+                stood_in += 1;
+                Neighbour::Atom(ids[*partners.next()?])
+            }
+        };
+    }
+    let unplaced = order
+        .iter()
+        .filter(|n| !matches!(n, Neighbour::Atom(_)))
+        .count();
+    let told = stood_in <= 1 && partners.next().is_none() && !counted && unplaced <= 1;
+    told.then_some(order)
+}
+
+/// Whether sorting `order` takes an odd number of swaps, which turns a
+/// centre's winding round.
+fn is_odd(order: &[Neighbour; 4]) -> bool {
+    let mut inversions = 0;
+    for i in 0..4 {
+        for j in i + 1..4 {
+            if order[i] > order[j] {
+                inversions += 1;
+            }
+        }
+    }
+    inversions % 2 == 1
+}
+
+/// A residue as an error names it.
+fn describe(key: &ResidueKey<'_>) -> String {
+    let mut text = format!("chain {}", key.chain);
+    if let Some(number) = key.sequence {
+        text.push_str(&format!(", residue {number}"));
+    }
+    if let Some(number) = key.author_sequence {
+        let insertion = key.insertion.unwrap_or("");
+        text.push_str(&format!(" (the authors' {number}{insertion})"));
+    }
+    text
+}

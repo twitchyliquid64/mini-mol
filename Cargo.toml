@@ -8,6 +8,7 @@ members = [
     "crates/mm",
     "crates/parse",
     "crates/space",
+    "crates/structure",
     "crates/wasm",
 ]
 resolver = "3"
@@ -40,3 +41,4 @@ mm-draw = { path = "crates/draw" }
 mm-layout = { path = "crates/layout" }
 mm-parse = { path = "crates/parse" }
 mm-space = { path = "crates/space" }
+mm-structure = { path = "crates/structure" }

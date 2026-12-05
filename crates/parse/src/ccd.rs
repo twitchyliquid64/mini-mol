@@ -34,8 +34,8 @@
 //! where.
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, BondError, BondId, BondOrder, BuildError, Element, Hydrogens,
-    KekuleError, Locants, Molecule, MoleculeBuilder,
+    AromaticOrder, Atom, AtomId, AtomMap, BondError, BondId, BondOrder, BuildError, Element,
+    Hydrogens, KekuleError, Locants, Molecule, MoleculeBuilder,
 };
 use mm_space::{Conformer, Point3, Positions, StereoMismatch, perceive_stereo};
 use thiserror::Error;
@@ -50,6 +50,7 @@ pub struct Component {
     molecule: Molecule,
     /// Every atom by its name, in the molecule's order.
     names: Locants,
+    leaving: AtomMap<bool>,
     ideal: Option<Positions>,
     model: Option<Positions>,
     stereo_from: Option<Coordinates>,
@@ -120,6 +121,20 @@ impl Component {
     /// name the component gives it.
     pub fn locants(&self) -> &Locants {
         &self.names
+    }
+
+    /// Whether `atom` is one that leaves when the component is joined to
+    /// another: the CCD's `pdbx_leaving_atom_flag`. An amino acid's `OXT`
+    /// is, with the hydrogen on it and one of the nitrogen's, which
+    /// together are the water lost in making a peptide bond.
+    ///
+    /// A component written without the flag has no such atoms.
+    ///
+    /// # Panics
+    ///
+    /// If `atom` is not an atom of this component's molecule.
+    pub fn leaves(&self, atom: AtomId) -> bool {
+        self.leaving[atom]
     }
 
     /// Where one of the component's sets of coordinates puts each atom,
@@ -263,6 +278,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
     let mut ideal = Some(Vec::new());
     let mut model = Some(Vec::new());
     let mut centres = Vec::new();
+    let mut leaving = Vec::new();
     for row in category(block, "chem_comp_atom")?.rows() {
         let atom_name = required(&row, "chem_comp_atom", "atom_id")?;
         let symbol = required(&row, "chem_comp_atom", "type_symbol")?;
@@ -290,6 +306,11 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         if marked(&row, &["R", "S"]) {
             centres.push(atom);
         }
+        leaving.push(
+            row.get("pdbx_leaving_atom_flag")
+                .and_then(Value::as_text)
+                .is_some_and(|flag| flag.eq_ignore_ascii_case("Y")),
+        );
         for (points, columns) in [(&mut ideal, IDEAL), (&mut model, MODEL)] {
             match point(&row, atom_name, columns)? {
                 Some(point) => points.iter_mut().for_each(|points| points.push(point)),
@@ -371,6 +392,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         name,
         molecule,
         names,
+        leaving: leaving.into(),
         ideal,
         model,
         stereo_from,
