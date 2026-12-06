@@ -10,14 +10,14 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
 | `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, one shape laid over another with the RMSD between them, hydrogens given places, the surface a solvent can reach, and the turn that shows a shape broadside on. |
 | `mm-structure` (`crates/structure`) | Structures as files of the PDB give them. An mmCIF file and the components its residues name become one `Molecule` for the whole file, bonded within residues, along chains and where the file connects them, with the models' coordinates, chains, residues, occupancies and temperature factors laid over it. Says what is missing from the model and where its stereo is not its components'. |
-| `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation; molecular dynamics by velocity Verlet; and partial charges as points, with the electric field they make around the molecule and the energy they have from each other. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
+| `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation, all at once or a step at a time (`Fire`); molecular dynamics by velocity Verlet; and partial charges as points, with the electric field they make around the molecule and the energy they have from each other. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
 | `mm-qm` (`crates/qm`) | Quantum mechanics, as a demonstration: restricted Hartree–Fock in the STO-3G basis, for hydrogen to argon, from where the nuclei are and how many electrons there are. Gives the energy, the orbitals' energies, Mulliken charges, the dipole and the electrostatic potential. The same numbers as PySCF to seven places. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
-| `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. |
+| `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. Also a first 3D guess from a layout (`Layout::to_3d_guess`), as a start for minimisation. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. And in three dimensions, from a conformer: balls and sticks in SVG. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; building a peptide or a strand from its sequence; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |
-| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it, and turns one with coordinates about in three dimensions with the field of its charges around it. |
+| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it, and turns one with coordinates about in three dimensions with the field of its charges around it. It also relaxes a molecule from SMILES into 3D by energy minimisation, in a web worker. |
 
 ## Examples
 
@@ -742,6 +742,24 @@ caffeine.drawing.svg;     // "<svg ..."
 const atp = mm.shape(await (await fetch("https://files.rcsb.org/ligands/download/ATP.cif")).text());
 atp.atoms[0];             // { name: "PG", symbol: "P", x: ..., y: ..., z: ..., charge: ..., ... }
 atp.field.dots[0];        // { x: ..., y: ..., z: ..., potential: ..., colour: "#..." }
+
+// A molecule from SMILES, relaxed into 3D: a guess from its 2D layout,
+// with every hydrogen added, minimised by UFF one group of steps at a time.
+const relaxation = mm.relax("C1CCCCC1 cyclohexane");
+while (relaxation.frame.state === "running") relaxation.step(100);
+relaxation.frame.energy;  // kcal/mol, at a chair
+relaxation.free();
+```
+
+A minimisation can take seconds. On a page, run it in a web worker with `Relaxer` (`crates/wasm/js/relaxer.js`), which sends each frame of positions to a callback:
+
+```js
+import { Relaxer } from "./crates/wasm/js/relaxer.js";
+
+const run = new Relaxer().relax("CC(C)Cc1ccc(cc1)C(C)C(=O)O", {
+  onFrame: (frame) => draw(frame.positions), // x, y, z of each atom, as a Float64Array
+});
+const { frame, reason } = await run.done;    // reason: "converged", "maxSteps", "stopped", ...
 ```
 
 Build the module, and see the page that shows all of it for a molecule you type, and a molecule in three dimensions to turn about:
