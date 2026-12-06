@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Reference, references};
-use mm_sim::{Contacts, Limits, Potential, Simulation, Uff, minimise};
+use mm_sim::{Contacts, Fire, Limits, Potential, Simulation, Uff, minimise};
 use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Point3, add_hydrogens, clashes};
 use mm_structure::{Library, Structure};
 
@@ -41,6 +41,24 @@ fn ethane_settles_into_its_shape() {
     let turn = settled.dihedral(ids[2], ids[0], ids[1], ids[5]).unwrap();
     let from_staggered = (turn.degrees().abs() - 60.0).rem_euclid(120.0);
     assert!(from_staggered < 1.0 || from_staggered > 119.0, "{turn:?}");
+}
+
+#[test]
+fn a_fire_stepped_by_hand_matches_minimise() {
+    let ethanol = reference("CCO");
+    let uff = Uff::assign(all_atom(&ethanol)).unwrap();
+    let limits = Limits {
+        force: 0.01,
+        steps: 300,
+    };
+    let found = minimise(&uff, &ethanol.positions, limits).unwrap();
+
+    let mut fire = Fire::new(&uff, &ethanol.positions);
+    while fire.steps() < found.steps {
+        fire.step();
+    }
+    assert_eq!(fire.positions().unwrap(), found.positions);
+    assert_eq!((fire.energy(), fire.force()), (found.energy, found.force));
 }
 
 #[test]

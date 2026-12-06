@@ -11,6 +11,7 @@
 //!   is the electrostatic energy between the charges, as a potential
 //!   that you can add to [`Uff`].
 //! - [`minimise`] moves the atoms to the nearest local energy minimum.
+//!   A [`Fire`] does the same one step at a time.
 //! - A [`Simulation`] runs molecular dynamics with the velocity Verlet
 //!   integrator.
 //!
@@ -91,6 +92,6 @@ pub mod uff;
 
 pub use charges::{COULOMB, Coulomb, PointCharges};
 pub use dynamics::Simulation;
-pub use minimise::{Limits, Minimised, minimise};
+pub use minimise::{Fire, Limits, Minimised, minimise};
 pub use potential::Potential;
 pub use uff::{Contacts, Energy, Uff, Unparameterised};

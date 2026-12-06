@@ -14,5 +14,6 @@ mm-core.workspace = true
 mm-space.workspace = true
 
 [dev-dependencies]
+mm-layout.workspace = true
 mm-parse.workspace = true
 mm-structure.workspace = true

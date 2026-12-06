@@ -1,0 +1,50 @@
+//! Molecules from SMILES, given a 3D guess by their layout and minimised.
+
+use mm_core::Molecule;
+use mm_sim::{Limits, Uff, minimise};
+use mm_space::{Conformer, Positions, add_hydrogens};
+
+fn mol(smiles: &str) -> Molecule {
+    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+}
+
+/// Returns the minimised positions of `molecule` with all its hydrogens,
+/// from the 3D guess of its layout.
+fn relaxed(molecule: &Molecule) -> (Molecule, Positions) {
+    let guess = mm_layout::layout(molecule).to_3d_guess().unwrap();
+    let with_hydrogens = add_hydrogens(Conformer::new(molecule, &guess).unwrap()).unwrap();
+    let uff = Uff::assign(with_hydrogens.all_atom()).unwrap();
+    let found = minimise(&uff, &with_hydrogens.positions, Limits::default()).unwrap();
+    assert!(found.converged);
+    (with_hydrogens.molecule, found.positions)
+}
+
+#[test]
+fn cyclohexane_from_its_layout_becomes_a_chair() {
+    let (molecule, positions) = relaxed(&mol("C1CCCCC1"));
+    let settled = Conformer::new(&molecule, &positions).unwrap();
+    let ring: Vec<_> = molecule.atoms().take(6).map(|atom| atom.id()).collect();
+    let turns: Vec<f64> = (0..6)
+        .map(|i| {
+            let [a, b, c, d] = [0, 1, 2, 3].map(|k| ring[(i + k) % 6]);
+            settled.dihedral(a, b, c, d).unwrap().degrees()
+        })
+        .collect();
+    // In a chair, each ring dihedral is about 55° and the signs alternate.
+    for (turn, next) in turns.iter().zip(turns.iter().cycle().skip(1)) {
+        assert!((turn.abs() - 55.0).abs() < 5.0, "{turns:?}");
+        assert!(turn * next < 0.0, "{turns:?}");
+    }
+}
+
+#[test]
+fn a_centre_from_its_layout_keeps_its_configuration_when_minimised() {
+    for smiles in [
+        "C[C@H](N)C(=O)O",
+        "C[C@@H](N)C(=O)O",
+        "OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O",
+    ] {
+        let (molecule, positions) = relaxed(&mol(smiles));
+        assert!(Conformer::new(&molecule, &positions).is_ok(), "{smiles}");
+    }
+}
