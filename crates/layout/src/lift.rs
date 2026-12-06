@@ -1,6 +1,8 @@
 //! A first guess at 3D positions, made from a 2D layout:
 //! [`Layout::to_3d_guess`].
 
+use std::collections::VecDeque;
+
 use mm_core::{AtomId, AtomMap, Molecule};
 use mm_space::{Conformer, ConformerError, Point3, Positions, StereoMismatch};
 
@@ -25,12 +27,14 @@ const WEDGE_DEPTH: f64 = 1.0;
 /// wedge.
 const CENTRE_DEPTH: f64 = 0.4;
 
-/// The largest distance in ångströms that an atom moves out of the plane
-/// for no reason of stereochemistry. A molecule that is exactly flat is a
-/// saddle point of the energy for a ring that is not flat, such as
-/// cyclohexane. A small displacement lets minimisation leave the saddle
-/// point.
-const JITTER: f64 = 0.15;
+/// The distance in ångströms that each atom moves out of the plane for no
+/// reason of stereochemistry, up or down by turns along each path of
+/// bonds. A molecule that is exactly flat is a saddle point of the energy
+/// for a ring that is not flat, such as cyclohexane. The displacements let
+/// minimisation leave the saddle point. In a ring with an even number of
+/// atoms they alternate, which is the pattern of a chair, so a
+/// six-membered ring becomes a chair and not a twist-boat.
+const PUCKER: f64 = 0.25;
 
 impl Layout<'_> {
     /// Returns 3D positions for the atoms, made from this 2D layout. The
@@ -42,8 +46,9 @@ impl Layout<'_> {
     /// of the plane: towards the viewer (positive z) for a solid wedge,
     /// and away for a hashed wedge. The narrow end, the centre, moves a
     /// shorter distance in the opposite direction. Each atom also moves by
-    /// a small amount along z, so that minimisation can make a ring that is
-    /// not flat. The amount comes from the atom's index, so the result is
+    /// a small amount along z, up and down by turns along each path of
+    /// bonds, so that minimisation can make a ring that is not flat. A
+    /// six-membered ring starts as a flattened chair. The result is
     /// deterministic.
     ///
     /// The method then checks the positions against the stereochemistry
@@ -70,10 +75,7 @@ impl Layout<'_> {
     /// centres and double bonds that disagree at the best positions.
     pub fn to_3d_guess(&self) -> Result<Positions, StereoMismatch> {
         let molecule = self.molecule();
-        let mut depth: AtomMap<f64> = molecule
-            .atoms()
-            .map(|atom| jitter(atom.id().index()))
-            .collect();
+        let mut depth = pucker(molecule);
         for (bond, wedge) in self.wedges() {
             let wide = molecule
                 .bond(bond)
@@ -158,16 +160,31 @@ fn near<'m>(
     })
 }
 
-/// Returns a displacement along z for the atom at `index`, between
-/// `-JITTER` and `JITTER`. The value is a hash of the index (the output
-/// function of SplitMix64), so it is the same on every call.
-fn jitter(index: usize) -> f64 {
-    let mut z = (index as u64)
-        .wrapping_add(1)
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^= z >> 31;
-    let unit = (z >> 11) as f64 / (1u64 << 53) as f64;
-    (2.0 * unit - 1.0) * JITTER
+/// Returns a displacement along z for each atom: `PUCKER` if the atom is
+/// an even number of bonds from the first atom of its connected
+/// component, and `-PUCKER` if it is an odd number. The search is
+/// breadth-first, so the number is the shortest distance in bonds.
+fn pucker(molecule: &Molecule) -> AtomMap<f64> {
+    let mut depth: AtomMap<Option<f64>> = molecule.atoms().map(|_| None).collect();
+    for root in molecule.atoms() {
+        if depth[root.id()].is_some() {
+            continue;
+        }
+        depth[root.id()] = Some(PUCKER);
+        let mut queue = VecDeque::from([root.id()]);
+        while let Some(atom) = queue.pop_front() {
+            let next = -depth[atom].expect("an atom in the queue has a depth");
+            for neighbour in molecule.atom(atom).neighbours() {
+                if depth[neighbour.id()].is_none() {
+                    depth[neighbour.id()] = Some(next);
+                    queue.push_back(neighbour.id());
+                }
+            }
+        }
+    }
+    depth
+        .values()
+        .iter()
+        .map(|depth| depth.expect("the search reaches every atom"))
+        .collect()
 }
