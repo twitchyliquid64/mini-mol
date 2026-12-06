@@ -37,7 +37,7 @@ pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
     assert_eq!(orbitals.p().len(), p, "{name}: {orbitals}");
     assert_eq!(Some(orbitals.hybridisation()), atom.hybridisation());
     // σ bonds are in hybrids and π bonds are in p orbitals. The reverse
-// never occurs.
+    // never occurs.
     assert!(
         orbitals
             .hybrids()
