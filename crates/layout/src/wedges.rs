@@ -31,7 +31,7 @@ impl WedgeStyle {
 
     /// Returns the out-of-plane displacement of the wide end of the bond.
     /// Towards the viewer is positive.
-    fn depth(self) -> f64 {
+    pub(crate) fn depth(self) -> f64 {
         match self {
             WedgeStyle::Solid => 1.0,
             WedgeStyle::Hashed => -1.0,

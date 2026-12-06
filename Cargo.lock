@@ -189,6 +189,7 @@ version = "0.0.1"
 dependencies = [
  "mm-core",
  "mm-parse",
+ "mm-space",
 ]
 
 [[package]]

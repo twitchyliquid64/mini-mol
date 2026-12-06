@@ -79,6 +79,10 @@
 //! collinear, bonds of uneven length, and cis/trans geometry or
 //! tetrahedral centres drawn incorrectly.
 //!
+//! [`Layout::to_3d_guess`] lifts a layout into 3D. The result is a rough
+//! start for energy minimisation that agrees with the stereochemistry of
+//! the molecule.
+//!
 //! Some faults are unavoidable. A 2D drawing of a cage cannot keep all
 //! bond lengths equal. A morphinan always has one crossed bond, because
 //! the bridge to its nitrogen must pass over ring B, as in textbook
@@ -90,6 +94,7 @@
 mod assemble;
 mod faults;
 mod frame;
+mod lift;
 mod point;
 mod quality;
 mod rings;
