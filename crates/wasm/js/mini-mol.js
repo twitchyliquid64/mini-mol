@@ -12,6 +12,14 @@
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
 //
+//   const relaxation = mm.relax("C1CCCCC1 cyclohexane");
+//   while (relaxation.frame.state === "running") relaxation.step(100);
+//   relaxation.frame.energy;        // kcal/mol, at the minimum
+//   relaxation.free();
+//
+// A relaxation can take seconds. On a web page, run it in a worker with
+// `Relaxer` from relaxer.js, so that the page does not stop responding.
+//
 // The shape of a report is written down in mini-mol.d.ts. It runs in a
 // browser and in Node alike; in Node, give `load` the module's bytes.
 
@@ -47,6 +55,91 @@ export class ShapeError extends Error {
   constructor(message) {
     super(message);
     this.name = "ShapeError";
+  }
+}
+
+/** Why a molecule could not be relaxed, when its SMILES could be read. */
+export class RelaxError extends Error {
+  /**
+   * @param {string} input The SMILES of the molecule, trimmed.
+   * @param {string} message
+   */
+  constructor(input, message) {
+    super(message);
+    this.name = "RelaxError";
+    /** The SMILES of the molecule, trimmed. */
+    this.input = input;
+  }
+}
+
+/**
+ * Makes the error for a report of `mm_relax_start` that has `ok` false:
+ * a `SmilesError` if the input is not SMILES, otherwise a `RelaxError`.
+ */
+export function relaxError(report) {
+  return "offset" in report.error
+    ? new SmilesError(report.input, report.error)
+    : new RelaxError(report.input, report.error.message);
+}
+
+/**
+ * An energy minimisation of a molecule in progress. Make one with
+ * `MiniMol.relax`. Each call to `step` moves the atoms towards the
+ * nearest energy minimum. Call `free` at the end: the relaxation holds
+ * memory in the module until then.
+ */
+export class Relaxation {
+  #step;
+  #free;
+  #handle;
+
+  /** @internal Use `MiniMol.relax`. */
+  constructor(report, step, free) {
+    this.#handle = report.handle;
+    this.#step = step;
+    this.#free = free;
+    /** The SMILES, trimmed. */
+    this.input = report.input;
+    /** The title after the SMILES, if there was one. */
+    this.name = report.name;
+    /** The formula, with every hydrogen. */
+    this.formula = report.formula;
+    /** Every atom, the hydrogens added at the end. */
+    this.atoms = report.atoms;
+    this.bonds = report.bonds;
+    /** The latest frame. */
+    this.frame = report.frame;
+  }
+
+  /**
+   * Takes up to `steps` steps and returns the new frame. Takes none once
+   * the state is no longer `"running"`.
+   *
+   * @param {number} [steps]
+   * @returns {import("./mini-mol.d.ts").Frame}
+   */
+  step(steps = 100) {
+    if (this.#handle === null) {
+      throw new Error("the relaxation is freed");
+    }
+    const report = this.#step(this.#handle, steps);
+    if (!report.ok) {
+      throw new Error(report.error.message);
+    }
+    this.frame = report.frame;
+    return this.frame;
+  }
+
+  /** Frees the relaxation's memory. A second call does nothing. */
+  free() {
+    if (this.#handle !== null) {
+      this.#free(this.#handle);
+      this.#handle = null;
+    }
+  }
+
+  [Symbol.dispose]() {
+    this.free();
   }
 }
 
@@ -98,6 +191,31 @@ export class MiniMol {
     return shape;
   }
 
+  /**
+   * Reads a SMILES string, with or without a title after it, and starts
+   * an energy minimisation of the molecule by the Universal Force Field.
+   * The atoms start at a guess made from the 2D drawing, with every
+   * hydrogen added as an atom.
+   *
+   * @param {string} input The SMILES: `C1CCCCC1 cyclohexane`.
+   * @returns {Relaxation}
+   * @throws {SmilesError} If `input` is not SMILES.
+   * @throws {RelaxError} If there is no 3D guess or no force field
+   *   parameters for the molecule.
+   */
+  relax(input) {
+    const report = this.#call("mm_relax_start", input);
+    if (!report.ok) {
+      throw relaxError(report);
+    }
+    const { mm_relax_step, mm_relax_free } = this.#exports;
+    return new Relaxation(
+      report,
+      (handle, steps) => this.#read(mm_relax_step(handle, steps)),
+      (handle) => mm_relax_free(handle),
+    );
+  }
+
   /** Calls an export that takes a string and returns JSON. */
   #call(name, text) {
     const { memory, mm_alloc, mm_free } = this.#exports;
@@ -112,6 +230,12 @@ export class MiniMol {
     } finally {
       mm_free(input, bytes.length);
     }
+    return this.#read(output);
+  }
+
+  /** Reads the JSON of a result at `output`, and frees the result. */
+  #read(output) {
+    const { memory, mm_free } = this.#exports;
     const length = new DataView(memory.buffer).getUint32(output, true);
     try {
       const json = new Uint8Array(memory.buffer, output + HEADER, length);

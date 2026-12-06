@@ -17,6 +17,92 @@ export class MiniMol {
    * Component Dictionary, in three dimensions.
    */
   shape(cif: string): Shape;
+  /**
+   * Starts an energy minimisation of the molecule that `input` writes, by
+   * the Universal Force Field, from a guess made from its 2D drawing.
+   */
+  relax(input: string): Relaxation;
+}
+
+/** Why a molecule could not be relaxed, when its SMILES could be read. */
+export class RelaxError extends Error {
+  /** The SMILES, trimmed. */
+  input: string;
+}
+
+/**
+ * An energy minimisation in progress. Call `free` at the end: the
+ * relaxation holds memory in the module until then.
+ */
+export class Relaxation implements RelaxReport {
+  input: string;
+  name: string | null;
+  formula: string;
+  atoms: RelaxAtom[];
+  bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
+  /** The latest frame. */
+  frame: Frame;
+  /** Takes up to `steps` steps (100 by default) and returns the new frame. */
+  step(steps?: number): Frame;
+  /** Frees the relaxation's memory. A second call does nothing. */
+  free(): void;
+  [Symbol.dispose](): void;
+}
+
+/**
+ * A molecule for energy minimisation, with every hydrogen as an atom.
+ * Lengths are in ångströms and energies in kcal/mol.
+ */
+export interface RelaxReport {
+  /** The SMILES, trimmed. */
+  input: string;
+  /** The title after the SMILES, if there was one. */
+  name: string | null;
+  /** With every hydrogen: `C6H12`. */
+  formula: string;
+  /** The atoms of the SMILES in order, then the hydrogens added. */
+  atoms: RelaxAtom[];
+  bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
+  /** Frame 0: the guess, before any step. */
+  frame: Frame;
+}
+
+export interface RelaxAtom {
+  index: number;
+  symbol: string;
+  /** The atom's van der Waals radius. */
+  radius: number;
+  /** The colour models give its element, as CSS. */
+  colour: string;
+  /** Its atom type in the Universal Force Field: `C_3`, `O_R`. */
+  type: string;
+  /** True for a hydrogen that the SMILES did not write as an atom. */
+  added: boolean;
+}
+
+/** The state of a relaxation after a number of steps. */
+export interface Frame {
+  steps: number;
+  /** The energy, in kcal/mol; null if it is not finite. */
+  energy: number | null;
+  /** The largest force on any atom, in kcal/mol/Å. */
+  force: number | null;
+  /**
+   * `converged` when the largest force is at most 0.01 kcal/mol/Å.
+   * `diverged` when the energy or a position is not finite. In either
+   * state, a step changes nothing.
+   */
+  state: "running" | "converged" | "diverged";
+  /**
+   * False if a stereocentre or a double bond no longer has the
+   * configuration that the SMILES states.
+   */
+  stereoKept: boolean;
+  /**
+   * x, y and z of each atom in turn. A Float64Array when the frame comes
+   * from the worker.
+   */
+  positions: number[] | Float64Array;
 }
 
 export class ShapeError extends Error {}
