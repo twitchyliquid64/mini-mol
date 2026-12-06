@@ -92,8 +92,8 @@ const PARENTS: &[Parent] = &[
         "N1 C2 N3 C4 C5 C6 N7 C8 N9",
         "1-2 2-3 3-4 4-5 5-6 6-1 5-7 7-8 8-9 9-4",
     ),
-    // Rings A to D of gonane: A and B share 5-10, B and C 8-9, C and D
-    // 13-14.
+    // Rings A to D of gonane. A and B share 5-10, B and C share 8-9, and
+    // C and D share 13-14.
     parent(
         "steroid",
         "C1 C2 C3 C4 C5 C6 C7 C8 C9 C10 C11 C12 C13 C14 C15 C16 C17",
@@ -177,8 +177,8 @@ fn numbered(mol: &Molecule, system: &RingSystem, parent: &Parent) -> Option<Vec<
         return None;
     }
     let in_system = |atom: AtomId| system.atoms().binary_search(&atom).is_ok();
-    // Whether something other than hydrogen hangs off a ring atom, and
-    // whether a hydrogen does.
+    // Whether a ring atom has a substituent other than hydrogen, and
+    // whether it has a hydrogen.
     let substituted = |atom: AtomId| {
         mol.atom(atom)
             .neighbours()
@@ -202,7 +202,8 @@ fn numbered(mol: &Molecule, system: &RingSystem, parent: &Parent) -> Option<Vec<
                 .zip(&atoms)
                 .all(|(&atom, &(element, _))| mol.atom(atom).element == element)
         })
-        // The first of the best, so that ties fall the same way each time.
+        // `min_by_key` takes the first best order. Thus ties always give
+        // the same result.
         .min_by_key(|order| {
             let places = |wanted: &dyn Fn(AtomId) -> bool| -> Vec<usize> {
                 (0..order.len()).filter(|&i| wanted(order[i])).collect()

@@ -181,7 +181,7 @@ fn conjugated_lone_pairs_sit_in_the_p_orbital() {
     assert_eq!(orbitals("c1cc[nH]c1", 3), "sp2 (σ, σ, σH) p (lone pair)");
     assert_eq!(orbitals("CC(=O)N", 3), "sp2 (σ, σH, σH) p (lone pair)");
     assert_eq!(orbitals("Nc1ccccc1", 0), "sp2 (σ, σH, σH) p (lone pair)");
-    // Furan's oxygen has one pair in the ring and one in the plane.
+    // Furan's oxygen has one lone pair in the π system and one in the plane.
     assert_eq!(
         orbitals("c1ccoc1", 3),
         "sp2 (σ, σ, lone pair) p (lone pair)"
@@ -231,7 +231,7 @@ fn empty_orbitals() {
     assert_eq!(orbitals("[CH3+]", 0), "sp2 (σH, σH, σH) p (empty)");
     assert_eq!(orbitals("FB(F)F", 1), "sp2 (σ, σ, σ) p (empty)");
     assert_eq!(orbitals("CB(C)C", 1), "sp2 (σ, σ, σ) p (empty)");
-    // A singlet carbene: its pair in a hybrid, its p orbital empty.
+    // A singlet carbene has its lone pair in a hybrid and an empty p orbital.
     assert_eq!(orbitals("[CH2]", 0), "sp2 (σH, σH, lone pair) p (empty)");
 }
 
@@ -239,7 +239,7 @@ fn empty_orbitals() {
 fn radicals() {
     assert_eq!(orbitals("[CH3]", 0), "sp2 (σH, σH, σH) p (radical)");
     assert_eq!(orbitals("[NH2]", 0), "sp2 (σH, σH, lone pair) p (radical)");
-    // The vinyl radical's odd electron has the free p orbital to itself.
+    // The vinyl radical's unpaired electron is alone in the free p orbital.
     assert_eq!(orbitals("C=[CH]", 1), "sp (σ, σH) p (π, radical)");
 }
 
@@ -249,7 +249,7 @@ fn hydrogens_as_atoms_have_a_1s() {
     assert_eq!(orbitals("[H]O[H]", 1), "sp3 (σ, σ, lone pair, lone pair)");
     assert_eq!(orbitals("[H][H]", 0), "s (σ)");
     assert_eq!(orbitals("[H-]", 0), "s (lone pair)");
-    // A bare proton and a hydrogen atom have no domains to hybridise.
+    // A proton and a hydrogen atom have no electron domains to hybridise.
     assert_eq!(orbitals("[H+]", 0), "none");
     assert_eq!(orbitals("[H]", 0), "none");
 }
@@ -266,7 +266,7 @@ fn charge_separated_groups() {
         "sp2 (σ, lone pair, lone pair) p (lone pair)"
     );
     assert_eq!(orbitals("C[S+]([O-])C", 1), "sp3 (σ, σ, σ, lone pair)");
-    // Carbon monoxide, C⁻≡O⁺: a lone pair on each end.
+    // Carbon monoxide, C⁻≡O⁺, has a lone pair on each atom.
     assert_eq!(orbitals("[C-]#[O+]", 0), "sp (σ, lone pair) p (π, π)");
     assert_eq!(orbitals("[C-]#[O+]", 1), "sp (σ, lone pair) p (π, π)");
     // Azide's middle nitrogen.
@@ -276,7 +276,7 @@ fn charge_separated_groups() {
 #[test]
 fn double_bonds_past_an_octet_have_no_answer() {
     // DMSO and dimethyl sulfone drawn with S=O, and nitromethane drawn
-    // with two N=O.
+    // with two N=O, get no orbital assignment at the central atom.
     assert_eq!(orbitals("CS(=O)C", 1), "none");
     assert_eq!(orbitals("CS(=O)(=O)C", 1), "none");
     assert_eq!(orbitals("CN(=O)=O", 1), "none");
@@ -285,27 +285,27 @@ fn double_bonds_past_an_octet_have_no_answer() {
         orbitals("CS(=O)C", 2),
         "sp2 (σ, lone pair, lone pair) p (π)"
     );
-    // SF₆'s sulfur has six domains, past any hybridisation here.
+    // SF₆'s sulfur has six domains. No hybridisation here supports six.
     assert_eq!(orbitals("FS(F)(F)(F)(F)F", 1), "none");
 }
 
 #[test]
 fn bonds_to_metals() {
-    // A Grignard reagent's carbon shares its bond with magnesium.
+    // A Grignard reagent's carbon has a σ bond to magnesium.
     assert_eq!(orbitals("C[Mg]Br", 0), "sp3 (σ, σH, σH, σH)");
     assert_eq!(orbitals("C[Mg]Br", 1), "none");
-    // Ammonia and water lend copper a pair.
+    // Ammonia and water donate a lone pair to copper.
     assert_eq!(orbitals("[NH3][Cu]", 0), "sp3 (dative, σH, σH, σH)");
     assert_eq!(orbitals("[OH2][Cu]", 0), "sp3 (dative, σH, σH, lone pair)");
-    // A metal carbonyl as drawn: a σ bond to nickel and C≡O.
+    // A metal carbonyl as drawn, with a σ bond to nickel and C≡O.
     assert_eq!(orbitals("[Ni]C#O", 1), "sp (σ, σ) p (π, π)");
 }
 
 #[test]
 fn a_pyridine_bound_to_a_metal_lends_its_lone_pair() {
     let mut b = MoleculeBuilder::new();
-    // Hydrogens left to be inferred: the bond to copper is a lent pair, so
-    // the nitrogen takes none.
+    // The hydrogens are inferred. The bond to copper is dative, so the
+    // nitrogen gets no hydrogens.
     let mut ring = vec![b.add_atom(Element::Nitrogen)];
     ring.extend((0..5).map(|_| b.add_atom(Element::Carbon)));
     for i in 0..6 {
@@ -333,12 +333,12 @@ fn a_pyridine_bound_to_a_metal_lends_its_lone_pair() {
 
 #[test]
 fn metal_bound_ligands_read_from_smiles() {
-    // σ bonds in the order written: the ring, the copper, then the ring again.
+    // σ bonds are in the written order: ring, copper, then ring again.
     assert_eq!(orbitals("C1=CC=N([Cu])C=C1", 3), "sp2 (σ, dative, σ) p (π)");
     assert_eq!(orbitals("CN(C)(C)[Cu]", 1), "sp3 (σ, σ, σ, dative)");
     assert_eq!(orbitals("CP(C)(C)[Pd]", 1), "sp3 (σ, σ, σ, dative)");
     assert_eq!(orbitals("CS(C)[Fe]", 1), "sp3 (σ, σ, dative, lone pair)");
-    // An amido ligand shares a bond with copper, and keeps its pair.
+    // An amido ligand has a σ bond to copper and keeps its lone pair.
     assert_eq!(orbitals("N[Cu]", 0), "sp3 (σ, σH, σH, lone pair)");
     for input in [
         "C1=CC=N([Cu])C=C1",
@@ -387,7 +387,7 @@ fn counting_occupants() {
     let acetylene = read("C#C");
     let bond = acetylene.bonds().next().unwrap().id();
     let carbon = orbitals_of(&acetylene, 0).unwrap();
-    // Any bond id stands for the kind.
+    // The count uses only the occupant kind, so any bond id works.
     assert_eq!(carbon.count(Occupant::Pi(bond)), 2);
     assert_eq!(carbon.all().count(), 4);
 }

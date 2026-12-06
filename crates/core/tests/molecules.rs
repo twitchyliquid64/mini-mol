@@ -149,8 +149,8 @@ fn glycine_formula_and_weight() {
 
 #[test]
 fn glycine_hydrogens_fill_each_atom_to_a_normal_valence() {
-    // The hydrogens were written in by hand; check they are what the valence
-    // table would have inferred.
+    // The hydrogens are set by hand. Check that they agree with the valence
+    // table.
     let (mol, _) = glycine();
     for atom in mol.atoms() {
         let total = atom.bond_sum() + atom.hydrogens.unwrap();
@@ -164,8 +164,8 @@ fn glycine_hydrogens_fill_each_atom_to_a_normal_valence() {
 
 #[test]
 fn glycine_hydrogens_are_inferred_from_the_skeleton() {
-    // The same skeleton with every hydrogen count left unknown comes out
-    // with the counts written by hand in `glycine()`.
+    // Inference on the same skeleton with unknown hydrogen counts gives
+    // the counts that `glycine()` sets by hand.
     let (expected, _) = glycine();
     let mut b = MoleculeBuilder::new();
     for atom in expected.atoms() {
@@ -185,7 +185,7 @@ fn water_with_explicit_hydrogen_atoms_gets_no_more() {
     let mol = water_explicit().infer_hydrogens();
     let oxygen = mol.atoms().find(|a| a.element == Element::Oxygen).unwrap();
     assert_eq!(oxygen.hydrogens, Some(0));
-    // The hydrogen atoms are full: one bond each, nothing more to add.
+    // Each hydrogen atom has one bond, so it gets no implicit hydrogens.
     assert!(mol.atoms().all(|a| a.hydrogens == Some(0)));
     assert_eq!(formula(&mol)[&Element::Hydrogen], 2);
 }
@@ -198,7 +198,7 @@ fn glycine_backbone_bonds() {
     assert_eq!(carboxyl.degree(), 3);
     assert_eq!(carboxyl.bond_sum(), 4);
 
-    // The carbonyl oxygen is double bonded, the hydroxyl single.
+    // The carbonyl oxygen has a double bond. The hydroxyl has a single bond.
     let order_to = |id| {
         carboxyl
             .bonds()
@@ -222,8 +222,8 @@ fn walking_glycine_from_the_nitrogen_reaches_every_atom() {
     let (mol, g) = glycine();
     let order = walk(&mol, g.amine_n);
     assert_eq!(order.len(), mol.len());
-    // Breadth first along a chain: N, then alpha C, then the carboxyl C,
-    // then its two oxygens.
+    // Breadth-first order along the chain: N, alpha C, carboxyl C, then the
+    // two oxygens.
     assert_eq!(&order[..3], [g.amine_n, g.alpha_c, g.carboxyl_c]);
 }
 

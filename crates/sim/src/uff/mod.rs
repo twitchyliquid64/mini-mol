@@ -193,7 +193,7 @@ impl Uff {
             let (wave, slope) = cos_multiple(term.order, cos);
             energy.torsions += 0.5 * term.v * (1.0 - term.cos_term * wave);
             let slope = -0.5 * term.v * term.cos_term * slope;
-            // How the cosine changes with each of the four vectors.
+            // The gradient of the cosine for each of the four vectors.
             let (ga, gb) = (b.cross(on_t), on_t.cross(a));
             let (gc, gd) = (d.cross(on_u), on_u.cross(c));
             push(term.atoms[0], ga * -slope);
@@ -232,8 +232,8 @@ impl Uff {
             }
             let sixth = (term.distance * term.distance / squared).powi(3);
             energy.van_der_waals += term.depth * (sixth * sixth - 2.0 * sixth);
-            // The slope of the energy along the line between the two,
-            // over the distance.
+            // The derivative of the energy along the line between the atoms,
+            // divided by the distance.
             let slope = -12.0 * term.depth * (sixth * sixth - sixth) / squared;
             push(term.a, step * slope);
             push(term.b, step * -slope);
@@ -409,9 +409,9 @@ fn is_flat(atom: AtomRef<'_>) -> bool {
 /// that have none.
 fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
     let molecule = all_atom.molecule();
-    // An atom is in a conjugated system if it is flat and bonded, not by
-    // its double bond, to another flat atom; or doubly bonded to one
-    // that is.
+    // An atom is in a conjugated system if it is planar and has a single
+    // bond to another planar atom. An atom with a multiple bond to such an
+    // atom is also conjugated.
     let beside_flat = AtomMap::from_fn(molecule, |id| {
         let atom = molecule.atom(id);
         is_flat(atom)
@@ -439,7 +439,7 @@ fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
                 Hybridisation::Sp3 => "3",
                 Hybridisation::S => return None,
             };
-            // Boron has no type of its own for a conjugated or a linear atom.
+            // Boron has no type for a conjugated or linear atom. Use B_2.
             row(&format!("{symbol}_{suffix}")).or_else(|| row(&format!("{symbol}_2")))
         };
         let found = match atom.element {
@@ -458,8 +458,8 @@ fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
                 0..=3 => row("P_3+3"),
                 _ => row("P_3+5"),
             },
-            // One type, or the first of several that differ in the shape
-            // they give a metal's bonds.
+            // Use the only type of the element. If several types differ
+            // in the metal's bond geometry, use the first.
             element => ROWS.iter().find(|row| element_of(row) == Some(element)),
         };
         match found {
@@ -603,8 +603,8 @@ fn assign(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameteri
                 let (v, n, cos_term) = match (shape(row_b), shape(row_c)) {
                     (Shape::Tetrahedral, Shape::Tetrahedral) => {
                         if order == 1.0 && is_chalcogen(row_b) && is_chalcogen(row_c) {
-                            // Two lone-pair atoms, as in a peroxide or a
-                            // disulfide, stand at right angles.
+                            // Two atoms with lone pairs, as in a peroxide or a
+                            // disulfide, prefer a torsion of 90°.
                             let barrier = |row: &Row| -> f64 {
                                 match element_of(row) {
                                     Some(Element::Oxygen) => 2.0,
@@ -641,7 +641,8 @@ fn assign(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameteri
                 });
             }
         }
-        // The barrier is the bond's, shared among the ways round it.
+        // The barrier belongs to the bond. Divide it among all
+        // torsions about the bond.
         let count = (torsions.len() - from) as f64;
         for torsion in &mut torsions[from..] {
             torsion.v /= count;
@@ -667,7 +668,7 @@ fn assign(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameteri
                     .any(|n| n.element == Element::Oxygen && shape(of(n)) == Shape::Trigonal);
             (if carbonyl { 50.0 } else { 6.0 }, 1.0, -1.0, 0.0)
         } else {
-            // How far out of its neighbours' plane the atom sits.
+            // The equilibrium inversion angle, in degrees.
             let out: f64 = match centre.element {
                 Element::Phosphorus => 84.4339,
                 Element::Arsenic => 86.9735,
@@ -686,7 +687,7 @@ fn assign(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameteri
                 centre: i(centre),
                 plane: [around[turn], around[(turn + 1) % 3]],
                 axis: around[(turn + 2) % 3],
-                // One term for each neighbour as the axis.
+                // There is one term for each neighbour as the axis.
                 k: k / 3.0,
                 c0,
                 c1,

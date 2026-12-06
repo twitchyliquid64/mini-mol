@@ -66,7 +66,7 @@ fn from_far_off_an_ion_is_a_point_and_a_molecule_a_dipole() {
     let far = centre + Vec3::new(300.0, 400.0, 0.0);
     let potential = charges.potential_at(far);
     assert!((potential - -COULOMB / 500.0).abs() < 0.01, "{potential}");
-    // At an atom the charges being points shows.
+    // At an atom, the potential is infinite because the charges are points.
     assert!(
         charges
             .potential_at(acetate.positions.as_slice()[0])
@@ -76,8 +76,8 @@ fn from_far_off_an_ion_is_a_point_and_a_molecule_a_dipole() {
     let ethanol = reference("CCO");
     let charges = PointCharges::gasteiger(all_atom(&ethanol));
     let dipole = charges.dipole();
-    // About a debye and a half, which is ethanol's 1.7 less what
-    // charges at the atoms cannot show.
+    // About 1.5 debye. Ethanol's dipole is 1.7 debye, but charges at the
+    // atoms cannot show all of it.
     let debye = dipole.length() * 4.803;
     assert!((1.0..2.2).contains(&debye), "{debye}");
     let centre = ethanol.positions.centroid().unwrap();
@@ -127,7 +127,7 @@ fn a_force_is_how_the_energy_falls_as_its_atom_moves() {
                 );
             }
         }
-        // What one atom does to another, the other does back.
+        // Each force between two atoms has an equal and opposite force.
         let net = forces.iter().fold(Vec3::ZERO, |sum, &force| sum + force);
         assert!(net.length() < 1e-9);
     }
@@ -135,8 +135,8 @@ fn a_force_is_how_the_energy_falls_as_its_atom_moves() {
 
 #[test]
 fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
-    // In a peroxide's four atoms only the two hydrogens are three bonds
-    // apart.
+    // In the four atoms of a peroxide, only the two hydrogens are three
+    // bonds apart.
     let peroxide = reference("OO");
     let all = all_atom(&peroxide);
     let charges = PointCharges::gasteiger(all);
@@ -152,12 +152,12 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
     let energy = coulomb.energy(peroxide.positions.as_slice());
     assert!((energy - expected).abs() < 1e-9 && energy > 0.0);
 
-    // In water, less. And water is eighty times less.
+    // In water, the energy is 80 times smaller.
     let in_water = coulomb.clone().in_dielectric(80.0);
     let wet = in_water.energy(peroxide.positions.as_slice());
     assert!((wet - energy / 80.0).abs() < 1e-12);
 
-    // Pairs out of reach are left out.
+    // The potential ignores pairs beyond the cutoff.
     let near = Coulomb::new(&charges, Contacts::Within(0.5));
     assert_eq!(near.energy(peroxide.positions.as_slice()), 0.0);
     assert_eq!(coulomb.atoms(), 4);
@@ -181,11 +181,11 @@ fn two_potentials_are_one() {
     assert_eq!(energy, both.energy(at));
     assert_eq!(forces, apart);
 
-    // Downhill on the sum, and still L-alanine at the bottom.
+    // Minimising the sum lowers the energy, and the result is L-alanine.
     let found = minimise(&both, &alanine.positions, Limits::default()).unwrap();
     assert!(found.converged && found.energy < energy);
     assert!(Conformer::new(&alanine.molecule, &found.positions).is_ok());
-    // Not where UFF alone would stop.
+    // The result differs from the minimum of UFF alone.
     let alone = minimise(&uff, &alanine.positions, Limits::default()).unwrap();
     let moved = alone
         .positions
@@ -208,7 +208,7 @@ fn potentials_for_different_molecules_do_not_add() {
 
 #[test]
 fn a_molecule_the_same_at_both_ends_has_next_to_no_dipole() {
-    // Not none: the shape was knocked out of true.
+    // The dipole is not zero because the shape is not exactly symmetric.
     let ethane = reference("CC");
     let charges = PointCharges::gasteiger(all_atom(&ethane));
     assert!(charges.dipole().length() * 4.803 < 0.2);
@@ -222,15 +222,16 @@ fn an_ions_dipole_goes_with_it_and_can_be_measured_from_anywhere() {
     let motion = Rigid::translation(shift);
     let moved = all_atom(&acetate).moved(&motion).unwrap();
     let there = PointCharges::gasteiger(AllAtom::new(moved.conformer()).unwrap());
-    // From the middle of the atoms, the same wherever the ion is.
+    // About the centre of the atoms, the dipole does not depend on the
+    // position of the ion.
     assert!((here.dipole() - there.dipole()).length() < 1e-9);
     assert!(here.dipole().length() > 0.1);
-    // From a fixed point, not: it changes by the charge times the move.
+    // About a fixed point, it changes by the charge times the translation.
     let fixed = Point3::ORIGIN;
     let change = there.dipole_about(fixed) - here.dipole_about(fixed);
     assert!((change - shift * -1.0).length() < 1e-9);
 
-    // With no charge it is the same from anywhere.
+    // For a neutral molecule, the dipole is the same about every point.
     let ethanol = reference("CCO");
     let ethanol = PointCharges::gasteiger(all_atom(&ethanol));
     let far = Point3::new(100.0, 200.0, -50.0);

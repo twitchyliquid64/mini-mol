@@ -105,16 +105,16 @@ fn function(
     let l = powers.iter().sum::<usize>() as i32;
     let mut primitives = [0, 1, 2].map(|i| {
         let a = exponents[i];
-        // What makes one Gaussian's square come to one: right for s and
-        // p, which is all there is here.
+        // The factor that normalises one Gaussian. It is correct for s and
+        // p functions, which are the only functions here.
         let norm = (2.0 * a / std::f64::consts::PI).powf(0.75) * (4.0 * a).sqrt().powi(l);
         Primitive {
             exponent: a,
             weight: weights[i] * norm,
         }
     });
-    // And the three together: the published weights are right to seven
-    // or so figures, and this makes the function's square one exactly.
+    // Then normalise the sum of the three. The published weights have
+    // about seven significant figures. This makes the norm exactly one.
     let mut square = 0.0;
     for a in &primitives {
         for b in &primitives {

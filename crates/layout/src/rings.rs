@@ -47,8 +47,8 @@ pub(crate) fn layout_system<'m>(mol: &'m Molecule, system: &'m RingSystem) -> Sy
     let rings = &frame.rings;
     let mut placed: Vec<Option<Point>> = vec![None; frame.len()];
 
-    // Start from the ring fused to the most others, so the rest grow
-    // outwards from the middle.
+    // Start with the ring that is fused to the most other rings. The other
+    // rings then grow outwards from the middle.
     let ring_bonds = |i: usize| mol.ring(system.rings()[i]).bonds();
     let fused = |i: usize| {
         (0..rings.len())
@@ -59,8 +59,8 @@ pub(crate) fn layout_system<'m>(mol: &'m Molecule, system: &'m RingSystem) -> Sy
         polygon(&rings[first], 0, Point::default(), FRAC_PI_2, &mut placed);
     }
 
-    // Then whichever unfinished ring has the most atoms placed already: it
-    // is the most constrained, so it goes first.
+    // Then place the unfinished ring that has the most placed atoms. It is
+    // the most constrained ring, so it goes next.
     loop {
         let count = |ring: &[usize]| ring.iter().filter(|&&a| placed[a].is_some()).count();
         let next = rings
@@ -76,9 +76,9 @@ pub(crate) fn layout_system<'m>(mol: &'m Molecule, system: &'m RingSystem) -> Sy
         .map(|p| p.expect("every atom of a ring system is on a ring"))
         .collect();
 
-    // A bridged system can come out of that with bonds stretched or atoms
-    // on top of one another. If so, it is laid out again as a whole, which
-    // gives a few drawings to choose from.
+    // This method can give a bridged system with stretched bonds or with
+    // atoms on top of each other. In that case, lay out the whole system
+    // again. This gives some candidate drawings.
     let mut drawings = if is_clean(&frame, &placed) {
         vec![placed]
     } else {
@@ -192,8 +192,9 @@ fn close(frame: &Frame, ring: &[usize], placed: &mut [Option<Point>]) {
     let is_placed: Vec<bool> = ring.iter().map(|&a| placed[a].is_some()).collect();
     let anchors = is_placed.iter().filter(|&&p| p).count();
 
-    // Sharing no bond with what is placed: a polygon pointing away from it.
-    // A ring system's rings always share bonds, so this is only a fallback.
+    // If the ring shares no bond with the placed atoms, draw it as a polygon
+    // that points away from them. The rings of a ring system always share
+    // bonds, so this case is only a fallback.
     if anchors <= 1 {
         let anchor = is_placed.iter().position(|&p| p).unwrap_or(0);
         let (at, inward) = match placed[ring[anchor]] {
@@ -230,7 +231,7 @@ fn close(frame: &Frame, ring: &[usize], placed: &mut [Option<Point>]) {
         }
         let to = at(placed, start + step);
 
-        // The arc can bulge either side of the line between its ends: take
+        // The arc can bulge to either side of the line between its ends. Use
         // the side with more room.
         let score = |points: &[Point]| -> f64 {
             points
@@ -268,9 +269,9 @@ fn arc(from: Point, to: Point, count: usize, side: f64) -> Vec<Point> {
             .collect();
     }
 
-    // The angle one bond spans at the circle's centre. The chord that
-    // `steps` bonds span falls steadily as it grows, from `steps` when the
-    // arc is flat to nothing when it closes on itself.
+    // Find the angle that one bond spans at the centre of the circle. The
+    // chord of `steps` bonds decreases as this angle increases. It is
+    // `steps` when the arc is flat and zero when the arc closes.
     let span = |angle: f64| (steps * angle / 2.0).sin() / (angle / 2.0).sin();
     let (mut low, mut high) = (1e-9, TAU / steps);
     for _ in 0..60 {
@@ -337,8 +338,8 @@ fn enclosed(frame: &Frame, drawing: &[Point]) -> usize {
             .map(|&n| (drawing[n] - at).angle().rem_euclid(TAU))
             .collect();
         angles.sort_by(f64::total_cmp);
-        // A way out down the middle of any gap between its ring bonds will
-        // do: at a ring fusion, two of the three lead into rings.
+        // A path out through the middle of any gap between its ring bonds is
+        // enough. At a ring fusion, two of the three gaps lead into rings.
         let way_out = angles.iter().enumerate().any(|(i, &angle)| {
             let gap = match angles.get(i + 1) {
                 Some(next) => next - angle,
@@ -411,13 +412,13 @@ fn relax(frame: &Frame, drawing: &[Point]) -> Vec<Vec<Point>> {
     let mut rings: Vec<&Vec<usize>> = frame.rings.iter().collect();
     rings.sort_by_key(|ring| (Reverse(ring.len()), *ring));
 
-    // Where to start from: the positions given, relaxed; and with each of
-    // the larger rings as the outline, the Tutte embedding inside it, as it
-    // is and relaxed.
+    // Make the start positions. The first is the given positions, relaxed.
+    // For each of the largest rings as the outline, add the Tutte embedding
+    // inside it, without and with relaxation.
     let mut candidates: Vec<Vec<Point>> = vec![majorise(drawing.to_vec(), &hops, &[])];
     for ring in rings.iter().take(4) {
-        // The ring as the outline, and the atoms off it bunched in the
-        // middle, spread a little.
+        // Put the ring on the outline. Put the other atoms close together
+        // in the middle, spread a little.
         let k = ring.len();
         let radius = 0.5 / (PI / k as f64).sin();
         let mut start = vec![Point::default(); n];
@@ -441,8 +442,8 @@ fn relax(frame: &Frame, drawing: &[Point]) -> Vec<Vec<Point>> {
         .into_iter()
         .map(|points| {
             let points = scaled(points, bonds);
-            // A crossing is worse than a pair of atoms too close, but not
-            // than a dozen.
+            // A crossing costs as much as three pairs of atoms that are too
+            // close.
             let faults = 3 * crossings(&points, bonds)
                 + 2 * atoms_on_bonds(&points, bonds, ON_BOND)
                 + 2 * badly_bent(&points, bonds)
@@ -452,8 +453,8 @@ fn relax(frame: &Frame, drawing: &[Point]) -> Vec<Vec<Point>> {
         })
         .collect();
     ranked.sort_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)));
-    // Ones that differ only by a turn or a mirror image are one drawing:
-    // their stress is the same.
+    // Drawings that differ only by a rotation or a reflection have the
+    // same stress. Keep only one of them.
     ranked.dedup_by(|x, y| x.0 == y.0 && (x.1 - y.1).abs() < 1e-6);
     ranked
         .into_iter()
@@ -586,8 +587,8 @@ fn stress(points: &[Point], hops: &[Vec<usize>]) -> f64 {
 fn majorise(mut points: Vec<Point>, hops: &[Vec<usize>], fixed: &[bool]) -> Vec<Point> {
     let is_fixed = |i: usize| fixed.get(i).copied().unwrap_or(false);
     let n = points.len();
-    // Majorisation cannot pull apart two atoms in the same place, so each is
-    // first nudged a little round a circle by index.
+    // Majorisation cannot separate two atoms at the same position. Thus,
+    // first move each atom a small distance in a direction set by its index.
     for (i, point) in points.iter_mut().enumerate() {
         if !is_fixed(i) {
             *point = *point + Point::unit(TAU * i as f64 / n as f64) * 0.05;
@@ -640,7 +641,7 @@ mod tests {
         for pair in all.windows(2) {
             assert!((pair[0].distance(pair[1]) - 1.0).abs() < 1e-6);
         }
-        // Bulging left of the line, which is up.
+        // The arc bulges to the left of the line, which is up.
         assert!(points.iter().all(|p| p.y > 0.0));
         let centre = centroid(all.iter().copied());
         for p in &all {

@@ -310,7 +310,7 @@ mod tests {
         assert_eq!(names.label(a), Some(Name::First));
         let written = names.map_labels(|name| format!("{name:?}")).unwrap();
         assert_eq!(written.atom("Second"), Some(b));
-        // Written alike, two labels are one too many.
+        // Two labels that map to the same string give an error.
         assert!(names.map_labels(|_| "same".to_owned()).is_err());
     }
 }

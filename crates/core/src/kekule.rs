@@ -58,7 +58,7 @@ pub(crate) fn assign(
         })
         .collect();
 
-    // The open bonds a double bond could go on: both ends need one.
+    // Find the open bonds that can become double. Both ends must need one.
     let mut options: Vec<Vec<(usize, usize)>> = vec![Vec::new(); atoms.len()];
     for &bond in open {
         let (a, b) = (bonds[bond].a.index(), bonds[bond].b.index());
@@ -68,8 +68,8 @@ pub(crate) fn assign(
         }
     }
 
-    // Pair each connected group on its own, so a failure in one group
-    // never sends the search back through another.
+    // Pair each connected group separately. A failure in one group then
+    // does not make the search backtrack through another group.
     let mut matched: Vec<Option<usize>> = vec![None; atoms.len()];
     let mut seen = vec![false; atoms.len()];
     for start in 0..atoms.len() {
@@ -98,7 +98,7 @@ pub(crate) fn assign(
 
     for (i, bond) in matched.into_iter().enumerate() {
         if let Some(bond) = bond {
-            // Each double bond is recorded at both ends; set it once.
+            // Each double bond is recorded at both ends. Set it only once.
             if bonds[bond].a.index() == i {
                 bonds[bond].order = BondOrder::Double;
             }

@@ -57,7 +57,7 @@ fn forces_are_the_ones_rdkit_gives() {
         let mut forces = vec![Vec3::ZERO; uff.atoms()];
         uff.add_forces(reference.positions.as_slice(), &mut forces);
         for (force, gradient) in forces.iter().zip(&reference.gradient) {
-            // A force is the gradient turned round.
+            // A force is the negative of the gradient.
             let off = (*force + *gradient).length();
             assert!(
                 off < 1e-5 * gradient.length().max(1.0),
@@ -94,7 +94,7 @@ fn a_force_is_how_the_energy_falls_as_its_atom_moves() {
                 forces[atom]
             );
         }
-        // Nothing pushes the molecule as a whole.
+        // The net force on the molecule is zero.
         let net = forces.iter().fold(Vec3::ZERO, |sum, &force| sum + force);
         assert!(net.length() < 1e-8, "{}", reference.smiles);
     }
@@ -104,13 +104,13 @@ fn a_force_is_how_the_energy_falls_as_its_atom_moves() {
 fn atoms_are_typed_by_element_and_surroundings() {
     assert_eq!(heavy_types("CCO"), ["C_3", "C_3", "O_3"]);
     assert_eq!(heavy_types("C=CC"), ["C_2", "C_2", "C_3"]);
-    // Conjugated, in a ring or out of one.
+    // Conjugated atoms get resonant types, in a ring or not in a ring.
     assert_eq!(heavy_types("c1ccccc1"), ["C_R"; 6]);
     assert_eq!(heavy_types("C=CC=C"), ["C_R"; 4]);
     assert_eq!(heavy_types("CC(N)=O"), ["C_3", "C_R", "N_R", "O_R"]);
     assert_eq!(heavy_types("CC(C)=O"), ["C_3", "C_2", "C_3", "O_2"]);
     assert_eq!(heavy_types("N#CC"), ["N_1", "C_1", "C_3"]);
-    // Sulfur and phosphorus by how many bonds they have.
+    // The types of sulfur and phosphorus depend on their number of bonds.
     assert_eq!(heavy_types("CSC"), ["C_3", "S_3+2", "C_3"]);
     assert_eq!(heavy_types("CS(C)=O"), ["C_3", "S_3+4", "C_3", "O_2"]);
     assert_eq!(
@@ -130,13 +130,14 @@ fn every_kind_of_term_is_there_for_what_has_it() {
     let ethane = terms("CC");
     assert!(ethane.bonds > 0.0 && ethane.angles > 0.0 && ethane.torsions > 0.0);
     assert_eq!(ethane.inversions, 0.0);
-    // Acetone's carbon is held in the plane of its three neighbours.
+    // An inversion term keeps acetone's carbon in the plane of its three
+    // neighbours.
     assert!(terms("CC(C)=O").inversions > 0.0);
-    // Chloromethane has no two atoms three bonds apart or more.
+    // Chloromethane has no pair of atoms three or more bonds apart.
     let chloromethane = terms("CCl");
     assert_eq!(chloromethane.van_der_waals, 0.0);
     assert_eq!(chloromethane.torsions, 0.0);
-    // A triple bond has no torsion about it.
+    // A triple bond has no torsion term.
     assert_eq!(terms("C#CC").torsions, 0.0);
 }
 
@@ -173,13 +174,14 @@ fn contacts_within_a_reach_are_the_near_ones() {
     let all_atom = AllAtom::new(conformer).unwrap();
     let at = toluene.positions.as_slice();
     let every = Uff::assign(all_atom).unwrap().terms(at);
-    // Nothing in toluene is 20 Å from anything else in it.
+    // No two atoms in toluene are 20 Å apart.
     let far = Uff::assign_with(all_atom, Contacts::Within(20.0))
         .unwrap()
         .terms(at);
     assert!((every.van_der_waals - far.van_der_waals).abs() < 1e-9);
     assert_eq!(every.bonds, far.bonds);
-    // Within 3 Å some pairs are left out, and only they.
+    // A 3 Å cutoff removes some pairs. It changes only the van der Waals
+    // term.
     let near = Uff::assign_with(all_atom, Contacts::Within(3.0))
         .unwrap()
         .terms(at);

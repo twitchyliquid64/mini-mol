@@ -428,7 +428,7 @@ struct Basis {
 impl Basis {
     fn of(mol: &Molecule) -> Basis {
         let mut orbitals: Vec<Orbital> = Vec::new();
-        // Each atom's p orbitals, with the π bond each is an end of.
+        // The p orbitals of each atom, and the π bond that each one ends.
         let mut of_atom: AtomMap<Vec<(usize, Option<BondId>)>> = AtomMap::new(mol, Vec::new());
         for atom in mol.atoms() {
             let held: Vec<(u8, Option<BondId>)> = match atom.valence_orbitals() {
@@ -440,8 +440,8 @@ impl Basis {
                         bond => (occupant.electrons(), bond),
                     })
                     .collect(),
-                // Taken as it is with its charges apart: one electron, and
-                // a pair on the second of its oxygens.
+                // Use the charge-separated form: the nitrogen has one
+                // electron, and the second oxygen has a pair.
                 None if is_nitro_past_octet(atom) => vec![(1, None)],
                 None => Vec::new(),
             };
@@ -463,8 +463,8 @@ impl Basis {
         for bond in mol.bonds() {
             let (a, b) = bond.atoms();
             if bond.order() == BondOrder::Single {
-                // Side by side, the first p orbital of each and then the
-                // second.
+                // Join the first p orbitals of the two atoms, then the
+                // second p orbitals.
                 pairs.extend(
                     of_atom[a]
                         .iter()
@@ -480,7 +480,7 @@ impl Basis {
                     .map(|&(orbital, _)| orbital)
                     .collect();
                 match of_atom[atom][..] {
-                    // The nitrogen of a nitro group, above.
+                    // The nitrogen of a nitro group (see above).
                     [(only, None)] if own.is_empty() => vec![only],
                     _ => own,
                 }
@@ -489,7 +489,7 @@ impl Basis {
         }
 
         // An atom of the third period or a halogen keeps its lone pairs in
-        // its hybrids, but one of them still overlaps a π system beside it.
+        // hybrid orbitals. One pair still overlaps an adjacent π system.
         for atom in mol.atoms() {
             let donor = matches!(
                 atom.element,
@@ -530,8 +530,8 @@ impl Basis {
             }
         }
 
-        // One for each alkyl group on each carbon, so that a CH₂ between
-        // two systems does not make them one.
+        // Add one group orbital for each alkyl group on each carbon. Thus a
+        // CH₂ between two systems does not join them into one system.
         for atom in mol.atoms().filter(|atom| atom.element == Element::Carbon) {
             let Some(&(carbon, _)) = of_atom[atom.id()].first() else {
                 continue;
@@ -565,7 +565,8 @@ impl Basis {
             joined[x].push((y, k));
             joined[y].push((x, k));
         }
-        // An end of a π bond whose other end has no orbital for it.
+        // Mark an end of a π bond as dangling if the other end has no
+        // orbital for the bond.
         for &(orbital, bond) in of_atom.values().iter().flatten() {
             if bond.is_some() && joined[orbital].is_empty() {
                 orbitals[orbital].kind = Kind::Dangling;
@@ -592,7 +593,8 @@ impl Basis {
         let electrons: u32 = members.iter().map(|&o| held(o)).sum();
         let energies = eigenvalues(matrix.clone(), n);
         let whole = filled_energy(&energies, electrons).expect("room for its own electrons");
-        // Lowest first: the orbitals holding electrons, then the rest.
+        // The energies are in order, lowest first: the occupied orbitals,
+        // then the empty orbitals.
         let full = (electrons / 2) as usize;
         let homo = match electrons {
             0 => None,
@@ -600,8 +602,8 @@ impl Basis {
         };
         let lumo = energies.get(full).copied();
 
-        // What the system loses without one atom, the rest holding `left`
-        // electrons.
+        // The energy that the system loses when one atom is removed and
+        // the remaining orbitals hold `left` electrons.
         let without = |row: usize, left: Option<u32>| -> Cost {
             let Some(left) = left else {
                 return Cost::NotPossible;
@@ -630,11 +632,11 @@ impl Basis {
                     induced,
                     ..
                 } = self.orbitals[orbital];
-                // The two electrons end on the atom, which holds them at
-                // its own energy.
+                // The two electrons go to the atom, at the energy of its
+                // own orbital.
                 let giving = without(row, electrons.checked_sub(2)).map(|lost| lost - 2.0 * h);
-                // The new bond is the stronger for the pull of the atom's
-                // neighbours.
+                // The charge induced by the neighbours makes the new bond
+                // stronger.
                 let taking = || without(row, Some(electrons)).map(|lost| lost - 1.5 * induced);
                 let gives = match given {
                     0 => Gives::Nothing {
@@ -653,7 +655,8 @@ impl Basis {
                 PiAtom { atom, gives }
             })
             .collect();
-        // The level of a group standing in as a donor is not the system's.
+        // Count only the electrons in the system's own orbitals. The HOMO
+        // of a donor group is not the HOMO of the system.
         let own_electrons: u32 = members.iter().filter(|&&o| own(o)).map(|&o| held(o)).sum();
         PiSystem {
             atoms,
@@ -736,7 +739,7 @@ fn is_alkyl(atom: AtomRef<'_>) -> bool {
 /// bond.
 fn parameters(atom: AtomRef<'_>, electrons: u8, in_pi_bond: bool) -> (f64, f64) {
     let cation = atom.charge > 0;
-    // An anion's pair is held less tightly.
+    // An anion holds its pair less tightly.
     let anion = if atom.charge < 0 { 1.0 } else { 0.0 };
     let pair = electrons == 2 && !in_pi_bond;
     match atom.element {
@@ -744,12 +747,12 @@ fn parameters(atom: AtomRef<'_>, electrons: u8, in_pi_bond: bool) -> (f64, f64) 
         Element::Boron => (-0.5, 0.7),
         // The nitrogen of a nitro group.
         Element::Nitrogen if is_nitro(atom) => (2.0, 1.0),
-        // An iminium ion is a carbocation beside an amine's lone pair,
-        // written another way, and is given the same numbers.
+        // An iminium ion is a carbocation next to the lone pair of an
+        // amine, drawn in a different way. It gets the same parameters.
         Element::Nitrogen if pair || cation => (0.9 - anion, 1.0),
         Element::Nitrogen => (0.5, 1.0),
-        // The O⁻ of a nitro group or an N-oxide with its charges apart,
-        // which is the O of the same thing written with a double bond.
+        // The O⁻ of a charge-separated nitro group or N-oxide. It gets the
+        // parameters of the O in the form with a double bond.
         Element::Oxygen if pair && atom.neighbours().any(|to| to.charge > 0) => (1.0, 1.0),
         Element::Oxygen if pair || cation => (1.5 - anion, 1.0),
         Element::Oxygen => (1.0, 1.0),
@@ -761,7 +764,7 @@ fn parameters(atom: AtomRef<'_>, electrons: u8, in_pi_bond: bool) -> (f64, f64) 
         Element::Sulfur | Element::Selenium => (0.5, 0.8),
         Element::Phosphorus if pair => (0.75, 0.75),
         Element::Phosphorus => (0.2, 0.8),
-        // By how much more electronegative than carbon it is.
+        // Use the difference in electronegativity from carbon.
         other => {
             let pull = other.electronegativity().unwrap_or(2.55) - 2.55;
             if pair { (pull + 1.0, 0.6) } else { (pull, 0.8) }
@@ -778,7 +781,8 @@ fn eigenvalues(mut a: Vec<f64>, n: usize) -> Vec<f64> {
     }
     let mut d = vec![0.0; n];
     let mut e = vec![0.0; n];
-    // The reduction, a row at a time from the last, in the lower triangle.
+    // Reduce the matrix one row at a time, from the last row. Use only the
+    // lower triangle.
     for i in (1..n).rev() {
         let l = i - 1;
         let scale: f64 = (0..=l).map(|k| a[i * n + k].abs()).sum();
@@ -821,12 +825,12 @@ fn eigenvalues(mut a: Vec<f64>, n: usize) -> Vec<f64> {
     for i in 0..n {
         d[i] = a[i * n + i];
     }
-    // `d` is now the diagonal, and `e` the elements beside it.
+    // `d` now holds the diagonal, and `e` holds the off-diagonal elements.
     e.rotate_left(1);
     e[n - 1] = 0.0;
     for l in 0..n {
         for _ in 0..64 {
-            // The first place at or after `l` where the matrix splits.
+            // Find the first index at or after `l` where the matrix splits.
             let mut m = l;
             while m + 1 < n {
                 let size = d[m].abs() + d[m + 1].abs();
@@ -923,7 +927,8 @@ mod tests {
 
     #[test]
     fn eigenvalues_of_a_full_matrix() {
-        // The trace and the sum of squares are kept, whatever the matrix.
+        // For any matrix, the eigenvalues keep the trace and the sum of
+        // squares.
         let n = 12;
         let mut matrix = vec![0.0; n * n];
         let mut seed = 7_u64;

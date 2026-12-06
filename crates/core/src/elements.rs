@@ -244,7 +244,7 @@ impl Element {
     /// highest-energy electrons of the element fill.
     pub const fn block(self) -> Block {
         match (self, self.group().number()) {
-            // Helium sits over the noble gases but fills only 1s.
+            // Helium is in the noble gas group, but it fills only 1s.
             (Element::Helium, _) | (_, 1 | 2) => Block::S,
             (_, 3..=12) => Block::D,
             _ => Block::P,
@@ -381,7 +381,7 @@ mod tests {
         let s = Element::Sulfur; // normal valences 2, 4, 6
         assert_eq!(s.implicit_hydrogens(0), Some(2)); // H2S
         assert_eq!(s.implicit_hydrogens(1), Some(1)); // thiol
-        assert_eq!(s.implicit_hydrogens(3), Some(1)); // up to 4
+        assert_eq!(s.implicit_hydrogens(3), Some(1)); // valence 4
         assert_eq!(s.implicit_hydrogens(4), Some(0)); // sulfoxide
         assert_eq!(s.implicit_hydrogens(6), Some(0)); // sulfone
         assert_eq!(Element::Carbon.implicit_hydrogens(0), Some(4)); // methane
@@ -392,7 +392,7 @@ mod tests {
         for &element in Element::ALL {
             let main_group = element.group().is_main_group();
             let has_valences = !element.normal_valences().is_empty();
-            // Group 12 counts too: d-block, but always two bonds.
+            // Group 12 is in the d-block, but it always makes two bonds.
             let expected = main_group || element.group() == 12;
             assert_eq!(has_valences, expected, "{element:?}");
             assert!(element.normal_valences().is_sorted(), "{element:?}");
@@ -410,7 +410,7 @@ mod tests {
 
     #[test]
     fn table_periods_and_groups_are_in_range() {
-        // The table builds these directly, skipping the range check.
+        // The table makes these values directly, without the range check.
         for &element in Element::ALL {
             assert!(Period::new(element.period().number()).is_some());
             assert!(Group::new(element.group().number()).is_some());

@@ -210,7 +210,7 @@ fn handed(smiles: &str, handedness: Handedness) -> String {
     match handedness {
         Handedness::L => smiles.to_owned(),
         Handedness::Unstated => smiles.replace('@', ""),
-        // Each centre is written @ or @@; swap them by way of a mark.
+        // Each centre is written @ or @@. Swap them through a temporary mark.
         Handedness::D => smiles
             .replace("@@", "!")
             .replace('@', "@@")
@@ -275,8 +275,8 @@ pub fn peptide(
             (true, Some(cap)) => End::Capped(cap),
             (false, _) => End::Peptide,
         };
-        // The nitrogen gives up a hydrogen for whatever is bonded to it,
-        // and the acid its OH.
+        // A joined nitrogen loses one hydrogen, and a joined acid loses its
+        // OH.
         let hydroxyl = residue.atom(AminoAtom::OXT);
         let mut cannot_join = false;
         let new = b.append(molecule, |atom| {
@@ -399,9 +399,9 @@ pub fn nucleic_acid(
             (molecule, nucleoside)
         });
 
-        // The phosphate on this nucleotide's 5′ oxygen: its phosphorus,
-        // its double bonded oxygen and its OH, or two OH at the end of
-        // the strand.
+        // Add the phosphate on the 5′ oxygen of this nucleotide: a
+        // phosphorus, a double bonded oxygen and one OH. The first
+        // nucleotide of the strand gets two OH.
         let phosphate = (i > 0 || options.five_prime_phosphate).then(|| {
             use NucleotideAtom::{OP1, OP2, OP3, P};
             let phosphorus = b.add_atom(atom(Element::Phosphorus, 0));

@@ -35,14 +35,14 @@ fn labels_are_written_with_small_figures() {
     assert_eq!(draw("[O-2]"), "O²⁻\n");
     assert_eq!(draw("[13CH4]"), "¹³CH₄\n");
     assert_eq!(draw("O"), "H₂O\n");
-    // Ethanol's hydroxyl, whichever end it is drawn at.
+    // Ethanol's hydroxyl can be written as OH or HO, by the side it is on.
     let ethanol = draw("CCO");
     assert!(ethanol.contains("OH") || ethanol.contains("HO"));
 }
 
 #[test]
 fn hydrogens_with_bonds_either_side_go_on_a_line_of_their_own() {
-    // The nitrogen of pyrrolidine has a bond to each side: its H goes
+    // The nitrogen of pyrrolidine has a bond on each side. Its H goes
     // above or below it, in the same column.
     let drawing = draw("C1CCNC1");
     let lines: Vec<Vec<char>> = drawing.lines().map(|l| l.chars().collect()).collect();
@@ -80,7 +80,7 @@ fn a_drawing_is_shrunk_to_fit_its_columns() {
     let fitted = draw_with(decane, &style);
     assert!(width(&free) > 40);
     assert!(width(&fitted) <= 40);
-    // Room to spare changes nothing.
+    // A width larger than the drawing changes nothing.
     let roomy = TextStyle {
         columns: Some(500),
         ..TextStyle::default()
@@ -96,17 +96,17 @@ fn colour_is_only_on_request() {
         ..TextStyle::default()
     };
     let coloured = draw_with("CCO", &style);
-    // Oxygen is red, and the colour is put back after it.
+    // Oxygen is red, and a reset code follows it.
     assert!(coloured.contains("\u{1b}[91m"));
     assert!(coloured.contains("\u{1b}[0m"));
-    // Nothing but carbons has nothing to colour.
+    // A molecule with only carbons gets no colour codes.
     assert!(!draw_with("CCCC", &style).contains('\u{1b}'));
 }
 
 #[test]
 fn wedges_are_drawn_solid_or_dotted() {
-    // The two alanines differ only in which way the wedge to the methyl
-    // or the nitrogen goes, so only in how that bond is drawn.
+    // The two alanines differ only in the direction of the wedge to the
+    // methyl or the nitrogen. Thus only the drawing of that bond differs.
     let (l, d) = (draw("N[C@@H](C)C(=O)O"), draw("N[C@H](C)C(=O)O"));
     assert_ne!(l, d);
 }

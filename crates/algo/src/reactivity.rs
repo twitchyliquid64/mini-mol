@@ -283,7 +283,7 @@ fn sites_of(mol: &Molecule) -> ReactiveSites {
     }
     share_between_oxygens(mol, &mut found);
 
-    // From a place on Mayr's scale to a score.
+    // Converts a value on Mayr's scale to a score.
     let listed = |sites: &AtomMap<Option<(SiteKind, f64)>>, least: f64, span: f64| {
         sites
             .iter()
@@ -428,13 +428,13 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     let free = orbitals.hybrids().contains(&Occupant::LonePair);
     let anion = atom.charge < 0;
     let around: Vec<AtomRef<'_>> = atom.heavy_neighbours().collect();
-    // A pair on an atom bonded to a cation is half of a bond written with
-    // its charges apart, as in a nitro group or a sulfoxide.
+    // A lone pair on an atom bonded to a cation is part of a
+    // charge-separated bond, as in a nitro group or a sulfoxide.
     let beside_cation = around.iter().any(|to| to.charge > 0);
     let on_oxo = around.iter().any(|to| has_oxo(*to));
-    // The oxygen of an S=O or a P=O itself.
+    // The oxygen of an S=O or a P=O is not a nucleophile.
     let oxo = is(atom, Element::Oxygen) && around.len() == 1 && on_oxo && !anion;
-    // Nor are the oxygens of a nitro group nucleophiles.
+    // The oxygens of a nitro group are not nucleophiles.
     let nitro = is(atom, Element::Oxygen)
         && around.iter().any(|to| {
             is(*to, Element::Nitrogen)
@@ -459,8 +459,8 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         // An N-oxide.
         Element::Oxygen if anion && beside_cation => (SiteKind::LonePair, 8.0),
         Element::Oxygen if anion => (SiteKind::LonePair, 17.0),
-        // The oxygen of a C=O, more willing where the carbon has a donor,
-        // as an amide's does.
+        // The oxygen of a C=O. It is more nucleophilic when the carbon has
+        // a donor, as in an amide.
         Element::Oxygen if around.len() == 1 && atom.hydrogen_count() == 0 => {
             let cost = pi.electrophile_cost(atom.id()).energy().unwrap_or(1.1);
             (SiteKind::LonePair, 2.0 + 12.0 * (1.1 - cost))
@@ -484,15 +484,15 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
             };
             (SiteKind::LonePair, scale)
         }
-        // A halide ion. One bonded to carbon holds its pairs too tightly.
+        // A halide ion. A halogen on carbon holds its pairs too tightly.
         Element::Iodine if atom.degree() == 0 => (SiteKind::LonePair, 14.0),
         Element::Bromine if atom.degree() == 0 => (SiteKind::LonePair, 12.0),
         Element::Chlorine if atom.degree() == 0 => (SiteKind::LonePair, 10.0),
         Element::Fluorine if atom.degree() == 0 => (SiteKind::LonePair, 5.0),
         _ => return,
     };
-    // The end of an isocyanate or an isothiocyanate holds its pair in line
-    // with the next double bond.
+    // The terminal atom of an isocyanate or an isothiocyanate holds its
+    // pair in line with the next double bond.
     let cumulated = !is(atom, Element::Oxygen)
         && atom.bonds().any(|(bond, to)| {
             bond.order() == BondOrder::Double && to.hybridisation() == Some(Hybridisation::Sp)
@@ -500,7 +500,8 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     if cumulated {
         scale -= 8.0;
     }
-    // A carbon giving its pair to a π system is scored as part of it.
+    // A carbon that gives its pair to a π system gets its score as part of
+    // that system.
     if is(atom, Element::Carbon) && gives_pair(pi, atom) {
         return;
     }
@@ -513,7 +514,8 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         let gained = pi.pair_delocalisation(atom.id()).energy().unwrap_or(0.0);
         scale -= HELD * gained * gained;
     }
-    // A sulfonamide's nitrogen, a sulfonate's or a phosphate's oxygen.
+    // The nitrogen of a sulfonamide, or the oxygen of a sulfonate or a
+    // phosphate.
     if on_oxo {
         let sulfur = around.iter().any(|to| is(*to, Element::Sulfur));
         scale -= if sulfur { 12.0 } else { 7.0 };
@@ -529,7 +531,7 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     let Some((part, cost)) = giving(pi, atom) else {
         return;
     };
-    // No nucleophile if it would sooner take a pair than give one.
+    // Skip the carbon if it accepts a pair more easily than it gives one.
     if part
         .nucleophile_cost()
         .energy()
@@ -538,8 +540,8 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         return;
     }
     let aromatic = in_aromatic_ring(atom);
-    // Whether a lone pair pushes into the bond, from beside this carbon or
-    // from the far end.
+    // Whether a lone pair pushes electrons into the bond, from a neighbour
+    // of this carbon or of the other end.
     let pushed = |carbon: AtomRef<'_>| {
         carbon
             .neighbours()
@@ -555,8 +557,8 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         () if donor => SiteKind::ActivatedPiBond,
         () => SiteKind::PiBond,
     };
-    // A ring's carbons come out too unwilling beside a chain's, and those
-    // of a triple bond too willing.
+    // The model makes aromatic carbons too unreactive compared with chain
+    // carbons, and triple-bond carbons too reactive. Correct for this.
     let cost = cost
         + match atom.hybridisation() {
             _ if aromatic => -0.5,
@@ -576,10 +578,10 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         return;
     };
     let aromatic = in_aromatic_ring(atom);
-    // A system pulled from both ends, as a maleimide's or a quinone's is,
-    // has an empty orbital lower than the cost of adding to it lets on.
+    // A system with acceptors at both ends, as in a maleimide or a
+    // quinone, has a lower LUMO than its addition cost shows.
     let low = system.lumo.map_or(0.0, |lumo| (lumo + 0.3).max(0.0));
-    // The atoms it has a π bond to.
+    // The atoms that it has a π bond to.
     let partners: Vec<(BondOrder, AtomRef<'_>)> = atom
         .bonds()
         .filter(|(bond, _)| bond.order() != BondOrder::Single)
@@ -600,9 +602,9 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         () if to(Element::Sulfur) => SiteKind::Thiocarbonyl,
         () => SiteKind::ConjugateAcceptor,
     };
-    // A carbon with nothing but carbons along its π system takes a pair
-    // only if the system is pulled towards something further on, which
-    // shows as its being readier to take than to give.
+    // A carbon in an all-carbon π system accepts a pair only if an
+    // acceptor further along pulls on the system. In that case the carbon
+    // accepts a pair more easily than it gives one.
     let pulled = part
         .electrophile_cost()
         .energy()
@@ -624,28 +626,28 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
             * (cost - 1.17 - 0.6 * low
                 + match atom.hybridisation() {
                     _ if aromatic => -0.5,
-                    // A triple bond's carbon, or the middle one of C=C=O,
-                    // comes out too willing.
+                    // The model makes a triple-bond carbon, or the central
+                    // carbon of C=C=O, too reactive.
                     Some(Hybridisation::Sp) => 0.5,
                     _ => 0.0,
                 });
-    // A cation takes a pair far more readily than its π energy says, there
-    // being no charges to pull apart: most where the charge is drawn, and
-    // on the carbons of a ring that share it, less.
+    // A cation accepts a pair much more easily than its π energy shows,
+    // because no charges separate. The effect is large on the charged
+    // atom, and smaller on aromatic ring carbons that share the charge.
     if is_cation(system, atom.molecule()) {
         scale += if aromatic { 8.0 } else { 20.0 };
     }
     match kind {
-        // What can leave from the carbon once the nucleophile is on it: an
-        // acyl halide, an anhydride.
+        // A group that leaves from the carbon after the nucleophile adds,
+        // as in an acyl halide or an anhydride.
         SiteKind::Carbonyl | SiteKind::Thiocarbonyl | SiteKind::Imine => {
             if leaving.iter().any(|to| is_halogen(*to)) {
                 scale += 6.0;
             } else if leaving.iter().any(|to| is_acyl_oxygen(*to, atom)) {
                 scale += 3.0;
             }
-            // A β-lactam's ring is strained, and its nitrogen held out of
-            // line with the C=O.
+            // The ring of a β-lactam is strained, and it holds the nitrogen
+            // out of line with the C=O.
             let lactam = atom.rings().any(|ring| {
                 ring.len() == 4
                     && leaving
@@ -656,7 +658,7 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
                 scale += 8.0;
             }
         }
-        // A halide on the ring's carbon, which leaves after the nucleophile
+        // A halogen on the ring carbon. It leaves after the nucleophile
         // adds.
         SiteKind::ElectronPoorArene if leaving.iter().any(|to| is_halogen(*to)) => scale += 5.0,
         _ => {}
@@ -712,8 +714,8 @@ fn saturated(atom: AtomRef<'_>, found: &mut Found) {
     {
         return;
     }
-    // How open the carbon is to a nucleophile coming in from behind, and
-    // whether a π system beside it helps the bond break.
+    // How accessible the carbon is to backside attack, and whether an
+    // adjacent π system helps the bond break.
     let carbons = around.iter().filter(|to| is(**to, Element::Carbon)).count();
     let crowding = match carbons {
         0 => 0.0,
@@ -776,14 +778,14 @@ fn leaving_group(group: AtomRef<'_>, carbon: AtomRef<'_>) -> Option<f64> {
         Element::Fluorine if group.degree() == 1 => -29.5,
         // Water or an alcohol leaving from an oxonium ion.
         Element::Oxygen if group.charge > 0 => -4.0,
-        // A sulfonate, as a tosylate or a mesylate, and less readily a
-        // sulfate or a phosphate.
+        // A sulfonate (such as a tosylate or a mesylate) or a sulfate.
+        // A phosphate leaves less easily.
         Element::Oxygen if others().any(|to| is(to, Element::Sulfur) && oxo_count(to) >= 2) => -9.0,
         Element::Oxygen if others().any(|to| is(to, Element::Phosphorus) && has_oxo(to)) => -22.0,
         // A sulfide leaving from a sulfonium ion.
         Element::Sulfur if group.charge > 0 && group.degree() == 3 => -12.0,
-        // Nitrogen leaving from a diazonium ion, and an amine from an
-        // ammonium ion, which hardly does.
+        // Nitrogen leaving from a diazonium ion. An amine leaves from an
+        // ammonium ion only with difficulty.
         Element::Nitrogen
             if group.charge > 0
                 && group.bonds().any(|(bond, to)| {
@@ -807,7 +809,7 @@ fn alpha_carbon(atom: AtomRef<'_>, found: &mut Found) {
     {
         return;
     }
-    // How much each group beside it steadies the anion.
+    // How much each neighbouring group stabilises the anion.
     let steadied: f64 = atom
         .heavy_neighbours()
         .map(|to| {
@@ -820,8 +822,8 @@ fn alpha_carbon(atom: AtomRef<'_>, found: &mut Found) {
                     .any(|(bond, x)| bond.order() == BondOrder::Single && is(x, element))
             };
             match to.element {
-                // An aldehyde or a ketone, and less an ester. Not an amide
-                // or an acid.
+                // An aldehyde or a ketone. An ester stabilises less. An
+                // amide or an acid does not stabilise the anion.
                 Element::Carbon if double(Element::Oxygen) => {
                     if single(Element::Nitrogen) {
                         0.0

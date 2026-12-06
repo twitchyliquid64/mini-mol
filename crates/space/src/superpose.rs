@@ -74,8 +74,8 @@ pub fn rmsd(pairs: &[(Point3, Point3)]) -> Option<f64> {
 pub fn superposition(pairs: &[(Point3, Point3)]) -> Option<Superposition> {
     let (first_from, first_onto) = *pairs.first()?;
     let count = pairs.len() as f64;
-    // Means taken as steps from the first pair, which stay small where
-    // the points are far from the origin.
+    // Calculate the means as displacements from the first pair. These stay
+    // small when the points are far from the origin.
     let mean = |points: &mut dyn Iterator<Item = Vec3>| {
         points.fold(Vec3::ZERO, |sum, step| sum + step) / count
     };
@@ -83,9 +83,9 @@ pub fn superposition(pairs: &[(Point3, Point3)]) -> Option<Superposition> {
     let onto = first_onto + mean(&mut pairs.iter().map(|&(_, b)| b - first_onto));
 
     // Horn's method. The sums of products of the coordinates, each set
-    // about its own centre, make a symmetric 4 by 4 matrix whose
-    // eigenvector of largest eigenvalue is the best turn as a quaternion.
-    // A quaternion is always a turn and never a mirror.
+    // relative to its own centroid, make a symmetric 4 by 4 matrix. The
+    // eigenvector of its largest eigenvalue is the optimal rotation as a
+    // quaternion. A quaternion is always a rotation, never a reflection.
     let mut s = [[0.0; 3]; 3];
     for &(a, b) in pairs {
         let (a, b): ([f64; 3], [f64; 3]) = ((a - from).into(), (b - onto).into());
@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn nothing_does_better_than_the_fit() {
-        // A shape and a bent copy of it, somewhere else.
+        // A shape and a distorted copy of it at a different position.
         let mut bent = shape();
         bent[3] += Vec3::new(0.4, -0.3, 0.5);
         bent[5] += Vec3::new(-0.2, 0.6, 0.1);
@@ -246,7 +246,7 @@ mod tests {
         let found = superposition(&pairs).unwrap();
         assert!(found.rmsd > 0.1 && found.rmsd < 0.5);
 
-        // Any small further turn or shift leaves them further apart.
+        // Any small additional rotation or translation increases the RMSD.
         let after = |nudge: Rigid| {
             let moved: Vec<_> = pairs
                 .iter()
@@ -279,7 +279,7 @@ mod tests {
             .collect();
         let found = superposition(&mirrored).unwrap();
         assert!(found.rmsd > 0.3);
-        // The motion found is a turn: it keeps the hand of the shape.
+        // The motion is a rotation, so it keeps the chirality of the shape.
         let volume = |p: [Point3; 4]| (p[1] - p[0]).dot((p[2] - p[0]).cross(p[3] - p[0]));
         let four = [shape()[0], shape()[1], shape()[2], shape()[3]];
         let moved = four.map(|p| found.motion.apply(p));
@@ -291,10 +291,10 @@ mod tests {
         let [a, b, c] = [[1.0, 2.0, 3.0], [2.0, 2.0, 3.0], [4.0, 2.0, 3.0]].map(Point3::from);
         let motion = some_motion();
 
-        // One pair: only the shift is settled.
+        // One pair determines only the translation.
         let one = superposition(&[(a, motion.apply(a))]).unwrap();
         assert!(one.rmsd < 1e-9);
-        // Points in a line, and all the same point.
+        // Collinear points, and three copies of one point.
         let line = [a, b, c].map(|p| (p, motion.apply(p)));
         assert!(superposition(&line).unwrap().rmsd < 1e-9);
         let same = [(a, b), (a, b), (a, b)];

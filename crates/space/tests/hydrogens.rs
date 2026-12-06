@@ -1,11 +1,11 @@
-//! Hydrogens given places.
+//! Tests for adding hydrogens with positions.
 
 use mm_core::{Element, Matching, StereoMatching};
 use mm_parse::ccd::{self, Coordinates};
 use mm_parse::smiles;
 use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Point3, Positions, add_hydrogens, clashes};
 
-/// The amino acids, as the CCD has them: every hydrogen an atom.
+/// Components from the CCD. Every hydrogen is an explicit atom.
 const FIXTURES: &[&str] = &[
     include_str!("../../parse/tests/data/ALA.cif"),
     include_str!("../../parse/tests/data/ARG.cif"),
@@ -68,7 +68,7 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
         let ideal = component.conformer(Coordinates::Ideal).unwrap();
         let full = component.molecule();
 
-        // The component with its hydrogens counted and not atoms.
+        // The component with implicit hydrogens in place of hydrogen atoms.
         let mut builder = mm_core::MoleculeBuilder::new();
         let kept = builder.append(full, |atom| {
             let hydrogens = atom
@@ -92,7 +92,7 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
 
         let added = add_hydrogens(conformer).unwrap();
         let all = added.all_atom();
-        // The same molecule, hand and all.
+        // The result is the same molecule, with the same stereochemistry.
         let exact = Matching {
             stereo: StereoMatching::Exact,
         };
@@ -101,19 +101,19 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
             "{}",
             component.id()
         );
-        // The old atoms are where they were, under the ids they had.
+        // The original atoms keep their positions and their ids.
         for atom in heavy.atoms() {
             assert_eq!(all.position(atom.id()), conformer.position(atom.id()));
             assert_eq!(all.molecule().atom(atom.id()).element, atom.element);
         }
-        // Each hydrogen whose place its neighbours fix is within 0.2 Å of
-        // one of the component's own on that atom.
+        // If the bonds of its parent fix the position of a hydrogen, the
+        // hydrogen is within 0.2 Å of a component hydrogen on that atom.
         for hydrogen in all.molecule().atoms().skip(heavy.len()) {
             let parent = hydrogen.neighbours().next().unwrap();
             let before = heavy.atom(parent.id());
-            // One bond leaves the turn about it free. Two bonds and a
-            // lone pair, as on proline's nitrogen, leave two sides to
-            // choose from, and the component may have the other.
+            // With one bond, the torsion about it is free. With two bonds
+            // and a lone pair, as on the nitrogen of proline, either side
+            // is possible, and the component can have the other side.
             let either_side = before.degree() == 2
                 && before.hydrogens == Some(1)
                 && before.lone_pairs() == Some(1);
@@ -132,7 +132,7 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
             let name = component.atom_name(old_parent.id());
             assert!(nearest < 0.2, "{} {name}: {nearest:.2} Å", component.id());
         }
-        // And nothing is badly in anything's way.
+        // No clash has an overlap of 0.8 Å or more.
         let worst = clashes(all.conformer(), CLASH_TOLERANCE)
             .first()
             .map_or(0.0, |clash| clash.overlap);
@@ -142,7 +142,7 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
 
 #[test]
 fn a_flat_atom_gets_its_hydrogens_in_its_plane() {
-    // Formamide, flat, with its heavy atoms placed by hand.
+    // Planar formamide, with given positions for its heavy atoms.
     let formamide = smiles::parse("NC=O").unwrap().into_molecule();
     let points = [[-1.16, -0.63, 0.0], [0.0, 0.0, 0.0], [1.08, -0.56, 0.0]];
     let positions = Positions::from_points(points.map(Point3::from)).unwrap();
@@ -153,14 +153,14 @@ fn a_flat_atom_gets_its_hydrogens_in_its_plane() {
         assert!(at.z.abs() < 1e-9);
     }
     let all = added.all_atom();
-    // N's two hydrogens come first, then the carbon's.
+    // The two hydrogens of N come first, then the hydrogen of C.
     assert!((degrees(all.conformer(), 3, 0, 4) - 120.0).abs() < 1e-6);
     assert!((degrees(all.conformer(), 0, 1, 5) - 120.0).abs() < 3.0);
 }
 
 #[test]
 fn a_hydroxyl_is_staggered_against_the_bonds_next_door() {
-    // Ethanol's heavy atoms in a zigzag.
+    // The heavy atoms of ethanol in a zigzag.
     let ethanol = smiles::parse("CCO").unwrap().into_molecule();
     let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
     let positions = Positions::from_points(points.map(Point3::from)).unwrap();
@@ -169,7 +169,7 @@ fn a_hydroxyl_is_staggered_against_the_bonds_next_door() {
     let all = added.all_atom();
     let ids: Vec<_> = all.molecule().atoms().map(|atom| atom.id()).collect();
     assert_eq!(all.molecule().formula().to_string(), "C2H6O");
-    // The last hydrogen is the oxygen's, anti to the methyl.
+    // The last hydrogen is on the oxygen, anti to the methyl group.
     let turn = all.dihedral(ids[0], ids[1], ids[2], ids[8]).unwrap();
     assert!((turn.degrees().abs() - 180.0).abs() < 1e-6);
     assert!((all.distance(ids[2], ids[8]) - 0.96).abs() < 1e-9);

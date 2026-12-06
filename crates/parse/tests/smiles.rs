@@ -74,11 +74,12 @@ fn aromatic_rings_come_out_kekule_and_aromatic() {
     assert_eq!(doubles, 3);
     assert!(benzene.bonds().all(|b| b.is_aromatic()));
 
-    // Biphenyl's linking bond is written `-`: single, and not aromatic.
+    // Biphenyl's linking bond is written `-`. It is single, not aromatic.
     let biphenyl = read("c1ccccc1-c1ccccc1");
     let aromatic = biphenyl.bonds().filter(|b| b.is_aromatic()).count();
     assert_eq!(aromatic, 12);
-    // Unwritten, it is the same: a bond on no ring cannot be aromatic.
+    // Without `-` the result is the same. A bond that is not in a ring
+    // cannot be aromatic.
     assert_eq!(read("c1ccccc1c1ccccc1"), biphenyl);
 }
 
@@ -155,7 +156,7 @@ fn handedness(input: &str) -> Winding {
 #[test]
 fn a_centre_is_the_same_however_it_is_written() {
     for (same, mirror) in [
-        // L-alanine, and D-alanine.
+        // L-alanine and D-alanine.
         (
             vec![
                 "N[C@@H](C)C(=O)O",
@@ -167,7 +168,7 @@ fn a_centre_is_the_same_however_it_is_written() {
             ],
             vec!["N[C@H](C)C(=O)O", "C[C@@H](N)C(=O)O"],
         ),
-        // The OpenSMILES specification's own list.
+        // The examples from the OpenSMILES specification.
         (
             vec![
                 "N[C@](Br)(O)C",
@@ -183,12 +184,12 @@ fn a_centre_is_the_same_however_it_is_written() {
             ],
             vec!["N[C@@](Br)(O)C"],
         ),
-        // Ring-closure digits count where they are written.
+        // A ring-closure digit takes the position where it is written.
         (
             vec!["C[C@H]1CCCCO1", "O1CCCC[C@@H]1C", "[C@H]1(C)CCCCO1"],
             vec!["C[C@@H]1CCCCO1"],
         ),
-        // A sulfoxide: the lone pair counts where the sulfur is written.
+        // A sulfoxide: the lone pair takes the position of the sulfur.
         (
             vec!["C[S@](=O)CC", "O=[S@@](C)CC", "[S@@](C)(=O)CC"],
             vec!["C[S@@](=O)CC"],
@@ -206,8 +207,8 @@ fn a_centre_is_the_same_however_it_is_written() {
 
 #[test]
 fn a_centre_is_held_in_one_form() {
-    // Looking from N towards the centre: H, CH3, COOH run clockwise, so
-    // CH3, COOH, H do too.
+    // Looking from N towards the centre, H, CH3 and COOH are clockwise.
+    // CH3, COOH and H are then also clockwise.
     let mol = read("N[C@@H](C)C(=O)O");
     let ids: Vec<_> = mol.atoms().map(|a| a.id()).collect();
     let centre = mol.atom(ids[1]).stereo().unwrap();
@@ -229,10 +230,10 @@ fn a_centre_is_held_in_one_form() {
 fn marks_that_fix_no_centre_are_left_alone() {
     for input in [
         "NCC(=O)O",
-        // Two hydrogens, or only three neighbours and no lone pair.
+        // Two hydrogens, or three neighbours and no lone pair.
         "N[C@H2]C",
         "C[C@](=O)C",
-        // Forms a molecule cannot hold.
+        // Stereo classes that the molecule cannot store.
         "C[C@AL1]=C",
         "F[Pt@SP1](Cl)(Br)I",
     ] {
@@ -278,11 +279,11 @@ fn double_bond_geometry() {
     ] {
         assert_eq!(geometries(input), [("F", "F", Geometry::Cis)], "{input}");
     }
-    // Stated at one end only, or not at all, is not stated.
+    // A mark at only one end, or at no end, gives no geometry.
     for input in ["F/C=CF", "FC=CF"] {
         assert_eq!(geometries(input), [], "{input}");
     }
-    // One single bond between two double bonds serves both.
+    // A single bond between two double bonds applies to both.
     assert_eq!(
         geometries("F/C=C/C=C/Cl"),
         [("F", "C", Geometry::Trans), ("C", "Cl", Geometry::Trans)]
@@ -326,7 +327,7 @@ fn several_parts_and_branches() {
     assert_eq!(mol.bonds().len(), 4);
     let centre = mol.atoms().nth(1).unwrap();
     assert_eq!((centre.degree(), centre.hydrogens), (4, Some(0)));
-    // A branch may start disconnected.
+    // A branch can start with a disconnection.
     assert_eq!(read("C(.O)C").bonds().len(), 1);
 }
 
@@ -366,7 +367,7 @@ fn errors() {
     assert_eq!(kind("CQ"), ErrorKind::Syntax);
     assert_eq!(at("CQ"), 1);
 
-    // No Kekulé form: five atoms that each want a double bond, and pyrrole
+    // No Kekulé form: five atoms that each need a double bond, and pyrrole
     // written without its N-H.
     assert!(matches!(kind("c1cccc1"), ErrorKind::Kekule(_)));
     let err = smiles::parse("Cn1cccc1C.c1ccnc1").unwrap_err();
@@ -392,7 +393,7 @@ fn agrees_with_the_ccd() {
         let from_smiles = read(input);
         let component = ccd::parse(file).unwrap().remove(0);
         let from_ccd = component.molecule();
-        // Fold the CCD's hydrogen atoms into counts, as SMILES has them.
+        // Convert the CCD's hydrogen atoms to counts, as in SMILES.
         let mut ccd_formula: BTreeMap<Element, u32> = BTreeMap::new();
         for atom in from_ccd.atoms() {
             *ccd_formula.entry(atom.element).or_default() += 1;
@@ -418,9 +419,9 @@ fn agrees_with_the_ccd() {
 
 #[test]
 fn smiles_leaves_no_hydrogen_count_unknown() {
-    // A bracket atom states its count, zero if it writes none, and every
-    // element written bare has valences to infer it from: so the mm
-    // command and the WebAssembly report may take every count as known.
+    // A bracket atom states its count, which is zero if none is written.
+    // Every element written without brackets has valences to infer it.
+    // The mm command and the WebAssembly report can use every count.
     for input in [
         "CCO",
         "[NH4+]",

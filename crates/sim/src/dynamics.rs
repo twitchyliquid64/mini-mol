@@ -98,7 +98,7 @@ impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
         for velocity in &mut self.velocities {
             *velocity -= drift;
         }
-        // Taking the drift out took some heat with it.
+        // Removing the drift lowers the temperature. Scale it back up.
         let now = self.temperature();
         if now > 0.0 {
             let scale = (kelvin / now).sqrt();

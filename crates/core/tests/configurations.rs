@@ -313,10 +313,10 @@ fn main_group_ions() {
         (Calcium, 2, "[Ne] 3s2 3p6"),
         (Bromine, -1, "[Ar] 3d10 4s2 4p6"),
         (Iodine, -1, "[Kr] 4d10 5s2 5p6"),
-        // N⁺ and C⁻ have nitrogen's and carbon's neighbours' electrons.
+        // N⁺ has the electrons of carbon. C⁻ has the electrons of nitrogen.
         (Nitrogen, 1, "[He] 2s2 2p2"),
         (Carbon, -1, "[He] 2s2 2p3"),
-        // p before s: the inert pair stays.
+        // p electrons go before s electrons. The inert pair stays.
         (Tin, 2, "[Kr] 4d10 5s2"),
         (Tin, 4, "[Kr] 4d10"),
         (Thallium, 1, "[Xe] 4f14 5d10 6s2"),
@@ -400,8 +400,8 @@ fn isoelectronic_ions_share_a_configuration() {
 
 #[test]
 fn ionising_round_trips_where_no_exception_intervenes() {
-    // Taking electrons off and putting them back in the filling order
-    // restores any configuration whose outermost subshell filled last.
+    // Remove electrons and add them back in the filling order. This gives
+    // the original configuration if its outermost subshell filled last.
     for &element in Element::ALL {
         let configuration = element.electron_configuration();
         if element.block() == Block::D {
@@ -425,7 +425,7 @@ fn charges_past_the_electrons_are_refused() {
     assert_eq!(over(Element::Carbon, 7), None);
     assert_eq!(over(Element::Carbon, 6).map(|c| c.electrons()), Some(0));
     assert_eq!(over(Element::Bismuth, 84), None);
-    // 83 + 35 is 118, a full 7p; one more has nowhere to go.
+    // 83 + 35 is 118, a full 7p. There is no subshell for one more.
     assert_eq!(
         over(Element::Bismuth, -35).map(|c| c.electrons()),
         Some(118)
@@ -539,10 +539,11 @@ fn ions_charged_in_steps_match_ions_charged_at_once() {
 
 #[test]
 fn main_group_ions_keep_their_valence_in_the_outer_shell() {
-    // For the s and p blocks, an ion's electrons past its noble-gas core
-    // (and any full d and f beneath) sit in the shell of its period, as
-    // long as there is room there: s² p⁶, or s² alone for the s-block,
-    // whose next electrons go to the d beneath in period 4 and later.
+    // In the s and p blocks, the electrons of an ion after its noble-gas
+    // core (and any full d and f subshells) are in the shell of its
+    // period, if that shell has space. The space is s² p⁶, or only s² for
+    // the s-block. From period 4, extra electrons of an s-block ion go into
+    // the (n-1)d subshell.
     let mut checked = 0;
     for (element, charge, ion) in every_ion(-3..=3) {
         let room = match element.block() {
@@ -578,7 +579,7 @@ fn more_transition_metal_ions() {
     assert_eq!(ion(Silver, 1), "[Kr] 4d10");
     assert_eq!(ion(Gold, 1), "[Xe] 4f14 5d10");
     assert_eq!(ion(Molybdenum, 1), "[Kr] 4d5");
-    // Palladium has no s to lose, so loses d.
+    // Palladium has no s electrons, so it loses d electrons.
     assert_eq!(ion(Palladium, 1), "[Kr] 4d9");
     assert_eq!(ion(Palladium, 2), "[Kr] 4d8");
     assert_eq!(ion(Platinum, 2), "[Xe] 4f14 5d8");
@@ -588,9 +589,10 @@ fn more_transition_metal_ions() {
     assert_eq!(ion(Nickel, 2), "[Ar] 3d8");
     assert_eq!(ion(Zinc, 2), "[Ar] 3d10");
     assert_eq!(ion(Vanadium, 3), "[Ar] 3d2");
-    // Argon's count, written as argon is: a core is strictly smaller.
+    // Ti⁴⁺ has as many electrons as argon. The core must have fewer
+    // electrons than the ion, so the core is [Ne], not [Ar].
     assert_eq!(ion(Titanium, 4), "[Ne] 3s2 3p6");
-    // p-block metals keep their s pair: the inert pair.
+    // p-block metals keep their s pair. This is the inert pair.
     assert_eq!(ion(Tin, 2), "[Kr] 4d10 5s2");
     assert_eq!(ion(Thallium, 1), "[Xe] 4f14 5d10 6s2");
     assert_eq!(ion(Bismuth, 3), "[Xe] 4f14 5d10 6s2");

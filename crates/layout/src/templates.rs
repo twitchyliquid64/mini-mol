@@ -45,9 +45,9 @@ const NORBORNANE: Template = Template {
         (6, 3),
     ],
     poses: &[
-        // In perspective: the one-atom bridge on top, one two-atom bridge
-        // in front and the other behind, inside the outline and drawn
-        // short, as it is further off.
+        // Perspective view: the one-atom bridge is on top. One two-atom
+        // bridge is in front. The other is behind, inside the outline, and
+        // drawn short because it is further away.
         &[
             (-0.800, 0.000),
             (-0.540, -1.000),
@@ -57,8 +57,8 @@ const NORBORNANE: Template = Template {
             (-0.320, -0.420),
             (0.000, 0.620),
         ],
-        // From above: a hexagon with the one-atom bridge across it, for
-        // when that bridge has nothing on it and both others do.
+        // View from above: a hexagon with the one-atom bridge across it.
+        // Use it when that bridge has no substituents and both others do.
         &[
             (-0.932, 0.040),
             (-0.546, 1.073),
@@ -87,9 +87,9 @@ const TROPANE: Template = Template {
         (7, 4),
     ],
     poses: &[
-        // In perspective: the six-membered ring as a hexagon with the
-        // one-atom bridge at its top, and the two-atom bridge behind,
-        // inside it.
+        // Perspective view: the six-membered ring is a hexagon with the
+        // one-atom bridge at its top. The two-atom bridge is behind,
+        // inside the hexagon.
         &[
             (-0.991, 0.517),
             (-0.987, -0.556),
@@ -100,8 +100,8 @@ const TROPANE: Template = Template {
             (-0.468, -0.249),
             (0.000, 0.929),
         ],
-        // The seven-membered ring as the outline and the one-atom bridge
-        // inside, for when it has nothing on it.
+        // The seven-membered ring is the outline, with the one-atom bridge
+        // inside. Use it when that bridge has no substituents.
         &[
             (-0.900, 0.200),
             (-1.000, -0.700),
@@ -131,8 +131,8 @@ const BICYCLOOCTANE: Template = Template {
         (7, 1),
     ],
     poses: &[
-        // In perspective: two bridges make a hexagon standing on a corner,
-        // and the third is behind them, inside it, drawn short.
+        // Perspective view: two bridges make a hexagon that stands on a
+        // corner. The third is behind them, inside the hexagon, and short.
         &[
             (0.000, 1.150),
             (0.000, -1.150),
@@ -143,7 +143,7 @@ const BICYCLOOCTANE: Template = Template {
             (0.250, 0.380),
             (0.250, -0.380),
         ],
-        // The same lying down, the bridge behind raised above the middle.
+        // The same cage lying down. The back bridge is above the middle.
         &[
             (-1.150, 0.000),
             (1.150, 0.000),
@@ -412,8 +412,8 @@ pub(crate) fn drawings(frame: &Frame) -> Vec<Vec<Point>> {
                         let point = Point::new(pose[t].0, pose[t].1);
                         drawing[s] = if mirror { point.mirrored() } else { point };
                     }
-                    // A symmetric pose comes out the same under some
-                    // mappings: keep one of each.
+                    // A symmetric pose gives the same drawing for some
+                    // mappings. Keep only one of each.
                     let same = |other: &Vec<Point>| {
                         other
                             .iter()

@@ -74,8 +74,8 @@ fn every_atom_passes_the_orbital_checks() {
         for atom in mol.atoms() {
             let name = component.atom_name(atom.id());
             let label = format!("{} {name}", component.id());
-            // The CCD draws every hydrogen as an atom, so no atom carries a
-            // count: each hydrogen is a σ bond to a hydrogen atom.
+            // The CCD gives every hydrogen as an atom, so no atom has a
+            // hydrogen count. Each hydrogen is a σ bond to a hydrogen atom.
             assert_eq!(atom.hydrogens, Some(0), "{label}");
             if check_atom(mol, atom) {
                 let orbitals = atom.valence_orbitals().unwrap();
@@ -111,7 +111,7 @@ fn rings_agree_with_their_atoms_orbitals() {
         check_aromatic_rings_pass_alone_or_fused(mol, id);
         shells += check_ion_shells(mol, id);
     }
-    // Benzene, the aromatic side chains, and the bases.
+    // These include benzene, the aromatic side chains and the bases.
     assert!(sp2 > 70, "only {sp2} aromatic ring atoms checked");
     assert!(counts > 20, "only {counts} π counts checked");
     assert!(shells > 550, "only {shells} atoms checked");
@@ -170,9 +170,9 @@ fn stated_smiles(fixture: &Fixture) -> (String, Molecule) {
 
 #[test]
 fn each_atom_has_the_orbitals_it_has_read_from_the_components_smiles() {
-    // The same atom read two ways, with its hydrogens as atoms in the CCD
-    // and as counts in SMILES, and its rings in the CCD's Kekulé form or
-    // the SMILES reader's, holds the same kinds of occupant.
+    // The CCD gives hydrogens as atoms and SMILES gives them as counts. The
+    // two also use different Kekulé forms. An atom read from each source
+    // has the same kinds of occupant.
     let ignore_stereo = Matching {
         stereo: StereoMatching::Ignored,
     };

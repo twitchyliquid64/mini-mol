@@ -448,9 +448,9 @@ mod tests {
             order.join(" "),
             "1s 2s 2p 3s 3p 4s 3d 4p 5s 4d 5p 6s 4f 5d 6p 7s 5f 6d 7p"
         );
-        // Lowest n + l first, lowest n among equals.
+        // The order is by lowest n + l, then by lowest n.
         assert!(FILLING.is_sorted_by_key(|s| (s.n + s.orbital.l(), s.n)));
-        // Every one is a real subshell.
+        // Each entry is a valid subshell.
         assert!(
             FILLING
                 .iter()
@@ -477,7 +477,7 @@ mod tests {
                 .filter(|&(s, e)| e > 0 && e < s.capacity())
                 .count();
             assert!(partial <= 1, "{electrons}: {configuration:#}");
-            // Nothing after an unfilled subshell.
+            // No subshell after the first unfilled one has electrons.
             let first_unfilled = FILLING
                 .iter()
                 .zip(configuration.electrons)
@@ -509,7 +509,7 @@ mod tests {
         let iron = Element::Iron.electron_configuration();
         assert_eq!(iron.occupancy(subshell(3, Orbital::D)), 6);
         assert_eq!(iron.occupancy(subshell(4, Orbital::F)), 0);
-        // Not in the filling order at all.
+        // 5f is not in the filling order.
         assert_eq!(iron.occupancy(subshell(5, Orbital::F)), 0);
     }
 

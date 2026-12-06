@@ -146,7 +146,7 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
         if molecule.len() == 1 { "" } else { "s" }
     );
 
-    // How far it reaches each way, the longest first.
+    // The size of the molecule along each axis, the largest first.
     if let Ok(facing) = conformer.moved(&conformer.broadside())
         && let Some((low, high)) = facing.bounds()
     {
@@ -179,8 +179,8 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
         }
     }
 
-    // An energy wants every hydrogen as an atom: as most components
-    // have them, and as can be made of the rest.
+    // The energy needs every hydrogen as an atom. Most components have
+    // them. For the others, add the hydrogens if possible.
     let with_hydrogens;
     let all_atom = match AllAtom::new(conformer) {
         Ok(all_atom) => all_atom,
@@ -200,16 +200,16 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
             }
         },
     };
-    // An atom by its name in the component, or as a hydrogen added.
+    // The name of an atom in the component, or "an added H".
     let name = |id: AtomId| match id.index() < molecule.len() {
         true => component.atom_name(id).to_owned(),
         false => "an added H".to_owned(),
     };
     let extremes = |charges: &AtomMap<f64>| -> Option<String> {
-        // Atoms a symmetry makes alike have charges that differ, if at
-        // all, in their last bit, and which way depends on the machine.
-        // So charges are compared as they are shown, to a hundredth, and
-        // of those that tie the first atom is named.
+        // The charges of symmetry-equivalent atoms can differ in the last
+        // bit, and the difference depends on the machine. So compare the
+        // charges as shown, rounded to 0.01, and name the first atom of
+        // those that tie.
         let shown = |charge: &f64| (charge * 100.0).round();
         let (low, lowest) = charges
             .iter()
@@ -246,8 +246,8 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
             let _ = writeln!(out, "energy    none by UFF: {e}");
         }
     }
-    // An ion's dipole depends on where it is measured from, so say
-    // where: both kinds measure from the middle of the atoms.
+    // The dipole of an ion depends on its origin, so state the origin.
+    // Both methods use the centre of the atoms.
     let net: i32 = all_atom
         .molecule()
         .atoms()
@@ -365,8 +365,8 @@ mod tests {
         assert_eq!(image.matches("<circle").count(), 13);
         let image = draw(conformer, Colour::Charge, false);
         assert_eq!(image.matches("<circle").count(), 6);
-        // No two atoms of alanine have quite the same charge but the
-        // carbons' colours are few: there are fewer colours than atoms.
+        // No two atoms of alanine have exactly the same charge, but there
+        // are fewer colours than atoms, so some atoms share a colour.
         assert!(image.matches("<radialGradient").count() > 3);
     }
 }

@@ -86,7 +86,7 @@ fn glycine() {
         ]
     );
 
-    // Every heavy atom is at a normal valence once its hydrogen atoms count.
+    // Every heavy atom has a normal valence when its hydrogen atoms count.
     for atom in mol.atoms().filter(|a| a.element != Element::Hydrogen) {
         assert!(
             atom.element.normal_valences().contains(&atom.bond_sum()),
@@ -107,8 +107,8 @@ fn water() {
 
 #[test]
 fn chloride_is_one_charged_atom_with_no_bonds() {
-    // Its single atom is written as plain items, not a loop, and it has no
-    // bond category at all.
+    // The file gives its single atom as plain items, not as a loop. It has
+    // no bond category.
     let cl = component(CL);
     assert_eq!(cl.name(), Some("CHLORIDE ION"));
     let mol = cl.molecule();
@@ -129,7 +129,7 @@ fn benzene_is_a_kekule_ring() {
         .collect();
     assert_eq!(carbons.len(), 6);
     for c in &carbons {
-        // Two ring neighbours and a hydrogen; one of the ring bonds double.
+        // Two ring neighbours and a hydrogen. One of the ring bonds is double.
         assert_eq!(c.degree(), 3);
         assert_eq!(c.bond_sum(), 4);
     }
@@ -139,7 +139,7 @@ fn benzene_is_a_kekule_ring() {
         .count();
     assert_eq!(doubles, 3);
 
-    // One ring, which the CCD flags aromatic and Hückel's rule agrees.
+    // There is one ring. The CCD flags it aromatic, and Hückel's rule agrees.
     let [ring] = mol.rings() else {
         panic!("{} rings", mol.rings().len())
     };
@@ -182,9 +182,9 @@ fn a_component_says_which_atoms_leave_when_it_is_joined() {
         .filter(|atom| gly.leaves(atom.id()))
         .map(|atom| gly.atom_name(atom.id()))
         .collect();
-    // The water lost in making a peptide bond on each side.
+    // These atoms form the water lost when a peptide bond forms on each side.
     assert_eq!(leaving, ["OXT", "H2", "HXT"]);
-    // Water joins nothing.
+    // Water has no leaving atoms.
     let water = component(HOH);
     assert!(
         water

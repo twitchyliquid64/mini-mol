@@ -61,8 +61,8 @@ pub extern "C" fn mm_alloc(len: usize) -> *mut u8 {
 /// already be freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mm_free(ptr: *mut u8, len: usize) {
-    // SAFETY: the caller says this is a boxed slice of `len` bytes that
-    // `leak` let go of.
+    // SAFETY: the caller guarantees that this is a boxed slice of `len` bytes
+    // that `leak` released.
     drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) });
 }
 
@@ -79,7 +79,7 @@ pub unsafe extern "C" fn mm_free(ptr: *mut u8, len: usize) {
 /// `ptr` must point to `len` bytes that can be read.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mm_describe(ptr: *const u8, len: usize) -> *mut u8 {
-    // SAFETY: the caller says there are `len` bytes to read at `ptr`.
+    // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     leak(result(&describe(&String::from_utf8_lossy(input))))
 }
@@ -94,7 +94,7 @@ pub unsafe extern "C" fn mm_describe(ptr: *const u8, len: usize) -> *mut u8 {
 /// `ptr` must point to `len` bytes that can be read.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mm_shape(ptr: *const u8, len: usize) -> *mut u8 {
-    // SAFETY: the caller says there are `len` bytes to read at `ptr`.
+    // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     leak(result(&shape(&String::from_utf8_lossy(input))))
 }

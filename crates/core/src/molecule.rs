@@ -418,8 +418,8 @@ impl MoleculeBuilder {
         (b, beside_b): (AtomId, AtomId),
         geometry: Geometry,
     ) -> Result<BondStereo, StereoError> {
-        // The lowest neighbour of `end` off the double bond, and whether
-        // `beside` is it.
+        // Find the lowest neighbour of `end` that is not on the double bond,
+        // and whether `beside` is that neighbour.
         let reference = |end: AtomId, other: AtomId, beside: AtomId| {
             let off: Vec<AtomId> = self.adjacency[end.index()]
                 .iter()
@@ -562,7 +562,7 @@ impl MoleculeBuilder {
                 _ => None,
             };
             let mut kept = true;
-            // A hydrogen that was an atom and is now the centre's count.
+            // True if a removed hydrogen atom went into the centre's count.
             let mut counted = atom.hydrogens == Some(1) && !has(Neighbour::Hydrogen);
             let neighbours = old.map(|n| match n {
                 Neighbour::Atom(old) => match id(old) {
@@ -582,7 +582,7 @@ impl MoleculeBuilder {
                 },
             });
             if kept {
-                // Refused if the neighbours no longer fit the atom.
+                // This fails if the neighbours no longer agree with the atom.
                 let _ = self.set_tetrahedral(at, neighbours, centre.winding());
             }
         }
@@ -1215,7 +1215,7 @@ mod tests {
 
     #[test]
     fn infer_hydrogens_picks_sulfur_valence_from_its_bonds() {
-        // Methanethiol CS, DMSO CS(=O)C and dimethyl sulfone CS(=O)(=O)C.
+        // Methanethiol CS, DMSO CS(=O)C, and dimethyl sulfone CS(=O)(=O)C.
         let sulfur_h = |oxygens: &[BondOrder]| {
             let mut b = MoleculeBuilder::new();
             let s = b.add_atom(Element::Sulfur);
@@ -1238,7 +1238,7 @@ mod tests {
 
     #[test]
     fn infer_hydrogens_leaves_known_counts_alone() {
-        // `[C]` in SMILES: a carbon known to carry no hydrogens.
+        // `[C]` in SMILES is a carbon with a known count of zero hydrogens.
         let mut b = MoleculeBuilder::new();
         let bare = b.add_atom(Atom {
             hydrogens: Some(0),
@@ -1278,7 +1278,7 @@ mod tests {
         use BondOrder::*;
         use Element::*;
         // Trimethylamine on copper, trimethylphosphine on palladium, and
-        // dimethyl sulfide on iron: no hydrogen to make up a higher valence.
+        // dimethyl sulfide on iron. No hydrogen is added for a higher valence.
         let ligand = |centre, metal| {
             inferred(
                 &[centre, Carbon, Carbon, Carbon, metal],
@@ -1314,7 +1314,7 @@ mod tests {
             ],
         );
         assert_eq!(dmso, Some(0));
-        // Bridging two metals.
+        // A sulfur that bridges two metals.
         let bridge = inferred(
             &[Sulfur, Carbon, Iron, Iron],
             &[(0, 1, Single), (0, 2, Single), (0, 3, Single)],
@@ -1326,7 +1326,7 @@ mod tests {
     fn infer_hydrogens_within_the_lowest_valence_counts_metal_bonds() {
         use BondOrder::*;
         use Element::*;
-        // An amido and a hydroxo ligand, as OpenSMILES reads `N[Cu]`, `O[Cu]`.
+        // Amido and hydroxo ligands, as OpenSMILES reads `N[Cu]` and `O[Cu]`.
         assert_eq!(inferred(&[Nitrogen, Copper], &[(0, 1, Single)]), Some(2));
         assert_eq!(inferred(&[Oxygen, Copper], &[(0, 1, Single)]), Some(1));
         assert_eq!(
@@ -1336,7 +1336,7 @@ mod tests {
             ),
             Some(1)
         );
-        // Organometallic carbons: methyl on magnesium, on zinc.
+        // Organometallic carbons: methyl on magnesium and methyl on zinc.
         assert_eq!(inferred(&[Carbon, Magnesium], &[(0, 1, Single)]), Some(3));
         assert_eq!(inferred(&[Carbon, Zinc], &[(0, 1, Single)]), Some(3));
     }
@@ -1345,7 +1345,7 @@ mod tests {
     fn infer_hydrogens_still_reaches_higher_valences_without_metals() {
         use BondOrder::*;
         use Element::*;
-        // Methylphosphinic acid, CP(=O)O: P–H to make up 5.
+        // Methylphosphinic acid, CP(=O)O, gets one P-H for valence 5.
         let phosphinic = inferred(
             &[Phosphorus, Carbon, Oxygen, Oxygen],
             &[(0, 1, Single), (0, 2, Double), (0, 3, Single)],
@@ -1406,7 +1406,8 @@ mod tests {
         let (mut b, c, _) = halomethane();
         b.set_tetrahedral(c, [br, cl, h, f], Winding::Clockwise)
             .unwrap();
-        // Set again, it is replaced: the same centre seen from the hydrogen.
+        // A second call replaces the first. It is the same centre, seen from
+        // the hydrogen.
         b.set_tetrahedral(c, [h, f, cl, br], Winding::Anticlockwise)
             .unwrap();
         let second = b.build(Hydrogens::AsStated).unwrap();
@@ -1481,7 +1482,8 @@ mod tests {
             .unwrap();
         let first = b.build(Hydrogens::AsStated).unwrap();
 
-        // Br is across from Cl, so cis to F; and the ends may be swapped.
+        // Br is opposite Cl, so it is cis to F. The order of the ends can
+        // change.
         let (mut b, [cl, c1, br, c2, f]) = haloethene();
         b.set_bond_stereo((c2, f), (c1, br), Geometry::Cis).unwrap();
         let second = b.build(Hydrogens::AsStated).unwrap();
@@ -1526,8 +1528,8 @@ mod tests {
         let acid = skeleton.infer_hydrogens();
         assert_eq!(acid.check_hydrogens(), Ok(()));
 
-        // Inference leaves a charged atom unknown: an acetate's oxygen
-        // given its charge but not its count.
+        // Inference leaves the count of a charged atom unknown. The example is
+        // an acetate oxygen with a charge but no hydrogen count.
         let mut b = MoleculeBuilder::new();
         let carbon = b.add_atom(Element::Carbon);
         let oxygen = b.add_atom(Atom {
@@ -1562,8 +1564,8 @@ mod tests {
 
     #[test]
     fn a_centre_states_its_hydrogen_count() {
-        // A carbon bonded to F and Cl, its hydrogens not stated: inferred,
-        // it would have two.
+        // A carbon bonded to F and Cl, with no stated hydrogen count.
+        // Inference gives it two hydrogens.
         let skeleton = || {
             let mut b = MoleculeBuilder::new();
             let [c, f, cl] =
@@ -1578,7 +1580,7 @@ mod tests {
             Some(2)
         );
 
-        // Set with one hydrogen and a lone pair, it has the one.
+        // A centre set with one hydrogen and a lone pair has one hydrogen.
         let (mut b, c, [f, cl]) = skeleton();
         let neighbours = [f, cl, Neighbour::Hydrogen, Neighbour::LonePair];
         b.set_tetrahedral(c, neighbours, Winding::Clockwise)
@@ -1590,12 +1592,12 @@ mod tests {
             sorted.sort();
             sorted
         });
-        // Inferring later cannot change it either.
+        // A later inference does not change the count.
         let stated = b.build(Hydrogens::AsStated).unwrap();
         assert_eq!(stated.atom(c).hydrogens, Some(1));
         assert_eq!(stated.infer_hydrogens(), mol);
 
-        // Set with no hydrogen, it has none.
+        // A centre set with no hydrogen has zero hydrogens.
         let (mut b, c, [f, cl]) = skeleton();
         let lone_pair = Neighbour::LonePair;
         assert_eq!(
@@ -1628,8 +1630,8 @@ mod tests {
 
     #[test]
     fn double_bond_geometry_is_the_same_whenever_the_bonds_around_it_are_added() {
-        // 1-chloro-2-fluoropropene, with the methyl added first so that it
-        // is the lowest neighbour of its carbon.
+        // 1-chloro-2-fluoropropene. The methyl is added first, so it is the
+        // lowest neighbour of its carbon.
         let skeleton = || {
             let mut b = MoleculeBuilder::new();
             let ids @ [methyl, cl, c1, c2, f] = [
@@ -1704,7 +1706,7 @@ mod tests {
         let explicit = b.build(Hydrogens::AsStated).unwrap();
         let hydrogen = around[3];
 
-        // Leave the hydrogen out and count it on the carbon.
+        // Remove the hydrogen atom and add it to the count on the carbon.
         let mut b = MoleculeBuilder::new();
         let map = b.append(&explicit, |atom| match atom.id() {
             id if id == hydrogen => None,
@@ -1722,7 +1724,8 @@ mod tests {
             Some(Winding::Clockwise)
         );
 
-        // Left out and not counted, the centre has nothing to tell it by.
+        // If the hydrogen is removed and not counted, the centre has only
+        // three neighbours. It has no stereo.
         let mut b = MoleculeBuilder::new();
         let map = b.append(&explicit, |atom| (atom.id() != hydrogen).then_some(*atom));
         let short = b.build(Hydrogens::AsStated).unwrap();

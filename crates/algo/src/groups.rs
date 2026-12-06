@@ -140,7 +140,8 @@ fn groups_of(mol: &Molecule) -> Vec<FunctionalGroup> {
     for atom in mol.atoms() {
         carbonyl(atom, &mut found);
     }
-    // Found together and then marked, as two acetals can share an oxygen.
+    // Find all acetals first and mark them after. Two acetals can share an
+    // oxygen.
     let acetals: Vec<FunctionalGroup> = mol
         .atoms()
         .filter_map(|atom| acetal(atom, &found.used))
@@ -228,7 +229,8 @@ fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
         [o] if is(o, Element::Oxygen) && o.hydrogen_count() == 1 => {
             (GroupKind::CarboxylicAcid, Some(o))
         }
-        // The oxygen's other carbon is no C=O: that is an anhydride.
+        // The other carbon on the oxygen must not be a C=O. If it is, the
+        // group is an anhydride.
         [o] if is(o, Element::Oxygen)
             && o.heavy_neighbours()
                 .all(|to| is(to, Element::Carbon) && (to == c || !multiple_to_hetero(to)))
@@ -305,7 +307,8 @@ fn phosphate_or_nitro(atom: AtomRef<'_>, found: &mut Found) {
 fn lone(atom: AtomRef<'_>, found: &mut Found) {
     let around: Vec<AtomRef<'_>> = atom.heavy_neighbours().collect();
     let carbons = around.iter().filter(|to| is(**to, Element::Carbon)).count();
-    // On carbons only, by single bonds, none of them a C=O or the like.
+    // Single bonds to carbons only, and no carbon has a multiple bond to a
+    // heteroatom.
     let plain = single_bonds_only(atom)
         && carbons == around.len()
         && carbons > 0
@@ -347,7 +350,7 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
         Element::Sulfur if plain && carbons == 1 && atom.hydrogen_count() == 1 => GroupKind::Thiol,
         Element::Sulfur if plain && carbons == 2 && !in_aromatic_ring(atom) => GroupKind::Sulfide,
         Element::Sulfur if single_bonds_only(atom) && carbons == 1 && around.len() == 2 => {
-            // C–S–S–C, found from the first of its sulfurs.
+            // C–S–S–C. The code records the group at its first sulfur.
             let Some(other) = around.iter().find(|to| {
                 is(**to, Element::Sulfur)
                     && single_bonds_only(**to)

@@ -73,8 +73,8 @@ pub(crate) fn find_classification(mol: &Molecule) -> Classification {
         }
         lone = lone_residue(mol, &peptide.units[0]);
     }
-    // An amino acid not known may be something else that is: the serine
-    // on a phospholipid makes an amino acid of the whole of it.
+    // An unknown amino acid can be a known molecule of another class. For
+    // example, the serine of a phospholipid makes it match an amino acid.
     let known = |found: &Classification| match found {
         Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
             residue.kind.is_some()
@@ -108,8 +108,8 @@ fn lone_residue(mol: &Molecule, residue: &Residue) -> Option<Classification> {
         .iter()
         .filter(|&&id| is_heavy(mol.atom(id).element))
         .count();
-    // The nitrogen, the α carbon, the carbonyl carbon and its oxygen, and
-    // the OH of a free acid and a methyl on the nitrogen.
+    // The backbone is N, CA, C and O, plus the OH of a free acid and the
+    // methyl of an N-methyl residue.
     let backbone = 4 + usize::from(residue.c_end == End::Free) + usize::from(residue.n_methyl);
     if heavy_atoms != backbone + side_chain {
         return None;

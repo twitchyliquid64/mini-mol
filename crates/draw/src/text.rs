@@ -125,7 +125,7 @@ fn typeset(label: &Label, at: Point) -> Placed<Type> {
     let symbol = characters(&label.symbol);
     let before: Vec<char> = label.before.iter().flat_map(characters).collect();
     let after: Vec<char> = label.after.iter().flat_map(characters).collect();
-    // The symbol as near centred on the atom as whole cells allow.
+    // Centre the symbol on the atom as closely as whole cells allow.
     let start = ((dot as f64 + 0.5) / CELL.0 as f64 - symbol.len() as f64 / 2.0).round() as i64;
     let first = start - before.len() as i64;
 
@@ -142,9 +142,9 @@ fn typeset(label: &Label, at: Point) -> Placed<Type> {
         bottom: ((row + 1) * CELL.1) as f64,
     };
     let mut extent = box_of(first, row, line.len());
-    // Bonds stop short of the line's cells, and a little way off them, so
-    // that the outer line of a double or triple bond, which passes beside
-    // the atom, stops too.
+    // Bonds stop a small distance before the cells of the label. Thus the
+    // outer line of a double or triple bond, which passes beside the atom,
+    // also stops.
     let keep_clear = Rect {
         left: extent.left - DOUBLE_GAP / 2.0,
         top: extent.top - DOUBLE_GAP - 0.5,
@@ -268,8 +268,8 @@ impl Canvas {
     /// the scene. A dot in a cell that holds a letter, or outside the
     /// canvas, is ignored.
     fn dot(&mut self, x: i64, y: i64) {
-        // Braille numbers its dots down the left column, then the right,
-        // but for the bottom row, which was added later.
+        // Braille numbers its dots down the left column, then the right
+        // column. The bottom row is an exception, because it was added later.
         const BITS: [[u8; 4]; 2] = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
         let bit = BITS[x.rem_euclid(CELL.0) as usize][y.rem_euclid(CELL.1) as usize];
         if let Some(Cell::Dots(dots)) = self.cell(x.div_euclid(CELL.0), y.div_euclid(CELL.1)) {
@@ -288,8 +288,8 @@ impl Canvas {
     /// Draws a line one dot thick between two points, given in dots.
     fn line(&mut self, from: Point, to: Point) {
         let ((mut x, mut y), (x1, y1)) = (dot_of(from), dot_of(to));
-        // Bresenham's: step along the longer way, and across whenever
-        // the line has drifted half a dot off.
+        // Bresenham's algorithm: step along the longer axis. Step across
+        // when the line is half a dot or more away.
         let (dx, dy) = ((x1 - x).abs(), -(y1 - y).abs());
         let (sx, sy) = ((x1 - x).signum(), (y1 - y).signum());
         let mut drift = dx + dy;
@@ -329,8 +329,8 @@ impl Canvas {
         for y in top..=bottom {
             for x in left..=right {
                 let middle = Point::new(x as f64 + 0.5 - NUDGE, y as f64 + 0.5 - NUDGE);
-                // Inside if a ray to the right crosses the outline an odd
-                // number of times.
+                // A point is inside if a ray to the right crosses the outline
+                // an odd number of times.
                 let crossed = sides()
                     .filter(|(a, b)| {
                         (a.y > middle.y) != (b.y > middle.y)
@@ -422,7 +422,7 @@ mod tests {
         assert_eq!(one.render(), "\u{2801}\n");
         one.dot(1, 3);
         assert_eq!(one.render(), "\u{2881}\n");
-        // Every dot of a cell is the full character.
+        // A cell with all dots set is the full Braille character.
         let mut full = canvas(1.0, 1.0);
         full.fill(&[
             Point::new(0.0, 0.0),
@@ -438,7 +438,7 @@ mod tests {
         let mut level = canvas(3.0, 1.0);
         level.line(Point::new(0.0, 0.0), Point::new(5.0, 0.0));
         assert_eq!(level.render(), "\u{2809}\u{2809}\u{2809}\n");
-        // Down the diagonal of a cell and a half: a dot in each row.
+        // A diagonal across one and a half cells has a dot in each row.
         let mut slanted = canvas(2.0, 1.0);
         slanted.line(Point::new(0.0, 0.0), Point::new(3.0, 3.0));
         assert_eq!(slanted.render(), "\u{2811}\u{2884}\n");
@@ -449,7 +449,7 @@ mod tests {
         let mut canvas = canvas(4.0, 3.0);
         canvas.line(Point::new(2.0, 5.0), Point::new(7.0, 5.0));
         canvas.write(2, 1, 'O', Some(91));
-        // Dots under the letter are lost, and later ones do not show.
+        // Dots under the letter are removed, and later dots do not show.
         canvas.dot(4, 5);
         assert_eq!(canvas.render(), "\u{2812}\u{1b}[91mO\u{1b}[0m\u{2812}\n");
     }

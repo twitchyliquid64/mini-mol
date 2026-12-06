@@ -40,7 +40,7 @@ fn describe(mol: &Molecule) -> String {
     let mut out = String::new();
     for role in [Role::Nucleophile, Role::Electrophile] {
         let mut found: Vec<&ReactiveSite> = sites.of(role).iter().collect();
-        // Stable, so sites that score alike stay in the order written.
+        // The sort is stable. Sites with equal scores keep their order.
         found.sort_by(|a, b| b.score.total_cmp(&a.score));
         let _ = writeln!(
             out,

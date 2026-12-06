@@ -107,8 +107,8 @@ impl<T> Scene<T> {
         mut typeset: impl FnMut(&Label, Point) -> Placed<T>,
     ) -> Scene<T> {
         let molecule = layout.molecule();
-        // Onto the page: scaled up, and flipped, since y runs down in an
-        // image.
+        // Scale the points to the page and flip them, because y increases
+        // downwards in an image.
         let points: AtomMap<Point> = layout
             .iter()
             .map(|(_, p)| Point::new(p.x * pen.bond_length, -p.y * pen.bond_length))

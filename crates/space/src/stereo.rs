@@ -69,14 +69,14 @@ pub(crate) fn seen(positions: &Positions, centre: AtomId, neighbours: [Neighbour
                     atoms += direction.vector();
                     *end = Some(direction.vector());
                 }
-                // On top of the centre.
+                // The neighbour has the same position as the centre.
                 None => return Seen::Flat,
             },
             Neighbour::Hydrogen | Neighbour::LonePair => unplaced += 1,
         }
     }
-    // A hydrogen held as a count, or a lone pair, is opposite the three
-    // atoms that are placed.
+    // An implicit hydrogen or a lone pair has no position. Put it
+    // opposite the three atoms that have positions.
     let opposite = match unplaced {
         0 => None,
         1 if atoms.length() >= PLANAR => Some(-atoms / atoms.length()),
@@ -85,9 +85,9 @@ pub(crate) fn seen(positions: &Positions, centre: AtomId, neighbours: [Neighbour
     };
     let [a, b, c, d] = ends.map(|end| end.or(opposite).expect("one end at most is unplaced"));
 
-    // Seen from `a`, the other three run clockwise when this is positive.
-    // Swapping any two of the four reverses its sign and keeps its size,
-    // so every order of the neighbours gives the same answer.
+    // The value is positive if, in a view from `a`, the other three run
+    // clockwise. A swap of any two of the four reverses the sign and keeps
+    // the magnitude, so the result is correct for every order.
     let volume = (b - a).dot((c - a).cross(d - a));
     if volume.abs() < FLAT {
         Seen::Flat
@@ -211,7 +211,7 @@ pub(crate) fn check(molecule: &Molecule, positions: &Positions) -> Result<(), St
                 Seen::Winding(winding) if winding == stated.winding() => return None,
                 Seen::Winding(_) => Disagreement::Opposite,
                 Seen::Flat => Disagreement::NotShown,
-                // Nothing the coordinates could have got wrong.
+                // No coordinates can show this centre, so none disagree.
                 Seen::NoWayToShow => return None,
             };
             Some((stated.centre(), disagreement))
@@ -320,7 +320,7 @@ pub fn perceive_stereo(
             molecule: molecule.len(),
         });
     }
-    // Copied whole into an empty builder, every atom and bond keeps its id.
+    // An append to an empty builder keeps the id of every atom and bond.
     let mut builder = MoleculeBuilder::new();
     builder.append(molecule, |atom| Some(*atom));
 
@@ -342,9 +342,9 @@ pub fn perceive_stereo(
         let read = (bond.order() == BondOrder::Double)
             .then_some(())
             .and_then(|()| {
-                // The lowest neighbour of each end is the one the molecule
-                // will hold the geometry against, so it is read as it will
-                // be checked.
+                // The molecule checks the geometry against the lowest
+                // neighbour of each end. Read the geometry against the
+                // same neighbours.
                 let x = reference(molecule, a, b)?;
                 let y = reference(molecule, b, a)?;
                 let geometry = shown_geometry(positions, x, (a, b), y)?;

@@ -106,8 +106,8 @@ pub(crate) fn read(
 ) -> Result<Structure, Error> {
     let first_model = file.sites.first().ok_or(Error::NoAtoms)?.model;
 
-    // The first model's rows, sorted into residues in the order each is
-    // first written.
+    // Sort the rows of the first model into residues, in the order in which
+    // each residue first occurs.
     let mut index: HashMap<ResidueKey<'_>, usize> = HashMap::new();
     let mut rows: Vec<Vec<&AtomSite<'_>>> = Vec::new();
     for site in file.sites.iter().filter(|site| site.model == first_model) {
@@ -118,8 +118,8 @@ pub(crate) fn read(
         rows[i].push(site);
     }
 
-    // Which rows of each residue are read, and which atom of its
-    // component each is.
+    // Select the rows to read for each residue, and find the atom of the
+    // component for each row.
     let mut drafts: Vec<Draft<'_, '_, '_>> = Vec::with_capacity(rows.len());
     let mut atoms: Vec<Placed<'_, '_>> = Vec::new();
     let mut unread = Vec::new();
@@ -175,7 +175,7 @@ pub(crate) fn read(
         drafts.push(draft);
     }
 
-    // Chains, in the order first named.
+    // Make the chains, in the order in which each name first occurs.
     let mut chains: Vec<Chain> = Vec::new();
     let mut chain_of: HashMap<&str, usize> = HashMap::new();
     let mut residue_chain = Vec::with_capacity(drafts.len());
@@ -194,7 +194,8 @@ pub(crate) fn read(
         residue_chain.push(ChainId(c as u32));
     }
 
-    // The bonds between residues, and the skips in each chain's numbers.
+    // Find the bonds between residues and the gaps in each chain's
+    // sequence numbers.
     let mut links = Links::new(atoms.len());
     let mut gaps = Vec::new();
     for chain in &chains {
@@ -204,7 +205,7 @@ pub(crate) fn read(
                 continue;
             };
             if m == n + 1 {
-                // The first pair of names both residues have in the model.
+                // Use the first pair of atom names that both residues have.
                 let ends = POLYMER_BONDS
                     .iter()
                     .find_map(|(a, b)| Some((before.atom(a)?, after.atom(b)?)));
@@ -240,7 +241,7 @@ pub(crate) fn read(
         let (Some(a), Some(b)) = (end(a), end(b)) else {
             continue;
         };
-        // A connection the component already has as a bond adds nothing.
+        // Ignore a connection that is already a bond in the component.
         let (x, y) = (&atoms[a], &atoms[b]);
         let within = x.residue == y.residue
             && drafts[x.residue]
@@ -253,8 +254,8 @@ pub(crate) fn read(
         }
     }
 
-    // What is around each atom that is not in the model, and so how
-    // many hydrogens it has that are not atoms.
+    // Find the neighbours of each atom that are not in the model. From
+    // these, get the number of hydrogens that are not atoms.
     let around: Vec<Around> = atoms
         .iter()
         .enumerate()
@@ -277,8 +278,8 @@ pub(crate) fn read(
             let gained = links.valence[i];
             Around {
                 made_up: left <= gained,
-                // Each bond to another residue beyond those that make up
-                // for an atom that left is in place of a hydrogen.
+                // Each bond to another residue that does not replace a
+                // leaving atom replaces a hydrogen.
                 hydrogens: (!absent && left <= gained)
                     .then(|| hydrogens.saturating_sub(gained - left)),
             }
@@ -296,7 +297,7 @@ pub(crate) fn read(
         })
         .collect();
 
-    // Who is bonded to whom, by place in `atoms`.
+    // The bonded neighbours of each atom, by index in `atoms`.
     let mut bonded: Vec<Vec<usize>> = vec![Vec::new(); atoms.len()];
     for draft in &drafts {
         for bond in draft.component.molecule().bonds() {
@@ -329,7 +330,7 @@ pub(crate) fn read(
     let first = Positions::from_points(atoms.iter().map(point))
         .unwrap_or_else(|e| unreachable!("each coordinate was read as a finite number: {e}"));
 
-    // Stereo: where the components state it, what the model shows.
+    // Read the stereo from the model where the components state it.
     let mut odd_centres = Vec::new();
     let mut odd_bonds = Vec::new();
     for (r, draft) in drafts.iter().enumerate() {
@@ -368,15 +369,15 @@ pub(crate) fn read(
             let (Some(at_a), Some(at_b)) = (draft.placed[a], draft.placed[b]) else {
                 continue;
             };
-            // The neighbour of `end` the molecule will tell the geometry
-            // by, and whether it is on the side of the component's own.
+            // The neighbour of `end` that the molecule uses for the
+            // geometry, and whether it is on the side of the stated one.
             let reference = |end: usize, other: usize, of: AtomId, stated: AtomId| {
                 let lowest = bonded[end].iter().copied().filter(|&n| n != other).min()?;
                 let same_side = if atoms[lowest].residue == r {
                     atoms[lowest].of == stated
                 } else {
-                    // An atom of another residue, in the place of the one
-                    // neighbour that left.
+                    // An atom of another residue that replaces the only
+                    // leaving neighbour.
                     let mut left = component
                         .atom(of)
                         .neighbours()
@@ -424,7 +425,7 @@ pub(crate) fn read(
         .collect();
     odd_bonds.sort_by_key(|&(bond, _)| bond);
 
-    // The other models: the same atoms, wherever each is written.
+    // Read the other models. They have the same atoms, in any order.
     let mut models = Ensemble::new(first);
     let mut numbers: Vec<u32> = Vec::new();
     for site in &file.sites {
@@ -480,9 +481,9 @@ pub(crate) fn read(
         }
     }
 
-    // Atoms of a component that are not in the model and did not leave
-    // on bonding. One that can leave has if what it was bonded to is now
-    // bonded to another residue instead.
+    // Find the atoms of a component that are not in the model and did not
+    // leave on bonding. A leaving atom has left if its neighbour now has a
+    // bond to another residue instead.
     let mut missing_atoms = Vec::new();
     for (r, draft) in drafts.iter().enumerate() {
         let component = draft.component.molecule();
@@ -621,8 +622,8 @@ impl Links {
 /// Returns the alternate location to read for a residue with these rows,
 /// or `None` if no row has an alternate location.
 fn choose<'a>(rows: &[&AtomSite<'a>], alternates: &Alternates) -> Option<&'a str> {
-    // Each alternate with the sum of its occupancies and how many atoms
-    // it has, in the order first written.
+    // Each alternate with the sum of its occupancies and its number of
+    // atoms, in the order in which it first occurs.
     let mut tallies: Vec<(&str, f64, u32)> = Vec::new();
     for row in rows {
         let Some(name) = row.alternate else {

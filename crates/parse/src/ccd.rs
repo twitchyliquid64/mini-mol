@@ -343,7 +343,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         for (points, columns) in [(&mut ideal, IDEAL), (&mut model, MODEL)] {
             match point(&row, atom_name, columns)? {
                 Some(point) => points.iter_mut().for_each(|points| points.push(point)),
-                // A set that leaves an atom out is not given.
+                // If a set has no position for an atom, the set is not used.
                 None => *points = None,
             }
         }
@@ -352,7 +352,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         Positions::from_points(points?).map_or_else(|e| unreachable!("each was checked: {e}"), Some)
     });
 
-    // A component of one atom, an ion, has no bonds and no bond category.
+    // A component with one atom (an ion) has no bonds and no bond category.
     let mut double_bonds = Vec::new();
     if let Some(bonds) = block.category("chem_comp_bond") {
         for row in bonds.rows() {

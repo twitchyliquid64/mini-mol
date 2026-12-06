@@ -149,7 +149,7 @@ fn everything_is_as_pyscf_has_it() {
                 "{name}: {ours} and not {theirs}"
             );
         }
-        // PySCF measures an ion's from the origin.
+        // PySCF measures the dipole of an ion from the origin.
         let dipole = found.dipole_about(Point3::ORIGIN) * DEBYE;
         assert!(
             (dipole - reference.dipole).length() < 1e-4,
@@ -187,8 +187,8 @@ fn turning_and_moving_a_molecule_leaves_its_energy_alone() {
     let there = hartree_fock(AllAtom::new(conformer).unwrap(), Limits::default()).unwrap();
     let here = water.solve();
     assert!((there.energy - here.energy).abs() < 1e-9);
-    // The dipole of a molecule with no charge turns with it and is no
-    // longer or shorter.
+    // The dipole of a neutral molecule rotates with the molecule. Its
+    // length does not change.
     assert!((there.dipole().length() - here.dipole().length()).abs() < 1e-7);
 }
 
@@ -198,12 +198,12 @@ fn far_from_water_the_potential_is_its_dipoles() {
     let found = water.solve();
     let dipole = found.dipole();
     let centre = water.positions.centroid().unwrap();
-    // Out along the dipole and back along it, far enough that what is
-    // left over, which falls away faster, is a few parts in a hundred.
+    // Points in both directions along the dipole. At this distance the
+    // higher multipoles decrease faster and add only a few percent.
     let along = dipole * (100.0 / dipole.length());
     for step in [along, -along] {
-        // A dipole's potential, in atomic units: its part along the way
-        // out, over the distance squared.
+        // The potential of a dipole in atomic units: its component along
+        // the direction, divided by the distance squared.
         let expected = dipole.dot(step) / step.length().powi(3) * BOHR;
         let potential = found.potential_at(centre + step);
         assert!(
@@ -211,7 +211,7 @@ fn far_from_water_the_potential_is_its_dipoles() {
             "{potential} and not {expected}"
         );
     }
-    // At a nucleus there is no end to it.
+    // The potential is infinite at a nucleus.
     assert!(
         found
             .potential_at(water.positions.as_slice()[0])
@@ -284,7 +284,7 @@ fn what_cannot_be_computed_is_said() {
         }
     );
 
-    // A proton has no electrons, and that is an energy of nothing.
+    // A proton has no electrons, so its energy is zero.
     let proton = build(&[(Element::Hydrogen, 1)]);
     let found = solve(&proton, &line(&proton)).unwrap();
     assert_eq!((found.energy, found.occupied, found.homo()), (0.0, 0, None));
@@ -301,8 +301,9 @@ fn the_rounds_can_run_out() {
     let found = hartree_fock(water.all_atom(), limits).unwrap();
     assert!(!found.converged);
     assert_eq!(found.rounds, 2);
-    // Not there yet, and above where it ends: the energy of orbitals
-    // that are not the best is never below that of the best.
+    // The calculation has not converged, and its energy is above the
+    // final energy. Orbitals that are not optimal never give an energy
+    // below that of the optimal orbitals.
     assert!(found.energy > water.energy);
 }
 
@@ -311,11 +312,10 @@ fn its_charges_as_points_make_a_field_the_same_way_round_and_weaker() {
     use mm_qm::HARTREE;
     use mm_sim::PointCharges;
 
-    // Charges at the atoms are a rough stand-in for where the electrons
-    // are. Five ångströms out along the dipole they say which way the
-    // field is, and make it half as strong, give or take: a lone pair
-    // is electrons off to one side of an atom, which a charge at the
-    // atom cannot show.
+    // Charges at the atoms are a rough model of the electron density.
+    // Five ångströms along the dipole, they give the correct sign of the
+    // potential, at about half the strength. A lone pair puts electrons
+    // to one side of an atom, and a charge at the atom cannot show this.
     for smiles in ["O", "C=O", "N"] {
         let molecule = reference(smiles);
         let found = molecule.solve();

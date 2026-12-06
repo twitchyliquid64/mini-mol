@@ -347,15 +347,15 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
     }
     let oxygen = atoms.iter().position(|&id| is(id, Element::Oxygen))?;
     let at = |step: usize| atoms[(oxygen + step) % 5];
-    // An atom of `element` on `id` and off the ring.
+    // Finds an atom of `element` that is bonded to `id` and not in the ring.
     let on = |id: AtomId, element: Element| -> Option<AtomRef<'_>> {
         mol.atom(id)
             .heavy_neighbours()
             .find(|to| to.element == element && !ring.contains(to.id()))
     };
 
-    // Numbered either way round from the oxygen: 1′ is the carbon with
-    // the base, 4′ the one with the 5′ carbon.
+    // Try both directions round the ring from the oxygen. 1′ is the carbon
+    // with the base, and 4′ is the carbon with the 5′ carbon.
     [[1, 2, 3, 4], [4, 3, 2, 1]].into_iter().find_map(|steps| {
         let [c1, c2, c3, c4] = steps.map(at);
         let n = on(c1, Element::Nitrogen)?;

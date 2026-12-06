@@ -365,7 +365,7 @@ mod tests {
         b.add_bond(o, h, BondOrder::Single).unwrap();
         let mol = b.build(Hydrogens::Infer).unwrap();
         let oxygen = mol.atom(o).valence_orbitals().unwrap();
-        // One hydrogen as an atom, one inferred as a count.
+        // One hydrogen is an atom. The other is an inferred count.
         assert_eq!(oxygen.count(Occupant::Hydrogen), 1);
         let oh = mol.bond_between(o, h).unwrap().id();
         assert_eq!(oxygen.hybrids()[0].bond(), Some(oh));

@@ -1,6 +1,6 @@
-//! Stereo between a molecule and coordinates: a conformer is refused if
-//! its coordinates show other stereo than its molecule states, and stereo
-//! read from coordinates is the stereo they show.
+//! Tests for stereochemistry and coordinates. A conformer is rejected if
+//! its coordinates disagree with the stereochemistry of its molecule.
+//! Stereochemistry read from coordinates agrees with the coordinates.
 
 use mm_core::{AtomId, BondOrder, Element, Molecule};
 use mm_space::{
@@ -12,8 +12,9 @@ fn read(smiles: &str) -> Molecule {
     mm_parse::smiles::parse(smiles).unwrap().into_molecule()
 }
 
-/// Each atom of `molecule` at the place given for its element, and
-/// carbon at the origin.
+/// Returns positions with each atom of `molecule` at the position given
+/// for its element. Atoms of other elements, such as carbon, are at the
+/// origin.
 fn by_element(molecule: &Molecule, places: &[(Element, [f64; 3])]) -> Positions {
     Positions::new(molecule, |atom| {
         places
@@ -24,9 +25,9 @@ fn by_element(molecule: &Molecule, places: &[(Element, [f64; 3])]) -> Positions 
     .unwrap()
 }
 
-/// Four corners of a cube about the origin, which are those of a regular
-/// tetrahedron. Seen from the fluorine the chlorine, bromine and iodine
-/// run anticlockwise: `F[C@](Cl)(Br)I`.
+/// Four corners of a cube centred on the origin. They are the vertices of
+/// a regular tetrahedron. In a view from the fluorine, the chlorine,
+/// bromine and iodine run anticlockwise: `F[C@](Cl)(Br)I`.
 const HALOGENS: [(Element, [f64; 3]); 4] = [
     (Element::Fluorine, [1.0, 1.0, 1.0]),
     (Element::Chlorine, [1.0, -1.0, -1.0]),
@@ -77,7 +78,7 @@ fn a_conformer_has_the_hand_its_molecule_states() {
         "the coordinates do not show the stereo stated at 1 tetrahedral centre and 0 double bonds"
     );
 
-    // The mirror image is the other molecule's.
+    // The mirror image agrees with the other enantiomer.
     let mirror = mirrored(&positions);
     assert!(Conformer::new(&right, &mirror).is_ok());
     assert!(Conformer::new(&left, &mirror).is_err());
@@ -85,8 +86,8 @@ fn a_conformer_has_the_hand_its_molecule_states() {
 
 #[test]
 fn the_same_centre_however_it_is_written() {
-    // One molecule written with its neighbours in other orders: each
-    // states the same hand, and the same coordinates show it.
+    // One molecule written with its neighbours in different orders. Each
+    // gives the same configuration, and the same coordinates agree.
     let positions_of = |molecule: &Molecule| by_element(molecule, &HALOGENS);
     for same in ["Cl[C@@](F)(Br)I", "I[C@](F)(Br)Cl", "[C@](F)(Cl)(Br)I"] {
         let molecule = read(same);
@@ -131,7 +132,7 @@ fn stereo_is_read_from_coordinates() {
     let read_from = |positions: &Positions| {
         let perceived = perceive_stereo(&unstated, positions, centres(&unstated), []).unwrap();
         assert!(perceived.unclear_centres.is_empty());
-        // The same atoms and bonds, under the same ids.
+        // The result has the same atoms and bonds, with the same ids.
         assert_eq!(perceived.molecule.len(), unstated.len());
         for (new, old) in perceived.molecule.bonds().zip(unstated.bonds()) {
             assert_eq!((new.atoms(), new.order()), (old.atoms(), old.order()));
@@ -142,14 +143,14 @@ fn stereo_is_read_from_coordinates() {
     assert!(read_from(&positions).is_same_molecule(&read("F[C@](Cl)(Br)I")));
     assert!(read_from(&mirrored(&positions)).is_same_molecule(&read("F[C@@](Cl)(Br)I")));
 
-    // Asked about nothing, nothing is stated.
+    // With no requested centres, no stereochemistry is recorded.
     let asked_nothing = perceive_stereo(&unstated, &positions, [], []).unwrap();
     assert_eq!(asked_nothing.molecule, unstated);
 }
 
 #[test]
 fn a_hydrogen_held_as_a_count_is_opposite_the_rest() {
-    // The same places with no iodine: a hydrogen has its corner.
+    // The same positions with no iodine. A hydrogen takes its corner.
     let stated = read("F[C@H](Cl)Br");
     let unstated = read("FC(Cl)Br");
     let positions = by_element(&unstated, &HALOGENS);
@@ -159,7 +160,7 @@ fn a_hydrogen_held_as_a_count_is_opposite_the_rest() {
     let perceived = perceive_stereo(&unstated, &positions, centres(&unstated), []).unwrap();
     assert!(perceived.molecule.is_same_molecule(&stated));
 
-    // And so is a lone pair, as on a sulfoxide's sulfur.
+    // A lone pair is also opposite, as on the sulfur of a sulfoxide.
     let sulfoxide = read("C[S@](=O)CC");
     let unstated = read("CS(=O)CC");
     let sulfur = unstated
@@ -201,12 +202,12 @@ fn a_flat_centre_shows_no_hand() {
         [(carbon, Disagreement::NotShown)]
     );
 
-    // Read from them, it keeps what it stated and is listed.
+    // Perception keeps the stated configuration and lists the centre.
     let perceived = perceive_stereo(&stated, &positions, [carbon], []).unwrap();
     assert_eq!(perceived.unclear_centres, [carbon]);
     assert_eq!(perceived.molecule, stated);
 
-    // Three atoms in a plane with the centre leave a hydrogen nowhere.
+    // If three atoms are coplanar with the centre, no position is left.
     let unstated = read("FC(Cl)Br");
     let trigonal = [
         (Element::Fluorine, [1.0, 0.0, 0.0]),
@@ -222,8 +223,8 @@ fn a_flat_centre_shows_no_hand() {
 
 #[test]
 fn what_is_not_a_centre_is_not_read() {
-    // A methyl carbon has three hydrogens held as a count, an alkene
-    // carbon too few neighbours, and neither is given a hand.
+    // A methyl carbon has three implicit hydrogens, and an alkene carbon
+    // has too few neighbours. Neither gets a configuration.
     let propene = read("CC=C");
     let positions = Positions::from_points(
         [[0.0, 0.0, 0.0], [1.5, 0.0, 0.0], [2.2, 1.1, 0.0]].map(Point3::from),
@@ -235,8 +236,9 @@ fn what_is_not_a_centre_is_not_read() {
     assert_eq!(perceived.molecule, propene);
 }
 
-/// But-2-ene in a plane, its last carbon on the far side of the double
-/// bond from its first, or on the same side.
+/// Returns positions for planar but-2-ene. If `trans` is true, the last
+/// carbon is on the opposite side of the double bond from the first.
+/// Otherwise it is on the same side.
 fn butene(trans: bool) -> Positions {
     let side = if trans { -1.0 } else { 1.0 };
     Positions::from_points(

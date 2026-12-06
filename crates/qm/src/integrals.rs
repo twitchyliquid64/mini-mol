@@ -174,8 +174,8 @@ pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
         for pb in &b.primitives {
             let (ea, eb) = (pa.exponent, pb.exponent);
             let width = (PI / (ea + eb)).sqrt();
-            // Along each axis, the overlap and the kinetic integral of
-            // the two one-dimensional halves.
+            // For each axis, the overlap and the kinetic integral of the
+            // two one-dimensional factors.
             let mut overlap = [0.0; 3];
             let mut motion = [0.0; 3];
             for k in 0..3 {
@@ -183,8 +183,8 @@ pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
                 let q = a.centre[k] - b.centre[k];
                 let s = |j: usize| hermite(i, j, ea, eb, q)[0] * width;
                 overlap[k] = s(j);
-                // The second derivative of x^j exp(-b x²) is three terms
-                // of the same kind, with powers j-2, j and j+2.
+                // The second derivative of x^j exp(-b x²) is a sum of three
+                // terms of the same form, with powers j-2, j and j+2.
                 let lower = if j >= 2 {
                     (j * (j - 1)) as f64 * s(j - 2)
                 } else {
@@ -215,7 +215,8 @@ fn hermite(i: usize, j: usize, a: f64, b: f64, q: f64) -> [f64; 6] {
     assert!(i <= 1 && j <= 3, "no more than p functions");
     let p = a + b;
     let half = 0.5 / p;
-    // From the product's centre to each of the two.
+    // The vectors from the centre of the product to each of the two
+    // centres.
     let (to_a, to_b) = (-b * q / p, a * q / p);
     let mut e = [[[0.0; 6]; 4]; 2];
     e[0][0][0] = (-a * b / p * q * q).exp();
@@ -282,8 +283,8 @@ impl Coulomb {
             for t in 0..=sum {
                 for u in 0..=sum - t {
                     let v = sum - t - u;
-                    // Step down along the first axis that has an order
-                    // to give.
+                    // Use the recurrence along the first axis whose order
+                    // is not zero.
                     let (axis, order) = match (t, u) {
                         (1.., _) => (0, t),
                         (0, 1..) => (1, u),
@@ -320,8 +321,8 @@ fn boys(highest: usize, x: f64) -> [f64; SIDE] {
     let mut f = [0.0; SIDE];
     let decay = (-x).exp();
     if x < 35.0 {
-        // The highest order as a series, every term positive, and the
-        // rest downwards from it, which loses nothing.
+        // Calculate the highest order from a series of positive terms.
+        // Then use downward recurrence, which is numerically stable.
         let mut term = 1.0 / (2 * highest + 1) as f64;
         let mut sum = term;
         let mut k = 1;
@@ -335,8 +336,8 @@ fn boys(highest: usize, x: f64) -> [f64; SIDE] {
             f[n] = (2.0 * x * f[n + 1] + decay) / (2 * n + 1) as f64;
         }
     } else {
-        // So far out the integral to 1 is the integral to infinity, and
-        // going upwards loses nothing.
+        // For large x, the integral to 1 equals the integral to infinity.
+        // Upward recurrence is stable here.
         f[0] = 0.5 * (PI / x).sqrt();
         for n in 0..highest {
             f[n + 1] = ((2 * n + 1) as f64 * f[n] - decay) / (2.0 * x);
@@ -438,8 +439,9 @@ mod tests {
 
     #[test]
     fn a_pair_far_away_repels_as_a_point_would() {
-        // A carbon's 2p squared is one unit of charge with no dipole, so
-        // from 50 bohr off it is a point but for its quadrupole.
+        // The square of a carbon 2p function is one unit of charge with no
+        // dipole. At 50 bohr it acts as a point charge, apart from its
+        // quadrupole.
         let carbon = functions(Element::Carbon, [0.0; 3]);
         let far = functions(Element::Hydrogen, [0.0, 50.0, 0.0]);
         let (near, far) = (

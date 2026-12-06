@@ -58,7 +58,7 @@ impl<'m> Frame<'m> {
     /// Returns the number of `atom`, or `None` if `atom` is not in this
     /// system.
     pub fn number(&self, atom: AtomId) -> Option<usize> {
-        // A ring system's atoms are in order of id.
+        // The atoms of a ring system are sorted by id.
         self.atoms().binary_search(&atom).ok()
     }
 

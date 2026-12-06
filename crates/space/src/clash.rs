@@ -87,8 +87,8 @@ pub fn clashes(conformer: Conformer<'_>, tolerance: f64) -> Vec<Clash> {
     let hydrogen_bonding: AtomMap<Option<Part>> = molecule.atoms().map(part).collect();
 
     let mut found: Vec<Clash> = Grid::new(conformer.positions())
-        // The furthest apart two atoms can be and overlap by that much:
-        // further than their radii, for a tolerance below zero.
+        // The largest distance at which two atoms overlap by more than the
+        // tolerance. A negative tolerance makes it larger than the radii.
         .pairs_within(2.0 * largest - tolerance)
         .into_iter()
         .filter_map(|(a, b, distance)| {

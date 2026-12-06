@@ -70,7 +70,7 @@ const RDKIT: &[(&str, &[f64])] = &[
         &[-0.0697, 0.0411, -0.0697, -0.0697, -0.0697],
     ),
     ("CB(C)C", &[-0.0865, 0.1297, -0.0865, -0.0865]),
-    // Ions: a formal charge is where the atom starts.
+    // Ions. The formal charge is the start value of the atom's charge.
     ("C[NH3+]", &[0.0634, -0.3600]),
     ("C[N+](C)(C)C", &[0.0675, -0.3334, 0.0675, 0.0675, 0.0675]),
     (
@@ -88,8 +88,8 @@ const RDKIT: &[(&str, &[f64])] = &[
         "COP(=O)([O-])[O-]",
         &[0.0407, -0.3542, 0.0592, -0.3261, -0.7899, -0.7899],
     ),
-    // A carboxylate's charge is shared between its oxygens, and a nitro
-    // group is the same written either way.
+    // The oxygens of a carboxylate share its charge. A nitro group gives
+    // the same charges in both of its forms.
     ("CC(=O)[O-]", &[-0.0250, 0.0383, -0.5505, -0.5505]),
     ("C[N+](=O)[O-]", &[0.1940, 0.0163, -0.2648, -0.2648]),
     ("CN(=O)=O", &[0.1940, 0.0163, -0.2648, -0.2648]),
@@ -139,13 +139,13 @@ fn as_rdkit_gives_them() {
 
 #[test]
 fn hydrogens_as_atoms_or_as_a_count() {
-    // Methanol with its hydrogens written out: those of the carbon, then
-    // that of the oxygen.
+    // Methanol with explicit hydrogens: three on the carbon, then one on
+    // the oxygen.
     let counted = charges("CO");
     let written = charges("[H]C([H])([H])O[H]");
     assert!((written[1] - counted[0]).abs() < 1e-12);
     assert!((written[4] - counted[1]).abs() < 1e-12);
-    // With every atom there, the charges sum to the molecule's.
+    // When all atoms are explicit, the charges sum to the total charge.
     assert!(written.iter().sum::<f64>().abs() < 1e-12);
     let ammonium = charges("[H][N+]([H])([H])[H]");
     assert!((ammonium.iter().sum::<f64>() - 1.0).abs() < 1e-12);
@@ -154,7 +154,7 @@ fn hydrogens_as_atoms_or_as_a_count() {
 #[test]
 fn an_element_with_no_parameters_keeps_its_charge() {
     assert_eq!(charges("[Na+].[Cl-]"), [1.0, -1.0]);
-    // And takes none from its neighbours.
+    // It also takes no charge from its neighbours.
     let found = charges("C[Zn]C");
     assert_eq!(found[1], 0.0);
     assert!((found[0] - charges("C")[0]).abs() < 0.02);

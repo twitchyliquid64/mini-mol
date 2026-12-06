@@ -288,8 +288,8 @@ impl RingSystem {
             return Vec::new();
         }
 
-        // Skeleton atoms in the order a search outwards from atom 0 meets
-        // them, so each after the first has a neighbour mapped before it.
+        // Order the skeleton atoms by a search outwards from atom 0. Each atom
+        // after the first then has a neighbour that is mapped before it.
         let mut order = vec![0];
         let mut seen = vec![false; n];
         seen[0] = true;
@@ -439,7 +439,7 @@ impl Rings {
                 atoms.sort_unstable();
                 atoms.dedup();
                 RingSystem {
-                    // Set once the systems are in order.
+                    // Set after the systems are sorted.
                     id: RingSystemId(0),
                     atoms,
                     bonds: bonds.into_iter().map(|b| BondId(b as u32)).collect(),
@@ -508,7 +508,7 @@ impl Rings {
                 ring.huckel = either(huckel(count), system.huckel);
             }
 
-            // Each pair of rings sharing a bond, checked as one.
+            // Check each pair of rings that share a bond as one unit.
             let mut pairs = HashSet::new();
             for (i, &a) in system.rings.iter().enumerate() {
                 for &b in &system.rings[i + 1..] {
@@ -563,7 +563,7 @@ fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: RingSystemId) -> Ring {
         .collect();
     let stated_aromatic = bonds.iter().all(|&b| mol.bond(b).is_aromatic());
     Ring {
-        // Set once the rings are in order.
+        // Set after the rings are sorted.
         id: RingId(0),
         atoms,
         bonds,
@@ -614,7 +614,7 @@ fn ring_systems(mol: &Molecule) -> Vec<Vec<usize>> {
                     bond_stack.push(bond);
                     stack.push((other, bond, 0));
                 } else if found[other] < found[atom] {
-                    // A bond back up to an ancestor: it closes a ring.
+                    // A bond back to an ancestor closes a ring.
                     bond_stack.push(bond);
                     low[atom] = low[atom].min(found[other]);
                 }
@@ -632,7 +632,7 @@ fn ring_systems(mol: &Molecule) -> Vec<Vec<usize>> {
                             break;
                         }
                     }
-                    // A block of one bond is a bond on no ring.
+                    // A component with only one bond is not a ring. Skip it.
                     if block.len() > 1 {
                         systems.push(block);
                     }
@@ -660,7 +660,7 @@ fn relevant_cycles(mol: &Molecule, system: &RingSystem) -> Vec<Vec<AtomId>> {
     let atoms = &system.atoms;
     let local = |id: AtomId| atoms.binary_search(&id).ok();
     let edges = system.bonds.len();
-    // For each local atom, (local bond, local atom) along the system's bonds.
+    // For each local atom, the (local bond, local atom) pairs of its bonds.
     let mut neighbours: Vec<Vec<(usize, usize)>> = vec![Vec::new(); atoms.len()];
     for (e, &bond) in system.bonds.iter().enumerate() {
         let (x, y) = mol.bond(bond).atoms();
@@ -682,7 +682,7 @@ fn relevant_cycles(mol: &Molecule, system: &RingSystem) -> Vec<Vec<AtomId>> {
     let mut predecessors: Vec<Vec<Vec<usize>>> = Vec::with_capacity(atoms.len());
     let mut prototypes = Vec::new();
     for root in 0..atoms.len() {
-        // Breadth-first from `root` through atoms ranked below it.
+        // Search breadth-first from `root` through atoms ranked below it.
         let mut distance = vec![u32::MAX; atoms.len()];
         let mut before: Vec<Vec<usize>> = vec![Vec::new(); atoms.len()];
         let mut order = vec![root];
@@ -782,7 +782,7 @@ fn relevant_cycles(mol: &Molecule, system: &RingSystem) -> Vec<Vec<AtomId>> {
         start = end;
     }
 
-    // Every cycle of each relevant prototype's family, once each.
+    // Collect each cycle in the family of each relevant prototype once.
     let mut seen = HashSet::new();
     let mut cycles = Vec::new();
     for prototype in relevant {
@@ -926,7 +926,7 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huc
     }
     match (atom.element.group().number(), atom.charge, total) {
         (15, 0, 3) | (16, 0, 2) | (14, -1, 3) | (15, -1, 2) => Ok(2),
-        // A metal-bound N drawn neutral, as the CCD often draws a heme's.
+        // A neutral N bound to a metal. The CCD often draws heme N like this.
         (15, 0, 2) if on_metal => Ok(2),
         (13, 0, 3) | (14, 1, 3) => Ok(0),
         _ => Err(Huckel::NotAromatic),

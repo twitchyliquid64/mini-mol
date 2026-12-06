@@ -55,7 +55,7 @@ const TABLE: [(AminoAcid, char, &str, &[Form]); 20] = [
         AminoAcid::Arg,
         'R',
         "arginine",
-        // The guanidine's double bond to the end, or to the chain.
+        // The guanidine double bond goes to a terminal nitrogen or to NE.
         &[
             (
                 "N[C@@H](CCCNC(=N)N)C(=O)O",
@@ -65,8 +65,8 @@ const TABLE: [(AminoAcid, char, &str, &[Form]); 20] = [
                 "N[C@@H](CCCN=C(N)N)C(=O)O",
                 "N CA CB CG CD NE CZ NH1 NH2 C O OXT",
             ),
-            // Charged, for when the hydrogens are atoms and the charge
-            // cannot be taken off.
+            // Charged forms. These match when the hydrogens are explicit atoms
+            // and the charge cannot be removed.
             (
                 "N[C@@H](CCCNC(N)=[NH2+])C(=O)O",
                 "N CA CB CG CD NE CZ NH1 NH2 C O OXT",
@@ -141,7 +141,7 @@ const TABLE: [(AminoAcid, char, &str, &[Form]); 20] = [
         "lysine",
         &[
             ("N[C@@H](CCCCN)C(=O)O", "N CA CB CG CD CE NZ C O OXT"),
-            // Charged, as for arginine.
+            // Charged form, for the same reason as for arginine.
             ("N[C@@H](CCCC[NH3+])C(=O)O", "N CA CB CG CD CE NZ C O OXT"),
         ],
     ),
@@ -1152,8 +1152,9 @@ fn side_chains() -> &'static SideChains {
                 .collect();
             named.add(name, side.to_nitrogen, &mol, &side.atoms, &labels);
         };
-        // The variants first: where one is also listed as its amino acid,
-        // as a histidine tautomer is, the first to match is the name.
+        // Add the variants first. Some variants, such as a histidine
+        // tautomer, are also in the amino acid table. The first match gives
+        // the name.
         for (variant, amino_acid, _, smiles, names) in VARIANTS {
             debug_assert_eq!(variant.amino_acid(), amino_acid);
             add(SideChain::Variant(variant), smiles, names);
@@ -1200,7 +1201,7 @@ fn settle(mol: &Molecule, amino_acid: AminoAcid, ca: AtomId, names: &mut [(Amino
     let pairs: &[(AminoAtom, AminoAtom)] = match amino_acid {
         AminoAcid::Val => &[(CG1, CG2)],
         AminoAcid::Leu => &[(CD1, CD2)],
-        // The two sides of the ring, each δ beside its ε.
+        // Swap both sides of the ring, so that each δ stays beside its ε.
         AminoAcid::Phe | AminoAcid::Tyr => &[(CD1, CD2), (CE1, CE2)],
         AminoAcid::Arg => &[(NH1, NH2)],
         _ => return,
@@ -1209,7 +1210,7 @@ fn settle(mol: &Molecule, amino_acid: AminoAcid, ca: AtomId, names: &mut [(Amino
         return;
     };
     if amino_acid == AminoAcid::Arg {
-        // Alike only when neither has the guanidine's double bond.
+        // Swap only if both bonds to CZ have the same order.
         let order = |n| Some(mol.bond_between(id(names, CZ)?, n)?.order());
         if order(one) != order(two) {
             return;
@@ -1413,7 +1414,7 @@ fn c_end(
         .filter(|to| to.id() != unit.ca && to.id() != unit.o);
     match others.next() {
         None => End::Open,
-        // An acid's OH: an oxygen bonded to nothing else.
+        // An oxygen with no other heavy neighbour is the acid OH.
         Some(to) if to.element == Element::Oxygen && to.heavy_neighbours().count() == 1 => {
             End::Free
         }

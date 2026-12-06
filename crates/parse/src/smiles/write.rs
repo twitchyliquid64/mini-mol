@@ -53,7 +53,7 @@ pub fn write(molecule: &Molecule) -> String {
 
     let mut out = String::new();
     let mut digits = Digits::default();
-    // The ring-closure digit each ring was opened with.
+    // The ring-closure digit that opened each ring.
     let mut ring_digits = vec![0; walk.rings.len()];
     enum Step {
         Atom(usize),
@@ -205,8 +205,8 @@ impl<'m> Graph<'m> {
         };
         let inferred = atom.element.implicit_hydrogens(self.bond_sum(i));
         let hydrogens_inferred = atom.hydrogens.is_none() || atom.hydrogens == inferred;
-        // A lowercase atom written bare takes a double bond in its ring
-        // before any hydrogen: pyrrole's nitrogen has to be `[nH]`.
+        // A lowercase atom without brackets gets a double bond in its ring
+        // before a hydrogen. So pyrrole's nitrogen must be `[nH]`.
         let double_agrees = !lowercase || aromatic_double || self.hydrogens(i) == 0;
         let plain = organic
             && atom.charge == 0
@@ -279,8 +279,8 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     }
     let group_of_bond = |i: usize| group_of_atom[bonds[i].atoms().0.index()];
 
-    // A group can be lowercase only if each atom has a lowercase form and
-    // each bond is on a ring.
+    // A group can be lowercase only if each atom has a lowercase symbol
+    // and each bond is in a ring.
     let mut lowercase = vec![true; groups];
     for bond in molecule.bonds().filter(|b| b.is_aromatic()) {
         let (id, (a, b)) = (bond.id(), bond.atoms());
@@ -302,8 +302,8 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
         }
     }
 
-    // Read the choice back as the reader would, and write single and double
-    // any group it would not take, or would give different bonds.
+    // Parse the result as the reader does. If the reader rejects a group,
+    // or gives different bonds, write that group with single and double.
     loop {
         let written: Vec<bool> = (0..bonds.len())
             .map(|i| bonds[i].is_aromatic() && group_of_bond(i).is_some_and(|g| lowercase[g]))
@@ -376,7 +376,7 @@ impl Walk {
             closes: vec![Vec::new(); n],
             reached: Vec::new(),
         };
-        // 0 for an atom not yet reached.
+        // The value is 0 for an atom that the walk has not reached.
         let mut reached = vec![0usize; n];
         let mut count = 0;
         for root in 0..n {
@@ -386,8 +386,8 @@ impl Walk {
             walk.roots.push(root);
             count += 1;
             reached[root] = count;
-            // Each atom on the way down, with how many of its neighbours
-            // have been looked at.
+            // Each atom on the current path, with the number of its
+            // neighbours already visited.
             let mut path = vec![(root, 0usize)];
             while let Some((atom, looked)) = path.last_mut() {
                 let atom = *atom;
@@ -410,8 +410,8 @@ impl Walk {
                 }
             }
         }
-        // An atom closing several rings closes the first opened first,
-        // whatever its neighbours' ids.
+        // An atom that closes several rings closes them in the order they
+        // were opened. The ids of its neighbours do not affect this.
         for closes in &mut walk.closes {
             closes.sort_by_key(|&ring| reached[walk.rings[ring].0]);
         }
@@ -521,7 +521,7 @@ fn chirality(graph: &Graph<'_>, walk: &Walk, i: usize, hydrogens: u8) -> Option<
         _ => return None,
     };
     if let Some(unwritten) = unwritten {
-        // It counts where the atom itself is written.
+        // The implicit neighbour takes the position of the atom itself.
         order.insert(usize::from(walk.parent[i].is_some()), unwritten);
     }
     centre.winding_of(order.try_into().ok()?)
@@ -547,7 +547,7 @@ fn bond_symbol(
         BondOrder::Single => match marks.above(graph, i, from) {
             Some(true) => "/",
             Some(false) => "\\",
-            // Unwritten, a bond between lowercase atoms is aromatic.
+            // A bond with no symbol between lowercase atoms is aromatic.
             None if aromatic.atoms[from] && aromatic.atoms[to] => "-",
             None => "",
         },
@@ -581,8 +581,8 @@ impl Marks {
             up: vec![None; bonds.len()],
         };
         let is_double = |i: usize| !aromatic.bonds[i] && bonds[i].order() == BondOrder::Double;
-        // A single bond that can carry a mark: between lowercase atoms a
-        // mark would be read as an aromatic bond.
+        // A single bond that can have a mark. A mark between lowercase atoms
+        // would be read as an aromatic bond.
         let markable = |i: usize| {
             let (a, b) = bonds[i].atoms();
             bonds[i].order() == BondOrder::Single
@@ -590,8 +590,8 @@ impl Marks {
                 && !(aromatic.atoms[a.index()] && aromatic.atoms[b.index()])
         };
 
-        // The double bonds with a geometry, in the order they are written,
-        // so that the marks chosen depend on that order and not on ids.
+        // The double bonds with a geometry, in the order they are written.
+        // Then the chosen marks depend on that order and not on ids.
         let written = |i: usize| {
             let (a, b) = bonds[i].atoms();
             let (a, b) = (walk.reached[a.index()], walk.reached[b.index()]);
@@ -607,8 +607,8 @@ impl Marks {
         for id in doubles {
             let bond = &bonds[id.index()];
             let (a, b) = (bond.atoms().0.index(), bond.atoms().1.index());
-            // The bond to mark at `end`: one marked already, else the one
-            // to the neighbour written first.
+            // The bond to mark at `end`. Use a bond that already has a
+            // mark. Otherwise use the bond to the first-written neighbour.
             let choose = |marks: &Marks, end: usize, other: usize| {
                 let off = || {
                     graph.neighbours[end]
@@ -641,9 +641,9 @@ impl Marks {
                 bond_b,
                 trans ^ flipped(graph, bond_a, a) ^ flipped(graph, bond_b, b),
             );
-            // The reader refuses two marked neighbours on the same side of
-            // one end of any double bond, so a new mark must be across from
-            // each mark it shares such an end with.
+            // The reader rejects two marked neighbours on the same side of
+            // one end of a double bond. A new mark must therefore be on the
+            // opposite side from each mark at the same end.
             for &new in &newly {
                 let (x, y) = bonds[new].atoms();
                 for end in [x.index(), y.index()] {

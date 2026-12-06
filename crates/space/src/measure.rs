@@ -18,8 +18,8 @@ use crate::{Angle, Point3};
 pub fn angle(a: Point3, vertex: Point3, b: Point3) -> Option<Angle> {
     let to_a = (a - vertex).direction()?.vector();
     let to_b = (b - vertex).direction()?.vector();
-    // atan2 of the cross and the dot keeps its accuracy near 0 and 180°,
-    // where an arc cosine of the dot loses it.
+    // atan2 of the cross and dot products stays accurate near 0° and 180°.
+    // An arc cosine of the dot product loses accuracy there.
     Some(Angle::from_radians(
         to_a.cross(to_b).length().atan2(to_a.dot(to_b)),
     ))
@@ -47,7 +47,7 @@ pub fn angle(a: Point3, vertex: Point3, b: Point3) -> Option<Angle> {
 /// ```
 pub fn dihedral(a: Point3, b: Point3, c: Point3, d: Point3) -> Option<Angle> {
     let axis = (c - b).direction()?.vector();
-    // At right angles to each of the two planes.
+    // The normals of the two planes.
     let first = (b - a).cross(axis).direction()?.vector();
     let second = axis.cross(d - c).direction()?.vector();
     Some(Angle::from_radians(
@@ -81,12 +81,12 @@ mod tests {
         let c = point(0.0, 0.0, 1.0);
         let degrees = |d| dihedral(a, b, c, d).unwrap().degrees();
         assert_eq!(degrees(point(3.0, 0.0, 1.0)), 0.0);
-        // Looking from b to c, along z, with x to the right y is down:
-        // from x to y is clockwise.
+        // In a view from b to c, along z, with x to the right, y points
+        // down. So a rotation from x to y is clockwise.
         assert_eq!(degrees(point(0.0, 1.0, 1.0)), 90.0);
         assert_eq!(degrees(point(0.0, -1.0, 1.0)), -90.0);
         assert_eq!(degrees(point(-1.0, 0.0, 1.0)), 180.0);
-        // Read from the other end it is the same angle.
+        // The reverse sequence gives the same angle.
         let d = point(0.5, 2.0, 1.5);
         assert!((degrees(d) - dihedral(d, c, b, a).unwrap().degrees()).abs() < 1e-12);
 

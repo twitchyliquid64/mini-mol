@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(t.winding(), Winding::Clockwise);
         assert_eq!(t.winding_of([a, h, b, c]), Some(Winding::Clockwise));
         assert_eq!(t.winding_of([h, a, b, c]), Some(Winding::Anticlockwise));
-        // Turning three of them round is the same view.
+        // A cyclic rotation of three neighbours gives the same winding.
         assert_eq!(t.winding_of([a, b, c, h]), Some(Winding::Clockwise));
         assert_eq!(t.winding_of([a, a, b, c]), None);
         assert_eq!(

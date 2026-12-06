@@ -74,7 +74,7 @@ fn label(mol: &Molecule, id: AtomId) -> String {
 fn report(input: &str, parsed: &Smiles) -> Json {
     let mol = parsed.molecule();
     let layout = mm_layout::layout(mol);
-    // Clear behind, so the page it is shown on shows through.
+    // Use no background, so the page shows through the drawing.
     let style = Style {
         background: None,
         ..Style::default()
@@ -203,8 +203,8 @@ impl Named {
             }
         };
         for (i, numbering) in rings.iter().enumerate() {
-            // Two rings with the same parent are told apart by which one
-            // each is, as `mm locate` does: `pyridine(2)`.
+            // Rings with the same parent get a number to distinguish
+            // them, as in `mm locate`: `pyridine(2)`.
             let alike = |other: &&RingNumbering| other.parent == numbering.parent;
             let name = if rings.iter().filter(alike).count() > 1 {
                 let nth = rings[..=i].iter().filter(alike).count();
@@ -288,7 +288,7 @@ fn atoms(
     Json::array(mol.atoms().map(|atom| {
         let id = atom.id();
         let element = atom.element;
-        // Where the drawing puts it: scaled, and y running down.
+        // The position in the drawing, scaled, with y increasing downwards.
         let at = layout.position(id);
         let chirality = parsed.chirality(id).map(|written| match written {
             smiles::Chirality::Anticlockwise => "@".to_owned(),
@@ -450,7 +450,7 @@ fn stereo(parsed: &Smiles) -> Json {
         Json::object([
             ("centre", centre.centre().index().into()),
             ("label", name(centre.centre()).into()),
-            // Each an atom's index, or what is there in place of an atom.
+            // Each entry is an atom index, or what replaces an atom.
             (
                 "neighbours",
                 Json::array(neighbours.map(|n| match n {
@@ -486,8 +486,8 @@ fn stereo(parsed: &Smiles) -> Json {
         ])
     });
 
-    // A `@` on an atom that is no centre, and a `/` or `\` on a bond beside
-    // no double bond with a geometry.
+    // Find a `@` on an atom that is not a stereocentre, and a `/` or `\` on
+    // a bond that is not next to a double bond with a geometry.
     let on_stereo_bond = |id: AtomId| {
         doubles
             .iter()
@@ -521,8 +521,8 @@ fn huckel(huckel: Huckel) -> &'static str {
 }
 
 fn ring(ring: &Ring) -> Json {
-    // As stated by the SMILES, and by Hückel's rule, saying so where the
-    // two differ.
+    // The aromaticity from the SMILES and from Hückel's rule. The text
+    // says when the two differ.
     let aromaticity = match (ring.is_stated_aromatic(), ring.huckel()) {
         (true, Huckel::Aromatic) => "aromatic",
         (false, Huckel::NotAromatic) => "not aromatic",
@@ -561,7 +561,7 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
             ),
             ("huckel", huckel(system.huckel()).into()),
             ("piElectrons", system.pi_electrons().into()),
-            // The parent it is numbered as, if it has a numbering.
+            // The parent that gives the numbering, if there is one.
             ("numberedAs", numbered.map(|n| n.name.as_str()).into()),
         ])
     }))
@@ -691,7 +691,7 @@ fn classification(mol: &Molecule, class: &Classification) -> Json {
                 &functional_groups(mol).expect("SMILES states or infers every hydrogen count"),
             );
             let mut out = of("other", class.unwrap_or("other").to_owned());
-            // Whether its groups give it a class, as an alcohol's do.
+            // The class from the functional groups (for example alcohol).
             out.push("class", class);
             out
         }
@@ -838,7 +838,7 @@ fn nucleic_acid(found: &Chain<Nucleotide>) -> Json {
         .iter()
         .flat_map(|unit| unit.names().iter().map(|(_, id)| id))
         .collect();
-    // What the standard genetic code reads in it, from its first base.
+    // The translation with the standard genetic code, from the first base.
     let translation = (n >= 3).then(|| sequence.translate(&CodonTable::STANDARD).to_string());
     Json::object([
         ("kind", "nucleic acid".into()),
@@ -1003,14 +1003,14 @@ mod tests {
             input,
             r#"{"locant":"7","name":"purine.N7","atom":1,"label":"N#2"}"#,
         );
-        // Gly-Ser: the serine's side chain oxygen.
+        // Gly-Ser: the oxygen in the serine side chain.
         has(
             "NCC(=O)N[C@@H](CO)C(=O)O",
             r#"{"locant":"OG","name":"S2.OG","atom":7,"label":"O#8"}"#,
         );
-        // Two rings alike are told apart.
+        // Two identical rings get different names.
         has("n1ccccc1c1ccccn1", r#""name":"pyridine(2).N1""#);
-        // Tryptophan has a residue's names and a ring's.
+        // Tryptophan has residue names and ring names.
         has(
             "N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O",
             r#""names":["W1.NE1","indole.N1"]"#,
@@ -1084,7 +1084,7 @@ mod tests {
     fn draws_the_molecule_with_its_atoms_where_they_are_listed() {
         let report = describe("CCO").to_string();
         assert!(report.contains(r#""svg":"<svg "#), "{report}");
-        // No background, and the first atom's place is a place in the image.
+        // There is no background, and the bond length is in image units.
         assert!(!report.contains("<rect"), "{report}");
         assert!(report.contains(r#""bondLength":36"#), "{report}");
     }

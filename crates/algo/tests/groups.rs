@@ -72,7 +72,7 @@ fn several_groups() {
             vec![Alcohol(Primary), Alcohol(Primary), Alcohol(Secondary)],
         ),
         ("Oc1ccccc1", vec![Arene, Phenol]),
-        // Written with double bonds, and found by Hückel's rule.
+        // A Kekulé form. Hückel's rule finds the arene.
         ("OC1=CC=CC=C1", vec![Arene, Phenol]),
         ("C=CO", vec![Alkene, Enol]),
         ("Nc1ccccc1", vec![Arene, Amine(Primary)]),
@@ -81,7 +81,7 @@ fn several_groups() {
         ("NCC(=O)O", vec![CarboxylicAcid, Amine(Primary)]),
         // Aspirin.
         ("CC(=O)Oc1ccccc1C(=O)O", vec![Arene, CarboxylicAcid, Ester]),
-        // Glucose as a ring: the ring's oxygen is the hemiacetal's.
+        // Cyclic glucose. The ring oxygen is part of the hemiacetal.
         (
             "OCC1OC(O)C(O)C(O)C1O",
             vec![
@@ -92,7 +92,8 @@ fn several_groups() {
                 Hemiacetal,
             ],
         ),
-        // An acid's OH is no alcohol, an amide's nitrogen no amine.
+        // The OH of an acid is not an alcohol. The nitrogen of an amide is
+        // not an amine.
         ("OCC(=O)O", vec![Alcohol(Primary), CarboxylicAcid]),
         ("NCC(N)=O", vec![Amide, Amine(Primary)]),
     ] {
@@ -122,7 +123,7 @@ fn what_is_not_known_is_in_no_group() {
     ] {
         assert_eq!(kinds(input), [], "{input}");
     }
-    // The ring, but not the nitrogen in it.
+    // The ring is a group, but the nitrogen in it is not.
     let pyridine = read("c1ccncc1");
     let groups = functional_groups(&pyridine).unwrap();
     assert_eq!(groups.len(), 1);
@@ -143,6 +144,6 @@ fn atoms_are_the_carbons_then_the_rest() {
     assert_eq!(index("CC(=O)OC"), [[1, 2, 3]]);
     assert_eq!(index("COC"), [[0, 2, 1]]);
     assert_eq!(index("CSSC"), [[0, 3, 1, 2]]);
-    // In order of the first atom of each.
+    // Groups are in order of their first atom.
     assert_eq!(index("OCCN"), [[1, 0], [2, 3]]);
 }

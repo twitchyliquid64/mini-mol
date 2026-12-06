@@ -143,8 +143,8 @@ impl Positions {
     pub fn centroid(&self) -> Option<Point3> {
         let points = self.as_slice();
         let first = *points.first()?;
-        // Summed as steps from the first point, which stay small where
-        // the points are far from the origin.
+        // Sum the displacements from the first point. They stay small
+        // when the points are far from the origin.
         let sum = points.iter().fold(Vec3::ZERO, |sum, &p| sum + (p - first));
         Some(first + sum / points.len() as f64)
     }
@@ -180,8 +180,8 @@ impl Positions {
         let (values, vectors) = eigenvectors(spread);
         let mut order = [0, 1, 2];
         order.sort_by(|&i, &j| values[j].total_cmp(&values[i]));
-        // An axis as found points either way along itself: take the way
-        // its largest part is positive, so the answer is one thing.
+        // An eigenvector can point either way along its axis. Use the sign
+        // that makes its largest component positive, so the result is unique.
         let axis = |n: usize| {
             let axis = [0, 1, 2].map(|row| vectors[row][order[n]]);
             let largest = axis.iter().fold(0.0_f64, |m, x| match x.abs() > m.abs() {
@@ -254,7 +254,7 @@ mod tests {
     fn broadside_on_is_long_across_and_thin_towards_the_eye() {
         use crate::Angle;
 
-        // A slab 8 long, 3 wide and 1 thick, turned any old way.
+        // A slab 8 long, 3 wide and 1 thick, in two orientations.
         let corners = (0..8).map(|n| {
             let side = |bit: usize, size: f64| if n >> bit & 1 == 1 { size } else { 0.0 };
             Point3::new(side(0, 1.0), side(1, 8.0), side(2, 3.0))
@@ -272,7 +272,7 @@ mod tests {
                 assert!((found - expected).abs() < 1e-9, "{size:?}");
             }
             assert!(on.centroid().unwrap().distance(Point3::ORIGIN) < 1e-9);
-            // Still the slab: a turn, and no mirror.
+            // The result is the slab after a rotation, with no reflection.
             let back = slab.superposition_onto(&on).unwrap();
             assert!(back.rmsd < 1e-9);
         }

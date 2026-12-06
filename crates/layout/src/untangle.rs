@@ -113,7 +113,7 @@ struct Hinge {
 /// updates the positions in `points`.
 pub(crate) fn untangle(mol: &Molecule, part: &[AtomId], points: &mut AtomMap<Point>) {
     let in_part = membership(mol, part);
-    // Bonds of the part, as pairs of atoms.
+    // The bonds of the part, as pairs of atoms.
     let mut bonds: Vec<(AtomId, AtomId)> = mol.bonds().map(|bond| bond.atoms()).collect();
     bonds.retain(|&(a, _)| in_part[a]);
     let hinges = hinges(mol, part.len(), &in_part, &bonds);
@@ -135,11 +135,11 @@ pub(crate) fn untangle(mol: &Molecule, part: &[AtomId], points: &mut AtomMap<Poi
         let mut best: Option<(f64, usize, Move)> = None;
         for (h, hinge) in hinges.iter().enumerate() {
             for &step in &moves {
-                // What a move has to gain more than: the best so far, the
-                // first found winning where two gain the same.
+                // A move must gain more than the best gain so far. If two
+                // moves gain the same, the first one found wins.
                 let floor = best.map_or(MIN_GAIN, |(gain, _, _)| gain + 1e-9);
-                // No move leaves less than nothing wrong, so this one gains
-                // at most what is wrong now, less what it costs.
+                // The cost after a move cannot be less than zero. Thus the
+                // gain is at most the current cost minus the cost of the move.
                 let enough = before[h] - step.cost() - floor;
                 if enough <= 0.0 {
                     continue;
@@ -178,8 +178,8 @@ fn hinges(
             continue;
         }
         let side_b = beyond(mol, a, b);
-        // Nothing hangs off a lone atom at the end of a bond to move but
-        // the atom itself, which swinging still can.
+        // Keep bonds to terminal atoms too. The moving side is then only
+        // the terminal atom, and a swing can still move it.
         let (pivot, end, side) = if 2 * side_b.len() <= size {
             (a, b, side_b)
         } else {
@@ -240,8 +240,8 @@ fn apply(points: &AtomMap<Point>, hinge: &Hinge, step: Move) -> AtomMap<Point> {
     match step {
         Move::Flip => move_atoms(&hinge.side, &mut moved, |p| p.reflected_in(pivot, end)),
         Move::Swing(turn) => {
-            // As `Point::rotated` turns a point, with the sine and cosine
-            // found once for the whole side.
+            // Rotate as `Point::rotated` does, but calculate the sine and
+            // cosine only once for the whole side.
             let (sin, cos) = turn.sin_cos();
             move_atoms(&hinge.side, &mut moved, |p| {
                 let p = p - pivot;
@@ -288,8 +288,8 @@ impl<'a> Near<'a> {
             high = Point::new(high.x.max(p.x), high.y.max(p.y));
         }
         let (width, height) = (high.x - low.x, high.y - low.y);
-        // Cells as wide as an atom reaches, so few are looked in, or wider
-        // where that would make many more cells than there are atoms.
+        // A cell is as wide as the reach of an atom, so a search checks
+        // few cells. Cells are wider if that gives many more cells than atoms.
         let cell = REACH.max((width * height / (4.0 * part.len() as f64)).sqrt());
         let mut near = Near {
             points,
@@ -328,8 +328,8 @@ impl<'a> Near<'a> {
     /// Returns every cell that overlaps the box from `low` to `high`,
     /// expanded by `margin` on each side.
     fn cells(&self, low: Point, high: Point, margin: f64) -> impl Iterator<Item = usize> + '_ {
-        // Which of `count` cells from `corner` on lie between `from` and
-        // `to`.
+        // Returns the cells between `from` and `to`, out of `count` cells
+        // that start at `corner`.
         let span = |from: f64, to: f64, corner: f64, count: usize| {
             let first = ((from - margin - corner) / self.cell).floor().max(0.0);
             let last = ((to + margin - corner) / self.cell)
@@ -373,8 +373,8 @@ impl<'a> Near<'a> {
     /// hinge that separates its two members.
     fn costs(&self, part: &[AtomId], hinges: &[Hinge]) -> Vec<f64> {
         let mut costs = vec![0.0; hinges.len()];
-        // A fault between two things, each an atom twice over or the two
-        // ends of a bond. A bond moves if either end does.
+        // Counts a fault between two items. An item is a bond, given as its
+        // two ends, or an atom, given twice. A bond moves if either end moves.
         let mut count = |cost: f64, x: (AtomId, AtomId), y: (AtomId, AtomId)| {
             if cost > 0.0 {
                 for (hinge, total) in hinges.iter().zip(&mut costs) {
@@ -544,10 +544,10 @@ mod tests {
                 }
             }
         }
-        // Atoms on bonds, where one or the other moves.
+        // Atoms on bonds, where either the atom or the bond moves.
         for &i in part {
             for &(a, b) in bonds {
-                // All three moving together, or all still, keeps their distance.
+                // If all three move or none moves, the distance is the same.
                 let together = moving[i] == moving[a] && moving[a] == moving[b];
                 if a == i || b == i || together {
                     continue;
@@ -633,7 +633,7 @@ mod tests {
                 }
             }
         }
-        // The drawings are tangled enough for this to have tested something.
+        // The drawings are tangled enough to make this test meaningful.
         assert!(gains > 100, "{gains}");
     }
 

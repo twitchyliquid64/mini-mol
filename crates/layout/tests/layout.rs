@@ -206,11 +206,11 @@ fn a_chain_lies_along_the_page() {
 
 #[test]
 fn bridged_systems_keep_their_atoms_apart() {
-    // A cage drawn flat cannot keep its bonds even. One drawn from a
-    // template keeps them near: norbornane's back bridge is drawn shorter
-    // than its front one, as in perspective, and so are the bonds from
-    // cubane's front face to its back one. One worked out from scratch
-    // can stray further.
+    // A flat drawing of a cage cannot give all bonds the same length. A
+    // template keeps the lengths close: norbornane's back bridge is shorter
+    // than its front bridge, as in perspective. The bonds between cubane's
+    // front face and back face are also short. A layout made without a
+    // template can have a wider range of lengths.
     for (smiles, lengths) in [
         ("C1CC2CCC1C2", 0.6..1.4),
         ("CC1(C)C2CCC1(C)C(=O)C2", 0.6..1.4),
@@ -268,8 +268,8 @@ fn nothing_lays_out_as_nothing() {
 
 #[test]
 fn cis_and_trans_are_kept_at_a_ring() {
-    // Double bonds with one end on a ring, which is placed whole and so
-    // turned whichever way keeps the stated geometry.
+    // Double bonds with one end on a ring. The layout places the ring as a
+    // whole and turns it so that the stated geometry is kept.
     for smiles in [
         "O/N=C1/CCCCC1C",
         r"O/N=C1\CCCCC1C",
@@ -314,7 +314,7 @@ fn every_point_is_held_against_its_atom() {
 #[test]
 fn a_layout_can_come_from_elsewhere() {
     let mol = mol("CCO");
-    // Say, from a file: x is the atom's index, y its element's number.
+    // For example, from a file: x is the atom index, y the atomic number.
     let layout = Layout::new(&mol, |atom| {
         Point::new(
             atom.id().index() as f64,
@@ -331,18 +331,18 @@ fn coordinates_are_kept_apart_and_put_back() {
     let ethanol = mol("CCO");
     let drawn = layout(&ethanol);
     assert!(std::ptr::eq(drawn.molecule(), &ethanol));
-    // Without the molecule, to keep beside it or anywhere else.
+    // The coordinates do not hold the molecule. You can store them anywhere.
     let coordinates = drawn.clone().into_coordinates();
     assert_eq!(&coordinates, drawn.coordinates());
     assert_eq!(coordinates.len(), 3);
 
-    // Put to the same molecule, or an equal one, they are that layout.
+    // For the same molecule or an equal one, they give the same layout.
     let again = coordinates.clone().for_molecule(&ethanol).unwrap();
     assert_eq!(again, drawn);
     let other = mol("CCO");
     assert_eq!(coordinates.clone().for_molecule(&other).unwrap(), drawn);
 
-    // To one they cannot be for, they are refused.
+    // For a molecule that they do not fit, they return an error.
     let butane = mol("CCCC");
     let refused = coordinates.for_molecule(&butane).unwrap_err();
     assert_eq!((refused.coordinates, refused.molecule), ((3, 2), (4, 3)));
@@ -409,14 +409,14 @@ fn a_wedge_is_narrow_at_its_centre_and_one_to_a_bond() {
 
 #[test]
 fn mirror_images_are_drawn_as_mirror_images() {
-    // Each is drawn the way round that shows its centre with a solid wedge,
-    // so the two drawings are reflections of one another.
+    // Each molecule is turned so that its stereocentre has a solid wedge.
+    // Thus the two drawings are mirror images of each other.
     let l = mol("N[C@@H](C)C(=O)O");
     let d = mol("N[C@H](C)C(=O)O");
     let (layout_l, layout_d) = (layout(&l), layout(&d));
     let points = |layout: &Layout| layout.iter().map(|(_, p)| p).collect::<Vec<_>>();
     let (p, q) = (points(&layout_l), points(&layout_d));
-    // Reflections keep every distance and reverse every turn.
+    // A reflection keeps all distances and reverses the sense of each turn.
     for i in 0..p.len() {
         for j in 0..p.len() {
             assert!((p[i].distance(p[j]) - q[i].distance(q[j])).abs() < 1e-6);
@@ -444,7 +444,7 @@ fn solid_wedges_outnumber_hashed_ones() {
 
 #[test]
 fn rings_come_first_reading_left_to_right() {
-    // Cholesterol: its rings on the left, its tail on the right.
+    // Cholesterol: the rings are on the left and the tail is on the right.
     let mol = mol("CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C");
     let layout = layout(&mol);
     let mean = |ring: bool| {
@@ -460,7 +460,8 @@ fn rings_come_first_reading_left_to_right() {
 
 #[test]
 fn steroid_methyls_stand_up() {
-    // Testosterone's two angular methyls are β: solid wedges, pointing up.
+    // Testosterone's two angular methyls are β. They have solid wedges and
+    // point up.
     let mol = mol("C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@@H]2O");
     let layout = layout(&mol);
     let mut methyls = 0;
@@ -477,8 +478,8 @@ fn steroid_methyls_stand_up() {
 
 #[test]
 fn coordinates_from_elsewhere_get_wedges_too() {
-    // F[C@](Cl)(Br)I with Cl, Br and I anticlockwise round the carbon and
-    // the fluorine below: the fluorine comes towards the viewer.
+    // F[C@](Cl)(Br)I with Cl, Br and I anticlockwise around the carbon and
+    // the fluorine below it. The fluorine must come towards the viewer.
     let mol = mol("F[C@](Cl)(Br)I");
     let angles = [270.0f64, 0.0, 0.0, 90.0, 180.0];
     let layout = Layout::new(&mol, |atom| match atom.id().index() {
@@ -496,7 +497,7 @@ fn coordinates_from_elsewhere_get_wedges_too() {
 
 #[test]
 fn a_centre_drawn_flat_gets_no_wedge() {
-    // Every neighbour on one line: no wedge can show a handedness.
+    // All neighbours are on one line, so no wedge can show the chirality.
     let mol = mol("F[C@](Cl)(Br)I");
     let layout = Layout::new(&mol, |atom| Point::new(atom.id().index() as f64, 0.0));
     assert_eq!(layout.wedges().len(), 0);
@@ -505,7 +506,7 @@ fn a_centre_drawn_flat_gets_no_wedge() {
 
 #[test]
 fn crowded_molecules_are_untangled() {
-    // Long, branched molecules whose chains used to run into each other.
+    // Long, branched molecules whose chains overlapped in earlier versions.
     for smiles in [
         "CC(C)c1c(C(=O)Nc2ccccc2)c(-c2ccccc2)c(-c2ccc(F)cc2)n1CC[C@@H](O)C[C@@H](O)CC(=O)O",
         "NCCCC[C@H](N[C@@H](CCc1ccccc1)C(=O)O)C(=O)N1CCC[C@H]1C(=O)O",
@@ -524,7 +525,7 @@ fn cages_are_drawn_without_crossings() {
         "C1CN2CCN1CC2",
         "C1CC2CCC1C2",
         "COc1ccc2nccc([C@@H](O)[C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)c2c1",
-        // With substituents, which have to find room outside the cage.
+        // Cages with substituents, which must go outside the cage.
         "CC1(C)C2CCC1(C)C(=O)C2",
         "CC1(C)[C@@H]2CC[C@@]1(C)[C@H](O)C2",
         "COC(=O)[C@H]1[C@@H](OC(=O)c2ccccc2)C[C@@H]2CC[C@H]1N2C",
@@ -539,9 +540,9 @@ fn cages_are_drawn_without_crossings() {
 
 #[test]
 fn cubane_is_drawn_as_a_cube() {
-    // One square behind another: two bonds of the back face cross two of
-    // the front, and nothing else is wrong but the short bonds between
-    // the faces. Whatever is on it finds room outside.
+    // One square behind another. Two bonds of the back face cross two bonds
+    // of the front face. The only other fault is the short bonds between the
+    // faces. Substituents go outside the cube.
     for smiles in [
         "C12C3C4C1C5C2C3C45",
         "OC(=O)C12C3C4C1C5C2C3C45",
@@ -560,16 +561,16 @@ fn cubane_is_drawn_as_a_cube() {
 
 #[test]
 fn an_atom_is_not_hidden_between_two_bonds_in_a_line() {
-    // Bicyclo[2.1.1]hexane can be drawn with one of its one-atom bridges
-    // straight across, where it reads as a bond between the bridgeheads.
-    // Adamantane's back bridges are bent enough to show their atoms.
+    // Bicyclo[2.1.1]hexane can be drawn with a one-atom bridge as a straight
+    // line. Then the bridge looks like a bond between the bridgeheads.
+    // Adamantane's back bridges must bend enough to show their atoms.
     for smiles in ["C1CC2CC1C2", "C12CC(C1)C2", "C1C2CC3CC1CC(C2)C3", "CCCCCC"] {
         let mol = mol(smiles);
         let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.hidden_atoms, 0, "{smiles}: {quality}");
     }
-    // An alkyne's carbons hold their bonds in a line, and are not hidden;
-    // a chain drawn out straight by hand is.
+    // An alkyne's carbons have their bonds in a line, but they do not count
+    // as hidden. A carbon in a chain drawn straight by hand counts as hidden.
     let butyne = mol("CC#CC");
     assert_eq!(mm_layout::Quality::of(&layout(&butyne)).hidden_atoms, 0);
     let propane = mol("CCC");
@@ -579,8 +580,8 @@ fn an_atom_is_not_hidden_between_two_bonds_in_a_line() {
 
 #[test]
 fn untangling_keeps_cis_and_trans() {
-    // A crowded molecule with stated double bonds: moves that would draw
-    // one wrongly are never made.
+    // Crowded molecules with stated double bonds. The untangler never makes
+    // a move that draws a double bond with the wrong geometry.
     for smiles in [
         "CC/C(=C(\\c1ccccc1)/c1ccc(OCCN(C)C)cc1)/c1ccccc1",
         "CC2=C(\\C=C\\C(C)=C\\C=C\\C(C)=C\\C=C\\C=C(C)\\C=C\\C=C(C)\\C=C\\C1=C(C)CCCC1(C)C)C(C)(C)CCC2",
@@ -593,9 +594,9 @@ fn untangling_keeps_cis_and_trans() {
 
 #[test]
 fn adamantane_is_drawn_as_in_textbooks() {
-    // Every flat drawing of adamantane without a crossing hides atoms
-    // half-way along straight lines, and reads as a cube; the textbook
-    // drawing has its two back bonds cross, and nothing else wrong.
+    // Each flat drawing of adamantane without a crossing hides atoms in the
+    // middle of straight lines and looks like a cube. In the textbook drawing,
+    // the two back bonds cross, and there is no other fault.
     for smiles in [
         "C1C2CC3CC1CC(C2)C3",
         "NC12CC3CC(CC(C3)C1)C2",
@@ -612,8 +613,8 @@ fn adamantane_is_drawn_as_in_textbooks() {
 
 #[test]
 fn a_cage_double_bond_is_drawn_in_front() {
-    // Norbornene's double bond on the bridge drawn full length, not on the
-    // one behind, drawn short.
+    // Norbornene's double bond is on the front bridge, at full length. It is
+    // not on the back bridge, which is drawn short.
     for smiles in ["C1=CC2CC1CC2", "C1CC2C=CC1C2", "CC1(C)C2CC=C1C2"] {
         let mol = mol(smiles);
         let layout = layout(&mol);
@@ -629,8 +630,8 @@ fn a_cage_double_bond_is_drawn_in_front() {
 
 #[test]
 fn a_morphinan_crosses_only_once() {
-    // The bridge to the nitrogen has to cross one bond, with the
-    // nitrogen's substituent outside: no flat drawing avoids it.
+    // The bridge to the nitrogen must cross one bond if the nitrogen's
+    // substituent is outside. No flat drawing avoids this crossing.
     for smiles in [
         "CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5",
         "COc1ccc2C[C@H]3N(C)CC[C@@]45[C@@H](Oc1c24)C(=O)CC[C@@]35O",
@@ -647,8 +648,8 @@ fn a_morphinan_crosses_only_once() {
 
 #[test]
 fn a_steroid_rises_to_the_right() {
-    // The textbook pose: ring A at the bottom left, ring D at the top right,
-    // rings A and B side by side.
+    // The textbook orientation: ring A at the bottom left, ring D at the top
+    // right, and rings A and B side by side.
     let mol = mol("C[C@]12CC[C@H]3[C@@H](CCc4cc(O)ccc34)[C@@H]1CC[C@@H]2O");
     let layout = layout(&mol);
     let middle = |ring: &mm_core::Ring| {

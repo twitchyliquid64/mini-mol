@@ -110,14 +110,14 @@ fn the_mirror_image_is_the_l_sugar() {
     let found = one(&mirrored(ALPHA_GLUCOSE));
     assert_eq!(found.sugar, Some(SugarName::Glucose));
     assert_eq!(found.chirality, Chirality::L);
-    // α and β are told by the oxygen that makes it L, so stay as they were.
+    // The anomer is relative to the oxygen that sets D or L, so α stays α.
     assert_eq!(found.anomer, Some(Anomer::Alpha));
     assert_eq!(found.name(), "α-L-glucopyranose");
 }
 
 #[test]
 fn every_aldohexose_has_its_own_name() {
-    // Each hand of carbons 2 to 4, with carbon 5 as in the D sugars.
+    // Each chirality of carbons 2 to 4, with carbon 5 as in the D sugars.
     let mut names = Vec::new();
     for c2 in ["@", "@@"] {
         for c3 in ["@", "@@"] {
@@ -158,13 +158,14 @@ fn carbons_are_numbered_from_the_carbonyl_end() {
         |ids: &[_]| -> Vec<usize> { ids.iter().map(|id: &mm_core::AtomId| id.index()).collect() };
     assert_eq!(index(&found.carbons), [4, 6, 8, 10, 2, 1]);
     let oxygens: Vec<_> = found.oxygens.iter().map(|o| o.unwrap()).collect();
-    // The anomeric carbon's is the OH, and carbon 5's the ring's.
+    // The oxygen of the anomeric carbon is the OH. The oxygen of carbon 5
+    // is the ring oxygen.
     assert_eq!(index(&oxygens), [5, 7, 9, 11, 3, 0]);
     assert_eq!(found.anomeric().index(), 4);
     assert_eq!(found.deoxy(), [] as [usize; 0]);
     assert_eq!(found.atoms().len(), 12);
 
-    // Fructose as a ring: carbon 1 is off the anomeric carbon.
+    // Fructose as a ring: carbon 1 is bonded to the anomeric carbon.
     let mol = read("OCC1OC(O)(CO)C(O)C1O");
     let found = &saccharides(&mol).unwrap()[0].units[0];
     assert_eq!(index(&found.carbons), [6, 4, 8, 10, 2, 1]);
@@ -176,7 +177,7 @@ fn glycosidic_bonds_join_sugars() {
     let sucrose = sugar(SUCROSE);
     let names: Vec<String> = sucrose.units.iter().map(|unit| unit.name()).collect();
     assert_eq!(names, ["α-D-glucopyranose", "β-D-fructofuranose"]);
-    // Anomeric carbon to anomeric carbon, given once.
+    // The link joins the two anomeric carbons and is listed once.
     assert_eq!(sucrose.links.len(), 1);
     let link = sucrose.links[0];
     assert_eq!((link.from, link.to, link.position), (0, 1, 2));
@@ -187,8 +188,8 @@ fn glycosidic_bonds_join_sugars() {
     let link = lactose.links[0];
     assert_eq!((link.from, link.to, link.position), (0, 1, 4));
 
-    // Three glucoses joined 1 to 4, without stereo: the first has its
-    // anomeric carbon free, and the others are on the oxygen of carbon 4.
+    // Three glucoses joined 1 to 4, without stereo. The first has a free
+    // anomeric carbon. Each other one is on the oxygen of carbon 4.
     let found = sugar("OCC1OC(O)C(O)C(O)C1OC2OC(CO)C(OC3OC(CO)C(O)C(O)C3O)C(O)C2O");
     assert_eq!(found.units.len(), 3);
     let links: Vec<_> = found
@@ -201,8 +202,8 @@ fn glycosidic_bonds_join_sugars() {
 
 #[test]
 fn only_a_sugar_is_classified_as_one() {
-    // Found, but with something on an oxygen: methyl glucoside, and
-    // glucose 6-phosphate.
+    // These sugars are found but have a group on an oxygen: methyl
+    // glucoside, and glucose 6-phosphate.
     for input in [
         "CO[C@@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O",
         "OP(=O)(O)OCC1OC(O)C(O)C(O)C1O",
@@ -211,7 +212,7 @@ fn only_a_sugar_is_classified_as_one() {
         assert_eq!(saccharides(&mol).unwrap().len(), 1, "{input}");
         assert_eq!(classify(&mol).unwrap(), Classification::Other, "{input}");
     }
-    // Two sugars not joined.
+    // Two sugars that are not joined.
     let mol = read("OCC(=O)CO.OCC(O)C=O");
     assert_eq!(saccharides(&mol).unwrap().len(), 2);
     assert_eq!(classify(&mol).unwrap(), Classification::Other);
@@ -237,7 +238,7 @@ fn what_is_not_a_sugar() {
     ] {
         assert_eq!(saccharides(&read(input)).unwrap(), [], "{input}");
     }
-    // A nucleoside's sugar is the nucleic acid's.
+    // The sugar of a nucleoside belongs to the nucleic acid.
     let adenosine = read("Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O");
     assert_eq!(saccharides(&adenosine).unwrap(), []);
     assert!(matches!(

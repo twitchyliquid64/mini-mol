@@ -131,7 +131,7 @@ impl Rigid {
 
     /// Returns the inverse of this motion.
     pub fn inverse(self) -> Rigid {
-        // A rotation is undone by its transpose.
+        // The transpose of a rotation is its inverse.
         let back = Rigid {
             rows: self.columns(),
             shift: Vec3::ZERO,
@@ -237,7 +237,8 @@ mod tests {
         let volume = |[a, b, c, d]: [Point3; 4]| (b - a).dot((c - a).cross(d - a));
         let moved = [a, b, c, d].map(|p| motion.apply(p));
         assert!((a.distance(d) - moved[0].distance(moved[3])).abs() < 1e-12);
-        // The sign of the volume is the hand: a mirror would reverse it.
+        // The sign of the volume gives the chirality. A reflection reverses
+        // it.
         assert!((volume([a, b, c, d]) - volume(moved)).abs() < 1e-12);
     }
 }

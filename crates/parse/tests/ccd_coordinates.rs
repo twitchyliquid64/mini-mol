@@ -85,7 +85,7 @@ fn every_fixture_has_both_sets_of_coordinates() {
 
 #[test]
 fn bonded_atoms_are_a_bond_length_apart() {
-    // Which would not hold if a coordinate went to the wrong atom or axis.
+    // This fails if a coordinate goes to the wrong atom or axis.
     for input in FIXTURES {
         let component = component(input);
         for coordinates in [Coordinates::Ideal, Coordinates::Model] {
@@ -130,7 +130,7 @@ fn glycine_as_the_file_has_it() {
 
     assert!((ideal.distance(ca, c) - 1.5).abs() < 0.05);
     assert!((ideal.angle(n, ca, c).unwrap().degrees() - 109.5).abs() < 5.0);
-    // The carboxyl group is flat about its carbon.
+    // The carboxyl group is planar at its carbon.
     assert!((ideal.angle(ca, c, o).unwrap().degrees() - 120.0).abs() < 5.0);
 }
 
@@ -157,8 +157,8 @@ fn stereo_is_stated_where_the_file_marks_it() {
 
 #[test]
 fn the_stereo_read_is_the_stereo_the_files_smiles_state() {
-    // The hand of each centre comes from coordinates alone, and the
-    // file's own SMILES say independently what it should be.
+    // The chirality of each centre comes only from the coordinates. The
+    // SMILES in the file give the expected chirality independently.
     let mut compared = 0;
     for input in FIXTURES {
         let component = component(input);
@@ -249,8 +249,8 @@ fn stereo_comes_from_whichever_coordinates_there_are() {
     assert!(model.molecule().is_same_molecule(&other));
     assert!(model.conformer(Coordinates::Model).is_ok());
 
-    // With neither, the molecule states nothing and says where it is not
-    // stating it.
+    // With no coordinates, the molecule has no stereo. The component
+    // reports the centres that it did not read.
     let neither = read(&halomethane("", [""; 5]));
     assert_eq!(neither.stereo_from(), None);
     assert!(neither.molecule().stereocentres().is_empty());
@@ -277,8 +277,8 @@ fn two_sets_that_disagree_are_told_apart() {
     let rows: [&str; 5] = std::array::from_fn(|i| rows[i].as_str());
     let both = read(&halomethane(&format!("{IDEAL}{MODEL}"), rows));
 
-    // The ideal coordinates are the ones read, and the model's show the
-    // other hand.
+    // The reader uses the ideal coordinates. The model coordinates show
+    // the opposite chirality.
     assert_eq!(both.stereo_from(), Some(Coordinates::Ideal));
     assert!(both.conformer(Coordinates::Ideal).is_ok());
     let Err(NoConformer::Stereo(mismatch)) = both.conformer(Coordinates::Model) else {
@@ -317,8 +317,8 @@ fn a_coordinate_that_is_not_a_number_is_an_error() {
 
 #[test]
 fn one_shape_laid_over_the_other() {
-    // Benzene is stiff: its ideal shape and the one found in a structure
-    // are the same shape in two places.
+    // Benzene is rigid. Its ideal shape and its shape in a structure are
+    // the same shape at two different positions.
     let benzene = component(include_str!("data/BNZ.cif"));
     let ideal = benzene.positions(Coordinates::Ideal).unwrap();
     let model = benzene.positions(Coordinates::Model).unwrap();
@@ -326,8 +326,8 @@ fn one_shape_laid_over_the_other() {
     let fit = ideal.superposition_onto(model).unwrap();
     assert!(fit.rmsd < 0.1, "{}", fit.rmsd);
 
-    // Alanine can turn about its bonds, so its two shapes differ, but
-    // laid over each other are near, and moving one leaves it alanine.
+    // Alanine can rotate about its bonds, so its two shapes differ. After
+    // superposition they are close, and the moved shape is still alanine.
     let alanine = component(include_str!("data/ALA.cif"));
     let ideal = alanine.positions(Coordinates::Ideal).unwrap();
     let model = alanine.positions(Coordinates::Model).unwrap();

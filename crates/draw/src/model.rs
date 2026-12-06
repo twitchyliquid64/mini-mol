@@ -191,12 +191,12 @@ pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
         let length = step.length();
         let (clear_a, clear_b) = (radius(a.element), radius(b.element));
         if length <= clear_a + clear_b {
-            // The balls touch, and there is no stick to see.
+            // The balls touch, so no stick is visible.
             continue;
         }
         let along = step / length;
-        // Two sticks side by side for a double bond, three for a
-        // triple, apart across the line of sight.
+        // A double bond has two sticks side by side, and a triple
+        // bond has three. They are offset across the line of sight.
         let across = match Vec3::new(-along.y, along.x, 0.0).direction() {
             Some(across) => Vec3::from(across),
             None => Vec3::new(1.0, 0.0, 0.0),
@@ -207,7 +207,7 @@ pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
             _ => (1.0, &[0.0]),
         };
         let middle = from + along * ((length + clear_a - clear_b) / 2.0);
-        // Each half a hair past the middle, so no gap shows between.
+        // Each half goes a little past the middle, so no gap shows.
         let lap = along * (0.4 / style.scale);
         for offset in offsets {
             let aside = across * (offset * style.stick);
@@ -221,11 +221,11 @@ pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
             }
         }
     }
-    // Furthest first, so that what is nearer is drawn over it.
+    // Sort furthest first, so that nearer parts are drawn over them.
     parts.sort_by(|a, b| a.depth().total_cmp(&b.depth()));
 
-    // Onto the page: scaled up, and flipped, since y runs down in an
-    // image. The eye is out along z.
+    // Scale the points to the page and flip them, because y increases
+    // downwards in an image. The viewer is on the positive z axis.
     let page = |point: Point3| (point.x * style.scale, -point.y * style.scale);
     let mut bounds: Option<[f64; 4]> = None;
     for part in &parts {
@@ -269,7 +269,7 @@ pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
             escape(background),
         );
     }
-    // A ball is lit from the upper left: one gradient for each colour.
+    // The light comes from the upper left. Use one gradient for each colour.
     let colours: BTreeSet<Rgb> = parts
         .iter()
         .filter_map(|part| match part {
@@ -313,7 +313,7 @@ pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
             } => {
                 let ((x1, y1), (x2, y2)) = (page(*from), page(*to));
                 let width = 2.0 * radius * style.scale;
-                // A dark line under a lighter one: a stick with an edge.
+                // A dark line under a lighter line gives a stick with an edge.
                 let line = |out: &mut String, colour: Rgb, width: f64| {
                     let _ = writeln!(
                         out,

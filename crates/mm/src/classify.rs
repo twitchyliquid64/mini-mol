@@ -335,12 +335,13 @@ mod tests {
                 "Oc1ccccc1",
                 "kind      phenol\ngroups    aromatic ring, phenol\n",
             ),
-            // Groups of more than one kind.
+            // Groups of more than one type.
             (
                 "NCCO",
                 "kind      other\ngroups    primary alcohol, primary amine\n",
             ),
-            // An atom in no group known: pyridine's nitrogen, and water.
+            // Atoms that are not in a known group: the nitrogen of
+            // pyridine, and water.
             ("c1ccncc1", "kind      other\ngroups    aromatic ring\n"),
             ("O", "kind      other\n"),
         ] {
@@ -350,14 +351,14 @@ mod tests {
 
     #[test]
     fn describes_ends_variants_and_modifications() {
-        // Capped, with a phosphoserine and an N-methylalanine.
+        // A capped peptide with a phosphoserine and an N-methylalanine.
         assert_eq!(
             described("CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N"),
             "kind      peptide, 3 residues\nsequence  GSA\n\
              helm      PEPTIDE1{[ac].G.[Ser_PO3H2].[meA].[am]}$$$$V2.0\n\
              ends      N acetyl, C amide\nmodified  2 phosphoserine, 3 N-methylalanine\n"
         );
-        // A methyl ester, and an end that is no cap with a name.
+        // A methyl ester, and an end that is not a named cap.
         assert_eq!(
             described("NCC(=O)NCC(=O)OC"),
             "kind      peptide, 2 residues\nsequence  GG\nhelm      PEPTIDE1{G.G.[-OMe]}$$$$V2.0\n\
@@ -367,7 +368,7 @@ mod tests {
             described("O=C(c1ccccc1)NCC(=O)NCC(=O)O"),
             "kind      peptide, 2 residues\nsequence  GG\nends      N other, C free\n"
         );
-        // A ring has no ends to speak of.
+        // A cyclic peptide has no ends.
         assert_eq!(
             described("C1C(=O)N[C@@H](C)C(=O)N1"),
             "kind      cyclic peptide, 2 residues\nsequence  GA\n\

@@ -35,9 +35,9 @@ fn a_ball_for_each_atom_and_a_stick_in_two_halves_for_each_bond() {
     assert!(image.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""));
     assert!(image.trim_end().ends_with("</svg>"));
     assert_eq!(count(&image, "<circle"), 3);
-    // Each half of each bond is a dark line with a lighter one over it.
+    // Each half of each bond is a dark line under a lighter line.
     assert_eq!(count(&image, "<line"), 2 * 2 * 2);
-    // One way of lighting a ball for each colour of ball.
+    // There is one gradient for each ball colour.
     assert_eq!(count(&image, "<radialGradient"), 2);
     assert!(image.contains("url(#mm-ball-f02020)") && image.contains("url(#mm-ball-f4f4f4)"));
     assert!(image.contains(r##"fill="#ffffff""##));
@@ -62,8 +62,8 @@ fn a_double_bond_is_two_sticks_and_a_triple_three() {
     let (ethene, positions) = ethene();
     let image = model(Conformer::new(&ethene, &positions).unwrap());
     assert_eq!(count(&image, "<line"), 2 * 2 * 2);
-    // Side by side across the line of sight: one above the bond's line
-    // and one below, the same distance.
+    // The two sticks are side by side, across the line of sight. One is
+    // above the bond axis and one is below it, at the same distance.
     let heights: Vec<f64> = image
         .split("y1=\"")
         .skip(1)
@@ -83,7 +83,7 @@ fn a_double_bond_is_two_sticks_and_a_triple_three() {
 
 #[test]
 fn what_is_nearer_is_drawn_later() {
-    // A fluorine in front of a chlorine, and then behind it.
+    // First a fluorine in front of a chlorine, then behind it.
     let salt = read("FCl");
     let centres = |image: &str| -> Vec<String> {
         image
@@ -107,8 +107,8 @@ fn what_is_nearer_is_drawn_later() {
         ["url(#mm-ball-90e050", "url(#mm-ball-1fd01f"]
     );
 
-    // A bond straight at the eye has a stick with no length across the
-    // page, and that is drawn without mishap.
+    // A bond that points at the viewer gives a stick of zero length on
+    // the page. The drawing must still be valid.
     let end_on = place(&[[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]);
     let image = model(Conformer::new(&salt, &end_on).unwrap());
     assert!(!image.contains("NaN") && count(&image, "<circle") == 2);

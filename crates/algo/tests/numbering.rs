@@ -45,8 +45,8 @@ fn pairs(found: &[(String, String)]) -> Vec<(&str, &str)> {
 
 #[test]
 fn caffeine_is_numbered_as_purine() {
-    // 1,3,7-Trimethylpurine-2,6-dione, written starting from the methyl
-    // on N7.
+    // 1,3,7-Trimethylpurine-2,6-dione. The SMILES starts at the methyl on
+    // N7.
     let mol = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
     let numbering = only(&mol);
     assert_eq!(numbering.parent, "purine");
@@ -62,7 +62,7 @@ fn caffeine_is_numbered_as_purine() {
         let atom = numbering.locants.atom(label).unwrap();
         assert_eq!(mol.atom(atom).element, element);
     }
-    // However it is written.
+    // A different SMILES of the same molecule gives the same result.
     let again = read("O=c1n(C)c(=O)c2n(C)cnc2n1C");
     assert_eq!(
         substituents(&again, &only(&again)),
@@ -77,8 +77,8 @@ fn cholesterol_is_numbered_as_a_steroid() {
     let numbering = only(&mol);
     assert_eq!(numbering.parent, "steroid");
     assert_eq!(numbering.locants.len(), 17);
-    // Cholest-5-en-3-ol: the hydroxyl on 3, methyls on 10 and 13, and the
-    // side chain on 17.
+    // Cholest-5-en-3-ol: the hydroxyl is on 3, methyls are on 10 and 13,
+    // and the side chain is on 17.
     assert_eq!(
         pairs(&substituents(&mol, &numbering)),
         [("3", "O"), ("10", "C"), ("13", "C"), ("17", "C")]
@@ -106,8 +106,8 @@ fn a_ring_is_numbered_whatever_its_saturation() {
 
 #[test]
 fn rings_with_no_numbering_of_their_own_have_none() {
-    // Benzene and naphthalene are numbered by what is on them; cyclohexane
-    // likewise; and a ring that is in no table.
+    // Benzene, naphthalene and cyclohexane get their numbers from their
+    // substituents. The last ring is not in the table.
     for input in ["c1ccccc1", "c1ccc2ccccc2c1", "C1CCCCC1", "CCO", "C1CCSSC1"] {
         assert_eq!(ring_numberings(&read(input)), [], "{input}");
     }
@@ -115,7 +115,7 @@ fn rings_with_no_numbering_of_their_own_have_none() {
 
 #[test]
 fn each_ring_system_is_numbered_on_its_own() {
-    // Nicotine: a pyridine and a pyrrolidine, joined by a bond.
+    // Nicotine: a pyridine and a pyrrolidine, joined by a single bond.
     let mol = read("CN1CCCC1c1cccnc1");
     let found = ring_numberings(&mol);
     let parents: Vec<&str> = found.iter().map(|n| n.parent).collect();
@@ -132,7 +132,7 @@ fn each_ring_system_is_numbered_on_its_own() {
 
 #[test]
 fn where_there_is_a_choice_low_numbers_go_to_what_is_substituted() {
-    // 2-Methylpyridine, not 6-, whichever way round it is written.
+    // 2-Methylpyridine, not 6-methylpyridine, for each SMILES.
     for input in ["Cc1ccccn1", "n1ccccc1C", "c1ccc(C)nc1"] {
         let mol = read(input);
         assert_eq!(
@@ -141,8 +141,8 @@ fn where_there_is_a_choice_low_numbers_go_to_what_is_substituted() {
             "{input}"
         );
     }
-    // Cytosine, 4-aminopyrimidin-2(1H)-one: the NH is 1, then the amine
-    // is 4 rather than 6.
+    // Cytosine, 4-aminopyrimidin-2(1H)-one. The NH is 1, and then the
+    // amine is 4, not 6.
     let cytosine = read("Nc1cc[nH]c(=O)n1");
     let numbering = only(&cytosine);
     assert_eq!(
@@ -151,7 +151,8 @@ fn where_there_is_a_choice_low_numbers_go_to_what_is_substituted() {
     );
     let n1 = numbering.locants.atom("1").unwrap();
     assert_eq!(cytosine.atom(n1).hydrogens, Some(1));
-    // Histidine's ring, 1H-imidazol-4-yl or -5-yl by where its hydrogen is.
+    // The ring of histidine is 1H-imidazol-4-yl or -5-yl. The position of
+    // its hydrogen decides which.
     for (input, at) in [
         ("NC(Cc1c[nH]cn1)C(=O)O", "4"),
         ("NC(Cc1cnc[nH]1)C(=O)O", "5"),

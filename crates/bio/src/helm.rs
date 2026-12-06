@@ -96,7 +96,8 @@ fn c_cap_symbol(cap: CCap) -> Option<&'static str> {
 fn monomer(residue: &Residue) -> Option<String> {
     let d = residue.chirality == Chirality::D;
     let kind = match residue.kind? {
-        // Tautomers and bridges are the amino acid as the library has it.
+        // The library writes tautomers and disulfide bridges as the plain
+        // amino acid.
         SideChain::Variant(
             Variant::HisDelta
             | Variant::HisEpsilon
@@ -126,14 +127,14 @@ fn variant_symbol(variant: Variant, d: bool) -> Option<&'static str> {
         Variant::Phosphotyrosine => ("Tyr_PO3H2", None),
         Variant::Selenocysteine => ("seC", None),
         Variant::Selenomethionine => return None,
-        // The library's D form names the sulfur's hand, which is not
-        // looked at.
+        // The library's D form specifies the sulfur chirality. This code
+        // does not check that chirality.
         Variant::MethionineSulfoxide => ("Met_O", None),
         Variant::Hydroxyproline => ("Hyp", Some("D-Hyp")),
         Variant::Acetyllysine => ("Lys_Ac", None),
         Variant::Pyroglutamate => ("Pyr", Some("D-Pyr")),
         Variant::Citrulline => ("Cit", Some("D-Cit")),
-        // Written as their amino acid, by `monomer`.
+        // `monomer` writes these as their amino acid.
         Variant::HisDelta
         | Variant::HisEpsilon
         | Variant::HisProtonated

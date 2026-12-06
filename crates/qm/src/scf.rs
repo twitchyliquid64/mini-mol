@@ -227,8 +227,8 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// integral is stored at [`triangle`] of the indices of the two pairs.
 fn repulsions(pairs: &[Pair]) -> Vec<f64> {
     let mut coulomb = Coulomb::new();
-    // No repulsion is greater than the root of the product of each
-    // pair's with itself, so most between far pairs need not be done.
+    // The Schwarz inequality: |(ij|kl)| is at most the square root of
+    // (ij|ij)(kl|kl). Most integrals between distant pairs can be skipped.
     let bound: Vec<f64> = pairs
         .iter()
         .map(|pair| pair.repulsion(pair, &mut coulomb).abs().sqrt())
@@ -282,7 +282,8 @@ fn solve_field(
     }
     let mut coulomb = Coulomb::new();
     let overlap = Matrix::from_fn(side, |i, j| pairs[triangle(i, j)].overlap());
-    // An electron alone with the nuclei: its motion, and their pull.
+    // The core Hamiltonian: the kinetic energy of one electron and its
+    // attraction to the nuclei.
     let core = Matrix::from_fn(side, |i, j| {
         let (i, j) = (i.max(j), i.min(j));
         let pull: f64 = nuclei
@@ -324,8 +325,8 @@ fn solve_field(
     };
 
     let mut density_now = density(&orbitals(&core, &to_orthogonal).1, occupied);
-    // The last few Fock matrices and how far each was from its own
-    // field: what DIIS mixes the next from.
+    // The last few Fock matrices and their error vectors. DIIS mixes them
+    // to make the next Fock matrix.
     let mut history: Vec<(Matrix, Matrix)> = Vec::new();
     let mut last_energy = f64::INFINITY;
     let mut rounds = 0;
@@ -455,8 +456,8 @@ impl HartreeFock {
     /// point in ångströms.
     pub fn dipole_about(&self, centre: Point3) -> Vec3 {
         let from_origin = self.dipole_about_origin();
-        // Moving the point it is measured from changes it by the
-        // charge of the whole times the move.
+        // A change of origin changes the dipole by the total charge times
+        // the displacement.
         let electrons: f64 = 2.0 * self.occupied as f64;
         let charge = self.nuclei.iter().map(|n| n.charge).sum::<f64>() - electrons;
         from_origin - (centre - Point3::ORIGIN) * charge
@@ -498,8 +499,8 @@ impl HartreeFock {
         let mut electrons = 0.0;
         for i in 0..self.functions.len() {
             for j in 0..=i {
-                // Each pair of two different functions stands for both
-                // ways round.
+                // A pair of two different functions counts twice, for (i, j)
+                // and (j, i).
                 let twice = if i == j { 1.0 } else { 2.0 };
                 electrons += twice
                     * self.density[(i, j)]

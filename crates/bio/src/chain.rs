@@ -126,7 +126,8 @@ impl<U: Unit> Chain<U> {
         let mut chain = Locants::new();
         for (i, unit) in self.units.iter().enumerate() {
             for (name, atom) in unit.names().iter() {
-                // The position makes the label new; only the atom can be taken.
+                // The position makes each label unique. The insert fails only
+                // if the atom already has a label.
                 let _ = chain.insert(format!("{}.{name}", i + 1), atom);
             }
         }
@@ -192,7 +193,8 @@ pub(crate) fn chains(follows: &[Option<usize>]) -> Vec<Run> {
             cyclic: false,
         }
     };
-    // Chains with a first unit, then what is left, which is rings.
+    // Walk a chain from each unit that no other unit leads to. The units
+    // that remain are in rings.
     let mut found: Vec<Run> = (0..n)
         .filter(|&i| !led[i])
         .map(|i| walk(&mut placed, i))
@@ -221,7 +223,7 @@ mod tests {
     fn chains_rings_and_lone_units() {
         assert_eq!(units(&[]), []);
         assert_eq!(units(&[None]), [(vec![0], false)]);
-        // 2 -> 0 -> 3, 1 alone.
+        // 2 -> 0 -> 3, and 1 is alone.
         assert_eq!(
             units(&[Some(3), None, Some(0), None]),
             [(vec![1], false), (vec![2, 0, 3], false)]
@@ -236,7 +238,7 @@ mod tests {
 
     #[test]
     fn a_unit_follows_only_one() {
-        // 0 and 1 both claim 2.
+        // 0 and 1 both have 2 as their next unit.
         assert_eq!(
             units(&[Some(2), Some(2), None]),
             [(vec![0, 2], false), (vec![1], false)]

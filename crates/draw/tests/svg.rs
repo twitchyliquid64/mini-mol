@@ -31,10 +31,10 @@ fn a_drawing_is_one_svg_document() {
 
 #[test]
 fn carbons_are_unlabelled_and_others_are_not() {
-    // Ethanol: two bare carbons, then OH.
+    // Ethanol: two carbons with no label, then OH.
     assert_eq!(texts(&draw("CCO")), ["O", "H"]);
     assert_eq!(texts(&draw("CCCC")), Vec::<String>::new());
-    // Methane on its own is labelled, hydrogens and all.
+    // Methane alone gets a label, with its hydrogens.
     assert_eq!(texts(&draw("C")), ["C", "H", "4"]);
 }
 
@@ -56,7 +56,7 @@ fn charges_and_isotopes_are_written() {
 
 #[test]
 fn bonds_stop_short_of_labels() {
-    // Water as H-O-H spelled out: the bonds must not reach the oxygen.
+    // Water with explicit hydrogens, H-O-H: the bonds must stop before the O.
     let mol = mm_parse::smiles::parse("[H]O[H]").unwrap().into_molecule();
     let layout = layout(&mol);
     let image = svg(&layout);
@@ -127,8 +127,8 @@ fn nothing_draws_as_an_empty_picture() {
 
 #[test]
 fn a_centre_is_drawn_with_one_wedge() {
-    // F[C@](Cl)(Br)I laid out by hand, then mirrored: the same bond is
-    // wedged both times, solid one way round and hashed the other.
+    // F[C@](Cl)(Br)I laid out by hand, then mirrored. The same bond gets
+    // the wedge both times: solid in one drawing and hashed in the other.
     let mol = mm_parse::smiles::parse("F[C@](Cl)(Br)I")
         .unwrap()
         .into_molecule();
@@ -152,7 +152,7 @@ fn a_centre_is_drawn_with_one_wedge() {
     };
     assert_eq!(count(&solid, "<polygon"), 1);
     assert_eq!(count(&hashed, "<polygon"), 0);
-    // Four bonds: three lines and a wedge, or three lines and its rungs.
+    // Four bonds: three lines and a solid wedge, or three lines and rungs.
     assert_eq!(count(&solid, "<line"), 3);
     assert!(count(&hashed, "<line") >= 3 + 3);
 }

@@ -99,7 +99,7 @@ fn check_invariants(mol: &Molecule) {
         }
         let system = mol.ring_system(ring.system());
         assert!(ring.atoms().iter().all(|a| system.atoms().contains(a)));
-        // A ring and its system name each other, and an id names its own.
+        // A ring and its system refer to each other. An id gives its own item.
         assert!(system.rings().contains(&ring.id()));
         assert!(std::ptr::eq(mol.ring(ring.id()), ring));
         for &atom in ring.atoms() {
@@ -110,7 +110,8 @@ fn check_invariants(mol: &Molecule) {
     for (i, ring) in mol.rings().iter().enumerate() {
         assert_eq!(ring.id().index(), i);
     }
-    // At least one ring per independent cycle: bonds - atoms + parts.
+    // There is at least one ring per independent cycle: bonds - atoms +
+    // components.
     let ring_bonds: usize = mol.ring_systems().iter().map(|s| s.bonds().len()).sum();
     let ring_atoms: usize = mol.ring_systems().iter().map(|s| s.atoms().len()).sum();
     let rank = ring_bonds + mol.ring_systems().len() - ring_atoms;
@@ -133,8 +134,8 @@ fn check_invariants(mol: &Molecule) {
             );
         }
     }
-    // An atom on no ring is in no system, and one is in as many as there
-    // are that hold it.
+    // An atom that is not in a ring is in no system. Other atoms are in
+    // each system that contains them.
     for atom in mol.atoms() {
         let holding = mol
             .ring_systems()
@@ -143,7 +144,7 @@ fn check_invariants(mol: &Molecule) {
         assert_eq!(atom.ring_systems().count(), holding.count());
         assert_eq!(atom.ring_systems().count() > 0, atom.is_in_ring());
     }
-    // A table for each ring, and one for each system.
+    // Make one map with an entry per ring, and one with an entry per system.
     let sizes = RingMap::from_fn(mol, |id| mol.ring(id).len());
     let counts = RingSystemMap::from_fn(mol, |id| mol.rings_of(id).count());
     assert_eq!(sizes.len(), mol.rings().len());
@@ -184,7 +185,7 @@ fn benzene_in_kekule_form_is_aromatic_without_being_told() {
     let benzene = molecule("C C C C C C", &kekule_cycle(6));
     let [ring] = benzene.rings() else { panic!() };
     assert!(!ring.is_stated_aromatic());
-    // Every atom has a double bond in the ring, so hydrogens don't matter.
+    // Each atom has a double bond in the ring, so hydrogens have no effect.
     assert_eq!(ring.huckel(), Huckel::Aromatic);
 }
 
@@ -202,15 +203,15 @@ fn heteroaromatic_five_and_six_rings() {
         assert_eq!(huckels(&mol), [Huckel::Aromatic], "{name}");
         assert_eq!(doubles(&mol), if ring == 6 { 3 } else { 2 }, "{name}");
     }
-    // The heteroatom keeps its lone pair: pyridine's N takes no hydrogen,
-    // pyrrole's keeps the one it was given.
+    // The heteroatom keeps its lone pair. Pyridine N gets no hydrogen.
+    // Pyrrole N keeps its given hydrogen.
     let pyridine = molecule("N C C C C C", &cycle(6, ':')).infer_hydrogens();
     assert_eq!(pyridine.atoms().next().unwrap().hydrogens, Some(0));
 }
 
 #[test]
 fn pyrrole_needs_its_hydrogen_to_have_a_kekule_form() {
-    // `n1cccc1`: five atoms that each want a double bond can't pair off.
+    // `n1cccc1`: five atoms that each need a double bond cannot all pair.
     let Err(BuildError::Kekule(err)) = build("N C C C C", &cycle(5, ':')) else {
         panic!("built, or refused for something else");
     };
@@ -225,17 +226,17 @@ fn antiaromatic_and_non_aromatic_rings() {
     let cyclooctatetraene = molecule("C C C C C C C C", &kekule_cycle(8));
     assert_eq!(huckels(&cyclooctatetraene), [Huckel::NotAromatic]);
 
-    // Benzoquinone: two C=O pointing out of the ring leave 4 π electrons.
+    // Benzoquinone: two exocyclic C=O bonds leave 4 π electrons.
     let quinone = molecule("C O C C C O C C", "0=1 0-2 2=3 3-4 4=5 4-6 6=7 7-0");
     assert_eq!(huckels(&quinone), [Huckel::NotAromatic]);
 }
 
 #[test]
 fn a_pyrrole_nitrogen_bound_to_a_metal_keeps_its_lone_pair_in_the_ring() {
-    // The pyrrolide ring of a heme: N⁻ bonded to iron as well as its ring.
+    // The pyrrolide ring of a heme. N⁻ bonds to iron and to its ring.
     let heme_ring = molecule("NH0- C C C C Fe", "0-1 1=2 2-3 3=4 4-0 0-5");
     assert_eq!(huckels(&heme_ring), [Huckel::Aromatic]);
-    // The same ring with the nitrogen drawn neutral, as the CCD often does.
+    // The same ring with a neutral nitrogen. The CCD often draws it so.
     let drawn_neutral = molecule("NH0 C C C C Fe", "0-1 1=2 2-3 3=4 4-0 0-5");
     assert_eq!(huckels(&drawn_neutral), [Huckel::Aromatic]);
 }
@@ -250,7 +251,7 @@ fn a_ch2_breaks_the_ring_once_its_hydrogens_are_known() {
 
 #[test]
 fn two_pyridone_counts_its_carbonyl_carbon_as_empty() {
-    // N-H gives 2, C=O gives 0, and two C=C give 4: 6 in all.
+    // N-H gives 2, C=O gives 0, and two C=C give 4. The total is 6.
     let pyridone = molecule("NH C O C C C C", "0-1 1=2 1-3 3=4 4-5 5=6 6-0");
     assert_eq!(huckels(&pyridone), [Huckel::Aromatic]);
 }
@@ -265,14 +266,14 @@ fn pi_electron_counts_of_single_rings() {
         ("pyrrole", "NH C C C C", cycle(5, ':'), 6),
         ("thiophene", "S C C C C", cycle(5, ':'), 6),
         ("cyclopentadienyl anion", "CH- C C C C", cycle(5, ':'), 6),
-        // Two C=O pointing out give 0 each.
+        // Each exocyclic C=O gives 0.
         (
             "benzoquinone",
             "C O C C C O C C",
             "0=1 0-2 2=3 3-4 4=5 4-6 6=7 7-0".to_owned(),
             4,
         ),
-        // The heme pyrrolide: the bond to iron is not counted.
+        // Heme pyrrolide. The bond to iron is not counted.
         (
             "heme ring",
             "NH0- C C C C Fe",
@@ -294,7 +295,7 @@ fn a_ch2_has_no_pi_count_and_unknown_hydrogens_none_yet() {
     let cyclopentadiene = molecule("C C C C C", "0=1 1-2 2=3 3-4 4-0");
     assert_eq!(pi_counts(&cyclopentadiene), [None]);
     assert_eq!(pi_counts(&cyclopentadiene.infer_hydrogens()), [None]);
-    // Cyclohexane: nothing to count at all.
+    // Cyclohexane has no π electrons to count.
     let cyclohexane = molecule("C C C C C C", &cycle(6, '-')).infer_hydrogens();
     assert_eq!(pi_counts(&cyclohexane), [None]);
 }
@@ -311,10 +312,11 @@ fn naphthalene_is_two_rings_in_one_system() {
     assert_eq!(naphthalene.ring_systems().len(), 1);
     assert_eq!(doubles(&naphthalene), 5);
     assert_eq!(huckels(&naphthalene), [Huckel::Aromatic, Huckel::Aromatic]);
-    // The fusion atoms' double bond counts in both rings, but once in all.
+    // The double bond between the fusion atoms counts in each ring, but
+    // only once in the system.
     assert_eq!(pi_counts(&naphthalene), [Some(6), Some(6)]);
     assert_eq!(naphthalene.ring_systems()[0].pi_electrons(), Some(10));
-    // The two fusion atoms are on both rings and carry no hydrogen.
+    // The two fusion atoms are in both rings and have no hydrogen.
     for fusion in [4, 5] {
         let atom = naphthalene.atoms().nth(fusion).unwrap();
         assert_eq!(atom.rings().count(), 2);
@@ -324,8 +326,8 @@ fn naphthalene_is_two_rings_in_one_system() {
 
 #[test]
 fn azulene_is_aromatic_only_as_a_whole() {
-    // A 7-ring and a 5-ring sharing the 0-6 bond: 7 and 5 π electrons
-    // apart, 10 together.
+    // A 7-ring and a 5-ring share the 0-6 bond. They have 7 and 5 π
+    // electrons separately, and 10 together.
     let azulene = molecule(
         "C C C C C C C C C C",
         &format!("{} 0:7 7:8 8:9 9:6", cycle(7, ':')),
@@ -343,10 +345,10 @@ fn azulene_is_aromatic_only_as_a_whole() {
 
 #[test]
 fn indolizine_rings_pass_as_a_pair() {
-    // A 6-ring 0-5 and a 5-ring 0, 5-8 sharing the 0-5 bond, the bridgehead N at 0
-    // giving its lone pair to both. The 6-ring alone counts 7; the pair, 10.
-    // A CH2 ring fused onto the 5-ring keeps the whole system from passing,
-    // as in the drugs this pattern turns up in.
+    // A 6-ring 0-5 and a 5-ring 0, 5-8 share the 0-5 bond. The bridgehead
+    // N at 0 gives its lone pair to both. The 6-ring alone has 7; the pair
+    // has 10. A fused CH2 ring on the 5-ring makes the full system fail.
+    // Drugs that contain this pattern often have such a ring.
     let fused = molecule(
         "N C C C C C C C C CH2 CH2 CH2",
         "0-1 1=2 2-3 3=4 4-5 5-0 5=6 6-7 7=8 8-0 7-9 9-10 10-11 11-8",
@@ -366,7 +368,7 @@ fn indolizine_rings_pass_as_a_pair() {
     assert!(aromatic.contains(&(6, Huckel::Aromatic)));
     let six = fused.rings().iter().find(|r| r.len() == 6).unwrap();
     assert_eq!(six.pi_electrons(), Some(7));
-    // The CH2s leave the system as a whole with no count.
+    // Because of the CH2 atoms, the full system has no count.
     assert_eq!(system.pi_electrons(), None);
     assert_eq!(
         aromatic.iter().filter(|r| r.1 == Huckel::Aromatic).count(),
@@ -408,7 +410,7 @@ fn biphenyls_linking_bond_is_on_no_ring() {
 
 #[test]
 fn norbornane_keeps_its_two_five_rings_not_the_six() {
-    // The 6-ring around the outside is the sum of the two 5-rings.
+    // The outer 6-ring is the sum of the two 5-rings.
     let norbornane = molecule("C C C C C C C", "0-1 1-2 2-3 3-4 4-5 5-0 0-6 6-3");
     check_invariants(&norbornane);
     assert_eq!(ring_sizes(&norbornane), [5, 5]);
@@ -417,8 +419,8 @@ fn norbornane_keeps_its_two_five_rings_not_the_six() {
 
 #[test]
 fn bicyclooctane_has_more_rings_than_independent_cycles() {
-    // Three bridges of two atoms between atoms 0 and 1: three 6-rings, all
-    // alike, though any two make up the third. An SSSR would drop one.
+    // Three bridges of two atoms connect atoms 0 and 1. This gives three
+    // equal 6-rings. Any two sum to the third. An SSSR drops one of them.
     let octane = molecule("C C C C C C C C", "0-2 2-3 3-1 0-4 4-5 5-1 0-6 6-7 7-1");
     check_invariants(&octane);
     assert_eq!(ring_sizes(&octane), [6, 6, 6]);
@@ -426,7 +428,7 @@ fn bicyclooctane_has_more_rings_than_independent_cycles() {
 
 #[test]
 fn cubane_has_all_six_faces() {
-    // Corners 0..8 of a cube; edges join corners differing in one bit.
+    // Corners 0..8 of a cube. An edge joins corners that differ in one bit.
     let bonds: Vec<_> = (0..8)
         .flat_map(|a| [1, 2, 4].map(move |bit| (a, a ^ bit)))
         .filter(|(a, b)| a < b)

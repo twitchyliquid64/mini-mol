@@ -54,26 +54,27 @@ fn the_order_of_the_atoms_does_not_matter() {
 
 #[test]
 fn different_molecules_differ() {
-    // Isomers: the same atoms, joined differently.
+    // Isomers: the same atoms with different bonds.
     all_different(&["CCCO", "CC(O)C", "COCC"]);
     all_different(&["CCCC", "CC(C)C", "C1CCC1", "CC=CC", "C=CCC"]);
     all_different(&["Cc1ccccc1C", "Cc1cccc(C)c1", "Cc1ccc(C)cc1"]);
     all_different(&["C1=CC=CCC1", "C1=CCC=CC1"]);
     all_different(&["C=CC=C", "CC#CC", "C=C=CC"]);
-    // Charge, isotope and hydrogens.
+    // Different charge, isotope and hydrogens.
     all_different(&["N", "[NH4+]", "[NH2-]", "[NH2]", "[15NH3]"]);
     all_different(&["O", "[2H]O[2H]", "[2H]O"]);
-    // A different number of the same part.
+    // A different number of the same component.
     all_different(&["O", "O.O", "O.O.O"]);
     all_different(&["", "C"]);
 }
 
 #[test]
 fn atoms_alike_in_themselves_and_their_neighbours_are_still_told_apart() {
-    // Each has 8 CH2, every one beside a CH2 and either a CH2 or a CH, and
-    // 2 CH, beside each other and two CH2: only the rings differ.
+    // Each has 8 CH2, each next to a CH2 and to a CH2 or a CH. Each has
+    // 2 CH, next to each other and to two CH2. Only the rings differ.
     all_different(&["C1CCC2CCCCC2C1", "C1CCC(C1)C1CCCC1"]);
-    // Two six-rings, or a three-ring and a nine-ring: all CH2.
+    // Two six-membered rings, or a three- and a nine-membered ring. All
+    // atoms are CH2.
     all_different(&["C1CCCCC1.C1CCCCC1", "C1CC1.C1CCCCCCCC1"]);
 }
 
@@ -81,7 +82,7 @@ fn atoms_alike_in_themselves_and_their_neighbours_are_still_told_apart() {
 fn kekule_forms_are_the_same_molecule() {
     all_same(&["c1ccccc1", "C1=CC=CC=C1", "C=1C=CC=CC=1"]);
     all_same(&["Cc1ccccc1", "c1ccccc1C", "CC1=CC=CC=C1", "CC=1C=CC=CC=1"]);
-    // The double bond between the methyls, or not.
+    // With and without the double bond between the methyls.
     all_same(&["CC1=C(C)C=CC=C1", "CC1=CC=CC=C1C", "Cc1ccccc1C"]);
     all_same(&[
         "c1ccc2ccccc2c1",
@@ -98,14 +99,14 @@ fn kekule_forms_are_the_same_molecule() {
 
 #[test]
 fn double_bonds_that_cannot_move_are_compared() {
-    // Not rings of alternating bonds.
+    // Double bonds that are not in rings of alternating bonds.
     all_different(&["C=CC=C", "CC=CC", "C=CCC"]);
     all_different(&["C=CC=CC", "CC=C=CC", "C=CCC=C"]);
     all_different(&["C1=CC=CC1", "C1=CCC=C1C", "CC1=CC=CC1"]);
     all_same(&["CC1=CC=CC1", "C1C(C)=CC=C1"]);
     // 2-pyridone and its tautomer 2-hydroxypyridine.
     all_different(&["O=c1cccc[nH]1", "Oc1ccccn1"]);
-    // A ring's double bond that an outside one holds in place.
+    // An exocyclic double bond fixes the double bonds of the ring.
     all_different(&["C=C1C=CCC=C1", "C=C1C=CC=CC1", "Cc1ccccc1"]);
     // A nitro group drawn with charges and without.
     all_different(&["C[N+](=O)[O-]", "CN(=O)=O"]);
@@ -117,7 +118,7 @@ fn hydrogens_as_atoms_or_as_counts() {
     all_same(&["C", "[H]C([H])([H])[H]", "[CH4]", "[H][CH3]"]);
     all_same(&["CCO", "[H]OC([H])([H])C", "C(O[H])C"]);
     all_same(&["[NH4+]", "[H][N+]([H])([H])[H]"]);
-    // These hydrogens stay atoms.
+    // These hydrogens stay as atoms.
     all_different(&["[H][H]", "[H]", "[H+]", "[2H][2H]", "[H-]"]);
     all_different(&["O", "[2H]O", "[OH-]", "[O]"]);
 
@@ -174,7 +175,7 @@ fn tetrahedral_centres() {
     all_different(&["C[S@](=O)CC", "C[S@@](=O)CC", "CS(=O)CC"]);
     all_same(&["C[C@H]1CCCCO1", "O1CCCC[C@@H]1C"]);
 
-    // L-threonine: two centres, four molecules.
+    // L-threonine has two centres, so there are four stereoisomers.
     all_same(&["C[C@@H](O)[C@H](N)C(=O)O", "OC(=O)[C@@H](N)[C@H](O)C"]);
     all_different(&[
         "C[C@@H](O)[C@H](N)C(=O)O",
@@ -185,8 +186,8 @@ fn tetrahedral_centres() {
         "CC(O)C(N)C(=O)O",
     ]);
 
-    // Tartaric acid: the meso form is its own mirror image, the others are
-    // a pair.
+    // Tartaric acid: the meso form is its own mirror image. The other two
+    // forms are enantiomers.
     all_same(&[
         "O[C@H](C(=O)O)[C@@H](O)C(=O)O",
         "O[C@@H](C(=O)O)[C@H](O)C(=O)O",
@@ -201,9 +202,9 @@ fn tetrahedral_centres() {
 #[test]
 fn a_centre_with_nothing_to_tell_apart_matches_either_hand() {
     all_same(&["C[C@H](C)O", "C[C@@H](C)O", "O[C@H](C)C"]);
-    // Stated is still not the same as not stated.
+    // A stated centre is still different from an unstated one.
     all_different(&["C[C@H](C)O", "CC(C)O"]);
-    // Two hydrogens, one of them an atom: nothing is stated.
+    // Two hydrogens, one of them an atom. The stereo is not stated.
     all_same(&["N[C@H]([H])C", "N[C@@H]([H])C", "NCC"]);
 }
 
@@ -215,13 +216,13 @@ fn double_bond_geometry() {
     all_same(&cis);
     all_different(&[trans[0], cis[0], "FC=CF"]);
 
-    // Told by either neighbour of an end.
+    // Either neighbour at an end can give the geometry.
     all_same(&["Cl/C(Br)=C/F", "Br\\C(Cl)=C/F", "F/C=C(Br)/Cl"]);
     all_different(&["Cl/C(Br)=C/F", "Cl/C(Br)=C\\F"]);
-    // Told by a hydrogen atom.
+    // A hydrogen atom can give the geometry.
     all_same(&["F/C=C/F", "[H]\\C(F)=C/F", "[H]/C(F)=C(/[H])F"]);
     all_same(&["F/C=C\\F", "[H]/C(F)=C/F"]);
-    // With nothing but hydrogens at one end, nothing is stated.
+    // If one end has only hydrogens, the geometry is not stated.
     all_same(&["[H]/C([H])=C/F", "C=CF"]);
 
     all_same(&["F/C=C/C=C\\Cl", "Cl\\C=C/C=C/F"]);
@@ -260,7 +261,7 @@ fn map_onto_says_which_atom_is_which() {
     assert_eq!(other.atom(map[methyl].unwrap()).hydrogens, Some(3));
     assert_eq!(ethanol.map_onto(&read("COC")), None);
 
-    // Bonds map onto bonds, and each atom is used once.
+    // Bonds map to bonds, and the map uses each atom once.
     let caffeine = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
     let other = read("O=c1n(C)c(=O)c2n(C)cnc2n1C");
     let map = caffeine.map_onto(&other).unwrap();
@@ -274,7 +275,8 @@ fn map_onto_says_which_atom_is_which() {
         assert!(other.bond_between(x, y).is_some());
     }
 
-    // A hydrogen atom counted on its neighbour maps to nothing.
+    // A hydrogen atom maps to nothing if the other molecule has it as a
+    // count.
     let mut b = MoleculeBuilder::new();
     let h = b.add_atom(Element::Hydrogen);
     let o = b.add_atom(Atom {
@@ -290,8 +292,8 @@ fn map_onto_says_which_atom_is_which() {
 
 #[test]
 fn large_symmetric_molecules_are_quick() {
-    // Buckminsterfullerene, and a long chain against one a carbon shorter
-    // with a branch.
+    // Buckminsterfullerene, and a long chain compared with a chain that
+    // is one carbon shorter and has a branch.
     let c60 = "c12c3c4c5c1c1c6c7c2c2c8c3c3c9c4c4c%10c5c5c1c1c6c6c%11c7c2c2c7c8c3c3c8c9c4c4c9c%10c5c5c1c1c6c6c%11c2c2c7c3c3c8c4c4c9c5c1c1c6c2c3c41";
     assert!(read(c60).is_same_molecule(&read(c60)));
     let chain = "C".repeat(400);
@@ -319,11 +321,11 @@ fn stereo_can_be_compared_less_strictly() {
     assert!(!same(trans, cis, WhereStated) && same(trans, plain, WhereStated));
     assert!(same(trans, cis, Ignored) && same(trans, plain, Ignored));
 
-    // One centre stated in each, and not the same one: they can agree.
+    // Each states a different centre, so they can agree.
     let half = ("C[C@@H](O)C(N)C(=O)O", "CC(O)[C@H](N)C(=O)O");
     assert!(!same(half.0, half.1, Exact));
     assert!(same(half.0, half.1, WhereStated));
-    // Stereo aside, they must still be the same.
+    // Without stereo, they must still be the same molecule.
     assert!(!same(l, "N[C@@H](CC)C(=O)O", Ignored));
     assert!(!same(l, "N[C@@H](CC)C(=O)O", WhereStated));
     assert_eq!(Matching::default().stereo, Exact);

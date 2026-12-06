@@ -56,7 +56,7 @@ fn drawings_in_text_are_as_they_were() {
     }
     let kept = std::fs::read_to_string(snapshot_path())
         .expect("no drawings kept: run with MM_BLESS=1 to write them");
-    // Drawing by drawing, so that a failure shows the one that changed.
+    // Compare each drawing separately, so that a failure shows which changed.
     let split = |text: &str| -> Vec<String> {
         text.split("## ")
             .skip(1)

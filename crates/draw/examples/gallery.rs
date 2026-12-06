@@ -55,7 +55,7 @@ fn main() {
     }
     let total = cards.len();
     let clean = cards.iter().filter(|(q, _)| q.is_clean()).count();
-    // Faulty first, worst first; the sort is stable, so ties keep file order.
+    // Put the worst first. The sort is stable, so ties keep the file order.
     cards.sort_by_key(|(q, _)| {
         std::cmp::Reverse(
             q.crossings

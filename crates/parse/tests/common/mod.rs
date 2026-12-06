@@ -20,13 +20,13 @@ pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
         return false;
     };
     let name = format!("{:?} {} in {:?}", atom.element, atom.id(), mol.formula());
-    // The atom's electrons are all accounted for.
+    // The orbitals hold all of the atom's valence electrons.
     assert_eq!(
         i16::from(orbitals.electrons()),
         i16::from(atom.element.valence_electrons()) - i16::from(atom.charge),
         "{name}: {orbitals}"
     );
-    // One s and three p, or a hydrogen's 1s.
+    // Count the hybrids and p orbitals for each hybridisation.
     let (hybrids, p) = match orbitals.hybridisation() {
         Hybridisation::S => (1, 0),
         Hybridisation::Sp => (2, 2),
@@ -36,7 +36,8 @@ pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
     assert_eq!(orbitals.hybrids().len(), hybrids, "{name}: {orbitals}");
     assert_eq!(orbitals.p().len(), p, "{name}: {orbitals}");
     assert_eq!(Some(orbitals.hybridisation()), atom.hybridisation());
-    // σ in hybrids and π in p orbitals, never the other way.
+    // σ bonds are in hybrids and π bonds are in p orbitals. The reverse
+// never occurs.
     assert!(
         orbitals
             .hybrids()
@@ -51,8 +52,8 @@ pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
         )),
         "{name}: {orbitals}"
     );
-    // One σ per bond of the molecule, and one π per order past single,
-    // each on a bond this atom is on.
+    // Each bond of this atom has one σ, and one π for each order above
+    // single.
     for (bond, _) in atom.bonds() {
         let id = bond.id();
         let sigma = orbitals

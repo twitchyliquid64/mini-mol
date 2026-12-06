@@ -146,7 +146,7 @@ pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownH
     let molecule = conformer.molecule();
     molecule.check_hydrogens()?;
 
-    // Copied whole into an empty builder, every atom and bond keeps its id.
+    // An append to an empty builder keeps the id of every atom and bond.
     let mut builder = MoleculeBuilder::new();
     builder.append(molecule, |atom| {
         Some(Atom {
@@ -171,8 +171,8 @@ pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownH
             points.push(at + direction * length);
             added.push(hydrogen);
         }
-        // The copy took the centre's hydrogen for a lone pair, there
-        // being no hydrogen counted any more. It is this atom.
+        // The copy has no implicit hydrogen, so it reads the centre's
+        // hydrogen as a lone pair. Put the new hydrogen atom in its place.
         if let (Some(centre), &[hydrogen]) = (atom.stereo(), &added[..]) {
             let neighbours = centre.neighbours().map(|neighbour| match neighbour {
                 Neighbour::Hydrogen => Neighbour::Atom(hydrogen),
@@ -226,8 +226,8 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
         .neighbours()
         .filter_map(|neighbour| unit(at, conformer.position(neighbour.id())))
         .collect();
-    // How many places there are round the atom, for bonds and lone
-    // pairs: where there is no telling, as many as it has bonds.
+    // The number of positions around the atom for bonds and lone pairs.
+    // With no known hybridisation, use the number of bonds and hydrogens.
     let places = match atom.hybridisation() {
         Some(Hybridisation::Sp) => 2,
         Some(Hybridisation::Sp2) => 3,
@@ -243,8 +243,8 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
     match bonds[..] {
         [] => alone(places),
         [bond] => {
-            // Turned to stand opposite a bond of the neighbour, seen
-            // along the bond between the two.
+            // In a view along the bond, put the first hydrogen opposite
+            // a bond of the neighbour.
             let neighbour = atom.neighbours().next().expect("one bond");
             let from = conformer.position(neighbour.id());
             let beyond = neighbour
@@ -266,8 +266,8 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
                 .collect()
         }
         [a, b] if places == 4 => {
-            // Either side of the plane of the two bonds, leaning away
-            // from them.
+            // Put one hydrogen on each side of the plane of the two
+            // bonds, tilted away from the bonds.
             let away = unit_or(-(a + b), any_across(a));
             let up = unit_or(a.cross(b), any_across(away));
             let lean = TETRAHEDRAL / 2.0;
@@ -277,8 +277,8 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
             ]
         }
         _ => {
-            // Opposite all the bonds there are. If they pull evenly,
-            // out of their plane.
+            // Point opposite the sum of the bonds. If the sum is zero,
+            // point out of the plane of the bonds.
             let sum = bonds.iter().fold(Vec3::ZERO, |sum, &bond| sum + bond);
             let flat = bonds[0].cross(bonds[1]);
             let first = unit_or(-sum, unit_or(flat, any_across(bonds[0])));

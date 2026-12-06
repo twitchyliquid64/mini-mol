@@ -209,7 +209,7 @@ impl Error {
     /// positioned by characters and not by bytes, so it is also correct after
     /// non-ASCII text.
     pub fn pointed(&self, input: &str) -> String {
-        // An offset off the end, or inside a character, marks the end.
+        // An offset past the end, or inside a character, points to the end.
         let before = input.get(..self.offset).unwrap_or(input);
         let column = before.chars().count();
         format!("{}\n  {input}\n  {}^", self.kind, " ".repeat(column))
@@ -289,7 +289,7 @@ pub fn parse(input: &str) -> Result<Smiles, Error> {
     reader.finish(name)
 }
 
-// The tokens, read with nom.
+// Tokenizer, written with nom.
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token<'a> {
@@ -437,7 +437,7 @@ fn ring_number(input: &str) -> IResult<&str, u8> {
     .parse(input)
 }
 
-// The structure, read token by token.
+// Builds the structure from the tokens, one token at a time.
 
 /// A bond as written: an order, or aromatic with no order given.
 #[derive(Debug, Clone, Copy)]
@@ -519,8 +519,8 @@ impl Reader {
                         {
                             return fail(ErrorKind::RingBondConflict(number));
                         }
-                        // A direction reads from the atom it is written on;
-                        // the bond runs from the atom that opened the ring.
+                        // A direction applies from the atom it is written on.
+                        // The bond starts at the atom that opened the ring.
                         let turned = bond.map(|s| if s == '/' { '\\' } else { '/' });
                         let symbol = order(at_open).or(order(bond)).or(at_open).or(turned);
                         self.link(opened, atom, symbol, offset)?;
@@ -755,8 +755,8 @@ impl Reader {
                 _ => continue,
             };
             if let Some(unwritten) = unwritten {
-                // It counts where the atom itself is written: after the
-                // atom before it, if this one was reached from another.
+                // The implicit neighbour takes the position of the atom
+                // itself: after the previous atom, if there is one.
                 neighbours.insert(usize::from(self.reached[i]), unwritten);
             }
             let neighbours: [Neighbour; 4] = neighbours.try_into().expect("four, counted above");
@@ -769,8 +769,8 @@ impl Reader {
     /// Sets on the builder the geometry of each double bond that has a `/`
     /// or `\` neighbour at both ends.
     fn double_bond_geometries(&self, builder: &mut MoleculeBuilder) -> Result<(), Error> {
-        // Whether the second atom is above the first, for both ways round
-        // each marked bond.
+        // For each marked bond, in both directions: whether the second atom
+        // is above the first.
         let mut above: HashMap<(AtomId, AtomId), bool> = HashMap::new();
         for &(a, b, direction) in &self.directions {
             above.insert((a, b), direction == Direction::Up);
@@ -779,8 +779,8 @@ impl Reader {
         if above.is_empty() {
             return Ok(());
         }
-        // A marked neighbour of `end` off the double bond, and whether it
-        // is above `end`.
+        // Finds a marked neighbour of `end` that is not on the double bond,
+        // and whether it is above `end`.
         let marked = |end: AtomId, other: AtomId| {
             let mut found: Option<(AtomId, bool)> = None;
             for n in self.neighbours[end.index()].iter().flatten() {
@@ -811,8 +811,8 @@ impl Reader {
             } else {
                 Geometry::Trans
             };
-            // Refused only for an end with too many neighbours to be
-            // planar, where the marks mean nothing.
+            // This fails only if an end has too many neighbours to be
+            // planar. Then the marks have no meaning.
             let _ = builder.set_bond_stereo((a, beside_a), (b, beside_b), geometry);
         }
         Ok(())

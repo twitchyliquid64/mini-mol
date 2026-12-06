@@ -76,7 +76,7 @@ fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, pen: &Pen) -> Vec<S
             end + across * half,
             end - across * half,
         ])],
-        // Rungs across the wedge's outline, widening away from the centre.
+        // Rungs across the wedge, wider as they go away from the centre.
         WedgeStyle::Hashed => {
             let rungs = ((length / pen.hash_spacing).round() as usize).max(3);
             (1..=rungs)
@@ -121,8 +121,8 @@ fn lines(
             }
             Second::Beside(side) => {
                 let off = normal * (gap * side);
-                // The second line is cut back, to meet its neighbours'
-                // second lines rather than cross them.
+                // Shorten the second line, so that it meets the second
+                // lines of its neighbours and does not cross them.
                 let trim = along * gap.min(length / 4.0);
                 lines.push((from, to));
                 lines.push((from + off + trim, to + off - trim));
@@ -160,8 +160,8 @@ fn second_line(bond: BondRef<'_>, points: &AtomMap<Point>) -> Second {
     let axis = to - from;
     let side_of = |p: Point| axis.cross(p - from);
 
-    // In a ring, inside it: a six-membered ring for choice, as the benzene
-    // ring of an indole, then the smallest.
+    // In a ring, put the second line inside the ring. Prefer a six-membered
+    // ring, as the benzene ring of an indole, then the smallest ring.
     let ring = mol
         .rings()
         .iter()
@@ -177,8 +177,8 @@ fn second_line(bond: BondRef<'_>, points: &AtomMap<Point>) -> Second {
         return Second::Beside(if side_of(centre) >= 0.0 { 1.0 } else { -1.0 });
     }
 
-    // At the end of a chain, as in C=O, straddling. Otherwise on the side
-    // more of the neighbours are.
+    // At the end of a chain, as in C=O, centre the two lines on the bond.
+    // Otherwise, put the second line on the side with more neighbours.
     let others = |atom: AtomId, other: AtomId| {
         mol.atom(atom)
             .neighbours()
@@ -208,7 +208,7 @@ fn second_line(bond: BondRef<'_>, points: &AtomMap<Point>) -> Second {
 fn clear_of(start: Point, end: Point, rect: Option<Rect>) -> Option<Point> {
     let Some(rect) = rect else { return Some(start) };
     let step = end - start;
-    // The stretch of the line inside the box, as fractions of its length.
+    // The part of the line inside the box, as fractions of its length.
     let (mut enter, mut leave) = (0.0f64, 1.0f64);
     for (from, by, low, high) in [
         (start.x, step.x, rect.left, rect.right),
@@ -249,9 +249,9 @@ mod tests {
         assert_eq!(cut, Point::new(2.0, 0.0));
         let cut = clear_of(Point::new(0.0, 0.0), Point::new(0.0, -10.0), Some(rect)).unwrap();
         assert_eq!(cut, Point::new(0.0, -1.0));
-        // Wholly inside: nothing left to draw.
+        // A line fully inside the box gives nothing to draw.
         assert!(clear_of(Point::new(0.0, 0.0), Point::new(1.0, 0.0), Some(rect)).is_none());
-        // Passing by: left alone.
+        // A line that does not touch the box does not change.
         let start = Point::new(0.0, 5.0);
         assert_eq!(
             clear_of(start, Point::new(10.0, 5.0), Some(rect)),

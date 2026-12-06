@@ -9,7 +9,7 @@
 /// rotations repeat until the off-diagonal entries are negligible, for
 /// at most 64 sweeps.
 pub(crate) fn eigenvectors<const N: usize>(mut a: [[f64; N]; N]) -> ([f64; N], [[f64; N]; N]) {
-    // The eigenvectors, as columns: the turns made so far, as one.
+    // The eigenvectors as columns: the product of all rotations so far.
     let mut vectors = [[0.0; N]; N];
     for (i, row) in vectors.iter_mut().enumerate() {
         row[i] = 1.0;
@@ -20,7 +20,7 @@ pub(crate) fn eigenvectors<const N: usize>(mut a: [[f64; N]; N]) -> ([f64; N], [
             .flat_map(|p| (p + 1..N).map(move |q| (p, q)))
             .map(|(p, q)| a[p][q] * a[p][q])
             .sum();
-        // Nothing left to clear, or nothing that can be: not a number.
+        // Stop if the off-diagonal entries are negligible or a value is NaN.
         if off <= size * 1e-30 || off.is_nan() || size.is_nan() {
             break;
         }

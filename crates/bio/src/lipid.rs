@@ -226,9 +226,9 @@ pub(crate) fn find_lipid(mol: &Molecule) -> Option<Lipid> {
         .count();
     let free = mol.atoms().find_map(|c| {
         let (chain, oxygen) = acyl(c)?;
-        // The chain, the C=O's oxygen and the OH.
+        // The molecule is only the chain, the C=O oxygen and the OH.
         let whole = heavy_atoms == chain.carbons.len() + 2;
-        // An OH, or the anion's oxygen where the charge was not taken off.
+        // The oxygen is an OH, or an O- if the charge was not removed.
         let acid = oxygen.heavy_neighbours().count() == 1
             && (oxygen.hydrogen_count() == 1 || oxygen.charge == -1);
         (whole && acid).then_some(chain)
@@ -276,7 +276,7 @@ fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
             .bonds()
             .filter(|(_, to)| to.id() != before && !is(*to, Element::Hydrogen));
         let next = onward.next();
-        // Carbons only, and one way on, or the chain branches.
+        // The atom must have only carbon neighbours and one next atom.
         let plain = at.heavy_neighbours().all(|to| is(to, Element::Carbon));
         if at.is_in_ring() || !plain || onward.next().is_some() {
             return None;
@@ -297,8 +297,8 @@ fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
     let double_bonds = double_bonds
         .into_iter()
         .map(|position| {
-            // Carbons `position` and `position + 1`, and the chain either
-            // side of them.
+            // The bond joins carbons `position` and `position + 1`. The
+            // geometry uses the chain carbon on each side of it.
             let geometry = carbons.get(position + 1).and_then(|&after| {
                 let bond = mol.bond_between(carbons[position - 1], carbons[position])?;
                 bond.geometry(carbons[position - 2], after)
@@ -355,7 +355,7 @@ fn glycerolipid(middle: AtomRef<'_>, heavy_atoms: usize) -> Option<Lipid> {
                 if ester != oxygen {
                     return None;
                 }
-                // Its carbons and the oxygen of its C=O.
+                // Count its carbons and the oxygen of its C=O.
                 covered += chain.carbons.len() + 1;
                 chains.push(chain);
             }
@@ -461,7 +461,7 @@ fn steroid(mol: &Molecule) -> Option<Steroid> {
         if system.atoms().len() != 17 || !carbons || sizes != [5, 6, 6, 6] {
             return None;
         }
-        // The bond each ring shares with each other ring it is fused to.
+        // The bonds that ring `i` shares with each ring fused to it.
         let fused = |i: usize| -> Vec<(AtomId, AtomId)> {
             (0..4)
                 .filter(|&j| j != i)
@@ -476,8 +476,8 @@ fn steroid(mol: &Molecule) -> Option<Steroid> {
         for (i, ring) in rings.iter().enumerate() {
             match fused(i)[..] {
                 [_] => ends += 1,
-                // Bent: an atom of one shared bond is bonded to an atom
-                // of the other.
+                // The fusion is bent if an atom of one shared bond is bonded
+                // to an atom of the other.
                 [(a, b), (c, d)] if ring.len() == 6 => {
                     let apart = ![c, d].contains(&a) && ![c, d].contains(&b);
                     let beside = [a, b]

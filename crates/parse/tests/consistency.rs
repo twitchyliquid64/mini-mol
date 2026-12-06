@@ -139,8 +139,8 @@ const MAIN_GROUP: &[&str] = &[
 
 #[test]
 fn orbitals_hold_the_ions_valence_shell() {
-    // An atom's electrons in its orbitals are those of its free ion's
-    // outer shell, for an element whose valence is its s and p.
+    // For an element whose valence shell is s and p, the electrons in the
+    // atom's orbitals are the outer-shell electrons of its free ion.
     let checked: usize = MAIN_GROUP
         .iter()
         .chain(RINGED)

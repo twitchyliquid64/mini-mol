@@ -228,7 +228,8 @@ fn atoms_in_another_order_are_the_same_molecule() {
         let orders: [&dyn Fn(usize) -> usize; 3] =
             [&|i| n - 1 - i, &|i| (i + n / 2) % n, &|i| (i * 7 + 3) % n];
         for (which, order) in orders.into_iter().enumerate() {
-            // The third order needs 7 not to divide the number of atoms.
+            // The third order is a permutation only if 7 does not divide the
+            // number of atoms.
             if which == 2 && n.is_multiple_of(7) {
                 continue;
             }
@@ -275,21 +276,21 @@ fn written_as_read_when_the_walk_is_the_same() {
     }
     for (input, written) in [
         ("", ""),
-        // A ring is closed where the walk meets it again.
+        // The writer closes a ring where the walk reaches it again.
         ("C1CCCCC=1", "C=1CCCCC1"),
         ("F/C=C/1.Br1", "F/C=C/Br"),
-        // The first mark of a set is `/`.
+        // The writer makes the first mark of a set `/`.
         ("F\\C=C\\F", "F/C=C/F"),
         ("[CH4]", "C"),
         ("[C@H](N)(C)C(=O)O", "[C@H](N)(C)C(=O)O"),
         ("OC(=O)[C@@H](N)C", "OC(=O)[C@@H](N)C"),
-        // Digits are used again once their ring is closed.
+        // The writer uses a digit again after its ring is closed.
         ("C12C3C4C1C5C2C3C45", "C12C3C4C1C1C2C3C41"),
-        // Marks that fix nothing are not written.
+        // The writer omits marks that do not set a stereo configuration.
         ("F/C=CF", "FC=CF"),
         ("N[C@H2]C", "NCC"),
-        // A metal-bound atom read with no hydrogens, where OpenSMILES would
-        // give one, is bracketed so that every reader agrees.
+        // An atom bound to a metal can have no hydrogens where OpenSMILES
+        // would add one. The writer puts it in brackets so all readers agree.
         ("CN(C)(C)[Cu]", "C[N](C)(C)[Cu]"),
         ("CP(C)(C)[Pd]", "C[P](C)(C)[Pd]"),
         ("C1=CC=N([Cu])C=C1", "C1=CC=[N]([Cu])C=C1"),
@@ -301,14 +302,14 @@ fn written_as_read_when_the_walk_is_the_same() {
 
 #[test]
 fn aromatic_bonds_the_reader_would_not_take_are_written_as_held() {
-    // Aromatic bonds on no ring.
+    // Aromatic bonds that are not in a ring.
     let mut b = MoleculeBuilder::new();
     let c1 = b.add_atom(Element::Carbon);
     let c2 = b.add_atom(Element::Carbon);
     b.add_aromatic_bond(c1, c2, AromaticOrder::Double).unwrap();
     assert_eq!(write(&b.build(Hydrogens::AsStated).unwrap()), "C=C");
 
-    // A ring holding an element with no lowercase form.
+    // A ring that contains an element with no lowercase symbol.
     let mut b = MoleculeBuilder::new();
     let ring: Vec<_> = [Element::Silicon, Element::Carbon, Element::Carbon]
         .into_iter()

@@ -76,7 +76,7 @@ pub fn run(args: DrawArgs) -> ExitCode {
                 .unwrap_or(80);
             let style = mm_draw::TextStyle {
                 columns: Some(columns),
-                // Colour is escape codes, which only a terminal reads.
+                // Colour uses escape codes. Only a terminal can show them.
                 colour: to_terminal && !args.no_colour,
                 ..mm_draw::TextStyle::default()
             };

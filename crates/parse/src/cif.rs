@@ -196,7 +196,8 @@ impl<'a> Iterator for Blocks<'a> {
                 self.rest = rest;
                 build_block(self.input, name, items)
             }
-            // Failed before reading anything: no `data_` header here.
+            // The parser failed before it read any input, so there is no
+            // `data_` header.
             Err(nom::Err::Error(e)) if e.input.len() == rest.len() => Err(error_at(
                 self.input,
                 rest,
@@ -561,7 +562,7 @@ mod tests {
         assert_eq!(err.line, 1);
         assert!(matches!(err.kind, ErrorKind::ExpectedDataBlock(_)));
 
-        // A tag with no value: the next tag is not one.
+        // A tag has no value. The next tag is not a value.
         let err = parse("data_X\n_t.a\n_t.b 1\n").unwrap_err();
         assert_eq!(err.line, 3);
         assert!(matches!(err.kind, ErrorKind::Syntax(_)));
@@ -569,7 +570,7 @@ mod tests {
         let err = parse("data_X\n_t.a 'unclosed\n").unwrap_err();
         assert_eq!(err.line, 2);
 
-        // Found where the text field's body begins.
+        // The error is at the line where the text field's body begins.
         let err = parse("data_X\n_t.a\n;never closed\n").unwrap_err();
         assert_eq!(err.line, 3);
     }

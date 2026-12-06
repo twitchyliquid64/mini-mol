@@ -60,8 +60,8 @@ pub fn partial_charges(mol: &Molecule) -> AtomMap<f64> {
         .collect();
     let mut charge: AtomMap<f64> = mol.atoms().map(|atom| f64::from(atom.charge)).collect();
     share_between_oxygens(mol, &mut charge);
-    // The charge on each one of an atom's counted hydrogens, which are all
-    // alike.
+    // The charge on each counted hydrogen of an atom. All hydrogens of one
+    // atom have the same charge.
     let mut on_hydrogen = AtomMap::new(mol, 0.0_f64);
 
     let mut damping = 1.0;
@@ -146,8 +146,8 @@ fn transfer(a: Params, charge_a: f64, b: Params, charge_b: f64) -> f64 {
 /// and hybridisation, or `None` if the element has no parameters.
 fn parameters(atom: AtomRef<'_>) -> Option<Params> {
     use Hybridisation::{Sp, Sp2, Sp3};
-    // An atom drawn past its octet, as a sulfone's sulfur, has no
-    // hybridisation and is taken as sp³.
+    // An atom past its octet, such as the sulfur of a sulfone, has no
+    // hybridisation. Treat it as sp³.
     let hybridisation = match atom.hybridisation() {
         Some(hybridisation) => hybridisation,
         None if is_nitro_past_octet(atom) => Sp2,

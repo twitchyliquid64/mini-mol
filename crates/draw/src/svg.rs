@@ -53,7 +53,7 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &Style) -> String {
     };
     let scene = Scene::new(layout, &pen, |label, at| typeset(label, at, style));
 
-    // The page is whatever holds every atom and label, plus the margin.
+    // The page holds all atoms and labels, plus the margin.
     let page = scene
         .extent
         .unwrap_or(Rect::at(Point::default()))
@@ -103,7 +103,7 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &Style) -> String {
         out.push_str("</g>\n");
     }
     if scene.shapes.iter().any(|s| matches!(s, Shape::Polygon(_))) {
-        // Wedges, outlined as thick as a line so their points are not lost.
+        // Give the wedges an outline, so that their points stay visible.
         let _ = writeln!(
             out,
             r##"<g fill="#000000" stroke="#000000" stroke-width="{}" stroke-linejoin="round">"##,
@@ -180,8 +180,8 @@ fn drop(run: &Run, style: &Style) -> f64 {
 
 /// Typesets `label` for the atom at `at`.
 fn typeset(label: &Label, at: Point, style: &Style) -> Placed<Type> {
-    // The symbol is centred on the atom, and the rest runs out from it
-    // either way.
+    // The symbol is centred on the atom. The rest of the label extends
+    // from it to each side.
     let baseline = at.y + style.font_size * 0.36;
     let half = width(&label.symbol, style) / 2.0;
     let mut texts = vec![Text {
@@ -226,7 +226,7 @@ fn typeset(label: &Label, at: Point, style: &Style) -> Placed<Type> {
     if let Some((stack, apart)) = &label.apart {
         let shift = style.font_size * if *stack == Stack::Above { -1.0 } else { 1.0 };
         let total: f64 = apart.iter().map(|run| width(run, style)).sum();
-        // The H is centred under the symbol; its count trails it.
+        // The H is centred under the symbol, and its count follows it.
         let start = at.x - width(&apart[0], style) / 2.0;
         let mut x = start;
         for run in apart {

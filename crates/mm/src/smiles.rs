@@ -93,8 +93,8 @@ fn describe(parsed: &Smiles) -> String {
             aromaticity(ring)
         );
     }
-    // The ring systems with a numbering of their own, each atom by its
-    // locant there and its place in the SMILES.
+    // The ring systems that have a standard numbering. Each atom shows its
+    // locant and its position in the SMILES.
     for (i, numbering) in mm_algo::ring_numberings(mol).iter().enumerate() {
         let atoms: Vec<String> = numbering
             .locants
@@ -123,8 +123,8 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     let centres = mol.stereocentres();
     let doubles: Vec<_> = mol.bonds().filter(|b| b.stereo().is_some()).collect();
 
-    // A `@` on an atom that is no centre, and a `/` or `\` on a bond beside
-    // no double bond with a geometry.
+    // Count a `@` on an atom that is not a stereocentre, and a `/` or `\`
+    // on a bond that is not next to a stereo double bond.
     let on_stereo_bond = |id: AtomId| {
         doubles
             .iter()

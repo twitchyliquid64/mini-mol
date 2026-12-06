@@ -71,15 +71,15 @@ pub(crate) fn choose(mol: &Molecule, points: &AtomMap<Point>) -> Vec<(BondId, We
 
     for centre in centres {
         let c = centre.centre();
-        // Every bond from the centre that could carry its wedge, best
-        // first. Each is scored: lower is better.
+        // Score each bond from the centre that can carry its wedge, and
+        // keep the best. A lower score is better.
         let mut best: Option<(Score, BondId, Wedge)> = None;
         for (bond, neighbour) in mol.atom(c).bonds() {
             let (id, n) = (bond.id(), neighbour.id());
             if chosen.iter().any(|(b, _)| *b == id) || bond.order() != BondOrder::Single {
                 continue;
             }
-            // Which style shows the stated winding, and how plainly.
+            // Find which style shows the stated winding, and how clearly.
             let solid = Wedge {
                 style: WedgeStyle::Solid,
                 narrow: c,
@@ -102,14 +102,14 @@ pub(crate) fn choose(mol: &Molecule, points: &AtomMap<Point>) -> Vec<(BondId, We
                 }
             };
             let score = (
-                // The wide end at another centre reads as a wedge for it.
+                // A wide end at another centre seems to belong to that centre.
                 u32::from(is_centre(n)),
                 u32::from(bond.is_in_ring()),
-                // A wedge to the end of a chain, as to a methyl, is plainest.
+                // A wedge to a terminal atom, as in a methyl, is clearest.
                 u32::from(neighbour.degree() > 1),
                 neighbour.degree(),
-                // Then the plainest in 3D: the largest volume, in steps
-                // so that near-ties go to the lower id.
+                // Then prefer the largest 3D volume. The volume is rounded
+                // to steps, so near-ties go to the lower bond id.
                 -((volume.abs() * 100.0) as i64),
             );
             if best.as_ref().is_none_or(|(s, b, _)| (score, id) < (*s, *b)) {
@@ -149,7 +149,7 @@ pub(crate) fn drawn_winding(
     let depth = |atom: AtomId| {
         let id = mol.bond_between(c, atom).expect("neighbours are bonded");
         match wedge_on(wedges, id.id()) {
-            // Only the narrow end says anything.
+            // Only a wedge with its narrow end at this centre counts.
             Some(wedge) if wedge.narrow == c => wedge.style.depth(),
             _ => 0.0,
         }
@@ -218,7 +218,8 @@ fn signed_volume(
         vectors[slot] = away;
     }
 
-    // From the first: the triple product of the steps to the other three.
+    // The sign of this triple product shows on which side of the plane
+    // through v1, v2 and v3 the vector v0 lies.
     let [v0, v1, v2, v3] = vectors;
     let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let (a, b, d) = (sub(v2, v1), sub(v3, v1), sub(v0, v1));
@@ -236,16 +237,16 @@ mod tests {
 
     #[test]
     fn a_wedge_towards_the_viewer_reads_as_seen_from_above() {
-        // F[C@](Cl)(Br)I: from the fluorine, Cl, Br and I run anticlockwise.
+        // F[C@](Cl)(Br)I: seen from F, Cl, Br and I are anticlockwise.
         let mol = mm_parse::smiles::parse("F[C@](Cl)(Br)I")
             .unwrap()
             .into_molecule();
         let centre = mol.stereocentres()[0];
         assert_eq!(centre.winding(), Winding::Anticlockwise);
 
-        // Cl, Br and I anticlockwise round the carbon on the page, and the
-        // fluorine towards the viewer: someone above the page sees it as
-        // drawn, so this is the stated handedness.
+        // On the page, Cl, Br and I are anticlockwise around the carbon, and
+        // the fluorine points towards the viewer. A viewer above the page sees
+        // this order, so the drawing shows the stated chirality.
         let points: AtomMap<Point> = AtomMap::from(vec![
             Point::unit(300f64.to_radians()),
             Point::default(),
@@ -278,7 +279,7 @@ mod tests {
             Some(Winding::Clockwise)
         );
         assert_eq!(drawn_winding(&mol, &centre, &points, &[]), None);
-        // A wedge read from its wide end says nothing about this centre.
+        // A wedge with its wide end at this centre shows nothing about it.
         let wrong_end = [(
             bond,
             Wedge {
@@ -291,8 +292,8 @@ mod tests {
 
     #[test]
     fn an_unseen_hydrogen_points_away_from_the_rest() {
-        // L-alanine, N[C@@H](C)C(=O)O: from N, the hydrogen, methyl and
-        // carboxyl run clockwise.
+        // L-alanine, N[C@@H](C)C(=O)O: seen from N, the hydrogen, methyl and
+        // carboxyl are clockwise.
         let mol = mm_parse::smiles::parse("N[C@@H](C)C(=O)O")
             .unwrap()
             .into_molecule();

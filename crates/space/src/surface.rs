@@ -70,7 +70,7 @@ pub fn surface(conformer: Conformer<'_>, probe: f64, dots: usize) -> Vec<Surface
     let mut found = Vec::new();
     for (atom, centre) in conformer.iter() {
         let reach = radius[atom];
-        // Whatever could cover part of this sphere.
+        // The atoms whose spheres can cover part of this sphere.
         let around: Vec<(Point3, f64)> = grid
             .within(centre, reach + widest)
             .filter(|near| near.atom != atom)
@@ -148,8 +148,8 @@ mod tests {
 
     #[test]
     fn two_atoms_hide_a_cap_of_each_other() {
-        // Two spheres of radius r, d apart, each lose a cap of height
-        // r - d/2, and keep an area of 2πr(r + d/2).
+        // Two spheres of radius r at distance d each lose a cap of height
+        // r - d/2. Each keeps an area of 2πr(r + d/2).
         let argons = atoms(&[Element::Argon, Element::Argon]);
         let (r, d) = (1.88, 2.0);
         let positions = Positions::from_points([Point3::ORIGIN, Point3::new(0.0, d, 0.0)]).unwrap();
@@ -183,7 +183,7 @@ mod tests {
         let shut_in = cage.atoms().next().unwrap().id();
         assert!(!dots.is_empty());
         assert!(dots.iter().all(|dot| dot.atom != shut_in));
-        // In order of atom.
+        // The dots are in order of atom id.
         assert!(dots.windows(2).all(|pair| pair[0].atom <= pair[1].atom));
     }
 }

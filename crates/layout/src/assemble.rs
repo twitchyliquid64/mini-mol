@@ -62,9 +62,9 @@ pub(crate) fn assemble(mol: &Molecule) -> AtomMap<Point> {
         .map(|system| rings::layout_system(mol, system))
         .collect();
 
-    // Where a ring system can be drawn more than one way, each way is
-    // tried with the rest of the molecule laid out round it, one system at
-    // a time, and the one with the fewest faults kept.
+    // If a ring system has more than one drawing, try each drawing with
+    // the rest of the molecule laid out around it. Do this for one system at
+    // a time, and keep the layout with the fewest faults.
     let mut choice = RingSystemMap::new(mol, 0);
     let mut best = attempt(mol, &layouts, &choice);
     if layouts.values().iter().any(|l| l.drawings.len() > 1) {
@@ -171,9 +171,9 @@ fn attempt(
 fn set_upright(atoms: &[AtomId], local: &[Point], part: &[AtomId], points: &mut AtomMap<Point>) {
     let now_middle = centroid(atoms.iter().map(|a| points[*a]));
     let then_middle = centroid(local.iter().copied());
-    // The turn that best takes each atom from where it is to where it was,
-    // with the atoms' positions first mirrored or not, and how far off it
-    // leaves them.
+    // Finds the rotation that best moves each atom from its current position
+    // to its template position, with or without a reflection first. Also
+    // returns the total remaining distance.
     let fit = |mirror: bool| {
         let mut about = Transform {
             from: now_middle,
@@ -222,7 +222,7 @@ impl Assembly<'_> {
     fn place_part(&mut self, seed: AtomId) -> Part {
         self.placed.clear();
 
-        // The part's atoms, nearest `seed` first.
+        // The atoms of the part, nearest to `seed` first.
         let mut members = vec![seed];
         let mut seen = AtomMap::new(self.mol, false);
         seen[seed] = true;
@@ -244,14 +244,14 @@ impl Assembly<'_> {
             .max_by_key(|&i| (self.layouts[i].frame.len(), std::cmp::Reverse(i)));
         let frame = largest.filter(|&system| self.layouts[system].from_template);
         match largest {
-            // Start from the largest ring system, as it lies.
+            // Start from the largest ring system, in its current orientation.
             Some(system) => {
                 let anchor = self.layouts[system].frame.atoms()[0];
                 let at = self.drawing(system)[0];
                 self.place_system(system, anchor, at, None, &mut queue);
             }
-            // No rings: start from the atom furthest from `seed`, which is
-            // one end of the longest chain.
+            // If there are no rings, start from the atom furthest from `seed`.
+            // That atom is one end of the longest chain.
             None => {
                 let start = *members.last().expect("the part holds its seed");
                 self.put(start, Point::default());
@@ -288,7 +288,7 @@ impl Assembly<'_> {
         for (bond, neighbour) in self.mol.atom(atom).bonds() {
             match self.position[neighbour.id()] {
                 Some(at) => taken.push((at - here).angle()),
-                // A ring bond's far end comes with its ring system.
+                // The far end of a ring bond is placed with its ring system.
                 None if !bond.is_in_ring() => {
                     branches.push(Branch::Atom(neighbour.id()));
                 }
@@ -299,14 +299,14 @@ impl Assembly<'_> {
             return;
         }
 
-        // The directions on offer. Where several gaps around the atom are
-        // about as wide, as at a ring fusion, each is tried: one may be the
-        // inside of a ring.
+        // The possible directions. If several gaps around the atom have
+        // about the same width, as at a ring fusion, try each of them,
+        // because one gap can be the inside of a ring.
         let count = branches.len();
         let options: Vec<Vec<f64>> = if taken.is_empty() {
             vec![(0..count).map(|i| TAU * i as f64 / count as f64).collect()]
         } else if taken.len() == 1 && count == 1 && !is_linear(self.mol, atom) {
-            // A chain turns 120° one way or the other.
+            // A chain turns 120° to one side or the other.
             vec![vec![taken[0] + TAU / 3.0, taken[0] - TAU / 3.0]]
         } else {
             let gaps = gaps(&taken);
@@ -321,8 +321,8 @@ impl Assembly<'_> {
                 .collect()
         };
 
-        // Which branch takes which: first whatever draws the most double
-        // bonds with their stated geometry, then whatever is least crowded.
+        // Assign branches to directions. Prefer the assignment that gives the
+        // most double bonds their stated geometry, then the least crowded one.
         let mut best: Option<(i32, f64, Vec<f64>)> = None;
         let own_bonds: Vec<BondId> = self
             .mol
@@ -392,7 +392,7 @@ impl Assembly<'_> {
         let local = self.drawing(system);
         let anchor_at = frame.number(anchor).expect("the anchor is of the system");
         let origin = local[anchor_at];
-        // Where each atom of the system goes, by number.
+        // The position of each atom of the system, by number.
         let points: Vec<Point> = match inward {
             None => local.iter().map(|&p| at + (p - origin)).collect(),
             Some(inward) => {
@@ -408,8 +408,8 @@ impl Assembly<'_> {
                         })
                         .collect()
                 };
-                // Whichever way round keeps more stated cis and trans, and
-                // then is less crowded.
+                // Use the orientation that keeps more stated cis and trans
+                // geometry, then the less crowded one.
                 let kept = |points: &[Point]| {
                     let bonds = self.mol.bonds().map(|bond| bond.id());
                     self.geometry_kept(bonds, |atom| frame.number(atom).map(|i| points[i]))
@@ -514,8 +514,8 @@ fn arrange(mol: &Molecule, parts: &[Part], points: &mut AtomMap<Point>) {
     for part in parts.iter().filter(|part| part.frame.is_none()) {
         level(&part.atoms, points);
     }
-    // Wedges are chosen again once the layout is done, but the same bonds
-    // whichever way round it is: a mirror image only swaps solid for hashed.
+    // The wedges are chosen again after the layout is complete. A mirror
+    // image only swaps solid and hashed, so the wedged bonds are the same.
     let wedges = wedges::choose(mol, points);
     for part in parts.iter().filter(|part| part.frame.is_none()) {
         orient(mol, &part.atoms, &wedges, points);
@@ -607,8 +607,9 @@ fn orient(
         move_atoms(part, points, Point::mirrored);
     }
 
-    // The rings' middle, against the part's, which is the origin. Less
-    // than a third of a bond off counts as balanced: biphenyl stays put.
+    // Find the mean x of the ring atoms. The part is centred on the origin.
+    // If the rings are less than a third of a bond off centre, the part is
+    // balanced and does not turn: biphenyl stays as it is.
     let rings = part.iter().filter(|a| mol.atom(**a).is_in_ring());
     let (count, sum) = rings.fold((0, 0.0), |(n, x), a| (n + 1, x + points[*a].x));
     let rings_at = if count > 0 && count < part.len() {
@@ -619,8 +620,8 @@ fn orient(
     let turn = if rings_at.abs() > 1.0 / 3.0 {
         rings_at > 0.0
     } else {
-        // Balanced, as a steroid that is all rings is: solid wedges up and
-        // hashed ones down, as β and α groups are drawn.
+        // If the part is balanced, as an all-ring steroid is, point solid
+        // wedges up and hashed wedges down, as β and α groups are drawn.
         let mut up = 0.0;
         for &(id, wedge) in wedges {
             if !part.contains(&wedge.narrow) {

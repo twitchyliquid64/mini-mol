@@ -165,7 +165,7 @@ impl<U: Lettered> Named for Chain<U> {
                 len = self.len()
             ));
         };
-        // From here on, counted from the start.
+        // Convert the position so that it counts from the start.
         let position = if from_end {
             self.len() + 1 - position
         } else {
@@ -252,7 +252,7 @@ impl<'m> Rings<'m> {
     /// locant, with or without an element symbol before it. `ring` is the
     /// name of the ring, if the locant gives one.
     fn find(&self, locant: &str, ring: Option<&str>, atom: &str) -> Result<AtomId, String> {
-        // `N9` is an element and a locant; `3a` is a locant alone.
+        // `N9` is an element symbol and a locant. `3a` is only a locant.
         let label = atom.trim_start_matches(|c: char| c.is_ascii_alphabetic());
         let symbol = &atom[..atom.len() - label.len()];
         let found: Vec<(&str, AtomId)> = self
@@ -313,8 +313,8 @@ fn located(mol: &Molecule, locants: &[String]) -> Result<String, String> {
         found.extend(rings.atoms());
     }
     for locant in locants {
-        // What comes before the last full stop says where to look: a
-        // ring's name, or else a position in the chain.
+        // The text before the last full stop is a ring name or, if no ring
+        // has that name, a position in the chain.
         let ring = locant
             .rsplit_once('.')
             .filter(|(before, _)| rings.named(before).is_some());
@@ -388,7 +388,7 @@ mod tests {
             find("NCC(=O)O", &[]).unwrap(),
             "G1.N      N#1\nG1.CA     C#2\nG1.C      C#3\nG1.O      O#4\nG1.OXT    O#5\n"
         );
-        // Counted back from the C terminus.
+        // Negative positions count back from the C terminus.
         assert_eq!(
             find(gly_ser, &["-1.OG", "S-1.OXT", "-2.CA"]).unwrap(),
             "-1.OG     O#8\nS-1.OXT   O#11\n-2.CA     C#2\n"
@@ -430,7 +430,8 @@ mod tests {
             find(tmp, &["1.N9"]),
             Err("1.N9: T1 has no atom N9".to_owned())
         );
-        // Counted back from the 3′ end: of two thymidines, the second.
+        // Negative positions count back from the 3′ end. Of two
+        // thymidines, -1 is the second.
         let tt = "OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1OP(=O)(O)OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1O";
         let both = find(tt, &["-1.O3'", "2.O3'", "T-2.C5'", "1.C5'"]).unwrap();
         let atoms: Vec<&str> = both
@@ -444,7 +445,7 @@ mod tests {
             find(tmp, &["1.CA"]),
             Err("1.CA: CA is not a nucleotide atom name".to_owned())
         );
-        // Its 21 names, and the numbers of its two rings on their own.
+        // The 21 atom names, and the ring numbers of its two rings.
         let all = find(tmp, &[]).unwrap();
         assert_eq!(all.lines().count(), 21 + 6 + 5);
         assert!(all.contains("pyrimidine.N1") && all.contains("furan.O1"));
@@ -487,7 +488,8 @@ mod ring_tests {
 
     #[test]
     fn rings_alike_are_told_apart() {
-        // Nicotine has two rings, each with a 2; 2,2'-bipyridine two alike.
+        // Nicotine has two rings, and each has a 2. 2,2'-Bipyridine has two
+        // identical rings.
         let nicotine = "CN1CCCC1c1cccnc1";
         assert_eq!(
             find(nicotine, &["2"]),
@@ -504,7 +506,8 @@ mod ring_tests {
 
     #[test]
     fn a_chain_with_a_numbered_ring_has_both() {
-        // Tryptophan: its residue's names, and its indole's numbers.
+        // Tryptophan: the atom names of the residue, and the ring numbers
+        // of the indole.
         let trp = "N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O";
         let out = find(trp, &["1.CA", "W1.NE1", "indole.N1", "3"]).unwrap();
         let atoms: Vec<&str> = out.lines().map(|l| l.rsplit(' ').next().unwrap()).collect();

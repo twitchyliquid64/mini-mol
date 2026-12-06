@@ -217,7 +217,7 @@ impl View {
         let counted: AtomMap<bool> = mol.atoms().map(is_counted_hydrogen).collect();
         let is_counted = |id: AtomId| counted[id];
 
-        // Atoms with exactly one double bond, to another such atom.
+        // Mark atoms with exactly one double bond to another such atom.
         let doubles: AtomMap<usize> = mol
             .atoms()
             .map(|atom| {
@@ -242,7 +242,7 @@ impl View {
                 _ => across(mol, bond, &counted),
             })
             .collect();
-        // Whether having stereo stated sets an atom or bond apart.
+        // True if stated stereo makes an atom or bond different.
         let stated_differs = stereo == StereoMatching::Exact;
 
         let centres: Vec<Option<([Neighbour; 4], Winding)>> = mol
@@ -259,7 +259,7 @@ impl View {
                     .iter()
                     .filter(|&&n| n == Neighbour::Hydrogen)
                     .count();
-                // Two hydrogens leave nothing to be handed.
+                // A centre with two hydrogens is not chiral.
                 (hydrogens <= 1).then_some((neighbours, stated.winding()))
             })
             .collect();
@@ -364,8 +364,8 @@ fn across(mol: &Molecule, bond: BondRef<'_>, counted: &AtomMap<bool>) -> Option<
     let (a, b) = bond.atoms();
     let (beside_a, beside_b) = stereo.references();
     let mut geometry = stereo.geometry();
-    // A counted hydrogen gives way to the end's other neighbour, which is
-    // on the other side.
+    // Replace a counted hydrogen with the other neighbour of the end.
+    // That neighbour is on the opposite side, so reverse the geometry.
     let mut kept = |end: AtomId, other: AtomId, beside: AtomId| {
         if !counted[beside] {
             return Some(beside);
@@ -414,7 +414,8 @@ fn classes(a: &View, b: &View) -> Option<[Vec<u32>; 2]> {
     });
     let mut count = by_label.len();
 
-    // Split each class by the classes around its atoms, until none splits.
+    // Split each class by the classes of its neighbours. Stop when no
+    // class splits.
     loop {
         let mut by_surroundings: HashMap<(u32, Vec<(Link, u32)>), u32> = HashMap::new();
         let mut split = |view: &View, classes: &[u32]| -> Vec<u32> {
@@ -491,8 +492,8 @@ impl<'v> Search<'v> {
         if order.is_empty() {
             return Some(self.image);
         }
-        // For each atom mapped or being mapped: its candidates, and how
-        // many of them have been tried.
+        // For each atom that is mapped or being mapped: its candidates, and
+        // the number of candidates already tried.
         let mut tried: Vec<(Vec<usize>, usize)> = vec![(self.candidates(order[0]), 0)];
         while !tried.is_empty() {
             let (atom, _) = order[tried.len() - 1];
@@ -597,8 +598,8 @@ impl<'v> Search<'v> {
             return false;
         }
         self.image[atom] = Some(to);
-        // `atom` can be a centre or one of a centre's neighbours, and the
-        // end of a double bond or beside one.
+        // `atom` can be a centre or a neighbour of a centre. It can also be
+        // the end of a double bond or a neighbour of an end.
         let stereo_carries = std::iter::once(atom)
             .chain(self.a.neighbours[atom].iter().map(|&(n, _, _)| n))
             .all(|near| {
@@ -636,7 +637,8 @@ impl<'v> Search<'v> {
         let Some((other_neighbours, other_winding)) = self.b.centres[image] else {
             return self.lenient;
         };
-        // Sorted the same way, the same neighbours run the same way round.
+        // `Tetrahedral::new` sorts the neighbours. Equal values have the same
+        // chirality.
         let id = AtomId(image as u32);
         Tetrahedral::new(id, mapped, winding)
             == Tetrahedral::new(id, other_neighbours, other_winding)
@@ -670,8 +672,8 @@ impl<'v> Search<'v> {
         } else {
             (other.beside.1, other.beside.0)
         };
-        // A neighbour that is not the one `other` goes by is the end's
-        // other neighbour, across from it.
+        // If a reference neighbour differs from the one in `other`, it is
+        // the other neighbour of the end, on the opposite side.
         let same_sides = (beside_a == other_beside.0) == (beside_b == other_beside.1);
         stated.geometry
             == if same_sides {

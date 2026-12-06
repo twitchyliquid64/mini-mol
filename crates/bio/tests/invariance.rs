@@ -47,7 +47,8 @@ fn held(mol: &Molecule, order: impl Fn(usize) -> usize, explicit: bool) -> Molec
             b.add_bond(id(x), id(y), bond.order()).unwrap();
         }
     }
-    // The hydrogen atom that stands for each atom's first counted one.
+    // For each atom, the explicit hydrogen that replaces its first
+    // implicit hydrogen.
     let mut first_hydrogen = vec![None; n];
     if explicit {
         for atom in &old {
@@ -89,10 +90,12 @@ fn held(mol: &Molecule, order: impl Fn(usize) -> usize, explicit: bool) -> Molec
 /// Where each atom goes when a molecule's atoms are put in another order.
 type Order = Box<dyn Fn(usize) -> usize>;
 
-/// Every way of holding `mol` tried here, with what each is.
+/// Returns each representation of `mol` that the tests compare, with a
+/// name for each. The representations differ in atom order, in explicit
+/// or implicit hydrogens, and include a round trip through SMILES.
 fn every_way(mol: &Molecule) -> Vec<(String, Molecule)> {
     let n = mol.len();
-    // A step that shares no factor with n visits every atom.
+    // A step that is coprime with n visits every atom.
     let gcd = |mut a: usize, mut b: usize| {
         while b != 0 {
             (a, b) = (b, a % b);
@@ -129,7 +132,7 @@ struct Facts {
     n_methyl: bool,
     charge: i8,
     side_chain_atoms: usize,
-    /// The names its atoms have, sorted.
+    /// The sorted names of the residue's atoms.
     names: Vec<&'static str>,
 }
 
@@ -284,12 +287,12 @@ fn neutral() -> Vec<String> {
             // Residues with open ends.
             "[NH][C@@H](C)[C]=O",
             "[N]1CCC[C@H]1[C]=O",
-            // Met-enkephalin, and a chain of the awkward side chains.
+            // Met-enkephalin, and a chain of the difficult side chains.
             "N[C@@H](Cc1ccc(O)cc1)C(=O)NCC(=O)NCC(=O)N[C@@H](Cc1ccccc1)C(=O)N[C@@H](CCSC)C(=O)O",
             "N[C@@H](Cc1c[nH]cn1)C(=O)N1CCC[C@H]1C(=O)N[C@@H](CCCNC(=N)N)C(=O)N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O",
             // Capped, with a phosphoserine and an N-methylalanine.
             "CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N",
-            // D and L together, an ornithine, a methyl ester.
+            // D and L residues together, an ornithine, and a methyl ester.
             "N[C@H](C)C(=O)N[C@@H](CCCN)C(=O)N[C@@H](C)C(=O)OC",
             // cyclo(Gly-Ala), cyclo(Ala-Val-Ser-Phe), glutathione, and two
             // chains joined by a disulfide bridge.
@@ -297,7 +300,7 @@ fn neutral() -> Vec<String> {
             "C[C@H]1NC(=O)[C@H](Cc2ccccc2)NC(=O)[C@H](CO)NC(=O)[C@H](C(C)C)NC1=O",
             "N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O",
             "N[C@@H](CSSC[C@H](NC(=O)[C@H](C)N)C(=O)O)C(=O)NCC(=O)NCC(=O)O",
-            // d(GAT), r(GAU), adenosine, ATP, and none of these.
+            // d(GAT), r(GAU), adenosine, ATP, and then aspirin and caffeine.
             "OCC1OC(n2cnc3c(=O)[nH]c(N)nc23)CC1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)CC1OP(=O)(O)OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1O",
             "OCC1OC(n2cnc3c(=O)[nH]c(N)nc23)C(O)C1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)C(O)C1OP(=O)(O)OCC1OC(n2ccc(=O)[nH]c2=O)C(O)C1O",
             "Nc1ncnc2c1ncn2[C@@H]1O[C@H](CO)[C@@H](O)[C@H]1O",
@@ -358,8 +361,8 @@ fn the_finders_agree_with_each_other() {
     for input in neutral().iter().map(String::as_str).chain(CHARGED) {
         let mol = read(input);
         let found = residues(&mol).unwrap();
-        // Every residue is in exactly one run, and no atom is in the
-        // backbone or side chain of two residues, but for a bridge.
+        // Every residue is in exactly one run. Except at a bridge, no atom is
+        // in the backbone or side chain of two residues.
         let runs = peptides(&mol).unwrap();
         let in_runs: usize = runs.iter().map(|run| run.units.len()).sum();
         assert_eq!(in_runs, found.len(), "{input}");
@@ -384,7 +387,7 @@ fn the_finders_agree_with_each_other() {
                 assert!(in_residue || mol.bond_between(id, residue.carbonyl).is_some());
             }
         }
-        // Along a run each residue's C end meets the next one's N end.
+        // In a run, the C end of each residue joins the N end of the next one.
         for run in &runs {
             let n = run.units.len();
             for (i, residue) in run.units.iter().enumerate() {
@@ -400,8 +403,8 @@ fn the_finders_agree_with_each_other() {
                 }
             }
         }
-        // Nucleotides likewise are each in one run, with their base on
-        // their anomeric carbon.
+        // Each nucleotide is also in one run, and its base is bonded to its
+        // anomeric carbon.
         for run in nucleic_acids(&mol).unwrap() {
             for nucleotide in &run.units {
                 assert_eq!(mol.atom(nucleotide.anomeric).element, Element::Carbon);
@@ -414,7 +417,7 @@ fn the_finders_agree_with_each_other() {
                 );
             }
         }
-        // Taking the charges off first changes nothing but the charge.
+        // Removing the charges first changes only the charges.
         let neutral = neutralise(&mol);
         let letters = |mol: &Molecule| -> Vec<char> {
             residues(mol).unwrap().iter().map(Residue::letter).collect()

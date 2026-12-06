@@ -27,7 +27,7 @@ fn lone_pairs_and_steric_numbers() {
         ("[NH4+]", 0, 4),
         ("[CH3+]", 0, 3),
         ("[CH3-]", 1, 4),
-        // A radical's odd electron is not a pair.
+        // The unpaired electron of a radical is not a lone pair.
         ("[CH3]", 0, 3),
         // A singlet carbene.
         ("[CH2]", 1, 3),
@@ -45,7 +45,7 @@ fn steric_numbers_past_four_have_no_hybridisation() {
     for (input, steric) in [
         ("FP(F)(F)(F)F", 5),
         ("FS(F)(F)(F)(F)F", 6),
-        // ClF₃'s chlorine: three bonds and two lone pairs, T-shaped.
+        // ClF₃'s chlorine has three bonds and two lone pairs. It is T-shaped.
         ("FCl(F)F", 5),
     ] {
         let mol = read(input);
@@ -72,7 +72,7 @@ fn heteroatoms_by_their_count() {
     // Acetone's carbonyl oxygen, and the imine nitrogen of methanimine.
     assert_eq!(hybridisations("CC(=O)C")[2], Some(Sp2));
     assert_eq!(hybridisations("C=N")[1], Some(Sp2));
-    // Pyridine's nitrogen keeps its pair in the plane.
+    // Pyridine's nitrogen keeps its lone pair in the plane.
     assert_eq!(hybridisations("c1ccncc1")[3], Some(Sp2));
     // Saturated amines, ethers and alcohols are sp3.
     assert_eq!(hybridisations("CN(C)C")[1], Some(Sp3));
@@ -90,13 +90,13 @@ fn lone_pairs_beside_a_pi_system_conjugate() {
     // Both oxygens of methyl acetate and of acetate.
     assert_eq!(hybridisations("CC(=O)OC")[3], Some(Sp2));
     assert_eq!(hybridisations("CC(=O)[O-]")[3], Some(Sp2));
-    // Nitromethane's oxygens, charges separated.
+    // Nitromethane's oxygens, drawn with separated charges.
     assert_eq!(
         hybridisations("C[N+](=O)[O-]"),
         [Some(Sp3), Some(Sp2), Some(Sp2), Some(Sp2)]
     );
-    // An allyl anion's end carbon, and the nitrogen of an aminoborane,
-    // whose neighbour's p orbital is empty.
+    // An allyl anion's end carbon, and the nitrogen of an aminoborane.
+    // The boron next to the nitrogen has an empty p orbital.
     assert_eq!(hybridisations("C=C[CH2-]")[2], Some(Sp2));
     assert_eq!(hybridisations("CB(C)N(C)C")[3], Some(Sp2));
 }
@@ -105,7 +105,8 @@ fn lone_pairs_beside_a_pi_system_conjugate() {
 fn aromatic_rings_take_their_donors_lone_pairs() {
     assert_eq!(hybridisations("c1cc[nH]c1")[3], Some(Sp2));
     assert_eq!(hybridisations("c1ccoc1")[3], Some(Sp2));
-    // Sulfur is past the second period, but gives its pair to the ring.
+    // Sulfur is not in the second period, but it gives its lone pair to
+    // the ring.
     assert_eq!(hybridisations("c1ccsc1")[3], Some(Sp2));
 }
 
@@ -119,9 +120,9 @@ fn what_does_not_conjugate_stays_sp3() {
     // Thioanisole's sulfur, and chlorobenzene's chlorine.
     assert_eq!(hybridisations("CSc1ccccc1")[1], Some(Sp3));
     assert_eq!(hybridisations("Clc1ccccc1")[0], Some(Sp3));
-    // Two lone pairs side by side do not make a π system: hydrazine.
+    // Two adjacent lone pairs do not make a π system, as in hydrazine.
     assert_eq!(hybridisations("NN"), [Some(Sp3); 2]);
-    // Nor does a carbocation's neighbour without a pair to give.
+    // A neighbour of a carbocation with no lone pair also stays sp3.
     assert_eq!(hybridisations("C[CH2+]")[0], Some(Sp3));
 }
 
@@ -134,13 +135,14 @@ fn hydrogens_as_atoms_are_s() {
 
 #[test]
 fn bonds_to_metals() {
-    // A Grignard reagent's carbon keeps its four bonds; the magnesium has
-    // no answer.
+    // A Grignard reagent's carbon keeps its four bonds. The magnesium has
+    // no hybridisation.
     let grignard = hybridisations("C[Mg]Br");
     assert_eq!(grignard[..2], [Some(Sp3), None]);
     // A metal carbonyl's carbon and oxygen.
     assert_eq!(hybridisations("[Ni]C#O")[1..], [Some(Sp), Some(Sp)]);
-    // Ammonia and water bound to a metal: the pair lent is the bond.
+    // Ammonia and water bound to a metal: the donated lone pair is the
+    // bond.
     let ammine = read("[NH3][Cu]");
     let n = ammine.atoms().next().unwrap();
     assert_eq!(

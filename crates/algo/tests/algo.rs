@@ -24,7 +24,7 @@ fn charges_a_hydrogen_accounts_for_are_taken_off() {
         ("[O-]c1ccccc1", "Oc1ccccc1"),
         ("C[S-]", "CS"),
         ("[CH3-]", "C"),
-        // Each on its own: the acetate, not the sodium.
+        // Each ion separately: the acetate changes, the sodium does not.
         ("CC(=O)[O-].[Na+]", "CC(=O)O.[Na+]"),
     ] {
         let made = neutralise(&read(charged));
@@ -64,7 +64,7 @@ fn neutralising_keeps_ids_and_stereo() {
     }
     assert_eq!(mol.bonds().len(), made.bonds().len());
 
-    // A centre that loses its hydrogen has a lone pair there instead.
+    // A stereocentre that loses its hydrogen has a lone pair in its place.
     let made = neutralise(&read("C[N@H+](CC)CCC"));
     assert_eq!(made.stereocentres().len(), 1);
     assert!(made.is_same_molecule(&read("C[N@](CC)CCC")));
@@ -73,7 +73,7 @@ fn neutralising_keeps_ids_and_stereo() {
 
 #[test]
 fn a_fragment_is_the_atoms_and_the_bonds_between_them() {
-    // Toluene's ring, a hydrogen short where the methyl was.
+    // The ring of toluene. It has no hydrogen where the methyl was.
     let toluene = read("Cc1ccccc1");
     let ids: Vec<AtomId> = toluene.atoms().map(|a| a.id()).collect();
     let ring = fragment(&toluene, &ids[1..]);
@@ -82,7 +82,7 @@ fn a_fragment_is_the_atoms_and_the_bonds_between_them() {
     assert!(ring.is_same_molecule(&read("[c]1ccccc1")));
     assert!(!ring.is_same_molecule(&read("c1ccccc1")));
 
-    // Given in any order, and more than once.
+    // The atoms can be in any order, and an atom can occur more than once.
     let methyl = fragment(&toluene, &[ids[0], ids[0]]);
     assert!(methyl.is_same_molecule(&read("[CH3]")));
     assert!(fragment(&toluene, &[]).is_empty());
@@ -96,11 +96,13 @@ fn a_fragment_keeps_the_stereo_it_holds_all_of() {
     let ids: Vec<AtomId> = mol.atoms().map(|a| a.id()).collect();
     assert_eq!(fragment(&mol, &ids), mol);
 
-    // Without the chlorine the centre is gone; the double bond is not.
+    // Without the chlorine, the stereocentre is lost but the double bond
+    // keeps its stereo.
     let cut = fragment(&mol, &ids[..5]);
     assert!(cut.stereocentres().is_empty());
     assert!(cut.bonds().any(|b| b.stereo().is_some()));
-    // Without the methyl the double bond has nothing to be told by.
+    // Without the methyl, the double bond has no reference atom for its
+    // stereo.
     let cut = fragment(&mol, &ids[1..]);
     assert_eq!(cut.stereocentres().len(), 1);
     assert!(cut.bonds().all(|b| b.stereo().is_none()));
@@ -109,12 +111,12 @@ fn a_fragment_keeps_the_stereo_it_holds_all_of() {
 #[test]
 fn more_charges_that_come_off() {
     for (charged, neutral) in [
-        // More than one, and more than one on an atom.
+        // More than one charge, and more than one charge on an atom.
         ("[NH3+]CCC[NH3+]", "NCCCN"),
         ("[O-]C(=O)CC(=O)[O-]", "OC(=O)CC(=O)O"),
         ("[OH3+]", "O"),
         ("[NH2-]", "N"),
-        // Acids of sulfur and phosphorus, and an aromatic anion.
+        // Sulfur and phosphorus acids, and aromatic ions.
         ("CS(=O)(=O)[O-]", "CS(=O)(=O)O"),
         ("[O-]P(=O)([O-])OC", "OP(=O)(O)OC"),
         ("c1nnn[n-]1", "c1nnn[nH]1"),
@@ -122,9 +124,9 @@ fn more_charges_that_come_off() {
         ("[CH2-]C(C)=O", "CC(C)=O"),
         // A salt of two ions that each have a neutral form.
         ("CC(=O)[O-].C[NH3+]", "CC(=O)O.CN"),
-        // A betaine: the acid is made, the ammonium has no hydrogen to lose.
+        // A betaine: the acid forms. The ammonium has no hydrogen to lose.
         ("C[N+](C)(C)CC(=O)[O-]", "C[N+](C)(C)CC(=O)O"),
-        // Hydrogens as atoms on an anion's neighbours change nothing.
+        // Explicit hydrogens on the neighbours of an anion change nothing.
         ("[H]C([H])([H])C(=O)[O-]", "CC(=O)O"),
     ] {
         let made = neutralise(&read(charged));
@@ -139,16 +141,16 @@ fn more_charges_that_come_off() {
 #[test]
 fn more_charges_that_stay() {
     for input in [
-        // Charges next to each other that balance.
+        // Adjacent charges that balance.
         "CN=[N+]=[N-]",
         "C[N+]#[C-]",
         "C[S+]([O-])C",
         "C[N+](C)(C)[CH2-]",
         "C[N+](C)(C)[O-]",
-        // Nothing to lose, or nowhere to put a hydrogen.
+        // No hydrogen to remove, or no atom to add a hydrogen to.
         "N#[N+]c1ccccc1",
         "c1cc[n+](C)cc1",
-        // An atom on its own with no hydrogen is an ion, as in a salt.
+        // A single atom with no hydrogen stays an ion, as in a salt.
         "[Cl-]",
         "[O-2]",
         "[H+]",
@@ -161,7 +163,7 @@ fn more_charges_that_stay() {
     }
 }
 
-/// Molecules of every sort for checks that hold of all of them.
+/// Varied molecules for checks that apply to all molecules.
 const MIXED: [&str; 14] = [
     "[NH3+][C@@H](C)C(=O)[O-]",
     "C[N@H+](CC)CCC",
@@ -190,8 +192,8 @@ fn neutralising_changes_only_charges_and_hydrogens() {
         for (old, new) in mol.atoms().zip(made.atoms()) {
             assert_eq!((old.element, old.isotope), (new.element, new.isotope));
             assert_eq!(old.degree(), new.degree());
-            // A charge is only ever taken off, and with it one hydrogen
-            // for each charge.
+            // A charge can only be removed. Each unit of charge removes or
+            // adds one hydrogen.
             assert!(new.charge == old.charge || new.charge == 0, "{input}");
             let moved = i16::from(new.hydrogens.unwrap()) - i16::from(old.hydrogens.unwrap());
             assert_eq!(
@@ -204,15 +206,15 @@ fn neutralising_changes_only_charges_and_hydrogens() {
             assert_eq!((old.atoms(), old.order()), (new.atoms(), new.order()));
             assert_eq!(old.is_aromatic(), new.is_aromatic(), "{input}");
         }
-        // Done twice is done once.
+        // A second neutralisation changes nothing.
         assert_eq!(neutralise(&made), made, "{input}");
     }
 }
 
 #[test]
 fn a_charge_stays_on_hydrogens_held_as_atoms() {
-    // Taking the charge off would mean taking an atom out, and every atom
-    // keeps its id. The same ion with its hydrogens counted is neutralised.
+    // Removing the charge would remove an atom, but every atom keeps its
+    // id. The same ion with implicit hydrogens is neutralised.
     let mol = read("[H]C([H])([H])[N+]([H])([H])[H]");
     assert_eq!(neutralise(&mol), mol);
     assert!(neutralise(&read("C[NH3+]")).is_same_molecule(&read("CN")));
@@ -223,7 +225,8 @@ fn fragments_of_every_sort() {
     for input in MIXED {
         let mol = read(input);
         let ids: Vec<AtomId> = mol.atoms().map(|a| a.id()).collect();
-        // Every third atom, the first half, all but the first, each alone.
+        // Every third atom, the first half, all but the first, and each
+        // atom alone.
         let mut picks: Vec<Vec<AtomId>> = vec![
             ids.iter().copied().step_by(3).collect(),
             ids[..ids.len() / 2].to_vec(),
@@ -233,21 +236,22 @@ fn fragments_of_every_sort() {
         for pick in picks {
             let cut = fragment(&mol, &pick);
             assert_eq!(cut.len(), pick.len(), "{input}");
-            // Each atom as it was, in the order it was in.
+            // Each atom is unchanged and keeps its order.
             for (new, &old) in cut.atoms().zip(&pick) {
                 let old = mol.atom(old);
                 assert_eq!((new.element, new.charge), (old.element, old.charge));
                 assert_eq!((new.isotope, new.hydrogens), (old.isotope, old.hydrogens));
                 assert!(new.degree() <= old.degree());
             }
-            // Each bond between two of them, and no other.
+            // The fragment has each bond between two picked atoms, and no
+            // other bond.
             let inside = mol
                 .bonds()
                 .filter(|b| pick.contains(&b.atoms().0) && pick.contains(&b.atoms().1))
                 .count();
             assert_eq!(cut.bonds().len(), inside, "{input}");
             assert!(cut.stereocentres().len() <= mol.stereocentres().len());
-            // All of a fragment is the fragment.
+            // A fragment of all atoms of a fragment is that fragment.
             let all: Vec<AtomId> = cut.atoms().map(|a| a.id()).collect();
             assert_eq!(fragment(&cut, &all), cut, "{input}");
         }
@@ -256,20 +260,21 @@ fn fragments_of_every_sort() {
 
 #[test]
 fn fragments_of_rings() {
-    // One ring of naphthalene: still a ring, two atoms a bond short.
+    // One ring of naphthalene. It is still a ring, and two of its atoms
+    // each lose one bond.
     let naphthalene = read("c1ccc2ccccc2c1");
     let ring = naphthalene.rings()[0].atoms().to_vec();
     let cut = fragment(&naphthalene, &ring);
     assert_eq!(cut.formula().to_string(), "C6H4");
     assert_eq!(cut.rings().len(), 1);
     assert!(cut.bonds().all(|b| b.is_aromatic()));
-    // A ring opened is a chain, and its bonds are as they were held.
+    // An opened ring is a chain. Its bonds keep their original orders.
     let benzene = read("c1ccccc1");
     let ids: Vec<AtomId> = benzene.atoms().map(|a| a.id()).collect();
     let chain = fragment(&benzene, &ids[..5]);
     assert!(chain.rings().is_empty());
     assert_eq!(chain.bonds().len(), 4);
-    // Atoms not bonded to each other are a fragment in pieces.
+    // Atoms that are not bonded to each other give a disconnected fragment.
     let pieces = fragment(&benzene, &[ids[0], ids[2], ids[4]]);
     assert_eq!(pieces.len(), 3);
     assert_eq!(pieces.bonds().len(), 0);
@@ -281,8 +286,8 @@ fn what_turns_on_hydrogens_is_refused_where_they_are_not_known() {
     use mm_algo::{functional_groups, pi_systems, reactive_sites};
     use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
 
-    // C–O: methanol or dimethyl ether's half or a methoxide, by its
-    // hydrogens.
+    // C–O can be methanol, half of dimethyl ether or a methoxide. The
+    // hydrogen counts decide which.
     let mut b = MoleculeBuilder::new();
     let carbon = b.add_atom(Element::Carbon);
     let oxygen = b.add_atom(Element::Oxygen);

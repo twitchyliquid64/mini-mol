@@ -226,7 +226,7 @@ impl Monosaccharide {
             RingForm::Furanose => "furanose",
             RingForm::Pyranose => "pyranose",
         };
-        // glucose, glucopyranose.
+        // For example, glucose gives glucopyranose.
         let stem = name.strip_suffix("se").unwrap_or(&name);
         format!("{anomer}{hand}{stem}{ring}")
     }
@@ -335,8 +335,8 @@ pub(crate) fn find_saccharides(mol: &Molecule) -> Vec<Saccharide> {
         }
     }
 
-    // Units joined, directly or through others, share a group: the lowest
-    // unit in it.
+    // Units that are joined, directly or through other units, get the same
+    // group. The group is the lowest unit index in it.
     let mut group: Vec<usize> = (0..units.len()).collect();
     for _ in 0..units.len() {
         for &(from, to, ..) in &links {
@@ -417,14 +417,14 @@ fn cyclic(mol: &Molecule, ring: &Ring) -> Option<Found> {
         return None;
     }
     let oxygen = atoms.iter().position(|&id| is(id, Element::Oxygen))?;
-    // The atoms on `id` and off the ring, of `element`.
+    // The atoms of `element` that are bonded to `id` and not in the ring.
     let off = |id: AtomId, element: Element| {
         mol.atom(id)
             .heavy_neighbours()
             .filter(move |to| to.element == element && !ring.contains(to.id()))
     };
 
-    // Either way round from the oxygen: the anomeric carbon first.
+    // Try both directions from the ring oxygen. The anomeric carbon is first.
     let forward: Vec<AtomId> = (1..size)
         .map(|step| atoms[(oxygen + step) % size])
         .collect();
@@ -434,7 +434,7 @@ fn cyclic(mol: &Molecule, ring: &Ring) -> Option<Found> {
         if off(first, Element::Oxygen).count() != 1 || off(last, Element::Oxygen).count() != 0 {
             return None;
         }
-        // A ketose has carbon 1 on its anomeric carbon.
+        // In a ketose, carbon 1 is bonded to the anomeric carbon.
         let mut before = off(first, Element::Carbon);
         let mut carbons: Vec<AtomId> = before.next().map(|c| c.id()).into_iter().collect();
         if before.next().is_some() {
@@ -468,7 +468,7 @@ fn open(c: AtomRef<'_>) -> Option<Found> {
     let ends = |atom: &AtomRef<'_>| atom.heavy_neighbours().filter(is_carbon).count() == 1;
     let (mut carbons, next) = match beside[..] {
         [next] if c.hydrogen_count() == 1 => (vec![c.id()], next),
-        // Carbon 1 is the one the chain ends at.
+        // Carbon 1 is the carbon at the end of the chain.
         [a, b] if ends(&a) => (vec![a.id(), c.id()], b),
         [a, b] if ends(&b) => (vec![b.id(), c.id()], a),
         _ => return None,
@@ -517,7 +517,7 @@ fn monosaccharide(mol: &Molecule, found: Found) -> Option<Monosaccharide> {
         if on.iter().any(is_ring_oxygen) != (closes || (ring.is_some() && i == carbonyl)) {
             return None;
         }
-        // On the anomeric carbon, the oxygen off the ring.
+        // On the anomeric carbon, use the oxygen that is not in the ring.
         let oxygen = on.iter().find(|o| closes || !is_ring_oxygen(o));
         oxygens.push(oxygen.map(|o| o.id()));
     }
@@ -526,7 +526,7 @@ fn monosaccharide(mol: &Molecule, found: Found) -> Option<Monosaccharide> {
         return None;
     }
 
-    // The side each oxygen is on, down the carbons that have a hand.
+    // The side of each oxygen, along the chiral carbons of the chain.
     let sides: Vec<Option<Side>> = (carbonyl + 1..n - 1)
         .filter_map(|i| {
             Some(side(
@@ -551,13 +551,13 @@ fn monosaccharide(mol: &Molecule, found: Found) -> Option<Monosaccharide> {
     };
     let form = match ring {
         None => RingForm::Open,
-        // By the carbons in the ring.
+        // The number of carbons in the ring gives the form.
         Some((_, closes)) if closes - carbonyl == 3 => RingForm::Furanose,
         Some(_) => RingForm::Pyranose,
     };
     let anomer = ring.and_then(|(ring_oxygen, _)| {
-        // The Fischer projection of a ring is drawn with the ring's oxygen
-        // above the anomeric carbon, and a ketose's carbon 1 to one side.
+        // In the Fischer projection of a ring, the ring oxygen is above the
+        // anomeric carbon, and carbon 1 of a ketose is to one side.
         let at = side(
             mol,
             carbons[carbonyl],
@@ -601,8 +601,8 @@ fn side(mol: &Molecule, centre: AtomId, above: AtomId, below: AtomId, x: AtomId)
         .neighbours()
         .into_iter()
         .find(|neighbour| !known.contains(neighbour))?;
-    // Seen from above, the one below, the right and the left run
-    // clockwise.
+    // Seen from `above`, if `below`, `x` and the fourth neighbour run
+    // clockwise, `x` is on the right.
     Some(
         match stated.winding_of([known[0], known[1], known[2], fourth])? {
             Winding::Clockwise => Side::Right,
@@ -642,7 +642,8 @@ fn name(
     };
     match (deoxy, carbonyl) {
         (None, _) => named(),
-        // The last carbon has no hand, so the rest reads as it did.
+        // The last carbon is not a stereocentre, so a deoxy sugar at that
+        // carbon has the same pattern as its parent sugar.
         (Some(at), _) if at == carbons => match named()? {
             Galactose => Some(Fucose),
             Mannose => Some(Rhamnose),

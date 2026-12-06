@@ -90,7 +90,7 @@ pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
         };
         run(text, Level::Superscript)
     });
-    // A count not yet known is not written.
+    // If the hydrogen count is unknown, do not write it.
     let mut hydrogens = Vec::new();
     let count = atom.hydrogens.unwrap_or(0);
     if count > 0 {
@@ -128,7 +128,7 @@ pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
 /// H2O and HCl, right for NH3 and CH4.
 fn hydrogen_side(element: Element, bonds: &[Point]) -> Side {
     if bonds.is_empty() {
-        // On its own, a hydride is written the usual way round: H2O and
+        // A hydride with no bonds is written in the usual order: H2O and
         // HCl, but NH3 and CH4.
         return match element {
             Element::Oxygen
@@ -141,8 +141,8 @@ fn hydrogen_side(element: Element, bonds: &[Point]) -> Side {
             _ => Side::Right,
         };
     }
-    // The smallest angle between a side and any bond, as its cosine: lower
-    // is clearer.
+    // The cosine of the smallest angle between a side and any bond. A lower
+    // value is clearer.
     let clear = |side: Point| {
         bonds
             .iter()
@@ -155,7 +155,7 @@ fn hydrogen_side(element: Element, bonds: &[Point]) -> Side {
         (Side::Below, Point::new(0.0, 1.0)),
         (Side::Above, Point::new(0.0, -1.0)),
     ];
-    // Within 80° of a bond counts as in the way.
+    // A side within 80° of a bond is blocked.
     let near = 80f64.to_radians().cos();
     sides
         .iter()
@@ -180,7 +180,7 @@ mod tests {
         let up_right = Point::unit(330f64.to_radians());
         assert_eq!(hydrogen_side(Element::Oxygen, &[left]), Side::Right);
         assert_eq!(hydrogen_side(Element::Oxygen, &[right]), Side::Left);
-        // The nitrogen at the foot of a pyrrole: bonds up either side.
+        // The nitrogen at the bottom of a pyrrole has bonds up on each side.
         assert_eq!(
             hydrogen_side(Element::Nitrogen, &[up_left, up_right]),
             Side::Below

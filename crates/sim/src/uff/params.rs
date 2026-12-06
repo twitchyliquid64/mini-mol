@@ -28,7 +28,8 @@ pub(crate) struct Row {
     pub xi: f64,
 }
 
-// Hafnium's van der Waals distance is 3.141 Å, which is not a try at pi.
+// Hafnium's van der Waals distance is 3.141 Å. It is not an approximation
+// of pi.
 #[allow(clippy::approx_constant)]
 #[rustfmt::skip]
 pub(crate) const ROWS: &[Row] = &[

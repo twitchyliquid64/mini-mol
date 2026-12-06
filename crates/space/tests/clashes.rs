@@ -1,4 +1,4 @@
-//! Atoms in each other's way, and atoms that are not.
+//! Tests for steric clashes, and for close contacts that are not clashes.
 
 use mm_core::{AtomId, Element, Molecule};
 use mm_parse::ccd::{self, Coordinates};
@@ -19,11 +19,12 @@ fn ids(molecule: &Molecule) -> Vec<AtomId> {
 
 #[test]
 fn real_components_barely_clash_with_themselves() {
-    // Every hydrogen is an atom here, and the shapes are sound ones: the
-    // twenty amino acids and five nucleotides, each in both its shapes,
-    // some 1,100 atoms. A few pairs four or five bonds apart sit just
-    // inside the usual tolerance, most of them two hydrogens 1.79 Å
-    // apart in an ideal shape, and nothing is over it by 0.2 Å.
+    // Every hydrogen is an explicit atom, and the geometries are good: the
+    // twenty amino acids and five nucleotides, each with ideal and model
+    // coordinates, about 1,100 atoms. A few pairs four or five bonds apart
+    // are just over the usual tolerance. Most of them are two hydrogens
+    // 1.79 Å apart in the ideal coordinates. No overlap exceeds the
+    // tolerance by 0.2 Å.
     let files = [
         include_str!("../../parse/tests/data/ALA.cif"),
         include_str!("../../parse/tests/data/ARG.cif"),
@@ -117,7 +118,7 @@ fn atoms_nearer_than_their_radii_clash() {
     assert_eq!((clash[0].atoms, clash[0].distance), ((a, b), 2.5));
     assert!((clash[0].overlap - 0.9).abs() < 1e-12);
 
-    // The tolerance is the caller's to set.
+    // The caller sets the tolerance.
     let near = [[0.0; 3], [3.1, 0.0, 0.0]];
     assert_eq!(found(&methanes, &near, 0.0).len(), 1);
     assert_eq!(
@@ -144,8 +145,8 @@ fn the_worst_clash_comes_first() {
 
 #[test]
 fn atoms_held_together_by_bonds_do_not_clash() {
-    // Butane with its ends folded round to 2.6 Å apart: three bonds
-    // between them, so no clash, though unbonded carbons there would be.
+    // Butane with its ends folded to 2.6 Å apart. Three bonds separate
+    // them, so they do not clash. Unbonded carbons there would clash.
     let butane = read("CCCC");
     let folded = [
         [0.0, 0.0, 0.0],
@@ -154,10 +155,10 @@ fn atoms_held_together_by_bonds_do_not_clash() {
         [0.6, 2.5, 0.0],
     ];
     assert!(found(&butane, &folded, CLASH_TOLERANCE).is_empty());
-    // A methane where the last carbon was is in the way of all three.
+    // A methane at the position of the last carbon clashes with all three.
     assert_eq!(found(&read("CCC.C"), &folded, CLASH_TOLERANCE).len(), 3);
 
-    // Pentane's ends are four bonds apart, and do.
+    // The ends of pentane are four bonds apart, so they can clash.
     let pentane = read("CCCCC");
     let [first, .., last] = *ids(&pentane) else {
         panic!()
@@ -174,8 +175,8 @@ fn atoms_held_together_by_bonds_do_not_clash() {
     assert_eq!(clash[0].atoms, (first, last));
 }
 
-/// Two waters, every hydrogen an atom, the second's oxygen `distance`
-/// along the first's O-H bond from the hydrogen.
+/// Returns two waters with explicit hydrogens. The second oxygen is
+/// `distance` from the first hydrogen, along its O-H bond.
 fn waters(distance: f64) -> (Molecule, Vec<[f64; 3]>) {
     let molecule = read("[H]O[H].[H]O[H]");
     let places = vec![
@@ -191,18 +192,18 @@ fn waters(distance: f64) -> (Molecule, Vec<[f64; 3]>) {
 
 #[test]
 fn a_hydrogen_bond_is_not_a_clash() {
-    // 1.9 Å from hydrogen to oxygen, where their radii sum to 2.62.
+    // 1.9 Å from hydrogen to oxygen. The sum of their radii is 2.62 Å.
     let (molecule, places) = waters(1.9);
     assert!(found(&molecule, &places, CLASH_TOLERANCE).is_empty());
 
-    // The same contact between a hydrogen on carbon and an oxygen is one.
+    // The same contact between a hydrogen on carbon and an oxygen clashes.
     let methane_water = read("[H]C.O");
     let near = [[0.96, 0.0, 0.0], [0.0, 0.0, 0.0], [2.86, 0.0, 0.0]];
     let clash = found(&methane_water, &near, CLASH_TOLERANCE);
     assert_eq!(clash.len(), 1);
     assert!((clash[0].distance - 1.9).abs() < 1e-12);
 
-    // And a hydrogen bond pushed much too short is one too.
+    // A hydrogen bond that is much too short also clashes.
     let (molecule, places) = waters(1.2);
     let clash = found(&molecule, &places, CLASH_TOLERANCE);
     let bond = clash
@@ -214,11 +215,11 @@ fn a_hydrogen_bond_is_not_a_clash() {
 
 #[test]
 fn a_hydrogen_bond_without_its_hydrogen() {
-    // Two waters with hydrogens as counts, oxygens 2.6 Å apart: nearer
-    // than two oxygens' radii by 0.44, and a hydrogen bond.
+    // Two waters with implicit hydrogens, with the oxygens 2.6 Å apart.
+    // This is 0.44 Å less than the sum of the radii, but a hydrogen bond.
     let places = [[0.0; 3], [2.6, 0.0, 0.0]];
     assert!(found(&read("O.O"), &places, CLASH_TOLERANCE).is_empty());
-    // Two ether oxygens, with no hydrogen between them, are in the way.
+    // Two ether oxygens have no hydrogen between them, so they clash.
     let ethers = read("COC.COC");
     let places = [
         [-1.2, 0.8, 0.0],
@@ -238,18 +239,18 @@ fn a_hydrogen_bond_without_its_hydrogen() {
 
 #[test]
 fn what_is_round_a_metal_is_not_in_its_way() {
-    // Zinc with a water 2.1 Å off, as it is coordinated.
+    // Zinc with a water 2.1 Å away, at a coordination distance.
     let zinc_water = read("[Zn+2].O");
     let places = [[0.0; 3], [2.1, 0.0, 0.0]];
     assert!(found(&zinc_water, &places, CLASH_TOLERANCE).is_empty());
-    // Argon there would be.
+    // Argon at the same position clashes.
     assert_eq!(found(&read("[Ar].O"), &places, CLASH_TOLERANCE).len(), 1);
 }
 
 #[test]
 fn clashes_between_two_parts() {
-    // Ethane and a methane pushed into one of its carbons: kept by
-    // asking for one atom in each part.
+    // Ethane, and a methane pushed into one of its carbons. A filter for
+    // pairs with one atom in each part keeps that clash.
     let molecule = read("CC.C");
     let [_, near, methane] = *ids(&molecule) else {
         panic!()

@@ -83,7 +83,7 @@ fn the_chain_given_is_the_chain_found() {
             assert_eq!(found[0], built.chain, "{sequence} {options:?}");
         }
     }
-    // One residue, which no ring can be made of, is still a chain.
+    // One residue cannot make a ring, but it is still a chain.
     let glycine = peptide("G", &capped);
     assert_eq!(peptides(&glycine.molecule).unwrap()[0], glycine.chain);
 }
@@ -116,7 +116,7 @@ fn atoms_of_what_was_built_go_by_name() {
     let oxygen = chain.atom(2, AminoAtom::OG).unwrap();
     assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
     assert_eq!(mol.atom(oxygen).hydrogens, Some(1));
-    // The peptide bond, and the ends.
+    // Check the peptide bond and the ends.
     let (c, n) = (chain.atom(1, AminoAtom::C), chain.atom(2, AminoAtom::N));
     assert!(mol.bond_between(c.unwrap(), n.unwrap()).is_some());
     assert_eq!(chain.atom(1, AminoAtom::OXT), None);
@@ -149,8 +149,8 @@ fn handedness_is_as_asked() {
     let d = peptide("ATG", &hand(Handedness::D)).molecule;
     let unstated = peptide("ATG", &hand(Handedness::Unstated)).molecule;
     assert!(!l.is_same_molecule(&d));
-    // D-threonine, both its centres turned over: the mirror image, which
-    // is the same SMILES with each @ and @@ changed over.
+    // D-threonine has both centres inverted. The mirror image is the same
+    // SMILES with each @ and @@ swapped.
     let mirror = written("ATG")
         .replace("@@", "!")
         .replace('@', "@@")
@@ -197,7 +197,7 @@ fn caps_rings_and_variants() {
     assert_eq!(built.chain.sequence(), "GSG");
     assert_eq!(built.molecule.formula().count(Element::Phosphorus), 1);
     assert_eq!(peptides(&built.molecule).unwrap()[0], built.chain);
-    // Every variant can be built into a chain, and is found there.
+    // Every variant can be built into a chain, and is found in that chain.
     for variant in Variant::ALL {
         let monomer = Monomer::from(variant);
         assert_eq!(monomer.amino_acid(), variant.amino_acid());
@@ -224,7 +224,7 @@ fn what_cannot_be_built_says_why() {
         BuildError::Unknown(2).to_string(),
         "position 2 is not known, so there is nothing to build there"
     );
-    // Nothing is something: the empty molecule.
+    // An empty sequence builds the empty molecule.
     let nothing = build::peptide(&[], &plain).unwrap();
     assert!(nothing.molecule.is_empty() && nothing.chain.is_empty());
 }
@@ -270,7 +270,7 @@ fn a_strand_is_the_molecule_its_sequence_spells() {
         ("ACGU", Sugar::Ribose),
     ] {
         for five_prime_phosphate in [false, true] {
-            // Read as DNA unless it has a U, so say which is meant.
+            // A sequence parses as DNA unless it has a U, so set the kind.
             let typed: NucleicSequence = sequence.parse().unwrap();
             let typed = match sugar {
                 Sugar::Ribose => typed.to_rna(),
@@ -301,7 +301,8 @@ fn atoms_of_a_strand_go_by_name() {
     let built = build::nucleic_acid(&dna, &NucleicOptions::default()).unwrap();
     let (mol, chain) = (&built.molecule, &built.chain);
     assert_eq!(chain.kind(), NucleicKind::Dna);
-    // The phosphate between the two is the second's, on its 5′ oxygen.
+    // The phosphate between the two belongs to the second nucleotide. It is
+    // on the 5′ oxygen of that nucleotide.
     use NucleotideAtom::{O3Prime, O5Prime, OP1, OP2, OP3, P};
     assert_eq!(chain.atom(1, P), None);
     let p = chain.atom(2, P).unwrap();
@@ -322,7 +323,7 @@ fn atoms_of_a_strand_go_by_name() {
         Some(chain.units[0].base_atoms[0])
     );
 
-    // A nucleotide on its own keeps all three of its phosphate's oxygens.
+    // A single nucleotide keeps all three oxygens of its phosphate.
     let amp = NucleicSequence::of(NucleicKind::Rna, [Nucleobase::A]);
     let options = NucleicOptions {
         five_prime_phosphate: true,
@@ -340,7 +341,7 @@ fn atoms_of_a_strand_go_by_name() {
 
 #[test]
 fn the_sugars_are_the_natural_ones() {
-    // The sugar of each strand with an OH where its base was is the
+    // If an OH replaces the base, the sugar of each strand is the
     // β-D-furanose: ribose in RNA, 2-deoxyribose in DNA.
     for (kind, sugar) in [
         (NucleicKind::Rna, "O[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O"),
@@ -353,7 +354,7 @@ fn the_sugars_are_the_natural_ones() {
             "{name}"
         );
 
-        // And that sugar is the one built, handedness and all.
+        // The built strand has that sugar, with the same chirality.
         let strand = NucleicSequence::of(kind, [Nucleobase::U]);
         let built = build::nucleic_acid(&strand, &NucleicOptions::default()).unwrap();
         let centres = match kind {

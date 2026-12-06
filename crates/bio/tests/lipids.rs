@@ -46,7 +46,7 @@ fn fatty_acids_by_name_and_shorthand() {
             Some("elaidic acid"),
             "18:1 (9E)",
         ),
-        // Not stated cis or trans, so neither acid.
+        // The double bond is not cis or trans, so the acid has no name.
         ("CCCCCCCCC=CCCCCCCCC(=O)O", None, "18:1 (9)"),
         (
             r"CCCCC/C=C\C/C=C\CCCCCCCC(=O)O",
@@ -63,7 +63,7 @@ fn fatty_acids_by_name_and_shorthand() {
             Some("arachidonic acid"),
             "20:4 (5Z,8Z,11Z,14Z)",
         ),
-        // A double bond at the end has no cis or trans.
+        // A terminal double bond has no cis or trans geometry.
         ("C=CCCCCCCCCC(=O)O", None, "11:1 (10)"),
     ] {
         let acid = fatty_acid(input);
@@ -75,7 +75,8 @@ fn fatty_acids_by_name_and_shorthand() {
 fn a_fatty_acid_s_carbons_and_double_bonds() {
     let acid = fatty_acid(OLEIC);
     assert_eq!(acid.carbons.len(), 18);
-    // From the acid's carbon, which is written last but two.
+    // The carbons start at the acid carbon, which is third from the end in
+    // the SMILES.
     assert_eq!(acid.carbons[0].index(), 17);
     assert_eq!(acid.carbons[17].index(), 0);
     assert_eq!(acid.double_bonds.len(), 1);
@@ -105,7 +106,7 @@ fn what_is_not_a_fatty_acid() {
         "OC(=O)CCCC1CCCCC1",
         "CCCCC#CCCCC(=O)O",
         "CCCCCC(O)CCCCC(=O)O",
-        // Two acids, an ester, an amide.
+        // Two acid groups, an ester, and an amide.
         "OC(=O)CCCCCCC(=O)O",
         "CCCCCCCC(=O)OC",
         "CCCCCCCC(N)=O",
@@ -200,7 +201,7 @@ fn phospholipids_by_head_group() {
             mm_core::Element::Phosphorus
         );
     }
-    // One chain, the other oxygen free.
+    // One chain, and the other oxygen is free.
     let lyso = format!("{c16}OCC(O)COP(=O)(O)OCC[N+](C)(C)C");
     assert!(
         matches!(lipid(&read(&lyso)).unwrap(), Some(Lipid::Phospholipid(found)) if found.chains.len() == 1)
@@ -245,12 +246,12 @@ fn classify_says_lipid() {
         classify(&read(CHOLESTEROL)).unwrap(),
         Classification::Lipid(Lipid::Steroid(_))
     ));
-    // An amino acid that is known stays one, with or without a long chain.
+    // A known amino acid stays an amino acid, with or without a long chain.
     assert!(matches!(
         classify(&read("N[C@@H](CO)C(=O)O")).unwrap(),
         Classification::AminoAcid(_)
     ));
-    // One not known and no lipid stays an amino acid too.
+    // An unknown amino acid that is not a lipid also stays an amino acid.
     assert!(matches!(
         classify(&read("NCCC[C@H](N)C(=O)O")).unwrap(),
         Classification::AminoAcid(residue) if residue.amino_acid().is_none()

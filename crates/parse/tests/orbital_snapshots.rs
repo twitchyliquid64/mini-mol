@@ -160,7 +160,7 @@ fn assert_as_kept(name: &str, now: &str) {
     }
     let kept = std::fs::read_to_string(path)
         .unwrap_or_else(|_| panic!("no snapshot {name} kept: run with MM_BLESS=1 to write it"));
-    // Molecule by molecule, so that a failure shows the one that changed.
+    // Compare each molecule separately, so a failure shows which one changed.
     let split = |text: &str| -> Vec<String> {
         text.split("## ")
             .skip(1)

@@ -62,8 +62,8 @@ fn read(input: &str) -> Result<Json, String> {
         .find_map(|set| Some((set, component.conformer(set).ok()?)))
         .ok_or_else(|| format!("{} has no coordinates for every atom", component.id()))?;
 
-    // Every hydrogen an atom, if that can be: as most components have
-    // them already.
+    // Make every hydrogen an atom if possible. Most components already
+    // have all hydrogens as atoms.
     let added = match AllAtom::new(conformer) {
         Ok(_) => None,
         Err(_) => add_hydrogens(conformer).ok(),
@@ -79,7 +79,7 @@ fn read(input: &str) -> Result<Json, String> {
     let conformer = facing.conformer();
     let all_atom = AllAtom::new(conformer).ok();
 
-    // The field wants every hydrogen's charge to have a place.
+    // The field needs a position for the charge of every hydrogen.
     let charges = all_atom.map(PointCharges::gasteiger);
     let named = component.molecule().len();
     let atoms = Json::array(molecule.atoms().map(|atom| {
@@ -128,8 +128,8 @@ fn read(input: &str) -> Result<Json, String> {
             .iter()
             .map(|dot| charges.potential_at(dot.at))
             .collect();
-        // Coloured against the strongest there is, so a molecule with
-        // little charge anywhere still shows where it has most.
+        // Scale the colours to the strongest potential. Then a molecule with
+        // little charge still shows where its charge is largest.
         let strongest = potentials.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
         let dots = outside.iter().zip(&potentials).map(|(dot, &potential)| {
             Json::object([
@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(report.matches(r#""order":"#).count(), 12);
         assert_eq!(report.matches(r#""order":2"#).count(), 1);
         assert!(report.contains(r#""charge":0,"dipole":1."#), "{report}");
-        // Dots where water can be, each with the potential there.
+        // Each dot on the solvent-accessible surface has a potential.
         assert!(report.matches(r#""potential":"#).count() > 100);
         assert!(report.contains(r#""potential":-"#) && report.contains(r#""potential":"#));
         assert!(!report.contains("null"), "{report}");

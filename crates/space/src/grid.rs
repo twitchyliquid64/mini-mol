@@ -151,8 +151,8 @@ impl Grid {
         let low = cell_of(centre - reach, self.cell);
         let high = cell_of(centre + reach, self.cell);
         let span = |axis: usize| (high[axis] as i128 - low[axis] as i128 + 1) as u128;
-        // A radius of many cells reaches more cells than hold atoms, and
-        // it is then quicker to look at those that do.
+        // If the box spans more cells than the grid has occupied cells,
+        // it is faster to check each occupied cell.
         if span(0).saturating_mul(span(1)).saturating_mul(span(2)) > self.cells.len() as u128 {
             let inside =
                 |cell: &[i64; 3]| (0..3).all(|axis| (low[axis]..=high[axis]).contains(&cell[axis]));

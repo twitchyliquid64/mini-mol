@@ -58,11 +58,11 @@ fn a_component_without_its_hydrogens_has_the_same_atoms_and_stereo() {
         let text = alone(component, |name| !is_hydrogen(component, name), |at| at);
         let structure = Structure::parse(&text, &library).unwrap();
         let molecule = structure.molecule();
-        // The hydrogens are counted, not lost.
+        // The hydrogens are kept as counts. They are not lost.
         assert_eq!(molecule.formula(), component.molecule().formula());
         assert!(molecule.atoms().all(|atom| atom.hydrogens.is_some()));
         assert!(structure.missing_atoms().is_empty(), "{}", component.id());
-        // A centre keeps its hand with one hydrogen counted.
+        // A centre keeps its chirality when one hydrogen is a count.
         let centres = component
             .molecule()
             .stereocentres()
@@ -107,7 +107,7 @@ fn a_mirrored_component_is_read_as_its_mirror_image() {
                     .iter()
                     .all(|&(_, how)| how == Disagreement::Opposite)
             );
-            // A mirror turns no double bond round.
+            // A mirror image does not change the geometry of a double bond.
             assert!(structure.departures().bonds.is_empty());
             structure.conformer();
         }
@@ -131,8 +131,8 @@ fn a_double_bond_is_read_as_the_model_shows_it() {
     assert_eq!(double(&trans).1, Some(Geometry::Trans));
     assert!(trans.departures().bonds.is_empty());
 
-    // Turn one end of the molecule half round the double bond: maleate,
-    // which is what the model then is, though the file calls it FUM.
+    // Rotate one end of the molecule 180° about the double bond. The model
+    // is then maleate, but the file still calls it FUM.
     let ideal = fumarate.positions(Coordinates::Ideal).unwrap();
     let [c4, c5] = ["C4", "C5"].map(|name| ideal.position(fumarate.atom(name).unwrap()));
     let axis = (c5 - c4).direction().unwrap();
@@ -143,7 +143,7 @@ fn a_double_bond_is_read_as_the_model_shows_it() {
         let name = fumarate.atom_name(atom);
         let at = match far_side.contains(&name) {
             true => at,
-            // C4 is on the axis and stays where it is.
+            // C4 is on the axis, so the rotation does not move it.
             false => turn.apply(at),
         };
         text.push_str(&row(name, "FUM", at, 1));
@@ -190,7 +190,7 @@ fn every_model_places_the_same_atoms() {
     );
     assert_eq!(structure.conformer_of(0).unwrap(), structure.conformer());
     assert!(structure.conformer_of(1).is_ok());
-    // The third model is of the other hand, and cannot be this molecule.
+    // The third model has the opposite chirality, so it is not this molecule.
     let mismatch = structure.conformer_of(2).unwrap_err();
     assert_eq!(mismatch.centres, [(alpha, Disagreement::Opposite)]);
 }
@@ -200,7 +200,7 @@ fn a_model_short_of_an_atom_is_refused() {
     let library = library();
     let alanine = library.get("ALA").unwrap();
     let text = models(alanine, &[&|at| at, &|at| at]);
-    // Drop the last row, the second model's HXT.
+    // Remove the last row, which is HXT of the second model.
     let text = text.trim_end().rsplit_once('\n').unwrap().0.to_owned() + "\n";
     let error = Structure::parse(&text, &library).unwrap_err();
     assert_eq!(
