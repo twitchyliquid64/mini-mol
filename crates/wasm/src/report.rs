@@ -41,23 +41,27 @@ pub fn describe(input: &str) -> Json {
     let input = input.trim();
     match smiles::parse(input) {
         Ok(parsed) => report(input, &parsed),
-        Err(e) => {
-            let before = input.get(..e.offset).unwrap_or(input);
-            Json::object([
-                ("ok", false.into()),
-                ("input", input.into()),
-                (
-                    "error",
-                    Json::object([
-                        ("message", e.kind.to_string().into()),
-                        ("offset", e.offset.into()),
-                        ("column", before.chars().count().into()),
-                        ("pointed", e.pointed(input).into()),
-                    ]),
-                ),
-            ])
-        }
+        Err(e) => smiles_error(input, &e),
     }
+}
+
+/// Returns the report for `input` that could not be parsed as SMILES: `ok`
+/// is `false`, and `error` gives the reason and the position of the error.
+pub(crate) fn smiles_error(input: &str, e: &smiles::Error) -> Json {
+    let before = input.get(..e.offset).unwrap_or(input);
+    Json::object([
+        ("ok", false.into()),
+        ("input", input.into()),
+        (
+            "error",
+            Json::object([
+                ("message", e.kind.to_string().into()),
+                ("offset", e.offset.into()),
+                ("column", before.chars().count().into()),
+                ("pointed", e.pointed(input).into()),
+            ]),
+        ),
+    ])
 }
 
 /// The indices of `atoms`.
