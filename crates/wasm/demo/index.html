@@ -151,7 +151,7 @@
   #space-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   #component { width: 7em; padding: 4px 10px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; text-transform: uppercase; }
   #component:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  #space-bar .gap, #relax-bar .gap { flex: 1; }
+  #space-bar .gap, #relax-controls .gap { flex: 1; }
   button.chip.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
   #space-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre-wrap; }
   #space-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
@@ -163,7 +163,8 @@
   #space-name { font-size: 18px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
   .scale { display: inline-block; width: 90px; height: 9px; vertical-align: middle; margin: 0 6px; border-radius: 5px; border: 1px solid var(--line); background: linear-gradient(to right, #d71e1e, #ffffff, #1e46d7); }
 
-  #relax-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #relax-bar, #relax-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #relax-controls { gap: 6px 20px; }
   #relax-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
   #relax-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   #relax-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
@@ -177,7 +178,7 @@
   .warn { color: var(--bad); }
   .pace { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .pace input { width: 9em; accent-color: var(--accent); }
-  .pace output { min-width: 8.5em; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .pace output { min-width: 7.5em; font-variant-numeric: tabular-nums; color: var(--ink); }
 </style>
 </head>
 <body>
@@ -247,10 +248,15 @@
              aria-label="A molecule to relax, as SMILES" placeholder="C1CCCCC1 cyclohexane">
       <button class="chip" type="button" id="relax-go">relax</button>
       <button class="chip" type="button" id="relax-stop" disabled>stop</button>
-      <span class="gap"></span>
+    </div>
+    <div id="relax-controls">
       <label class="pace" for="relax-pace">speed
         <input id="relax-pace" type="range" min="0" max="7" step="1" value="3">
         <output id="relax-pace-label" for="relax-pace"></output></label>
+      <label class="pace" for="relax-tolerance">converge at
+        <input id="relax-tolerance" type="range" min="0" max="6" step="1" value="4">
+        <output id="relax-tolerance-label" for="relax-tolerance"></output></label>
+      <span class="gap"></span>
       <button class="chip on" type="button" id="relax-hydrogens" aria-pressed="true">hydrogens</button>
     </div>
     <div id="relax-examples"></div>
@@ -1110,6 +1116,8 @@ const relax = (() => {
   let relaxer = null;
   let run = null;
   let report = null;
+  // The last frame shown, to decide whether a new tolerance needs more steps.
+  let last = null;
   // The energy at each frame, for the chart.
   let energies = [];
   // The positions of the speed slider, in steps a second. null is as fast
@@ -1129,6 +1137,23 @@ const relax = (() => {
   $("relax-pace").addEventListener("input", () => {
     $("relax-pace-label").value = paceText(pace());
     run?.setPace(pace());
+  });
+
+  // The positions of the tolerance slider, in kcal/mol/Å: the largest
+  // force on any atom at which the relaxation converges. Each position is
+  // about three times smaller than the one before.
+  const TOLERANCES = [1, 0.3, 0.1, 0.03, 0.01, 0.003, 0.001];
+  const tolerance = () => TOLERANCES[$("relax-tolerance").value];
+  $("relax-tolerance-label").value = `≤ ${tolerance()} kcal/mol/Å`;
+  $("relax-tolerance").addEventListener("input", () => {
+    $("relax-tolerance-label").value = `≤ ${tolerance()} kcal/mol/Å`;
+    if (run) {
+      run.setTolerance(tolerance());
+    } else if (last && last.force > tolerance()) {
+      // The relaxation has ended, and the worker has freed it. The new
+      // tolerance needs more steps, so relax the molecule again.
+      start($("relax-input").value);
+    }
   });
 
   /** The atoms of `report` at `positions`, moved so that their centre is the origin. */
@@ -1154,7 +1179,7 @@ const relax = (() => {
     const first = energies[0];
     const state = reason === "maxSteps" ? "stopped at the step limit"
       : reason === "stopped" ? "stopped"
-      : frame.state === "converged" ? "converged: every force is at most 0.01 kcal/mol/Å"
+      : frame.state === "converged" ? `converged: every force is at most ${frame.tolerance} kcal/mol/Å`
       : frame.state === "diverged" ? "diverged" : "relaxing…";
     const rows = [
       ["formula", formula(report.formula)],
@@ -1218,6 +1243,7 @@ const relax = (() => {
   }
 
   function show(frame, reason) {
+    last = frame;
     const now = performance.now();
     recent.push({ steps: frame.steps, time: now });
     recent = recent.filter((r) => now - r.time <= 1000);
@@ -1239,6 +1265,7 @@ const relax = (() => {
     $("relax-stop").disabled = false;
     const mine = relaxer.relax(smiles, {
       stepsPerSecond: pace(),
+      tolerance: tolerance(),
       onBegin: (begun) => {
         report = begun;
         energies = [];

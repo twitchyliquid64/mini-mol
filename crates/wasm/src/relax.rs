@@ -6,7 +6,8 @@
 //! ([`Layout::to_3d_guess`](mm_layout::Layout::to_3d_guess)), adds every
 //! hydrogen as an atom, and assigns the parameters of the Universal Force
 //! Field. [`Relaxation::step`] then moves the atoms towards the nearest
-//! energy minimum and reports their positions.
+//! energy minimum and reports their positions. The relaxation converges
+//! when the largest force on any atom is at or below its [`Tolerance`].
 
 use mm_core::Molecule;
 use mm_draw::Rgb;
@@ -17,18 +18,74 @@ use mm_space::{Conformer, add_hydrogens};
 use crate::Json;
 use crate::report::smiles_error;
 
-/// The largest force on any atom, in kcal/mol/Å, at which a relaxation is
-/// complete. It is the force tolerance of the default
-/// [`Limits`](mm_sim::Limits) of
-/// [`mm_sim::minimise`].
-const TOLERANCE: f64 = 0.01;
+/// The largest force on any atom, in kcal/mol/Å, at which a relaxation
+/// converges. The value is always positive and finite.
+///
+/// ```
+/// use mm_wasm::Tolerance;
+///
+/// assert_eq!(Tolerance::default().get(), 0.01);
+/// assert_eq!(Tolerance::new(0.1).unwrap().get(), 0.1);
+/// assert!(Tolerance::new(0.0).is_err());
+/// assert!(Tolerance::new(f64::NAN).is_err());
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct Tolerance(f64);
+
+impl Tolerance {
+    /// Returns a tolerance of `force` kcal/mol/Å.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidTolerance`] if `force` is zero, negative, infinite
+    /// or NaN. The largest force is never negative, and a tolerance of zero
+    /// is never reached in floating-point arithmetic.
+    pub fn new(force: f64) -> Result<Tolerance, InvalidTolerance> {
+        if force.is_finite() && force > 0.0 {
+            Ok(Tolerance(force))
+        } else {
+            Err(InvalidTolerance(force))
+        }
+    }
+
+    /// Returns the tolerance in kcal/mol/Å.
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
+impl Default for Tolerance {
+    /// Returns 0.01 kcal/mol/Å, the force tolerance of the default
+    /// [`Limits`](mm_sim::Limits) of [`mm_sim::minimise`].
+    fn default() -> Tolerance {
+        Tolerance(0.01)
+    }
+}
+
+/// The error returned for a tolerance that is not a positive, finite
+/// force. It holds the value that was given.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InvalidTolerance(pub f64);
+
+impl std::fmt::Display for InvalidTolerance {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the tolerance must be a positive, finite force in kcal/mol/Å, not {}",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for InvalidTolerance {}
 
 /// A minimisation in progress: a molecule with every hydrogen as an atom,
-/// and the state of the minimisation.
+/// the state of the minimisation, and the tolerance at which it converges.
 #[derive(Debug, Clone)]
 pub struct Relaxation {
     molecule: Molecule,
     fire: Fire<Uff>,
+    tolerance: Tolerance,
 }
 
 /// The state of a relaxation, as a frame reports it.
@@ -45,7 +102,8 @@ enum State {
 
 impl Relaxation {
     /// Parses `input`, a SMILES string with an optional title after it,
-    /// and starts a relaxation of the molecule.
+    /// and starts a relaxation of the molecule. The relaxation converges
+    /// when the largest force on any atom is at or below `tolerance`.
     ///
     /// The return value is the relaxation and a JSON object that describes
     /// it: the atoms, including the hydrogens that the method adds, the
@@ -60,7 +118,7 @@ impl Relaxation {
     /// [`describe`](crate::describe). Otherwise, `error` has only a
     /// `message`: the 3D guess does not show the stereochemistry of the
     /// molecule, or the force field has no parameters for an atom.
-    pub fn start(input: &str) -> Result<(Relaxation, Json), Json> {
+    pub fn start(input: &str, tolerance: Tolerance) -> Result<(Relaxation, Json), Json> {
         let input = input.trim();
         let parsed = smiles::parse(input).map_err(|e| smiles_error(input, &e))?;
         let failed = |message: String| {
@@ -106,6 +164,7 @@ impl Relaxation {
         let relaxation = Relaxation {
             fire: Fire::new(uff, &facing),
             molecule: with_hydrogens.molecule,
+            tolerance,
         };
         let report = Json::object([
             ("ok", true.into()),
@@ -135,20 +194,34 @@ impl Relaxation {
         self.frame()
     }
 
+    /// Changes the tolerance at which the relaxation converges. A
+    /// relaxation that has converged runs again if the largest force is
+    /// above the new tolerance. A relaxation that is running converges at
+    /// once if the largest force is at or below it.
+    pub fn set_tolerance(&mut self, tolerance: Tolerance) {
+        self.tolerance = tolerance;
+    }
+
+    /// Returns the tolerance at which the relaxation converges.
+    pub fn tolerance(&self) -> Tolerance {
+        self.tolerance
+    }
+
     fn state(&self) -> State {
         if !self.fire.energy().is_finite() || !self.fire.points().iter().all(|p| p.is_finite()) {
             State::Diverged
-        } else if self.fire.force() <= TOLERANCE {
+        } else if self.fire.force() <= self.tolerance.get() {
             State::Converged
         } else {
             State::Running
         }
     }
 
-    /// Returns the current frame. `positions` lists x, y and z for each
-    /// atom in turn. `stereoKept` is `false` if a tetrahedral centre or a
-    /// double bond no longer has the configuration that the SMILES states.
-    fn frame(&self) -> Json {
+    /// Returns the current frame, without a step. `positions` lists x, y
+    /// and z for each atom in turn. `stereoKept` is `false` if a
+    /// tetrahedral centre or a double bond no longer has the configuration
+    /// that the SMILES states. `tolerance` is the tolerance in kcal/mol/Å.
+    pub fn frame(&self) -> Json {
         let state = self.state();
         let positions = self.fire.positions().ok();
         let stereo_kept = positions
@@ -159,6 +232,7 @@ impl Relaxation {
             ("steps", self.fire.steps().into()),
             ("energy", self.fire.energy().into()),
             ("force", self.fire.force().into()),
+            ("tolerance", self.tolerance.get().into()),
             (
                 "state",
                 match state {
@@ -182,7 +256,7 @@ mod tests {
 
     #[test]
     fn a_relaxation_starts_with_every_hydrogen_as_an_atom() {
-        let (_, report) = Relaxation::start("CCO ethanol").unwrap();
+        let (_, report) = Relaxation::start("CCO ethanol", Tolerance::default()).unwrap();
         let report = report.to_string();
         assert!(
             report.starts_with(
@@ -198,7 +272,7 @@ mod tests {
 
     #[test]
     fn steps_lower_the_energy_until_the_relaxation_converges() {
-        let (mut relaxation, _) = Relaxation::start("CC(=O)O").unwrap();
+        let (mut relaxation, _) = Relaxation::start("CC(=O)O", Tolerance::default()).unwrap();
         let start = relaxation.fire.energy();
         relaxation.step(50);
         assert!(relaxation.fire.energy() < start);
@@ -214,13 +288,44 @@ mod tests {
     }
 
     #[test]
-    fn the_tolerance_is_the_one_minimise_uses() {
-        assert_eq!(TOLERANCE, Limits::default().force);
+    fn the_default_tolerance_is_the_one_minimise_uses() {
+        assert_eq!(Tolerance::default().get(), Limits::default().force);
+    }
+
+    #[test]
+    fn a_looser_tolerance_converges_in_fewer_steps() {
+        let steps = |force| {
+            let (mut relaxation, _) =
+                Relaxation::start("CCCCCC", Tolerance::new(force).unwrap()).unwrap();
+            while relaxation.state() == State::Running {
+                relaxation.step(100);
+            }
+            assert!(relaxation.fire.force() <= force);
+            relaxation.fire.steps()
+        };
+        assert!(steps(0.5) < steps(0.01));
+    }
+
+    #[test]
+    fn a_tighter_tolerance_makes_a_converged_relaxation_run_again() {
+        let (mut relaxation, _) = Relaxation::start("CCO", Tolerance::new(1.0).unwrap()).unwrap();
+        while relaxation.state() == State::Running {
+            relaxation.step(100);
+        }
+        assert_eq!(relaxation.state(), State::Converged);
+        let force = relaxation.fire.force();
+
+        relaxation.set_tolerance(Tolerance::new(force / 10.0).unwrap());
+        assert_eq!(relaxation.state(), State::Running);
+        while relaxation.state() == State::Running {
+            relaxation.step(100);
+        }
+        assert!(relaxation.fire.force() <= force / 10.0);
     }
 
     #[test]
     fn a_frame_has_three_coordinates_for_each_atom() {
-        let (relaxation, _) = Relaxation::start("O").unwrap();
+        let (relaxation, _) = Relaxation::start("O", Tolerance::default()).unwrap();
         let Json::Object(members) = relaxation.frame() else {
             panic!("a frame is an object")
         };
@@ -230,7 +335,7 @@ mod tests {
 
     #[test]
     fn what_is_not_smiles_is_the_same_error_as_describe_gives() {
-        let error = Relaxation::start("CC(C").unwrap_err();
+        let error = Relaxation::start("CC(C", Tolerance::default()).unwrap_err();
         assert_eq!(error, crate::describe("CC(C"));
     }
 }

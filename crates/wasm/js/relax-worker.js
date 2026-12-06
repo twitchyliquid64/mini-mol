@@ -7,12 +7,15 @@
 // the relaxation in progress.
 //
 // Messages to the worker:
-//   { type: "start", id, smiles, wasm, stepsPerSecond, frameInterval, maxSteps }
+//   { type: "start", id, smiles, wasm, tolerance, stepsPerSecond, frameInterval, maxSteps }
 //       wasm: where the module is, as `load` in mini-mol.js takes it: a URL
 //       as a string, or a compiled WebAssembly.Module. The worker loads
 //       the module once, on the first "start" message.
+//       tolerance: the largest force at which the relaxation converges, in
+//       kcal/mol/Å. Without it, the default of mini-mol.js.
 //       stepsPerSecond: the pace, or null for as fast as possible.
 //   { type: "pace", id, stepsPerSecond }   changes the pace of a relaxation
+//   { type: "tolerance", id, tolerance }   changes its tolerance
 //   { type: "stop", id }
 // Messages from the worker, each with the `id` of its "start" message:
 //   { type: "begin", id, report }    the atoms, the bonds and frame 0
@@ -43,6 +46,13 @@ self.addEventListener("message", ({ data }) => {
         current.stepsPerSecond = data.stepsPerSecond;
       }
       break;
+    case "tolerance":
+      // Before the relaxation exists, keep the value for the start.
+      if (current?.id === data.id) {
+        current.tolerance = data.tolerance;
+        current.relaxation?.setTolerance(data.tolerance);
+      }
+      break;
     case "stop":
       if (current?.id === data.id) {
         stop();
@@ -60,9 +70,10 @@ function stop() {
 }
 
 /** Starts a relaxation and runs it until it ends or is stopped. */
-async function begin({ id, smiles, stepsPerSecond, frameInterval, maxSteps, wasm }) {
-  // A "pace" message changes `stepsPerSecond` while the loop runs.
-  const run = { id, stopped: false, stepsPerSecond };
+async function begin({ id, smiles, tolerance, stepsPerSecond, frameInterval, maxSteps, wasm }) {
+  // A "pace" message changes `stepsPerSecond` while the loop runs, and a
+  // "tolerance" message changes the tolerance of `relaxation`.
+  const run = { id, stopped: false, stepsPerSecond, tolerance, relaxation: null };
   current = run;
   module ??= load(wasm);
   let mm;
@@ -77,7 +88,8 @@ async function begin({ id, smiles, stepsPerSecond, frameInterval, maxSteps, wasm
   }
   let relaxation;
   try {
-    relaxation = mm.relax(smiles);
+    relaxation = mm.relax(smiles, run.tolerance === undefined ? {} : { tolerance: run.tolerance });
+    run.relaxation = relaxation;
   } catch (error) {
     post("error", id, { error: describeError(error) });
     current = null;
@@ -90,6 +102,7 @@ async function begin({ id, smiles, stepsPerSecond, frameInterval, maxSteps, wasm
     post("begin", id, { report: { ...report, frame: transferable(frame) } });
     await loop(run, relaxation, { frameInterval, maxSteps });
   } finally {
+    run.relaxation = null;
     relaxation.free();
     if (current === run) {
       current = null;

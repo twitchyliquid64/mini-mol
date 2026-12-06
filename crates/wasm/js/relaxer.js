@@ -10,6 +10,7 @@
 //     onFrame: (frame) => draw(frame.positions),
 //   });
 //   run.setPace(100);                          // 100 steps a second
+//   run.setTolerance(0.1);                     // converge at 0.1 kcal/mol/Å
 //   const { frame, reason } = await run.done; // reason: "converged", ...
 //   run.stop();                                // stops it early
 //
@@ -57,7 +58,10 @@ export class Relaxer {
    * @param {import("./relaxer.d.ts").RelaxOptions} [options]
    * @returns {import("./relaxer.d.ts").Run}
    */
-  relax(smiles, { onBegin, onFrame, stepsPerSecond = null, frameInterval, maxSteps } = {}) {
+  relax(smiles, { onBegin, onFrame, tolerance, stepsPerSecond = null, frameInterval, maxSteps } = {}) {
+    if (tolerance !== undefined) {
+      checkTolerance(tolerance);
+    }
     this.#current?.resolve({ frame: null, reason: "stopped" });
     const id = this.#next++;
     const done = new Promise((resolve, reject) => {
@@ -68,6 +72,7 @@ export class Relaxer {
       id,
       smiles,
       wasm: this.#wasm,
+      tolerance,
       stepsPerSecond,
       frameInterval,
       maxSteps,
@@ -75,6 +80,10 @@ export class Relaxer {
     return {
       done,
       setPace: (stepsPerSecond) => this.#worker.postMessage({ type: "pace", id, stepsPerSecond }),
+      setTolerance: (value) => {
+        checkTolerance(value);
+        this.#worker.postMessage({ type: "tolerance", id, tolerance: value });
+      },
       stop: () => this.#worker.postMessage({ type: "stop", id }),
     };
   }
@@ -109,6 +118,17 @@ export class Relaxer {
         this.#current = null;
         break;
     }
+  }
+}
+
+/**
+ * Throws a RangeError if `tolerance` is not a positive, finite number. The
+ * module makes the same check, but in the worker its error does not reach
+ * the caller of `setTolerance`.
+ */
+function checkTolerance(tolerance) {
+  if (!(Number.isFinite(tolerance) && tolerance > 0)) {
+    throw new RangeError(`the tolerance must be a positive, finite force in kcal/mol/Å, not ${tolerance}`);
   }
 }
 

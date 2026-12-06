@@ -19,9 +19,11 @@ export class MiniMol {
   shape(cif: string): Shape;
   /**
    * Starts an energy minimisation of the molecule that `input` writes, by
-   * the Universal Force Field, from a guess made from its 2D drawing.
+   * the Universal Force Field, from a guess made from its 2D drawing. It
+   * converges when the largest force on any atom is at or below
+   * `tolerance`, in kcal/mol/Å (0.01 by default).
    */
-  relax(input: string): Relaxation;
+  relax(input: string, options?: { tolerance?: number }): Relaxation;
 }
 
 /** Why a molecule could not be relaxed, when its SMILES could be read. */
@@ -44,6 +46,12 @@ export class Relaxation implements RelaxReport {
   frame: Frame;
   /** Takes up to `steps` steps (100 by default) and returns the new frame. */
   step(steps?: number): Frame;
+  /**
+   * Changes the tolerance, in kcal/mol/Å, and returns the frame with the
+   * state for it. A relaxation that has converged runs again if the
+   * largest force is above the new tolerance.
+   */
+  setTolerance(tolerance: number): Frame;
   /** Frees the relaxation's memory. A second call does nothing. */
   free(): void;
   [Symbol.dispose](): void;
@@ -87,8 +95,10 @@ export interface Frame {
   energy: number | null;
   /** The largest force on any atom, in kcal/mol/Å. */
   force: number | null;
+  /** The tolerance, in kcal/mol/Å. */
+  tolerance: number;
   /**
-   * `converged` when the largest force is at most 0.01 kcal/mol/Å.
+   * `converged` when the largest force is at most `tolerance`.
    * `diverged` when the energy or a position is not finite. In either
    * state, a step changes nothing.
    */
@@ -106,6 +116,9 @@ export interface Frame {
 }
 
 export class ShapeError extends Error {}
+
+/** The default convergence tolerance of a relaxation, in kcal/mol/Å. */
+export const DEFAULT_TOLERANCE: 0.01;
 
 /**
  * A molecule in three dimensions. Lengths are in ångströms. The atoms are

@@ -11,7 +11,8 @@ export class Relaxer {
   constructor(options?: { wasm?: string | URL | WebAssembly.Module });
   /**
    * Starts a relaxation of the molecule that `smiles` writes. Stops the
-   * relaxation in progress, if there is one.
+   * relaxation in progress, if there is one. Throws a RangeError if
+   * `options.tolerance` is given and is not a positive, finite number.
    */
   relax(smiles: string, options?: RelaxOptions): Run;
   /** Stops the worker. A relaxation in progress does not finish. */
@@ -29,6 +30,11 @@ export interface RelaxOptions {
    * use a low pace, such as 100, to see it move.
    */
   stepsPerSecond?: number | null;
+  /**
+   * The relaxation converges when the largest force on any atom is at or
+   * below this value, in kcal/mol/Å. The default is 0.01.
+   */
+  tolerance?: number;
   /** The time between frames, in milliseconds. The default is 33. */
   frameInterval?: number;
   /** The relaxation stops after this many steps. The default is 100 000. */
@@ -50,6 +56,13 @@ export interface Run {
    * for as fast as possible.
    */
   setPace(stepsPerSecond: number | null): void;
+  /**
+   * Changes the tolerance while the relaxation runs, in kcal/mol/Å. If the
+   * largest force is already at or below it, the relaxation converges.
+   * After the relaxation ends, this does nothing: start a new one.
+   * Throws a RangeError if `tolerance` is not a positive, finite number.
+   */
+  setTolerance(tolerance: number): void;
   /** Stops the relaxation. `done` then resolves with reason "stopped". */
   stop(): void;
 }

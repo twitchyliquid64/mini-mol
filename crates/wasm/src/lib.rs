@@ -20,7 +20,7 @@
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports seven functions and its memory. Strings are passed as
+//! host. It exports eight functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
@@ -34,12 +34,15 @@
 //!   and its own input.
 //! - `mm_shape(ptr, len) -> ptr`: the same as `mm_describe`, for `len`
 //!   bytes of CIF. Returns the report of [`shape()`].
-//! - `mm_relax_start(ptr, len) -> ptr`: the same as `mm_describe`. Starts a
-//!   [`Relaxation`] and returns its first report, with a `handle` member
-//!   for the other two functions. The handle is never 0.
+//! - `mm_relax_start(ptr, len, tolerance) -> ptr`: the same as
+//!   `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`. Starts
+//!   a [`Relaxation`] and returns its first report, with a `handle` member
+//!   for the other functions. The handle is never 0.
 //! - `mm_relax_step(handle, steps) -> ptr`: takes up to `steps` steps of
 //!   the relaxation and returns `{"ok":true,"frame":...}`. The result has
 //!   the same layout as the result of `mm_describe`.
+//! - `mm_relax_set_tolerance(handle, tolerance) -> ptr`: changes the
+//!   tolerance of the relaxation and returns `{"ok":true,"frame":...}`.
 //! - `mm_relax_free(handle)`: ends the relaxation and frees its memory.
 //!   A handle that is not in use is ignored.
 //!
@@ -54,7 +57,7 @@ mod shape;
 use std::cell::RefCell;
 
 pub use json::Json;
-pub use relax::Relaxation;
+pub use relax::{InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
 pub use shape::shape;
 
@@ -123,24 +126,49 @@ pub unsafe extern "C" fn mm_shape(ptr: *const u8, len: usize) -> *mut u8 {
     leak(result(&shape(&String::from_utf8_lossy(input))))
 }
 
-/// Calls [`Relaxation::start`] on the SMILES in the `len` bytes at `ptr`.
-/// If the relaxation starts, the report has a `handle` member for
-/// [`mm_relax_step`] and [`mm_relax_free`]. The result has the same layout
-/// as the result of [`mm_describe`]. Free the result with [`mm_free`].
+/// Calls [`Relaxation::start`] on the SMILES in the `len` bytes at `ptr`,
+/// with a tolerance of `tolerance` kcal/mol/Å. If the relaxation starts,
+/// the report has a `handle` member for [`mm_relax_step`],
+/// [`mm_relax_set_tolerance`] and [`mm_relax_free`]. If `tolerance` is not
+/// a valid [`Tolerance`], `ok` is `false` and `error` has a `message`. The
+/// result has the same layout as the result of [`mm_describe`]. Free the
+/// result with [`mm_free`].
 ///
 /// # Safety
 ///
 /// `ptr` must point to `len` bytes that can be read.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mm_relax_start(ptr: *const u8, len: usize) -> *mut u8 {
+pub unsafe extern "C" fn mm_relax_start(ptr: *const u8, len: usize, tolerance: f64) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
-    let report = match Relaxation::start(&String::from_utf8_lossy(input)) {
+    let input = String::from_utf8_lossy(input);
+    let started = Tolerance::new(tolerance)
+        .map_err(|e| failure(Some(input.trim()), &e.to_string()))
+        .and_then(|tolerance| Relaxation::start(&input, tolerance));
+    let report = match started {
         Ok((relaxation, mut report)) => {
             report.push("handle", store(relaxation));
             report
         }
         Err(error) => error,
+    };
+    leak(result(&report))
+}
+
+/// Changes the tolerance of the relaxation with handle `handle` to
+/// `tolerance` kcal/mol/Å. The report is `{"ok":true,"frame":...}`, with
+/// the state for the new tolerance. `ok` is `false` if no relaxation has
+/// the handle or `tolerance` is not a valid [`Tolerance`]. The result has
+/// the same layout as the result of [`mm_describe`]. Free the result with
+/// [`mm_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn mm_relax_set_tolerance(handle: u32, tolerance: f64) -> *mut u8 {
+    let report = match Tolerance::new(tolerance) {
+        Err(e) => failure(None, &e.to_string()),
+        Ok(tolerance) => with_relaxation(handle, |relaxation| {
+            relaxation.set_tolerance(tolerance);
+            relaxation.frame()
+        }),
     };
     leak(result(&report))
 }
@@ -151,24 +179,33 @@ pub unsafe extern "C" fn mm_relax_start(ptr: *const u8, len: usize) -> *mut u8 {
 /// result of [`mm_describe`]. Free the result with [`mm_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn mm_relax_step(handle: u32, steps: u32) -> *mut u8 {
+    let report = with_relaxation(handle, |relaxation| relaxation.step(steps as usize));
+    leak(result(&report))
+}
+
+/// Calls `act` on the relaxation with handle `handle`, and returns
+/// `{"ok":true,"frame":...}` with the frame that `act` returns. If no
+/// relaxation has the handle, returns a report with `ok` set to `false`.
+fn with_relaxation(handle: u32, act: impl FnOnce(&mut Relaxation) -> Json) -> Json {
     let frame = RELAXATIONS.with_borrow_mut(|relaxations| {
         let relaxation = slot(relaxations, handle)?.as_mut()?;
-        Some(relaxation.step(steps as usize))
+        Some(act(relaxation))
     });
-    let report = match frame {
+    match frame {
         Some(frame) => Json::object([("ok", true.into()), ("frame", frame)]),
-        None => Json::object([
-            ("ok", false.into()),
-            (
-                "error",
-                Json::object([(
-                    "message",
-                    format!("no relaxation has the handle {handle}").into(),
-                )]),
-            ),
-        ]),
-    };
-    leak(result(&report))
+        None => failure(None, &format!("no relaxation has the handle {handle}")),
+    }
+}
+
+/// Returns a report with `ok` set to `false` and an `error` with only a
+/// `message`. The report has an `input` member if `input` is given.
+fn failure(input: Option<&str>, message: &str) -> Json {
+    let mut report = Json::object([("ok", false.into())]);
+    if let Some(input) = input {
+        report.push("input", input);
+    }
+    report.push("error", Json::object([("message", message.into())]));
+    report
 }
 
 /// Ends the relaxation with handle `handle` and frees its memory. Does
@@ -272,7 +309,7 @@ mod tests {
     #[test]
     fn a_relaxation_runs_through_its_handle_until_it_is_freed() {
         let input = "CCO";
-        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len())) };
+        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01)) };
         let handle: u32 = start
             .rsplit_once(r#""handle":"#)
             .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())
@@ -289,6 +326,36 @@ mod tests {
         let gone = unsafe { read(mm_relax_step(handle, 1)) };
         assert!(gone.starts_with(r#"{"ok":false"#), "{gone}");
         assert!(unsafe { read(mm_relax_step(0, 1)) }.starts_with(r#"{"ok":false"#));
+    }
+
+    #[test]
+    fn a_tolerance_that_is_not_positive_is_an_error_in_the_report() {
+        let input = "CCO";
+        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), -1.0)) };
+        assert!(
+            start.starts_with(r#"{"ok":false,"input":"CCO","error":{"message":"the tolerance"#),
+            "{start}"
+        );
+    }
+
+    #[test]
+    fn the_tolerance_of_a_relaxation_changes_through_its_handle() {
+        let input = "CCO";
+        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01)) };
+        let handle: u32 = start
+            .rsplit_once(r#""handle":"#)
+            .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())
+            .unwrap_or_else(|| panic!("{start}"));
+        // No force in the guess for ethanol is as large as 10⁹ kcal/mol/Å, so the
+        // relaxation converges at once with this tolerance.
+        let frame = unsafe { read(mm_relax_set_tolerance(handle, 1e9)) };
+        assert!(
+            frame.contains(r#""tolerance":1000000000,"state":"converged""#),
+            "{frame}"
+        );
+        let bad = unsafe { read(mm_relax_set_tolerance(handle, f64::NAN)) };
+        assert!(bad.starts_with(r#"{"ok":false"#), "{bad}");
+        mm_relax_free(handle);
     }
 
     #[test]

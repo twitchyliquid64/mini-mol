@@ -12,7 +12,7 @@
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
 //
-//   const relaxation = mm.relax("C1CCCCC1 cyclohexane");
+//   const relaxation = mm.relax("C1CCCCC1 cyclohexane", { tolerance: 0.01 });
 //   while (relaxation.frame.state === "running") relaxation.step(100);
 //   relaxation.frame.energy;        // kcal/mol, at the minimum
 //   relaxation.free();
@@ -25,6 +25,12 @@
 
 /** Where the module is, if `load` is not told: beside this file. */
 const BESIDE = new URL("mini_mol.wasm", import.meta.url);
+
+/**
+ * The default convergence tolerance of a relaxation, in kcal/mol/Å: the
+ * largest force on any atom at which it converges.
+ */
+export const DEFAULT_TOLERANCE = 0.01;
 
 /** How many bytes say how long a result is, ahead of it. */
 const HEADER = 4;
@@ -89,15 +95,13 @@ export function relaxError(report) {
  * memory in the module until then.
  */
 export class Relaxation {
-  #step;
-  #free;
+  #calls;
   #handle;
 
   /** @internal Use `MiniMol.relax`. */
-  constructor(report, step, free) {
+  constructor(report, calls) {
     this.#handle = report.handle;
-    this.#step = step;
-    this.#free = free;
+    this.#calls = calls;
     /** The SMILES, trimmed. */
     this.input = report.input;
     /** The title after the SMILES, if there was one. */
@@ -119,23 +123,49 @@ export class Relaxation {
    * @returns {import("./mini-mol.d.ts").Frame}
    */
   step(steps = 100) {
-    if (this.#handle === null) {
-      throw new Error("the relaxation is freed");
-    }
-    const report = this.#step(this.#handle, steps);
+    return this.#update(this.#calls.step(this.#live(), steps));
+  }
+
+  /**
+   * Changes the tolerance and returns the frame, with the state for the
+   * new tolerance. A relaxation that has converged runs again if the
+   * largest force is above the new tolerance.
+   *
+   * @param {number} tolerance In kcal/mol/Å.
+   * @returns {import("./mini-mol.d.ts").Frame}
+   * @throws {RelaxError} If `tolerance` is not a positive number.
+   */
+  setTolerance(tolerance) {
+    const report = this.#calls.setTolerance(this.#live(), tolerance);
     if (!report.ok) {
-      throw new Error(report.error.message);
+      throw new RelaxError(this.input, report.error.message);
     }
-    this.frame = report.frame;
-    return this.frame;
+    return this.#update(report);
   }
 
   /** Frees the relaxation's memory. A second call does nothing. */
   free() {
     if (this.#handle !== null) {
-      this.#free(this.#handle);
+      this.#calls.free(this.#handle);
       this.#handle = null;
     }
+  }
+
+  /** Returns the handle, or throws if the relaxation is freed. */
+  #live() {
+    if (this.#handle === null) {
+      throw new Error("the relaxation is freed");
+    }
+    return this.#handle;
+  }
+
+  /** Keeps the frame of a report from the module, and returns it. */
+  #update(report) {
+    if (!report.ok) {
+      throw new Error(report.error.message);
+    }
+    this.frame = report.frame;
+    return this.frame;
   }
 
   [Symbol.dispose]() {
@@ -198,26 +228,32 @@ export class MiniMol {
    * hydrogen added as an atom.
    *
    * @param {string} input The SMILES: `C1CCCCC1 cyclohexane`.
+   * @param {{ tolerance?: number }} [options]
+   *   `tolerance`: the relaxation converges when the largest force on any
+   *   atom is at or below this value, in kcal/mol/Å. The default is 0.01.
    * @returns {Relaxation}
    * @throws {SmilesError} If `input` is not SMILES.
-   * @throws {RelaxError} If there is no 3D guess or no force field
-   *   parameters for the molecule.
+   * @throws {RelaxError} If the tolerance is not a positive number, or
+   *   there is no 3D guess or no force field parameters for the molecule.
    */
-  relax(input) {
-    const report = this.#call("mm_relax_start", input);
+  relax(input, { tolerance = DEFAULT_TOLERANCE } = {}) {
+    const report = this.#call("mm_relax_start", input, tolerance);
     if (!report.ok) {
       throw relaxError(report);
     }
-    const { mm_relax_step, mm_relax_free } = this.#exports;
-    return new Relaxation(
-      report,
-      (handle, steps) => this.#read(mm_relax_step(handle, steps)),
-      (handle) => mm_relax_free(handle),
-    );
+    const { mm_relax_step, mm_relax_set_tolerance, mm_relax_free } = this.#exports;
+    return new Relaxation(report, {
+      step: (handle, steps) => this.#read(mm_relax_step(handle, steps)),
+      setTolerance: (handle, value) => this.#read(mm_relax_set_tolerance(handle, value)),
+      free: (handle) => mm_relax_free(handle),
+    });
   }
 
-  /** Calls an export that takes a string and returns JSON. */
-  #call(name, text) {
+  /**
+   * Calls an export that takes a string, and the numbers in `extra` after
+   * it, and returns JSON.
+   */
+  #call(name, text, ...extra) {
     const { memory, mm_alloc, mm_free } = this.#exports;
     const bytes = this.#encoder.encode(text);
     const input = mm_alloc(bytes.length);
@@ -226,7 +262,7 @@ export class MiniMol {
       // The memory can grow on any call, which leaves an old view of it
       // looking at nothing: take a new view each time.
       new Uint8Array(memory.buffer, input, bytes.length).set(bytes);
-      output = this.#exports[name](input, bytes.length);
+      output = this.#exports[name](input, bytes.length, ...extra);
     } finally {
       mm_free(input, bytes.length);
     }

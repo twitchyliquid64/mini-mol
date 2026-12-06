@@ -745,7 +745,9 @@ atp.field.dots[0];        // { x: ..., y: ..., z: ..., potential: ..., colour: "
 
 // A molecule from SMILES, relaxed into 3D: a guess from its 2D layout,
 // with every hydrogen added, minimised by UFF one group of steps at a time.
-const relaxation = mm.relax("C1CCCCC1 cyclohexane");
+// It converges when the largest force on any atom is at most `tolerance`
+// kcal/mol/Å (0.01 by default); setTolerance changes it as it runs.
+const relaxation = mm.relax("C1CCCCC1 cyclohexane", { tolerance: 0.01 });
 while (relaxation.frame.state === "running") relaxation.step(100);
 relaxation.frame.energy;  // kcal/mol, at a chair
 relaxation.free();
