@@ -151,17 +151,30 @@
   #space-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   #component { width: 7em; padding: 4px 10px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; text-transform: uppercase; }
   #component:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  #space-bar .gap { flex: 1; }
+  #space-bar .gap, #relax-bar .gap { flex: 1; }
   button.chip.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
   #space-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre-wrap; }
   #space-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
   @media (max-width: 760px) { #space-top { grid-template-columns: minmax(0, 1fr); } }
-  #scene { width: 100%; height: 420px; display: block; cursor: grab; touch-action: none; border-radius: 6px; }
-  #scene.turning { cursor: grabbing; }
-  #space-hint { font-size: 12px; color: var(--muted); }
+  canvas.scene { width: 100%; height: 420px; display: block; cursor: grab; touch-action: none; border-radius: 6px; }
+  canvas.scene.turning { cursor: grabbing; }
+  .hint { font-size: 12px; color: var(--muted); }
   #space-at { min-height: 1.5em; font-variant-numeric: tabular-nums; }
   #space-name { font-size: 18px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
   .scale { display: inline-block; width: 90px; height: 9px; vertical-align: middle; margin: 0 6px; border-radius: 5px; border: 1px solid var(--line); background: linear-gradient(to right, #d71e1e, #ffffff, #1e46d7); }
+
+  #relax-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #relax-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+  #relax-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #relax-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #relax-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  #relax-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 760px) { #relax-top { grid-template-columns: minmax(0, 1fr); } }
+  #relax-name { font-size: 18px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
+  #relax-summary dd { font-variant-numeric: tabular-nums; }
+  #relax-chart { width: 100%; height: 120px; display: block; margin-top: 12px; }
+  #relax-chart-note { font-size: 12px; color: var(--muted); }
+  .warn { color: var(--bad); }
 </style>
 </head>
 <body>
@@ -172,6 +185,7 @@
     <nav id="modes">
       <button class="chip on" type="button" data-mode="flat" aria-pressed="true">from SMILES</button>
       <button class="chip" type="button" data-mode="space" aria-pressed="false">in three dimensions</button>
+      <button class="chip" type="button" data-mode="relax" aria-pressed="false">relax in 3D</button>
     </nav>
   </header>
 
@@ -216,16 +230,39 @@
     <div id="space-error" hidden></div>
     <div id="space-top">
       <div>
-        <canvas id="scene" aria-label="The molecule as balls and sticks"></canvas>
-        <div id="space-hint">drag to turn · pinch or ⌘-scroll to zoom · point at an atom</div>
+        <canvas id="scene" class="scene" aria-label="The molecule as balls and sticks"></canvas>
+        <div id="space-hint" class="hint">drag to turn · pinch or ⌘-scroll to zoom · point at an atom</div>
       </div>
       <div id="space-summary"></div>
+    </div>
+  </section>
+
+  <section id="relax" hidden>
+    <h2>Relax a molecule from SMILES <small>energy minimisation by the Universal Force Field, in a web worker</small></h2>
+    <div id="relax-bar">
+      <input id="relax-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="A molecule to relax, as SMILES" placeholder="C1CCCCC1 cyclohexane">
+      <button class="chip" type="button" id="relax-go">relax</button>
+      <button class="chip" type="button" id="relax-stop" disabled>stop</button>
+      <span class="gap"></span>
+      <button class="chip on" type="button" id="relax-slow" aria-pressed="true">slow motion</button>
+      <button class="chip on" type="button" id="relax-hydrogens" aria-pressed="true">hydrogens</button>
+    </div>
+    <div id="relax-examples"></div>
+    <div id="relax-error" hidden></div>
+    <div id="relax-top">
+      <div>
+        <canvas id="relax-scene" class="scene" aria-label="The molecule as balls and sticks, as it relaxes"></canvas>
+        <div class="hint">drag to turn · pinch or ⌘-scroll to zoom · point at an atom</div>
+      </div>
+      <div id="relax-summary"></div>
     </div>
   </section>
 </main>
 
 <script type="module">
-import { load, ShapeError, SmilesError } from "../js/mini-mol.js";
+import { load, RelaxError, ShapeError, SmilesError } from "../js/mini-mol.js";
+import { Relaxer } from "../js/relaxer.js";
 
 const EXAMPLES = [
   ["caffeine", "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine"],
@@ -744,11 +781,25 @@ $("input").addEventListener("input", (event) => set(event.target.value));
 /** Components to fetch from the PDB by id. */
 const COMPONENTS = ["ATP", "HEM", "CFF", "GLC", "NAD", "CLR", "AIN"];
 
-const space = (() => {
-  const canvas = $("scene"), ctx = canvas.getContext("2d");
-  let shape = null;
+/**
+ * A canvas that draws a molecule as balls and sticks, which a person can
+ * turn with a drag and zoom with a pinch. A model is `{ atoms, bonds,
+ * field }`: each atom has `index`, `symbol`, `x`, `y`, `z`, `radius` and
+ * `colour`, and can have `chargeColour`; each bond has `a`, `b` and
+ * `order`; `field` is null or has `probe` and `dots`. The atoms must be
+ * about the origin. `onPoint` receives the atom under the pointer, or
+ * null.
+ */
+function scene(canvas, onPoint) {
+  const ctx = canvas.getContext("2d");
+  let model = null;
   // The turn so far, as the rows of a rotation matrix, and the zoom.
   let turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], zoom = 1;
+  // The distance of the furthest atom's surface from the origin, for the
+  // scale. It increases at once when the molecule grows, and decreases by
+  // at most 3% for each paint when the molecule shrinks, so that a moving
+  // molecule does not make the scale jump.
+  let reach = 0;
   const options = { hydrogens: true, byCharge: false, field: false };
   // What was painted last, nearest first, for finding the atom pointed at.
   let balls = [];
@@ -781,24 +832,26 @@ const space = (() => {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     balls = [];
-    if (!shape) return;
+    if (!model) return;
 
     // Room for the whole molecule however it is turned.
-    const reach = Math.max(...shape.atoms.map((a) => Math.hypot(a.x, a.y, a.z) + a.radius)) + (options.field ? shape.field?.probe ?? 0 : 0);
-    const scale = zoom * Math.min(width, height) / (2 * reach + 0.5);
+    const furthest = Math.max(...model.atoms.map((a) => Math.hypot(a.x, a.y, a.z) + a.radius));
+    reach = Math.max(furthest, reach * 0.97);
+    const room = reach + (options.field ? model.field?.probe ?? 0 : 0);
+    const scale = zoom * Math.min(width, height) / (2 * room + 0.5);
     const page = ([x, y, z]) => [width / 2 + x * scale, height / 2 - y * scale, z];
 
     const seen = (atom) => options.hydrogens || atom.symbol !== "H";
     const colour = (atom) => (options.byCharge && atom.chargeColour) || atom.colour;
-    const at = shape.atoms.map(turned);
+    const at = model.atoms.map(turned);
     const parts = [];
-    for (const atom of shape.atoms) {
+    for (const atom of model.atoms) {
       if (!seen(atom)) continue;
       const [x, y, z] = page(at[atom.index]);
       parts.push({ z, ball: { x, y, r: atom.radius * BALL * scale, colour: colour(atom), atom } });
     }
-    for (const bond of shape.bonds) {
-      const [a, b] = [shape.atoms[bond.a], shape.atoms[bond.b]];
+    for (const bond of model.bonds) {
+      const [a, b] = [model.atoms[bond.a], model.atoms[bond.b]];
       if (!seen(a) || !seen(b)) continue;
       const [from, to] = [at[bond.a], at[bond.b]];
       const step = [0, 1, 2].map((k) => to[k] - from[k]);
@@ -819,8 +872,8 @@ const space = (() => {
         }
       }
     }
-    if (options.field && shape.field) {
-      for (const dot of shape.field.dots) {
+    if (options.field && model.field) {
+      for (const dot of model.field.dots) {
         const [x, y, z] = page(turned(dot));
         parts.push({ z, dot: { x, y, colour: dot.colour } });
       }
@@ -867,48 +920,11 @@ const space = (() => {
     balls = parts.filter((part) => part.ball).map((part) => part.ball).reverse();
   }
 
-  const signed = (n, places) => (n < 0 ? "−" : "+") + Math.abs(n).toFixed(places);
-
-  function summary() {
-    const s = shape;
-    const charges = s.atoms.map((a) => a.charge).filter((q) => q !== null);
-    const rows = [
-      ["formula", formula(s.formula)],
-      ["atoms", `${s.atoms.length}` + (s.hydrogensAdded ? `, ${s.hydrogensAdded} of them hydrogens given places here` : "")],
-      ["coordinates", s.coordinates === "ideal" ? "ideal: worked out from ideal bond lengths and angles" : "model: as it was in one structure"],
-      ["size", [...s.size].sort((a, b) => b - a).map((x) => x.toFixed(1)).join(" × ") + " Å"],
-      ["surface", h("span", null, `${s.surfaceArea.toFixed(0)} Å² that water can reach`)],
-      ["energy", s.energy === null ? none() : `${s.energy.toFixed(1)} kcal/mol, by the Universal Force Field`],
-      ["charge", s.charge === 0 ? "none" : signed(s.charge, 0)],
-    ];
-    if (charges.length) {
-      rows.push(["partial charges", `${signed(Math.min(...charges), 2)} to ${signed(Math.max(...charges), 2)}, by Gasteiger's method`]);
-    }
-    if (s.dipole !== null)
-      rows.push(["dipole", `${s.dipole.toFixed(2)} D${s.charge === 0 ? "" : " about its middle"}`]);
-    if (s.field) {
-      rows.push(["field", h("span", null, `−${s.field.strongest.toFixed(0)}`, h("span", { class: "scale" }), `+${s.field.strongest.toFixed(0)} kcal/mol for a unit of positive charge, at the dots: where the middle of a water molecule can be`)]);
-    }
-    return [
-      h("p", { id: "space-name" }, s.id, s.name ? h("span", { class: "none" }, `  ${s.name.toLowerCase()}`) : null),
-      h("dl", null, ...rows.flatMap(([term, value]) => [h("dt", null, term), h("dd", null, value)])),
-      h("p", { id: "space-at", class: "mono" }),
-    ];
-  }
-
   function pointAt(event) {
     const box = canvas.getBoundingClientRect();
     const [x, y] = [event.clientX - box.left, event.clientY - box.top];
     const ball = balls.find((b) => Math.hypot(b.x - x, b.y - y) <= Math.max(b.r, 5));
-    const line = $("space-at");
-    if (!line) return;
-    if (!ball) {
-      line.textContent = "";
-      return;
-    }
-    const a = ball.atom;
-    line.textContent = [a.name ?? `${a.symbol} (added)`, a.symbol, a.charge === null ? null : `${signed(a.charge, 2)} e`,
-      a.formalCharge ? `formal charge ${signed(a.formalCharge, 0)}` : null].filter(Boolean).join(" · ");
+    onPoint(ball?.atom ?? null);
   }
 
   let drag = null;
@@ -938,14 +954,76 @@ const space = (() => {
   }, { passive: false });
   new ResizeObserver(paint).observe(canvas);
 
-  for (const [id, option] of [["hydrogens", "hydrogens"], ["by-charge", "byCharge"], ["field", "field"]]) {
-    $(id).addEventListener("click", (event) => {
+  /** Makes a toggle button change `option` and paint again. */
+  function toggle(button, option) {
+    button.addEventListener("click", () => {
       options[option] = !options[option];
-      event.target.classList.toggle("on", options[option]);
-      event.target.setAttribute("aria-pressed", options[option]);
+      button.classList.toggle("on", options[option]);
+      button.setAttribute("aria-pressed", options[option]);
       paint();
     });
   }
+
+  return {
+    paint,
+    toggle,
+    /** Shows a new molecule, unturned and at the first zoom. */
+    show(next) {
+      model = next;
+      turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      zoom = 1;
+      reach = 0;
+      paint();
+    },
+    /** Shows the same molecule with its atoms moved. Keeps the turn and the zoom. */
+    update(next) {
+      model = next;
+      paint();
+    },
+  };
+}
+
+const space = (() => {
+  let shape = null;
+  const view = scene($("scene"), (a) => {
+    const line = $("space-at");
+    if (!line) return;
+    line.textContent = a === null ? "" : [a.name ?? `${a.symbol} (added)`, a.symbol, a.charge === null ? null : `${signed(a.charge, 2)} e`,
+      a.formalCharge ? `formal charge ${signed(a.formalCharge, 0)}` : null].filter(Boolean).join(" · ");
+  });
+
+  const signed = (n, places) => (n < 0 ? "−" : "+") + Math.abs(n).toFixed(places);
+
+  function summary() {
+    const s = shape;
+    const charges = s.atoms.map((a) => a.charge).filter((q) => q !== null);
+    const rows = [
+      ["formula", formula(s.formula)],
+      ["atoms", `${s.atoms.length}` + (s.hydrogensAdded ? `, ${s.hydrogensAdded} of them hydrogens given places here` : "")],
+      ["coordinates", s.coordinates === "ideal" ? "ideal: worked out from ideal bond lengths and angles" : "model: as it was in one structure"],
+      ["size", [...s.size].sort((a, b) => b - a).map((x) => x.toFixed(1)).join(" × ") + " Å"],
+      ["surface", h("span", null, `${s.surfaceArea.toFixed(0)} Å² that water can reach`)],
+      ["energy", s.energy === null ? none() : `${s.energy.toFixed(1)} kcal/mol, by the Universal Force Field`],
+      ["charge", s.charge === 0 ? "none" : signed(s.charge, 0)],
+    ];
+    if (charges.length) {
+      rows.push(["partial charges", `${signed(Math.min(...charges), 2)} to ${signed(Math.max(...charges), 2)}, by Gasteiger's method`]);
+    }
+    if (s.dipole !== null)
+      rows.push(["dipole", `${s.dipole.toFixed(2)} D${s.charge === 0 ? "" : " about its middle"}`]);
+    if (s.field) {
+      rows.push(["field", h("span", null, `−${s.field.strongest.toFixed(0)}`, h("span", { class: "scale" }), `+${s.field.strongest.toFixed(0)} kcal/mol for a unit of positive charge, at the dots: where the middle of a water molecule can be`)]);
+    }
+    return [
+      h("p", { id: "space-name" }, s.id, s.name ? h("span", { class: "none" }, `  ${s.name.toLowerCase()}`) : null),
+      h("dl", null, ...rows.flatMap(([term, value]) => [h("dt", null, term), h("dd", null, value)])),
+      h("p", { id: "space-at", class: "mono" }),
+    ];
+  }
+
+  view.toggle($("hydrogens"), "hydrogens");
+  view.toggle($("by-charge"), "byCharge");
+  view.toggle($("field"), "field");
 
   function fail(message) {
     $("space-error").textContent = message;
@@ -964,10 +1042,8 @@ const space = (() => {
     }
     $("space-error").hidden = true;
     $("component").value = shape.id;
-    turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-    zoom = 1;
     $("space-summary").replaceChildren(...summary());
-    paint();
+    view.show(shape);
   }
 
   /** Fetches a file and shows it. */
@@ -1009,13 +1085,203 @@ const space = (() => {
   return { start: () => get("AMP.cif", "the example") };
 })();
 
-// The two halves of the page, one shown at a time. `#3d` in the address
-// is the second; anything else there is a SMILES for the first.
-const SPACE = "#3d";
+
+// Relax in 3D: a molecule from SMILES, minimised in a web worker. The
+// worker sends the positions of the atoms at intervals, and this page
+// draws them with the same scene as above.
+
+const RELAX_EXAMPLES = [
+  ["cyclohexane", "C1CCCCC1 cyclohexane"],
+  ["caffeine", "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine"],
+  ["ibuprofen", "CC(C)Cc1ccc(cc1)[C@@H](C)C(=O)O ibuprofen"],
+  ["glucose", "OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@@H]1O β-D-glucose"],
+  ["testosterone", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C testosterone"],
+  ["decane", "CCCCCCCCCC decane"],
+  ["paclitaxel", "CC1=C2[C@@]([C@]([C@H]([C@@H]3[C@]4([C@H](OC4)C[C@@H]([C@]3(C(=O)[C@@H]2OC(=O)C)C)O)OC(=O)C)OC(=O)c5ccccc5)(C[C@@H]1OC(=O)[C@H](O)[C@@H](NC(=O)c6ccccc6)c7ccccc7)O)(C)C paclitaxel"],
+];
+
+const relax = (() => {
+  // The worker starts on the first relaxation, not when the page loads.
+  let relaxer = null;
+  let run = null;
+  let report = null;
+  // The energy at each frame, for the chart.
+  let energies = [];
+  let slow = true;
+  const view = scene($("relax-scene"), (atom) => {
+    const line = $("relax-at");
+    if (line) line.textContent = atom === null ? "" : `${atom.symbol}${atom.index + 1} · UFF type ${atom.type}${atom.added ? " · added" : ""}`;
+  });
+  view.toggle($("relax-hydrogens"), "hydrogens");
+  $("relax-slow").addEventListener("click", (event) => {
+    slow = !slow;
+    event.target.classList.toggle("on", slow);
+    event.target.setAttribute("aria-pressed", slow);
+  });
+
+  /** The atoms of `report` at `positions`, moved so that their centre is the origin. */
+  function model(positions) {
+    const count = report.atoms.length;
+    const centre = [0, 1, 2].map((k) => {
+      let sum = 0;
+      for (let i = 0; i < count; i++) sum += positions[3 * i + k];
+      return sum / count;
+    });
+    const atoms = report.atoms.map((atom, i) => ({
+      ...atom,
+      x: positions[3 * i] - centre[0],
+      y: positions[3 * i + 1] - centre[1],
+      z: positions[3 * i + 2] - centre[2],
+    }));
+    return { atoms, bonds: report.bonds, field: null };
+  }
+
+  const energy = (e) => (e === null ? "not finite" : `${e.toFixed(e > 1e5 ? 0 : 2)} kcal/mol`);
+
+  function summary(frame, reason) {
+    const first = energies[0];
+    const state = reason === "maxSteps" ? "stopped at the step limit"
+      : reason === "stopped" ? "stopped"
+      : frame.state === "converged" ? "converged: every force is at most 0.01 kcal/mol/Å"
+      : frame.state === "diverged" ? "diverged" : "relaxing…";
+    const rows = [
+      ["formula", formula(report.formula)],
+      ["atoms", `${report.atoms.length}, ${report.atoms.filter((a) => a.added).length} of them hydrogens added`],
+      ["steps", frame.steps.toLocaleString()],
+      ["energy", h("span", null, energy(frame.energy), h("span", { class: "none" }, `  from ${energy(first)}`))],
+      ["largest force", frame.force === null ? none() : `${frame.force.toFixed(3)} kcal/mol/Å`],
+      ["state", state],
+    ];
+    if (!frame.stereoKept) {
+      rows.push(["stereo", h("span", { class: "warn" }, "a centre or a double bond no longer has the configuration the SMILES states")]);
+    }
+    return [
+      h("p", { id: "relax-name" }, report.name ?? report.input),
+      h("dl", null, ...rows.flatMap(([term, value]) => [h("dt", null, term), h("dd", null, value)])),
+      h("canvas", { id: "relax-chart", "aria-label": "The energy at each frame" }),
+      h("div", { id: "relax-chart-note" }, "energy at each frame, on a scale that compresses large values (asinh), from the first frame after the guess"),
+      h("p", { id: "relax-at", class: "mono" }),
+    ];
+  }
+
+  /** Draws the energy at each frame. asinh puts both 10⁹ and 10 kcal/mol on one chart. */
+  function chart() {
+    const canvas = $("relax-chart");
+    if (!canvas) return;
+    const ratio = window.devicePixelRatio || 1;
+    const { width, height } = canvas.getBoundingClientRect();
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const values = energies.filter((e) => e !== null).map(Math.asinh);
+    if (values.length < 3) return;
+    // The guess can have an energy many orders of magnitude above the
+    // rest. The top of the chart is the second frame, and the first is
+    // cut off at the top.
+    const [low, high] = [Math.min(...values), Math.max(...values.slice(1))];
+    const span = high - low || 1;
+    const style = getComputedStyle(document.documentElement);
+    ctx.strokeStyle = style.getPropertyValue("--line");
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
+    ctx.beginPath();
+    values.forEach((v, i) => {
+      const x = 4 + (i / (values.length - 1)) * (width - 8);
+      const y = 4 + (1 - Math.min(1, (v - low) / span)) * (height - 8);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = style.getPropertyValue("--accent");
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  function show(frame, reason) {
+    energies.push(frame.energy);
+    view.update(model(frame.positions));
+    $("relax-summary").replaceChildren(...summary(frame, reason));
+    chart();
+  }
+
+  function fail(message) {
+    $("relax-error").textContent = message;
+    $("relax-error").hidden = false;
+  }
+
+  async function start(smiles) {
+    if (!smiles.trim()) return;
+    relaxer ??= new Relaxer();
+    $("relax-error").hidden = true;
+    $("relax-stop").disabled = false;
+    const mine = relaxer.relax(smiles, {
+      stepsPerFrame: slow ? 10 : undefined,
+      onBegin: (begun) => {
+        report = begun;
+        energies = [];
+        view.show(model(begun.frame.positions));
+        show(begun.frame, null);
+      },
+      onFrame: (frame) => show(frame, null),
+    });
+    run = mine;
+    try {
+      const { frame, reason } = await mine.done;
+      if (frame && run === mine) {
+        energies.pop();
+        show(frame, reason);
+      }
+    } catch (e) {
+      if (run !== mine) return;
+      if (e instanceof SmilesError) fail(e.pointed);
+      else if (e instanceof RelaxError) fail(`That cannot be relaxed: ${e.message}`);
+      else {
+        fail(`mini-mol failed: ${e.message}`);
+        console.error(e);
+      }
+    } finally {
+      if (run === mine) {
+        run = null;
+        $("relax-stop").disabled = true;
+      }
+    }
+  }
+
+  $("relax-go").addEventListener("click", () => start($("relax-input").value));
+  $("relax-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") start(event.target.value);
+  });
+  $("relax-stop").addEventListener("click", () => run?.stop());
+  $("relax-examples").append(...RELAX_EXAMPLES.map(([name, smiles]) => {
+    const button = h("button", { class: "chip", type: "button" }, name);
+    button.addEventListener("click", () => {
+      $("relax-input").value = smiles;
+      start(smiles);
+    });
+    return button;
+  }));
+
+  return {
+    /** Relaxes the first example, if nothing has been relaxed yet. */
+    open() {
+      if (report === null && run === null) {
+        $("relax-input").value = RELAX_EXAMPLES[0][1];
+        start(RELAX_EXAMPLES[0][1]);
+      }
+    },
+  };
+})();
+
+// The three parts of the page, one shown at a time. `#3d` in the address
+// is the second and `#relax` is the third. Anything else there is a
+// SMILES for the first.
+const HASHES = { space: "#3d", relax: "#relax" };
 
 function mode(name) {
   $("flat").hidden = name !== "flat";
   $("space").hidden = name !== "space";
+  $("relax").hidden = name !== "relax";
+  if (name === "relax") relax.open();
   for (const button of $("modes").children) {
     button.classList.toggle("on", button.dataset.mode === name);
     button.setAttribute("aria-pressed", button.dataset.mode === name);
@@ -1026,17 +1292,17 @@ $("modes").addEventListener("click", (event) => {
   if (!name) return;
   mode(name);
   const smiles = $("input").value;
-  history.replaceState(null, "", name === "space" ? SPACE : smiles ? `#${encodeURIComponent(smiles)}` : location.pathname);
+  history.replaceState(null, "", HASHES[name] ?? (smiles ? `#${encodeURIComponent(smiles)}` : location.pathname));
 });
 
-const inSpace = location.hash === SPACE;
-const start = location.hash.length > 1 && !inSpace ? decodeURIComponent(location.hash.slice(1)) : EXAMPLES[0][1];
-if (inSpace) mode("space");
+const opened = Object.keys(HASHES).find((name) => HASHES[name] === location.hash) ?? "flat";
+const start = location.hash.length > 1 && opened === "flat" ? decodeURIComponent(location.hash.slice(1)) : EXAMPLES[0][1];
 $("input").value = start;
 try {
   mm = await load();
   show(start);
   space.start();
+  mode(opened);
 } catch (e) {
   $("error").textContent =
     `Cannot load the WebAssembly module: ${e.message}\n\n` +
