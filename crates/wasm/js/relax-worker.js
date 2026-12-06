@@ -7,10 +7,12 @@
 // the relaxation in progress.
 //
 // Messages to the worker:
-//   { type: "start", id, smiles, wasm, stepsPerFrame, frameInterval, maxSteps }
+//   { type: "start", id, smiles, wasm, stepsPerSecond, frameInterval, maxSteps }
 //       wasm: where the module is, as `load` in mini-mol.js takes it: a URL
 //       as a string, or a compiled WebAssembly.Module. The worker loads
 //       the module once, on the first "start" message.
+//       stepsPerSecond: the pace, or null for as fast as possible.
+//   { type: "pace", id, stepsPerSecond }   changes the pace of a relaxation
 //   { type: "stop", id }
 // Messages from the worker, each with the `id` of its "start" message:
 //   { type: "begin", id, report }    the atoms, the bonds and frame 0
@@ -22,7 +24,7 @@
 // The positions of a frame arrive as a Float64Array: x, y and z of each
 // atom in turn.
 
-import { load, relaxError } from "./mini-mol.js";
+import { load } from "./mini-mol.js";
 
 /** The module, loaded on the first "start" message. */
 let module = null;
@@ -35,6 +37,11 @@ self.addEventListener("message", ({ data }) => {
     case "start":
       stop();
       begin(data);
+      break;
+    case "pace":
+      if (current?.id === data.id) {
+        current.stepsPerSecond = data.stepsPerSecond;
+      }
       break;
     case "stop":
       if (current?.id === data.id) {
@@ -53,8 +60,9 @@ function stop() {
 }
 
 /** Starts a relaxation and runs it until it ends or is stopped. */
-async function begin({ id, smiles, stepsPerFrame, frameInterval, maxSteps, wasm }) {
-  const run = { id, stopped: false };
+async function begin({ id, smiles, stepsPerSecond, frameInterval, maxSteps, wasm }) {
+  // A "pace" message changes `stepsPerSecond` while the loop runs.
+  const run = { id, stopped: false, stepsPerSecond };
   current = run;
   module ??= load(wasm);
   let mm;
@@ -80,7 +88,7 @@ async function begin({ id, smiles, stepsPerFrame, frameInterval, maxSteps, wasm 
     // handle.
     const { frame, ...report } = { ...relaxation };
     post("begin", id, { report: { ...report, frame: transferable(frame) } });
-    await loop(run, relaxation, { stepsPerFrame, frameInterval, maxSteps });
+    await loop(run, relaxation, { frameInterval, maxSteps });
   } finally {
     relaxation.free();
     if (current === run) {
@@ -91,35 +99,52 @@ async function begin({ id, smiles, stepsPerFrame, frameInterval, maxSteps, wasm 
 
 /**
  * Takes steps and posts frames until the relaxation ends or is stopped.
- * Without `stepsPerFrame`, takes as many steps as fit in `frameInterval`
- * milliseconds. With it, takes that many steps for each frame and waits
- * for the rest of the interval, so that a person can see the motion.
+ *
+ * Without a pace (`run.stepsPerSecond` is null), the loop takes as many
+ * steps as fit in `frameInterval` milliseconds, posts a frame, and
+ * continues at once. With a pace, the loop counts the steps that are due
+ * at that pace since the previous frame, takes them, and waits for the
+ * rest of the interval. The count keeps the fraction of a step, so a pace
+ * below one step for each frame is also even. If the steps that are due
+ * take longer than the interval, the loop takes as many as fit and drops
+ * the rest, so a slow molecule does not build up a backlog.
  */
-async function loop(run, relaxation, { stepsPerFrame, frameInterval = 33, maxSteps = 20000 }) {
+async function loop(run, relaxation, { frameInterval = 33, maxSteps = 100000 }) {
+  /** The largest number of steps between two checks of the clock. */
   const chunk = 25;
+  /** The steps due at the pace and not yet taken, with a fraction. */
+  let due = 0;
+  let previous = performance.now();
   for (;;) {
     const started = performance.now();
+    const pace = run.stepsPerSecond;
+    due = pace ? due + (pace * (started - previous)) / 1000 : Infinity;
+    previous = started;
     let frame = relaxation.frame;
-    if (stepsPerFrame) {
-      frame = relaxation.step(Math.min(stepsPerFrame, maxSteps - frame.steps));
-    } else {
-      while (
-        frame.state === "running" &&
-        frame.steps < maxSteps &&
-        performance.now() - started < frameInterval
-      ) {
-        frame = relaxation.step(Math.min(chunk, maxSteps - frame.steps));
-      }
+    const before = frame.steps;
+    while (
+      frame.state === "running" &&
+      frame.steps < maxSteps &&
+      due >= 1 &&
+      performance.now() - started < frameInterval
+    ) {
+      const steps = Math.min(chunk, maxSteps - frame.steps, Math.floor(due));
+      frame = relaxation.step(steps);
+      due -= steps;
     }
+    // Keep only the fraction of a step that is due: drop what did not fit.
+    due = pace ? Math.min(due, 1) : 0;
     const reason =
       frame.state !== "running" ? frame.state : frame.steps >= maxSteps ? "maxSteps" : null;
     if (reason !== null) {
       post("done", run.id, { frame: transferable(frame), reason });
       return;
     }
-    post("frame", run.id, { frame: transferable(frame) });
-    // Wait, so that a "stop" or "start" message can arrive.
-    const rest = stepsPerFrame ? Math.max(0, frameInterval - (performance.now() - started)) : 0;
+    if (frame.steps > before) {
+      post("frame", run.id, { frame: transferable(frame) });
+    }
+    // Wait, so that a "pace", "stop" or "start" message can arrive.
+    const rest = pace ? Math.max(0, frameInterval - (performance.now() - started)) : 0;
     await new Promise((resolve) => setTimeout(resolve, rest));
     if (run.stopped) {
       post("done", run.id, { frame: transferable(relaxation.frame), reason: "stopped" });

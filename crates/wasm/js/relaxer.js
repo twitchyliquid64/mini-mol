@@ -9,6 +9,7 @@
 //     onBegin: (report) => setUp(report.atoms, report.bonds),
 //     onFrame: (frame) => draw(frame.positions),
 //   });
+//   run.setPace(100);                          // 100 steps a second
 //   const { frame, reason } = await run.done; // reason: "converged", ...
 //   run.stop();                                // stops it early
 //
@@ -56,7 +57,7 @@ export class Relaxer {
    * @param {import("./relaxer.d.ts").RelaxOptions} [options]
    * @returns {import("./relaxer.d.ts").Run}
    */
-  relax(smiles, { onBegin, onFrame, stepsPerFrame, frameInterval, maxSteps } = {}) {
+  relax(smiles, { onBegin, onFrame, stepsPerSecond = null, frameInterval, maxSteps } = {}) {
     this.#current?.resolve({ frame: null, reason: "stopped" });
     const id = this.#next++;
     const done = new Promise((resolve, reject) => {
@@ -67,12 +68,13 @@ export class Relaxer {
       id,
       smiles,
       wasm: this.#wasm,
-      stepsPerFrame,
+      stepsPerSecond,
       frameInterval,
       maxSteps,
     });
     return {
       done,
+      setPace: (stepsPerSecond) => this.#worker.postMessage({ type: "pace", id, stepsPerSecond }),
       stop: () => this.#worker.postMessage({ type: "stop", id }),
     };
   }

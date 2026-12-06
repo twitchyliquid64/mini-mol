@@ -175,6 +175,9 @@
   #relax-chart { width: 100%; height: 120px; display: block; margin-top: 12px; }
   #relax-chart-note { font-size: 12px; color: var(--muted); }
   .warn { color: var(--bad); }
+  .pace { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .pace input { width: 9em; accent-color: var(--accent); }
+  .pace output { min-width: 8.5em; font-variant-numeric: tabular-nums; color: var(--ink); }
 </style>
 </head>
 <body>
@@ -245,7 +248,9 @@
       <button class="chip" type="button" id="relax-go">relax</button>
       <button class="chip" type="button" id="relax-stop" disabled>stop</button>
       <span class="gap"></span>
-      <button class="chip on" type="button" id="relax-slow" aria-pressed="true">slow motion</button>
+      <label class="pace" for="relax-pace">speed
+        <input id="relax-pace" type="range" min="0" max="7" step="1" value="3">
+        <output id="relax-pace-label" for="relax-pace"></output></label>
       <button class="chip on" type="button" id="relax-hydrogens" aria-pressed="true">hydrogens</button>
     </div>
     <div id="relax-examples"></div>
@@ -1107,16 +1112,23 @@ const relax = (() => {
   let report = null;
   // The energy at each frame, for the chart.
   let energies = [];
-  let slow = true;
+  // The positions of the speed slider, in steps a second. null is as fast
+  // as the worker can go. The scale is logarithmic: each position is about
+  // three times the one before.
+  const PACES = [10, 30, 100, 300, 1000, 3000, 10000, null];
+  const pace = () => PACES[$("relax-pace").value];
+  const paceText = (p) => (p === null ? "as fast as possible" : `${p.toLocaleString()} steps/s`);
+  // The step count and the time of recent frames, to measure the speed.
+  let recent = [];
   const view = scene($("relax-scene"), (atom) => {
     const line = $("relax-at");
     if (line) line.textContent = atom === null ? "" : `${atom.symbol}${atom.index + 1} · UFF type ${atom.type}${atom.added ? " · added" : ""}`;
   });
   view.toggle($("relax-hydrogens"), "hydrogens");
-  $("relax-slow").addEventListener("click", (event) => {
-    slow = !slow;
-    event.target.classList.toggle("on", slow);
-    event.target.setAttribute("aria-pressed", slow);
+  $("relax-pace-label").value = paceText(pace());
+  $("relax-pace").addEventListener("input", () => {
+    $("relax-pace-label").value = paceText(pace());
+    run?.setPace(pace());
   });
 
   /** The atoms of `report` at `positions`, moved so that their centre is the origin. */
@@ -1150,6 +1162,7 @@ const relax = (() => {
       ["steps", frame.steps.toLocaleString()],
       ["energy", h("span", null, energy(frame.energy), h("span", { class: "none" }, `  from ${energy(first)}`))],
       ["largest force", frame.force === null ? none() : `${frame.force.toFixed(3)} kcal/mol/Å`],
+      ["speed", speed() === null ? none() : `${Math.round(speed()).toLocaleString()} steps/s`],
       ["state", state],
     ];
     if (!frame.stereoKept) {
@@ -1197,7 +1210,17 @@ const relax = (() => {
     ctx.stroke();
   }
 
+  /** The steps a second over the last second of frames, or null if unknown. */
+  function speed() {
+    if (recent.length < 2) return null;
+    const [first, last] = [recent[0], recent[recent.length - 1]];
+    return last.time > first.time ? (1000 * (last.steps - first.steps)) / (last.time - first.time) : null;
+  }
+
   function show(frame, reason) {
+    const now = performance.now();
+    recent.push({ steps: frame.steps, time: now });
+    recent = recent.filter((r) => now - r.time <= 1000);
     energies.push(frame.energy);
     view.update(model(frame.positions));
     $("relax-summary").replaceChildren(...summary(frame, reason));
@@ -1215,10 +1238,11 @@ const relax = (() => {
     $("relax-error").hidden = true;
     $("relax-stop").disabled = false;
     const mine = relaxer.relax(smiles, {
-      stepsPerFrame: slow ? 10 : undefined,
+      stepsPerSecond: pace(),
       onBegin: (begun) => {
         report = begun;
         energies = [];
+        recent = [];
         view.show(model(begun.frame.positions));
         show(begun.frame, null);
       },

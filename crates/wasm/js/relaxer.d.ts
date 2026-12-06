@@ -24,14 +24,14 @@ export interface RelaxOptions {
   /** Called with each frame, the last frame included. */
   onFrame?: (frame: Frame & { positions: Float64Array }) => void;
   /**
-   * The number of steps for each frame. Without it, the worker takes as
-   * many steps as fit in `frameInterval`. Use a small number to see the
-   * motion of a small molecule, which otherwise converges in one frame.
+   * The pace, in steps a second. The default, null, is as fast as the
+   * worker can go. A small molecule converges in a few hundred steps, so
+   * use a low pace, such as 100, to see it move.
    */
-  stepsPerFrame?: number;
+  stepsPerSecond?: number | null;
   /** The time between frames, in milliseconds. The default is 33. */
   frameInterval?: number;
-  /** The relaxation stops after this many steps. The default is 20 000. */
+  /** The relaxation stops after this many steps. The default is 100 000. */
   maxSteps?: number;
 }
 
@@ -45,6 +45,11 @@ export interface Run {
     frame: (Frame & { positions: Float64Array }) | null;
     reason: "converged" | "diverged" | "maxSteps" | "stopped";
   }>;
+  /**
+   * Changes the pace while the relaxation runs: steps a second, or null
+   * for as fast as possible.
+   */
+  setPace(stepsPerSecond: number | null): void;
   /** Stops the relaxation. `done` then resolves with reason "stopped". */
   stop(): void;
 }
