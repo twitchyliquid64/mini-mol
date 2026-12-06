@@ -1,4 +1,4 @@
-//! The outside of a molecule.
+//! The van der Waals and solvent-accessible surfaces of a molecule.
 
 use std::f64::consts::PI;
 
@@ -8,8 +8,8 @@ use crate::conformer::Conformer;
 use crate::grid::Grid;
 use crate::{Point3, Vec3};
 
-/// The radius of a water molecule taken as a ball, in ångströms: the
-/// usual probe for the surface a solvent can reach.
+/// The radius of a water molecule modelled as a sphere, in ångströms.
+/// This is the usual probe radius for the solvent-accessible surface.
 pub const WATER: f64 = 1.4;
 
 /// One dot of a molecule's [`surface`].
@@ -18,31 +18,38 @@ pub struct SurfaceDot {
     /// The atom whose sphere the dot is on.
     pub atom: AtomId,
     pub at: Point3,
-    /// How much of the surface the dot stands for, in Å²: its atom's
-    /// sphere shared among the dots the sphere was given.
+    /// The surface area that the dot represents, in Å²: the area of the
+    /// atom's sphere divided by the number of dots put on each sphere.
     pub area: f64,
 }
 
-/// The surface of `conformer` as dots: `dots` of them spread evenly over
-/// a sphere about each atom, less those inside another atom's sphere.
+/// Calculates the surface of `conformer` as dots.
 ///
-/// Each sphere is the atom's van der Waals radius
+/// The function puts `dots` evenly spaced points on a sphere around
+/// each atom. It returns the points that are not inside the sphere of
+/// another atom.
+///
+/// The radius of each sphere is the van der Waals radius of the atom
 /// ([`Element::van_der_waals_radius`](mm_core::Element::van_der_waals_radius))
-/// and `probe` more. With no probe the dots are on the van der Waals
-/// surface. With a probe of 1.4 Å, a water molecule taken as a ball,
-/// they are where the centre of a water can be as it touches the
-/// molecule, and their areas sum to the solvent-accessible surface area:
-/// the method of Shrake and Rupley (J. Mol. Biol. 79, 351, 1973).
+/// plus `probe`, in ångströms. With a probe of zero, the dots are on the
+/// van der Waals surface. With a probe of 1.4 Å ([`WATER`]), the dots
+/// are the positions that the centre of a water molecule can have when
+/// it touches the molecule. The dot areas then sum to the
+/// solvent-accessible surface area. This is the method of Shrake and
+/// Rupley (J. Mol. Biol. 79, 351, 1973).
 ///
-/// The dots come in order of atom. More of them is a finer surface and
-/// a truer area; 100 or so an atom gives the area to a part in a
-/// hundred. Only atoms with positions have a sphere, so a hydrogen held
-/// as a count hides nothing and shows nothing.
+/// The dots are in order of atom id. A larger `dots` gives a finer
+/// surface and a more accurate area. About 100 dots per atom give the
+/// area to within approximately 1%. Only atoms with positions have a
+/// sphere, so an implicit hydrogen neither occludes other atoms nor
+/// contributes dots.
+///
+/// # Examples
 ///
 /// ```
 /// use mm_space::{Conformer, Point3, Positions, surface};
 ///
-/// // Two argon atoms touching: neither hides any of the other.
+/// // Two argon atoms in contact: neither occludes the other.
 /// let argons = mm_parse::smiles::parse("[Ar].[Ar]").unwrap().into_molecule();
 /// let positions = Positions::from_points([Point3::ORIGIN, Point3::new(3.76, 0.0, 0.0)]).unwrap();
 /// let dots = surface(Conformer::new(&argons, &positions).unwrap(), 0.0, 200);
@@ -83,9 +90,10 @@ pub fn surface(conformer: Conformer<'_>, probe: f64, dots: usize) -> Vec<Surface
     found
 }
 
-/// `count` points spread evenly over a sphere of radius one, each as the
-/// step to it from the centre: a spiral from one pole to the other, each
-/// point the golden angle round from the last.
+/// Returns `count` points evenly spaced on the unit sphere, each as the
+/// vector from the centre. The points lie on a spiral from one pole to
+/// the other, and each point is rotated by the golden angle from the
+/// previous point.
 fn sphere(count: usize) -> Vec<Vec3> {
     let golden = PI * (3.0 - 5.0_f64.sqrt());
     (0..count)

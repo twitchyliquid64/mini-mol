@@ -1,42 +1,45 @@
-//! Stereochemistry: how a molecule's atoms are arranged in space, where the
-//! bonds alone leave that open.
+//! Stereochemistry: the spatial arrangement of the atoms of a molecule,
+//! where the bonds do not determine it.
 //!
-//! Two arrangements are held, each against the molecule's own atom ids, so
-//! neither depends on how the molecule was written down:
+//! The crate stores two kinds of configuration. Both refer to the atom ids
+//! of the molecule, so they do not depend on the notation the molecule was
+//! read from:
 //!
-//! - [`Tetrahedral`]: the handedness of an atom with four neighbours, on
+//! - [`Tetrahedral`]: the chirality of an atom with four neighbours, on
 //!   [`AtomRef::stereo`](crate::AtomRef::stereo).
-//! - [`BondStereo`]: whether the atoms either side of a double bond are cis
-//!   or trans, on [`Bond::stereo`](crate::Bond::stereo).
+//! - [`BondStereo`]: the cis/trans configuration of the atoms on the two
+//!   sides of a double bond, on [`Bond::stereo`](crate::Bond::stereo).
 //!
-//! Both are what the source stated. Nothing here checks that an atom is a
-//! true stereocentre: `C[C@H](C)O`, whose two methyls make its two forms
-//! the same molecule, keeps the orientation it was written with. Telling
-//! those apart needs the atoms ranked by symmetry, which belongs with
-//! naming, as do the R/S and E/Z labels.
+//! Both record what the source specified. This module does not check that
+//! an atom is a true stereocentre. For example, the two methyl groups of
+//! `C[C@H](C)O` make its two configurations the same molecule, but the atom
+//! keeps the configuration it was written with. To detect such atoms, the
+//! atoms must be ranked by symmetry. That ranking, and the R/S and E/Z
+//! labels, belong with naming.
 //!
-//! Neither says anything about a page. The wedges and hashes of a drawing
-//! are chosen from these once there is a 2D layout.
+//! Neither type describes a drawing. The wedge and hash bonds of a drawing
+//! are derived from these types after a 2D layout exists.
 //!
-//! Each is kept in one fixed form, so that the same arrangement of the same
-//! atoms is always the same value, however it was given to the builder.
+//! Each type has one canonical form. The same configuration of the same
+//! atoms is always the same value, in whatever order the builder received
+//! it.
 
 use thiserror::Error;
 
 use crate::AtomId;
 
-/// One of the four things around a tetrahedral centre.
+/// One of the four neighbours of a tetrahedral centre.
 ///
-/// Ordered atoms first, by id, then the hydrogen, then the lone pair: the
-/// order [`Tetrahedral::neighbours`] come in.
+/// The ordering puts atoms first, by id, then the hydrogen, then the lone
+/// pair. [`Tetrahedral::neighbours`] returns its neighbours in this order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Neighbour {
     /// An atom bonded to the centre.
     Atom(AtomId),
-    /// The centre's one hydrogen held as a count
+    /// The single implicit hydrogen of the centre
     /// ([`Atom::hydrogens`](crate::Atom::hydrogens)), as in `[C@@H]`.
     Hydrogen,
-    /// The centre's lone pair, as on the sulfur of a sulfoxide.
+    /// The lone pair of the centre, as on the sulfur of a sulfoxide.
     LonePair,
 }
 
@@ -46,7 +49,7 @@ impl From<AtomId> for Neighbour {
     }
 }
 
-/// The way round three neighbours run, seen from the fourth.
+/// The direction of rotation of three neighbours, viewed from the fourth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Winding {
     Clockwise,
@@ -62,12 +65,13 @@ impl Winding {
     }
 }
 
-/// The handedness of a tetrahedral centre.
+/// The chirality of a tetrahedral centre.
 ///
-/// Look from the first of the [`neighbours`](Self::neighbours) towards the
-/// centre: the other three, in order, run [`winding`](Self::winding). The
-/// neighbours are kept sorted, so two centres with the same neighbours have
-/// the same handedness exactly when they have the same winding.
+/// Viewed from the first of the [`neighbours`](Self::neighbours) towards
+/// the centre, the other three neighbours, in order, run in the direction
+/// of [`winding`](Self::winding). The neighbours are stored sorted. Two
+/// centres with the same neighbours therefore have the same chirality if
+/// and only if they have the same winding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Tetrahedral {
     pub(crate) centre: AtomId,
@@ -76,8 +80,9 @@ pub struct Tetrahedral {
 }
 
 impl Tetrahedral {
-    /// Sorts the neighbours, reversing the winding if that took an odd
-    /// number of swaps. The neighbours must be distinct.
+    /// Creates the canonical form: sorts the neighbours, and reverses the
+    /// winding if the sort is an odd permutation. The neighbours must be
+    /// distinct.
     pub(crate) fn new(centre: AtomId, neighbours: [Neighbour; 4], winding: Winding) -> Tetrahedral {
         let mut sorted = neighbours;
         sorted.sort();
@@ -96,21 +101,24 @@ impl Tetrahedral {
         self.centre
     }
 
-    /// The four neighbours, sorted: atoms by id, then the hydrogen, then the
-    /// lone pair.
+    /// Returns the four neighbours, sorted: atoms by id, then the hydrogen,
+    /// then the lone pair.
     pub const fn neighbours(&self) -> [Neighbour; 4] {
         self.neighbours
     }
 
-    /// The way the last three [`neighbours`](Self::neighbours) run, seen
-    /// from the first.
+    /// Returns the direction in which the last three
+    /// [`neighbours`](Self::neighbours) run, viewed from the first.
     pub const fn winding(&self) -> Winding {
         self.winding
     }
 
-    /// The way the last three of `order` run, seen from its first: the same
-    /// centre, read with its neighbours in another order. `None` unless
-    /// `order` is this centre's four neighbours.
+    /// Returns the winding of this centre for its neighbours taken in
+    /// `order`: the direction in which the last three of `order` run, viewed
+    /// from the first.
+    ///
+    /// Returns `None` if `order` is not a permutation of the four neighbours
+    /// of this centre.
     pub fn winding_of(&self, order: [Neighbour; 4]) -> Option<Winding> {
         let mut sorted = order;
         sorted.sort();
@@ -124,7 +132,7 @@ impl Tetrahedral {
     }
 }
 
-/// Whether sorting `order` takes an odd number of swaps.
+/// Returns whether sorting `order` is an odd permutation.
 fn is_odd(order: &[Neighbour; 4]) -> bool {
     let mut inversions = 0;
     for i in 0..4 {
@@ -137,7 +145,8 @@ fn is_odd(order: &[Neighbour; 4]) -> bool {
     inversions % 2 == 1
 }
 
-/// Which sides of a double bond two atoms are on, one at each end.
+/// The relative position of two atoms across a double bond, one atom at
+/// each end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Geometry {
     /// On the same side.
@@ -155,12 +164,13 @@ impl Geometry {
     }
 }
 
-/// The arrangement around a double bond: one neighbour of each end, and
-/// whether those two are cis or trans across the bond.
+/// The configuration of a double bond: one reference neighbour at each end,
+/// and whether those two neighbours are cis or trans across the bond.
 ///
-/// The neighbour named at each end is the one with the lowest id. Where an
-/// end has a second neighbour, it is on the other side;
-/// [`Molecule::geometry`](crate::Molecule::geometry) answers for any pair.
+/// The reference neighbour at each end is the neighbour with the lowest id.
+/// If an end has a second neighbour, that neighbour is on the opposite side.
+/// [`Molecule::geometry`](crate::Molecule::geometry) returns the geometry
+/// for any pair of neighbours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BondStereo {
     pub(crate) references: (AtomId, AtomId),
@@ -168,20 +178,21 @@ pub struct BondStereo {
 }
 
 impl BondStereo {
-    /// The reference neighbour at each end, in the order of
-    /// [`Bond::atoms`](crate::Bond::atoms): the first is bonded to the
-    /// bond's first atom.
+    /// Returns the reference neighbour at each end, in the order of
+    /// [`Bond::atoms`](crate::Bond::atoms). The first reference is bonded to
+    /// the first atom of the bond.
     pub const fn references(&self) -> (AtomId, AtomId) {
         self.references
     }
 
-    /// Whether the two [`references`](Self::references) are cis or trans.
+    /// Returns whether the two [`references`](Self::references) are cis or
+    /// trans.
     pub const fn geometry(&self) -> Geometry {
         self.geometry
     }
 }
 
-/// Why a stereo arrangement could not be set on a molecule.
+/// The reason a stereo configuration could not be set on a molecule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum StereoError {
     #[error("atom {0} is not in this molecule")]

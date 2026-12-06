@@ -1,12 +1,13 @@
-//! A [`Scene`] drawn in the characters of a terminal.
+//! Output of a [`Scene`] as terminal characters.
 //!
-//! Lines are drawn in braille, each character a cell of two dots by four,
-//! so a line can pass through a character at eight places. A terminal's
-//! characters are about twice as tall as wide, which makes the dots near
-//! enough square. Labels are written as themselves, a character to a
-//! cell, over whatever lines pass through.
+//! Lines are drawn with braille characters. Each character is a cell of
+//! two dots by four dots, so a line can set any of eight dots in a
+//! character. A terminal character is about twice as tall as it is wide,
+//! so the dots are approximately square. Labels are written as ordinary
+//! characters, one character in each cell, and replace any line dots in
+//! those cells.
 //!
-//! The scene's units are dots.
+//! The unit of the scene is one dot.
 
 use mm_core::Element;
 use mm_layout::{Layout, Point};
@@ -16,23 +17,25 @@ use crate::bond::Shape;
 use crate::label::{Label, Level, Run, Stack};
 use crate::scene::{Pen, Placed, Rect, Scene};
 
-/// How many dots wide a cell is, and how many tall.
+/// The width and height of a cell, in dots.
 const CELL: (i64, i64) = (2, 4);
 
-/// The fewest dots a bond is drawn with, however little room there is:
-/// any shorter and a double bond's two lines run together.
+/// The minimum drawn length of a bond, in dots, whatever the available
+/// width. In a shorter bond, the two lines of a double bond merge.
 const SHORTEST_BOND: f64 = 6.0;
 
-/// The gap between the lines of a double bond, in dots: two clear rows
-/// between them, so that they still read as two on a slant.
+/// The gap between the lines of a double bond, in dots. This leaves two
+/// empty rows of dots between the lines, so that they stay separate when
+/// the bond is diagonal.
 const DOUBLE_GAP: f64 = 3.0;
 
-/// Columns left for the labels of atoms at the sides, when fitting a
-/// drawing to a width.
+/// The number of columns reserved for the labels of atoms at the left
+/// and right edges when a drawing is fitted to a width.
 const LABEL_ROOM: f64 = 4.0;
 
-/// A label as a terminal draws it: characters, each with the column and
-/// row of its cell, counted from the cell the scene's origin is in.
+/// A typeset label for text output: its characters, each with the column
+/// and row of its cell. Columns and rows are counted from the cell that
+/// contains the origin of the scene.
 #[derive(Debug, Clone)]
 struct Type {
     element: Element,
@@ -69,8 +72,11 @@ pub(crate) fn text(layout: &Layout<'_>, style: &TextStyle) -> String {
     canvas.render()
 }
 
-/// How many dots long a bond is drawn: as long as `style` asks, or as
-/// long as fits its width, but no shorter than [`SHORTEST_BOND`].
+/// Returns the drawn length of a bond, in dots.
+///
+/// This is the length that `style` specifies, reduced if necessary to
+/// fit the drawing in the `columns` of `style`, but not less than
+/// [`SHORTEST_BOND`].
 fn fitted(layout: &Layout<'_>, style: &TextStyle) -> f64 {
     let wanted = style.bond_length * CELL.0 as f64;
     let (Some(columns), Some((low, high))) = (style.columns, layout.bounds()) else {
@@ -84,13 +90,17 @@ fn fitted(layout: &Layout<'_>, style: &TextStyle) -> f64 {
     wanted.min(room / across).max(SHORTEST_BOND)
 }
 
-/// How far a point is moved, in dots, before it is given a dot. A part of
-/// a molecule is centred on the origin, so many a line lies just where two
-/// rows of dots meet, give or take the last bit of its arithmetic; without
-/// this, each of its ends would fall on either side by chance.
+/// The offset, in dots, that is added to a point before it is assigned
+/// to a dot.
+///
+/// A component of a molecule is centred on the origin, so many lines lie
+/// on the boundary between two rows of dots, to within rounding error.
+/// Without the offset, rounding error decides which row each end of such
+/// a line is assigned to.
 const NUDGE: f64 = 0.25;
 
-/// The dot `point` is in, across and down from the scene's origin.
+/// Returns the dot that contains `point`, as x and y counts of dots from
+/// the origin of the scene.
 fn dot_of(point: Point) -> (i64, i64) {
     (
         (point.x + NUDGE).floor() as i64,
@@ -98,15 +108,17 @@ fn dot_of(point: Point) -> (i64, i64) {
     )
 }
 
-/// The column and row of the cell holding `point`.
+/// Returns the column and row of the cell that contains `point`.
 fn cell_of(point: Point) -> (i64, i64) {
     let (x, y) = dot_of(point);
     (x.div_euclid(CELL.0), y.div_euclid(CELL.1))
 }
 
-/// Sets `label` in type for the atom drawn at `at`: the symbol in the
-/// atom's cell, or over it if it has two letters, and the rest in the
-/// cells either side.
+/// Typesets `label` for the atom at `at`.
+///
+/// A one-letter symbol is in the cell of the atom. A two-letter symbol
+/// is centred on the atom as closely as whole cells permit. The other
+/// parts of the label are in the cells on each side.
 fn typeset(label: &Label, at: Point) -> Placed<Type> {
     let (dot, _) = dot_of(at);
     let (_, row) = cell_of(at);
@@ -162,9 +174,10 @@ fn typeset(label: &Label, at: Point) -> Placed<Type> {
     }
 }
 
-/// The characters `run` is written with, one to a cell: a subscript or
-/// superscript is written in the small raised and lowered figures there
-/// are characters for.
+/// Returns the characters that represent `run`, one for each cell.
+///
+/// Subscript digits, and superscript digits and signs, are replaced by
+/// the Unicode subscript and superscript characters.
 fn characters(run: &Run) -> Vec<char> {
     run.text
         .chars()
@@ -181,14 +194,18 @@ fn characters(run: &Run) -> Vec<char> {
         .collect()
 }
 
-/// The small figure for `digit`, in the run of them that starts at `zero`.
+/// Returns the subscript or superscript character for `digit`, from the
+/// consecutive block of such characters that starts at `zero`.
 fn small(digit: char, zero: char) -> char {
     char::from_u32(zero as u32 + (digit as u32 - '0' as u32)).unwrap_or(digit)
 }
 
-/// The usual colours for the commoner elements, as the number of a
-/// terminal's bright colour, which reads on a dark background and a light
-/// one. `None` is the terminal's own colour for text.
+/// Returns the conventional colour of the more common elements, as an
+/// ANSI colour code.
+///
+/// Most of the codes are bright colours, which are legible on both dark
+/// and light backgrounds. `None` means the default text colour of the
+/// terminal.
 fn colour(element: Element) -> Option<u8> {
     match element {
         Element::Nitrogen => Some(94),
@@ -201,20 +218,20 @@ fn colour(element: Element) -> Option<u8> {
     }
 }
 
-/// What is in one character of a [`Canvas`].
+/// The content of one character of a [`Canvas`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cell {
-    /// Dots of a line, as the bits of a braille character: none set is
-    /// an empty cell.
+    /// The dots of lines, as the bits of a braille character. A value of
+    /// 0 is an empty cell.
     Dots(u8),
     /// A character of a label, and its colour.
     Letter(char, Option<u8>),
 }
 
-/// A grid of characters to draw on, by dot or by cell.
+/// A grid of characters that can be drawn on by dot or by cell.
 struct Canvas {
-    /// The column and row, counted from the scene's origin, of the cell
-    /// at the top left.
+    /// The column and row of the top-left cell, counted from the origin
+    /// of the scene.
     origin: (i64, i64),
     columns: usize,
     /// Row by row.
@@ -222,7 +239,8 @@ struct Canvas {
 }
 
 impl Canvas {
-    /// A blank canvas of whole cells that holds `extent`, a box in dots.
+    /// Creates an empty canvas of whole cells that contains `extent`, a
+    /// rectangle in dots.
     fn holding(extent: Rect) -> Canvas {
         let origin = cell_of(Point::new(extent.left, extent.top));
         let (right, bottom) = cell_of(Point::new(extent.right, extent.bottom));
@@ -235,8 +253,8 @@ impl Canvas {
         }
     }
 
-    /// The cell at `column` and `row`, counted from the scene's origin,
-    /// if the canvas has it.
+    /// Returns the cell at `column` and `row`, counted from the origin of
+    /// the scene, or `None` if the cell is outside the canvas.
     fn cell(&mut self, column: i64, row: i64) -> Option<&mut Cell> {
         let (column, row) = (column - self.origin.0, row - self.origin.1);
         if !(0..self.columns as i64).contains(&column) || row < 0 {
@@ -246,8 +264,9 @@ impl Canvas {
             .get_mut(row as usize * self.columns + column as usize)
     }
 
-    /// Sets the dot at `x` and `y`, counted in dots from the scene's
-    /// origin. A dot where a letter is, or off the canvas, is lost.
+    /// Sets the dot at `x` and `y`, counted in dots from the origin of
+    /// the scene. A dot in a cell that holds a letter, or outside the
+    /// canvas, is ignored.
     fn dot(&mut self, x: i64, y: i64) {
         // Braille numbers its dots down the left column, then the right,
         // but for the bottom row, which was added later.
@@ -258,14 +277,15 @@ impl Canvas {
         }
     }
 
-    /// Writes `c` in the cell at `column` and `row`, over anything there.
+    /// Writes `c` in the cell at `column` and `row`, and replaces the
+    /// previous content of the cell.
     fn write(&mut self, column: i64, row: i64, c: char, colour: Option<u8>) {
         if let Some(cell) = self.cell(column, row) {
             *cell = Cell::Letter(c, colour);
         }
     }
 
-    /// Draws a line a dot thick between two points, in dots.
+    /// Draws a line one dot thick between two points, given in dots.
     fn line(&mut self, from: Point, to: Point) {
         let ((mut x, mut y), (x1, y1)) = (dot_of(from), dot_of(to));
         // Bresenham's: step along the longer way, and across whenever
@@ -290,8 +310,10 @@ impl Canvas {
         }
     }
 
-    /// Fills the outline with `corners`, in dots: every dot whose middle
-    /// is inside, and the outline itself, so that a thin end is not lost.
+    /// Fills the polygon with vertices `corners`, given in dots.
+    ///
+    /// Sets every dot whose centre is inside the polygon, and also draws
+    /// the outline, so that a narrow end of the polygon stays visible.
     fn fill(&mut self, corners: &[Point]) {
         let Some(bounds) = corners.iter().map(|&p| Rect::at(p)).reduce(Rect::union) else {
             return;
@@ -325,8 +347,10 @@ impl Canvas {
         }
     }
 
-    /// The canvas as text, a line to a row, with the empty rows above and
-    /// below and the empty columns either side left off.
+    /// Returns the canvas as text, with one line for each row.
+    ///
+    /// Empty rows at the top and bottom, empty columns on the left, and
+    /// trailing empty cells in each row are omitted.
     fn render(&self) -> String {
         let empty = |cell: &Cell| *cell == Cell::Dots(0);
         let rows: Vec<&[Cell]> = self

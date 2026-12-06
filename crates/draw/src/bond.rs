@@ -1,4 +1,4 @@
-//! The lines that make up each bond.
+//! The lines and polygons that draw each bond.
 
 use mm_core::{AtomId, AtomMap, BondOrder, BondRef};
 use mm_layout::{Point, Wedge, WedgeStyle};
@@ -7,29 +7,34 @@ use crate::scene::{Pen, Rect};
 
 pub(crate) type Line = (Point, Point);
 
-/// One piece of a drawn bond.
+/// One shape of a drawn bond.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Shape {
     /// A stroked line.
     Line(Line),
-    /// A filled outline.
+    /// A filled polygon.
     Polygon(Vec<Point>),
 }
 
-/// Where a double bond's second line goes.
+/// The position of the second line of a double bond.
 enum Second {
-    /// Both lines straddle the line between the atoms.
+    /// The two lines are symmetric about the line between the atoms.
     Straddling,
-    /// One line between the atoms, and a shorter one beside it: to the left
-    /// going from the bond's first atom to its second for 1, the right for
-    /// -1. In image coordinates, where y runs down, that is as seen on the
-    /// page mirrored, which matters to nothing here.
+    /// One line is between the atoms, and a shorter line is beside it.
+    /// The value is 1 for the left side, in the direction from the first
+    /// atom of the bond to the second, and -1 for the right side. Left
+    /// and right are as in a y-up coordinate system. In image
+    /// coordinates, where y increases downwards, they appear exchanged,
+    /// which has no effect on the code that uses this value.
     Beside(f64),
 }
 
-/// The shapes for `bond`, between atoms drawn at `points`, stopping
-/// short of any label at either end. A `wedge` is drawn in place of a
-/// single bond's line.
+/// Returns the shapes for `bond`, between atoms at the positions in
+/// `points`.
+///
+/// The shapes stop at the `keep_clear` rectangle of a label at either
+/// end. If `wedge` is `Some` and the bond is single, a wedge replaces the
+/// line of the bond.
 pub(crate) fn shapes(
     bond: BondRef<'_>,
     wedge: Option<Wedge>,
@@ -55,7 +60,8 @@ pub(crate) fn shapes(
         .collect()
 }
 
-/// A wedge from its narrow point at `start` to its wide end at `end`.
+/// Returns the shapes of a wedge with its narrow end at `start` and its
+/// wide end at `end`.
 fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, pen: &Pen) -> Vec<Shape> {
     let length = start.distance(end);
     if length < 1e-9 {
@@ -85,8 +91,9 @@ fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, pen: &Pen) -> Vec<S
     }
 }
 
-/// The lines for `bond`, between atoms drawn at `points`, stopping short
-/// of any label at either end.
+/// Returns the lines for `bond`, between atoms at the positions in
+/// `points`. The lines stop at the `keep_clear` rectangle of a label at
+/// either end.
 fn lines(
     bond: BondRef<'_>,
     points: &AtomMap<Point>,
@@ -139,7 +146,13 @@ fn lines(
         .collect()
 }
 
-/// Which way to draw double bond `bond`.
+/// Returns the position of the second line of the double bond `bond`.
+///
+/// For a ring bond, the second line is inside the ring. If the bond is
+/// in several rings, a six-membered ring is preferred, and then the
+/// smallest ring. For a bond with no other neighbours at one end, as in
+/// C=O, the lines straddle the bond. Otherwise the second line is on the
+/// side that has more neighbours.
 fn second_line(bond: BondRef<'_>, points: &AtomMap<Point>) -> Second {
     let (mol, id) = (bond.molecule(), bond.id());
     let (a, b) = bond.atoms();
@@ -185,8 +198,13 @@ fn second_line(bond: BondRef<'_>, points: &AtomMap<Point>) -> Second {
     Second::Beside(if balance >= 0.0 { 1.0 } else { -1.0 })
 }
 
-/// The line from `start` to `end` with its start moved out of `rect`, or
-/// `None` if none of it is outside.
+/// Returns the new start of the line from `start` to `end` after it is
+/// clipped to stay outside `rect`.
+///
+/// If the line meets `rect`, the new start is the point where the line
+/// leaves `rect`. If the line does not meet `rect`, or `rect` is `None`,
+/// the new start is `start`. If the line ends inside `rect`, returns
+/// `None`.
 fn clear_of(start: Point, end: Point, rect: Option<Rect>) -> Option<Point> {
     let Some(rect) = rect else { return Some(start) };
     let step = end - start;

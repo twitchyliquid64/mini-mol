@@ -1,4 +1,4 @@
-//! Laying out one ring system on its own, before it is placed in the
+//! Layout of one ring system separately, before it is placed in the
 //! molecule.
 
 use std::cmp::Reverse;
@@ -15,20 +15,24 @@ use crate::point::{Point, centroid, crowding};
 use crate::quality::{ON_BOND, TOO_CLOSE};
 use crate::templates;
 
-/// How a ring system is drawn on its own, before it is placed in the
+/// The candidate drawings of one ring system, before it is placed in the
 /// molecule.
 pub(crate) struct SystemLayout<'m> {
     pub frame: Frame<'m>,
-    /// Ways to draw it, each in a frame of its own, the one preferred
-    /// first: a point for each atom, by its number in `frame`. Where there
-    /// are several, whichever suits the whole molecule best is used.
+    /// The candidate drawings, preferred drawing first. Each drawing has
+    /// its own coordinate frame and holds one point for each atom, indexed
+    /// by atom number in `frame`. If there are several, assembly uses the
+    /// one that gives the best layout of the whole molecule.
     pub drawings: Vec<Vec<Point>>,
-    /// Whether it is drawn from a template, which has a right way up.
+    /// Whether the drawings come from a template. A template has a fixed
+    /// orientation.
     pub from_template: bool,
 }
 
-/// The ways to draw `system`: from a template if one has its skeleton,
-/// otherwise ring by ring.
+/// Returns the candidate drawings of `system`.
+///
+/// If a template matches the skeleton of the system, the drawings come
+/// from the template. Otherwise the system is laid out ring by ring.
 pub(crate) fn layout_system<'m>(mol: &'m Molecule, system: &'m RingSystem) -> SystemLayout<'m> {
     let frame = Frame::new(mol, system);
     let drawings = templates::drawings(&frame);
@@ -90,14 +94,21 @@ pub(crate) fn layout_system<'m>(mol: &'m Molecule, system: &'m RingSystem) -> Sy
     }
 }
 
-/// Redraws the double bonds of the system whose stated cis or trans
-/// `drawing` gets wrong. A ring drawn as a regular polygon has every double
-/// bond in it cis, so trans-cyclodecene needs this: one end of the bond is
-/// reflected in the line through its two neighbours on the ring, which
-/// keeps every bond its length and turns that corner of the ring inwards.
-/// Either end can be, if it is on no other ring; the one that leaves the
-/// fewest faults is, and an end with nothing else on it before one that
-/// has. Nothing is done where every way makes the drawing worse.
+/// Corrects the double bonds of the system that `drawing` shows with the
+/// opposite of their specified cis/trans geometry.
+///
+/// A ring drawn as a regular polygon has every double bond in it cis, so
+/// a ring such as trans-cyclodecene needs this correction. One atom of
+/// the double bond is reflected in the line through its two neighbours in
+/// the ring. The reflection keeps every bond length and turns that corner
+/// of the ring inwards.
+///
+/// Either atom of the bond is a candidate if it has exactly two
+/// neighbours in the ring system. The function uses the candidate that
+/// leaves the fewest incorrect geometries, then the fewest faults, and
+/// then the one with the fewest substituents. It makes no change if no
+/// candidate reduces the number of incorrect geometries without adding
+/// faults.
 fn keep_ring_geometry(frame: &Frame, drawing: &mut [Point]) {
     let mol = frame.mol;
     for &id in frame.system.bonds() {
@@ -137,9 +148,9 @@ fn keep_ring_geometry(frame: &Frame, drawing: &mut [Point]) {
     }
 }
 
-/// How many pairs of atoms of the system, across a double bond whose
-/// geometry is stated, `drawing` draws cis where it is trans or trans where
-/// it is cis.
+/// Returns the number of pairs of atoms of the system, across a double
+/// bond with specified geometry, that `drawing` shows with the opposite
+/// geometry.
 fn wrong_in_system(frame: &Frame, drawing: &[Point]) -> usize {
     let bonds = frame.system.bonds().iter().copied();
     geometry_tally(frame.mol, bonds, |atom| {
@@ -148,17 +159,20 @@ fn wrong_in_system(frame: &Frame, drawing: &[Point]) -> usize {
     .1
 }
 
-/// What is wrong with `drawing` as a drawing of the system on its own:
-/// bonds crossing, atoms too near each other, and atoms on bonds, counted.
+/// Returns the number of faults of `drawing` as a drawing of the system
+/// alone: bond crossings, pairs of atoms that are too close, and atoms on
+/// bonds.
 fn faults(frame: &Frame, drawing: &[Point]) -> usize {
     crossings(drawing, &frame.bonds)
         + close_pairs(drawing, TOO_CLOSE)
         + near_bonds(drawing, &frame.bonds, ON_BOND).count()
 }
 
-/// Places `ring` as a regular polygon, with the atom at `anchor` in the
-/// ring's order at `at` and the ring's centre in direction `inward` from it.
-/// Atoms already placed are left where they are.
+/// Places `ring` as a regular polygon with unit sides.
+///
+/// The atom at index `anchor` of `ring` is at `at`, and the centre of the
+/// ring is in direction `inward` from it. Atoms that are already placed
+/// keep their positions.
 fn polygon(ring: &[usize], anchor: usize, at: Point, inward: f64, placed: &mut [Option<Point>]) {
     let n = ring.len();
     let radius = 0.5 / (PI / n as f64).sin();
@@ -169,8 +183,10 @@ fn polygon(ring: &[usize], anchor: usize, at: Point, inward: f64, placed: &mut [
     }
 }
 
-/// Places the atoms of `ring` not yet placed. Each run of them is strung
-/// between the placed atoms either side of it.
+/// Places the atoms of `ring` that are not yet placed.
+///
+/// Each run of consecutive unplaced atoms is placed on an arc between the
+/// placed atoms at its two ends.
 fn close(frame: &Frame, ring: &[usize], placed: &mut [Option<Point>]) {
     let n = ring.len();
     let is_placed: Vec<bool> = ring.iter().map(|&a| placed[a].is_some()).collect();
@@ -235,13 +251,14 @@ fn close(frame: &Frame, ring: &[usize], placed: &mut [Option<Point>]) {
     }
 }
 
-/// `count` points strung from `from` to `to` on a circular arc, so that
-/// every step along it, the ends included, is one bond long. `side` is 1 for
-/// an arc bulging to the left of the line from `from` to `to`, -1 for the
-/// right.
+/// Returns `count` points on a circular arc from `from` to `to`.
 ///
-/// If the ends are too far apart for that, the points are spaced evenly on
-/// the straight line between them.
+/// Each step along the arc, including the steps to `from` and `to`, is
+/// one bond length. `side` is 1 for an arc that curves to the left of the
+/// line from `from` to `to`, and -1 for an arc that curves to the right.
+///
+/// If `from` and `to` are too far apart for such an arc, or coincide, the
+/// points are spaced evenly on the straight line between them.
 fn arc(from: Point, to: Point, count: usize, side: f64) -> Vec<Point> {
     let steps = (count + 1) as f64;
     let chord = from.distance(to);
@@ -277,12 +294,13 @@ fn arc(from: Point, to: Point, count: usize, side: f64) -> Vec<Point> {
         .collect()
 }
 
-/// Two bonds of an atom nearer than this, in radians, read as one.
+/// The angle between two bonds of an atom, in radians, below which they
+/// look like one bond.
 const SQUASHED: f64 = 35.0 * PI / 180.0;
 
-/// Whether every bond of the system is about one long, its atoms and bonds
-/// are well clear of each other, no two of its bonds cross, and no atom
-/// with something hanging off it is shut in.
+/// Returns whether `drawing` has none of these faults: a bond length more
+/// than 5% from one unit, atoms too close together, an atom too close to
+/// a bond, crossed bonds, or a substituted atom enclosed by a ring.
 fn is_clean(frame: &Frame, drawing: &[Point]) -> bool {
     uneven_bonds(drawing, &frame.bonds, 0.05) == 0
         && close_pairs(drawing, TOO_CLOSE) == 0
@@ -291,13 +309,15 @@ fn is_clean(frame: &Frame, drawing: &[Point]) -> bool {
         && near_bonds(drawing, &frame.bonds, ON_BOND).next().is_none()
 }
 
-/// How many bonds leave the system from an atom shut in by its rings, as
-/// `drawing` has it. What hangs off such an atom has nowhere to go but over
-/// the ring's bonds.
+/// Returns the number of bonds that leave the system from an atom that
+/// its rings enclose in `drawing`. A substituent on such an atom must
+/// cross the bonds of the ring.
 ///
-/// An atom is shut in if every way out, half a bond along the middle of a
-/// gap between its ring bonds, is inside a ring. The nitrogen bridging
-/// tropane is, though it is on both of its rings.
+/// For each gap between the ring bonds of an atom, a probe point is half
+/// a bond length from the atom along the bisector of the gap. The atom is
+/// enclosed if every probe point is inside a ring. For example, the
+/// bridging nitrogen of tropane can be enclosed although it is a member
+/// of both rings.
 fn enclosed(frame: &Frame, drawing: &[Point]) -> usize {
     let outlines: Vec<Vec<Point>> = frame
         .rings
@@ -334,8 +354,8 @@ fn enclosed(frame: &Frame, drawing: &[Point]) -> usize {
     count
 }
 
-/// Whether `point` is inside the polygon `outline`, by counting how many of
-/// its edges a ray to the right crosses.
+/// Returns whether `point` is inside the polygon `outline`. Uses the
+/// parity of the number of edges that a ray in the +x direction crosses.
 fn contains(outline: &[Point], point: Point) -> bool {
     let mut inside = false;
     for (i, &a) in outline.iter().enumerate() {
@@ -350,29 +370,39 @@ fn contains(outline: &[Point], point: Point) -> bool {
     inside
 }
 
-/// Lays the system out again by stress majorisation: atoms are moved until
-/// the distance between each pair is as near as it can be to the number of
-/// bonds between them.
+/// Lays out the system again as a whole, and returns the best candidate
+/// drawings, best first.
 ///
-/// That settles on whatever arrangement is nearest where it starts, crossed
-/// bonds and all, so it is started several ways: from the positions given,
-/// with each of the larger rings as the outline and the other atoms bunched
-/// inside it, and from the Tutte embedding with each of the larger rings as
-/// the outline, which is also a candidate as it is. The one with fewest
-/// faults rank first: a crossed bond or a substituted atom shut inside a
-/// ring counting three, an atom lying on a bond or with its bonds drawn
-/// straight through or squashed together two, and a pair of atoms too
-/// close one; then the one closest to its target distances. Each Tutte
-/// start is also relaxed with its outline held still, which spreads the
-/// atoms inside without letting them out.
+/// The main method is stress majorisation. It moves the atoms until the
+/// distance between each pair is as close as possible to the number of
+/// bonds between them. It converges to a local minimum near its starting
+/// positions, which can keep crossed bonds, so it runs from several
+/// starts:
 ///
-/// The best few are returned, best first: which suits the molecule best
-/// can depend on what hangs off the system.
+/// - the positions in `drawing`;
+/// - for each of the 4 largest rings, that ring as the outline with the
+///   other atoms clustered inside it;
+/// - for each of the 8 largest rings, the Tutte embedding with that ring
+///   as the outline. This start is relaxed twice, once with all atoms
+///   free and once with the outline fixed. The fixed outline spreads the
+///   inner atoms but keeps them inside. The unrelaxed Tutte embedding is
+///   also a candidate.
 ///
-/// It does not make regular polygons, but it draws a cage with no
-/// template of its own the usual way, one of its rings as the outline and
-/// the rest inside: bicyclo[1.1.1]pentane as a rhombus with a bridge
-/// across.
+/// Each candidate is scaled to a mean bond length of one. The candidates
+/// are ranked by weighted faults and then by stress, which is the
+/// deviation from the target distances. The weights are 3 for a crossed
+/// bond or a substituted atom enclosed by a ring, 2 for an atom on a bond
+/// or an atom with [badly bent](badly_bent) bonds, and 1 for a pair of
+/// atoms that are too close.
+///
+/// The function returns the best [`RELAXED_KEPT`] candidates, because the
+/// best drawing for the molecule can depend on the substituents of the
+/// system.
+///
+/// The result does not have regular polygons. For a cage that has no
+/// template, it gives the usual drawing, with one ring as the outline and
+/// the other atoms inside. For example, bicyclo[1.1.1]pentane is a
+/// rhombus with a bridge across it.
 fn relax(frame: &Frame, drawing: &[Point]) -> Vec<Vec<Point>> {
     let n = frame.len();
     let bonds = &frame.bonds;
@@ -432,12 +462,16 @@ fn relax(frame: &Frame, drawing: &[Point]) -> Vec<Vec<Point>> {
         .collect()
 }
 
-/// How many of its best drawings [`relax`] returns.
+/// The maximum number of drawings that [`relax`] returns.
 const RELAXED_KEPT: usize = 3;
 
-/// How many atoms of a ring system have bonds that read wrongly: an atom on
-/// two bonds drawn straight through, which looks like no atom at all, or
-/// two bonds so close together they look like one.
+/// Returns the number of atoms of a ring system whose bonds are drawn at
+/// misleading angles.
+///
+/// An atom counts if it has exactly two bonds and they are almost
+/// collinear ([`STRAIGHT`]), which hides the atom. It also counts if two
+/// of its bonds are less than [`SQUASHED`] apart, which makes them look
+/// like one bond.
 fn badly_bent(points: &[Point], bonds: &[(usize, usize)]) -> usize {
     let mut directions = vec![Vec::new(); points.len()];
     for &(a, b) in bonds {
@@ -458,7 +492,7 @@ fn badly_bent(points: &[Point], bonds: &[(usize, usize)]) -> usize {
         .count()
 }
 
-/// `points` scaled so the `bonds` are one long on average.
+/// Returns `points` scaled so that the mean length of `bonds` is one.
 fn scaled(points: Vec<Point>, bonds: &[(usize, usize)]) -> Vec<Point> {
     let total: f64 = bonds
         .iter()
@@ -468,10 +502,11 @@ fn scaled(points: Vec<Point>, bonds: &[(usize, usize)]) -> Vec<Point> {
     points.into_iter().map(|p| p * scale).collect()
 }
 
-/// Tutte's embedding of a ring system: `outline` as a regular polygon, and
-/// every other atom at the middle of its neighbours. Where the outline
-/// bounds a face of a drawing with no crossings, as it does for cubane and
-/// adamantane, this is such a drawing.
+/// Returns the Tutte embedding of a ring system: `outline` is a regular
+/// polygon, and every other atom is at the centroid of its neighbours.
+///
+/// If the outline is a face of some planar drawing of the system, as it
+/// is for cubane and adamantane, the embedding has no crossings.
 fn tutte(outline: &[usize], n: usize, bonds: &[(usize, usize)]) -> Vec<Point> {
     let k = outline.len();
     let radius = 0.5 / (PI / k as f64).sin();
@@ -503,7 +538,8 @@ fn tutte(outline: &[usize], n: usize, bonds: &[(usize, usize)]) -> Vec<Point> {
     points
 }
 
-/// The number of bonds between each pair of `n` atoms joined by `bonds`.
+/// Returns the topological distance (the number of bonds on the shortest
+/// path) between each pair of `n` atoms connected by `bonds`.
 fn hops(n: usize, bonds: &[(usize, usize)]) -> Vec<Vec<usize>> {
     let mut neighbours = vec![Vec::new(); n];
     for &(a, b) in bonds {
@@ -526,8 +562,10 @@ fn hops(n: usize, bonds: &[(usize, usize)]) -> Vec<Vec<usize>> {
     hops
 }
 
-/// How far `points` are from being `hops` apart, weighted as majorisation
-/// weights them.
+/// Returns the stress of `points`: the sum over pairs of the squared
+/// difference between the distance and the target distance in `hops`,
+/// divided by the squared target distance. [`majorise`] uses the same
+/// weights.
 fn stress(points: &[Point], hops: &[Vec<usize>]) -> f64 {
     let mut total = 0.0;
     for i in 0..points.len() {
@@ -540,9 +578,11 @@ fn stress(points: &[Point], hops: &[Vec<usize>]) -> f64 {
     total
 }
 
-/// Moves `points` towards being `hops` apart, by the SMACOF iteration. The
-/// points marked in `fixed` stay where they are; with none marked, all
-/// move.
+/// Moves `points` towards the target distances in `hops` with the SMACOF
+/// iteration.
+///
+/// The points marked in `fixed` do not move. If `fixed` is empty, all
+/// points move.
 fn majorise(mut points: Vec<Point>, hops: &[Vec<usize>], fixed: &[bool]) -> Vec<Point> {
     let is_fixed = |i: usize| fixed.get(i).copied().unwrap_or(false);
     let n = points.len();

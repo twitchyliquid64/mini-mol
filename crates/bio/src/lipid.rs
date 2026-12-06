@@ -1,5 +1,5 @@
-//! Lipids: fatty acids, the glycerides and phospholipids they make with
-//! glycerol, and steroids.
+//! Lipids: fatty acids, the glycerides and phospholipids that they form
+//! with glycerol, and steroids.
 
 use std::sync::OnceLock;
 
@@ -11,25 +11,26 @@ use crate::named::{Named, reference};
 /// A double bond of a fatty acid's chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DoubleBond {
-    /// The number of the lower of its two carbons, counting the acid's
-    /// carbon as 1: oleic acid's is 9.
+    /// The number of the lower of its two carbons, where the acid carbon
+    /// is carbon 1: 9 for oleic acid.
     pub position: usize,
-    /// Whether the chain goes on cis or trans across it, where stated.
+    /// The geometry of the chain across the bond, cis or trans, if it is
+    /// specified.
     pub geometry: Option<Geometry>,
 }
 
 /// A fatty acid, free or as the acyl chain of an ester: an unbranched
-/// chain of four or more carbons, single and double bonds only, from the
-/// carbon of the acid to a methyl.
+/// chain of four or more carbons, with single and double bonds only, from
+/// the acid carbon to a methyl group.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FattyAcid {
-    /// The carbons, from the acid's.
+    /// The carbons, starting from the acid carbon.
     pub carbons: Vec<AtomId>,
     pub double_bonds: Vec<DoubleBond>,
 }
 
-/// Fatty acids with names: carbons, where the double bonds are, and
-/// whether they are cis or trans.
+/// The named fatty acids: name, number of carbons, positions of the
+/// double bonds, and their geometry (cis or trans).
 const NAMED: [(&str, usize, &[usize], Geometry); 22] = [
     ("butyric acid", 4, &[], Geometry::Cis),
     ("caproic acid", 6, &[], Geometry::Cis),
@@ -66,8 +67,9 @@ const NAMED: [(&str, usize, &[usize], Geometry); 22] = [
 ];
 
 impl FattyAcid {
-    /// Carbons and double bonds, with where the double bonds are and Z or
-    /// E for those whose geometry is stated: `18:1 (9Z)`.
+    /// Returns the lipid shorthand: the number of carbons and of double
+    /// bonds, then the position of each double bond, with Z or E where its
+    /// geometry is specified: `18:1 (9Z)`.
     pub fn shorthand(&self) -> String {
         let count = format!("{}:{}", self.carbons.len(), self.double_bonds.len());
         if self.double_bonds.is_empty() {
@@ -88,9 +90,9 @@ impl FattyAcid {
         format!("{count} ({})", at.join(","))
     }
 
-    /// The acid's common name, if it has one here: `oleic acid`. An
-    /// unsaturated acid has none unless the geometry of every double bond
-    /// is stated.
+    /// Returns the common name of the acid, if this crate has one: `oleic
+    /// acid`. An unsaturated acid has a name only if the geometry of every
+    /// double bond is specified.
     pub fn name(&self) -> Option<&'static str> {
         NAMED
             .iter()
@@ -105,18 +107,19 @@ impl FattyAcid {
     }
 }
 
-/// Glycerol with fatty acids on one, two or three of its oxygens, and
-/// nothing on the others.
+/// Glycerol with fatty acids on one, two or three of its oxygens, and no
+/// substituent on the others.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Glyceride {
-    /// Glycerol's carbons, the middle one second.
+    /// The carbons of glycerol, with the middle carbon second.
     pub glycerol: [AtomId; 3],
-    /// The fatty acids, in the order of the glycerol carbons they are on.
+    /// The fatty acids, in the order of the glycerol carbons that they are
+    /// on.
     pub chains: Vec<FattyAcid>,
 }
 
 impl Glyceride {
-    /// `monoglyceride`, `diglyceride` or `triglyceride`.
+    /// Returns `monoglyceride`, `diglyceride` or `triglyceride`.
     pub fn name(&self) -> &'static str {
         match self.chains.len() {
             1 => "monoglyceride",
@@ -126,21 +129,21 @@ impl Glyceride {
     }
 }
 
-/// What is on the phosphate of a phospholipid.
+/// The group on the phosphate of a phospholipid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HeadGroup {
-    /// Nothing: a phosphatidic acid.
+    /// No group: a phosphatidic acid.
     None,
     Choline,
     Ethanolamine,
     Serine,
     Glycerol,
     Inositol,
-    /// Something with no name here.
+    /// A group that this crate has no name for.
     Other,
 }
 
-/// Each head group that has a name, on a phosphate.
+/// Each named head group, as SMILES on a phosphate.
 const HEADS: [(HeadGroup, &str); 5] = [
     (HeadGroup::Choline, "OP(=O)(O)OCC[N+](C)(C)C"),
     (HeadGroup::Ethanolamine, "OP(=O)(O)OCCN"),
@@ -153,7 +156,7 @@ const HEADS: [(HeadGroup, &str); 5] = [
 /// fatty acids on one or both of the others.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Phospholipid {
-    /// Glycerol's carbons, the middle one second.
+    /// The carbons of glycerol, with the middle carbon second.
     pub glycerol: [AtomId; 3],
     pub chains: Vec<FattyAcid>,
     pub phosphorus: AtomId,
@@ -161,8 +164,9 @@ pub struct Phospholipid {
 }
 
 impl Phospholipid {
-    /// The lipid's class by its head group: `phosphatidylcholine`. `None`
-    /// if the head group has no name here.
+    /// Returns the class of the lipid from its head group:
+    /// `phosphatidylcholine`. Returns `None` if the head group has no
+    /// name.
     pub fn name(&self) -> Option<&'static str> {
         Some(match self.head {
             HeadGroup::None => "phosphatidic acid",
@@ -183,7 +187,7 @@ pub struct Steroid {
     pub nucleus: Vec<AtomId>,
 }
 
-/// The lipids that are told apart.
+/// The kinds of lipid that this crate distinguishes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lipid {
     FattyAcid(FattyAcid),
@@ -192,25 +196,28 @@ pub enum Lipid {
     Steroid(Steroid),
 }
 
-/// The lipid `mol` is, if it is one.
+/// Returns the lipid that `mol` is, or `None` if it is not a lipid.
 ///
-/// A fatty acid, glyceride or phospholipid is only that: every atom of the
-/// molecule is part of it. A steroid is any molecule with the four rings,
-/// whatever is on them, cholesterol and testosterone alike.
+/// A fatty acid, glyceride or phospholipid must be the whole molecule:
+/// every atom is part of it. A steroid is any molecule that contains the
+/// four-ring system, with any substituents. For example, cholesterol and
+/// testosterone are both steroids.
 ///
-/// Charges that a hydrogen accounts for are taken off first, so a soap's
-/// anion is its fatty acid. Not found: branched and hydroxy fatty acids,
-/// ether lipids, sphingolipids, waxes, and lipids with two phosphates such
-/// as cardiolipin.
+/// Charges that a hydrogen accounts for are removed first, so the anion
+/// of a soap is recognised as its fatty acid. Not found: branched and
+/// hydroxy fatty acids, ether lipids, sphingolipids, waxes, and lipids
+/// with two phosphates such as cardiolipin.
 ///
-/// `Err` if any atom's hydrogen count is not known
-/// ([`Molecule::check_hydrogens`]).
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
+/// unknown ([`Molecule::check_hydrogens`]).
 pub fn lipid(mol: &Molecule) -> Result<Option<Lipid>, UnknownHydrogens> {
     mol.check_hydrogens()?;
     Ok(find_lipid(mol))
 }
 
-/// [`lipid`], on a molecule whose hydrogen counts are known.
+/// Implements [`lipid`] for a molecule whose hydrogen counts are known.
 pub(crate) fn find_lipid(mol: &Molecule) -> Option<Lipid> {
     let mol = &neutralise(mol);
     let heavy_atoms = mol
@@ -239,8 +246,8 @@ fn is(atom: AtomRef<'_>, element: Element) -> bool {
     atom.element == element
 }
 
-/// The fatty acid whose acid carbon is `c`, and the oxygen single bonded
-/// to that carbon: an OH, or the oxygen of an ester.
+/// Returns the fatty acid whose acid carbon is `c`, and the oxygen single
+/// bonded to that carbon: a hydroxyl oxygen or an ester oxygen.
 fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
     let mol = c.molecule();
     let around: Vec<_> = c.bonds().collect();
@@ -308,8 +315,8 @@ fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
     ))
 }
 
-/// The glyceride or phospholipid whose glycerol has `middle` as its middle
-/// carbon, if it is the whole molecule.
+/// Returns the glyceride or phospholipid whose glycerol has `middle` as
+/// its middle carbon, if it is the whole molecule.
 fn glycerolipid(middle: AtomRef<'_>, heavy_atoms: usize) -> Option<Lipid> {
     let ends: Vec<AtomRef<'_>> = middle
         .heavy_neighbours()
@@ -370,9 +377,9 @@ fn glycerolipid(middle: AtomRef<'_>, heavy_atoms: usize) -> Option<Lipid> {
     })
 }
 
-/// The head group on phosphorus `p`, which is on glycerol's oxygen `from`,
-/// and how many atoms the phosphate and its head group are, not counting
-/// hydrogens.
+/// Returns the head group on phosphorus `p`, which is on the glycerol
+/// oxygen `from`, and the number of heavy atoms in the phosphate and its
+/// head group.
 fn head_group(p: AtomRef<'_>, from: AtomRef<'_>) -> Option<(HeadGroup, usize)> {
     let mol = p.molecule();
     let oxygens: Vec<AtomRef<'_>> = p.heavy_neighbours().filter(|to| *to != from).collect();
@@ -392,8 +399,9 @@ fn head_group(p: AtomRef<'_>, from: AtomRef<'_>) -> Option<(HeadGroup, usize)> {
     Some((named, 4 + heavy_atoms.count()))
 }
 
-/// Everything past `oxygen`, away from phosphorus `p`, hydrogens that are
-/// atoms among it. `None` if that comes back round to the phosphorus.
+/// Returns every atom beyond `oxygen`, in the direction away from
+/// phosphorus `p`, including explicit hydrogens. Returns `None` if the
+/// search returns to the phosphorus.
 fn head_atoms(mol: &Molecule, p: AtomId, oxygen: AtomRef<'_>) -> Option<Vec<AtomId>> {
     let mut seen = AtomMap::new(mol, false);
     seen[oxygen.id()] = true;
@@ -416,8 +424,8 @@ fn head_atoms(mol: &Molecule, p: AtomId, oxygen: AtomRef<'_>) -> Option<Vec<Atom
     Some(atoms)
 }
 
-/// The head groups, cut from [`HEADS`] the way one is cut from any
-/// molecule.
+/// Returns the table of head groups. Each is cut from [`HEADS`] in the
+/// same way as from any molecule.
 fn heads() -> &'static Named<HeadGroup> {
     static HEADS_CUT: OnceLock<Named<HeadGroup>> = OnceLock::new();
     HEADS_CUT.get_or_init(|| {
@@ -438,8 +446,9 @@ fn heads() -> &'static Named<HeadGroup> {
     })
 }
 
-/// The steroid nucleus: three rings of six carbons and one of five, fused
-/// in a row, each of the two in the middle bent as phenanthrene is.
+/// Finds the steroid nucleus: three six-membered carbon rings and one
+/// five-membered carbon ring, fused in a line. Each of the two middle
+/// rings is fused angularly, as in phenanthrene.
 fn steroid(mol: &Molecule) -> Option<Steroid> {
     mol.ring_systems().iter().find_map(|system| {
         let rings: Vec<_> = mol.rings_of(system.id()).collect();

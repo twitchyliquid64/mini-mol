@@ -1,4 +1,4 @@
-//! Where an element sits in the periodic table: its [`Period`] (row),
+//! The position of an element in the periodic table: its [`Period`] (row),
 //! [`Group`] (column) and [`Block`].
 
 use std::fmt;
@@ -7,13 +7,15 @@ use thiserror::Error;
 
 /// A periodic table row, 1 through 7.
 ///
-/// The period is also the principal quantum number of the valence shell:
-/// carbon, in period 2, keeps its valence electrons in the n = 2 shell.
+/// The period is also the principal quantum number of the valence shell.
+/// For example, carbon is in period 2 and has its valence electrons in the
+/// n = 2 shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Period(pub(crate) u8);
 
 impl Period {
-    /// The period numbered `n`, or `None` outside 1 through 7.
+    /// Returns the period with number `n`, or `None` if `n` is not in the
+    /// range 1 through 7.
     pub const fn new(n: u8) -> Option<Period> {
         match n {
             1..=7 => Some(Period(n)),
@@ -26,7 +28,7 @@ impl Period {
     }
 }
 
-/// A number that is not a period.
+/// The error for a number that is not a period number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("{0} is not a period number (1 to 7)")]
 pub struct InvalidPeriod(pub u8);
@@ -39,7 +41,8 @@ impl TryFrom<u8> for Period {
     }
 }
 
-/// So `element.period() == 2` reads as it would with a plain number.
+/// Compares the period number with an integer, so that
+/// `element.period() == 2` compiles.
 impl PartialEq<u8> for Period {
     fn eq(&self, n: &u8) -> bool {
         self.0 == *n
@@ -52,22 +55,22 @@ impl fmt::Display for Period {
     }
 }
 
-/// A periodic table column, held in the current IUPAC numbering, 1 through
-/// 18. The older CAS numbering (`IVA`, `IB`, ...) is read and written with
-/// [`Group::from_cas`] and [`Group::cas`].
+/// A periodic table column, stored in the current IUPAC numbering, 1
+/// through 18. [`Group::from_cas`] and [`Group::cas`] convert from and to
+/// the older CAS numbering (`IVA`, `IB`, ...).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Group(pub(crate) u8);
 
-/// The CAS label of each group, indexed by IUPAC number less one. Groups 8,
-/// 9 and 10 share `VIIIB`.
+/// The CAS label of each group, indexed by the IUPAC number minus one.
+/// Groups 8, 9 and 10 share `VIIIB`.
 const CAS: [&str; 18] = [
     "IA", "IIA", "IIIB", "IVB", "VB", "VIB", "VIIB", "VIIIB", "VIIIB", "VIIIB", "IB", "IIB",
     "IIIA", "IVA", "VA", "VIA", "VIIA", "VIIIA",
 ];
 
 impl Group {
-    /// The group numbered `n` in IUPAC numbering, or `None` outside 1
-    /// through 18.
+    /// Returns the group with IUPAC number `n`, or `None` if `n` is not in
+    /// the range 1 through 18.
     pub const fn new(n: u8) -> Option<Group> {
         match n {
             1..=18 => Some(Group(n)),
@@ -75,16 +78,17 @@ impl Group {
         }
     }
 
-    /// The IUPAC group number, 1 through 18.
+    /// Returns the IUPAC group number, 1 through 18.
     pub const fn number(self) -> u8 {
         self.0
     }
 
-    /// Reads a CAS group label such as `"IVA"` or `"ib"`, ignoring ASCII
+    /// Parses a CAS group label such as `"IVA"` or `"ib"`, ignoring ASCII
     /// case.
     ///
-    /// `None` for anything that is not a label, and for `"VIIIB"`: CAS gives
-    /// groups 8, 9 and 10 that one label, so it does not say which is meant.
+    /// Returns `None` if `label` is not a CAS label. Also returns `None` for
+    /// `"VIIIB"`, which is ambiguous: CAS uses that label for groups 8, 9
+    /// and 10.
     pub fn from_cas(label: &str) -> Option<Group> {
         let label = label.to_ascii_uppercase();
         let mut matches = CAS.iter().enumerate().filter(|(_, l)| **l == label);
@@ -94,22 +98,24 @@ impl Group {
         }
     }
 
-    /// The CAS label: `"IVA"` for carbon's group 14, `"IB"` for copper's
-    /// group 11. Groups 8, 9 and 10 all give `"VIIIB"`.
+    /// Returns the CAS label: `"IVA"` for group 14 (carbon), `"IB"` for
+    /// group 11 (copper). Groups 8, 9 and 10 all return `"VIIIB"`.
     pub const fn cas(self) -> &'static str {
         CAS[self.0 as usize - 1]
     }
 
-    /// Whether this is a main-group column: 1, 2 and 13 through 18, the
-    /// columns of the s- and p-blocks.
+    /// Returns whether this is a main-group column: 1, 2 and 13 through 18,
+    /// the columns of the s- and p-blocks.
     pub const fn is_main_group(self) -> bool {
         matches!(self.0, 1 | 2 | 13..=18)
     }
 
-    /// The traditional name for the elements of this group, where it has one.
+    /// Returns the traditional name for the elements of this group, or
+    /// `None` if the group has no such name.
     ///
-    /// Group 1 is the alkali metals, though hydrogen, at its head, is not
-    /// one. Groups 3 through 14 have no name in common use.
+    /// Group 1 returns `"alkali metals"`, although hydrogen, the first
+    /// element of the group, is not an alkali metal. Groups 3 through 14
+    /// have no name in common use.
     pub const fn family_name(self) -> Option<&'static str> {
         match self.0 {
             1 => Some("alkali metals"),
@@ -123,7 +129,7 @@ impl Group {
     }
 }
 
-/// A number that is not a group.
+/// The error for a number that is not a group number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("{0} is not a group number (1 to 18)")]
 pub struct InvalidGroup(pub u8);
@@ -136,7 +142,8 @@ impl TryFrom<u8> for Group {
     }
 }
 
-/// So `element.group() == 14` reads as it would with a plain number.
+/// Compares the group number with an integer, so that
+/// `element.group() == 14` compiles.
 impl PartialEq<u8> for Group {
     fn eq(&self, n: &u8) -> bool {
         self.0 == *n
@@ -149,8 +156,8 @@ impl fmt::Display for Group {
     }
 }
 
-/// The subshell an element's highest-energy electrons fill, which divides
-/// the periodic table into four blocks.
+/// A block of the periodic table. The block of an element is the subshell
+/// that its highest-energy electrons fill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Block {
     /// Groups 1 and 2, and helium.
@@ -164,7 +171,8 @@ pub enum Block {
 }
 
 impl fmt::Display for Block {
-    /// The block's letter, lowercase as chemists write it: `s`, `p`, `d`, `f`.
+    /// Writes the letter of the block in lowercase, the usual notation in
+    /// chemistry: `s`, `p`, `d`, `f`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Block::S => "s",

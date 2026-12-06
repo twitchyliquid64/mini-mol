@@ -1,19 +1,21 @@
-//! Untangling a part laid out with atoms or bonds on top of each other.
+//! Removal of overlaps between atoms and bonds in a connected component.
 //!
-//! Every bond that is on no ring is a hinge: what hangs off one end can be
-//! flipped over the bond, as a page is turned, or swung about the other
-//! end. Flipping keeps every angle; swinging bends one, so it has to buy
-//! more. The pass takes whichever move helps most, again and again, until
-//! none helps. A move that would draw a stated cis or trans wrongly is
-//! never taken.
+//! Every acyclic bond is a hinge. The atoms on one side of it can be
+//! reflected in the bond (a flip), or rotated about the atom at the other
+//! end (a swing). A flip keeps every bond angle. A swing changes one bond
+//! angle, so it has a cost and must remove more faults to be selected.
+//! The pass repeatedly applies the move with the largest gain until no
+//! move has a gain. A move that increases the number of incorrectly drawn
+//! cis/trans geometries is never applied.
 //!
-//! A move is judged by what it does to the faults between the side that
-//! moves and the side that stays: the faults within either side move with
-//! it and are the same after. Only things near each other can be at
-//! fault, so they are looked for by place ([`Near`]) and not by trying
-//! every pair, and a hinge with no fault across it has nothing to gain
-//! from any move and is passed over. That keeps a molecule of hundreds of
-//! atoms, a long peptide say, from taking a minute.
+//! The gain of a move depends only on the faults between the side that
+//! moves and the side that does not. The faults inside each side are the
+//! same before and after the move. Only atoms and bonds that are close
+//! together can cause a fault, so a spatial grid ([`Near`]) finds them
+//! without a test of every pair. A hinge with no fault across it has no
+//! possible gain and is skipped. These measures keep the pass fast for a
+//! molecule of hundreds of atoms, such as a long peptide, which
+//! otherwise takes about a minute.
 
 use std::f64::consts::FRAC_PI_6;
 
@@ -22,34 +24,36 @@ use mm_core::{AtomId, AtomMap, Molecule};
 use crate::faults::wrong_geometry;
 use crate::point::{Point, crosses, distance_to_segment, move_atoms};
 
-/// Atoms nearer than this, in bond lengths, are pushed apart.
+/// The distance, in bond lengths, below which two atoms have a clash
+/// cost.
 const REACH: f64 = 1.0;
 
-/// What two atoms at no distance cost; less the further apart they are, to
-/// nothing at [`REACH`].
+/// The cost of two atoms at zero distance. The cost decreases with
+/// distance, to zero at [`REACH`].
 const CLASH: f64 = 10.0;
 
-/// Atoms nearer than this to a bond they are not on, in bond lengths, are
-/// pushed off it.
+/// The distance, in bond lengths, below which an atom has a cost for
+/// being near a bond that it is not part of.
 const BOND_REACH: f64 = 0.5;
 
-/// What an atom lying on a bond costs; less the further off it is, to
-/// nothing at [`BOND_REACH`].
+/// The cost of an atom at zero distance from a bond. The cost decreases
+/// with distance, to zero at [`BOND_REACH`].
 const ON_BOND: f64 = 2.0;
 
-/// What a crossing costs.
+/// The cost of a bond crossing.
 const CROSSING: f64 = 10.0;
 
-/// What bending an angle by 30° costs.
+/// The cost of changing a bond angle by 30°.
 const BEND: f64 = 0.4;
 
-/// The most moves made, so that a pathological part cannot run long.
+/// The maximum number of moves, which bounds the run time for a
+/// pathological component.
 const MAX_MOVES: usize = 200;
 
-/// The least a move must gain to be worth making.
+/// The minimum gain for a move to be applied.
 const MIN_GAIN: f64 = 1e-6;
 
-/// What two atoms `distance` apart cost.
+/// Returns the cost of two atoms that are `distance` apart.
 fn clash(distance: f64) -> f64 {
     if distance < REACH {
         let short = (REACH - distance) / REACH;
@@ -59,7 +63,8 @@ fn clash(distance: f64) -> f64 {
     }
 }
 
-/// What an atom `distance` from a bond it is not on costs.
+/// Returns the cost of an atom that is `distance` from a bond that it is
+/// not part of.
 fn on_bond(distance: f64) -> f64 {
     if distance < BOND_REACH {
         let short = (BOND_REACH - distance) / BOND_REACH;
@@ -69,12 +74,13 @@ fn on_bond(distance: f64) -> f64 {
     }
 }
 
-/// One way of moving the atoms on one side of a hinge.
+/// A move of the atoms on one side of a hinge.
 #[derive(Debug, Clone, Copy)]
 enum Move {
-    /// Mirrored in the line of the hinge bond.
+    /// A reflection in the line of the hinge bond.
     Flip,
-    /// Turned about the hinge's fixed end by this many radians.
+    /// A rotation about the fixed atom of the hinge by this angle, in
+    /// radians.
     Swing(f64),
 }
 
@@ -87,23 +93,24 @@ impl Move {
     }
 }
 
-/// A bond on no ring, and which of its ends stays put.
+/// An acyclic bond, with the choice of which of its atoms is fixed.
 struct Hinge {
-    /// The end that stays.
+    /// The atom of the bond that is fixed.
     pivot: AtomId,
-    /// The end that moves, with everything beyond it.
+    /// The atom of the bond that moves, together with every atom beyond
+    /// it.
     end: AtomId,
-    /// Every atom on the moving side, `end` included.
+    /// Every atom on the moving side, including `end`.
     side: Vec<AtomId>,
-    /// Every bond with an end on the moving side, the hinge's own
-    /// included: they all move as one.
+    /// Every bond with an atom on the moving side, including the hinge
+    /// bond.
     bonds: Vec<(AtomId, AtomId)>,
     /// Whether each atom of the molecule is on the moving side.
     moving: AtomMap<bool>,
 }
 
-/// Untangles the connected `part` of `mol`, with each atom where `points`
-/// has it.
+/// Removes overlaps in the connected component `part` of `mol`, and
+/// updates the positions in `points`.
 pub(crate) fn untangle(mol: &Molecule, part: &[AtomId], points: &mut AtomMap<Point>) {
     let in_part = membership(mol, part);
     // Bonds of the part, as pairs of atoms.
@@ -153,8 +160,11 @@ pub(crate) fn untangle(mol: &Molecule, part: &[AtomId], points: &mut AtomMap<Poi
     }
 }
 
-/// Every bond on no ring of a part of `size` atoms, which `in_part` marks
-/// and whose bonds are `bonds`, each with its smaller side to move.
+/// Returns a hinge for every acyclic bond of a component, with the
+/// smaller side of each bond as the moving side.
+///
+/// The component has `size` atoms, `in_part` marks its atoms, and `bonds`
+/// holds its bonds.
 fn hinges(
     mol: &Molecule,
     size: usize,
@@ -191,8 +201,9 @@ fn hinges(
     hinges
 }
 
-/// The atoms reached from `end` without crossing back to `from`, `end`
-/// included. Across a bond on no ring that is everything on `end`'s side.
+/// Returns the atoms reachable from `end` without passing through `from`,
+/// including `end`. For an acyclic bond, these are all the atoms on the
+/// `end` side of the bond.
 fn beyond(mol: &Molecule, from: AtomId, end: AtomId) -> Vec<AtomId> {
     let mut seen = AtomMap::new(mol, false);
     seen[from] = true;
@@ -211,7 +222,7 @@ fn beyond(mol: &Molecule, from: AtomId, end: AtomId) -> Vec<AtomId> {
     side
 }
 
-/// Which atoms of `mol` are among `atoms`.
+/// Returns a map that is true for each atom of `mol` that is in `atoms`.
 fn membership(mol: &Molecule, atoms: &[AtomId]) -> AtomMap<bool> {
     let mut is = AtomMap::new(mol, false);
     for &atom in atoms {
@@ -220,7 +231,8 @@ fn membership(mol: &Molecule, atoms: &[AtomId]) -> AtomMap<bool> {
     is
 }
 
-/// The positions after moving `hinge`'s side by `step`.
+/// Returns the positions after `step` is applied to the moving side of
+/// `hinge`.
 fn apply(points: &AtomMap<Point>, hinge: &Hinge, step: Move) -> AtomMap<Point> {
     let mut moved = points.clone();
     let pivot = points[hinge.pivot];
@@ -240,15 +252,17 @@ fn apply(points: &AtomMap<Point>, hinge: &Hinge, step: Move) -> AtomMap<Point> {
     moved
 }
 
-/// The atoms and bonds of a part by where they are, to find those near a
-/// place without looking at them all: a grid of square cells, each
-/// holding the atoms in it and the bonds whose middle is in it.
+/// A spatial index of the atoms and bonds of a component, for finding
+/// those near a position without a scan of all of them.
+///
+/// The index is a grid of square cells. Each cell holds the atoms in it
+/// and the bonds whose midpoint is in it.
 struct Near<'a> {
-    /// Where each atom is.
+    /// The position of each atom.
     points: &'a AtomMap<Point>,
-    /// The part's bonds.
+    /// The bonds of the component.
     bonds: &'a [(AtomId, AtomId)],
-    /// The lowest x and y of any atom of the part.
+    /// The minimum x and y over the atoms of the component.
     corner: Point,
     /// The width and height of a cell.
     cell: f64,
@@ -256,15 +270,16 @@ struct Near<'a> {
     rows: usize,
     /// The atoms in each cell, row by row.
     atoms: Vec<Vec<AtomId>>,
-    /// The bonds with their middle in each cell, as indices into `bonds`.
+    /// The bonds whose midpoint is in each cell, as indices into `bonds`.
     middles: Vec<Vec<usize>>,
-    /// Half the length of the longest bond: no part of a bond is further
-    /// than this from its middle.
+    /// Half the length of the longest bond. No point of a bond is further
+    /// than this from its midpoint.
     half_bond: f64,
 }
 
 impl<'a> Near<'a> {
-    /// The atoms of `part` and its `bonds`, each where `points` has it.
+    /// Builds the index of the atoms of `part` and its `bonds`, at their
+    /// positions in `points`.
     fn new(points: &'a AtomMap<Point>, part: &[AtomId], bonds: &'a [(AtomId, AtomId)]) -> Self {
         let (mut low, mut high) = (points[part[0]], points[part[0]]);
         for &atom in part {
@@ -302,15 +317,16 @@ impl<'a> Near<'a> {
         near
     }
 
-    /// The cell `point`, which is among the part's atoms, is in.
+    /// Returns the index of the cell that contains `point`, which must be
+    /// within the bounding box of the atoms of the component.
     fn cell_of(&self, point: Point) -> usize {
         let column = (((point.x - self.corner.x) / self.cell) as usize).min(self.columns - 1);
         let row = (((point.y - self.corner.y) / self.cell) as usize).min(self.rows - 1);
         row * self.columns + column
     }
 
-    /// Every cell that reaches into the box from `low` to `high`, grown
-    /// by `margin` on each side.
+    /// Returns every cell that overlaps the box from `low` to `high`,
+    /// expanded by `margin` on each side.
     fn cells(&self, low: Point, high: Point, margin: f64) -> impl Iterator<Item = usize> + '_ {
         // Which of `count` cells from `corner` on lie between `from` and
         // `to`.
@@ -334,25 +350,27 @@ impl<'a> Near<'a> {
         })
     }
 
-    /// Every atom within `reach` of the box from `low` to `high`, and
-    /// some a little further off.
+    /// Returns every atom within `reach` of the box from `low` to `high`.
+    /// The result can also include some atoms slightly further away.
     fn atoms_near(&self, low: Point, high: Point, reach: f64) -> impl Iterator<Item = AtomId> + '_ {
         self.cells(low, high, reach + 1e-9)
             .flat_map(|cell| self.atoms[cell].iter().copied())
     }
 
-    /// Every bond that comes within `reach` of the box from `low` to
-    /// `high`, and some a little further off, as indices into `bonds`.
+    /// Returns every bond that comes within `reach` of the box from `low`
+    /// to `high`, as indices into `bonds`. The result can also include
+    /// some bonds slightly further away.
     fn bonds_near(&self, low: Point, high: Point, reach: f64) -> impl Iterator<Item = usize> + '_ {
         self.cells(low, high, reach + self.half_bond + 1e-9)
             .flat_map(|cell| self.middles[cell].iter().copied())
     }
 
-    /// What is wrong across each of `hinges` as things stand: what
-    /// [`cost`](Near::cost) says of it with nothing moved.
+    /// Returns the current cost across each of `hinges`. Each value is
+    /// equal to the result of [`cost`](Near::cost) for the unmoved
+    /// positions.
     ///
-    /// Every fault of `part` is found once, and counted against each
-    /// hinge it lies across.
+    /// Each fault of `part` is found once and added to the cost of every
+    /// hinge that separates its two members.
     fn costs(&self, part: &[AtomId], hinges: &[Hinge]) -> Vec<f64> {
         let mut costs = vec![0.0; hinges.len()];
         // A fault between two things, each an atom twice over or the two
@@ -400,14 +418,17 @@ impl<'a> Near<'a> {
         costs
     }
 
-    /// What is wrong across `hinge` with its side where `moved` has it:
-    /// the clashes of its moving atoms with those that stay, atoms of
-    /// either side lying on bonds of the other, and bonds of one side
-    /// crossing bonds of the other. `None` if that comes to `enough` or
-    /// more, which is found without counting it all.
+    /// Returns the cost across `hinge` with its moving side at the
+    /// positions in `moved`.
     ///
-    /// What lies wholly on either side is the same before and after a
-    /// move, so is left out. The hinge's own bond moves with its side.
+    /// The cost is the sum of the clashes between moving atoms and fixed
+    /// atoms, atoms of one side near bonds of the other side, and
+    /// crossings between bonds of the two sides. If the cost reaches
+    /// `enough`, the function stops early and returns `None`.
+    ///
+    /// Faults that are entirely on one side are the same before and after
+    /// a move, so they are not included. The hinge bond belongs to the
+    /// moving side.
     fn cost(&self, moved: &AtomMap<Point>, hinge: &Hinge, enough: f64) -> Option<f64> {
         let stays = |atom: AtomId| !hinge.moving[atom];
         let mut cost = 0.0;
@@ -456,7 +477,8 @@ impl<'a> Near<'a> {
     }
 }
 
-/// The lowest x and y of two points, and the highest.
+/// Returns the corners of the bounding box of two points: the minimum x
+/// and y, and the maximum x and y.
 fn corners(p: Point, q: Point) -> (Point, Point) {
     (
         Point::new(p.x.min(q.x), p.y.min(q.y)),
@@ -490,12 +512,15 @@ mod tests {
         assert!((flipped.y + 0.8).abs() < 1e-12 && (flipped.x - 1.5).abs() < 1e-12);
     }
 
-    /// What the atoms in `moving` cost where `points` puts them, found
-    /// the plain way, by trying every pair: their clashes with the rest
-    /// of `part`, atoms lying on bonds where either moves, and crossings
-    /// of bonds with a moving end. It counts some of what lies wholly on
-    /// the moving side, which [`Near::cost`] leaves out; that is the same
-    /// before and after a move, so both find the same gain.
+    /// Returns the cost of the atoms in `moving` at their positions in
+    /// `points`, calculated by a test of every pair.
+    ///
+    /// The cost is the sum of their clashes with the other atoms of
+    /// `part`, atoms near bonds where the atom or the bond moves, and
+    /// crossings of bonds that have a moving atom. It includes some
+    /// faults that are entirely on the moving side, which [`Near::cost`]
+    /// omits. Those faults are the same before and after a move, so both
+    /// methods give the same gain.
     fn plain_cost(
         points: &AtomMap<Point>,
         part: &[AtomId],
@@ -551,7 +576,8 @@ mod tests {
         cost
     }
 
-    /// The part, its bonds and its hinges, for a molecule in one part.
+    /// Returns the component, its bonds and its hinges, for a molecule
+    /// that is one connected component.
     fn whole(mol: &Molecule) -> (Vec<AtomId>, Vec<(AtomId, AtomId)>, Vec<Hinge>) {
         let part: Vec<AtomId> = mol.atoms().map(|a| a.id()).collect();
         let bonds: Vec<(AtomId, AtomId)> = mol.bonds().map(|bond| bond.atoms()).collect();
@@ -559,8 +585,9 @@ mod tests {
         (part, bonds, hinges)
     }
 
-    /// Molecules drawn on top of themselves: every atom is put on a
-    /// spiral tight enough that most are near many others.
+    /// Returns molecules with heavily overlapping coordinates. Every atom
+    /// is on a spiral that is tight enough for most atoms to be near many
+    /// others.
     fn tangled() -> Vec<(Molecule, AtomMap<Point>)> {
         [
             "CCCCCCCCCCCCCCCCCCCC",

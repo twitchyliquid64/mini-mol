@@ -1,13 +1,14 @@
-//! Moving things without changing their shape.
+//! Rigid motions: rotations and translations.
 
 use crate::{Angle, Direction, Point3, Vec3};
 
-/// A rigid motion: a turn and a shift, and nothing else.
+/// A rigid motion: a rotation followed by a translation.
 ///
-/// Every distance and angle is the same after it as before, and so is
-/// every handedness: a rigid motion cannot mirror, stretch or shear, as
-/// there is no way to make one that does. So what is moved by one is the
-/// same molecule in the same shape, somewhere else.
+/// A rigid motion keeps every distance, every angle and every chirality.
+/// The constructors make only rotations and translations, so a `Rigid`
+/// cannot reflect, scale or shear. A molecule moved by a rigid motion
+/// therefore has the same conformation at a different position and
+/// orientation.
 ///
 /// ```
 /// use mm_space::{Angle, Direction, Point3, Rigid, Vec3};
@@ -19,15 +20,15 @@ use crate::{Angle, Direction, Point3, Vec3};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rigid {
-    /// The turn, as the rows of a rotation matrix: orthonormal, and
-    /// right-handed.
+    /// The rotation, as the rows of a rotation matrix. The rows are
+    /// orthonormal and right-handed.
     rows: [Vec3; 3],
-    /// The shift, made after the turn.
+    /// The translation, applied after the rotation.
     shift: Vec3,
 }
 
 impl Rigid {
-    /// The motion that moves nothing.
+    /// The identity motion, which moves no point.
     pub const IDENTITY: Rigid = Rigid {
         rows: [
             Vec3::new(1.0, 0.0, 0.0),
@@ -37,7 +38,7 @@ impl Rigid {
         shift: Vec3::ZERO,
     };
 
-    /// A shift by `step`, with no turn.
+    /// Makes a translation by `step`, with no rotation.
     pub const fn translation(step: Vec3) -> Rigid {
         Rigid {
             shift: step,
@@ -45,9 +46,11 @@ impl Rigid {
         }
     }
 
-    /// A turn by `angle` about the line through the origin along `axis`.
-    /// Looking back along the axis, towards the origin, a positive angle
-    /// is anticlockwise: the right-hand rule.
+    /// Makes a rotation by `angle` about the line through the origin
+    /// along `axis`.
+    ///
+    /// The sign follows the right-hand rule: in a view from the tip of
+    /// the axis towards the origin, a positive angle is anticlockwise.
     pub fn rotation(axis: Direction, angle: Angle) -> Rigid {
         // Rodrigues' formula.
         let Vec3 { x, y, z } = axis.vector();
@@ -63,9 +66,9 @@ impl Rigid {
         }
     }
 
-    /// The turn a quaternion stands for, given as its real part and then
-    /// its three others. It need not be of length one, but must not be
-    /// zero.
+    /// Makes the rotation that a quaternion represents. The quaternion
+    /// is given as its real part followed by its three imaginary parts.
+    /// It need not be normalised, but it must not be zero.
     pub(crate) fn from_quaternion([w, x, y, z]: [f64; 4]) -> Rigid {
         let length = (w * w + x * x + y * y + z * z).sqrt();
         let [w, x, y, z] = [w, x, y, z].map(|part| part / length);
@@ -91,8 +94,8 @@ impl Rigid {
         }
     }
 
-    /// The turn that takes the directions `x` and `y`, which must be at
-    /// right angles and of length one, to the x and y axes.
+    /// Makes the rotation that takes the directions `x` and `y` to the x
+    /// and y axes. `x` and `y` must be perpendicular unit vectors.
     pub(crate) fn onto_axes(x: Vec3, y: Vec3) -> Rigid {
         Rigid {
             rows: [x, y, x.cross(y)],
@@ -100,7 +103,9 @@ impl Rigid {
         }
     }
 
-    /// A turn by `angle` about the line through `point` along `axis`.
+    /// Makes a rotation by `angle` about the line through `point` along
+    /// `axis`. The sign convention is that of
+    /// [`rotation`](Self::rotation).
     pub fn rotation_about(point: Point3, axis: Direction, angle: Angle) -> Rigid {
         let to_origin = Rigid::translation(-point.from_origin());
         to_origin
@@ -108,7 +113,8 @@ impl Rigid {
             .then(Rigid::translation(point.from_origin()))
     }
 
-    /// This motion and then `next`, as one.
+    /// Returns the composition that applies this motion first and then
+    /// `next`.
     pub fn then(self, next: Rigid) -> Rigid {
         let columns = self.columns();
         Rigid {
@@ -123,7 +129,7 @@ impl Rigid {
         }
     }
 
-    /// The motion that undoes this one.
+    /// Returns the inverse of this motion.
     pub fn inverse(self) -> Rigid {
         // A rotation is undone by its transpose.
         let back = Rigid {
@@ -136,13 +142,14 @@ impl Rigid {
         }
     }
 
-    /// Where `point` is moved to.
+    /// Returns the position of `point` after this motion.
     pub fn apply(&self, point: Point3) -> Point3 {
         Point3::ORIGIN + self.turn(point.from_origin()) + self.shift
     }
 
-    /// `step` turned as this motion turns things. A step has no place, so
-    /// the shift does nothing to it.
+    /// Returns `step` rotated by the rotation of this motion.
+    ///
+    /// A vector has no position, so the translation does not change it.
     pub fn turn(&self, step: Vec3) -> Vec3 {
         let [a, b, c] = self.rows;
         Vec3::new(a.dot(step), b.dot(step), c.dot(step))

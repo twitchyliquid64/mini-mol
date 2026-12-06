@@ -1,43 +1,49 @@
-//! Lone pairs, steric numbers and hybridisation, worked out from an atom's
-//! bonds, charge and hydrogens.
+//! Lone pairs, steric numbers and hybridisation, calculated from the bonds,
+//! charge and hydrogens of an atom.
 //!
-//! Three steps, each built on the last and each an [`AtomRef`] method:
+//! There are three [`AtomRef`] methods, and each uses the one before it:
 //!
-//! - [`lone_pairs`](AtomRef::lone_pairs): the valence electrons the atom
-//!   has left once its bonds and charge are paid for, in pairs.
-//! - [`steric_number`](AtomRef::steric_number): how many electron domains
-//!   surround the atom, as VSEPR counts them: one per bonded atom, whatever
-//!   the bond's order, and one per lone pair. 4 is tetrahedral, 3 trigonal
-//!   planar, 2 linear, and 5 and 6 the trigonal bipyramid and octahedron of
-//!   PCl₅ and SF₆.
-//! - [`hybridisation`](AtomRef::hybridisation): the steric number read as
-//!   sp, sp² or sp³, then corrected for lone pairs that conjugate. An amide
-//!   or pyrrole nitrogen counts 4 domains, but its lone pair sits in a p
-//!   orbital, shared with the π system next to it, so it is sp² and flat.
+//! - [`lone_pairs`](AtomRef::lone_pairs): the number of pairs of valence
+//!   electrons that remain after the bonds and charge of the atom are
+//!   accounted for.
+//! - [`steric_number`](AtomRef::steric_number): the number of electron
+//!   domains around the atom, as in VSEPR theory. Each bonded atom is one
+//!   domain, whatever the bond order, and each lone pair is one domain. A
+//!   steric number of 4 is tetrahedral, 3 is trigonal planar and 2 is
+//!   linear. 5 and 6 are the trigonal bipyramid of PCl₅ and the octahedron
+//!   of SF₆.
+//! - [`hybridisation`](AtomRef::hybridisation): the steric number
+//!   interpreted as sp, sp² or sp³, and then corrected for conjugated lone
+//!   pairs. For example, an amide or pyrrole nitrogen has 4 domains, but
+//!   its lone pair is in a p orbital that is shared with the adjacent π
+//!   system, so the nitrogen is sp² and planar.
 //!
-//! A bond to a metal counts like any other. Where it is really a lone pair
-//! lent to the metal, as from the nitrogen of pyridine, counting it as a
-//! bond uses one electron too many and leaves one over, which is dropped:
-//! the pair becomes the bond's domain, and the count of domains comes out
-//! the same. Metals themselves have no answer, there being no telling from
-//! a graph which of their d orbitals are in use.
+//! A bond to a metal is counted like any other bond. Such a bond can be a
+//! dative bond from a lone pair, as from the nitrogen of pyridine. In that
+//! case, counting it as an ordinary bond uses one electron too many and
+//! leaves one unpaired electron, which is ignored. The lone pair becomes
+//! the domain of the bond, and the number of domains is the same. For a
+//! metal atom, these methods return `None`, because the graph does not show
+//! which d orbitals the metal uses.
 
 use crate::molecule::AtomRef;
 use crate::rings::is_metal;
 use crate::{Block, Element, Huckel};
 
-/// How an atom's valence s and p orbitals mix to make the orbitals of its
-/// bonds and lone pairs.
+/// The hybridisation of an atom: the combination of its valence s and p
+/// orbitals that forms the orbitals of its bonds and lone pairs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Hybridisation {
-    /// No mixing: a hydrogen, bonding through its 1s alone.
+    /// No hybridisation, for an atom with one domain. An example is a
+    /// hydrogen, which bonds with its 1s orbital only.
     S,
-    /// Two domains, in a line: an alkyne or nitrile, CO₂'s carbon.
+    /// Two domains, linear. Examples are an alkyne or nitrile carbon and
+    /// the carbon of CO₂.
     Sp,
-    /// Three domains, in a plane, with a p orbital left over for a π bond,
-    /// a conjugated lone pair, or nothing, as in a carbocation.
+    /// Three domains, trigonal planar. The remaining p orbital holds a π
+    /// bond or a conjugated lone pair, or is empty, as in a carbocation.
     Sp2,
-    /// Four domains, at the corners of a tetrahedron.
+    /// Four domains, tetrahedral.
     Sp3,
 }
 
@@ -53,19 +59,27 @@ impl std::fmt::Display for Hybridisation {
 }
 
 impl<'m> AtomRef<'m> {
-    /// The atom's lone pairs: its valence electrons, less its charge and
-    /// the electrons it puts into bonds and hydrogens, halved.
+    /// Returns the number of lone pairs on the atom.
     ///
-    /// An odd electron left over is not a pair and not counted. It is a
-    /// radical, as in the methyl radical `[CH3]`, or half of a pair lent to
-    /// a metal, which the bond to it already counts (see the
-    /// [module docs](crate::hybridisation)). Hydroxide has 3 lone pairs,
-    /// water 2, ammonia 1, and the ammonium ion and a carbocation none.
+    /// The number is half of the valence electrons of the element, minus
+    /// the charge, minus the bond order sum, minus the implicit hydrogen
+    /// count. The division rounds down, so a remaining unpaired electron is
+    /// not counted. Such an electron is a radical, as in the methyl radical
+    /// `[CH3]`, or one electron of a pair donated to a metal, which the
+    /// bond to the metal already counts (see the
+    /// [module docs](crate::hybridisation)). For example, hydroxide has 3
+    /// lone pairs, water has 2, ammonia has 1, and the ammonium ion and a
+    /// carbocation have 0.
     ///
-    /// `None` when there is no telling: the atom's hydrogens are not yet
-    /// known ([`Molecule::infer_hydrogens`](crate::Molecule::infer_hydrogens)),
-    /// it is a metal, or its bonds use more electrons than it has, as a
-    /// five-bonded carbon would.
+    /// Returns `None` if the number cannot be determined:
+    ///
+    /// - the implicit hydrogen count of the atom is unknown
+    ///   ([`Molecule::infer_hydrogens`](crate::Molecule::infer_hydrogens));
+    /// - the atom is a metal;
+    /// - the bonds of the atom use more electrons than it has, as for a
+    ///   carbon with five bonds.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_core::{Element, Hydrogens, MoleculeBuilder};
@@ -85,22 +99,28 @@ impl<'m> AtomRef<'m> {
         u8::try_from(left / 2).ok().filter(|_| left >= 0)
     }
 
-    /// The number of electron domains around the atom: its bonded atoms,
-    /// hydrogens included however they are held, plus its
+    /// Returns the steric number: the number of electron domains around
+    /// the atom.
+    ///
+    /// The steric number is the number of bonded atoms, including explicit
+    /// and implicit hydrogens, plus the number of
     /// [lone pairs](Self::lone_pairs). A double or triple bond is one
-    /// domain, as VSEPR counts.
+    /// domain, as in VSEPR theory.
     ///
-    /// This is the count alone, before any correction for conjugation: the
-    /// nitrogen of pyrrole has 4, though it is sp² and flat. See
-    /// [`hybridisation`](Self::hybridisation) for that.
+    /// The value has no correction for conjugation. For example, the
+    /// nitrogen of pyrrole has a steric number of 4, although it is sp² and
+    /// planar. [`hybridisation`](Self::hybridisation) applies that
+    /// correction.
     ///
-    /// `None` when [`lone_pairs`](Self::lone_pairs) is.
+    /// Returns `None` if [`lone_pairs`](Self::lone_pairs) returns `None`.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
     ///
-    /// // Formaldehyde: two hydrogens and an oxygen around the carbon, one
-    /// // carbon and two lone pairs around the oxygen.
+    /// // Formaldehyde. The carbon has two hydrogens and an oxygen. The
+    /// // oxygen has one carbon and two lone pairs.
     /// let mut b = MoleculeBuilder::new();
     /// let c = b.add_atom(Element::Carbon);
     /// let o = b.add_atom(Element::Oxygen);
@@ -116,30 +136,37 @@ impl<'m> AtomRef<'m> {
         bonded.checked_add(self.hydrogens?)?.checked_add(lone_pairs)
     }
 
-    /// The atom's hybridisation: its [steric number](Self::steric_number)
-    /// read as sp (2), sp² (3) or sp³ (4), or s for a hydrogen (1).
+    /// Returns the hybridisation of the atom.
     ///
-    /// A lone pair beside a π system, or an empty p orbital, conjugates with
-    /// it, turning sp³ to sp². That is taken to happen when an atom with 4
-    /// domains, at least one of them a lone pair:
+    /// The [steric number](Self::steric_number) gives the hybridisation: 1
+    /// is s (for example a hydrogen), 2 is sp, 3 is sp² and 4 is sp³.
     ///
-    /// - is on a ring that is aromatic by Hückel's rule, as the nitrogen of
-    ///   pyrrole, the oxygen of furan and the sulfur of thiophene are, which
-    ///   give their pair to the ring; or
-    /// - is a carbon, nitrogen or oxygen bonded to an atom with a free p
-    ///   orbital, one with 2 or 3 domains: the nitrogen of an amide or
-    ///   aniline, the oxygen of an ester or phenol, the oxygens of a
-    ///   carboxylate or a nitro group, an allyl anion's carbon.
+    /// A lone pair adjacent to a π system or to an empty p orbital
+    /// conjugates with it, which changes sp³ to sp². This method applies
+    /// that change to an atom with 4 domains, of which at least one is a
+    /// lone pair, in two cases:
     ///
-    /// The second rule stops at the second period, since the larger p
-    /// orbitals of the third conjugate weakly: triphenylphosphine's
-    /// phosphorus stays pyramidal and sp³. It leaves out the halogens too,
-    /// which are taken as sp³ wherever they are.
+    /// - The atom is in a ring that is aromatic by Hückel's rule. Examples
+    ///   are the nitrogen of pyrrole, the oxygen of furan and the sulfur of
+    ///   thiophene, which contribute their lone pair to the ring.
+    /// - The atom is a carbon, nitrogen or oxygen bonded to an atom with 2
+    ///   or 3 domains, which has a p orbital available. Examples are the
+    ///   nitrogen of an amide or aniline, the oxygen of an ester or phenol,
+    ///   the oxygens of a carboxylate or a nitro group, and the carbon of
+    ///   an allyl anion.
     ///
-    /// `None` where [`steric_number`](Self::steric_number) is, and for
-    /// steric numbers past 4. The sp³d and sp³d² long given to PCl₅ and SF₆
-    /// have their d orbitals barely used, by today's account of their
-    /// bonding; their steric numbers, 5 and 6, still give their shapes.
+    /// The second rule applies only to these second-period elements,
+    /// because the larger p orbitals of the third period conjugate weakly.
+    /// For example, the phosphorus of triphenylphosphine stays pyramidal
+    /// and sp³. The rule also excludes the halogens, which are always sp³.
+    ///
+    /// Returns `None` if [`steric_number`](Self::steric_number) returns
+    /// `None`, and for steric numbers other than 1 through 4. PCl₅ and SF₆
+    /// were traditionally described as sp³d and sp³d², but current bonding
+    /// models give their d orbitals a very small role. Their steric
+    /// numbers, 5 and 6, still give their geometries.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_core::{BondOrder, Element, Hybridisation, Hydrogens, MoleculeBuilder};
@@ -169,8 +196,9 @@ impl<'m> AtomRef<'m> {
         })
     }
 
-    /// Whether this atom, with 4 domains, gives a lone pair to a π system
-    /// beside it. See [`hybridisation`](Self::hybridisation).
+    /// Returns whether this atom, which has 4 domains, contributes a lone
+    /// pair to an adjacent π system. See
+    /// [`hybridisation`](Self::hybridisation) for the rules.
     fn conjugates(self) -> Option<bool> {
         if self.lone_pairs()? == 0 {
             return Some(false);

@@ -2,8 +2,11 @@
 
 use crate::{Angle, Point3};
 
-/// The angle at `vertex` between the lines to `a` and to `b`, from 0 to
-/// 180°. `None` if either is at `vertex`, where there is no line.
+/// Returns the angle at `vertex` between the directions to `a` and to
+/// `b`, from 0° to 180°.
+///
+/// Returns `None` if `a` or `b` coincides with `vertex`, because the
+/// direction is then undefined.
 ///
 /// ```
 /// use mm_space::{Point3, angle};
@@ -22,15 +25,17 @@ pub fn angle(a: Point3, vertex: Point3, b: Point3) -> Option<Angle> {
     ))
 }
 
-/// The dihedral angle of four points in a row: how far `d` is turned from
-/// `a` about the line from `b` to `c`, from -180° to 180°.
+/// Returns the dihedral angle of the point sequence `a`, `b`, `c`, `d`,
+/// from -180° to 180°. This is the rotation of `d` from `a` about the
+/// axis from `b` to `c`.
 ///
-/// Zero is `a` and `d` on the same side (cis, eclipsed), 180° on opposite
-/// sides (trans, anti). Looking along the line from `b` to `c`, a positive
-/// angle has `d` turned clockwise from `a`, as IUPAC has it.
+/// An angle of 0° has `a` and `d` on the same side (cis, eclipsed). An
+/// angle of 180° has them on opposite sides (trans, anti). The sign
+/// follows the IUPAC convention: in a view along the axis from `b` to
+/// `c`, a positive angle is a clockwise rotation from `a` to `d`.
 ///
-/// `None` if `a`, `b` and `c` are in one straight line, or `b`, `c` and
-/// `d` are: there is then nothing to turn from, or to.
+/// Returns `None` if `a`, `b` and `c` are collinear, or `b`, `c` and
+/// `d` are, because the angle is then undefined.
 ///
 /// ```
 /// use mm_space::{Point3, dihedral};

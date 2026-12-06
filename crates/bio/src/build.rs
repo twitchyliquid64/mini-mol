@@ -1,9 +1,9 @@
-//! Making the molecule a sequence spells: a peptide from its amino acids,
+//! Builds the molecule for a sequence: a peptide from its amino acids, or
 //! a strand of DNA or RNA from its bases.
 //!
-//! [`peptide`] and [`nucleic_acid`] each give the molecule together with
-//! its [`Chain`], so the atoms of what was built can be asked for by name
-//! at once, without finding the chain in the molecule again:
+//! [`peptide`] and [`nucleic_acid`] each return the molecule together with
+//! its [`Chain`]. So the atoms of the built molecule are available by name
+//! immediately, without a search for the chain in the molecule:
 //!
 //! ```
 //! use mm_bio::AminoAcid::{Gly, Ser};
@@ -18,19 +18,21 @@
 //! assert_eq!(built.molecule.atom(oxygen).element, Element::Oxygen);
 //! ```
 //!
-//! What is asked for is typed, so little can be wrong in it. A peptide is
-//! a slice of [`Monomer`]s, each an amino acid or a [`Variant`] of one, so
-//! a variant is always where its amino acid is; its [`Ends`] are capped or
-//! joined, never both, and each cap goes on the end it is for. A strand's
-//! [`NucleicSequence`] may have a base not known (`N`), which cannot be
-//! built. A sequence read from text is a `parse` away, and an
-//! [`AminoSequence`]'s [`monomers`](AminoSequence::monomers) are what
-//! [`peptide`] takes: `"GS".parse::<AminoSequence>()?.monomers()?`.
+//! The input types prevent most invalid requests. A peptide is a slice of
+//! [`Monomer`]s. Each monomer is an amino acid or a [`Variant`] of one, so
+//! a variant always replaces its own amino acid. The [`Ends`] of a peptide
+//! are capped or cyclic but not both, and each cap type fits only one end.
+//! The [`NucleicSequence`] of a strand can contain an unknown base (`N`),
+//! which cannot be built and gives an error.
 //!
-//! What is built is neutral, with its hydrogens as counts. Each unit is the
-//! reference the recognisers know it by, so
+//! To build from text, parse the sequence first. The
+//! [`monomers`](AminoSequence::monomers) of an [`AminoSequence`] are the
+//! input of [`peptide`]: `"GS".parse::<AminoSequence>()?.monomers()?`.
+//!
+//! The built molecule is neutral and has implicit hydrogens. Each unit is
+//! a copy of the reference molecule that the recognition functions use. So
 //! [`peptides`](crate::peptides) and [`nucleic_acids`](crate::nucleic_acids)
-//! find in the molecule the same chain that was given with it.
+//! find in the molecule the same chain that was returned with it.
 
 use std::collections::HashMap;
 
@@ -44,7 +46,7 @@ use crate::named::reference;
 use crate::nucleic::{Nucleobase, Nucleotide};
 use crate::sequence::{AminoSequence, NucleicKind, NucleicSequence};
 
-/// A molecule built from a sequence, and the chain it is.
+/// A molecule built from a sequence, together with its chain.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Built<U> {
     pub molecule: Molecule,
@@ -52,35 +54,36 @@ pub struct Built<U> {
     pub chain: Chain<U>,
 }
 
-/// Why a sequence could not be built.
+/// The reason a sequence cannot be built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum BuildError {
-    /// The residue or base at this position, counted from 1, is not known.
+    /// The residue or base at this position, counted from 1, is unknown.
     #[error("position {0} is not known, so there is nothing to build there")]
     Unknown(usize),
     #[error("a ring needs at least two residues")]
     RingTooShort,
-    /// The residue at this position has no hydrogen on its nitrogen to
-    /// give up for a bond.
+    /// The nitrogen of the residue at this position, counted from 1, has
+    /// no hydrogen to replace with a bond.
     #[error("the nitrogen at position {0} has no hydrogen to give up for a bond")]
     NothingToJoin(usize),
 }
 
-/// Which mirror image of each residue to build.
+/// The configuration of each residue to build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Handedness {
-    /// The form proteins are made of.
+    /// The configuration of the amino acids in proteins.
     #[default]
     L,
-    /// The mirror image, every centre of each residue turned over: D-threonine,
-    /// not D-allo-threonine.
+    /// The mirror image of the L form. Every stereocentre of each residue
+    /// is inverted, so threonine becomes D-threonine and not
+    /// D-allo-threonine.
     D,
-    /// No handedness stated at any centre.
+    /// No configuration is specified at any stereocentre.
     Unstated,
 }
 
-/// One residue of a peptide to build: an amino acid as it is usually
-/// written, or a [`Variant`] of one, such as phosphoserine.
+/// One residue of a peptide to build: an amino acid in its standard form,
+/// or a [`Variant`] of one, such as phosphoserine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Monomer {
     AminoAcid(AminoAcid),
@@ -88,7 +91,7 @@ pub enum Monomer {
 }
 
 impl Monomer {
-    /// The amino acid this is, or is a form of.
+    /// Returns the amino acid that this is, or is a form of.
     pub const fn amino_acid(self) -> AminoAcid {
         match self {
             Monomer::AminoAcid(amino_acid) => amino_acid,
@@ -96,7 +99,7 @@ impl Monomer {
         }
     }
 
-    /// The SMILES of the free amino acid as it is built.
+    /// Returns the SMILES of the free amino acid to build from.
     const fn smiles(self) -> &'static str {
         match self {
             Monomer::AminoAcid(amino_acid) => amino_acid.smiles(),
@@ -118,13 +121,13 @@ impl From<Variant> for Monomer {
 }
 
 impl AminoSequence {
-    /// Each residue as a [`Monomer`] to build, its amino acid as it is
-    /// usually written.
+    /// Returns each residue as a [`Monomer`] to build, in the standard
+    /// form of its amino acid.
     ///
     /// # Errors
     ///
-    /// [`BuildError::Unknown`] at the first residue not known (`X`), which
-    /// cannot be built.
+    /// Returns [`BuildError::Unknown`] at the first unknown residue (`X`),
+    /// which cannot be built.
     pub fn monomers(&self) -> Result<Vec<Monomer>, BuildError> {
         self.residues()
             .iter()
@@ -134,8 +137,8 @@ impl AminoSequence {
     }
 }
 
-/// How a peptide's chain ends: in two ends, each free or capped, or joined
-/// into a ring, which has no ends to cap.
+/// The ends of a peptide chain: two ends, each free or capped, or a ring,
+/// which has no ends to cap.
 ///
 /// ```
 /// use mm_bio::build::Ends;
@@ -144,7 +147,7 @@ impl AminoSequence {
 /// let capped = Ends::Linear { n_cap: Some(NCap::Acetyl), c_cap: Some(CCap::Amide) };
 /// ```
 ///
-/// A cap goes only on the end it is for:
+/// Each cap type fits only its own end:
 ///
 /// ```compile_fail
 /// use mm_bio::build::Ends;
@@ -153,7 +156,7 @@ impl AminoSequence {
 /// let backwards = Ends::Linear { n_cap: Some(CCap::Amide), c_cap: None };
 /// ```
 ///
-/// and a ring has no ends to put one on:
+/// A ring has no ends to cap:
 ///
 /// ```compile_fail
 /// use mm_bio::build::Ends;
@@ -173,7 +176,7 @@ pub enum Ends {
     Cyclic,
 }
 
-/// A free amine at one end and a free acid at the other.
+/// The default is a free amine at one end and a free acid at the other.
 impl Default for Ends {
     fn default() -> Ends {
         Ends::Linear {
@@ -183,24 +186,26 @@ impl Default for Ends {
     }
 }
 
-/// What the residues do not say about the peptide to build.
+/// The properties of the peptide to build that the residues do not
+/// specify.
 ///
-/// The default is the plain peptide: L residues, a free amine at one end
-/// and a free acid at the other.
+/// The default is L residues, a free amine at the N terminus and a free
+/// acid at the C terminus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PeptideOptions {
     pub handedness: Handedness,
     pub ends: Ends,
 }
 
-/// A free amino acid as it is built from: read from its SMILES, with what
-/// the recogniser makes of it.
+/// A free amino acid to build from: the molecule parsed from its SMILES,
+/// and the residue that the recognition function finds in it.
 struct Reference {
     molecule: Molecule,
     residue: Residue,
 }
 
-/// `smiles` as its mirror image, or with no handedness.
+/// Returns `smiles` with the configuration `handedness`: unchanged, as
+/// its mirror image, or with no stereochemistry.
 fn handed(smiles: &str, handedness: Handedness) -> String {
     match handedness {
         Handedness::L => smiles.to_owned(),
@@ -213,9 +218,17 @@ fn handed(smiles: &str, handedness: Handedness) -> String {
     }
 }
 
-/// The peptide of `residues`, N terminus first, each side chain neutral.
+/// Builds the peptide of `residues`, N terminus first, with neutral side
+/// chains.
 ///
 /// An empty slice builds the empty molecule and a chain of no residues.
+///
+/// # Errors
+///
+/// - [`BuildError::RingTooShort`] if the ends are [`Ends::Cyclic`] and
+///   there are fewer than two residues.
+/// - [`BuildError::NothingToJoin`] if the nitrogen of a residue must form
+///   a bond and has no hydrogen to replace.
 pub fn peptide(
     residues: &[Monomer],
     options: &PeptideOptions,
@@ -322,21 +335,22 @@ pub fn peptide(
     })
 }
 
-/// What a sequence does not say about the strand to build.
+/// The properties of the strand to build that the sequence does not
+/// specify.
 ///
-/// The default is the plain strand: a free OH on the 5′ carbon of the first
+/// The default is a free hydroxyl group on the 5′ carbon of the first
 /// nucleotide and on the 3′ carbon of the last, with a phosphate between
-/// each two.
+/// each adjacent pair.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NucleicOptions {
-    /// Whether the first nucleotide has a phosphate on its 5′ oxygen, as a
-    /// strand cut from a longer one, or a nucleotide rather than a
-    /// nucleoside, does.
+    /// Whether the first nucleotide has a phosphate on its 5′ oxygen. A
+    /// strand cut from a longer strand has one. So does a single
+    /// nucleotide, as opposed to a nucleoside.
     pub five_prime_phosphate: bool,
 }
 
-/// The sugar of a nucleoside as SMILES, to follow the base's nitrogen: the
-/// β-D-furanose, from its 1′ carbon.
+/// Returns the sugar of a nucleoside as SMILES, to write after the
+/// nitrogen of the base: the β-D-furanose, starting from its 1′ carbon.
 const fn sugar(kind: NucleicKind) -> &'static str {
     match kind {
         NucleicKind::Rna => "[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O",
@@ -344,12 +358,17 @@ const fn sugar(kind: NucleicKind) -> &'static str {
     }
 }
 
-/// The strand `sequence` spells, 5′ end first: DNA or RNA as the sequence
-/// is ([`NucleicSequence::kind`]), with the sugars' handedness stated.
+/// Builds the strand for `sequence`, 5′ end first. The strand is DNA or
+/// RNA according to [`NucleicSequence::kind`], and the stereochemistry of
+/// the sugars is specified.
 ///
-/// Each base is built on the sequence's sugar whichever it is, so a `U` in
-/// a DNA sequence is a deoxyuridine. An empty sequence builds the empty
-/// molecule and a chain of no nucleotides.
+/// Each base is built on the sugar of the sequence kind, so a `U` in a
+/// DNA sequence becomes a deoxyuridine. An empty sequence builds the
+/// empty molecule and a chain of no nucleotides.
+///
+/// # Errors
+///
+/// Returns [`BuildError::Unknown`] at the first unknown base (`N`).
 pub fn nucleic_acid(
     sequence: &NucleicSequence,
     options: &NucleicOptions,
@@ -445,14 +464,15 @@ pub fn nucleic_acid(
     })
 }
 
-/// Where each of `atoms` went, for those that went anywhere.
+/// Returns the new id of each of `atoms`, for the atoms that `to` maps.
 pub(crate) fn moved_atoms(atoms: &[AtomId], to: &AtomMap<Option<AtomId>>) -> Vec<AtomId> {
     atoms.iter().filter_map(|&id| to[id]).collect()
 }
 
 impl Residue {
-    /// This residue of a reference as copied into a molecule being built,
-    /// with each atom where `to` has it and its ends as given.
+    /// Returns this residue of a reference as copied into a molecule under
+    /// construction. `to` maps each atom to its new id, and the ends are
+    /// as given.
     fn moved(&self, to: &AtomMap<Option<AtomId>>, n_end: End<NCap>, c_end: End<CCap>) -> Residue {
         let at = |id: AtomId| to[id].expect("the backbone is kept");
         let names = self.names().iter();
@@ -470,9 +490,9 @@ impl Residue {
 }
 
 impl Nucleotide {
-    /// This nucleoside of a reference as copied into a molecule being
-    /// built, with each atom where `to` has it and the atoms of the
-    /// `phosphate` on its 5′ oxygen.
+    /// Returns this nucleoside of a reference as copied into a molecule
+    /// under construction. `to` maps each atom to its new id. `phosphate`
+    /// gives the atoms of the phosphate on its 5′ oxygen.
     fn moved(
         &self,
         to: &AtomMap<Option<AtomId>>,

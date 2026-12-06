@@ -1,9 +1,9 @@
-//! A molecule in three dimensions, as one [`Json`] value for a page to
+//! A molecule with 3D coordinates as one [`Json`] value, for a web page to
 //! draw: [`shape`].
 //!
-//! The scene is the page's to build. This gives it where every atom is,
-//! the bonds between them, and the field of the atoms' charges at dots
-//! on the molecule's surface.
+//! The web page builds and renders the scene. This module supplies the
+//! position of every atom, the bonds, and the electrostatic potential of
+//! the partial charges at dots on the surface of the molecule.
 
 use mm_core::Formula;
 use mm_draw::Rgb;
@@ -13,31 +13,33 @@ use mm_space::{AllAtom, WATER, add_hydrogens, surface};
 
 use crate::Json;
 
-/// How many dots each atom's sphere is given, before those inside other
-/// atoms are taken away.
+/// The number of dots on the sphere of each atom, before the dots inside
+/// other atoms are removed.
 const DOTS: usize = 120;
 
-/// The partial charge at which an atom's colour for its charge is at its
-/// strongest.
+/// The magnitude of partial charge that gives an atom the most saturated
+/// charge colour.
 const FULL_CHARGE: f64 = 0.5;
 
 /// One elementary charge times one ångström, in debye.
 const DEBYE: f64 = 4.803_204_27;
 
-/// Reads `input`, a component of the PDB's Chemical Component
-/// Dictionary as CIF, and says where its atoms are and what follows
-/// from that.
+/// Parses `input`, a component of the PDB Chemical Component Dictionary in
+/// CIF format, and returns its 3D coordinates and the properties calculated
+/// from them.
 ///
-/// The value is an object. Its `ok` is `true` and the rest is the
-/// shape, or `ok` is `false` and `error` says why there is none. The
-/// form of it is written down for JavaScript in `js/mini-mol.d.ts`.
+/// The return value is a JSON object. If `ok` is `true`, the other members
+/// describe the molecule. If `ok` is `false`, `error` gives the reason.
+/// `js/mini-mol.d.ts` declares the type of the object for JavaScript.
 ///
-/// The first component of the input is the one read, in its ideal
-/// coordinates, or the ones it had in a structure if it has no ideal
-/// ones. The atoms are given turned broadside on
-/// ([`Positions::broadside`](mm_space::Positions::broadside)): x across, y up and z towards whoever is
-/// looking. Hydrogens the component only counts are made atoms and
-/// given places where that can be done.
+/// The function reads the first component in the input. It uses the ideal
+/// coordinates, or the model coordinates if the component has no ideal
+/// coordinates. It aligns the principal axes of the molecule with the
+/// coordinate axes
+/// ([`Positions::broadside`](mm_space::Positions::broadside)): x to the
+/// right, y up and z towards the viewer. If the component has implicit
+/// hydrogens, the function makes them explicit and gives them positions
+/// where possible.
 ///
 /// ```
 /// let report = mm_wasm::shape("not a file").to_string();

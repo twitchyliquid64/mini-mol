@@ -1,4 +1,4 @@
-//! A molecule in three dimensions, drawn as balls and sticks.
+//! A ball-and-stick drawing of a molecule with 3D coordinates.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -8,7 +8,7 @@ use mm_space::{Conformer, Point3, Vec3};
 
 use crate::svg::{escape, num};
 
-/// A colour, as how much red, green and blue of 255.
+/// A colour, as red, green and blue components from 0 to 255.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
@@ -16,8 +16,10 @@ impl Rgb {
     pub const WHITE: Rgb = Rgb(255, 255, 255);
     pub const BLACK: Rgb = Rgb(0, 0, 0);
 
-    /// The colour `amount` of the way from this one to `other`: this
-    /// one at 0, `other` at 1.
+    /// Returns the linear interpolation between this colour and `other`.
+    ///
+    /// An `amount` of 0 gives this colour and 1 gives `other`. `amount`
+    /// is clamped to the range 0 to 1.
     pub fn towards(self, other: Rgb, amount: f64) -> Rgb {
         let amount = amount.clamp(0.0, 1.0);
         let part = |from: u8, to: u8| {
@@ -30,7 +32,7 @@ impl Rgb {
         )
     }
 
-    /// As CSS writes it: `#rrggbb`.
+    /// Returns the colour in CSS hexadecimal notation: `#rrggbb`.
     pub fn css(self) -> String {
         format!("#{}", self.hex())
     }
@@ -39,9 +41,11 @@ impl Rgb {
         format!("{:02x}{:02x}{:02x}", self.0, self.1, self.2)
     }
 
-    /// The colour a model usually gives `element`: the scheme of Corey,
-    /// Pauling and Koltun as Jmol has it for the commoner elements, and
-    /// pink for the rest.
+    /// Returns the conventional model colour of `element`.
+    ///
+    /// The colours follow the Corey–Pauling–Koltun (CPK) scheme, with
+    /// the values that Jmol uses for the more common elements. All other
+    /// elements are pink.
     pub fn of(element: Element) -> Rgb {
         match element {
             Element::Hydrogen => Rgb(0xf4, 0xf4, 0xf4),
@@ -65,10 +69,11 @@ impl Rgb {
         }
     }
 
-    /// The colour for a `charge`, as pictures of electrostatics have it:
-    /// red where it is negative, blue where it is positive and white
-    /// where there is none, with the colour at its strongest at `full`
-    /// and beyond. For a charge that is not a number, grey.
+    /// Returns the colour for `charge` in the usual electrostatic colour
+    /// scale: red for negative, white for zero and blue for positive.
+    ///
+    /// The colour is fully saturated when the magnitude of `charge` is
+    /// `full` or more. If `charge` is NaN, returns grey.
     pub fn of_charge(charge: f64, full: f64) -> Rgb {
         const RED: Rgb = Rgb(0xd7, 0x1e, 0x1e);
         const BLUE: Rgb = Rgb(0x1e, 0x46, 0xd7);
@@ -80,36 +85,41 @@ impl Rgb {
     }
 }
 
-/// What colour each atom of a [model](crate::model()) is.
+/// The colour scheme for the atoms of a [model](crate::model()).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum Paint {
-    /// Each by its element: [`Rgb::of`].
+    /// Each atom has the colour of its element, from [`Rgb::of`].
     #[default]
     Element,
-    /// Each as given. [`Rgb::of_charge`] makes colours of charges.
+    /// Each atom has the colour given for it in the map.
+    /// [`Rgb::of_charge`] converts a charge to a colour.
     Each(AtomMap<Rgb>),
 }
 
-/// How a model looks. Sizes of the molecule's own parts are in
-/// ångströms, and those of the image in SVG user units, which are pixels
-/// at the image's natural size.
+/// The appearance of a model.
+///
+/// Dimensions of the molecule are in ångströms. Dimensions of the image
+/// are in SVG user units, which are pixels at the natural size of the
+/// image.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelStyle {
-    /// How many pixels to an ångström.
+    /// The scale of the image, in SVG user units per ångström.
     pub scale: f64,
-    /// The size of an atom's ball, as a fraction of its van der Waals
-    /// radius. At 1 the balls are the atoms' full size and hide the
-    /// bonds: a space-filling model.
+    /// The radius of the ball of an atom, as a fraction of its van der
+    /// Waals radius. At 1, the balls have the full van der Waals radius
+    /// and hide the bonds, which gives a space-filling model.
     pub ball: f64,
-    /// The radius of the stick of a single bond, in ångströms. Nothing
-    /// is drawn for bonds at 0.
+    /// The radius of the stick of a single bond, in ångströms. At 0, no
+    /// bonds are drawn.
     pub stick: f64,
-    /// Whether hydrogens that are atoms are drawn.
+    /// Whether explicit hydrogens are drawn.
     pub hydrogens: bool,
+    /// The colour scheme for the atoms.
     pub paint: Paint,
     /// The empty margin around the drawing.
     pub padding: f64,
-    /// The colour behind the drawing, as CSS, or `None` to leave it clear.
+    /// The background colour, as a CSS colour, or `None` for a
+    /// transparent background.
     pub background: Option<String>,
 }
 
@@ -127,7 +137,7 @@ impl Default for ModelStyle {
     }
 }
 
-/// One thing to draw, with how near the eye it is.
+/// One shape to draw. Its [`depth`](Part::depth) gives the drawing order.
 #[derive(Debug, Clone, PartialEq)]
 enum Part {
     Ball {
@@ -135,8 +145,8 @@ enum Part {
         radius: f64,
         colour: Rgb,
     },
-    /// Half of a bond's stick, from an atom's ball to the middle of the
-    /// bond, in that atom's colour.
+    /// One half of the stick of a bond, from the ball of an atom to the
+    /// middle of the bond, in the colour of that atom.
     Stick {
         from: Point3,
         to: Point3,

@@ -1,21 +1,23 @@
-//! Finding a shape of lower energy.
+//! Energy minimisation.
 
 use mm_space::{NotFinite, Point3, Positions, Vec3};
 
 use crate::Potential;
 
-/// When to stop minimising.
+/// The stop conditions for [`minimise`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
-    /// Stop once no atom has a force on it greater than this, in
-    /// kcal/mol/Å.
+    /// The force tolerance, in kcal/mol/Å. Minimisation stops when the
+    /// force on every atom is at or below this value.
     pub force: f64,
-    /// Stop after this many steps, wherever that has got to.
+    /// The largest number of steps. Minimisation stops after this many
+    /// steps even if it has not converged.
     pub steps: usize,
 }
 
 impl Default for Limits {
-    /// A force of 0.01 kcal/mol/Å, or 10,000 steps.
+    /// Returns a force tolerance of 0.01 kcal/mol/Å and a limit of
+    /// 10,000 steps.
     fn default() -> Limits {
         Limits {
             force: 0.01,
@@ -24,38 +26,49 @@ impl Default for Limits {
     }
 }
 
-/// Where minimising ended.
+/// The result of [`minimise`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Minimised {
     pub positions: Positions,
-    /// The energy there, in kcal/mol.
+    /// The energy at the final positions, in kcal/mol.
     pub energy: f64,
-    /// The greatest force left on any atom, in kcal/mol/Å.
+    /// The largest force on any atom at the final positions, in
+    /// kcal/mol/Å.
     pub force: f64,
-    /// How many steps were taken.
+    /// The number of steps taken.
     pub steps: usize,
-    /// Whether the force fell below the limit, as against the steps
-    /// running out.
+    /// `true` if the largest force is at or below the force tolerance.
+    /// `false` if minimisation stopped for another reason, such as the
+    /// step limit.
     pub converged: bool,
 }
 
-/// Moves atoms downhill from `start` until the forces on them are small:
-/// to the nearest shape where the energy is lowest, which need not be
-/// the lowest there is.
+/// Minimises the energy of `potential` from the positions `start`. Stops
+/// when the force on every atom is at or below `limits.force`, or after
+/// `limits.steps` steps.
 ///
-/// The result is positions, not a conformer. Make one of it to learn
-/// whether the molecule is still the one it was: a start bad enough can
-/// push a centre through to its other hand, and that is then an error
-/// from [`Conformer::new`](mm_space::Conformer::new), not a wrong
-/// molecule carried on with.
+/// The result is the nearest local minimum, which is not necessarily
+/// the global minimum.
 ///
-/// The method is FIRE (Bitzek and others, Phys. Rev. Lett. 97, 170201,
-/// 2006): the atoms are given velocities and steered downhill, speeding
-/// up while that lowers the energy and stopping dead when it does not.
+/// The result holds positions, not a conformer. Pass them to
+/// [`Conformer::new`](mm_space::Conformer::new) to check that the
+/// stereochemistry is unchanged. A start with large forces can invert a
+/// stereocentre, and `Conformer::new` then returns an error.
+///
+/// The method is FIRE (Bitzek et al., Phys. Rev. Lett. 97, 170201,
+/// 2006). It gives the atoms velocities and mixes each velocity with
+/// the direction of the force. It increases the time step while the
+/// motion decreases the energy, and sets the velocities to zero when
+/// the motion increases the energy.
+///
+/// # Errors
+///
+/// Returns [`NotFinite`] if a final coordinate is infinite or NaN.
 ///
 /// # Panics
 ///
-/// If `start` is not for as many atoms as `potential`.
+/// Panics if `start` is not for the same number of atoms as
+/// `potential`.
 pub fn minimise<P: Potential + ?Sized>(
     potential: &P,
     start: &Positions,
@@ -64,7 +77,7 @@ pub fn minimise<P: Potential + ?Sized>(
     const FIRST_STEP: f64 = 0.005;
     const LONGEST_STEP: f64 = 0.04;
     const MIX: f64 = 0.1;
-    /// No atom moves further than this in one step, in Å.
+    /// The largest displacement of an atom in one step, in Å.
     const REACH: f64 = 0.1;
 
     let mut at: Vec<Point3> = start.as_slice().to_vec();

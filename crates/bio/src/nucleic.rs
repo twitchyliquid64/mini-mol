@@ -1,4 +1,4 @@
-//! Nucleotides, and the DNA and RNA they make.
+//! Nucleotides, and the DNA and RNA that they form.
 
 use std::sync::OnceLock;
 
@@ -27,9 +27,8 @@ pub enum Nucleobase {
     U,
 }
 
-/// Each base with its name and its nucleoside written as SMILES.
-/// Each base with its name, its nucleoside written as SMILES base first,
-/// and the names of the base's atoms in the order written.
+/// Each base with its name, its nucleoside as SMILES with the base
+/// written first, and the names of the base atoms in the order written.
 const TABLE: [(Nucleobase, &str, &str, &str); 5] = [
     (
         Nucleobase::A,
@@ -64,8 +63,9 @@ const TABLE: [(Nucleobase, &str, &str, &str); 5] = [
 ];
 
 impl Nucleobase {
-    /// The base as SMILES up to the nitrogen that carries the sugar, for
-    /// a sugar's 1′ carbon to be written after.
+    /// Returns the base as SMILES, up to and including the nitrogen that
+    /// is bonded to the sugar. The 1′ carbon of a sugar can be written
+    /// after it.
     pub(crate) fn attached(self) -> &'static str {
         let nucleoside = TABLE[self as usize].2;
         let sugar = nucleoside
@@ -82,7 +82,7 @@ impl Nucleobase {
         Nucleobase::U,
     ];
 
-    /// The base's letter: `A`.
+    /// Returns the letter of the base: `A`.
     pub const fn letter(self) -> char {
         match self {
             Nucleobase::A => 'A',
@@ -93,12 +93,13 @@ impl Nucleobase {
         }
     }
 
-    /// The name in lowercase: `adenine`.
+    /// Returns the name in lowercase: `adenine`.
     pub const fn name(self) -> &'static str {
         TABLE[self as usize].1
     }
 
-    /// The base with this letter, in either case.
+    /// Returns the base with the letter `letter`. The comparison ignores
+    /// ASCII case.
     pub fn from_letter(letter: char) -> Option<Nucleobase> {
         let letter = letter.to_ascii_uppercase();
         Nucleobase::ALL.into_iter().find(|b| b.letter() == letter)
@@ -108,55 +109,58 @@ impl Nucleobase {
 /// The sugar of a nucleotide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Sugar {
-    /// With an oxygen on the 2′ carbon: RNA's.
+    /// Has an oxygen on the 2′ carbon. The sugar of RNA.
     Ribose,
-    /// Without: DNA's.
+    /// Has no oxygen on the 2′ carbon. The sugar of DNA.
     Deoxyribose,
 }
 
-/// One nucleotide found in a molecule: a sugar ring carrying a base, with
-/// or without phosphate.
+/// One nucleotide found in a molecule: a sugar ring bonded to a base, with
+/// or without a phosphate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Nucleotide {
     pub sugar: Sugar,
-    /// The sugar's 1′ carbon, which carries the base.
+    /// The 1′ carbon of the sugar, which is bonded to the base.
     pub anomeric: AtomId,
-    /// The base's atoms, hydrogen atoms included, in id order, starting
-    /// with the nitrogen bonded to the sugar.
+    /// The atoms of the base, including explicit hydrogens. The nitrogen
+    /// bonded to the sugar is first, and the others follow in id order.
     pub base_atoms: Vec<AtomId>,
-    /// Which base it is, if one of the five.
+    /// The identity of the base, if it is one of the five.
     pub base: Option<Nucleobase>,
-    /// The atoms that have names.
+    /// The named atoms.
     pub(crate) names: Locants<NucleotideAtom>,
 }
 
-/// The atoms by name: [`atom`](Unit::atom) gives the one called `C1'`,
-/// `P`, or adenine's `N6`, and `None` if this nucleotide has no such atom,
-/// or the name is one of the base's and the base is not one of the five.
+/// Gives the atoms by name. [`atom`](Unit::atom) returns the atom named
+/// `C1'`, `P`, or the `N6` of adenine. It returns `None` if this
+/// nucleotide has no such atom, or if the name is of a base atom and the
+/// base is not one of the five.
 ///
-/// The phosphate named is the one on the 5′ oxygen. Of its oxygens
-/// that join nothing else, the double bonded one is `OP1` and the
-/// rest follow in id order. Hydrogens have no names.
+/// The named phosphate is the phosphate on the 5′ oxygen. Of its oxygens
+/// that are bonded to no other heavy atom, the double-bonded oxygen is
+/// `OP1` and the others follow in id order. Hydrogens have no names.
 impl Unit for Nucleotide {
     type Atom = NucleotideAtom;
 
-    /// The base's letter, or `N` if it is not one of the five.
+    /// Returns the letter of the base, or `N` if it is not one of the
+    /// five.
     fn letter(&self) -> char {
         self.base.map_or('N', Nucleobase::letter)
     }
 
-    /// Every atom with a name: the phosphate's, the sugar's, the base's.
+    /// Returns every named atom: the phosphate atoms, then the sugar
+    /// atoms, then the base atoms.
     fn names(&self) -> &Locants<NucleotideAtom> {
         &self.names
     }
 }
 
-/// A run of nucleotides joined 3′ to 5′ by phosphates, from the 5′ end to
-/// the 3′ end: a [`Chain`] of [`Nucleotide`]s.
+/// A sequence of nucleotides joined 3′ to 5′ by phosphates, from the 5′
+/// end to the 3′ end: a [`Chain`] of [`Nucleotide`]s.
 pub type NucleicAcid = Chain<Nucleotide>;
 
 impl Chain<Nucleotide> {
-    /// DNA if every sugar is deoxyribose, otherwise RNA.
+    /// Returns DNA if every sugar is deoxyribose, otherwise RNA.
     pub fn kind(&self) -> NucleicKind {
         if self.units.iter().all(|n| n.sugar == Sugar::Deoxyribose) {
             NucleicKind::Dna
@@ -165,45 +169,51 @@ impl Chain<Nucleotide> {
         }
     }
 
-    /// The bases 5′ to 3′, with `N` for one that is not one of the five.
+    /// Returns the bases 5′ to 3′. A base that is not one of the five is
+    /// unknown and is written `N`.
     pub fn sequence(&self) -> NucleicSequence {
         NucleicSequence::new(self.kind(), self.units.iter().map(|n| n.base))
     }
 
-    /// The 5′ end: the 5′ carbon of the first nucleotide, whatever is on
-    /// its oxygen. `None` for a cyclic chain, which has no ends, and for
-    /// one of no nucleotides.
+    /// Returns the 5′ end: the 5′ carbon of the first nucleotide, with or
+    /// without a group on its oxygen. Returns `None` for a cyclic chain,
+    /// which has no ends, and for an empty chain.
     pub fn five_prime_end(&self) -> Option<AtomId> {
         self.start()?.atom(NucleotideAtom::C5Prime)
     }
 
-    /// The 3′ end: the 3′ carbon of the last nucleotide. `None` for a
-    /// cyclic chain and for one of no nucleotides.
+    /// Returns the 3′ end: the 3′ carbon of the last nucleotide. Returns
+    /// `None` for a cyclic chain and for an empty chain.
     pub fn three_prime_end(&self) -> Option<AtomId> {
         self.end()?.atom(NucleotideAtom::C3Prime)
     }
 }
 
-/// Every run of nucleotides in `mol` joined by phosphates, a nucleotide or
-/// nucleoside joined to no other as a run of one.
+/// Returns every chain of nucleotides in `mol` joined by phosphates. A
+/// nucleotide or nucleoside joined to no other is a chain of one.
 ///
-/// A nucleotide is a five-membered ring of four carbons and an oxygen, all
-/// single bonds, with a nitrogen on one carbon beside the oxygen (the
-/// base, on 1′) and a carbon on the other (5′, on 4′). Two are joined
-/// where the oxygen on one's 3′ carbon and the oxygen on the other's 5′
-/// carbon are on the same phosphorus.
+/// A nucleotide is a five-membered ring of four carbons and an oxygen,
+/// with single bonds only. One carbon next to the ring oxygen has a
+/// nitrogen substituent (the base, on the 1′ carbon). The other has a
+/// carbon substituent (the 5′ carbon, on the 4′ carbon). Two nucleotides
+/// are joined if the oxygen on the 3′ carbon of one and the oxygen on the
+/// 5′ carbon of the other are bonded to the same phosphorus.
 ///
-/// The sugar's stereo is not looked at, so arabinose reads as ribose, and
-/// a base bonded through carbon, as in pseudouridine, is not found.
+/// The stereochemistry of the sugar is not compared, so arabinose is
+/// reported as ribose. A base bonded through carbon, as in pseudouridine,
+/// is not found.
 ///
-/// `Err` if any atom's hydrogen count is not known
-/// ([`Molecule::check_hydrogens`]).
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
+/// unknown ([`Molecule::check_hydrogens`]).
 pub fn nucleic_acids(mol: &Molecule) -> Result<Vec<NucleicAcid>, UnknownHydrogens> {
     mol.check_hydrogens()?;
     Ok(find_nucleic_acids(mol))
 }
 
-/// [`nucleic_acids`], on a molecule whose hydrogen counts are known.
+/// Implements [`nucleic_acids`] for a molecule whose hydrogen counts are
+/// known.
 pub(crate) fn find_nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
     let mol = &neutralise(mol);
     let units = units(mol);
@@ -248,16 +258,16 @@ pub(crate) fn find_nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
         .collect()
 }
 
-/// The atoms that place one nucleotide.
+/// The atoms that locate one nucleotide.
 struct Placed {
     c1: AtomId,
-    /// The base's nitrogen on `c1`.
+    /// The nitrogen of the base, bonded to `c1`.
     n: AtomId,
     c2: AtomId,
     c3: AtomId,
     c4: AtomId,
     c5: AtomId,
-    /// The ring's oxygen.
+    /// The ring oxygen.
     o4: AtomId,
     /// The oxygens on the 2′, 3′ and 5′ carbons.
     o2: Option<AtomId>,
@@ -267,7 +277,8 @@ struct Placed {
 }
 
 impl Placed {
-    /// The sugar's atoms by name, from the 5′ end round to 1′.
+    /// Returns the sugar atoms by name, from the 5′ end round to the 1′
+    /// carbon.
     fn names(&self) -> Vec<(NucleotideAtom, AtomId)> {
         use NucleotideAtom::*;
         [
@@ -287,8 +298,10 @@ impl Placed {
     }
 }
 
-/// The phosphorus on a unit's 5′ oxygen and its oxygens that join nothing
-/// else, by name: the double bonded one first, then in id order.
+/// Returns the named atoms of the phosphate on the 5′ oxygen of a unit:
+/// the phosphorus, then its oxygens that are bonded to no other heavy
+/// atom. The double-bonded oxygen is first and the others follow in id
+/// order.
 fn phosphate_names(mol: &Molecule, unit: &Placed) -> Vec<(NucleotideAtom, AtomId)> {
     use NucleotideAtom::*;
     let phosphorus = unit.o5.and_then(|o5| {
@@ -371,8 +384,8 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
     })
 }
 
-/// The base: everything reached from its nitrogen without going back to
-/// the sugar.
+/// Returns the atoms of the base: every atom reachable from its nitrogen
+/// without passing back through the sugar.
 fn base_atoms(mol: &Molecule, unit: &Placed) -> Vec<AtomId> {
     let mut seen = AtomMap::new(mol, false);
     seen[unit.c1] = true;
@@ -392,8 +405,8 @@ fn base_atoms(mol: &Molecule, unit: &Placed) -> Vec<AtomId> {
     atoms
 }
 
-/// The five bases, cut from [`TABLE`] the way they are cut from any
-/// molecule.
+/// Returns the table of the five bases. Each is cut from [`TABLE`] in the
+/// same way as from any molecule.
 fn bases() -> &'static Named<Nucleobase, NucleotideAtom> {
     static BASES: OnceLock<Named<Nucleobase, NucleotideAtom>> = OnceLock::new();
     BASES.get_or_init(|| {

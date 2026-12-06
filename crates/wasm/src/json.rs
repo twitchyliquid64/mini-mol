@@ -1,8 +1,8 @@
-//! JSON, written out: enough of it to hand a report to JavaScript.
+//! A minimal JSON writer, used to pass reports to JavaScript.
 //!
-//! A [`Json`] is a value built in Rust and written with
-//! [`Display`](fmt::Display). There is no reading here: what comes the
-//! other way is a string.
+//! A [`Json`] is a value built in Rust. Its [`Display`](fmt::Display)
+//! implementation writes it as JSON text. This module does not parse JSON:
+//! input from JavaScript arrives as a plain string.
 
 use std::fmt::{self, Write as _};
 
@@ -11,24 +11,24 @@ use std::fmt::{self, Write as _};
 pub enum Json {
     Null,
     Bool(bool),
-    /// A whole number, written without a decimal point.
+    /// An integer, written without a decimal point.
     Int(i64),
-    /// Any other number. One that is not finite is written `null`, JSON
-    /// having no way to write it.
+    /// Any other number. A value that is not finite is written as `null`,
+    /// because JSON cannot represent it.
     Number(f64),
     String(String),
     Array(Vec<Json>),
-    /// The members in the order given.
+    /// The members, in insertion order.
     Object(Vec<(&'static str, Json)>),
 }
 
 impl Json {
-    /// An object of `members`, in order.
+    /// Creates an object from `members`, in the order given.
     pub fn object<const N: usize>(members: [(&'static str, Json); N]) -> Json {
         Json::Object(members.into())
     }
 
-    /// An array of whatever `items` turn into.
+    /// Creates an array from `items`, converting each item to a [`Json`].
     pub fn array<T: Into<Json>>(items: impl IntoIterator<Item = T>) -> Json {
         Json::Array(items.into_iter().map(Into::into).collect())
     }
@@ -80,7 +80,8 @@ impl fmt::Display for Json {
     }
 }
 
-/// `s` in quotes, with what JSON wants escaped.
+/// Writes `s` as a JSON string: in double quotes, with the characters that
+/// JSON requires escaped.
 fn string(s: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     f.write_char('"')?;
     for c in s.chars() {

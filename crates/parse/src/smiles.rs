@@ -1,57 +1,64 @@
 //! SMILES, the line notation for molecules: `CCO` for ethanol, `c1ccccc1`
-//! for benzene. Read as the [OpenSMILES] specification describes.
+//! for benzene. The parser follows the [OpenSMILES] specification.
 //!
 //! [OpenSMILES]: http://opensmiles.org/opensmiles.html
 //!
-//! A SMILES string is read into a [`Smiles`]: the [`Molecule`] it describes,
-//! plus how it was written, which is not part of the molecule.
+//! [`parse`] parses a SMILES string into a [`Smiles`]. A [`Smiles`] has the
+//! [`Molecule`] that the string describes, and details of how the string was
+//! written, which are not part of the molecule.
 //!
 //! - **Hydrogens.** Atoms of the organic subset (`B C N O P S F Cl Br I` and
-//!   their aromatic forms) leave their hydrogens to be inferred, and they
-//!   are, so every atom of the molecule has a known count. A bracket atom
-//!   states its own: `[CH4]`, or `[C]` for none.
-//! - **Aromaticity.** Lowercase atoms are joined by aromatic bonds, which
-//!   the molecule holds in a Kekulé form ([`mm_core::kekule`]), each bond
-//!   flagged [`Bond::is_aromatic`](mm_core::Bond::is_aromatic). Only bonds
-//!   on rings can be aromatic: biphenyl's middle bond in `c1ccccc1c1ccccc1`
-//!   is single. A lowercase atom on no aromatic ring, such as a lone `c`,
-//!   is refused.
-//! - **How it was written.** Ring-closure digits, atom classes (`[CH3:1]`)
-//!   and the title after the SMILES are kept on the [`Smiles`], as is the
-//!   order atoms were written in, which is their [`AtomId`] order.
+//!   their aromatic forms) have implicit hydrogens. The parser infers the
+//!   counts, so every atom of the molecule has a known hydrogen count. A
+//!   bracket atom specifies its own count: `[CH4]`, or `[C]` for none.
+//! - **Aromaticity.** Lowercase atoms are connected by aromatic bonds. The
+//!   molecule stores them in a Kekulé form ([`mm_core::kekule`]), with
+//!   [`Bond::is_aromatic`](mm_core::Bond::is_aromatic) set on each bond.
+//!   Only ring bonds can be aromatic: the bond between the rings of biphenyl
+//!   in `c1ccccc1c1ccccc1` is single. A lowercase atom that is on no
+//!   aromatic ring, such as a single `c`, is rejected.
+//! - **Notation.** The [`Smiles`] keeps the ring-closure digits, the atom
+//!   classes (`[CH3:1]`) and the title after the SMILES. The order in which
+//!   the atoms are written is their [`AtomId`] order.
 //! - **Stereo.** Chirality (`@`, `@@`) and bond directions (`/`, `\`) are
-//!   turned into the molecule's own stereo ([`mm_core::stereo`]), which does
-//!   not depend on the order the SMILES was written in; see below. The
-//!   marks themselves are also kept as written, on the [`Smiles`].
+//!   converted to the stereo representation of the molecule
+//!   ([`mm_core::stereo`]), which does not depend on the order in which the
+//!   SMILES was written. See the section below. The [`Smiles`] also keeps
+//!   the marks as written.
 //!
-//! Not read: the wildcard atom `*` (a molecule has no unknown element), the
-//! quadruple bond `$`, and ring numbers above 99 (`%(123)`).
+//! Not supported: the wildcard atom `*` (a molecule has no unknown element),
+//! the quadruple bond `$`, and ring numbers above 99 (`%(123)`).
 //!
-//! [`write()`] goes the other way, from a [`Molecule`] to a SMILES string.
+//! [`write()`] does the reverse: it writes a [`Molecule`] as a SMILES
+//! string.
 //!
 //! # Stereo
 //!
-//! `@` and `@@` say which way an atom's neighbours run, anticlockwise or
-//! clockwise, seen from the first of them, in the order they are written.
-//! That order is: the atom written before it, then its hydrogen (`[C@@H]`)
-//! or lone pair, then its ring-closure digits as written, then its branches
-//! and the atom after it. It becomes a [`Tetrahedral`](mm_core::Tetrahedral)
-//! on an atom with four neighbours, counting one hydrogen, or with three
-//! and a lone pair (nitrogen's and sulfur's groups only, as in a sulfoxide
-//! `C[S@](=O)CC`). `@TH1` and `@TH2` are read as `@` and `@@`. On any other
-//! atom the mark is left uninterpreted, as are the other extended forms
-//! (`@AL1`, `@SP1`, `@TB1`, `@OH1`), which a molecule cannot hold.
+//! `@` and `@@` specify the direction of the neighbours of an atom,
+//! anticlockwise or clockwise, as seen from the first neighbour. The
+//! neighbours are in the order in which they are written: the atom written
+//! before this atom, then its hydrogen (`[C@@H]`) or lone pair, then its
+//! ring-closure digits in order, then its branches and the atom after it.
+//! The mark becomes a [`Tetrahedral`](mm_core::Tetrahedral) on an atom with
+//! four neighbours (one of which can be a hydrogen), or with three
+//! neighbours and a lone pair. The lone pair is accepted only for elements
+//! of the nitrogen and sulfur groups, as in the sulfoxide `C[S@](=O)CC`.
+//! `@TH1` and `@TH2` are read as `@` and `@@`. On any other atom, the mark is
+//! not interpreted. The other extended forms (`@AL1`, `@SP1`, `@TB1`,
+//! `@OH1`) are also not interpreted, because a molecule cannot represent
+//! them.
 //!
-//! `/` and `\` say which side of a double bond a neighbour is on: in
-//! `F/C=C/F` the fluorines are on opposite sides, in `F/C=C\F` the same
-//! side. A double bond with a marked neighbour at each end gets a
-//! [`BondStereo`](mm_core::BondStereo); with a mark at one end only, none.
-//! A mark on a ring-closure digit reads from the atom the digit is on.
-//! Marks that put both neighbours of one end on the same side are refused.
+//! `/` and `\` specify the side of a double bond that a neighbour is on. In
+//! `F/C=C/F` the fluorines are on opposite sides, and in `F/C=C\F` they are
+//! on the same side. A double bond that has a marked neighbour at each end
+//! gets a [`BondStereo`](mm_core::BondStereo). A double bond with a mark at
+//! one end only gets none. A mark on a ring-closure digit is relative to the
+//! atom that the digit is written on. Marks that put both neighbours of one
+//! end on the same side are rejected.
 //!
-//! The structure (branches, ring closures, `.`) is read with an explicit
-//! stack rather than by recursion, so deeply nested branches cannot
-//! overflow the stack.
+//! The parser reads the structure (branches, ring closures, `.`) with an
+//! explicit stack and not by recursion, so deeply nested branches cannot
+//! overflow the call stack.
 
 mod write;
 
@@ -76,7 +83,7 @@ use thiserror::Error;
 
 pub use write::write;
 
-/// A molecule read from SMILES, with how it was written.
+/// A molecule parsed from SMILES, with details of how the SMILES was written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Smiles {
     molecule: Molecule,
@@ -86,7 +93,7 @@ pub struct Smiles {
     ring_closures: Vec<RingClosure>,
 }
 
-/// What was written about one atom beyond the atom itself.
+/// The details written for one atom that are not part of the atom itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Written {
     offset: usize,
@@ -103,60 +110,66 @@ impl Smiles {
         self.molecule
     }
 
-    /// The title written after the SMILES, separated by whitespace, as in
-    /// `CCO ethanol`.
+    /// Returns the title written after the SMILES, separated from it by
+    /// whitespace, as in `CCO ethanol`.
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
     }
 
-    /// Where atom `id` was written: its byte offset in the SMILES.
+    /// Returns the byte offset in the SMILES at which atom `id` was written.
     ///
     /// # Panics
     ///
-    /// If `id` is not an atom of this molecule; so for the others.
+    /// Panics if `id` is not an atom of this molecule. The other methods that
+    /// take an id panic in the same way.
     pub fn offset(&self, id: AtomId) -> usize {
         self.atoms[id].offset
     }
 
-    /// The atom's class, as in `[CH3:1]`.
+    /// Returns the class of the atom, as in `[CH3:1]`.
     pub fn atom_class(&self, id: AtomId) -> Option<u32> {
         self.atoms[id].class
     }
 
-    /// The atom's chirality, as written. What it means for the molecule is
-    /// on the atom: [`AtomRef::stereo`](mm_core::AtomRef::stereo).
+    /// Returns the chirality of the atom, as written. The stereo that it
+    /// gives the molecule is on the atom:
+    /// [`AtomRef::stereo`](mm_core::AtomRef::stereo).
     pub fn chirality(&self, id: AtomId) -> Option<&Chirality> {
         self.atoms[id].chirality.as_ref()
     }
 
-    /// The direction written on bond `id`, `/` or `\`. It reads from the
-    /// bond's first atom ([`Bond::atoms`](mm_core::Bond::atoms)), which is the
-    /// one written first; for a ring closure, the atom that opened it, so a
-    /// mark written where the ring closes is given turned round. What the
-    /// marks mean for the molecule is on its double bonds:
+    /// Returns the direction written on bond `id`, `/` or `\`.
+    ///
+    /// The direction is relative to the first atom of the bond
+    /// ([`Bond::atoms`](mm_core::Bond::atoms)), which is the atom written
+    /// first. For a ring closure, that is the atom that opened the ring, so a
+    /// mark written at the closing digit is returned reversed. The stereo that
+    /// the marks give the molecule is on its double bonds:
     /// [`Bond::stereo`](mm_core::Bond::stereo).
     pub fn direction(&self, id: BondId) -> Option<Direction> {
         self.directions[id]
     }
 
-    /// The bonds written as ring closures, in the order they were closed.
+    /// Returns the bonds written as ring closures, in the order in which they
+    /// were closed.
     pub fn ring_closures(&self) -> &[RingClosure] {
         &self.ring_closures
     }
 }
 
-/// An atom's chirality as written.
+/// The chirality of an atom, as written.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Chirality {
-    /// `@`: the neighbours after the first run anticlockwise.
+    /// `@`: the neighbours after the first are in anticlockwise order.
     Anticlockwise,
-    /// `@@`: clockwise.
+    /// `@@`: the neighbours after the first are in clockwise order.
     Clockwise,
     /// One of the extended forms, as written: `@TH1`, `@SP2`, `@OH15`.
     Extended(String),
 }
 
-/// A bond direction, for double-bond geometry: `F/C=C/F` is trans.
+/// A bond direction, which specifies double-bond geometry: `F/C=C/F` is
+/// trans.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {
     /// `/`
@@ -165,26 +178,26 @@ pub enum Direction {
     Down,
 }
 
-/// A bond written as a ring closure: the `1`s of `C1CCCCC1`.
+/// A bond written as a ring closure: the two `1` digits of `C1CCCCC1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RingClosure {
-    /// The ring number, 0 through 99.
+    /// The ring number, from 0 to 99.
     pub number: u8,
     pub bond: BondId,
 }
 
-/// Why a SMILES string could not be read.
+/// The reason that a SMILES string could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("at offset {offset}: {kind}")]
 pub struct Error {
-    /// The byte offset in the input the problem was found at.
+    /// The byte offset in the input at which the error was found.
     pub offset: usize,
     pub kind: ErrorKind,
 }
 
 impl Error {
-    /// The error for someone to read, with the SMILES it is in and a mark
-    /// under where it was found:
+    /// Formats the error for display, with the SMILES and a caret under the
+    /// position of the error:
     ///
     /// ```
     /// let input = "CC(C";
@@ -192,9 +205,9 @@ impl Error {
     /// assert_eq!(error.pointed(input), "branch not closed\n  CC(C\n    ^");
     /// ```
     ///
-    /// `input` is what was given to [`parse`]. The mark is placed by
-    /// characters, not bytes, so it sits right under a title that is not
-    /// ASCII.
+    /// `input` must be the string that was given to [`parse`]. The caret is
+    /// positioned by characters and not by bytes, so it is also correct after
+    /// non-ASCII text.
     pub fn pointed(&self, input: &str) -> String {
         // An offset off the end, or inside a character, marks the end.
         let before = input.get(..self.offset).unwrap_or(input);
@@ -241,8 +254,14 @@ pub enum ErrorKind {
     Kekule(#[from] KekuleError),
 }
 
-/// Reads one SMILES string. Anything after the first whitespace is its
-/// title ([`Smiles::name`]), as in a `.smi` file's lines.
+/// Parses one SMILES string. The text after the first whitespace is its
+/// title ([`Smiles::name`]), as in the lines of a `.smi` file.
+///
+/// # Errors
+///
+/// Returns an [`struct@Error`] with the byte offset of the problem if the
+/// input is not valid SMILES, uses a feature that is not supported, or
+/// describes a molecule that cannot be built.
 pub fn parse(input: &str) -> Result<Smiles, Error> {
     let end = input.find(char::is_whitespace).unwrap_or(input.len());
     let (text, title) = input.split_at(end);
@@ -284,7 +303,7 @@ enum Token<'a> {
 
 #[derive(Debug, Clone, PartialEq)]
 struct AtomToken<'a> {
-    /// As written: `C`, `Cl`, `c`, `se`, `*`.
+    /// The symbol as written: `C`, `Cl`, `c`, `se`, `*`.
     symbol: &'a str,
     /// `None` for an atom of the organic subset, written without brackets.
     bracket: Option<Bracket>,
@@ -312,7 +331,7 @@ fn token(input: &str) -> IResult<&str, Token<'_>> {
     .parse(input)
 }
 
-/// `Cl`, `C`, `c`, `*`: an atom written without brackets.
+/// Parses an atom written without brackets: `Cl`, `C`, `c`, `*`.
 fn organic_atom(input: &str) -> IResult<&str, AtomToken<'_>> {
     alt((
         tag("Cl"),
@@ -328,7 +347,7 @@ fn organic_atom(input: &str) -> IResult<&str, AtomToken<'_>> {
     .parse(input)
 }
 
-/// `[13CH4]`, `[nH]`, `[Fe+2]`, `[C@@H:3]`.
+/// Parses a bracket atom: `[13CH4]`, `[nH]`, `[Fe+2]`, `[C@@H:3]`.
 fn bracket_atom(input: &str) -> IResult<&str, AtomToken<'_>> {
     let (input, _) = char('[').parse(input)?;
     let (input, (isotope, symbol, chirality, hydrogens, charge, class, _)) = cut((
@@ -356,9 +375,10 @@ fn bracket_atom(input: &str) -> IResult<&str, AtomToken<'_>> {
     ))
 }
 
-/// Any element symbol, or an aromatic one: `se`, `as` and the lowercase
-/// organic subset. Every letter is taken: nothing after the symbol in a
-/// bracket starts with a lowercase letter.
+/// Parses any element symbol, or an aromatic symbol: `se`, `as` and the
+/// lowercase organic subset. It consumes a lowercase letter after an
+/// uppercase one, because nothing after the symbol in a bracket starts with
+/// a lowercase letter.
 fn bracket_symbol(input: &str) -> IResult<&str, &str> {
     alt((
         tag("se"),
@@ -389,7 +409,7 @@ fn chirality(input: &str) -> IResult<&str, Chirality> {
     .parse(input)
 }
 
-/// `+`, `++`, `+2`, `-`, `--`, `-3`.
+/// Parses a charge: `+`, `++`, `+2`, `-`, `--`, `-3`.
 fn charge(input: &str) -> IResult<&str, i8> {
     let magnitude = |sign: char| {
         alt((
@@ -404,7 +424,7 @@ fn charge(input: &str) -> IResult<&str, i8> {
     .parse(input)
 }
 
-/// `1`, or `%12` for two digits.
+/// Parses a ring number: `1`, or `%12` for two digits.
 fn ring_number(input: &str) -> IResult<&str, u8> {
     alt((
         preceded(
@@ -419,7 +439,7 @@ fn ring_number(input: &str) -> IResult<&str, u8> {
 
 // The structure, read token by token.
 
-/// A bond as written: an order, or aromatic with the order left open.
+/// A bond as written: an order, or aromatic with no order given.
 #[derive(Debug, Clone, Copy)]
 enum Link {
     Order(BondOrder),
@@ -428,29 +448,31 @@ enum Link {
 
 #[derive(Default)]
 struct Reader {
-    /// The atoms, and every bond as single: enough to refuse a bad bond
-    /// where it is written, and to find which bonds are on rings.
+    /// The atoms, with every bond as a single bond. This is sufficient to
+    /// reject an invalid bond at the position where it is written, and to
+    /// find the ring bonds.
     skeleton: MoleculeBuilder,
     atoms: Vec<Written>,
-    /// Each atom as written, and whether it was written lowercase.
+    /// Each atom as written, and `true` if it was written in lowercase.
     atom_values: Vec<(Atom, bool)>,
     /// Every bond, as written.
     links: Vec<(AtomId, AtomId, Link)>,
-    /// The atom the next one bonds to.
+    /// The atom that the next atom bonds to.
     previous: Option<AtomId>,
-    /// A bond symbol waiting for its second atom, and where it was.
+    /// A bond symbol that has no second atom yet, and its offset.
     bond: Option<(char, usize)>,
-    /// Open branches: the atom each returns to, the atom count when it
-    /// opened, and where it opened.
+    /// Open branches: the atom that each returns to, the atom count when it
+    /// opened, and its offset.
     branches: Vec<(AtomId, usize, usize)>,
-    /// For each atom, its neighbours in the order written, which `@` and
-    /// `@@` count round. `None` holds the place of a ring not yet closed.
+    /// For each atom, its neighbours in the order written. `@` and `@@` are
+    /// relative to this order. `None` is a placeholder for a ring that is
+    /// not yet closed.
     neighbours: Vec<Vec<Option<AtomId>>>,
-    /// For each atom, whether it was written bonded to the atom before it,
-    /// which is then the first of its `neighbours`.
+    /// For each atom, `true` if it was written bonded to the atom before it.
+    /// That atom is then the first of its `neighbours`.
     reached: Vec<bool>,
-    /// Open rings: the atom, the bond symbol written there, where, and the
-    /// ring's place among the atom's `neighbours`.
+    /// Open rings: the atom, the bond symbol written there, its offset, and
+    /// the index of the ring among the `neighbours` of the atom.
     rings: HashMap<u8, (AtomId, Option<char>, usize, usize)>,
     directions: Vec<(AtomId, AtomId, Direction)>,
     closures: Vec<(u8, AtomId, AtomId)>,
@@ -571,10 +593,11 @@ impl Reader {
         Ok(self.skeleton.add_atom(atom))
     }
 
-    /// Bonds `a` to `b` as `symbol` says. With no symbol, or only a
-    /// direction, the bond is aromatic between two aromatic atoms and
-    /// single otherwise; an aromatic bond that turns out to be on no ring,
-    /// as between biphenyl's rings in `c1ccccc1c1ccccc1`, is made single.
+    /// Bonds `a` to `b` as `symbol` specifies. With no symbol, or with only a
+    /// direction, the bond is aromatic between two aromatic atoms and single
+    /// otherwise. An aromatic bond that is later found to be on no ring, such
+    /// as the bond between the rings of biphenyl in `c1ccccc1c1ccccc1`,
+    /// becomes single.
     fn link(
         &mut self,
         a: AtomId,
@@ -707,8 +730,9 @@ impl Reader {
 }
 
 impl Reader {
-    /// Gives the builder the handedness of each atom written with `@` or
-    /// `@@` that has four neighbours to be handed.
+    /// Sets on the builder the tetrahedral stereo of each atom written with
+    /// `@` or `@@` that has four neighbours, counting one hydrogen or one
+    /// lone pair.
     fn tetrahedral_centres(&self, ids: &[AtomId], builder: &mut MoleculeBuilder) {
         for (i, written) in self.atoms.iter().enumerate() {
             let winding = match &written.chirality {
@@ -742,8 +766,8 @@ impl Reader {
         }
     }
 
-    /// Gives the builder the geometry of each double bond with a `/` or
-    /// `\` neighbour at both ends.
+    /// Sets on the builder the geometry of each double bond that has a `/`
+    /// or `\` neighbour at both ends.
     fn double_bond_geometries(&self, builder: &mut MoleculeBuilder) -> Result<(), Error> {
         // Whether the second atom is above the first, for both ways round
         // each marked bond.

@@ -5,13 +5,13 @@ use std::fmt;
 
 use crate::{Element, Molecule};
 
-/// A molecule's formula, counting both hydrogen atoms and the hydrogens
-/// held as counts on other atoms ([`Atom::hydrogens`](crate::Atom::hydrogens)).
+/// The molecular formula of a molecule. It counts both explicit hydrogen
+/// atoms and implicit hydrogens ([`Atom::hydrogens`](crate::Atom::hydrogens)).
 ///
-/// Written in Hill order by [`Display`](fmt::Display): carbon, then
-/// hydrogen, then the rest alphabetically, or everything alphabetically if
-/// there is no carbon. `C8H10N4O2`, `ClNa`. The charge is not written; see
-/// [`Formula::charge`].
+/// [`Display`](fmt::Display) writes the formula in Hill order: carbon, then
+/// hydrogen, then the other elements alphabetically. If there is no carbon,
+/// all elements are in alphabetical order. Examples are `C8H10N4O2` and
+/// `ClNa`. The output does not include the charge; see [`Formula::charge`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Formula {
     counts: BTreeMap<Element, u32>,
@@ -19,8 +19,8 @@ pub struct Formula {
 }
 
 impl Formula {
-    /// The formula of `molecule`. A hydrogen count still unknown counts as
-    /// none.
+    /// Returns the formula of `molecule`. An atom with an unknown implicit
+    /// hydrogen count contributes no hydrogens.
     pub fn of(molecule: &Molecule) -> Formula {
         let mut formula = Formula::default();
         for atom in molecule.atoms() {
@@ -33,22 +33,24 @@ impl Formula {
         formula
     }
 
-    /// How many atoms of `element`.
+    /// Returns the number of atoms of `element`.
     pub fn count(&self, element: Element) -> u32 {
         self.counts.get(&element).copied().unwrap_or(0)
     }
 
-    /// Each element present and its count, in atomic number order.
+    /// Iterates over each element in the formula and its count, in order of
+    /// atomic number.
     pub fn iter(&self) -> impl Iterator<Item = (Element, u32)> + '_ {
         self.counts.iter().map(|(&element, &n)| (element, n))
     }
 
-    /// The total formal charge.
+    /// Returns the total formal charge.
     pub fn charge(&self) -> i32 {
         self.charge
     }
 
-    /// The molecular weight in g/mol, from standard atomic weights.
+    /// Returns the molecular weight in g/mol, calculated from standard
+    /// atomic weights.
     pub fn weight(&self) -> f64 {
         self.iter()
             .map(|(element, n)| element.atomic_weight() * f64::from(n))

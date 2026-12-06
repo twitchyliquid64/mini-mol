@@ -1,5 +1,5 @@
-//! Charges on atoms: the field they make around a molecule, and the
-//! energy they have from each other.
+//! Point charges on atoms: the electric field of the charges around a
+//! molecule, and the electrostatic energy between them.
 
 use mm_algo::partial_charges;
 use mm_core::{AtomId, AtomMap};
@@ -8,23 +8,30 @@ use mm_space::{AllAtom, Point3, Vec3};
 use crate::Potential;
 use crate::contacts::{self, Contacts};
 
-/// The energy of two elementary charges one ångström apart, in kcal/mol.
+/// The Coulomb constant: the electrostatic energy of two elementary
+/// charges 1 Å apart, in kcal/mol.
 pub const COULOMB: f64 = 332.063_713_3;
 
-/// A charge at the place of each atom of a molecule, and the field they
-/// make together.
+/// A point charge at the position of each atom of a molecule, and the
+/// electric field of the charges.
 ///
 /// The charges are in units of the elementary charge. They are usually
-/// parts of one: how far each atom has drawn the electrons of its bonds
-/// towards it or let them go. [`gasteiger`](Self::gasteiger) works them
-/// out from the molecule's bonds, and [`new`](Self::new) takes them from
-/// anywhere.
+/// partial charges: fractions of a charge that describe the polarisation
+/// of the bonding electrons towards or away from each atom.
+/// [`gasteiger`](Self::gasteiger) calculates them from the bonds of the
+/// molecule, and [`new`](Self::new) accepts charges from any source.
 ///
-/// What the charges do at a point is the same whatever is there: the
-/// [potential](Self::potential_at) is the energy a unit of positive
-/// charge would have, and the [field](Self::field_at) the force on it.
-/// This is what shows where a molecule would draw a positive ion and
-/// where a negative one.
+/// [`potential_at`](Self::potential_at) returns the electrostatic
+/// potential at a point: the energy of a unit positive test charge
+/// at that point. [`field_at`](Self::field_at) returns the electric
+/// field: the force on that test charge. Use them to find the
+/// regions of a molecule that attract cations or anions.
+///
+/// [`Coulomb`], which is made from a `PointCharges`, is the
+/// electrostatic energy between the charges as a function of the atom
+/// positions.
+///
+/// # Examples
 ///
 /// ```
 /// use mm_sim::PointCharges;
@@ -39,16 +46,13 @@ pub const COULOMB: f64 = 332.063_713_3;
 /// assert!(charges.charge(oxygen) < -0.4);
 /// assert!(charges.total().abs() < 1e-9);
 ///
-/// // Beyond the oxygen, away from the hydrogens, a positive charge is
-/// // drawn in; beyond the hydrogens it is pushed away.
+/// // On the oxygen side, opposite the hydrogens, a positive charge is
+/// // attracted. On the hydrogen side it is repelled.
 /// let away = charges.dipole().direction().unwrap();
 /// let behind = Point3::ORIGIN - Vec3::from(away) * 3.0;
 /// let ahead = Point3::ORIGIN + Vec3::from(away) * 3.0;
 /// assert!(charges.potential_at(behind) < 0.0 && charges.potential_at(ahead) > 0.0);
 /// ```
-///
-/// The energy the charges have from each other, as the atoms move, is
-/// [`Coulomb`], which is made from these.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PointCharges<'a> {
     all_atom: AllAtom<'a>,
@@ -56,88 +60,96 @@ pub struct PointCharges<'a> {
 }
 
 impl<'a> PointCharges<'a> {
-    /// The partial charges of Gasteiger and Marsili
-    /// ([`mm_algo::partial_charges`]), each at its atom's place.
+    /// Calculates the Gasteiger–Marsili partial charges
+    /// ([`mm_algo::partial_charges`]) and puts each at the position of
+    /// its atom.
     ///
-    /// It takes an [`AllAtom`] because a hydrogen that is only counted
-    /// has a charge and no place to put it: with every hydrogen an
-    /// atom, the charges sum to the molecule's own.
+    /// Takes an [`AllAtom`] because an implicit hydrogen has a partial
+    /// charge but no position. When every hydrogen is explicit, the
+    /// partial charges sum to the formal charge of the molecule.
     pub fn gasteiger(all_atom: AllAtom<'a>) -> PointCharges<'a> {
         PointCharges::new(all_atom, partial_charges(all_atom.molecule()))
     }
 
-    /// `charges`, each at its atom's place: charges from anywhere, as
-    /// those a quantum calculation gives.
+    /// Puts each of `charges` at the position of its atom. The charges
+    /// can be from any source, such as a quantum-chemical calculation.
     ///
     /// # Panics
     ///
-    /// If `charges` is not for as many atoms as the molecule has.
+    /// Panics if the length of `charges` is not equal to the number of
+    /// atoms in the molecule.
     pub fn new(all_atom: AllAtom<'a>, charges: AtomMap<f64>) -> PointCharges<'a> {
         assert_eq!(charges.len(), all_atom.len(), "charges for other atoms");
         PointCharges { all_atom, charges }
     }
 
-    /// The molecule the charges are on, in its shape.
+    /// Returns the all-atom conformer that the charges are on.
     pub fn all_atom(&self) -> AllAtom<'a> {
         self.all_atom
     }
 
-    /// Each atom's place and the charge there.
+    /// Iterates over the position and charge of each atom.
     fn each(&self) -> impl Iterator<Item = (Point3, f64)> + '_ {
         let at = self.all_atom.as_slice().iter();
         at.copied().zip(self.charges.values().iter().copied())
     }
 
-    /// The charge on atom `id`.
+    /// Returns the charge on atom `id`, in elementary charges.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different
-    /// molecule.
+    /// Panics if `id` is out of range. This occurs when the id is from
+    /// a different molecule.
     pub fn charge(&self, id: AtomId) -> f64 {
         self.charges[id]
     }
 
-    /// The charge on every atom.
+    /// Returns the charge on every atom.
     pub fn charges(&self) -> &AtomMap<f64> {
         &self.charges
     }
 
-    /// The charges added up: the charge of the molecule, if none of it
-    /// is on hydrogens that are not atoms.
+    /// Returns the sum of the charges. This is the net charge of the
+    /// molecule when no part of it is on implicit hydrogens, which an
+    /// [`AllAtom`] guarantees.
     pub fn total(&self) -> f64 {
         self.charges.values().iter().sum()
     }
 
-    /// The dipole moment, in elementary charges times ångströms, from
-    /// the negative end to the positive: each charge times how far it
-    /// is from the middle of the atoms. One elementary charge times one
-    /// ångström is 4.803 debye.
+    /// Calculates the dipole moment about the centroid of the atoms, in
+    /// elementary charges times ångströms (1 e·Å = 4.803 debye).
     ///
-    /// Where it is measured from makes no difference when the charges
-    /// sum to nothing. For an ion it does, and the middle of the atoms
-    /// ([`Positions::centroid`](mm_space::Positions::centroid)) is the
-    /// choice that moves and turns with the ion. For another, see
+    /// The dipole moment is the sum of each charge multiplied by its
+    /// displacement from the centroid. It points from the negative end
+    /// of the molecule to the positive end.
+    ///
+    /// If the charges sum to zero, the result does not depend on the
+    /// reference point. For an ion it does. The centroid
+    /// ([`Positions::centroid`](mm_space::Positions::centroid)) is a
+    /// reference point that translates and rotates with the ion. To use
+    /// a different reference point, see
     /// [`dipole_about`](Self::dipole_about).
     pub fn dipole(&self) -> Vec3 {
         self.dipole_about(self.all_atom.centroid().unwrap_or(Point3::ORIGIN))
     }
 
-    /// The [dipole moment](Self::dipole) measured from `centre`: each
-    /// charge times how far it is from there.
+    /// Calculates the [dipole moment](Self::dipole) about `centre`: the
+    /// sum of each charge multiplied by its displacement from `centre`.
     pub fn dipole_about(&self, centre: Point3) -> Vec3 {
         self.each()
             .fold(Vec3::ZERO, |sum, (at, charge)| sum + (at - centre) * charge)
     }
 
-    /// The electrostatic potential at `point`: the energy, in kcal/mol,
-    /// that a unit of positive charge would have there. Positive where a
-    /// positive charge is pushed away, and negative where it is drawn
-    /// in.
+    /// Calculates the electrostatic potential at `point`: the energy, in
+    /// kcal/mol, of a unit positive test charge at that point.
     ///
-    /// The charges are points, so close to an atom this is not what the
-    /// molecule's electrons would do, and at an atom's own place it is
-    /// not finite. It is for points outside the atoms.
+    /// The potential is positive where a positive charge is repelled and
+    /// negative where it is attracted.
+    ///
+    /// The model uses point charges, so the result is not accurate close
+    /// to an atom, where the real electron density has a finite extent.
+    /// At the position of an atom the result is not finite. Use this
+    /// method for points outside the atoms.
     pub fn potential_at(&self, point: Point3) -> f64 {
         COULOMB
             * self
@@ -146,9 +158,11 @@ impl<'a> PointCharges<'a> {
                 .sum::<f64>()
     }
 
-    /// The electric field at `point`: the force, in kcal/mol/Å, on a
-    /// unit of positive charge there. It points the way the
-    /// [potential](Self::potential_at) falls fastest.
+    /// Calculates the electric field at `point`: the force, in
+    /// kcal/mol/Å, on a unit positive test charge at that point.
+    ///
+    /// The field is the negative gradient of the
+    /// [potential](Self::potential_at).
     pub fn field_at(&self, point: Point3) -> Vec3 {
         self.each().fold(Vec3::ZERO, |sum, (at, charge)| {
             let step = point - at;
@@ -157,18 +171,30 @@ impl<'a> PointCharges<'a> {
     }
 }
 
-/// The energy the charges on a molecule's atoms have from each other:
-/// Coulomb's law between every two atoms not bonded to each other or to
-/// a common atom.
+/// The electrostatic energy between the charges on the atoms of a
+/// molecule, as a [`Potential`].
 ///
-/// [`Uff`](crate::Uff) has no such term, and this is one to add to it:
-/// two potentials together are a potential.
+/// The energy is the sum of Coulomb's law over every pair of atoms that
+/// are not bonded to each other or to a common atom.
+///
+/// [`Uff`](crate::Uff) has no electrostatic term. To add this one, use
+/// the tuple `(&uff, &coulomb)`: a pair of potentials is a potential
+/// that is the sum of the two.
+///
+/// The charges are fixed: they do not change when the atoms move. The
+/// medium between the atoms is vacuum unless you call
+/// [`in_dielectric`](Self::in_dielectric). The UFF parameters were not
+/// fitted together with charges, so the sum of the two potentials is
+/// approximate. Use it to see the qualitative effect of the charges on
+/// a conformation, not for quantitative energies.
+///
+/// # Examples
 ///
 /// ```
 /// use mm_sim::{Contacts, Coulomb, Limits, PointCharges, Potential, Uff, minimise};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
-/// // Glycine as it is in water, with a charge at each end.
+/// // Glycine as the zwitterion, the form it has in water.
 /// let glycine = mm_parse::smiles::parse("[NH3+]CC(=O)[O-]").unwrap().into_molecule();
 /// let points = [[-1.9, 0.3, 0.0], [-0.6, -0.5, 0.0], [0.6, 0.4, 0.0], [0.5, 1.6, 0.0], [1.7, -0.2, 0.0]];
 /// let positions = Positions::from_points(points.map(Point3::from)).unwrap();
@@ -177,36 +203,30 @@ impl<'a> PointCharges<'a> {
 /// let uff = Uff::assign(glycine.all_atom()).unwrap();
 /// let charges = PointCharges::gasteiger(glycine.all_atom());
 /// let coulomb = Coulomb::new(&charges, Contacts::All);
-/// // The two ends draw each other.
+/// // The two charged groups attract each other.
 /// assert!(coulomb.energy(glycine.positions.as_slice()) < 0.0);
 ///
 /// let both = (&uff, &coulomb);
 /// let settled = minimise(&both, &glycine.positions, Limits::default()).unwrap();
 /// assert!(settled.energy < both.energy(glycine.positions.as_slice()));
 /// ```
-///
-/// The charges do not change as the atoms move, and there is nothing
-/// between the atoms but empty space unless
-/// [`in_dielectric`](Self::in_dielectric) says otherwise. UFF's
-/// parameters were not fitted with charges beside them, so the sum is a
-/// rough thing: use it to see what charges do to a shape, not to
-/// measure it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Coulomb {
     atoms: usize,
-    /// Each pair of atoms, and the energy they have one ångström apart.
+    /// Each pair of atoms as two indices, and the energy of the pair at
+    /// a distance of 1 Å, in kcal/mol.
     pairs: Vec<(usize, usize, f64)>,
 }
 
 impl Coulomb {
-    /// The energy `charges` have from each other, between the pairs of
-    /// atoms `contacts` says.
+    /// Makes the electrostatic potential of `charges` for the pairs of
+    /// atoms that `contacts` selects.
     ///
-    /// The charges are those of [`PointCharges`], which knows the
-    /// molecule they are on: so the field around a molecule and the
-    /// energy within it come from the same charges, worked out once.
-    /// Only which atom has which charge is kept, not where the atoms
-    /// were.
+    /// The function takes a [`PointCharges`], which holds the molecule
+    /// of the charges. The field around a molecule and the energy inside
+    /// it can therefore use the same charges, calculated once. The
+    /// result keeps the charge of each atom but not the positions of the
+    /// atoms.
     pub fn new(charges: &PointCharges<'_>, contacts: Contacts) -> Coulomb {
         let all_atom = charges.all_atom();
         let charges = charges.charges().values();
@@ -221,8 +241,9 @@ impl Coulomb {
         }
     }
 
-    /// The same charges in a medium that weakens what they do to each
-    /// other by `permittivity`: 1 for empty space, about 80 for water.
+    /// Returns the same potential in a medium of relative permittivity
+    /// `permittivity`, which divides every pair energy. The value is 1
+    /// for vacuum and about 80 for water.
     pub fn in_dielectric(mut self, permittivity: f64) -> Coulomb {
         for pair in &mut self.pairs {
             pair.2 /= permittivity;

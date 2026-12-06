@@ -1,29 +1,32 @@
-//! The π electrons of a molecule by Hückel's method: [`pi_systems`].
+//! Hückel molecular orbital theory for the π electrons of a molecule:
+//! [`pi_systems`].
 //!
-//! Each atom of a π system brings one p orbital, and the method mixes them
-//! into molecular orbitals knowing only which atoms are bonded. An orbital's
-//! energy is `α + xβ`, where α is the energy of an electron in a carbon's p
-//! orbital and β, which is negative, that of the bond between two: so the
-//! larger `x`, the lower the orbital. Energies here are given as `x`.
+//! Each atom of a π system contributes one p orbital. The method combines
+//! them into molecular orbitals from the connectivity alone. The energy of
+//! an orbital is `α + xβ`. α is the energy of an electron in a carbon p
+//! orbital. β is the energy of the interaction between two bonded carbon p
+//! orbitals, and is negative. A larger `x` therefore means a lower
+//! orbital. This module gives energies as `x`.
 //!
-//! An atom other than carbon holds its electrons at `α + hβ`, and bonds with
-//! `kβ`. The values of `h` and `k` start from the usual ones, after
-//! Streitwieser and Van-Catledge (*J. Org. Chem.* 1980, **45**, 4801), with
-//! the overlap of a lone pair raised until the method puts the groups that
-//! steady a cation in the order they are found in: an amine's nitrogen over
-//! an ether's oxygen, over a phenyl or a vinyl group, over a methyl. A
-//! hydrocarbon comes out as the plain method has it. Three things are added
-//! to it:
+//! An atom other than carbon has the Coulomb integral `α + hβ` and the
+//! resonance integral `kβ`. The values of `h` and `k` start from the usual
+//! ones, after Streitwieser and Van-Catledge (*J. Org. Chem.* 1980,
+//! **45**, 4801). The `k` of a lone pair is then increased until the
+//! method ranks the groups that stabilise a cation in the observed order:
+//! the nitrogen of an amine, then the oxygen of an ether, then a phenyl or
+//! a vinyl group, then a methyl group. The parameters of a hydrocarbon are
+//! those of the simple method. This module adds three corrections:
 //!
-//! - an alkyl group on a carbon of the system counts as a weak donor of two
-//!   electrons, which is hyperconjugation, and what tells propene's two
-//!   carbons apart;
-//! - a carbon's `h` rises with the positive [σ charge](crate::partial_charges)
-//!   its neighbours leave on it, so that the carbon of an acyl chloride
-//!   holds electrons more tightly than that of a ketone;
-//! - a sulfonyl or phosphoryl group on a carbon of the system counts as a
-//!   weak acceptor, an empty orbital, which is what makes a vinyl sulfone
-//!   take a nucleophile.
+//! - An alkyl group on a carbon of the system is a weak donor of two
+//!   electrons. This models hyperconjugation, and it distinguishes the two
+//!   alkene carbons of propene.
+//! - The `h` of a carbon increases with the positive
+//!   [σ charge](crate::partial_charges) that its neighbours induce on it.
+//!   The carbon of an acyl chloride therefore holds electrons more tightly
+//!   than the carbon of a ketone.
+//! - A sulfonyl or phosphoryl group on a carbon of the system is a weak
+//!   acceptor, modelled as an empty orbital. This makes a vinyl sulfone
+//!   react with a nucleophile.
 
 use mm_core::{
     AtomId, AtomMap, AtomRef, BondId, BondOrder, Element, Hybridisation, Molecule, UnknownHydrogens,
@@ -32,101 +35,109 @@ use mm_core::{
 use crate::charges::is_nitro_past_octet;
 use crate::partial_charges;
 
-/// How far a unit of σ charge on an atom moves its `h`.
+/// The change in the `h` of an atom per unit of σ charge on it.
 const INDUCTION: f64 = 1.5;
 
-/// The `h` and `k` of an alkyl group taken as a donor of two electrons.
+/// The `h` and `k` of an alkyl group modelled as a donor of two electrons.
 const ALKYL: (f64, f64) = (2.0, 0.65);
 
-/// The `h` and `k` of a sulfonyl or phosphoryl group taken as an empty
+/// The `h` and `k` of a sulfonyl or phosphoryl group modelled as an empty
 /// orbital.
 const ACCEPTOR: (f64, f64) = (-0.5, 0.6);
 
-/// The most orbitals a system can have and still have each atom's
-/// localisation energies worked out, which takes time as the fourth power
-/// of their number.
+/// The maximum number of orbitals in a system for which the localisation
+/// energies of each atom are calculated. The calculation takes time
+/// proportional to the fourth power of the number of orbitals.
 const MOST_LOCALISED: usize = 256;
 
-/// One π system of a molecule: atoms whose p orbitals overlap, each with
-/// the next, and the electrons in them.
+/// One π system of a molecule: a connected set of atoms with overlapping
+/// p orbitals, and the electrons in those orbitals.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PiSystem {
-    /// The system's atoms, in order of id. An atom with two p orbitals, as
-    /// each carbon of a triple bond has, is in two systems.
+    /// The atoms of the system, in order of id. An atom with two p orbitals,
+    /// such as each carbon of a triple bond, is in two systems.
     pub atoms: Vec<PiAtom>,
-    /// The electrons the atoms give between them.
+    /// The total number of electrons that the atoms contribute.
     pub electrons: u32,
-    /// The energy of the highest orbital holding an electron, as `x` in
-    /// `α + xβ`: 1 for ethene and for benzene, less for anything that gives
-    /// its electrons up more easily. `None` for a system with no electrons.
+    /// The energy of the highest occupied orbital, as `x` in `α + xβ`. The
+    /// value is 1 for ethene and for benzene, and lower for a system that
+    /// donates its electrons more easily. `None` for a system with no
+    /// electrons.
     pub homo: Option<f64>,
-    /// The energy of the lowest orbital with room for an electron: −1 for
-    /// ethene, nearer 0 for anything that takes electrons more easily.
-    /// `None` for a system that is full, as a lone pair on its own is.
+    /// The energy of the lowest orbital that can accept an electron, as `x`
+    /// in `α + xβ`. The value is −1 for ethene, and nearer 0 for a system
+    /// that accepts electrons more easily. `None` for a system whose
+    /// orbitals are all full, such as an isolated lone pair.
     pub lumo: Option<f64>,
 }
 
-/// One atom's part in a [`PiSystem`].
+/// The contribution of one atom to a [`PiSystem`].
 ///
-/// Its costs are energies in units of β, and the less a cost, the readier
-/// the atom. Which of them it has turns on what it [`gives`](Self::gives):
-/// an atom giving a pair has what the pair gains from the system, and any
-/// other what it costs to give or take a pair at the atom.
+/// Its costs are energies in units of β. A lower cost means a more
+/// reactive atom. The costs that an atom has depend on what it contributes
+/// ([`gives`](Self::gives)). An atom that contributes a pair has the
+/// delocalisation energy of the pair. Any other atom has the costs of
+/// donating and of accepting a pair at the atom.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PiAtom {
     pub atom: AtomId,
     pub gives: Gives,
 }
 
-/// What an atom gives a π system, and with it what a bond at the atom
-/// costs.
+/// The electrons that an atom contributes to a π system, with the costs
+/// of forming a bond at the atom.
 ///
-/// Two costs are kept for an atom giving one electron or none:
+/// An atom that contributes one electron or none has two costs:
 ///
-/// - `electrophile_cost`: what it costs the system to give two electrons
-///   at this atom to a bond with an electrophile: Wheland's localisation
-///   energy, the π energy lost when the atom and two electrons are taken
-///   out. 2 for a carbon of ethene, 2.54 for one of benzene, and 1.2 for
-///   the far carbon of an enamine. [`NotPossible`](Cost::NotPossible)
-///   where the system has not two electrons to give.
-/// - `nucleophile_cost`: what it costs the system to take a nucleophile's
-///   pair at this atom: the π energy lost when the atom is taken out and
-///   its electrons stay. 2 for a carbon of ethene, 1.5 for that of a
-///   ketone and nothing for a carbocation with no neighbours to help it.
-///   Less by one and a half times what a carbon's σ charge adds to its
-///   `h`, the new bond being the stronger for it.
-///   [`NotPossible`](Cost::NotPossible) where the rest of the system has
-///   no room.
+/// - `electrophile_cost`: the cost to the system of donating two electrons
+///   at this atom to a bond with an electrophile. This is Wheland's
+///   localisation energy: the π energy lost when the atom and two
+///   electrons are removed from the system. It is 2 for a carbon of
+///   ethene, 2.54 for a carbon of benzene, and 1.2 for the carbon of an
+///   enamine that is not bonded to the nitrogen. It is
+///   [`NotPossible`](Cost::NotPossible) if the system has fewer than two
+///   electrons.
+/// - `nucleophile_cost`: the cost to the system of accepting the electron
+///   pair of a nucleophile at this atom. This is the π energy lost when
+///   the atom is removed and its electrons stay in the system. It is 2 for
+///   a carbon of ethene, 1.5 for the carbon of a ketone, and 0 for a
+///   carbocation with no conjugated neighbours. The cost is reduced by 1.5
+///   times the amount that the σ charge of a carbon adds to its `h`,
+///   because that charge makes the new bond stronger. It is
+///   [`NotPossible`](Cost::NotPossible) if the rest of the system cannot
+///   hold the electrons.
 ///
-/// An atom giving a pair has no room for a nucleophile's, and gives its
-/// own as a lone pair, so it has neither: it has its `delocalisation`
-/// instead.
+/// An atom that contributes a pair cannot accept the pair of a
+/// nucleophile, and it donates its own pair as a lone pair. It has neither
+/// cost. It has a `delocalisation` energy instead.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Gives {
-    /// An empty orbital: a carbocation's or a borane's.
+    /// An empty orbital, such as that of a carbocation or a borane.
     Nothing {
         electrophile_cost: Cost,
         nucleophile_cost: Cost,
     },
-    /// One electron: an end of a π bond, or a radical's.
+    /// One electron: one end of a π bond, or a radical centre.
     One {
         electrophile_cost: Cost,
         nucleophile_cost: Cost,
     },
-    /// A pair: a lone pair beside a π bond, as an amide's nitrogen gives.
+    /// An electron pair: a lone pair adjacent to a π bond, such as that of
+    /// the nitrogen of an amide.
     Pair {
-        /// What the pair gains by being spread over the system, and so
-        /// loses on being used to make a bond: 0.8 for the nitrogen of an
-        /// amide, 0.45 for that of aniline, and next to nothing for a
-        /// chlorine on a benzene ring. It is a localisation energy as an
-        /// electrophile cost is, but counted from the pair on its own atom,
-        /// so one is to be set against the other only for carbon.
+        /// The energy that the pair gains by delocalisation over the system.
+        /// The pair loses this energy when it forms a bond. The value is 0.8
+        /// for the nitrogen of an amide, 0.45 for the nitrogen of aniline, and
+        /// almost zero for a chlorine on a benzene ring. It is a localisation
+        /// energy, like an electrophile cost, but it is measured from the pair
+        /// localised on its own atom. The two values are therefore comparable
+        /// only for carbon.
         delocalisation: Cost,
     },
 }
 
 impl Gives {
-    /// The electrons given: none, one or two.
+    /// Returns the number of electrons contributed: 0, 1 or 2.
     pub const fn electrons(self) -> u8 {
         match self {
             Gives::Nothing { .. } => 0,
@@ -137,16 +148,17 @@ impl Gives {
 }
 
 impl PiAtom {
-    /// The electrons the atom gives the system: one from each end of a π
-    /// bond, two for a lone pair, none for an empty orbital.
+    /// Returns the number of electrons that the atom contributes to the
+    /// system: one for an end of a π bond, two for a lone pair, none for an
+    /// empty orbital.
     pub const fn electrons(&self) -> u8 {
         self.gives.electrons()
     }
 
-    /// What it costs to give a pair at this atom to an electrophile
-    /// ([`Gives`]). [`NotPossible`](Cost::NotPossible) for an atom giving
-    /// a pair, which has its [`pair_delocalisation`](Self::pair_delocalisation)
-    /// in its place.
+    /// Returns the cost of donating a pair at this atom to an electrophile
+    /// ([`Gives`]). Returns [`NotPossible`](Cost::NotPossible) for an atom
+    /// that contributes a pair. Such an atom has a
+    /// [`pair_delocalisation`](Self::pair_delocalisation) instead.
     pub const fn electrophile_cost(&self) -> Cost {
         match self.gives {
             Gives::Nothing {
@@ -159,9 +171,9 @@ impl PiAtom {
         }
     }
 
-    /// What it costs to take a nucleophile's pair at this atom
-    /// ([`Gives`]). [`NotPossible`](Cost::NotPossible) for an atom giving
-    /// a pair, which has no room.
+    /// Returns the cost of accepting the pair of a nucleophile at this atom
+    /// ([`Gives`]). Returns [`NotPossible`](Cost::NotPossible) for an atom
+    /// that contributes a pair, because its orbital is full.
     pub const fn nucleophile_cost(&self) -> Cost {
         match self.gives {
             Gives::Nothing {
@@ -174,9 +186,9 @@ impl PiAtom {
         }
     }
 
-    /// What the atom's pair gains from the system
-    /// ([`Gives::Pair`]). [`NotPossible`](Cost::NotPossible) for an atom
-    /// giving one electron or none.
+    /// Returns the delocalisation energy of the pair of this atom
+    /// ([`Gives::Pair`]). Returns [`NotPossible`](Cost::NotPossible) for an
+    /// atom that contributes one electron or none.
     pub const fn pair_delocalisation(&self) -> Cost {
         match self.gives {
             Gives::Pair { delocalisation } => delocalisation,
@@ -185,21 +197,23 @@ impl PiAtom {
     }
 }
 
-/// What a bond at one atom costs its π system, or why there is no saying.
+/// The cost to a π system of a bond at one atom, or the reason that no
+/// cost is available.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Cost {
-    /// An energy in units of β. The less, the readier.
+    /// An energy in units of β. A lower energy means a more reactive atom.
     Energy(f64),
-    /// No such bond can be made at this atom: it has no pair to give or no
-    /// room to take one, or the system has not the electrons or the room.
+    /// No such bond can form at this atom. The atom has no pair to donate or
+    /// no empty orbital to accept one, or the system has too few electrons
+    /// or no room for more.
     NotPossible,
-    /// The system is too large to work through atom by atom, at more than
-    /// 256 orbitals. The bond may well be possible.
+    /// The system has more than 256 orbitals, which is too many for the
+    /// calculation for each atom. The bond can still be possible.
     TooLarge,
 }
 
 impl Cost {
-    /// The energy, if there is one.
+    /// Returns the energy, or `None` if the cost is not an energy.
     pub const fn energy(self) -> Option<f64> {
         match self {
             Cost::Energy(energy) => Some(energy),
@@ -214,8 +228,9 @@ impl Cost {
         }
     }
 
-    /// The lesser of two: the lower energy, and failing an energy, that
-    /// there might have been one.
+    /// Returns the lower of two costs. An energy takes precedence over
+    /// [`TooLarge`](Cost::TooLarge), and `TooLarge` over
+    /// [`NotPossible`](Cost::NotPossible).
     fn least(self, other: Cost) -> Cost {
         match (self, other) {
             (Cost::Energy(a), Cost::Energy(b)) => Cost::Energy(a.min(b)),
@@ -226,25 +241,27 @@ impl Cost {
     }
 }
 
-/// The π systems of a molecule, as [`pi_systems`] finds them: a slice of
-/// [`PiSystem`], in order of the first atom of each, that can also be asked
-/// about one atom.
+/// The π systems of a molecule, as [`pi_systems`] returns them.
+///
+/// Dereferences to a slice of [`PiSystem`], in order of the first atom of
+/// each system. It also supports lookup by atom.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PiSystems {
     systems: Vec<PiSystem>,
-    /// For each atom, the systems it is in and its place in each.
+    /// For each atom, the index of each system that it is in and its index
+    /// in the atoms of that system.
     of_atom: AtomMap<Vec<(usize, usize)>>,
 }
 
 impl PiSystems {
-    /// The systems, in order of the first atom of each.
+    /// Returns the systems, in order of the first atom of each.
     pub fn systems(&self) -> &[PiSystem] {
         &self.systems
     }
 
-    /// The parts `atom` has in π systems, each with its system: none for an
-    /// atom with no p orbital in one, and two for a carbon of a triple
-    /// bond.
+    /// Returns each [`PiAtom`] of `atom`, together with its system. The
+    /// iterator is empty for an atom with no p orbital in a system. It has
+    /// two items for a carbon of a triple bond.
     pub fn of(&self, atom: AtomId) -> impl Iterator<Item = (&PiSystem, &PiAtom)> {
         let places = self.of_atom.get(atom).map_or(&[][..], Vec::as_slice);
         places.iter().map(|&(system, part)| {
@@ -253,25 +270,27 @@ impl PiSystems {
         })
     }
 
-    /// Whether `atom` is in a π system.
+    /// Returns `true` if `atom` is in a π system.
     pub fn contains(&self, atom: AtomId) -> bool {
         self.of(atom).next().is_some()
     }
 
-    /// The least [`electrophile_cost`](PiAtom::electrophile_cost) of `atom`
-    /// across the systems it is in. [`NotPossible`](Cost::NotPossible) for
-    /// an atom in none.
+    /// Returns the lowest [`electrophile_cost`](PiAtom::electrophile_cost)
+    /// of `atom` over the systems it is in. Returns
+    /// [`NotPossible`](Cost::NotPossible) for an atom in no system.
     pub fn electrophile_cost(&self, atom: AtomId) -> Cost {
         self.least(atom, PiAtom::electrophile_cost)
     }
 
-    /// The least [`nucleophile_cost`](PiAtom::nucleophile_cost) of `atom`
-    /// across the systems it is in.
+    /// Returns the lowest [`nucleophile_cost`](PiAtom::nucleophile_cost) of
+    /// `atom` over the systems it is in.
     pub fn nucleophile_cost(&self, atom: AtomId) -> Cost {
         self.least(atom, PiAtom::nucleophile_cost)
     }
 
-    /// The [`pair_delocalisation`](PiAtom::pair_delocalisation) of `atom`.
+    /// Returns the lowest
+    /// [`pair_delocalisation`](PiAtom::pair_delocalisation) of `atom` over
+    /// the systems it is in.
     pub fn pair_delocalisation(&self, atom: AtomId) -> Cost {
         self.least(atom, PiAtom::pair_delocalisation)
     }
@@ -300,26 +319,34 @@ impl<'a> IntoIterator for &'a PiSystems {
     }
 }
 
-/// The π systems of `mol`, in order of the first atom of each.
+/// Finds the π systems of `mol`, in order of the first atom of each.
 ///
-/// An atom is in one by a double or triple bond, by a lone pair beside one
-/// (the nitrogen of an amide, the oxygen of an ester, a halogen on a
-/// benzene ring), or by an empty orbital, which is a system of its own if
-/// nothing is beside it. The two π bonds of a triple bond are two systems,
-/// as are the two double bonds of an allene, which are at right angles.
+/// An atom is in a π system if it has one of these:
 ///
-/// A double bond past an octet is left out: the S=O of a sulfone and the
-/// P=O of a phosphate are not π bonds as a C=O is. A nitro group is taken
-/// the same however it is written.
+/// - a double or triple bond;
+/// - a lone pair adjacent to a π system (the nitrogen of an amide, the
+///   oxygen of an ester, a halogen on a benzene ring);
+/// - an empty orbital. An empty orbital with no adjacent π system is a
+///   system by itself.
 ///
-/// `Err` if any atom's hydrogen count is not known
-/// ([`Molecule::check_hydrogens`]): a lone pair is told from a C–H by it.
+/// The two π bonds of a triple bond are two systems. The two double bonds
+/// of an allene are also two systems, because they are perpendicular.
+///
+/// A double bond of an atom with an expanded octet is omitted: the S=O of
+/// a sulfone and the P=O of a phosphate are not π bonds like a C=O. A
+/// nitro group gives the same result in either of its written forms.
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
+/// unknown ([`Molecule::check_hydrogens`]). The hydrogen count
+/// distinguishes a lone pair from a C–H bond.
 ///
 /// ```
 /// use mm_algo::pi_systems;
 ///
-/// // Acrolein, C=C–C=O. A nucleophile adds to the carbonyl carbon or the
-/// // far end of the double bond, and not to the carbon between.
+/// // Acrolein, C=C–C=O. A nucleophile adds to the carbonyl carbon or to
+/// // the terminal carbon of the C=C bond, but not to the central carbon.
 /// let acrolein = mm_parse::smiles::parse("C=CC=O").unwrap().into_molecule();
 /// let pi = pi_systems(&acrolein).unwrap();
 /// assert_eq!((pi.len(), pi[0].electrons), (1, 4));
@@ -333,7 +360,8 @@ pub fn pi_systems(mol: &Molecule) -> Result<PiSystems, UnknownHydrogens> {
     Ok(systems_of(mol))
 }
 
-/// [`pi_systems`], on a molecule whose hydrogen counts are known.
+/// Implements [`pi_systems`] for a molecule whose hydrogen counts are
+/// known.
 pub(crate) fn systems_of(mol: &Molecule) -> PiSystems {
     let basis = Basis::of(mol);
     let mut seen = vec![false; basis.orbitals.len()];
@@ -372,11 +400,11 @@ pub(crate) fn systems_of(mol: &Molecule) -> PiSystems {
 enum Kind {
     /// A p orbital of an atom.
     Atom,
-    /// An alkyl group's bonds, standing in as a donor, or a sulfonyl
-    /// group's, standing in as an acceptor.
+    /// The bonds of an alkyl group, modelled as a donor, or of a sulfonyl
+    /// or phosphoryl group, modelled as an acceptor.
     Group,
-    /// One end of a π bond whose other end is not here, as the oxygen of a
-    /// sulfone. Left out.
+    /// One end of a π bond whose other end has no orbital for it, such as
+    /// the oxygen of a sulfone. It is omitted from the systems.
     Dangling,
 }
 
@@ -385,14 +413,15 @@ struct Orbital {
     kind: Kind,
     electrons: u8,
     h: f64,
-    /// What its σ charge adds to `h`.
+    /// The amount that the σ charge of the atom adds to `h`.
     induced: f64,
     k: f64,
 }
 
 struct Basis {
     orbitals: Vec<Orbital>,
-    /// For each orbital, those it overlaps and the `k` of each overlap.
+    /// For each orbital, the orbitals that it overlaps and the `k` of each
+    /// overlap.
     joined: Vec<Vec<(usize, f64)>>,
 }
 
@@ -545,7 +574,9 @@ impl Basis {
         Basis { orbitals, joined }
     }
 
-    /// The orbitals of one system, `members`, mixed and filled.
+    /// Solves one system. Builds the Hückel matrix of the orbitals
+    /// `members`, calculates the orbital energies and fills the orbitals
+    /// with electrons.
     fn solve(&self, members: &[usize]) -> PiSystem {
         let n = members.len();
         let place = |orbital: usize| members.binary_search(&orbital).expect("in the system");
@@ -633,8 +664,9 @@ impl Basis {
     }
 }
 
-/// The energy of `electrons` in orbitals of `energies`, lowest first, two
-/// to each. `None` if there are more than the orbitals hold.
+/// Returns the total energy of `electrons` in orbitals of `energies`,
+/// filled in the order given with two electrons each. Returns `None` if
+/// there are more electrons than the orbitals can hold.
 fn filled_energy(energies: &[f64], electrons: u32) -> Option<f64> {
     let electrons = electrons as usize;
     if electrons > 2 * energies.len() {
@@ -649,8 +681,9 @@ fn filled_energy(energies: &[f64], electrons: u32) -> Option<f64> {
     Some(2.0 * pairs + odd)
 }
 
-/// A sulfur or phosphorus with a double bond to oxygen, however written:
-/// a sulfone, a sulfoxide, a sulfonate, a phosphonate.
+/// Returns `true` for a sulfur or phosphorus with a double bond to a
+/// terminal oxygen, written as S=O or as S⁺–O⁻: a sulfone, a sulfoxide, a
+/// sulfonate, a phosphonate.
 fn is_past_octet_acceptor(atom: AtomRef<'_>) -> bool {
     matches!(atom.element, Element::Sulfur | Element::Phosphorus)
         && atom.bonds().any(|(bond, to)| {
@@ -660,7 +693,8 @@ fn is_past_octet_acceptor(atom: AtomRef<'_>) -> bool {
         })
 }
 
-/// The nitrogen of a nitro group, however written.
+/// Returns `true` for the nitrogen of a nitro group, in either of its
+/// written forms.
 fn is_nitro(atom: AtomRef<'_>) -> bool {
     is_nitro_past_octet(atom)
         || (atom.element == Element::Nitrogen
@@ -670,8 +704,9 @@ fn is_nitro(atom: AtomRef<'_>) -> bool {
                 .any(|to| to.element == Element::Oxygen && to.degree() == 1))
 }
 
-/// Whether `atom` is the later of the two oxygens of a nitrogen written
-/// with two N=O, by way of `bond`.
+/// Returns `true` if `atom` is the oxygen with the higher id of the two
+/// oxygens of a nitrogen written with two N=O bonds, and `bond` is its
+/// bond to that nitrogen.
 fn is_second_nitro_oxygen(atom: AtomRef<'_>, bond: BondId) -> bool {
     atom.element == Element::Oxygen
         && atom.bonds().any(|(to_nitrogen, nitrogen)| {
@@ -685,7 +720,8 @@ fn is_second_nitro_oxygen(atom: AtomRef<'_>, bond: BondId) -> bool {
         })
 }
 
-/// A carbon with single bonds to carbons and hydrogens only.
+/// Returns `true` for an uncharged sp³ carbon bonded to carbons and
+/// hydrogens only.
 fn is_alkyl(atom: AtomRef<'_>) -> bool {
     atom.element == Element::Carbon
         && atom.charge == 0
@@ -695,8 +731,9 @@ fn is_alkyl(atom: AtomRef<'_>) -> bool {
             .all(|to| matches!(to.element, Element::Carbon | Element::Hydrogen))
 }
 
-/// The `h` and `k` of a p orbital of `atom` holding `electrons` of its own,
-/// which is an end of a π bond if `in_pi_bond`.
+/// Returns the `h` and `k` of a p orbital of `atom` that holds `electrons`
+/// of its own. `in_pi_bond` is `true` if the orbital is an end of a π
+/// bond.
 fn parameters(atom: AtomRef<'_>, electrons: u8, in_pi_bond: bool) -> (f64, f64) {
     let cation = atom.charge > 0;
     // An anion's pair is held less tightly.
@@ -732,9 +769,9 @@ fn parameters(atom: AtomRef<'_>, electrons: u8, in_pi_bond: bool) -> (f64, f64) 
     }
 }
 
-/// The eigenvalues of the symmetric `n` by `n` `matrix`, largest first:
-/// Householder's reduction to a tridiagonal matrix, and then the QL method
-/// with implicit shifts.
+/// Returns the eigenvalues of the symmetric `n` × `n` matrix `a`, largest
+/// first. Uses Householder reduction to a tridiagonal matrix, then the QL
+/// method with implicit shifts.
 fn eigenvalues(mut a: Vec<f64>, n: usize) -> Vec<f64> {
     if n == 0 {
         return Vec::new();
@@ -848,7 +885,8 @@ mod tests {
         }
     }
 
-    /// A ring of `n` carbons, or a chain if not `closed`.
+    /// Returns the eigenvalues of a ring of `n` carbons, or of a chain if
+    /// `closed` is `false`.
     fn carbons(n: usize, closed: bool) -> Vec<f64> {
         let mut matrix = vec![0.0; n * n];
         for i in 0..n - usize::from(!closed) {

@@ -1,47 +1,52 @@
-//! The numbering of ring systems that have one of their own: purine's
-//! atoms are 1 to 9 however purine is written, and a steroid's carbons 1
-//! to 17.
+//! Standard numbering of ring systems that have a fixed numbering. For
+//! example, the atoms of purine are numbered 1 to 9 in any input order,
+//! and the carbons of a steroid 1 to 17.
 //!
-//! [`ring_numberings`] knows the commoner parent rings by their skeletons
-//! and gives each ring system that is one its [`Locants`]. A parent is
-//! told by its ring bonds and its ring atoms' elements alone, so it is
-//! found whatever is on it and however saturated it is: piperidine is
-//! numbered as pyridine, as it is when named.
+//! [`ring_numberings`] recognises the common parent rings by their
+//! skeletons and gives each matching ring system its [`Locants`]. A parent
+//! is identified only by its ring bonds and the elements of its ring
+//! atoms. It is therefore found with any substituents and at any degree of
+//! saturation: piperidine is numbered as pyridine, as it is in
+//! nomenclature.
 //!
-//! This is not all of IUPAC's ring numbering, which names any fused ring
-//! system by rule; it is a table. Benzene and naphthalene are left out on
-//! purpose: every atom of theirs is alike, so which is 1 is decided by
-//! what is on the ring and how senior each group is, which is naming.
+//! This module is a table. It is not the full IUPAC ring numbering, which
+//! names any fused ring system by rule. Benzene and naphthalene are
+//! omitted deliberately. Their ring atoms are all carbon, so the
+//! substituents and their seniority determine which atom is 1. That is a
+//! nomenclature task.
 
 use mm_core::{AtomId, Element, Locants, Molecule, RingSystem, RingSystemId};
 
-/// A ring system with a numbering of its own.
+/// A ring system that has a standard numbering.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RingNumbering {
-    /// The parent ring whose numbering it is, by its unsaturated name:
-    /// `"purine"`, `"pyridine"` for piperidine too, `"steroid"`.
+    /// The name of the parent ring that defines the numbering. It is the
+    /// name of the unsaturated parent: `"purine"`, `"pyridine"` (also for
+    /// piperidine), `"steroid"`.
     pub parent: &'static str,
-    /// Which ring system: [`Molecule::ring_system`] gives it.
+    /// The id of the ring system. [`Molecule::ring_system`] returns the
+    /// ring system for it.
     pub system: RingSystemId,
-    /// The label of each ring atom, in order: `1`, `2`, `3`, `3a`, `4`.
+    /// The locant of each ring atom, in order: `1`, `2`, `3`, `3a`, `4`.
     pub locants: Locants,
 }
 
-/// A parent ring: its atoms in the order they are numbered, and the bonds
-/// between them.
+/// A parent ring: its atoms in numbering order, and the bonds between
+/// them.
 struct Parent {
     name: &'static str,
-    /// Each atom as its symbol and its locant, in order of locant: `N1 C2`.
+    /// Each atom as its element symbol followed by its locant, in locant
+    /// order: `N1 C2`.
     atoms: &'static str,
     /// Each ring bond as two locants: `1-2 2-3`.
     bonds: &'static str,
 }
 
-/// The bonds round a ring of five, and of six.
+/// The bonds of a five-membered ring, and of a six-membered ring.
 const FIVE: &str = "1-2 2-3 3-4 4-5 5-1";
 const SIX: &str = "1-2 2-3 3-4 4-5 5-6 6-1";
-/// The bonds of a five-membered ring fused to a six-membered one, and of
-/// two six-membered rings fused, numbered as indole and quinoline are.
+/// The bonds of a five-membered ring fused to a six-membered ring, and of
+/// two fused six-membered rings, numbered as in indole and quinoline.
 const FIVE_SIX: &str = "1-2 2-3 3-3a 3a-4 4-5 5-6 6-7 7-7a 7a-1 3a-7a";
 const SIX_SIX: &str = "1-2 2-3 3-4 4-4a 4a-5 5-6 6-7 7-8 8-8a 8a-1 4a-8a";
 
@@ -97,12 +102,13 @@ const PARENTS: &[Parent] = &[
     ),
 ];
 
-/// The most ways of laying a parent over a ring system that are looked
-/// at. The most symmetrical skeleton here is a ring of six, with twelve.
+/// The maximum number of mappings of a parent onto a ring system that are
+/// examined. The most symmetrical skeleton in the table is a six-membered
+/// ring, which has twelve mappings.
 const MAX_MAPPINGS: usize = 48;
 
 impl Parent {
-    /// Each atom's element and locant, in order of locant.
+    /// Returns the element and locant of each atom, in locant order.
     fn atoms(&self) -> Vec<(Element, &'static str)> {
         self.atoms
             .split(' ')
@@ -114,7 +120,8 @@ impl Parent {
             .collect()
     }
 
-    /// Each bond as the places of its two atoms in [`atoms`](Parent::atoms).
+    /// Returns each bond as the indices of its two atoms in
+    /// [`atoms`](Parent::atoms).
     fn bonds(&self, atoms: &[(Element, &'static str)]) -> Vec<(usize, usize)> {
         let place = |locant: &str| {
             atoms
@@ -132,16 +139,17 @@ impl Parent {
     }
 }
 
-/// The numbering of each ring system of `mol` that is a parent ring known
-/// here, in order of ring system.
+/// Returns the numbering of each ring system of `mol` that matches a known
+/// parent ring, in order of ring system.
 ///
-/// Where a parent's atoms can be numbered more than one way round, as
-/// pyridine's can from its nitrogen, the lowest numbers go first to ring
-/// atoms other than carbon that carry a hydrogen or a substituent (the
-/// NH of an imidazole is 1), then to every ring atom with a substituent
-/// (2-methylpyridine, not 6-). IUPAC goes on to rank the substituents;
-/// this does not, so 3-ethyl-5-methylpyridine may have its two numbers the
-/// other way round.
+/// Some parents can be numbered in more than one direction. For example,
+/// pyridine can be numbered in either direction from its nitrogen. In that
+/// case, the lowest locants go first to ring atoms other than carbon that
+/// have a hydrogen or a substituent (the NH of an imidazole is 1). They
+/// go next to every ring atom that has a substituent (2-methylpyridine,
+/// not 6-methylpyridine). IUPAC then ranks the substituents, but this
+/// function does not. 3-ethyl-5-methylpyridine can therefore get its two
+/// locants in the opposite order.
 pub fn ring_numberings(mol: &Molecule) -> Vec<RingNumbering> {
     mol.ring_systems()
         .iter()
@@ -161,8 +169,8 @@ pub fn ring_numberings(mol: &Molecule) -> Vec<RingNumbering> {
         .collect()
 }
 
-/// The atoms of `system` in the order `parent` numbers them, if it is
-/// that parent.
+/// Returns the atoms of `system` in the numbering order of `parent`, or
+/// `None` if the system does not match that parent.
 fn numbered(mol: &Molecule, system: &RingSystem, parent: &Parent) -> Option<Vec<AtomId>> {
     let atoms = parent.atoms();
     if atoms.len() != system.atoms().len() {
@@ -211,8 +219,9 @@ fn numbered(mol: &Molecule, system: &RingSystem, parent: &Parent) -> Option<Vec<
 mod tests {
     use super::*;
 
-    /// Every parent's atoms are elements with distinct locants, its bonds
-    /// join them into one piece, and no two parents are alike.
+    /// Checks that the atoms of every parent are elements with distinct
+    /// locants, that its bonds connect them into one component, and that no
+    /// two parents are the same.
     #[test]
     fn parents_are_well_formed() {
         for (i, parent) in PARENTS.iter().enumerate() {

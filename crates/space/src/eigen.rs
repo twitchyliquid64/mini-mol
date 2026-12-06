@@ -1,9 +1,13 @@
 //! The eigenvectors of a small symmetric matrix.
 
-/// The eigenvalues of a symmetric matrix and its eigenvectors, the
-/// vector of each value as the column of the same number, by Jacobi's
-/// method: turn two axes at a time to clear one entry off the diagonal,
-/// until none is left.
+/// Calculates the eigenvalues and eigenvectors of a symmetric matrix by
+/// the Jacobi method.
+///
+/// Returns the eigenvalues and a matrix of eigenvectors. Column `i` of
+/// the matrix is the eigenvector of eigenvalue `i`. Each Jacobi rotation
+/// acts on two axes and sets one off-diagonal entry to zero. The
+/// rotations repeat until the off-diagonal entries are negligible, for
+/// at most 64 sweeps.
 pub(crate) fn eigenvectors<const N: usize>(mut a: [[f64; N]; N]) -> ([f64; N], [[f64; N]; N]) {
     // The eigenvectors, as columns: the turns made so far, as one.
     let mut vectors = [[0.0; N]; N];

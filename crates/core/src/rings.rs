@@ -1,36 +1,42 @@
-//! The rings of a molecule, found from its bonds when it is built.
+//! The rings of a molecule, calculated from its bonds when it is built.
 //!
-//! Two views, the first underlying the second:
+//! The module gives two views of the rings. The second is derived from the
+//! first:
 //!
-//! - **Ring systems.** Each bond is on at most one: the blocks of the graph
-//!   that stay connected when any one atom is removed (its biconnected
-//!   components), less the lone bonds that are on no ring at all.
-//!   Naphthalene's frame is one system, as is norbornane's; a spiro atom
-//!   joins two. They follow from the bonds alone, with no choices made.
-//! - **Rings.** The *relevant cycles*: every cycle that is not the sum of
-//!   shorter ones, adding bond sets as sets of edges where a bond on both
-//!   cancels. They are every ring found in any smallest set of smallest
-//!   rings (SSSR), so where the SSSR has to break a tie this keeps all of
-//!   it: cubane has 6 square faces, where any SSSR keeps only 5. There are
-//!   at least as many rings as the ring count (bonds less atoms, plus one per
-//!   connected part) and occasionally more: bicyclo[2.2.2]octane has 2 by
-//!   that count but 3 six-membered rings, all alike. Found by Vismara's
-//!   method (1997).
+//! - **Ring systems.** A ring system is a biconnected component of the
+//!   molecular graph: a block that stays connected when any one atom is
+//!   removed. Components of a single bond, which is not in a ring, are
+//!   excluded. Each bond is in at most one ring system. The skeleton of
+//!   naphthalene is one system, and so is the skeleton of norbornane. A
+//!   spiro atom joins two systems. The ring systems are determined by the
+//!   bonds only, with no arbitrary choice.
+//! - **Rings.** The rings are the *relevant cycles*: every cycle that is not
+//!   the sum of shorter cycles. The sum of two cycles is the symmetric
+//!   difference of their bond sets, so a bond in both cycles cancels. The
+//!   relevant cycles are the union of all smallest sets of smallest rings
+//!   (SSSR). Where an SSSR must make an arbitrary choice between equivalent
+//!   rings, the relevant cycles include all of them. For example, cubane
+//!   has 6 square faces, but an SSSR contains only 5. The number of rings
+//!   is at least the cycle rank (the number of bonds, minus the number of
+//!   atoms, plus the number of connected components) and is sometimes
+//!   larger. For example, bicyclo[2.2.2]octane has a cycle rank of 2 but 3
+//!   equivalent six-membered rings. The algorithm is that of Vismara
+//!   (1997).
 //!
-//! A ring and a ring system are each named by an id of their own kind, as
-//! an atom and a bond are: a [`RingId`] and a [`RingSystemId`]. A ring says
-//! which system it is in by that system's id ([`Ring::system`]), a system
-//! lists its rings by theirs ([`RingSystem::rings`]), and the molecule
-//! gives back the ring or system an id names ([`Molecule::ring`],
-//! [`Molecule::ring_system`]). The two kinds cannot be taken for each
-//! other, or for a number: there are usually fewer systems than rings, so
-//! a ring's place among the rings says nothing of a system's among the
-//! systems. To keep something for each ring or each system, there is a
-//! [`RingMap`] and a [`RingSystemMap`].
+//! A ring and a ring system each have their own id type, as an atom and a
+//! bond do: [`RingId`] and [`RingSystemId`]. A ring refers to its system by
+//! id ([`Ring::system`]), a system lists its rings by id
+//! ([`RingSystem::rings`]), and the molecule returns the ring or system for
+//! an id ([`Molecule::ring`], [`Molecule::ring_system`]). The two id types
+//! are distinct from each other and from integers. A molecule usually has
+//! fewer systems than rings, so the index of a ring is not related to the
+//! index of a system. To store a value for each ring or each system, use a
+//! [`RingMap`] or a [`RingSystemMap`].
 //!
-//! Each ring and ring system also says whether it is aromatic, two ways:
-//! as the source stated, from [`Bond::is_aromatic`](crate::Bond::is_aromatic), and by Hückel's rule,
-//! as checked here ([`Huckel`]).
+//! Each ring and ring system also has two aromaticity results: the
+//! aromaticity that the source specified, from
+//! [`Bond::is_aromatic`](crate::Bond::is_aromatic), and the result of
+//! Hückel's rule, which this module calculates ([`Huckel`]).
 
 use std::collections::HashSet;
 
@@ -39,26 +45,29 @@ use crate::{
     molecule::AtomRef,
 };
 
-/// Names one ring of a [`Molecule`], the way [`AtomId`] names an atom:
-/// only the molecule hands them out, and one is meaningful only for the
-/// molecule it came from. [`Molecule::ring`] gives the ring.
+/// The identifier of one ring of a [`Molecule`].
+///
+/// Like an [`AtomId`], a `RingId` is created only by the molecule and is
+/// valid only for the molecule that created it. [`Molecule::ring`] returns
+/// the ring.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RingId(pub(crate) u32);
 
 impl RingId {
-    /// The ring's position in [`Molecule::rings`], counting from 0.
+    /// Returns the index of the ring in [`Molecule::rings`], starting at 0.
     pub const fn index(self) -> usize {
         self.0 as usize
     }
 }
 
-/// Names one ring system of a [`Molecule`], as [`RingId`] names a ring.
-/// [`Molecule::ring_system`] gives the system.
+/// The identifier of one ring system of a [`Molecule`], as a [`RingId`]
+/// is for a ring. [`Molecule::ring_system`] returns the system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RingSystemId(pub(crate) u32);
 
 impl RingSystemId {
-    /// The system's position in [`Molecule::ring_systems`], counting from 0.
+    /// Returns the index of the system in [`Molecule::ring_systems`],
+    /// starting at 0.
     pub const fn index(self) -> usize {
         self.0 as usize
     }
@@ -77,29 +86,32 @@ pub struct Ring {
 }
 
 impl Ring {
-    /// The id that names this ring in its molecule.
+    /// Returns the id of this ring in its molecule.
     pub fn id(&self) -> RingId {
         self.id
     }
 
-    /// The atoms in order around the ring, starting from the lowest id and
-    /// heading towards the lower of its two ring neighbours.
+    /// Returns the atoms in order around the ring. The first atom has the
+    /// lowest id. The second is the one of its two ring neighbours with the
+    /// lower id.
     pub fn atoms(&self) -> &[AtomId] {
         &self.atoms
     }
 
-    /// The bonds in order around the ring: bond `i` joins atoms `i` and
-    /// `i + 1`, and the last closes the ring back to the first atom.
+    /// Returns the bonds in order around the ring. Bond `i` joins atoms `i`
+    /// and `i + 1` of [`atoms`](Self::atoms), and the last bond joins the
+    /// last atom to the first.
     pub fn bonds(&self) -> &[BondId] {
         &self.bonds
     }
 
-    /// The number of atoms, which is also the number of bonds.
+    /// Returns the number of atoms, which is also the number of bonds.
     pub fn len(&self) -> usize {
         self.atoms.len()
     }
 
-    /// Always false: a ring has at least three atoms. Here for the lint.
+    /// Returns `false` always, because a ring has at least three atoms.
+    /// The method exists to satisfy the Clippy `len_without_is_empty` lint.
     pub fn is_empty(&self) -> bool {
         self.atoms.is_empty()
     }
@@ -108,41 +120,49 @@ impl Ring {
         self.atoms.contains(&atom)
     }
 
-    /// The ring system this ring belongs to, as an index into
-    /// [`Molecule::ring_systems`].
+    /// Returns the id of the ring system that contains this ring.
+    /// [`Molecule::ring_system`] returns the system for the id.
     pub fn system(&self) -> RingSystemId {
         self.system
     }
 
-    /// Whether the source called every bond of this ring aromatic.
+    /// Returns whether the source marked every bond of this ring as
+    /// aromatic.
     pub fn is_stated_aromatic(&self) -> bool {
         self.stated_aromatic
     }
 
-    /// Whether the ring is aromatic by Hückel's rule: on its own, together
-    /// with a ring it shares a bond with, or as part of its whole ring
-    /// system. Some rings only pass together: azulene's have 5 and 7 π
-    /// electrons apart and 10 together, and in indolizine the six-membered
-    /// ring shares its bridgehead nitrogen's lone pair with the five,
-    /// making 7 alone and 10 as a pair.
+    /// Returns whether the ring is aromatic by Hückel's rule.
+    ///
+    /// The ring is aromatic if the rule holds for the ring alone, for the
+    /// ring together with a ring that shares a bond with it, or for its
+    /// complete ring system. Some rings are aromatic only in combination.
+    /// The two rings of azulene have 5 and 7 π electrons separately and 10
+    /// together. In indolizine, the six-membered ring shares the lone pair
+    /// of the bridgehead nitrogen with the five-membered ring, so it has 7
+    /// π electrons alone and the pair has 10.
     pub fn huckel(&self) -> Huckel {
         self.huckel
     }
 
-    /// The π electrons the ring's atoms hold, counted on their own by the
-    /// rules on [`Huckel`]: 6 for benzene and pyrrole, 4 for
-    /// cyclobutadiene, 5 and 7 for azulene's two rings. An atom double
-    /// bonded into a fused neighbour ring still counts 1 here, so each of
-    /// naphthalene's rings counts 6.
+    /// Returns the number of π electrons of the atoms of this ring alone,
+    /// counted by the rules on [`Huckel`].
     ///
-    /// `None` if an atom offers no p orbital, as a CH₂ does, or one with
-    /// single bonds only has hydrogens not yet known
-    /// ([`Molecule::infer_hydrogens`]).
+    /// Examples are 6 for benzene and pyrrole, 4 for cyclobutadiene, and 5
+    /// and 7 for the two rings of azulene. An atom with a double bond to an
+    /// atom of a fused ring still contributes 1, so each ring of naphthalene
+    /// has 6.
+    ///
+    /// Returns `None` if an atom has no p orbital to contribute, as for a
+    /// CH₂. Also returns `None` if an atom with only single bonds has an
+    /// unknown hydrogen count ([`Molecule::infer_hydrogens`]).
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_core::{BondOrder, Element, Huckel, Hydrogens, MoleculeBuilder};
     ///
-    /// // Benzene, drawn in one of its Kekulé forms.
+    /// // Benzene, in one of its Kekulé forms.
     /// let mut b = MoleculeBuilder::new();
     /// let atoms: Vec<_> = (0..6).map(|_| b.add_atom(Element::Carbon)).collect();
     /// for i in 0..6 {
@@ -160,7 +180,8 @@ impl Ring {
     }
 }
 
-/// A block of fused, bridged or single rings that share bonds.
+/// A ring system: a single ring, or a set of fused or bridged rings that
+/// share bonds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RingSystem {
     id: RingSystemId,
@@ -172,51 +193,58 @@ pub struct RingSystem {
 }
 
 impl RingSystem {
-    /// The id that names this system in its molecule.
+    /// Returns the id of this system in its molecule.
     pub fn id(&self) -> RingSystemId {
         self.id
     }
 
-    /// The system's atoms, by id.
+    /// Returns the atoms of the system, sorted by id.
     pub fn atoms(&self) -> &[AtomId] {
         &self.atoms
     }
 
-    /// The system's bonds, by id. Every one is on a ring.
+    /// Returns the bonds of the system, sorted by id. Every bond is in a
+    /// ring.
     pub fn bonds(&self) -> &[BondId] {
         &self.bonds
     }
 
-    /// The rings of this system, by id, smallest first.
-    /// [`Molecule::rings_of`] gives the rings themselves.
+    /// Returns the ids of the rings of this system, smallest ring first.
+    /// [`Molecule::rings_of`] returns the rings.
     pub fn rings(&self) -> &[RingId] {
         &self.rings
     }
 
-    /// Whether the system as a whole, every atom of it counted together,
-    /// passes Hückel's rule.
+    /// Returns the result of Hückel's rule for the complete system, with
+    /// all its atoms counted together.
     pub fn huckel(&self) -> Huckel {
         self.huckel
     }
 
-    /// The π electrons of the whole system, every atom counted once: 10
-    /// for naphthalene and for azulene. `None` as for
-    /// [`Ring::pi_electrons`].
+    /// Returns the number of π electrons of the complete system, with each
+    /// atom counted once. Examples are 10 for naphthalene and for azulene.
+    /// Returns `None` in the same cases as [`Ring::pi_electrons`].
     pub fn pi_electrons(&self) -> Option<u32> {
         self.pi_electrons
     }
 }
 
 impl RingSystem {
-    /// Every way to lay a skeleton over this system, atom on atom and bond
-    /// on bond, whatever the elements and bond orders: `skeleton` is the
-    /// skeleton's bonds, between its atoms numbered from 0, and entry `t`
-    /// of a mapping is where skeleton atom `t` goes, as an index into
+    /// Returns every isomorphism from a skeleton graph to this ring system.
+    ///
+    /// An isomorphism maps each skeleton atom to one atom of the system and
+    /// each skeleton bond to one bond. Elements and bond orders are ignored.
+    ///
+    /// `skeleton` lists the bonds of the skeleton as pairs of atom numbers,
+    /// which start at 0. Each returned mapping is a vector in which entry
+    /// `t` is the image of skeleton atom `t`, as an index into
     /// [`atoms`](RingSystem::atoms).
     ///
-    /// Empty unless the skeleton has just this system's atoms and bonds.
-    /// A skeleton with symmetry maps more than one way, and every way is
-    /// given, up to `limit` of them. The skeleton must be in one piece.
+    /// The result is empty if the skeleton does not have the same number of
+    /// atoms and bonds as this system, if no isomorphism exists, or if the
+    /// skeleton is not connected. A symmetric skeleton has more than one
+    /// isomorphism. The result contains all of them, up to a maximum of
+    /// `limit`.
     pub fn skeleton_mappings(
         &self,
         mol: &Molecule,
@@ -295,7 +323,8 @@ impl RingSystem {
     }
 }
 
-/// The search behind [`RingSystem::skeleton_mappings`].
+/// The backtracking search that implements
+/// [`RingSystem::skeleton_mappings`].
 struct SkeletonSearch<'a> {
     order: &'a [usize],
     linked: &'a [Vec<bool>],
@@ -303,16 +332,16 @@ struct SkeletonSearch<'a> {
     wanted: &'a [usize],
     have: &'a [usize],
     limit: usize,
-    /// Where each skeleton atom mapped so far goes.
+    /// The image of each skeleton atom that is mapped so far.
     image: Vec<usize>,
-    /// Which system atoms are taken.
+    /// Whether each system atom is already the image of a skeleton atom.
     used: Vec<bool>,
     found: Vec<Vec<usize>>,
 }
 
 impl SkeletonSearch<'_> {
-    /// Maps `order[k..]` in every way that agrees with what is mapped
-    /// already.
+    /// Maps `order[k..]` in every way that is consistent with the atoms
+    /// already mapped.
     fn extend(&mut self, k: usize) {
         if self.found.len() >= self.limit {
             return;
@@ -340,51 +369,61 @@ impl SkeletonSearch<'_> {
     }
 }
 
-/// Whether atoms pass Hückel's rule: a flat, closed loop in which every
-/// atom offers a p orbital, holding 4n + 2 π electrons (2, 6, 10, ...).
+/// The result of Hückel's rule for a set of atoms.
 ///
-/// Flatness is taken on trust, there being no coordinates to check, and the
-/// count follows the usual rules for a graph:
+/// The rule requires a planar, closed loop in which every atom contributes
+/// a p orbital and which has 4n + 2 π electrons (2, 6, 10, ...).
 ///
-/// - an atom double or triple bonded within the ring's system gives 1;
-/// - one double bonded out of the system, as the carbon of a C=O, gives 0;
-/// - one with single bonds only gives its lone pair, 2, if it is a neutral
-///   N, P, O or S, as in pyrrole, furan and thiophene, or a C⁻; it gives 0,
-///   an empty orbital, if it is a neutral B or a C⁺. Bonds to a metal are
-///   not counted here: a heme nitrogen is an N⁻ that gives one lone pair to
-///   the ring and the other to the iron. It is often drawn neutral, and
-///   counts the same either way;
-/// - anything else, such as a CH₂, breaks the loop and the ring is not
-///   aromatic.
+/// Planarity is assumed, because the molecule has no coordinates to check.
+/// The π electrons are counted from the graph, by the usual rules:
 ///
-/// This is one model of aromaticity among several. Toolkits differ on the
-/// edges (exocyclic double bonds, large rings, unusual atoms), so it can
-/// disagree with what a source states.
+/// - An atom with a double or triple bond to an atom of the same ring
+///   system contributes 1.
+/// - An atom with a double or triple bond only to atoms outside the ring
+///   system, such as the carbon of a C=O, contributes 0.
+/// - An atom with only single bonds contributes its lone pair, 2, if it is
+///   a neutral group 15 atom with three bonds (N, P), a neutral group 16
+///   atom with two bonds (O, S), as in pyrrole, furan and thiophene, or a
+///   group 14 anion with three bonds (C⁻). It contributes 0, an empty p
+///   orbital, if it is a neutral group 13 atom with three bonds (B) or a
+///   group 14 cation with three bonds (C⁺). The bond counts include
+///   hydrogens but not bonds to a metal. A heme nitrogen is an N⁻ that
+///   donates one lone pair to the ring and the other to the iron. It is
+///   often drawn neutral, and it contributes 2 in both cases.
+/// - Any other atom, such as a CH₂, interrupts the loop, and the ring is
+///   not aromatic.
+///
+/// This is one of several models of aromaticity. Toolkits differ in the
+/// edge cases (exocyclic double bonds, large rings, unusual atoms), so the
+/// result can disagree with the aromaticity that a source specifies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Huckel {
     Aromatic,
     NotAromatic,
-    /// It turns on an atom whose hydrogen count is not yet known: a ring
-    /// atom with single bonds only is a CH₂ or a lone pair depending on its
-    /// hydrogens. [`Molecule::infer_hydrogens`] settles it.
+    /// The result depends on an atom with an unknown hydrogen count. A
+    /// ring atom with only single bonds is a CH₂ or has a lone pair,
+    /// depending on its hydrogens. [`Molecule::infer_hydrogens`] makes the
+    /// counts known.
     Unknown,
 }
 
-/// Everything about a molecule's rings, kept in its [`Molecule`].
+/// All ring data of a molecule, stored in its [`Molecule`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Rings {
     pub(crate) rings: RingMap<Ring>,
     pub(crate) systems: RingSystemMap<RingSystem>,
-    /// For each atom, the rings it is on.
+    /// For each atom, the rings that contain it.
     pub(crate) by_atom: AtomMap<Vec<RingId>>,
-    /// For each atom, the ring systems it is in: two for a spiro atom.
+    /// For each atom, the ring systems that contain it. A spiro atom has
+    /// two.
     pub(crate) systems_by_atom: AtomMap<Vec<RingSystemId>>,
     /// For each bond, its ring system.
     pub(crate) by_bond: BondMap<Option<RingSystemId>>,
 }
 
 impl Rings {
-    /// Finds the rings of `mol`, whose own rings are not yet set.
+    /// Finds the rings of `mol`. The `rings` field of `mol` is not yet set
+    /// and is not read.
     pub(crate) fn find(mol: &Molecule) -> Rings {
         let mut systems: Vec<RingSystem> = ring_systems(mol)
             .into_iter()
@@ -451,8 +490,8 @@ impl Rings {
         found
     }
 
-    /// Runs Hückel's rule over every ring and ring system of `mol`, which
-    /// these are the rings of.
+    /// Applies Hückel's rule to every ring and ring system. `mol` must be
+    /// the molecule that these rings belong to.
     pub(crate) fn assess(&mut self, mol: &Molecule) {
         let mut in_system = AtomMap::new(mol, false);
         for system in self.systems.values_mut() {
@@ -496,7 +535,8 @@ impl Rings {
     }
 }
 
-/// Aromatic if either check says so; not aromatic only if both say not.
+/// Combines two results. Returns `Aromatic` if either is aromatic,
+/// `NotAromatic` if both are not aromatic, and `Unknown` otherwise.
 fn either(a: Huckel, b: Huckel) -> Huckel {
     match (a, b) {
         (Huckel::Aromatic, _) | (_, Huckel::Aromatic) => Huckel::Aromatic,
@@ -505,8 +545,9 @@ fn either(a: Huckel, b: Huckel) -> Huckel {
     }
 }
 
-/// A ring from its atoms in cycle order, turned to start at the lowest id
-/// and head towards the lower of its two neighbours.
+/// Creates a ring from its atoms in cycle order. Rotates and, if necessary,
+/// reverses the atoms so that the lowest id is first and the lower of its
+/// two neighbours is second.
 fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: RingSystemId) -> Ring {
     let start = (0..atoms.len()).min_by_key(|&i| atoms[i]).unwrap_or(0);
     atoms.rotate_left(start);
@@ -533,9 +574,11 @@ fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: RingSystemId) -> Ring {
     }
 }
 
-/// The bonds of each ring system, by index, found with Tarjan's
-/// biconnected components: a depth-first search that stacks up bonds and
-/// cuts a block off at each atom the rest of its subtree cannot climb past.
+/// Returns the bond indices of each ring system.
+///
+/// Uses Tarjan's algorithm for biconnected components. A depth-first search
+/// pushes bonds on a stack. It pops one component at each articulation
+/// point: an atom whose subtree has no bond back to an earlier atom.
 fn ring_systems(mol: &Molecule) -> Vec<Vec<usize>> {
     const UNSEEN: u32 = u32::MAX;
     let n = mol.atoms.len();
@@ -600,17 +643,19 @@ fn ring_systems(mol: &Molecule) -> Vec<Vec<usize>> {
     systems
 }
 
-/// The relevant cycles of one ring system, each as its atoms in order
-/// around it.
+/// Returns the relevant cycles of one ring system. Each cycle is a list of
+/// its atoms in order around the cycle.
 ///
-/// Following Vismara: with the system's atoms ranked, each cycle is
-/// generated from its highest-ranked atom `r`, by breadth-first search from
-/// `r` through lower-ranked atoms only. A cycle of odd length is two
-/// shortest paths from `r` whose far ends `y` and `z` are bonded; one of
-/// even length is two shortest paths from `r` that meet at a far atom `y`.
-/// One such cycle per (r, y, z) or (r, p, y, q), its *prototype*, is tested:
-/// if it is not a sum of shorter cycles, it and every other cycle built from
-/// other shortest paths between the same atoms (its *family*) are relevant.
+/// The algorithm is that of Vismara. The atoms of the system are ranked.
+/// Each cycle is generated from its highest-ranked atom `r`, by a
+/// breadth-first search from `r` through lower-ranked atoms only. A cycle of
+/// odd length consists of two shortest paths from `r` whose end atoms `y`
+/// and `z` are bonded. A cycle of even length consists of two shortest paths
+/// from `r` to atoms `p` and `q` that are both bonded to an atom `y`. One
+/// cycle for each (r, y, z) or (r, p, y, q), the *prototype*, is tested. If
+/// the prototype is not a sum of shorter cycles, it is relevant, and so is
+/// every other cycle built from other shortest paths between the same atoms
+/// (its *family*).
 fn relevant_cycles(mol: &Molecule, system: &RingSystem) -> Vec<Vec<AtomId>> {
     let atoms = &system.atoms;
     let local = |id: AtomId| atoms.binary_search(&id).ok();
@@ -626,8 +671,8 @@ fn relevant_cycles(mol: &Molecule, system: &RingSystem) -> Vec<Vec<AtomId>> {
 
     struct Prototype {
         root: usize,
-        /// Odd: the bonded far ends `[y, z]`. Even: `[p, q]`, the two atoms
-        /// before the far atom, which is `meet`.
+        /// For an odd cycle, the bonded end atoms `[y, z]`. For an even
+        /// cycle, `[p, q]`, the two atoms bonded to the far atom `meet`.
         ends: [usize; 2],
         meet: Option<usize>,
         len: usize,
@@ -762,16 +807,16 @@ fn relevant_cycles(mol: &Molecule, system: &RingSystem) -> Vec<Vec<AtomId>> {
     cycles
 }
 
-/// The cycle that runs out along `out`, from the root, and back along
-/// `back`, which also starts at the root.
+/// Returns the cycle that follows `out` from the root and then follows
+/// `back` in reverse to the root. Both paths start at the root.
 fn join(out: &[usize], back: &[usize]) -> Vec<usize> {
     let mut cycle = out.to_vec();
     cycle.extend(back[1..].iter().rev());
     cycle
 }
 
-/// Every shortest path from `root` to `atom`, given each atom's
-/// predecessors on such paths.
+/// Returns every shortest path from `root` to `atom`. `before` gives the
+/// predecessors of each atom on such paths.
 fn all_paths(root: usize, atom: usize, before: &[Vec<usize>]) -> Vec<Vec<usize>> {
     if atom == root {
         return vec![vec![root]];
@@ -786,7 +831,7 @@ fn all_paths(root: usize, atom: usize, before: &[Vec<usize>]) -> Vec<Vec<usize>>
     paths
 }
 
-/// A cycle's bonds as a bit set over the system's bonds.
+/// Returns the bonds of a cycle as a bit set over the bonds of the system.
 fn edge_set(cycle: &[usize], neighbours: &[Vec<(usize, usize)>], edges: usize) -> Vec<u64> {
     let mut bits = vec![0; edges.div_ceil(64)];
     for i in 0..cycle.len() {
@@ -800,9 +845,12 @@ fn edge_set(cycle: &[usize], neighbours: &[Vec<(usize, usize)>], edges: usize) -
     bits
 }
 
-/// Reduces `bits` against `basis`, rows keyed by their highest bit. `None`
-/// if it reduces to nothing, a sum of the basis; otherwise the remainder
-/// and its highest bit, ready to join the basis.
+/// Reduces `bits` against `basis` by Gaussian elimination over GF(2). The
+/// rows of `basis` are indexed by their highest set bit.
+///
+/// Returns `None` if `bits` reduces to zero, which means that it is a sum
+/// of basis rows. Otherwise returns the highest set bit of the remainder
+/// and the remainder, which can then be added to the basis.
 fn reduce(basis: &[Option<Vec<u64>>], mut bits: Vec<u64>) -> Option<(usize, Vec<u64>)> {
     loop {
         let word = bits.iter().rposition(|&w| w != 0)?;
@@ -814,10 +862,12 @@ fn reduce(basis: &[Option<Vec<u64>>], mut bits: Vec<u64>) -> Option<(usize, Vec<
     }
 }
 
-/// The π electrons of `atoms`, a ring or a whole ring system, where
-/// `in_system` marks the atoms of its system. The error is what Hückel's
-/// rule makes of an atom that gives no count: not aromatic, or unknown.
-/// Not aromatic wins, as no hydrogen count could make up for it.
+/// Returns the number of π electrons of `atoms`, which are a ring or a
+/// complete ring system. `in_system` marks the atoms of the ring system.
+///
+/// The error is the Hückel result for a set with an atom that has no count:
+/// `NotAromatic` or `Unknown`. `NotAromatic` has priority, because no
+/// hydrogen count can change it.
 fn pi_count(mol: &Molecule, atoms: &[AtomId], in_system: &AtomMap<bool>) -> Result<u32, Huckel> {
     let mut electrons = 0;
     let mut unknown = false;
@@ -835,7 +885,7 @@ fn pi_count(mol: &Molecule, atoms: &[AtomId], in_system: &AtomMap<bool>) -> Resu
     }
 }
 
-/// Hückel's rule on a π count: 4n + 2 is aromatic.
+/// Applies Hückel's rule to a π electron count: 4n + 2 is aromatic.
 fn huckel(count: Result<u32, Huckel>) -> Huckel {
     match count {
         Ok(electrons) if electrons % 4 == 2 => Huckel::Aromatic,
@@ -844,7 +894,8 @@ fn huckel(count: Result<u32, Huckel>) -> Huckel {
     }
 }
 
-/// The π electrons one atom gives a ring, by the rules on [`Huckel`].
+/// Returns the number of π electrons that one atom contributes to a ring,
+/// by the rules on [`Huckel`].
 fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huckel> {
     let mut multiple_in = false;
     let mut multiple_out = false;
@@ -882,9 +933,10 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huc
     }
 }
 
-/// The metals: the elements whose bonds to a ring atom are a lone pair
-/// given, not one of the atom's own bonds. The s- and d-blocks, less
-/// hydrogen and helium, and the p-block metals.
+/// Returns whether `element` is a metal ([`Element::is_metal`]): the s- and
+/// d-blocks without hydrogen and helium, and the p-block metals. A bond
+/// from a ring atom to a metal is treated as a dative bond from a lone pair
+/// and is not counted in the valence of the ring atom.
 pub(crate) fn is_metal(element: Element) -> bool {
     element.is_metal()
 }

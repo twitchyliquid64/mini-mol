@@ -1,26 +1,28 @@
-//! Laying one set of points over another, and saying how far apart two
-//! sets are.
+//! Superposition of one set of points on another, and the RMSD between
+//! two sets.
 
 use crate::eigen::eigenvectors;
 use crate::ensemble::DifferentMolecule;
 use crate::positions::Positions;
 use crate::{Point3, Rigid, Vec3};
 
-/// How one set of points is best laid over another: what
-/// [`superposition`] gives.
+/// The optimal superposition of one set of points on another. This is
+/// the return type of [`superposition`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Superposition {
-    /// The motion that takes the first set as near the second as a rigid
-    /// motion can.
+    /// The rigid motion that moves the first set to the least RMSD from
+    /// the second set.
     pub motion: Rigid,
-    /// The root mean square distance left between them after it, in
-    /// ångströms.
+    /// The root-mean-square distance between the two sets after the
+    /// motion, in ångströms.
     pub rmsd: f64,
 }
 
-/// The root mean square distance between the two points of each pair, in
-/// ångströms, as they lie: nothing is moved. `None` if there are no
-/// pairs.
+/// Calculates the root-mean-square distance (RMSD) between the two
+/// points of each pair, in ångströms.
+///
+/// The function does not superpose the points first. Returns `None` if
+/// there are no pairs.
 ///
 /// ```
 /// use mm_space::{Point3, rmsd};
@@ -35,19 +37,27 @@ pub fn rmsd(pairs: &[(Point3, Point3)]) -> Option<f64> {
     (!pairs.is_empty()).then(|| (squares / pairs.len() as f64).sqrt())
 }
 
-/// The rigid motion that takes the first point of each pair as near the
-/// second as can be: the one that leaves the least [`rmsd`] between them.
-/// `None` if there are no pairs.
+/// Calculates the rigid motion that superposes the first point of each
+/// pair on the second: the motion that gives the least [`rmsd`] between
+/// them.
 ///
-/// The pairs say which point goes with which, so the two sets may be the
-/// same atoms in two shapes, or atoms of two different molecules that
-/// correspond: the α carbons of two proteins. Every pair counts the same.
+/// Returns `None` if there are no pairs.
 ///
-/// The motion is a [`Rigid`], so it never mirrors: a shape is not laid
-/// over its mirror image, however much nearer that would bring them.
+/// The pairs define the correspondence between the two sets. The sets
+/// can be the same atoms in two conformations, or corresponding atoms of
+/// two different molecules, such as the α carbons of two proteins. Every
+/// pair has equal weight.
 ///
-/// Where the points do not settle the answer, some best motion is given:
-/// one pair leaves the turn free, and points in a line the turn about it.
+/// The motion is a [`Rigid`], so it never includes a reflection. The
+/// function does not superpose a set on its mirror image, even where a
+/// reflection would give a smaller RMSD.
+///
+/// If the points do not determine a unique motion, the function returns
+/// one of the optimal motions. One pair leaves the rotation
+/// undetermined, and collinear points leave the rotation about their
+/// line undetermined.
+///
+/// The function uses Horn's quaternion method.
 ///
 /// ```
 /// use mm_space::{Angle, Direction, Point3, Rigid, Vec3, superposition};
@@ -104,7 +114,8 @@ pub fn superposition(pairs: &[(Point3, Point3)]) -> Option<Superposition> {
     })
 }
 
-/// The eigenvector of the largest eigenvalue of a symmetric matrix.
+/// Returns the eigenvector of the largest eigenvalue of a symmetric
+/// matrix.
 fn largest_eigenvector(a: [[f64; 4]; 4]) -> [f64; 4] {
     let (values, vectors) = eigenvectors(a);
     let largest = (0..4)
@@ -114,19 +125,34 @@ fn largest_eigenvector(a: [[f64; 4]; 4]) -> [f64; 4] {
 }
 
 impl Positions {
-    /// The root mean square distance between each atom here and the same
-    /// atom in `other`, in ångströms, as they lie: nothing is moved. Zero
-    /// for positions of no atoms.
+    /// Calculates the root-mean-square distance (RMSD) between each atom
+    /// in these positions and the same atom in `other`, in ångströms.
     ///
-    /// The two must place the same number of atoms, and are taken to be
-    /// of the same molecule, atom for atom.
+    /// The method does not superpose the positions first. It assumes
+    /// that the two sets are for the same molecule, with atoms in the
+    /// same order. If there are no atoms, returns zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DifferentMolecule`] if the two sets have different
+    /// numbers of atoms.
     pub fn rmsd(&self, other: &Positions) -> Result<f64, DifferentMolecule> {
         Ok(rmsd(&self.paired(other)?).unwrap_or(0.0))
     }
 
-    /// How these positions are best laid over `other`, atom on the same
-    /// atom: see [`superposition`]. Nothing to move, and no distance
-    /// left, for positions of no atoms.
+    /// Calculates the optimal superposition of these positions on
+    /// `other`, with each atom paired with the same atom. See
+    /// [`superposition`].
+    ///
+    /// If there are no atoms, returns [`Rigid::IDENTITY`] and an RMSD of
+    /// zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DifferentMolecule`] if the two sets have different
+    /// numbers of atoms.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_space::{Angle, Direction, Point3, Positions, Rigid};

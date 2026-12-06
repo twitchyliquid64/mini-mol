@@ -10,7 +10,7 @@ use mm_parse::smiles::{self, Smiles};
 #[derive(Args)]
 pub struct SmilesArgs {
     /// The SMILES, optionally followed by a title: `CCO ethanol`. Quote it
-    /// if it holds brackets or parentheses
+    /// if it contains brackets or parentheses
     #[arg(required = true, num_args = 1..)]
     smiles: Vec<String>,
 }
@@ -29,7 +29,7 @@ pub fn run(args: SmilesArgs) -> ExitCode {
     }
 }
 
-/// A description of the molecule, one fact a line.
+/// Returns a description of the molecule, one fact per line.
 fn describe(parsed: &Smiles) -> String {
     let mol = parsed.molecule();
     let formula = mol.formula();
@@ -115,8 +115,9 @@ fn describe(parsed: &Smiles) -> String {
     out
 }
 
-/// The molecule's stereo: each tetrahedral centre and each double bond with
-/// a geometry, and how many of the SMILES's marks went into neither.
+/// Returns the stereochemistry of the molecule: each tetrahedral centre,
+/// each double bond with a cis or trans configuration, and the number of
+/// stereo marks in the SMILES that apply to neither.
 fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     let mol = parsed.molecule();
     let centres = mol.stereocentres();
@@ -198,8 +199,8 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     }
 }
 
-/// Whether a ring is aromatic: as stated by the SMILES, and by Hückel's
-/// rule, saying so where the two differ.
+/// Returns a description of the aromaticity of a ring, from the SMILES and
+/// from Hückel's rule. If the two disagree, the description says so.
 fn aromaticity(ring: &Ring) -> &'static str {
     match (ring.is_stated_aromatic(), ring.huckel()) {
         (true, Huckel::Aromatic) => "aromatic",
@@ -211,7 +212,8 @@ fn aromaticity(ring: &Ring) -> &'static str {
     }
 }
 
-/// How many disconnected parts the molecule has, as `.` separates them.
+/// Returns the number of connected components of the molecule. A `.` in the
+/// SMILES separates them.
 fn parts(mol: &Molecule) -> usize {
     let mut seen = AtomMap::new(mol, false);
     let mut parts = 0;

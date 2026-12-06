@@ -1,16 +1,18 @@
-//! Hydrogens as atoms with places: what a force field needs, and what
-//! most files leave out.
+//! Explicit hydrogens with positions. A force field needs them, and most
+//! structure files omit them.
 //!
-//! A molecule may hold a hydrogen as an atom or as a count on the atom
-//! that bears it, and a conformer of one that counts them says nothing
-//! of where they are. That is enough to look for clashes between the
-//! atoms that are there and to draw them. It is not enough to work out
-//! an energy, where every hydrogen pushes and is pushed.
+//! A molecule holds a hydrogen either as an explicit atom or as an
+//! implicit hydrogen: a count on the atom it is bonded to. A conformer
+//! has no positions for implicit hydrogens. That is sufficient to find
+//! clashes between the explicit atoms and to draw them. It is not
+//! sufficient to calculate an energy, because every hydrogen contributes
+//! to the energy.
 //!
-//! [`AllAtom`] is a conformer known to count no hydrogens: each is an
-//! atom, with a position. [`add_hydrogens`] makes one of a conformer that
-//! does count them, putting each where its atom's hybridisation says a
-//! bond should point.
+//! [`AllAtom`] is a conformer that is guaranteed to have no implicit
+//! hydrogens: each hydrogen is an atom with a position. [`add_hydrogens`]
+//! converts a conformer that has implicit hydrogens. It puts each
+//! hydrogen in a bond direction that agrees with the hybridisation of
+//! its parent atom.
 
 use std::f64::consts::PI;
 use std::ops::Deref;
@@ -23,17 +25,18 @@ use thiserror::Error;
 
 use crate::{Conformer, Point3, Positions, Vec3};
 
-/// A conformer in which every hydrogen is an atom: no atom's
-/// [`hydrogens`](Atom::hydrogens) is anything but `Some(0)`.
+/// A conformer in which every hydrogen is explicit: the
+/// [`hydrogens`](Atom::hydrogens) field of every atom is `Some(0)`.
 ///
-/// What needs each hydrogen's place takes one of these, so that a
-/// molecule with hydrogens only counted, or not known, cannot be handed
-/// to it by mistake.
+/// A function that needs the position of every hydrogen takes this
+/// type. The constructor makes the check, so such a function cannot
+/// receive a molecule that has implicit hydrogens or an unknown hydrogen
+/// count.
 ///
 /// ```
 /// use mm_space::{AllAtom, Conformer, Point3, Positions, add_hydrogens};
 ///
-/// // Water as SMILES writes it, one atom with two hydrogens counted.
+/// // Water parsed from SMILES: one atom with two implicit hydrogens.
 /// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let conformer = Conformer::new(&water, &positions).unwrap();
@@ -46,17 +49,22 @@ use crate::{Conformer, Point3, Positions, Vec3};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AllAtom<'a>(Conformer<'a>);
 
-/// A conformer is not all-atom: these atoms have hydrogens that are
-/// counted and not atoms, or a count that is not known.
+/// The error for a conformer that is not all-atom. The listed atoms have
+/// implicit hydrogens or an unknown hydrogen count.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{} atoms have hydrogens that are not atoms of the molecule", atoms.len())]
 pub struct HydrogensNotAtoms {
-    /// In order of atom.
+    /// The atoms, in order of atom id.
     pub atoms: Vec<AtomId>,
 }
 
 impl<'a> AllAtom<'a> {
-    /// `conformer`, if every hydrogen of its molecule is an atom.
+    /// Wraps `conformer` if every hydrogen of its molecule is explicit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HydrogensNotAtoms`] if an atom has implicit hydrogens or
+    /// an unknown hydrogen count. The error lists every such atom.
     pub fn new(conformer: Conformer<'a>) -> Result<AllAtom<'a>, HydrogensNotAtoms> {
         let atoms: Vec<AtomId> = conformer
             .molecule()
@@ -70,7 +78,7 @@ impl<'a> AllAtom<'a> {
         }
     }
 
-    /// The conformer this is.
+    /// Returns the conformer.
     pub fn conformer(&self) -> Conformer<'a> {
         self.0
     }
@@ -84,20 +92,22 @@ impl<'a> Deref for AllAtom<'a> {
     }
 }
 
-/// A molecule with each hydrogen an atom, and a place for every atom:
-/// what [`add_hydrogens`] gives.
+/// A molecule in which every hydrogen is explicit, with a position for
+/// every atom. This is the return type of [`add_hydrogens`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct WithHydrogens {
-    /// The molecule. The atoms and bonds it had keep their ids, and the
-    /// new hydrogens come after them, each atom's together.
+    /// The molecule. The original atoms and bonds keep their ids. The
+    /// new hydrogens follow them, and the hydrogens of one parent atom
+    /// are consecutive.
     pub molecule: Molecule,
-    /// Where each atom is: the old ones where they were.
+    /// The position of each atom. The original atoms keep their
+    /// positions.
     pub positions: Positions,
 }
 
 impl WithHydrogens {
-    /// The molecule in its shape, known to have every hydrogen as an
-    /// atom.
+    /// Returns the molecule and its positions as an [`AllAtom`]
+    /// conformer.
     pub fn all_atom(&self) -> AllAtom<'_> {
         let conformer = Conformer::new(&self.molecule, &self.positions)
             .expect("hydrogens were placed to show the stereo stated");
@@ -105,27 +115,33 @@ impl WithHydrogens {
     }
 }
 
-/// Makes each counted hydrogen of `conformer` an atom, and gives it a
-/// place.
+/// Converts each implicit hydrogen of `conformer` to an explicit atom
+/// with a position.
 ///
-/// A hydrogen goes where a bond from its atom should point, given the
-/// bonds the atom already has: opposite the other three on a tetrahedral
-/// atom, in the plane on a trigonal one. Where that leaves a choice, as
-/// the turn of a methyl or a hydroxyl, it is staggered against the bonds
-/// of the atom next door. Which geometry an atom has comes from
-/// [`AtomRef::hybridisation`], so an amide's nitrogen is flat. Bond
-/// lengths are the usual ones.
+/// The function puts each hydrogen in the direction of a bond from its
+/// parent atom, given the bonds that the atom already has. On a
+/// tetrahedral atom with three bonds, the hydrogen is opposite the
+/// three. On a trigonal atom, the hydrogen is in the plane. If the
+/// geometry leaves a torsion free, as for a methyl or hydroxyl group,
+/// the hydrogens are staggered relative to the bonds of the neighbouring
+/// atom. The geometry of an atom comes from [`AtomRef::hybridisation`],
+/// so an amide nitrogen is planar. The bond lengths are standard values
+/// for boron, carbon, nitrogen, oxygen, phosphorus and sulfur, and the
+/// sum of the covalent radii for other elements.
 ///
-/// The places are sound but not refined: a hydroxyl is not turned to
-/// find a hydrogen bond, and nothing checks that two hydrogens of
-/// different atoms are not in each other's way. Minimising the energy is
-/// what settles them.
+/// The positions are reasonable but not optimised. The function does
+/// not rotate a hydroxyl group to make a hydrogen bond, and it does not
+/// check for clashes between hydrogens of different atoms. Use energy
+/// minimisation to refine the positions.
 ///
-/// Stereo is kept: a centre whose hydrogen was counted has it as an
-/// atom, on the side it was taken to be.
+/// The function keeps the stereochemistry. If a stereocentre has an
+/// implicit hydrogen, the new hydrogen atom takes its place in the
+/// configuration.
 ///
-/// Fails if any atom's hydrogens are not known, since there is then no
-/// saying how many to add.
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is
+/// unknown, because the number of hydrogens to add is then undefined.
 pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownHydrogens> {
     let molecule = conformer.molecule();
     molecule.check_hydrogens()?;
@@ -178,7 +194,8 @@ pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownH
     })
 }
 
-/// How far a hydrogen is from an atom of `element`, in ångströms.
+/// Returns the length of a bond from `element` to hydrogen, in
+/// ångströms.
 fn bond_length(element: Element) -> f64 {
     match element {
         Element::Carbon => 1.09,
@@ -191,11 +208,13 @@ fn bond_length(element: Element) -> f64 {
     }
 }
 
-/// The angle between two bonds of a tetrahedral atom.
+/// The angle between two bonds of a tetrahedral atom, in radians
+/// (109.47°).
 const TETRAHEDRAL: f64 = 1.910_633_236_249_018_7;
 
-/// The directions in which `atom`'s counted hydrogens go, as vectors of
-/// length one: at least as many as it has.
+/// Returns the bond directions for the implicit hydrogens of `atom`, as
+/// unit vectors. The result has at least as many directions as the atom
+/// has implicit hydrogens.
 fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
     let count = usize::from(atom.hydrogens.unwrap_or(0));
     if count == 0 {
@@ -268,8 +287,9 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
     }
 }
 
-/// Directions for the hydrogens of an atom with no other bonds: the
-/// corners of a tetrahedron, a triangle or a line.
+/// Returns the directions for the hydrogens of an atom that has no other
+/// bonds: the vertices of a tetrahedron, of a triangle, or the two ends
+/// of a line.
 fn alone(places: usize) -> Vec<Vec3> {
     let third = 1.0 / 3f64.sqrt();
     match places {
@@ -291,21 +311,23 @@ fn alone(places: usize) -> Vec<Vec3> {
     }
 }
 
-/// The part of `vector` that is across `axis`, made length one. `None`
-/// if `vector` lies along the axis.
+/// Returns the component of `vector` perpendicular to `axis`, as a unit
+/// vector. `axis` must be a unit vector. Returns `None` if `vector` is
+/// parallel to the axis.
 fn across(vector: Vec3, axis: Vec3) -> Option<Vec3> {
     let across = vector - axis * vector.dot(axis);
     (across.length() > 1e-6).then(|| across / across.length())
 }
 
-/// Some direction across `axis`.
+/// Returns an arbitrary unit vector perpendicular to `axis`.
 fn any_across(axis: Vec3) -> Vec3 {
     across(Vec3::new(1.0, 0.0, 0.0), axis)
         .or_else(|| across(Vec3::new(0.0, 1.0, 0.0), axis))
         .expect("no axis lies along both x and y")
 }
 
-/// `vector` made length one, or `otherwise` if it has no length.
+/// Returns `vector` scaled to unit length, or `otherwise` if its length
+/// is less than 1e-6.
 fn unit_or(vector: Vec3, otherwise: Vec3) -> Vec3 {
     match vector.length() > 1e-6 {
         true => vector / vector.length(),

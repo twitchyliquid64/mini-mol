@@ -1,11 +1,13 @@
-//! Tables that hold one value for each atom of a molecule, or each bond,
-//! ring or ring system.
+//! Maps that store one value for each atom, bond, ring or ring system of a
+//! molecule.
 //!
-//! An algorithm over a molecule keeps things by atom: whether it has been
-//! visited, where it is drawn, which group it is in. An [`AtomMap`] is the
-//! table for that, looked up by [`AtomId`] as a molecule is. A [`BondMap`]
-//! is the same by [`BondId`], and a [`RingMap`] and [`RingSystemMap`] by
-//! [`RingId`] and [`RingSystemId`]:
+//! An algorithm on a molecule often stores data for each atom: whether the
+//! atom was visited, its drawing coordinates, or the group it belongs to.
+//! An [`AtomMap`] stores such data and is indexed by [`AtomId`]. A
+//! [`BondMap`] is indexed by [`BondId`], a [`RingMap`] by [`RingId`], and a
+//! [`RingSystemMap`] by [`RingSystemId`].
+//!
+//! # Examples
 //!
 //! ```
 //! use mm_core::{AtomMap, BondOrder, Element, Hydrogens, MoleculeBuilder};
@@ -24,29 +26,29 @@
 //! assert_eq!(degree[carbon], 1);
 //! ```
 //!
-//! Like the ids it is looked up by, a map is meaningful only for the
-//! molecule it was made for.
+//! Like the ids that index it, a map is valid only for the molecule it was
+//! created for.
 
 use std::marker::PhantomData;
 use std::ops::{Index, IndexMut};
 
 use crate::{AtomId, BondId, Molecule, RingId, RingSystemId};
 
-/// One value for each atom of a molecule, looked up by [`AtomId`].
+/// A map with one value for each atom of a molecule, indexed by [`AtomId`].
 pub type AtomMap<T> = IdMap<AtomId, T>;
 
-/// One value for each bond of a molecule, looked up by [`BondId`].
+/// A map with one value for each bond of a molecule, indexed by [`BondId`].
 pub type BondMap<T> = IdMap<BondId, T>;
 
-/// One value for each ring of a molecule, looked up by [`RingId`].
+/// A map with one value for each ring of a molecule, indexed by [`RingId`].
 pub type RingMap<T> = IdMap<RingId, T>;
 
-/// One value for each ring system of a molecule, looked up by
+/// A map with one value for each ring system of a molecule, indexed by
 /// [`RingSystemId`].
 pub type RingSystemMap<T> = IdMap<RingSystemId, T>;
 
-/// What an [`IdMap`] is looked up by: [`AtomId`], [`BondId`], [`RingId`]
-/// or [`RingSystemId`].
+/// An id type that can index an [`IdMap`]: [`AtomId`], [`BondId`],
+/// [`RingId`] or [`RingSystemId`]. The trait is sealed.
 pub trait Id: Copy + sealed::Sealed {
     #[doc(hidden)]
     fn count(molecule: &Molecule) -> usize;
@@ -120,9 +122,9 @@ impl Id for RingSystemId {
     }
 }
 
-/// One value for each atom, bond, ring or ring system of a molecule: an
-/// [`AtomMap`], a [`BondMap`], a [`RingMap`] or a [`RingSystemMap`]. See
-/// the [module docs](self).
+/// A map with one value for each atom, bond, ring or ring system of a
+/// molecule. Use it through the aliases [`AtomMap`], [`BondMap`],
+/// [`RingMap`] and [`RingSystemMap`]. See the [module docs](self).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IdMap<I, T> {
     values: Vec<T>,
@@ -130,7 +132,8 @@ pub struct IdMap<I, T> {
 }
 
 impl<I: Id, T> IdMap<I, T> {
-    /// A map with `value` for every atom, or bond, of `molecule`.
+    /// Creates a map with a clone of `value` for each atom (or bond, ring
+    /// or ring system) of `molecule`.
     pub fn new(molecule: &Molecule, value: T) -> IdMap<I, T>
     where
         T: Clone,
@@ -138,14 +141,16 @@ impl<I: Id, T> IdMap<I, T> {
         vec![value; I::count(molecule)].into()
     }
 
-    /// A map with what `value` gives for each atom, or bond, of `molecule`,
-    /// asked in order.
+    /// Creates a map with the result of `value` for each atom (or bond,
+    /// ring or ring system) of `molecule`. The closure is called in order
+    /// of id.
     pub fn from_fn(molecule: &Molecule, value: impl FnMut(I) -> T) -> IdMap<I, T> {
         (0..I::count(molecule)).map(I::at).map(value).collect()
     }
 
-    /// The value for `id`, or `None` if it is out of range, which means it
-    /// came from a different molecule. Indexing, `map[id]`, panics there.
+    /// Returns the value for `id`, or `None` if `id` is out of range. An
+    /// out-of-range id comes from a different molecule. Indexing with
+    /// `map[id]` panics in that case.
     pub fn get(&self, id: I) -> Option<&T> {
         self.values.get(id.position())
     }
@@ -154,7 +159,8 @@ impl<I: Id, T> IdMap<I, T> {
         self.values.get_mut(id.position())
     }
 
-    /// How many atoms, or bonds, there are values for.
+    /// Returns the number of values, which is the number of atoms (or
+    /// bonds, rings or ring systems) of the molecule.
     pub fn len(&self) -> usize {
         self.values.len()
     }
@@ -163,40 +169,42 @@ impl<I: Id, T> IdMap<I, T> {
         self.values.is_empty()
     }
 
-    /// Every id, in order.
+    /// Iterates over every id, in order.
     pub fn ids(&self) -> impl ExactSizeIterator<Item = I> + use<I, T> {
         (0..self.values.len()).map(I::at)
     }
 
-    /// Every id with its value, in order.
+    /// Iterates over every id with its value, in order of id.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (I, &T)> {
         self.values.iter().enumerate().map(|(i, v)| (I::at(i), v))
     }
 
-    /// Every id with its value, to change, in order.
+    /// Iterates over every id with a mutable reference to its value, in
+    /// order of id.
     pub fn iter_mut(&mut self) -> impl ExactSizeIterator<Item = (I, &mut T)> {
         let values = self.values.iter_mut().enumerate();
         values.map(|(i, v)| (I::at(i), v))
     }
 
-    /// The values alone, in order of id: the value for the atom or bond
-    /// whose `index()` is `i` is at `i`.
+    /// Returns the values as a slice, in order of id. The value for the id
+    /// whose `index()` is `i` is at position `i`.
     pub fn values(&self) -> &[T] {
         &self.values
     }
 
-    /// The values alone, to change.
+    /// Returns the values as a mutable slice, in order of id.
     pub fn values_mut(&mut self) -> &mut [T] {
         &mut self.values
     }
 
-    /// The values alone, in order of id.
+    /// Consumes the map and returns the values, in order of id.
     pub fn into_values(self) -> Vec<T> {
         self.values
     }
 }
 
-/// The values in order of id: the first is the first atom's, or bond's.
+/// Creates a map from values in order of id. The first value belongs to
+/// the first atom (or bond, ring or ring system).
 impl<I, T> From<Vec<T>> for IdMap<I, T> {
     fn from(values: Vec<T>) -> IdMap<I, T> {
         IdMap {
@@ -206,8 +214,8 @@ impl<I, T> From<Vec<T>> for IdMap<I, T> {
     }
 }
 
-/// From the values in order of id: the first is the first atom's, or
-/// bond's.
+/// Collects a map from values in order of id. The first value belongs to
+/// the first atom (or bond, ring or ring system).
 impl<I, T> FromIterator<T> for IdMap<I, T> {
     fn from_iter<V: IntoIterator<Item = T>>(values: V) -> IdMap<I, T> {
         Vec::from_iter(values).into()

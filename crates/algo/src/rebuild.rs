@@ -1,10 +1,13 @@
-//! Making a molecule over again with some of its atoms changed or left out.
+//! Rebuilds a molecule with some of its atoms changed or removed.
 
 use mm_core::{Atom, AtomRef, Hydrogens, Molecule, MoleculeBuilder};
 
-/// Builds `mol` again from the atoms `atom` gives, as it gives them, in the
-/// same order, with every bond between two atoms that are kept, and its
-/// stereo as [`MoleculeBuilder::append`] keeps it.
+/// Builds a copy of `mol` from the atoms that `atom` returns.
+///
+/// `atom` returns the atom to put in the copy, or `None` to remove the
+/// atom. The kept atoms stay in the same order. The copy has every bond
+/// between two kept atoms. Stereo is kept as [`MoleculeBuilder::append`]
+/// keeps it.
 pub(crate) fn rebuild(mol: &Molecule, atom: impl Fn(AtomRef<'_>) -> Option<Atom>) -> Molecule {
     let mut b = MoleculeBuilder::new();
     b.append(mol, atom);

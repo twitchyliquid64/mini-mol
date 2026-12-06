@@ -1,18 +1,19 @@
-//! mmCIF files of structures, as the PDB gives them: where each atom of
-//! a model was found, and which atoms the file says are joined.
+//! mmCIF structure files, as the PDB distributes them: the coordinates of
+//! each atom of a model, and the connections between atoms that the file
+//! records.
 //!
-//! This reads the file as it is written and no further. An [`AtomSite`] is
-//! one row of `_atom_site`: an atom's name, the residue and chain it is
-//! in, and a point. A [`Connection`] is one row of `_struct_conn`. The
-//! text is checked (a coordinate is a finite number, a sequence number a
-//! whole one) but there is no chemistry here: `_atom_site` has no bonds,
-//! and what molecule the atoms make depends on what their components
-//! are. The `mm-structure` crate puts the two together.
+//! This module parses the file and does not interpret it. An [`AtomSite`]
+//! is one row of `_atom_site`: the name of an atom, its residue and chain,
+//! and its coordinates. A [`Connection`] is one row of `_struct_conn`. The
+//! parser validates the text: a coordinate must be a finite number and a
+//! sequence number must be an integer. It does no chemistry. `_atom_site`
+//! has no bonds, and the molecule that the atoms form depends on their
+//! components. The `mm-structure` crate combines the two.
 //!
-//! The mmCIF dictionary names each thing twice, once as the PDB numbers
-//! it (`label_`) and once as the authors did (`auth_`). The `label_`
-//! names are the ones that are always there and never clash, so they are
-//! what an [`AtomSite`] is known by; the authors' are kept beside them.
+//! The mmCIF dictionary has two names for each item: the one that the PDB
+//! assigns (`label_`) and the one that the authors gave (`auth_`). The
+//! `label_` names are always present and always unique, so they identify
+//! an [`AtomSite`]. The `auth_` names are kept in separate fields.
 
 use mm_core::BondOrder;
 use mm_space::Point3;
@@ -20,83 +21,86 @@ use thiserror::Error;
 
 use crate::cif::{self, Block, Row, Value};
 
-/// What a structure file says of its atoms and the joins between them.
+/// The atoms of a structure file and the connections between them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct File<'a> {
-    /// The name of the data block, which for a PDB entry is its id.
+    /// The name of the data block. For a PDB entry, this is the entry id.
     pub name: &'a str,
-    /// Every row of `_atom_site`, in the order written: every model, and
-    /// every alternate location.
+    /// Every row of `_atom_site`, in file order. This includes every model
+    /// and every alternate location.
     pub sites: Vec<AtomSite<'a>>,
     /// Every row of `_struct_conn`. Empty if the file has none.
     pub connections: Vec<Connection<'a>>,
 }
 
-/// Which residue of a file an atom is in.
+/// Identifies the residue of a file that an atom is in.
 ///
-/// Waters and ligands have no sequence number, and all the waters beside
-/// one chain share a `label_asym_id`, so it takes the authors' number as
-/// well to tell residues apart.
+/// Waters and ligands have no sequence number, and all the waters
+/// associated with one chain share a `label_asym_id`. The author sequence
+/// number is therefore also needed to distinguish residues.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ResidueKey<'a> {
-    /// `label_asym_id`: one chain of a polymer, or one ligand, or a group
-    /// of waters.
+    /// `label_asym_id`: one chain of a polymer, one ligand, or a group of
+    /// waters.
     pub chain: &'a str,
-    /// `label_seq_id`: where the residue is in its polymer's sequence,
-    /// counting from 1. `None` off a polymer.
+    /// `label_seq_id`: the position of the residue in the sequence of its
+    /// polymer, starting from 1. `None` for a residue that is not in a
+    /// polymer.
     pub sequence: Option<u32>,
-    /// `auth_seq_id`: the number the authors gave the residue.
+    /// `auth_seq_id`: the number that the authors gave the residue.
     pub author_sequence: Option<i32>,
-    /// `pdbx_PDB_ins_code`: the letter that tells apart residues the
-    /// authors gave one number.
+    /// `pdbx_PDB_ins_code`: the insertion code, which distinguishes
+    /// residues that the authors gave the same number.
     pub insertion: Option<&'a str>,
 }
 
-/// One row of `_atom_site`: an atom, or one of the places an atom might
-/// be.
+/// One row of `_atom_site`: an atom, or one alternate location of an
+/// atom.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AtomSite<'a> {
-    /// `pdbx_PDB_model_num`, or 1 where the file does not number its
-    /// models.
+    /// `pdbx_PDB_model_num`, or 1 if the file does not number its models.
     pub model: u32,
     pub residue: ResidueKey<'a>,
-    /// `label_comp_id`: the residue's component, `ALA` or `HOH`.
+    /// `label_comp_id`: the component of the residue, for example `ALA` or
+    /// `HOH`.
     pub component: &'a str,
-    /// `label_atom_id`: the atom's name within its component, `CA`.
+    /// `label_atom_id`: the name of the atom in its component, for example
+    /// `CA`.
     pub atom: &'a str,
-    /// `label_alt_id`: which of several alternate locations this row is,
-    /// for an atom seen in more than one place.
+    /// `label_alt_id`: the alternate location that this row is, for an atom
+    /// that the structure has in more than one position.
     pub alternate: Option<&'a str>,
-    /// `type_symbol`, as written: `C`, `FE`.
+    /// `type_symbol`, as written in the file: `C`, `FE`.
     pub element: Option<&'a str>,
     pub position: Point3,
-    /// `occupancy`: the share of the crystal's copies in which the atom
-    /// is here. As written, so not yet known to lie between 0 and 1.
+    /// `occupancy`: the fraction of the copies in the crystal in which the
+    /// atom is at this position. The value is as written in the file. It is
+    /// not checked to be between 0 and 1.
     pub occupancy: Option<f64>,
     /// `B_iso_or_equiv`: the temperature factor, in Å².
     pub b_factor: Option<f64>,
-    /// `auth_asym_id`: the authors' name for the chain.
+    /// `auth_asym_id`: the name that the authors gave the chain.
     pub author_chain: Option<&'a str>,
-    /// `label_entity_id`: which of the file's distinct molecules the
-    /// chain is a copy of.
+    /// `label_entity_id`: the entity (one of the distinct molecules of the
+    /// file) that the chain is a copy of.
     pub entity: Option<&'a str>,
-    /// Whether `group_PDB` is `HETATM`: not an atom of a standard
+    /// `true` if `group_PDB` is `HETATM`: the atom is not in a standard
     /// residue of a polymer.
     pub hetero: bool,
 }
 
-/// What kind of join a [`Connection`] is: `_struct_conn.conn_type_id`.
+/// The kind of a [`Connection`]: `_struct_conn.conn_type_id`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ConnectionKind {
     /// `covale` and its variants: a covalent bond.
     Covalent,
     /// `disulf`: a bond between two sulfurs.
     Disulfide,
-    /// `metalc`: an atom coordinating a metal.
+    /// `metalc`: coordination of an atom to a metal.
     Metal,
     /// `hydrog`: a hydrogen bond.
     HydrogenBond,
-    /// Anything else, such as a salt bridge.
+    /// Any other kind, such as a salt bridge.
     Other,
 }
 
@@ -107,32 +111,33 @@ pub struct Partner<'a> {
     pub component: &'a str,
     pub atom: &'a str,
     pub alternate: Option<&'a str>,
-    /// The symmetry operation that takes the atom to where the join is,
-    /// as written: `1_555` is none at all.
+    /// The symmetry operation that moves the atom to its position in the
+    /// connection, as written in the file. `1_555` is the identity.
     pub symmetry: Option<&'a str>,
 }
 
-/// One row of `_struct_conn`: two atoms the file says are joined, beyond
-/// the bonds within a component and along a polymer, which it leaves
-/// unsaid.
+/// One row of `_struct_conn`: a connection between two atoms that the
+/// file records. The file does not record the bonds inside a component or
+/// along a polymer chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Connection<'a> {
     pub kind: ConnectionKind,
     pub partners: [Partner<'a>; 2],
-    /// `pdbx_value_order`, where given and one a molecule can hold.
+    /// `pdbx_value_order`, if it is present and is `sing`, `doub` or `trip`.
     pub order: Option<BondOrder>,
 }
 
 impl Connection<'_> {
-    /// Whether both ends are in the same copy of the model: a join to a
-    /// symmetry mate is not a bond between two atoms of the file.
+    /// Returns `true` if both partners have the same symmetry operation. A
+    /// connection to a symmetry mate is not a bond between two atoms of the
+    /// file.
     pub fn is_within_the_model(&self) -> bool {
         let [a, b] = self.partners;
         a.symmetry == b.symmetry
     }
 }
 
-/// Why a structure file could not be read.
+/// The reason that a structure file could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum Error {
     #[error(transparent)]
@@ -145,27 +150,37 @@ pub enum Error {
     MissingValue {
         category: &'static str,
         column: &'static str,
-        /// Counting from 1.
+        /// The row number, starting from 1.
         row: usize,
     },
     #[error("_{category}, row {row}: {column} is {value:?}, which is not a number it can be")]
     InvalidNumber {
         category: &'static str,
         column: &'static str,
-        /// Counting from 1.
+        /// The row number, starting from 1.
         row: usize,
         value: String,
     },
 }
 
-/// Reads the first data block of `input`, which is the only one in a
-/// file from the PDB.
+/// Parses the first data block of `input`. A file from the PDB has only
+/// one data block.
+///
+/// # Errors
+///
+/// Returns [`Error::NoBlock`] if `input` has no data block, and the errors
+/// of [`from_block`] otherwise.
 pub fn parse(input: &str) -> Result<File<'_>, Error> {
     let block = cif::blocks(input).next().ok_or(Error::NoBlock)??;
     from_block(&block)
 }
 
-/// Reads a structure from its CIF data block.
+/// Parses a structure from its CIF data block.
+///
+/// # Errors
+///
+/// Returns an [`enum@Error`] if the block has no `_atom_site` category, if a
+/// required value is missing, or if a number is not valid.
 pub fn from_block<'a>(block: &Block<'a>) -> Result<File<'a>, Error> {
     let atoms = block
         .category(ATOM_SITE)
@@ -249,7 +264,7 @@ fn connection<'a>(cells: &Cells<'_, '_, 'a>) -> Result<Connection<'a>, Error> {
     })
 }
 
-/// The columns of `_struct_conn` that describe one end.
+/// The columns of `_struct_conn` that describe one partner.
 struct PartnerColumns {
     chain: &'static str,
     sequence: &'static str,
@@ -298,11 +313,11 @@ fn partner<'a>(cells: &Cells<'_, '_, 'a>, columns: &PartnerColumns) -> Result<Pa
     })
 }
 
-/// One row, knowing where it is for the sake of its errors.
+/// One row, with its category and row number for error messages.
 struct Cells<'r, 'c, 'a> {
     row: &'r Row<'c, 'a>,
     category: &'static str,
-    /// Counting from 1.
+    /// The row number, starting from 1.
     number: usize,
 }
 
@@ -315,8 +330,8 @@ impl<'r, 'c, 'a> Cells<'r, 'c, 'a> {
         }
     }
 
-    /// What `column` holds, or `None` if it is not there or holds `?` or
-    /// `.`.
+    /// Returns the value of `column`, or `None` if the column is absent or
+    /// its value is `?` or `.`.
     fn text(&self, column: &str) -> Option<&'a str> {
         self.row.get(column).and_then(Value::as_text)
     }

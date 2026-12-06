@@ -1,13 +1,14 @@
-//! Atom labels: which atoms get one, and what it says in what order.
+//! Atom labels: which atoms have a label, and the content and order of
+//! its parts.
 //!
-//! A [`Label`] is words only. Where each piece of it lands is for whatever
-//! draws it to say, as that depends on its letters' sizes: see
+//! A [`Label`] holds text only. The output format determines the position
+//! of each part, because the positions depend on the character sizes. See
 //! [`Placed`](crate::scene::Placed).
 
 use mm_core::{AtomRef, Element};
 use mm_layout::Point;
 
-/// How a run of text sits on the line.
+/// The vertical position of a run of text relative to the baseline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Level {
     Normal,
@@ -15,39 +16,42 @@ pub(crate) enum Level {
     Superscript,
 }
 
-/// A piece of a label, all at one level.
+/// A part of a label with one [`Level`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Run {
     pub text: String,
     pub level: Level,
 }
 
-/// Whether hydrogens on a line of their own go over the symbol or under.
+/// Whether hydrogens on a separate line are above or below the element
+/// symbol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Stack {
     Above,
     Below,
 }
 
-/// What an atom's label says: its symbol, centred on the atom, and what
-/// is written round it.
+/// The content of the label of an atom: its element symbol, which is
+/// centred on the atom, and the text around the symbol.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Label {
     pub element: Element,
     pub symbol: Run,
-    /// What is written before the symbol on its line, in reading order:
-    /// hydrogens, if they go on the left, then a stated isotope.
+    /// The text before the symbol on the same line, in reading order:
+    /// the hydrogens, if they are on the left, and then a specified
+    /// isotope.
     pub before: Vec<Run>,
-    /// What is written after the symbol on its line, in reading order:
-    /// hydrogens, if they go on the right, then a charge.
+    /// The text after the symbol on the same line, in reading order: the
+    /// hydrogens, if they are on the right, and then a charge.
     pub after: Vec<Run>,
-    /// Hydrogens written on a line of their own, with bonds either side
-    /// of the atom: the H goes over or under the symbol, and its count
-    /// trails it.
+    /// The hydrogens, if they are on a separate line. This is the case
+    /// when bonds are in the way on both the left and the right of the
+    /// atom. The H is above or below the symbol, and its count follows
+    /// it.
     pub apart: Option<(Stack, Vec<Run>)>,
 }
 
-/// Where an atom's hydrogens are written, relative to its symbol.
+/// The position of the hydrogens of an atom relative to its symbol.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Side {
     Right,
@@ -56,11 +60,13 @@ enum Side {
     Above,
 }
 
-/// The label for `atom`, or `None` if it gets none: a carbon with bonds, no
-/// charge and no stated isotope is just the corner where its bonds meet.
+/// Returns the label for `atom`, or `None` if the atom has no label.
 ///
-/// `bonds` are the directions its bonds leave in, as unit vectors with y
-/// running down.
+/// A carbon with at least one bond, no charge and no specified isotope
+/// has no label. It is drawn as the corner where its bonds meet.
+///
+/// `bonds` holds the directions of the bonds of the atom, as unit vectors
+/// in image coordinates (y increases downwards).
 pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
     if atom.element == Element::Carbon
         && atom.charge == 0
@@ -113,9 +119,13 @@ pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
     Some(label)
 }
 
-/// Which side of the symbol the hydrogens go: the right if nothing is in
-/// the way there, else the left, else whichever of the four sides is
-/// furthest from any bond.
+/// Returns the side of the symbol where the hydrogens are written.
+///
+/// The side is the right if no bond is within 80° of that direction,
+/// otherwise the left by the same test, and otherwise the one of the four
+/// sides that is furthest in angle from every bond. For an atom with no
+/// bonds, the side follows the usual formula of the hydride: left for
+/// H2O and HCl, right for NH3 and CH4.
 fn hydrogen_side(element: Element, bonds: &[Point]) -> Side {
     if bonds.is_empty() {
         // On its own, a hydride is written the usual way round: H2O and

@@ -1,16 +1,18 @@
-//! Wedged and hashed bonds: how a drawing shows the handedness of a
-//! tetrahedral centre.
+//! Solid and hashed wedge bonds, which show the configuration of a
+//! tetrahedral centre in a drawing.
 //!
-//! A wedge is read from its narrow end: the bond leaves the centre towards
-//! the viewer if solid, away if hashed, and every bond not wedged lies in
-//! the page. Each centre gets one wedge, chosen so that reading the drawing
-//! back gives the centre's stated [`Winding`].
+//! The narrow end of a wedge is at the centre. From the centre, a solid
+//! wedge points towards the viewer and a hashed wedge points away from
+//! the viewer. Every bond without a wedge lies in the plane of the page.
+//! Each centre gets one wedge, chosen so that the drawing shows the
+//! [`Winding`] that the molecule specifies for the centre.
 
 use mm_core::{AtomId, AtomMap, BondId, BondOrder, Molecule, Neighbour, Tetrahedral, Winding};
 
 use crate::Point;
 
-/// Which way a wedged bond leaves the page, read from its narrow end.
+/// The direction in which a wedge bond leaves the plane of the page, from
+/// its narrow end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WedgeStyle {
     /// Towards the viewer: drawn as a filled wedge.
@@ -27,8 +29,8 @@ impl WedgeStyle {
         }
     }
 
-    /// How far out of the page the bond goes: towards the viewer is
-    /// positive.
+    /// Returns the out-of-plane displacement of the wide end of the bond.
+    /// Towards the viewer is positive.
     fn depth(self) -> f64 {
         match self {
             WedgeStyle::Solid => 1.0,
@@ -37,7 +39,7 @@ impl WedgeStyle {
     }
 }
 
-/// A wedged or hashed bond.
+/// A solid or hashed wedge on a bond.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Wedge {
     pub style: WedgeStyle,
@@ -46,17 +48,22 @@ pub struct Wedge {
     pub narrow: AtomId,
 }
 
-/// How a bond suits carrying a centre's wedge, lower first: whether its far
-/// end is another centre, whether it is on a ring, whether its far end has
-/// bonds of its own and how many, and then how plainly it shows the centre.
+/// The priority of a bond as the wedge bond of a centre. A lower score is
+/// better.
+///
+/// The fields, in order: whether the neighbour is another stereocentre,
+/// whether the bond is in a ring, whether the neighbour has other bonds,
+/// the degree of the neighbour, and the negated magnitude of the signed
+/// volume, in steps of 0.01.
 type Score = (u32, u32, u32, usize, i64);
 
-/// How much smaller than this the signed volume of a centre's neighbours
-/// can be before the drawing is too flat to read a handedness from.
+/// The magnitude of the signed volume of the neighbours of a centre below
+/// which the drawing is too flat to show a configuration.
 const FLAT: f64 = 0.05;
 
-/// A wedge for each stated tetrahedral centre of `mol` that can be shown,
-/// with each atom where `points` has it. Sorted by bond.
+/// Chooses a wedge for each tetrahedral centre of `mol` that has a
+/// specified configuration and that the drawing can show, with each atom
+/// at its position in `points`. The result is sorted by bond.
 pub(crate) fn choose(mol: &Molecule, points: &AtomMap<Point>) -> Vec<(BondId, Wedge)> {
     let centres = mol.stereocentres();
     let is_centre = |atom: AtomId| mol.atom(atom).stereo().is_some();
@@ -117,7 +124,8 @@ pub(crate) fn choose(mol: &Molecule, points: &AtomMap<Point>) -> Vec<(BondId, We
     chosen
 }
 
-/// The wedge on bond `id` among `wedges`, which are sorted by bond.
+/// Returns the wedge on bond `id` in `wedges`, which must be sorted by
+/// bond.
 pub(crate) fn wedge_on(wedges: &[(BondId, Wedge)], id: BondId) -> Option<Wedge> {
     wedges
         .binary_search_by_key(&id, |&(bond, _)| bond)
@@ -125,9 +133,12 @@ pub(crate) fn wedge_on(wedges: &[(BondId, Wedge)], id: BondId) -> Option<Wedge> 
         .map(|i| wedges[i].1)
 }
 
-/// The handedness `centre` is drawn with, at `points` and with `wedges`
-/// (sorted by bond), or `None` if the drawing does not show one: no wedge
-/// at it, or one that leaves it flat.
+/// Returns the configuration that the drawing shows for `centre`, with
+/// each atom at its position in `points` and with `wedges`, which must be
+/// sorted by bond.
+///
+/// Returns `None` if the drawing shows no configuration: the centre has
+/// no wedge, or the geometry with its wedge is too flat.
 pub(crate) fn drawn_winding(
     mol: &Molecule,
     centre: &Tetrahedral,
@@ -147,7 +158,7 @@ pub(crate) fn drawn_winding(
     (volume.abs() >= FLAT).then(|| winding(volume))
 }
 
-/// The winding a signed volume means.
+/// Returns the winding that corresponds to the sign of a signed volume.
 fn winding(volume: f64) -> Winding {
     if volume > 0.0 {
         Winding::Anticlockwise
@@ -156,14 +167,19 @@ fn winding(volume: f64) -> Winding {
     }
 }
 
-/// The signed volume of the centre's four neighbours, in the order of
-/// [`Tetrahedral::neighbours`], as the drawing puts them in space: each
-/// atom a bond's length from the centre in the direction drawn, raised out
-/// of the page by `depth`. Positive when the last three run anticlockwise
-/// seen from the first.
+/// Returns the signed volume of the four neighbours of the centre, in the
+/// order of [`Tetrahedral::neighbours`], at the 3D positions that the
+/// drawing implies.
 ///
-/// A hydrogen or lone pair, which is not drawn, is taken to point away
-/// from the other three. `None` if two or more are not drawn.
+/// Each neighbour atom is at unit distance from the centre in the drawn
+/// 2D direction, with a z coordinate of `depth` for that atom. The volume
+/// is positive when the last three neighbours are anticlockwise as seen
+/// from the first.
+///
+/// An implicit hydrogen or a lone pair is not drawn. Its direction is
+/// the negated sum of the directions of the other three neighbours.
+/// Returns `None` if two or more neighbours are not drawn, or if a
+/// neighbour atom is at the same position as the centre.
 fn signed_volume(
     centre: &Tetrahedral,
     points: &AtomMap<Point>,

@@ -1,35 +1,37 @@
-//! What a simulation asks of a force field.
+//! The interface between a simulation and a force field.
 
 use mm_space::{Point3, Vec3};
 
-/// An energy that depends on where atoms are, and the forces it puts on
-/// them.
+/// A potential energy function: an energy that depends on the positions
+/// of the atoms, and the force on each atom.
 ///
 /// Energies are in kcal/mol and distances in ångströms, so a force is in
 /// kcal/mol/Å.
 ///
-/// A potential is for a fixed number of atoms, [`atoms`](Self::atoms),
-/// and works on bare slices of that length, not on a
-/// [`Positions`](mm_space::Positions): a simulation moves its atoms many
-/// times between the moments anyone asks whether they still make a
-/// conformer.
+/// A potential is for a fixed number of atoms, which
+/// [`atoms`](Self::atoms) returns. Its methods take plain slices of that
+/// length, not a [`Positions`](mm_space::Positions), because a
+/// simulation moves the atoms many times between the points where it
+/// validates them.
 pub trait Potential {
-    /// How many atoms this is a potential for.
+    /// Returns the number of atoms that this potential is for.
     fn atoms(&self) -> usize;
 
-    /// The energy with the atoms at `positions`, and the force on each
-    /// atom, added to what `forces` holds.
+    /// Returns the energy with the atoms at `positions`, and adds the
+    /// force on each atom to the matching element of `forces`.
     ///
     /// # Panics
     ///
-    /// If `positions` or `forces` is not [`atoms`](Self::atoms) long.
+    /// Panics if the length of `positions` or `forces` is not equal to
+    /// [`atoms`](Self::atoms).
     fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64;
 
-    /// The energy with the atoms at `positions`.
+    /// Returns the energy with the atoms at `positions`.
     ///
     /// # Panics
     ///
-    /// If `positions` is not [`atoms`](Self::atoms) long.
+    /// Panics if the length of `positions` is not equal to
+    /// [`atoms`](Self::atoms).
     fn energy(&self, positions: &[Point3]) -> f64 {
         let mut forces = vec![Vec3::ZERO; positions.len()];
         self.add_forces(positions, &mut forces)
@@ -50,13 +52,14 @@ impl<P: Potential + ?Sized> Potential for &P {
     }
 }
 
-/// Two potentials for the same atoms, added: the energy is the sum of
-/// the two, and so are the forces.
+/// The sum of two potentials for the same atoms. The energy is the sum
+/// of the two energies, and the force on each atom is the sum of the
+/// two forces.
 ///
 /// # Panics
 ///
-/// From any of its methods, if the two are not for as many atoms as
-/// each other.
+/// Every method panics if the two potentials are for different numbers
+/// of atoms.
 impl<A: Potential, B: Potential> Potential for (A, B) {
     fn atoms(&self) -> usize {
         assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");

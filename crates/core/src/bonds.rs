@@ -5,25 +5,27 @@ use thiserror::Error;
 use crate::molecule::AtomId;
 use crate::stereo::BondStereo;
 
-/// Names one bond of a [`Molecule`](crate::Molecule), the way [`AtomId`]
-/// names an atom: only the molecule hands them out, and one is meaningful
-/// only for the molecule it came from.
+/// The identifier of one bond of a [`Molecule`](crate::Molecule).
+///
+/// Like an [`AtomId`], a `BondId` is created only by the molecule and is
+/// valid only for the molecule that created it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BondId(pub(crate) u32);
 
 impl BondId {
-    /// The bond's position in [`Molecule::bonds`](crate::Molecule::bonds),
-    /// counting from 0 in the order the bonds were added.
+    /// Returns the index of the bond in
+    /// [`Molecule::bonds`](crate::Molecule::bonds). Indices start at 0 and
+    /// follow the order in which the bonds were added.
     pub const fn index(self) -> usize {
         self.0 as usize
     }
 }
 
-/// How many electron pairs a bond shares.
+/// The order of a bond: the number of electron pairs that it shares.
 ///
-/// There is no aromatic order. An aromatic ring is held in a Kekulé form,
-/// alternating single and double bonds, so every bond sum is a whole number;
-/// that a bond is aromatic is recorded separately, by [`Bond::is_aromatic`].
+/// There is no aromatic order. An aromatic ring is stored in a Kekulé form,
+/// with alternating single and double bonds, so every bond order sum is an
+/// integer. [`Bond::is_aromatic`] records separately that a bond is aromatic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum BondOrder {
     Single,
@@ -32,8 +34,9 @@ pub enum BondOrder {
 }
 
 impl BondOrder {
-    /// What the bond adds to each of its atoms' bond sum, the total compared
-    /// against [`Element::normal_valences`](crate::Element::normal_valences).
+    /// Returns the contribution of the bond to the bond order sum of each of
+    /// its atoms. That sum is compared with
+    /// [`Element::normal_valences`](crate::Element::normal_valences).
     pub const fn valence(self) -> u8 {
         match self {
             BondOrder::Single => 1,
@@ -43,27 +46,31 @@ impl BondOrder {
     }
 }
 
-/// The order an aromatic bond is added with
-/// ([`MoleculeBuilder::add_aromatic_bond`](crate::MoleculeBuilder::add_aromatic_bond)):
-/// its order in a Kekulé form, which is single or double, never triple, or
-/// left open for the builder to choose.
+/// The order given to
+/// [`MoleculeBuilder::add_aromatic_bond`](crate::MoleculeBuilder::add_aromatic_bond)
+/// for an aromatic bond.
+///
+/// It is the order of the bond in a Kekulé form, which is single or double
+/// and cannot be triple, or [`Open`](Self::Open) to let the builder assign
+/// the order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AromaticOrder {
     Single,
     Double,
-    /// Left for [`build`](crate::MoleculeBuilder::build) to make single or
-    /// double, as SMILES's `c1ccccc1` leaves it.
+    /// [`build`](crate::MoleculeBuilder::build) assigns single or double.
+    /// The SMILES `c1ccccc1` gives its bonds this order.
     Open,
 }
 
-/// A triple bond was given as an aromatic bond's order, which in a Kekulé
-/// form is single or double.
+/// The error for a triple bond order given to an aromatic bond. An aromatic
+/// bond is single or double in a Kekulé form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("an aromatic bond is single or double in a Kekulé form, not triple")]
 pub struct TripleAromaticBond;
 
-/// An aromatic bond's order in a Kekulé form, as [`Bond::order`] gives it
-/// for a bond already in a molecule.
+/// Converts the Kekulé-form order of an aromatic bond, as returned by
+/// [`Bond::order`] for a bond of a molecule. Returns [`TripleAromaticBond`]
+/// for [`BondOrder::Triple`].
 impl TryFrom<BondOrder> for AromaticOrder {
     type Error = TripleAromaticBond;
 
@@ -78,13 +85,14 @@ impl TryFrom<BondOrder> for AromaticOrder {
 
 /// A bond between two atoms of one molecule.
 ///
-/// The atoms are kept in the order the bond was added, not sorted: stereo
-/// notation such as SMILES's `/` and `\` depends on which end a bond was written
-/// from. Two bonds joining the same pair of atoms are the same bond whichever
-/// way round they were written, and a molecule holds at most one.
+/// The two atoms keep the order in which the bond was added and are not
+/// sorted. Stereo notation such as the SMILES `/` and `\` depends on the end
+/// from which a bond was written. A bond between a pair of atoms is the same
+/// bond in either direction, and a molecule has at most one bond for each
+/// pair.
 ///
-/// Built only by [`MoleculeBuilder`](crate::MoleculeBuilder), which checks
-/// both atoms belong to the molecule.
+/// Only [`MoleculeBuilder`](crate::MoleculeBuilder) creates bonds. It checks
+/// that both atoms belong to the molecule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Bond {
     pub(crate) a: AtomId,
@@ -95,34 +103,37 @@ pub struct Bond {
 }
 
 impl Bond {
-    /// The two atoms, in the order the bond was added.
+    /// Returns the two atoms, in the order in which the bond was added.
     pub const fn atoms(&self) -> (AtomId, AtomId) {
         (self.a, self.b)
     }
 
-    /// The bond's order. For an aromatic bond this is its order in the
-    /// molecule's Kekulé form.
+    /// Returns the order of the bond. For an aromatic bond, this is its
+    /// order in the Kekulé form of the molecule.
     pub const fn order(&self) -> BondOrder {
         self.order
     }
 
-    /// Whether the source said this bond is aromatic: a lowercase SMILES
-    /// ring, or the CCD's aromatic flag. This is what the input stated, not
-    /// something checked here; [`Ring::huckel`](crate::Ring::huckel) is the
-    /// check.
+    /// Returns whether the source marked this bond as aromatic, for example
+    /// with a lowercase SMILES ring or the aromatic flag of the CCD.
+    ///
+    /// The value is copied from the input and is not checked. To test a ring
+    /// for aromaticity, use [`Ring::huckel`](crate::Ring::huckel).
     pub const fn is_aromatic(&self) -> bool {
         self.aromatic
     }
 
-    /// For a double bond, whether its neighbours are cis or trans across it,
-    /// where the source said. `None` is not stated, which is also what a
-    /// bond with nothing to tell apart has.
+    /// Returns the cis/trans configuration of a double bond, if the source
+    /// specified it.
+    ///
+    /// Returns `None` if the configuration is not specified. This includes
+    /// a bond that has no cis and trans forms to distinguish.
     pub const fn stereo(&self) -> Option<BondStereo> {
         self.stereo
     }
 
-    /// The atom at the other end from `atom`, or `None` if `atom` is not on
-    /// this bond.
+    /// Returns the atom at the opposite end of the bond from `atom`, or
+    /// `None` if `atom` is not an atom of this bond.
     pub fn other(&self, atom: AtomId) -> Option<AtomId> {
         if atom == self.a {
             Some(self.b)
@@ -133,7 +144,7 @@ impl Bond {
         }
     }
 
-    /// Whether this bond joins `x` and `y`, either way round.
+    /// Returns whether this bond joins `x` and `y`, in either order.
     pub fn joins(&self, x: AtomId, y: AtomId) -> bool {
         (self.a, self.b) == (x, y) || (self.a, self.b) == (y, x)
     }

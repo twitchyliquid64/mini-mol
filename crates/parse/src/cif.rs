@@ -1,20 +1,21 @@
-//! CIF, the Crystallographic Information File format that the PDB's
-//! Chemical Component Dictionary and mmCIF structure files are written in.
+//! CIF, the Crystallographic Information File format. The PDB Chemical
+//! Component Dictionary and mmCIF structure files use this format.
 //!
-//! A file is a series of data blocks, each opened by `data_NAME`. A block holds
-//! items, each a tag naming a category and a column (`_chem_comp.id`) and a
-//! value; and tables, opened by `loop_`, listing a category's column tags and
-//! then its values row by row. Either way, a block reads here as
-//! [`Category`] tables: a category written as plain items is a table of one
-//! row.
+//! A file is a sequence of data blocks, each started by `data_NAME`. A block
+//! contains single items and loops. A single item is a tag, which names a
+//! category and a column (`_chem_comp.id`), followed by a value. A loop is
+//! started by `loop_`. It lists the column tags of one category and then the
+//! values, row by row. This module parses both forms into [`Category`]
+//! tables: a category written as single items is a table with one row.
 //!
-//! Values are borrowed from the input, never copied, so a large file costs
-//! little more than its own text. [`blocks`] reads one block at a time, so a
-//! file of thousands of blocks need not be held as one parsed document.
+//! Values are borrowed from the input and are not copied, so the memory cost
+//! of a large file is little more than its text. [`blocks`] parses one block
+//! at a time, so a file of thousands of blocks does not have to be in memory
+//! as one parsed document.
 //!
 //! Not supported: save frames (`save_`), global blocks (`global_`) and the
 //! CIF 2 additions (lists, tables, triple-quoted strings). The dictionaries
-//! and structure files the PDB publishes use none of them.
+//! and structure files that the PDB publishes do not use them.
 
 use nom::{
     IResult, Parser,
@@ -31,17 +32,18 @@ use thiserror::Error;
 /// One value of a CIF item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Value<'a> {
-    /// `?`: the value exists but is not known.
+    /// `?`: the value exists but is unknown.
     Unknown,
     /// `.`: the item has no value here.
     Inapplicable,
-    /// Anything else, with its quotes removed. A quoted `'?'` is this, the
-    /// text `?`, not [`Value::Unknown`].
+    /// Any other value, with its quotes removed. A quoted `'?'` is the text
+    /// `?` and not [`Value::Unknown`].
     Text(&'a str),
 }
 
 impl<'a> Value<'a> {
-    /// The text, or `None` for [`Value::Unknown`] and [`Value::Inapplicable`].
+    /// Returns the text, or `None` for [`Value::Unknown`] and
+    /// [`Value::Inapplicable`].
     pub fn as_text(self) -> Option<&'a str> {
         match self {
             Value::Text(text) => Some(text),
@@ -50,8 +52,8 @@ impl<'a> Value<'a> {
     }
 }
 
-/// A data block: the block's name, from its `data_NAME` header, and its
-/// categories in the order they were written.
+/// A data block: its name, from the `data_NAME` header, and its categories
+/// in file order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block<'a> {
     pub name: &'a str,
@@ -59,36 +61,38 @@ pub struct Block<'a> {
 }
 
 impl<'a> Block<'a> {
-    /// The category named `name`, without its leading underscore:
+    /// Returns the category `name`, or `None` if the block has no such
+    /// category. Give the name without its leading underscore:
     /// `"chem_comp_atom"`.
     pub fn category(&self, name: &str) -> Option<&Category<'a>> {
         self.categories.iter().find(|c| c.name == name)
     }
 }
 
-/// A table of values: a category's columns and its rows.
+/// A table of values: the columns and rows of one category.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Category<'a> {
     name: &'a str,
     columns: Vec<&'a str>,
     /// Row-major: row `r`, column `c` is at `r * columns.len() + c`.
     values: Vec<Value<'a>>,
-    /// Written as a `loop_`, rather than as single items.
+    /// `true` if the category was written as a `loop_`, and `false` if it
+    /// was written as single items.
     looped: bool,
 }
 
 impl<'a> Category<'a> {
-    /// The category's name, without its leading underscore.
+    /// Returns the name of the category, without its leading underscore.
     pub fn name(&self) -> &'a str {
         self.name
     }
 
-    /// The column names, in the order they were written.
+    /// Returns the column names, in file order.
     pub fn columns(&self) -> &[&'a str] {
         &self.columns
     }
 
-    /// The number of rows.
+    /// Returns the number of rows.
     pub fn len(&self) -> usize {
         self.values.len() / self.columns.len()
     }
@@ -115,18 +119,19 @@ pub struct Row<'c, 'a> {
 }
 
 impl<'a> Row<'_, 'a> {
-    /// The value in `column`, or `None` if the category has no such column.
+    /// Returns the value in `column`, or `None` if the category has no such
+    /// column.
     pub fn get(&self, column: &str) -> Option<Value<'a>> {
         let i = self.columns.iter().position(|&c| c == column)?;
         Some(self.values[i])
     }
 }
 
-/// Why a CIF file could not be read.
+/// The reason that a CIF file could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("line {line}: {kind}")]
 pub struct Error {
-    /// The line the problem was found on, counting from 1.
+    /// The line number of the error, starting from 1.
     pub line: usize,
     pub kind: ErrorKind,
 }
@@ -149,13 +154,17 @@ pub enum ErrorKind {
     Duplicate(String),
 }
 
-/// Reads every data block in `input`.
+/// Parses every data block in `input`.
+///
+/// # Errors
+///
+/// Returns the first [`struct@Error`] found in `input`.
 pub fn parse(input: &str) -> Result<Vec<Block<'_>>, Error> {
     blocks(input).collect()
 }
 
-/// Reads the data blocks of `input` one at a time. After the first error the
-/// iterator ends.
+/// Parses the data blocks of `input` one at a time. The iterator ends after
+/// the first error.
 pub fn blocks(input: &str) -> Blocks<'_> {
     Blocks {
         input,
@@ -164,7 +173,7 @@ pub fn blocks(input: &str) -> Blocks<'_> {
     }
 }
 
-/// The iterator [`blocks`] returns.
+/// The iterator that [`blocks`] returns.
 pub struct Blocks<'a> {
     input: &'a str,
     rest: &'a str,
@@ -207,22 +216,22 @@ impl<'a> Iterator for Blocks<'a> {
 
 type Res<'a, T> = IResult<&'a str, T>;
 
-/// An item before it is sorted into its category. Each records where it
-/// began, for errors.
+/// An item before it is put into its category. Each item records the
+/// position where it started, for error messages.
 enum RawItem<'a> {
     Pair(&'a str, &'a str, Value<'a>),
     Loop(&'a str, Vec<&'a str>, Vec<Value<'a>>),
 }
 
-/// Whitespace and comments, but not a line break that opens a text field:
-/// that belongs to the value.
+/// Skips whitespace and comments. It does not skip a line break that starts
+/// a text field, because that line break is part of the value.
 fn ws(i: &str) -> Res<'_, ()> {
     let comment = value((), (char('#'), not_line_ending));
     let line_break = value((), terminated(line_ending, not(char(';'))));
     value((), many0(alt((value((), space1), comment, line_break)))).parse(i)
 }
 
-/// `data_NAME` and the items that follow it.
+/// Parses `data_NAME` and the items that follow it.
 fn raw_block(i: &str) -> Res<'_, (&str, Vec<RawItem<'_>>)> {
     (
         preceded(tag_no_case("data_"), take_till1(char::is_whitespace)),
@@ -245,7 +254,7 @@ fn loop_item(i: &str) -> Res<'_, RawItem<'_>> {
     Ok((i, RawItem::Loop(at, tags, values)))
 }
 
-/// `_category.column`, underscore and all.
+/// Parses a tag, `_category.column`, including the underscore.
 fn tag_name(i: &str) -> Res<'_, &str> {
     recognize((char('_'), take_till1(char::is_whitespace))).parse(i)
 }
@@ -264,10 +273,11 @@ fn data_value(i: &str) -> Res<'_, Value<'_>> {
     .parse(i)
 }
 
-/// A text field: the lines between a `;` opening a line and the next `;`
-/// opening a line. Begins with the line break before the opening `;`, which
-/// [`ws`] leaves for it. A first line left empty after the `;` is dropped,
-/// as is the line break before the closing `;`.
+/// Parses a text field: the lines between a `;` at the start of a line and
+/// the next `;` at the start of a line. The parser starts at the line break
+/// before the opening `;`, which [`ws`] does not consume. If the rest of the
+/// first line after the `;` is empty, that line is dropped. The line break
+/// before the closing `;` is also dropped.
 fn text_field(i: &str) -> Res<'_, &str> {
     let (i, _) = (line_ending, char(';')).parse(i)?;
     let (i, body) = cut(terminated(take_until("\n;"), tag("\n;"))).parse(i)?;
@@ -279,8 +289,9 @@ fn text_field(i: &str) -> Res<'_, &str> {
     Ok((i, body))
 }
 
-/// A value in `quote`s. A quote closes it only when followed by whitespace
-/// or the end of input, so `'O5'B'` is the text `O5'B`. Cannot span lines.
+/// Parses a value in `quote` characters. A quote closes the value only if
+/// whitespace or the end of input follows it, so `'O5'B'` is the text
+/// `O5'B`. A quoted value cannot span lines.
 fn quoted(quote: char) -> impl Fn(&str) -> Res<'_, &str> {
     move |i| {
         let (body, _) = char(quote).parse(i)?;
@@ -300,8 +311,8 @@ fn quoted(quote: char) -> impl Fn(&str) -> Res<'_, &str> {
     }
 }
 
-/// A value written bare. It cannot begin with a character that opens
-/// something else, or be one of the reserved words.
+/// Parses an unquoted value. It cannot start with a character that starts
+/// another construct, and it cannot be a reserved word.
 fn unquoted(i: &str) -> Res<'_, &str> {
     verify(take_till1(char::is_whitespace), |text: &str| {
         !text.starts_with(['_', '#', '$', '\'', '"', '[', ']', ';']) && !is_reserved(text)
@@ -321,7 +332,7 @@ fn is_reserved(text: &str) -> bool {
             .any(|word| text.eq_ignore_ascii_case(word))
 }
 
-/// Sorts a block's items into categories.
+/// Groups the items of a block into categories.
 fn build_block<'a>(
     input: &'a str,
     name: &'a str,
@@ -385,21 +396,21 @@ fn build_block<'a>(
     Ok(Block { name, categories })
 }
 
-/// `_chem_comp.id` to `("chem_comp", "id")`. A tag with no `.` is a category
-/// of its own, with one column named `""`.
+/// Splits a tag: `_chem_comp.id` gives `("chem_comp", "id")`. A tag with no
+/// `.` gives a category with one column named `""`.
 fn split_tag(tag: &str) -> (&str, &str) {
     let tag = &tag[1..];
     tag.split_once('.').unwrap_or((tag, ""))
 }
 
-/// An error found at `at`, a suffix of `input`.
+/// Builds an error at `at`, which must be a suffix of `input`.
 fn error_at(input: &str, at: &str, kind: ErrorKind) -> Error {
     let offset = input.len() - at.len();
     let line = input[..offset].matches('\n').count() + 1;
     Error { line, kind }
 }
 
-/// The start of `text`, to show where an error is.
+/// Returns the start of `text`, to show the position of an error.
 fn snippet(text: &str) -> String {
     let line = text.trim_start_matches(['\r', '\n']);
     let line = line.lines().next().unwrap_or("");

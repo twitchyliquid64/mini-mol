@@ -1,29 +1,33 @@
-//! Molecules in space: where the atoms of a [`Molecule`](mm_core::Molecule)
-//! are, and what follows from that.
+//! 3D coordinates for the atoms of a [`Molecule`](mm_core::Molecule), and
+//! the calculations that use them.
 //!
-//! A molecule holds no coordinates. Here they are laid over one, by
-//! [`AtomId`](mm_core::AtomId):
+//! A molecule holds no coordinates. This crate stores coordinates
+//! separately and indexes them by [`AtomId`](mm_core::AtomId):
 //!
-//! - [`Point3`] is a place and [`Vec3`] the step between two, in
-//!   ångströms; a [`Direction`] is a way to point, and an [`Angle`] says
-//!   its unit.
-//! - [`Positions`] is a place for every atom of a molecule, and a
-//!   [`Conformer`] is a molecule and its positions together: checked to
-//!   fit, and to show the stereo the molecule states. An [`Ensemble`] is
-//!   several positions of one molecule.
-//! - [`Rigid`] moves things without changing their shape, and
-//!   [`superposition`] finds the rigid motion that lays one set of points
-//!   over another, with the [`rmsd`] left between them.
-//! - [`angle`] and [`dihedral`] measure, as do a conformer's methods of
-//!   the same names.
-//! - A [`Grid`] finds the atoms near a place without looking at them
-//!   all, and [`clashes`] the atoms in each other's way.
-//! - [`surface`] is the outside of a molecule, as dots: what a solvent
-//!   or another molecule can touch.
-//! - [`perceive_stereo`] goes the other way from the conformer's check:
-//!   it states on a molecule the stereo its coordinates show.
+//! - [`Point3`] is a position and [`Vec3`] is a displacement between two
+//!   positions, both in ångströms. A [`Direction`] is a unit vector. An
+//!   [`Angle`] is an angle with an explicit unit.
+//! - [`Positions`] holds one position for each atom of a molecule. A
+//!   [`Conformer`] is a molecule together with its positions. Its
+//!   constructor checks that the atom counts match and that the
+//!   coordinates agree with the stereochemistry of the molecule. An
+//!   [`Ensemble`] holds several sets of positions of one molecule.
+//! - [`Rigid`] is a rigid motion: a rotation and a translation.
+//!   [`superposition`] calculates the rigid motion that superposes one
+//!   set of points on another, and the [`rmsd`] that remains.
+//! - [`angle`] and [`dihedral`] measure angles between points. A
+//!   conformer has methods with the same names.
+//! - A [`Grid`] is a spatial index that returns the atoms near a point
+//!   without a scan of all atoms. [`clashes`] returns the pairs of atoms
+//!   that are too close together.
+//! - [`surface`] returns the van der Waals or solvent-accessible surface
+//!   of a molecule as dots.
+//! - [`perceive_stereo`] is the reverse of the check that a conformer
+//!   makes. It records on a molecule the stereochemistry of its
+//!   coordinates.
 //!
-//! Coordinates are right-handed, and nothing here says which way is up.
+//! The coordinate system is right-handed. No axis has a fixed meaning
+//! such as "up".
 
 mod angle;
 mod clash;

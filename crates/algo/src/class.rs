@@ -1,17 +1,24 @@
-//! Naming a molecule by its functional groups: [`compound_class`].
+//! Names the compound class of a molecule from its functional groups:
+//! [`compound_class`].
 
 use mm_core::{Element, Molecule};
 
 use crate::{FunctionalGroup, GroupKind};
 
-/// The class of compound a molecule's `groups` make it, where it has
-/// groups of one kind only and no atom that is in none: an alcohol, a
-/// ketone. Double bonds and aromatic rings do not count against that, and
-/// with no other group they are the kind.
+/// Returns the compound class of a molecule from its functional groups,
+/// for example "alcohol" or "ketone".
 ///
-/// `groups` are `mol`'s, as [`functional_groups`](crate::functional_groups)
-/// finds them. `None` for a molecule of more than one kind of group, one
-/// with an atom in no group known, and one with no carbon.
+/// A molecule has a class if all its groups are of one kind and every atom
+/// other than carbon and hydrogen is in a group. Alkene, alkyne and arene
+/// groups do not count as a second kind. If the molecule has no other
+/// group, they give the class.
+///
+/// `groups` must be the groups of `mol`, as
+/// [`functional_groups`](crate::functional_groups) returns them.
+///
+/// Returns `None` if the molecule has more than one kind of group, has an
+/// atom other than carbon and hydrogen that is in no known group, or has
+/// no carbon.
 ///
 /// ```
 /// use mm_algo::{compound_class, functional_groups};

@@ -1,13 +1,14 @@
-//! A point in the plane, and the little vector arithmetic layout needs.
+//! A 2D point and the vector arithmetic that layout uses.
 
 use std::ops::{Add, Mul, Neg, Sub};
 
 use mm_core::{AtomId, AtomMap};
 
-/// A point in the plane, or the step from one point to another.
+/// A point in the plane, or the vector from one point to another.
 ///
-/// Layout works with x to the right and y **up**, as in mathematics; an
-/// image format with y down flips it when drawing.
+/// Layout uses the mathematical convention: x increases to the right and
+/// y increases **upwards**. A renderer for an image format in which y
+/// increases downwards must invert y.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Point {
     pub x: f64,
@@ -19,46 +20,48 @@ impl Point {
         Point { x, y }
     }
 
-    /// One unit from the origin at `angle`, in radians anticlockwise from
+    /// Returns the unit vector at `angle`, in radians anticlockwise from
     /// the x axis.
     pub fn unit(angle: f64) -> Point {
         Point::new(angle.cos(), angle.sin())
     }
 
-    /// The distance from the origin.
+    /// Returns the distance from the origin.
     pub fn length(self) -> f64 {
         self.x.hypot(self.y)
     }
 
-    /// The distance to `other`.
+    /// Returns the distance to `other`.
     pub fn distance(self, other: Point) -> f64 {
         (self - other).length()
     }
 
-    /// The direction from the origin, in radians anticlockwise from the x
-    /// axis, between -π and π.
+    /// Returns the direction from the origin, in radians anticlockwise
+    /// from the x axis, between -π and π.
     pub fn angle(self) -> f64 {
         self.y.atan2(self.x)
     }
 
-    /// Turned anticlockwise about the origin by `angle` radians.
+    /// Returns this point rotated anticlockwise about the origin by
+    /// `angle` radians.
     pub fn rotated(self, angle: f64) -> Point {
         let (sin, cos) = angle.sin_cos();
         Point::new(self.x * cos - self.y * sin, self.x * sin + self.y * cos)
     }
 
-    /// The dot product: how far `other` goes along this, times this one's
-    /// length.
+    /// Returns the dot product with `other`: the length of the projection
+    /// of `other` onto this vector, multiplied by the length of this
+    /// vector.
     pub fn dot(self, other: Point) -> f64 {
         self.x * other.x + self.y * other.y
     }
 
-    /// Mirrored left to right, in the y axis.
+    /// Returns this point reflected in the y axis, which negates x.
     pub fn mirrored(self) -> Point {
         Point::new(-self.x, self.y)
     }
 
-    /// Mirrored in the line through `a` and `b`.
+    /// Returns this point reflected in the line through `a` and `b`.
     pub fn reflected_in(self, a: Point, b: Point) -> Point {
         let axis = b - a;
         let along = axis * (1.0 / axis.length().max(1e-12));
@@ -66,8 +69,10 @@ impl Point {
         a + (along * (2.0 * p.dot(along)) - p)
     }
 
-    /// The z component of the cross product: positive when `other` is
-    /// anticlockwise of this, which is to its left.
+    /// Returns the z component of the cross product with `other`.
+    ///
+    /// The result is positive when `other` is anticlockwise from this
+    /// vector, that is, on its left.
     pub fn cross(self, other: Point) -> f64 {
         self.x * other.y - self.y * other.x
     }
@@ -101,9 +106,11 @@ impl Neg for Point {
     }
 }
 
-/// A rigid move of the plane: a point is taken relative to `from`, mirrored
-/// left to right if `mirror` says so, turned anticlockwise by `turn`
-/// radians, and set down relative to `to`.
+/// A rigid transformation of the plane.
+///
+/// It subtracts `from` from a point, reflects the result in the y axis if
+/// `mirror` is true, rotates it anticlockwise by `turn` radians, and then
+/// adds `to`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Transform {
     pub from: Point,
@@ -120,8 +127,8 @@ impl Transform {
     }
 }
 
-/// Moves each of `atoms` from where `points` has it to where `to` sends
-/// that point.
+/// Replaces the position in `points` of each atom in `atoms` with the
+/// result of `to` for that position.
 pub(crate) fn move_atoms(
     atoms: &[AtomId],
     points: &mut AtomMap<Point>,
@@ -132,7 +139,7 @@ pub(crate) fn move_atoms(
     }
 }
 
-/// How far `point` is from the line segment from `a` to `b`.
+/// Returns the distance from `point` to the line segment from `a` to `b`.
 pub(crate) fn distance_to_segment(point: Point, a: Point, b: Point) -> f64 {
     let along = b - a;
     let length = along.dot(along);
@@ -143,7 +150,8 @@ pub(crate) fn distance_to_segment(point: Point, a: Point, b: Point) -> f64 {
     point.distance(a + along * t)
 }
 
-/// Whether two line segments cross, other than at their ends.
+/// Returns whether two line segments cross at a point that is not an end
+/// of either segment.
 pub(crate) fn crosses((p, q): (Point, Point), (r, s): (Point, Point)) -> bool {
     let side = |a: Point, b: Point, c: Point| (b - a).cross(c - a);
     let (d1, d2) = (side(r, s, p), side(r, s, q));
@@ -151,7 +159,7 @@ pub(crate) fn crosses((p, q): (Point, Point), (r, s): (Point, Point)) -> bool {
     d1 * d2 < -1e-9 && d3 * d4 < -1e-9
 }
 
-/// The middle of `points`, or the origin if there are none.
+/// Returns the centroid of `points`, or the origin if `points` is empty.
 pub(crate) fn centroid(points: impl IntoIterator<Item = Point>) -> Point {
     let (sum, n) = points
         .into_iter()
@@ -159,9 +167,12 @@ pub(crate) fn centroid(points: impl IntoIterator<Item = Point>) -> Point {
     if n == 0 { sum } else { sum * (1.0 / n as f64) }
 }
 
-/// How crowded `point` is by `others`: larger the nearer they are, and
-/// very large for one on top of it. Used to pick between otherwise equal
-/// placements.
+/// Returns a measure of how crowded `point` is by `others`.
+///
+/// The value is the sum of `1 / (d² + 0.01)` over the distances `d` from
+/// `point` to each of `others`. It increases as the points get nearer and
+/// is very large for a coincident point. Layout uses it to select between
+/// placements that are otherwise equal.
 pub(crate) fn crowding(point: Point, others: impl IntoIterator<Item = Point>) -> f64 {
     others
         .into_iter()

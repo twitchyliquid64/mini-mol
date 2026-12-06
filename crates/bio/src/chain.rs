@@ -1,45 +1,49 @@
-//! Chains: units of one kind joined end to end, as residues make a
-//! peptide and nucleotides a strand of DNA.
+//! Chains of units of one kind joined end to end. Residues form a
+//! peptide, and nucleotides form a strand of DNA or RNA.
 //!
-//! A [`Chain`] is the same whatever its units are, so what can be asked of
-//! a peptide can be asked of a nucleic acid: the unit at a position, an
-//! atom of it by name, its ends. What a kind of unit must say for that is
-//! [`Unit`].
+//! [`Chain`] is generic over its unit, so a peptide and a nucleic acid
+//! have the same methods: the unit at a position, an atom of a unit by
+//! name, the ends of the chain. A unit type implements [`Unit`] to
+//! provide what these methods need.
 //!
-//! [`chains`] puts units in order along their chains, given which follows
-//! which. It knows nothing of what a unit is.
+//! [`chains`] orders units along their chains from a table of which unit
+//! follows which. It does not depend on the kind of unit.
 
 use std::fmt::Display;
 
 use mm_core::{AtomId, Label, Locants};
 
-/// One unit of a [`Chain`]: an amino acid residue, a nucleotide.
+/// One unit of a [`Chain`], such as an amino acid residue or a nucleotide.
 ///
-/// A unit says what its letter is and which of its atoms have names; the
-/// rest follows.
+/// An implementation provides the letter of the unit and its named atoms.
+/// The other methods have default implementations.
 pub trait Unit {
-    /// The names its atoms go by: [`AminoAtom`](crate::AminoAtom) for a
+    /// The type of the atom names: [`AminoAtom`](crate::AminoAtom) for a
     /// residue.
     type Atom: Copy + Display + for<'a> Label<View<'a> = Self::Atom> + 'static;
 
-    /// The unit's letter in a sequence, with the letter for any unit if
-    /// which it is is not known: `X` for a residue, `N` for a nucleotide.
+    /// Returns the letter of the unit in a sequence. If the unit is not
+    /// recognised, returns the letter for an unknown unit: `X` for a
+    /// residue, `N` for a nucleotide.
     fn letter(&self) -> char;
 
-    /// The unit's atoms that have names, by name.
+    /// Returns the named atoms of the unit.
     fn names(&self) -> &Locants<Self::Atom>;
 
-    /// The atom called `name`, if the unit has one.
+    /// Returns the atom with the name `name`, or `None` if the unit has no
+    /// such atom.
     fn atom(&self, name: Self::Atom) -> Option<AtomId> {
         self.names().atom(name)
     }
 
-    /// The name of atom `id`, if it is in this unit and has one.
+    /// Returns the name of atom `id`, or `None` if the atom is not in this
+    /// unit or has no name.
     fn atom_name(&self, id: AtomId) -> Option<Self::Atom> {
         self.names().label(id)
     }
 
-    /// The unit's atom names as a numbering in text: `CA`, `OG`.
+    /// Returns the atom names of the unit as locants with text labels:
+    /// `CA`, `OG`.
     fn locants(&self) -> Locants {
         self.names()
             .map_labels(|name| name.to_string())
@@ -47,19 +51,19 @@ pub trait Unit {
     }
 }
 
-/// A run of units joined end to end, in the order chemists read them: a
+/// A sequence of units joined end to end, in the conventional order: a
 /// peptide from its N terminus to its C terminus, a nucleic acid from its
 /// 5′ end to its 3′ end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chain<U> {
     pub units: Vec<U>,
-    /// Whether the last unit is joined back to the first, in which case
-    /// the units start from the one found first.
+    /// Whether the last unit is joined back to the first. The units of a
+    /// cyclic chain start from the unit that was found first.
     pub cyclic: bool,
 }
 
 impl<U> Chain<U> {
-    /// A chain of one unit, joined to nothing.
+    /// Creates a non-cyclic chain of one unit.
     pub fn lone(unit: U) -> Chain<U> {
         Chain {
             units: vec![unit],
@@ -67,7 +71,7 @@ impl<U> Chain<U> {
         }
     }
 
-    /// The number of units.
+    /// Returns the number of units.
     pub fn len(&self) -> usize {
         self.units.len()
     }
@@ -76,45 +80,48 @@ impl<U> Chain<U> {
         self.units.is_empty()
     }
 
-    /// The unit at `position`, counted from 1 as sequences are numbered.
+    /// Returns the unit at `position`, counted from 1 as in sequence
+    /// numbering. If there is no unit at `position`, returns `None`.
     pub fn unit(&self, position: usize) -> Option<&U> {
         self.units.get(position.checked_sub(1)?)
     }
 
-    /// The unit `back` from the far end, counted from 1: the last unit is
-    /// `unit_from_end(1)`.
+    /// Returns the unit `back` positions from the end, counted from 1. The
+    /// last unit is `unit_from_end(1)`.
     pub fn unit_from_end(&self, back: usize) -> Option<&U> {
         self.unit((self.units.len() + 1).checked_sub(back)?)
     }
 
-    /// The unit the chain starts with. `None` for a cyclic chain, which
-    /// has no ends, and for one of no units.
+    /// Returns the first unit. If the chain is cyclic or empty, returns
+    /// `None`. A cyclic chain has no ends.
     pub fn start(&self) -> Option<&U> {
         self.units.first().filter(|_| !self.cyclic)
     }
 
-    /// The unit the chain ends with. `None` for a cyclic chain and for
-    /// one of no units.
+    /// Returns the last unit. If the chain is cyclic or empty, returns
+    /// `None`.
     pub fn end(&self) -> Option<&U> {
         self.units.last().filter(|_| !self.cyclic)
     }
 }
 
 impl<U: Unit> Chain<U> {
-    /// The letter of each unit, in order: `GAVX`.
+    /// Returns the letter of each unit, in order: `GAVX`.
     pub fn letters(&self) -> String {
         self.units.iter().map(Unit::letter).collect()
     }
 
-    /// The atom called `name` in the unit at `position`, counted from 1:
-    /// `atom(12, AminoAtom::OG)` for Ser12's side chain oxygen.
+    /// Returns the atom with the name `name` in the unit at `position`,
+    /// counted from 1. For example, `atom(12, AminoAtom::OG)` is the side
+    /// chain oxygen of Ser12.
     pub fn atom(&self, position: usize, name: U::Atom) -> Option<AtomId> {
         self.unit(position)?.atom(name)
     }
 
-    /// Every named atom of the chain as one numbering, each name after
-    /// its unit's position, counted from 1: `2.OG`, `12.CA`. An atom two
-    /// units name keeps the first's name.
+    /// Returns every named atom of the chain as one set of locants. Each
+    /// label is the position of the unit, counted from 1, then the atom
+    /// name: `2.OG`, `12.CA`. If two units name the same atom, the atom
+    /// keeps the label from the first unit.
     pub fn locants(&self) -> Locants {
         let mut chain = Locants::new();
         for (i, unit) in self.units.iter().enumerate() {
@@ -127,8 +134,8 @@ impl<U: Unit> Chain<U> {
     }
 }
 
-/// A numbering of `pairs`, in order. A name or an atom met a second time
-/// is left out.
+/// Builds locants from `pairs`, in order. A pair is skipped if its name or
+/// its atom is already present.
 pub(crate) fn names<L: Label>(pairs: impl IntoIterator<Item = (L, AtomId)>) -> Locants<L> {
     let mut names = Locants::new();
     for (name, atom) in pairs {
@@ -137,7 +144,7 @@ pub(crate) fn names<L: Label>(pairs: impl IntoIterator<Item = (L, AtomId)>) -> L
     names
 }
 
-/// One chain of units, as indices, in order.
+/// One chain of units, as unit indices in chain order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Run {
     pub units: Vec<usize>,
@@ -145,13 +152,14 @@ pub(crate) struct Run {
     pub cyclic: bool,
 }
 
-/// The chains that `follows` makes of units `0..follows.len()`, where
-/// `follows[i]` is the unit after unit `i`.
+/// Returns the chains that `follows` defines over the units
+/// `0..follows.len()`. `follows[i]` is the unit after unit `i`.
 ///
-/// Every unit is in exactly one chain, a unit joined to nothing in a chain
-/// of its own. Chains come in order of their first unit; a ring starts at
-/// its lowest unit. Where two units claim the same one to follow them, the
-/// lower keeps it and the other's chain ends there.
+/// Every unit is in exactly one chain. A unit joined to no other unit is a
+/// chain of one. The chains are ordered by their first unit. A cyclic
+/// chain starts at its lowest unit. If two units have the same unit after
+/// them, the lower unit keeps it and the chain of the other unit ends
+/// there.
 pub(crate) fn chains(follows: &[Option<usize>]) -> Vec<Run> {
     let n = follows.len();
     let mut follows = follows.to_vec();

@@ -1,8 +1,8 @@
-//! Algorithms over [`mm_core`] molecules that are not part of representing
-//! one: kept out of `mm-core` so that it stays small.
+//! Algorithms on [`mm_core`] molecules that are not part of the molecule
+//! representation. They are in a separate crate to keep `mm-core` small.
 //!
-//! A [`Molecule`](mm_core::Molecule) never changes, so those that alter one
-//! make a new one.
+//! A [`Molecule`](mm_core::Molecule) is immutable, so an algorithm that
+//! changes a molecule returns a new one.
 
 mod charges;
 mod class;

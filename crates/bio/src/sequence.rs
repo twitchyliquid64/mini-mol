@@ -1,26 +1,26 @@
-//! Sequences of DNA, RNA and protein, and translating the one into the
-//! other.
+//! Sequences of DNA, RNA and protein, and the translation of a nucleic
+//! acid sequence into protein.
 //!
-//! None of this looks at a molecule. A [`NucleicSequence`] or an
-//! [`AminoSequence`] is read from a string, made from the bases or amino
-//! acids themselves, or read off a chain found in a molecule
+//! This module does not use a molecule. A [`NucleicSequence`] or an
+//! [`AminoSequence`] is parsed from a string, built from bases or amino
+//! acids, or taken from a chain found in a molecule
 //! ([`NucleicAcid::sequence`](crate::NucleicAcid::sequence),
-//! [`Peptide::sequence`](crate::Peptide::sequence)). Going the other way,
-//! [`build`](crate::build) makes the molecule a sequence spells.
+//! [`Peptide::sequence`](crate::Peptide::sequence)). In the other
+//! direction, [`build`](crate::build) builds the molecule for a sequence.
 
 use std::fmt;
 use std::str::FromStr;
 
 use crate::{AminoAcid, Nucleobase};
 
-/// Which nucleic acid a sequence is of.
+/// The kind of nucleic acid of a sequence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NucleicKind {
     Dna,
     Rna,
 }
 
-/// The bases of one strand, 5′ to 3′. A base that is not known is `None`,
+/// The bases of one strand, 5′ to 3′. An unknown base is `None` and is
 /// written `N`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NucleicSequence {
@@ -28,15 +28,16 @@ pub struct NucleicSequence {
     bases: Vec<Option<Nucleobase>>,
 }
 
-/// Why a string is not a sequence.
+/// The reason a string is not a sequence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SequenceError {
-    /// A letter that is not one of `ACGTUN`, and where it is.
+    /// A letter that is not one of `ACGTUN`, and its index in the string,
+    /// counted from 0.
     NotABase(char, usize),
-    /// A letter that is not the code of one of the twenty amino acids or
-    /// `X`, and where it is.
+    /// A letter that is not the one-letter code of one of the twenty amino
+    /// acids or `X`, and its index in the string, counted from 0.
     NotAnAminoAcid(char, usize),
-    /// Both `T` and `U`, so neither DNA nor RNA.
+    /// The string has both `T` and `U`, so it is neither DNA nor RNA.
     ThymineAndUracil,
 }
 
@@ -91,8 +92,9 @@ impl NucleicSequence {
         self.bases.is_empty()
     }
 
-    /// The base that pairs with each base, in the same order, so read 3′
-    /// to 5′. A pairs with T in DNA and U in RNA.
+    /// Returns the base that pairs with each base, in the same order. The
+    /// result therefore reads 3′ to 5′. A pairs with T in DNA and with U
+    /// in RNA.
     pub fn complement(&self) -> NucleicSequence {
         let for_a = match self.kind {
             NucleicKind::Dna => Nucleobase::T,
@@ -107,20 +109,20 @@ impl NucleicSequence {
         NucleicSequence::new(self.kind, self.bases.iter().map(|base| base.map(pair)))
     }
 
-    /// The other strand of the double helix, 5′ to 3′.
+    /// Returns the other strand of the double helix, 5′ to 3′.
     pub fn reverse_complement(&self) -> NucleicSequence {
         let mut other = self.complement();
         other.bases.reverse();
         other
     }
 
-    /// The same sequence as RNA: each T becomes U. This is transcription
-    /// read off the coding strand.
+    /// Returns the same sequence as RNA: each T becomes U. This is the
+    /// transcript of the coding strand.
     pub fn to_rna(&self) -> NucleicSequence {
         self.with(NucleicKind::Rna, Nucleobase::T, Nucleobase::U)
     }
 
-    /// The same sequence as DNA: each U becomes T.
+    /// Returns the same sequence as DNA: each U becomes T.
     pub fn to_dna(&self) -> NucleicSequence {
         self.with(NucleicKind::Dna, Nucleobase::U, Nucleobase::T)
     }
@@ -130,13 +132,14 @@ impl NucleicSequence {
         NucleicSequence::new(kind, self.bases.iter().map(|base| base.map(swap)))
     }
 
-    /// What this codes for: the meaning of each three bases from the
-    /// start, T and U read alike. Stop codons are read and passed, so a
-    /// [`Translation`] may hold several; one or two bases left at the end
-    /// are dropped.
+    /// Translates the sequence, three bases at a time from the start. T
+    /// and U are equivalent. Translation continues past stop codons, so a
+    /// [`Translation`] can contain several. One or two bases left over at
+    /// the end are ignored.
     ///
-    /// For another reading frame, translate the sequence from
-    /// [`skip`](Self::skip), or its [`reverse_complement`](Self::reverse_complement).
+    /// For another reading frame, translate the result of
+    /// [`skip`](Self::skip) or of
+    /// [`reverse_complement`](Self::reverse_complement).
     pub fn translate(&self, table: &CodonTable) -> Translation {
         let codons = self.bases.as_chunks::<3>().0.iter();
         Translation {
@@ -149,13 +152,14 @@ impl NucleicSequence {
         }
     }
 
-    /// The sequence without its first `n` bases.
+    /// Returns the sequence without its first `n` bases.
     pub fn skip(&self, n: usize) -> NucleicSequence {
         NucleicSequence::new(self.kind, self.bases.iter().skip(n).copied())
     }
 }
 
-/// Written as letters, `N` for a base not known: `GATTACA`.
+/// Writes the sequence as letters, with `N` for an unknown base:
+/// `GATTACA`.
 impl fmt::Display for NucleicSequence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let letters: String = self
@@ -167,7 +171,8 @@ impl fmt::Display for NucleicSequence {
     }
 }
 
-/// Read from letters in either case. RNA if it has a `U`, otherwise DNA.
+/// Parses a sequence from letters in either case. The sequence is RNA if
+/// it has a `U`, otherwise DNA.
 impl FromStr for NucleicSequence {
     type Err = SequenceError;
 
@@ -192,14 +197,15 @@ impl FromStr for NucleicSequence {
 }
 
 impl NucleicSequence {
-    /// A sequence of bases all known.
+    /// Creates a sequence in which every base is known.
     pub fn of(kind: NucleicKind, bases: impl IntoIterator<Item = Nucleobase>) -> NucleicSequence {
         NucleicSequence::new(kind, bases.into_iter().map(Some))
     }
 }
 
-/// The amino acids of a protein or peptide, N terminus to C terminus. One
-/// that is not known, or not one of the twenty, is `None`, written `X`.
+/// The amino acids of a protein or peptide, N terminus to C terminus. A
+/// residue that is unknown, or not one of the twenty, is `None` and is
+/// written `X`.
 ///
 /// ```
 /// use mm_bio::AminoAcid::{Ala, Gly, Val};
@@ -223,7 +229,8 @@ impl AminoSequence {
         }
     }
 
-    /// Each residue's amino acid, `None` for one not known.
+    /// Returns the amino acid of each residue, or `None` for an unknown
+    /// residue.
     pub fn residues(&self) -> &[Option<AminoAcid>] {
         &self.residues
     }
@@ -267,7 +274,8 @@ impl From<Vec<AminoAcid>> for AminoSequence {
     }
 }
 
-/// Written in one-letter codes, `X` for a residue not known: `GAVX`.
+/// Writes the sequence in one-letter codes, with `X` for an unknown
+/// residue: `GAVX`.
 impl fmt::Display for AminoSequence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let letters: String = self
@@ -279,7 +287,8 @@ impl fmt::Display for AminoSequence {
     }
 }
 
-/// Read from one-letter codes in either case, `X` for a residue not known.
+/// Parses a sequence from one-letter codes in either case, with `X` for an
+/// unknown residue.
 impl FromStr for AminoSequence {
     type Err = SequenceError;
 
@@ -317,15 +326,15 @@ impl PartialEq<String> for AminoSequence {
     }
 }
 
-/// What a codon means.
+/// The meaning of a codon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Codon {
     AminoAcid(AminoAcid),
     Stop,
 }
 
-/// A sequence of bases read three at a time: what each codon means, or
-/// `None` for one with a base not known.
+/// The translation of a sequence of bases, codon by codon: the meaning of
+/// each codon, or `None` for a codon with an unknown base.
 ///
 /// ```
 /// use mm_bio::AminoAcid::{Ala, Met};
@@ -344,19 +353,20 @@ pub struct Translation {
 }
 
 impl Translation {
-    /// What each codon means, in order.
+    /// Returns the meaning of each codon, in order.
     pub fn codons(&self) -> &[Option<Codon>] {
         &self.codons
     }
 
-    /// Which codon is the first stop, counted from 0, if there is one.
+    /// Returns the index of the first stop codon, counted from 0, if there
+    /// is one.
     pub fn stop(&self) -> Option<usize> {
         self.codons.iter().position(|c| *c == Some(Codon::Stop))
     }
 
-    /// The protein made by reading from the first codon to the first
-    /// stop, or to the end if there is none. A codon with a base not
-    /// known is a residue not known.
+    /// Returns the protein from the first codon to the first stop codon,
+    /// or to the end if there is no stop codon. A codon with an unknown
+    /// base gives an unknown residue.
     pub fn protein(&self) -> AminoSequence {
         let read = self.codons.iter().map_while(|codon| match codon {
             Some(Codon::AminoAcid(amino_acid)) => Some(Some(*amino_acid)),
@@ -375,8 +385,8 @@ impl Translation {
     }
 }
 
-/// Written in one-letter codes, with `*` for a stop codon and `X` for a
-/// codon with a base not known: `MA*`.
+/// Writes the translation in one-letter codes, with `*` for a stop codon
+/// and `X` for a codon with an unknown base: `MA*`.
 impl fmt::Display for Translation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.pad(&self.letters().collect::<String>())
@@ -396,15 +406,16 @@ impl PartialEq<&str> for Translation {
     }
 }
 
-/// A genetic code: what each of the 64 codons means.
+/// A genetic code: the meaning of each of the 64 codons.
 ///
-/// Nearly all life uses [`CodonTable::STANDARD`]. Mitochondria and a few
-/// organisms differ in a handful of codons; NCBI numbers the known codes,
-/// and [`CodonTable::from_ncbi`] reads the form it publishes them in.
+/// Almost all organisms use [`CodonTable::STANDARD`]. Mitochondria and a
+/// few organisms differ in a small number of codons. NCBI numbers the
+/// known codes, and [`CodonTable::from_ncbi`] parses the format in which
+/// NCBI publishes them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CodonTable {
-    /// A letter or `*` for each codon, in NCBI's order: TTT, TTC, TTA,
-    /// TTG, TCT, ... GGG.
+    /// A one-letter code or `*` for each codon, in the NCBI order: TTT,
+    /// TTC, TTA, TTG, TCT, ... GGG.
     meanings: [u8; 64],
 }
 
@@ -415,14 +426,16 @@ impl CodonTable {
     };
 
     /// The code of vertebrate mitochondria: NCBI translation table 2. UGA
-    /// is tryptophan, AUA methionine, and AGA and AGG stop.
+    /// codes for tryptophan and AUA for methionine. AGA and AGG are stop
+    /// codons.
     pub const VERTEBRATE_MITOCHONDRIAL: CodonTable = CodonTable {
         meanings: *b"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSS**VVVVAAAADDEEGGGG",
     };
 
-    /// A code from the 64 letters NCBI lists it as: the amino acid for each
-    /// codon, or `*` for stop, with the codons in the order TTT, TTC, TTA,
-    /// TTG, TCT and on to GGG. `None` if `meanings` is not that.
+    /// Creates a code from the 64 letters of the NCBI format: the
+    /// one-letter code of the amino acid for each codon, or `*` for a stop
+    /// codon. The codons are in the order TTT, TTC, TTA, TTG, TCT, ...
+    /// GGG. Returns `None` if `meanings` does not have this format.
     pub fn from_ncbi(meanings: &str) -> Option<CodonTable> {
         let meanings: [u8; 64] = meanings.as_bytes().try_into().ok()?;
         meanings
@@ -431,7 +444,7 @@ impl CodonTable {
             .then_some(CodonTable { meanings })
     }
 
-    /// What `codon` means. T and U read alike.
+    /// Returns the meaning of `codon`. T and U are equivalent.
     pub fn codon(&self, codon: [Nucleobase; 3]) -> Codon {
         let index = codon.iter().fold(0, |index, base| {
             index * 4

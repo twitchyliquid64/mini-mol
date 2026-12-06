@@ -1,19 +1,19 @@
-//! The chemical elements mini-mol knows about.
+//! The chemical elements that mini-mol supports.
 //!
-//! Every element through period 6 with a stable isotope, except the
-//! lanthanides: hydrogen through bismuth, less technetium and the f-block
-//! (lanthanum through lutetium). Each [`Element`] is one, and its properties
-//! are read off it with methods rather than looked up in a separate table.
+//! The set is every element up to period 6 that has a stable isotope, except
+//! the lanthanides: hydrogen to bismuth, without technetium and the f-block
+//! (lanthanum to lutetium). Each element is a variant of [`Element`], and
+//! the methods of [`Element`] return its properties.
 //!
-//! The property values come from the `mendeleev` Python package, one source
-//! for all of them, so they agree with each other if not always with every
-//! other table: Pauling electronegativities in particular vary by source.
+//! All property values come from one source, the `mendeleev` Python package,
+//! so they are consistent with each other. They can differ from other
+//! tables. Pauling electronegativities in particular vary by source.
 
 use crate::periodic::{Block, Group, Period};
 
-/// Defines [`Element`] and its property methods from one table, so everything known
-/// about an element sits on one row rather than being spread across a `match`
-/// per property.
+/// Defines [`Element`] and its property methods from one table. All data for
+/// an element is then on one row, and is not divided between one `match` per
+/// property.
 macro_rules! elements {
     ($(
         $variant:ident {
@@ -38,100 +38,110 @@ macro_rules! elements {
         }
 
         impl Element {
-            /// Every element, in order of atomic number.
+            /// Every supported element, in order of atomic number.
             pub const ALL: &[Element] = &[$(Element::$variant,)*];
 
-            /// The number of protons in the nucleus.
+            /// Returns the atomic number: the number of protons in the
+            /// nucleus.
             pub const fn atomic_number(self) -> u8 {
                 self as u8
             }
 
-            /// The element's symbol, as written in a formula: `"C"`, `"Cl"`.
+            /// Returns the symbol of the element, as written in a formula:
+            /// `"C"`, `"Cl"`.
             pub const fn symbol(self) -> &'static str {
                 match self { $(Element::$variant => $symbol,)* }
             }
 
-            /// The element's IUPAC name in lowercase: `"carbon"`, `"chlorine"`.
+            /// Returns the IUPAC name of the element in lowercase:
+            /// `"carbon"`, `"chlorine"`.
             pub const fn name(self) -> &'static str {
                 match self { $(Element::$variant => $name,)* }
             }
 
-            /// The periodic table row, which is also the principal quantum
-            /// number of the valence shell.
+            /// Returns the period (the row of the periodic table), which is
+            /// also the principal quantum number of the valence shell.
             pub const fn period(self) -> Period {
                 match self { $(Element::$variant => Period($period),)* }
             }
 
-            /// The periodic table column.
+            /// Returns the group (the column of the periodic table).
             pub const fn group(self) -> Group {
                 match self { $(Element::$variant => Group($group),)* }
             }
 
-            /// The number of electrons in the outermost (valence) shell of the
-            /// ground-state atom. For the transition metals this counts the
-            /// outer `s` electrons only, not the `d` electrons beneath them,
-            /// so palladium, whose 5s is empty, has 0.
+            /// Returns the number of electrons in the outermost (valence)
+            /// shell of the ground-state atom.
+            ///
+            /// For the transition metals, this is the number of outer `s`
+            /// electrons only, without the `d` electrons of the shell below.
+            /// Palladium, whose 5s subshell is empty, therefore has 0.
             pub const fn valence_electrons(self) -> u8 {
                 match self { $(Element::$variant => $valence_electrons,)* }
             }
 
-            /// The IUPAC conventional standard atomic weight, in daltons.
+            /// Returns the IUPAC conventional standard atomic weight, in
+            /// daltons.
             pub const fn atomic_weight(self) -> f64 {
                 match self { $(Element::$variant => $weight,)* }
             }
 
-            /// Pauling electronegativity, or `None` for the noble gases that
-            /// have none assigned.
+            /// Returns the Pauling electronegativity, or `None` for the
+            /// noble gases that have no assigned value.
             pub const fn electronegativity(self) -> Option<f64> {
                 match self { $(Element::$variant => $electronegativity,)* }
             }
 
-            /// The van der Waals radius, in ångströms: half of how near two
-            /// atoms of the element come when they are not bonded. Two
-            /// atoms nearer than the sum of theirs are in each other's way.
+            /// Returns the van der Waals radius, in ångströms: half of the
+            /// closest distance between two atoms of the element that are
+            /// not bonded. Two atoms closer than the sum of their radii
+            /// clash.
             pub const fn van_der_waals_radius(self) -> f64 {
                 match self { $(Element::$variant => $van_der_waals_radius,)* }
             }
 
-            /// The covalent radius, in ångströms: what the element adds to
-            /// the length of a single bond. A carbon and an oxygen bonded
-            /// are about the sum of theirs apart.
+            /// Returns the covalent radius, in ångströms: the contribution
+            /// of the element to the length of a single bond. The length of
+            /// a bond between a carbon and an oxygen is approximately the
+            /// sum of their radii.
             ///
-            /// Cordero's values, of 2008, one for each element: where he
-            /// gives several, this is the 0.73 of an sp² carbon, and for
-            /// a metal with a low and a high spin radius, as iron has,
-            /// the mean of the two.
+            /// The values are those of Cordero et al. (2008), one for each
+            /// element. Where that source gives more than one value, this is
+            /// the 0.73 Å of an sp² carbon. For a metal with a low-spin and
+            /// a high-spin radius, such as iron, it is the mean of the two.
             pub const fn covalent_radius(self) -> f64 {
                 match self { $(Element::$variant => $covalent_radius,)* }
             }
 
-            /// The numbers of bonds a neutral atom of the element normally
-            /// forms, lowest first, used to infer implicit hydrogens. A bond
-            /// counts its order: a double bond is 2.
+            /// Returns the normal valences of the element: the bond order
+            /// sums that a neutral atom normally has, lowest first. They are
+            /// used to infer implicit hydrogens. Each bond counts as its
+            /// order, so a double bond counts as 2.
             ///
-            /// For B, C, N, O, P, S and the halogens these are exactly the
-            /// OpenSMILES "organic subset" valences, so inference agrees with
-            /// every other SMILES reader. That is why the halogens list only 1
-            /// and not the 3, 5 and 7 of their oxyacids, and nitrogen lists a
-            /// 5 for nitro groups written without charges. The other main-group
-            /// elements have their textbook valences.
+            /// For B, C, N, O, P, S and the halogens, these are the valences
+            /// of the OpenSMILES "organic subset", so the inference agrees
+            /// with other SMILES readers. For this reason the halogens have
+            /// only 1, without the 3, 5 and 7 of their oxyacids, and nitrogen
+            /// has a 5 for nitro groups written without charges. The other
+            /// main-group elements have their textbook valences.
             ///
             /// The transition metals of groups 3 through 11 return an empty
-            /// slice: they form a varying number of bonds depending on what
-            /// they are bonded to, so no count of hydrogens can be inferred
-            /// from their bonds. Group 12 (zinc, cadmium, mercury) forms two.
+            /// slice. Their number of bonds depends on their ligands, so no
+            /// hydrogen count can be inferred from their bonds. Group 12
+            /// (zinc, cadmium, mercury) has a valence of 2.
             pub const fn normal_valences(self) -> &'static [u8] {
                 match self { $(Element::$variant => $normal_valences,)* }
             }
 
-            /// How many hydrogens a neutral atom of this element carries when
-            /// its bonds to other atoms sum to `bond_sum` and nothing says
-            /// otherwise: enough to bring it up to the smallest of its
-            /// [normal valences](Self::normal_valences) at least `bond_sum`.
+            /// Returns the default number of implicit hydrogens on a neutral
+            /// atom of this element whose bond order sum is `bond_sum`.
             ///
-            /// An atom already past all of them gets none, as SMILES says.
-            /// `None` if the element has no normal valences, so there is
-            /// nothing to infer from.
+            /// The result is the difference between `bond_sum` and the
+            /// smallest of the [normal valences](Self::normal_valences) that
+            /// is not less than `bond_sum`. If `bond_sum` is larger than
+            /// every normal valence, the result is 0, as in SMILES.
+            ///
+            /// Returns `None` if the element has no normal valences.
             pub fn implicit_hydrogens(self, bond_sum: u8) -> Option<u8> {
                 let valences = self.normal_valences();
                 if valences.is_empty() {
@@ -145,8 +155,10 @@ macro_rules! elements {
                 )
             }
 
-            /// Parses an element symbol. Case matters, as it does in a formula:
-            /// `"Co"` is cobalt and `"CO"` is not a symbol at all.
+            /// Parses an element symbol. The match is case-sensitive, as in
+            /// a formula: `"Co"` is cobalt and `"CO"` is not a symbol.
+            /// Returns `None` if `symbol` is not the symbol of a supported
+            /// element.
             pub fn from_symbol(symbol: &str) -> Option<Element> {
                 match symbol {
                     $($symbol => Some(Element::$variant),)*
@@ -228,8 +240,8 @@ elements! {
 }
 
 impl Element {
-    /// The periodic table block: which subshell the element's highest-energy
-    /// electrons fill.
+    /// Returns the block of the periodic table: the subshell that the
+    /// highest-energy electrons of the element fill.
     pub const fn block(self) -> Block {
         match (self, self.group().number()) {
             // Helium sits over the noble gases but fills only 1s.
@@ -239,9 +251,9 @@ impl Element {
         }
     }
 
-    /// Whether the element is a metal: the s- and d-blocks, less hydrogen
-    /// and helium, and the p-block metals aluminium, gallium, indium,
-    /// tin, thallium, lead and bismuth.
+    /// Returns whether the element is a metal. The metals are the s- and
+    /// d-blocks without hydrogen and helium, and the p-block metals
+    /// aluminium, gallium, indium, tin, thallium, lead and bismuth.
     pub const fn is_metal(self) -> bool {
         use Element::*;
         match self.block() {
@@ -254,9 +266,12 @@ impl Element {
         }
     }
 
-    /// Parses an element's name, ignoring ASCII case: `"carbon"`, `"Carbon"`.
-    /// Besides the names [`Element::name`] returns, the spellings
-    /// `"aluminum"`, `"sulphur"` and `"cesium"` are accepted.
+    /// Parses the name of an element, ignoring ASCII case: `"carbon"`,
+    /// `"Carbon"`.
+    ///
+    /// Accepts the names that [`Element::name`] returns, and also the
+    /// spellings `"aluminum"`, `"sulphur"` and `"cesium"`. Returns `None`
+    /// for any other string.
     pub fn from_name(name: &str) -> Option<Element> {
         let name = name.to_ascii_lowercase();
         match name.as_str() {

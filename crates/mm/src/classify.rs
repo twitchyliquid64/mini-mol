@@ -1,6 +1,6 @@
-//! `mm classify`: say whether a molecule is an amino acid, a peptide, a
-//! nucleic acid, a sugar or a lipid, or failing those what its functional
-//! groups make it.
+//! `mm classify`: reports whether a molecule is an amino acid, a peptide, a
+//! nucleic acid, a sugar or a lipid. For any other molecule, it reports the
+//! class that the functional groups give.
 
 use std::fmt::Write as _;
 use std::process::ExitCode;
@@ -16,7 +16,7 @@ use mm_parse::smiles;
 
 #[derive(Args)]
 pub struct ClassifyArgs {
-    /// The SMILES, optionally followed by a title. Quote it if it holds
+    /// The SMILES, optionally followed by a title. Quote it if it contains
     /// brackets or parentheses
     #[arg(required = true, num_args = 1..)]
     smiles: Vec<String>,
@@ -36,7 +36,7 @@ pub fn run(args: ClassifyArgs) -> ExitCode {
     }
 }
 
-/// What the molecule is, one fact a line.
+/// Returns the classification of the molecule, one fact per line.
 fn describe(mol: &Molecule) -> String {
     let mut out = String::new();
     let mut line = |label: &str, value: String| {
@@ -169,7 +169,8 @@ fn saccharide(sugar: &Saccharide, line: &mut impl FnMut(&str, String)) {
     line("links", links.join(", "));
 }
 
-/// A fatty acid by name and shorthand: `oleic acid, 18:1 (9Z)`.
+/// Returns the name and the shorthand of a fatty acid: `oleic acid, 18:1
+/// (9Z)`.
 fn chain(acid: &FattyAcid) -> String {
     match acid.name() {
         Some(name) => format!("{name}, {}", acid.shorthand()),
@@ -182,7 +183,8 @@ fn chains(acids: &[FattyAcid]) -> String {
     each.join("; ")
 }
 
-/// Each kind of group with how many there are: `2 primary alcohols`.
+/// Returns each kind of functional group with its count: `2 primary
+/// alcohols`.
 fn counted(groups: &[FunctionalGroup]) -> String {
     let mut kinds: Vec<GroupKind> = groups.iter().map(|group| group.kind).collect();
     kinds.sort();
@@ -226,7 +228,8 @@ fn name(residue: &Residue) -> String {
     }
 }
 
-/// The name of the form a residue of a known amino acid is in.
+/// Returns the name of the modified form of a residue of a known amino
+/// acid.
 fn form(residue: &Residue) -> String {
     let methyl = if residue.n_methyl { "N-methyl" } else { "" };
     let name = residue.kind.map_or("residue", SideChain::name);

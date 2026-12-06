@@ -1,28 +1,33 @@
-//! Drawings of common cages and ring skeletons, made the way a chemist
-//! draws them, for ring systems that laying out ring by ring would draw
-//! badly or the wrong way up.
+//! Template drawings of common cages and ring skeletons, in their
+//! conventional form.
 //!
-//! A template is matched to a ring system by its bonds alone, whatever the
-//! elements and bond orders, so the tropane template draws cocaine and
-//! atropine, and the steroid template draws cholesterol and estradiol
-//! alike. Where a skeleton can be drawn more than one way, each way is a
-//! pose; each pose is offered under every symmetry of the skeleton, and
-//! mirrored where that is allowed, and the one that suits the molecule's
-//! substituents best is chosen once the whole molecule is laid out.
+//! The templates cover ring systems that the ring-by-ring layout draws
+//! poorly or in an unconventional orientation.
+//!
+//! A template is matched to a ring system by connectivity only. Elements
+//! and bond orders are ignored. The tropane template therefore applies to
+//! cocaine and atropine, and the steroid template applies to cholesterol
+//! and estradiol. If a skeleton has more than one conventional drawing,
+//! each drawing is a pose. Each pose is tried under every symmetry of the
+//! skeleton, and also mirrored if the template permits it. The candidate
+//! that best fits the substituents is selected after the whole molecule
+//! is laid out.
 
 use crate::Point;
 use crate::frame::Frame;
 
-/// A skeleton, and the ways to draw it.
+/// A skeleton and its poses.
 struct Template {
-    /// The bonds of the skeleton, between its atoms by number.
+    /// The bonds of the skeleton, as pairs of atom numbers.
     bonds: &'static [(usize, usize)],
-    /// Each way to draw it: a point for each atom by number, one bond long
-    /// or near it, the right way up.
+    /// The poses. Each pose holds one point for each atom, indexed by atom
+    /// number, in the conventional orientation. Bond lengths are equal or
+    /// close to one.
     poses: &'static [&'static [(f64, f64)]],
-    /// Whether it may also be drawn mirrored left to right. A skeleton
-    /// with a textbook pose may not: a steroid has ring A on the left, and
-    /// a morphinan its nitrogen on the right, whichever enantiomer it is.
+    /// Whether the mirror image in the y axis is also a valid drawing. It
+    /// is not valid for a skeleton with a fixed textbook orientation. For
+    /// example, a steroid has ring A on the left and a morphinan has its
+    /// nitrogen on the right, for either enantiomer.
     mirror: bool,
 }
 
@@ -112,7 +117,7 @@ const TROPANE: Template = Template {
 };
 
 /// Bicyclo[2.2.2]octane: quinuclidine, DABCO. Atoms 0 and 1 are the
-/// bridgeheads; each bridge is two atoms.
+/// bridgeheads. Each bridge has two atoms.
 const BICYCLOOCTANE: Template = Template {
     bonds: &[
         (0, 2),
@@ -153,11 +158,14 @@ const BICYCLOOCTANE: Template = Template {
     mirror: true,
 };
 
-/// Cubane. Atoms 0 to 3 are one face, in order round it, and 4 to 7 the
-/// face behind, each bonded to the atom four before it. Drawn as a cube
-/// is, one square behind another and off to the side, so two of the back
-/// face's bonds cross two of the front's: flat, it is a square within a
-/// square, which reads as no cube and shuts four of its atoms in.
+/// Cubane. Atoms 0 to 3 are one face, in order around it. Atoms 4 to 7
+/// are the face behind it, and each is bonded to the atom with a number
+/// lower by four.
+///
+/// The pose is the usual drawing of a cube: one square behind another
+/// and offset to the side. Two bonds of the back face therefore cross two
+/// bonds of the front face. The planar alternative, a square inside a
+/// square, does not look like a cube and encloses four of the atoms.
 const CUBANE: Template = Template {
     bonds: &[
         (0, 1),
@@ -187,10 +195,12 @@ const CUBANE: Template = Template {
 };
 
 /// Adamantane: amantadine, memantine. Atoms 0 to 3 are the bridgeheads,
-/// 4 to 9 the atoms between them. Drawn as in textbooks, looking along a
-/// bond-free diagonal, so the two bonds furthest back cross: every flat
-/// drawing without that crossing hides atoms half-way along straight lines
-/// and reads as a cube.
+/// and atoms 4 to 9 are the atoms between them.
+///
+/// The pose is the textbook drawing, viewed along a diagonal that has no
+/// bond, so the two bonds at the back cross. Every 2D drawing without
+/// that crossing hides atoms at the midpoints of straight lines and looks
+/// like a cube.
 const ADAMANTANE: Template = Template {
     bonds: &[
         (0, 4),
@@ -222,10 +232,12 @@ const ADAMANTANE: Template = Template {
 };
 
 /// 4,5-Epoxymorphinan: morphine, codeine, heroin, oxycodone, naloxone.
-/// Drawn as in textbooks, the aromatic ring at the top, the oxygen bridge
-/// on the left and the nitrogen on the right. The bridge to the nitrogen
-/// crosses one bond: with the nitrogen's substituent outside, no flat
-/// drawing of this skeleton can avoid it.
+///
+/// The pose is the textbook drawing, with the aromatic ring at the top,
+/// the oxygen bridge on the left and the nitrogen on the right. The
+/// bridge to the nitrogen crosses one bond. No 2D drawing of this
+/// skeleton with the substituent of the nitrogen on the outside avoids
+/// that crossing.
 ///
 /// Atom 0 is the bridging oxygen, 1 the nitrogen, 2 the quaternary C13.
 const EPOXYMORPHINAN: Template = Template {
@@ -258,7 +270,7 @@ const EPOXYMORPHINAN: Template = Template {
 };
 
 /// Morphinan, without the oxygen bridge: dextromethorphan, levorphanol.
-/// The same drawing as [`EPOXYMORPHINAN`], less its atom 0.
+/// The pose is that of [`EPOXYMORPHINAN`] without its atom 0.
 const MORPHINAN: Template = Template {
     bonds: &[
         (0, 3),
@@ -307,11 +319,14 @@ const MORPHINAN_POINTS: &[(f64, f64)] = &[
     (-0.395, 2.529),
 ];
 
-/// Gonane, the steroid skeleton, in its textbook pose: rings A and B side
-/// by side, C up to the right of B and D to the right of C, so the whole
-/// rises to the right. Laid out ring by ring it comes out the same shape
-/// but levelled; the template keeps it tilted, as it is always drawn. Its
-/// rings are regular polygons, so its points are given in full.
+/// Gonane, the steroid skeleton, in its textbook pose.
+///
+/// Rings A and B are side by side, ring C is above and to the right of
+/// B, and ring D is to the right of C, so the skeleton rises to the
+/// right. The ring-by-ring layout gives the same drawing but rotates it
+/// so that its longest axis is horizontal. The template keeps the
+/// conventional tilt. The rings are regular polygons, so the coordinates
+/// are given to full precision.
 const STEROID: Template = Template {
     bonds: &[
         (0, 1),
@@ -368,13 +383,17 @@ const TEMPLATES: &[Template] = &[
     STEROID,
 ];
 
-/// The most ways of mapping a template onto a system that are tried. The
-/// templates' skeletons have few symmetries, so this is never reached.
+/// The maximum number of mappings of a template onto a system that are
+/// tried. The template skeletons have few symmetries, so this limit is
+/// never reached.
 const MAX_MAPPINGS: usize = 48;
 
-/// Every way to draw the system of `frame` from a template: a point for
-/// each of its atoms by number, in the template's frame, the template's
-/// first pose unmirrored first. Empty if no template has its skeleton.
+/// Returns every drawing of the system of `frame` that a template gives.
+///
+/// Each drawing holds one point for each atom of the system, indexed by
+/// atom number, in the coordinate frame of the template. The first pose
+/// of the template, not mirrored, comes first. If no template matches
+/// the skeleton, the result is empty.
 pub(crate) fn drawings(frame: &Frame) -> Vec<Vec<Point>> {
     let n = frame.len();
     let mut drawings: Vec<Vec<Point>> = Vec::new();
@@ -411,9 +430,11 @@ pub(crate) fn drawings(frame: &Frame) -> Vec<Vec<Point>> {
     drawings
 }
 
-/// Every way to map `template`'s atoms one to one onto the atoms of the
-/// system of `frame`, bonds onto bonds: entry `t` of a mapping is the
-/// number of the system atom template atom `t` goes to.
+/// Returns every one-to-one mapping of the atoms of `template` onto the
+/// atoms of the system of `frame` that maps bonds onto bonds.
+///
+/// Entry `t` of a mapping is the number of the system atom that template
+/// atom `t` maps to.
 fn mappings(template: &Template, frame: &Frame) -> Vec<Vec<usize>> {
     frame
         .system
@@ -424,8 +445,8 @@ fn mappings(template: &Template, frame: &Frame) -> Vec<Vec<usize>> {
 mod tests {
     use super::*;
 
-    /// Every template's poses have a point for each atom, bonds near one
-    /// long, and atoms apart.
+    /// Checks that each pose of each template has a point for each atom,
+    /// bond lengths near one, and no atoms too close together.
     #[test]
     fn templates_are_well_formed() {
         for template in TEMPLATES {

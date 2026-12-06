@@ -1,4 +1,5 @@
-//! Core types for mini-mol: how a molecule is represented, named and rendered.
+//! Core types for mini-mol: the molecular graph (atoms, bonds, rings and
+//! stereochemistry), element data, atom labels, and molecule comparison.
 
 pub mod atoms;
 pub mod bonds;

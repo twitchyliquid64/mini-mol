@@ -1,37 +1,39 @@
-//! The PDB's Chemical Component Dictionary (CCD): every residue, ligand and
-//! ion that appears in a PDB structure, one CIF data block per component.
+//! The PDB Chemical Component Dictionary (CCD): every residue, ligand and
+//! ion that occurs in a PDB structure, with one CIF data block for each
+//! component.
 //!
 //! Each component lists its atoms in `_chem_comp_atom` and its bonds in
-//! `_chem_comp_bond`. Every hydrogen is listed as an atom of its own and
-//! every charge is given, so a [`Component`]'s molecule needs nothing
-//! inferred: every atom's [`Atom::hydrogens`] is `Some(0)`.
+//! `_chem_comp_bond`. Every hydrogen is an explicit atom and every charge
+//! is given. The molecule of a [`Component`] therefore needs no inference:
+//! the [`Atom::hydrogens`] of every atom is `Some(0)`.
 //!
-//! Atoms are named within their component (`CA`, `OXT`, `C1'`), and those
-//! names are how the PDB refers to them. [`Component::atom`] looks one up.
+//! Each atom has a name that is unique in its component (`CA`, `OXT`,
+//! `C1'`). The PDB refers to atoms by these names. [`Component::atom`]
+//! returns the atom for a name.
 //!
-//! Bonds come as single, double and triple even in aromatic rings, a Kekulé
-//! form, with a flag on each bond saying whether it is aromatic; that flag
-//! becomes [`Bond::is_aromatic`](mm_core::Bond::is_aromatic). The rare `AROM`
-//! order is an aromatic bond with no Kekulé order given, which the molecule
-//! builder chooses.
+//! Bonds are single, double or triple, also in aromatic rings (a Kekulé
+//! form). A flag on each bond records whether the bond is aromatic. That
+//! flag becomes [`Bond::is_aromatic`](mm_core::Bond::is_aromatic). The
+//! rare `AROM` order is an aromatic bond with no Kekulé order. The
+//! molecule builder assigns its order.
 //!
-//! Each atom comes with two sets of coordinates, either of which may be
-//! missing: [`Coordinates::Ideal`], made by a program from the bonds
-//! alone, and [`Coordinates::Model`], taken from one structure the
-//! component was seen in. [`Component::positions`] gives either, and
-//! [`Component::conformer`] the component in that shape.
+//! Each atom has two sets of coordinates, and either set can be absent.
+//! [`Coordinates::Ideal`] is calculated by a program from the bonds alone.
+//! [`Coordinates::Model`] is copied from one structure that contains the
+//! component. [`Component::positions`] returns either set, and
+//! [`Component::conformer`] returns the component with those coordinates.
 //!
-//! Stereo is read from those coordinates. The CCD marks each stereocentre
-//! `R` or `S` and each double bond with a geometry `E` or `Z`, labels a
-//! molecule does not hold and that cannot be turned into what it does
-//! hold without ranking the neighbours by the CIP rules. But the labels
-//! say *where* the stereo is, and the coordinates show *which*: at each
-//! atom and bond so marked, the molecule states what the ideal
-//! coordinates show, or the model's if there are no ideal ones
-//! ([`Component::stereo_from`]). Where no coordinates are given, or they
-//! do not show it, the molecule states nothing, and
-//! [`Component::unread_centres`] and [`Component::unread_bonds`] say
-//! where.
+//! Stereochemistry is perceived from those coordinates. The CCD labels
+//! each stereocentre `R` or `S` and each stereo double bond `E` or `Z`. A
+//! molecule does not store these labels, and conversion to the
+//! representation that it does store would need a ranking of the
+//! neighbours by the CIP rules. The labels are therefore used only to
+//! identify the stereo atoms and bonds. The configuration of each one comes
+//! from the ideal coordinates, or from the model coordinates if there are
+//! no ideal ones ([`Component::stereo_from`]). If there are no coordinates,
+//! or they do not determine the configuration, the molecule records no
+//! stereo for that atom or bond. [`Component::unread_centres`] and
+//! [`Component::unread_bonds`] list those atoms and bonds.
 
 use mm_core::{
     AromaticOrder, Atom, AtomId, AtomMap, BondError, BondId, BondOrder, BuildError, Element,
@@ -48,7 +50,7 @@ pub struct Component {
     id: String,
     name: Option<String>,
     molecule: Molecule,
-    /// Every atom by its name, in the molecule's order.
+    /// The name of every atom, in the atom order of the molecule.
     names: Locants,
     leaving: AtomMap<bool>,
     ideal: Option<Positions>,
@@ -58,37 +60,39 @@ pub struct Component {
     unread_bonds: Vec<BondId>,
 }
 
-/// One of the two sets of coordinates the CCD gives for a component.
+/// One of the two sets of coordinates that the CCD gives for a component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Coordinates {
-    /// Worked out by a program from the atoms and bonds alone, with ideal
-    /// bond lengths and angles: `pdbx_model_Cartn_x_ideal` and its y and
-    /// z.
+    /// Coordinates calculated by a program from the atoms and bonds alone,
+    /// with ideal bond lengths and angles: `pdbx_model_Cartn_x_ideal` and
+    /// the matching y and z columns.
     Ideal,
-    /// As the component was found in one structure of the PDB:
-    /// `model_Cartn_x` and its y and z.
+    /// Coordinates of the component in one structure of the PDB:
+    /// `model_Cartn_x` and the matching y and z columns.
     Model,
 }
 
-/// Why a component has no conformer from one of its sets of coordinates.
+/// The reason that a component has no conformer from one of its sets of
+/// coordinates.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum NoConformer {
-    /// The set is not given, or not for every atom.
+    /// The set is absent, or it does not have coordinates for every atom.
     #[error("the component does not give those coordinates for every atom")]
     NotGiven,
-    /// The set shows other stereo than the molecule states, which was
-    /// read from the other set: the two disagree.
+    /// The stereo of the coordinates in the set is different from the stereo
+    /// of the molecule. The stereo of the molecule was perceived from the
+    /// other set, so the two sets disagree.
     #[error(transparent)]
     Stereo(#[from] StereoMismatch),
 }
 
 impl Component {
-    /// The component's identifier: `"GLY"`, `"HOH"`.
+    /// Returns the identifier of the component: `"GLY"`, `"HOH"`.
     pub fn id(&self) -> &str {
         &self.id
     }
 
-    /// The component's name, as the CCD gives it: `"GLYCINE"`.
+    /// Returns the name of the component, as the CCD gives it: `"GLYCINE"`.
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
     }
@@ -101,44 +105,49 @@ impl Component {
         self.molecule
     }
 
-    /// The atom the component names `name`: `"CA"`, `"OXT"`.
+    /// Returns the atom that has the name `name` in the component, for
+    /// example `"CA"` or `"OXT"`. Returns `None` if no atom has that name.
     pub fn atom(&self, name: &str) -> Option<AtomId> {
         self.names.atom(name)
     }
 
-    /// The name the component gives atom `id`.
+    /// Returns the name of atom `id` in the component.
     ///
     /// # Panics
     ///
-    /// If `id` is not an atom of this component's molecule.
+    /// Panics if `id` is not an atom of the molecule of this component.
     pub fn atom_name(&self, id: AtomId) -> &str {
         self.names
             .label(id)
             .unwrap_or_else(|| panic!("{id:?} is not in this component"))
     }
 
-    /// The component's atom names as a numbering: every atom, by the
-    /// name the component gives it.
+    /// Returns the atom names of the component as [`Locants`]: every atom,
+    /// labelled with its name in the component.
     pub fn locants(&self) -> &Locants {
         &self.names
     }
 
-    /// Whether `atom` is one that leaves when the component is joined to
-    /// another: the CCD's `pdbx_leaving_atom_flag`. An amino acid's `OXT`
-    /// is, with the hydrogen on it and one of the nitrogen's, which
-    /// together are the water lost in making a peptide bond.
+    /// Returns `true` if `atom` is a leaving atom: an atom that is removed
+    /// when the component bonds to another component. This is the
+    /// `pdbx_leaving_atom_flag` of the CCD.
     ///
-    /// A component written without the flag has no such atoms.
+    /// For example, the leaving atoms of an amino acid are `OXT`, the
+    /// hydrogen on `OXT` and one hydrogen of the nitrogen. Together they are
+    /// the water that is lost when a peptide bond forms.
+    ///
+    /// A component that does not have the flag has no leaving atoms.
     ///
     /// # Panics
     ///
-    /// If `atom` is not an atom of this component's molecule.
+    /// Panics if `atom` is not an atom of the molecule of this component.
     pub fn leaves(&self, atom: AtomId) -> bool {
         self.leaving[atom]
     }
 
-    /// Where one of the component's sets of coordinates puts each atom,
-    /// if the component gives that set for every atom.
+    /// Returns the position of each atom in one of the sets of coordinates
+    /// of the component, or `None` if the component does not give that set
+    /// for every atom.
     pub fn positions(&self, coordinates: Coordinates) -> Option<&Positions> {
         match coordinates {
             Coordinates::Ideal => self.ideal.as_ref(),
@@ -146,13 +155,19 @@ impl Component {
         }
     }
 
-    /// The component in the shape one of its sets of coordinates gives
-    /// it.
+    /// Returns the component as a conformer with one of its sets of
+    /// coordinates.
     ///
-    /// The set the molecule's stereo was read from
-    /// ([`stereo_from`](Self::stereo_from)) always makes one. The other
-    /// does unless it shows other stereo, which is a fault in the
-    /// component.
+    /// # Errors
+    ///
+    /// Returns [`NoConformer::NotGiven`] if the component does not give
+    /// that set for every atom.
+    ///
+    /// Returns [`NoConformer::Stereo`] if the stereo of the coordinates is
+    /// different from the stereo of the molecule. This cannot occur for
+    /// the set that the stereo was perceived from
+    /// ([`stereo_from`](Self::stereo_from)). For the other set, it shows
+    /// an inconsistency in the component.
     pub fn conformer(&self, coordinates: Coordinates) -> Result<Conformer<'_>, NoConformer> {
         let positions = self.positions(coordinates).ok_or(NoConformer::NotGiven)?;
         Conformer::new(&self.molecule, positions).map_err(|e| match e {
@@ -163,27 +178,36 @@ impl Component {
         })
     }
 
-    /// Which coordinates the molecule's stereo was read from: the ideal
-    /// ones, or the model's where no ideal ones are given. `None` if
-    /// neither is given, and the molecule then states no stereo.
+    /// Returns the set of coordinates that the stereo of the molecule was
+    /// perceived from: the ideal coordinates, or the model coordinates if
+    /// there are no ideal ones. Returns `None` if the component has neither
+    /// set. The molecule then has no stereo.
     pub fn stereo_from(&self) -> Option<Coordinates> {
         self.stereo_from
     }
 
-    /// The atoms the CCD marks as stereocentres, `R` or `S`, whose
-    /// handedness the molecule does not state: no coordinates are given,
-    /// or they do not show it.
+    /// Returns the atoms that the CCD labels as stereocentres (`R` or `S`)
+    /// but whose configuration the molecule does not record. This occurs
+    /// if there are no coordinates, or if the coordinates do not determine
+    /// the configuration.
     pub fn unread_centres(&self) -> &[AtomId] {
         &self.unread_centres
     }
 
-    /// The bonds the CCD marks `E` or `Z` whose geometry the molecule
-    /// does not state: no coordinates are given, or they do not show it.
+    /// Returns the bonds that the CCD labels `E` or `Z` but whose
+    /// configuration the molecule does not record. This occurs if there are
+    /// no coordinates, or if the coordinates do not determine the
+    /// configuration.
     pub fn unread_bonds(&self) -> &[BondId] {
         &self.unread_bonds
     }
 
-    /// Reads a component from its CIF data block.
+    /// Parses a component from its CIF data block.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ComponentError`] if a required category, column or value
+    /// is missing, or if an atom or a bond is not valid.
     pub fn from_block(block: &Block<'_>) -> Result<Component, ComponentError> {
         read_component(block).map_err(|kind| ComponentError {
             component: block.name.to_owned(),
@@ -192,7 +216,7 @@ impl Component {
     }
 }
 
-/// Why a file of components could not be read.
+/// The reason that a file of components could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum Error {
     #[error(transparent)]
@@ -201,11 +225,11 @@ pub enum Error {
     Component(#[from] ComponentError),
 }
 
-/// Why one component could not be read.
+/// The reason that one component could not be parsed.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("component {component}: {kind}")]
 pub struct ComponentError {
-    /// The name of the component's data block, which is its id.
+    /// The name of the data block of the component, which is its id.
     pub component: String,
     pub kind: ComponentErrorKind,
 }
@@ -240,8 +264,8 @@ pub enum ComponentErrorKind {
         atom_2: String,
         order: String,
     },
-    /// A triple bond flagged aromatic: in a Kekulé form an aromatic bond
-    /// is single or double.
+    /// A triple bond has the aromatic flag. In a Kekulé form, an aromatic
+    /// bond is single or double.
     #[error("bond {atom_1}-{atom_2}: a triple bond cannot be aromatic")]
     AromaticTriple { atom_1: String, atom_2: String },
     #[error(transparent)]
@@ -250,14 +274,19 @@ pub enum ComponentErrorKind {
     Kekule(#[from] KekuleError),
 }
 
-/// Reads every component in `input`, a CCD file such as `components.cif` or
-/// one component's own file.
+/// Parses every component in `input`. The input is a CCD file, such as
+/// `components.cif` or the file of one component.
+///
+/// # Errors
+///
+/// Returns the first [`enum@Error`] found: a CIF syntax error or a component
+/// that is not valid.
 pub fn parse(input: &str) -> Result<Vec<Component>, Error> {
     components(input).collect()
 }
 
-/// Reads the components of `input` one at a time, for files too large to
-/// hold parsed all at once.
+/// Parses the components of `input` one at a time. Use this for files that
+/// are too large to keep in memory in parsed form.
 pub fn components(input: &str) -> impl Iterator<Item = Result<Component, Error>> + '_ {
     cif::blocks(input).map(|block| Ok(Component::from_block(&block?)?))
 }
@@ -401,7 +430,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
     })
 }
 
-/// The columns of `_chem_comp_atom` holding x, y and z.
+/// The columns of `_chem_comp_atom` that contain x, y and z.
 const IDEAL: [&str; 3] = [
     "pdbx_model_Cartn_x_ideal",
     "pdbx_model_Cartn_y_ideal",
@@ -409,17 +438,17 @@ const IDEAL: [&str; 3] = [
 ];
 const MODEL: [&str; 3] = ["model_Cartn_x", "model_Cartn_y", "model_Cartn_z"];
 
-/// Whether the row's `pdbx_stereo_config` is one of `marks`: `R` or `S`
-/// for an atom, `E` or `Z` for a bond. Anything else, `N` or nothing, is
-/// no stereo.
+/// Returns `true` if the `pdbx_stereo_config` of the row is one of
+/// `marks`: `R` or `S` for an atom, `E` or `Z` for a bond. Any other value
+/// (`N` or no value) means no stereo.
 fn marked(row: &Row<'_, '_>, marks: &[&str]) -> bool {
     row.get("pdbx_stereo_config")
         .and_then(Value::as_text)
         .is_some_and(|config| marks.iter().any(|mark| config.eq_ignore_ascii_case(mark)))
 }
 
-/// Where `columns` put the atom of `row`, or `None` if they do not say:
-/// a column is not there, or holds `?` or `.`.
+/// Returns the position that `columns` give the atom of `row`. Returns
+/// `Ok(None)` if a column is absent or its value is `?` or `.`.
 fn point(
     row: &Row<'_, '_>,
     atom: &str,
@@ -458,7 +487,8 @@ fn column<'a>(
         .ok_or(Kind::MissingColumn { category, column })
 }
 
-/// A column that must hold a value, not `?` or `.`.
+/// Returns the value of a column that must have a value other than `?`
+/// or `.`.
 fn required<'a>(
     row: &Row<'_, 'a>,
     category: &'static str,
@@ -472,9 +502,9 @@ fn required<'a>(
         })
 }
 
-/// The element a CCD type symbol names, and the isotope if the symbol names
-/// one. The CCD writes two-letter symbols in capitals (`CL`, `FE`); some
-/// files write deuterium as `D`.
+/// Returns the element for a CCD type symbol, and the isotope if the
+/// symbol specifies one. The CCD writes two-letter symbols in capitals
+/// (`CL`, `FE`). Some files write deuterium as `D`.
 fn element(symbol: &str) -> Option<(Element, Option<u16>)> {
     if symbol.eq_ignore_ascii_case("D") {
         return Some((Element::Hydrogen, Some(2)));
@@ -485,15 +515,16 @@ fn element(symbol: &str) -> Option<(Element, Option<u16>)> {
     Some((Element::from_symbol(&format!("{first}{rest}"))?, None))
 }
 
-/// What a CCD bond order code says.
+/// The meaning of a CCD bond order code.
 enum Order {
     Kekule(BondOrder),
-    /// `AROM`: aromatic, with the Kekulé order left open.
+    /// `AROM`: aromatic, with no Kekulé order given.
     Aromatic,
 }
 
-/// The CCD's bond order codes. It also has `DELO`, `PI`, `POLY` and `QUAD`,
-/// which a molecule cannot yet hold.
+/// Returns the bond order for a CCD bond order code, or `None` for a code
+/// that is not supported. The CCD also has `DELO`, `PI`, `POLY` and
+/// `QUAD`, which a molecule cannot represent yet.
 fn bond_order(code: &str) -> Option<Order> {
     match code.to_ascii_uppercase().as_str() {
         "SING" => Some(Order::Kekule(BondOrder::Single)),

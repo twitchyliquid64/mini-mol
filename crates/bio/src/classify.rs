@@ -1,4 +1,4 @@
-//! Saying what kind of molecule a molecule is: [`classify`].
+//! Classifies a molecule by kind: [`classify`].
 
 use mm_core::{Element, Molecule, UnknownHydrogens};
 
@@ -8,52 +8,60 @@ use crate::nucleic::find_nucleic_acids;
 use crate::sugar::find_saccharides;
 use crate::{Chain, End, Lipid, NucleicAcid, Peptide, Residue, Saccharide};
 
-/// What a molecule is, of the kinds this crate knows.
+/// The kind of a molecule, from the kinds that this crate recognises.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Classification {
-    /// A free amino acid and nothing else: both ends of its backbone
-    /// [`End::Free`]. Its [`Residue::amino_acid`] is `None` if it is not
-    /// one of the twenty or a variant of one, such as phosphoserine.
+    /// A free amino acid and nothing else. Both ends of its backbone are
+    /// [`End::Free`]. If it is not one of the twenty standard amino acids
+    /// or a variant of one (such as phosphoserine), its
+    /// [`Residue::amino_acid`] is `None`.
     AminoAcid(Residue),
-    /// One amino acid residue and nothing else, as cut from a chain: an
-    /// end of its backbone is [`End::Open`].
+    /// One amino acid residue and nothing else, as cut from a chain. At
+    /// least one end of its backbone is [`End::Open`].
     AminoAcidResidue(Residue),
-    /// Holds two or more residues joined by peptide bonds. The longest
-    /// such run, and the first of those if several are as long.
+    /// A molecule that contains two or more residues joined by peptide
+    /// bonds. The value is the longest such chain. If several chains have
+    /// that length, the value is the first of them.
     Peptide(Peptide),
-    /// Holds a nucleoside or nucleotide, or a run of them: DNA or RNA by
-    /// [`NucleicAcid::kind`]. The longest run, and the first of those.
+    /// A molecule that contains a nucleoside, a nucleotide or a chain of
+    /// them. [`NucleicAcid::kind`] returns whether it is DNA or RNA. The
+    /// value is the longest chain, or the first of the longest chains.
     NucleicAcid(NucleicAcid),
-    /// A simple sugar and nothing else: one monosaccharide, or several
-    /// joined by glycosidic bonds.
+    /// A sugar and nothing else: one monosaccharide, or several
+    /// monosaccharides joined by glycosidic bonds.
     Saccharide(Saccharide),
     /// A fatty acid, glyceride or phospholipid and nothing else, or a
-    /// molecule with the rings of a steroid.
+    /// molecule that contains the steroid ring system.
     Lipid(Lipid),
-    /// None of these. [`mm_algo::functional_groups`] says what groups it
-    /// has.
+    /// None of these kinds. To find its functional groups, use
+    /// [`mm_algo::functional_groups`].
     Other,
 }
 
-/// What `mol` is.
+/// Returns the kind of `mol`.
 ///
-/// A peptide or nucleic acid may have other things on it, such as caps on
-/// its ends or residues not known, which read as `X` or `N` in its
-/// sequence. An amino acid or residue is only that, though its nitrogen
-/// may be methylated: alanine is an amino acid, N-acetylalanine is
-/// [`Classification::Other`], though [`residues`](crate::residues) finds
-/// the alanine in it and the cap on it. Likewise a sugar with anything on
-/// its oxygens, such as a glycoside's methyl or a phosphate, is `Other`,
-/// though [`saccharides`] finds the sugar.
+/// A peptide or nucleic acid can have other groups attached, such as caps
+/// on its ends. It can also contain unrecognised residues, which are
+/// written `X` or `N` in its sequence.
 ///
-/// `Err` if any atom's hydrogen count is not known
-/// ([`Molecule::check_hydrogens`]).
+/// An amino acid or residue must be the whole molecule, except that its
+/// nitrogen can be methylated. Alanine is an amino acid. N-acetylalanine
+/// is [`Classification::Other`], but [`residues`](crate::residues) finds
+/// the alanine in it and the cap on it. In the same way, a sugar with a
+/// substituent on an oxygen, such as the methyl of a glycoside or a
+/// phosphate, is `Other`, but [`saccharides`](crate::saccharides) finds
+/// the sugar.
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
+/// unknown ([`Molecule::check_hydrogens`]).
 pub fn classify(mol: &Molecule) -> Result<Classification, UnknownHydrogens> {
     mol.check_hydrogens()?;
     Ok(find_classification(mol))
 }
 
-/// [`classify`], on a molecule whose hydrogen counts are known.
+/// Implements [`classify`] for a molecule whose hydrogen counts are known.
 pub(crate) fn find_classification(mol: &Molecule) -> Classification {
     if let Some(found) = longest(find_nucleic_acids(mol), Chain::len) {
         return Classification::NucleicAcid(found);
@@ -90,7 +98,8 @@ pub(crate) fn find_classification(mol: &Molecule) -> Classification {
         .unwrap_or(Classification::Other)
 }
 
-/// What `mol` is if `residue`, the only one in it, is all there is of it.
+/// Returns the classification of `mol` if `residue`, its only residue, is
+/// the whole molecule.
 fn lone_residue(mol: &Molecule, residue: &Residue) -> Option<Classification> {
     let is_heavy = |element| element != Element::Hydrogen;
     let heavy_atoms = mol.atoms().filter(|atom| is_heavy(atom.element)).count();
@@ -114,7 +123,7 @@ fn lone_residue(mol: &Molecule, residue: &Residue) -> Option<Classification> {
     }
 }
 
-/// The first of the longest of `runs`.
+/// Returns the first of the longest of `runs`.
 fn longest<T>(runs: Vec<T>, len: impl Fn(&T) -> usize) -> Option<T> {
     let most = runs.iter().map(&len).max()?;
     runs.into_iter().find(|run| len(run) == most)

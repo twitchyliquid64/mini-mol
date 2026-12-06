@@ -1,20 +1,23 @@
-//! Stereo as coordinates show it: which hand a tetrahedral centre has, and
-//! whether a double bond is cis or trans.
+//! Stereochemistry from coordinates: the configuration of a tetrahedral
+//! centre, and the cis or trans geometry of a double bond.
 //!
-//! A molecule states stereo against its atoms
-//! ([`Tetrahedral`](mm_core::Tetrahedral), [`BondStereo`](mm_core::BondStereo))
-//! and coordinates show it by where the atoms are. The two meet here, in
-//! both directions:
+//! A molecule records stereochemistry relative to its atoms
+//! ([`Tetrahedral`](mm_core::Tetrahedral), [`BondStereo`](mm_core::BondStereo)).
+//! Coordinates define it through the positions of the atoms. This module
+//! converts between the two in both directions:
 //!
-//! - A [`Conformer`](crate::Conformer) is checked against what its
-//!   molecule states, so one cannot be made of the mirror image.
-//! - [`perceive_stereo`] reads stereo from coordinates and states it on
-//!   the molecule, for a source whose coordinates are what is known.
+//! - [`Conformer::new`](crate::Conformer::new) checks the coordinates
+//!   against the stereochemistry of the molecule, so a conformer cannot
+//!   have the coordinates of the mirror image.
+//! - [`perceive_stereo`] determines the stereochemistry from the
+//!   coordinates and records it on the molecule. Use it for a source
+//!   that gives coordinates but no stereo descriptors.
 //!
-//! Coordinates do not always say. A centre whose four neighbours lie near
-//! one plane has no hand to read, and neither has a double bond twisted
-//! near a right angle. Those are *not shown*, which is neither one answer
-//! nor the other, and nothing here guesses.
+//! Coordinates do not always define the stereochemistry. A centre whose
+//! four neighbours are almost coplanar has no configuration, and a
+//! double bond twisted by about 90° is neither cis nor trans. The
+//! functions report such a case as *not shown* and do not guess a
+//! result.
 
 use mm_core::{
     AtomId, BondId, BondOrder, Geometry, Hydrogens, Molecule, MoleculeBuilder, Neighbour, Winding,
@@ -24,29 +27,33 @@ use thiserror::Error;
 use crate::positions::Positions;
 use crate::{Angle, Vec3, dihedral};
 
-/// Six times the volume of the tetrahedron whose corners are the ends of
-/// unit bonds, below which a centre is too flat to have a hand. A regular
-/// tetrahedron has 3.08, and four neighbours in a plane 0.
+/// The threshold below which a centre is too flat to have a
+/// configuration. The measured value is six times the volume of the
+/// tetrahedron whose vertices are the ends of unit vectors along the
+/// four bonds. It is 3.08 for a regular tetrahedron and 0 for four
+/// coplanar neighbours.
 const FLAT: f64 = 0.6;
 
-/// How long the sum of three unit bonds must be for the fourth place,
-/// opposite it, to be somewhere. Three bonds of a regular tetrahedron sum
-/// to 1, and three in a plane at 120° to 0.
+/// The smallest length of the sum of three unit bond vectors for which
+/// the fourth position, opposite the sum, is defined. The length is 1
+/// for three bonds of a regular tetrahedron and 0 for three coplanar
+/// bonds at 120°.
 const PLANAR: f64 = 0.3;
 
-/// A double bond turned further than this from flat is neither cis nor
-/// trans.
+/// The largest twist of a double bond from planar for which the bond is
+/// cis or trans.
 const TWISTED: Angle = Angle::from_degrees(60.0);
 
-/// What coordinates show at a tetrahedral centre.
+/// The result of reading a tetrahedral centre from coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Seen {
     Winding(Winding),
-    /// The neighbours are there, but too near one plane.
+    /// The neighbours have positions, but they are too close to one
+    /// plane.
     Flat,
-    /// No coordinates could show it: more than one of the four is a
-    /// hydrogen held as a count or a lone pair, neither of which is
-    /// anywhere.
+    /// No coordinates can define the configuration: more than one of
+    /// the four neighbours is an implicit hydrogen or a lone pair, which
+    /// have no position.
     NoWayToShow,
 }
 
@@ -91,22 +98,29 @@ pub(crate) fn seen(positions: &Positions, centre: AtomId, neighbours: [Neighbour
     }
 }
 
-/// The handedness the coordinates show at `centre`: looking from the
-/// first of `neighbours` towards it, the way the other three run in the
-/// order given. This is how a [`Tetrahedral`](mm_core::Tetrahedral) holds
-/// a centre, so the two compare directly.
+/// Returns the configuration of `centre` in the coordinates, as a
+/// winding.
 ///
-/// One of the four may be a hydrogen held as a count or a lone pair,
-/// which has no position: it is taken to be opposite the other three.
+/// In a view from the first of `neighbours` towards the centre, the
+/// winding is the direction (clockwise or anticlockwise) of the other
+/// three neighbours in the given order. A
+/// [`Tetrahedral`](mm_core::Tetrahedral) records a centre in the same
+/// form, so you can compare the two directly.
 ///
-/// `None` if the coordinates show no hand: the four lie near one plane, a
-/// neighbour is on top of the centre, or more than one of the four has no
-/// position.
+/// One of the four neighbours can be an implicit hydrogen or a lone
+/// pair, which has no position. The function puts it opposite the other
+/// three.
+///
+/// Returns `None` if the coordinates define no configuration:
+///
+/// - the four neighbours are almost coplanar,
+/// - a neighbour has the same position as the centre, or
+/// - more than one of the four neighbours has no position.
 ///
 /// # Panics
 ///
-/// If `centre` or a neighbour is not an atom of the molecule the
-/// positions are for.
+/// Panics if `centre` or a neighbour is out of range for the molecule
+/// of the positions.
 pub fn shown_winding(
     positions: &Positions,
     centre: AtomId,
@@ -118,18 +132,21 @@ pub fn shown_winding(
     }
 }
 
-/// How the coordinates show `x` and `y` across the double bond between
-/// `a` and `b`, where `x` is bonded to `a` and `y` to `b`: cis if they are
-/// on the same side, trans if not.
+/// Returns the geometry of `x` and `y` across the double bond between
+/// `a` and `b` in the coordinates, where `x` is bonded to `a` and `y` to
+/// `b`.
 ///
-/// `None` if the coordinates show neither: the bond is twisted more than
-/// 60° from flat, or `x`, `a` and `b` are in a straight line, or `a`, `b`
-/// and `y` are.
+/// The geometry is cis if `x` and `y` are on the same side of the bond
+/// and trans if they are on opposite sides.
+///
+/// Returns `None` if the coordinates define neither: the bond is twisted
+/// more than 60° from planar, or `x`, `a` and `b` are collinear, or `a`,
+/// `b` and `y` are.
 ///
 /// # Panics
 ///
-/// If any of the four is not an atom of the molecule the positions are
-/// for.
+/// Panics if any of the four ids is out of range for the molecule of
+/// the positions.
 pub fn shown_geometry(
     positions: &Positions,
     x: AtomId,
@@ -147,19 +164,21 @@ pub fn shown_geometry(
     }
 }
 
-/// How coordinates fail to show a stereo arrangement a molecule states.
+/// The way in which coordinates disagree with a stereo element that a
+/// molecule specifies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Disagreement {
-    /// They show the other one: the centre's mirror image, or cis for
-    /// trans.
+    /// The coordinates have the opposite arrangement: the mirror image
+    /// of the centre, or cis in place of trans.
     Opposite,
-    /// They show neither: the centre is flat, or the double bond twisted
-    /// near a right angle.
+    /// The coordinates define neither arrangement: the centre is almost
+    /// planar, or the double bond is twisted by about 90°.
     NotShown,
 }
 
-/// Coordinates do not show the stereo a molecule states: every centre and
-/// double bond where they do not, and how.
+/// The error for coordinates that disagree with the stereochemistry of
+/// a molecule. It lists every centre and double bond that disagrees,
+/// each with the kind of disagreement.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error(
     "the coordinates do not show the stereo stated at {} and {}",
@@ -167,9 +186,9 @@ pub enum Disagreement {
     count(bonds.len(), "double bond")
 )]
 pub struct StereoMismatch {
-    /// The centres, in order of atom.
+    /// The tetrahedral centres, in order of atom id.
     pub centres: Vec<(AtomId, Disagreement)>,
-    /// The double bonds, in order of bond.
+    /// The double bonds, in order of bond id.
     pub bonds: Vec<(BondId, Disagreement)>,
 }
 
@@ -180,8 +199,9 @@ fn count(n: usize, what: &str) -> String {
     }
 }
 
-/// Checks every centre and double bond `molecule` states against
-/// `positions`, which must be for it.
+/// Checks `positions` against every tetrahedral centre and double-bond
+/// geometry that `molecule` specifies. `positions` must be for
+/// `molecule`.
 pub(crate) fn check(molecule: &Molecule, positions: &Positions) -> Result<(), StereoMismatch> {
     let centres: Vec<_> = molecule
         .stereocentres()
@@ -217,62 +237,77 @@ pub(crate) fn check(molecule: &Molecule, positions: &Positions) -> Result<(), St
     }
 }
 
-/// A molecule with stereo read from coordinates: what [`perceive_stereo`]
-/// gives.
+/// A molecule with stereochemistry determined from coordinates. This is
+/// the return type of [`perceive_stereo`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Perceived {
-    /// The molecule, with the same atoms and bonds under the same ids,
-    /// stating what the coordinates show at each centre and double bond
-    /// that was asked about.
+    /// The molecule, with the same atoms and bonds under the same ids.
+    /// At each requested centre and double bond, it records the
+    /// stereochemistry of the coordinates.
     pub molecule: Molecule,
-    /// The centres asked about where the coordinates show no hand, or
-    /// which are not the shape of a centre at all. In the order asked.
+    /// The requested centres for which the coordinates define no
+    /// configuration, or which do not have the connectivity of a
+    /// tetrahedral centre. They are in the order requested.
     pub unclear_centres: Vec<AtomId>,
-    /// The bonds asked about where the coordinates show neither cis nor
-    /// trans, or which are not double bonds with one or two neighbours at
-    /// each end. In the order asked.
+    /// The requested bonds for which the coordinates define neither cis
+    /// nor trans, or which are not double bonds with one or two other
+    /// neighbours at each end. They are in the order requested.
     pub unclear_bonds: Vec<BondId>,
 }
 
-/// Positions were put to a molecule they are not for: it has a different
+/// The error for positions used with a molecule that has a different
 /// number of atoms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("positions for {positions} atoms do not fit a molecule of {molecule} atoms")]
 pub struct NotForThisMolecule {
-    /// How many atoms the positions are for.
+    /// The number of atoms that the positions are for.
     pub positions: usize,
-    /// How many the molecule has.
+    /// The number of atoms in the molecule.
     pub molecule: usize,
 }
 
-/// States on `molecule` the stereo that `positions` show: the hand of
-/// each of `centres`, and cis or trans across each of `bonds`.
+/// Determines stereochemistry from `positions` and records it on a copy
+/// of `molecule`: the configuration of each of `centres`, and the cis or
+/// trans geometry of each of `bonds`.
 ///
-/// For a source whose coordinates are what is known, a file of a
-/// structure say, where the molecule's stereo is whatever the atoms'
-/// places make it. The result agrees with the coordinates wherever it was
-/// read from them, so it and `positions` make a
-/// [`Conformer`](crate::Conformer) unless stereo `molecule` already stated
-/// elsewhere does not.
+/// Use this function for a source that gives coordinates but no stereo
+/// descriptors, such as a structure file. The result agrees with the
+/// coordinates at every centre and bond that the function read. The
+/// result and `positions` therefore make a valid
+/// [`Conformer`](crate::Conformer), unless stereochemistry that
+/// `molecule` already specified at other atoms or bonds disagrees with
+/// the coordinates.
 ///
-/// It reads where it is told to. Which atoms *could* be stereocentres is
-/// a question about the molecule's symmetry that this does not answer:
-/// ask about a methyl carbon and it is given a hand, as SMILES would give
-/// it one if written `[C@H]`. The source usually says where, as the CCD
-/// does.
+/// The function reads only the centres and bonds that you request. It
+/// does not determine which atoms can be stereocentres, because that
+/// depends on the symmetry of the molecule. For example, if you request
+/// a methyl carbon, the function gives it a configuration, as SMILES
+/// does for `[C@H]`. The source usually identifies the stereocentres,
+/// as the CCD does.
 ///
-/// A centre is read if it has four neighbours and no other hydrogens, or
-/// three and either one hydrogen held as a count or none, a lone pair
-/// then taking the fourth place. A bond is read if it is double and each
-/// end has one or two other neighbours. Anything else asked about, and
-/// anything the coordinates do not show (see [`shown_winding`] and
-/// [`shown_geometry`]), is listed as unclear and keeps whatever
-/// `molecule` stated there.
+/// The function reads a centre if the atom has one of these:
+///
+/// - four neighbour atoms and no implicit hydrogens,
+/// - three neighbour atoms and one implicit hydrogen, or
+/// - three neighbour atoms and no implicit hydrogens. A lone pair then
+///   takes the fourth position.
+///
+/// The function reads a bond if it is a double bond and each end has one
+/// or two other neighbours. The result lists as unclear every other
+/// requested centre or bond, and every one for which the coordinates
+/// define no stereochemistry (see [`shown_winding`] and
+/// [`shown_geometry`]). An unclear centre or bond keeps the
+/// stereochemistry that `molecule` specified for it.
+///
+/// # Errors
+///
+/// Returns [`NotForThisMolecule`] if the number of positions is not
+/// equal to the number of atoms in `molecule`.
 ///
 /// # Panics
 ///
-/// If one of `centres` or `bonds` is out of range, which means it came
-/// from a different molecule.
+/// Panics if one of `centres` or `bonds` is out of range for
+/// `molecule`. This occurs when the id is from a different molecule.
 pub fn perceive_stereo(
     molecule: &Molecule,
     positions: &Positions,
@@ -330,9 +365,10 @@ pub fn perceive_stereo(
     })
 }
 
-/// The four neighbours of `centre` if it is the shape of a tetrahedral
-/// centre: its atoms, made up to four by one hydrogen held as a count or,
-/// if it is known to have none, a lone pair.
+/// Returns the four neighbours of `centre` if it has the connectivity of
+/// a tetrahedral centre. These are its neighbour atoms and, if there are
+/// only three, one implicit hydrogen or (if the atom has no implicit
+/// hydrogens) a lone pair.
 fn neighbours(molecule: &Molecule, centre: AtomId) -> Option<[Neighbour; 4]> {
     let atom = molecule.atom(centre);
     let mut neighbours: Vec<Neighbour> = atom.neighbours().map(|n| n.id().into()).collect();
@@ -345,8 +381,9 @@ fn neighbours(molecule: &Molecule, centre: AtomId) -> Option<[Neighbour; 4]> {
     neighbours.try_into().ok()
 }
 
-/// The lowest neighbour of `end` other than `other`, the far end of its
-/// double bond, if it has one such neighbour or two.
+/// Returns the neighbour of `end` with the lowest id, other than `other`
+/// (the opposite end of the double bond). Returns `None` unless `end`
+/// has one or two such neighbours.
 fn reference(molecule: &Molecule, end: AtomId, other: AtomId) -> Option<AtomId> {
     let off = || {
         molecule

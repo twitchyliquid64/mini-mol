@@ -1,58 +1,70 @@
-//! Atoms in each other's way.
+//! Steric clashes: pairs of atoms that are too close together.
 
 use mm_core::{AtomId, AtomMap, AtomRef, Element, Molecule};
 
 use crate::conformer::Conformer;
 use crate::grid::Grid;
 
-/// How far two atoms may overlap before [`clashes`] is usually asked to
-/// call it a clash, in ångströms: the 0.4 Å of MolProbity's clash score.
+/// The usual tolerance to pass to [`clashes`], in ångströms: two atoms
+/// clash if they overlap by more than this. The value, 0.4 Å, is the
+/// cutoff of the MolProbity clash score.
 pub const CLASH_TOLERANCE: f64 = 0.4;
 
-/// How much nearer than their radii allow a hydrogen bond's two atoms may
-/// come, in ångströms: a hydrogen on an oxygen sits 1.8 to 2.0 Å from the
-/// oxygen it is given to, where their radii sum to 2.6.
+/// The reduction of the allowed distance between the two atoms of a
+/// possible hydrogen bond, in ångströms. For example, in an O–H···O
+/// hydrogen bond the hydrogen is 1.8 to 2.0 Å from the acceptor oxygen,
+/// but the sum of their van der Waals radii is 2.6 Å.
 const HYDROGEN_BOND: f64 = 0.6;
 
-/// Atoms this many bonds apart or fewer are held where they are by the
-/// bonds between them, and are never a clash.
+/// The largest number of bonds between two atoms for which the pair is
+/// never a clash. The bonds between such atoms constrain their distance.
 const BONDS_APART: usize = 3;
 
-/// Two atoms nearer than they should be.
+/// A pair of atoms that are closer together than their radii allow.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Clash {
-    /// The two atoms, the lower first.
+    /// The two atoms, with the lower id first.
     pub atoms: (AtomId, AtomId),
-    /// How far apart they are, in ångströms.
+    /// The distance between the atoms, in ångströms.
     pub distance: f64,
-    /// How much nearer that is than they may come: the sum of their van
-    /// der Waals radii, less the allowance of a hydrogen bond if they
-    /// could make one, less the distance.
+    /// The overlap, in ångströms: the allowed distance minus the actual
+    /// distance. The allowed distance is the sum of the van der Waals
+    /// radii, minus 0.6 Å if the atoms could form a hydrogen bond.
     pub overlap: f64,
 }
 
-/// Every two atoms of `conformer` that overlap by more than `tolerance`
-/// ångströms, the worst first. [`CLASH_TOLERANCE`] is the usual
-/// tolerance; zero finds every pair nearer than their radii allow, and a
-/// negative one near misses too.
+/// Returns every pair of atoms of `conformer` that overlap by more than
+/// `tolerance` ångströms, sorted by decreasing overlap.
 ///
-/// Two atoms overlap when they are nearer than the sum of their van der
-/// Waals radii ([`Element::van_der_waals_radius`]). Three kinds of pair
-/// are judged otherwise:
+/// [`CLASH_TOLERANCE`] is the usual tolerance. A tolerance of zero
+/// returns every pair that is closer than the radii allow. A negative
+/// tolerance also returns pairs that are separated by a gap smaller
+/// than its magnitude. Pairs with equal overlap are in order of atom id.
 ///
-/// - Atoms three bonds apart or fewer are never a clash: the bonds
-///   between them hold them nearer than that.
-/// - Two atoms that could be the ends of a hydrogen bond may come 0.6 Å
-///   nearer: a hydrogen on a nitrogen, oxygen, sulfur or fluorine with a
-///   nitrogen, oxygen, sulfur, fluorine or chlorine, or two of those
-///   where one has a hydrogen held as a count, or of a count not known.
-/// - A metal is never in a clash. What is around a metal ion is
-///   coordinated to it, much nearer than van der Waals radii would have
-///   it, whether or not the molecule holds that as bonds.
+/// Two atoms overlap if their distance is less than the sum of their
+/// van der Waals radii ([`Element::van_der_waals_radius`]). There are
+/// three exceptions:
 ///
-/// Only atoms with positions can clash, so hydrogens held as counts are
-/// not seen. To ask only about clashes between two parts, a ligand and
-/// what is around it, keep those with one atom in each.
+/// - Atoms separated by three bonds or fewer are never a clash, because
+///   the bonds between them hold them closer than the sum of their
+///   radii.
+/// - Two atoms that could form a hydrogen bond are allowed to be 0.6 Å
+///   closer. Such a pair is an explicit hydrogen bonded to a nitrogen,
+///   oxygen, sulfur or fluorine, together with a nitrogen, oxygen,
+///   sulfur, fluorine or chlorine. It is also two nitrogen, oxygen,
+///   sulfur or fluorine atoms (or one of these and a chlorine) where
+///   one has implicit hydrogens or an unknown hydrogen count.
+/// - A pair that includes a metal is never a clash. The atoms around a
+///   metal ion are coordinated to it at distances much less than the
+///   sum of the van der Waals radii, whether or not the molecule
+///   records the coordination as bonds.
+///
+/// Only atoms with positions can clash, so the function ignores
+/// implicit hydrogens. To find only the clashes between two parts, such
+/// as a ligand and its environment, keep the pairs that have one atom
+/// in each part.
+///
+/// # Examples
 ///
 /// ```
 /// use mm_space::{CLASH_TOLERANCE, Conformer, Point3, Positions, clashes};
@@ -102,16 +114,18 @@ pub fn clashes(conformer: Conformer<'_>, tolerance: f64) -> Vec<Clash> {
     found
 }
 
-/// What an atom could be in a hydrogen bond.
+/// The role that an atom can have in a hydrogen bond.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
-    /// A hydrogen atom on an atom that gives hydrogen bonds.
+    /// An explicit hydrogen bonded to a hydrogen-bond donor (nitrogen,
+    /// oxygen, sulfur or fluorine).
     Hydrogen,
-    /// An atom that takes hydrogen bonds, with no hydrogen to give that
-    /// is not an atom of its own.
+    /// A hydrogen-bond acceptor that is not also a donor: a nitrogen,
+    /// oxygen, sulfur or fluorine with no implicit hydrogens, or a
+    /// chlorine.
     Acceptor,
-    /// One that takes them and may give one too: it has hydrogens held as
-    /// a count, or of a count not known.
+    /// An acceptor that can also be a donor: it has implicit hydrogens,
+    /// or its hydrogen count is unknown.
     Either,
 }
 
@@ -138,8 +152,8 @@ fn part(atom: AtomRef<'_>) -> Option<Part> {
     }
 }
 
-/// For each atom, the atoms `bonds` bonds from it or fewer, itself
-/// among them, sorted.
+/// Returns, for each atom, the sorted ids of the atoms that are at most
+/// `bonds` bonds from it. The list includes the atom itself.
 fn bonded_within(molecule: &Molecule, bonds: usize) -> AtomMap<Vec<AtomId>> {
     molecule
         .atoms()

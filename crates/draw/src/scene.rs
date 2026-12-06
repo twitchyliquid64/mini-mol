@@ -1,9 +1,11 @@
-//! A drawing before it is any kind of image: where each bond's lines and
-//! each atom's label go.
+//! The intermediate drawing of a molecule: the positions of the lines of
+//! each bond and of the label of each atom, independent of the output
+//! format.
 //!
-//! A [`Scene`] is the half of drawing that every kind of image shares. What
-//! differs between them is how big things are, which a [`Pen`] says, and
-//! how a label is set in type, which is asked of whoever makes the scene.
+//! A [`Scene`] is the part of a drawing that all output formats share.
+//! The formats differ in the dimensions of the drawing, which a [`Pen`]
+//! specifies, and in how a label is typeset, which the caller supplies
+//! as a function.
 
 use mm_core::AtomMap;
 use mm_layout::{Layout, Point};
@@ -11,7 +13,8 @@ use mm_layout::{Layout, Point};
 use crate::bond::{self, Shape};
 use crate::label::{self, Label};
 
-/// An upright box, in image coordinates: y runs down.
+/// An axis-aligned rectangle in image coordinates, in which y increases
+/// downwards.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Rect {
     pub left: f64,
@@ -21,7 +24,7 @@ pub(crate) struct Rect {
 }
 
 impl Rect {
-    /// The box that is just `point`.
+    /// Returns the zero-size rectangle at `point`.
     pub(crate) fn at(point: Point) -> Rect {
         Rect {
             left: point.x,
@@ -50,50 +53,54 @@ impl Rect {
     }
 }
 
-/// The sizes bonds are drawn at, in the units of the image.
+/// The dimensions of drawn bonds, in the units of the image.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Pen {
-    /// The length of a bond one [`mm_layout::BOND_LENGTH`] long.
+    /// The drawn length of a bond of length [`mm_layout::BOND_LENGTH`].
     pub bond_length: f64,
-    /// The thickness of a line.
+    /// The stroke width of a line.
     pub line_width: f64,
     /// The gap between the lines of a double bond.
     pub double_gap: f64,
-    /// How wide a wedge is at its wide end.
+    /// The width of a wedge at its wide end.
     pub wedge_width: f64,
-    /// How far apart the rungs of a hashed wedge are.
+    /// The spacing between the hash lines of a hashed wedge.
     pub hash_spacing: f64,
 }
 
-/// A label set in type: the room it takes, and whatever the image needs
-/// to draw it, `T`.
+/// A typeset label: the space it occupies, and the format-specific data
+/// `T` that the output format needs to draw it.
 #[derive(Debug, Clone)]
 pub(crate) struct Placed<T> {
-    /// The box bonds stop short of: the label's main line.
+    /// The rectangle that bond lines do not enter. It covers the main
+    /// line of the label.
     pub keep_clear: Rect,
-    /// The box holding all of it.
+    /// The bounding rectangle of the whole label.
     pub extent: Rect,
     pub glyphs: T,
 }
 
-/// A molecule's drawing, in image coordinates: scaled to the [`Pen`], with
-/// y running down.
+/// The drawing of a molecule in image coordinates: scaled to the [`Pen`],
+/// with y increasing downwards.
 #[derive(Debug, Clone)]
 pub(crate) struct Scene<T> {
-    /// The pieces of every bond, in order of bond.
+    /// The shapes of every bond, in bond order.
     pub shapes: Vec<Shape>,
-    /// Every label, in order of atom.
+    /// Every label, in atom order.
     pub labels: Vec<Placed<T>>,
-    /// The box holding every atom and label, or `None` if there are no
-    /// atoms. A bond's lines can lie outside it by the pen's
-    /// [`double_gap`](Pen::double_gap) or half its
+    /// The bounding rectangle of every atom and label, or `None` if the
+    /// molecule has no atoms. The lines of a bond can extend outside it
+    /// by the [`double_gap`](Pen::double_gap) of the pen or by half its
     /// [`wedge_width`](Pen::wedge_width).
     pub extent: Option<Rect>,
 }
 
 impl<T> Scene<T> {
-    /// The drawing of `molecule` with its atoms where `layout` puts them.
-    /// `typeset` sets each label in type, given the point its atom is at.
+    /// Creates the drawing of the molecule of `layout`, with its atoms at
+    /// the positions in `layout`.
+    ///
+    /// `typeset` typesets each label. It takes the label and the position
+    /// of its atom in image coordinates.
     pub(crate) fn new(
         layout: &Layout<'_>,
         pen: &Pen,

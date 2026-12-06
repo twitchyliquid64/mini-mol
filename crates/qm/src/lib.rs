@@ -1,21 +1,23 @@
-//! Quantum mechanics, as a demonstration: the energy of a molecule's
-//! electrons worked out from where its nuclei are and how many electrons
-//! it has, and from nothing fitted to molecules.
+//! A demonstration implementation of ab initio quantum chemistry.
 //!
-//! [`hartree_fock`] is all there is: the restricted Hartree–Fock method
-//! in the smallest basis in common use, STO-3G. It gives a
-//! [`HartreeFock`]: the energy, the orbitals' energies, and the charge,
-//! dipole and electrostatic potential the electrons make.
+//! [`hartree_fock`] is the only entry point. It runs a restricted
+//! Hartree–Fock calculation in the STO-3G minimal basis set. The inputs are
+//! the positions of the nuclei and the number of electrons. The method uses
+//! no parameters fitted to molecules.
 //!
-//! Like a force field it needs every hydrogen as an atom with a place,
-//! so it takes an [`AllAtom`](mm_space::AllAtom). Unlike one it does not
-//! look at the bonds.
+//! The result is a [`HartreeFock`]. It contains the total energy and the
+//! orbital energies. Its methods return Mulliken charges, the dipole moment
+//! and the electrostatic potential.
+//!
+//! The calculation needs a position for every hydrogen, so [`hartree_fock`]
+//! takes an [`AllAtom`](mm_space::AllAtom). It does not use the bonds of
+//! the molecule.
 //!
 //! ```
 //! use mm_qm::{DEBYE, Limits, hartree_fock};
 //! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 //!
-//! // Water: an oxygen, and its two hydrogens placed for it.
+//! // Water: one oxygen atom. `add_hydrogens` adds the two hydrogens.
 //! let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
 //! let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 //! let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
@@ -23,10 +25,10 @@
 //! let found = hartree_fock(water.all_atom(), Limits::default()).unwrap();
 //! assert!(found.converged);
 //! assert!((found.energy - -74.96).abs() < 0.01);
-//! // Ten electrons in five orbitals, and two orbitals left empty.
+//! // Ten electrons occupy five of the seven orbitals.
 //! assert_eq!((found.occupied, found.orbital_energies.len()), (5, 7));
 //!
-//! // The oxygen has drawn electrons from the hydrogens.
+//! // The oxygen is negative and the hydrogens are positive.
 //! let charges = found.mulliken_charges();
 //! let [oxygen, hydrogen, _] = charges.values() else { panic!() };
 //! assert!(*oxygen < -0.3 && *hydrogen > 0.15);
@@ -36,24 +38,27 @@
 //!
 //! # Units
 //!
-//! Places are in ångströms, as everywhere in these crates. Energies are
-//! in hartree, the unit the method is written in: [`HARTREE`] is one in
-//! kcal/mol, the unit `mm-sim` uses. Inside, lengths are in bohr, and
-//! [`BOHR`] is one in ångströms.
+//! Positions are in ångströms, as in the other crates. Energies are in
+//! hartree. Multiply by [`HARTREE`] to convert to kcal/mol, the unit that
+//! `mm-sim` uses. Internally, lengths are in bohr. [`BOHR`] is one bohr in
+//! ångströms.
 //!
-//! # What to expect of the numbers
+//! # Accuracy
 //!
-//! The energy is the Hartree–Fock energy in this basis to nine places
-//! or so, the same as any other program's. It is not the molecule's
-//! energy: the basis is small, and Hartree–Fock leaves out how electrons
-//! keep out of each other's way. Differences in energy between shapes
-//! of one molecule are rough, and charges and dipoles are fair.
+//! The energy agrees with other programs to about nine decimal places for
+//! the same method and basis set. It is not an accurate energy of the
+//! molecule: the basis set is small, and Hartree–Fock does not include
+//! electron correlation. Energy differences between conformations of one
+//! molecule are approximate. Charges and dipole moments are moderately
+//! accurate.
 //!
-//! # What is not here
+//! # Limitations
 //!
-//! Molecules with unpaired electrons. Elements after argon. Larger
-//! basis sets, and anything beyond Hartree–Fock. Forces on the nuclei,
-//! so nothing here can be handed to `mm-sim` to minimise.
+//! - Closed-shell molecules only: no unpaired electrons.
+//! - Elements from hydrogen to argon only.
+//! - The STO-3G basis set only, and no method beyond Hartree–Fock.
+//! - No forces on the nuclei. Therefore `mm-sim` cannot minimise or
+//!   simulate with this energy.
 
 mod basis;
 mod integrals;
@@ -68,5 +73,5 @@ pub const BOHR: f64 = 0.529_177_210_544;
 /// One hartree, the atomic unit of energy, in kcal/mol.
 pub const HARTREE: f64 = 627.509_474_063;
 
-/// A dipole of one elementary charge times one ångström, in debye.
+/// The dipole moment of one elementary charge times one ångström, in debye.
 pub const DEBYE: f64 = 4.803_204_27;

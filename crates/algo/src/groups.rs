@@ -1,11 +1,11 @@
-//! Finding a molecule's functional groups: [`functional_groups`].
+//! Finds the functional groups of a molecule: [`functional_groups`].
 
 use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Molecule, UnknownHydrogens};
 
 use crate::neutralise;
 
-/// How many carbons are on the carbon of an alcohol, or on the nitrogen of
-/// an amine.
+/// The number of carbons bonded to the carbon of an alcohol, or to the
+/// nitrogen of an amine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Degree {
     Primary,
@@ -13,49 +13,52 @@ pub enum Degree {
     Tertiary,
 }
 
-/// The kinds of functional group that are found.
+/// The kinds of functional group that [`functional_groups`] finds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum GroupKind {
-    /// A C=C that is not part of an aromatic ring.
+    /// A C=C double bond that is not part of an aromatic ring.
     Alkene,
-    /// A C≡C.
+    /// A C≡C triple bond.
     Alkyne,
-    /// An aromatic ring, stated so or by Hückel's rule.
+    /// An aromatic ring: a ring that the input marks as aromatic, or a ring
+    /// that satisfies Hückel's rule.
     Arene,
-    /// An OH on a carbon with single bonds only.
+    /// An OH group on a carbon that has single bonds only.
     Alcohol(Degree),
-    /// An OH on a carbon of an aromatic ring.
+    /// An OH group on a carbon of an aromatic ring.
     Phenol,
-    /// An OH on a carbon of a C=C.
+    /// An OH group on a carbon of a C=C double bond.
     Enol,
-    /// An oxygen between two carbons.
+    /// An oxygen bonded to two carbons.
     Ether,
-    /// A carbon with an OH and another oxygen, as the anomeric carbon of a
-    /// sugar's ring.
+    /// A carbon with an OH group and a second oxygen, such as the anomeric
+    /// carbon of a sugar ring.
     Hemiacetal,
-    /// A carbon with two oxygens that each go on to a carbon.
+    /// A carbon with two oxygens, each bonded to a second carbon.
     Acetal,
     Aldehyde,
     Ketone,
     CarboxylicAcid,
     Ester,
     Amide,
-    /// A nitrogen with single bonds to carbons only, none of them a C=O.
+    /// A nitrogen with single bonds to carbons only, where none of the
+    /// carbons is a C=O.
     Amine(Degree),
     Nitrile,
     Nitro,
     Thiol,
-    /// A sulfur between two carbons.
+    /// A sulfur bonded to two carbons.
     Sulfide,
     Disulfide,
     /// F, Cl, Br or I on a carbon.
     Halide,
-    /// A phosphorus with four oxygens, whatever is on them.
+    /// A phosphorus bonded to four oxygens, with any substituents on the
+    /// oxygens.
     Phosphate,
 }
 
 impl GroupKind {
-    /// The group's name: `secondary alcohol`.
+    /// Returns the name of the group, for example `secondary alcohol`.
     pub const fn name(self) -> &'static str {
         use Degree::*;
         match self {
@@ -93,30 +96,41 @@ impl GroupKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionalGroup {
     pub kind: GroupKind,
-    /// The group's atoms: its carbon or carbons first, then the rest.
-    /// Hydrogens are not listed.
+    /// The atoms of the group: its carbon or carbons first, then the other
+    /// atoms. An aromatic ring lists its ring atoms in the order the ring
+    /// has them. Hydrogens are not included.
     pub atoms: Vec<AtomId>,
 }
 
-/// The functional groups of `mol`, in order of the first atom of each.
+/// Returns the functional groups of `mol`, in order of the first atom of
+/// each group.
 ///
-/// Charges that a hydrogen accounts for are taken off first
-/// ([`neutralise`]), so a carboxylate is a carboxylic acid and an ammonium
-/// an amine. `Err` if any atom's hydrogen count is not known
-/// ([`Molecule::check_hydrogens`]): an alcohol is told from an ether by it.
+/// Charges that a change in hydrogen count can remove are removed first
+/// ([`neutralise`]). A carboxylate is therefore reported as a carboxylic
+/// acid, and an ammonium as an amine.
 ///
-/// An atom other than carbon and hydrogen that is in no group returned is
-/// in something not known here: a urea, a carbamate, an anhydride, an acyl
-/// halide, a sulfonate, a quaternary nitrogen, a nitrogen in an aromatic
-/// ring. A group is not hidden by a larger one it is part of, except that
-/// the oxygens of an acid, ester, acetal or phosphate and the nitrogen of
-/// an amide are not also an alcohol, ether or amine.
+/// An atom other than carbon and hydrogen that is in no returned group is
+/// part of a group that this function does not recognise. Examples are a
+/// urea, a carbamate, an anhydride, an acyl halide, a sulfonate, a
+/// quaternary nitrogen and a nitrogen in an aromatic ring.
+///
+/// A group is reported even when it is part of a larger group, with one
+/// exception: the oxygens of an acid, ester, acetal or phosphate and the
+/// nitrogen of an amide are not also reported as an alcohol, ether or
+/// amine.
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
+/// unknown ([`Molecule::check_hydrogens`]). The hydrogen count
+/// distinguishes an alcohol from an ether.
 pub fn functional_groups(mol: &Molecule) -> Result<Vec<FunctionalGroup>, UnknownHydrogens> {
     mol.check_hydrogens()?;
     Ok(groups_of(mol))
 }
 
-/// [`functional_groups`], on a molecule whose hydrogen counts are known.
+/// Implements [`functional_groups`] for a molecule whose hydrogen counts
+/// are known.
 fn groups_of(mol: &Molecule) -> Vec<FunctionalGroup> {
     let mol = &neutralise(mol);
     let mut found = Found {
@@ -149,7 +163,8 @@ fn groups_of(mol: &Molecule) -> Vec<FunctionalGroup> {
 
 struct Found {
     groups: Vec<FunctionalGroup>,
-    /// The atoms other than carbon that a group has taken.
+    /// The atoms that are already in a group. Only the entries for atoms
+    /// other than carbon are read.
     used: AtomMap<bool>,
 }
 
@@ -171,7 +186,8 @@ fn single_bonds_only(atom: AtomRef<'_>) -> bool {
         .all(|(bond, _)| bond.order() == BondOrder::Single)
 }
 
-/// Whether `atom` has a double or triple bond to something not carbon.
+/// Returns `true` if `atom` has a double or triple bond to an atom that is
+/// not carbon.
 fn multiple_to_hetero(atom: AtomRef<'_>) -> bool {
     atom.bonds()
         .any(|(bond, to)| bond.order() != BondOrder::Single && !is(to, Element::Carbon))
@@ -182,7 +198,8 @@ fn in_aromatic_ring(atom: AtomRef<'_>) -> bool {
         .any(|ring| ring.is_stated_aromatic() || ring.huckel() == Huckel::Aromatic)
 }
 
-/// The groups of a C=O: aldehyde, ketone, acid, ester and amide.
+/// Finds the groups of a C=O at carbon `c`: aldehyde, ketone, carboxylic
+/// acid, ester and amide.
 fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
     if !is(c, Element::Carbon) {
         return;
@@ -229,8 +246,9 @@ fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
     found.add(kind, atoms);
 }
 
-/// A carbon with two or more oxygens not yet used, each an OH or going on
-/// to a carbon.
+/// Returns the acetal or hemiacetal at carbon `c`, if there is one: a
+/// carbon with two or more oxygens that are not yet in a group, each of
+/// which is an OH or is bonded to a second carbon.
 fn acetal(c: AtomRef<'_>, used: &AtomMap<bool>) -> Option<FunctionalGroup> {
     if !is(c, Element::Carbon) || !single_bonds_only(c) {
         return None;
@@ -282,7 +300,8 @@ fn phosphate_or_nitro(atom: AtomRef<'_>, found: &mut Found) {
     found.add(kind, atoms);
 }
 
-/// The groups of one atom that is not carbon, and the carbons it is on.
+/// Finds the groups of a single atom that is not carbon, together with
+/// the carbons it is bonded to.
 fn lone(atom: AtomRef<'_>, found: &mut Found) {
     let around: Vec<AtomRef<'_>> = atom.heavy_neighbours().collect();
     let carbons = around.iter().filter(|to| is(**to, Element::Carbon)).count();
@@ -363,7 +382,7 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
     found.add(kind, atoms);
 }
 
-/// Double and triple bonds between carbons, and aromatic rings.
+/// Finds double and triple bonds between carbons, and aromatic rings.
 fn carbon_only(mol: &Molecule, found: &mut Found) {
     let aromatic: Vec<_> = mol
         .rings()

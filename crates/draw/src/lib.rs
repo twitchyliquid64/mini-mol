@@ -1,9 +1,10 @@
-//! Drawing a [`Molecule`](mm_core::Molecule) as an image, from coordinates
-//! for its atoms.
+//! Drawings of a [`Molecule`](mm_core::Molecule) from the coordinates of
+//! its atoms.
 //!
-//! [`svg()`] draws a skeletal formula as an SVG document. What it draws is
-//! a [`Layout`], a molecule with coordinates for its atoms, which
-//! [`mm_layout::layout`] makes up, or [`Layout::new`] takes from elsewhere:
+//! [`svg()`] draws a skeletal formula as an SVG document. Its input is a
+//! [`Layout`]: a molecule with 2D coordinates for its atoms.
+//! [`mm_layout::layout`] calculates the coordinates, and [`Layout::new`]
+//! accepts coordinates from another source.
 //!
 //! ```
 //! let caffeine = mm_parse::smiles::parse("Cn1cnc2c1c(=O)n(C)c(=O)n2C").unwrap().into_molecule();
@@ -11,21 +12,23 @@
 //! assert!(image.starts_with("<svg"));
 //! ```
 //!
-//! Carbons are the unmarked corners and ends of lines. Every other atom is
-//! labelled with its symbol, hydrogens, charge and stated isotope, as is a
-//! carbon that is charged, a stated isotope or bonded to nothing. Aromatic
-//! rings are drawn as the molecule holds them, with alternating single and
-//! double bonds.
+//! A carbon atom has no label. It is a corner or an end of the bond
+//! lines. Every other atom has a label with its element symbol, implicit
+//! hydrogens, charge and specified isotope. A carbon also has a label if
+//! it has a charge, a specified isotope or no bonds. Aromatic rings are
+//! drawn in the Kekulé form that the molecule stores, with alternating
+//! single and double bonds.
 //!
-//! A tetrahedral centre is shown by the wedge its layout gives it
-//! ([`Coordinates::wedge`](mm_layout::Coordinates::wedge)): a filled wedge for a bond towards the viewer, a
-//! hashed one for a bond away, narrow at the centre.
+//! A tetrahedral centre is shown by the wedge that the layout has for it
+//! ([`Coordinates::wedge`](mm_layout::Coordinates::wedge)). A solid
+//! wedge is a bond towards the viewer, and a hashed wedge is a bond away
+//! from the viewer. The narrow end is at the centre.
 //!
-//! There is no font to measure text with, so label widths are estimated;
-//! see [`Style`] for what can be changed.
+//! The crate has no font metrics, so label widths are estimates. [`Style`]
+//! holds the settings that you can change.
 //!
-//! [`text()`] draws the same formula in the characters of a terminal: bonds
-//! in braille dots, and labels as themselves.
+//! [`text()`] draws the same formula with the characters of a terminal.
+//! Bonds are braille dots, and labels are ordinary characters.
 //!
 //! ```
 //! let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
@@ -33,14 +36,14 @@
 //! assert!(drawing.contains("HO"));
 //! ```
 //!
-//! Both are made from one drawing of the molecule, which says where each
-//! bond's lines and each atom's label go; an image is that drawing written
-//! out one way or another.
+//! Both functions use the same intermediate drawing of the molecule,
+//! which holds the position of the lines of each bond and of the label of
+//! each atom. Each function writes that drawing in its own output format.
 //!
 //! # In three dimensions
 //!
-//! [`model()`] draws a molecule whose atoms have places in space, a
-//! [`Conformer`], as balls and sticks, seen from along the z axis:
+//! [`model()`] draws a [`Conformer`], which is a molecule with 3D
+//! coordinates, as a ball-and-stick model viewed along the z axis:
 //!
 //! ```
 //! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
@@ -49,15 +52,15 @@
 //! let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 //! let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 //!
-//! // Turned to show as much of itself as it can.
+//! // Rotate the molecule to show its largest projection.
 //! let water = water.all_atom();
 //! let facing = water.moved(&water.broadside()).unwrap();
 //! let image = mm_draw::model(facing.conformer());
 //! assert_eq!(image.matches("<circle").count(), 3);
 //! ```
 //!
-//! The same coordinates make a skeletal formula too, flattened: give
-//! [`Layout::new`] each atom's x and y.
+//! The same coordinates can also give a skeletal formula, as a projection
+//! onto the xy plane. Pass the x and y of each atom to [`Layout::new`].
 //!
 //! ```
 //! use mm_layout::{Layout, Point};
@@ -67,7 +70,7 @@
 //! let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
 //! let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 //!
-//! // A layout's bonds are about one unit long, and these 1.5 Å.
+//! // Bonds in a layout are about one unit long. These are about 1.5 Å.
 //! let flat = Layout::new(&ethanol, |atom| {
 //!     let at = positions.position(atom.id());
 //!     Point::new(at.x / 1.5, at.y / 1.5)
@@ -87,25 +90,28 @@ use mm_space::Conformer;
 
 pub use model::{ModelStyle, Paint, Rgb};
 
-/// How an SVG drawing looks. Lengths are in SVG user units, which are
-/// pixels at the image's natural size.
+/// The appearance of an SVG drawing. Lengths are in SVG user units, which
+/// are pixels at the natural size of the image.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Style {
-    /// The length of a bond one [`mm_layout::BOND_LENGTH`] long.
+    /// The drawn length of a bond of length [`mm_layout::BOND_LENGTH`].
     pub bond_length: f64,
-    /// The thickness of bond lines.
+    /// The stroke width of bond lines.
     pub line_width: f64,
-    /// The size of atom labels. Subscripts and superscripts are smaller.
+    /// The font size of atom labels. Subscripts and superscripts are
+    /// smaller.
     pub font_size: f64,
     /// The gap between the lines of a double bond, as a fraction of
     /// [`bond_length`](Style::bond_length).
     pub double_gap: f64,
     /// The empty margin around the drawing.
     pub padding: f64,
-    /// Whether labels take their element's usual colour: red oxygen, blue
-    /// nitrogen. Otherwise everything is black.
+    /// Whether each label has the conventional colour of its element, for
+    /// example red for oxygen and blue for nitrogen. If false, all labels
+    /// are black.
     pub colour: bool,
-    /// The colour behind the drawing, as CSS, or `None` to leave it clear.
+    /// The background colour, as a CSS colour, or `None` for a
+    /// transparent background.
     pub background: Option<String>,
 }
 
@@ -123,21 +129,22 @@ impl Default for Style {
     }
 }
 
-/// How a drawing in text looks.
+/// The appearance of a text drawing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextStyle {
-    /// The length of a bond one [`mm_layout::BOND_LENGTH`] long, in
-    /// characters across. A bond drawn up the page takes half as many
-    /// lines, a character being about twice as tall as wide.
+    /// The drawn length of a horizontal bond of length
+    /// [`mm_layout::BOND_LENGTH`], in characters. A vertical bond takes
+    /// half as many lines, because a character is about twice as tall as
+    /// it is wide.
     pub bond_length: f64,
-    /// The most characters a line may take, or `None` for as many as the
-    /// drawing wants. A drawing too wide has its bonds shortened to fit,
-    /// down to three characters; a molecule too big even then is drawn
-    /// wider than asked.
+    /// The maximum number of characters in a line, or `None` for no
+    /// limit. If the drawing is too wide, its bonds are shortened to fit,
+    /// to a minimum of three characters. If the drawing is still too
+    /// wide, it exceeds the limit.
     pub columns: Option<usize>,
-    /// Whether labels take their element's usual colour, by the escape
-    /// codes a terminal understands. Leave it off for text going anywhere
-    /// else.
+    /// Whether each label has the conventional colour of its element,
+    /// written with ANSI terminal escape codes. Set this to false for
+    /// text that does not go to a terminal.
     pub colour: bool,
 }
 
@@ -151,60 +158,69 @@ impl Default for TextStyle {
     }
 }
 
-/// Draws a molecule as an SVG document, with its atoms where `layout` puts
-/// them, in the default [`Style`].
+/// Draws the molecule of `layout` as an SVG document, with its atoms at
+/// the positions in `layout`, in the default [`Style`].
 pub fn svg(layout: &Layout<'_>) -> String {
     svg_with(layout, &Style::default())
 }
 
-/// As [`svg()`], in a `style` of your choosing.
+/// Draws the molecule of `layout` as an SVG document, as [`svg()`] does,
+/// in the given `style`.
 pub fn svg_with(layout: &Layout<'_>, style: &Style) -> String {
     svg::svg(layout, style)
 }
 
-/// Draws a molecule in text, with its atoms where `layout` puts them, in
-/// the default [`TextStyle`]: lines of braille characters for the bonds,
-/// with the labels written among them. Each line ends in a newline; a
-/// molecule of no atoms is the empty string.
+/// Draws the molecule of `layout` as text, with its atoms at the
+/// positions in `layout`, in the default [`TextStyle`].
 ///
-/// It wants a font of fixed width with the braille characters in it, as a
-/// terminal's has. A solid wedge is drawn as a line that thickens, and a
-/// hashed one as a dotted line.
+/// The bonds are lines of braille characters, and the labels are written
+/// between them. Each line of the result ends with a newline. If the
+/// molecule has no atoms, the result is the empty string.
+///
+/// The text must be shown in a fixed-width font that has the braille
+/// characters, as terminal fonts do. A solid wedge is a line that
+/// becomes thicker towards its wide end, and a hashed wedge is a dotted
+/// line.
 pub fn text(layout: &Layout<'_>) -> String {
     text_with(layout, &TextStyle::default())
 }
 
-/// As [`text()`], in a `style` of your choosing.
+/// Draws the molecule of `layout` as text, as [`text()`] does, in the
+/// given `style`.
 pub fn text_with(layout: &Layout<'_>, style: &TextStyle) -> String {
     text::text(layout, style)
 }
 
-/// Draws a molecule in three dimensions as an SVG document, in the
-/// default [`ModelStyle`]: a ball for each atom and a stick for each
-/// bond, as seen from far out along the z axis, with x to the right and
-/// y up.
+/// Draws a conformer as a ball-and-stick model in an SVG document, in the
+/// default [`ModelStyle`].
 ///
-/// To see it from another side, turn it:
-/// [`Positions::moved`](mm_space::Positions::moved) by a
-/// [`Rigid`](mm_space::Rigid), of which
-/// [`Positions::broadside`](mm_space::Positions::broadside) is the one
-/// that shows the most. There is no perspective: far atoms are as big
-/// as near ones, and are drawn first so that near ones cover them.
+/// Each atom is a ball and each bond is a stick. The view is along the z
+/// axis from positive z, with x to the right and y up. The projection is
+/// orthographic, so distant atoms are the same size as near atoms. Parts
+/// are drawn in order of increasing z, so near parts cover distant parts.
 ///
-/// Only atoms are drawn, so a hydrogen held as a count is not there;
-/// [`add_hydrogens`](mm_space::add_hydrogens) makes atoms of them. A
-/// double bond is two sticks and a triple bond three, and an aromatic
-/// ring is drawn as the molecule holds it, with single and double bonds
-/// by turns.
+/// To view the model from another direction, rotate the coordinates
+/// first. [`Positions::moved`](mm_space::Positions::moved) applies a
+/// [`Rigid`](mm_space::Rigid) motion, and
+/// [`Positions::broadside`](mm_space::Positions::broadside) returns the
+/// motion that shows the largest projection.
+///
+/// Only explicit atoms are drawn, so implicit hydrogens do not appear.
+/// [`add_hydrogens`](mm_space::add_hydrogens) makes them explicit. A
+/// double bond is two sticks and a triple bond is three. An aromatic ring
+/// is drawn in the Kekulé form that the molecule stores, with alternating
+/// single and double bonds.
 pub fn model(conformer: Conformer<'_>) -> String {
     model_with(conformer, &ModelStyle::default())
 }
 
-/// As [`model()`], in a `style` of your choosing.
+/// Draws a conformer as a ball-and-stick model, as [`model()`] does, in
+/// the given `style`.
 ///
 /// # Panics
 ///
-/// If the style's [`Paint::Each`] is not for the conformer's molecule.
+/// Panics if the [`Paint::Each`] map of the style was not made for the
+/// molecule of the conformer.
 pub fn model_with(conformer: Conformer<'_>, style: &ModelStyle) -> String {
     model::model(conformer, style)
 }

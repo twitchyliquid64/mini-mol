@@ -1,29 +1,31 @@
 //! A molecule as a graph: atoms joined by bonds.
 //!
-//! A molecule is assembled with a [`MoleculeBuilder`] and then frozen into a
-//! [`Molecule`], which never changes. So an [`AtomId`] a molecule handed out
-//! stays valid for that molecule's whole life, with nothing that could delete
-//! the atom out from under it. Changing a molecule means building a new one.
+//! A [`MoleculeBuilder`] assembles a molecule and then builds a [`Molecule`],
+//! which is immutable. An [`AtomId`] from a molecule therefore stays valid
+//! for the lifetime of that molecule, because no operation can delete the
+//! atom. To change a molecule, build a new one.
 //!
-//! Walking a molecule is done through [`AtomRef`] and [`BondRef`] handles,
-//! which borrow the molecule they came from and so cannot be pointed at a
-//! different one. A bare [`AtomId`] or [`BondId`] is only for *storing* a
-//! reference to an atom or bond, in a field or in an
-//! [`AtomMap`].
+//! To traverse a molecule, use the [`AtomRef`] and [`BondRef`] handles. A
+//! handle borrows the molecule it came from, so it cannot be used with a
+//! different molecule. Use an [`AtomId`] or [`BondId`] only to *store* a
+//! reference to an atom or bond, in a field or in an [`AtomMap`].
 //!
-//! An [`AtomId`] does not record which molecule it came from, so one used on
-//! the wrong molecule is caught only if it is out of range there. If borrowing
-//! handles get cumbersome — atoms held across an API boundary, say, or kept
-//! alongside an owned molecule — the fallback is an owned id carrying a
-//! process-unique molecule id, taken from a global counter when the molecule
-//! is built and checked on every lookup. Nothing needs it yet.
+//! An [`AtomId`] does not record which molecule it came from. An id used
+//! with the wrong molecule is detected only if it is out of range for that
+//! molecule. Borrowing handles can be inconvenient, for example when atoms
+//! are held across an API boundary or stored next to an owned molecule. A
+//! possible alternative is an owned id that contains a process-unique
+//! molecule id, taken from a global counter when the molecule is built and
+//! checked on every lookup. This is not implemented, because no code needs
+//! it yet.
 //!
-//! Building a molecule also finds its rings ([`Molecule::rings`]), and gives
-//! any aromatic bonds whose order was left open single or double orders.
+//! [`MoleculeBuilder::build`] also finds the rings of the molecule
+//! ([`Molecule::rings`]) and assigns single or double orders to aromatic
+//! bonds that were added with an open order.
 //!
-//! Where the source states them, a molecule also holds its tetrahedral
-//! centres and double-bond geometries: see the [`stereo`](crate::stereo)
-//! module.
+//! If the source specifies them, a molecule also stores its tetrahedral
+//! centres and double-bond configurations. See the
+//! [`stereo`](crate::stereo) module.
 
 use std::ops::Deref;
 
@@ -34,30 +36,30 @@ use crate::rings::{Ring, RingId, RingSystem, RingSystemId, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
 use crate::{AromaticOrder, Atom, AtomMap, Bond, BondId, BondOrder, Element, Formula};
 
-/// Names one atom of a [`Molecule`].
+/// The identifier of one atom of a [`Molecule`].
 ///
-/// It can only be had from the builder or molecule that holds the atom: there
-/// is no way to make one from an integer. An id is meaningful only for the
+/// Only the builder or molecule that contains the atom creates an `AtomId`.
+/// It cannot be constructed from an integer. An id is valid only for the
 /// molecule it came from; see the [module docs](self).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AtomId(pub(crate) u32);
 
 impl AtomId {
-    /// The atom's position in the molecule, counting from 0 in the order the
-    /// atoms were added.
+    /// Returns the index of the atom in the molecule. Indices start at 0 and
+    /// follow the order in which the atoms were added.
     pub const fn index(self) -> usize {
         self.0 as usize
     }
 }
 
-/// Written as its [`index`](AtomId::index): `3`.
+/// Writes the id as its [`index`](AtomId::index), for example `3`.
 impl std::fmt::Display for AtomId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.index().fmt(f)
     }
 }
 
-/// Why a bond could not be added.
+/// The reason a bond could not be added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum BondError {
     #[error("atom {0} is not in this molecule")]
@@ -68,25 +70,30 @@ pub enum BondError {
     AlreadyBonded(AtomId, AtomId),
 }
 
-/// Why [`MoleculeBuilder::build`] could not build a molecule.
+/// The reason [`MoleculeBuilder::build`] could not build a molecule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum BuildError {
-    /// The aromatic bonds left open could not be made single and double.
+    /// No assignment of single and double orders to the aromatic bonds with
+    /// an open order is valid.
     #[error(transparent)]
     Kekule(#[from] KekuleError),
-    /// Stereo that was stated no longer fits the bonds: one was added to
-    /// a centre, or to an end of a double bond, after its stereo was set.
+    /// A stereo configuration that was set is no longer consistent with the
+    /// bonds. A bond was added to a centre, or to an end of a double bond,
+    /// after its configuration was set.
     #[error(transparent)]
     Stereo(#[from] StereoError),
 }
 
-/// Some atoms' hydrogen counts are not known ([`Atom::hydrogens`] is
-/// `None`), and what was asked turns on them: a lone pair or a C–H, an
-/// alcohol or an ether. From [`Molecule::check_hydrogens`].
+/// The error from [`Molecule::check_hydrogens`]: the implicit hydrogen
+/// counts of some atoms are unknown ([`Atom::hydrogens`] is `None`).
 ///
-/// A molecule built with [`Hydrogens::Infer`] has every count known but
-/// those of charged atoms and of the transition metals, which no valence
-/// says. A molecule read from SMILES or the CCD has every count known.
+/// The requested result depends on those counts. For example, they decide
+/// between a lone pair and a C–H, or between an alcohol and an ether.
+///
+/// A molecule built with [`Hydrogens::Infer`] has every count known, except
+/// those of charged atoms and of the transition metals of groups 3 through
+/// 11, which have no normal valences to infer from. A molecule read from
+/// SMILES or the CCD has every count known.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{} not known", Self::list(&self.atoms))]
 pub struct UnknownHydrogens {
@@ -94,7 +101,8 @@ pub struct UnknownHydrogens {
 }
 
 impl UnknownHydrogens {
-    /// The atoms whose count is not known, in order of id. Never empty.
+    /// Returns the atoms whose count is unknown, in order of id. The slice
+    /// is never empty.
     pub fn atoms(&self) -> &[AtomId] {
         &self.atoms
     }
@@ -108,15 +116,15 @@ impl UnknownHydrogens {
     }
 }
 
-/// What [`MoleculeBuilder::build`] does about hydrogens the atoms do not
-/// state: those whose [`Atom::hydrogens`] is `None`.
+/// How [`MoleculeBuilder::build`] treats atoms with an unknown implicit
+/// hydrogen count ([`Atom::hydrogens`] is `None`).
 ///
-/// Every build says which, because the two give different molecules and
-/// neither is a safe thing to get by not thinking about it. A carbon added
-/// as a bare [`Element`] with one bond is a methyl group if its hydrogens
-/// are inferred, and an atom of unknown hydrogen count if not, which reads
-/// as none wherever a count is needed: in the formula, in matching, in
-/// what the molecule is recognised as.
+/// Every call to `build` must select one option. The two options give
+/// different molecules, and neither is a safe default. For example, a carbon
+/// added as an [`Element`] with one bond becomes a methyl group if its
+/// hydrogens are inferred. If they are not inferred, its count stays
+/// unknown. An unknown count is treated as zero where a count is necessary:
+/// in the formula, in matching, and in the classification of the molecule.
 ///
 /// ```
 /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
@@ -136,30 +144,31 @@ impl UnknownHydrogens {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Hydrogens {
-    /// Fill in each count not stated from the atom's bonds and its
-    /// element's usual valences, as SMILES does for `C` and `O`: what
-    /// [`Molecule::infer_hydrogens`] does, which says what it cannot
-    /// infer. Counts that are stated, zero included, are kept.
+    /// Infers each unknown count from the bonds of the atom and the normal
+    /// valences of its element, as SMILES does for `C` and `O`.
     ///
-    /// This is what a molecule built by hand from elements and bonds
-    /// nearly always wants.
+    /// This calls [`Molecule::infer_hydrogens`], which documents the counts
+    /// it cannot infer. Known counts, including zero, do not change.
+    ///
+    /// This is usually the correct option for a molecule built in code from
+    /// elements and bonds.
     Infer,
-    /// Leave each count as the atoms state it, `None` where they do not.
+    /// Keeps each count as the atoms have it. An unknown count stays `None`.
     ///
-    /// For a source that states every count, as the CCD does by listing
-    /// each hydrogen as an atom, and for a skeleton whose hydrogens are
-    /// not wanted or not yet known.
+    /// Use this for a source that specifies every count, such as the CCD,
+    /// which lists each hydrogen as an atom. Also use it for a skeleton
+    /// whose hydrogens are not necessary or not yet known.
     AsStated,
 }
 
-/// Assembles a [`Molecule`] an atom and a bond at a time.
+/// A builder that assembles a [`Molecule`] one atom and one bond at a time.
 #[derive(Debug, Clone, Default)]
 pub struct MoleculeBuilder {
     atoms: Vec<Atom>,
     bonds: Vec<Bond>,
-    /// For each atom, the indices into `bonds` of the bonds it is on.
+    /// For each atom, the indices into `bonds` of the bonds of that atom.
     adjacency: Vec<Vec<usize>>,
-    /// The aromatic bonds whose order [`MoleculeBuilder::build`] chooses.
+    /// The aromatic bonds whose order [`MoleculeBuilder::build`] assigns.
     open: Vec<usize>,
     stereocentres: Vec<Tetrahedral>,
 }
@@ -169,7 +178,11 @@ impl MoleculeBuilder {
         MoleculeBuilder::default()
     }
 
-    /// Adds an atom, returning the id that names it.
+    /// Adds an atom and returns its id.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the builder already has more than `u32::MAX` atoms.
     pub fn add_atom(&mut self, atom: impl Into<Atom>) -> AtomId {
         let id = AtomId(u32::try_from(self.atoms.len()).expect("more than u32::MAX atoms"));
         self.atoms.push(atom.into());
@@ -177,19 +190,31 @@ impl MoleculeBuilder {
         id
     }
 
-    /// Bonds two atoms already added. There is at most one bond between any
-    /// pair of atoms; to make it double, add it as [`BondOrder::Double`].
+    /// Adds a bond between two atoms that are already in the builder.
+    ///
+    /// A pair of atoms has at most one bond. For a double bond, add one bond
+    /// with [`BondOrder::Double`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BondError`] if an atom is not in this builder, if `a` and
+    /// `b` are the same atom, or if the two atoms are already bonded.
     pub fn add_bond(&mut self, a: AtomId, b: AtomId, order: BondOrder) -> Result<(), BondError> {
         self.push_bond(a, b, order, false).map(drop)
     }
 
-    /// Bonds two atoms with a bond the source calls aromatic
+    /// Adds a bond that the source marks as aromatic
     /// ([`Bond::is_aromatic`]).
     ///
-    /// `order` is the bond's order in a Kekulé form, where the source gives
-    /// one, as the CCD does, or [`AromaticOrder::Open`] to leave it to
-    /// [`build`](Self::build) to choose single or double, as SMILES's
-    /// `c1ccccc1` does.
+    /// If the source gives a Kekulé form, as the CCD does, `order` is the
+    /// order of the bond in that form. Otherwise, as for the SMILES
+    /// `c1ccccc1`, pass [`AromaticOrder::Open`], and [`build`](Self::build)
+    /// assigns single or double.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BondError`] in the same cases as
+    /// [`add_bond`](Self::add_bond).
     pub fn add_aromatic_bond(
         &mut self,
         a: AtomId,
@@ -242,25 +267,41 @@ impl MoleculeBuilder {
         Ok(bond)
     }
 
-    /// States the handedness of a tetrahedral centre. Looking from the first
-    /// of `neighbours` towards `centre`, the other three run `winding` in
-    /// the order given.
+    /// Sets the chirality of a tetrahedral centre.
     ///
-    /// `neighbours` must be every atom bonded to `centre`, so set this once
-    /// its bonds are added, made up to four with its hydrogen
-    /// ([`Neighbour::Hydrogen`], if it has exactly one held as a count) or
-    /// its lone pair. The order is free: the molecule keeps the centre in
-    /// one fixed form ([`Tetrahedral`]). Setting a centre again replaces
-    /// what was set.
+    /// Viewed from the first of `neighbours` towards `centre`, the other
+    /// three neighbours, in the given order, run in the direction of
+    /// `winding`.
     ///
-    /// A centre states its hydrogen count. If `centre`'s
-    /// [`Atom::hydrogens`] is not yet known, this makes it one if
-    /// [`Neighbour::Hydrogen`] is among `neighbours` and none if not, so
-    /// that [`Hydrogens::Infer`] cannot later give it a count the centre
-    /// does not show.
+    /// `neighbours` must contain every atom bonded to `centre`, so call this
+    /// after the bonds of the centre are added. If the centre has fewer than
+    /// four bonded atoms, complete the four with [`Neighbour::Hydrogen`] (if
+    /// the centre has exactly one implicit hydrogen) or
+    /// [`Neighbour::LonePair`]. The neighbours can be in any order, because
+    /// the molecule stores the centre in a canonical form ([`Tetrahedral`]).
+    /// A second call for the same centre replaces the first.
     ///
-    /// [`build`](Self::build) checks the centre again, and refuses it if a
-    /// bond added since has given it a neighbour it does not list.
+    /// This call also fixes the implicit hydrogen count of the centre. If
+    /// the [`Atom::hydrogens`] of `centre` is unknown, it becomes 1 if
+    /// `neighbours` contains [`Neighbour::Hydrogen`], and 0 if not.
+    /// [`Hydrogens::Infer`] therefore cannot later give the centre a count
+    /// that disagrees with its neighbours.
+    ///
+    /// [`build`](Self::build) checks the centre again. It returns an error
+    /// if a bond added after this call gave the centre a neighbour that is
+    /// not in `neighbours`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StereoError::UnknownAtom`] if `centre` is not in this
+    /// builder. Returns [`StereoError::NotTheNeighbours`] if:
+    ///
+    /// - the neighbours are not distinct;
+    /// - the atoms in `neighbours` are not exactly the atoms bonded to
+    ///   `centre`;
+    /// - the implicit hydrogen count of `centre` is known and disagrees with
+    ///   `neighbours` (the count must be 1 with [`Neighbour::Hydrogen`] and
+    ///   0 without it).
     pub fn set_tetrahedral(
         &mut self,
         centre: AtomId,
@@ -286,9 +327,9 @@ impl MoleculeBuilder {
         Ok(())
     }
 
-    /// Whether `neighbours`, four of them all different, are the atoms
-    /// bonded to `centre` so far, with a hydrogen or lone pair to make up
-    /// the number.
+    /// Checks that the four `neighbours` are distinct and that their atoms
+    /// are exactly the atoms bonded to `centre` at this time. A hydrogen or
+    /// lone pair can complete the four.
     fn check_tetrahedral(
         &self,
         centre: AtomId,
@@ -315,19 +356,34 @@ impl MoleculeBuilder {
         }
     }
 
-    /// States the geometry of the double bond between `a` and `b`:
-    /// `beside_a`, a neighbour of `a`, and `beside_b`, a neighbour of `b`,
-    /// are `geometry` across it.
+    /// Sets the cis/trans configuration of the double bond between `a` and
+    /// `b`.
     ///
-    /// Either neighbour of an end will do: the molecule keeps the geometry
-    /// in one fixed form ([`BondStereo`]), so set this once the bonds
-    /// around both ends are added. The bond must have been added as
-    /// [`BondOrder::Double`], not as an aromatic bond with its order left
-    /// open.
+    /// `beside_a` is a neighbour of `a`, and `beside_b` is a neighbour of
+    /// `b`. The two neighbours have the relative position `geometry` across
+    /// the bond.
     ///
-    /// [`build`](Self::build) checks the geometry again, and refuses it if
-    /// a bond added since has given an end a third neighbour off the
-    /// double bond.
+    /// Either neighbour of an end is acceptable, because the molecule stores
+    /// the configuration in a canonical form ([`BondStereo`]). For this
+    /// reason, call this after the bonds at both ends are added. The bond
+    /// must be a [`BondOrder::Double`] bond. An aromatic bond with an open
+    /// order is not accepted.
+    ///
+    /// [`build`](Self::build) checks the configuration again. It returns an
+    /// error if a bond added after this call gave an end a third neighbour
+    /// in addition to the double bond.
+    ///
+    /// # Errors
+    ///
+    /// - [`StereoError::UnknownAtom`] if one of the four atoms is not in
+    ///   this builder.
+    /// - [`StereoError::NotADoubleBond`] if `a` and `b` are not joined by a
+    ///   double bond, or the bond is aromatic with an open order.
+    /// - [`StereoError::NotASubstituent`] if `beside_a` is not a neighbour
+    ///   of `a` other than `b`, or `beside_b` is not a neighbour of `b`
+    ///   other than `a`.
+    /// - [`StereoError::NotPlanar`] if an end has more than two neighbours
+    ///   in addition to the double bond.
     pub fn set_bond_stereo(
         &mut self,
         (a, beside_a): (AtomId, AtomId),
@@ -352,9 +408,9 @@ impl MoleculeBuilder {
         Ok(())
     }
 
-    /// Double bond `bond`'s geometry in its fixed form, given as
-    /// [`set_bond_stereo`](Self::set_bond_stereo) is given it, against the
-    /// bonds so far.
+    /// Returns the configuration of double bond `bond` in its canonical
+    /// form, calculated from the bonds at this time. The other arguments are
+    /// those of [`set_bond_stereo`](Self::set_bond_stereo).
     fn bond_stereo(
         &self,
         bond: usize,
@@ -397,9 +453,10 @@ impl MoleculeBuilder {
         })
     }
 
-    /// Checks every stated centre and double-bond geometry against the
-    /// bonds as they finally are, putting each geometry back in its fixed
-    /// form: a bond added since may have given an end a lower neighbour.
+    /// Checks every tetrahedral centre and double-bond configuration that
+    /// was set against the final bonds. Also recalculates the canonical form
+    /// of each double-bond configuration, because a bond added later can
+    /// give an end a neighbour with a lower id.
     fn check_stereo(&mut self) -> Result<(), StereoError> {
         for centre in &self.stereocentres {
             self.check_tetrahedral(centre.centre, centre.neighbours)?;
@@ -416,13 +473,19 @@ impl MoleculeBuilder {
         Ok(())
     }
 
-    /// Adds a copy of `molecule`, or of part of it: the atoms `atom` gives,
-    /// as it gives them, in their order, with every bond between two atoms
-    /// that are kept. The map says which new atom each atom of `molecule`
-    /// became, `None` for one left out.
+    /// Adds a copy of all or part of `molecule` to the builder.
     ///
-    /// This is how a molecule is changed, by building it again, and how
-    /// several are joined into one: copy each in, then bond them.
+    /// The closure `atom` is called for each atom of `molecule`, in order.
+    /// If it returns `Some`, the returned atom is added, so the closure can
+    /// also change the atom. If it returns `None`, the atom is omitted.
+    /// Every bond between two copied atoms is copied.
+    ///
+    /// Returns a map from each atom of `molecule` to the id of its copy, or
+    /// to `None` if the atom was omitted.
+    ///
+    /// Use this method to change a molecule, by building it again, and to
+    /// join several molecules into one: append each molecule, then add the
+    /// bonds between them.
     ///
     /// ```
     /// use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
@@ -433,7 +496,7 @@ impl MoleculeBuilder {
     /// b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
     /// let methanol = b.build(Hydrogens::Infer).unwrap();
     ///
-    /// // Two methanols less a water: dimethyl ether.
+    /// // Two methanol molecules minus one water give dimethyl ether.
     /// let mut b = MoleculeBuilder::new();
     /// let first = b.append(&methanol, |atom| match atom.id() == oxygen {
     ///     true => Some(Atom { hydrogens: Some(0), ..*atom }),
@@ -446,15 +509,24 @@ impl MoleculeBuilder {
     /// assert_eq!(second[oxygen], None);
     /// ```
     ///
-    /// Stereo is kept where everything it is told by is kept. A centre that
-    /// lost its one hydrogen has a lone pair in its place, and the other
-    /// way round; one whose hydrogen was an atom that is left out, and
-    /// that now counts one hydrogen, has that in the atom's place; one
-    /// whose neighbours no longer fit is no longer stated.
-    /// As when it is set by hand, a copied centre or double bond is
-    /// checked again by [`build`](Self::build): bond a copied centre to
-    /// something more, or give a copied double bond's end a third
-    /// neighbour, and the build is refused.
+    /// A stereo configuration is copied if every atom that defines it is
+    /// copied. A double-bond configuration needs both ends and both
+    /// reference neighbours. For a tetrahedral centre:
+    ///
+    /// - If the implicit hydrogen count of the centre changes from 1 to 0,
+    ///   a lone pair replaces the hydrogen neighbour. If the count changes
+    ///   to 1 for a centre with a lone pair, a hydrogen replaces the lone
+    ///   pair.
+    /// - If a neighbour was an explicit hydrogen atom that is omitted, and
+    ///   the copied centre has one implicit hydrogen, the implicit hydrogen
+    ///   replaces that atom.
+    /// - If the neighbours are otherwise not consistent with the copied
+    ///   atom, the centre is copied without its configuration.
+    ///
+    /// As for a configuration set directly, [`build`](Self::build) checks a
+    /// copied centre or double bond again. If a copied centre gets one more
+    /// bond, or an end of a copied double bond gets a third neighbour, the
+    /// build returns an error.
     pub fn append(
         &mut self,
         molecule: &Molecule,
@@ -530,21 +602,25 @@ impl MoleculeBuilder {
         new.iter().map(|(_, new)| new.map(|(id, _)| id)).collect()
     }
 
-    /// Freezes the molecule. Every id this builder handed out names the same
-    /// atom in the molecule.
+    /// Builds the immutable [`Molecule`]. Every id that this builder
+    /// returned identifies the same atom in the molecule.
     ///
-    /// `hydrogens` says what to do about atoms that do not state how many
-    /// hydrogens they have: [`Hydrogens::Infer`] them, or leave them
-    /// [`Hydrogens::AsStated`].
+    /// `hydrogens` selects the treatment of atoms with an unknown implicit
+    /// hydrogen count: [`Hydrogens::Infer`] infers the counts, and
+    /// [`Hydrogens::AsStated`] leaves them unknown.
     ///
-    /// Stated stereo is checked again against the bonds as they finally
-    /// are, and refused if a bond added after it was set has made it
-    /// wrong: a centre given a fifth neighbour, or a double bond's end a
-    /// third.
+    /// Aromatic bonds added with an open order get a single or double order,
+    /// as the [`crate::kekule`] module describes. Then the rings of the
+    /// molecule are found.
     ///
-    /// Aromatic bonds added with no order are made single or double, as
-    /// the [`crate::kekule`] module describes, which fails if no
-    /// arrangement fits. Then the molecule's rings are found.
+    /// # Errors
+    ///
+    /// Returns [`BuildError::Stereo`] if a bond added after a stereo
+    /// configuration was set made the configuration invalid: a centre got a
+    /// fifth neighbour, or an end of a double bond got a third.
+    ///
+    /// Returns [`BuildError::Kekule`] if no assignment of single and double
+    /// orders to the open aromatic bonds is valid.
     pub fn build(mut self, hydrogens: Hydrogens) -> Result<Molecule, BuildError> {
         self.check_stereo()?;
         let mut bonds = self.bonds;
@@ -566,47 +642,52 @@ impl MoleculeBuilder {
     }
 }
 
-/// A molecule: atoms joined by bonds. Built with a [`MoleculeBuilder`], and
-/// unchangeable once built.
+/// A molecule: atoms joined by bonds. A [`MoleculeBuilder`] builds it, and
+/// it is immutable after it is built.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Molecule {
     pub(crate) atoms: Vec<Atom>,
     pub(crate) bonds: Vec<Bond>,
     pub(crate) adjacency: Vec<Vec<usize>>,
-    /// Found from the bonds when the molecule is built.
+    /// Calculated from the bonds when the molecule is built.
     rings: Rings,
-    /// Sorted by centre, each centre at most once.
+    /// Sorted by centre. Each centre occurs at most once.
     stereocentres: Vec<Tetrahedral>,
 }
 
 impl Molecule {
-    /// Fills in every atom's [`Atom::hydrogens`] still `None`, from its bonds
-    /// and [`Element::implicit_hydrogens`](crate::Element::implicit_hydrogens).
+    /// Infers each unknown implicit hydrogen count ([`Atom::hydrogens`] is
+    /// `None`) from the bonds of the atom and
+    /// [`Element::implicit_hydrogens`](crate::Element::implicit_hydrogens).
     ///
-    /// An atom whose count is already known, zero included, is left alone. So
-    /// is one that cannot be inferred, which stays `None`:
+    /// A known count, including zero, does not change. A count that cannot
+    /// be inferred stays `None`. This applies to:
     ///
     /// - an element with no normal valences: the transition metals of
     ///   groups 3 through 11;
-    /// - a charged atom. Charge changes the valence (N⁺ takes four bonds, O⁻
+    /// - a charged atom. Charge changes the valence (N⁺ forms four bonds, O⁻
     ///   one) and the valence table describes neutral atoms only. SMILES
-    ///   never leaves a charged atom's hydrogens to be inferred, so nothing
-    ///   reads one this way yet.
+    ///   always specifies the hydrogens of a charged atom, so no reader
+    ///   needs this inference yet.
     ///
-    /// One departure from [`Element::implicit_hydrogens`](crate::Element::implicit_hydrogens), and so from
-    /// OpenSMILES: an atom bonded to a metal whose bonds already take it past
-    /// its lowest normal valence gets no hydrogens. Its bonds to the metal are
-    /// lone pairs lent, not bonds of its own, as for the nitrogen of a
-    /// pyridine or amine bound to copper, `C1=CC=N([Cu])C=C1` or
-    /// `CN(C)(C)[Cu]`, the phosphorus of a phosphine bound to palladium, or
-    /// the sulfur of a thioether bound to iron. Counting them would make it up
-    /// to a higher valence with a hydrogen no one meant: an N–H with five
-    /// bonds. An atom within its lowest valence is inferred as usual, so
-    /// `N[Cu]` is still an NH₂ bound to copper.
+    /// There is one difference from
+    /// [`Element::implicit_hydrogens`](crate::Element::implicit_hydrogens),
+    /// and therefore from OpenSMILES. If an atom is bonded to a metal and
+    /// its bond order sum is larger than its lowest normal valence, it gets
+    /// no hydrogens. Its bonds to the metal are dative bonds from its lone
+    /// pairs and do not use its valence. Examples are the nitrogen of a
+    /// pyridine or amine bound to copper (`C1=CC=N([Cu])C=C1` or
+    /// `CN(C)(C)[Cu]`), the phosphorus of a phosphine bound to palladium,
+    /// and the sulfur of a thioether bound to iron. If these bonds were
+    /// counted, the atom would be completed to a higher valence with an
+    /// incorrect hydrogen, such as an N–H on a nitrogen with five bonds. An
+    /// atom whose bond order sum is not larger than its lowest valence is
+    /// inferred as usual, so `N[Cu]` is still an NH₂ bound to copper.
     ///
-    /// Only hydrogen counts change, never atoms or bonds, so every [`AtomId`]
-    /// still names the same atom and the rings are the same rings. Their
-    /// [`Ring::huckel`] is checked again, since it can turn on hydrogens.
+    /// Only hydrogen counts change. Atoms and bonds do not change, so every
+    /// [`AtomId`] still identifies the same atom and the rings are the same.
+    /// The [`Ring::huckel`] of each ring is calculated again, because it can
+    /// depend on the hydrogen counts.
     pub fn infer_hydrogens(mut self) -> Molecule {
         for i in 0..self.atoms.len() {
             let atom = self.atoms[i];
@@ -630,12 +711,19 @@ impl Molecule {
         self
     }
 
-    /// Whether every atom's hydrogen count is known: `Err` with those that
-    /// are not if any is not.
+    /// Checks that the implicit hydrogen count of every atom is known.
     ///
-    /// The functions that tell what a molecule is, its functional groups,
-    /// π systems and reactive sites, and what mm-bio recognises, need the
-    /// counts, and check them with this before they start.
+    /// Functions that classify a molecule need the counts and call this
+    /// method first. These include the functions that find functional
+    /// groups, π systems and reactive sites, and the recognition functions
+    /// of mm-bio.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownHydrogens`], which lists the atoms with an unknown
+    /// count, if there is at least one such atom.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
@@ -665,8 +753,8 @@ impl Molecule {
         }
     }
 
-    /// The number of atoms, not counting hydrogens held as a count on their
-    /// heavy atom ([`Atom::hydrogens`]).
+    /// Returns the number of atoms. Implicit hydrogens
+    /// ([`Atom::hydrogens`]) are not included.
     pub fn len(&self) -> usize {
         self.atoms.len()
     }
@@ -675,11 +763,12 @@ impl Molecule {
         self.atoms.is_empty()
     }
 
-    /// The atom `id` names.
+    /// Returns the atom with id `id`.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. An out-of-range id comes from a
+    /// different molecule.
     pub fn atom(&self, id: AtomId) -> AtomRef<'_> {
         assert!(
             id.index() < self.atoms.len(),
@@ -688,7 +777,7 @@ impl Molecule {
         AtomRef { molecule: self, id }
     }
 
-    /// Every atom, in the order they were added.
+    /// Iterates over every atom, in the order in which the atoms were added.
     pub fn atoms(&self) -> impl ExactSizeIterator<Item = AtomRef<'_>> {
         (0..self.atoms.len()).map(|i| AtomRef {
             molecule: self,
@@ -696,8 +785,8 @@ impl Molecule {
         })
     }
 
-    /// Every bond, in the order they were added: [`BondId::index`] is the
-    /// position here.
+    /// Iterates over every bond, in the order in which the bonds were added.
+    /// [`BondId::index`] is the position of a bond in this sequence.
     pub fn bonds(&self) -> impl ExactSizeIterator<Item = BondRef<'_>> + Clone {
         (0..self.bonds.len()).map(|i| BondRef {
             molecule: self,
@@ -705,11 +794,12 @@ impl Molecule {
         })
     }
 
-    /// The bond `id` names.
+    /// Returns the bond with id `id`.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. An out-of-range id comes from a
+    /// different molecule.
     pub fn bond(&self, id: BondId) -> BondRef<'_> {
         assert!(
             id.index() < self.bonds.len(),
@@ -718,7 +808,8 @@ impl Molecule {
         BondRef { molecule: self, id }
     }
 
-    /// The bond joining `a` and `b`, if they are bonded.
+    /// Returns the bond between `a` and `b`, or `None` if they are not
+    /// bonded.
     pub fn bond_between(&self, a: AtomId, b: AtomId) -> Option<BondRef<'_>> {
         self.adjacency
             .get(a.index())?
@@ -730,20 +821,24 @@ impl Molecule {
             })
     }
 
-    /// Every tetrahedral centre whose handedness is stated, in order of
-    /// the centre's id.
+    /// Returns every tetrahedral centre with a specified chirality, in
+    /// order of the id of the centre.
     pub fn stereocentres(&self) -> &[Tetrahedral] {
         &self.stereocentres
     }
 
-    /// Whether `x` and `y` are cis or trans across double bond `id`, for
-    /// any neighbour of one end and any neighbour of the other, given
-    /// either way round. `None` if the bond's geometry is not stated
-    /// ([`Bond::stereo`]), or `x` and `y` are not such a pair.
+    /// Returns whether `x` and `y` are cis or trans across the double bond
+    /// `id`.
+    ///
+    /// `x` and `y` can be any neighbour of one end and any neighbour of the
+    /// other end, in either order. Returns `None` if the configuration of
+    /// the bond is not specified ([`Bond::stereo`]), or if `x` and `y` are
+    /// not such a pair.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. An out-of-range id comes from a
+    /// different molecule.
     pub fn geometry(&self, id: BondId, x: AtomId, y: AtomId) -> Option<Geometry> {
         let bond = self.bond(id);
         let stereo = bond.stereo()?;
@@ -764,64 +859,71 @@ impl Molecule {
         })
     }
 
-    /// The molecular formula, hydrogens included.
+    /// Returns the molecular formula, including hydrogens.
     pub fn formula(&self) -> Formula {
         Formula::of(self)
     }
 
-    /// Every ring: the relevant cycles, smallest first. See the
-    /// [`rings`](crate::rings) module for which rings these are.
+    /// Returns every ring: the relevant cycles, smallest first. The
+    /// [`rings`](crate::rings) module defines this set of rings.
     pub fn rings(&self) -> &[Ring] {
         self.rings.rings.values()
     }
 
-    /// The ring `id` names.
+    /// Returns the ring with id `id`.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. An out-of-range id comes from a
+    /// different molecule.
     pub fn ring(&self, id: RingId) -> &Ring {
         &self.rings.rings[id]
     }
 
-    /// Every ring system, in order of their lowest atom id.
+    /// Returns every ring system, in order of the lowest atom id of each
+    /// system.
     pub fn ring_systems(&self) -> &[RingSystem] {
         self.rings.systems.values()
     }
 
-    /// The ring system `id` names.
+    /// Returns the ring system with id `id`.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. An out-of-range id comes from a
+    /// different molecule.
     pub fn ring_system(&self, id: RingSystemId) -> &RingSystem {
         &self.rings.systems[id]
     }
 
-    /// The rings of ring system `id`, smallest first.
+    /// Iterates over the rings of ring system `id`, smallest first.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. An out-of-range id comes from a
+    /// different molecule.
     pub fn rings_of(&self, id: RingSystemId) -> impl ExactSizeIterator<Item = &Ring> {
         let rings = self.ring_system(id).rings().iter();
         rings.map(|&ring| self.ring(ring))
     }
 
-    /// The ring system bond `id` is on, or `None` if it is on no ring.
+    /// Returns the ring system that contains bond `id`, or `None` if the
+    /// bond is not in a ring.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. An out-of-range id comes from a
+    /// different molecule.
     pub fn ring_system_of(&self, id: BondId) -> Option<&RingSystem> {
         self.rings.by_bond[id].map(|system| &self.rings.systems[system])
     }
 }
 
-/// One atom of a [`Molecule`], with the molecule it belongs to.
+/// A handle to one atom of a [`Molecule`]: the atom id and a reference to
+/// the molecule.
 ///
-/// Dereferences to the [`Atom`] itself, so `atom.element` and `atom.charge`
-/// read straight through.
+/// It dereferences to the [`Atom`], so `atom.element` and `atom.charge`
+/// read the fields of the atom directly.
 #[derive(Debug, Clone, Copy)]
 pub struct AtomRef<'m> {
     molecule: &'m Molecule,
@@ -837,20 +939,21 @@ impl<'m> AtomRef<'m> {
         self.molecule
     }
 
-    /// The atoms bonded to this one, in the order their bonds were added.
-    /// Hydrogens held as a count are not atoms, and are not among them.
+    /// Iterates over the atoms bonded to this atom, in the order in which
+    /// their bonds were added. Implicit hydrogens are not atoms and are not
+    /// included.
     pub fn neighbours(self) -> impl ExactSizeIterator<Item = AtomRef<'m>> {
         self.bonds().map(|(_, other)| other)
     }
 
-    /// The neighbours that are not hydrogen.
+    /// Iterates over the neighbours that are not hydrogen atoms.
     pub fn heavy_neighbours(self) -> impl Iterator<Item = AtomRef<'m>> {
         self.neighbours()
             .filter(|to| to.element != Element::Hydrogen)
     }
 
-    /// The bonds this atom is on, each with the atom at its other end, in
-    /// the order of [`neighbours`](AtomRef::neighbours).
+    /// Iterates over the bonds of this atom, each with the atom at its
+    /// other end, in the order of [`neighbours`](AtomRef::neighbours).
     pub fn bonds(self) -> impl ExactSizeIterator<Item = (BondRef<'m>, AtomRef<'m>)> {
         let molecule = self.molecule;
         molecule.adjacency[self.id.index()].iter().map(move |&i| {
@@ -870,9 +973,9 @@ impl<'m> AtomRef<'m> {
         })
     }
 
-    /// How many hydrogens are on this atom, whichever way they are held:
-    /// its count ([`Atom::hydrogens`]) and its neighbours that are hydrogen
-    /// atoms. A count not yet known adds none.
+    /// Returns the total number of hydrogens on this atom: its implicit
+    /// hydrogens ([`Atom::hydrogens`]) plus its neighbours that are explicit
+    /// hydrogen atoms. An unknown implicit count contributes zero.
     pub fn hydrogen_count(self) -> usize {
         let atoms = self
             .neighbours()
@@ -881,8 +984,8 @@ impl<'m> AtomRef<'m> {
         usize::from(self.hydrogens.unwrap_or(0)) + atoms
     }
 
-    /// This atom's handedness as a tetrahedral centre, where the source
-    /// stated one.
+    /// Returns the chirality of this atom as a tetrahedral centre, if the
+    /// source specified one.
     pub fn stereo(self) -> Option<&'m Tetrahedral> {
         let centres = &self.molecule.stereocentres;
         centres
@@ -891,21 +994,21 @@ impl<'m> AtomRef<'m> {
             .map(|i| &centres[i])
     }
 
-    /// The number of atoms bonded to this one, not counting hydrogens held
-    /// as a count.
+    /// Returns the number of atoms bonded to this atom. Implicit hydrogens
+    /// are not included.
     pub fn degree(self) -> usize {
         self.molecule.adjacency[self.id.index()].len()
     }
 
-    /// The rings this atom is on, smallest first.
+    /// Iterates over the rings that contain this atom, smallest first.
     pub fn rings(self) -> impl ExactSizeIterator<Item = &'m Ring> {
         let rings = &self.molecule.rings;
         rings.by_atom[self.id].iter().map(|&id| &rings.rings[id])
     }
 
-    /// The ring systems this atom is in: none for an atom on no ring, one
-    /// for most ring atoms, and two or more for a spiro atom, which joins
-    /// them.
+    /// Iterates over the ring systems that contain this atom. There are
+    /// none for an atom that is not in a ring, one for most ring atoms, and
+    /// two or more for a spiro atom, which joins ring systems.
     pub fn ring_systems(self) -> impl ExactSizeIterator<Item = &'m RingSystem> {
         let rings = &self.molecule.rings;
         let systems = rings.systems_by_atom[self.id].iter();
@@ -916,15 +1019,16 @@ impl<'m> AtomRef<'m> {
         !self.molecule.rings.by_atom[self.id].is_empty()
     }
 
-    /// Whether the source called any of this atom's bonds aromatic, which is
-    /// what a lowercase SMILES atom means.
+    /// Returns whether the source marked at least one bond of this atom as
+    /// aromatic. A lowercase SMILES atom has this meaning.
     pub fn is_aromatic(self) -> bool {
         self.bonds().any(|(bond, _)| bond.is_aromatic())
     }
 
-    /// The total order of this atom's bonds: what is compared against
+    /// Returns the bond order sum of this atom: the total order of its
+    /// bonds. This sum is compared with
     /// [`Element::normal_valences`](crate::Element::normal_valences) to infer
-    /// its hydrogens.
+    /// the hydrogens of the atom. The sum saturates at `u8::MAX`.
     pub fn bond_sum(self) -> u8 {
         self.bonds()
             .map(|(bond, _)| bond.order().valence())
@@ -940,8 +1044,9 @@ impl Deref for AtomRef<'_> {
     }
 }
 
-/// Two handles are equal when they name the same atom of the same molecule
-/// (the same molecule in memory, not merely an equal one).
+/// Two handles are equal if they refer to the same atom of the same
+/// molecule. The molecule must be the same object in memory; an equal
+/// molecule at a different address does not compare equal.
 impl PartialEq for AtomRef<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.molecule, other.molecule) && self.id == other.id
@@ -950,10 +1055,11 @@ impl PartialEq for AtomRef<'_> {
 
 impl Eq for AtomRef<'_> {}
 
-/// One bond of a [`Molecule`], with the molecule it belongs to.
+/// A handle to one bond of a [`Molecule`]: the bond id and a reference to
+/// the molecule.
 ///
-/// Dereferences to the [`Bond`] itself, so `bond.order()` and
-/// `bond.atoms()` read straight through.
+/// It dereferences to the [`Bond`], so `bond.order()` and `bond.atoms()`
+/// call the methods of the bond directly.
 #[derive(Debug, Clone, Copy)]
 pub struct BondRef<'m> {
     molecule: &'m Molecule,
@@ -969,14 +1075,15 @@ impl<'m> BondRef<'m> {
         self.molecule
     }
 
-    /// The atoms at the two ends, in the order the bond was added: those
-    /// of [`Bond::atoms`], as handles.
+    /// Returns handles to the atoms at the two ends, in the order in which
+    /// the bond was added. These are the atoms of [`Bond::atoms`].
     pub fn ends(self) -> (AtomRef<'m>, AtomRef<'m>) {
         let (a, b) = self.atoms();
         (self.molecule.atom(a), self.molecule.atom(b))
     }
 
-    /// The ring system this bond is on, or `None` if it is on no ring.
+    /// Returns the ring system that contains this bond, or `None` if the
+    /// bond is not in a ring.
     pub fn ring_system(self) -> Option<&'m RingSystem> {
         self.molecule.ring_system_of(self.id)
     }
@@ -985,8 +1092,8 @@ impl<'m> BondRef<'m> {
         self.ring_system().is_some()
     }
 
-    /// Whether `x` and `y` are cis or trans across this double bond: see
-    /// [`Molecule::geometry`].
+    /// Returns whether `x` and `y` are cis or trans across this double
+    /// bond. See [`Molecule::geometry`].
     pub fn geometry(self, x: AtomId, y: AtomId) -> Option<Geometry> {
         self.molecule.geometry(self.id, x, y)
     }
@@ -1000,8 +1107,9 @@ impl Deref for BondRef<'_> {
     }
 }
 
-/// Two handles are equal when they name the same bond of the same molecule
-/// (the same molecule in memory, not merely an equal one).
+/// Two handles are equal if they refer to the same bond of the same
+/// molecule. The molecule must be the same object in memory; an equal
+/// molecule at a different address does not compare equal.
 impl PartialEq for BondRef<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.molecule, other.molecule) && self.id == other.id
@@ -1271,7 +1379,7 @@ mod tests {
         assert_eq!(mol.atom(cu).hydrogens, None);
     }
 
-    /// A carbon bonded to F, Cl and Br, with one hydrogen held as a count.
+    /// A carbon bonded to F, Cl and Br, with one implicit hydrogen.
     fn halomethane() -> (MoleculeBuilder, AtomId, [Neighbour; 3]) {
         let mut b = MoleculeBuilder::new();
         let f = b.add_atom(Element::Fluorine);

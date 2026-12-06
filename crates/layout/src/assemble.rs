@@ -1,6 +1,9 @@
-//! Putting a molecule together: ring systems and chain atoms placed
-//! outwards from a starting point, then each connected part turned to lie
-//! along the page, the way round it reads best.
+//! Assembly of the whole molecule.
+//!
+//! Ring systems and chain atoms are placed outwards from a starting
+//! point. Each connected component is then rotated so that its longest
+//! axis is horizontal, and mirrored or rotated by 180° into its preferred
+//! orientation.
 
 use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_6, PI, TAU};
@@ -14,38 +17,41 @@ use crate::rings::{self, SystemLayout};
 use crate::untangle;
 use crate::wedges::{self, Wedge, WedgeStyle};
 
-/// The gap left between connected parts set side by side, in bond lengths.
+/// The gap between connected components placed side by side, in bond
+/// lengths.
 const PART_GAP: f64 = 1.5;
 
-/// Something still to be placed that hangs off a placed atom.
+/// A substituent of a placed atom that is not yet placed.
 #[derive(Clone, Copy)]
 enum Branch {
-    /// A neighbour across a bond that is on no ring.
+    /// A neighbour across an acyclic bond.
     Atom(AtomId),
-    /// A ring system the atom is itself on, by index: the atom is a spiro
-    /// centre, with another of its ring systems already placed.
+    /// A ring system that contains the atom, by id. The atom is a spiro
+    /// centre, and another of its ring systems is already placed.
     Spiro(RingSystemId),
 }
 
 struct Assembly<'m> {
     mol: &'m Molecule,
-    /// Each ring system's own layout, in the order of
+    /// The separate layout of each ring system, in the order of
     /// [`Molecule::ring_systems`].
     layouts: &'m RingSystemMap<SystemLayout<'m>>,
-    /// Which of its drawings each ring system is drawn as.
+    /// The index of the drawing used for each ring system.
     choice: &'m RingSystemMap<usize>,
     system_placed: RingSystemMap<bool>,
     position: AtomMap<Option<Point>>,
-    /// The positions given so far in the part being placed.
+    /// The positions assigned so far in the component that is being
+    /// placed.
     placed: Vec<Point>,
 }
 
-/// A connected part of the molecule.
+/// A connected component of the molecule.
 struct Part {
     atoms: Vec<AtomId>,
-    /// The ring system it was built out from, if that has a right way up:
-    /// the part is then turned to show it that way, not to lie along the
-    /// page.
+    /// The ring system that placement started from, if that system has a
+    /// fixed orientation. The component is then rotated to show the
+    /// system in that orientation, and its longest axis is not made
+    /// horizontal.
     frame: Option<RingSystemId>,
 }
 
@@ -78,12 +84,20 @@ pub(crate) fn assemble(mol: &Molecule) -> AtomMap<Point> {
     best
 }
 
-/// How bad a finished layout looks, for choosing between ways to draw its
-/// ring systems: its faults, weighted, then how many double and triple
-/// bonds it draws short, then whether it shows more hashed wedges than
-/// solid ones. A crossing, or stereo drawn wrongly, outweighs any number of
-/// uneven bonds in a cage; of a cage's bonds, those drawn short are behind,
-/// and a double bond reads best in front.
+/// Returns a score for a finished layout, used to select between the
+/// drawings of its ring systems. A lower score is better.
+///
+/// The score compares, in order:
+///
+/// 1. The weighted sum of the faults. A crossing or incorrectly drawn
+///    stereochemistry has weight 20. A close pair of atoms, an atom on a
+///    bond or a hidden atom has weight 6. An uneven bond has weight 1, so
+///    a crossing or incorrect stereochemistry outweighs many uneven bonds
+///    in a cage.
+/// 2. The number of double and triple bonds that are drawn short. The
+///    short bonds of a cage are the ones at the back, and a multiple bond
+///    is clearest at the front.
+/// 3. Whether the layout has more hashed wedges than solid wedges.
 fn score(mol: &Molecule, points: &AtomMap<Point>) -> (usize, usize, bool) {
     let wedges = wedges::choose(mol, points);
     let q = Quality::measure(mol, points, &wedges);
@@ -106,7 +120,7 @@ fn score(mol: &Molecule, points: &AtomMap<Point>) -> (usize, usize, bool) {
     (faults, short_multiples, 2 * hashed > wedges.len())
 }
 
-/// Lays the molecule out with drawing `choice[i]` of ring system `i`.
+/// Lays out the molecule with drawing `choice[i]` of ring system `i`.
 fn attempt(
     mol: &Molecule,
     layouts: &RingSystemMap<SystemLayout>,
@@ -148,9 +162,12 @@ fn attempt(
     points
 }
 
-/// Turns `part`, and mirrors it if it has to, so that the ring system of
-/// `atoms`, drawn with each at the point of `local` in turn, lies the way
-/// `local` has it. Untangling can have swung it round.
+/// Rotates `part`, and mirrors it if necessary, so that the ring system
+/// with atoms `atoms` has the orientation of `local`.
+///
+/// `local` holds the template position of each atom of `atoms`, in the
+/// same order. This step is necessary because untangling can rotate or
+/// reflect the ring system.
 fn set_upright(atoms: &[AtomId], local: &[Point], part: &[AtomId], points: &mut AtomMap<Point>) {
     let now_middle = centroid(atoms.iter().map(|a| points[*a]));
     let then_middle = centroid(local.iter().copied());
@@ -194,14 +211,14 @@ fn set_upright(atoms: &[AtomId], local: &[Point], part: &[AtomId], points: &mut 
 }
 
 impl Assembly<'_> {
-    /// The drawing chosen for ring system `system`: a point for each of
-    /// its atoms, by number in its frame.
+    /// Returns the drawing selected for ring system `system`: one point
+    /// for each of its atoms, indexed by atom number in its frame.
     fn drawing(&self, system: RingSystemId) -> &[Point] {
         &self.layouts[system].drawings[self.choice[system]]
     }
 
-    /// Places the connected part of the molecule holding `seed`, and
-    /// returns its atoms.
+    /// Places the connected component of the molecule that contains
+    /// `seed`, and returns it.
     fn place_part(&mut self, seed: AtomId) -> Part {
         self.placed.clear();
 
@@ -255,7 +272,7 @@ impl Assembly<'_> {
         self.placed.push(at);
     }
 
-    /// Places everything that hangs off `atom` and is not yet placed.
+    /// Places every substituent of `atom` that is not yet placed.
     fn grow(&mut self, atom: AtomId, queue: &mut VecDeque<AtomId>) {
         let here = self.position[atom].expect("only placed atoms are grown from");
 
@@ -355,10 +372,14 @@ impl Assembly<'_> {
         }
     }
 
-    /// Places a whole ring system, with its atom `anchor` at `at`. The
-    /// system's body lies in direction `inward` from the anchor, flipped
-    /// whichever way is less crowded; with no direction it is placed as it
-    /// was laid out.
+    /// Places a whole ring system with its atom `anchor` at `at`.
+    ///
+    /// If `inward` is `Some`, the ring neighbours of the anchor lie in
+    /// direction `inward` from it. Of the two mirror-image placements
+    /// about that direction, this uses the one that keeps more of the
+    /// specified cis/trans geometry and, if they are equal, the one that
+    /// is less crowded. If `inward` is `None`, the system keeps the
+    /// orientation of its drawing.
     fn place_system(
         &mut self,
         system: RingSystemId,
@@ -421,11 +442,14 @@ impl Assembly<'_> {
         }
     }
 
-    /// How well the stated geometry of the double bonds among `bonds` would
-    /// be drawn, with each atom where `moved` puts it, or failing that
-    /// where it is placed: one up for each pair of atoms across such a bond
-    /// rightly cis or trans, one down for each wrongly. Pairs with an atom
-    /// not yet placed are not counted.
+    /// Returns a score for how a placement draws the specified geometry
+    /// of the double bonds in `bonds`.
+    ///
+    /// Each atom is at the position that `moved` returns or, if `moved`
+    /// returns `None`, at its placed position. The score adds 1 for each
+    /// pair of atoms across such a bond that is drawn with the specified
+    /// geometry, and subtracts 1 for each pair drawn with the opposite
+    /// geometry. Pairs with an atom that is not yet placed do not count.
     fn geometry_kept(
         &self,
         bonds: impl IntoIterator<Item = BondId>,
@@ -437,9 +461,10 @@ impl Assembly<'_> {
     }
 }
 
-/// The gaps between `angles` around a point: where each starts, and how far
-/// anticlockwise it runs to the next. A lone angle's gap is the whole way
-/// round.
+/// Returns the gaps between `angles` around a point.
+///
+/// Each gap is its start angle and its width anticlockwise to the next
+/// angle, both in radians. For a single angle, the gap is the full turn.
 fn gaps(angles: &[f64]) -> Vec<(f64, f64)> {
     let mut sorted: Vec<f64> = angles.iter().map(|a| a.rem_euclid(TAU)).collect();
     sorted.sort_by(f64::total_cmp);
@@ -453,9 +478,12 @@ fn gaps(angles: &[f64]) -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// The ways to give each of `count` branches its own one of `slots` slots.
-/// Every way, for up to three branches; beyond that only the plain one, in
-/// order, since nothing with so many neighbours has a geometry to keep.
+/// Returns the assignments of `count` branches to distinct slots out of
+/// `slots` slots.
+///
+/// For up to three branches, returns every assignment. For more than
+/// three, returns only the assignment in order, because an atom with that
+/// many neighbours has no cis/trans geometry to preserve.
 fn choices(slots: usize, count: usize) -> Vec<Vec<usize>> {
     if count > 3 {
         return vec![(0..count).collect()];
@@ -475,11 +503,13 @@ fn choices(slots: usize, count: usize) -> Vec<Vec<usize>> {
     all
 }
 
-/// Turns each part to lie along the page, the way round it reads best, and
-/// sets the parts side by side, left to right in the order given.
+/// Orients each component and places the components side by side, from
+/// left to right in the order given.
 ///
-/// A part with a right way up, built out from a ring system drawn from a
-/// template, is left the way it is.
+/// Each component is rotated so that its longest axis is horizontal
+/// ([`level`]) and then put into its preferred orientation ([`orient`]).
+/// A component with a fixed orientation, which is one built out from a
+/// ring system drawn from a template, is not changed.
 fn arrange(mol: &Molecule, parts: &[Part], points: &mut AtomMap<Point>) {
     for part in parts.iter().filter(|part| part.frame.is_none()) {
         level(&part.atoms, points);
@@ -500,17 +530,20 @@ fn arrange(mol: &Molecule, parts: &[Part], points: &mut AtomMap<Point>) {
     }
 }
 
-/// The lowest and highest of `values`.
+/// Returns the minimum and maximum of `values`.
 fn span(values: impl Iterator<Item = f64>) -> (f64, f64) {
     values.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
         (low.min(v), high.max(v))
     })
 }
 
-/// Centres `part` on the origin and turns it to lie along the page: its
-/// longest direction level, unless it is as long every way. Turned in steps
-/// of 30°, which keeps the bonds of hexagons and zigzags at their usual
-/// angles.
+/// Moves the centroid of `part` to the origin and rotates `part` so that
+/// its longest principal axis is horizontal.
+///
+/// If the extent of the component is the same in every direction, the
+/// component is not rotated. The rotation is rounded to a multiple of
+/// 30°, which keeps the bonds of hexagons and zigzag chains at their
+/// usual angles.
 fn level(part: &[AtomId], points: &mut AtomMap<Point>) {
     let middle = centroid(part.iter().map(|a| points[*a]));
     let (mut xx, mut yy, mut xy) = (0.0, 0.0, 0.0);
@@ -537,18 +570,24 @@ fn level(part: &[AtomId], points: &mut AtomMap<Point>) {
     move_atoms(part, points, |p| level.apply(p));
 }
 
-/// Picks which way round a levelled `part`, centred on the origin, is
-/// drawn, from the four that keep it level: as it is, mirrored left to
-/// right or top to bottom, or turned half round.
+/// Selects the orientation of `part`, which [`level`] has already centred
+/// on the origin and made horizontal.
 ///
-/// 1. More solid wedges than hashed ones: a mirror image swaps them, and
-///    solid wedges are what a drawing is usually read by. A steroid comes
-///    out with its β groups solid, as it is drawn by convention.
-/// 2. Then its rings to the left and its chains to the right, the way a
-///    molecule is usually read: cholesterol's rings, then its tail. Turning
-///    half round keeps the wedges as they are.
-/// 3. If that does not decide it, solid wedges pointing up and hashed ones
-///    down, as β and α groups are drawn: testosterone's methyls stand up.
+/// The four candidates keep the longest axis horizontal: unchanged,
+/// reflected in the y axis, reflected in the x axis, or rotated by 180°.
+/// The rules, in order of priority:
+///
+/// 1. At least as many solid wedges as hashed wedges. A reflection
+///    exchanges solid and hashed wedges, and solid wedges are easier to
+///    read. For example, a steroid gets solid wedges on its β groups,
+///    which is the convention.
+/// 2. Rings on the left and chains on the right, which is the usual
+///    reading order: for example, the rings of cholesterol and then its
+///    side chain. This rule uses a 180° rotation, which does not change
+///    the wedges.
+/// 3. If rule 2 does not decide, solid wedges point up and hashed wedges
+///    point down, which is how β and α groups are drawn. For example, the
+///    methyl groups of testosterone point up.
 fn orient(
     mol: &Molecule,
     part: &[AtomId],

@@ -1,4 +1,4 @@
-//! A molecule in a shape: the molecule and where its atoms are.
+//! Conformers: a molecule together with the positions of its atoms.
 
 use std::ops::Deref;
 
@@ -9,29 +9,33 @@ use crate::positions::{NotFinite, Positions};
 use crate::stereo::{self, NotForThisMolecule, StereoMismatch};
 use crate::{Angle, Rigid, angle, dihedral};
 
-/// A molecule in one shape: the molecule, and where each of its atoms is.
+/// One conformation of a molecule: the molecule and the position of each
+/// of its atoms.
 ///
-/// A conformer borrows both, so it is cheap to make and to copy, and
-/// whatever measures or draws it has the two together and cannot mismatch
-/// them. One exists only if the positions
+/// A conformer borrows the molecule and the positions, so it is cheap to
+/// make and to copy. Code that measures or draws a conformer receives
+/// both parts together and cannot pair a molecule with the wrong
+/// positions. [`Conformer::new`] succeeds only if the positions:
 ///
-/// - place **every atom** of the molecule, each somewhere **finite**
-///   (which [`Positions`] sees to), and
-/// - **show the stereo the molecule states**: every tetrahedral centre
-///   with the hand it is stated to have, and every double bond cis or
-///   trans as stated.
+/// - have a **finite** position for **every atom** of the molecule
+///   ([`Positions`] guarantees that each position is finite), and
+/// - **agree with the stereochemistry of the molecule**: each
+///   tetrahedral centre has the specified configuration, and each double
+///   bond has the specified cis or trans geometry.
 ///
-/// So a conformer of L-alanine is of L-alanine, and coordinates of its
-/// mirror image are refused. A molecule that states no stereo asks
-/// nothing of its coordinates: to state what they show, see
+/// For example, a conformer of L-alanine cannot have the coordinates of
+/// D-alanine, because `new` rejects them. If the molecule specifies no
+/// stereochemistry, `new` makes no stereochemistry check. To record on a
+/// molecule the stereochemistry of its coordinates, see
 /// [`perceive_stereo`](crate::perceive_stereo).
 ///
-/// Neither the molecule nor the positions can change, so this stays true.
-/// To move a conformer, ask it for itself [moved](Self::moved): a rigid
-/// motion keeps everything checked here, so what comes back is known to
-/// be a conformer still.
+/// The molecule and the positions are immutable, so these guarantees
+/// hold for the lifetime of the conformer. To move a conformer, call
+/// [`moved`](Self::moved). A rigid motion keeps both guarantees, so the
+/// result is a valid conformer without a second check.
 ///
-/// The positions read straight through: `conformer.position(id)`.
+/// A conformer dereferences to its [`Positions`], so you can call their
+/// methods directly: `conformer.position(id)`.
 ///
 /// ```
 /// use mm_core::Molecule;
@@ -48,7 +52,8 @@ pub struct Conformer<'a> {
     positions: &'a Positions,
 }
 
-/// Why positions do not make a conformer of a molecule.
+/// The reason that positions do not make a valid conformer of a
+/// molecule.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ConformerError {
     #[error(transparent)]
@@ -58,7 +63,15 @@ pub enum ConformerError {
 }
 
 impl<'a> Conformer<'a> {
-    /// `molecule` with its atoms where `positions` has them.
+    /// Makes a conformer of `molecule` with its atoms at `positions`.
+    ///
+    /// # Errors
+    ///
+    /// - Returns [`ConformerError::NotForThisMolecule`] if the number of
+    ///   positions is not equal to the number of atoms.
+    /// - Returns [`ConformerError::Stereo`] if the coordinates do not
+    ///   agree with the stereochemistry that `molecule` specifies. The
+    ///   error lists each centre and double bond that disagrees.
     pub fn new(
         molecule: &'a Molecule,
         positions: &'a Positions,
@@ -77,27 +90,31 @@ impl<'a> Conformer<'a> {
         })
     }
 
-    /// The molecule this is a shape of.
+    /// Returns the molecule of this conformer.
     pub fn molecule(&self) -> &'a Molecule {
         self.molecule
     }
 
-    /// Where the atoms are, without the molecule.
+    /// Returns the positions of the atoms, without the molecule.
     pub fn positions(&self) -> &'a Positions {
         self.positions
     }
 
-    /// The molecule in the same shape somewhere else: every atom moved
-    /// by `motion`.
+    /// Returns this conformer with `motion` applied to every atom.
     ///
-    /// A rigid motion keeps every distance and every hand, so the
-    /// result needs no checking to be a conformer: ask it for
-    /// [one](Moved::conformer). To show a molecule from where most of
-    /// it can be seen, move it by its
-    /// [`broadside`](Positions::broadside).
+    /// A rigid motion keeps every distance and every chirality, so the
+    /// result is a valid conformer without a second check. Call
+    /// [`Moved::conformer`] to get it. To orient a molecule so that a
+    /// view along the z axis shows its largest projection, move it by
+    /// its [`broadside`](Positions::broadside) motion.
     ///
-    /// Fails only if an atom lands somewhere not finite, which takes
-    /// coordinates or a shift near the largest number an `f64` holds.
+    /// # Errors
+    ///
+    /// Returns [`NotFinite`] if a moved coordinate overflows `f64`.
+    /// This occurs only for coordinates or translations near
+    /// `f64::MAX`.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_space::{Angle, Conformer, Direction, Point3, Positions, Rigid};
@@ -112,7 +129,7 @@ impl<'a> Conformer<'a> {
     ///
     /// let turn = Rigid::rotation(Direction::Y, Angle::from_degrees(100.0));
     /// let turned = alanine.moved(&turn).unwrap();
-    /// // Still L-alanine, with nothing to check and nothing to unwrap.
+    /// // The result is still a valid conformer of L-alanine.
     /// let conformer: Conformer<'_> = turned.conformer();
     /// assert!((conformer.position(alanine.molecule().atoms().next().unwrap().id()).y - 1.3).abs() < 1e-12);
     /// ```
@@ -123,32 +140,40 @@ impl<'a> Conformer<'a> {
         })
     }
 
-    /// How far apart atoms `a` and `b` are, in ångströms.
+    /// Returns the distance between atoms `a` and `b`, in ångströms.
     ///
     /// # Panics
     ///
-    /// If either is not of this conformer's molecule.
+    /// Panics if either id is out of range for this conformer's
+    /// molecule.
     pub fn distance(&self, a: AtomId, b: AtomId) -> f64 {
         self.position(a).distance(self.position(b))
     }
 
-    /// The angle at atom `vertex` between atoms `a` and `b`, as
-    /// [`angle`] has it. The atoms need not be bonded.
+    /// Returns the angle at atom `vertex` between atoms `a` and `b`, as
+    /// [`angle`] defines it. The atoms need not be bonded.
+    ///
+    /// Returns `None` if `a` or `b` has the same position as `vertex`.
     ///
     /// # Panics
     ///
-    /// If any of the three is not of this conformer's molecule.
+    /// Panics if any of the three ids is out of range for this
+    /// conformer's molecule.
     pub fn angle(&self, a: AtomId, vertex: AtomId, b: AtomId) -> Option<Angle> {
         angle(self.position(a), self.position(vertex), self.position(b))
     }
 
-    /// The dihedral angle of four atoms in a row, as [`dihedral`] has it:
-    /// how far `d` is turned from `a` about the line from `b` to `c`. The
-    /// atoms need not be bonded.
+    /// Returns the dihedral angle of the atom sequence `a`, `b`, `c`,
+    /// `d`, as [`dihedral`] defines it. This is the rotation of `d` from
+    /// `a` about the axis from `b` to `c`. The atoms need not be bonded.
+    ///
+    /// Returns `None` if `a`, `b` and `c` are collinear, or `b`, `c` and
+    /// `d` are.
     ///
     /// # Panics
     ///
-    /// If any of the four is not of this conformer's molecule.
+    /// Panics if any of the four ids is out of range for this
+    /// conformer's molecule.
     pub fn dihedral(&self, a: AtomId, b: AtomId, c: AtomId, d: AtomId) -> Option<Angle> {
         let [a, b, c, d] = [a, b, c, d].map(|id| self.position(id));
         dihedral(a, b, c, d)
@@ -163,13 +188,13 @@ impl Deref for Conformer<'_> {
     }
 }
 
-/// A conformer moved: the molecule, and its atoms in their new places.
-/// What [`Conformer::moved`] gives.
+/// A moved conformer: the molecule and the new positions of its atoms.
+/// This is the return type of [`Conformer::moved`].
 ///
-/// A [`Conformer`] borrows its positions, and the new ones need
-/// somewhere to live: here. Ask for the [conformer](Self::conformer) to
-/// measure or draw it. The positions read straight through, as a
-/// conformer's do.
+/// A [`Conformer`] borrows its positions, so this type owns the new
+/// positions. Call [`conformer`](Self::conformer) to measure or draw the
+/// result. Like a conformer, this type dereferences to its
+/// [`Positions`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Moved<'a> {
     molecule: &'a Molecule,
@@ -177,8 +202,10 @@ pub struct Moved<'a> {
 }
 
 impl<'a> Moved<'a> {
-    /// The molecule where it now is. This cannot fail: the motion was
-    /// rigid, and what it moved was a conformer.
+    /// Returns the moved conformer.
+    ///
+    /// This cannot fail, because a rigid motion of a valid conformer is
+    /// a valid conformer.
     pub fn conformer(&self) -> Conformer<'_> {
         Conformer {
             molecule: self.molecule,
@@ -186,17 +213,17 @@ impl<'a> Moved<'a> {
         }
     }
 
-    /// The molecule this is a shape of.
+    /// Returns the molecule of this conformer.
     pub fn molecule(&self) -> &'a Molecule {
         self.molecule
     }
 
-    /// Where the atoms now are, without the molecule.
+    /// Returns the new positions of the atoms, without the molecule.
     pub fn positions(&self) -> &Positions {
         &self.positions
     }
 
-    /// Where the atoms now are, to keep.
+    /// Consumes this value and returns the new positions.
     pub fn into_positions(self) -> Positions {
         self.positions
     }

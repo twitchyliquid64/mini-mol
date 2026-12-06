@@ -1,7 +1,7 @@
-//! `mm locate`: find atoms by the names chemists give them: an atom of a
-//! peptide or nucleic acid by residue and atom name, as in `S2.OG`, and
-//! an atom of a ring with a numbering of its own by its locant, as in
-//! `N9` or `purine.N9`.
+//! `mm locate`: finds atoms by their conventional names. An atom of a
+//! peptide or nucleic acid is found by residue and atom name, for example
+//! `S2.OG`. An atom of a ring system that has a fixed numbering is found by
+//! its locant, for example `N9` or `purine.N9`.
 
 use std::fmt::Write as _;
 use std::process::ExitCode;
@@ -15,13 +15,13 @@ use mm_parse::smiles;
 
 #[derive(Args)]
 pub struct LocateArgs {
-    /// The SMILES. Quote it if it holds brackets or parentheses
+    /// The SMILES. Quote it if it contains brackets or parentheses
     smiles: String,
-    /// Atoms to find. In a chain, a position and a name: 2.OG, or S2.OG to
-    /// also check the residue is serine, or -1.OG to count back from the
-    /// other end. On a ring, its locant: 9, or N9 to also check it is a
-    /// nitrogen, or purine.N9 to say which ring. With none, every named
-    /// atom is listed
+    /// The atoms to find. In a chain, give a position and an atom name:
+    /// 2.OG. Use S2.OG to also check that the residue is serine, or -1.OG
+    /// to count from the other end. On a ring, give the locant: 9. Use N9
+    /// to also check that the atom is a nitrogen, or purine.N9 to select
+    /// the ring. If no atoms are given, every named atom is listed
     #[arg(allow_hyphen_values = true)]
     locants: Vec<String>,
 }
@@ -46,15 +46,16 @@ pub fn run(args: LocateArgs) -> ExitCode {
     }
 }
 
-/// A locant as written, taken apart: `S2.OG` is `S`, 2 and `OG`, and
-/// `S-2.OG` the same counted back from the far end.
+/// A parsed chain locant. `S2.OG` is the letter `S`, the position 2 and the
+/// atom name `OG`. `S-2.OG` is the same, with the position counted from the
+/// far end.
 #[derive(Debug, PartialEq)]
 struct Written<'a> {
     letter: Option<char>,
-    /// How far along the chain, from 1.
+    /// The position in the chain, counted from 1.
     position: usize,
-    /// Whether that is counted back from the C terminus or the 3′ end,
-    /// as a minus sign says.
+    /// `true` if the position is counted from the C terminus or the 3′ end.
+    /// A minus sign in the locant sets this.
     from_end: bool,
     atom: &'a str,
 }
@@ -84,15 +85,17 @@ fn written(locant: &str) -> Result<Written<'_>, String> {
     })
 }
 
-/// A kind of unit as it is written in a locant.
+/// A kind of chain unit, for parsing locants.
 trait Lettered: Unit {
-    /// What its atom names are names of, for saying one is not.
+    /// The name of this kind of unit, for error messages about unknown atom
+    /// names.
     const NAMES: &'static str;
 
-    /// Whether `letter` is the letter of any unit of this kind.
+    /// Returns whether `letter` is the one-letter code of a unit of this
+    /// kind.
     fn is_letter(letter: char) -> bool;
 
-    /// The atom name written `name`, in either case.
+    /// Parses the atom name `name`, ignoring case.
     fn atom_named(name: &str) -> Option<Self::Atom>;
 }
 
@@ -120,13 +123,13 @@ impl Lettered for Nucleotide {
     }
 }
 
-/// A chain atoms are found in, whatever its units are.
+/// A chain in which atoms can be found by locant, for any kind of unit.
 trait Named {
-    /// Every named atom, as its unit's letter and position and its name:
-    /// `S2.OG`.
+    /// Returns every named atom with its full locant: the letter and
+    /// position of its unit and its atom name, for example `S2.OG`.
     fn atoms(&self) -> Vec<(String, AtomId)>;
 
-    /// The atom a written locant names.
+    /// Returns the atom that a parsed locant identifies.
     fn find(&self, locant: &str) -> Result<AtomId, String>;
 }
 
@@ -185,7 +188,7 @@ impl<U: Lettered> Named for Chain<U> {
     }
 }
 
-/// The chain `mol` is, if it is one.
+/// Returns `mol` as a chain, if it is a peptide or a nucleic acid.
 fn chain(mol: &Molecule) -> Option<Box<dyn Named>> {
     match mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count") {
         Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
@@ -197,12 +200,13 @@ fn chain(mol: &Molecule) -> Option<Box<dyn Named>> {
     }
 }
 
-/// The rings of a molecule that have a numbering of their own, each under
-/// a name to tell it by.
+/// The ring systems of a molecule that have a fixed numbering, each with a
+/// name that identifies it.
 struct Rings<'m> {
     mol: &'m Molecule,
-    /// Each numbering with its name: its parent's, with which one it is
-    /// after it where two rings have the same parent, as in `pyridine(2)`.
+    /// Each numbering with its name. The name is the name of the parent
+    /// ring. If two ring systems have the same parent, the name also has an
+    /// ordinal, as in `pyridine(2)`.
     numbered: Vec<(String, RingNumbering)>,
 }
 
@@ -226,8 +230,8 @@ impl<'m> Rings<'m> {
         Rings { mol, numbered }
     }
 
-    /// Every numbered ring atom, with its ring's name, its element and
-    /// locant, as in `purine.N9`.
+    /// Returns every numbered ring atom with the name of its ring, its
+    /// element and its locant, as in `purine.N9`.
     fn atoms(&self) -> impl Iterator<Item = (String, AtomId)> + '_ {
         self.numbered.iter().flat_map(move |(name, numbering)| {
             numbering.locants.iter().map(move |(label, id)| {
@@ -237,16 +241,16 @@ impl<'m> Rings<'m> {
         })
     }
 
-    /// The ring called `name`, in either case.
+    /// Returns the ring named `name`, ignoring case.
     fn named(&self, name: &str) -> Option<&(String, RingNumbering)> {
         self.numbered
             .iter()
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
     }
 
-    /// The atom a written ring locant names: `atom` is the locant, with or
-    /// without its element before it, and `ring` the ring's name if one
-    /// was written.
+    /// Returns the atom that a ring locant identifies. `atom` is the
+    /// locant, with or without an element symbol before it. `ring` is the
+    /// name of the ring, if the locant gives one.
     fn find(&self, locant: &str, ring: Option<&str>, atom: &str) -> Result<AtomId, String> {
         // `N9` is an element and a locant; `3a` is a locant alone.
         let label = atom.trim_start_matches(|c: char| c.is_ascii_alphabetic());
@@ -288,8 +292,8 @@ impl<'m> Rings<'m> {
     }
 }
 
-/// Each locant with the atom it names, a line each; or every named atom
-/// if there are no locants.
+/// Returns each locant with the atom it identifies, one per line. If there
+/// are no locants, returns every named atom.
 fn located(mol: &Molecule, locants: &[String]) -> Result<String, String> {
     let chain = chain(mol);
     let rings = Rings::of(mol);

@@ -1,16 +1,17 @@
-//! The components a structure's residues are made from.
+//! The chemical components that the residues of a structure are
+//! instances of.
 
 use std::collections::HashMap;
 
 use mm_parse::ccd::{self, Component};
 
-/// Components by id: what a file's `ALA` and `HOH` are, atom by atom and
-/// bond by bond.
+/// A set of chemical components, indexed by id. A component defines the
+/// atoms and bonds of a residue type such as `ALA` or `HOH`.
 ///
-/// A structure file gives each atom a name and a place and says nothing
-/// of its bonds, so reading one takes the components its residues name.
-/// They come from the PDB's Chemical Component Dictionary: the whole of
-/// it, or only the ones the file uses.
+/// A structure file gives each atom a name and coordinates but no bonds.
+/// So the reader needs the components that the residues name. They come
+/// from the Chemical Component Dictionary (CCD) of the PDB: all of it, or
+/// only the components that the file uses.
 ///
 /// ```
 /// use mm_structure::Library;
@@ -30,32 +31,37 @@ pub struct Library {
 }
 
 impl Library {
-    /// A library of nothing.
+    /// Creates an empty library.
     pub fn new() -> Library {
         Library::default()
     }
 
-    /// Every component of `input`, a file of the CCD: `components.cif`,
-    /// one component's own file, or several of those one after another.
+    /// Parses every component of `input`, a CCD file: `components.cif`,
+    /// the file of one component, or several such files concatenated.
     ///
-    /// One component that cannot be read fails the lot. To keep the
-    /// rest, read them one at a time with [`mm_parse::ccd::components`]
-    /// and [`insert`](Self::insert) each that reads.
+    /// # Errors
+    ///
+    /// Returns an error if any component cannot be parsed. No library is
+    /// returned in that case. To keep the other components, parse them one
+    /// at a time with [`mm_parse::ccd::components`] and
+    /// [`insert`](Self::insert) each one that parses.
     pub fn parse(input: &str) -> Result<Library, ccd::Error> {
         ccd::components(input).collect()
     }
 
-    /// Adds `component` under its id, in place of any already there.
+    /// Adds `component` under its id. It replaces any component with the
+    /// same id.
     pub fn insert(&mut self, component: Component) {
         self.components.insert(component.id().to_owned(), component);
     }
 
-    /// The component with this id, exactly as written: `"ALA"`.
+    /// Returns the component with the id `id`, for example `"ALA"`. The
+    /// match is exact.
     pub fn get(&self, id: &str) -> Option<&Component> {
         self.components.get(id)
     }
 
-    /// How many components there are.
+    /// Returns the number of components.
     pub fn len(&self) -> usize {
         self.components.len()
     }

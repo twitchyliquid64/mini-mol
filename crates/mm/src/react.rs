@@ -1,5 +1,5 @@
-//! `mm react`: say which atoms of a molecule are likely to give electrons
-//! and which to take them.
+//! `mm react`: lists the atoms of a molecule that are likely nucleophiles
+//! (electron donors) and electrophiles (electron acceptors).
 
 use std::fmt::Write as _;
 use std::process::ExitCode;
@@ -11,7 +11,7 @@ use mm_parse::smiles;
 
 #[derive(Args)]
 pub struct ReactArgs {
-    /// The SMILES, optionally followed by a title. Quote it if it holds
+    /// The SMILES, optionally followed by a title. Quote it if it contains
     /// brackets or parentheses
     #[arg(required = true, num_args = 1..)]
     smiles: Vec<String>,
@@ -31,9 +31,9 @@ pub fn run(args: ReactArgs) -> ExitCode {
     }
 }
 
-/// The molecule's nucleophiles and then its electrophiles, the strongest
-/// of each first, one a line: the atom, its score, its partial charge and
-/// why it is one.
+/// Returns the nucleophiles of the molecule and then its electrophiles,
+/// each in order of decreasing score, one per line. Each line gives the
+/// atom, its score, its partial charge and the reason it is listed.
 fn describe(mol: &Molecule) -> String {
     let sites = reactive_sites(mol).expect("SMILES states or infers every hydrogen count");
     let charges = partial_charges(mol);

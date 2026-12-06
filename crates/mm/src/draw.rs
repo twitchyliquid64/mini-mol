@@ -8,38 +8,38 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use mm_parse::smiles;
 
-/// The kinds of drawing there are.
+/// The output formats of a drawing.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Format {
     /// An SVG image
     Svg,
-    /// Braille characters, to read in a terminal
+    /// Braille characters, for display in a terminal
     Text,
 }
 
 #[derive(Args)]
 pub struct DrawArgs {
     /// The SMILES, optionally followed by a title: `CCO ethanol`. Quote it
-    /// if it holds brackets or parentheses
+    /// if it contains brackets or parentheses
     #[arg(required = true, num_args = 1..)]
     smiles: Vec<String>,
 
-    /// Where to write the drawing. Without it, the drawing is written to
-    /// standard output
+    /// The file to write the drawing to. The default is standard output
     #[arg(short, long)]
     output: Option<PathBuf>,
 
-    /// What to draw. Without it: text to a terminal, and SVG to a file or
-    /// a pipe
+    /// The output format. The default is text if the output is a terminal,
+    /// and SVG if the output is a file or a pipe
     #[arg(short, long, value_enum)]
     format: Option<Format>,
 
-    /// The most columns a text drawing may take: bonds are shortened to
-    /// fit. Without it, the terminal's width where `COLUMNS` gives it, or 80
+    /// The maximum width of a text drawing, in columns. Bonds are shortened
+    /// to fit. The default is the width of the terminal from `COLUMNS`, or
+    /// 80
     #[arg(short, long, value_name = "COLUMNS")]
     width: Option<usize>,
 
-    /// Draw every label in black, not in its element's colour
+    /// Draw every label in black instead of the colour of its element
     #[arg(long)]
     no_colour: bool,
 }

@@ -1,32 +1,35 @@
-//! Atoms moving under a potential.
+//! Molecular dynamics: the motion of atoms under a potential.
 
 use mm_space::{AllAtom, NotFinite, Point3, Positions, Vec3};
 
 use crate::Potential;
 
-/// What an acceleration in kcal/mol/Å per atomic mass unit is in Å/fs².
+/// The factor that converts an acceleration from kcal/mol/Å per atomic
+/// mass unit to Å/fs².
 const ACCELERATION: f64 = 4.184e-4;
 /// Boltzmann's constant, in kcal/mol/K.
 const BOLTZMANN: f64 = 0.001_987_204_1;
 
-/// A molecule in motion: where each atom is and how fast it is going,
-/// under a [`Potential`].
+/// A molecular dynamics simulation: the position and velocity of each
+/// atom of a molecule, which move under a [`Potential`].
 ///
 /// Time is in femtoseconds, energy in kcal/mol, temperature in kelvin.
 ///
-/// The atoms move by the velocity Verlet scheme, which loses and gains
-/// no energy over a long run so long as the step is short beside the
-/// fastest motion there is. With hydrogens that is a bond stretching
-/// every 10 fs or so, and 0.5 to 1 fs is the usual step.
+/// The integrator is velocity Verlet. It conserves the total energy
+/// over a long run if the time step is short compared with the fastest
+/// motion in the system. With hydrogens, the fastest motion is a bond
+/// stretch with a period of about 10 fs, and the usual time step is 0.5
+/// to 1 fs.
 ///
-/// Nothing holds the temperature: the total energy is what stays the
-/// same, and the heat a strained start lets go of stays in the molecule.
+/// There is no thermostat. The simulation conserves the total energy,
+/// not the temperature. If the initial conformation is strained, the
+/// energy that it releases stays in the molecule as heat.
 ///
-/// While it runs the atoms are bare numbers, which a step too long can
-/// send anywhere. [`positions`](Self::positions) is where they are
-/// checked: it fails if any has gone off to infinity, and making a
-/// [`Conformer`](mm_space::Conformer) of what it gives fails if a centre
-/// has been knocked into its other hand.
+/// During a run the simulation does not validate the coordinates, and a
+/// time step that is too long can make them diverge.
+/// [`positions`](Self::positions) returns an error if a coordinate is
+/// not finite. [`Conformer::new`](mm_space::Conformer::new) on the
+/// result returns an error if a stereocentre has inverted.
 #[derive(Debug, Clone)]
 pub struct Simulation<'p, P: Potential + ?Sized> {
     potential: &'p P,
@@ -39,11 +42,16 @@ pub struct Simulation<'p, P: Potential + ?Sized> {
 }
 
 impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
-    /// The molecule of `start`, at rest in that shape, under `potential`.
+    /// Makes a simulation of the molecule of `start` under `potential`.
+    /// The atoms start at the positions of `start` with zero velocity.
+    ///
+    /// The mass of an atom is its isotope mass number if it has one, and
+    /// otherwise the atomic weight of its element.
     ///
     /// # Panics
     ///
-    /// If `potential` is not for as many atoms as `start` has.
+    /// Panics if `potential` is not for the same number of atoms as
+    /// `start`.
     pub fn new(potential: &'p P, start: AllAtom<'_>) -> Simulation<'p, P> {
         let at = start.as_slice().to_vec();
         let masses = start
@@ -67,9 +75,13 @@ impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
         }
     }
 
-    /// Gives every atom a velocity at random, as a gas at `kelvin` has
-    /// them, with no drift of the whole. The same `seed` gives the same
-    /// velocities.
+    /// Sets the velocity of every atom to a random value from the
+    /// Maxwell–Boltzmann distribution at temperature `kelvin`.
+    ///
+    /// The method then removes the velocity of the centre of mass and
+    /// scales the velocities so that the
+    /// [`temperature`](Self::temperature) is `kelvin`. The same `seed`
+    /// gives the same velocities.
     pub fn heat(&mut self, kelvin: f64, seed: u64) {
         let mut random = Random(seed);
         for (velocity, &mass) in self.velocities.iter_mut().zip(&self.masses) {
@@ -96,7 +108,7 @@ impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
         }
     }
 
-    /// Moves the atoms on by `femtoseconds`.
+    /// Advances the simulation by one time step of `femtoseconds`.
     pub fn step(&mut self, femtoseconds: f64) {
         let dt = femtoseconds;
         for i in 0..self.at.len() {
@@ -113,24 +125,26 @@ impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
         self.time += dt;
     }
 
-    /// Takes `steps` steps of `femtoseconds` each.
+    /// Advances the simulation by `steps` time steps of `femtoseconds`
+    /// each.
     pub fn run(&mut self, steps: usize, femtoseconds: f64) {
         for _ in 0..steps {
             self.step(femtoseconds);
         }
     }
 
-    /// How long it has run, in femtoseconds.
+    /// Returns the simulated time, in femtoseconds.
     pub fn time(&self) -> f64 {
         self.time
     }
 
-    /// The energy of the atoms' places, in kcal/mol.
+    /// Returns the potential energy at the current positions, in
+    /// kcal/mol.
     pub fn potential_energy(&self) -> f64 {
         self.potential_energy
     }
 
-    /// The energy of the atoms' motion, in kcal/mol.
+    /// Returns the kinetic energy of the atoms, in kcal/mol.
     pub fn kinetic_energy(&self) -> f64 {
         let twice: f64 = self
             .velocities
@@ -141,13 +155,15 @@ impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
         0.5 * twice / ACCELERATION
     }
 
-    /// Potential and kinetic energy together, which a good run keeps
-    /// the same.
+    /// Returns the sum of the potential and kinetic energy, in kcal/mol.
+    /// A stable run keeps this value almost constant.
     pub fn total_energy(&self) -> f64 {
         self.potential_energy + self.kinetic_energy()
     }
 
-    /// The temperature the atoms' motion amounts to, in kelvin.
+    /// Returns the temperature that corresponds to the kinetic energy,
+    /// in kelvin, with three degrees of freedom for each atom. Returns
+    /// zero if there are no atoms.
     pub fn temperature(&self) -> f64 {
         let freedoms = 3 * self.at.len();
         match freedoms {
@@ -156,17 +172,23 @@ impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
         }
     }
 
-    /// Where the atoms are now, if every one is still somewhere.
+    /// Returns the current positions of the atoms.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotFinite`] if a coordinate of an atom is infinite or
+    /// NaN.
     pub fn positions(&self) -> Result<Positions, NotFinite> {
         Positions::from_points(self.at.iter().copied())
     }
 }
 
-/// Numbers at random, the same for the same seed (SplitMix64).
+/// A pseudo-random number generator (SplitMix64). The same seed gives
+/// the same sequence.
 struct Random(u64);
 
 impl Random {
-    /// From 0 up to but not 1.
+    /// Returns a uniform value in the range [0, 1).
     fn uniform(&mut self) -> f64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
@@ -175,7 +197,8 @@ impl Random {
         ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// From the normal distribution of mean 0 and spread 1 (Box-Muller).
+    /// Returns a value from the normal distribution with mean 0 and
+    /// standard deviation 1 (Box–Muller transform).
     fn normal(&mut self) -> f64 {
         let (a, b) = (1.0 - self.uniform(), self.uniform());
         (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()

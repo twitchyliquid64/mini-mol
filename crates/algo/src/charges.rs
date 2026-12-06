@@ -1,39 +1,47 @@
-//! Partial charges from electronegativity alone: [`partial_charges`].
+//! Gasteiger partial charges, calculated from electronegativity only:
+//! [`partial_charges`].
 
 use mm_core::{AtomMap, AtomRef, BondOrder, Element, Hybridisation, Molecule};
 
-/// How many rounds of moving charge. Each moves half what the last did, so
-/// the charges have settled to four places by the end.
+/// The number of charge-transfer iterations. Each iteration transfers half
+/// as much as the previous one, so the charges converge to four decimal
+/// places.
 const ROUNDS: i32 = 12;
 
-/// The partial charge on each atom of `mol`, in units of the elementary
-/// charge, by Gasteiger and Marsili's method (*Tetrahedron* 1980, **36**,
-/// 3219), which they called the partial equalisation of orbital
+/// Calculates the partial charge of each atom of `mol`, in units of the
+/// elementary charge.
+///
+/// Uses the method of Gasteiger and Marsili (*Tetrahedron* 1980, **36**,
+/// 3219), which they named the partial equalisation of orbital
 /// electronegativity.
 ///
-/// Every atom starts with its formal charge. Then, round after round, each
-/// bond moves a little charge to the more electronegative of its two atoms,
-/// where an atom's electronegativity rises as it loses electrons and falls
-/// as it gains them, so the pull evens out. A carbon's charge so comes from
-/// everything near it: that of fluoromethane is +0.08, and that of
-/// trifluoromethane +0.38.
+/// Every atom starts with its formal charge. In each iteration, each bond
+/// transfers a small amount of charge to the more electronegative of its
+/// two atoms. The electronegativity of an atom increases as it loses
+/// electrons and decreases as it gains them, so the difference decreases.
+/// The charge of a carbon therefore depends on its environment: +0.08 in
+/// fluoromethane and +0.38 in trifluoromethane.
 ///
-/// The charge given is the atom's own. That on a hydrogen held as a count
-/// ([`Atom::hydrogens`](mm_core::Atom::hydrogens)) is worked out with the
-/// rest but not given, so the charges of a molecule written without its
-/// hydrogens as atoms do not sum to its charge. Hydrogens not yet known are
-/// taken as none.
+/// The returned charge is that of the atom alone. The charge of an
+/// implicit hydrogen ([`Atom::hydrogens`](mm_core::Atom::hydrogens)) is
+/// calculated but not returned. The charges of a molecule with implicit
+/// hydrogens therefore do not sum to its formal charge. An unknown
+/// hydrogen count is treated as zero.
 ///
-/// Only σ bonds are counted: nothing moves through a π system, so the
-/// oxygen of an amide comes out no more negative than that of a ketone.
-/// [`pi_systems`](crate::pi_systems) has that half. The one exception is
-/// that the charge of a carboxylate or a nitro group starts shared between
-/// its oxygens. An element with no parameters, which is any but H, B, C, N,
-/// O, F, Si, P, S, Cl, Br and I, keeps its formal charge and takes no part.
+/// Only σ bonds are considered. No charge moves through a π system, so the
+/// oxygen of an amide is no more negative than the oxygen of a ketone.
+/// [`pi_systems`](crate::pi_systems) calculates the π part. There is one
+/// exception: the charge of a carboxylate or a nitro group is first
+/// divided equally between its oxygens.
 ///
-/// The parameters, the twelve rounds and the sharing are those of RDKit's
-/// `ComputeGasteigerCharges`, and the charges agree with it to four places
-/// for molecules whose atoms the two give the same hybridisation.
+/// The elements with parameters are H, B, C, N, O, F, Si, P, S, Cl, Br and
+/// I. An atom of any other element keeps its formal charge and takes no
+/// part in the transfers.
+///
+/// The parameters, the twelve iterations and the division between oxygens
+/// are those of RDKit's `ComputeGasteigerCharges`. The charges agree with
+/// RDKit to four decimal places for molecules where both assign the same
+/// hybridisation to every atom.
 ///
 /// ```
 /// use mm_algo::partial_charges;
@@ -89,9 +97,9 @@ pub fn partial_charges(mol: &Molecule) -> AtomMap<f64> {
     charge
 }
 
-/// An atom's electronegativity as a quadratic in its charge, `a + bq + cq²`,
-/// and its electronegativity as a cation, which is what a transfer of
-/// electrons away from it is scaled by.
+/// The electronegativity of an atom as a quadratic in its charge,
+/// `a + bq + cq²`, and the electronegativity of its cation. The cation
+/// value scales a transfer of electrons away from the atom.
 #[derive(Debug, Clone, Copy)]
 struct Params {
     a: f64,
@@ -109,8 +117,9 @@ const fn params(a: f64, b: f64, c: f64) -> Params {
     }
 }
 
-/// Hydrogen's cation has no electron left to give, and takes a value of its
-/// own in place of the quadratic's.
+/// The parameters for hydrogen. The hydrogen cation has no electron to
+/// donate, so its `cation` value is a separate constant and not the value
+/// of the quadratic.
 const HYDROGEN: Params = Params {
     cation: 20.02,
     ..params(7.17, 6.24, -0.56)
@@ -122,8 +131,8 @@ impl Params {
     }
 }
 
-/// The electrons that move from `b` to `a` in one undamped step, negative
-/// if they go the other way.
+/// Returns the number of electrons that move from `b` to `a` in one
+/// undamped step. The value is negative if they move from `a` to `b`.
 fn transfer(a: Params, charge_a: f64, b: Params, charge_b: f64) -> f64 {
     let (xa, xb) = (a.electronegativity(charge_a), b.electronegativity(charge_b));
     if xa >= xb {
@@ -133,7 +142,8 @@ fn transfer(a: Params, charge_a: f64, b: Params, charge_b: f64) -> f64 {
     }
 }
 
-/// Gasteiger's parameters for `atom`, by its element and hybridisation.
+/// Returns the Gasteiger parameters for `atom`, selected by its element
+/// and hybridisation, or `None` if the element has no parameters.
 fn parameters(atom: AtomRef<'_>) -> Option<Params> {
     use Hybridisation::{Sp, Sp2, Sp3};
     // An atom drawn past its octet, as a sulfone's sulfur, has no
@@ -167,11 +177,11 @@ fn parameters(atom: AtomRef<'_>) -> Option<Params> {
     })
 }
 
-/// Shares the charge of an O⁻ with the other oxygens that are on the same
-/// carbon or nitrogen and bonded to nothing else, as the two of a
-/// carboxylate or a nitro group are alike however they are written. A
-/// nitro group written with two N=O is given the charges it has written
-/// apart.
+/// Divides the charge of an O⁻ equally among the terminal oxygens on the
+/// same carbon or nitrogen. The two oxygens of a carboxylate or a nitro
+/// group are equivalent, whichever one has the charge in the input. A
+/// nitro group written with two N=O bonds gets the charge-separated form:
+/// +1 on the nitrogen and −0.5 on each oxygen.
 fn share_between_oxygens(mol: &Molecule, charge: &mut AtomMap<f64>) {
     for centre in mol.atoms() {
         if !matches!(centre.element, Element::Carbon | Element::Nitrogen) {
@@ -200,8 +210,8 @@ fn share_between_oxygens(mol: &Molecule, charge: &mut AtomMap<f64>) {
     }
 }
 
-/// A nitrogen written with two N=O, which is one bond more than it has
-/// orbitals for.
+/// Returns `true` for an uncharged nitrogen with two N=O double bonds.
+/// This form has one bond more than nitrogen has valence orbitals for.
 pub(crate) fn is_nitro_past_octet(atom: AtomRef<'_>) -> bool {
     atom.element == Element::Nitrogen
         && atom.charge == 0

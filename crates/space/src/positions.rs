@@ -1,4 +1,4 @@
-//! Where each atom of a molecule is.
+//! The position of each atom of a molecule.
 
 use mm_core::{AtomId, AtomMap, AtomRef, Molecule};
 use thiserror::Error;
@@ -6,16 +6,16 @@ use thiserror::Error;
 use crate::eigen::eigenvectors;
 use crate::{Point3, Rigid, Vec3};
 
-/// Where each atom of a molecule is: a point for every atom, each a
-/// finite number of ångströms along each axis.
+/// The position of each atom of a molecule, in ångströms.
 ///
-/// Every point is held against its atom's [`AtomId`]. Like those ids,
-/// positions are meaningful only for the molecule they were made for, and
-/// they do not hold it: a [`Conformer`](crate::Conformer) is the two
-/// together.
+/// There is one point for each atom, and every coordinate is finite.
+/// The points are indexed by [`AtomId`]. Like the ids, positions are
+/// valid only for the molecule they were made for. They hold no
+/// reference to that molecule. A [`Conformer`](crate::Conformer) holds a
+/// molecule and its positions together.
 ///
-/// Positions do not change once made. [`moved`](Self::moved) gives new
-/// ones.
+/// Positions are immutable. [`moved`](Self::moved) returns new
+/// positions.
 ///
 /// ```
 /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
@@ -39,8 +39,7 @@ pub struct Positions {
     points: AtomMap<Point3>,
 }
 
-/// An atom was given a position with a coordinate that is infinite or not
-/// a number.
+/// The error for a position that has an infinite or NaN coordinate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("the position of atom {atom} is not finite")]
 pub struct NotFinite {
@@ -48,7 +47,13 @@ pub struct NotFinite {
 }
 
 impl Positions {
-    /// Positions for `molecule`: `position` is asked where each atom is.
+    /// Makes positions for `molecule` by calling `position` once for each
+    /// atom, in the order of the molecule's atoms.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotFinite`] if a returned point has a coordinate that
+    /// is infinite or NaN.
     pub fn new(
         molecule: &Molecule,
         position: impl FnMut(AtomRef<'_>) -> Point3,
@@ -56,8 +61,13 @@ impl Positions {
         Positions::from_points(molecule.atoms().map(position))
     }
 
-    /// Positions from one point for each atom, in the order of the
+    /// Makes positions from one point for each atom, in the order of the
     /// molecule's atoms.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotFinite`] if a point has a coordinate that is infinite
+    /// or NaN. The error names the first such atom.
     pub fn from_points(points: impl IntoIterator<Item = Point3>) -> Result<Positions, NotFinite> {
         let points: AtomMap<Point3> = points.into_iter().collect();
         let not_finite = points.iter().find(|(_, point)| !point.is_finite());
@@ -67,7 +77,7 @@ impl Positions {
         Ok(Positions { points })
     }
 
-    /// Where atom `id` is.
+    /// Returns the position of atom `id`.
     ///
     /// # Panics
     ///
@@ -76,18 +86,23 @@ impl Positions {
         self.points[id]
     }
 
-    /// Every atom and where it is, in the order of the molecule's atoms.
+    /// Iterates over each atom id and its position, in the order of the
+    /// molecule's atoms.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (AtomId, Point3)> + '_ {
         self.points.iter().map(|(id, &point)| (id, point))
     }
 
-    /// The points alone, in the order of the molecule's atoms: a flat
-    /// buffer of coordinates, x, y and z for each atom.
+    /// Returns the points as a slice, in the order of the molecule's
+    /// atoms.
+    ///
+    /// The slice is a flat buffer of coordinates: x, y and z for each
+    /// atom.
     pub fn as_slice(&self) -> &[Point3] {
         self.points.values()
     }
 
-    /// The number of atoms placed: the molecule's [`len`](Molecule::len).
+    /// Returns the number of atoms that have a position. This is equal to
+    /// the [`len`](Molecule::len) of the molecule.
     pub fn len(&self) -> usize {
         self.points.len()
     }
@@ -96,15 +111,20 @@ impl Positions {
         self.points.is_empty()
     }
 
-    /// Whether these could be for `molecule`: it has as many atoms. That
-    /// is all that can be checked, as an id cannot tell which molecule it
-    /// came from.
+    /// Returns `true` if the number of positions is equal to the number
+    /// of atoms in `molecule`.
+    ///
+    /// No stricter check is possible, because an [`AtomId`] does not
+    /// record the molecule it belongs to.
     pub fn fits(&self, molecule: &Molecule) -> bool {
         self.len() == molecule.len()
     }
 
-    /// The corners of the smallest box along the axes holding every atom,
-    /// lowest x, y and z first, or `None` for a molecule of no atoms.
+    /// Returns the two corners of the axis-aligned bounding box of the
+    /// atoms: the corner with the lowest x, y and z, then the corner with
+    /// the highest.
+    ///
+    /// If there are no atoms, returns `None`.
     pub fn bounds(&self) -> Option<(Point3, Point3)> {
         let points = self.as_slice();
         let first = *points.first()?;
@@ -116,8 +136,10 @@ impl Positions {
         }))
     }
 
-    /// The mean of the points, each atom counting the same, or `None` for
-    /// a molecule of no atoms.
+    /// Returns the centroid: the mean of the points, with equal weight
+    /// for each atom.
+    ///
+    /// If there are no atoms, returns `None`.
     pub fn centroid(&self) -> Option<Point3> {
         let points = self.as_slice();
         let first = *points.first()?;
@@ -127,17 +149,21 @@ impl Positions {
         Some(first + sum / points.len() as f64)
     }
 
-    /// The motion that brings the shape broadside on: its centroid to
-    /// the origin, the way it is longest along x and the way it is
-    /// thinnest along z. So whoever looks down the z axis at the
-    /// [moved](Self::moved) positions sees as much of the molecule as
-    /// can be seen from one side, a flat ring face on.
+    /// Returns the rigid motion that aligns the principal axes of the
+    /// positions with the coordinate axes.
     ///
-    /// How long the shape is each way is by how far its atoms are spread
-    /// (the axes are those of its inertia, were every atom the same
-    /// weight). Which end of an axis points up it is free to choose, so
-    /// a shape and the same shape turned may come out a half turn apart.
-    /// For no atoms it is the motion that moves nothing.
+    /// The motion moves the centroid to the origin. It puts the axis of
+    /// largest extent along x and the axis of smallest extent along z.
+    /// A view along the z axis of the [moved](Self::moved) positions
+    /// then shows the largest projection of the molecule. For example, a
+    /// planar ring lies in the xy plane.
+    ///
+    /// The extent along an axis is the variance of the atom positions
+    /// along it. The axes are the principal axes of inertia for atoms of
+    /// equal mass. The sign of each axis is not determined by the
+    /// geometry, so the results for one geometry in two orientations can
+    /// differ by a rotation of 180°. If there are no atoms, returns
+    /// [`Rigid::IDENTITY`].
     pub fn broadside(&self) -> Rigid {
         let Some(centre) = self.centroid() else {
             return Rigid::IDENTITY;
@@ -167,13 +193,19 @@ impl Positions {
         Rigid::translation(-centre.from_origin()).then(Rigid::onto_axes(axis(0), axis(1)))
     }
 
-    /// Every atom moved by `motion`. The shape is unchanged: if these
-    /// make a [`Conformer`](crate::Conformer) of a molecule, so do the
-    /// moved ones, and [`Conformer::moved`](crate::Conformer::moved)
-    /// gives them as one.
+    /// Returns new positions with `motion` applied to every atom.
     ///
-    /// Fails only if an atom lands somewhere not finite, which takes
-    /// coordinates or a shift near the largest number an `f64` holds.
+    /// A rigid motion does not change the geometry. If these positions
+    /// make a valid [`Conformer`](crate::Conformer) of a molecule, the
+    /// moved positions do too.
+    /// [`Conformer::moved`](crate::Conformer::moved) returns them in that
+    /// form.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotFinite`] if a moved coordinate overflows `f64`.
+    /// This occurs only for coordinates or translations near
+    /// `f64::MAX`.
     pub fn moved(&self, motion: &Rigid) -> Result<Positions, NotFinite> {
         Positions::from_points(self.as_slice().iter().map(|&p| motion.apply(p)))
     }

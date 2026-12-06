@@ -1,34 +1,42 @@
-//! Choosing single and double bonds for aromatic bonds whose order the source
-//! left open, as SMILES does for `c1ccccc1`.
+//! Kekulisation: assigns single and double orders to aromatic bonds that
+//! the source gave an open order, as SMILES does for `c1ccccc1`.
 //!
-//! Each atom on such a bond either needs one double bond among them or none.
-//! It needs one when its bonds and hydrogens leave a valence to spare once
-//! every open bond counts as single: benzene's `c` has two bonds and wants
-//! four, pyridine's `n` has two and wants three. It needs none when they
-//! already fill it: pyrrole's `[nH]`, furan's `o`, or a carbon with a double
-//! bond out of the ring, as in 2-pyridone. An atom whose hydrogens are not
-//! known counts them as zero, so the double bond is taken before any
-//! hydrogen: the rule SMILES itself uses.
+//! Each atom of an open bond needs either one double bond among its open
+//! bonds or none. The atom needs one if its bonds and hydrogens, with every
+//! open bond counted as single, are less than its valence. For example, the
+//! `c` of benzene has two bonds and a valence of four, and the `n` of
+//! pyridine has two bonds and a valence of three. The atom needs none if
+//! its bonds and hydrogens already equal its valence. Examples are the
+//! `[nH]` of pyrrole, the `o` of furan, and a carbon with a double bond to
+//! an atom outside the ring, as in 2-pyridone. An unknown hydrogen count is
+//! treated as zero, so an atom gets a double bond before it gets a
+//! hydrogen. SMILES uses the same rule.
 //!
-//! The atoms that need one are then paired off along open bonds, every one
-//! exactly once; the bonds that pair them become double and the rest single.
-//! If they cannot all be paired, there is no Kekulé form: `c1cccc1`, or
-//! pyrrole written with `n` where it needs `[nH]`.
+//! The atoms that need a double bond are then matched in pairs along open
+//! bonds, each atom exactly once (a perfect matching). The bonds of the
+//! matching become double, and the other open bonds stay single. If no
+//! perfect matching exists, there is no Kekulé form. Examples are `c1cccc1`,
+//! and pyrrole written with `n` in place of `[nH]`.
 
 use thiserror::Error;
 
 use crate::{Atom, AtomId, Bond, BondOrder, Element};
 
-/// The aromatic bonds around an atom could not be made single and double.
+/// The error when no assignment of single and double orders to the open
+/// aromatic bonds around an atom is valid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("no arrangement of single and double bonds fits the aromatic bonds around atom {atom}")]
 pub struct KekuleError {
-    /// The lowest-numbered atom of the group of aromatic atoms that could
-    /// not be paired.
+    /// The atom with the lowest id in the connected group of aromatic atoms
+    /// that has no perfect matching.
     pub atom: AtomId,
 }
 
-/// Sets the order of each bond in `open`, which come in as single.
+/// Assigns the order of each bond in `open`. On entry, all these bonds are
+/// single.
+///
+/// Returns a [`KekuleError`] if the atoms that need a double bond have no
+/// perfect matching along the open bonds.
 pub(crate) fn assign(
     atoms: &[Atom],
     bonds: &mut [Bond],
@@ -99,10 +107,12 @@ pub(crate) fn assign(
     Ok(())
 }
 
-/// Pairs off every atom of `group` along its `options`, by search: the
-/// unpaired atom with the fewest choices left goes first, so rings and
-/// chains settle without backtracking and only genuinely open choices are
-/// ever retried.
+/// Finds a perfect matching of the atoms of `group` along their `options`,
+/// by a backtracking search. Returns whether a matching exists.
+///
+/// The search always matches the unmatched atom with the fewest remaining
+/// choices first. Rings and chains therefore need no backtracking, and the
+/// search backtracks only at atoms with more than one valid choice.
 fn pair_off(
     group: &[usize],
     options: &[Vec<(usize, usize)>],
@@ -144,9 +154,10 @@ fn pair_off(
     false
 }
 
-/// How far `atom` falls short of its smallest valence that its bonds and
-/// hydrogens fit within, with every open bond counted as single. Zero if
-/// it is already there or no valence fits.
+/// Returns the difference between the bond order sum plus hydrogens of
+/// `atom`, with every open bond counted as single, and the smallest of its
+/// valences that is not less than that total. Returns 0 if the total equals
+/// that valence or is larger than every valence.
 fn spare_valence<'b>(atom: &Atom, bonds: impl Iterator<Item = &'b Bond>) -> u8 {
     let used = bonds
         .map(|bond| bond.order.valence())
@@ -157,9 +168,13 @@ fn spare_valence<'b>(atom: &Atom, bonds: impl Iterator<Item = &'b Bond>) -> u8 {
         .map_or(0, |&v| v - used)
 }
 
-/// The valences of `atom`, allowing for its charge: a charged main-group
-/// atom bonds like the neutral element of its period with as many valence
-/// electrons. N⁺ bonds like carbon, O⁻ like fluorine, C⁻ like nitrogen.
+/// Returns the valences of `atom`, adjusted for its charge.
+///
+/// A charged main-group atom has the valences of the neutral main-group
+/// element of the same period with the same number of valence electrons.
+/// For example, N⁺ has the valences of carbon, O⁻ those of fluorine, and C⁻
+/// those of nitrogen. Returns an empty slice for a charged atom that is not
+/// main-group, or if no such element exists.
 pub(crate) fn valences(atom: &Atom) -> &'static [u8] {
     let element = atom.element;
     if atom.charge == 0 {

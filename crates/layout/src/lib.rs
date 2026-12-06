@@ -1,68 +1,91 @@
-//! Two-dimensional coordinates for a [`Molecule`], for drawing it.
+//! Two-dimensional coordinates for drawing a [`Molecule`].
 //!
-//! A molecule holds no coordinates: [`layout`] makes some up, the way a
-//! chemist would sketch it. Bonds are one unit long ([`BOND_LENGTH`]), rings
-//! are regular polygons, and chains zigzag.
+//! A [`Molecule`] has no coordinates. [`layout`] calculates 2D coordinates
+//! that follow the conventions of a hand-drawn skeletal formula. Bonds are
+//! one unit long ([`BOND_LENGTH`]), rings are regular polygons, and chains
+//! zigzag.
 //!
-//! It works in five steps:
+//! The layout has five steps:
 //!
-//! 1. **Ring systems**, each on its own. A system with a common skeleton
-//!    is drawn from a template, the way a chemist draws it: norbornane
-//!    (camphor), tropane (cocaine) and bicyclo\[2.2.2\]octane (quinuclidine)
-//!    in perspective, adamantane and morphinans as in textbooks, cubane as
-//!    a cube, and steroids in their tilted textbook pose. A template is matched by bonds alone,
-//!    so it serves every molecule on that skeleton, and offers each of its
-//!    poses under each symmetry of the skeleton; which suits the molecule
-//!    best is chosen once all of it is laid out, so camphor's methyls and
-//!    cocaine's esters end up outside the cage, and norbornene's double
-//!    bond on the front bridge, not the short one behind. Any other system is laid out ring by ring: the first ring
-//!    is a regular polygon, and each further ring is closed with an arc of
-//!    unit bonds between the atoms it shares with those already placed.
-//!    For a ring fused along one bond that arc is again a regular polygon.
-//!    A bridged system that comes out of that badly (stretched bonds,
-//!    atoms near each other or on bonds, bonds crossing, or an atom with
-//!    something hanging off it shut inside a ring) is laid out again as a
-//!    whole. Candidates come from Tutte embeddings, each with one of the
-//!    larger rings as the outline, and from stress majorisation; the few
-//!    with fewest faults are kept, and again the one that suits the whole
-//!    molecule is used. That draws bicyclo\[1.1.1\]pentane as a rhombus
-//!    with a bridge across. Last, a double bond in a ring stated
-//!    trans, as in trans-cyclodecene, has one end turned into the ring so
-//!    that it is drawn trans.
-//! 2. **Assembly.** Starting from the largest ring system (or the end of the
-//!    longest chain), atoms are added outwards. What hangs off an atom is
-//!    spread over the widest free angle around it, a chain turns 120° at
-//!    each atom, and a ring system is swung into place whole. Where a double
-//!    bond's geometry is stated ([`Molecule::geometry`]), cis and trans are
-//!    drawn as such.
-//! 3. **Untangling.** Each bond on no ring is a hinge: what hangs off one
-//!    end can be flipped over it, or swung about the other end. The move
-//!    that most reduces atoms colliding, atoms lying on bonds and bonds
-//!    crossing is made, again and again, until none helps. Stated cis and
-//!    trans are kept. This is what keeps the chains of a long, branched
-//!    molecule such as atorvastatin or paclitaxel out of each other's way.
-//! 4. **Orientation.** A part built out from a template keeps the
-//!    template's way up. Any other part is turned to lie along the page, in
-//!    steps of 30° so bonds stay at the usual angles, then mirrored or
-//!    turned half round to read best: more solid wedges than hashed, rings
-//!    on the left and chains on the right, and failing that solid wedges
-//!    pointing up. The parts are then set side by side.
-//! 5. **Wedges.** Each tetrahedral centre whose handedness is stated gets
-//!    one wedged or hashed bond, narrow end at the centre, that shows it.
-//!    A bond whose far end is another centre is avoided, then a ring bond,
-//!    then one to an atom with more bonds of its own.
+//! 1. **Ring systems.** Each ring system is laid out separately.
 //!
-//! [`Quality`] counts what is wrong with a layout, this one's or one from
-//! elsewhere: crossed bonds, atoms too close or lying on bonds, atoms
-//! hidden where their two bonds run straight on, uneven bonds, and
-//! cis/trans or tetrahedral centres drawn wrong.
+//!    If a ring system has a common skeleton, its coordinates come from a
+//!    template that follows the usual drawing convention:
 //!
-//! A flat drawing of a cage cannot keep its bonds even, and a morphinan
-//! cannot be drawn without one crossed bond: the bridge to its nitrogen
-//! has to pass over ring B, as it does in textbooks. Adamantane is drawn
-//! with its two back bonds crossed, as in textbooks too: without the
-//! crossing it would have atoms half-way along straight lines. Cubane,
-//! drawn as a cube, has two of its back bonds cross two of its front ones.
+//!    - norbornane (camphor), tropane (cocaine) and bicyclo\[2.2.2\]octane
+//!      (quinuclidine) in perspective;
+//!    - adamantane and morphinans as textbooks draw them;
+//!    - cubane as a cube;
+//!    - steroids in the tilted textbook orientation.
+//!
+//!    A template is matched by connectivity only, so it applies to every
+//!    molecule with that skeleton. Each template supplies one or more
+//!    poses, and each pose is tried under each symmetry of the skeleton.
+//!    The best candidate is selected after the whole molecule is laid
+//!    out. As a result, the methyl groups of camphor and the esters of
+//!    cocaine are outside the cage, and the double bond of norbornene is
+//!    on the front bridge and not on the short bridge behind it.
+//!
+//!    Any other ring system is laid out ring by ring. The first ring is a
+//!    regular polygon. Each further ring is closed with an arc of
+//!    unit-length bonds between the atoms it shares with the rings already
+//!    placed. For a ring fused along one bond, that arc is also a regular
+//!    polygon.
+//!
+//!    The ring-by-ring result for a bridged system can have these faults:
+//!    stretched bonds, atoms close to each other or to bonds, crossed
+//!    bonds, or a substituted atom enclosed by a ring. In that case, the
+//!    system is laid out again as a whole. The candidates are Tutte
+//!    embeddings, each with one of the larger rings as the outer face, and
+//!    the results of stress majorisation. The candidates with the fewest
+//!    faults are kept, and the best one is again selected after the whole
+//!    molecule is laid out. For example, bicyclo\[1.1.1\]pentane is drawn
+//!    as a rhombus with a bridge across it.
+//!
+//!    Finally, if a double bond in a ring is specified as trans (for
+//!    example, in trans-cyclodecene), one of its atoms is reflected into
+//!    the ring so that the bond is drawn trans.
+//! 2. **Assembly.** Placement starts from the largest ring system or, if
+//!    there are no rings, from one end of the longest chain. Atoms are
+//!    then added outwards. The substituents of an atom are spread over the
+//!    widest free angle around it. A chain turns 120° at each atom. A ring
+//!    system is placed as a rigid unit. If the molecule specifies the
+//!    geometry of a double bond ([`Molecule::geometry`]), the bond is
+//!    drawn cis or trans to match.
+//! 3. **Untangling.** Each acyclic bond is a hinge. The atoms on one side
+//!    of the hinge can be reflected in the bond, or rotated about the atom
+//!    at the other end. The step repeatedly applies the move that most
+//!    reduces atom overlaps, atoms on bonds and bond crossings, until no
+//!    move reduces them. Specified cis and trans geometry is kept. This
+//!    step stops the chains of a long, branched molecule such as
+//!    atorvastatin or paclitaxel from overlapping.
+//! 4. **Orientation.** A connected component that was built out from a
+//!    template keeps the orientation of the template. Any other component
+//!    is rotated so that its longest axis is horizontal. The rotation is a
+//!    multiple of 30°, so bonds keep their usual angles. The component is
+//!    then mirrored or rotated by 180° by these rules, in order: more
+//!    solid wedges than hashed wedges; rings on the left and chains on the
+//!    right; solid wedges pointing up. The components are then placed side
+//!    by side.
+//! 5. **Wedges.** Each tetrahedral centre with a specified configuration
+//!    gets one solid or hashed wedge bond that shows it. The narrow end of
+//!    the wedge is at the centre. The preferred bond, in order of
+//!    priority, does not lead to another stereocentre, is not a ring bond,
+//!    and leads to the neighbour with the fewest bonds.
+//!
+//! [`Quality`] counts the faults of a layout, whether [`layout`] made it
+//! or it came from another source. The faults are crossed bonds, atoms
+//! too close together or on bonds, atoms hidden where their two bonds are
+//! collinear, bonds of uneven length, and cis/trans geometry or
+//! tetrahedral centres drawn incorrectly.
+//!
+//! Some faults are unavoidable. A 2D drawing of a cage cannot keep all
+//! bond lengths equal. A morphinan always has one crossed bond, because
+//! the bridge to its nitrogen must pass over ring B, as in textbook
+//! drawings. Adamantane is drawn with its two back bonds crossed, also as
+//! in textbooks, because a drawing without the crossing has atoms at the
+//! midpoints of straight lines. Cubane, drawn as a cube, has two of its
+//! back bonds crossing two of its front bonds.
 
 mod assemble;
 mod faults;
@@ -82,18 +105,19 @@ pub use point::Point;
 pub use quality::{BOND_TOLERANCE, ON_BOND, Quality, TOO_CLOSE};
 pub use wedges::{Wedge, WedgeStyle};
 
-/// The length [`layout`] gives every bond, wherever the molecule allows.
+/// The length that [`layout`] gives each bond, where the geometry of the
+/// molecule permits it.
 pub const BOND_LENGTH: f64 = 1.0;
 
-/// A molecule as drawn: the molecule, with where each of its atoms sits in
-/// the plane and which bonds are wedged to show the handedness of
-/// tetrahedral centres.
+/// A molecule with 2D coordinates for each atom and the wedge bonds that
+/// show the configuration of its tetrahedral centres.
 ///
-/// A layout borrows the molecule it is of, so whatever draws or measures
-/// it has both, and they cannot be mismatched. Its points and wedges are
-/// its [`Coordinates`], which it reads straight through to:
-/// `layout.position(id)`, `layout.wedge(bond)`. To keep those apart from
-/// the molecule, or beside one you own, take them with
+/// A `Layout` borrows its molecule. Code that draws or measures the layout
+/// therefore has both, and the coordinates always match the molecule. The
+/// positions and wedges are stored as [`Coordinates`], and `Layout`
+/// dereferences to them: `layout.position(id)`, `layout.wedge(bond)`.
+/// To store the coordinates without the borrow, for example next to a
+/// molecule that you own, call
 /// [`into_coordinates`](Layout::into_coordinates).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout<'m> {
@@ -102,17 +126,22 @@ pub struct Layout<'m> {
 }
 
 impl<'m> Layout<'m> {
-    /// A layout from coordinates found elsewhere, such as a file:
-    /// `position` is asked where each atom of `molecule` is.
+    /// Creates a layout from coordinates that come from another source,
+    /// such as a file.
     ///
-    /// Wedges are chosen for those coordinates, one for each tetrahedral
-    /// centre whose handedness is stated and can be shown: a centre drawn
-    /// with its neighbours in a straight line, say, cannot.
+    /// Calls `position` once for each atom of `molecule` to get its
+    /// position.
+    ///
+    /// Chooses the wedges for those coordinates: one for each tetrahedral
+    /// centre that has a specified configuration and that the drawing can
+    /// show. A centre gets no wedge if, for example, its neighbours are
+    /// drawn in a straight line.
     pub fn new(molecule: &'m Molecule, position: impl FnMut(AtomRef<'_>) -> Point) -> Layout<'m> {
         Layout::from_points(molecule, molecule.atoms().map(position).collect())
     }
 
-    /// A layout with each atom of `molecule` where `points` has it.
+    /// Creates a layout of `molecule` with each atom at its position in
+    /// `points`.
     fn from_points(molecule: &'m Molecule, points: AtomMap<Point>) -> Layout<'m> {
         Layout {
             molecule,
@@ -124,42 +153,49 @@ impl<'m> Layout<'m> {
         }
     }
 
-    /// The molecule this is a layout of.
+    /// Returns the molecule of this layout.
     pub fn molecule(&self) -> &'m Molecule {
         self.molecule
     }
 
-    /// The points and wedges, without the molecule.
+    /// Returns the positions and wedges, without the molecule.
     pub fn coordinates(&self) -> &Coordinates {
         &self.coordinates
     }
 
-    /// The points and wedges on their own, to keep without borrowing the
-    /// molecule. [`Coordinates::for_molecule`] makes a layout of them
-    /// again.
+    /// Converts the layout into its positions and wedges, which do not
+    /// borrow the molecule.
+    ///
+    /// [`Coordinates::for_molecule`] converts them back into a layout.
     pub fn into_coordinates(self) -> Coordinates {
         self.coordinates
     }
 
-    /// The handedness the drawing shows tetrahedral centre `centre` with,
-    /// read from its wedge, or `None` if it shows none.
+    /// Returns the configuration that the drawing shows for the
+    /// tetrahedral centre `centre`, determined from its wedge.
+    ///
+    /// If the drawing shows no configuration for the centre, returns
+    /// `None`.
     ///
     /// # Panics
     ///
-    /// If `centre` is not of this layout's molecule.
+    /// Panics if `centre` does not belong to the molecule of this layout.
     pub fn drawn_winding(&self, centre: &Tetrahedral) -> Option<Winding> {
         let Coordinates { points, wedges, .. } = &self.coordinates;
         wedges::drawn_winding(self.molecule, centre, points, wedges)
     }
 
-    /// How the drawing shows atoms `x` and `y` across double bond `bond`:
-    /// cis if they are on the same side of the line through the bond,
-    /// trans if not. `x` is bonded to one end of the bond and `y` to the
-    /// other, either way round.
+    /// Returns the geometry that the drawing shows for atoms `x` and `y`
+    /// across the double bond `bond`.
+    ///
+    /// The geometry is cis if `x` and `y` are on the same side of the line
+    /// through the bond, and trans if they are not. `x` must be bonded to
+    /// one atom of the bond and `y` to the other, in either order.
     ///
     /// # Panics
     ///
-    /// If `bond`, `x` or `y` is not of this layout's molecule.
+    /// Panics if `bond`, `x` or `y` does not belong to the molecule of
+    /// this layout.
     pub fn drawn_geometry(&self, bond: BondId, x: AtomId, y: AtomId) -> Geometry {
         let (a, b) = self.molecule.bond(bond).atoms();
         faults::drawn_geometry(
@@ -179,31 +215,33 @@ impl Deref for Layout<'_> {
     }
 }
 
-/// Where each atom of a molecule sits in the plane, and which of its bonds
-/// are wedged: a [`Layout`] without its molecule.
+/// The 2D position of each atom of a molecule and the wedges on its bonds:
+/// a [`Layout`] without its molecule.
 ///
-/// Every point is held against its atom's [`AtomId`], and every wedge
-/// against its bond's [`BondId`]. Like those ids, coordinates are
-/// meaningful only for the molecule they were made for, and unlike a
-/// layout they do not hold it: [`for_molecule`](Coordinates::for_molecule)
-/// puts the two together again.
+/// Each position is indexed by the [`AtomId`] of its atom, and each wedge
+/// by the [`BondId`] of its bond. Like those ids, coordinates are valid
+/// only for the molecule they were made for. Coordinates do not hold a
+/// reference to that molecule.
+/// [`for_molecule`](Coordinates::for_molecule) combines coordinates with
+/// a molecule to make a layout.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Coordinates {
-    /// Where each atom is.
+    /// The position of each atom.
     points: AtomMap<Point>,
     /// Sorted by bond.
     wedges: Vec<(BondId, Wedge)>,
-    /// The molecule's number of bonds, for [`fits`](Coordinates::fits).
+    /// The number of bonds of the molecule, for
+    /// [`fits`](Coordinates::fits).
     bonds: usize,
 }
 
-/// Coordinates were put to a molecule they are not for: it has a different
-/// number of atoms or bonds.
+/// The error returned when coordinates are combined with a molecule that
+/// has a different number of atoms or bonds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NotForThisMolecule {
-    /// How many atoms and bonds the coordinates are for.
+    /// The numbers of atoms and bonds that the coordinates were made for.
     pub coordinates: (usize, usize),
-    /// How many the molecule has.
+    /// The numbers of atoms and bonds in the molecule.
     pub molecule: (usize, usize),
 }
 
@@ -222,8 +260,12 @@ impl std::fmt::Display for NotForThisMolecule {
 impl std::error::Error for NotForThisMolecule {}
 
 impl Coordinates {
-    /// These coordinates as a layout of `molecule`, which they must
-    /// [fit](Coordinates::fits).
+    /// Converts these coordinates into a layout of `molecule`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotForThisMolecule`] if the coordinates do not
+    /// [fit](Coordinates::fits) `molecule`.
     pub fn for_molecule(self, molecule: &Molecule) -> Result<Layout<'_>, NotForThisMolecule> {
         if !self.fits(molecule) {
             return Err(NotForThisMolecule {
@@ -237,38 +279,43 @@ impl Coordinates {
         })
     }
 
-    /// Whether these could be for `molecule`: it has as many atoms and
-    /// bonds. That is all that can be checked, as an id cannot tell which
+    /// Returns whether `molecule` has the same number of atoms and bonds
+    /// as the molecule these coordinates were made for.
+    ///
+    /// No stricter check is possible, because an id does not record the
     /// molecule it came from.
     pub fn fits(&self, molecule: &Molecule) -> bool {
         self.points.len() == molecule.len() && self.bonds == molecule.bonds().len()
     }
 
-    /// The wedge on bond `id`, if it has one.
+    /// Returns the wedge on bond `id`, or `None` if the bond has no wedge.
     pub fn wedge(&self, id: BondId) -> Option<Wedge> {
         wedges::wedge_on(&self.wedges, id)
     }
 
-    /// Every wedged bond and its wedge, in order of bond.
+    /// Returns each wedge bond with its wedge, in order of [`BondId`].
     pub fn wedges(&self) -> impl ExactSizeIterator<Item = (BondId, Wedge)> + '_ {
         self.wedges.iter().copied()
     }
 
-    /// Where atom `id` is.
+    /// Returns the position of atom `id`.
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. This occurs only if `id` came from
+    /// a different molecule.
     pub fn position(&self, id: AtomId) -> Point {
         self.points[id]
     }
 
-    /// Every atom and where it is, in the order of the molecule's atoms.
+    /// Returns each atom with its position, in the order of the atoms of
+    /// the molecule.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (AtomId, Point)> + '_ {
         self.points.iter().map(|(id, &point)| (id, point))
     }
 
-    /// The number of atoms placed: the molecule's [`len`](Molecule::len).
+    /// Returns the number of atoms that have a position. This is equal to
+    /// the [`len`](Molecule::len) of the molecule.
     pub fn len(&self) -> usize {
         self.points.len()
     }
@@ -277,8 +324,10 @@ impl Coordinates {
         self.points.is_empty()
     }
 
-    /// The corners of the smallest upright box holding every atom, lowest
-    /// x and y first, or `None` for a molecule of no atoms.
+    /// Returns the axis-aligned bounding box of the atom positions.
+    ///
+    /// The first point has the minimum x and y, and the second has the
+    /// maximum x and y. If the molecule has no atoms, returns `None`.
     pub fn bounds(&self) -> Option<(Point, Point)> {
         let points = self.points.values();
         let first = *points.first()?;
@@ -291,9 +340,11 @@ impl Coordinates {
     }
 }
 
-/// Lays `molecule` out in the plane. See the [crate docs](crate) for how.
+/// Calculates 2D coordinates for `molecule`. The [crate docs](crate)
+/// describe the method.
 ///
-/// The same molecule, built the same way, always gets the same layout.
+/// The result is deterministic: the same molecule, built in the same way,
+/// always gets the same layout.
 pub fn layout(molecule: &Molecule) -> Layout<'_> {
     Layout::from_points(molecule, assemble::assemble(molecule))
 }

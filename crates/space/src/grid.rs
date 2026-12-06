@@ -1,4 +1,5 @@
-//! Finding the atoms near a place without looking at all of them.
+//! A spatial grid that finds the atoms near a point without a scan of
+//! all atoms.
 
 use std::collections::HashMap;
 
@@ -7,19 +8,20 @@ use mm_core::AtomId;
 use crate::Point3;
 use crate::positions::Positions;
 
-/// The side of a cell where none is asked for, in ångströms: about as far
-/// as two atoms that are not bonded can be and still touch.
+/// The default side length of a cell, in ångströms. This is approximately
+/// the largest distance at which two non-bonded atoms are in contact.
 const CELL: f64 = 4.0;
 
-/// The smallest side a cell is given.
+/// The smallest side length of a cell, in ångströms.
 const SMALLEST_CELL: f64 = 0.5;
 
-/// The atoms of some [`Positions`], sorted into cubic cells so that those
-/// near a place can be found without measuring the distance to every one.
+/// A spatial index of the atoms of some [`Positions`].
 ///
-/// Asking which atoms are within a few ångströms of each of n atoms takes
-/// time in proportion to n this way, not n². A grid holds the points it
-/// was made from, so it does not borrow the positions.
+/// The grid sorts the atoms into cubic cells. A query for the atoms near
+/// a point then measures distances only to the atoms in nearby cells.
+/// To find the atoms within a few ångströms of each of n atoms takes
+/// O(n) time with a grid, compared with O(n²) for all pairs. A grid
+/// copies the points, so it does not borrow the positions.
 ///
 /// ```
 /// use mm_space::{Grid, Point3, Positions};
@@ -32,37 +34,41 @@ const SMALLEST_CELL: f64 = 0.5;
 /// ```
 #[derive(Debug, Clone)]
 pub struct Grid {
-    /// The side of a cell.
+    /// The side length of a cell, in ångströms.
     cell: f64,
-    /// Every atom and where it is, those of one cell together, and within
-    /// a cell in order of atom.
+    /// Each atom and its position. The atoms of one cell are contiguous
+    /// and in order of atom id.
     atoms: Vec<(AtomId, Point3)>,
-    /// For each cell that holds an atom, where its atoms are in `atoms`.
+    /// For each cell that contains an atom, the range of its atoms in
+    /// `atoms` as (start, end).
     cells: HashMap<[i64; 3], (usize, usize)>,
 }
 
-/// An atom found near a place.
+/// An atom that [`Grid::within`] found near a point.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Near {
     pub atom: AtomId,
-    /// Where the atom is.
+    /// The position of the atom.
     pub position: Point3,
-    /// How far it is from the place asked about, in ångströms.
+    /// The distance from the query point to the atom, in ångströms.
     pub distance: f64,
 }
 
 impl Grid {
-    /// A grid of the atoms of `positions`, with cells 4 Å across, which
-    /// suits asking about atoms within a few ångströms.
+    /// Makes a grid of the atoms of `positions` with a cell side of 4 Å.
+    /// This size is suitable for queries with a radius of a few
+    /// ångströms.
     pub fn new(positions: &Positions) -> Grid {
         Grid::with_cell(positions, CELL)
     }
 
-    /// A grid with cells about `side` ångströms across. Any distance can
-    /// be asked about whatever the side: it changes only how long
-    /// answering takes, which is least with a side near the distance most
-    /// often asked about. A side that is not a number, or is under half
-    /// an ångström, is taken as half an ångström.
+    /// Makes a grid of the atoms of `positions` with a cell side of
+    /// `side` ångströms.
+    ///
+    /// The cell side does not limit the query radius. It affects only
+    /// the query time, which is shortest when the side is near the most
+    /// frequent query radius. If `side` is less than 0.5 Å or is not
+    /// finite, the grid uses 0.5 Å.
     pub fn with_cell(positions: &Positions, side: f64) -> Grid {
         let cell = if side >= SMALLEST_CELL && side.is_finite() {
             side
@@ -88,7 +94,7 @@ impl Grid {
         }
     }
 
-    /// How many atoms the grid holds.
+    /// Returns the number of atoms in the grid.
     pub fn len(&self) -> usize {
         self.atoms.len()
     }
@@ -97,8 +103,11 @@ impl Grid {
         self.atoms.is_empty()
     }
 
-    /// Every atom no further than `radius` ångströms from `centre`, in no
-    /// particular order. None if `radius` is negative or not a number.
+    /// Iterates over every atom at most `radius` ångströms from
+    /// `centre`, in unspecified order.
+    ///
+    /// The iterator is empty if `radius` is negative or NaN, or if a
+    /// coordinate of `centre` is not finite.
     pub fn within(&self, centre: Point3, radius: f64) -> impl Iterator<Item = Near> + '_ {
         self.candidates(centre, radius)
             .into_iter()
@@ -113,9 +122,11 @@ impl Grid {
             })
     }
 
-    /// Every two atoms no further than `distance` ångströms apart, each
-    /// pair once with its lower atom first, in order of the atoms, and
-    /// how far apart they are.
+    /// Returns every pair of atoms at most `distance` ångströms apart,
+    /// with the distance between them.
+    ///
+    /// Each pair occurs once, with the lower atom id first. The pairs
+    /// are sorted by atom id.
     pub fn pairs_within(&self, distance: f64) -> Vec<(AtomId, AtomId, f64)> {
         let mut pairs: Vec<_> = self
             .atoms
@@ -130,8 +141,8 @@ impl Grid {
         pairs
     }
 
-    /// The cells that could hold an atom within `radius` of `centre`, as
-    /// ranges of `atoms`.
+    /// Returns the cells that can contain an atom within `radius` of
+    /// `centre`, as ranges of `atoms`.
     fn candidates(&self, centre: Point3, radius: f64) -> Vec<(usize, usize)> {
         if radius.is_nan() || radius < 0.0 || !centre.is_finite() {
             return Vec::new();
@@ -164,8 +175,8 @@ impl Grid {
     }
 }
 
-/// The cell `point` is in. A coordinate too far out for an `i64` goes in
-/// the last cell that way, with everything else that far out.
+/// Returns the index of the cell that contains `point`. A cell index
+/// that does not fit in an `i64` saturates to `i64::MIN` or `i64::MAX`.
 fn cell_of(point: Point3, side: f64) -> [i64; 3] {
     [point.x, point.y, point.z].map(|coordinate| (coordinate / side).floor() as i64)
 }
@@ -174,7 +185,8 @@ fn cell_of(point: Point3, side: f64) -> [i64; 3] {
 mod tests {
     use super::*;
 
-    /// Points scattered through a box, the same every run.
+    /// Returns pseudo-random points in a box. The points are the same on
+    /// every run.
     fn scattered(count: usize, side: f64) -> Positions {
         let mut state = 0x2545F4914F6CDD1Du64;
         let mut next = move || {

@@ -1,31 +1,37 @@
-//! Telling whether two molecules are the same molecule, whatever order their
-//! atoms and bonds were added in: [`Molecule::is_same_molecule`] and
+//! Molecule identity: tests whether two molecules are the same molecule,
+//! independently of the order in which their atoms and bonds were added.
+//! The entry points are [`Molecule::is_same_molecule`] and
 //! [`Molecule::map_onto`].
 //!
-//! `==` on a [`Molecule`] is stricter: it also wants the same atom ids.
+//! `==` on a [`Molecule`] is stricter, because it also requires the same
+//! atom ids.
 //!
-//! The work is matching one graph onto the other. Three things are settled
-//! first, so that two ways of holding one molecule look alike:
+//! The test is a graph isomorphism search. Before the search, three
+//! properties are normalised, so that two representations of one molecule
+//! compare equal:
 //!
-//! - **Hydrogens.** A plain hydrogen atom bonded to one other atom is
-//!   counted on that atom instead, as [`Atom::hydrogens`](crate::Atom::hydrogens)
-//!   would hold it.
-//! - **Kekulé forms.** A bond between two atoms that each have one double
-//!   bond, to an atom that also has just one, is matched as *alternating*
-//!   whether it is the single or the double. The double bonds among such
-//!   atoms pair them all off, and any two ways of pairing off the same atoms
-//!   differ only by going round rings of alternating bonds and swapping
-//!   single for double, which is exactly the freedom in drawing benzene. A
-//!   bond that is not on such a ring is the same in every pairing, so
-//!   butadiene's bonds cannot move.
-//! - **Stereo** is re-expressed without the hydrogens that were counted.
+//! - **Hydrogens.** An ordinary explicit hydrogen atom bonded to one other
+//!   atom is converted to an implicit hydrogen of that atom, as
+//!   [`Atom::hydrogens`](crate::Atom::hydrogens) records it.
+//! - **Kekulé forms.** A double bond is *movable* if each of its two atoms
+//!   has exactly one double bond. A single or double bond between two atoms
+//!   of movable double bonds is matched as *alternating*, whatever its
+//!   order. The movable double bonds form a perfect matching of those
+//!   atoms. Two perfect matchings of the same atoms differ only by the
+//!   exchange of single and double bonds around rings of alternating bonds,
+//!   which is the difference between the Kekulé forms of benzene. A bond
+//!   that is not in such a ring has the same order in every matching, so
+//!   the bonds of butadiene cannot move.
+//! - **Stereo.** Each configuration is expressed again without the explicit
+//!   hydrogens that became implicit.
 //!
-//! Atoms are then sorted into classes by what they are and, repeatedly, by
-//! the classes of their neighbours, both molecules together. If the two do
-//! not have the same classes in the same numbers they differ. Otherwise a
-//! search maps atoms of one onto atoms of the other of the same class,
-//! working outwards along bonds and going back on a choice when a bond or a
-//! stereo arrangement does not carry over.
+//! The atoms of both molecules are then partitioned into classes, first by
+//! their own properties and then, iteratively, by the classes of their
+//! neighbours. If the two molecules do not have the same number of atoms in
+//! each class, they are different. Otherwise a backtracking search maps
+//! each atom of one molecule to an atom of the same class in the other. It
+//! proceeds outwards along bonds, and backtracks when a bond or a stereo
+//! configuration does not agree.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -34,58 +40,68 @@ use crate::stereo::Tetrahedral;
 use crate::{AtomId, AtomMap, BondOrder, Element, Geometry, Molecule, Neighbour, Winding};
 
 impl Molecule {
-    /// Whether `other` is the same molecule as this one, however its atoms
-    /// and bonds are ordered.
+    /// Returns whether `other` is the same molecule as this one,
+    /// independently of the order of its atoms and bonds.
     ///
-    /// The same molecule has the same atoms joined the same way:
+    /// Two molecules are the same if they have the same atoms, connected in
+    /// the same way:
     ///
-    /// - **Atoms** agree in element, charge, isotope and number of
-    ///   hydrogens. Hydrogens count the same as atoms of their own or as a
-    ///   count on their neighbour ([`Atom::hydrogens`](crate::Atom::hydrogens)).
-    ///   A count not yet known matches only another not known, so build a
-    ///   molecule made by hand with
+    /// - **Atoms** must agree in element, charge, isotope and number of
+    ///   hydrogens. An explicit hydrogen atom and an implicit hydrogen
+    ///   ([`Atom::hydrogens`](crate::Atom::hydrogens)) are equivalent. An
+    ///   unknown count matches only another unknown count, so build a
+    ///   molecule that is constructed in code with
     ///   [`Hydrogens::Infer`](crate::Hydrogens::Infer).
-    /// - **Bonds** agree in order, except that rings of alternating single
-    ///   and double bonds may have them either way round: the two Kekulé
-    ///   forms of a benzene ring are the same molecule. Whether the source
-    ///   called a bond aromatic ([`Bond::is_aromatic`](crate::Bond::is_aromatic)) is not compared.
-    /// - **Stereo** agrees: the same centres and double bonds have it
-    ///   stated, and with the same handedness and geometry. A molecule and
-    ///   its mirror image differ, and so do one with a centre stated and
-    ///   one without. A centre stated where there is nothing to tell apart,
-    ///   as in `C[C@H](C)O`, matches itself written with either hand.
+    /// - **Bonds** must agree in order. The exception is a ring of
+    ///   alternating single and double bonds, which matches with the orders
+    ///   exchanged: the two Kekulé forms of a benzene ring are the same
+    ///   molecule. The aromatic flag from the source
+    ///   ([`Bond::is_aromatic`](crate::Bond::is_aromatic)) is not compared.
+    /// - **Stereo** must agree. The same centres and double bonds must have
+    ///   a specified configuration, with the same chirality and geometry. A
+    ///   molecule and its mirror image are different. A molecule with a
+    ///   specified centre and the same molecule without it are different.
+    ///   A centre specified on an atom that is not a true stereocentre, as
+    ///   in `C[C@H](C)O`, matches the same molecule written with either
+    ///   configuration.
     ///
-    /// Not seen as the same: tautomers, and resonance forms that put a
-    /// charge on a different atom or are drawn with and without charges, as
-    /// a nitro group can be. Seen as the same though arguably not: the two
-    /// ways of placing the double bonds in a ring that alternates without
-    /// being aromatic, as in a substituted cyclooctatetraene.
+    /// The following are treated as different molecules: tautomers, and
+    /// resonance forms that put a charge on a different atom or that differ
+    /// in the use of charges, as for a nitro group. The following are
+    /// treated as the same, although they can be distinct: the two
+    /// arrangements of the double bonds in a ring that alternates but is
+    /// not aromatic, as in a substituted cyclooctatetraene.
     ///
-    /// Quick for molecules as they come. Like any exact graph matching it
-    /// can take long on large, highly symmetric graphs that almost match.
+    /// The comparison is fast for typical molecules. As for any exact graph
+    /// isomorphism search, it can be slow for large, highly symmetric
+    /// graphs that almost match.
     pub fn is_same_molecule(&self, other: &Molecule) -> bool {
         self.map_onto(other).is_some()
     }
 
-    /// [`is_same_molecule`](Self::is_same_molecule), compared as `matching`
-    /// says.
+    /// Returns whether `other` is the same molecule as this one, as
+    /// [`is_same_molecule`](Self::is_same_molecule) does, with the
+    /// comparison options in `matching`.
     pub fn is_same_molecule_with(&self, other: &Molecule, matching: Matching) -> bool {
         self.map_onto_with(other, matching).is_some()
     }
 
-    /// The atom of `other` each atom of this molecule corresponds to, if
-    /// they are the same molecule as [`is_same_molecule`](Self::is_same_molecule)
-    /// has it, looked up by this molecule's atom: `map[atom]`.
+    /// Returns a map from each atom of this molecule to the corresponding
+    /// atom of `other`, or `None` if the two are not the same molecule by
+    /// the definition of [`is_same_molecule`](Self::is_same_molecule).
     ///
-    /// Where the molecule has symmetry there are several ways to map it and
-    /// this is one of them. A hydrogen atom that was counted on its
-    /// neighbour maps to nothing (`None`), since `other` may hold it only
-    /// as a count.
+    /// Index the map with an atom of this molecule: `map[atom]`.
+    ///
+    /// A symmetric molecule has more than one such map, and this method
+    /// returns one of them. An explicit hydrogen atom that was treated as an
+    /// implicit hydrogen of its neighbour maps to `None`, because `other`
+    /// can have that hydrogen only as an implicit hydrogen.
     pub fn map_onto(&self, other: &Molecule) -> Option<AtomMap<Option<AtomId>>> {
         self.map_onto_with(other, Matching::default())
     }
 
-    /// [`map_onto`](Self::map_onto), compared as `matching` says.
+    /// Returns the atom map, as [`map_onto`](Self::map_onto) does, with the
+    /// comparison options in `matching`.
     pub fn map_onto_with(
         &self,
         other: &Molecule,
@@ -107,46 +123,55 @@ impl Molecule {
     }
 }
 
-/// How two molecules are compared by
-/// [`Molecule::is_same_molecule_with`]. The default is what
-/// [`Molecule::is_same_molecule`] does.
+/// The comparison options for [`Molecule::is_same_molecule_with`] and
+/// [`Molecule::map_onto_with`]. [`Molecule::is_same_molecule`] uses the
+/// default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Matching {
     pub stereo: StereoMatching,
 }
 
-/// How far stereo has to agree for two molecules to be the same.
+/// The degree to which stereo configurations must agree for two molecules
+/// to be the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StereoMatching {
-    /// The same centres and double bonds have it stated, the same way.
+    /// The same centres and double bonds must have a specified
+    /// configuration, and the configurations must be equal.
     #[default]
     Exact,
-    /// Compared only where both molecules state it: one with nothing
-    /// stated matches any of its stereoisomers.
+    /// Configurations are compared only where both molecules specify
+    /// them. A molecule with no specified configuration matches each of its
+    /// stereoisomers.
     WhereStated,
-    /// Not compared: stereoisomers are the same molecule.
+    /// Configurations are not compared. Stereoisomers are the same
+    /// molecule.
     Ignored,
 }
 
-/// What an atom is, apart from its bonds.
+/// The properties of an atom that are compared, without its bonds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Label {
     element: Element,
     charge: i8,
     isotope: Option<u16>,
-    /// The atom's hydrogen count, with its hydrogen atoms added in.
+    /// The implicit hydrogen count of the atom plus the number of its
+    /// explicit hydrogens that are treated as implicit. `None` if the
+    /// implicit count is unknown.
     hydrogens: Option<u8>,
-    /// Its hydrogen atoms, where the count is not known.
+    /// The number of those explicit hydrogens, if the implicit count is
+    /// unknown. Otherwise 0.
     hydrogen_atoms: u8,
-    /// Whether its handedness is stated.
+    /// Whether the chirality of the atom is specified. Always `false`
+    /// unless the comparison is [`StereoMatching::Exact`].
     centre: bool,
 }
 
-/// What a bond is, as far as matching goes.
+/// The properties of a bond that are compared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct Link {
     kind: Kind,
-    /// Whether its geometry is stated.
+    /// Whether the cis/trans configuration of the bond is specified. Always
+    /// `false` unless the comparison is [`StereoMatching::Exact`].
     stereo: bool,
 }
 
@@ -155,13 +180,13 @@ enum Kind {
     Single,
     Double,
     Triple,
-    /// Single or double, between atoms whose double bonds can be drawn
-    /// more than one way round.
+    /// A single or double bond between two atoms of movable double bonds
+    /// (see the [module docs](self)).
     Alternating,
 }
 
-/// The geometry of a double bond, against neighbours that are not counted
-/// hydrogens.
+/// The configuration of a double bond, relative to neighbours that are not
+/// hydrogens treated as implicit.
 #[derive(Debug, Clone, Copy)]
 struct Across {
     ends: (usize, usize),
@@ -170,17 +195,20 @@ struct Across {
     geometry: Geometry,
 }
 
-/// A molecule as it is matched: atoms by index, its counted hydrogens gone.
+/// The normalised form of a molecule that the search compares. Atoms are
+/// identified by index. Explicit hydrogens that are treated as implicit are
+/// removed.
 struct View {
-    /// `None` for a hydrogen counted on its neighbour.
+    /// `None` for an explicit hydrogen that is treated as implicit.
     labels: Vec<Option<Label>>,
-    /// For each atom, its neighbours that are not counted hydrogens: the
-    /// atom, the bond's index, and what the bond is.
+    /// For each atom, its neighbours that are not hydrogens treated as
+    /// implicit: the neighbour, the index of the bond, and the [`Link`] of
+    /// the bond.
     neighbours: Vec<Vec<(usize, usize, Link)>>,
-    /// For each atom, its handedness if stated: its four neighbours, and
-    /// the way the last three run seen from the first.
+    /// For each atom, its chirality if specified: its four neighbours, and
+    /// the winding of the last three viewed from the first.
     centres: Vec<Option<([Neighbour; 4], Winding)>>,
-    /// For each bond, its geometry if stated.
+    /// For each bond, its configuration if specified.
     geometries: Vec<Option<Across>>,
 }
 
@@ -295,7 +323,7 @@ impl View {
         self.labels.len()
     }
 
-    /// The bond joining `x` and `y`, as an index.
+    /// Returns the index of the bond between `x` and `y`.
     fn bond_between(&self, x: usize, y: usize) -> Option<usize> {
         self.neighbours[x]
             .iter()
@@ -304,10 +332,13 @@ impl View {
     }
 }
 
-/// Whether `atom` is a hydrogen that could as well be a count on its
-/// neighbour: an ordinary hydrogen with one single bond, to an atom that is
-/// not hydrogen. Deuterium, H⁺, the atoms of H₂ and a bridging hydrogen
-/// stay atoms.
+/// Returns whether `atom` is an explicit hydrogen that is equivalent to an
+/// implicit hydrogen of its neighbour.
+///
+/// Such an atom is a neutral hydrogen with no specific isotope and no
+/// implicit hydrogens of its own, with exactly one bond, which is a single
+/// bond to an atom that is not hydrogen. Deuterium, H⁺, the atoms of H₂ and
+/// a bridging hydrogen stay as atoms.
 fn is_counted_hydrogen(atom: AtomRef<'_>) -> bool {
     let plain = atom.element == Element::Hydrogen
         && atom.charge == 0
@@ -322,9 +353,12 @@ fn is_counted_hydrogen(atom: AtomRef<'_>) -> bool {
         )
 }
 
-/// The stated geometry of `bond`, told by neighbours that are not counted
-/// hydrogens. `None` if not stated, or if an end has no such neighbour and
-/// so nothing to tell apart.
+/// Returns the specified configuration of `bond`, relative to neighbours
+/// that are not hydrogens treated as implicit.
+///
+/// Returns `None` if the configuration is not specified, or if an end has
+/// no such neighbour, in which case there are no cis and trans forms to
+/// distinguish.
 fn across(mol: &Molecule, bond: BondRef<'_>, counted: &AtomMap<bool>) -> Option<Across> {
     let stereo = bond.stereo()?;
     let (a, b) = bond.atoms();
@@ -351,14 +385,19 @@ fn across(mol: &Molecule, bond: BondRef<'_>, counted: &AtomMap<bool>) -> Option<
     })
 }
 
-/// The class of a counted hydrogen, which is on no bond and never looked at.
+/// The class of an explicit hydrogen that is treated as implicit. Such an
+/// atom has no bonds in the [`View`], and the search does not visit it.
 const NO_CLASS: u32 = u32::MAX;
 
-/// Sorts the atoms of both molecules into classes: atoms are in the same
-/// class if they have the same label and, as far out as it makes any
-/// difference, their neighbours do. Atoms that correspond are always in the
-/// same class. `None` if the two molecules do not have the same number of
-/// atoms in every class, and so cannot be the same.
+/// Partitions the atoms of both molecules into classes by iterative
+/// refinement.
+///
+/// Two atoms are in the same class if they have the same label and their
+/// neighbours have the same classes, refined until the partition is stable.
+/// Atoms that correspond in an isomorphism are always in the same class.
+///
+/// Returns `None` if the two molecules do not have the same number of atoms
+/// in every class. In that case they cannot be the same molecule.
 fn classes(a: &View, b: &View) -> Option<[Vec<u32>; 2]> {
     let mut by_label: HashMap<Label, u32> = HashMap::new();
     let mut classes = [a, b].map(|view| {
@@ -415,16 +454,20 @@ fn classes(a: &View, b: &View) -> Option<[Vec<u32>; 2]> {
     (sorted(&classes[0]) == sorted(&classes[1])).then_some(classes)
 }
 
-/// The search for a way to map the atoms of `a` onto those of `b`.
+/// The backtracking search for a map from the atoms of `a` to the atoms of
+/// `b`.
 struct Search<'v> {
     a: &'v View,
     b: &'v View,
     classes: &'v [Vec<u32>; 2],
-    /// For each atom of `a`, the atom of `b` it is mapped to so far.
+    /// For each atom of `a`, the atom of `b` that it is mapped to at this
+    /// point in the search.
     image: Vec<Option<usize>>,
-    /// The atoms of `b` mapped to so far.
+    /// Whether each atom of `b` is the image of an atom of `a` at this
+    /// point in the search.
     taken: Vec<bool>,
-    /// Whether stereo stated in `a` carries over to where `b` states none.
+    /// Whether a configuration that `a` specifies matches a centre or bond
+    /// for which `b` specifies none.
     lenient: bool,
 }
 
@@ -440,8 +483,9 @@ impl<'v> Search<'v> {
         }
     }
 
-    /// Maps the atoms one at a time in a fixed order, trying each candidate
-    /// in turn and going back to the atom before when none is left.
+    /// Maps the atoms one at a time in a fixed order. Tries each candidate
+    /// in sequence and backtracks to the previous atom when no candidate
+    /// remains. Returns the complete map, or `None` if there is none.
     fn run(mut self) -> Option<Vec<Option<usize>>> {
         let order = self.order();
         if order.is_empty() {
@@ -475,10 +519,13 @@ impl<'v> Search<'v> {
         None
     }
 
-    /// The order to map the atoms of `a` in, each with an atom earlier in
-    /// the order that it is bonded to, if there is one. Each connected part
-    /// is walked outwards from an atom of its rarest class, where there are
-    /// fewest ways to start.
+    /// Returns the order in which to map the atoms of `a`. Each atom is
+    /// paired with an earlier atom in the order that it is bonded to, if
+    /// there is one.
+    ///
+    /// Each connected component is traversed breadth-first from an atom of
+    /// its smallest class, which gives the fewest candidates for the first
+    /// atom.
     fn order(&self) -> Vec<(usize, Option<usize>)> {
         let classes = &self.classes[0];
         let mut size: HashMap<u32, usize> = HashMap::new();
@@ -512,8 +559,9 @@ impl<'v> Search<'v> {
         order
     }
 
-    /// The atoms of `b` that `atom` might map to: those of its class, and
-    /// bonded to the image of the atom it was reached from.
+    /// Returns the atoms of `b` that `atom` can map to: the atoms of its
+    /// class that are bonded to the image of the atom it was reached from.
+    /// If `atom` starts a component, returns all atoms of its class.
     fn candidates(&self, (atom, from): (usize, Option<usize>)) -> Vec<usize> {
         let class = self.classes[0][atom];
         let in_class = |&to: &usize| self.classes[1][to] == class;
@@ -527,11 +575,13 @@ impl<'v> Search<'v> {
         }
     }
 
-    /// Maps `atom` to `to` if every bond and stereo arrangement that this
-    /// completes carries over, and says whether it did.
+    /// Maps `atom` to `to` if every bond and stereo configuration that the
+    /// mapping completes agrees between `a` and `b`. Returns whether the
+    /// atom was mapped.
     ///
-    /// Carrying bonds over one way is enough: atoms of a class have the
-    /// same bonds in number and kind, so `to` has none left over.
+    /// It is sufficient to check the bonds in one direction, from `a` to
+    /// `b`. Atoms of one class have the same number and kinds of bonds, so
+    /// `to` has no additional bonds.
     fn fits(&mut self, atom: usize, to: usize) -> bool {
         if self.taken[to] {
             return false;
@@ -565,8 +615,9 @@ impl<'v> Search<'v> {
         true
     }
 
-    /// Whether the handedness of `centre` is that of its image. True while
-    /// any of the atoms involved is still to be mapped.
+    /// Returns whether the chirality of `centre` agrees with that of its
+    /// image. Returns `true` if `centre` or one of its neighbour atoms is
+    /// not yet mapped.
     fn centre_carries(&self, centre: usize) -> bool {
         let (Some((neighbours, winding)), Some(image)) =
             (self.a.centres[centre], self.image[centre])
@@ -591,8 +642,9 @@ impl<'v> Search<'v> {
             == Tetrahedral::new(id, other_neighbours, other_winding)
     }
 
-    /// Whether the geometry of `bond` is that of its image. True while any
-    /// of the atoms involved is still to be mapped.
+    /// Returns whether the configuration of `bond` agrees with that of its
+    /// image. Returns `true` if one of the four atoms that define it is not
+    /// yet mapped.
     fn geometry_carries(&self, bond: usize) -> bool {
         let Some(stated) = self.a.geometries[bond] else {
             return true;

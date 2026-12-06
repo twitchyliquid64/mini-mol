@@ -1,17 +1,18 @@
-//! Electron configurations: how an atom's electrons fill its subshells.
+//! Electron configurations: the distribution of the electrons of an atom
+//! over its subshells.
 //!
-//! [`Element::electron_configuration`] gives the ground state of the free,
-//! neutral atom, and [`Atom::electron_configuration`] that of an ion, from
-//! its charge. Both are worked out rather than looked up: the subshells fill
-//! in the [Madelung order](Configuration::FILLING_ORDER) (the aufbau
-//! principle), with the few exceptions noted on
-//! [`Element::electron_configuration`].
+//! [`Element::electron_configuration`] returns the ground state of the
+//! free, neutral atom. [`Atom::electron_configuration`] returns the ground
+//! state of the ion with the charge of the atom. Both are calculated, not
+//! read from a table. The subshells fill in the
+//! [Madelung order](Configuration::FILLING_ORDER) (the aufbau principle),
+//! with the exceptions listed on [`Element::electron_configuration`].
 
 use std::fmt;
 
 use crate::{Atom, Element};
 
-/// A kind of orbital, by its angular momentum quantum number l.
+/// A type of orbital, identified by its angular momentum quantum number l.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Orbital {
     S,
@@ -21,25 +22,27 @@ pub enum Orbital {
 }
 
 impl Orbital {
-    /// The angular momentum quantum number: 0 for s, up to 3 for f.
+    /// Returns the angular momentum quantum number: 0 for s, 1 for p, 2
+    /// for d and 3 for f.
     pub const fn l(self) -> u8 {
         self as u8
     }
 
-    /// How many orbitals of this kind there are in a subshell, 2l + 1: one
-    /// s, three p, five d, seven f.
+    /// Returns the number of orbitals of this type in a subshell, 2l + 1:
+    /// one s, three p, five d, seven f.
     pub const fn count(self) -> u8 {
         2 * self.l() + 1
     }
 
-    /// How many electrons a subshell of these orbitals holds, two to each.
+    /// Returns the maximum number of electrons in a subshell of this type:
+    /// two for each orbital.
     pub const fn capacity(self) -> u8 {
         2 * self.count()
     }
 }
 
 impl fmt::Display for Orbital {
-    /// The orbital's letter: `s`, `p`, `d` or `f`.
+    /// Writes the letter of the orbital type: `s`, `p`, `d` or `f`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Orbital::S => "s",
@@ -50,10 +53,12 @@ impl fmt::Display for Orbital {
     }
 }
 
-/// The orbitals of one kind in one shell: 1s, 2p, 3d.
+/// A subshell: the orbitals of one type in one shell, such as 1s, 2p or
+/// 3d.
 ///
-/// Ordered by shell, then by kind, as configurations are written: 3d comes
-/// before 4s, though 4s fills first.
+/// The ordering is by shell, then by orbital type, which is the order in
+/// which configurations are written. 3d is before 4s, although 4s fills
+/// first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Subshell {
     /// The principal quantum number: the shell.
@@ -62,8 +67,9 @@ pub struct Subshell {
 }
 
 impl Subshell {
-    /// The subshell of `orbital` in shell `n`, or `None` if shell `n` has
-    /// none: l must be less than n, so there is no 1p or 2d.
+    /// Returns the subshell of type `orbital` in shell `n`, or `None` if
+    /// shell `n` has no such subshell. l must be less than n, so there is
+    /// no 1p or 2d.
     pub const fn new(n: u8, orbital: Orbital) -> Option<Subshell> {
         if orbital.l() < n {
             Some(Subshell { n, orbital })
@@ -78,7 +84,7 @@ impl Subshell {
 }
 
 impl fmt::Display for Subshell {
-    /// Written as chemists do: `3d`.
+    /// Writes the subshell in the usual notation: `3d`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}{}", self.n, self.orbital)
     }
@@ -88,8 +94,8 @@ const fn subshell(n: u8, orbital: Orbital) -> Subshell {
     Subshell { n, orbital }
 }
 
-/// Every subshell any element fills, through 7p and oganesson's 118
-/// electrons, in the order they fill.
+/// Every subshell that an element fills, up to 7p and the 118 electrons of
+/// oganesson, in filling order.
 const FILLING: [Subshell; 19] = {
     use Orbital::{D, F, P, S};
     [
@@ -115,7 +121,8 @@ const FILLING: [Subshell; 19] = {
     ]
 };
 
-/// The noble gases a configuration can be written on, as `[Ar] 3d6 4s2`.
+/// The noble gases that can be the core of a written configuration, as in
+/// `[Ar] 3d6 4s2`.
 const NOBLE_GASES: [Element; 5] = [
     Element::Helium,
     Element::Neon,
@@ -124,24 +131,27 @@ const NOBLE_GASES: [Element; 5] = [
     Element::Xenon,
 ];
 
-/// How many electrons are in each subshell.
+/// An electron configuration: the number of electrons in each subshell.
 ///
-/// Written with [`Display`](fmt::Display) on its noble-gas core, by shell
-/// and then kind: `[Ar] 3d6 4s2` for iron. The alternate form, `{:#}`, writes
-/// every subshell: `1s2 2s2 2p6 3s2 3p6 3d6 4s2`. A configuration with no
-/// electrons, a bare proton's, writes as nothing.
+/// [`Display`](fmt::Display) writes the configuration with its noble-gas
+/// core, ordered by shell and then by orbital type: `[Ar] 3d6 4s2` for
+/// iron. The alternate form, `{:#}`, writes every subshell:
+/// `1s2 2s2 2p6 3s2 3p6 3d6 4s2`. A configuration with no electrons, such
+/// as that of a bare proton, writes an empty string.
+///
+/// # Examples
 ///
 /// ```
 /// use mm_core::{Configuration, Orbital, Subshell};
 ///
-/// // Phosphorus's 15 electrons, filled in order.
+/// // The 15 electrons of phosphorus, in filling order.
 /// let phosphorus = Configuration::aufbau(15).unwrap();
 /// let p3 = Subshell::new(3, Orbital::P).unwrap();
 /// assert_eq!(phosphorus.occupancy(p3), 3);
 /// assert_eq!(phosphorus.shell_electrons(3), 5);
 /// assert_eq!(phosphorus.outer_shell(), Some(3));
 /// assert_eq!(phosphorus.to_string(), "[Ne] 3s2 3p3");
-/// // P³⁻ has argon's count.
+/// // P³⁻ has the same number of electrons as argon.
 /// assert_eq!(phosphorus.ionised(-3).unwrap().electrons(), 18);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -151,13 +161,17 @@ pub struct Configuration {
 }
 
 impl Configuration {
-    /// The order subshells fill in, by the Madelung rule: lowest n + l
-    /// first, and lowest n among equals. 1s, 2s, 2p, 3s, 3p, 4s, 3d, ...
+    /// The order in which subshells fill, by the Madelung rule: lowest
+    /// n + l first, and lowest n first for equal n + l. The order starts
+    /// 1s, 2s, 2p, 3s, 3p, 4s, 3d.
     pub const FILLING_ORDER: &[Subshell] = &FILLING;
 
-    /// `electrons` filled into the subshells in the
-    /// [filling order](Self::FILLING_ORDER), each filled before the next is
-    /// begun. `None` past 118, when 7p is full.
+    /// Returns the configuration with `electrons` electrons put into the
+    /// subshells in the [filling order](Self::FILLING_ORDER). Each subshell
+    /// is filled completely before the next one starts.
+    ///
+    /// Returns `None` for more than 118 electrons, the number that fills
+    /// 7p.
     pub fn aufbau(electrons: u8) -> Option<Configuration> {
         let mut configuration = Configuration {
             electrons: [0; FILLING.len()],
@@ -166,12 +180,12 @@ impl Configuration {
         Some(configuration)
     }
 
-    /// The number of electrons in all.
+    /// Returns the total number of electrons.
     pub fn electrons(&self) -> u8 {
         self.electrons.iter().sum()
     }
 
-    /// How many electrons `subshell` holds.
+    /// Returns the number of electrons in `subshell`.
     pub fn occupancy(&self, subshell: Subshell) -> u8 {
         FILLING
             .iter()
@@ -179,8 +193,9 @@ impl Configuration {
             .map_or(0, |i| self.electrons[i])
     }
 
-    /// The subshells holding any electrons, with how many, by shell and
-    /// then kind: 1s, 2s, 2p, 3s, 3p, 3d, 4s.
+    /// Iterates over the occupied subshells, each with its number of
+    /// electrons, ordered by shell and then by orbital type: 1s, 2s, 2p,
+    /// 3s, 3p, 3d, 4s.
     pub fn subshells(&self) -> impl Iterator<Item = (Subshell, u8)> {
         let mut occupied: Vec<_> = FILLING
             .iter()
@@ -192,15 +207,17 @@ impl Configuration {
         occupied.into_iter()
     }
 
-    /// The highest shell holding any electrons, or `None` if none does.
+    /// Returns the highest occupied shell, or `None` if the configuration
+    /// has no electrons.
     ///
-    /// For a neutral atom this is its period, but for palladium: its 5s is
-    /// empty, so it is 4, not 5.
+    /// For a neutral atom, this is the period of the element. The exception
+    /// is palladium, whose 5s subshell is empty: its outer shell is 4,
+    /// although it is in period 5.
     pub fn outer_shell(&self) -> Option<u8> {
         self.subshells().map(|(subshell, _)| subshell.n).max()
     }
 
-    /// How many electrons shell `n` holds, every kind counted.
+    /// Returns the number of electrons in shell `n`, in all its subshells.
     pub fn shell_electrons(&self, n: u8) -> u8 {
         self.subshells()
             .filter(|(subshell, _)| subshell.n == n)
@@ -208,9 +225,12 @@ impl Configuration {
             .sum()
     }
 
-    /// The electrons left unpaired by Hund's rule: within a subshell, each
-    /// orbital takes one electron before any takes two. Carbon's 2p² has 2,
-    /// nitrogen's 2p³ 3, oxygen's 2p⁴ 2 again; chromium's 3d⁵ 4s¹ has 6.
+    /// Returns the number of unpaired electrons, by Hund's rule: in a
+    /// subshell, each orbital gets one electron before any orbital gets
+    /// two.
+    ///
+    /// For example, the 2p² of carbon has 2, the 2p³ of nitrogen has 3, the
+    /// 2p⁴ of oxygen has 2, and the 3d⁵ 4s¹ of chromium has 6.
     pub fn unpaired_electrons(&self) -> u8 {
         FILLING
             .iter()
@@ -226,9 +246,13 @@ impl Configuration {
             .sum()
     }
 
-    /// The largest noble gas with fewer electrons whose every subshell this
-    /// configuration fills: argon for iron, helium for neon. `None` for
-    /// hydrogen and helium, which have none beneath them.
+    /// Returns the noble-gas core: the largest noble gas that has fewer
+    /// electrons than this configuration and whose occupied subshells are
+    /// all full in this configuration. Examples are argon for iron and
+    /// helium for neon.
+    ///
+    /// Returns `None` if there is no such noble gas, as for hydrogen and
+    /// helium.
     pub fn noble_gas_core(&self) -> Option<Element> {
         let electrons = self.electrons();
         NOBLE_GASES
@@ -245,15 +269,17 @@ impl Configuration {
             })
     }
 
-    /// The configuration of the ion with `charge`.
+    /// Returns the configuration of the ion with charge `charge`.
     ///
-    /// A cation loses its electrons from the outermost shell first, and
-    /// within a shell from p before s: iron's \[Ar] 3d⁶ 4s² gives Fe²⁺ as
-    /// \[Ar] 3d⁶, not \[Ar] 3d⁴ 4s², and Pb²⁺ keeps its 6s². An anion gains
-    /// them in the [filling order](Self::FILLING_ORDER).
+    /// A cation loses electrons from the outermost shell first and, within
+    /// a shell, from the subshell with the highest l first (p before s).
+    /// For example, the \[Ar] 3d⁶ 4s² of iron gives \[Ar] 3d⁶ for Fe²⁺, not
+    /// \[Ar] 3d⁴ 4s², and Pb²⁺ keeps its 6s². An anion gains electrons in
+    /// the [filling order](Self::FILLING_ORDER).
     ///
-    /// `None` if there are not `charge` electrons to lose, or the anion
-    /// would go past 7p.
+    /// Returns `None` if the configuration has fewer than `charge`
+    /// electrons to lose, or if the electrons of the anion do not fit in
+    /// the subshells up to 7p.
     pub fn ionised(&self, charge: i8) -> Option<Configuration> {
         let mut ion = *self;
         if charge < 0 {
@@ -269,7 +295,8 @@ impl Configuration {
         Some(ion)
     }
 
-    /// Adds `electrons` in the filling order. `None` if they do not fit.
+    /// Adds `electrons` electrons in the filling order. Returns `None` if
+    /// they do not fit.
     fn add(&mut self, mut electrons: u8) -> Option<()> {
         for (subshell, held) in FILLING.iter().zip(&mut self.electrons) {
             let room = (subshell.capacity() - *held).min(electrons);
@@ -302,14 +329,17 @@ impl fmt::Display for Configuration {
 }
 
 impl Element {
-    /// The ground-state electron configuration of the free, neutral atom.
+    /// Returns the ground-state electron configuration of the free, neutral
+    /// atom.
     ///
-    /// The subshells fill in the Madelung order, but for a few transition
-    /// metals that move one s electron down into the d subshell beneath,
-    /// half filling or filling it: chromium is \[Ar] 3d⁵ 4s¹ and copper
-    /// \[Ar] 3d¹⁰ 4s¹, and likewise niobium, molybdenum, ruthenium, rhodium,
-    /// silver, platinum and gold. Palladium moves both, to \[Kr] 4d¹⁰. These
-    /// are the measured ground states, as NIST lists them.
+    /// The subshells fill in the Madelung order, with exceptions for some
+    /// transition metals. These move one s electron to the d subshell of
+    /// the shell below: chromium is \[Ar] 3d⁵ 4s¹ and copper is
+    /// \[Ar] 3d¹⁰ 4s¹, and niobium, molybdenum, ruthenium, rhodium, silver,
+    /// platinum and gold do the same. Palladium moves both s electrons, to
+    /// \[Kr] 4d¹⁰. These are the measured ground states, as listed by NIST.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_core::Element;
@@ -349,16 +379,22 @@ impl Element {
 }
 
 impl Atom {
-    /// The ground-state electron configuration of this atom as an ion of
-    /// its charge: its element's, [ionised](Configuration::ionised).
-    /// Fe²⁺ is \[Ar] 3d⁶, Cl⁻ is \[Ar].
+    /// Returns the ground-state electron configuration of the free ion
+    /// with the element and formal charge of this atom.
     ///
-    /// This is the free ion's. In a molecule an atom shares electrons with
-    /// its neighbours, which is what a formal charge leaves out; see
-    /// [`AtomRef::valence_orbitals`](crate::AtomRef::valence_orbitals) for
-    /// an atom's orbitals there.
+    /// This is the configuration of the element,
+    /// [ionised](Configuration::ionised) by the charge. For example, Fe²⁺
+    /// is \[Ar] 3d⁶ and Cl⁻ is \[Ar].
     ///
-    /// `None` if the charge takes away more electrons than the atom has.
+    /// The result describes the free ion. In a molecule, an atom shares
+    /// electrons with its neighbours, and a formal charge does not describe
+    /// that sharing. For the orbitals of an atom in a molecule, see
+    /// [`AtomRef::valence_orbitals`](crate::AtomRef::valence_orbitals).
+    ///
+    /// Returns `None` if the charge removes more electrons than the atom
+    /// has.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_core::{Atom, Element};

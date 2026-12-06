@@ -1,17 +1,19 @@
-//! What each of an atom's valence orbitals holds, in a molecule.
+//! The occupancy of the valence orbitals of an atom in a molecule.
 //!
-//! An atom's [hybridisation](AtomRef::hybridisation) says how many of its
-//! valence s and p orbitals mix into hybrids: four sp³, three sp² with one p
-//! left over, or two sp with two p. [`AtomRef::valence_orbitals`] then fills
-//! them:
+//! The [hybridisation](AtomRef::hybridisation) of an atom gives the number
+//! of hybrid orbitals formed from its valence s and p orbitals: four sp³,
+//! three sp² with one p orbital remaining, or two sp with two p orbitals
+//! remaining. [`AtomRef::valence_orbitals`] then assigns an occupant to
+//! each orbital:
 //!
-//! - each bond puts a σ bond in a hybrid, and each double or triple bond a π
-//!   bond in one or two p orbitals;
-//! - lone pairs go in the hybrids left, and then in a p orbital, which is
-//!   where a conjugated lone pair sits: the nitrogen of pyrrole or an amide;
-//! - an odd electron goes in a p orbital if there is one free, as in the
-//!   methyl radical, or else in a hybrid;
-//! - whatever is left is empty, as a carbocation's p orbital is.
+//! - Each bond puts a σ bond in a hybrid orbital. Each double or triple
+//!   bond also puts a π bond in one or two p orbitals.
+//! - Lone pairs go in the remaining hybrid orbitals, and then in a p
+//!   orbital. A conjugated lone pair, such as that of the nitrogen of
+//!   pyrrole or an amide, is in a p orbital.
+//! - An unpaired electron goes in a p orbital if one is free, as in the
+//!   methyl radical. Otherwise it goes in a hybrid orbital.
+//! - Each remaining orbital is empty, as the p orbital of a carbocation is.
 
 use std::fmt;
 
@@ -19,35 +21,41 @@ use crate::molecule::AtomRef;
 use crate::rings::is_metal;
 use crate::{BondId, Hybridisation};
 
-/// What one orbital of an atom holds.
+/// The contents of one orbital of an atom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Occupant {
-    /// A σ bond to another atom of the molecule, one electron from each.
+    /// A σ bond to another atom of the molecule, with one electron from
+    /// each atom.
     Sigma(BondId),
-    /// A σ bond to a hydrogen held as a count on the atom
-    /// ([`Atom::hydrogens`](crate::Atom::hydrogens)), not as an atom.
+    /// A σ bond to an implicit hydrogen of the atom
+    /// ([`Atom::hydrogens`](crate::Atom::hydrogens)).
     Hydrogen,
-    /// A σ bond to a metal, made with a pair this atom lends it: an ammine's
-    /// nitrogen bound to copper. Told from a [`Sigma`](Self::Sigma) by the
-    /// count of electrons: the pair leaves one over, which the bond is then
-    /// taken to hold.
+    /// A dative σ bond to a metal, in which this atom donates both
+    /// electrons. An example is the nitrogen of an ammine bound to copper.
+    ///
+    /// The electron count distinguishes it from a [`Sigma`](Self::Sigma).
+    /// If the atom has an unpaired electron after its bonds are counted as
+    /// ordinary bonds, and it has a single bond to a metal, that electron
+    /// is assigned to the bond to the metal.
     Dative(BondId),
     /// One π bond of a double or triple bond, in a p orbital. A triple bond
-    /// has two, in perpendicular p orbitals. In an aromatic ring this is the
-    /// bond of the molecule's one Kekulé form; the π electrons are in truth
-    /// spread around the ring.
+    /// has two, in perpendicular p orbitals. In an aromatic ring, this is
+    /// the double bond of the stored Kekulé form of the molecule. The real π
+    /// electrons are delocalised around the ring.
     Pi(BondId),
-    /// Two electrons of this atom's own.
+    /// A lone pair: two electrons that belong to this atom only.
     LonePair,
     /// A single unpaired electron.
     Radical,
-    /// Nothing: the empty p orbital of a carbocation or a borane.
+    /// No electrons, as in the empty p orbital of a carbocation or a
+    /// borane.
     Empty,
 }
 
 impl Occupant {
-    /// The electrons this atom puts in the orbital: one for each bond it
-    /// shares, two for a lone pair or a pair it lends.
+    /// Returns the number of electrons that this atom contributes to the
+    /// orbital: 1 for a σ or π bond or a radical, 2 for a lone pair or a
+    /// dative bond, and 0 for an empty orbital.
     pub const fn electrons(self) -> u8 {
         match self {
             Occupant::Sigma(_) | Occupant::Hydrogen | Occupant::Pi(_) | Occupant::Radical => 1,
@@ -56,8 +64,9 @@ impl Occupant {
         }
     }
 
-    /// The bond the orbital is part of, if any. `None` for a bond to a
-    /// hydrogen held as a count, which is not a bond of the molecule.
+    /// Returns the bond that the orbital is part of, if there is one.
+    /// Returns `None` for a bond to an implicit hydrogen, which is not a
+    /// bond of the molecule.
     pub const fn bond(self) -> Option<BondId> {
         match self {
             Occupant::Sigma(bond) | Occupant::Dative(bond) | Occupant::Pi(bond) => Some(bond),
@@ -80,11 +89,11 @@ impl fmt::Display for Occupant {
     }
 }
 
-/// An atom's valence orbitals and what each holds. See the
+/// The valence orbitals of an atom and the occupant of each. See the
 /// [module docs](self).
 ///
-/// Written with [`Display`](fmt::Display) as the hybrids and then the p
-/// orbitals: `sp2 (σ, σ, lone pair) p (π)` for pyridine's nitrogen.
+/// [`Display`](fmt::Display) writes the hybrid orbitals and then the p
+/// orbitals: `sp2 (σ, σ, lone pair) p (π)` for the nitrogen of pyridine.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ValenceOrbitals {
     hybridisation: Hybridisation,
@@ -97,34 +106,41 @@ impl ValenceOrbitals {
         self.hybridisation
     }
 
-    /// The hybrid orbitals: four for sp³, three for sp², two for sp. For a
-    /// hydrogen, its one 1s orbital. σ bonds come first, in the order of
-    /// [`AtomRef::bonds`], then bonds to hydrogens held as a count, then
-    /// lone pairs, then anything else.
+    /// Returns the occupants of the hybrid orbitals: four for sp³, three
+    /// for sp², two for sp. For a hydrogen, this is its single 1s orbital.
+    ///
+    /// σ bonds are first, in the order of [`AtomRef::bonds`]. Then follow
+    /// the bonds to implicit hydrogens, the lone pairs, and any radical or
+    /// empty orbitals.
     pub fn hybrids(&self) -> &[Occupant] {
         &self.hybrids
     }
 
-    /// The p orbitals left out of the hybrids: one for sp², two for sp, none
-    /// for sp³ or a hydrogen. π bonds come first, then lone pairs, then
-    /// anything else.
+    /// Returns the occupants of the p orbitals that are not part of the
+    /// hybrids: one for sp², two for sp, none for sp³ or a hydrogen.
+    ///
+    /// π bonds are first. Then follow the lone pairs and any radical or
+    /// empty orbitals.
     pub fn p(&self) -> &[Occupant] {
         &self.p
     }
 
-    /// Every orbital, the hybrids and then the p orbitals.
+    /// Iterates over the occupants of every orbital: the hybrids and then
+    /// the p orbitals.
     pub fn all(&self) -> impl Iterator<Item = Occupant> + '_ {
         self.hybrids.iter().chain(&self.p).copied()
     }
 
-    /// The electrons the atom puts into its orbitals, which is its valence
-    /// electrons less its charge.
+    /// Returns the number of electrons that the atom contributes to its
+    /// orbitals. This is the number of valence electrons of the element
+    /// minus the charge.
     pub fn electrons(&self) -> u8 {
         self.all().map(Occupant::electrons).sum()
     }
 
-    /// The number of orbitals holding `occupant`, counting every bond as
-    /// alike: `count(Occupant::Pi(any))` counts every π bond.
+    /// Returns the number of orbitals whose occupant is the same variant as
+    /// `occupant`. The bond id is ignored, so `count(Occupant::Pi(any))`
+    /// counts every π bond.
     pub fn count(&self, occupant: Occupant) -> usize {
         self.all()
             .filter(|o| std::mem::discriminant(o) == std::mem::discriminant(&occupant))
@@ -150,20 +166,23 @@ impl fmt::Display for ValenceOrbitals {
 }
 
 impl<'m> AtomRef<'m> {
-    /// What each of the atom's valence orbitals holds. See the
-    /// [module docs](crate::orbitals) for how they are filled.
+    /// Returns the occupant of each valence orbital of the atom. The
+    /// [module docs](crate::orbitals) give the assignment rules.
     ///
-    /// `None` where [`hybridisation`](Self::hybridisation) is, and where the
-    /// bonds as drawn need more orbitals than the atom has: the S=O of DMSO
-    /// or a sulfone, or a nitro group drawn with two N=O, are double bonds
-    /// past an octet. Written with charges separated, `C[S+]([O-])C` and
-    /// `C[N+](=O)[O-]`, they have an answer.
+    /// Returns `None` if [`hybridisation`](Self::hybridisation) returns
+    /// `None`. Also returns `None` if the bonds as drawn need more orbitals
+    /// than the atom has. Examples are the S=O of DMSO or a sulfone, and a
+    /// nitro group drawn with two N=O bonds: these double bonds exceed an
+    /// octet. The charge-separated forms, `C[S+]([O-])C` and
+    /// `C[N+](=O)[O-]`, return a result.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder, Occupant};
     ///
-    /// // Formaldehyde's oxygen: a σ bond and two lone pairs in its sp²
-    /// // hybrids, and the π bond in its p orbital.
+    /// // The oxygen of formaldehyde has a σ bond and two lone pairs in
+    /// // its sp² hybrids, and the π bond in its p orbital.
     /// let mut b = MoleculeBuilder::new();
     /// let c = b.add_atom(Element::Carbon);
     /// let o = b.add_atom(Element::Oxygen);

@@ -1,6 +1,5 @@
-//! `mm shape`: read a component of the PDB's Chemical Component
-//! Dictionary and say what its shape in three dimensions is like, and
-//! draw it.
+//! `mm shape`: reads a component of the PDB Chemical Component Dictionary,
+//! reports properties of its 3D structure, and draws it.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -14,44 +13,46 @@ use mm_qm::{DEBYE, hartree_fock};
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Vec3, WATER, add_hydrogens, clashes, surface};
 
-/// What colours the atoms of a drawing.
+/// The colour scheme for the atoms of a drawing.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Colour {
-    /// Each atom's element
+    /// Colour each atom by its element
     Element,
-    /// Each atom's partial charge: red for negative, blue for positive
+    /// Colour each atom by its partial charge: red for negative, blue for
+    /// positive
     Charge,
 }
 
 #[derive(Args)]
 pub struct ShapeArgs {
-    /// A file of one or more components of the Chemical Component
-    /// Dictionary, as CIF: `ATP.cif`
+    /// A CIF file of one or more components of the Chemical Component
+    /// Dictionary: `ATP.cif`
     file: PathBuf,
 
-    /// Which component of the file, by its id. Without it, the first
+    /// The id of the component to read. The default is the first component
+    /// in the file
     #[arg(short, long, value_name = "ID")]
     component: Option<String>,
 
-    /// Use the coordinates the component had in a structure, not its
-    /// ideal ones
+    /// Use the model coordinates of the component (from an experimental
+    /// structure) instead of the ideal coordinates
     #[arg(long)]
     model: bool,
 
-    /// Work out the energy and the charges by the Hartree–Fock method
-    /// too. Slow for more than thirty atoms or so
+    /// Also calculate the energy and the charges with the Hartree–Fock
+    /// method. Slow for more than about thirty atoms
     #[arg(long)]
     hartree_fock: bool,
 
-    /// Draw the molecule as balls and sticks, in SVG, to this file
+    /// Write a ball-and-stick drawing of the molecule to this file, in SVG
     #[arg(short, long)]
     output: Option<PathBuf>,
 
-    /// What colours the atoms of the drawing
+    /// The colour scheme for the atoms of the drawing
     #[arg(long, value_enum, default_value = "element")]
     colour: Colour,
 
-    /// Leave hydrogens out of the drawing
+    /// Omit hydrogens from the drawing
     #[arg(long)]
     no_hydrogens: bool,
 }
@@ -98,7 +99,8 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
     Ok(out)
 }
 
-/// The molecule turned broadside on and drawn.
+/// Returns an SVG drawing of the molecule, with its principal axes aligned
+/// to the coordinate axes.
 fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
     let molecule = conformer.molecule();
     let facing = conformer
@@ -125,7 +127,8 @@ fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
     mm_draw::model_with(facing.conformer(), &style)
 }
 
-/// What there is to say of the component in the shape `conformer`.
+/// Returns the text report for the component with the coordinates of
+/// `conformer`.
 fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> String {
     let molecule = conformer.molecule();
     let mut out = String::new();

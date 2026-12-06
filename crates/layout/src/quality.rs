@@ -1,5 +1,4 @@
-//! How good a layout looks, measured: what a chemist would object to on
-//! sight, counted.
+//! Counts of the visible faults of a layout, as a measure of its quality.
 
 use mm_core::{AtomMap, BondId, Molecule};
 
@@ -7,55 +6,60 @@ use crate::faults;
 use crate::wedges::{Wedge, drawn_winding};
 use crate::{BOND_LENGTH, Layout, Point};
 
-/// Atoms nearer than this, in bond lengths, count as too close.
+/// The distance, in bond lengths, below which two atoms count as too
+/// close.
 pub const TOO_CLOSE: f64 = 0.6;
 
-/// Atoms nearer than this to a bond they are not on, in bond lengths, look
-/// as if they were on it.
+/// The distance, in bond lengths, below which an atom counts as lying on
+/// a bond that it is not part of.
 pub const ON_BOND: f64 = 0.3;
 
-/// How far a bond can be from [`BOND_LENGTH`], as a
-/// fraction of it, before it counts as stretched or squashed.
+/// The largest deviation of a bond length from [`BOND_LENGTH`], as a
+/// fraction of [`BOND_LENGTH`], before the bond counts as uneven.
 pub const BOND_TOLERANCE: f64 = 0.1;
 
-/// The faults of a layout, each counted. A layout with none is
-/// [clean](Quality::is_clean).
+/// The number of faults of each kind in a layout.
 ///
-/// These are what can be measured, not everything that matters: a clean
-/// layout can still be ugly, but one with faults is wrong to the eye.
+/// A layout with no faults is [clean](Quality::is_clean). The counts cover
+/// only the faults that can be measured. A clean layout can still look
+/// poor, but a layout with faults has visible defects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Quality {
-    /// Pairs of bonds that cross, other than at an atom they share.
+    /// The number of pairs of bonds that cross. Bonds that share an atom
+    /// do not count.
     pub crossings: usize,
-    /// Pairs of atoms nearer than [`TOO_CLOSE`].
+    /// The number of pairs of atoms nearer than [`TOO_CLOSE`].
     pub close_atoms: usize,
-    /// Bonds more than [`BOND_TOLERANCE`] longer or shorter than
-    /// [`BOND_LENGTH`].
+    /// The number of bonds more than [`BOND_TOLERANCE`] longer or shorter
+    /// than [`BOND_LENGTH`].
     pub uneven_bonds: usize,
-    /// Pairs of atoms across a double bond whose geometry is stated, drawn
-    /// cis where it is trans or trans where it is cis.
+    /// The number of pairs of atoms across a double bond with specified
+    /// geometry that are drawn with the opposite geometry (cis for trans,
+    /// or trans for cis).
     pub wrong_geometry: usize,
-    /// Tetrahedral centres whose stated handedness the wedges do not show:
-    /// shown the wrong way round, or not at all.
+    /// The number of tetrahedral centres with a specified configuration
+    /// that the wedges show inverted or do not show.
     pub wrong_chirality: usize,
-    /// Atoms nearer than [`ON_BOND`] to a bond they are not on, which reads
-    /// as if they were on it.
+    /// The number of atoms nearer than [`ON_BOND`] to a bond that they are
+    /// not part of. Such an atom appears to be on the bond.
     pub atoms_on_bonds: usize,
-    /// Atoms with two bonds drawn within 15° of a straight line, other
-    /// than those that hold their bonds so, as the carbons of an alkyne
-    /// do. Such an atom cannot be seen: its two bonds read as one long one.
+    /// The number of atoms with exactly two bonds that are drawn within
+    /// 15° of a straight line. Atoms with linear geometry, such as the
+    /// carbons of an alkyne, do not count. A counted atom is not visible,
+    /// because its two bonds look like one long bond.
     pub hidden_atoms: usize,
 }
 
 impl Quality {
-    /// The faults of `layout`.
+    /// Counts the faults of `layout`.
     pub fn of(layout: &Layout<'_>) -> Quality {
         let coordinates = layout.coordinates();
         Quality::measure(layout.molecule(), &coordinates.points, &coordinates.wedges)
     }
 
-    /// The faults of a drawing of `molecule` with each atom where `points`
-    /// has it and `wedges`, sorted by bond.
+    /// Counts the faults of a drawing of `molecule` with each atom at its
+    /// position in `points` and with `wedges`, which must be sorted by
+    /// bond.
     pub(crate) fn measure(
         molecule: &Molecule,
         points: &AtomMap<Point>,
@@ -80,12 +84,13 @@ impl Quality {
         }
     }
 
-    /// Whether there is nothing to object to.
+    /// Returns whether every count is zero.
     pub fn is_clean(&self) -> bool {
         *self == Quality::default()
     }
 
-    /// Whether this is no worse than `other` on every count.
+    /// Returns whether every count is less than or equal to the same count
+    /// in `other`.
     pub fn no_worse_than(&self, other: &Quality) -> bool {
         self.crossings <= other.crossings
             && self.close_atoms <= other.close_atoms
@@ -97,8 +102,9 @@ impl Quality {
     }
 }
 
-/// Each fault with its count, the ones there are none of left out:
-/// `2 crossings, 1 close atom pair`. A clean layout is `clean`.
+/// Lists each fault that has a non-zero count, with its count: for
+/// example, `2 crossings, 1 close atom pair`. A clean layout is written
+/// as `clean`.
 impl std::fmt::Display for Quality {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let faults: Vec<String> = [

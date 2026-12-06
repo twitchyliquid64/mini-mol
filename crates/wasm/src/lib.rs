@@ -1,32 +1,37 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
-//! module, with a JavaScript layer over it in `js/mini-mol.js`.
+//! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! What the module does is [`describe`]: read a SMILES string and say
-//! everything the other crates know about the molecule, as JSON. And
-//! [`shape`]: read a molecule with coordinates, a component of the PDB's
-//! Chemical Component Dictionary, and say where its atoms are and what
-//! the field of their charges is around it, for a page to draw in three
-//! dimensions. The page in `demo/` shows both.
+//! The module has two functions:
+//!
+//! - [`describe()`] parses a SMILES string and returns everything the other
+//!   crates can calculate about the molecule, as JSON.
+//! - [`shape()`] parses a molecule with 3D coordinates (a component of the
+//!   PDB Chemical Component Dictionary) and returns the atom positions and
+//!   the electrostatic potential of the partial charges around the
+//!   molecule, for a web page to draw in 3D.
+//!
+//! The page in `demo/` uses both.
 //!
 //! # The module's interface
 //!
-//! There is no `wasm-bindgen` here, and nothing imported from the host:
-//! the module exports four functions and its memory, and strings cross as
-//! UTF-8 in that memory. `js/mini-mol.js` wraps them, so this is for
-//! whoever calls the module from somewhere else.
+//! The module does not use `wasm-bindgen` and imports nothing from the
+//! host. It exports four functions and its memory. Strings are passed as
+//! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
+//! this section is only for callers that do not use the wrapper.
 //!
-//! - `mm_alloc(len) -> ptr`: room for `len` bytes, for the caller to fill.
-//! - `mm_free(ptr, len)`: gives back what `mm_alloc`, `mm_describe` or
+//! - `mm_alloc(len) -> ptr`: allocates `len` bytes for the caller to fill.
+//! - `mm_free(ptr, len)`: frees memory that `mm_alloc`, `mm_describe` or
 //!   `mm_shape` returned.
 //! - `mm_describe(ptr, len) -> ptr`: reads `len` bytes of SMILES at `ptr`
-//!   and returns the report: its length in bytes as four bytes, low byte
-//!   first, and then that many bytes of JSON. The caller frees it, all
-//!   `4 + length` bytes, and its own input.
-//! - `mm_shape(ptr, len) -> ptr`: the same, for `len` bytes of CIF and
-//!   the shape of the component they hold.
+//!   and returns the report. The result is the length of the report in
+//!   bytes as a 4-byte little-endian integer, followed by that many bytes
+//!   of JSON. The caller must free all `4 + length` bytes of the result,
+//!   and its own input.
+//! - `mm_shape(ptr, len) -> ptr`: the same as `mm_describe`, for `len`
+//!   bytes of CIF. Returns the report of [`shape()`].
 //!
-//! Build it with `crates/wasm/build.sh`, which leaves the module beside
-//! the JavaScript.
+//! To build the module, run `crates/wasm/build.sh`. The script puts the
+//! module in the same directory as the JavaScript.
 
 mod json;
 mod report;
@@ -36,23 +41,24 @@ pub use json::Json;
 pub use report::describe;
 pub use shape::shape;
 
-/// How many bytes say how long a result is, ahead of it.
+/// The size in bytes of the length prefix of a result.
 const HEADER: usize = size_of::<u32>();
 
-/// Room for `len` bytes in the module's memory, zeroed. Give it back with
+/// Allocates `len` zeroed bytes in the module's memory. Free them with
 /// [`mm_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn mm_alloc(len: usize) -> *mut u8 {
     leak(vec![0; len])
 }
 
-/// Gives back `len` bytes at `ptr`.
+/// Frees `len` bytes at `ptr`.
 ///
 /// # Safety
 ///
-/// `ptr` must have come from [`mm_alloc`] asked for `len` bytes, or from
-/// [`mm_describe`] or [`mm_shape`] with `len` the whole of the result,
-/// and not have been given back already.
+/// `ptr` must be a pointer that [`mm_alloc`] returned for a request of
+/// `len` bytes, or a pointer that [`mm_describe`] or [`mm_shape`] returned,
+/// with `len` equal to the full size of the result. The memory must not
+/// already be freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mm_free(ptr: *mut u8, len: usize) {
     // SAFETY: the caller says this is a boxed slice of `len` bytes that
@@ -60,12 +66,13 @@ pub unsafe extern "C" fn mm_free(ptr: *mut u8, len: usize) {
     drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) });
 }
 
-/// Describes the SMILES in the `len` bytes at `ptr`: [`describe`], for
-/// JavaScript. The result is its length in bytes as a little-endian
-/// `u32`, then that many bytes of JSON; give it back with [`mm_free`].
+/// Calls [`describe()`] on the SMILES in the `len` bytes at `ptr`. The result
+/// is the length of the report in bytes as a little-endian `u32`, followed
+/// by that many bytes of JSON. Free the result with [`mm_free`].
 ///
-/// Bytes that are not UTF-8 are read as U+FFFD, which no SMILES holds, so
-/// the report says where they are.
+/// Bytes that are not valid UTF-8 are replaced with U+FFFD. U+FFFD is not
+/// valid in SMILES, so the error in the report gives the position of the
+/// invalid bytes.
 ///
 /// # Safety
 ///
@@ -77,10 +84,10 @@ pub unsafe extern "C" fn mm_describe(ptr: *const u8, len: usize) -> *mut u8 {
     leak(result(&describe(&String::from_utf8_lossy(input))))
 }
 
-/// The shape of the component in the `len` bytes of CIF at `ptr`:
-/// [`shape`], for JavaScript. The result is as [`mm_describe`]'s: its
-/// length in bytes as a little-endian `u32`, then that many bytes of
-/// JSON; give it back with [`mm_free`].
+/// Calls [`shape()`] on the component in the `len` bytes of CIF at `ptr`. The
+/// result has the same layout as the result of [`mm_describe`]: the length
+/// in bytes as a little-endian `u32`, followed by that many bytes of JSON.
+/// Free the result with [`mm_free`].
 ///
 /// # Safety
 ///
@@ -92,7 +99,8 @@ pub unsafe extern "C" fn mm_shape(ptr: *const u8, len: usize) -> *mut u8 {
     leak(result(&shape(&String::from_utf8_lossy(input))))
 }
 
-/// `report` as [`mm_describe`] and [`mm_shape`] return it.
+/// Encodes `report` in the layout that [`mm_describe`] and [`mm_shape`]
+/// return.
 fn result(report: &Json) -> Vec<u8> {
     let json = report.to_string();
     let len = u32::try_from(json.len()).expect("a report under 4 GB");
@@ -102,7 +110,8 @@ fn result(report: &Json) -> Vec<u8> {
     out
 }
 
-/// Lets go of `bytes`, for the caller to hold until [`mm_free`].
+/// Leaks `bytes` and returns a pointer to them. The caller owns the memory
+/// until it calls [`mm_free`].
 fn leak(bytes: Vec<u8>) -> *mut u8 {
     Box::into_raw(bytes.into_boxed_slice()).cast()
 }

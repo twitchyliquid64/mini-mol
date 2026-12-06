@@ -1,10 +1,12 @@
-//! Angles, which say which unit they are in.
+//! Angles with an explicit unit.
 
 use std::f64::consts::PI;
 use std::ops::{Add, Neg, Sub};
 
-/// An angle. Made from radians or degrees and read back as either, so a
-/// number of one is never taken for a number of the other.
+/// An angle.
+///
+/// The constructors and accessors name the unit (radians or degrees), so
+/// a value in one unit cannot be used as a value in the other.
 ///
 /// ```
 /// use mm_space::Angle;
@@ -20,7 +22,7 @@ pub struct Angle {
 
 impl Angle {
     pub const ZERO: Angle = Angle::from_radians(0.0);
-    /// Half a turn: 180°.
+    /// A straight angle: 180°, or π radians.
     pub const STRAIGHT: Angle = Angle::from_radians(PI);
 
     pub const fn from_radians(radians: f64) -> Angle {
@@ -39,7 +41,7 @@ impl Angle {
         self.radians * (180.0 / PI)
     }
 
-    /// The angle without its sign.
+    /// Returns the absolute value of the angle.
     pub const fn abs(self) -> Angle {
         Angle::from_radians(self.radians.abs())
     }

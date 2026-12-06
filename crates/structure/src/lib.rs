@@ -1,24 +1,25 @@
-//! Structures: what a file of an experiment holds beyond one shape of one
-//! molecule.
+//! Macromolecular structures read from mmCIF files.
 //!
-//! A file from the PDB lists atoms: a name, a residue, a chain and a
-//! place for each. A [`Structure`] is those atoms as one
-//! [`Molecule`](mm_core::Molecule), with:
+//! A structure file from the PDB lists atoms. Each atom has a name, a
+//! residue, a chain and coordinates. A [`Structure`] holds those atoms as
+//! one [`Molecule`](mm_core::Molecule), with:
 //!
-//! - where each model puts them, an [`Ensemble`](mm_space::Ensemble);
-//! - the file's [`Chain`]s and [`Residue`]s, as tables over the molecule;
-//! - for each atom a [`Site`]: its name, residue, occupancy and
+//! - the coordinates of each model, as an
+//!   [`Ensemble`](mm_space::Ensemble);
+//! - the [`Chain`]s and [`Residue`]s of the file, as tables that index the
+//!   molecule;
+//! - a [`Site`] for each atom: its name, residue, occupancy and
 //!   temperature factor;
-//! - what is not there: [`Structure::missing_atoms`] and
+//! - the parts that are not modelled: [`Structure::missing_atoms`] and
 //!   [`Structure::gaps`];
-//! - where the model's stereo is not its components':
-//!   [`Structure::departures`].
+//! - the places where the stereochemistry of the model differs from that
+//!   of its components: [`Structure::departures`].
 //!
-//! # What it takes to read one
+//! # Reading a structure
 //!
-//! The file gives no bonds. They come from the components its residues
-//! name, so reading takes a [`Library`] of those, from the PDB's Chemical
-//! Component Dictionary:
+//! The file has no bonds. The bonds come from the components that its
+//! residues name. So the reader needs a [`Library`] of those components,
+//! from the Chemical Component Dictionary of the PDB:
 //!
 //! ```no_run
 //! use mm_space::{CLASH_TOLERANCE, clashes};
@@ -29,57 +30,67 @@
 //! let file = std::fs::read_to_string("1crn.cif").unwrap();
 //! let crambin = Structure::parse(&file, &library).unwrap();
 //!
-//! // One molecule, hydrogens counted though the file has none.
+//! // The result is one molecule. The file has no hydrogens, so they are
+//! // implicit.
 //! assert_eq!(crambin.molecule().formula().to_string(), "C202H317N55O64S6");
 //!
-//! // Residues and their atoms, by the file's names.
+//! // Look up residues and their atoms by the names in the file.
 //! let chain = crambin.chain_named("A").unwrap();
 //! let third = crambin.residue(chain.residues()[2]);
 //! assert_eq!(third.component(), "CYS");
 //! let sulfur = crambin.atom(third.id(), "SG").unwrap();
 //! assert_eq!(crambin.site(sulfur).occupancy().get(), 1.0);
 //!
-//! // The first model as a conformer, for anything that works on one.
+//! // The first model as a conformer, for functions that take one.
 //! let conformer = crambin.conformer();
 //! println!("{} clashes", clashes(conformer, CLASH_TOLERANCE).len());
 //! ```
 //!
-//! # What is and is not a bond
+//! # Bonds
 //!
-//! Within a residue, the component's bonds between atoms that are both
-//! modelled. Along a polymer, a bond from each residue to the one
-//! numbered next in its chain: `C` to `N`, or `O3'` to `P`. Elsewhere,
-//! the covalent bonds and disulfides of the file's `_struct_conn`.
+//! The molecule has bonds from three sources:
 //!
-//! A metal's coordination is not a bond, nor is a hydrogen bond, though
-//! `_struct_conn` lists both. And no bond is guessed from how near two
-//! atoms are: a cyclic peptide whose file does not say it is closed is
-//! read open, and [`Structure::missing_atoms`] shows its loose ends.
+//! - Within a residue: the bonds of the component between atoms that are
+//!   both modelled.
+//! - Along a polymer: a bond from each residue to the residue with the
+//!   next sequence number in its chain, `C` to `N` or `O3'` to `P`.
+//! - Elsewhere: the covalent bonds and disulfides of the `_struct_conn`
+//!   category of the file.
 //!
-//! # What is and is not known
+//! Metal coordination and hydrogen bonds are not bonds of the molecule,
+//! although `_struct_conn` lists both. No bond is inferred from the
+//! distance between two atoms. So a cyclic peptide whose file does not
+//! record the closing bond is read as linear, and
+//! [`Structure::missing_atoms`] shows its unjoined ends.
 //!
-//! Only atoms the file places are atoms of the molecule. The hydrogens
-//! most files leave out are counted on the atoms that bear them, from
-//! the component, less any given up in joining residues: a peptide
-//! nitrogen has one, and a sulfur in a disulfide none.
+//! # Hydrogens and charges
 //!
-//! An atom beside one that should be there and is not, at the end of a
-//! side chain cut short or the edge of a loop left out, has
-//! [`Atom::hydrogens`](mm_core::Atom::hydrogens) `None`. The molecule is
-//! not whole there, and says so in the one way it can.
+//! Only atoms with coordinates in the file are atoms of the molecule.
+//! Most files have no hydrogens. Those hydrogens are implicit: each atom
+//! has the hydrogen count of its component, minus the hydrogens lost in
+//! bonds between residues. For example, a peptide nitrogen has one
+//! hydrogen and a sulfur in a disulfide has none.
 //!
-//! Charges are the component's: an arginine is charged and an aspartate
-//! is not, whatever the pH of the crystal.
+//! If an atom has a neighbour in its component that is not modelled, the
+//! atom has [`Atom::hydrogens`](mm_core::Atom::hydrogens) `None`. This
+//! occurs at the end of a truncated side chain or at the edge of an
+//! unmodelled loop. The molecule is incomplete there, and the unknown
+//! hydrogen count records that.
 //!
-//! # Stereo
+//! Formal charges are those of the component. For example, an arginine is
+//! charged and an aspartate is not, at any pH of the crystal.
 //!
-//! For a file, the coordinates are what is known. At each centre and
-//! double bond a component marks, the molecule states what the first
-//! model shows, so the molecule and the model always agree and
-//! [`Structure::conformer`] cannot fail. Where that differs from the
-//! component, a threonine built with the wrong hand at its beta carbon,
-//! [`Structure::departures`] lists it. A later model that shows other
-//! stereo than the first is refused by [`Structure::conformer_of`].
+//! # Stereochemistry
+//!
+//! For a structure file, the coordinates are the source of the
+//! stereochemistry. At each stereocentre and double bond that a component
+//! marks, the molecule has the configuration that the first model shows.
+//! So the molecule and the first model always agree, and
+//! [`Structure::conformer`] cannot fail. Where that configuration differs
+//! from the component (for example a threonine built with the wrong
+//! configuration at its β carbon), [`Structure::departures`] lists it. If
+//! a later model shows a different configuration from the first,
+//! [`Structure::conformer_of`] returns an error.
 
 mod library;
 mod read;

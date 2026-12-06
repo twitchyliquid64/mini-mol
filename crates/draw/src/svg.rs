@@ -1,4 +1,4 @@
-//! A [`Scene`] written out as an SVG document.
+//! Output of a [`Scene`] as an SVG document.
 
 use std::fmt::Write as _;
 
@@ -10,11 +10,12 @@ use crate::bond::Shape;
 use crate::label::{Label, Level, Run, Stack};
 use crate::scene::{Pen, Placed, Rect, Scene};
 
-/// How wide a wedge is at its wide end, as a fraction of a bond's length.
+/// The width of a wedge at its wide end, as a fraction of the bond
+/// length.
 const WEDGE_WIDTH: f64 = 0.18;
 
-/// How far apart the rungs of a hashed wedge are, as a fraction of a
-/// bond's length.
+/// The spacing between the hash lines of a hashed wedge, as a fraction
+/// of the bond length.
 const HASH_SPACING: f64 = 0.1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,18 +25,18 @@ enum Anchor {
     End,
 }
 
-/// One piece of text, placed.
+/// One run of text with its position.
 #[derive(Debug, Clone)]
 struct Text {
     text: String,
-    /// Where its [`Anchor`] is, on the baseline.
+    /// The position of its [`Anchor`], on the baseline.
     at: Point,
     anchor: Anchor,
     /// The font size.
     size: f64,
 }
 
-/// A label as SVG draws it.
+/// A typeset label for SVG output.
 #[derive(Debug, Clone)]
 struct Type {
     texts: Vec<Text>,
@@ -155,7 +156,7 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &Style) -> String {
     out
 }
 
-/// The font size of `run`.
+/// Returns the font size of `run`.
 fn size(run: &Run, style: &Style) -> f64 {
     match run.level {
         Level::Normal => style.font_size,
@@ -167,7 +168,8 @@ fn width(run: &Run, style: &Style) -> f64 {
     run.text.chars().map(char_width).sum::<f64>() * size(run, style)
 }
 
-/// How far below the line's baseline the baseline of `run` is.
+/// Returns the distance of the baseline of `run` below the baseline of
+/// the line. The value is negative for a superscript.
 fn drop(run: &Run, style: &Style) -> f64 {
     match run.level {
         Level::Normal => 0.0,
@@ -176,7 +178,7 @@ fn drop(run: &Run, style: &Style) -> f64 {
     }
 }
 
-/// Sets `label` in type for the atom drawn at `at`.
+/// Typesets `label` for the atom at `at`.
 fn typeset(label: &Label, at: Point, style: &Style) -> Placed<Type> {
     // The symbol is centred on the atom, and the rest runs out from it
     // either way.
@@ -258,7 +260,8 @@ fn typeset(label: &Label, at: Point, style: &Style) -> Placed<Type> {
     }
 }
 
-/// The usual colours for the commoner elements, darkened to read on white.
+/// Returns the conventional colour of the more common elements, darkened
+/// for legibility on a white background. Other elements are black.
 fn colour(element: Element) -> &'static str {
     match element {
         Element::Nitrogen => "#2233cc",
@@ -273,9 +276,11 @@ fn colour(element: Element) -> &'static str {
     }
 }
 
-/// Roughly how wide a character is, as a fraction of the font size, in
-/// Helvetica or Arial. There is no font to measure here; this is near
-/// enough to centre a symbol and stop a bond short of it.
+/// Returns the approximate width of a character in Helvetica or Arial,
+/// as a fraction of the font size.
+///
+/// The crate has no font metrics. The estimate is accurate enough to
+/// centre a symbol and to stop a bond line before it.
 fn char_width(c: char) -> f64 {
     match c {
         'I' => 0.28,
@@ -292,8 +297,8 @@ fn char_width(c: char) -> f64 {
     }
 }
 
-/// A number as SVG wants it: two decimal places at most, and no trailing
-/// zeros.
+/// Formats a number for SVG, with at most two decimal places and no
+/// trailing zeros.
 pub(crate) fn num(value: f64) -> String {
     let text = format!("{value:.2}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -304,7 +309,8 @@ pub(crate) fn num(value: f64) -> String {
     }
 }
 
-/// Text made safe to sit in XML, as content or in a quoted attribute.
+/// Escapes `text` for use in XML, as element content or in a
+/// double-quoted attribute.
 pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")

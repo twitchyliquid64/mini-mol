@@ -1,10 +1,10 @@
-//! Everything the other crates say about a molecule, as one [`Json`]
-//! value: [`describe`].
+//! Everything the other crates can calculate about a molecule, as one
+//! [`Json`] value: [`describe`].
 //!
-//! Atoms, bonds, rings and ring systems are named by their index, from 0,
-//! which is the order the SMILES writes them in. Wherever a part of the
-//! report is about some atoms it lists them as `atoms`, so whoever shows
-//! the report can point at them in the drawing.
+//! Atoms, bonds, rings and ring systems are identified by a zero-based
+//! index, in the order of the SMILES string. Each part of the report that
+//! refers to particular atoms lists them in a member named `atoms`, so that
+//! a viewer can highlight them in the drawing.
 
 use mm_algo::{
     ReactiveSite, RingNumbering, compound_class, functional_groups, partial_charges,
@@ -22,13 +22,13 @@ use mm_parse::smiles::{self, Direction, Smiles};
 
 use crate::Json;
 
-/// Reads `input`, a SMILES string with or without a title after it, and
-/// says everything there is to say about the molecule.
+/// Parses `input`, a SMILES string with an optional title after it, and
+/// returns a full description of the molecule.
 ///
-/// The value is an object. Its `ok` is `true` and the rest is the report,
-/// or `ok` is `false` and `error` says why `input` could not be read and
-/// where. The shape of the report is written down for JavaScript in
-/// `js/mini-mol.d.ts`.
+/// The return value is a JSON object. If `ok` is `true`, the other members
+/// are the report. If `ok` is `false`, `error` gives the reason that
+/// `input` could not be parsed, and the position of the error.
+/// `js/mini-mol.d.ts` declares the type of the report for JavaScript.
 ///
 /// ```
 /// let report = mm_wasm::describe("CCO ethanol").to_string();
@@ -65,8 +65,8 @@ fn ids<'a>(atoms: impl IntoIterator<Item = &'a AtomId>) -> Json {
     Json::array(atoms.into_iter().map(|id| id.index()))
 }
 
-/// An atom as a person reads it: its element and its place in the SMILES,
-/// from 1, as `mm` writes it.
+/// Returns a label for an atom: its element symbol and its one-based
+/// position in the SMILES, in the format that `mm` prints.
 fn label(mol: &Molecule, id: AtomId) -> String {
     format!("{}#{}", mol.atom(id).element.symbol(), id.index() + 1)
 }
@@ -145,8 +145,8 @@ fn report(input: &str, parsed: &Smiles) -> Json {
     ])
 }
 
-/// Which disconnected part of the molecule each atom is in, from 0 in
-/// order of each part's first atom.
+/// Returns the index of the connected component that contains each atom.
+/// Components are numbered from 0 in the order of their first atoms.
 fn parts(mol: &Molecule) -> AtomMap<usize> {
     let mut part = AtomMap::new(mol, usize::MAX);
     let mut next = 0;
@@ -169,22 +169,23 @@ fn parts(mol: &Molecule) -> AtomMap<usize> {
     part
 }
 
-/// One set of names laid over some of the molecule's atoms: a ring
-/// numbered as its parent, or the atom names of a residue or nucleotide.
+/// One set of names for some of the atoms of the molecule: the numbering of
+/// a ring system from its parent ring, or the atom names of a residue or
+/// nucleotide.
 struct Numbering {
     /// `ring`, `residue` or `nucleotide`.
     kind: &'static str,
-    /// What its names are told from another's by: `purine`, `pyridine(2)`,
-    /// `S2`.
+    /// The label that distinguishes this set from the others: `purine`,
+    /// `pyridine(2)`, `S2`.
     name: String,
-    /// The ring system numbered, if it is a ring.
+    /// The index of the ring system, if the set is the numbering of a ring.
     system: Option<usize>,
-    /// Each atom with its locant alone, `9` or `OG`, and in full,
-    /// `purine.N9` or `S2.OG`.
+    /// Each atom with its short locant (`9` or `OG`) and its full locant
+    /// (`purine.N9` or `S2.OG`).
     entries: Vec<(String, String, AtomId)>,
 }
 
-/// Every name an atom of the molecule goes by.
+/// All the names of the atoms of a molecule.
 struct Named {
     numberings: Vec<Numbering>,
 }
@@ -225,7 +226,7 @@ impl Named {
         Named { numberings }
     }
 
-    /// The names atom `id` goes by, in full.
+    /// Returns the full names of atom `id`.
     fn of(&self, id: AtomId) -> Vec<&str> {
         let entries = self.numberings.iter().flat_map(|n| &n.entries);
         entries
@@ -255,8 +256,8 @@ impl Named {
     }
 }
 
-/// The atom names of each unit of a chain, under its letter and position:
-/// `S2`.
+/// Returns the atom names of each unit of a chain. The label of each set is
+/// the letter and position of the unit: `S2`.
 fn units<U: Unit>(kind: &'static str, units: &[U]) -> Vec<Numbering> {
     let numbered = units.iter().enumerate().map(|(i, unit)| {
         let name = format!("{}{}", unit.letter(), i + 1);
@@ -422,8 +423,9 @@ fn geometry(geometry: Geometry) -> &'static str {
     }
 }
 
-/// The molecule's stereo: each tetrahedral centre and each double bond
-/// with a geometry, and how many of the SMILES's marks went into neither.
+/// Returns the stereochemistry of the molecule: each tetrahedral centre,
+/// each double bond with a cis or trans configuration, and the number of
+/// stereo marks in the SMILES that apply to neither.
 fn stereo(parsed: &Smiles) -> Json {
     let mol = parsed.molecule();
     let name = |id: AtomId| label(mol, id);
@@ -565,7 +567,8 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
     }))
 }
 
-/// The atoms likely to react as nucleophiles and as electrophiles.
+/// Returns the atoms that are likely to react as nucleophiles and as
+/// electrophiles.
 fn reactivity(mol: &Molecule) -> Json {
     let found = reactive_sites(mol).expect("SMILES states or infers every hydrogen count");
     let sites = |sites: &[ReactiveSite]| {
@@ -584,8 +587,8 @@ fn reactivity(mol: &Molecule) -> Json {
     ])
 }
 
-/// `value` to two places, which is all a score or a partial charge is
-/// good for.
+/// Rounds `value` to two decimal places. A score or a partial charge is not
+/// meaningful to more.
 fn hundredths(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
@@ -604,8 +607,9 @@ fn groups(mol: &Molecule) -> Json {
     )
 }
 
-/// What the molecule is. `kind` is one of a few words to switch on,
-/// `summary` says it for a person, and the rest depends on the kind.
+/// Returns the classification of the molecule. `kind` is one of a fixed set
+/// of strings for code to match on. `summary` is a description for a
+/// person. The other members depend on the kind.
 fn classification(mol: &Molecule, class: &Classification) -> Json {
     let of = |kind: &str, summary: String| {
         Json::object([("kind", kind.into()), ("summary", summary.into())])
@@ -713,7 +717,7 @@ fn end(end: End<&'static str>) -> &'static str {
     }
 }
 
-/// The name of the form a residue is in: `N-methylalanine`,
+/// Returns the name of the modified form of a residue: `N-methylalanine`,
 /// `phosphoserine`.
 fn form(residue: &Residue) -> String {
     let methyl = if residue.n_methyl { "N-methyl" } else { "" };
@@ -721,8 +725,8 @@ fn form(residue: &Residue) -> String {
     format!("{methyl}{name}")
 }
 
-/// A residue's name in full, as `mm classify` gives it:
-/// `D-phosphoserine, a form of serine (Ser, S)`.
+/// Returns the full name of a residue, in the format that `mm classify`
+/// prints: `D-phosphoserine, a form of serine (Ser, S)`.
 fn residue_name(residue: &Residue) -> String {
     let hand = match residue.chirality {
         Chirality::L => "L-",
@@ -749,7 +753,7 @@ fn residue_name(residue: &Residue) -> String {
     }
 }
 
-/// A residue's backbone, its named atoms and its side chain.
+/// Returns the backbone, the named atoms and the side chain of a residue.
 fn residue_atoms(residue: &Residue) -> Vec<AtomId> {
     let mut atoms = vec![residue.nitrogen, residue.alpha, residue.carbonyl];
     atoms.extend(residue.names().iter().map(|(_, id)| id));
@@ -932,7 +936,8 @@ fn saccharide(sugar: &Saccharide) -> Json {
     out
 }
 
-/// A fatty acid by name and shorthand: `oleic acid, 18:1 (9Z)`.
+/// Returns the name and the shorthand of a fatty acid: `oleic acid, 18:1
+/// (9Z)`.
 fn chain_name(acid: &FattyAcid) -> String {
     match acid.name() {
         Some(name) => format!("{name}, {}", acid.shorthand()),
@@ -961,8 +966,7 @@ fn fatty_acid(acid: &FattyAcid) -> Json {
 mod tests {
     use super::*;
 
-    /// The part of a report from `"key":` up to the next top-level key
-    /// given, for looking at one piece.
+    /// Asserts that the report for `input` contains `piece`.
     fn has(input: &str, piece: &str) {
         let report = describe(input).to_string();
         assert!(report.contains(piece), "{input}: no {piece} in\n{report}");

@@ -1,8 +1,8 @@
-//! Square matrices, as much of them as a self-consistent field needs.
+//! Square matrices, with the operations that the SCF calculation needs.
 
 use std::ops::{Index, IndexMut};
 
-/// A square matrix of numbers, looked up by row and column.
+/// A square matrix of `f64`, indexed by `(row, column)`.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Matrix {
     side: usize,
@@ -57,7 +57,8 @@ impl Matrix {
         product
     }
 
-    /// The sum of each value times the one in the same place in `other`.
+    /// Returns the sum of the products of corresponding elements of `self`
+    /// and `other`.
     pub(crate) fn dot(&self, other: &Matrix) -> f64 {
         self.values
             .iter()
@@ -66,12 +67,13 @@ impl Matrix {
             .sum()
     }
 
-    /// The eigenvalues of a symmetric matrix, lowest first, and a matrix
-    /// with the eigenvector of each as the column of the same number.
+    /// Returns the eigenvalues of a symmetric matrix in ascending order,
+    /// and a matrix whose column `k` is the eigenvector of eigenvalue `k`.
     ///
-    /// By Jacobi's method: turn two axes at a time to make one value off
-    /// the diagonal zero, round and round until all are. Slow next to
-    /// what a linear algebra library does, and exact to rounding.
+    /// Uses the Jacobi method. Each rotation of two axes makes one
+    /// off-diagonal element zero. The rotations repeat until all
+    /// off-diagonal elements are negligible. This is slower than a linear
+    /// algebra library, and accurate to rounding error.
     pub(crate) fn eigen(&self) -> (Vec<f64>, Matrix) {
         let side = self.side;
         let mut a = self.clone();
@@ -134,9 +136,10 @@ impl IndexMut<(usize, usize)> for Matrix {
     }
 }
 
-/// Solves `a x = b` for `x`, by elimination with the largest value in
-/// each column as the pivot. `None` if `a` has no inverse to rounding.
-/// `a` is `b.len()` rows of as many values each.
+/// Solves `a x = b` for `x` by Gaussian elimination with partial pivoting.
+/// `a` has `b.len()` rows of `b.len()` values each.
+///
+/// Returns `None` if `a` is singular to rounding error.
 pub(crate) fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
     let n = b.len();
     for column in 0..n {

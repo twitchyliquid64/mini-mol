@@ -1,45 +1,46 @@
-//! The integrals Hartree–Fock is made of, over Gaussian basis functions,
-//! by the scheme of McMurchie and Davidson (J. Comput. Phys. 26, 218,
-//! 1978).
+//! One- and two-electron integrals over Gaussian basis functions, by the
+//! McMurchie–Davidson scheme (J. Comput. Phys. 26, 218, 1978).
 //!
-//! The product of two Gaussians on different centres is a Gaussian on a
-//! point between them, and with powers of x, y and z in front it is a
-//! sum of that Gaussian's derivatives, the Hermite Gaussians. A [`Pair`]
-//! is two basis functions written out that way. Every integral is then
-//! a sum over the Hermite Gaussians of one pair or two: for overlap,
-//! only the plain one counts; for the attraction to a point charge and
-//! the repulsion of two pairs, each counts by a derivative of the Boys
-//! function, which [`Coulomb`] works out.
+//! The product of two Gaussians on different centres is a Gaussian centred
+//! on a point between them. If the Gaussians have factors of x, y and z,
+//! the product is a sum of derivatives of that Gaussian, called Hermite
+//! Gaussians. A [`Pair`] holds the product of two basis functions in this
+//! form. Each integral is then a sum over the Hermite Gaussians of one or
+//! two pairs:
 //!
-//! Everything is in atomic units: bohr and hartree.
+//! - The overlap integral uses only the Hermite Gaussian of order zero.
+//! - The nuclear attraction and electron repulsion integrals weight each
+//!   Hermite Gaussian by a derivative of the Boys function. [`Coulomb`]
+//!   calculates these derivatives.
+//!
+//! All quantities are in atomic units: bohr and hartree.
 
 use std::f64::consts::PI;
 
 use crate::basis::Function;
 
-/// The highest power of x, y and z together that two pairs of s and p
-/// functions bring: one from each of four functions.
+/// The highest total power of x, y and z in two pairs of s and p functions:
+/// one from each of the four functions.
 const HIGHEST: usize = 4;
 const SIDE: usize = HIGHEST + 1;
 
-/// One Gaussian of each of two basis functions, multiplied together: a
-/// Gaussian at a point between the two centres, as a sum of its Hermite
-/// Gaussians.
+/// The product of one Gaussian primitive from each of two basis functions,
+/// expanded in Hermite Gaussians about a point between the two centres.
 #[derive(Debug, Clone, PartialEq)]
 struct Product {
     /// The sum of the two exponents.
     exponent: f64,
     centre: [f64; 3],
-    /// How much of the Hermite Gaussian of each order along x, y and z,
-    /// with the two functions' weights multiplied in.
+    /// The coefficient of the Hermite Gaussian of each order along x, y and
+    /// z, multiplied by the coefficients of the two primitives.
     hermite: Vec<([usize; 3], f64)>,
 }
 
-/// Two basis functions multiplied together: the electron density one
-/// electron has from them, and what every integral is over.
+/// The product of two basis functions. Every integral is over one or two of
+/// these charge distributions.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Pair {
-    /// The powers of x, y and z of the two functions, added.
+    /// The sum of the powers of x, y and z of the two functions.
     order: usize,
     products: Vec<Product>,
 }
@@ -84,8 +85,8 @@ impl Pair {
         }
     }
 
-    /// The integral of the two functions' product over all space: how
-    /// much they overlap.
+    /// Returns the overlap integral: the integral of the product over all
+    /// space.
     pub(crate) fn overlap(&self) -> f64 {
         self.products
             .iter()
@@ -93,8 +94,8 @@ impl Pair {
             .sum()
     }
 
-    /// The integral of the product times x, y and z, each measured from
-    /// the origin.
+    /// Returns the integrals of the product times x, y and z, each measured
+    /// from the origin.
     pub(crate) fn moment(&self) -> [f64; 3] {
         let mut moment = [0.0; 3];
         for p in &self.products {
@@ -116,9 +117,10 @@ impl Pair {
         moment
     }
 
-    /// The energy of one unit of charge at `point` with a unit of charge
-    /// of the same sign spread as the product is: the integral of the
-    /// product over the distance from `point`.
+    /// Returns the integral of the product divided by the distance from
+    /// `point`. This is the repulsion energy between a unit charge at
+    /// `point` and a unit charge of the same sign with the distribution of
+    /// the product.
     pub(crate) fn potential_at(&self, point: [f64; 3], coulomb: &mut Coulomb) -> f64 {
         let mut sum = 0.0;
         for p in &self.products {
@@ -134,9 +136,9 @@ impl Pair {
         sum
     }
 
-    /// The energy of repulsion between a unit of charge spread as this
-    /// product is and one spread as `other` is: the two-electron
-    /// integral, `(ab|cd)`.
+    /// Returns the two-electron integral `(ab|cd)`: the repulsion energy
+    /// between a unit charge with the distribution of this product and a
+    /// unit charge with the distribution of `other`.
     pub(crate) fn repulsion(&self, other: &Pair, coulomb: &mut Coulomb) -> f64 {
         let order = self.order + other.order;
         let mut sum = 0.0;
@@ -164,8 +166,8 @@ impl Pair {
     }
 }
 
-/// The energy of motion of an electron between functions `a` and `b`:
-/// the integral of `a` times minus half the Laplacian of `b`.
+/// Returns the kinetic energy integral between functions `a` and `b`: the
+/// integral of `a` times −½∇² of `b`.
 pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
     let mut sum = 0.0;
     for pa in &a.primitives {
@@ -201,13 +203,14 @@ pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
     sum
 }
 
-/// How much of each Hermite Gaussian makes up, along one axis, the
-/// product of a Gaussian of exponent `a` times `x^i` and one of exponent
-/// `b` times `x^j`, their centres `q` apart (the first less the second):
-/// the Hermite Gaussian of order `t` at index `t`, up to `i + j`.
+/// Returns the Hermite expansion coefficients, along one axis, of the
+/// product of a Gaussian of exponent `a` times `x^i` and a Gaussian of
+/// exponent `b` times `x^j`. `q` is the first centre minus the second.
+/// Index `t` of the result is the coefficient of the Hermite Gaussian of
+/// order `t`, for `t` up to `i + j`.
 ///
-/// For `i` up to 1 and `j` up to 3, which is what s and p functions and
-/// their second derivatives ask.
+/// Supports `i` up to 1 and `j` up to 3. This is sufficient for s and p
+/// functions and their second derivatives.
 fn hermite(i: usize, j: usize, a: f64, b: f64, q: f64) -> [f64; 6] {
     assert!(i <= 1 && j <= 3, "no more than p functions");
     let p = a + b;
@@ -232,15 +235,17 @@ fn hermite(i: usize, j: usize, a: f64, b: f64, q: f64) -> [f64; 6] {
     e[i][j]
 }
 
-/// The integrals of a Hermite Gaussian of each order over the distance
-/// from a point: the derivatives of the Boys function that every
-/// Coulomb integral is a sum of.
+/// A table of the integrals of Hermite Gaussians divided by the distance
+/// from a point. These are derivatives of the Boys function, and every
+/// Coulomb integral is a sum of them.
 ///
-/// It is its own working room, kept between integrals so that none is
-/// asked for anew for each of the millions there are.
+/// The table is a reusable workspace. Create one table and
+/// [fill](Self::fill) it for each integral, so that the millions of
+/// integrals do not each allocate a table.
 #[derive(Debug, Clone)]
 pub(crate) struct Coulomb {
-    /// By order of the Boys function, then the orders along x, y and z.
+    /// Indexed by the order of the Boys function, then by the orders along
+    /// x, y and z.
     table: [[f64; SIDE * SIDE * SIDE]; SIDE],
 }
 
@@ -255,15 +260,15 @@ impl Coulomb {
         (order[0] * SIDE + order[1]) * SIDE + order[2]
     }
 
-    /// The integral for the Hermite Gaussian of `order` along x, y and
-    /// z, as last [filled](Self::fill).
+    /// Returns the integral for the Hermite Gaussian of `order` along x, y
+    /// and z, from the last call to [`fill`](Self::fill).
     fn at(&self, order: [usize; 3]) -> f64 {
         self.table[0][Coulomb::index(order)]
     }
 
-    /// Works out the integrals for every order adding up to no more than
-    /// `highest`, for a Gaussian of `exponent` whose centre is `from`
-    /// the point.
+    /// Calculates the integrals for every order whose sum is at most
+    /// `highest`, for a Gaussian of `exponent`. `from` is the vector from
+    /// the point to the centre of the Gaussian.
     fn fill(&mut self, highest: usize, exponent: f64, from: [f64; 3]) {
         assert!(highest <= HIGHEST, "no more than p functions");
         let squared: f64 = from.iter().map(|x| x * x).sum();
@@ -309,8 +314,8 @@ impl Coulomb {
     }
 }
 
-/// The Boys function of each order up to `highest`, at `x`: the integral
-/// from 0 to 1 of `t^(2n) exp(-x t²)`.
+/// Returns the Boys function of each order from 0 to `highest` at `x`: the
+/// integral from 0 to 1 of `t^(2n) exp(-x t²)`.
 fn boys(highest: usize, x: f64) -> [f64; SIDE] {
     let mut f = [0.0; SIDE];
     let decay = (-x).exp();

@@ -1,47 +1,57 @@
-//! Recognising the molecules of biochemistry in a
-//! [`Molecule`](mm_core::Molecule): amino acids and their residues,
-//! peptides, and DNA and RNA, with the sequences they spell; simple sugars
-//! and the chains they make; fatty acids, glycerides, phospholipids and
-//! steroids.
+//! Recognises biochemical molecules in a
+//! [`Molecule`](mm_core::Molecule).
 //!
-//! Start with [`classify`], which says which of these a molecule is. The
-//! finders behind it are there for molecules that are more than one thing,
-//! or that hold these as parts: [`residues`], [`peptides`],
-//! [`nucleic_acids`], [`saccharides`] and [`lipid`]. Sequences as text, and
-//! translating one into protein, are in [`sequence`]; making the molecule a
-//! sequence spells is [`build`]. A molecule that is
-//! none of these may still be an alcohol or a ketone: its functional groups
-//! are found by [`mm_algo::functional_groups`].
+//! The crate recognises amino acids and their residues, peptides, DNA and
+//! RNA, monosaccharides and the chains that they form, fatty acids,
+//! glycerides, phospholipids and steroids. It also gives the sequences of
+//! peptides and nucleic acids.
+//!
+//! Start with [`classify`], which returns the kind of a molecule. Some
+//! molecules are of more than one kind, or contain these kinds as parts.
+//! For those molecules, call the functions that [`classify`] uses:
+//! [`residues`], [`peptides`], [`nucleic_acids`], [`saccharides`] and
+//! [`lipid`]. The [`sequence`] module has sequences as text and the
+//! translation of a nucleic acid sequence into protein. The [`build`]
+//! module builds the molecule for a sequence. A molecule of none of these
+//! kinds can still be, for example, an alcohol or a ketone. To find its
+//! functional groups, use [`mm_algo::functional_groups`].
 //!
 //! # How a chain is found
 //!
-//! Every kind of chain is found the same way, so another kind needs only
-//! the first two steps written for it:
+//! The crate finds every kind of chain in the same four steps. A new kind
+//! of chain needs new code for the first two steps only.
 //!
-//! 1. Find each *unit* by the few atoms every unit has: an amino acid's
-//!    N–Cα–C(=O), a nucleotide's sugar ring.
-//! 2. Say which unit *follows* which: the one whose nitrogen this one's
-//!    carbonyl carbon is bonded to, or whose 5′ oxygen shares a phosphorus
-//!    with this one's 3′ oxygen.
-//! 3. Put the units in order along each chain (the `chain` module), as a
-//!    [`Chain`] of them: a [`Peptide`] is a chain of [`Residue`]s and a
-//!    [`NucleicAcid`] a chain of [`Nucleotide`]s, and both are asked the
-//!    same things.
-//! 4. Name each unit by cutting out the part that varies, its side chain
-//!    or base, and comparing it with the same part cut from a reference
+//! 1. Find each *unit* by the atoms that every unit has: N–Cα–C(=O) for an
+//!    amino acid, the sugar ring for a nucleotide.
+//! 2. Determine which unit *follows* which. A residue follows the residue
+//!    whose carbonyl carbon is bonded to its nitrogen. A nucleotide
+//!    follows the nucleotide whose 3′ oxygen shares a phosphorus atom with
+//!    its 5′ oxygen.
+//! 3. Order the units along each chain (the `chain` module) to make a
+//!    [`Chain`]. A [`Peptide`] is a chain of [`Residue`]s and a
+//!    [`NucleicAcid`] is a chain of [`Nucleotide`]s. Both have the same
+//!    methods.
+//! 4. Name each unit. Cut out the part that varies (the side chain or the
+//!    base) and compare it with the same part cut from a reference
 //!    molecule (the `named` module).
 //!
-//! # What is looked at
+//! # Charges, hydrogens and tautomers
 //!
-//! Charges that a hydrogen accounts for are taken off first
-//! ([`mm_algo::neutralise`]), so a zwitterion or a phosphate written `[O-]`
-//! is read like the neutral form. Hydrogens may be atoms or counts, but the
-//! counts must be known, and each function that recognises something
-//! returns [`UnknownHydrogens`](mm_core::UnknownHydrogens) if any is not:
-//! build a molecule made by hand with
-//! [`Hydrogens::Infer`](mm_core::Hydrogens::Infer). Tautomers are told apart by the references, which list
-//! both forms of histidine's ring and arginine's guanidine. What a residue
-//! was before its charges were taken off is kept as its
+//! The functions for amino acids, nucleic acids and lipids first remove
+//! the charges that a hydrogen accounts for ([`mm_algo::neutralise`]). So
+//! a zwitterion, or a phosphate written `[O-]`, is recognised as the
+//! neutral form.
+//!
+//! Hydrogens can be explicit or implicit, but every hydrogen count must
+//! be known. If any count is unknown, each function that recognises
+//! something returns [`UnknownHydrogens`](mm_core::UnknownHydrogens). To
+//! give a hand-made molecule its counts, build it with
+//! [`Hydrogens::Infer`](mm_core::Hydrogens::Infer).
+//!
+//! The reference molecules distinguish tautomers. They include both
+//! tautomers of the imidazole ring of histidine and of the guanidine
+//! group of arginine. The state of a residue before its charges are
+//! removed is recorded in its
 //! [`side_chain_charge`](Residue::side_chain_charge) and [`Variant`].
 
 mod amino;

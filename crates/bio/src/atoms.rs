@@ -1,12 +1,12 @@
-//! The names atoms go by within a residue or a nucleotide, as the PDB
-//! writes them: `CA`, `OG`, `C5'`, `N9`.
+//! The names of the atoms of a residue or a nucleotide, in the PDB
+//! convention: `CA`, `OG`, `C5'`, `N9`.
 //!
-//! A name is a value of [`AminoAtom`] or [`NucleotideAtom`], and
-//! [`Residue::atom`](crate::Residue::atom) or
-//! [`Nucleotide::atom`](crate::Nucleotide::atom) gives the atom that has
-//! it. Reading a name from text is `from_name`. Either can be the label of
-//! a [`Locants`](mm_core::Locants), which is how a residue or nucleotide
-//! holds its names.
+//! A name is a value of [`AminoAtom`] or [`NucleotideAtom`].
+//! [`Residue::atom`](crate::Residue::atom) and
+//! [`Nucleotide::atom`](crate::Nucleotide::atom) return the atom that has
+//! a given name. To parse a name from text, use `from_name`. Both types
+//! can be the label of a [`Locants`](mm_core::Locants), which is how a
+//! residue or nucleotide stores its atom names.
 
 use std::fmt;
 
@@ -19,17 +19,18 @@ macro_rules! atom_names {
         }
 
         impl $name {
-            /// Every name, in the order they are declared.
+            /// Every name, in declaration order.
             pub const ALL: &[$name] = &[$($name::$variant,)*];
 
-            /// The name as the PDB writes it.
+            /// Returns the name in the PDB convention.
             pub const fn name(self) -> &'static str {
                 match self {
                     $($name::$variant => $text,)*
                 }
             }
 
-            /// The name written `name`, in either case.
+            /// Parses a name from text. The comparison ignores ASCII case.
+            /// If no name matches, returns `None`.
             pub fn from_name(name: &str) -> Option<$name> {
                 Self::ALL
                     .iter()
@@ -55,12 +56,13 @@ macro_rules! atom_names {
 }
 
 atom_names! {
-    /// The name of an atom of an amino acid residue that is not hydrogen.
+    /// The name of a non-hydrogen atom of an amino acid residue.
     ///
-    /// The backbone is `N`, `CA`, `C` and `O`, with `OXT` the OH of a free
-    /// acid. A side chain atom is its element, then a letter for how far
-    /// it is from the α carbon (B, G, D, E, Z, H for β to η), then a
-    /// number where two are as far.
+    /// The backbone atoms are `N`, `CA`, `C` and `O`. `OXT` is the
+    /// hydroxyl oxygen of a free acid. The name of a side chain atom is
+    /// its element symbol, then a letter for its distance from the α
+    /// carbon (B, G, D, E, Z, H for β to η). A number follows if two atoms
+    /// are at the same distance.
     AminoAtom {
         N = "N",
         CA = "CA",
@@ -103,13 +105,14 @@ atom_names! {
 }
 
 atom_names! {
-    /// The name of an atom of a nucleotide that is not hydrogen.
+    /// The name of a non-hydrogen atom of a nucleotide.
     ///
-    /// The sugar's atoms are primed, `C1'` to `C5'` with the oxygens on
-    /// them. The phosphate on the 5′ oxygen is `P`, and its oxygens that
-    /// join nothing else `OP1` to `OP3`. The base's atoms are numbered
-    /// round its rings, and an atom on a ring has the number of the ring
-    /// atom it is on.
+    /// The names of the sugar atoms have a prime: `C1'` to `C5'`, and the
+    /// oxygens on them. The phosphorus on the 5′ oxygen is `P`. The
+    /// phosphate oxygens that are bonded to no other atom are `OP1` to
+    /// `OP3`. The base atoms are numbered round the rings. A substituent
+    /// atom on a ring has the number of the ring atom that it is bonded
+    /// to, except the methyl carbon of thymine, which is `C7`.
     NucleotideAtom {
         P = "P",
         OP1 = "OP1",

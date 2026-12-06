@@ -1,19 +1,20 @@
-//! Making a [`Structure`] of a file's rows and the components they name.
+//! Builds a [`Structure`] from the rows of a file and the components that
+//! they name.
 //!
-//! The file says where each atom is and which residue it is in. What the
-//! atoms are and how they are bonded comes from three places:
+//! The file gives the coordinates and the residue of each atom. The
+//! elements and bonds of the atoms come from three sources:
 //!
 //! - within a residue, from its component: every bond between two atoms
-//!   that are both in the model;
-//! - along a polymer, from the sequence: a residue is joined to the one
-//!   numbered after it in its chain, `C` to `N` for amino acids and `O3'`
-//!   to `P` for nucleotides;
-//! - anywhere else, from the file's `_struct_conn`: its covalent bonds
-//!   and disulfides, which is where it lists a glycan's links and a
-//!   ligand bonded to a side chain. A metal's coordination is not made a
+//!   that are both modelled;
+//! - along a polymer, from the sequence: a residue is bonded to the
+//!   residue with the next sequence number in its chain, `C` to `N` for
+//!   amino acids and `O3'` to `P` for nucleotides;
+//! - elsewhere, from the `_struct_conn` category of the file: its covalent
+//!   bonds and disulfides. This category lists the links of a glycan and
+//!   a ligand bonded to a side chain. Metal coordination is not made a
 //!   bond.
 //!
-//! No bond is guessed from a distance.
+//! No bond is inferred from a distance.
 
 use std::collections::{HashMap, HashSet};
 
@@ -32,19 +33,19 @@ use crate::structure::{
     Unread,
 };
 
-/// Why a file could not be made a [`Structure`].
+/// The reason a file cannot be read as a [`Structure`].
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum Error {
     #[error(transparent)]
     File(#[from] mmcif::Error),
     #[error("the file has no atoms")]
     NoAtoms,
-    /// A residue's component is not in the [`Library`].
+    /// The component of a residue is not in the [`Library`].
     #[error("{residue}: component {component} is not in the library")]
     UnknownComponent { component: String, residue: String },
-    /// The atoms read for one residue are of more than one component,
-    /// which a file does where a position holds a mixture and does not
-    /// mark the two as alternates.
+    /// The atoms read for one residue belong to more than one component.
+    /// A file has this where a position holds a mixture of residues and
+    /// does not mark them as alternate locations.
     #[error("{residue}: atoms of both {first} and {second}")]
     MixedComponents {
         residue: String,
@@ -59,14 +60,14 @@ pub enum Error {
         atom: String,
         occupancy: f64,
     },
-    /// A later model does not place an atom that the first does.
+    /// A later model has no position for an atom that the first model has.
     #[error("{residue}: model {model} has no atom {atom}, which the first model has")]
     ModelsDiffer {
         model: u32,
         residue: String,
         atom: String,
     },
-    /// A later model places an atom twice.
+    /// A later model has two positions for one atom.
     #[error("{residue}: model {model} gives atom {atom} twice")]
     DuplicateInModel {
         model: u32,
@@ -77,23 +78,23 @@ pub enum Error {
     Build(#[from] BuildError),
 }
 
-/// A residue as it is being put together.
+/// A residue under construction.
 struct Draft<'f, 'a, 'l> {
     key: ResidueKey<'a>,
     component: &'l Component,
-    /// The alternate location read, where the residue has any.
+    /// The alternate location that was read, if the residue has any.
     alternate: Option<&'a str>,
-    /// Which atom of the model each atom of the component is.
+    /// The index of the model atom for each atom of the component.
     placed: AtomMap<Option<usize>>,
-    /// The residue's atoms in the model, in the order written.
+    /// The model atoms of the residue, in file order.
     atoms: Vec<usize>,
     first: &'f AtomSite<'a>,
 }
 
-/// An atom of the model as it is being put together.
+/// An atom of the model under construction.
 struct Placed<'f, 'a> {
     residue: usize,
-    /// The atom of the component it is.
+    /// The atom of the component that it is an instance of.
     of: AtomId,
     site: &'f AtomSite<'a>,
 }
@@ -557,26 +558,26 @@ pub(crate) fn read(
     })
 }
 
-/// The atoms that join one residue of a polymer to the next: the first
-/// is of the residue before, the second of the one after.
+/// The pairs of atom names that join one residue of a polymer to the
+/// next. The first name is of the earlier residue and the second of the
+/// later one.
 const POLYMER_BONDS: [(&str, &str); 2] = [("C", "N"), ("O3'", "P")];
 
 impl Draft<'_, '_, '_> {
-    /// The atom of the model this residue names `name`.
+    /// Returns the model atom of this residue with the name `name`.
     fn atom(&self, name: &str) -> Option<usize> {
         self.placed[self.component.atom(name)?]
     }
 }
 
-/// What the model has around one of its atoms.
+/// The surroundings of one atom in the model.
 struct Around {
-    /// Whether every neighbour that can leave on bonding and is not in
-    /// the model is made up for by a bond to another residue.
+    /// Whether a bond to another residue compensates for every neighbour
+    /// that can leave on bonding and is not modelled.
     made_up: bool,
-    /// How many hydrogens the atom has that are not atoms of the model.
-    /// `None` if a neighbour is neither in the model nor made up for:
-    /// the atom's surroundings are not all there, and nor is what is
-    /// known of its hydrogens.
+    /// The number of implicit hydrogens of the atom. `None` if a neighbour
+    /// is not modelled and not compensated for: the surroundings of the
+    /// atom are incomplete, so its hydrogen count is unknown.
     hydrogens: Option<u8>,
 }
 
@@ -584,9 +585,9 @@ struct Around {
 struct Links {
     bonds: Vec<(usize, usize, BondOrder)>,
     joined: HashSet<(usize, usize)>,
-    /// What those bonds add to each atom's bond sum.
+    /// The valence that those bonds add to each atom.
     valence: Vec<u8>,
-    /// Each atom's neighbours in other residues. Few atoms have any.
+    /// The neighbours of each atom in other residues. Few atoms have any.
     partners: HashMap<usize, Vec<usize>>,
 }
 
@@ -600,7 +601,7 @@ impl Links {
         }
     }
 
-    /// Joins `a` and `b`, unless they already are.
+    /// Adds a bond between `a` and `b`, unless they are already joined.
     fn add(&mut self, a: usize, b: usize, order: BondOrder) {
         if !self.joined.insert((a.min(b), a.max(b))) {
             return;
@@ -617,8 +618,8 @@ impl Links {
     }
 }
 
-/// The alternate location to read for a residue with these rows, or
-/// `None` if it has only one.
+/// Returns the alternate location to read for a residue with these rows,
+/// or `None` if no row has an alternate location.
 fn choose<'a>(rows: &[&AtomSite<'a>], alternates: &Alternates) -> Option<&'a str> {
     // Each alternate with the sum of its occupancies and how many atoms
     // it has, in the order first written.
@@ -651,15 +652,15 @@ fn choose<'a>(rows: &[&AtomSite<'a>], alternates: &Alternates) -> Option<&'a str
     best.map(|(name, _)| name)
 }
 
-/// A component's centre as it is in the model: its four neighbours in
-/// the component's order, each as what is now in its place. `None` if
-/// that cannot be told.
+/// Returns the four neighbours of a component stereocentre as they are in
+/// the model, in the order of the component. Returns `None` if they
+/// cannot be determined.
 ///
-/// A neighbour in the model is itself. A hydrogen that is not is the
-/// centre's one hydrogen held as a count. Any other that is not has left
-/// on bonding (the centre's hydrogens would not be known otherwise), and
-/// the atom of another residue bonded to the centre is where it was, if
-/// there is one such atom and one such place.
+/// A modelled neighbour maps to itself. An unmodelled hydrogen maps to
+/// the one implicit hydrogen of the centre. Any other unmodelled
+/// neighbour has left on bonding (otherwise the hydrogen count of the
+/// centre is unknown). The atom of another residue bonded to the centre
+/// takes its place, if there is exactly one such atom and one such place.
 fn centre_in_model<'x>(
     draft: &Draft<'_, '_, '_>,
     neighbours: [Neighbour; 4],
@@ -701,8 +702,8 @@ fn centre_in_model<'x>(
     told.then_some(order)
 }
 
-/// Whether sorting `order` takes an odd number of swaps, which turns a
-/// centre's winding round.
+/// Returns whether sorting `order` takes an odd number of swaps. An odd
+/// permutation reverses the winding of a stereocentre.
 fn is_odd(order: &[Neighbour; 4]) -> bool {
     let mut inversions = 0;
     for i in 0..4 {
@@ -715,7 +716,7 @@ fn is_odd(order: &[Neighbour; 4]) -> bool {
     inversions % 2 == 1
 }
 
-/// A residue as an error names it.
+/// Describes a residue for an error message.
 fn describe(key: &ResidueKey<'_>) -> String {
     let mut text = format!("chain {}", key.chain);
     if let Some(number) = key.sequence {

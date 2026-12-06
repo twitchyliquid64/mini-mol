@@ -1,29 +1,29 @@
-//! Locants: the labels atoms go by under some numbering.
+//! Locants: the labels that a numbering scheme gives to atoms.
 //!
-//! A molecule's atoms have no names of their own, only an [`AtomId`] that
-//! says where each sits in the molecule. The names chemists use come from
-//! a numbering laid over it: purine's ring atoms are 1 to 9, a serine's
-//! side chain oxygen is `OG`, and a steroid's carbons are 1 to 17. There
-//! are many numberings, one molecule can have several at once, and most
-//! cover only some of its atoms, so none of them is part of the
-//! [`Molecule`](crate::Molecule): each is a [`Locants`], a table from
-//! labels to atoms, made by whatever knows the numbering.
+//! The atoms of a molecule have no names. Each has only an [`AtomId`],
+//! which is its index in the molecule. The names that chemists use come
+//! from a numbering scheme applied to the molecule. For example, the ring
+//! atoms of purine are 1 to 9, the side-chain oxygen of serine is `OG`, and
+//! the carbons of a steroid are 1 to 17. There are many numbering schemes,
+//! one molecule can have several, and most label only some of the atoms.
+//! For these reasons, a numbering is not part of the
+//! [`Molecule`](crate::Molecule). Each numbering is a [`Locants`], a table
+//! from labels to atoms, created by the code that knows the scheme.
 //!
-//! A label is text unless the numbering says otherwise: `Locants` is
-//! `Locants<String>`. A numbering whose labels are known ahead, as the
-//! atom names of an amino acid are, can have a type of its own for them
-//! by giving it a [`Label`].
+//! The default label type is text: `Locants` is `Locants<String>`. A scheme
+//! with a fixed set of labels, such as the atom names of an amino acid, can
+//! use its own label type that implements [`Label`].
 
 use thiserror::Error;
 
 use crate::AtomId;
 
-/// What a [`Locants`] can have for its labels.
+/// A type that a [`Locants`] can use for its labels.
 ///
-/// A label is kept as one type and handed about as another, its
-/// [`View`](Label::View): text is kept as a `String` and asked for and
-/// given back as a `&str`. A label that is `Copy`, such as an enum of
-/// names, is its own view:
+/// A label has a stored type and a borrowed type, its
+/// [`View`](Label::View), which lookups take and return. Text is stored as
+/// a `String` and its view is a `&str`. A label that is `Copy`, such as an
+/// enum of names, can be its own view:
 ///
 /// ```
 /// use mm_core::{Label, Locants, MoleculeBuilder, Element};
@@ -42,7 +42,7 @@ use crate::AtomId;
 /// assert_eq!(names.label(oxygen), Some(Water::O));
 /// ```
 pub trait Label {
-    /// The label as it is asked for and given back.
+    /// The form of the label that lookups take and return.
     type View<'a>: Copy + PartialEq
     where
         Self: 'a;
@@ -58,7 +58,7 @@ impl Label for String {
     }
 }
 
-/// Why a label could not be added to a [`Locants`].
+/// The reason a label could not be added to a [`Locants`].
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum LocantError<L = String> {
     #[error("the label {0} is already given to an atom")]
@@ -67,13 +67,14 @@ pub enum LocantError<L = String> {
     AtomLabelled(AtomId),
 }
 
-/// A numbering of atoms: labels, each for one atom, and no atom with two.
+/// A numbering of atoms: a one-to-one table between labels and atoms. Each
+/// label identifies one atom, and each atom has at most one label.
 ///
-/// Like the ids it holds, it is meaningful only for the molecule it was
-/// made for. It need not cover every atom.
+/// Like the ids it contains, a numbering is valid only for the molecule it
+/// was created for. It does not have to label every atom.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Locants<L = String> {
-    /// In the order they were added.
+    /// The labels and their atoms, in the order in which they were added.
     entries: Vec<(L, AtomId)>,
 }
 
@@ -90,7 +91,11 @@ impl<L: Label> Locants<L> {
         Locants::default()
     }
 
-    /// A numbering from labels and their atoms.
+    /// Creates a numbering from pairs of a label and its atom.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`LocantError`] if a label or an atom occurs twice.
     pub fn from_pairs<T: Into<L>>(
         pairs: impl IntoIterator<Item = (T, AtomId)>,
     ) -> Result<Locants<L>, LocantError<L>> {
@@ -101,7 +106,13 @@ impl<L: Label> Locants<L> {
         Ok(locants)
     }
 
-    /// Gives `atom` the label `label`.
+    /// Assigns the label `label` to `atom`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LocantError::LabelTaken`] if `label` is already assigned
+    /// to an atom. Returns [`LocantError::AtomLabelled`] if `atom` already
+    /// has a label.
     pub fn insert(&mut self, label: impl Into<L>, atom: AtomId) -> Result<(), LocantError<L>> {
         let label = label.into();
         if self.atom(label.view()).is_some() {
@@ -114,7 +125,8 @@ impl<L: Label> Locants<L> {
         Ok(())
     }
 
-    /// The atom labelled `label`, exactly as written.
+    /// Returns the atom with the label `label`, or `None` if there is
+    /// none. The comparison is exact.
     pub fn atom<'a>(&'a self, label: L::View<'a>) -> Option<AtomId> {
         self.entries
             .iter()
@@ -122,7 +134,7 @@ impl<L: Label> Locants<L> {
             .map(|&(_, atom)| atom)
     }
 
-    /// The label of `atom`, if it has one.
+    /// Returns the label of `atom`, or `None` if it has no label.
     pub fn label(&self, atom: AtomId) -> Option<L::View<'_>> {
         self.entries
             .iter()
@@ -130,14 +142,15 @@ impl<L: Label> Locants<L> {
             .map(|(label, _)| label.view())
     }
 
-    /// Every label with its atom, in the order they were added.
+    /// Iterates over every label with its atom, in the order in which they
+    /// were added.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (L::View<'_>, AtomId)> + '_ {
         self.entries
             .iter()
             .map(|(label, atom)| (label.view(), *atom))
     }
 
-    /// How many atoms are labelled.
+    /// Returns the number of labelled atoms.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -147,6 +160,11 @@ impl<L: Label> Locants<L> {
     }
 
     /// Adds every label of `other`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`LocantError`] at the first label or atom of `other` that
+    /// is already in this numbering. The labels before it stay added.
     pub fn extend(&mut self, other: Locants<L>) -> Result<(), LocantError<L>> {
         for (label, atom) in other.entries {
             self.insert(label, atom)?;
@@ -154,9 +172,14 @@ impl<L: Label> Locants<L> {
         Ok(())
     }
 
-    /// The same numbering with each label made over by `label`, as names
-    /// held as an enum are written out as text. It fails if two labels
-    /// come out alike.
+    /// Returns the same numbering with each label converted by the closure
+    /// `label`. For example, this converts labels stored as an enum to
+    /// text.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LocantError::LabelTaken`] if two labels convert to the
+    /// same label.
     pub fn map_labels<'a, M: Label>(
         &'a self,
         mut label: impl FnMut(L::View<'a>) -> M,
@@ -170,9 +193,12 @@ impl<L: Label> Locants<L> {
 }
 
 impl Locants {
-    /// The atom labelled `label`, in whichever case it is written: `ca`
-    /// finds `CA`. `None` if no label is `label`, or if two are that
-    /// differ only in case and neither is written just so.
+    /// Returns the atom with the label `label`, ignoring ASCII case. For
+    /// example, `ca` finds `CA`.
+    ///
+    /// An exact match has priority. Returns `None` if no label matches, or
+    /// if more than one label matches without regard to case and none
+    /// matches exactly.
     pub fn atom_ignoring_case(&self, label: &str) -> Option<AtomId> {
         self.atom(label).or_else(|| {
             let mut alike = self
@@ -186,8 +212,9 @@ impl Locants {
         })
     }
 
-    /// The same numbering with `prefix` written before each label, as the
-    /// atoms of the second residue of a chain go from `OG` to `2.OG`.
+    /// Returns the same numbering with `prefix` added before each label.
+    /// For example, the prefix `2.` changes the `OG` of the second residue
+    /// of a chain to `2.OG`.
     pub fn prefixed(&self, prefix: &str) -> Locants {
         Locants {
             entries: self

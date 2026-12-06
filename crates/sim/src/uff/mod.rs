@@ -1,36 +1,42 @@
 //! The Universal Force Field of Rappé, Casewit, Colwell, Goddard and
 //! Skiff (J. Am. Chem. Soc. 114, 10024, 1992).
 //!
-//! UFF has parameters for every element, worked out from a few numbers
-//! for each of 126 atom types by rules, so there is no molecule it has
-//! nothing to say about. It is not accurate, and a force field made for
-//! proteins or for drug-like molecules does better on those. It is what
-//! to reach for to tidy a shape, to see how a molecule moves, and where
-//! nothing more particular has the parameters.
+//! UFF has parameters for every element. It derives them by rule from a
+//! small set of values for each of 126 atom types, so it can describe
+//! any molecule. It is not accurate: a force field made for proteins or
+//! for drug-like molecules gives better results for those. Use UFF to
+//! clean up a geometry, to see how a molecule moves, or when no more
+//! specific force field has the parameters.
 //!
 //! The energy is a sum of five kinds of term:
 //!
-//! - **bonds**, each a spring about its natural length, which comes from
-//!   the two atoms' radii, the bond's order and their electronegativities;
-//! - **angles** between two bonds of one atom, about the angle its type
-//!   prefers;
-//! - **torsions** about a bond between two atoms that are each sp² or sp³;
-//! - **inversions**, which keep an sp² atom in the plane of its three
-//!   neighbours, and a phosphorus out of it;
-//! - **van der Waals** contacts, a Lennard-Jones 12-6 term between every
-//!   two atoms not bonded to each other or to a common atom.
+//! - **bonds**: a harmonic term for each bond about its natural length.
+//!   The natural length comes from the radii of the two atoms, the bond
+//!   order and the electronegativities of the atoms.
+//! - **angles**: a term for each pair of bonds of one atom, about the
+//!   natural angle of its atom type.
+//! - **torsions**: terms for each bond between two atoms that are each
+//!   sp² or sp³.
+//! - **inversions**: terms that keep an sp² carbon, nitrogen or oxygen
+//!   with three neighbours in the plane of those neighbours, and keep a
+//!   phosphorus, arsenic, antimony or bismuth with three neighbours
+//!   pyramidal.
+//! - **van der Waals**: a Lennard-Jones 12-6 term for each pair of atoms
+//!   that are not bonded to each other or to a common atom.
 //!
-//! There is no electrostatic term. UFF was made to be used with charges
-//! from its authors' QEq scheme and is commonly used with none, which is
-//! what this does.
+//! There is no electrostatic term. UFF was designed for use with charges
+//! from the QEq scheme of its authors, but it is commonly used without
+//! charges, as it is here.
 //!
-//! The rules follow RDKit's reading of the paper, and the two give the
-//! same energy to within rounding wherever they give an atom the same
-//! type. They differ where the types do: in which sp² atoms count as
-//! part of a conjugated system (type `C_R` and not `C_2`), which here is
-//! decided from [`AtomRef::hybridisation`](mm_core::AtomRef), and in
-//! angles at sp² atoms in rings of three and four, which RDKit treats
-//! with terms of its own.
+//! The rules follow the RDKit implementation of the paper. This module
+//! and RDKit give the same energy, to within rounding, if they give
+//! every atom the same type. They differ in two places:
+//!
+//! - The choice of the sp² atoms that are part of a conjugated system
+//!   (type `C_R` in place of `C_2`). This module decides it from
+//!   [`AtomRef::hybridisation`](mm_core::AtomRef).
+//! - The angles at sp² atoms in rings of three and four atoms, for
+//!   which RDKit has special terms.
 
 mod params;
 
@@ -42,11 +48,12 @@ use self::params::{ROWS, Row};
 pub use crate::contacts::Contacts;
 use crate::{Potential, contacts};
 
-/// A molecule's energy under the Universal Force Field: every term, with
-/// its parameters worked out.
+/// The Universal Force Field energy of a molecule: every term, with its
+/// parameters assigned.
 ///
-/// Made by [`Uff::assign`], which fails if any atom has no parameters, so
-/// that is found before the first step and not as a wrong energy.
+/// [`Uff::assign`] makes one. It returns an error if an atom has no
+/// parameters, so a missing parameter is an error before a simulation
+/// starts and cannot cause an incorrect energy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Uff {
     types: AtomMap<&'static str>,
@@ -57,19 +64,20 @@ pub struct Uff {
     contacts: Vec<Contact>,
 }
 
-/// Atoms the force field has no parameters for.
+/// The error for atoms that the force field has no parameters for.
 ///
-/// UFF covers every element, so this is an atom whose surroundings are
-/// not any of its element's types: a carbon with five bonds, or one
-/// whose hybridisation cannot be told.
+/// UFF has parameters for every element, so the cause is an atom whose
+/// environment matches none of the atom types of its element. Examples
+/// are a carbon with five bonds, and a carbon whose hybridisation is
+/// undetermined.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("the force field has no parameters for {} of the atoms", atoms.len())]
 pub struct Unparameterised {
-    /// In order of atom.
+    /// The atoms, in order of atom id.
     pub atoms: Vec<AtomId>,
 }
 
-/// An energy by the kind of term it comes from, in kcal/mol.
+/// An energy divided by kind of term, in kcal/mol.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Energy {
     pub bonds: f64,
@@ -80,39 +88,55 @@ pub struct Energy {
 }
 
 impl Energy {
-    /// The sum of the terms.
+    /// Returns the sum of the terms.
     pub fn total(&self) -> f64 {
         self.bonds + self.angles + self.torsions + self.inversions + self.van_der_waals
     }
 }
 
 impl Uff {
-    /// Works out the parameters for a molecule, with a van der Waals
-    /// term between [every pair](Contacts::All) of atoms.
+    /// Assigns the parameters for a molecule, with a van der Waals term
+    /// for [every pair](Contacts::All) of atoms.
     ///
-    /// It takes an [`AllAtom`] because every hydrogen has terms of its
-    /// own. The conformer's shape is not otherwise used: the parameters
-    /// are the molecule's, whatever shape it is in.
+    /// Takes an [`AllAtom`] because every hydrogen has its own terms.
+    /// The function does not use the coordinates of the conformer: the
+    /// parameters depend only on the molecule.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unparameterised`] if an atom matches no UFF atom type.
+    /// The error lists every such atom.
     pub fn assign(all_atom: AllAtom<'_>) -> Result<Uff, Unparameterised> {
         Uff::assign_with(all_atom, Contacts::All)
     }
 
-    /// Works out the parameters for a molecule, with van der Waals terms
-    /// between the pairs `contacts` says.
+    /// Assigns the parameters for a molecule, with van der Waals terms
+    /// for the pairs of atoms that `contacts` selects.
+    ///
+    /// With [`Contacts::Within`], the function selects the pairs from
+    /// the coordinates of `all_atom`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unparameterised`] if an atom matches no UFF atom type.
+    /// The error lists every such atom.
     pub fn assign_with(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameterised> {
         assign(all_atom, contacts)
     }
 
-    /// The UFF type given to each atom: `C_3`, `N_R`, `H_`.
+    /// Returns the UFF atom type assigned to each atom, for example
+    /// `C_3`, `N_R` or `H_`.
     pub fn types(&self) -> &AtomMap<&'static str> {
         &self.types
     }
 
-    /// The energy with the atoms at `positions`, by kind of term.
+    /// Returns the energy with the atoms at `positions`, divided by kind
+    /// of term.
     ///
     /// # Panics
     ///
-    /// If `positions` is not for as many atoms as this.
+    /// Panics if the length of `positions` is not equal to the number of
+    /// atoms of this force field.
     pub fn terms(&self, positions: &[Point3]) -> Energy {
         self.evaluate(positions, None)
     }
@@ -232,8 +256,9 @@ impl Potential for Uff {
     }
 }
 
-/// The cosine of the angle between `t` and `u`, and how it changes with
-/// each. `None` if either has no length.
+/// Returns the cosine of the angle between `t` and `u`, and its gradient
+/// with respect to each vector. Returns `None` if the length of either
+/// vector is less than 1e-10.
 fn cos_between(t: Vec3, u: Vec3) -> Option<(f64, Vec3, Vec3)> {
     let (lt, lu) = (t.length(), u.length());
     if lt < 1e-10 || lu < 1e-10 {
@@ -244,8 +269,8 @@ fn cos_between(t: Vec3, u: Vec3) -> Option<(f64, Vec3, Vec3)> {
     Some((cos, (u - t * cos) / lt, (t - u * cos) / lu))
 }
 
-/// The cosine of `n` times an angle, from the cosine of the angle, and
-/// how fast it changes with that cosine.
+/// Returns the cosine of `n` times an angle, calculated from the cosine
+/// `c` of the angle, and its derivative with respect to `c`.
 fn cos_multiple(n: u8, c: f64) -> (f64, f64) {
     let c2 = c * c;
     match n {
@@ -261,7 +286,7 @@ fn cos_multiple(n: u8, c: f64) -> (f64, f64) {
     }
 }
 
-/// A bond as a spring.
+/// A harmonic bond-stretch term.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Stretch {
     a: usize,
@@ -270,7 +295,7 @@ struct Stretch {
     rest: f64,
 }
 
-/// The angle between two bonds of one atom.
+/// An angle-bend term for two bonds of one atom.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Bend {
     a: usize,
@@ -280,19 +305,20 @@ struct Bend {
     shape: BendShape,
 }
 
-/// How an angle's energy depends on it.
+/// The functional form of an angle-bend term.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum BendShape {
-    /// About any angle: three terms of a Fourier series, chosen to have
-    /// their minimum there.
+    /// A term for any natural angle: three terms of a Fourier series,
+    /// with coefficients that put the minimum at that angle.
     General { c0: f64, c1: f64, c2: f64 },
-    /// About the angles of a regular shape: 180° for 1, 120° for 3, 90°
-    /// for 4.
+    /// A term for the angles of a regular coordination geometry: 180°
+    /// for 1, 120° for 3, 90° for 4.
     Regular(u8),
 }
 
 impl BendShape {
-    /// The energy over the force constant at this cosine, and its slope.
+    /// Returns the energy divided by the force constant at the cosine
+    /// `cos`, and its derivative with respect to `cos`.
     fn at(self, cos: f64) -> (f64, f64) {
         match self {
             BendShape::General { c0, c1, c2 } => (
@@ -314,17 +340,19 @@ struct Torsion {
     atoms: [usize; 4],
     v: f64,
     order: u8,
-    /// The cosine of the order times the angle the term is lowest at,
-    /// less a half turn: 1 or -1.
+    /// The cosine of `order` times the angle of minimum energy: 1 or
+    /// -1.
     cos_term: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Inversion {
     centre: usize,
-    /// Two of the centre's neighbours, which with it make the plane.
+    /// Two of the neighbours of the centre. With the centre, they define
+    /// the plane.
     plane: [usize; 2],
-    /// The third, whose bond is measured against that plane.
+    /// The third neighbour. The term depends on the angle between its
+    /// bond and the plane.
     axis: usize,
     k: f64,
     c0: f64,
@@ -336,12 +364,12 @@ struct Inversion {
 struct Contact {
     a: usize,
     b: usize,
-    /// Where the energy is lowest.
+    /// The distance of minimum energy, in ångströms.
     distance: f64,
     depth: f64,
 }
 
-/// The geometry a UFF type has.
+/// The coordination geometry of a UFF atom type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shape {
     Linear,
@@ -363,8 +391,9 @@ fn row(label: &str) -> Option<&'static Row> {
     ROWS.iter().find(|row| row.label == label)
 }
 
-/// The element a type is of: its label's first two letters, less the
-/// underscore that pads a symbol of one.
+/// Returns the element of an atom type. The element symbol is the first
+/// two characters of the label, without the underscore that pads a
+/// one-letter symbol.
 fn element_of(row: &Row) -> Option<Element> {
     Element::from_symbol(row.label.get(..2)?.trim_end_matches('_'))
 }
@@ -376,7 +405,8 @@ fn is_flat(atom: AtomRef<'_>) -> bool {
     )
 }
 
-/// The type of each atom, or the atoms that have none.
+/// Returns the atom type of each atom, or an error that lists the atoms
+/// that have none.
 fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
     let molecule = all_atom.molecule();
     // An atom is in a conjugated system if it is flat and bonded, not by
@@ -443,14 +473,16 @@ fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
     }
 }
 
-/// Scales UFF's correction of a bond's length for its order.
+/// The scale factor of the UFF bond-order correction to a bond length.
 const LAMBDA: f64 = 0.1332;
-/// Coulomb's constant in kcal Å/mol, as UFF's force constants use it.
+/// The Coulomb constant in kcal·Å/mol, with the value that the UFF force
+/// constants use.
 const G: f64 = 332.06;
-/// The order UFF gives the C-N bond of an amide.
+/// The bond order that UFF gives to the C–N bond of an amide.
 const AMIDE: f64 = 1.41;
 
-/// A bond's order as UFF counts it: an aromatic bond is one and a half.
+/// Returns the bond order that UFF uses. An aromatic bond has order 1.5,
+/// and the C–N bond of an amide has order 1.41.
 fn order(bond: BondRef<'_>) -> f64 {
     if bond.is_aromatic() {
         return 1.5;
@@ -470,7 +502,8 @@ fn order(bond: BondRef<'_>) -> f64 {
     f64::from(bond.order().valence())
 }
 
-/// The natural length of a bond between atoms of two types.
+/// Returns the natural length of a bond of order `order` between atoms
+/// of two types, in ångströms.
 fn rest_length(order: f64, a: &Row, b: &Row) -> f64 {
     let for_order = -LAMBDA * (a.r1 + b.r1) * order.ln();
     let difference = a.xi.sqrt() - b.xi.sqrt();
@@ -478,7 +511,8 @@ fn rest_length(order: f64, a: &Row, b: &Row) -> f64 {
     a.r1 + b.r1 + for_order - for_electronegativity
 }
 
-/// UFF's torsional constant for a bond between two sp² atoms.
+/// Returns the UFF torsional barrier for a bond between two sp² atoms,
+/// in kcal/mol.
 fn flat_barrier(order: f64, a: &Row, b: &Row) -> f64 {
     5.0 * (a.u1 * b.u1).sqrt() * (1.0 + 4.18 * order.ln())
 }

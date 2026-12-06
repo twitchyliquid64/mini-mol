@@ -1,13 +1,13 @@
-//! Where a molecule is likely to give electrons and where to take them:
-//! [`reactive_sites`].
+//! Finds the atoms of a molecule that are likely to donate or accept an
+//! electron pair: [`reactive_sites`].
 //!
-//! The sites are found by the rules of a first course in organic chemistry:
-//! a lone pair or a π bond gives electrons; an empty orbital, the carbon of
-//! a C=O, or a carbon with a leaving group takes them. Each is then scored,
-//! and the score of a site in a π system comes from
-//! [Hückel's method](crate::pi_systems): what it costs the system to make
-//! the new bond there, which is the stability of the intermediate that a
-//! chemist would draw.
+//! The sites are found by the rules of introductory organic chemistry. A
+//! lone pair or a π bond donates electrons. An empty orbital, the carbon
+//! of a C=O, or a carbon with a leaving group accepts them. Each site then
+//! gets a score. The score of a site in a π system comes from
+//! [Hückel theory](crate::pi_systems): it is the cost to the system of
+//! forming the new bond at that atom. This cost measures the stability of
+//! the intermediate that a chemist would draw.
 
 use mm_core::{
     AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Hybridisation, Molecule, Occupant,
@@ -17,12 +17,12 @@ use mm_core::{
 use crate::huckel::systems_of;
 use crate::{Cost, Gives, PiAtom, PiSystem, PiSystems};
 
-/// Which way the electrons go.
+/// The direction of electron flow at a site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Role {
-    /// Gives a pair of electrons to make a bond.
+    /// Donates an electron pair to form a bond.
     Nucleophile,
-    /// Takes a pair.
+    /// Accepts an electron pair.
     Electrophile,
 }
 
@@ -35,54 +35,55 @@ impl Role {
     }
 }
 
-/// Why an atom is a nucleophile or an electrophile.
+/// The reason that an atom is a nucleophile or an electrophile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SiteKind {
-    /// A lone pair in a hybrid orbital, free to make a bond: the nitrogen
-    /// of an amine or of pyridine, the oxygen of an alcohol or of a C=O,
-    /// the sulfur of a thiol, a halide ion.
+    /// A lone pair in a hybrid orbital, available to form a bond: the
+    /// nitrogen of an amine or of pyridine, the oxygen of an alcohol or of a
+    /// C=O, the sulfur of a thiol, a halide ion.
     LonePair,
-    /// A lone pair given to a π system, with no other on the atom: the
-    /// nitrogen of aniline or of an amide. The more the system holds it,
-    /// the lower the score.
+    /// A lone pair that is delocalised into a π system, on an atom with no
+    /// other lone pair: the nitrogen of aniline or of an amide. The score
+    /// decreases as the delocalisation energy of the pair increases.
     ConjugatedLonePair,
     /// A lone pair on carbon.
     Carbanion,
     /// A carbon of a C=C or C≡C.
     PiBond,
-    /// A carbon of a C=C with a lone pair pushing into it, beside this
-    /// carbon or at the far end: an enol, an enol ether, an enamine, an
+    /// A carbon of a C=C that has a lone-pair donor on this carbon or on
+    /// the other carbon of the bond: an enol, an enol ether, an enamine, an
     /// enolate.
     ActivatedPiBond,
     /// A carbon of an aromatic ring, as a nucleophile.
     AromaticCarbon,
-    /// A carbon with a hydrogen, beside a C=O, a C≡N or a nitro group: no
-    /// nucleophile as it stands, but one once a base takes the hydrogen.
+    /// A carbon with a hydrogen, adjacent to a C=O, a C≡N or a nitro group.
+    /// It is not a nucleophile itself, but it becomes one when a base
+    /// removes the hydrogen.
     AlphaCarbon,
-    /// An atom with an empty orbital: a carbocation, a borane.
+    /// An atom with an empty orbital: a carbocation or a borane.
     EmptyOrbital,
     /// The carbon of a C=O.
     Carbonyl,
     /// The carbon of a C=S.
     Thiocarbonyl,
-    /// The carbon of a C=N, an iminium ion's included.
+    /// The carbon of a C=N, including that of an iminium ion.
     Imine,
     /// The carbon of a C≡N.
     Nitrile,
     /// A carbon that a nucleophile adds to because a group further along
-    /// the π system takes the electrons: the far carbon of an enone, an
+    /// the π system accepts the electrons: the β carbon of an enone, an
     /// acrylamide or a vinyl sulfone.
     ConjugateAcceptor,
-    /// A carbon of an aromatic ring poor in electrons, as an electrophile:
-    /// one beside the nitrogen of a pyridine, or across from a nitro group.
-    /// Scored higher where it has a group that can leave.
+    /// A carbon of an electron-poor aromatic ring, as an electrophile: a
+    /// carbon adjacent to the nitrogen of a pyridine, or para to a nitro
+    /// group. The score is higher if the carbon has a leaving group.
     ElectronPoorArene,
-    /// A carbon with four single bonds, one to a group that can leave with
-    /// the pair: a halide, a sulfonate, an oxygen, sulfur or nitrogen with
-    /// a positive charge.
+    /// A carbon with four single bonds, one of them to a leaving group: a
+    /// halide, a sulfonate, or an oxygen, sulfur or nitrogen with a positive
+    /// charge.
     LeavingGroup,
-    /// A carbon of a ring of three with an oxygen, nitrogen or sulfur: an
-    /// epoxide, an aziridine.
+    /// A carbon of a three-membered ring that contains an oxygen, nitrogen
+    /// or sulfur: an epoxide, an aziridine.
     StrainedRing,
     /// The sulfur of a sulfonyl halide.
     Sulfonyl,
@@ -114,7 +115,7 @@ impl SiteKind {
         }
     }
 
-    /// The reason in a few words: `conjugate acceptor`.
+    /// Returns a short name for the reason, for example `conjugate acceptor`.
     pub const fn name(self) -> &'static str {
         match self {
             SiteKind::LonePair => "lone pair",
@@ -145,10 +146,11 @@ impl SiteKind {
 pub struct ReactiveSite {
     pub atom: AtomId,
     pub kind: SiteKind,
-    /// How strong, from 0 to 1, among sites of the same [`Role`]. For a
-    /// nucleophile, a thiolate is near 1, an amine about 0.7 and the
-    /// oxygen of an ether near 0. For an electrophile, a carbocation is
-    /// near 1, an aldehyde's carbon about 0.4 and an ester's near 0.
+    /// The strength of the site, from 0 to 1, relative to sites of the same
+    /// [`Role`]. For a nucleophile, a thiolate is near 1, an amine about 0.7
+    /// and the oxygen of an ether near 0. For an electrophile, a carbocation
+    /// is near 1, the carbon of an aldehyde about 0.4 and the carbon of an
+    /// ester near 0.
     pub score: f64,
 }
 
@@ -158,27 +160,29 @@ impl ReactiveSite {
     }
 }
 
-/// The reactive sites of a molecule, as [`reactive_sites`] finds them.
+/// The reactive sites of a molecule, as [`reactive_sites`] returns them.
 ///
-/// The two roles are kept apart because their scores are on scales of
-/// their own: a nucleophile's 0.5 says nothing against an electrophile's.
+/// The two roles are in separate lists because each has its own score
+/// scale. The score of a nucleophile cannot be compared with the score of
+/// an electrophile.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ReactiveSites {
-    /// The atoms likely to give a pair of electrons, in order of atom. An
+    /// The atoms likely to donate an electron pair, in order of atom. An
     /// atom is listed at most once.
     pub nucleophiles: Vec<ReactiveSite>,
-    /// The atoms likely to take a pair, in order of atom. An atom may be
-    /// in both lists.
+    /// The atoms likely to accept an electron pair, in order of atom. An
+    /// atom can be in both lists.
     pub electrophiles: Vec<ReactiveSite>,
-    /// The atoms of π systems too large to score, at more than 256
-    /// orbitals, in order of atom. One of these may be listed above all
-    /// the same, for a lone pair or a leaving group, but is not scored as
-    /// part of its π system, and one that is not listed might have been.
+    /// The atoms of π systems that are too large to score (more than 256
+    /// orbitals), in order of atom. Such an atom can still be listed above,
+    /// for a lone pair or a leaving group, but its score does not include
+    /// its π system. If such an atom is not listed, it can still be a
+    /// reactive site.
     pub unscored: Vec<AtomId>,
 }
 
 impl ReactiveSites {
-    /// The sites of one role.
+    /// Returns the sites of one role.
     pub fn of(&self, role: Role) -> &[ReactiveSite] {
         match role {
             Role::Nucleophile => &self.nucleophiles,
@@ -186,8 +190,8 @@ impl ReactiveSites {
         }
     }
 
-    /// The site of `role` with the highest score, the first of those that
-    /// tie.
+    /// Returns the site of `role` with the highest score, or `None` if there
+    /// is no such site. If scores tie, returns the first.
     pub fn strongest(&self, role: Role) -> Option<&ReactiveSite> {
         let mut best: Option<&ReactiveSite> = None;
         for site in self.of(role) {
@@ -198,56 +202,63 @@ impl ReactiveSites {
         best
     }
 
-    /// Whether there are no sites of either role.
+    /// Returns `true` if there are no sites of either role.
     pub fn is_empty(&self) -> bool {
         self.nucleophiles.is_empty() && self.electrophiles.is_empty()
     }
 }
 
-/// The atoms of `mol` likely to react as nucleophiles and as electrophiles.
+/// Finds the atoms of `mol` that are likely to react as nucleophiles and
+/// as electrophiles.
 ///
-/// The molecule is taken as written: an amine is a nucleophile and the
-/// ammonium ion it becomes in acid is not, so the charges should be those
-/// of the conditions in mind. `Err` if any atom's hydrogen count is not
-/// known ([`Molecule::check_hydrogens`]): an alcohol's oxygen is told from
-/// an alkoxide's by it.
+/// The molecule is used as written. An amine is a nucleophile, but the
+/// ammonium ion that it becomes in acid is not. Set the charges to match
+/// the reaction conditions.
 ///
-/// # What the score is
+/// # Errors
 ///
-/// A guess at Mayr's scales of nucleophilicity and electrophilicity
-/// (*Acc. Chem. Res.* 2003, **36**, 66), squeezed between 0 and 1. It puts
-/// the sites of one molecule in order, and molecules of one kind in order
-/// with each other. It is no rate.
+/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
+/// unknown ([`Molecule::check_hydrogens`]). The hydrogen count
+/// distinguishes the oxygen of an alcohol from the oxygen of an alkoxide.
 ///
-/// - A lone pair starts from a number for its element and charge, and
-///   loses by what the pair gains from a π system beside it, so that the
-///   nitrogen of an amide comes far below that of an amine, and below the
-///   amide's own oxygen.
-/// - A carbon of a π system is scored by its localisation energy: what the
-///   system loses when the carbon leaves it to make the new bond. That is
-///   what puts an electrophile on the less substituted carbon of propene,
-///   on the 2 and 4 positions of anisole and the 3 position of indole, and
-///   a nucleophile on the far carbon of an enone.
-/// - A carbon with a leaving group is scored by the group and by how
-///   crowded the carbon is.
+/// # The score
 ///
-/// # What it leaves out
+/// The score is an estimate of Mayr's nucleophilicity and electrophilicity
+/// parameters (*Acc. Chem. Res.* 2003, **36**, 66), scaled to the range 0
+/// to 1. It ranks the sites of one molecule, and it ranks molecules of the
+/// same kind against each other. It is not a reaction rate.
 ///
-/// The solvent, the size of the other reactant, and whether it is hard or
-/// soft; acidic hydrogens, which are electrophiles of a kind; metals; and
-/// anything that takes three dimensions to see. An atom that is not listed
-/// may still react, given a strong enough partner.
+/// - A lone pair starts from a value for its element and charge. The
+///   value decreases with the delocalisation energy of the pair in an
+///   adjacent π system. The nitrogen of an amide therefore scores far
+///   below the nitrogen of an amine, and below the oxygen of the same
+///   amide.
+/// - A carbon of a π system is scored by its localisation energy: the
+///   energy that the system loses when the carbon leaves it to form the
+///   new bond. This puts an electrophile on the less substituted carbon of
+///   propene, on the 2 and 4 positions of anisole and on the 3 position of
+///   indole. It puts a nucleophile on the β carbon of an enone.
+/// - A carbon with a leaving group is scored by the group and by the
+///   steric hindrance at the carbon.
+///
+/// # Limitations
+///
+/// The score ignores the solvent, the size of the other reactant, and
+/// whether that reactant is hard or soft. It also ignores acidic
+/// hydrogens (which are a kind of electrophile), metals, and all
+/// three-dimensional effects. An atom that is not listed can still react
+/// with a sufficiently reactive partner.
 ///
 /// ```
 /// use mm_algo::{Role, SiteKind, reactive_sites};
 ///
-/// // Acrylamide, C=C–C(=O)–N: the far carbon is where a thiol adds.
+/// // Acrylamide, C=C–C(=O)–N. A thiol adds to the β carbon.
 /// let acrylamide = mm_parse::smiles::parse("C=CC(=O)N").unwrap().into_molecule();
 /// let sites = reactive_sites(&acrylamide).unwrap();
 /// let best = sites.strongest(Role::Electrophile).unwrap();
 /// assert_eq!(best.atom.index(), 0);
 /// assert_eq!(best.kind, SiteKind::ConjugateAcceptor);
-/// // The oxygen and the nitrogen.
+/// // The nucleophiles are the oxygen and the nitrogen.
 /// assert_eq!(sites.nucleophiles.len(), 2);
 /// ```
 pub fn reactive_sites(mol: &Molecule) -> Result<ReactiveSites, UnknownHydrogens> {
@@ -255,7 +266,8 @@ pub fn reactive_sites(mol: &Molecule) -> Result<ReactiveSites, UnknownHydrogens>
     Ok(sites_of(mol))
 }
 
-/// [`reactive_sites`], on a molecule whose hydrogen counts are known.
+/// Implements [`reactive_sites`] for a molecule whose hydrogen counts are
+/// known.
 fn sites_of(mol: &Molecule) -> ReactiveSites {
     let mut found = Found {
         nucleophiles: AtomMap::new(mol, None),
@@ -306,10 +318,11 @@ fn sites_of(mol: &Molecule) -> ReactiveSites {
 /// The lowest score that is listed.
 const LEAST: f64 = 0.05;
 
-/// What a lone pair loses for the square of what it gains from a π system.
+/// The penalty on a lone pair per unit of the square of its
+/// delocalisation energy in a π system.
 const HELD: f64 = 25.0;
 
-/// The sites found so far, each with its place on Mayr's scale: N for a
+/// The sites found so far, each with its value on Mayr's scale: N for a
 /// nucleophile and E for an electrophile.
 struct Found {
     nucleophiles: AtomMap<Option<(SiteKind, f64)>>,
@@ -317,7 +330,7 @@ struct Found {
 }
 
 impl Found {
-    /// Keeps the site if it is the best yet for its atom and role.
+    /// Keeps the site if it is the best so far for its atom and role.
     fn add(&mut self, atom: AtomRef<'_>, kind: SiteKind, scale: f64) {
         let slot = match kind.role() {
             Role::Nucleophile => &mut self.nucleophiles[atom.id()],
@@ -329,8 +342,9 @@ impl Found {
     }
 }
 
-/// What it costs to give a pair at `atom`, from a π bond or as a lone pair
-/// spread over a π system, with the part of the atom's that costs least.
+/// Returns the lowest cost of donating a pair at `atom`, from a π bond or
+/// from a lone pair delocalised into a π system, together with the
+/// [`PiAtom`] that has that cost.
 fn giving(pi: &PiSystems, atom: AtomRef<'_>) -> Option<(PiAtom, f64)> {
     pi.of(atom.id())
         .filter_map(|(_, part)| {
@@ -343,21 +357,22 @@ fn giving(pi: &PiSystems, atom: AtomRef<'_>) -> Option<(PiAtom, f64)> {
         .min_by(|(_, a), (_, b)| a.total_cmp(b))
 }
 
-/// What it costs to take a pair at `atom`, with the part of the atom's
-/// that costs least and its system.
+/// Returns the lowest cost of accepting a pair at `atom`, together with
+/// the [`PiAtom`] that has that cost and its system.
 fn taking<'a>(pi: &'a PiSystems, atom: AtomRef<'_>) -> Option<(&'a PiSystem, PiAtom, f64)> {
     pi.of(atom.id())
         .filter_map(|(system, part)| Some((system, *part, part.nucleophile_cost().energy()?)))
         .min_by(|(.., a), (.., b)| a.total_cmp(b))
 }
 
-/// Whether the atom gives a lone pair to a π system.
+/// Returns `true` if the atom contributes a lone pair to a π system.
 fn gives_pair(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
     pi.of(atom.id())
         .any(|(_, part)| matches!(part.gives, Gives::Pair { .. }))
 }
 
-/// Whether the atoms of `system` have a positive charge between them.
+/// Returns `true` if the formal charges of the atoms of `system` sum to a
+/// positive value.
 fn is_cation(system: &PiSystem, mol: &Molecule) -> bool {
     let charge: i32 = system
         .atoms
@@ -376,8 +391,8 @@ fn in_aromatic_ring(atom: AtomRef<'_>) -> bool {
         .any(|ring| ring.is_stated_aromatic() || ring.huckel() == Huckel::Aromatic)
 }
 
-/// A sulfur or phosphorus with an oxygen on it by a double bond, or by a
-/// single one with the charges apart.
+/// Returns `true` for a sulfur or phosphorus with a terminal oxygen,
+/// written with a double bond or as S⁺–O⁻.
 fn has_oxo(atom: AtomRef<'_>) -> bool {
     oxo_count(atom) > 0
 }
@@ -402,7 +417,7 @@ fn is_halogen(atom: AtomRef<'_>) -> bool {
     )
 }
 
-/// A nucleophile by a lone pair.
+/// Adds `atom` as a nucleophile if it has a lone pair.
 fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     let Some(orbitals) = atom.valence_orbitals() else {
         return;
@@ -506,7 +521,7 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     found.add(atom, kind, scale);
 }
 
-/// A carbon that gives electrons from a π system.
+/// Adds `atom` if it is a carbon that donates electrons from a π system.
 fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     if !is(atom, Element::Carbon) {
         return;
@@ -551,8 +566,8 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     found.add(atom, kind, 22.0 * (1.72 - cost));
 }
 
-/// A carbon or boron that takes electrons into a π system or an empty
-/// orbital.
+/// Adds `atom` if it is a carbon or boron that accepts electrons into a
+/// π system or an empty orbital.
 fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     if !matches!(atom.element, Element::Carbon | Element::Boron) {
         return;
@@ -649,7 +664,8 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     found.add(atom, kind, scale);
 }
 
-/// Whether `oxygen`, on `carbon`, goes on to another C=O: the middle of an
+/// Returns `true` if `oxygen`, which is bonded to `carbon`, is also bonded
+/// to the carbon of a second C=O. This is the central oxygen of an
 /// anhydride.
 fn is_acyl_oxygen(oxygen: AtomRef<'_>, carbon: AtomRef<'_>) -> bool {
     is(oxygen, Element::Oxygen)
@@ -662,9 +678,9 @@ fn is_acyl_oxygen(oxygen: AtomRef<'_>, carbon: AtomRef<'_>) -> bool {
         })
 }
 
-/// The electrophiles with single bonds only: a carbon with a leaving group
-/// or in a strained ring, and the sulfur of a sulfonyl halide or a
-/// disulfide.
+/// Adds the electrophiles that have single bonds only: a carbon with a
+/// leaving group or in a strained ring, and the sulfur of a sulfonyl
+/// halide or a disulfide.
 fn saturated(atom: AtomRef<'_>, found: &mut Found) {
     let around: Vec<AtomRef<'_>> = atom.heavy_neighbours().collect();
     if is(atom, Element::Sulfur) {
@@ -742,8 +758,9 @@ fn saturated(atom: AtomRef<'_>, found: &mut Found) {
     }
 }
 
-/// How good a leaving group `group` is from `carbon`, as the place on
-/// Mayr's scale of a methyl with it on, or `None` if it does not leave.
+/// Returns the leaving-group ability of `group` from `carbon`, or `None`
+/// if it is not a leaving group. The value is the value on Mayr's scale
+/// of a methyl group that has the leaving group.
 fn leaving_group(group: AtomRef<'_>, carbon: AtomRef<'_>) -> Option<f64> {
     let single = group
         .bonds()
@@ -780,8 +797,8 @@ fn leaving_group(group: AtomRef<'_>, carbon: AtomRef<'_>) -> Option<f64> {
     })
 }
 
-/// A carbon whose hydrogen a base can take, leaving an enolate or the
-/// like.
+/// Adds `atom` if it is a carbon with a hydrogen that a base can remove
+/// to give an enolate or a similar anion.
 fn alpha_carbon(atom: AtomRef<'_>, found: &mut Found) {
     if !is(atom, Element::Carbon)
         || atom.charge != 0
@@ -849,9 +866,9 @@ fn alpha_carbon(atom: AtomRef<'_>, found: &mut Found) {
     }
 }
 
-/// The oxygens of a carboxylate, a phosphate or a sulfonate are alike,
-/// though one is written with the charge and the others with double bonds:
-/// each is given the best score among them.
+/// Gives each oxygen of a carboxylate, a phosphate or a sulfonate the
+/// best score among them. These oxygens are equivalent, although the
+/// input writes one with the charge and the others with double bonds.
 fn share_between_oxygens(mol: &Molecule, found: &mut Found) {
     for centre in mol.atoms() {
         let ends: Vec<AtomRef<'_>> = centre

@@ -1,4 +1,4 @@
-//! Writing a [`Molecule`] as SMILES: see [`write`].
+//! Writes a [`Molecule`] as SMILES: see [`write`].
 
 use std::fmt::Write as _;
 
@@ -9,38 +9,42 @@ use mm_core::{
 
 /// Writes `molecule` as SMILES.
 ///
-/// The string is one of the many that describe the molecule, not a
-/// canonical one: it follows the molecule's atom ids, so the same molecule
-/// with its atoms in another order is written differently.
+/// The string is one of the many that describe the molecule. It is not
+/// canonical: it follows the atom ids of the molecule, so the same molecule
+/// with its atoms in a different order gives a different string.
 ///
-/// Atoms are written by walking each part of the molecule from its lowest
-/// atom, always on to the lowest neighbour not yet written. A bond back to
-/// an atom already written becomes a ring-closure digit; where the walk
-/// forks, all but the last way on are branches.
+/// The writer does a depth-first traversal of each connected component. It
+/// starts from the atom with the lowest id and always continues to the
+/// unwritten neighbour with the lowest id. A bond back to an atom that is
+/// already written becomes a ring-closure digit. Where the traversal
+/// forks, every continuation except the last is written as a branch.
 ///
-/// Reading the string back gives the same molecule, with these limits:
+/// [`parse`](super::parse) reads the string back as the same molecule,
+/// with these limits:
 ///
-/// - **Atom ids** follow the order written, so they may be renumbered.
-///   Writing what was read back gives the same string again.
-/// - **Aromatic rings** are written lowercase where the reader can take them
-///   back, and it then chooses the single and double bonds again, which may
-///   be the ring's other arrangement. Where it cannot — an element with no
-///   lowercase form, an aromatic bond on no ring, or bonds its valence rule
-///   reads differently — the bonds are written single and double as held,
-///   and read back not flagged aromatic.
-/// - **Hydrogens not known** ([`Atom::hydrogens`](mm_core::Atom::hydrogens)
-///   `None`) are left for the reader to infer, where the atom can be written
-///   without brackets. A bracket atom has to state a count: the inferred
-///   one for a neutral atom, none for a charged one.
+/// - **Atom ids** follow the order written, so the atoms can be renumbered.
+///   A second write of the parsed molecule gives the same string.
+/// - **Aromatic rings** are written in lowercase if the parser can read
+///   them back. The parser then assigns the single and double bonds again,
+///   and can choose the other Kekulé form of the ring. The parser cannot
+///   read back an element with no lowercase form, an aromatic bond that is
+///   on no ring, or bonds that its valence rule reads differently. Such
+///   bonds are written as the single and double bonds that the molecule
+///   stores, and the parsed bonds are not flagged aromatic.
+/// - **Unknown hydrogen counts** ([`Atom::hydrogens`](mm_core::Atom::hydrogens)
+///   is `None`) are left for the parser to infer, if the atom can be written
+///   without brackets. A bracket atom must specify a count. The writer uses
+///   the inferred count for a neutral atom and zero for a charged atom.
 /// - **Stereo** is written with `@`, `@@`, `/` and `\`. A tetrahedral centre
-///   the reader would not take back is written without its mark: one with
-///   both a hydrogen and a lone pair, or a lone pair on an element outside
-///   nitrogen's and sulfur's groups. So is a double bond with no single
-///   bond to mark at one end. SMILES marks the bonds beside a double bond,
-///   not the double bond, so in a chain of alternating bonds a double bond
-///   with no geometry stated can pick one up from its neighbours' marks.
-/// - **More than 99 rings open at once** are numbered `%(100)` and up, which
-///   the reader here does not take.
+///   that the parser would not read back is written without its mark: a
+///   centre with both a hydrogen and a lone pair, or with a lone pair on an
+///   element outside the nitrogen and sulfur groups. A double bond that has
+///   no single bond to mark at one end is also written without marks.
+///   SMILES marks the bonds adjacent to a double bond and not the double
+///   bond itself. In a chain of alternating bonds, a double bond with no
+///   stereo can therefore get a geometry from the marks of its neighbours.
+/// - **More than 99 rings open at the same time** are numbered from
+///   `%(100)`, which [`parse`](super::parse) does not accept.
 pub fn write(molecule: &Molecule) -> String {
     let graph = Graph::new(molecule);
     let aromatic = written_aromatic(&graph);
@@ -108,7 +112,8 @@ pub fn write(molecule: &Molecule) -> String {
 struct Graph<'m> {
     molecule: &'m Molecule,
     ids: Vec<AtomId>,
-    /// For each atom, its neighbours and the bonds to them, lowest first.
+    /// For each atom, its neighbours and the bonds to them, in ascending
+    /// order of neighbour index.
     neighbours: Vec<Vec<(usize, usize)>>,
 }
 
@@ -154,7 +159,7 @@ impl<'m> Graph<'m> {
         self.molecule.atom(self.ids[i]).bond_sum()
     }
 
-    /// The hydrogens to state for atom `i` in brackets.
+    /// Returns the hydrogen count to write for atom `i` in brackets.
     fn hydrogens(&self, i: usize) -> u8 {
         let atom = self.atom(i);
         atom.hydrogens.unwrap_or_else(|| {
@@ -168,8 +173,9 @@ impl<'m> Graph<'m> {
         })
     }
 
-    /// Whether atom `i` is written in brackets, given whether it is written
-    /// lowercase and has a double bond among its aromatic bonds.
+    /// Returns `true` if atom `i` must be written in brackets. `lowercase`
+    /// is `true` if the atom is written in lowercase. `aromatic_double` is
+    /// `true` if one of its aromatic bonds is a double bond.
     fn in_brackets(&self, i: usize, lowercase: bool, aromatic_double: bool) -> bool {
         let atom = self.atom(i);
         let organic = if lowercase {
@@ -212,12 +218,12 @@ impl<'m> Graph<'m> {
     }
 }
 
-/// Which bonds are written aromatic, between lowercase atoms.
+/// The bonds that are written as aromatic, between lowercase atoms.
 struct Aromatic {
     bonds: Vec<bool>,
-    /// For each atom, whether it is written lowercase.
+    /// For each atom, `true` if it is written in lowercase.
     atoms: Vec<bool>,
-    /// For each atom, whether one of its aromatic bonds is double.
+    /// For each atom, `true` if one of its aromatic bonds is double.
     doubles: Vec<bool>,
 }
 
@@ -244,9 +250,9 @@ impl Aromatic {
     }
 }
 
-/// Chooses the bonds to write aromatic: each connected group of bonds the
-/// molecule flags aromatic, where the reader would take the group back with
-/// every atom's bonds summing as they do now.
+/// Selects the bonds to write as aromatic. A connected group of bonds that
+/// the molecule flags aromatic is selected if the parser would read the
+/// group back with the same bond-order sum at every atom.
 fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     let molecule = graph.molecule;
     let bonds: Vec<_> = molecule.bonds().collect();
@@ -339,21 +345,22 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     }
 }
 
-/// The order the atoms are written in, and what joins them.
+/// The order in which the atoms are written, and the bonds between them.
 struct Walk {
-    /// The first atom of each disconnected part.
+    /// The first atom of each connected component.
     roots: Vec<usize>,
     parent: Vec<Option<usize>>,
-    /// For each atom, the atoms written on from it, in order.
+    /// For each atom, the atoms that the traversal continues to from it, in
+    /// order.
     children: Vec<Vec<usize>>,
     /// The bonds written as ring closures: the atom written first, which
     /// opens the ring, and the atom that closes it.
     rings: Vec<(usize, usize)>,
-    /// For each atom, the `rings` it opens and closes, in the order their
-    /// digits are written.
+    /// For each atom, the `rings` that it opens and closes, in the order in
+    /// which their digits are written.
     opens: Vec<Vec<usize>>,
     closes: Vec<Vec<usize>>,
-    /// When each atom is written, counting from 1.
+    /// The position of each atom in the written order, starting from 1.
     reached: Vec<usize>,
 }
 
@@ -412,8 +419,8 @@ impl Walk {
         walk
     }
 
-    /// The neighbours of `atom` in the order they are written, which is the
-    /// order `@` and `@@` count them in.
+    /// Returns the neighbours of `atom` in the order in which they are
+    /// written. `@` and `@@` are relative to this order.
     fn written_neighbours(&self, atom: usize) -> impl Iterator<Item = usize> {
         self.parent[atom]
             .into_iter()
@@ -423,7 +430,7 @@ impl Walk {
     }
 }
 
-/// Ring-closure digits: the lowest not in use, from 1.
+/// Allocates ring-closure digits: the lowest digit not in use, from 1.
 #[derive(Default)]
 struct Digits {
     in_use: Vec<bool>,
@@ -497,8 +504,9 @@ fn write_atom(out: &mut String, graph: &Graph<'_>, aromatic: &Aromatic, walk: &W
     out.push(']');
 }
 
-/// The way atom `i`'s neighbours run in the order they are written, if it
-/// is a tetrahedral centre the reader would take back.
+/// Returns the winding of the neighbours of atom `i` in the order in which
+/// they are written. Returns `None` if the atom is not a tetrahedral centre
+/// that the parser would read back.
 fn chirality(graph: &Graph<'_>, walk: &Walk, i: usize, hydrogens: u8) -> Option<Winding> {
     let centre = graph.molecule.atom(graph.ids[i]).stereo()?;
     let mut order: Vec<Neighbour> = walk
@@ -519,8 +527,9 @@ fn chirality(graph: &Graph<'_>, walk: &Walk, i: usize, hydrogens: u8) -> Option<
     centre.winding_of(order.try_into().ok()?)
 }
 
-/// The symbol for the bond written from atom `from` to atom `to`: nothing
-/// for a single bond, or an aromatic one between lowercase atoms.
+/// Returns the symbol for the bond written from atom `from` to atom `to`.
+/// The symbol is empty for a single bond, and for an aromatic bond between
+/// lowercase atoms.
 fn bond_symbol(
     graph: &Graph<'_>,
     aromatic: &Aromatic,
@@ -545,18 +554,20 @@ fn bond_symbol(
     }
 }
 
-/// The `/` and `\` marks: which single bonds carry one, and which way each
-/// points.
+/// The `/` and `\` marks: the single bonds that have a mark, and the
+/// direction of each mark.
 ///
-/// A mark says whether the atom a bond is written to is above or below the
-/// atom it is written from. Two atoms either side of a double bond are cis
-/// when both are above their end or both below. The marks are found as
-/// bonds whose ways up are tied together, each double bond tying one bond
-/// at each of its ends; the first bond written of each tied set is `/`.
+/// A mark specifies whether the atom that a bond is written to is above or
+/// below the atom that it is written from. Two atoms on opposite ends of a
+/// double bond are cis if both are above their end or both are below. Each
+/// double bond constrains the relative direction of one bond at each of
+/// its ends. The constrained bonds form sets ([`Ties`]). The first bond
+/// written of each set gets `/`.
 struct Marks {
     marked: Vec<bool>,
     ties: Ties,
-    /// For the head of each tied set, once one of its bonds is written.
+    /// For the head of each set, the direction of the head. It is set when
+    /// the first bond of the set is written.
     up: Vec<Option<bool>>,
 }
 
@@ -662,8 +673,9 @@ impl Marks {
         marks
     }
 
-    /// Whether the far end of bond `i` is above atom `from`, if the bond is
-    /// marked. The first bond asked of a tied set is given as above.
+    /// Returns `true` if the far end of bond `i` is above atom `from`, or
+    /// `None` if the bond has no mark. The first bond of a set that is
+    /// queried is returned as above.
     fn above(&mut self, graph: &Graph<'_>, i: usize, from: usize) -> Option<bool> {
         if !self.marked[i] {
             return None;
@@ -675,18 +687,18 @@ impl Marks {
     }
 }
 
-/// Whether bond `i` is read backwards from atom `from`: a bond's way up is
-/// held as its second atom being above its first.
+/// Returns `true` if bond `i` is read in reverse from atom `from`. The
+/// direction of a bond is stored as its second atom being above its first.
 fn flipped(graph: &Graph<'_>, i: usize, from: usize) -> bool {
     graph.bond(i).atoms().0.index() != from
 }
 
-/// Sets of bonds tied so that each is the same way up as its set's head, or
-/// the other way.
+/// Sets of bonds, where each bond has either the same direction as the head
+/// of its set or the opposite direction.
 #[derive(Clone)]
 struct Ties {
-    /// For each bond, a bond nearer its set's head (itself, for the head)
-    /// and whether it differs from that bond.
+    /// For each bond, a bond nearer the head of its set (itself, for the
+    /// head), and `true` if its direction is opposite to that bond.
     link: Vec<(usize, bool)>,
 }
 
@@ -697,7 +709,8 @@ impl Ties {
         }
     }
 
-    /// The head of the set bond `i` is in, and whether `i` differs from it.
+    /// Returns the head of the set that bond `i` is in, and `true` if the
+    /// direction of `i` is opposite to the head.
     fn head(&self, mut i: usize) -> (usize, bool) {
         let mut differs = false;
         while self.link[i].0 != i {
@@ -707,8 +720,9 @@ impl Ties {
         (i, differs)
     }
 
-    /// Ties bonds `a` and `b` to differ or not. `false` if they are tied
-    /// the other way already.
+    /// Constrains bonds `a` and `b` to have opposite directions (`differ` is
+    /// `true`) or the same direction. Returns `false` if an earlier
+    /// constraint contradicts this one.
     fn tie(&mut self, a: usize, b: usize, differ: bool) -> bool {
         let (head_a, a_differs) = self.head(a);
         let (head_b, b_differs) = self.head(b);

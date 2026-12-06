@@ -1,47 +1,48 @@
-//! The functions orbitals are made of: STO-3G.
+//! The STO-3G basis set.
 //!
-//! STO-3G (Hehre, Stewart and Pople, J. Chem. Phys. 51, 2657, 1969) gives
-//! an atom one function for each orbital of its shells that hold
-//! electrons, the least a basis can: one for hydrogen, five for carbon,
-//! nine for sulfur. Each is three Gaussians added together to look like a
-//! Slater orbital. The numbers are those of the Basis Set Exchange.
+//! STO-3G (Hehre, Stewart and Pople, J. Chem. Phys. 51, 2657, 1969) is a
+//! minimal basis set. Each atom has one basis function for each orbital of
+//! its occupied shells: one for hydrogen, five for carbon, nine for sulfur.
+//! Each function is a sum of three Gaussians fitted to a Slater orbital.
+//! The parameters are from the Basis Set Exchange.
 
 use mm_core::Element;
 
-/// One Gaussian of a basis function, about the function's centre.
+/// One Gaussian primitive of a basis function, centred on the function's
+/// atom.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Primitive {
-    /// How fast it falls away, in bohr⁻².
+    /// The exponent, in bohr⁻².
     pub exponent: f64,
-    /// How much of it the function holds, with what makes the function's
-    /// square come to one over all space.
+    /// The contraction coefficient, multiplied by the normalisation
+    /// constant of the function.
     pub weight: f64,
 }
 
-/// One function of the basis: Gaussians on one atom, times `x`, `y` or
-/// `z` from the atom for a p function.
+/// One basis function: a contraction of Gaussians on one atom. A p function
+/// also has a factor of `x`, `y` or `z`, measured from the atom.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Function {
-    /// Which nucleus it is on.
+    /// The index of the nucleus that the function is centred on.
     pub atom: usize,
-    /// Where that nucleus is, in bohr.
+    /// The position of that nucleus, in bohr.
     pub centre: [f64; 3],
-    /// The power of x, y and z: all zero for an s function, and one of
-    /// them one for a p.
+    /// The powers of x, y and z. All are 0 for an s function. One of them
+    /// is 1 for a p function.
     pub powers: [usize; 3],
     pub primitives: [Primitive; 3],
 }
 
-/// How much of each of its three Gaussians a function holds, the same
-/// for every element: for 1s, 2s, 2p, 3s and 3p.
+/// The contraction coefficients of the three Gaussians of a 1s, 2s, 2p, 3s
+/// and 3p function. They are the same for every element.
 const S1: [f64; 3] = [0.1543289673, 0.5353281423, 0.4446345422];
 const S2: [f64; 3] = [-0.09996722919, 0.3995128261, 0.7001154689];
 const P2: [f64; 3] = [0.155916275, 0.6076837186, 0.3919573931];
 const S3: [f64; 3] = [-0.219620369, 0.2255954336, 0.900398426];
 const P3: [f64; 3] = [0.01058760429, 0.5951670053, 0.462001012];
 
-/// The exponents of each element's shells, first shell first. An s and
-/// the p functions of a shell share theirs.
+/// The exponents for each shell of each element, starting with the first
+/// shell. The s and p functions of a shell share their exponents.
 #[rustfmt::skip]
 const EXPONENTS: &[(Element, &[[f64; 3]])] = &[
     (Element::Hydrogen, &[[3.42525091, 0.62391373, 0.1688554]]),
@@ -64,15 +65,15 @@ const EXPONENTS: &[(Element, &[[f64; 3]])] = &[
     (Element::Argon, &[[674.4465184, 122.8512753, 33.24834945], [45.16424392, 10.495199, 3.413364448], [2.621366518, 0.731354605, 0.2862472356]]),
 ];
 
-/// Whether there is a basis here for `element`: hydrogen to argon.
+/// Returns whether the basis set covers `element`: hydrogen to argon.
 pub(crate) fn covers(element: Element) -> bool {
     EXPONENTS.iter().any(|&(known, _)| known == element)
 }
 
-/// The basis functions of an `element` whose nucleus is the `atom`th and
-/// is at `centre`, in bohr, added to `functions`: 1s, then 2s and the
-/// three 2p, then 3s and the three 3p. Nothing is added for an element
-/// not [covered](covers).
+/// Appends the basis functions of `element` to `functions`. `atom` is the
+/// index of the nucleus and `centre` is its position in bohr. The order is
+/// 1s, 2s, the three 2p, 3s, the three 3p. Appends nothing if the basis set
+/// does not [cover](covers) the element.
 pub(crate) fn add_functions(
     element: Element,
     atom: usize,

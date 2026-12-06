@@ -1,29 +1,33 @@
-//! Peptides written in HELM, the notation for peptides with monomers that
-//! are not among the twenty: `PEPTIDE1{[dR].[Tyr_26diMe].K.F.[am]}$$$$V2.0`.
+//! Writes peptides in HELM, a notation for peptides that can contain
+//! monomers other than the twenty standard amino acids:
+//! `PEPTIDE1{[dR].[Tyr_26diMe].K.F.[am]}$$$$V2.0`.
 //!
-//! Each residue is a monomer of the HELM core monomer library, named from
-//! what is told apart about it: its [`SideChain`], whether it is D, and
-//! whether its nitrogen is methylated. A combination the library has no
-//! monomer for is written `X`, the monomer HELM keeps for one not known.
-//! Caps are monomers at the ends of the chain, `[ac]` and `[am]`.
+//! Each residue is written as a monomer of the HELM core monomer library.
+//! Three properties of the residue select the monomer: its [`SideChain`],
+//! whether it is the D form, and whether its nitrogen is methylated. If
+//! the library has no monomer for a combination, the residue is written
+//! `X`, the HELM symbol for an unknown monomer. Caps are monomers at the
+//! ends of the chain: `[ac]` and `[am]`.
 
 use crate::amino::{
     CCap, Chirality, End, NCap, Noncanonical, Peptide, Residue, SideChain, Variant,
 };
 
 impl Peptide {
-    /// The peptide in HELM, as one simple polymer, `PEPTIDE1`. A cyclic
-    /// peptide is joined head to tail by a connection from its last
-    /// residue to its first.
+    /// Returns the peptide in HELM notation, as one simple polymer named
+    /// `PEPTIDE1`. A cyclic peptide has a head-to-tail connection from its
+    /// last residue to its first.
     ///
-    /// `None` if an end has on it something HELM cannot be given here: a
-    /// cap with no monomer in the library, such as formyl, or a bond to
-    /// another residue's side chain. A residue in no table is written `X`,
-    /// so one that is not known does not stop the rest being written.
+    /// Returns `None` if the peptide has no residues. Also returns `None`
+    /// if an end of a linear peptide has a group that this function cannot
+    /// write: a cap with no monomer in the library (such as formyl), or a
+    /// bond to the side chain of another residue. A residue with no
+    /// monomer in the library is written `X`, so an unrecognised residue
+    /// does not prevent the output of the other residues.
     ///
-    /// A residue whose α carbon is a stereocentre the molecule does not
-    /// give the handedness of is written as the L form: HELM has no monomer
-    /// for an amino acid of either hand.
+    /// If the α carbon of a residue is a stereocentre with an unspecified
+    /// configuration, the residue is written as the L form. HELM has no
+    /// monomer for an amino acid of unspecified configuration.
     pub fn helm(&self) -> Option<String> {
         let first = self.units.first()?;
         let last = self.units.last()?;
@@ -57,9 +61,9 @@ impl Peptide {
     }
 }
 
-/// The monomer on an end of the chain, its cap given as the library's
-/// monomer for it: `Some(None)` where there is nothing to write, and
-/// `None` where what is there cannot be written.
+/// Returns the monomer to write for one end of the chain. The cap of
+/// `end` is already mapped to its library symbol. Returns `Some(None)` if
+/// there is nothing to write, and `None` if the end cannot be written.
 fn end(end: End<Option<&'static str>>) -> Option<Option<String>> {
     match end {
         End::Free | End::Open => Some(None),
@@ -68,7 +72,8 @@ fn end(end: End<Option<&'static str>>) -> Option<Option<String>> {
     }
 }
 
-/// The library's monomer for a cap on the N terminus.
+/// Returns the library symbol for an N-terminal cap, or `None` if the
+/// library has none.
 fn n_cap_symbol(cap: NCap) -> Option<&'static str> {
     match cap {
         NCap::Acetyl => Some("ac"),
@@ -76,7 +81,8 @@ fn n_cap_symbol(cap: NCap) -> Option<&'static str> {
     }
 }
 
-/// The library's monomer for a cap on the C terminus.
+/// Returns the library symbol for a C-terminal cap, or `None` if the
+/// library has none.
 fn c_cap_symbol(cap: CCap) -> Option<&'static str> {
     match cap {
         CCap::Amide => Some("am"),
@@ -85,7 +91,8 @@ fn c_cap_symbol(cap: CCap) -> Option<&'static str> {
     }
 }
 
-/// The library's monomer for a residue, `None` if it has none.
+/// Returns the library symbol for a residue, or `None` if the library has
+/// none.
 fn monomer(residue: &Residue) -> Option<String> {
     let d = residue.chirality == Chirality::D;
     let kind = match residue.kind? {
@@ -110,7 +117,8 @@ fn monomer(residue: &Residue) -> Option<String> {
     }
 }
 
-/// The library's monomer for a variant, L or `d`.
+/// Returns the library symbol for a variant: the D form if `d` is true,
+/// otherwise the L form. Returns `None` if the library has none.
 fn variant_symbol(variant: Variant, d: bool) -> Option<&'static str> {
     let (l, d_form) = match variant {
         Variant::Phosphoserine => ("Ser_PO3H2", None),
@@ -136,7 +144,9 @@ fn variant_symbol(variant: Variant, d: bool) -> Option<&'static str> {
     if d { d_form } else { Some(l) }
 }
 
-/// The library's monomer for a noncanonical amino acid, L or `d`.
+/// Returns the library symbol for a noncanonical amino acid: the D form if
+/// `d` is true, otherwise the L form. Returns `None` if the library has
+/// none.
 fn noncanonical_symbol(noncanonical: Noncanonical, d: bool) -> Option<&'static str> {
     let (l, d_form) = match noncanonical {
         Noncanonical::Dmt => ("Tyr_26diMe", None),

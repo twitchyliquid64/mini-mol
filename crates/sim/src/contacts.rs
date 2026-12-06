@@ -1,30 +1,34 @@
-//! Which pairs of atoms act on each other through space.
+//! Selection of the atom pairs that have non-bonded interactions.
 
 use mm_core::AtomId;
 use mm_space::{AllAtom, Grid};
 
-/// Which pairs of atoms have a term for acting on each other through
-/// space: a van der Waals term in [`Uff`](crate::Uff), and the pull or
-/// push of their charges in [`Coulomb`](crate::Coulomb).
+/// Selects the pairs of atoms that have a non-bonded term: a van der
+/// Waals term in [`Uff`](crate::Uff), or an electrostatic term in
+/// [`Coulomb`](crate::Coulomb).
 ///
-/// Atoms bonded to each other or to a common atom never have one: what
-/// they do to each other is in the terms for the bond and the angle.
+/// Atoms that are bonded to each other or to a common atom never have a
+/// non-bonded term. The bond and angle terms describe their interaction.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum Contacts {
-    /// Every pair. Right for a molecule; for `n` atoms there are about
-    /// `n²/2`, which for a protein is too many.
+    /// Every pair. This is correct for a small molecule. For `n` atoms
+    /// there are about `n²/2` pairs, which is too many for a protein.
     #[default]
     All,
-    /// The pairs within this many ångströms of each other in the
-    /// conformer the parameters are assigned for. The list is made once:
-    /// atoms that start further apart and come together later do not see
-    /// each other, so make it generous, or assign again as things move.
+    /// The pairs that are at most this many ångströms apart in the
+    /// conformer used to assign the parameters.
+    ///
+    /// The pair list is made once and does not update. Atoms that start
+    /// further apart and later approach each other have no term. Use a
+    /// distance larger than the interaction range, or assign the
+    /// parameters again as the atoms move.
     Within(f64),
 }
 
-/// The pairs `contacts` says, each as the places of its two atoms in the
-/// order of the molecule's atoms, the lower first: none bonded to each
-/// other or to a common atom.
+/// Returns the pairs that `contacts` selects. Each pair is the indices
+/// of its two atoms in the order of the molecule's atoms, with the lower
+/// index first. No pair has atoms that are bonded to each other or to a
+/// common atom.
 pub(crate) fn pairs(all_atom: AllAtom<'_>, contacts: Contacts) -> Vec<(usize, usize)> {
     let molecule = all_atom.molecule();
     let ids: Vec<AtomId> = molecule.atoms().map(|atom| atom.id()).collect();

@@ -1,40 +1,43 @@
-//! An atom as it sits in a molecule: an [`Element`] plus what is particular to
-//! this one atom.
+//! The [`Atom`] type: an [`Element`] with the properties of one atom of a
+//! molecule.
 
 use crate::Element;
 
 /// One atom of a molecule.
 ///
-/// Two atoms of the same element differ in what is recorded here: the oxygen of
-/// water and the oxygen of hydroxide are both [`Element::Oxygen`], but carry a
-/// different charge and number of hydrogens.
+/// The fields record the properties in which two atoms of the same element can
+/// differ. For example, the oxygen of water and the oxygen of hydroxide are
+/// both [`Element::Oxygen`], but they have different formal charges and
+/// implicit hydrogen counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Atom {
     pub element: Element,
 
-    /// Formal charge, in units of the elementary charge. Zero for a neutral
-    /// atom. Every format we read states a charge or implies zero, so there is
-    /// no "unknown" here.
+    /// The formal charge, in units of the elementary charge. Zero for a
+    /// neutral atom. Every supported input format specifies a charge or
+    /// implies zero, so this field has no "unknown" value.
     pub charge: i8,
 
     /// The mass number of a specific isotope (2 for deuterium, 13 for ¹³C), or
-    /// `None` for the naturally occurring mix, which is what
-    /// [`Element::atomic_weight`] describes. `None` is the ordinary case, not a
-    /// gap in our knowledge.
+    /// `None` for the natural isotope mixture. [`Element::atomic_weight`]
+    /// describes the natural mixture. `None` is the usual value and does not
+    /// mean that the isotope is unknown.
     pub isotope: Option<u16>,
 
-    /// How many hydrogens are bonded to this atom without being atoms of the
-    /// molecule in their own right. `None` means not yet known: the source
-    /// left it to be inferred from the atom's bonds and
-    /// [`Element::normal_valences`]. `Some(0)` is a known zero, which is not
-    /// the same thing: in SMILES `C` is methane once its hydrogens are
-    /// inferred, while `[C]` is a bare carbon with none.
+    /// The number of implicit hydrogens on this atom: hydrogens that are
+    /// bonded to it but are not atoms of the molecule.
+    ///
+    /// `None` means that the count is not yet known. The source left it to be
+    /// inferred from the bonds of the atom and [`Element::normal_valences`].
+    /// `Some(0)` means that the atom is known to have no implicit hydrogens.
+    /// For example, the SMILES `C` is methane after its hydrogens are
+    /// inferred, but `[C]` is a carbon atom with no hydrogens.
     pub hydrogens: Option<u8>,
 }
 
 impl Atom {
-    /// A neutral atom of `element`, of no particular isotope, with its
-    /// hydrogens still to be inferred.
+    /// Creates a neutral atom of `element` with no specific isotope and an
+    /// unknown implicit hydrogen count.
     pub const fn new(element: Element) -> Atom {
         Atom {
             element,

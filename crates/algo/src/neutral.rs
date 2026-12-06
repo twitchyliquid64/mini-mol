@@ -1,31 +1,36 @@
-//! Taking the charges off a molecule by moving hydrogens: [`neutralise`].
+//! Removes charges from a molecule by changing hydrogen counts:
+//! [`neutralise`].
 
 use mm_core::{Atom, AtomRef, Molecule};
 
 use crate::rebuild::rebuild;
 
-/// `mol` with each charge that a hydrogen accounts for taken off: a
-/// negative atom gains hydrogens and a positive one loses them, so a
-/// carboxylate `C(=O)[O-]` becomes the acid `C(=O)O`, and an ammonium
-/// `[NH3+]` the amine `N`. Glycine written as a zwitterion comes out as
-/// glycine written neutral.
+/// Returns `mol` with each charge removed that a change in hydrogen count
+/// can remove.
+///
+/// A negative atom gains hydrogens and a positive atom loses them. For
+/// example, a carboxylate `C(=O)[O-]` becomes the acid `C(=O)O`, and an
+/// ammonium `[NH3+]` becomes the amine `N`. Zwitterionic glycine becomes
+/// neutral glycine.
 ///
 /// Only hydrogen counts and charges change, so every
-/// [`AtomId`](mm_core::AtomId) names the same atom in the result.
+/// [`AtomId`](mm_core::AtomId) refers to the same atom in the result.
 ///
-/// Left charged:
+/// These atoms keep their charge:
 ///
-/// - a positive atom with no hydrogens to lose, as a quaternary `[N+]`, and
-///   a negative atom bonded to one, as the oxygen of a nitro group or an
-///   N-oxide: those charges are part of the bonding;
-/// - an atom the change would leave with a valence that is not one of its
-///   element's, as a borate `[B-]`;
-/// - an atom on its own with no hydrogens: `[Na+]`, `[Cl-]`;
-/// - an atom whose hydrogen count is not known, or whose hydrogens are all
-///   atoms of their own, which this does not remove.
+/// - a positive atom with no hydrogens to lose, such as a quaternary
+///   `[N+]`;
+/// - a negative atom bonded to such a positive atom, such as the oxygen of
+///   a nitro group or an N-oxide (these charges are part of the bonding);
+/// - an atom that the change would give a valence that is not a normal
+///   valence of its element, such as a borate `[B-]`;
+/// - an isolated atom with no hydrogens, such as `[Na+]` or `[Cl-]`;
+/// - an atom whose hydrogen count is unknown, or a positive atom whose
+///   hydrogens are all explicit. This function does not remove explicit
+///   hydrogens.
 ///
-/// The hydrogens are moved on paper only. Nothing here asks which form a
-/// molecule takes in water.
+/// The change is formal. This function does not predict the protonation
+/// state of the molecule in water.
 pub fn neutralise(mol: &Molecule) -> Molecule {
     rebuild(mol, |atom| {
         Some(match neutral_hydrogens(atom) {
@@ -39,8 +44,8 @@ pub fn neutralise(mol: &Molecule) -> Molecule {
     })
 }
 
-/// The hydrogens `atom` has once its charge is taken off, or `None` if it
-/// has no charge or keeps it.
+/// Returns the implicit hydrogen count of `atom` after its charge is
+/// removed, or `None` if the atom has no charge or keeps its charge.
 fn neutral_hydrogens(atom: AtomRef<'_>) -> Option<u8> {
     let hydrogens = atom.hydrogens?;
     let charge = atom.charge;
