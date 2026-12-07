@@ -23,6 +23,11 @@ license = "Apache-2.0"
 rust-version = "1.95" # MSRV
 version = "0.0.1"
 
+# The quantum chemistry code is slow without optimisation, and its reference
+# tests take seconds in a debug build. Optimise it in every build.
+[profile.dev.package.mm-qm]
+opt-level = 3
+
 [profile.release]
 strip = true
 lto = true
