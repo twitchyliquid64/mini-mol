@@ -225,7 +225,9 @@ of these needs this work first.
   except two for azulene (see `crates/parse/tests/smarts_rdkit.rs`).
 - [x] Phase 3: stereo. It landed with phases 1 and 2: the matcher checks
   it, and the SMARTS reader reads `@`, `@@`, `/` and `\`.
-- [ ] Phase 4: CLI, wasm, README
+- [x] Phase 4: `mm match`, `MiniMol.find` and a "Find a pattern" section
+  on the demo page, and the README. The wasm report lists at most 1000
+  matches.
 
 ---
 

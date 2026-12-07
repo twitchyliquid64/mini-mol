@@ -161,6 +161,7 @@ dependencies = [
  "mm-layout",
  "mm-parse",
  "mm-qm",
+ "mm-query",
  "mm-sim",
  "mm-space",
  "mm-structure",
