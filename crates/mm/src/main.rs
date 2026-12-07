@@ -5,6 +5,7 @@ use clap_complete::Shell;
 
 mod classify;
 mod draw;
+mod find;
 mod locate;
 mod react;
 mod shape;
@@ -48,6 +49,14 @@ enum Command {
                       mm react 'C=CC(=O)Nc1ccccc1'"
     )]
     React(react::ReactArgs),
+    /// Find a SMARTS pattern in a SMILES string and list the matches
+    #[command(
+        name = "match",
+        long_about = "Read a SMARTS pattern and a SMILES string, and list each place in the molecule where the pattern occurs. Each line gives the atom of the molecule that each atom of the pattern matches, in the order the pattern writes them.\n\nThe pattern follows Daylight SMARTS, with recursive patterns $(...) and RDKit's ^ for hybridisation. Aromaticity is worked out by Hückel's rule, so a molecule written with alternating single and double bonds matches an aromatic pattern. As in RDKit, a set of atoms is listed once, however many ways the pattern maps onto it; --all lists every map. Chirality and double bond geometry in the pattern are tested only with --stereo.\n\nAtoms are shown as their element and their position in the order the SMILES writes them, from 1.\n\n   \
+                      mm match '[OX2H][CX4]' 'OCC(O)CO glycerol'\n   \
+                      mm match 'c1ccccc1' 'c1ccc2ccccc2c1'"
+    )]
+    Match(find::MatchArgs),
     /// Draw a SMILES string, as an SVG image or in the terminal
     #[command(
         long_about = "Read a SMILES string and draw the molecule as a skeletal formula: in SVG, or in text, with the bonds in braille dots, which is what a terminal is shown. The coordinates are made up for the drawing: rings are regular polygons and chains zigzag. Double bonds are drawn cis or trans as stated, and each tetrahedral centre with a stated handedness gets a wedged or hashed bond; in text a wedge is a line that thickens, and a hashed bond a dotted one.\n\n   \
@@ -81,6 +90,7 @@ fn main() -> ExitCode {
         Command::Classify(args) => classify::run(args),
         Command::Locate(args) => locate::run(args),
         Command::React(args) => react::run(args),
+        Command::Match(args) => find::run(args),
         Command::Draw(args) => draw::run(args),
         Command::Shape(args) => shape::run(args),
         Command::Completions(args) => {

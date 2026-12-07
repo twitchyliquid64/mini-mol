@@ -138,6 +138,7 @@ dependencies = [
  "mm-layout",
  "mm-parse",
  "mm-qm",
+ "mm-query",
  "mm-sim",
  "mm-space",
 ]
@@ -265,6 +266,7 @@ dependencies = [
  "mm-draw",
  "mm-layout",
  "mm-parse",
+ "mm-query",
  "mm-sim",
  "mm-space",
 ]
