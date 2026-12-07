@@ -43,10 +43,26 @@
   main { max-width: 1100px; margin: 0 auto; padding: 28px 16px 64px; }
   h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
   header p { margin: 2px 0 10px; color: var(--muted); }
-  #modes { display: flex; gap: 6px; margin: 0 0 16px; }
-  #modes .chip { font-size: 14px; padding: 4px 14px; }
+  /* The tab bar: a line under all tabs, and an accent line under the selected tab. */
+  #modes { display: flex; gap: 4px; margin: 6px 0 20px; border-bottom: 1px solid var(--line); }
+  #modes [role="tab"] {
+    font: inherit;
+    font-size: 14px;
+    padding: 8px 14px;
+    margin-bottom: -1px;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 6px 6px 0 0;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  #modes [role="tab"]:hover { color: var(--ink); background: var(--accent-soft); }
+  #modes [role="tab"][aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+  #modes [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .lead { margin: 0 0 8px; color: var(--muted); }
-  #space { margin-top: 0; }
+  #space, #relax { margin-top: 0; }
   code, .mono { font-family: var(--mono); font-size: 0.92em; }
 
   #input {
@@ -191,14 +207,14 @@
   <header>
     <h1>mini-mol</h1>
     <p>Everything below is worked out in your browser, by the Rust crates compiled to WebAssembly.</p>
-    <nav id="modes">
-      <button class="chip on" type="button" data-mode="flat" aria-pressed="true">from SMILES</button>
-      <button class="chip" type="button" data-mode="space" aria-pressed="false">in three dimensions</button>
-      <button class="chip" type="button" data-mode="relax" aria-pressed="false">relax in 3D</button>
+    <nav id="modes" role="tablist" aria-label="Demo">
+      <button type="button" role="tab" id="tab-flat" data-mode="flat" aria-controls="flat" aria-selected="true">from SMILES</button>
+      <button type="button" role="tab" id="tab-space" data-mode="space" aria-controls="space" aria-selected="false" tabindex="-1">in three dimensions</button>
+      <button type="button" role="tab" id="tab-relax" data-mode="relax" aria-controls="relax" aria-selected="false" tabindex="-1">relax in 3D</button>
     </nav>
   </header>
 
-  <div id="flat">
+  <div id="flat" role="tabpanel" aria-labelledby="tab-flat">
   <p class="lead">Type a molecule as SMILES, with a name after it if you like.</p>
   <input id="input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
          aria-label="A molecule, as SMILES" placeholder="Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine">
@@ -223,7 +239,7 @@
   <footer>Point at anything that names atoms to see them in the drawing, and at an atom in the drawing to find its row.</footer>
   </div>
 
-  <section id="space" hidden>
+  <section id="space" role="tabpanel" aria-labelledby="tab-space" hidden>
     <h2>A molecule with coordinates <small>a component of the PDB's Chemical Component Dictionary, by its id or from its file</small></h2>
     <div id="space-bar">
       <input id="component" type="text" maxlength="5" spellcheck="false" autocomplete="off" autocapitalize="characters"
@@ -246,7 +262,7 @@
     </div>
   </section>
 
-  <section id="relax" hidden>
+  <section id="relax" role="tabpanel" aria-labelledby="tab-relax" hidden>
     <h2>Relax a molecule from SMILES <small>energy minimisation by the Universal Force Field, in a web worker</small></h2>
     <div id="relax-bar">
       <input id="relax-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
@@ -1405,17 +1421,33 @@ function mode(name) {
   $("space").hidden = name !== "space";
   $("relax").hidden = name !== "relax";
   if (name === "relax") relax.open();
-  for (const button of $("modes").children) {
-    button.classList.toggle("on", button.dataset.mode === name);
-    button.setAttribute("aria-pressed", button.dataset.mode === name);
+  for (const tab of $("modes").children) {
+    const selected = tab.dataset.mode === name;
+    tab.setAttribute("aria-selected", selected);
+    // Only the selected tab is in the Tab order. The arrow keys move between tabs.
+    tab.tabIndex = selected ? 0 : -1;
   }
 }
-$("modes").addEventListener("click", (event) => {
-  const name = event.target.dataset.mode;
-  if (!name) return;
+function choose(name) {
   mode(name);
   const smiles = $("input").value;
   history.replaceState(null, "", HASHES[name] ?? (smiles ? `#${encodeURIComponent(smiles)}` : location.pathname));
+}
+$("modes").addEventListener("click", (event) => {
+  const name = event.target.dataset.mode;
+  if (name) choose(name);
+});
+// Left and right arrow keys select the previous and next tab. Home and End
+// select the first and last tab.
+$("modes").addEventListener("keydown", (event) => {
+  const tabs = [...$("modes").children];
+  const at = tabs.indexOf(event.target);
+  const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[event.key];
+  if (at < 0 || to === undefined) return;
+  event.preventDefault();
+  const tab = tabs[(to + tabs.length) % tabs.length];
+  tab.focus();
+  choose(tab.dataset.mode);
 });
 
 const opened = Object.keys(HASHES).find((name) => HASHES[name] === location.hash) ?? "flat";
