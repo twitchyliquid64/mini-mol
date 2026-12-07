@@ -1,11 +1,14 @@
-//! Checks shared by the tests that read molecules from SMILES and from the
-//! CCD: what should hold of any atom's valence orbitals, and of rings
-//! against the orbitals of their atoms.
+//! Code shared by the tests that read molecules from SMILES and from the
+//! CCD: checks of the valence orbitals of atoms and of rings against the
+//! orbitals of their atoms, and a molecule with its atoms in another order.
 
 // Each test binary that includes this uses only some of it.
 #![allow(dead_code)]
 
-use mm_core::{AtomId, AtomRef, Block, Huckel, Hybridisation, Molecule, Occupant};
+use mm_core::{
+    AtomId, AtomRef, Block, Huckel, Hybridisation, Hydrogens, Molecule, MoleculeBuilder, Neighbour,
+    Occupant,
+};
 
 /// Checks every atom of `mol` that has orbitals (see [`check_atom`]), and
 /// gives how many were checked.
@@ -205,4 +208,48 @@ pub fn check_ion_shells(mol: &Molecule, label: &str) -> usize {
         checked += 1;
     }
     checked
+}
+
+/// The same molecule with its atoms in another order: atom `i` becomes
+/// atom `order(i)`.
+pub fn renumbered(mol: &Molecule, order: impl Fn(usize) -> usize) -> Molecule {
+    let n = mol.len();
+    let old: Vec<_> = mol.atoms().collect();
+    let mut from = vec![0; n];
+    for i in 0..n {
+        from[order(i)] = i;
+    }
+    let mut b = MoleculeBuilder::new();
+    let new: Vec<AtomId> = from.iter().map(|&i| b.add_atom(*old[i])).collect();
+    let id = |old: AtomId| new[order(old.index())];
+    for bond in mol.bonds() {
+        let (x, y) = bond.atoms();
+        if bond.is_aromatic() {
+            let order = bond.order().try_into().expect("single or double");
+            b.add_aromatic_bond(id(x), id(y), order).unwrap();
+        } else {
+            b.add_bond(id(x), id(y), bond.order()).unwrap();
+        }
+    }
+    for centre in mol.stereocentres() {
+        let neighbours = centre.neighbours().map(|n| match n {
+            Neighbour::Atom(a) => Neighbour::Atom(id(a)),
+            other => other,
+        });
+        b.set_tetrahedral(id(centre.centre()), neighbours, centre.winding())
+            .unwrap();
+    }
+    for bond in mol.bonds() {
+        if let Some(stereo) = bond.stereo() {
+            let (x, y) = bond.atoms();
+            let (beside_x, beside_y) = stereo.references();
+            b.set_bond_stereo(
+                (id(x), id(beside_x)),
+                (id(y), id(beside_y)),
+                stereo.geometry(),
+            )
+            .unwrap();
+        }
+    }
+    b.build(Hydrogens::AsStated).unwrap()
 }

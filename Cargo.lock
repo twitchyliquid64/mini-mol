@@ -197,6 +197,7 @@ name = "mm-parse"
 version = "0.0.1"
 dependencies = [
  "mm-core",
+ "mm-query",
  "mm-space",
  "nom",
  "thiserror",

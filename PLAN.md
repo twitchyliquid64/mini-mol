@@ -177,11 +177,13 @@ the crate that changes.
    with an error: component grouping, `@?`, chirality classes other than
    `@`/`@@`/`@TH1`/`@TH2`, and the RDKit extensions other than `^`
    (`z`, `Z`, ranges such as `D{2-3}`). These can come later.
-   Tests: grammar tests for the parser, and a table of about 150
-   (SMARTS, SMILES, number of unique matches) cases. The expected counts
-   come from RDKit, made with a script run once with
-   `uv run --with rdkit` (RDKit is not installed here) and kept in the
-   test file with the RDKit version. A case where our aromaticity or ring
+   Tests: grammar tests for the parser, and a table of (SMARTS, SMILES,
+   number of unique matches) cases: 154 patterns in 72 molecules, and 16
+   cases with stereo. The expected counts come from RDKit, made by
+   `crates/parse/tests/data/smarts_rdkit.py` with
+   `uv run --with rdkit` (RDKit is not installed here), and kept in
+   `smarts_rdkit.tsv` with the RDKit version. RDKit reads the molecules
+   with `removeHs=False`, so both keep their hydrogen atoms. A case where our aromaticity or ring
    model is different keeps our answer and has a comment that gives the
    reason.
 3. **Stereo.** `@`, `@@` and `@H` in a query become a chirality over the
@@ -200,8 +202,9 @@ the crate that changes.
 
 Property tests in phases 1 and 2: a molecule's own SMILES as a query
 always matches itself, and the number of unique matches does not change
-when the target atoms are renumbered (with a copy of the `renumbered`
-helper from `crates/parse/tests/smiles_write.rs`).
+when the target atoms are renumbered (with the `renumbered` helper, which
+moves from `crates/parse/tests/smiles_write.rs` to
+`crates/parse/tests/common`).
 
 ## Out of scope for now
 
@@ -218,8 +221,10 @@ of these needs this work first.
 ## Status
 
 - [x] Phase 1: model and matcher
-- [ ] Phase 2: SMARTS reader
-- [ ] Phase 3: stereo
+- [x] Phase 2: SMARTS reader. 11,105 counts from RDKit 2026.09.3 agree,
+  except two for azulene (see `crates/parse/tests/smarts_rdkit.rs`).
+- [x] Phase 3: stereo. It landed with phases 1 and 2: the matcher checks
+  it, and the SMARTS reader reads `@`, `@@`, `/` and `\`.
 - [ ] Phase 4: CLI, wasm, README
 
 ---

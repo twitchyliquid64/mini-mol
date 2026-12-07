@@ -9,8 +9,11 @@
 //!   molecules from them.
 //! - [`smiles`]: SMILES strings, such as `CCO` and `c1ccccc1`, parsed and
 //!   written.
+//! - [`smarts`]: SMARTS patterns, such as `[OX2H][CX4]`, parsed into
+//!   [`mm_query::Query`]s for substructure search.
 
 pub mod ccd;
 pub mod cif;
 pub mod mmcif;
+pub mod smarts;
 pub mod smiles;

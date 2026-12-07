@@ -8,6 +8,9 @@ use mm_core::{
 use mm_parse::ccd;
 use mm_parse::smiles::{self, write};
 
+mod common;
+use common::renumbered;
+
 fn read(input: &str) -> Molecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
@@ -95,50 +98,6 @@ fn signature(mol: &Molecule) -> Signature {
         centres,
         geometries,
     }
-}
-
-/// The same molecule with its atoms in another order: atom `i` becomes
-/// atom `order(i)`.
-fn renumbered(mol: &Molecule, order: impl Fn(usize) -> usize) -> Molecule {
-    let n = mol.len();
-    let old: Vec<_> = mol.atoms().collect();
-    let mut from = vec![0; n];
-    for i in 0..n {
-        from[order(i)] = i;
-    }
-    let mut b = MoleculeBuilder::new();
-    let new: Vec<AtomId> = from.iter().map(|&i| b.add_atom(*old[i])).collect();
-    let id = |old: AtomId| new[order(old.index())];
-    for bond in mol.bonds() {
-        let (x, y) = bond.atoms();
-        if bond.is_aromatic() {
-            let order = bond.order().try_into().expect("single or double");
-            b.add_aromatic_bond(id(x), id(y), order).unwrap();
-        } else {
-            b.add_bond(id(x), id(y), bond.order()).unwrap();
-        }
-    }
-    for centre in mol.stereocentres() {
-        let neighbours = centre.neighbours().map(|n| match n {
-            Neighbour::Atom(a) => Neighbour::Atom(id(a)),
-            other => other,
-        });
-        b.set_tetrahedral(id(centre.centre()), neighbours, centre.winding())
-            .unwrap();
-    }
-    for bond in mol.bonds() {
-        if let Some(stereo) = bond.stereo() {
-            let (x, y) = bond.atoms();
-            let (beside_x, beside_y) = stereo.references();
-            b.set_bond_stereo(
-                (id(x), id(beside_x)),
-                (id(y), id(beside_y)),
-                stereo.geometry(),
-            )
-            .unwrap();
-        }
-    }
-    b.build(Hydrogens::AsStated).unwrap()
 }
 
 const MOLECULES: &[&str] = &[
