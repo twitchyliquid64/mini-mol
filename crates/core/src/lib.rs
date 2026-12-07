@@ -33,5 +33,5 @@ pub use molecule::{
 };
 pub use orbitals::{Occupant, ValenceOrbitals};
 pub use periodic::{Block, Group, Period};
-pub use rings::{Huckel, Ring, RingId, RingSystem, RingSystemId};
+pub use rings::{Aromaticity, Huckel, Ring, RingId, RingSystem, RingSystemId};
 pub use stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};

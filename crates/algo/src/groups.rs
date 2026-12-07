@@ -1,6 +1,8 @@
 //! Finds the functional groups of a molecule: [`functional_groups`].
 
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Molecule, UnknownHydrogens};
+use mm_core::{
+    Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, Element, Molecule, UnknownHydrogens,
+};
 
 use crate::neutralise;
 
@@ -20,8 +22,7 @@ pub enum GroupKind {
     Alkene,
     /// A C≡C triple bond.
     Alkyne,
-    /// An aromatic ring: a ring that the input marks as aromatic, or a ring
-    /// that satisfies Hückel's rule.
+    /// A ring that is aromatic by [`Aromaticity::default`].
     Arene,
     /// An OH group on a carbon that has single bonds only.
     Alcohol(Degree),
@@ -114,6 +115,11 @@ pub struct FunctionalGroup {
 /// urea, a carbamate, an anhydride, an acyl halide, a sulfonate, a
 /// quaternary nitrogen and a nitrogen in an aromatic ring.
 ///
+/// An atom or bond is aromatic if it is in a ring that is aromatic by
+/// [`Aromaticity::default`], which is the rule that substructure search
+/// also uses. A ring that the source marks as aromatic but that fails
+/// Hückel's rule is therefore not a [`GroupKind::Arene`].
+///
 /// A group is reported even when it is part of a larger group, with one
 /// exception: the oxygens of an acid, ester, acetal or phosphate and the
 /// nitrogen of an amide are not also reported as an alcohol, ether or
@@ -192,11 +198,6 @@ fn single_bonds_only(atom: AtomRef<'_>) -> bool {
 fn multiple_to_hetero(atom: AtomRef<'_>) -> bool {
     atom.bonds()
         .any(|(bond, to)| bond.order() != BondOrder::Single && !is(to, Element::Carbon))
-}
-
-fn in_aromatic_ring(atom: AtomRef<'_>) -> bool {
-    atom.rings()
-        .any(|ring| ring.is_stated_aromatic() || ring.huckel() == Huckel::Aromatic)
 }
 
 /// Finds the groups of a C=O at carbon `c`: aldehyde, ketone, carboxylic
@@ -325,7 +326,7 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
                 .heavy_neighbours()
                 .filter(|to| is(*to, Element::Carbon))
                 .count();
-            if in_aromatic_ring(c) {
+            if c.in_aromatic_ring(Aromaticity::default()) {
                 GroupKind::Phenol
             } else if !single_bonds_only(c) {
                 GroupKind::Enol
@@ -338,7 +339,9 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
             }
         }
         Element::Oxygen if plain && carbons == 2 => GroupKind::Ether,
-        Element::Nitrogen if plain && !in_aromatic_ring(atom) => GroupKind::Amine(degree),
+        Element::Nitrogen if plain && !atom.in_aromatic_ring(Aromaticity::default()) => {
+            GroupKind::Amine(degree)
+        }
         Element::Nitrogen
             if around.len() == 1
                 && atom.bonds().all(|(bond, to)| {
@@ -348,7 +351,11 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
             GroupKind::Nitrile
         }
         Element::Sulfur if plain && carbons == 1 && atom.hydrogen_count() == 1 => GroupKind::Thiol,
-        Element::Sulfur if plain && carbons == 2 && !in_aromatic_ring(atom) => GroupKind::Sulfide,
+        Element::Sulfur
+            if plain && carbons == 2 && !atom.in_aromatic_ring(Aromaticity::default()) =>
+        {
+            GroupKind::Sulfide
+        }
         Element::Sulfur if single_bonds_only(atom) && carbons == 1 && around.len() == 2 => {
             // C–S–S–C. The code records the group at its first sulfur.
             let Some(other) = around.iter().find(|to| {
@@ -390,7 +397,7 @@ fn carbon_only(mol: &Molecule, found: &mut Found) {
     let aromatic: Vec<_> = mol
         .rings()
         .iter()
-        .filter(|ring| ring.is_stated_aromatic() || ring.huckel() == Huckel::Aromatic)
+        .filter(|ring| ring.is_aromatic(Aromaticity::default()))
         .collect();
     for ring in &aromatic {
         found.add(GroupKind::Arene, ring.atoms().to_vec());
@@ -405,9 +412,10 @@ fn carbon_only(mol: &Molecule, found: &mut Found) {
                 BondOrder::Double => GroupKind::Alkene,
                 BondOrder::Triple => GroupKind::Alkyne,
             };
-            let in_ring = |id| aromatic.iter().any(|ring| ring.contains(id));
-            let ring_bond = bond.is_aromatic() || (in_ring(atom.id()) && in_ring(to.id()));
-            if !ring_bond {
+            let in_aromatic_ring = aromatic
+                .iter()
+                .any(|ring| ring.bonds().contains(&bond.id()));
+            if !in_aromatic_ring {
                 found.add(kind, vec![atom.id(), to.id()]);
             }
         }

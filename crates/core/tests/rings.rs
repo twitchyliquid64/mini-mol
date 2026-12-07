@@ -2,7 +2,7 @@
 //! answers are known.
 
 use mm_core::{
-    AromaticOrder, Atom, BondOrder, BuildError, Element, Huckel, Hydrogens, Molecule,
+    AromaticOrder, Aromaticity, Atom, BondOrder, BuildError, Element, Huckel, Hydrogens, Molecule,
     MoleculeBuilder, RingMap, RingSystemMap,
 };
 
@@ -229,6 +229,33 @@ fn antiaromatic_and_non_aromatic_rings() {
     // Benzoquinone: two exocyclic C=O bonds leave 4 π electrons.
     let quinone = molecule("C O C C C O C C", "0=1 0-2 2=3 3-4 4=5 4-6 6=7 7-0");
     assert_eq!(huckels(&quinone), [Huckel::NotAromatic]);
+}
+
+#[test]
+fn the_aromaticity_rule_decides_a_ring_written_aromatic_that_fails_huckels_rule() {
+    // Cyclooctatetraene written with aromatic bonds has 8 π electrons.
+    let written = molecule("C C C C C C C C", &cycle(8, ':')).infer_hydrogens();
+    let [ring] = written.rings() else { panic!() };
+    assert!(ring.is_stated_aromatic());
+    assert_eq!(ring.huckel(), Huckel::NotAromatic);
+    assert!(!ring.is_aromatic(Aromaticity::Huckel));
+    assert!(ring.is_aromatic(Aromaticity::StatedOrHuckel));
+    assert!(!ring.is_aromatic(Aromaticity::default()));
+    assert_eq!(
+        ring.aromaticity_description(),
+        "written aromatic, though not by Hückel's rule"
+    );
+    let atom = written.atoms().next().unwrap();
+    assert!(!atom.in_aromatic_ring(Aromaticity::Huckel));
+    assert!(atom.in_aromatic_ring(Aromaticity::StatedOrHuckel));
+}
+
+#[test]
+fn both_aromaticity_rules_accept_a_kekule_benzene() {
+    let benzene = molecule("C C C C C C", &kekule_cycle(6));
+    let [ring] = benzene.rings() else { panic!() };
+    assert!(ring.is_aromatic(Aromaticity::Huckel));
+    assert!(ring.is_aromatic(Aromaticity::StatedOrHuckel));
 }
 
 #[test]

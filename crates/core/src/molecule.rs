@@ -32,7 +32,7 @@ use std::ops::Deref;
 use thiserror::Error;
 
 use crate::kekule::{self, KekuleError};
-use crate::rings::{Ring, RingId, RingSystem, RingSystemId, Rings, is_metal};
+use crate::rings::{Aromaticity, Ring, RingId, RingSystem, RingSystemId, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
 use crate::{AromaticOrder, Atom, AtomMap, Bond, BondId, BondOrder, Element, Formula};
 
@@ -1006,6 +1006,15 @@ impl<'m> AtomRef<'m> {
         rings.by_atom[self.id].iter().map(|&id| &rings.rings[id])
     }
 
+    /// Returns whether this atom is in at least one ring that is aromatic
+    /// by `rule` ([`Ring::is_aromatic`]).
+    ///
+    /// This differs from [`is_aromatic`](Self::is_aromatic), which returns
+    /// only the aromaticity that the source marked.
+    pub fn in_aromatic_ring(self, rule: Aromaticity) -> bool {
+        self.rings().any(|ring| ring.is_aromatic(rule))
+    }
+
     /// Iterates over the ring systems that contain this atom. There are
     /// none for an atom that is not in a ring, one for most ring atoms, and
     /// two or more for a spiro atom, which joins ring systems.
@@ -1041,7 +1050,9 @@ impl<'m> AtomRef<'m> {
     }
 
     /// Returns whether the source marked at least one bond of this atom as
-    /// aromatic. A lowercase SMILES atom has this meaning.
+    /// aromatic. A lowercase SMILES atom has this meaning. To test the
+    /// atom with a rule of aromaticity, use
+    /// [`in_aromatic_ring`](Self::in_aromatic_ring).
     pub fn is_aromatic(self) -> bool {
         self.bonds().any(|(bond, _)| bond.is_aromatic())
     }

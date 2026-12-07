@@ -145,6 +145,34 @@ impl Ring {
         self.huckel
     }
 
+    /// Returns whether the ring is aromatic by `rule`.
+    ///
+    /// A ring with an unknown result of Hückel's rule ([`Huckel::Unknown`])
+    /// is aromatic only if `rule` accepts the aromaticity of the source and
+    /// the source marked the ring as aromatic.
+    pub fn is_aromatic(&self, rule: Aromaticity) -> bool {
+        let huckel = self.huckel == Huckel::Aromatic;
+        match rule {
+            Aromaticity::Huckel => huckel,
+            Aromaticity::StatedOrHuckel => huckel || self.stated_aromatic,
+        }
+    }
+
+    /// Returns a description of the aromaticity of the ring, from the source
+    /// and from Hückel's rule, for a report to the user. If the two
+    /// disagree, the description says so. An example is `aromatic by
+    /// Hückel's rule, though not written so`.
+    pub fn aromaticity_description(&self) -> &'static str {
+        match (self.stated_aromatic, self.huckel) {
+            (true, Huckel::Aromatic) => "aromatic",
+            (false, Huckel::NotAromatic) => "not aromatic",
+            (false, Huckel::Aromatic) => "aromatic by Hückel's rule, though not written so",
+            (true, Huckel::NotAromatic) => "written aromatic, though not by Hückel's rule",
+            (true, Huckel::Unknown) => "written aromatic; Hückel's rule undecided",
+            (false, Huckel::Unknown) => "not written aromatic; Hückel's rule undecided",
+        }
+    }
+
     /// Returns the number of π electrons of the atoms of this ring alone,
     /// counted by the rules on [`Huckel`].
     ///
@@ -405,6 +433,27 @@ pub enum Huckel {
     /// depending on its hydrogens. [`Molecule::infer_hydrogens`] makes the
     /// counts known.
     Unknown,
+}
+
+/// The rule that decides whether a ring is aromatic.
+///
+/// The functional groups, the reactive sites, the substructure search and
+/// the hybridisation all use [`Aromaticity::default`], so that they agree
+/// about every ring.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Aromaticity {
+    /// The ring is aromatic if it is aromatic by Hückel's rule
+    /// ([`Ring::huckel`]). The aromaticity of the source is not used. The
+    /// result therefore does not depend on how the molecule was written:
+    /// a Kekulé form and an aromatic form of the same molecule give the
+    /// same result. This is the default.
+    #[default]
+    Huckel,
+    /// The ring is aromatic if the source marked it as aromatic
+    /// ([`Ring::is_stated_aromatic`]) or if it is aromatic by Hückel's rule.
+    /// Use this rule to accept the aromaticity of a trusted source, such as
+    /// the CCD, for a ring where Hückel's rule fails or is undecided.
+    StatedOrHuckel,
 }
 
 /// All ring data of a molecule, stored in its [`Molecule`].

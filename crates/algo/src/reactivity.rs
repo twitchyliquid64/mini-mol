@@ -10,7 +10,7 @@
 //! the intermediate that a chemist would draw.
 
 use mm_core::{
-    AtomId, AtomMap, AtomRef, BondOrder, Element, Huckel, Hybridisation, Molecule, Occupant,
+    Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, Element, Hybridisation, Molecule, Occupant,
     UnknownHydrogens,
 };
 
@@ -386,11 +386,6 @@ fn is(atom: AtomRef<'_>, element: Element) -> bool {
     atom.element == element
 }
 
-fn in_aromatic_ring(atom: AtomRef<'_>) -> bool {
-    atom.rings()
-        .any(|ring| ring.is_stated_aromatic() || ring.huckel() == Huckel::Aromatic)
-}
-
 /// Returns `true` for a sulfur or phosphorus with a terminal oxygen,
 /// written with a double bond or as S⁺–O⁻.
 fn has_oxo(atom: AtomRef<'_>) -> bool {
@@ -539,7 +534,7 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     {
         return;
     }
-    let aromatic = in_aromatic_ring(atom);
+    let aromatic = atom.in_aromatic_ring(Aromaticity::default());
     // Whether a lone pair pushes electrons into the bond, from a neighbour
     // of this carbon or of the other end.
     let pushed = |carbon: AtomRef<'_>| {
@@ -577,7 +572,7 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     let Some((system, part, cost)) = taking(pi, atom) else {
         return;
     };
-    let aromatic = in_aromatic_ring(atom);
+    let aromatic = atom.in_aromatic_ring(Aromaticity::default());
     // A system with acceptors at both ends, as in a maleimide or a
     // quinone, has a lower LUMO than its addition cost shows.
     let low = system.lumo.map_or(0.0, |lumo| (lumo + 0.3).max(0.0));

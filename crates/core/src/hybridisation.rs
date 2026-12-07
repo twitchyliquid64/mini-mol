@@ -28,7 +28,7 @@
 
 use crate::molecule::AtomRef;
 use crate::rings::is_metal;
-use crate::{Block, Element, Huckel};
+use crate::{Aromaticity, Block, Element};
 
 /// The hybridisation of an atom: the combination of its valence s and p
 /// orbitals that forms the orbitals of its bonds and lone pairs.
@@ -203,7 +203,7 @@ impl<'m> AtomRef<'m> {
         if self.lone_pairs()? == 0 {
             return Some(false);
         }
-        if self.rings().any(|ring| ring.huckel() == Huckel::Aromatic) {
+        if self.in_aromatic_ring(Aromaticity::default()) {
             return Some(true);
         }
         let second_period = matches!(

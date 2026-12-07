@@ -118,7 +118,7 @@ impl Bond {
     /// with a lowercase SMILES ring or the aromatic flag of the CCD.
     ///
     /// The value is copied from the input and is not checked. To test a ring
-    /// for aromaticity, use [`Ring::huckel`](crate::Ring::huckel).
+    /// for aromaticity, use [`Ring::is_aromatic`](crate::Ring::is_aromatic).
     pub const fn is_aromatic(&self) -> bool {
         self.aromatic
     }

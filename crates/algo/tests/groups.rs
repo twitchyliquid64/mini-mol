@@ -102,6 +102,12 @@ fn several_groups() {
 }
 
 #[test]
+fn a_ring_written_aromatic_that_fails_huckels_rule_is_not_an_arene() {
+    // Cyclooctatetraene has 8 π electrons. Its Kekulé form has four C=C.
+    assert_eq!(kinds("c1ccccccc1"), [Alkene; 4]);
+}
+
+#[test]
 fn charges_are_taken_off_first() {
     assert_eq!(kinds("CC(=O)[O-]"), [CarboxylicAcid]);
     assert_eq!(kinds("C[NH3+]"), [Amine(Primary)]);
