@@ -15,25 +15,25 @@
 //! - **Atoms in brackets** are expressions of primitives with the operators
 //!   `!` (not), `&` (and, high precedence), `,` (or) and `;` (and, low
 //!   precedence). Two primitives with no operator between them have `&`
-//!   between them. The primitives are in [`AtomPrimitive`]. The RDKit
-//!   extension `^0` to `^3` (hybridisation) is also read.
+//!   between them. The primitives are in [`AtomPrimitive`]. The reader also
+//!   reads the RDKit extension `^0` to `^3` (hybridisation).
 //! - **`H` in brackets** is the hydrogen element when it is the first
 //!   primitive, after an optional isotope, and the next character is `]`,
-//!   `+`, `-` or `:`, as in `[H]`, `[2H]` and `[H+]`. In every other place
-//!   it is a hydrogen count, as in `[CH3]`.
+//!   `+`, `-` or `:`, as in `[H]`, `[2H]` and `[H+]`. In all other
+//!   positions it is a hydrogen count, as in `[CH3]`.
 //! - **Bonds** are expressions of `-`, `=`, `#`, `:`, `~` and `@` with the
 //!   same operators. A bond with no symbol is a single or aromatic bond.
 //!   `/` and `\` are single bonds that also give the geometry of a double
 //!   bond, as in SMILES.
 //! - **Stereo.** `@` and `@@` give the chirality of an atom, and `/` and
-//!   `\` the geometry of a double bond, as in SMILES
-//!   ([`crate::smiles`]). The neighbour that the query does not write, the
-//!   `H` of `[C@H]` or the fourth neighbour of an atom with three, is
-//!   [`QueryNeighbour::Other`]. The stereo is tested only with
+//!   `\` give the geometry of a double bond, as in SMILES
+//!   ([`crate::smiles`]). A neighbour that the pattern does not write, such
+//!   as the `H` of `[C@H]` or the fourth neighbour of an atom with three,
+//!   is [`QueryNeighbour::Other`]. The matcher tests the stereo only with
 //!   [`Stereo::Checked`](mm_query::Stereo::Checked). A mark on an atom with
 //!   fewer than three neighbours, as in `[C@@H]` alone, has no effect, as
 //!   in RDKit.
-//! - **Recursive SMARTS.** `$(...)` holds at an atom if the inner pattern
+//! - **Recursive SMARTS.** `$(...)` is true at an atom if the inner pattern
 //!   has a match with its first atom at that atom.
 //! - **Atom classes.** `[C:1]` gives the atom class 1. The class has no
 //!   effect on matching.
@@ -42,6 +42,11 @@
 //! chirality classes other than `@TH1` and `@TH2`, the quadruple bond `$`,
 //! ring numbers written as `%(nnn)`, and the RDKit extensions other than
 //! `^` (`z`, `Z` and ranges such as `D{2-3}`).
+//!
+//! nom parses the tokens. A `Reader` builds the query from the tokens, one
+//! token at a time, as the SMILES reader does. An error holds the input
+//! that remains at the position of the problem. [`parse`] converts that
+//! position to a byte offset.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -50,6 +55,15 @@ use mm_core::{Element, Geometry, Hybridisation, Winding};
 use mm_query::{
     AtomPrimitive, BondPrimitive, Expr, Query, QueryAtomId, QueryBuilder, QueryError,
     QueryNeighbour,
+};
+use nom::{
+    IResult, Parser,
+    branch::alt,
+    bytes::complete::tag,
+    character::complete::{char, digit1, one_of, satisfy},
+    combinator::{cut, opt, peek, recognize, value, verify},
+    multi::many0,
+    sequence::{preceded, terminated},
 };
 use thiserror::Error;
 
@@ -72,10 +86,7 @@ impl Error {
     /// assert_eq!(error.pointed(input), "not SMARTS\n  C[C;Q]\n      ^");
     /// ```
     pub fn pointed(&self, input: &str) -> String {
-        // An offset past the end, or inside a character, points to the end.
-        let before = input.get(..self.offset).unwrap_or(input);
-        let column = before.chars().count();
-        format!("{}\n  {input}\n  {}^", self.kind, " ".repeat(column))
+        crate::pointed(&self.kind, self.offset, input)
     }
 }
 
@@ -95,8 +106,6 @@ pub enum ErrorKind {
     MisplacedBond,
     #[error("a ring number must follow an atom")]
     MisplacedRingNumber,
-    #[error("a branch must follow an atom")]
-    MisplacedBranch,
     #[error("a '.' must come between two atoms")]
     MisplacedDot,
     #[error("a branch must hold an atom")]
@@ -142,104 +151,158 @@ pub enum ErrorKind {
 /// Returns an [`struct@Error`] with the byte offset of the problem if the
 /// input is not valid SMARTS or uses a feature that is not supported.
 pub fn parse(input: &str) -> Result<Query, Error> {
-    let mut cursor = Cursor { input, pos: 0 };
-    let query = pattern(&mut cursor, false)?;
-    match cursor.peek() {
-        None => Ok(query),
-        Some(_) => Err(cursor.error(ErrorKind::Syntax)),
+    let error = |fail: Fail<'_>| Error {
+        offset: input.len() - fail.at.len(),
+        kind: fail.kind,
+    };
+    match pattern(input, false) {
+        Ok(("", query)) => Ok(query),
+        Ok((rest, _)) => Err(error(Fail::syntax(rest))),
+        Err(nom::Err::Error(fail) | nom::Err::Failure(fail)) => Err(error(fail)),
+        // The parsers are all `complete` parsers, which never ask for more
+        // input. Treat the case as an error at the end.
+        Err(nom::Err::Incomplete(_)) => Err(error(Fail::syntax(""))),
     }
 }
 
-/// A position in the input.
-struct Cursor<'a> {
-    input: &'a str,
-    pos: usize,
+/// An error at a position in the input. `at` is the input that remains at
+/// that position.
+#[derive(Debug, Clone, PartialEq)]
+struct Fail<'a> {
+    at: &'a str,
+    kind: ErrorKind,
 }
 
-impl Cursor<'_> {
-    fn peek(&self) -> Option<char> {
-        self.input[self.pos..].chars().next()
-    }
-
-    fn peek_second(&self) -> Option<char> {
-        self.input[self.pos..].chars().nth(1)
-    }
-
-    fn rest(&self) -> &str {
-        &self.input[self.pos..]
-    }
-
-    fn bump(&mut self) -> Option<char> {
-        let c = self.peek()?;
-        self.pos += c.len_utf8();
-        Some(c)
-    }
-
-    /// Consumes `c` if it is the next character.
-    fn eat(&mut self, c: char) -> bool {
-        let found = self.peek() == Some(c);
-        if found {
-            self.pos += c.len_utf8();
+impl<'a> Fail<'a> {
+    fn syntax(at: &'a str) -> Fail<'a> {
+        Fail {
+            at,
+            kind: ErrorKind::Syntax,
         }
-        found
-    }
-
-    /// Consumes `prefix` if the input continues with it.
-    fn eat_str(&mut self, prefix: &str) -> bool {
-        let found = self.rest().starts_with(prefix);
-        if found {
-            self.pos += prefix.len();
-        }
-        found
-    }
-
-    fn error(&self, kind: ErrorKind) -> Error {
-        Error {
-            offset: self.pos,
-            kind,
-        }
-    }
-
-    /// Reads a decimal number, if the next character is a digit.
-    fn number(&mut self) -> Result<Option<u32>, Error> {
-        let start = self.pos;
-        let digits = self.rest().chars().take_while(char::is_ascii_digit).count();
-        if digits == 0 {
-            return Ok(None);
-        }
-        self.pos += digits;
-        self.input[start..self.pos]
-            .parse()
-            .map(Some)
-            .map_err(|_| Error {
-                offset: start,
-                kind: ErrorKind::NumberTooLarge,
-            })
-    }
-
-    /// Reads a number that must fit in `T`.
-    fn small<T: TryFrom<u32>>(&mut self, start: usize) -> Result<Option<T>, Error> {
-        self.number()?
-            .map(|n| {
-                T::try_from(n).map_err(|_| Error {
-                    offset: start,
-                    kind: ErrorKind::NumberTooLarge,
-                })
-            })
-            .transpose()
     }
 }
 
-// The structure: atoms, bonds, branches, ring closures and dots.
+impl<'a> nom::error::ParseError<&'a str> for Fail<'a> {
+    fn from_error_kind(at: &'a str, _: nom::error::ErrorKind) -> Fail<'a> {
+        Fail::syntax(at)
+    }
 
-/// A bond as written: its expression, its direction mark, and its text,
-/// which tells whether the two ends of a ring closure agree.
+    /// Keeps the innermost error, because it is the most specific.
+    fn append(_: &'a str, _: nom::error::ErrorKind, other: Fail<'a>) -> Fail<'a> {
+        other
+    }
+}
+
+type Parsed<'a, T> = IResult<&'a str, T, Fail<'a>>;
+
+/// Returns an error that stops the parse. `alt` does not try another
+/// branch after this error.
+fn fail<T>(at: &str, kind: ErrorKind) -> Parsed<'_, T> {
+    Err(nom::Err::Failure(Fail { at, kind }))
+}
+
+/// Converts a recoverable error to an error that stops the parse, as
+/// [`cut`] does.
+fn committed<T>(result: Parsed<'_, T>) -> Parsed<'_, T> {
+    result.map_err(|e| match e {
+        nom::Err::Error(fail) => nom::Err::Failure(fail),
+        other => other,
+    })
+}
+
+/// Parses a pattern: atoms, bonds, branches, ring closures and dots. A
+/// `nested` pattern is the inside of `$(...)`. It ends at the `)` that
+/// closes no branch, and does not consume that `)`.
+fn pattern(input: &str, nested: bool) -> Parsed<'_, Query> {
+    let mut reader = Reader::default();
+    let mut rest = input;
+    loop {
+        match rest.chars().next() {
+            None if nested => return fail(input, ErrorKind::UnclosedRecursion),
+            None => break,
+            Some(')') if nested && reader.branches.is_empty() => break,
+            // The bracket of the outer atom ends before the `)`.
+            Some(']') if nested => return fail(input, ErrorKind::UnclosedRecursion),
+            Some(_) => {}
+        }
+        let (next, token) = token(rest)?;
+        reader.read(token, rest).map_err(nom::Err::Failure)?;
+        rest = next;
+    }
+    let query = reader.finish(input).map_err(nom::Err::Failure)?;
+    Ok((rest, query))
+}
+
+// Tokens.
+
+enum Token<'a> {
+    Atom(ParsedAtom),
+    Bond(WrittenBond<'a>),
+    Ring(u8),
+    Open,
+    Close,
+    Dot,
+}
+
+fn token(input: &str) -> Parsed<'_, Token<'_>> {
+    alt((
+        atom.map(Token::Atom),
+        bond.map(Token::Bond),
+        ring_number.map(Token::Ring),
+        char('(').map(|_| Token::Open),
+        char(')').map(|_| Token::Close),
+        char('.').map(|_| Token::Dot),
+        quadruple_bond,
+    ))
+    .parse(input)
+}
+
+/// Rejects the quadruple bond `$`.
+fn quadruple_bond(input: &str) -> Parsed<'_, Token<'_>> {
+    char('$').parse(input)?;
+    fail(input, ErrorKind::Unsupported("the quadruple bond $"))
+}
+
+/// Parses a ring number: `1`, or `%12` for two digits.
+fn ring_number(input: &str) -> Parsed<'_, u8> {
+    if input.starts_with("%(") {
+        return fail(
+            input,
+            ErrorKind::Unsupported("a ring number written as %(n)"),
+        );
+    }
+    alt((
+        preceded(char('%'), cut(recognize((digit, digit))))
+            .map(|n: &str| n.parse().expect("two digits are a number from 0 to 99")),
+        digit.map(|c| c as u8 - b'0'),
+    ))
+    .parse(input)
+}
+
+fn digit(input: &str) -> Parsed<'_, char> {
+    satisfy(|c| c.is_ascii_digit()).parse(input)
+}
+
+/// Parses a decimal number that fits in `T`.
+fn number<T: TryFrom<u32>>(input: &str) -> Parsed<'_, T> {
+    let (rest, digits) = digit1.parse(input)?;
+    match digits.parse::<u32>().ok().and_then(|n| T::try_from(n).ok()) {
+        Some(n) => Ok((rest, n)),
+        None => fail(input, ErrorKind::NumberTooLarge),
+    }
+}
+
+// Bonds.
+
+/// A bond as written: its expression, its direction mark, its text and its
+/// position. The reader compares the texts of the two ends of a ring
+/// closure.
 #[derive(Debug, Clone)]
 struct WrittenBond<'a> {
     expr: Expr<BondPrimitive>,
     direction: Option<Direction>,
     text: &'a str,
-    offset: usize,
+    at: &'a str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,556 +320,190 @@ impl Direction {
     }
 }
 
-/// An open ring closure: the atom, the bond written there, the offset of
-/// the digit, and the index of the ring among the neighbours of the atom.
-struct OpenRing<'a> {
-    atom: QueryAtomId,
-    bond: Option<WrittenBond<'a>>,
-    offset: usize,
-    place: usize,
-}
-
-/// What the reader knows about an atom beyond its expression.
-struct WrittenAtom {
-    id: QueryAtomId,
-    offset: usize,
-    /// The atoms bonded to this atom, in the order written. `None` is a
-    /// ring that is not closed yet.
-    neighbours: Vec<Option<QueryAtomId>>,
-    /// Whether the atom was written bonded to the atom before it. That atom
-    /// is then its first neighbour.
-    reached: bool,
-    chirality: Option<Winding>,
-    /// Whether the atom has `H` or `H1` in its top-level conjunction, which
-    /// `@` and `@@` count as a neighbour.
-    one_hydrogen: bool,
-}
-
-/// Reads a pattern: atoms joined by bonds, branches, ring closures and
-/// dots. A `nested` pattern is the inside of `$(...)`: it ends at the `)`
-/// that closes no branch.
-fn pattern(cursor: &mut Cursor<'_>, nested: bool) -> Result<Query, Error> {
-    let start = cursor.pos;
-    let mut builder = QueryBuilder::new();
-    let mut atoms: Vec<WrittenAtom> = Vec::new();
-    let mut previous: Option<QueryAtomId> = None;
-    let mut pending: Option<WrittenBond<'_>> = None;
-    // Open branches: the atom each returns to, the atom count when it
-    // opened, and its offset.
-    let mut branches: Vec<(QueryAtomId, usize, usize)> = Vec::new();
-    let mut rings: HashMap<u8, OpenRing<'_>> = HashMap::new();
-    // Bonds with a direction mark, from the first atom to the second.
-    let mut directions: Vec<(QueryAtomId, QueryAtomId, Direction)> = Vec::new();
-    // Bonds written as a single `=`, which `/` and `\` can give a geometry.
-    let mut doubles: Vec<(QueryAtomId, QueryAtomId)> = Vec::new();
-
-    loop {
-        let offset = cursor.pos;
-        let Some(c) = cursor.peek() else {
-            if nested {
-                return Err(Error {
-                    offset: start,
-                    kind: ErrorKind::UnclosedRecursion,
-                });
-            }
-            break;
-        };
-        match c {
-            '(' => {
-                cursor.bump();
-                // A branch with no atom before it groups components.
-                let Some(atom) = previous else {
-                    return Err(Error {
-                        offset,
-                        kind: ErrorKind::Unsupported("component grouping"),
-                    });
-                };
-                if let Some(bond) = &pending {
-                    return Err(misplaced_bond(bond.offset));
-                }
-                branches.push((atom, atoms.len(), offset));
-            }
-            ')' => {
-                let Some((root, count, _)) = branches.pop() else {
-                    if nested {
-                        break;
-                    }
-                    return Err(cursor.error(ErrorKind::UnmatchedClose));
-                };
-                cursor.bump();
-                if let Some(bond) = &pending {
-                    return Err(misplaced_bond(bond.offset));
-                }
-                if atoms.len() == count {
-                    return Err(Error {
-                        offset,
-                        kind: ErrorKind::EmptyBranch,
-                    });
-                }
-                previous = Some(root);
-            }
-            '.' => {
-                cursor.bump();
-                if previous.is_none() || pending.is_some() {
-                    return Err(Error {
-                        offset,
-                        kind: ErrorKind::MisplacedDot,
-                    });
-                }
-                previous = None;
-            }
-            '0'..='9' | '%' => {
-                let number = ring_number(cursor)?;
-                let Some(atom) = previous else {
-                    return Err(Error {
-                        offset,
-                        kind: ErrorKind::MisplacedRingNumber,
-                    });
-                };
-                let bond = pending.take();
-                match rings.remove(&number) {
-                    None => {
-                        let place = atoms[atom.index()].neighbours.len();
-                        atoms[atom.index()].neighbours.push(None);
-                        rings.insert(
-                            number,
-                            OpenRing {
-                                atom,
-                                bond,
-                                offset,
-                                place,
-                            },
-                        );
-                    }
-                    Some(open) => {
-                        let at_close = bond;
-                        if let (Some(a), Some(b)) = (plain(&open.bond), plain(&at_close))
-                            && a.text != b.text
-                        {
-                            return Err(Error {
-                                offset,
-                                kind: ErrorKind::RingBondConflict(number),
-                            });
-                        }
-                        // A direction applies from the atom it is written
-                        // on. The bond starts at the atom that opened the
-                        // ring, so a mark at the closing digit is reversed.
-                        let reversed = at_close.clone().map(|mut b| {
-                            b.direction = b.direction.map(Direction::reversed);
-                            b
-                        });
-                        let written = plain(&open.bond)
-                            .or(plain(&at_close))
-                            .or(open.bond)
-                            .or(reversed);
-                        let opened = open.atom;
-                        link(
-                            &mut builder,
-                            (opened, atom),
-                            written,
-                            offset,
-                            &mut directions,
-                            &mut doubles,
-                        )?;
-                        atoms[opened.index()].neighbours[open.place] = Some(atom);
-                        atoms[atom.index()].neighbours.push(Some(opened));
-                    }
-                }
-            }
-            '-' | '=' | '#' | ':' | '~' | '@' | '/' | '\\' | '!' => {
-                if previous.is_none() || pending.is_some() {
-                    return Err(cursor.error(ErrorKind::MisplacedBond));
-                }
-                pending = Some(bond(cursor)?);
-            }
-            '$' => return Err(cursor.error(ErrorKind::Unsupported("the quadruple bond $"))),
-            // The bracket of the outer atom ends before the `)`.
-            ']' if nested => {
-                return Err(Error {
-                    offset: start,
-                    kind: ErrorKind::UnclosedRecursion,
-                });
-            }
-            _ => {
-                let parsed = atom(cursor)?;
-                let id = builder.add_atom(parsed.expr);
-                if let Some(class) = parsed.class {
-                    builder
-                        .set_class(id, class)
-                        .expect("the atom was just added");
-                }
-                atoms.push(WrittenAtom {
-                    id,
-                    offset,
-                    neighbours: Vec::new(),
-                    reached: previous.is_some(),
-                    chirality: parsed.chirality,
-                    one_hydrogen: parsed.one_hydrogen,
-                });
-                if let Some(prev) = previous {
-                    link(
-                        &mut builder,
-                        (prev, id),
-                        pending.take(),
-                        offset,
-                        &mut directions,
-                        &mut doubles,
-                    )?;
-                    atoms[id.index()].neighbours.push(Some(prev));
-                    atoms[prev.index()].neighbours.push(Some(id));
-                }
-                previous = Some(id);
-            }
+/// Parses a bond: `/` or `\` alone, or a bond expression.
+fn bond(input: &str) -> Parsed<'_, WrittenBond<'_>> {
+    let directed = alt((
+        value(Direction::Up, char('/')),
+        value(Direction::Down, char('\\')),
+    ));
+    let (rest, direction) = opt(directed).parse(input)?;
+    let (rest, expr) = match direction {
+        Some(_) if rest.starts_with(['/', '\\', '!', '&', ',', ';']) => {
+            return fail(rest, ErrorKind::NestedDirection);
         }
-    }
-
-    if let Some(bond) = pending {
-        return Err(misplaced_bond(bond.offset));
-    }
-    if let Some(&(_, _, at)) = branches.last() {
-        return Err(Error {
-            offset: at,
-            kind: ErrorKind::UnclosedBranch,
-        });
-    }
-    if let Some((&number, open)) = rings.iter().min_by_key(|(_, r)| r.offset) {
-        return Err(Error {
-            offset: open.offset,
-            kind: ErrorKind::UnclosedRing(number),
-        });
-    }
-    if atoms.is_empty() {
-        return Err(Error {
-            offset: start,
-            kind: ErrorKind::Empty,
-        });
-    }
-    centres(&mut builder, &atoms)?;
-    double_bonds(&mut builder, &atoms, &directions, &doubles)?;
-    Ok(builder.build())
-}
-
-/// Returns the bond written at one end of a ring closure if it has no
-/// direction mark.
-fn plain<'a>(bond: &Option<WrittenBond<'a>>) -> Option<WrittenBond<'a>> {
-    bond.clone().filter(|b| b.direction.is_none())
-}
-
-/// Adds the bond between `a` and `b` as written. With nothing written, the
-/// bond is single or aromatic.
-fn link(
-    builder: &mut QueryBuilder,
-    (a, b): (QueryAtomId, QueryAtomId),
-    written: Option<WrittenBond<'_>>,
-    offset: usize,
-    directions: &mut Vec<(QueryAtomId, QueryAtomId, Direction)>,
-    doubles: &mut Vec<(QueryAtomId, QueryAtomId)>,
-) -> Result<(), Error> {
-    let expr = written
-        .as_ref()
-        .map_or_else(BondPrimitive::unwritten, |w| w.expr.clone());
-    if expr == Expr::Primitive(BondPrimitive::Double) {
-        doubles.push((a, b));
-    }
-    if let Some(direction) = written.as_ref().and_then(|w| w.direction) {
-        directions.push((a, b, direction));
-    }
-    builder.add_bond(a, b, expr).map_err(|e| Error {
-        offset,
-        kind: e.into(),
-    })?;
-    Ok(())
-}
-
-fn misplaced_bond(offset: usize) -> Error {
-    Error {
-        offset,
-        kind: ErrorKind::MisplacedBond,
-    }
-}
-
-/// Reads a ring number: `1`, or `%12` for two digits.
-fn ring_number(cursor: &mut Cursor<'_>) -> Result<u8, Error> {
-    let offset = cursor.pos;
-    if cursor.eat('%') {
-        if cursor.peek() == Some('(') {
-            return Err(cursor.error(ErrorKind::Unsupported("a ring number written as %(n)")));
+        Some(_) => (rest, BondPrimitive::Single.into()),
+        None => {
+            let (rest, items) = expression(input, bond_operand, Vec::new())?;
+            let (expr, _) = split_chirality(items, input)?;
+            (rest, expr)
         }
-        let digits: String = cursor.rest().chars().take(2).collect();
-        if digits.len() != 2 || !digits.chars().all(|c| c.is_ascii_digit()) {
-            return Err(Error {
-                offset,
-                kind: ErrorKind::Syntax,
-            });
-        }
-        cursor.pos += 2;
-        return Ok(digits.parse().expect("two digits"));
-    }
-    let digit = cursor.bump().expect("the caller saw a digit");
-    Ok(digit as u8 - b'0')
-}
-
-/// Sets the chirality of each atom written with `@` or `@@`.
-fn centres(builder: &mut QueryBuilder, atoms: &[WrittenAtom]) -> Result<(), Error> {
-    for atom in atoms {
-        let Some(winding) = atom.chirality else {
-            continue;
-        };
-        let fail = || Error {
-            offset: atom.offset,
-            kind: ErrorKind::ChiralityNeighbours,
-        };
-        let mut neighbours: Vec<QueryNeighbour> = atom
-            .neighbours
-            .iter()
-            .map(|n| QueryNeighbour::Atom(n.expect("every ring is closed")))
-            .collect();
-        match (neighbours.len(), atom.one_hydrogen) {
-            // With fewer than three neighbours, the mark cannot select a
-            // configuration. RDKit also accepts it and ignores it.
-            (0..=2, _) => continue,
-            (4, false) => {}
-            // The hydrogen, or the fourth neighbour that is not written,
-            // takes the position of the atom itself: after the previous
-            // atom, if there is one.
-            (3, _) => neighbours.insert(usize::from(atom.reached), QueryNeighbour::Other),
-            _ => return Err(fail()),
-        }
-        let neighbours: [QueryNeighbour; 4] = neighbours.try_into().map_err(|_| fail())?;
-        builder
-            .set_chirality(atom.id, neighbours, winding).map_err(|e| Error {
-            offset: atom.offset,
-            kind: e.into(),
-        })?;
-    }
-    Ok(())
-}
-
-/// Sets the geometry of each `=` bond that has a `/` or `\` neighbour at
-/// both ends, as the SMILES reader does.
-fn double_bonds(
-    builder: &mut QueryBuilder,
-    atoms: &[WrittenAtom],
-    directions: &[(QueryAtomId, QueryAtomId, Direction)],
-    doubles: &[(QueryAtomId, QueryAtomId)],
-) -> Result<(), Error> {
-    if directions.is_empty() {
-        return Ok(());
-    }
-    // For each marked bond, in both directions: whether the second atom is
-    // above the first.
-    let above: HashMap<(QueryAtomId, QueryAtomId), bool> = directions
-        .iter()
-        .flat_map(|&(a, b, d)| [((a, b), d == Direction::Up), ((b, a), d == Direction::Down)])
-        .collect();
-    // Finds a marked neighbour of `end` that is not `other`, and whether it
-    // is above `end`.
-    let marked = |end: QueryAtomId, other: QueryAtomId| {
-        let mut found: Option<(QueryAtomId, bool)> = None;
-        for n in atoms[end.index()].neighbours.iter().flatten() {
-            let Some(&side) = above.get(&(end, *n)).filter(|_| *n != other) else {
-                continue;
-            };
-            if found.is_some_and(|(_, earlier)| earlier == side) {
-                return Err(Error {
-                    offset: atoms[end.index()].offset,
-                    kind: ErrorKind::ConflictingDirections,
-                });
-            }
-            found.get_or_insert((*n, side));
-        }
-        Ok(found)
     };
-    for &(a, b) in doubles {
-        let (Some((beside_a, a_above)), Some((beside_b, b_above))) = (marked(a, b)?, marked(b, a)?)
-        else {
-            continue;
-        };
-        let geometry = if a_above == b_above {
-            Geometry::Cis
-        } else {
-            Geometry::Trans
-        };
-        builder
-            .set_double_bond((a, beside_a), (b, beside_b), geometry)
-            .map_err(|e| Error {
-                offset: atoms[a.index()].offset,
-                kind: e.into(),
-            })?;
+    let text = &input[..input.len() - rest.len()];
+    Ok((
+        rest,
+        WrittenBond {
+            expr,
+            direction,
+            text,
+            at: input,
+        },
+    ))
+}
+
+/// Parses one operand of a bond expression.
+fn bond_operand(input: &str) -> Parsed<'_, Expr<Item<BondPrimitive>>> {
+    if input.starts_with(['/', '\\']) {
+        return fail(input, ErrorKind::NestedDirection);
     }
-    Ok(())
-}
-
-// Bonds.
-
-/// Reads a bond expression.
-fn bond<'a>(cursor: &mut Cursor<'a>) -> Result<WrittenBond<'a>, Error> {
-    let offset = cursor.pos;
-    let direction = match cursor.peek() {
-        Some('/') => Some(Direction::Up),
-        Some('\\') => Some(Direction::Down),
-        _ => None,
-    };
-    let expr = if direction.is_some() {
-        cursor.bump();
-        BondPrimitive::Single.into()
-    } else {
-        expression(cursor, bond_primitive, is_bond_primitive_start)?
-    };
-    if direction.is_some() && matches!(cursor.peek(), Some('/' | '\\' | '!' | '&' | ',' | ';')) {
-        return Err(cursor.error(ErrorKind::NestedDirection));
-    }
-    Ok(WrittenBond {
-        expr,
-        direction,
-        text: &cursor.input[offset..cursor.pos],
-        offset,
-    })
-}
-
-fn is_bond_primitive_start(c: char) -> bool {
-    matches!(c, '-' | '=' | '#' | ':' | '~' | '@' | '!')
-}
-
-fn bond_primitive(cursor: &mut Cursor<'_>) -> Result<Expr<Item<BondPrimitive>>, Error> {
-    let primitive = match cursor.peek() {
-        Some('-') => BondPrimitive::Single,
-        Some('=') => BondPrimitive::Double,
-        Some('#') => BondPrimitive::Triple,
-        Some(':') => BondPrimitive::Aromatic,
-        Some('~') => BondPrimitive::Any,
-        Some('@') => BondPrimitive::Ring,
-        Some('/' | '\\') => return Err(cursor.error(ErrorKind::NestedDirection)),
-        _ => return Err(cursor.error(ErrorKind::Syntax)),
-    };
-    cursor.bump();
-    Ok(Expr::Primitive(Item::Primitive(primitive)))
+    alt((
+        value(BondPrimitive::Single, char('-')),
+        value(BondPrimitive::Double, char('=')),
+        value(BondPrimitive::Triple, char('#')),
+        value(BondPrimitive::Aromatic, char(':')),
+        value(BondPrimitive::Any, char('~')),
+        value(BondPrimitive::Ring, char('@')),
+    ))
+    .map(|p| Expr::Primitive(Item::Primitive(p)))
+    .parse(input)
 }
 
 // Expressions, for atoms and bonds.
 
-/// Reads one operand of an expression. An element symbol is an
-/// expression of two primitives, the element and its aromaticity, so that
-/// `!c` and `[c,n]` apply to both together.
-type Reader<P> = fn(&mut Cursor<'_>) -> Result<Expr<Item<P>>, Error>;
-
-/// One operand of an expression: a primitive, or a mark that is not a
-/// primitive (the chirality of an atom).
+/// One operand of an expression: a primitive, or the chirality of an atom.
+/// The chirality is not a primitive.
 #[derive(Debug, Clone, PartialEq)]
 enum Item<P> {
     Primitive(P),
     Chirality(Winding),
 }
 
-/// Reads an expression with the operators `!`, `&`, `,` and `;`. `starts`
-/// tells whether a character can start a primitive, which gives the
-/// implicit `&`.
-fn expression<P>(
-    cursor: &mut Cursor<'_>,
-    primitive: Reader<P>,
-    starts: fn(char) -> bool,
-) -> Result<Expr<P>, Error> {
-    let items = expression_items(cursor, primitive, starts)?;
-    let (expr, chirality) = split_chirality(items, cursor.pos)?;
-    match chirality {
-        None => Ok(expr),
-        Some(_) => Err(cursor.error(ErrorKind::Syntax)),
-    }
+/// A parser of one operand of an expression. For an element symbol, the
+/// operand is an expression of two primitives, the element and its
+/// aromaticity, so that `!c` and `[c,n]` apply to the two together.
+type Operand<P> = for<'a> fn(&'a str) -> Parsed<'a, Expr<Item<P>>>;
+
+/// Parses an expression with the operators `!`, `&`, `,` and `;`. `;` has
+/// the lowest precedence, then `,`, then `&`. Two operands with no
+/// operator between them have `&` between them. `head` holds operands that
+/// are already parsed. They start the first `&` group.
+fn expression<'a, P>(
+    input: &'a str,
+    operand: Operand<P>,
+    head: Vec<Expr<Item<P>>>,
+) -> Parsed<'a, Expr<Item<P>>> {
+    let (rest, first) = any_of(input, operand, head)?;
+    let (rest, more) = many0(preceded(
+        char(';'),
+        cut(|i: &'a str| any_of(i, operand, Vec::new())),
+    ))
+    .parse(rest)?;
+    Ok((rest, joined(first, more, Expr::And)))
 }
 
-/// Reads an expression and keeps the chirality marks in it.
-fn expression_items<P>(
-    cursor: &mut Cursor<'_>,
-    primitive: Reader<P>,
-    starts: fn(char) -> bool,
-) -> Result<Expr<Item<P>>, Error> {
-    // `;` binds most loosely, then `,`, then `&` and no operator.
-    let mut low = Vec::new();
-    loop {
-        let mut or = Vec::new();
-        loop {
-            let mut and = Vec::new();
-            loop {
-                and.push(unary(cursor, primitive)?);
-                if cursor.eat('&') {
-                    continue;
-                }
-                if cursor.peek().is_some_and(starts) {
-                    continue;
-                }
-                break;
-            }
-            or.push(flatten(and, Expr::And));
-            if !cursor.eat(',') {
-                break;
-            }
-        }
-        low.push(flatten(or, Expr::Or));
-        if !cursor.eat(';') {
-            break;
-        }
-    }
-    Ok(flatten(low, Expr::And))
+/// Parses operands joined by `,`.
+fn any_of<'a, P>(
+    input: &'a str,
+    operand: Operand<P>,
+    head: Vec<Expr<Item<P>>>,
+) -> Parsed<'a, Expr<Item<P>>> {
+    let (rest, first) = all_of(input, operand, head)?;
+    let (rest, more) = many0(preceded(
+        char(','),
+        cut(|i: &'a str| all_of(i, operand, Vec::new())),
+    ))
+    .parse(rest)?;
+    Ok((rest, joined(first, more, Expr::Or)))
 }
 
-fn unary<P>(cursor: &mut Cursor<'_>, primitive: Reader<P>) -> Result<Expr<Item<P>>, Error> {
-    if cursor.eat('!') {
-        return Ok(unary(cursor, primitive)?.negated());
-    }
-    primitive(cursor)
-}
-
-/// Returns the one operand, or the operands joined by `join`.
-fn flatten<P>(mut items: Vec<Expr<P>>, join: fn(Vec<Expr<P>>) -> Expr<P>) -> Expr<P> {
-    if items.len() == 1 {
-        items.pop().expect("one item")
+/// Parses operands joined by `&` or by no operator.
+fn all_of<'a, P>(
+    input: &'a str,
+    operand: Operand<P>,
+    head: Vec<Expr<Item<P>>>,
+) -> Parsed<'a, Expr<Item<P>>> {
+    let not = |i: &'a str| negated(i, operand);
+    let (rest, head) = if head.is_empty() {
+        let (rest, first) = not(input)?;
+        (rest, vec![first])
     } else {
-        join(items)
+        (input, head)
+    };
+    let (rest, more) = many0(alt((preceded(char('&'), cut(not)), not))).parse(rest)?;
+    let mut all = head.into_iter().chain(more);
+    let first = all.next().expect("the head is not empty");
+    Ok((rest, joined(first, all.collect(), Expr::And)))
+}
+
+/// Parses an operand with any number of `!` before it.
+fn negated<P>(input: &str, operand: Operand<P>) -> Parsed<'_, Expr<Item<P>>> {
+    match input.strip_prefix('!') {
+        Some(rest) => committed(negated(rest, operand)).map(|(rest, e)| (rest, e.negated())),
+        None => operand(input),
     }
 }
 
-/// Removes the chirality marks from an expression. A mark is allowed only
-/// as an operand of the top-level conjunction.
-fn split_chirality<P>(
+/// Returns `first` alone if `more` is empty, or all of them joined by
+/// `join`.
+fn joined<P>(first: Expr<P>, more: Vec<Expr<P>>, join: fn(Vec<Expr<P>>) -> Expr<P>) -> Expr<P> {
+    if more.is_empty() {
+        first
+    } else {
+        join(std::iter::once(first).chain(more).collect())
+    }
+}
+
+/// Removes the chirality from an expression. The chirality must be an
+/// operand of the top-level `&` group. `at` is the start of the
+/// expression, for the error.
+fn split_chirality<'a, P>(
     expr: Expr<Item<P>>,
-    offset: usize,
-) -> Result<(Expr<P>, Option<Winding>), Error> {
-    let nested = || Error {
-        offset,
-        kind: ErrorKind::NestedChirality,
+    at: &'a str,
+) -> Result<(Expr<P>, Option<Winding>), nom::Err<Fail<'a>>> {
+    let nested = || {
+        nom::Err::Failure(Fail {
+            at,
+            kind: ErrorKind::NestedChirality,
+        })
     };
     let top = match expr {
         Expr::And(items) => items,
         other => vec![other],
     };
-    let mut chirality = None;
-    let mut kept = Vec::new();
-    for item in top {
-        match item {
-            Expr::Primitive(Item::Chirality(w)) => {
-                if chirality.replace(w).is_some() {
-                    return Err(nested());
-                }
-            }
-            other => kept.push(strip(other).ok_or_else(nested)?),
-        }
-    }
-    let expr = match kept.len() {
-        0 => Expr::And(Vec::new()),
-        _ => flatten(kept, Expr::And),
+    let (marks, rest): (Vec<_>, Vec<_>) = top
+        .into_iter()
+        .partition(|item| matches!(item, Expr::Primitive(Item::Chirality(_))));
+    let chirality = match marks.as_slice() {
+        [] => None,
+        [Expr::Primitive(Item::Chirality(winding))] => Some(*winding),
+        _ => return Err(nested()),
+    };
+    let kept: Vec<Expr<P>> = rest
+        .into_iter()
+        .map(without_chirality)
+        .collect::<Option<_>>()
+        .ok_or_else(nested)?;
+    let expr = match <[Expr<P>; 1]>::try_from(kept) {
+        Ok([only]) => only,
+        Err(all) => Expr::And(all),
     };
     Ok((expr, chirality))
 }
 
-/// Converts an expression with no chirality marks. Returns `None` if it has
+/// Converts an expression that has no chirality. Returns `None` if it has
 /// one.
-fn strip<P>(expr: Expr<Item<P>>) -> Option<Expr<P>> {
+fn without_chirality<P>(expr: Expr<Item<P>>) -> Option<Expr<P>> {
+    let all = |items: Vec<Expr<Item<P>>>| {
+        items
+            .into_iter()
+            .map(without_chirality)
+            .collect::<Option<Vec<_>>>()
+    };
     Some(match expr {
         Expr::Primitive(Item::Primitive(p)) => Expr::Primitive(p),
         Expr::Primitive(Item::Chirality(_)) => return None,
-        Expr::Not(inner) => strip(*inner)?.negated(),
-        Expr::And(items) => Expr::And(items.into_iter().map(strip).collect::<Option<_>>()?),
-        Expr::Or(items) => Expr::Or(items.into_iter().map(strip).collect::<Option<_>>()?),
+        Expr::Not(inner) => without_chirality(*inner)?.negated(),
+        Expr::And(items) => Expr::And(all(items)?),
+        Expr::Or(items) => Expr::Or(all(items)?),
     })
 }
 
@@ -816,45 +513,34 @@ struct ParsedAtom {
     expr: Expr<AtomPrimitive>,
     class: Option<u32>,
     chirality: Option<Winding>,
+    /// Whether the top-level `&` group has `H` or `H1`. `@` and `@@` count
+    /// that hydrogen as a neighbour.
     one_hydrogen: bool,
 }
 
-/// Reads an atom, with or without brackets.
-fn atom(cursor: &mut Cursor<'_>) -> Result<ParsedAtom, Error> {
-    if cursor.peek() == Some('[') {
-        return bracket_atom(cursor);
+impl From<Expr<AtomPrimitive>> for ParsedAtom {
+    fn from(expr: Expr<AtomPrimitive>) -> ParsedAtom {
+        ParsedAtom {
+            expr,
+            class: None,
+            chirality: None,
+            one_hydrogen: false,
+        }
     }
-    let offset = cursor.pos;
-    let expr = if cursor.eat('*') {
-        AtomPrimitive::Any.into()
-    } else if cursor.eat('a') {
-        AtomPrimitive::Aromatic.into()
-    } else if cursor.eat('A') {
-        AtomPrimitive::Aliphatic.into()
-    } else if let Some(symbol) = ["Cl", "Br", "B", "C", "N", "O", "P", "S", "F", "I"]
-        .into_iter()
-        .find(|s| cursor.rest().starts_with(s))
-    {
-        cursor.pos += symbol.len();
-        element_expr(symbol, false)
-    } else if let Some(symbol) = ["b", "c", "n", "o", "p", "s"]
-        .into_iter()
-        .find(|s| cursor.rest().starts_with(s))
-    {
-        cursor.pos += symbol.len();
-        element_expr(symbol, true)
-    } else {
-        return Err(Error {
-            offset,
-            kind: ErrorKind::Syntax,
-        });
-    };
-    Ok(ParsedAtom {
-        expr,
-        class: None,
-        chirality: None,
-        one_hydrogen: false,
-    })
+}
+
+/// Parses an atom, with or without brackets.
+fn atom(input: &str) -> Parsed<'_, ParsedAtom> {
+    alt((
+        bracket_atom,
+        value(AtomPrimitive::Any, char('*')).map(|p| Expr::from(p).into()),
+        value(AtomPrimitive::Aromatic, char('a')).map(|p| Expr::from(p).into()),
+        value(AtomPrimitive::Aliphatic, char('A')).map(|p| Expr::from(p).into()),
+        alt((tag("Cl"), tag("Br"), recognize(one_of("BCNOPSFI"))))
+            .map(|symbol| element_expr(symbol, false).into()),
+        recognize(one_of("bcnops")).map(|symbol| element_expr(symbol, true).into()),
+    ))
+    .parse(input)
 }
 
 /// Returns the expression of an element symbol: the element, and aromatic
@@ -862,8 +548,9 @@ fn atom(cursor: &mut Cursor<'_>) -> Result<ParsedAtom, Error> {
 fn element_expr(symbol: &str, aromatic: bool) -> Expr<AtomPrimitive> {
     let mut chars = symbol.chars();
     let first = chars.next().expect("symbols are not empty");
-    let element = Element::from_symbol(&format!("{}{}", first.to_ascii_uppercase(), chars.as_str()))
-        .expect("the caller passes a known symbol");
+    let element =
+        Element::from_symbol(&format!("{}{}", first.to_ascii_uppercase(), chars.as_str()))
+            .expect("the caller passes a known symbol");
     let kind = if aromatic {
         AtomPrimitive::Aromatic
     } else {
@@ -872,229 +559,88 @@ fn element_expr(symbol: &str, aromatic: bool) -> Expr<AtomPrimitive> {
     Expr::And(vec![AtomPrimitive::Element(element).into(), kind.into()])
 }
 
-/// Reads a bracket atom: `[CH2]`, `[c,n;!R]`, `[$(C=O):1]`.
-fn bracket_atom(cursor: &mut Cursor<'_>) -> Result<ParsedAtom, Error> {
-    let open = cursor.pos;
-    cursor.bump();
-    if cursor.peek() == Some(']') {
-        return Err(cursor.error(ErrorKind::Syntax));
-    }
-    let items = expression_items(cursor, atom_primitive, is_atom_primitive_start)?;
-    let (expr, chirality) = split_chirality(items, open)?;
-    let class = if cursor.eat(':') {
-        let at = cursor.pos;
-        Some(cursor.number()?.ok_or(Error {
-            offset: at,
-            kind: ErrorKind::Syntax,
-        })?)
-    } else {
-        None
+/// Parses a bracket atom: `[CH2]`, `[c,n;!R]`, `[$(C=O):1]`.
+fn bracket_atom(input: &str) -> Parsed<'_, ParsedAtom> {
+    let (inside, _) = char('[').parse(input)?;
+    let (rest, head) = hydrogen_head(inside)?;
+    let (rest, items) = match head {
+        // A bracket with only the hydrogen element, as `[H]` or `[2H]`.
+        Some(head) if rest.starts_with([']', ':']) => {
+            let mut all = head.into_iter();
+            let first = all.next().expect("the head has the hydrogen");
+            (rest, joined(first, all.collect(), Expr::And))
+        }
+        head => committed(expression(rest, atom_operand, head.unwrap_or_default()))?,
     };
-    if !cursor.eat(']') {
-        let kind = if cursor.peek().is_none() {
-            ErrorKind::UnclosedBracket
-        } else {
-            ErrorKind::Syntax
-        };
-        return Err(cursor.error(kind));
+    let (expr, chirality) = split_chirality(items, input)?;
+    let (rest, class) = opt(preceded(char(':'), cut(number::<u32>))).parse(rest)?;
+    let (rest, _) = close_bracket(rest)?;
+    let one = Expr::Primitive(AtomPrimitive::TotalHydrogens(1));
+    let one_hydrogen = match &expr {
+        Expr::And(items) => items.contains(&one),
+        other => *other == one,
+    };
+    Ok((
+        rest,
+        ParsedAtom {
+            expr,
+            class,
+            chirality,
+            one_hydrogen,
+        },
+    ))
+}
+
+fn close_bracket(input: &str) -> Parsed<'_, char> {
+    if input.is_empty() {
+        return fail(input, ErrorKind::UnclosedBracket);
     }
-    let one_hydrogen = expr
-        .conjuncts()
-        .any(|p| *p == AtomPrimitive::TotalHydrogens(1));
-    Ok(ParsedAtom {
-        expr,
-        class,
-        chirality,
-        one_hydrogen,
+    cut(char(']')).parse(input)
+}
+
+/// Parses the hydrogen element at the start of a bracket, with an optional
+/// isotope before it: the `2H` of `[2H]`. A `]`, `+`, `-` or `:` must come
+/// after the `H`. Returns `None` if the bracket does not start in this
+/// way.
+fn hydrogen_head(input: &str) -> Parsed<'_, Option<Vec<Expr<Item<AtomPrimitive>>>>> {
+    let item = |p| Expr::Primitive(Item::Primitive(p));
+    opt((
+        opt(number::<u16>),
+        terminated(char('H'), peek(one_of("]+-:"))),
+    ))
+    .map(|found| {
+        found.map(|(isotope, _)| {
+            isotope
+                .map(|n| item(AtomPrimitive::Isotope(n)))
+                .into_iter()
+                .chain([item(AtomPrimitive::Element(Element::Hydrogen))])
+                .collect()
+        })
     })
+    .parse(input)
 }
 
-fn is_atom_primitive_start(c: char) -> bool {
-    c.is_ascii_alphanumeric() || matches!(c, '*' | '#' | '$' | '@' | '+' | '-' | '^' | '!')
-}
-
-/// Reads one primitive of a bracket atom.
-fn atom_primitive(cursor: &mut Cursor<'_>) -> Result<Expr<Item<AtomPrimitive>>, Error> {
-    let offset = cursor.pos;
-    let fail = |kind| Error { offset, kind };
-    let Some(c) = cursor.peek() else {
-        return Err(fail(ErrorKind::UnclosedBracket));
-    };
-    let primitive = match c {
-        '*' => {
-            cursor.bump();
-            AtomPrimitive::Any
-        }
-        '#' => {
-            cursor.bump();
-            let number = cursor.number()?.ok_or_else(|| cursor.error(ErrorKind::Syntax))?;
-            let element = Element::ALL
-                .iter()
-                .find(|e| u32::from(e.atomic_number()) == number)
-                .ok_or(fail(ErrorKind::UnknownAtomicNumber(number)))?;
-            AtomPrimitive::Element(*element)
-        }
-        '0'..='9' => AtomPrimitive::Isotope(cursor.small::<u16>(offset)?.expect("a digit")),
-        '$' => {
-            cursor.bump();
-            if !cursor.eat('(') {
-                return Err(cursor.error(ErrorKind::Syntax));
-            }
-            let inner = pattern(cursor, true)?;
-            cursor.eat(')');
-            AtomPrimitive::Recursive(Arc::new(inner))
-        }
-        '@' => {
-            cursor.bump();
-            let winding = if cursor.eat('@') {
-                Winding::Clockwise
-            } else if cursor.eat_str("TH1") {
-                Winding::Anticlockwise
-            } else if cursor.eat_str("TH2") {
-                Winding::Clockwise
-            } else if cursor.peek() == Some('?') {
-                return Err(fail(ErrorKind::Unsupported("@?")));
-            } else if ["TH", "AL", "SP", "TB", "OH"]
-                .iter()
-                .any(|class| cursor.rest().starts_with(class))
-            {
-                return Err(fail(ErrorKind::Unsupported(
-                    "a chirality class other than @TH1 and @TH2",
-                )));
-            } else {
-                Winding::Anticlockwise
-            };
-            return Ok(Expr::Primitive(Item::Chirality(winding)));
-        }
-        '+' | '-' => AtomPrimitive::Charge(charge(cursor, offset)?),
-        '^' => {
-            cursor.bump();
-            let hybridisation = match cursor.number()? {
-                Some(0) => Hybridisation::S,
-                Some(1) => Hybridisation::Sp,
-                Some(2) => Hybridisation::Sp2,
-                Some(3) => Hybridisation::Sp3,
-                _ => return Err(fail(ErrorKind::UnknownHybridisation)),
-            };
-            AtomPrimitive::Hybridisation(hybridisation)
-        }
-        'z' | 'Z' => return Err(fail(ErrorKind::Unsupported("the RDKit primitives z and Z"))),
-        _ if c.is_ascii_alphabetic() => return letter_primitive(cursor),
-        _ => return Err(fail(ErrorKind::Syntax)),
-    };
-    no_range(cursor)?;
-    Ok(Expr::Primitive(Item::Primitive(primitive)))
-}
-
-/// Rejects a range after a primitive, an RDKit extension.
-fn no_range(cursor: &Cursor<'_>) -> Result<(), Error> {
-    match cursor.peek() {
-        Some('{') => Err(cursor.error(ErrorKind::Unsupported("a range such as {2-3}"))),
-        _ => Ok(()),
+/// Parses one operand of a bracket atom.
+fn atom_operand(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
+    let primitive = |p: AtomPrimitive| Expr::Primitive(Item::Primitive(p));
+    let (rest, expr) = alt((
+        value(primitive(AtomPrimitive::Any), char('*')),
+        atomic_number.map(primitive),
+        number::<u16>.map(|n| primitive(AtomPrimitive::Isotope(n))),
+        recursive.map(|q| primitive(AtomPrimitive::Recursive(Arc::new(q)))),
+        chirality.map(|w| Expr::Primitive(Item::Chirality(w))),
+        charge.map(|c| primitive(AtomPrimitive::Charge(c))),
+        hybridisation.map(|h| primitive(AtomPrimitive::Hybridisation(h))),
+        rdkit_z,
+        two_letter_symbol.map(items),
+        count.map(primitive),
+        one_letter_symbol.map(items),
+    ))
+    .parse(input)?;
+    if rest.starts_with('{') {
+        return fail(rest, ErrorKind::Unsupported("a range such as {2-3}"));
     }
-}
-
-/// Returns whether the next `H` is the hydrogen element: an `H` followed by
-/// `]`, `+`, `-` or `:`.
-fn hydrogen_element(cursor: &Cursor<'_>) -> bool {
-    cursor.peek() == Some('H') && matches!(cursor.peek_second(), Some(']' | '+' | '-' | ':'))
-}
-
-/// Reads a primitive that starts with a letter: an element symbol, or one
-/// of `H`, `D`, `X`, `R`, `a`, `A`, `h`, `r`, `v`, `x`.
-fn letter_primitive(cursor: &mut Cursor<'_>) -> Result<Expr<Item<AtomPrimitive>>, Error> {
-    let offset = cursor.pos;
-    let fail = |kind| Error { offset, kind };
-    // The first primitive in the brackets, after an optional isotope.
-    let at_start = cursor.input[..offset]
-        .trim_end_matches(|c: char| c.is_ascii_digit())
-        .ends_with('[');
-    if at_start && hydrogen_element(cursor) {
-        cursor.bump();
-        return Ok(Expr::Primitive(Item::Primitive(AtomPrimitive::Element(
-            Element::Hydrogen,
-        ))));
-    }
-
-    // An element symbol takes precedence, two letters before one.
-    let rest = cursor.rest();
-    let two: String = rest.chars().take(2).collect();
-    let first = rest.chars().next().expect("a letter");
-    let aromatic_two = ["se", "as", "te"].contains(&two.as_str());
-    let element_two = two.len() == 2
-        && first.is_ascii_uppercase()
-        && two.chars().nth(1).is_some_and(|c| c.is_ascii_lowercase())
-        && Element::from_symbol(&two).is_some();
-    if aromatic_two || element_two {
-        cursor.pos += 2;
-        return Ok(items(element_expr(&two, aromatic_two)));
-    }
-    let one = first.to_string();
-    let counted = |cursor: &mut Cursor<'_>, default: u8| -> Result<u8, Error> {
-        Ok(cursor.small::<u8>(offset)?.unwrap_or(default))
-    };
-    let primitive = match first {
-        'H' => {
-            cursor.bump();
-            AtomPrimitive::TotalHydrogens(counted(cursor, 1)?)
-        }
-        'h' => {
-            cursor.bump();
-            AtomPrimitive::ImplicitHydrogens(counted(cursor, 1)?)
-        }
-        'D' => {
-            cursor.bump();
-            AtomPrimitive::Degree(counted(cursor, 1)?)
-        }
-        'X' => {
-            cursor.bump();
-            AtomPrimitive::Connectivity(counted(cursor, 1)?)
-        }
-        'v' => {
-            cursor.bump();
-            AtomPrimitive::Valence(counted(cursor, 1)?)
-        }
-        'R' => {
-            cursor.bump();
-            cursor
-                .small::<u8>(offset)?
-                .map_or(AtomPrimitive::InRing, AtomPrimitive::RingCount)
-        }
-        'x' => {
-            cursor.bump();
-            cursor
-                .small::<u8>(offset)?
-                .map_or(AtomPrimitive::InRing, AtomPrimitive::RingBonds)
-        }
-        'r' => {
-            cursor.bump();
-            match cursor.number()? {
-                None => AtomPrimitive::InRing,
-                // `r0` is an atom in no ring.
-                Some(0) => AtomPrimitive::RingCount(0),
-                Some(size) => AtomPrimitive::SmallestRing(size),
-            }
-        }
-        'a' => {
-            cursor.bump();
-            AtomPrimitive::Aromatic
-        }
-        'A' => {
-            cursor.bump();
-            AtomPrimitive::Aliphatic
-        }
-        'b' | 'c' | 'n' | 'o' | 'p' | 's' => {
-            cursor.bump();
-            return Ok(items(element_expr(&one, true)));
-        }
-        _ if first.is_ascii_uppercase() && Element::from_symbol(&one).is_some() => {
-            cursor.bump();
-            return Ok(items(element_expr(&one, false)));
-        }
-        _ => return Err(fail(ErrorKind::Syntax)),
-    };
-    no_range(cursor)?;
-    Ok(Expr::Primitive(Item::Primitive(primitive)))
+    Ok((rest, expr))
 }
 
 /// Converts an expression of primitives to an expression of items.
@@ -1107,21 +653,472 @@ fn items(expr: Expr<AtomPrimitive>) -> Expr<Item<AtomPrimitive>> {
     }
 }
 
-/// Reads a charge: `+`, `++`, `+2`, `-`, `--`, `-3`.
-fn charge(cursor: &mut Cursor<'_>, offset: usize) -> Result<i8, Error> {
-    let sign = cursor.bump().expect("the caller saw a sign");
-    let magnitude = match cursor.small::<i8>(offset)? {
-        Some(n) => n,
-        None => {
-            let mut n: i8 = 1;
-            while cursor.eat(sign) {
-                n = n.checked_add(1).ok_or(Error {
-                    offset,
-                    kind: ErrorKind::NumberTooLarge,
-                })?;
+/// Parses `#` and an atomic number: `#6`.
+fn atomic_number(input: &str) -> Parsed<'_, AtomPrimitive> {
+    let (rest, n) = preceded(char('#'), cut(number::<u32>)).parse(input)?;
+    match Element::ALL
+        .iter()
+        .find(|e| u32::from(e.atomic_number()) == n)
+    {
+        Some(&element) => Ok((rest, AtomPrimitive::Element(element))),
+        None => fail(input, ErrorKind::UnknownAtomicNumber(n)),
+    }
+}
+
+/// Parses a recursive pattern: `$(C=O)`.
+fn recursive(input: &str) -> Parsed<'_, Query> {
+    let (rest, _) = tag("$(").parse(input)?;
+    let (rest, query) = committed(pattern(rest, true))?;
+    let (rest, _) = char(')').parse(rest)?;
+    Ok((rest, query))
+}
+
+/// Parses `@`, `@@`, `@TH1` or `@TH2`.
+fn chirality(input: &str) -> Parsed<'_, Winding> {
+    let (rest, _) = char('@').parse(input)?;
+    if rest.starts_with('?') {
+        return fail(input, ErrorKind::Unsupported("@?"));
+    }
+    let known = alt((
+        value(Winding::Clockwise, char('@')),
+        value(Winding::Anticlockwise, tag("TH1")),
+        value(Winding::Clockwise, tag("TH2")),
+    ));
+    let (rest, winding) = opt(known).parse(rest)?;
+    if ["TH", "AL", "SP", "TB", "OH"]
+        .iter()
+        .any(|class| rest.starts_with(class))
+    {
+        return fail(
+            input,
+            ErrorKind::Unsupported("a chirality class other than @TH1 and @TH2"),
+        );
+    }
+    Ok((rest, winding.unwrap_or(Winding::Anticlockwise)))
+}
+
+/// Parses a charge: `+`, `++`, `+2`, `-`, `--`, `-3`.
+fn charge(input: &str) -> Parsed<'_, i8> {
+    let (rest, sign) = one_of("+-").parse(input)?;
+    let (rest, magnitude) = match opt(number::<i8>).parse(rest)? {
+        (rest, Some(n)) => (rest, n),
+        (rest, None) => {
+            let (rest, repeats) = many0(char(sign)).parse(rest)?;
+            match i8::try_from(repeats.len() + 1) {
+                Ok(n) => (rest, n),
+                Err(_) => return fail(input, ErrorKind::NumberTooLarge),
             }
-            n
         }
     };
-    Ok(if sign == '-' { -magnitude } else { magnitude })
+    Ok((rest, if sign == '-' { -magnitude } else { magnitude }))
+}
+
+/// Parses `^0` to `^3`, the RDKit hybridisation primitive.
+fn hybridisation(input: &str) -> Parsed<'_, Hybridisation> {
+    let (rest, _) = char('^').parse(input)?;
+    match opt(number::<u32>).parse(rest)? {
+        (rest, Some(0)) => Ok((rest, Hybridisation::S)),
+        (rest, Some(1)) => Ok((rest, Hybridisation::Sp)),
+        (rest, Some(2)) => Ok((rest, Hybridisation::Sp2)),
+        (rest, Some(3)) => Ok((rest, Hybridisation::Sp3)),
+        _ => fail(input, ErrorKind::UnknownHybridisation),
+    }
+}
+
+/// Rejects the RDKit primitives `z` and `Z`.
+fn rdkit_z(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
+    one_of("zZ").parse(input)?;
+    fail(input, ErrorKind::Unsupported("the RDKit primitives z and Z"))
+}
+
+/// Parses an element symbol of two letters: `Cl`, `Hg`, or the aromatic
+/// `se`, `as` and `te`. Two letters take precedence over one, so `[Sc]` is
+/// scandium.
+fn two_letter_symbol(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
+    alt((
+        alt((tag("se"), tag("as"), tag("te"))).map(|s| element_expr(s, true)),
+        verify(
+            recognize((
+                satisfy(|c| c.is_ascii_uppercase()),
+                satisfy(|c| c.is_ascii_lowercase()),
+            )),
+            |s: &str| Element::from_symbol(s).is_some(),
+        )
+        .map(|s| element_expr(s, false)),
+    ))
+    .parse(input)
+}
+
+/// Parses an element symbol of one letter: `C`, or the aromatic `c`.
+fn one_letter_symbol(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
+    alt((
+        recognize(one_of("bcnops")).map(|s| element_expr(s, true)),
+        verify(recognize(satisfy(|c| c.is_ascii_uppercase())), |s: &str| {
+            Element::from_symbol(s).is_some()
+        })
+        .map(|s| element_expr(s, false)),
+    ))
+    .parse(input)
+}
+
+/// Parses a primitive of one letter and an optional number: `H2`, `D`,
+/// `X4`, `v3`, `h0`, `R`, `R2`, `r5`, `x2`, `a`, `A`.
+fn count(input: &str) -> Parsed<'_, AtomPrimitive> {
+    let (rest, letter) = one_of("HhDXvRrxaA").parse(input)?;
+    let (rest, n) = opt(number::<u32>).parse(rest)?;
+    let primitive = match (letter, n) {
+        ('a', None) => AtomPrimitive::Aromatic,
+        ('A', None) => AtomPrimitive::Aliphatic,
+        ('a' | 'A', Some(_)) => return fail(rest, ErrorKind::Syntax),
+        ('R' | 'r' | 'x', None) => AtomPrimitive::InRing,
+        // `r0` is an atom in no ring.
+        ('r', Some(0)) => AtomPrimitive::RingCount(0),
+        ('r', Some(size)) => AtomPrimitive::SmallestRing(size),
+        (letter, n) => {
+            let Ok(n) = u8::try_from(n.unwrap_or(1)) else {
+                return fail(input, ErrorKind::NumberTooLarge);
+            };
+            match letter {
+                'H' => AtomPrimitive::TotalHydrogens(n),
+                'h' => AtomPrimitive::ImplicitHydrogens(n),
+                'D' => AtomPrimitive::Degree(n),
+                'X' => AtomPrimitive::Connectivity(n),
+                'v' => AtomPrimitive::Valence(n),
+                'R' => AtomPrimitive::RingCount(n),
+                'x' => AtomPrimitive::RingBonds(n),
+                _ => unreachable!("one_of gives only these letters"),
+            }
+        }
+    };
+    Ok((rest, primitive))
+}
+
+// The structure: atoms, bonds, branches, ring closures and dots.
+
+/// What the reader records about an atom in addition to its expression.
+struct WrittenAtom<'a> {
+    id: QueryAtomId,
+    at: &'a str,
+    /// The atoms bonded to this atom, in the order written. `None` is a
+    /// ring that is not closed yet.
+    neighbours: Vec<Option<QueryAtomId>>,
+    /// Whether the atom was written bonded to the atom before it. That atom
+    /// is then its first neighbour.
+    reached: bool,
+    chirality: Option<Winding>,
+    one_hydrogen: bool,
+}
+
+/// An open ring closure: the atom, the bond written at the digit, the
+/// position of the digit, and the index of the ring among the neighbours
+/// of the atom.
+struct OpenRing<'a> {
+    atom: QueryAtomId,
+    bond: Option<WrittenBond<'a>>,
+    at: &'a str,
+    place: usize,
+}
+
+/// An open branch: the atom that the branch returns to, the number of
+/// atoms when the branch opened, and the position of the `(`.
+struct Branch<'a> {
+    root: QueryAtomId,
+    atoms: usize,
+    at: &'a str,
+}
+
+/// Builds the query from the tokens, one token at a time.
+#[derive(Default)]
+struct Reader<'a> {
+    builder: QueryBuilder,
+    atoms: Vec<WrittenAtom<'a>>,
+    /// The atom that the next atom bonds to.
+    previous: Option<QueryAtomId>,
+    /// A bond that has no second atom yet.
+    pending: Option<WrittenBond<'a>>,
+    branches: Vec<Branch<'a>>,
+    rings: HashMap<u8, OpenRing<'a>>,
+    /// The bonds with a direction mark, from the first atom to the second.
+    directions: Vec<(QueryAtomId, QueryAtomId, Direction)>,
+    /// The bonds written as `=` alone. `/` and `\` can give these bonds a
+    /// geometry.
+    doubles: Vec<(QueryAtomId, QueryAtomId)>,
+}
+
+impl<'a> Reader<'a> {
+    /// Adds `token` to the query. `at` is the position of the token.
+    fn read(&mut self, token: Token<'a>, at: &'a str) -> Result<(), Fail<'a>> {
+        let fail = |kind| Err(Fail { at, kind });
+        match token {
+            Token::Atom(parsed) => {
+                let id = self.builder.add_atom(parsed.expr);
+                if let Some(class) = parsed.class {
+                    self.builder
+                        .set_class(id, class)
+                        .expect("the atom was just added");
+                }
+                self.atoms.push(WrittenAtom {
+                    id,
+                    at,
+                    neighbours: Vec::new(),
+                    reached: self.previous.is_some(),
+                    chirality: parsed.chirality,
+                    one_hydrogen: parsed.one_hydrogen,
+                });
+                if let Some(previous) = self.previous {
+                    let bond = self.pending.take();
+                    self.link((previous, id), bond, at)?;
+                    self.atoms[id.index()].neighbours.push(Some(previous));
+                    self.atoms[previous.index()].neighbours.push(Some(id));
+                }
+                self.previous = Some(id);
+            }
+            Token::Bond(bond) => {
+                if self.previous.is_none() || self.pending.is_some() {
+                    return fail(ErrorKind::MisplacedBond);
+                }
+                self.pending = Some(bond);
+            }
+            Token::Ring(number) => {
+                let Some(atom) = self.previous else {
+                    return fail(ErrorKind::MisplacedRingNumber);
+                };
+                let bond = self.pending.take();
+                match self.rings.remove(&number) {
+                    None => {
+                        let place = self.atoms[atom.index()].neighbours.len();
+                        self.atoms[atom.index()].neighbours.push(None);
+                        let open = OpenRing {
+                            atom,
+                            bond,
+                            at,
+                            place,
+                        };
+                        self.rings.insert(number, open);
+                    }
+                    Some(open) => self.close_ring(number, open, (atom, bond), at)?,
+                }
+            }
+            Token::Open => {
+                // A branch with no atom before it groups components.
+                let Some(root) = self.previous else {
+                    return fail(ErrorKind::Unsupported("component grouping"));
+                };
+                if let Some(bond) = &self.pending {
+                    return Err(misplaced_bond(bond.at));
+                }
+                self.branches.push(Branch {
+                    root,
+                    atoms: self.atoms.len(),
+                    at,
+                });
+            }
+            Token::Close => {
+                let Some(branch) = self.branches.pop() else {
+                    return fail(ErrorKind::UnmatchedClose);
+                };
+                if let Some(bond) = &self.pending {
+                    return Err(misplaced_bond(bond.at));
+                }
+                if self.atoms.len() == branch.atoms {
+                    return fail(ErrorKind::EmptyBranch);
+                }
+                self.previous = Some(branch.root);
+            }
+            Token::Dot => {
+                if self.previous.is_none() || self.pending.is_some() {
+                    return fail(ErrorKind::MisplacedDot);
+                }
+                self.previous = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// Closes ring `number`, which `open` opened, at `atom`. `bond` is the
+    /// bond written at the closing digit.
+    fn close_ring(
+        &mut self,
+        number: u8,
+        open: OpenRing<'a>,
+        (atom, bond): (QueryAtomId, Option<WrittenBond<'a>>),
+        at: &'a str,
+    ) -> Result<(), Fail<'a>> {
+        let plain = |b: &Option<WrittenBond<'a>>| b.clone().filter(|b| b.direction.is_none());
+        if let (Some(a), Some(b)) = (plain(&open.bond), plain(&bond))
+            && a.text != b.text
+        {
+            return Err(Fail {
+                at,
+                kind: ErrorKind::RingBondConflict(number),
+            });
+        }
+        // A direction applies from the atom that it is written on. The
+        // bond starts at the atom that opened the ring, so a mark at the
+        // closing digit is reversed.
+        let reversed = bond.clone().map(|mut b| {
+            b.direction = b.direction.map(Direction::reversed);
+            b
+        });
+        let written = plain(&open.bond)
+            .or(plain(&bond))
+            .or(open.bond)
+            .or(reversed);
+        self.link((open.atom, atom), written, at)?;
+        self.atoms[open.atom.index()].neighbours[open.place] = Some(atom);
+        self.atoms[atom.index()].neighbours.push(Some(open.atom));
+        Ok(())
+    }
+
+    /// Adds the bond between `a` and `b` as written. With nothing written,
+    /// the bond is single or aromatic.
+    fn link(
+        &mut self,
+        (a, b): (QueryAtomId, QueryAtomId),
+        written: Option<WrittenBond<'a>>,
+        at: &'a str,
+    ) -> Result<(), Fail<'a>> {
+        let expr = written
+            .as_ref()
+            .map_or_else(BondPrimitive::unwritten, |w| w.expr.clone());
+        if expr == Expr::Primitive(BondPrimitive::Double) {
+            self.doubles.push((a, b));
+        }
+        if let Some(direction) = written.as_ref().and_then(|w| w.direction) {
+            self.directions.push((a, b, direction));
+        }
+        self.builder.add_bond(a, b, expr).map_err(|e| Fail {
+            at,
+            kind: e.into(),
+        })?;
+        Ok(())
+    }
+
+    /// Checks that nothing is open, and returns the query. `start` is the
+    /// start of the pattern.
+    fn finish(mut self, start: &'a str) -> Result<Query, Fail<'a>> {
+        if let Some(bond) = &self.pending {
+            return Err(misplaced_bond(bond.at));
+        }
+        if let Some(branch) = self.branches.last() {
+            return Err(Fail {
+                at: branch.at,
+                kind: ErrorKind::UnclosedBranch,
+            });
+        }
+        // Report the ring that opened first. Its position has the longest
+        // remaining input.
+        if let Some((&number, open)) = self.rings.iter().max_by_key(|(_, r)| r.at.len()) {
+            return Err(Fail {
+                at: open.at,
+                kind: ErrorKind::UnclosedRing(number),
+            });
+        }
+        if self.atoms.is_empty() {
+            return Err(Fail {
+                at: start,
+                kind: ErrorKind::Empty,
+            });
+        }
+        self.centres()?;
+        self.double_bonds()?;
+        Ok(self.builder.build())
+    }
+
+    /// Sets the chirality of each atom written with `@` or `@@`.
+    fn centres(&mut self) -> Result<(), Fail<'a>> {
+        for atom in &self.atoms {
+            let Some(winding) = atom.chirality else {
+                continue;
+            };
+            let fail = || Fail {
+                at: atom.at,
+                kind: ErrorKind::ChiralityNeighbours,
+            };
+            let mut neighbours: Vec<QueryNeighbour> = atom
+                .neighbours
+                .iter()
+                .map(|n| QueryNeighbour::Atom(n.expect("every ring is closed")))
+                .collect();
+            match (neighbours.len(), atom.one_hydrogen) {
+                // With fewer than three neighbours, the mark cannot select a
+                // configuration. RDKit also accepts the mark and ignores it.
+                (0..=2, _) => continue,
+                (4, false) => {}
+                // The hydrogen, or the fourth neighbour that is not
+                // written, takes the position of the atom itself: after the
+                // previous atom, if there is one.
+                (3, _) => neighbours.insert(usize::from(atom.reached), QueryNeighbour::Other),
+                _ => return Err(fail()),
+            }
+            let neighbours: [QueryNeighbour; 4] = neighbours.try_into().map_err(|_| fail())?;
+            self.builder
+                .set_chirality(atom.id, neighbours, winding)
+                .map_err(|e| Fail {
+                    at: atom.at,
+                    kind: e.into(),
+                })?;
+        }
+        Ok(())
+    }
+
+    /// Sets the geometry of each `=` bond that has a `/` or `\` neighbour
+    /// at both ends, as the SMILES reader does.
+    fn double_bonds(&mut self) -> Result<(), Fail<'a>> {
+        if self.directions.is_empty() {
+            return Ok(());
+        }
+        // For each marked bond, in both directions: whether the second atom
+        // is above the first.
+        let above: HashMap<(QueryAtomId, QueryAtomId), bool> = self
+            .directions
+            .iter()
+            .flat_map(|&(a, b, d)| [((a, b), d == Direction::Up), ((b, a), d == Direction::Down)])
+            .collect();
+        let atoms = &self.atoms;
+        // Finds a marked neighbour of `end` that is not `other`, and whether
+        // it is above `end`.
+        let marked = |end: QueryAtomId, other: QueryAtomId| {
+            let mut found: Option<(QueryAtomId, bool)> = None;
+            for n in atoms[end.index()].neighbours.iter().flatten() {
+                let Some(&side) = above.get(&(end, *n)).filter(|_| *n != other) else {
+                    continue;
+                };
+                if found.is_some_and(|(_, earlier)| earlier == side) {
+                    return Err(Fail {
+                        at: atoms[end.index()].at,
+                        kind: ErrorKind::ConflictingDirections,
+                    });
+                }
+                found.get_or_insert((*n, side));
+            }
+            Ok(found)
+        };
+        for &(a, b) in &self.doubles {
+            let (Some((beside_a, a_above)), Some((beside_b, b_above))) =
+                (marked(a, b)?, marked(b, a)?)
+            else {
+                continue;
+            };
+            let geometry = if a_above == b_above {
+                Geometry::Cis
+            } else {
+                Geometry::Trans
+            };
+            self.builder
+                .set_double_bond((a, beside_a), (b, beside_b), geometry)
+                .map_err(|e| Fail {
+                    at: atoms[a.index()].at,
+                    kind: e.into(),
+                })?;
+        }
+        Ok(())
+    }
+}
+
+fn misplaced_bond(at: &str) -> Fail<'_> {
+    Fail {
+        at,
+        kind: ErrorKind::MisplacedBond,
+    }
 }

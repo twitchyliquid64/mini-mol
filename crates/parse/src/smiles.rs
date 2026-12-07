@@ -209,10 +209,7 @@ impl Error {
     /// positioned by characters and not by bytes, so it is also correct after
     /// non-ASCII text.
     pub fn pointed(&self, input: &str) -> String {
-        // An offset past the end, or inside a character, points to the end.
-        let before = input.get(..self.offset).unwrap_or(input);
-        let column = before.chars().count();
-        format!("{}\n  {input}\n  {}^", self.kind, " ".repeat(column))
+        crate::pointed(&self.kind, self.offset, input)
     }
 }
 

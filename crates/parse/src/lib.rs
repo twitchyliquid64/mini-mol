@@ -17,3 +17,15 @@ pub mod cif;
 pub mod mmcif;
 pub mod smarts;
 pub mod smiles;
+
+/// Formats a parse error for display: the message, the input on the next
+/// line, and a caret under the character at byte `offset`.
+///
+/// The caret is positioned by characters and not by bytes, so it is also
+/// correct after non-ASCII text. An offset past the end, or inside a
+/// character, points to the end.
+fn pointed(message: &impl std::fmt::Display, offset: usize, input: &str) -> String {
+    let before = input.get(..offset).unwrap_or(input);
+    let column = before.chars().count();
+    format!("{message}\n  {input}\n  {}^", " ".repeat(column))
+}
