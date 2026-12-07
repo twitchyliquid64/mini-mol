@@ -52,9 +52,7 @@ Example:
 - The workspace has hundreds of tests, and some are slow. During
   development, run only the tests for the part of the code you change (for
   example `-p <crate>` or a test name filter). Run the full suite once at
-  the end. Use `cargo nextest run` if it is installed, because it runs
-  tests in parallel better. `cargo nextest` does not run doctests, so also
-  run `cargo test --doc`. If nextest is not installed, use `cargo test`.
+  the end with `cargo test --workspace`.
 
 ### Rust coding standards
 
