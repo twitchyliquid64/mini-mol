@@ -2,7 +2,7 @@
 
 use std::num::NonZeroUsize;
 
-use mm_core::{Element, Molecule, MoleculeBuilder, Winding};
+use mm_core::{Aromaticity, Element, Molecule, MoleculeBuilder, Winding};
 use mm_query::{
     AtomPrimitive as A, BondPrimitive as B, Expr, MatchOptions, Query, QueryBuilder,
     QueryNeighbour, Stereo, Target, Uniqueness,
@@ -120,6 +120,20 @@ fn aromaticity_is_perceived_whatever_the_input_says() {
     // Pyrrole: the nitrogen is aromatic too.
     assert_eq!(count(&atom(A::Aromatic), "c1cc[nH]c1"), 5);
     assert_eq!(count(&atom(A::Aliphatic), "Cc1ccccc1"), 1);
+}
+
+#[test]
+fn the_target_rule_decides_a_ring_written_aromatic_that_fails_huckels_rule() {
+    // Cyclooctatetraene has 8 π electrons.
+    let molecule = mol("c1ccccccc1");
+    let aromatic = atom(A::Aromatic);
+    let count_by = |rule| {
+        let target = Target::with_aromaticity(&molecule, rule).unwrap();
+        aromatic.matches(&target, MatchOptions::default()).count()
+    };
+    assert_eq!(count_by(Aromaticity::Huckel), 0);
+    assert_eq!(count_by(Aromaticity::StatedOrHuckel), 8);
+    assert_eq!(count(&aromatic, "c1ccccccc1"), 0);
 }
 
 #[test]

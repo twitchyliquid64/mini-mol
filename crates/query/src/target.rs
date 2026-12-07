@@ -1,7 +1,7 @@
 //! [`Target`]: a molecule prepared for matching.
 
 use mm_core::{
-    AtomId, AtomMap, BondMap, BondOrder, Element, Huckel, Hybridisation, Molecule,
+    Aromaticity, AtomId, AtomMap, BondMap, BondOrder, Element, Hybridisation, Molecule,
     UnknownHydrogens,
 };
 
@@ -15,13 +15,15 @@ use crate::{AtomPrimitive, BondPrimitive};
 /// # Aromaticity
 ///
 /// An atom or bond is aromatic if it is in a ring that is aromatic by
-/// Hückel's rule ([`Ring::huckel`](mm_core::Ring::huckel)). The aromatic
-/// flag of the source ([`Bond::is_aromatic`](mm_core::Bond::is_aromatic)) is
+/// the rule of the target ([`Ring::is_aromatic`](mm_core::Ring::is_aromatic)).
+/// [`Target::new`] uses [`Aromaticity::default`], which is Hückel's rule
+/// only, and which the functional groups also use. The aromatic flag of
+/// the source ([`Bond::is_aromatic`](mm_core::Bond::is_aromatic)) is then
 /// not used. A molecule in a Kekulé form therefore matches an aromatic
 /// query, and the result does not depend on how the molecule was written.
-/// RDKit also calculates aromaticity, but with a different model. The two
-/// models give different results for some rings, for example the rings of
-/// azulene.
+/// [`Target::with_aromaticity`] sets a different rule. RDKit also
+/// calculates aromaticity, but with a different model. The two models give
+/// different results for some rings, for example the rings of azulene.
 #[derive(Debug, Clone)]
 pub struct Target<'m> {
     molecule: &'m Molecule,
@@ -51,8 +53,26 @@ impl<'m> Target<'m> {
     /// hydrogen count. The hydrogen counts and Hückel's rule need the
     /// counts. [`Molecule::infer_hydrogens`] makes them known.
     pub fn new(molecule: &'m Molecule) -> Result<Target<'m>, UnknownHydrogens> {
+        Target::with_aromaticity(molecule, Aromaticity::default())
+    }
+
+    /// Prepares `molecule` for matching, with `rule` to decide which rings
+    /// are aromatic.
+    ///
+    /// [`Query::from_molecule`](crate::Query::from_molecule) always uses
+    /// [`Aromaticity::default`]. If `rule` makes a ring of the target
+    /// aromatic that the default rule does not, a query made from the same
+    /// molecule does not match that ring.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownHydrogens`] in the same cases as [`Target::new`].
+    pub fn with_aromaticity(
+        molecule: &'m Molecule,
+        rule: Aromaticity,
+    ) -> Result<Target<'m>, UnknownHydrogens> {
         molecule.check_hydrogens()?;
-        let aromatic_bonds = aromatic_bonds(molecule);
+        let aromatic_bonds = aromatic_bonds(molecule, rule);
         let saturate = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
         let atoms = molecule
             .atoms()
@@ -152,13 +172,13 @@ impl<'m> Target<'m> {
 }
 
 /// Returns, for each bond, whether it is in a ring that is aromatic by
-/// Hückel's rule. A ring with an unknown result is not aromatic.
-pub(crate) fn aromatic_bonds(molecule: &Molecule) -> BondMap<bool> {
+/// `rule`.
+pub(crate) fn aromatic_bonds(molecule: &Molecule, rule: Aromaticity) -> BondMap<bool> {
     let mut aromatic = BondMap::new(molecule, false);
     molecule
         .rings()
         .iter()
-        .filter(|ring| ring.huckel() == Huckel::Aromatic)
+        .filter(|ring| ring.is_aromatic(rule))
         .flat_map(|ring| ring.bonds())
         .for_each(|&bond| aromatic[bond] = true);
     aromatic

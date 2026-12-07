@@ -1,7 +1,7 @@
 //! [`Query::from_molecule`]: a query that finds a molecule inside other
 //! molecules.
 
-use mm_core::{AtomMap, AtomRef, BondOrder, Molecule, Neighbour};
+use mm_core::{Aromaticity, AtomMap, AtomRef, BondOrder, Molecule, Neighbour};
 
 use crate::target::aromatic_bonds;
 use crate::{
@@ -17,9 +17,9 @@ impl Query {
     ///   an oxide. Hydrogen counts are not compared, so `CO` matches the
     ///   `CO` of `CCOC`.
     /// - **Bonds** must have the same order, or be aromatic in both. The
-    ///   aromaticity of each bond comes from Hückel's rule, as for a
-    ///   [`Target`](crate::Target). A Kekulé form of benzene therefore
-    ///   matches every benzene ring.
+    ///   aromaticity of each bond comes from [`Aromaticity::default`], which
+    ///   is Hückel's rule only, as for [`Target::new`](crate::Target::new).
+    ///   A Kekulé form of benzene therefore matches every benzene ring.
     /// - **Hydrogen atoms.** A plain hydrogen atom with a single bond to
     ///   an atom that is not hydrogen is left out, as RDKit's
     ///   `MolFromSmiles` leaves it out.
@@ -32,7 +32,7 @@ impl Query {
     /// with [`Hydrogens::Infer`](mm_core::Hydrogens::Infer) to make the
     /// counts known.
     pub fn from_molecule(molecule: &Molecule) -> Query {
-        let aromatic = aromatic_bonds(molecule);
+        let aromatic = aromatic_bonds(molecule, Aromaticity::default());
         let left_out: AtomMap<bool> = molecule.atoms().map(AtomRef::is_plain_hydrogen).collect();
         let mut builder = QueryBuilder::new();
         let ids: AtomMap<Option<QueryAtomId>> = molecule
