@@ -438,3 +438,21 @@ fn smiles_leaves_no_hydrogen_count_unknown() {
         assert_eq!(read(input).check_hydrogens(), Ok(()), "{input}");
     }
 }
+
+#[test]
+fn a_plain_hydrogen_atom_is_neutral_and_bonded_once_to_a_heavy_atom() {
+    let plain = |smiles: &str| -> Vec<bool> {
+        let mol = read(smiles);
+        mol.atoms()
+            .filter(|a| a.element == Element::Hydrogen)
+            .map(|a| a.is_plain_hydrogen())
+            .collect()
+    };
+    assert_eq!(plain("[H]C([H])([H])O[H]"), [true; 4]);
+    // Deuterium, H⁺, H₂ and a hydrogen with two bonds are not plain.
+    assert_eq!(plain("[2H]C"), [false]);
+    assert_eq!(plain("[H+]"), [false]);
+    assert_eq!(plain("[H][H]"), [false, false]);
+    assert_eq!(plain("B1[H]B[H]1"), [false, false]);
+    assert_eq!(plain("C=[H]"), [false]);
+}

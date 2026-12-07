@@ -1019,6 +1019,27 @@ impl<'m> AtomRef<'m> {
         !self.molecule.rings.by_atom[self.id].is_empty()
     }
 
+    /// Returns whether this atom is a plain hydrogen atom: a hydrogen atom
+    /// that is equivalent to an implicit hydrogen of its neighbour.
+    ///
+    /// A plain hydrogen atom is neutral, has no specific isotope and no
+    /// implicit hydrogens of its own, and has exactly one bond. That bond is
+    /// a single bond to an atom that is not hydrogen. Deuterium, H⁺, the
+    /// atoms of H₂ and a bridging hydrogen are not plain hydrogen atoms.
+    pub fn is_plain_hydrogen(self) -> bool {
+        let plain = self.element == Element::Hydrogen
+            && self.charge == 0
+            && self.isotope.is_none()
+            && self.hydrogens.unwrap_or(0) == 0;
+        let mut bonds = self.bonds();
+        plain
+            && matches!(
+                (bonds.next(), bonds.next()),
+                (Some((bond, to)), None)
+                    if bond.order() == BondOrder::Single && to.element != Element::Hydrogen
+            )
+    }
+
     /// Returns whether the source marked at least one bond of this atom as
     /// aromatic. A lowercase SMILES atom has this meaning.
     pub fn is_aromatic(self) -> bool {

@@ -1,7 +1,7 @@
 //! [`Query::from_molecule`]: a query that finds a molecule inside other
 //! molecules.
 
-use mm_core::{AtomMap, AtomRef, BondOrder, Element, Molecule, Neighbour};
+use mm_core::{AtomMap, AtomRef, BondOrder, Molecule, Neighbour};
 
 use crate::target::aromatic_bonds;
 use crate::{
@@ -33,7 +33,7 @@ impl Query {
     /// counts known.
     pub fn from_molecule(molecule: &Molecule) -> Query {
         let aromatic = aromatic_bonds(molecule);
-        let left_out: AtomMap<bool> = molecule.atoms().map(is_plain_hydrogen).collect();
+        let left_out: AtomMap<bool> = molecule.atoms().map(AtomRef::is_plain_hydrogen).collect();
         let mut builder = QueryBuilder::new();
         let ids: AtomMap<Option<QueryAtomId>> = molecule
             .atoms()
@@ -126,21 +126,4 @@ fn atom_expr(atom: AtomRef<'_>) -> Expr<AtomPrimitive> {
         Ok([only]) => only,
         Err(tests) => Expr::And(tests),
     }
-}
-
-/// Returns whether `atom` is a neutral hydrogen with no isotope and no
-/// implicit hydrogens, with one single bond to an atom that is not
-/// hydrogen.
-fn is_plain_hydrogen(atom: AtomRef<'_>) -> bool {
-    let plain = atom.element == Element::Hydrogen
-        && atom.charge == 0
-        && atom.isotope.is_none()
-        && atom.hydrogens.unwrap_or(0) == 0;
-    let mut bonds = atom.bonds();
-    plain
-        && matches!(
-            (bonds.next(), bonds.next()),
-            (Some((bond, to)), None)
-                if bond.order() == BondOrder::Single && to.element != Element::Hydrogen
-        )
 }

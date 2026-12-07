@@ -6,7 +6,7 @@ use mm_parse::{smarts, smiles};
 use mm_query::{MatchOptions, Stereo, Target, Uniqueness};
 
 use crate::Json;
-use crate::report::smiles_error;
+use crate::report::{parse_error, smiles_error};
 
 /// The largest number of matches that [`find`] returns. A small pattern
 /// such as `*~*~*~*` can have very many matches in a large molecule.
@@ -39,7 +39,11 @@ pub fn find(pattern: &str, input: &str, all: bool, stereo: bool) -> Json {
     let input = input.trim();
     let query = match smarts::parse(pattern) {
         Ok(query) => query,
-        Err(e) => return smarts_error(pattern, &e),
+        Err(e) => {
+            let mut report = parse_error(pattern, e.kind.to_string(), e.offset, e.pointed(pattern));
+            report.push("in", "smarts");
+            return report;
+        }
     };
     let molecule = match smiles::parse(input) {
         Ok(parsed) => parsed.into_molecule(),
@@ -77,25 +81,6 @@ pub fn find(pattern: &str, input: &str, all: bool, stereo: bool) -> Json {
         ("ok", true.into()),
         ("matches", Json::Array(found.into_iter().take(MAX_MATCHES).collect())),
         ("truncated", truncated.into()),
-    ])
-}
-
-/// Returns the report for a pattern that could not be parsed as SMARTS.
-fn smarts_error(pattern: &str, e: &smarts::Error) -> Json {
-    let before = pattern.get(..e.offset).unwrap_or(pattern);
-    Json::object([
-        ("ok", false.into()),
-        ("in", "smarts".into()),
-        ("input", pattern.into()),
-        (
-            "error",
-            Json::object([
-                ("message", e.kind.to_string().into()),
-                ("offset", e.offset.into()),
-                ("column", before.chars().count().into()),
-                ("pointed", e.pointed(pattern).into()),
-            ]),
-        ),
     ])
 }
 

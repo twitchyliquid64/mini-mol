@@ -48,17 +48,25 @@ pub fn describe(input: &str) -> Json {
 /// Returns the report for `input` that could not be parsed as SMILES: `ok`
 /// is `false`, and `error` gives the reason and the position of the error.
 pub(crate) fn smiles_error(input: &str, e: &smiles::Error) -> Json {
-    let before = input.get(..e.offset).unwrap_or(input);
+    parse_error(input, e.kind.to_string(), e.offset, e.pointed(input))
+}
+
+/// Returns the report for `input` that could not be parsed: `ok` is
+/// `false`, and `error` gives the `message`, the position of the error as
+/// a byte `offset` and as a column in characters, and the `pointed` form
+/// of the error.
+pub(crate) fn parse_error(input: &str, message: String, offset: usize, pointed: String) -> Json {
+    let before = input.get(..offset).unwrap_or(input);
     Json::object([
         ("ok", false.into()),
         ("input", input.into()),
         (
             "error",
             Json::object([
-                ("message", e.kind.to_string().into()),
-                ("offset", e.offset.into()),
+                ("message", message.into()),
+                ("offset", offset.into()),
                 ("column", before.chars().count().into()),
-                ("pointed", e.pointed(input).into()),
+                ("pointed", pointed.into()),
             ]),
         ),
     ])

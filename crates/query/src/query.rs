@@ -69,20 +69,6 @@ impl<P> Expr<P> {
             Expr::Or(items) => items.iter().any(|item| item.evaluate(test)),
         }
     }
-
-    /// Returns the primitives that must all be true for the expression to
-    /// be true because they are operands of the top-level `And`, or the
-    /// expression itself.
-    pub fn conjuncts(&self) -> impl Iterator<Item = &P> {
-        let items = match self {
-            Expr::And(items) => items.as_slice(),
-            other => std::slice::from_ref(other),
-        };
-        items.iter().filter_map(|item| match item {
-            Expr::Primitive(p) => Some(p),
-            _ => None,
-        })
-    }
 }
 
 impl<P> From<P> for Expr<P> {

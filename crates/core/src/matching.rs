@@ -214,7 +214,7 @@ struct View {
 
 impl View {
     fn new(mol: &Molecule, stereo: StereoMatching) -> View {
-        let counted: AtomMap<bool> = mol.atoms().map(is_counted_hydrogen).collect();
+        let counted: AtomMap<bool> = mol.atoms().map(AtomRef::is_plain_hydrogen).collect();
         let is_counted = |id: AtomId| counted[id];
 
         // Mark atoms with exactly one double bond to another such atom.
@@ -330,27 +330,6 @@ impl View {
             .find(|&&(to, _, _)| to == y)
             .map(|&(_, bond, _)| bond)
     }
-}
-
-/// Returns whether `atom` is an explicit hydrogen that is equivalent to an
-/// implicit hydrogen of its neighbour.
-///
-/// Such an atom is a neutral hydrogen with no specific isotope and no
-/// implicit hydrogens of its own, with exactly one bond, which is a single
-/// bond to an atom that is not hydrogen. Deuterium, H⁺, the atoms of H₂ and
-/// a bridging hydrogen stay as atoms.
-fn is_counted_hydrogen(atom: AtomRef<'_>) -> bool {
-    let plain = atom.element == Element::Hydrogen
-        && atom.charge == 0
-        && atom.isotope.is_none()
-        && atom.hydrogens.unwrap_or(0) == 0;
-    let mut bonds = atom.bonds();
-    plain
-        && matches!(
-            (bonds.next(), bonds.next()),
-            (Some((bond, to)), None)
-                if bond.order() == BondOrder::Single && to.element != Element::Hydrogen
-        )
 }
 
 /// Returns the specified configuration of `bond`, relative to neighbours
