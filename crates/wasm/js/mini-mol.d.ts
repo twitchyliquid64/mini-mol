@@ -13,8 +13,7 @@ export class MiniMol {
   /** Everything about the molecule `input` writes: `CCO ethanol`. */
   describe(input: string): Report;
   /**
-   * The matches of the SMARTS `pattern` in the molecule that `input`
-   * writes. With `all`, every map from the pattern's atoms to the
+   * The matches of the SMARTS `pattern` in the molecule of `input`. With `all`, every map from the pattern's atoms to the
    * molecule's, not one for each set of atoms. With `stereo`, the
    * chirality and double bond geometry of the pattern are tested.
    */
@@ -112,7 +111,7 @@ export interface Frame {
   state: "running" | "converged" | "diverged";
   /**
    * False if a stereocentre or a double bond no longer has the
-   * configuration that the SMILES states.
+   * configuration that the SMILES specifies.
    */
   stereoKept: boolean;
   /**
@@ -211,11 +210,11 @@ export interface Found {
    * and its bonds in the order of the pattern's bonds. At most 1000.
    */
   matches: { atoms: number[]; bonds: number[] }[];
-  /** Whether there were more than 1000 matches, and only 1000 are listed. */
+  /** Whether there are more than 1000 matches. Only the first 1000 are listed. */
   truncated: boolean;
 }
 
-/** Why a SMARTS pattern could not be read. */
+/** The error when a SMARTS pattern cannot be read. */
 export class SmartsError extends Error {
   /** The pattern, trimmed. */
   input: string;

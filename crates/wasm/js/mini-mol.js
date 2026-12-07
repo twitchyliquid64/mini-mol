@@ -58,7 +58,7 @@ export class SmilesError extends Error {
   }
 }
 
-/** Why a SMARTS pattern could not be read. */
+/** The error when a SMARTS pattern cannot be read. */
 export class SmartsError extends Error {
   /**
    * @param {string} input The pattern that could not be read.
@@ -226,16 +226,17 @@ export class MiniMol {
   }
 
   /**
-   * Finds a SMARTS pattern in the molecule that a SMILES string writes.
-   * Aromaticity is perceived by Hückel's rule, so a molecule written with
-   * alternating single and double bonds matches an aromatic pattern.
+   * Finds a SMARTS pattern in the molecule of a SMILES string. The
+   * aromaticity of the molecule comes from Hückel's rule, so a molecule
+   * written with alternating single and double bonds matches an aromatic
+   * pattern.
    *
    * @param {string} pattern The SMARTS: `[OX2H][CX4]`.
    * @param {string} input The SMILES, as `mm` takes it: `OCC(O)CO glycerol`.
    * @param {{ all?: boolean, stereo?: boolean }} [options]
    *   `all`: list every map from the pattern's atoms to the molecule's,
    *   not one for each set of atoms. `stereo`: also test the chirality
-   *   and double bond geometry that the pattern states.
+   *   and double bond geometry that the pattern specifies.
    * @returns {import("./mini-mol.d.ts").Found}
    * @throws {SmartsError} If `pattern` is not SMARTS.
    * @throws {SmilesError} If `input` is not SMILES.

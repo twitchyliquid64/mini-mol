@@ -221,7 +221,8 @@ fn pattern(input: &str, nested: bool) -> Parsed<'_, Query> {
             None if nested => return fail(input, ErrorKind::UnclosedRecursion),
             None => break,
             Some(')') if nested && reader.branches.is_empty() => break,
-            // The bracket of the outer atom ends before the `)`.
+            // This `]` closes the bracket of the outer atom, so the `)` of
+            // the `$(` is missing.
             Some(']') if nested => return fail(input, ErrorKind::UnclosedRecursion),
             Some(_) => {}
         }
@@ -771,7 +772,7 @@ fn count(input: &str) -> Parsed<'_, AtomPrimitive> {
         ('A', None) => AtomPrimitive::Aliphatic,
         ('a' | 'A', Some(_)) => return fail(rest, ErrorKind::Syntax),
         ('R' | 'r' | 'x', None) => AtomPrimitive::InRing,
-        // `r0` is an atom in no ring.
+        // `r0` matches an atom that is not in a ring.
         ('r', Some(0)) => AtomPrimitive::RingCount(0),
         ('r', Some(size)) => AtomPrimitive::SmallestRing(size),
         (letter, n) => {
@@ -1045,8 +1046,8 @@ impl<'a> Reader<'a> {
                 // configuration. RDKit also accepts the mark and ignores it.
                 (0..=2, _) => continue,
                 (4, false) => {}
-                // The hydrogen, or the fourth neighbour that is not
-                // written, takes the position of the atom itself: after the
+                // Put the hydrogen, or the fourth neighbour that is not
+                // written, at the position of the atom itself: after the
                 // previous atom, if there is one.
                 (3, _) => neighbours.insert(usize::from(atom.reached), QueryNeighbour::Other),
                 _ => return Err(fail()),
@@ -1068,8 +1069,8 @@ impl<'a> Reader<'a> {
         if self.directions.is_empty() {
             return Ok(());
         }
-        // For each marked bond, in both directions: whether the second atom
-        // is above the first.
+        // For each marked bond, in both directions, the map records
+        // whether the second atom is above the first.
         let above: HashMap<(QueryAtomId, QueryAtomId), bool> = self
             .directions
             .iter()

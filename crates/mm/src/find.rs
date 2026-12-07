@@ -21,7 +21,7 @@ pub struct MatchArgs {
     #[arg(long)]
     all: bool,
     /// Also test the chirality and double bond geometry that the pattern
-    /// states
+    /// specifies
     #[arg(long)]
     stereo: bool,
 }
@@ -62,7 +62,7 @@ pub fn run(args: MatchArgs) -> ExitCode {
 /// Returns the number of matches, and then each match on its own line: the
 /// molecule atom of each pattern atom, in the order of the pattern.
 fn describe(query: &Query, molecule: &Molecule, options: MatchOptions) -> String {
-    let target = Target::new(molecule).expect("SMILES states or infers every hydrogen count");
+    let target = Target::new(molecule).expect("the SMILES parser sets every hydrogen count");
     let matches: Vec<Match> = query.matches(&target, options).collect();
     let header = match matches.len() {
         0 => "no matches".to_owned(),

@@ -8,8 +8,8 @@ use thiserror::Error;
 
 /// The identifier of one atom of a [`Query`].
 ///
-/// Only the query that made the id can use it. The ids of a query are
-/// numbered from 0 in the order in which the atoms were added.
+/// An id is valid only for the query that contains the atom. The ids of a
+/// query are numbered from 0 in the order in which the atoms were added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct QueryAtomId(pub(crate) u32);
 
@@ -88,8 +88,8 @@ pub enum AtomPrimitive {
     Any,
     /// The element (`#6`, `C`, `c`, `Cl`).
     Element(Element),
-    /// An atom in an aromatic ring (`a`). The target perceives aromaticity
-    /// by Hückel's rule. See [`Target`](crate::Target).
+    /// An atom in an aromatic ring (`a`). The aromaticity comes from
+    /// Hückel's rule. See [`Target`](crate::Target).
     Aromatic,
     /// An atom that is not in an aromatic ring (`A`).
     Aliphatic,
@@ -159,7 +159,7 @@ pub enum QueryNeighbour {
     Atom(QueryAtomId),
     /// The neighbour of the target centre that no query atom maps to: an
     /// implicit hydrogen, a hydrogen atom, a lone pair or another atom.
-    /// `[C@H]` writes this neighbour as its hydrogen.
+    /// In `[C@H]`, the hydrogen is this neighbour.
     Other,
 }
 
@@ -318,7 +318,7 @@ impl Query {
     }
 }
 
-/// The reason that [`QueryBuilder`] refused a bond or a stereo
+/// The reason that [`QueryBuilder`] cannot add a bond or a stereo
 /// configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum QueryError {

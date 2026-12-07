@@ -12,7 +12,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-structure` (`crates/structure`) | Structures as files of the PDB give them. An mmCIF file and the components its residues name become one `Molecule` for the whole file, bonded within residues, along chains and where the file connects them, with the models' coordinates, chains, residues, occupancies and temperature factors laid over it. Says what is missing from the model and where its stereo is not its components'. |
 | `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation, all at once or a step at a time (`Fire`); molecular dynamics by velocity Verlet; and partial charges as points, with the electric field they make around the molecule and the energy they have from each other. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
 | `mm-qm` (`crates/qm`) | Quantum mechanics, as a demonstration: restricted Hartree–Fock in the STO-3G basis, for hydrogen to argon, from where the nuclei are and how many electrons there are. Gives the energy, the orbitals' energies, Mulliken charges, the dipole and the electrostatic potential. The same numbers as PySCF to seven places. |
-| `mm-query` (`crates/query`) | Substructure search, as RDKit's `GetSubstructMatches`: a query of atoms and bonds, each with a logical expression over tests such as element, hydrogen count, ring size and aromaticity; a target molecule with its aromaticity worked out by Hückel's rule; and every place the query occurs in it, one for each set of atoms or every map, with stereo tested if asked. A query is read from SMARTS by `mm-parse`, built in code, or made from a molecule. |
+| `mm-query` (`crates/query`) | Substructure search, as RDKit's `GetSubstructMatches`: a query of atoms and bonds, each with a logical expression over tests such as element, hydrogen count, ring size and aromaticity; a target molecule with its aromaticity calculated by Hückel's rule; and the matches of the query in the target, one for each set of atoms or one for each map, with an option to test stereo. A query is read from SMARTS by `mm-parse`, built in code, or made from a molecule. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. Also a first 3D guess from a layout (`Layout::to_3d_guess`), as a start for minimisation. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. And in three dimensions, from a conformer: balls and sticks in SVG. |
@@ -149,16 +149,19 @@ assert_eq!(found.len(), 1);
 let ids: Vec<usize> = found[0].atoms().iter().map(|a| a.index()).collect();
 assert_eq!(ids, [10, 11, 12]);
 
-// Aromaticity is worked out, not read: a Kekulé benzene finds the ring.
+// The aromaticity comes from Hückel's rule, not from the input. A Kekulé
+// benzene query matches the aromatic ring.
 let benzene = Query::from_molecule(&read("C1=CC=CC=C1"));
 assert!(benzene.has_match(&target));
 
-// One match for each set of atoms, as RDKit gives; or every map.
+// By default there is one match for each set of atoms, as in RDKit.
+// `Uniqueness::Mapping` gives one match for each map.
 let every = MatchOptions { uniqueness: Uniqueness::Mapping, ..MatchOptions::default() };
 assert_eq!(benzene.matches(&target, MatchOptions::default()).count(), 1);
 assert_eq!(benzene.matches(&target, every).count(), 12);
 
-// Stereo is tested only if asked: L-alanine is not found in D-alanine.
+// Stereo is tested only with `Stereo::Checked`. L-alanine does not match
+// D-alanine.
 let l_alanine = mm_parse::smarts::parse("N[C@@H](C)C(=O)O").unwrap();
 let d_alanine = read("N[C@H](C)C(=O)O");
 let target = Target::new(&d_alanine).unwrap();

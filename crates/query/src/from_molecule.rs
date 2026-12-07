@@ -17,7 +17,7 @@ impl Query {
     ///   an oxide. Hydrogen counts are not compared, so `CO` matches the
     ///   `CO` of `CCOC`.
     /// - **Bonds** must have the same order, or be aromatic in both. The
-    ///   aromaticity of each bond is perceived by Hückel's rule, as for a
+    ///   aromaticity of each bond comes from Hückel's rule, as for a
     ///   [`Target`](crate::Target). A Kekulé form of benzene therefore
     ///   matches every benzene ring.
     /// - **Hydrogen atoms.** A plain hydrogen atom with a single bond to

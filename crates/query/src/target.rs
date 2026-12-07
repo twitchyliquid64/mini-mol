@@ -19,8 +19,9 @@ use crate::{AtomPrimitive, BondPrimitive};
 /// flag of the source ([`Bond::is_aromatic`](mm_core::Bond::is_aromatic)) is
 /// not used. A molecule in a Kekulé form therefore matches an aromatic
 /// query, and the result does not depend on how the molecule was written.
-/// RDKit also perceives aromaticity, but its model is different at the
-/// edges, for example for some rings with exocyclic double bonds.
+/// RDKit also calculates aromaticity, but with a different model. The two
+/// models give different results for some rings, for example the rings of
+/// azulene.
 #[derive(Debug, Clone)]
 pub struct Target<'m> {
     molecule: &'m Molecule,
@@ -85,7 +86,8 @@ impl<'m> Target<'m> {
         self.molecule
     }
 
-    /// Returns whether atom `id` is aromatic, as the target perceives it.
+    /// Returns whether atom `id` is in a ring that is aromatic by Hückel's
+    /// rule.
     ///
     /// # Panics
     ///
@@ -94,8 +96,8 @@ impl<'m> Target<'m> {
         self.atoms[id].aromatic
     }
 
-    /// Returns whether the bond between `a` and `b` is aromatic, as the
-    /// target perceives it. Returns `false` if there is no such bond.
+    /// Returns whether the bond between `a` and `b` is in a ring that is
+    /// aromatic by Hückel's rule. Returns `false` if there is no such bond.
     pub fn is_aromatic_bond(&self, a: AtomId, b: AtomId) -> bool {
         self.molecule
             .bond_between(a, b)

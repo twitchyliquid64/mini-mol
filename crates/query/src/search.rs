@@ -9,7 +9,8 @@
 //!    atoms that satisfy its expression.
 //! 2. It orders the query atoms. Each connected part of the query starts at
 //!    the atom with the fewest candidates. The next atom is the unmapped
-//!    atom with the most mapped neighbours, and then the fewest candidates.
+//!    atom with the most mapped neighbours. If two atoms have the same
+//!    number of mapped neighbours, the atom with fewer candidates is next.
 //! 3. It maps the atoms in that order and backtracks when no candidate
 //!    fits. An atom with a mapped neighbour can map only to a neighbour of
 //!    the image of that atom.
@@ -436,8 +437,10 @@ fn order(query: &Query, counts: &[usize]) -> Vec<(QueryAtomId, Option<QueryAtomI
                 .filter(|(n, _)| placed[n.index()])
                 .count()
         };
-        // Prefer an atom bonded to a placed atom, then the most such bonds,
-        // then the fewest candidates.
+        // Select an atom that is bonded to a placed atom, if there is one.
+        // Of those, select the atom with the most bonds to placed atoms. If
+        // two atoms have the same number, select the atom with fewer
+        // candidates.
         let next = unplaced
             .max_by_key(|&a| {
                 let bonded = mapped_neighbours(a);
