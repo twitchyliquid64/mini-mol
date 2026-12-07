@@ -4,9 +4,7 @@
 use mm_core::{Aromaticity, AtomMap, AtomRef, BondOrder, Molecule, Neighbour};
 
 use crate::target::aromatic_bonds;
-use crate::{
-    AtomPrimitive, BondPrimitive, Expr, Query, QueryAtomId, QueryBuilder, QueryNeighbour,
-};
+use crate::{AtomPrimitive, BondPrimitive, Expr, Query, QueryAtomId, QueryBuilder, QueryNeighbour};
 
 impl Query {
     /// Returns a query that finds `molecule` as a part of other molecules,
@@ -60,7 +58,9 @@ impl Query {
                 continue;
             };
             let neighbours = centre.neighbours().map(|n| match n {
-                Neighbour::Atom(atom) => ids[atom].map_or(QueryNeighbour::Other, QueryNeighbour::Atom),
+                Neighbour::Atom(atom) => {
+                    ids[atom].map_or(QueryNeighbour::Other, QueryNeighbour::Atom)
+                }
                 Neighbour::Hydrogen | Neighbour::LonePair => QueryNeighbour::Other,
             });
             // A centre with two neighbours that are not query atoms is not

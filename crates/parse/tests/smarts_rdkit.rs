@@ -64,9 +64,11 @@ fn counts_agree_with_rdkit() {
     for case in cases() {
         let query = mm_parse::smarts::parse(case.smarts)
             .unwrap_or_else(|e| panic!("{}: {}", case.smarts, e.pointed(case.smarts)));
-        let molecule = molecules
-            .entry(case.smiles)
-            .or_insert_with(|| mm_parse::smiles::parse(case.smiles).unwrap().into_molecule());
+        let molecule = molecules.entry(case.smiles).or_insert_with(|| {
+            mm_parse::smiles::parse(case.smiles)
+                .unwrap()
+                .into_molecule()
+        });
         let target = Target::new(molecule).unwrap();
         let options = MatchOptions {
             stereo: if case.stereo {
@@ -94,7 +96,11 @@ fn counts_agree_with_rdkit() {
         .collect();
     let stale: Vec<_> = DIFFERENCES
         .iter()
-        .filter(|&&(s, m, c, _)| !found.iter().any(|&(fs, fm, fc, _)| (s, m, c) == (fs, fm, fc)))
+        .filter(|&&(s, m, c, _)| {
+            !found
+                .iter()
+                .any(|&(fs, fm, fc, _)| (s, m, c) == (fs, fm, fc))
+        })
         .collect();
     assert!(
         unexpected.is_empty() && stale.is_empty(),

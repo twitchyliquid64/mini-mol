@@ -113,7 +113,10 @@ mod tests {
         };
         // L-alanine is not found in D-alanine.
         let l_alanine = "N[C@@H](C)C(=O)O";
-        assert_eq!(described(l_alanine, "N[C@H](C)C(=O)O", stereo), "no matches\n");
+        assert_eq!(
+            described(l_alanine, "N[C@H](C)C(=O)O", stereo),
+            "no matches\n"
+        );
         assert!(described(l_alanine, "N[C@@H](C)C(=O)O", stereo).starts_with("1 match\n"));
     }
 }

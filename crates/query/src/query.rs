@@ -148,7 +148,10 @@ impl BondPrimitive {
     /// Returns the expression of a bond that SMARTS writes with no symbol: a
     /// single bond or an aromatic bond.
     pub fn unwritten() -> Expr<BondPrimitive> {
-        Expr::Or(vec![BondPrimitive::Single.into(), BondPrimitive::Aromatic.into()])
+        Expr::Or(vec![
+            BondPrimitive::Single.into(),
+            BondPrimitive::Aromatic.into(),
+        ])
     }
 }
 

@@ -729,7 +729,10 @@ fn hybridisation(input: &str) -> Parsed<'_, Hybridisation> {
 /// Rejects the RDKit primitives `z` and `Z`.
 fn rdkit_z(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
     one_of("zZ").parse(input)?;
-    fail(input, ErrorKind::Unsupported("the RDKit primitives z and Z"))
+    fail(
+        input,
+        ErrorKind::Unsupported("the RDKit primitives z and Z"),
+    )
 }
 
 /// Parses an element symbol of two letters: `Cl`, `Hg`, or the aromatic
@@ -988,10 +991,9 @@ impl<'a> Reader<'a> {
         if let Some(direction) = written.as_ref().and_then(|w| w.direction) {
             self.directions.push((a, b, direction));
         }
-        self.builder.add_bond(a, b, expr).map_err(|e| Fail {
-            at,
-            kind: e.into(),
-        })?;
+        self.builder
+            .add_bond(a, b, expr)
+            .map_err(|e| Fail { at, kind: e.into() })?;
         Ok(())
     }
 

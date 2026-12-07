@@ -249,7 +249,10 @@ fn unsupported_features_are_named() {
         ("[D{2-3}]", 2),
     ] {
         let (at, kind) = error(smarts);
-        assert!(matches!(kind, ErrorKind::Unsupported(_)), "{smarts}: {kind:?}");
+        assert!(
+            matches!(kind, ErrorKind::Unsupported(_)),
+            "{smarts}: {kind:?}"
+        );
         assert_eq!(at, offset, "{smarts}");
     }
 }

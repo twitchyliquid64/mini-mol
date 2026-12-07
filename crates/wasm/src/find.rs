@@ -79,7 +79,10 @@ pub fn find(pattern: &str, input: &str, all: bool, stereo: bool) -> Json {
     let truncated = found.len() > MAX_MATCHES;
     Json::object([
         ("ok", true.into()),
-        ("matches", Json::Array(found.into_iter().take(MAX_MATCHES).collect())),
+        (
+            "matches",
+            Json::Array(found.into_iter().take(MAX_MATCHES).collect()),
+        ),
         ("truncated", truncated.into()),
     ])
 }
@@ -113,6 +116,9 @@ mod tests {
         assert_eq!(count(find("CC", "CCC", false, false).to_string()), 2);
         assert_eq!(count(find("CC", "CCC", true, false).to_string()), 4);
         let l_alanine = "N[C@@H](C)C(=O)O";
-        assert_eq!(count(find(l_alanine, "N[C@H](C)C(=O)O", false, true).to_string()), 0);
+        assert_eq!(
+            count(find(l_alanine, "N[C@H](C)C(=O)O", false, true).to_string()),
+            0
+        );
     }
 }

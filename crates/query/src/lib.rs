@@ -43,8 +43,8 @@ mod search;
 mod target;
 
 pub use query::{
-    AtomPrimitive, BondPrimitive, Expr, Query, QueryAtomId, QueryBondId, QueryBuilder,
-    QueryCentre, QueryDoubleBond, QueryError, QueryNeighbour,
+    AtomPrimitive, BondPrimitive, Expr, Query, QueryAtomId, QueryBondId, QueryBuilder, QueryCentre,
+    QueryDoubleBond, QueryError, QueryNeighbour,
 };
 pub use search::{Match, MatchOptions, Matches, Stereo, Uniqueness};
 pub use target::Target;

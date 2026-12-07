@@ -73,7 +73,10 @@ fn hydrogen_counts_include_hydrogen_atoms() {
     assert_eq!(count(&q, "CO"), 1);
     let implicit = atom(and([A::Element(C), A::ImplicitHydrogens(3)]));
     assert_eq!(count(&implicit, "[H]C([H])([H])O"), 0);
-    assert_eq!(count(&atom(element(Element::Hydrogen)), "[H]C([H])([H])O"), 3);
+    assert_eq!(
+        count(&atom(element(Element::Hydrogen)), "[H]C([H])([H])O"),
+        3
+    );
 }
 
 #[test]
@@ -83,8 +86,14 @@ fn degree_connectivity_and_valence() {
     assert_eq!(count(&atom(A::Degree(3)), "CC(C)C"), 1);
     assert_eq!(count(&atom(A::Connectivity(4)), "CC(C)C"), 4);
     // The carbonyl carbon of acetone has a valence of 4 and the oxygen 2.
-    assert_eq!(count(&atom(and([A::Valence(4), A::Degree(3)])), "CC(=O)C"), 1);
-    assert_eq!(count(&atom(and([A::Element(O), A::Valence(2)])), "CC(=O)C"), 1);
+    assert_eq!(
+        count(&atom(and([A::Valence(4), A::Degree(3)])), "CC(=O)C"),
+        1
+    );
+    assert_eq!(
+        count(&atom(and([A::Element(O), A::Valence(2)])), "CC(=O)C"),
+        1
+    );
 }
 
 #[test]
