@@ -1,7 +1,7 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has two functions and one type:
+//! The module has three functions and one type:
 //!
 //! - [`describe()`] parses a SMILES string and returns everything the other
 //!   crates can calculate about the molecule, as JSON.
@@ -9,18 +9,20 @@
 //!   PDB Chemical Component Dictionary) and returns the atom positions and
 //!   the electrostatic potential of the partial charges around the
 //!   molecule, for a web page to draw in 3D.
+//! - [`find()`] parses a SMARTS pattern and a SMILES string and returns
+//!   the matches of the pattern in the molecule, as JSON.
 //! - A [`Relaxation`] minimises the energy of a molecule from SMILES. It
 //!   takes steps in groups and returns the positions of the atoms after
 //!   each group, so that a web page can show the minimisation as it runs.
 //!   A minimisation can take seconds, so a page runs it in a web worker
 //!   (`js/relax-worker.js`).
 //!
-//! The page in `demo/` uses all three.
+//! The page in `demo/` uses all four.
 //!
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports eight functions and its memory. Strings are passed as
+//! host. It exports nine functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
@@ -34,6 +36,10 @@
 //!   and its own input.
 //! - `mm_shape(ptr, len) -> ptr`: the same as `mm_describe`, for `len`
 //!   bytes of CIF. Returns the report of [`shape()`].
+//! - `mm_find(pattern_ptr, pattern_len, ptr, len, flags) -> ptr`: the same
+//!   as `mm_describe`, for a SMARTS pattern and a SMILES string. Bit 0 of
+//!   `flags` lists every map, and bit 1 tests stereo. Returns the report
+//!   of [`find()`]. The caller frees both inputs.
 //! - `mm_relax_start(ptr, len, tolerance) -> ptr`: the same as
 //!   `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`. Starts
 //!   a [`Relaxation`] and returns its first report, with a `handle` member
@@ -49,6 +55,7 @@
 //! To build the module, run `crates/wasm/build.sh`. The script puts the
 //! module in the same directory as the JavaScript.
 
+mod find;
 mod json;
 mod relax;
 mod report;
@@ -56,6 +63,7 @@ mod shape;
 
 use std::cell::RefCell;
 
+pub use find::{MAX_MATCHES, find};
 pub use json::Json;
 pub use relax::{InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
@@ -124,6 +132,41 @@ pub unsafe extern "C" fn mm_shape(ptr: *const u8, len: usize) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     leak(result(&shape(&String::from_utf8_lossy(input))))
+}
+
+/// Calls [`find()`] with the SMARTS in the `pattern_len` bytes at
+/// `pattern_ptr` and the SMILES in the `len` bytes at `ptr`. Bit 0 of
+/// `flags` is the `all` argument and bit 1 the `stereo` argument. The
+/// result has the same layout as the result of [`mm_describe`]. Free the
+/// result with [`mm_free`].
+///
+/// # Safety
+///
+/// `pattern_ptr` must point to `pattern_len` bytes that can be read, and
+/// `ptr` to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_find(
+    pattern_ptr: *const u8,
+    pattern_len: usize,
+    ptr: *const u8,
+    len: usize,
+    flags: u32,
+) -> *mut u8 {
+    // SAFETY: the caller guarantees `pattern_len` readable bytes at
+    // `pattern_ptr` and `len` readable bytes at `ptr`.
+    let (pattern, input) = unsafe {
+        (
+            std::slice::from_raw_parts(pattern_ptr, pattern_len),
+            std::slice::from_raw_parts(ptr, len),
+        )
+    };
+    let report = find(
+        &String::from_utf8_lossy(pattern),
+        &String::from_utf8_lossy(input),
+        flags & 1 != 0,
+        flags & 2 != 0,
+    );
+    leak(result(&report))
 }
 
 /// Calls [`Relaxation::start`] on the SMILES in the `len` bytes at `ptr`,

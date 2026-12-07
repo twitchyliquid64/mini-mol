@@ -13,6 +13,13 @@ export class MiniMol {
   /** Everything about the molecule `input` writes: `CCO ethanol`. */
   describe(input: string): Report;
   /**
+   * The matches of the SMARTS `pattern` in the molecule that `input`
+   * writes. With `all`, every map from the pattern's atoms to the
+   * molecule's, not one for each set of atoms. With `stereo`, the
+   * chirality and double bond geometry of the pattern are tested.
+   */
+  find(pattern: string, input: string, options?: { all?: boolean; stereo?: boolean }): Found;
+  /**
    * The molecule in the text of `cif`, a component of the PDB's Chemical
    * Component Dictionary, in three dimensions.
    */
@@ -195,6 +202,29 @@ export interface Shape {
       colour: string;
     }[];
   } | null;
+}
+
+/** The matches of a SMARTS pattern in a molecule. */
+export interface Found {
+  /**
+   * Each match: the molecule's atoms in the order of the pattern's atoms,
+   * and its bonds in the order of the pattern's bonds. At most 1000.
+   */
+  matches: { atoms: number[]; bonds: number[] }[];
+  /** Whether there were more than 1000 matches, and only 1000 are listed. */
+  truncated: boolean;
+}
+
+/** Why a SMARTS pattern could not be read. */
+export class SmartsError extends Error {
+  /** The pattern, trimmed. */
+  input: string;
+  /** Where the problem was found, in bytes of UTF-8. */
+  offset: number;
+  /** The same, in characters. */
+  column: number;
+  /** The message with the pattern under it and a mark under the place. */
+  pointed: string;
 }
 
 export class SmilesError extends Error {

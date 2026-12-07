@@ -163,6 +163,11 @@
   #space-name { font-size: 18px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
   .scale { display: inline-block; width: 90px; height: 9px; vertical-align: middle; margin: 0 6px; border-radius: 5px; border: 1px solid var(--line); background: linear-gradient(to right, #d71e1e, #ffffff, #1e46d7); }
 
+  .pattern-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .pattern-bar input { flex: 1 1 18em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+  .pattern-bar input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .pattern-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+
   #relax-bar, #relax-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   #relax-controls { gap: 6px 20px; }
   #relax-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
@@ -272,7 +277,7 @@
 </main>
 
 <script type="module">
-import { load, RelaxError, ShapeError, SmilesError } from "../js/mini-mol.js";
+import { load, RelaxError, ShapeError, SmartsError, SmilesError } from "../js/mini-mol.js";
 import { Relaxer } from "../js/relaxer.js";
 
 const EXAMPLES = [
@@ -457,6 +462,73 @@ function groups(r) {
   const label = (i) => r.atoms[i].label;
   return section("Functional groups", plural(r.groups.length, "group"),
     h("div", { class: "chips" }, r.groups.map((g) => chip(g.atoms, g.kind, g.atoms.map(label).join(" ")))));
+}
+
+// A SMARTS pattern to find in the molecule. The pattern stays when the
+// molecule changes.
+
+const PATTERNS = [
+  ["alcohol", "[OX2H][CX4]"],
+  ["carbonyl", "[CX3]=[OX1]"],
+  ["carboxylic acid", "C(=O)[OH]"],
+  ["amide", "C(=O)N"],
+  ["aromatic ring", "a1aaaaa1"],
+  ["ring atom", "[R]"],
+  ["sp2 carbon", "[C^2,c]"],
+  ["H-bond donor", "[N,O;!H0]"],
+];
+
+let pattern = "";
+let patternAll = false;
+
+function patternSection(r) {
+  const results = h("div");
+  const input = h("input", { type: "text", spellcheck: "false", autocomplete: "off",
+    autocapitalize: "off", "aria-label": "A pattern, as SMARTS", placeholder: "[OX2H][CX4]" });
+  input.value = pattern;
+  const all = h("button", { class: `chip${patternAll ? " on" : ""}`, type: "button",
+    "aria-pressed": String(patternAll) }, "every map");
+  const update = () => {
+    pattern = input.value;
+    results.replaceChildren(...found(r, pattern));
+  };
+  input.addEventListener("input", update);
+  all.addEventListener("click", () => {
+    patternAll = !patternAll;
+    all.classList.toggle("on", patternAll);
+    all.setAttribute("aria-pressed", String(patternAll));
+    update();
+  });
+  const examples = PATTERNS.map(([name, smarts]) => {
+    const button = h("button", { class: "chip", type: "button" }, name);
+    button.addEventListener("click", () => { input.value = smarts; update(); });
+    return button;
+  });
+  update();
+  return section("Find a pattern", "SMARTS, with $(...) and ^ for hybridisation",
+    h("div", { class: "pattern-bar" }, input, all),
+    h("div", { class: "chips", style: "margin-bottom: 10px" }, examples),
+    results);
+}
+
+/** The matches of `smarts` in the molecule of report `r`, as chips. */
+function found(r, smarts) {
+  if (!smarts.trim()) return [];
+  let result;
+  try {
+    result = mm.find(smarts, r.input, { all: patternAll });
+  } catch (e) {
+    if (!(e instanceof SmartsError)) throw e;
+    return [h("div", { class: "pattern-error" }, e.pointed)];
+  }
+  const { matches, truncated } = result;
+  if (!matches.length) return [h("p", null, "no matches")];
+  const label = (i) => r.atoms[i].label;
+  const every = [...new Set(matches.flatMap((m) => m.atoms))];
+  const count = truncated ? `the first ${matches.length} matches` : plural(matches.length, "match", "matches");
+  return [h("div", { class: "chips" },
+    chip(every, count, "point to see them all"),
+    ...matches.map((m, i) => chip(m.atoms, i + 1, m.atoms.map(label).join(" "))))];
 }
 
 function reactivity(r) {
@@ -759,7 +831,7 @@ function show(input) {
     const r = mm.describe(input);
     draw(r);
     $("summary").replaceChildren(...summary(r));
-    $("sections").replaceChildren(...[classification, groups, reactivity, locants, stereo, rings, atoms, bonds, extras]
+    $("sections").replaceChildren(...[classification, patternSection, groups, reactivity, locants, stereo, rings, atoms, bonds, extras]
       .map((part) => part(r)).filter(Boolean));
     error.hidden = true;
     report.hidden = false;

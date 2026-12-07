@@ -9,6 +9,9 @@
 //   caffeine.classification.summary // "other"
 //   caffeine.drawing.svg;           // "<svg ..."
 //
+//   const alcohols = mm.find("[OX2H][CX4]", "OCC(O)CO glycerol");
+//   alcohols.matches[0].atoms;      // [0, 1]: the atoms of the molecule
+//
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
 //
@@ -51,6 +54,26 @@ export class SmilesError extends Error {
     /** The same, in characters. */
     this.column = error.column;
     /** The message with the SMILES under it and a mark under the place. */
+    this.pointed = error.pointed;
+  }
+}
+
+/** Why a SMARTS pattern could not be read. */
+export class SmartsError extends Error {
+  /**
+   * @param {string} input The pattern that could not be read.
+   * @param {{message: string, offset: number, column: number, pointed: string}} error
+   */
+  constructor(input, error) {
+    super(error.message);
+    this.name = "SmartsError";
+    /** The pattern that could not be read, trimmed. */
+    this.input = input;
+    /** Where in `input` the problem was found, in bytes of UTF-8. */
+    this.offset = error.offset;
+    /** The same, in characters. */
+    this.column = error.column;
+    /** The message with the pattern under it and a mark under the place. */
     this.pointed = error.pointed;
   }
 }
@@ -203,6 +226,32 @@ export class MiniMol {
   }
 
   /**
+   * Finds a SMARTS pattern in the molecule that a SMILES string writes.
+   * Aromaticity is perceived by Hückel's rule, so a molecule written with
+   * alternating single and double bonds matches an aromatic pattern.
+   *
+   * @param {string} pattern The SMARTS: `[OX2H][CX4]`.
+   * @param {string} input The SMILES, as `mm` takes it: `OCC(O)CO glycerol`.
+   * @param {{ all?: boolean, stereo?: boolean }} [options]
+   *   `all`: list every map from the pattern's atoms to the molecule's,
+   *   not one for each set of atoms. `stereo`: also test the chirality
+   *   and double bond geometry that the pattern states.
+   * @returns {import("./mini-mol.d.ts").Found}
+   * @throws {SmartsError} If `pattern` is not SMARTS.
+   * @throws {SmilesError} If `input` is not SMILES.
+   */
+  find(pattern, input, { all = false, stereo = false } = {}) {
+    const flags = (all ? 1 : 0) | (stereo ? 2 : 0);
+    const found = this.#call("mm_find", [pattern, input], flags);
+    if (!found.ok) {
+      throw found.in === "smarts"
+        ? new SmartsError(found.input, found.error)
+        : new SmilesError(found.input, found.error);
+    }
+    return found;
+  }
+
+  /**
    * Reads a component of the PDB's Chemical Component Dictionary, as the
    * text of its CIF file, and says where its atoms are in three
    * dimensions: turned to show as much of the molecule as can be seen
@@ -250,21 +299,26 @@ export class MiniMol {
   }
 
   /**
-   * Calls an export that takes a string, and the numbers in `extra` after
-   * it, and returns JSON.
+   * Calls an export that takes a string, or each string of an array in
+   * turn, and the numbers in `extra` after them, and returns JSON.
    */
-  #call(name, text, ...extra) {
+  #call(name, texts, ...extra) {
     const { memory, mm_alloc, mm_free } = this.#exports;
-    const bytes = this.#encoder.encode(text);
-    const input = mm_alloc(bytes.length);
+    const inputs = [texts].flat().map((text) => {
+      const bytes = this.#encoder.encode(text);
+      return { bytes, ptr: mm_alloc(bytes.length) };
+    });
     let output;
     try {
       // The memory can grow on any call, which leaves an old view of it
       // looking at nothing: take a new view each time.
-      new Uint8Array(memory.buffer, input, bytes.length).set(bytes);
-      output = this.#exports[name](input, bytes.length, ...extra);
+      for (const { bytes, ptr } of inputs) {
+        new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
+      }
+      const args = inputs.flatMap(({ bytes, ptr }) => [ptr, bytes.length]);
+      output = this.#exports[name](...args, ...extra);
     } finally {
-      mm_free(input, bytes.length);
+      for (const { bytes, ptr } of inputs) mm_free(ptr, bytes.length);
     }
     return this.#read(output);
   }
