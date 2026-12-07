@@ -214,6 +214,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-query"
+version = "0.0.1"
+dependencies = [
+ "mm-core",
+ "mm-parse",
+ "thiserror",
+]
+
+[[package]]
 name = "mm-sim"
 version = "0.0.1"
 dependencies = [
