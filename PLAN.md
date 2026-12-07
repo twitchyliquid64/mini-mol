@@ -1,108 +1,30 @@
-# Plan: substructure search
+# Done: substructure search
 
-Find a pattern in a molecule, as RDKit's `HasSubstructMatch`,
-`GetSubstructMatch` and `GetSubstructMatches` do. The pattern comes from
-SMARTS, from a molecule (a SMILES used as a query), or from code. Update
-the "Status" list as steps land.
+Substructure search is complete. It finds a pattern in a molecule, as
+RDKit's `HasSubstructMatch`, `GetSubstructMatch` and `GetSubstructMatches`
+do.
 
-## Where it lives
+- `crates/query` (`mm-query`) has the query model, the matcher and
+  `Query::from_molecule`.
+- `crates/parse/src/smarts.rs` reads SMARTS, with the RDKit extension `^`
+  (hybridisation). It does not read ranges or `z`/`Z`.
+- `mm match`, `MiniMol.find` and the "Find a pattern" section of the demo
+  page use the matcher. The wasm report lists at most 1000 matches.
+- `crates/parse/tests/smarts_rdkit.rs` compares 11,105 match counts with
+  RDKit 2026.09.3. All agree, except two for azulene.
 
-| Crate | Holds | Depends on |
-|---|---|---|
-| `mm-query` (new, `crates/query`) | The query graph and its atom and bond expressions, the target (a molecule with the properties that queries test), the matcher, and a query made from a molecule | `mm-core` |
-| `mm-parse` | `smarts`: the SMARTS reader, and later a writer | adds `mm-query` |
-| `mm` | `mm match <smarts> <smiles>` | adds `mm-query` |
-| `mm-wasm` | A SMARTS box on the demo page that highlights the matched atoms | adds `mm-query` |
-
-`mm-core` does not change. It already has `matching.rs`, but that module
-tests whole-molecule identity (graph isomorphism with Kekulé and hydrogen
-normalisation). Substructure search is a different problem: subgraph
-monomorphism with predicates on atoms and bonds. The two share no code.
-A separate crate keeps `mm-core` small, and the SMARTS reader stays with
-the other readers in `mm-parse`.
-
-## The types
-
-In `mm-query`:
-
-- `QueryAtomId(u32)` and `QueryBondId(u32)`: newtypes, as `AtomId` is.
-  They are valid only for the query that made them.
-- `Expr<P>`: a logical expression over primitives `P`:
-  `Prim(P) | Not(Box<Expr>) | And(Vec<Expr>) | Or(Vec<Expr>)`. The SMARTS
-  operators `!`, `&`, `,` and `;` and their precedence become this tree.
-  The tree has no precedence of its own.
-- `AtomPrimitive`, each with its SMARTS form:
-
-  | Primitive | SMARTS | Meaning on the target atom |
-  |---|---|---|
-  | `Any` | `*` | every atom |
-  | `Element(e)` | `#6`, `[Cl]` | the element |
-  | `Aromatic` / `Aliphatic` | `a` / `A` | in an aromatic ring or not |
-  | `TotalHydrogens(n)` | `H<n>` | implicit hydrogens plus hydrogen atom neighbours |
-  | `ImplicitHydrogens(n)` | `h<n>` | implicit hydrogens only |
-  | `Degree(n)` | `D<n>` | bonded atoms, including hydrogen atoms |
-  | `Connectivity(n)` | `X<n>` | bonded atoms plus implicit hydrogens |
-  | `Valence(n)` | `v<n>` | bond order sum plus implicit hydrogens; an aromatic bond counts with its Kekulé order |
-  | `Charge(i8)` | `+`, `-2` | formal charge |
-  | `Isotope(u16)` | `13C` | mass number; matches only an atom with that isotope set |
-  | `InRings(Option<u8>)` | `R`, `R<n>` | in a ring; in exactly n rings (see "Rings" below) |
-  | `SmallestRing(u8)` | `r<n>` | the size of the smallest ring that has the atom |
-  | `RingBonds(u8)` | `x<n>` | the number of ring bonds of the atom |
-  | `Hybridisation(h)` | `^<n>` | 0 for s, 1 for sp, 2 for sp², 3 for sp³ (an RDKit extension) |
-  | `Recursive(Arc<Query>)` | `$(...)` | the first atom of the query matches here |
-
-  SMARTS `c` is `And[Element(C), Aromatic]` and `C` is
-  `And[Element(C), Aliphatic]`. An organic-subset atom outside brackets
-  sets no hydrogen count, which is different from SMILES.
-- `BondPrimitive`: `Single` (`-`), `Double` (`=`), `Triple` (`#`),
-  `Aromatic` (`:`), `Ring` (`@`), `Any` (`~`). `Single` and `Double` match
-  only bonds that are not aromatic, so `C=C` does not match benzene. A
-  bond with no symbol is `Or[Single, Aromatic]`, as in SMARTS.
-- `Query`: atoms with an `Expr<AtomPrimitive>`, bonds with an
-  `Expr<BondPrimitive>`, adjacency, optional stereo (see phase 3), and an
-  optional atom class (`:n`) for later use by reactions. `QueryBuilder`
-  makes one, following the `MoleculeBuilder` pattern; the SMARTS reader
-  uses it too.
-- `Target<'m>`: a `&Molecule` and the per-atom and per-bond properties that
-  the primitives need, calculated once: perceived aromaticity, total
-  hydrogens, ring counts, smallest ring size, ring bond count. Build one
-  target and use it for many queries.
-  `Target::new(&Molecule) -> Result<Target, UnknownHydrogens>`, because
-  the hydrogen primitives and Hückel's rule need known counts.
-- `Match`: for each query atom, its target `AtomId`, indexed by
-  `QueryAtomId`. It also gives the matched target bonds.
-- `MatchOptions` (with `Default`):
-  - `uniqueness: Uniqueness`: `AtomSet` (the default, as RDKit's
-    `uniquify=True`) keeps one match for each set of target atoms.
-    `Mapping` keeps every distinct mapping, so benzene matched by
-    `c1ccccc1` gives 12.
-  - `stereo: Stereo`: `Ignored` (the default, as RDKit) or `Checked`.
-  - `limit: Option<NonZeroUsize>`: stop after this many matches. The
-    default is no limit. The result is an iterator, so a caller can also
-    stop early with `take`.
-
-The entry points:
-
-```rust
-let query = mm_parse::smarts::parse("[OX2H][CX4]")?;   // an alcohol
-let target = Target::new(&mol)?;
-query.has_match(&target);                    // bool
-query.first_match(&target);                  // Option<Match>
-query.matches(&target, MatchOptions::default()); // impl Iterator<Item = Match>
-
-let pattern = Query::from_molecule(&smiles::parse("c1ccncc1")?.into_molecule());
-```
+The decisions below explain behaviour that the code alone does not show.
 
 ## Decisions, with reasons
 
-1. **Aromaticity is perceived, not read from the source.** An atom or bond
+1. **Aromaticity comes from Hückel's rule, not from the source.** An atom or bond
    of the target is aromatic if it is in a ring whose `Ring::huckel()` is
    `Aromatic`. `Bond::is_aromatic` is not used, because it is only what
    the source stated: a molecule built in code in a Kekulé form has no
-   flags, and `C1=CC=CC=C1` must match `c1ccccc1`. RDKit perceives
-   aromaticity for the same reason. Our Hückel model and RDKit's model can
-   disagree at the edges (exocyclic double bonds such as 2-pyridone, large
-   rings). The RDKit cross-check tests list each case where they disagree.
+   flags, and `C1=CC=CC=C1` must match `c1ccccc1`. RDKit calculates
+   aromaticity for the same reason. Our Hückel model and the RDKit model
+   give different results for some rings, for example the rings of azulene.
+   The RDKit comparison test lists each case where they disagree.
 2. **Rings are the relevant cycles** (`Molecule::rings`). RDKit's `R<n>`
    counts SSSR rings, and `r<n>` uses the SSSR too. For most molecules the
    two sets are the same. They differ in cages: a cubane atom is in 3
@@ -115,7 +37,7 @@ let pattern = Query::from_molecule(&smiles::parse("c1ccncc1")?.into_molecule());
 4. **A query made from a molecule tests what RDKit tests for a SMILES
    query**: element, a charge or isotope only if the query atom has one
    (so a neutral oxygen matches an oxide), and bond orders, with
-   aromaticity perceived on the query molecule (so a Kekulé query matches
+   the aromaticity of the query molecule from Hückel's rule (so a Kekulé query matches
    an aromatic ring). It does not test hydrogen counts. A plain explicit
    hydrogen atom of the query molecule is removed, as RDKit's
    `MolFromSmiles` removes it.
@@ -130,104 +52,11 @@ let pattern = Query::from_molecule(&smiles::parse("c1ccncc1")?.into_molecule());
    `pointed` display as SMILES errors. `Target::new` fails with
    `UnknownHydrogens`. Matching itself cannot fail.
 
-## The matcher
-
-A backtracking search for subgraph monomorphisms, in the style of VF2,
-with an explicit stack and not recursion. It is a resumable iterator: each
-call to `next` continues the search from the last match.
-
-1. For each query atom, find its candidates: the target atoms that
-   satisfy its atom expression. If a query atom has none, or the query
-   has more atoms than the target, there is no match.
-2. Order the query atoms. Begin each connected part of the query at the
-   atom with the fewest candidates. Next, take the unmapped atom with the
-   most mapped neighbours, and then the fewest candidates. Each atom
-   after the first in a part has a mapped neighbour (its parent).
-3. The candidates of an atom that has a parent are the target neighbours
-   of the parent's image. Keep those that are in the atom's candidate
-   set and not yet taken.
-4. A candidate fits if, for every mapped query neighbour, the target has a
-   bond between the two images and the bond satisfies the bond
-   expression. Extra bonds in the target are allowed (the subgraph does
-   not have to be induced).
-5. With `Uniqueness::AtomSet`, the sorted target atoms of each match go
-   into a `HashSet`, and a match with a set already seen is skipped.
-6. With `Stereo::Checked`, a complete match is tested against the query's
-   chirality and double bond geometry before it is returned.
-
-The existing `matching::Search` has the same structure, but it tests
-equality of classes and not predicates. It stays as it is.
-
-## Phases
-
-Each phase is one or more commits on `main`, with clippy and the tests of
-the crate that changes.
-
-1. **`mm-query`: model and matcher.** `Expr`, the primitives, `Query`,
-   `QueryBuilder`, `Target`, `Match`, `MatchOptions`, the matcher and
-   `Query::from_molecule`. Tests build queries with `QueryBuilder` and
-   targets from SMILES (`mm-parse` as a dev-dependency): each primitive;
-   aromatic against Kekulé input; ring closures in the query; counts with
-   both `Uniqueness` values; `limit`; disconnected queries; a query larger
-   than the target.
-2. **SMARTS reader in `mm_parse::smarts`.** The full Daylight grammar:
-   atoms in and out of brackets, all primitives in the table, the four
-   logical operators with their precedence, the bond primitives, branches,
-   ring closures (`%nn` also), `.`, atom classes and `$(...)`. Rejected
-   with an error: component grouping, `@?`, chirality classes other than
-   `@`/`@@`/`@TH1`/`@TH2`, and the RDKit extensions other than `^`
-   (`z`, `Z`, ranges such as `D{2-3}`). These can come later.
-   Tests: grammar tests for the parser, and a table of (SMARTS, SMILES,
-   number of unique matches) cases: 154 patterns in 72 molecules, and 16
-   cases with stereo. The expected counts come from RDKit, made by
-   `crates/parse/tests/data/smarts_rdkit.py` with
-   `uv run --with rdkit` (RDKit is not installed here), and kept in
-   `smarts_rdkit.tsv` with the RDKit version. RDKit reads the molecules
-   with `removeHs=False`, so both keep their hydrogen atoms. A case where our aromaticity or ring
-   model is different keeps our answer and has a comment that gives the
-   reason.
-3. **Stereo.** `@`, `@@` and `@H` in a query become a chirality over the
-   query neighbours, plus an implicit hydrogen. With `Stereo::Checked`, a
-   match maps them to target neighbours and compares with the target's
-   `Tetrahedral` (`winding_of`). A query hydrogen maps to the target's
-   implicit hydrogen or to its hydrogen atom. A target centre with no
-   stated chirality does not match a query centre with one, as in RDKit.
-   A query centre with fewer than three mapped neighbours is not
-   checked. `/` and `\` do the same for double bonds against
-   `BondStereo`.
-4. **Use it.** `mm match <smarts> <smiles>` prints each match as the
-   matched atoms, in the format of the other commands. On the wasm demo
-   page, a SMARTS box highlights the matched atoms in the drawing.
-   README: a new crate in the crate map and an example.
-
-Property tests in phases 1 and 2: a molecule's own SMILES as a query
-always matches itself, and the number of unique matches does not change
-when the target atoms are renumbered (with the `renumbered` helper, which
-moves from `crates/parse/tests/smiles_write.rs` to
-`crates/parse/tests/common`).
-
 ## Out of scope for now
 
 SMARTS writing, maximum common substructure, reactions (reaction SMARTS
 and products), and rewriting `mm_algo::functional_groups` in SMARTS. Each
 of these needs this work first.
-
-## Decided
-
-- The crate is `mm-query`.
-- Phase 2 includes the RDKit extension `^` (hybridisation), because
-  `mm-core` already has `Hybridisation`. Ranges and `z`/`Z` come later.
-
-## Status
-
-- [x] Phase 1: model and matcher
-- [x] Phase 2: SMARTS reader. 11,105 counts from RDKit 2026.09.3 agree,
-  except two for azulene (see `crates/parse/tests/smarts_rdkit.rs`).
-- [x] Phase 3: stereo. It landed with phases 1 and 2: the matcher checks
-  it, and the SMARTS reader reads `@`, `@@`, `/` and `\`.
-- [x] Phase 4: `mm match`, `MiniMol.find` and a "Find a pattern" section
-  on the demo page, and the README. The wasm report lists at most 1000
-  matches.
 
 ---
 
