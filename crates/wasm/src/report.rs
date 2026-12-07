@@ -533,16 +533,6 @@ fn huckel(huckel: Huckel) -> &'static str {
 }
 
 fn ring(ring: &Ring) -> Json {
-    // The aromaticity from the SMILES and from Hückel's rule. The text
-    // says when the two differ.
-    let aromaticity = match (ring.is_stated_aromatic(), ring.huckel()) {
-        (true, Huckel::Aromatic) => "aromatic",
-        (false, Huckel::NotAromatic) => "not aromatic",
-        (false, Huckel::Aromatic) => "aromatic by Hückel's rule, though not written so",
-        (true, Huckel::NotAromatic) => "written aromatic, though not by Hückel's rule",
-        (true, Huckel::Unknown) => "written aromatic; Hückel's rule undecided",
-        (false, Huckel::Unknown) => "not written aromatic; Hückel's rule undecided",
-    };
     Json::object([
         ("index", ring.id().index().into()),
         ("size", ring.len().into()),
@@ -552,7 +542,7 @@ fn ring(ring: &Ring) -> Json {
         ("writtenAromatic", ring.is_stated_aromatic().into()),
         ("huckel", huckel(ring.huckel()).into()),
         ("piElectrons", ring.pi_electrons().into()),
-        ("aromaticity", aromaticity.into()),
+        ("aromaticity", ring.aromaticity_description().into()),
     ])
 }
 

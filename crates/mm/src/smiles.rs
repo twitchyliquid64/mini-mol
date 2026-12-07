@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
-use mm_core::{AtomId, AtomMap, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
+use mm_core::{AtomId, AtomMap, Geometry, Molecule, Neighbour, Ring, Winding};
 use mm_parse::smiles::{self, Smiles};
 
 #[derive(Args)]
@@ -90,7 +90,7 @@ fn describe(parsed: &Smiles) -> String {
             out,
             "  {:>2}  {atoms:<width$}  {}",
             ring.len(),
-            aromaticity(ring)
+            ring.aromaticity_description()
         );
     }
     // The ring systems that have a standard numbering. Each atom shows its
@@ -196,19 +196,6 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     let width = rows.iter().map(|(what, _)| what.len()).max().unwrap_or(0);
     for (what, how) in rows {
         let _ = writeln!(out, "  {what:<width$}  {how}");
-    }
-}
-
-/// Returns a description of the aromaticity of a ring, from the SMILES and
-/// from Hückel's rule. If the two disagree, the description says so.
-fn aromaticity(ring: &Ring) -> &'static str {
-    match (ring.is_stated_aromatic(), ring.huckel()) {
-        (true, Huckel::Aromatic) => "aromatic",
-        (false, Huckel::NotAromatic) => "not aromatic",
-        (false, Huckel::Aromatic) => "aromatic by Hückel's rule, though not written so",
-        (true, Huckel::NotAromatic) => "written aromatic, though not by Hückel's rule",
-        (true, Huckel::Unknown) => "written aromatic; Hückel's rule undecided",
-        (false, Huckel::Unknown) => "not written aromatic; Hückel's rule undecided",
     }
 }
 
