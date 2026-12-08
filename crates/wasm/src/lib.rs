@@ -1,7 +1,7 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has three functions and one type:
+//! The module has four functions and one type:
 //!
 //! - [`describe()`] parses a SMILES string and returns everything the other
 //!   crates can calculate about the molecule, as JSON.
@@ -11,24 +11,26 @@
 //!   molecule, for a web page to draw in 3D.
 //! - [`find()`] parses a SMARTS pattern and a SMILES string and returns
 //!   the matches of the pattern in the molecule, as JSON.
+//! - [`standardise()`] parses a SMILES string and returns the standard
+//!   forms and the tautomers of the molecule, as JSON.
 //! - A [`Relaxation`] minimises the energy of a molecule from SMILES. It
 //!   takes steps in groups and returns the positions of the atoms after
 //!   each group, so that a web page can show the minimisation as it runs.
 //!   A minimisation can take seconds, so a page runs it in a web worker
 //!   (`js/relax-worker.js`).
 //!
-//! The page in `demo/` uses all four.
+//! The page in `demo/` uses all five.
 //!
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports nine functions and its memory. Strings are passed as
+//! host. It exports ten functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
 //! - `mm_alloc(len) -> ptr`: allocates `len` bytes for the caller to fill.
-//! - `mm_free(ptr, len)`: frees memory that `mm_alloc`, `mm_describe` or
-//!   `mm_shape` returned.
+//! - `mm_free(ptr, len)`: frees memory that `mm_alloc` or a function that
+//!   returns a report returned.
 //! - `mm_describe(ptr, len) -> ptr`: reads `len` bytes of SMILES at `ptr`
 //!   and returns the report. The result is the length of the report in
 //!   bytes as a 4-byte little-endian integer, followed by that many bytes
@@ -40,6 +42,8 @@
 //!   as `mm_describe`, for a SMARTS pattern and a SMILES string. Bit 0 of
 //!   `flags` lists every map, and bit 1 tests stereo. Returns the report
 //!   of [`find()`]. The caller frees both inputs.
+//! - `mm_standardise(ptr, len) -> ptr`: the same as `mm_describe`. Returns
+//!   the report of [`standardise()`].
 //! - `mm_relax_start(ptr, len, tolerance) -> ptr`: the same as
 //!   `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`. Starts
 //!   a [`Relaxation`] and returns its first report, with a `handle` member
@@ -60,6 +64,7 @@ mod json;
 mod relax;
 mod report;
 mod shape;
+mod standardise;
 
 use std::cell::RefCell;
 
@@ -68,6 +73,7 @@ pub use json::Json;
 pub use relax::{InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
 pub use shape::shape;
+pub use standardise::{MAX_TAUTOMERS, standardise};
 
 thread_local! {
     /// The relaxations in progress. The handle of a relaxation is its index
@@ -167,6 +173,20 @@ pub unsafe extern "C" fn mm_find(
         flags & 2 != 0,
     );
     leak(result(&report))
+}
+
+/// Calls [`standardise()`] on the SMILES in the `len` bytes at `ptr`. The
+/// result has the same layout as the result of [`mm_describe`]. Free the
+/// result with [`mm_free`].
+///
+/// # Safety
+///
+/// `ptr` must point to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_standardise(ptr: *const u8, len: usize) -> *mut u8 {
+    // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
+    let input = unsafe { std::slice::from_raw_parts(ptr, len) };
+    leak(result(&standardise(&String::from_utf8_lossy(input))))
 }
 
 /// Calls [`Relaxation::start`] on the SMILES in the `len` bytes at `ptr`,

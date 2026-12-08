@@ -19,6 +19,11 @@ export class MiniMol {
    */
   find(pattern: string, input: string, options?: { all?: boolean; stereo?: boolean }): Found;
   /**
+   * The standard forms and the tautomers of the molecule that `input`
+   * writes, with RDKit's rules.
+   */
+  standardise(input: string): Standardised;
+  /**
    * The molecule in the text of `cif`, a component of the PDB's Chemical
    * Component Dictionary, in three dimensions.
    */
@@ -212,6 +217,32 @@ export interface Found {
   matches: { atoms: number[]; bonds: number[] }[];
   /** Whether there are more than 1000 matches. Only the first 1000 are listed. */
   truncated: boolean;
+}
+
+/** The standard forms and the tautomers of a molecule. */
+export interface Standardised {
+  /** The SMILES, trimmed. */
+  input: string;
+  /** The canonical SMILES of the super parent. */
+  standardised: string;
+  /**
+   * The molecule after each operation that gives the super parent, as
+   * canonical SMILES. The first step is `input` and the last is
+   * `super_parent`.
+   */
+  steps: { name: string; smiles: string }[];
+  /** The tautomers of the input molecule. */
+  tautomers: {
+    /** The number of tautomers found. */
+    count: number;
+    /** Whether the search finished. If not, it stopped at a limit. */
+    complete: boolean;
+    /**
+     * At most 50 tautomers. The canonical tautomer is first. The others
+     * follow, highest score first.
+     */
+    list: { smiles: string; score: number; svg: string }[];
+  };
 }
 
 /** The error when a SMARTS pattern cannot be read. */

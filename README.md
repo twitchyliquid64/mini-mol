@@ -14,12 +14,13 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-qm` (`crates/qm`) | Quantum mechanics, as a demonstration: restricted Hartree–Fock in the STO-3G basis, for hydrogen to argon, from where the nuclei are and how many electrons there are. Gives the energy, the orbitals' energies, Mulliken charges, the dipole and the electrostatic potential. The same numbers as PySCF to seven places. |
 | `mm-query` (`crates/query`) | Substructure search, as RDKit's `GetSubstructMatches`: a query of atoms and bonds, each with a logical expression over tests such as element, hydrogen count, ring size and aromaticity; a target molecule with its aromaticity calculated by Hückel's rule; and the matches of the query in the target, one for each set of atoms or one for each map, with an option to test stereo. A query is read from SMARTS by `mm-parse`, built in code, or made from a molecule. |
 | `mm-descriptors` (`crates/descriptors`) | Descriptors of a molecule with the definitions and values of RDKit, checked against RDKit for more than 700 molecules: average and exact mass, counts of atoms, hydrogen bond donors and acceptors, rotatable bonds, the topological polar surface area, the Wildman-Crippen log P and molar refractivity, the fraction of sp3 carbons, counts of rings and stereocentres, Lipinski's rule of five and QED. |
+| `mm-standardise` (`crates/standardise`) | Standardisation of a molecule with the rules of RDKit's `rdMolStandardize`, checked against RDKit for more than 700 molecules: disconnection of metals, normalisation of functional groups, reionisation, removal of salts and solvents, the largest fragment, removal of charges, the tautomers of a molecule with their scores and the canonical tautomer, and the fragment, charge, tautomer and super parents. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. Also a first 3D guess from a layout (`Layout::to_3d_guess`), as a start for minimisation. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. And in three dimensions, from a conformer: balls and sticks in SVG. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; building a peptide or a strand from its sequence; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
 | `mm` (`crates/mm`) | A small command-line frontend over the others. |
-| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it, finds a SMARTS pattern in it, and turns one with coordinates about in three dimensions with the field of its charges around it. It also relaxes a molecule from SMILES into 3D by energy minimisation, in a web worker. |
+| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it, finds a SMARTS pattern in it, and turns one with coordinates about in three dimensions with the field of its charges around it. It also relaxes a molecule from SMILES into 3D by energy minimisation, in a web worker, and standardises a molecule and draws its tautomers. |
 
 ## Examples
 
@@ -213,6 +214,32 @@ assert!((d.qed(QedWeights::Mean).unwrap() - 0.5501).abs() < 1e-4);
 // Every descriptor, by name, as `mm descriptors` prints them.
 let entries = d.entries();
 assert_eq!(entries[0].name, "molecular_weight");
+```
+
+Standardise a molecule and list its tautomers, with the rules of RDKit (`mm-standardise`):
+
+```rust
+use mm_parse::smiles;
+use mm_standardise::{StandardiseOptions, cleanup, super_parent, tautomers};
+
+let options = StandardiseOptions::default();
+let canonical = |m: &mm_core::Molecule| smiles::write_canonical(m).unwrap();
+
+// The standard form: metals disconnected, functional groups normalised,
+// and the strongest acid ionised first.
+let nitro = smiles::parse("CN(=O)=O").unwrap().into_molecule();
+assert_eq!(canonical(&cleanup(&nitro, options).unwrap()), "C[N+]([O-])=O");
+
+// The super parent: the largest fragment, with no charge, no isotope and
+// no stereo, as its canonical tautomer.
+let salt = smiles::parse("[Na+].[O-]c1ccccn1").unwrap().into_molecule();
+assert_eq!(canonical(&super_parent(&salt, options).unwrap()), "O=c1cccc[nH]1");
+
+// Every tautomer, with its score. The canonical tautomer has the highest.
+let pyridinol = smiles::parse("Oc1ccccn1").unwrap().into_molecule();
+let found = tautomers(&pyridinol, options).unwrap();
+assert_eq!(found.molecules().len(), 3);
+assert_eq!(canonical(found.canonical()), "O=c1cccc[nH]1");
 ```
 
 Read a component of the PDB's Chemical Component Dictionary, and find atoms by their PDB names:
@@ -741,6 +768,24 @@ $ mm descriptors --json 'CCO'
 ```
 
 ```console
+$ mm standardise 'CN(=O)=O'
+C[N+]([O-])=O
+$ mm standardise --parent super --steps '[Na+].[O-]c1ccccn1'
+input              [Na+].[O-]c1ccccn1
+disconnect_metals  [Na+].[O-]c1ccccn1
+normalise          [Na+].[O-]c1ccccn1
+reionise           [Na+].[O-]c1ccccn1
+largest_fragment   [O-]c1ccccn1
+uncharge           Oc1ccccn1
+cleanup            Oc1ccccn1
+super_parent       O=c1cccc[nH]1
+$ mm tautomers 'Oc1ccccn1'
+102  O=c1cccc[nH]1
+100  Oc1ccccn1
+  6  O=C1CC=CC=N1
+```
+
+```console
 $ mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA
 S2.OG     O#8
 1.CA      C#2
@@ -844,6 +889,12 @@ const caffeine = mm.describe("Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine");
 caffeine.formula.text;    // "C8H10N4O2"
 caffeine.atoms[1].names;  // ["purine.N7"]
 caffeine.drawing.svg;     // "<svg ..."
+
+// The standard forms and the tautomers of a molecule, with RDKit's rules.
+const standard = mm.standardise("[Na+].[O-]c1ccccn1");
+standard.standardised;    // "O=c1cccc[nH]1", the super parent
+standard.steps[4];        // { name: "largest_fragment", smiles: "[O-]c1ccccn1" }
+standard.tautomers.list;  // [{ smiles: ..., score: ..., svg: "<svg ..." }, ...]
 
 // A molecule with coordinates, from the text of a component's CIF file:
 // where its atoms are, its bonds, and the field of its charges.
