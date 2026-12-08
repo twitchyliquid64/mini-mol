@@ -22,6 +22,8 @@
 //!   that are too close together.
 //! - [`surface`] returns the van der Waals or solvent-accessible surface
 //!   of a molecule as dots.
+//! - [`guess_bonds`] guesses the bonds, bond orders and charges of atoms
+//!   from their elements and positions, as for an XYZ file.
 //! - [`perceive_stereo`] is the reverse of the check that a conformer
 //!   makes. It records on a molecule the stereochemistry of its
 //!   coordinates.
@@ -30,6 +32,7 @@
 //! such as "up".
 
 mod angle;
+mod bonds;
 mod clash;
 mod conformer;
 mod eigen;
@@ -45,6 +48,7 @@ mod superpose;
 mod surface;
 
 pub use angle::Angle;
+pub use bonds::{BOND_TOLERANCE, GuessError, Guessed, guess_bonds};
 pub use clash::{CLASH_TOLERANCE, Clash, clashes};
 pub use conformer::{Conformer, ConformerError, Moved};
 pub use ensemble::{DifferentMolecule, Ensemble};
