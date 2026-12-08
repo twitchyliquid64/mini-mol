@@ -4,6 +4,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 
 mod classify;
+mod convert;
 mod descriptors;
 mod draw;
 mod find;
@@ -11,6 +12,7 @@ mod locate;
 mod react;
 mod shape;
 mod smiles;
+mod structures;
 
 #[derive(Parser)]
 #[command(name = "mm", version)]
@@ -78,11 +80,23 @@ enum Command {
     Draw(draw::DrawArgs),
     /// Describe and draw a molecule in three dimensions, from a file of its coordinates
     #[command(
-        long_about = "Read a component of the PDB's Chemical Component Dictionary from a CIF file, with its coordinates, and say what its shape is like: how far it reaches each way, how much of its surface water can reach, whether any atoms are in each other's way, its energy by the Universal Force Field, and its partial charges with the dipole they make. Atoms are named as the component names them.\n\nWith --hartree-fock, also its energy, orbitals, charges and dipole by the Hartree–Fock method in the STO-3G basis: quantum mechanics from the nuclei and electrons alone. That takes no time for water, a second or so for an amino acid and a minute or two for a nucleotide.\n\nWith -o, draw the molecule as balls and sticks in SVG, turned to show as much of itself as it can.\n\nA component's file is at https://files.rcsb.org/ligands/download/ATP.cif, with its id in place of ATP.\n\n   \
+        long_about = "Read a molecule with 3D coordinates and say what its shape is like: how far it reaches each way, how much of its surface water can reach, whether any atoms are in each other's way, its energy by the Universal Force Field, and its partial charges with the dipole they make.\n\n\
+                      The file is a component of the PDB's Chemical Component Dictionary (.cif), a Molfile (.mol), an SDF file (.sdf) or an XYZ file (.xyz). Atoms are named as a component names them, and otherwise by their element and their number in the file, from 1: O1. The bonds of an XYZ file are guessed from the distances between its atoms, with the total charge that --charge gives.\n\nWith --hartree-fock, also its energy, orbitals, charges and dipole by the Hartree–Fock method in the STO-3G basis: quantum mechanics from the nuclei and electrons alone. That takes no time for water, a second or so for an amino acid and a minute or two for a nucleotide.\n\nWith -o, draw the molecule as balls and sticks in SVG, turned to show as much of itself as it can.\n\nA component's file is at https://files.rcsb.org/ligands/download/ATP.cif, with its id in place of ATP.\n\n   \
                       mm shape ALA.cif\n   \
+                      mm shape caffeine.sdf\n   \
                       mm shape ATP.cif -o atp.svg --colour charge"
     )]
     Shape(shape::ShapeArgs),
+    /// Convert molecules between SMILES, Molfile, SDF and XYZ files
+    #[command(
+        long_about = "Read molecules from a file and write them to another file. The format of each file comes from its extension: .smi (one SMILES on each line, with an optional title), .mol (a V2000 Molfile), .sdf (Molfiles with data fields), .xyz (elements and 3D positions), and .cif (components of the PDB's Chemical Component Dictionary, read only). A SMILES string can be given in place of the input file.\n\n\
+                      A molecule with no coordinates is written to .mol or .sdf in 2D, laid out as mm draw lays it out. With --3d, or for .xyz, a molecule with no 3D coordinates gets every hydrogen as an atom and 3D positions minimised by the Universal Force Field. Stereo is kept: wedges in 2D, the positions themselves in 3D.\n\n\
+                      An XYZ file has no bonds. They are guessed from the distances between the atoms, with the bond orders and charges that fit the total charge, which --charge gives (0 if not given).\n\n   \
+                      mm convert 'N[C@@H](C)C(=O)O alanine' -o alanine.mol\n   \
+                      mm convert molecules.smi -o molecules.sdf --3d\n   \
+                      mm convert acetate.xyz --charge -1 -o acetate.sdf"
+    )]
+    Convert(convert::ConvertArgs),
     /// Generate shell completion script
     #[command(
         long_about = "Generate a shell tab-completion script for mm.\nSupported shells include bash, zsh, elvish and fish.\n\n   source <(mm completions bash)"
@@ -106,6 +120,7 @@ fn main() -> ExitCode {
         Command::Match(args) => find::run(args),
         Command::Draw(args) => draw::run(args),
         Command::Shape(args) => shape::run(args),
+        Command::Convert(args) => convert::run(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,

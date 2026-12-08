@@ -1,5 +1,6 @@
-//! `mm shape`: reads a component of the PDB Chemical Component Dictionary,
-//! reports properties of its 3D structure, and draws it.
+//! `mm shape`: reads a molecule with 3D coordinates (a component of the
+//! PDB Chemical Component Dictionary, a Molfile, an SDF record or an XYZ
+//! frame), reports properties of its 3D structure, and draws it.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -8,10 +9,13 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use mm_core::{AtomId, AtomMap, Formula};
 use mm_draw::{ModelStyle, Paint, Rgb};
-use mm_parse::ccd::{self, Component, Coordinates};
+use mm_parse::ccd::{self, Coordinates};
+use mm_parse::molfile;
 use mm_qm::{DEBYE, hartree_fock};
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Vec3, WATER, add_hydrogens, clashes, surface};
+
+use crate::structures::{self, Format};
 
 /// The colour scheme for the atoms of a drawing.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -25,12 +29,13 @@ enum Colour {
 
 #[derive(Args)]
 pub struct ShapeArgs {
-    /// A CIF file of one or more components of the Chemical Component
-    /// Dictionary: `ATP.cif`
+    /// A file with 3D coordinates: a CIF file of components of the
+    /// Chemical Component Dictionary (`ATP.cif`), a Molfile (.mol), an SDF
+    /// file (.sdf) or an XYZ file (.xyz)
     file: PathBuf,
 
-    /// The id of the component to read. The default is the first component
-    /// in the file
+    /// The id of the component to read, or the title of the SDF record.
+    /// The default is the first in the file
     #[arg(short, long, value_name = "ID")]
     component: Option<String>,
 
@@ -38,6 +43,11 @@ pub struct ShapeArgs {
     /// structure) instead of the ideal coordinates
     #[arg(long)]
     model: bool,
+
+    /// The total charge of the molecule of an XYZ file, for the guess of
+    /// its bonds
+    #[arg(long, default_value_t = 0, allow_negative_numbers = true)]
+    charge: i32,
 
     /// Also calculate the energy and the charges with the Hartree–Fock
     /// method. Slow for more than about thirty atoms
@@ -74,23 +84,65 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
     let file = args.file.display();
     let text =
         std::fs::read_to_string(&args.file).map_err(|e| format!("cannot read {file}: {e}"))?;
-    let components = ccd::parse(&text).map_err(|e| format!("{file}: {e}"))?;
-    let component = match &args.component {
-        None => components.first(),
-        Some(id) => components
-            .iter()
-            .find(|component| component.id().eq_ignore_ascii_case(id)),
-    }
-    .ok_or_else(|| format!("{file}: no such component"))?;
-    let coordinates = match args.model {
-        true => Coordinates::Model,
-        false => Coordinates::Ideal,
+    let format = Format::of(&args.file)?;
+    let wanted = |title: &str| {
+        args.component
+            .as_ref()
+            .is_none_or(|id| title.eq_ignore_ascii_case(id))
     };
-    let conformer = component
-        .conformer(coordinates)
-        .map_err(|e| format!("{}: {e}", component.id()))?;
+    let mut out = String::new();
+    // The CCD gives two sets of coordinates, so read it directly.
+    let (header, conformer, names) = if format == Format::Cif {
+        let components = ccd::parse(&text).map_err(|e| format!("{file}: {e}"))?;
+        let component = components
+            .into_iter()
+            .find(|component| wanted(component.id()))
+            .ok_or_else(|| format!("{file}: no such component"))?;
+        let coordinates = match args.model {
+            true => Coordinates::Model,
+            false => Coordinates::Ideal,
+        };
+        let positions = component
+            .positions(coordinates)
+            .cloned()
+            .ok_or_else(|| format!("{}: no such coordinates", component.id()))?;
+        let header = format!(
+            "{}  {}",
+            component.id(),
+            component.name().unwrap_or("(no name)")
+        );
+        let names: Vec<String> = component
+            .molecule()
+            .atoms()
+            .map(|atom| component.atom_name(atom.id()).to_owned())
+            .collect();
+        (header, (component.into_molecule(), positions), names)
+    } else {
+        let (entries, problems) =
+            structures::read(&text, format, args.charge).map_err(|e| format!("{file}: {e}"))?;
+        let Some(entry) = entries.into_iter().find(|entry| wanted(&entry.title)) else {
+            let reason = problems.first().map_or("no such molecule", String::as_str);
+            return Err(format!("{file}: {reason}"));
+        };
+        let names = entry
+            .molecule
+            .atoms()
+            .map(|atom| entry.atom_name(atom.id()))
+            .collect();
+        let molfile::Coordinates::Space(positions) = entry.coordinates else {
+            return Err(format!("{file}: the molecule has no 3D coordinates"));
+        };
+        let header = match entry.title.as_str() {
+            "" => "(no title)".to_owned(),
+            title => title.to_owned(),
+        };
+        (header, (entry.molecule, positions), names)
+    };
+    let (molecule, positions) = &conformer;
+    let conformer = Conformer::new(molecule, positions).map_err(|e| format!("{file}: {e}"))?;
+    let name = |id: AtomId| names[id.index()].clone();
 
-    let mut out = describe(component, conformer, args.hartree_fock);
+    out += &describe(&header, conformer, &name, args.hartree_fock);
     if let Some(path) = &args.output {
         let image = draw(conformer, args.colour, !args.no_hydrogens);
         std::fs::write(path, image).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
@@ -127,17 +179,18 @@ fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
     mm_draw::model_with(facing.conformer(), &style)
 }
 
-/// Returns the text report for the component with the coordinates of
-/// `conformer`.
-fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> String {
+/// Returns the text report for the molecule with the coordinates of
+/// `conformer`. `header` is the first line, and `atom_name` names each
+/// atom of the molecule.
+fn describe(
+    header: &str,
+    conformer: Conformer<'_>,
+    atom_name: &dyn Fn(AtomId) -> String,
+    quantum: bool,
+) -> String {
     let molecule = conformer.molecule();
     let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "{}  {}",
-        component.id(),
-        component.name().unwrap_or("(no name)")
-    );
+    let _ = writeln!(out, "{header}");
     let _ = writeln!(
         out,
         "{}, {} atom{}",
@@ -172,8 +225,8 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
                 out,
                 "clashes   {}, the worst {} and {} {:.2} Å apart",
                 found.len(),
-                component.atom_name(a),
-                component.atom_name(b),
+                atom_name(a),
+                atom_name(b),
                 worst.distance
             );
         }
@@ -202,7 +255,7 @@ fn describe(component: &Component, conformer: Conformer<'_>, quantum: bool) -> S
     };
     // The name of an atom in the component, or "an added H".
     let name = |id: AtomId| match id.index() < molecule.len() {
-        true => component.atom_name(id).to_owned(),
+        true => atom_name(id),
         false => "an added H".to_owned(),
     };
     let extremes = |charges: &AtomMap<f64>| -> Option<String> {
@@ -319,11 +372,54 @@ mod tests {
 
     fn described(cif: &str, quantum: bool) -> String {
         let component = &ccd::parse(cif).unwrap()[0];
+        let header = format!("{}  {}", component.id(), component.name().unwrap());
+        let name = |id: AtomId| component.atom_name(id).to_owned();
         describe(
-            component,
+            &header,
             component.conformer(Coordinates::Ideal).unwrap(),
+            &name,
             quantum,
         )
+    }
+
+    #[test]
+    fn reads_a_molfile_and_an_xyz_file() {
+        let directory = std::env::temp_dir().join(format!("mm-shape-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let component = &ccd::parse(WATER_FILE).unwrap()[0];
+        let conformer = component.conformer(Coordinates::Ideal).unwrap();
+        let files = [
+            (
+                "water.mol",
+                molfile::write_space(
+                    conformer,
+                    &molfile::Header {
+                        title: "water",
+                        comment: "",
+                    },
+                )
+                .unwrap(),
+            ),
+            ("water.xyz", mm_parse::xyz::write(conformer, "water")),
+        ];
+        for (name, text) in files {
+            let file = directory.join(name);
+            std::fs::write(&file, text).unwrap();
+            let args = ShapeArgs {
+                file,
+                component: None,
+                model: false,
+                charge: 0,
+                hartree_fock: false,
+                output: None,
+                colour: Colour::Element,
+                no_hydrogens: false,
+            };
+            let report = shape(&args).unwrap();
+            assert!(report.starts_with("water\nH2O, 3 atoms\n"), "{report}");
+            assert!(report.contains("O1"), "{report}");
+        }
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]
