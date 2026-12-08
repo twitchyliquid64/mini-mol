@@ -30,7 +30,8 @@
 //!
 //! # Aromaticity
 //!
-//! A ring is aromatic by Hückel's rule ([`Aromaticity::default`]), as in
+//! A ring is aromatic by Hückel's rule
+//! ([`Aromaticity::default`](mm_core::Aromaticity::default)), as in
 //! the substructure search. RDKit has a different model of aromaticity.
 //! The two models give different results for some rings, for example the
 //! rings of azulene, and every descriptor that uses aromaticity can then
@@ -41,17 +42,18 @@ mod crippen;
 mod data;
 mod lipinski;
 mod mass;
+mod qed;
 mod tpsa;
 
 use std::sync::OnceLock;
 
 use mm_core::{
-    Aromaticity, Atom, AtomId, AtomMap, AtomRef, BondMap, Hydrogens, Molecule, MoleculeBuilder,
-    UnknownHydrogens,
+    Atom, AtomId, AtomMap, AtomRef, BondMap, Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens,
 };
 use mm_query::Target;
 
 pub use crippen::Contribution;
+pub use qed::{QedProperties, QedWeights};
 pub use tpsa::PolarAtoms;
 
 /// A molecule prepared for the calculation of its descriptors.
@@ -69,6 +71,8 @@ pub struct Descriptors {
     /// The Crippen contributions of the atoms of the input molecule,
     /// calculated when first needed.
     crippen: OnceLock<AtomMap<Contribution>>,
+    /// The properties of QED, calculated when first needed.
+    qed: OnceLock<Option<QedProperties>>,
 }
 
 impl Descriptors {
@@ -82,8 +86,7 @@ impl Descriptors {
     pub fn new(molecule: &Molecule) -> Result<Descriptors, UnknownHydrogens> {
         molecule.check_hydrogens()?;
         let (folded_molecule, folded) = fold_hydrogens(molecule);
-        let target = Target::with_aromaticity(&folded_molecule, Aromaticity::default())
-            .expect("the hydrogen counts are known");
+        let target = Target::new(&folded_molecule).expect("the hydrogen counts are known");
         let aromatic_bonds = folded_molecule
             .bonds()
             .map(|bond| {
@@ -96,6 +99,7 @@ impl Descriptors {
             folded,
             aromatic_bonds,
             crippen: OnceLock::new(),
+            qed: OnceLock::new(),
         })
     }
 
@@ -117,7 +121,7 @@ impl Descriptors {
     pub fn heavy_atoms(&self) -> usize {
         self.molecule
             .atoms()
-            .filter(|atom| atom.element != mm_core::Element::Hydrogen)
+            .filter(|&atom| !is_hydrogen(atom))
             .count()
     }
 

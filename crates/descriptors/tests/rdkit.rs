@@ -2,7 +2,7 @@
 //! `data/descriptors_rdkit.tsv`. `data/descriptors_rdkit.py` makes the
 //! file.
 
-use mm_descriptors::{Descriptors, PolarAtoms};
+use mm_descriptors::{Descriptors, PolarAtoms, QedWeights};
 
 const TABLE: &str = include_str!("data/descriptors_rdkit.tsv");
 
@@ -25,7 +25,8 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
         ],
         "Hückel's rule here makes both rings of azulene aromatic. RDKit makes \
          only the ten-atom perimeter aromatic, so neither ring has only \
-         aromatic bonds. The Crippen types of the ring carbons then differ.",
+         aromatic bonds. The Crippen types of the ring carbons then differ. QED \
+         uses these values, so it differs too.",
     ),
     (
         "piroxicam",
@@ -39,6 +40,10 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aromatic_heterocycles", "2"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
+            ("qed", "0.7510"),
+            ("qed_max", "0.7859"),
+            ("qed_unweighted", "0.7160"),
+            ("qed_aromatic_rings", "3"),
         ],
         "Hückel's rule here gives the sulfone sulfur of the benzothiazine ring \
          no π electrons, as an exocyclic C=O, and the ring has six. RDKit does \
@@ -47,7 +52,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
          nitrogen has two aromatic bonds and one single bond, not three single \
          bonds. No TPSA rule applies to a sulfur with two aromatic bonds and \
          two double bonds, and it contributes 0. The Crippen types of the ring \
-         atoms are aromatic.",
+         atoms are aromatic. QED uses these values, so it differs too.",
     ),
     (
         "meloxicam",
@@ -61,8 +66,25 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aromatic_heterocycles", "2"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
+            ("qed", "0.7391"),
+            ("qed_max", "0.7733"),
+            ("qed_unweighted", "0.7077"),
+            ("qed_aromatic_rings", "3"),
         ],
         "As piroxicam.",
+    ),
+    (
+        "hypophosphorous acid",
+        &[("stereocentres", "0"), ("unspecified_stereocentres", "0")],
+        "RDKit's FindPotentialStereo makes the phosphorus of O[PH2]=O a \
+         tetrahedral centre, although two of its four neighbours are hydrogens. \
+         mini-mol does not.",
+    ),
+    (
+        "sulfur hexafluoride",
+        &[("stereocentres", "0"), ("unspecified_stereocentres", "0")],
+        "RDKit counts an octahedral centre. mini-mol has only tetrahedral \
+         centres.",
     ),
     (
         "riboflavin",
@@ -73,11 +95,15 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aromatic_heterocycles", "2"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
+            ("qed", "0.3301"),
+            ("qed_max", "0.3655"),
+            ("qed_unweighted", "0.2604"),
         ],
         "Hückel's rule here makes the two rings of the isoalloxazine with \
          exocyclic C=O and N-C=N bonds aromatic. RDKit marks their atoms \
          aromatic but not each of their bonds, so it counts only the benzene \
-         ring. The Crippen types of some ring atoms differ.",
+         ring. The Crippen types of some ring atoms differ. QED uses these \
+         values, so it differs too.",
     ),
     (
         "heme b",
@@ -88,6 +114,10 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aromatic_heterocycles", "5"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
+            ("qed", "0.1849"),
+            ("qed_max", "0.2402"),
+            ("qed_unweighted", "0.1683"),
+            ("qed_aromatic_rings", "5"),
         ],
         "As porphine.",
     ),
@@ -100,6 +130,9 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aromatic_heterocycles", "5"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
+            ("qed", "0.4285"),
+            ("qed_max", "0.5110"),
+            ("qed_unweighted", "0.4462"),
         ],
         "As porphine.",
     ),
@@ -110,10 +143,14 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("tpsa_s_and_p", "74.2700"),
             ("crippen_log_p", "-0.8559"),
             ("crippen_mr", "7.9125"),
+            ("qed", "0.3962"),
+            ("qed_max", "0.4216"),
+            ("qed_unweighted", "0.4549"),
         ],
         "RDKit's SMILES reader (MolOps::cleanUp) changes Cl(=O)(=O)(=O)[O-] to \
          [Cl+3] with four [O-]. mini-mol keeps the molecule as written, with a \
-         double bond to three of the oxygens.",
+         double bond to three of the oxygens. TPSA, Crippen and QED differ for \
+         the two forms.",
     ),
     (
         "porphine",
@@ -124,11 +161,15 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aromatic_heterocycles", "5"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
+            ("qed", "0.4285"),
+            ("qed_max", "0.5110"),
+            ("qed_unweighted", "0.4462"),
         ],
         "Hückel's rule here makes each of the four pyrrole rings of a porphyrin \
          aromatic, and also the macrocycle. RDKit makes the macrocycle and two \
          of the pyrrole rings aromatic. The β carbons of the other two pyrrole \
-         rings are not aromatic in RDKit, and their Crippen types differ.",
+         rings are not aromatic in RDKit, and their Crippen types differ. QED \
+         uses these values, so it differs too.",
     ),
     (
         "azulene kekule",
@@ -151,6 +192,9 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aromatic_carbocycles", "2"),
             ("aliphatic_rings", "0"),
             ("aliphatic_carbocycles", "0"),
+            ("qed", "0.6288"),
+            ("qed_max", "0.6712"),
+            ("qed_unweighted", "0.3892"),
         ],
         "As azulene.",
     ),
@@ -168,13 +212,19 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aliphatic_heterocycles", "0"),
             ("saturated_rings", "0"),
             ("saturated_heterocycles", "0"),
+            ("qed", "0.3147"),
+            ("qed_max", "0.3549"),
+            ("qed_unweighted", "0.2519"),
+            ("qed_acceptors", "0"),
+            ("qed_aromatic_rings", "1"),
+            ("qed_alerts", "0"),
         ],
         "Hückel's rule here counts the empty p orbital of each boron and the \
          lone pair of each nitrogen, and the ring has six π electrons. RDKit \
          does not make a ring with boron aromatic. An aromatic nitrogen with a \
          hydrogen is not an acceptor, and an aliphatic one is. The TPSA rule \
          and the Crippen type of an aromatic N-H differ from those of an N-H \
-         with two single bonds.",
+         with two single bonds. QED uses these values, so it differs too.",
     ),
     (
         "arsole",
@@ -185,10 +235,15 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aromatic_heterocycles", "1"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
+            ("qed", "0.4732"),
+            ("qed_max", "0.4929"),
+            ("qed_unweighted", "0.3201"),
+            ("qed_aromatic_rings", "1"),
         ],
         "Hückel's rule here counts the lone pair of the arsenic, as for the \
          nitrogen of pyrrole. RDKit does not make a ring with a trivalent \
-         arsenic aromatic. The Crippen types of the ring atoms differ.",
+         arsenic aromatic. The Crippen types of the ring atoms differ. QED uses \
+         these values, so it differs too.",
     ),
     (
         "nitro pentavalent",
@@ -197,9 +252,20 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("tpsa_s_and_p", "45.8200"),
             ("crippen_log_p", "0.4161"),
             ("crippen_mr", "15.0860"),
+            ("qed", "0.4070"),
+            ("qed_max", "0.4195"),
+            ("qed_unweighted", "0.4871"),
+            ("qed_alerts", "0"),
         ],
         "RDKit's SMILES reader (MolOps::cleanUp) changes N(=O)=O to \
-         [N+](=O)[O-]. mini-mol keeps the molecule as written.",
+         [N+](=O)[O-]. mini-mol keeps the molecule as written. TPSA, Crippen \
+         and the nitro alert of QED differ for the two forms.",
+    ),
+    (
+        "ionic liquid bmim",
+        &[("stereocentres", "0"), ("unspecified_stereocentres", "0")],
+        "RDKit counts the octahedral phosphorus of PF6-. mini-mol has only \
+         tetrahedral centres.",
     ),
 ];
 
@@ -222,7 +288,7 @@ impl Value {
     fn agrees(self, expected: Value, column: &str) -> bool {
         let tolerance = match column {
             "molecular_weight" | "exact_mass" | "fraction_sp3" => 1e-6,
-            "crippen_log_p" | "crippen_mr" | "qed" => 1e-4,
+            "crippen_log_p" | "crippen_mr" | "qed" | "qed_max" | "qed_unweighted" => 1e-4,
             "tpsa" | "tpsa_s_and_p" => 1e-2,
             _ => 0.0,
         };
@@ -272,19 +338,19 @@ fn calculate(d: &Descriptors, column: &str) -> Option<Value> {
         "tpsa_s_and_p" => Some(Value::Real(d.tpsa(PolarAtoms::WithPhosphorusSulfur))),
         "crippen_log_p" => Some(Value::Real(d.crippen_log_p())),
         "crippen_mr" => Some(Value::Real(d.crippen_mr())),
+        "stereocentres" => count(d.stereocentres()),
+        "unspecified_stereocentres" => count(d.unspecified_stereocentres()),
+        "qed" => d.qed(QedWeights::Mean).map(Value::Real),
+        "qed_max" => d.qed(QedWeights::Max).map(Value::Real),
+        "qed_unweighted" => d.qed(QedWeights::Unweighted).map(Value::Real),
+        "qed_acceptors" => d.qed_properties().map(|p| Value::Count(p.acceptors as i64)),
+        "qed_aromatic_rings" => d
+            .qed_properties()
+            .map(|p| Value::Count(p.aromatic_rings as i64)),
+        "qed_alerts" => d.qed_properties().map(|p| Value::Count(p.alerts as i64)),
         other => panic!("no descriptor for the column {other}"),
     }
 }
-
-/// The columns that the test does not compare yet.
-const LATER: &[&str] = &[
-    "stereocentres",
-    "unspecified_stereocentres",
-    "qed",
-    "qed_acceptors",
-    "qed_aromatic_rings",
-    "qed_alerts",
-];
 
 #[test]
 fn descriptors_agree_with_rdkit() {
@@ -301,9 +367,6 @@ fn descriptors_agree_with_rdkit() {
             .into_molecule();
         let d = Descriptors::new(&molecule).unwrap_or_else(|e| panic!("{name}: {e}"));
         for (&column, &text) in header.iter().zip(&fields).skip(2) {
-            if LATER.contains(&column) {
-                continue;
-            }
             let expected = Value::parse(text);
             let actual = calculate(&d, column);
             if actual.is_some_and(|actual| actual.agrees(expected, column)) {

@@ -1,6 +1,6 @@
 //! Counts of atoms and rings.
 
-use mm_core::{BondOrder, Element, Ring};
+use mm_core::{AtomId, BondOrder, Element, Ring};
 
 use crate::{Descriptors, is_hydrogen};
 
@@ -167,5 +167,30 @@ impl Descriptors {
             Atoms::Hetero => elements.any(|element| element != Element::Carbon),
             Atoms::Carbon => elements.all(|element| element == Element::Carbon),
         }
+    }
+
+    /// Returns the number of atoms that can be tetrahedral stereocentres,
+    /// with or without a specified configuration, as RDKit's
+    /// `CalcNumAtomStereoCenters`. The atoms are those of
+    /// [`Molecule::possible_stereo`](mm_core::Molecule::possible_stereo).
+    pub fn stereocentres(&self) -> usize {
+        self.possible_centres().count()
+    }
+
+    /// Returns the number of atoms that can be tetrahedral stereocentres
+    /// and have no specified configuration, as RDKit's
+    /// `CalcNumUnspecifiedAtomStereoCenters`.
+    pub fn unspecified_stereocentres(&self) -> usize {
+        self.possible_centres()
+            .filter(|&id| self.molecule.atom(id).stereo().is_none())
+            .count()
+    }
+
+    fn possible_centres(&self) -> impl Iterator<Item = AtomId> + use<> {
+        let possible = self
+            .molecule
+            .possible_stereo()
+            .expect("Descriptors::new checks the hydrogen counts");
+        possible.centres().to_vec().into_iter()
     }
 }

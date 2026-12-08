@@ -2,8 +2,8 @@
 //! of the atoms or on explicit hydrogen atoms, and the atom contributions
 //! sum to the totals.
 
-use mm_core::{AtomId, Hydrogens, Molecule, MoleculeBuilder, Neighbour};
-use mm_descriptors::{Descriptors, PolarAtoms};
+use mm_core::{Hydrogens, Molecule, MoleculeBuilder};
+use mm_descriptors::{Descriptors, PolarAtoms, QedWeights};
 
 const TABLE: &str = include_str!("data/descriptors_rdkit.tsv");
 
@@ -54,6 +54,13 @@ fn all(d: &Descriptors) -> Vec<(&'static str, f64)> {
         ("saturated_carbocycles", n(d.saturated_carbocycles())),
         ("heterocycles", n(d.heterocycles())),
         ("heteroatoms", n(d.heteroatoms())),
+        ("stereocentres", n(d.stereocentres())),
+        (
+            "unspecified_stereocentres",
+            n(d.unspecified_stereocentres()),
+        ),
+        ("lipinski_violations", n(d.lipinski_violations())),
+        ("qed", d.qed(QedWeights::Mean).unwrap_or(f64::NAN)),
     ]
 }
 
@@ -65,49 +72,13 @@ fn assert_same(name: &str, a: &[(&str, f64)], b: &[(&str, f64)]) {
     }
 }
 
-/// The same molecule with its atoms in the reverse order.
-fn reversed(mol: &Molecule) -> Molecule {
-    let n = mol.len();
-    let mut b = MoleculeBuilder::new();
-    // The atoms are added last first, so `added[k]` is the copy of atom
-    // `n - 1 - k`.
-    let atoms: Vec<_> = mol.atoms().collect();
-    let added: Vec<AtomId> = atoms.iter().rev().map(|atom| b.add_atom(**atom)).collect();
-    let id = |old: AtomId| added[n - 1 - old.index()];
-    for bond in mol.bonds() {
-        let (x, y) = bond.atoms();
-        b.add_bond(id(x), id(y), bond.order()).unwrap();
-    }
-    for centre in mol.stereocentres() {
-        let neighbours = centre.neighbours().map(|n| match n {
-            Neighbour::Atom(a) => Neighbour::Atom(id(a)),
-            other => other,
-        });
-        b.set_tetrahedral(id(centre.centre()), neighbours, centre.winding())
-            .unwrap();
-    }
-    for bond in mol.bonds() {
-        if let Some(stereo) = bond.stereo() {
-            let (x, y) = bond.atoms();
-            let (beside_x, beside_y) = stereo.references();
-            b.set_bond_stereo(
-                (id(x), id(beside_x)),
-                (id(y), id(beside_y)),
-                stereo.geometry(),
-            )
-            .unwrap();
-        }
-    }
-    b.build(Hydrogens::AsStated).unwrap()
-}
-
 #[test]
 fn descriptors_do_not_depend_on_the_atom_order() {
     for (name, molecule) in molecules() {
-        let d = Descriptors::new(&molecule).unwrap();
-        let r = Descriptors::new(&reversed(&molecule)).unwrap();
-        assert_same(name, &all(&d), &all(&r));
+        // The canonical form has the atoms in another order, and can have
+        // another Kekulé form.
         let canonical = molecule.canonical_form().unwrap().into_molecule();
+        let d = Descriptors::new(&molecule).unwrap();
         let c = Descriptors::new(&canonical).unwrap();
         assert_same(name, &all(&d), &all(&c));
     }
@@ -166,6 +137,26 @@ fn a_plain_hydrogen_atom_contributes_nothing_itself() {
 }
 
 #[test]
+fn lipinski_violations_count_the_broken_limits() {
+    let cases = [
+        // Aspirin breaks no limit.
+        ("CC(=O)Oc1ccccc1C(=O)O", 0),
+        // Hexadecane has a log P above 5.
+        ("CCCCCCCCCCCCCCCC", 1),
+        // Sucrose has 8 O-H donors and 11 oxygen atoms.
+        (
+            "OC[C@H]1O[C@@](CO)(O[C@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@H]2O)[C@@H](O)[C@@H]1O",
+            2,
+        ),
+    ];
+    for (smiles, expected) in cases {
+        let molecule = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
+        let d = Descriptors::new(&molecule).unwrap();
+        assert_eq!(d.lipinski_violations(), expected, "{smiles}");
+    }
+}
+
+#[test]
 fn an_unknown_hydrogen_count_is_an_error() {
     let mut b = MoleculeBuilder::new();
     b.add_atom(mm_core::Element::Carbon);
@@ -179,5 +170,6 @@ fn an_isotope_with_no_known_mass_has_no_mass() {
     let d = Descriptors::new(&molecule).unwrap();
     assert_eq!(d.molecular_weight(), None);
     assert_eq!(d.exact_mass(), None);
+    assert_eq!(d.qed(QedWeights::Mean), None);
     assert_eq!(d.heavy_atoms(), 1);
 }

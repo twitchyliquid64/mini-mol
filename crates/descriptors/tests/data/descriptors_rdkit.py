@@ -16,6 +16,12 @@ drugs, natural products, charged groups, sulfur and phosphorus in several
 oxidation states, halogens, isotopes, macrocycles, fused heteroaromatics,
 cages and stereoisomer families. Some names describe a fragment or a
 simplified form of the compound.
+
+The two stereocentre counts use RDKit's stereo perception that is not the
+legacy one (Chem.SetUseLegacyStereoPerception(False)). This is the
+perception of FindPotentialStereo, which the possible stereo of mm-core
+follows. The legacy perception, the default of RDKit 2026.09, finds no
+ring stereo, as in 1,4-dimethylcyclohexane.
 """
 import rdkit
 from rdkit import Chem
@@ -761,6 +767,20 @@ MOLECULES = {
     "alanine with explicit h on centre": r"N[C@]([H])(C)C(=O)O",
 }
 
+def modern(count):
+    """Returns a function that reads the SMILES of a molecule again with
+    the stereo perception that is not the legacy one, and applies count."""
+
+    def calculate(mol):
+        Chem.SetUseLegacyStereoPerception(False)
+        try:
+            return count(Chem.MolFromSmiles(mol.GetProp("smiles")))
+        finally:
+            Chem.SetUseLegacyStereoPerception(True)
+
+    return calculate
+
+
 COLUMNS = {
     "molecular_weight": Descriptors.MolWt,
     "exact_mass": Descriptors.ExactMolWt,
@@ -788,9 +808,11 @@ COLUMNS = {
     "saturated_carbocycles": rd.CalcNumSaturatedCarbocycles,
     "heterocycles": rd.CalcNumHeterocycles,
     "heteroatoms": rd.CalcNumHeteroatoms,
-    "stereocentres": rd.CalcNumAtomStereoCenters,
-    "unspecified_stereocentres": rd.CalcNumUnspecifiedAtomStereoCenters,
+    "stereocentres": modern(rd.CalcNumAtomStereoCenters),
+    "unspecified_stereocentres": modern(rd.CalcNumUnspecifiedAtomStereoCenters),
     "qed": QED.qed,
+    "qed_max": QED.weights_max,
+    "qed_unweighted": QED.weights_none,
     "qed_acceptors": lambda m: QED.properties(m).HBA,
     "qed_aromatic_rings": lambda m: QED.properties(m).AROM,
     "qed_alerts": lambda m: QED.properties(m).ALERTS,
@@ -808,4 +830,5 @@ print("\t".join(["name", "smiles", *COLUMNS]))
 for name, smiles in MOLECULES.items():
     mol = Chem.MolFromSmiles(smiles)
     assert mol is not None, name
+    mol.SetProp("smiles", smiles)
     print("\t".join([name, smiles, *(value(f(mol)) for f in COLUMNS.values())]))

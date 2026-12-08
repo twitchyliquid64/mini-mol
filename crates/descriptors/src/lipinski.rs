@@ -58,6 +58,28 @@ impl Descriptors {
             .count()
     }
 
+    /// Returns the number of limits of Lipinski's rule of five that the
+    /// molecule exceeds, from 0 to 4. RDKit has no such function. The
+    /// limits are:
+    ///
+    /// - a molecular weight above 500 ([`molecular_weight`](Self::molecular_weight));
+    /// - a log P above 5 ([`crippen_log_p`](Self::crippen_log_p));
+    /// - more than 5 donors ([`lipinski_donors`](Self::lipinski_donors));
+    /// - more than 10 acceptors ([`lipinski_acceptors`](Self::lipinski_acceptors)).
+    ///
+    /// An unknown molecular weight does not count as a violation.
+    pub fn lipinski_violations(&self) -> usize {
+        [
+            self.molecular_weight().is_some_and(|weight| weight > 500.0),
+            self.crippen_log_p() > 5.0,
+            self.lipinski_donors() > 5,
+            self.lipinski_acceptors() > 10,
+        ]
+        .into_iter()
+        .filter(|&broken| broken)
+        .count()
+    }
+
     /// Returns the number of rotatable bonds, as RDKit's
     /// `CalcNumRotatableBonds` with the strict definition.
     ///
