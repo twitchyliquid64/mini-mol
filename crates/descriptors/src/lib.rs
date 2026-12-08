@@ -40,11 +40,15 @@ mod counts;
 mod data;
 mod lipinski;
 mod mass;
+mod tpsa;
 
 use mm_core::{
-    Aromaticity, Atom, AtomRef, BondMap, Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens,
+    Aromaticity, Atom, AtomId, AtomMap, AtomRef, BondMap, Hydrogens, Molecule, MoleculeBuilder,
+    UnknownHydrogens,
 };
 use mm_query::Target;
+
+pub use tpsa::PolarAtoms;
 
 /// A molecule prepared for the calculation of its descriptors.
 #[derive(Debug, Clone)]
@@ -52,6 +56,9 @@ pub struct Descriptors {
     /// The molecule with each plain hydrogen atom folded into the count of
     /// its neighbour.
     molecule: Molecule,
+    /// For each atom of the molecule that the caller gave, its atom in
+    /// `molecule`. A plain hydrogen atom has none.
+    folded: AtomMap<Option<AtomId>>,
     /// For each bond of `molecule`, whether it is in a ring that is
     /// aromatic by Hückel's rule.
     aromatic_bonds: BondMap<bool>,
@@ -67,7 +74,7 @@ impl Descriptors {
     /// [`Molecule::infer_hydrogens`] makes them known.
     pub fn new(molecule: &Molecule) -> Result<Descriptors, UnknownHydrogens> {
         molecule.check_hydrogens()?;
-        let folded_molecule = fold_hydrogens(molecule);
+        let (folded_molecule, folded) = fold_hydrogens(molecule);
         let target = Target::with_aromaticity(&folded_molecule, Aromaticity::default())
             .expect("the hydrogen counts are known");
         let aromatic_bonds = folded_molecule
@@ -79,6 +86,7 @@ impl Descriptors {
             .collect();
         Ok(Descriptors {
             molecule: folded_molecule,
+            folded,
             aromatic_bonds,
         })
     }
@@ -115,12 +123,13 @@ impl Descriptors {
 }
 
 /// Returns a copy of `molecule` in which each plain hydrogen atom is an
-/// implicit hydrogen of its neighbour.
+/// implicit hydrogen of its neighbour, and the map from the atoms of
+/// `molecule` to the atoms of the copy.
 ///
 /// The hydrogen counts of `molecule` must be known.
-fn fold_hydrogens(molecule: &Molecule) -> Molecule {
+fn fold_hydrogens(molecule: &Molecule) -> (Molecule, AtomMap<Option<AtomId>>) {
     let mut builder = MoleculeBuilder::new();
-    builder.append(molecule, |atom| {
+    let folded = builder.append(molecule, |atom| {
         let plain = atom
             .neighbours()
             .filter(|neighbour| neighbour.is_plain_hydrogen())
@@ -137,9 +146,10 @@ fn fold_hydrogens(molecule: &Molecule) -> Molecule {
             ..*atom
         })
     });
-    builder
+    let copy = builder
         .build(Hydrogens::AsStated)
-        .expect("a copy of a valid molecule with fewer atoms and the same bond orders")
+        .expect("a copy of a valid molecule with fewer atoms and the same bond orders");
+    (copy, folded)
 }
 
 /// Returns whether `atom` is a hydrogen atom of any kind.

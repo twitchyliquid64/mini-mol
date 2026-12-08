@@ -2,7 +2,7 @@
 //! `data/descriptors_rdkit.tsv`. `data/descriptors_rdkit.py` makes the
 //! file.
 
-use mm_descriptors::Descriptors;
+use mm_descriptors::{Descriptors, PolarAtoms};
 
 const TABLE: &str = include_str!("data/descriptors_rdkit.tsv");
 
@@ -30,11 +30,16 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
             ("hbond_acceptors", "6"),
+            ("tpsa", "101.2900"),
+            ("tpsa_s_and_p", "101.2900"),
         ],
         "Hückel's rule here gives the sulfone sulfur of the benzothiazine \
          ring no π electrons, as an exocyclic C=O, and the ring has six. \
          RDKit does not make a ring with a sulfone aromatic. The aromatic \
-         sulfur then matches the term `s` of the acceptor pattern.",
+         sulfur then matches the term `s` of the acceptor pattern. For TPSA, \
+         the ring nitrogen has two aromatic bonds and one single bond, not \
+         three single bonds. No TPSA rule applies to a sulfur with two \
+         aromatic bonds and two double bonds, and it contributes 0.",
     ),
     (
         "meloxicam",
@@ -44,6 +49,8 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
             ("hbond_acceptors", "7"),
+            ("tpsa", "101.2900"),
+            ("tpsa_s_and_p", "129.5300"),
         ],
         "As piroxicam.",
     ),
@@ -80,11 +87,15 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("saturated_rings", "0"),
             ("saturated_heterocycles", "0"),
             ("hbond_acceptors", "0"),
+            ("tpsa", "47.3700"),
+            ("tpsa_s_and_p", "47.3700"),
         ],
         "Hückel's rule here counts the empty p orbital of each boron and the \
          lone pair of each nitrogen, and the ring has six π electrons. RDKit \
          does not make a ring with boron aromatic. An aromatic nitrogen with \
-         a hydrogen is not an acceptor, and an aliphatic one is.",
+         a hydrogen is not an acceptor, and an aliphatic one is. The TPSA \
+         rule of an aromatic N-H differs from that of an N-H with two single \
+         bonds.",
     ),
     (
         "arsole",
@@ -97,6 +108,19 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
         "Hückel's rule here counts the lone pair of the arsenic, as for the \
          nitrogen of pyrrole. RDKit does not make a ring with a trivalent \
          arsenic aromatic.",
+    ),
+    (
+        "perchlorate",
+        &[("tpsa", "74.2700"), ("tpsa_s_and_p", "74.2700")],
+        "RDKit's SMILES reader (MolOps::cleanUp) changes Cl(=O)(=O)(=O)[O-] \
+         to [Cl+3] with four [O-]. mini-mol keeps the molecule as written, \
+         with a double bond to three of the oxygens.",
+    ),
+    (
+        "nitro pentavalent",
+        &[("tpsa", "45.8200"), ("tpsa_s_and_p", "45.8200")],
+        "RDKit's SMILES reader (MolOps::cleanUp) changes N(=O)=O to \
+         [N+](=O)[O-]. mini-mol keeps the molecule as written.",
     ),
 ];
 
@@ -179,14 +203,14 @@ fn calculate(d: &Descriptors, column: &str) -> Option<Value> {
         "lipinski_donors" => count(d.lipinski_donors()),
         "lipinski_acceptors" => count(d.lipinski_acceptors()),
         "rotatable_bonds" => count(d.rotatable_bonds()),
+        "tpsa" => Some(Value::Real(d.tpsa(PolarAtoms::NitrogenOxygen))),
+        "tpsa_s_and_p" => Some(Value::Real(d.tpsa(PolarAtoms::WithPhosphorusSulfur))),
         other => panic!("no descriptor for the column {other}"),
     }
 }
 
 /// The columns that the test does not compare yet.
 const LATER: &[&str] = &[
-    "tpsa",
-    "tpsa_s_and_p",
     "crippen_log_p",
     "crippen_mr",
     "stereocentres",
