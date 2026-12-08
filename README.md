@@ -6,8 +6,8 @@ A small library for chemistry and molecular work: representing molecules, naming
 
 | Crate     | Role |
 |-----------|------|
-| `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
-| `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read and write), SMARTS (read, into a substructure query), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
+| `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering, canonical ranking and symmetry classes, and where stereo can be. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
+| `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read, write and canonical), SMARTS (read, into a substructure query), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
 | `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, one shape laid over another with the RMSD between them, hydrogens given places, the surface a solvent can reach, and the turn that shows a shape broadside on. |
 | `mm-structure` (`crates/structure`) | Structures as files of the PDB give them. An mmCIF file and the components its residues name become one `Molecule` for the whole file, bonded within residues, along chains and where the file connects them, with the models' coordinates, chains, residues, occupancies and temperature factors laid over it. Says what is missing from the model and where its stereo is not its components'. |
 | `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation, all at once or a step at a time (`Fire`); molecular dynamics by velocity Verlet; and partial charges as points, with the electric field they make around the molecule and the energy they have from each other. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
@@ -108,6 +108,31 @@ assert_eq!(mol.atom(centre.centre()).stereo(), Some(&centre));
 
 let double = mol.bonds().find_map(|b| b.stereo()).unwrap();
 assert_eq!(double.geometry(), Geometry::Trans);
+```
+
+Two ways to write one molecule give one canonical SMILES. Atoms that the
+molecule's symmetry exchanges share a class, and `possible_stereo` finds the
+centres and double bonds that can have a configuration:
+
+```rust
+use mm_parse::smiles;
+
+let a = smiles::parse("OC(C)CC").unwrap().into_molecule();
+let b = smiles::parse("CCC(C)O").unwrap().into_molecule();
+assert_eq!(smiles::write_canonical(&a).unwrap(), smiles::write_canonical(&b).unwrap());
+
+// Isopropanol: the two methyls are one class.
+let ipa = smiles::parse("CC(C)O").unwrap().into_molecule();
+let ranking = ipa.canonical_ranking().unwrap();
+let ids: Vec<_> = ipa.atoms().map(|a| a.id()).collect();
+let [methyl, centre, other] = [0, 1, 2].map(|i| ranking.class(ids[i]));
+assert_eq!(methyl, other);
+assert_ne!(methyl, centre);
+
+// Butan-2-ol has one centre that the SMILES does not state.
+let possible = a.possible_stereo().unwrap();
+assert_eq!(possible.centres().len(), 1);
+assert!(possible.bonds().is_empty());
 ```
 
 Ask whether two molecules are the same one, however each is written:
