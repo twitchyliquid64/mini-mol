@@ -4,4 +4,6 @@
 pub(crate) mod acid_base;
 pub(crate) mod charges;
 pub(crate) mod fragments;
+pub(crate) mod metals;
 pub(crate) mod normalisations;
+pub(crate) mod valences;

@@ -7,19 +7,77 @@ mod common;
 use common::{apply, parse, rows};
 use mm_parse::smiles;
 
+/// The reason for a difference in the charge of two metals.
+const ONE_OF_TWO_METALS: &str = "The chloride was bonded to two metals and gives one unit of charge \
+     to one of them. RDKit selects the metal with the lower index in the \
+     input. mini-mol selects the metal in canonical order.";
+
+/// The reason for a difference in the match of a normalisation rule.
+const FIRST_MATCH: &str = "The rule matches in two ways. `Cleanup` of RDKit changes the molecule \
+     in place and uses the first match in the order of the input atoms. \
+     `Normalizer::normalize` of RDKit and mini-mol use the result whose \
+     canonical SMILES sorts first, so `normalise` agrees for this input.";
+
+/// The reason for a difference in the carbon that loses a proton.
+const ONE_OF_TWO_ACIDS: &str = "The ketone has two alpha carbons, and one of them gives its proton \
+     to the propyl anion. RDKit selects the first match in the order of the \
+     input atoms. mini-mol selects the atom in canonical order.";
+
 /// The cases where mm-standardise and RDKit give different molecules on
 /// purpose: the operation, the input SMILES, the canonical SMILES of the
 /// result of mm-standardise, and the reason.
 const DIFFERENCES: &[(&str, &str, &str, &str)] = &[
     (
-        "normalise",
-        "CN(=O)=S",
-        "C[N+](=O)[S-]",
-        "RDKit's SMILES reader changes this input before the rule is tested: \
-         it gives the charges to the nitrogen and the oxygen \
-         (`MolOps::cleanUp`). Here the nitro rule matches in two ways, and the \
-         negative charge goes to the oxygen or to the sulfur. The result whose \
-         canonical SMILES sorts first is used, as RDKit does for CP(=O)=S.",
+        "disconnect_metals",
+        "[Cu]Cl[Fe]",
+        "[Cl-].[Fe+].[Cu]",
+        ONE_OF_TWO_METALS,
+    ),
+    (
+        "cleanup",
+        "[Cu]Cl[Fe]",
+        "[Cl-].[Fe+].[Cu]",
+        ONE_OF_TWO_METALS,
+    ),
+    ("fragment_parent", "[Cu]Cl[Fe]", "[Cu]", ONE_OF_TWO_METALS),
+    ("charge_parent", "[Cu]Cl[Fe]", "[Cu]", ONE_OF_TWO_METALS),
+    ("cleanup", "CP(=O)=S", "C[P+](=O)[S-]", FIRST_MATCH),
+    ("fragment_parent", "CP(=O)=S", "C[P+](=O)[S-]", FIRST_MATCH),
+    ("charge_parent", "CP(=O)=S", "C[P+](=O)[S-]", FIRST_MATCH),
+    ("cleanup", "C[C+](N)NC", "CNC(C)=[NH2+]", FIRST_MATCH),
+    (
+        "fragment_parent",
+        "C[C+](N)NC",
+        "CNC(C)=[NH2+]",
+        FIRST_MATCH,
+    ),
+    ("charge_parent", "C[C+](N)NC", "CNC(C)=N", FIRST_MATCH),
+    (
+        "cleanup",
+        "CCCCCCCCCCCCCCCCCC(=O)CC(=C)C(=O)O[V](=O)(OC(C)C)C(C)C",
+        "[O-2].[V+5].C=C([CH-]C(=O)CCCCCCCCCCCCCCCCC)C([O-])=O.CCC.CC(C)[O-]",
+        ONE_OF_TWO_ACIDS,
+    ),
+    (
+        "fragment_parent",
+        "CCCCCCCCCCCCCCCCCC(=O)CC(=C)C(=O)O[V](=O)(OC(C)C)C(C)C",
+        "C=C([CH-]C(=O)CCCCCCCCCCCCCCCCC)C([O-])=O",
+        ONE_OF_TWO_ACIDS,
+    ),
+    (
+        "charge_parent",
+        "O=[I-](=O)=O",
+        "O=I(=O)O",
+        "RDKit applies the clean-up of its reader to the neutral acid, and \
+         gives each double bond between the iodine and an oxygen separate \
+         charges (`halogenCleanup` in `MolOps.cpp`). mini-mol does not have \
+         this change.",
+    ),
+    (
+        "charge_parent",
+        "C[B-](C)(C)CC([NH3+])C[NH3+]",
+        "C[B-](C)(C)CC([NH3+])CN",
+        "As the same input of `uncharge`.",
     ),
     (
         "uncharge",

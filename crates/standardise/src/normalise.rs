@@ -10,18 +10,41 @@ use mm_query::{MatchOptions, Target, Uniqueness};
 use crate::StandardiseOptions;
 use crate::data::normalisations::NORMALISATIONS;
 use crate::fold::fold_hydrogens;
-use crate::rules::Compiled;
+use crate::rules::{Compiled, Order, Rule};
 
-/// The rules of [`NORMALISATIONS`], in the same order.
-static RULES: LazyLock<Vec<Compiled>> =
-    LazyLock::new(|| NORMALISATIONS.iter().map(Compiled::new).collect());
+/// A neutral nitrogen with the valence 5 and a double bond to a neutral
+/// oxygen gets the form with separate charges: `CN(C)(C)=O` gives
+/// `C[N+](C)(C)[O-]`.
+///
+/// This rule is not in RDKit's list. The reader of RDKit makes this change
+/// (`nitrogensCleanup` in `Code/GraphMol/MolOps.cpp`), so the `Normalizer`
+/// of RDKit never gets such a nitrogen. The reader of mini-mol does not
+/// change the molecule.
+const PENTAVALENT_NITROGEN: Rule = Rule {
+    name: "Pentavalent nitrogen oxide",
+    reaction: "[#7;v5;+0:1]=[O;+0:2]>>[#7+:1]-[O-:2]",
+    charges: &[(1, 1), (2, -1)],
+    hydrogens: &[],
+    bonds: &[(1, 2, Order::Single)],
+};
+
+/// [`PENTAVALENT_NITROGEN`], then the rules of [`NORMALISATIONS`] in the
+/// same order.
+static RULES: LazyLock<Vec<Compiled>> = LazyLock::new(|| {
+    std::iter::once(&PENTAVALENT_NITROGEN)
+        .chain(NORMALISATIONS)
+        .map(Compiled::new)
+        .collect()
+});
 
 /// The number of times that one rule is applied before the next rule is
 /// tried. This is the limit of RDKit.
 const MAX_APPLICATIONS: usize = 20;
 
 /// Returns `molecule` with each functional group in its preferred form.
-/// This is the `Normalizer` of RDKit, with its rules.
+/// This is the `Normalizer` of RDKit, with its rules. One rule is added
+/// before them: a change that the reader of RDKit makes to a nitrogen with
+/// the valence 5.
 ///
 /// A rule changes charges and bond orders, and does not add or remove
 /// atoms. Examples:
@@ -122,6 +145,6 @@ mod tests {
 
     #[test]
     fn every_rule_is_valid() {
-        assert_eq!(RULES.len(), NORMALISATIONS.len());
+        assert_eq!(RULES.len(), NORMALISATIONS.len() + 1);
     }
 }
