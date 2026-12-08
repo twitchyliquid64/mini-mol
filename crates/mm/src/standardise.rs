@@ -171,7 +171,8 @@ pub fn run_tautomers(args: TautomersArgs) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let options = StandardiseOptions::default();
-    let found = tautomers(&molecule, options).expect("the SMILES reader knows every hydrogen count");
+    let found =
+        tautomers(&molecule, options).expect("the SMILES reader knows every hydrogen count");
     print!("{}", tautomer_table(&found));
     let limit = match found.search() {
         TautomerSearch::Complete => return ExitCode::SUCCESS,
@@ -198,7 +199,10 @@ mod tests {
     fn the_standard_form_has_the_steps_of_the_cleanup() {
         let stages = stages(&parse("CC(=O)O[Na]"), None);
         let names: Vec<&str> = stages.iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, ["input", "disconnect_metals", "normalise", "reionise"]);
+        assert_eq!(
+            names,
+            ["input", "disconnect_metals", "normalise", "reionise"]
+        );
         assert_eq!(stages[1].1, "[Na+].CC([O-])=O");
     }
 
@@ -213,7 +217,10 @@ mod tests {
 
     #[test]
     fn the_super_parent_has_no_isotope_and_no_stereo() {
-        assert_eq!(last("[13CH3][C@H](N)C(=O)O", Some(Parent::Super)), "CC(N)C(=O)O");
+        assert_eq!(
+            last("[13CH3][C@H](N)C(=O)O", Some(Parent::Super)),
+            "CC(N)C(=O)O"
+        );
     }
 
     #[test]
