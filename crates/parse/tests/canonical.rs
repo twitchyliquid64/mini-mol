@@ -77,7 +77,10 @@ fn orders(n: usize) -> Vec<Vec<usize>> {
 
 /// The molecule written by rank: the atoms in rank order, and the bonds
 /// as pairs of ranks.
-type ByRank = (Vec<(Element, i8, Option<u16>, usize)>, Vec<(u32, u32, BondOrder)>);
+type ByRank = (
+    Vec<(Element, i8, Option<u16>, usize)>,
+    Vec<(u32, u32, BondOrder)>,
+);
 
 fn by_rank(mol: &Molecule) -> ByRank {
     let ranking = mol.canonical_ranking().unwrap();
@@ -85,7 +88,12 @@ fn by_rank(mol: &Molecule) -> ByRank {
         .order()
         .map(|id| {
             let atom = mol.atom(id);
-            (atom.element, atom.charge, atom.isotope, atom.hydrogen_count())
+            (
+                atom.element,
+                atom.charge,
+                atom.isotope,
+                atom.hydrogen_count(),
+            )
         })
         .collect();
     let mut bonds: Vec<_> = mol
@@ -189,9 +197,18 @@ fn a_double_bond_at_an_aromatic_ring_keeps_its_geometry() {
     // The end of the C=N bond is in the imidazole ring. The ring is written
     // in Kekulé form, so that its single bonds can have marks.
     let cases = [
-        ("CN1/C(=N/c2ccccc2)Nc2ccccc12", "CN1/C(=N/c2ccccc2)Nc2ccccc12"),
-        ("CN1/C(=N\\c2ccccc2)Nc2ccccc12", "CN1/C(=N\\c2ccccc2)Nc2ccccc12"),
-        ("CN1C(=Nc2ccccc2)Nc2ccccc12", "Cn1c(=Nc2ccccc2)[nH]c2ccccc12"),
+        (
+            "CN1/C(=N/c2ccccc2)Nc2ccccc12",
+            "CN1/C(=N/c2ccccc2)Nc2ccccc12",
+        ),
+        (
+            "CN1/C(=N\\c2ccccc2)Nc2ccccc12",
+            "CN1/C(=N\\c2ccccc2)Nc2ccccc12",
+        ),
+        (
+            "CN1C(=Nc2ccccc2)Nc2ccccc12",
+            "Cn1c(=Nc2ccccc2)[nH]c2ccccc12",
+        ),
         ("C/C=C1/C=CC=CN1", "C/C=C1/C=CC=CN1"),
     ];
     for (input, expected) in cases {
@@ -455,9 +472,9 @@ fn possible_stereo_agrees_with_rdkit() {
     let stale: Vec<_> = STEREO_DIFFERENCES
         .iter()
         .filter(|&&(k, a, b, _)| {
-            !found
-                .iter()
-                .any(|(key, atoms, bonds, _, _)| (k, a, b) == (*key, atoms.as_str(), bonds.as_str()))
+            !found.iter().any(|(key, atoms, bonds, _, _)| {
+                (k, a, b) == (*key, atoms.as_str(), bonds.as_str())
+            })
         })
         .collect();
     assert!(

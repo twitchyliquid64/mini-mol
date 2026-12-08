@@ -15,7 +15,9 @@ use mm_bio::{
     Anomer, CCap, Carbonyl, Chain, Chirality, Classification, End, FattyAcid, HeadGroup, Lipid,
     Monosaccharide, NCap, Nucleotide, Residue, RingForm, Saccharide, SideChain, Sugar, Unit,
 };
-use mm_core::{AtomId, AtomMap, BondId, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
+use mm_core::{
+    AtomId, AtomMap, BondId, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding,
+};
 use mm_descriptors::{Descriptors, Value};
 use mm_draw::Style;
 use mm_layout::{Layout, WedgeStyle};
@@ -573,7 +575,10 @@ fn possible_stereo(mol: &Molecule) -> Json {
         let (a, b) = mol.bond(*id).atoms();
         Json::object([
             ("bond", id.index().into()),
-            ("label", format!("{}={}", label(mol, a), label(mol, b)).into()),
+            (
+                "label",
+                format!("{}={}", label(mol, a), label(mol, b)).into(),
+            ),
             ("stated", bond_stated(id).into()),
         ])
     });

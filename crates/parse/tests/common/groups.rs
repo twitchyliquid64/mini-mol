@@ -128,7 +128,11 @@ pub const CENTRES_SAME: &[&[&str]] = &[
 
 pub const CENTRES_DIFFERENT: &[&[&str]] = &[
     &["N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O", "NC(C)C(=O)O"],
-    &["N[C@@]([H])(C)C(=O)O", "N[C@]([H])(C)C(=O)O", "NC([H])(C)C(=O)O"],
+    &[
+        "N[C@@]([H])(C)C(=O)O",
+        "N[C@]([H])(C)C(=O)O",
+        "NC([H])(C)C(=O)O",
+    ],
     &["C[S@](=O)CC", "C[S@@](=O)CC", "CS(=O)CC"],
     // L-threonine has two centres, so there are four stereoisomers.
     &[

@@ -33,12 +33,12 @@
 //! on an atom that is not a true stereocentre: the search tries both orders
 //! of two equivalent neighbours and keeps the smaller certificate.
 
-use crate::molecule::UnknownHydrogens;
+use crate::Winding;
 use crate::kekule;
+use crate::molecule::UnknownHydrogens;
 use crate::view::{Across, Kind, Label, Link, View};
 use crate::{AromaticOrder, Aromaticity, Atom, AtomId, AtomMap, BondId, BondOrder, Geometry};
 use crate::{Hydrogens, Molecule, MoleculeBuilder, Neighbour, StereoMatching, Tetrahedral};
-use crate::Winding;
 
 impl Molecule {
     /// Calculates the canonical order of the atoms of this molecule.
