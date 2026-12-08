@@ -185,6 +185,24 @@ fn canonical_strings() {
 }
 
 #[test]
+fn a_double_bond_at_an_aromatic_ring_keeps_its_geometry() {
+    // The end of the C=N bond is in the imidazole ring. The ring is written
+    // in Kekulé form, so that its single bonds can have marks.
+    let cases = [
+        ("CN1/C(=N/c2ccccc2)Nc2ccccc12", "CN1/C(=N/c2ccccc2)Nc2ccccc12"),
+        ("CN1/C(=N\\c2ccccc2)Nc2ccccc12", "CN1/C(=N\\c2ccccc2)Nc2ccccc12"),
+        ("CN1C(=Nc2ccccc2)Nc2ccccc12", "Cn1c(=Nc2ccccc2)[nH]c2ccccc12"),
+        ("C/C=C1/C=CC=CN1", "C/C=C1/C=CC=CN1"),
+    ];
+    for (input, expected) in cases {
+        let mol = read(input);
+        let string = canonical(&mol);
+        assert_eq!(string, expected, "{input}");
+        assert!(read(&string).is_same_molecule(&mol), "{input}");
+    }
+}
+
+#[test]
 fn the_canonical_form_maps_each_atom() {
     let mol = read("[H]OC(C)=O");
     let form = mol.canonical_form().unwrap();

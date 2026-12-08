@@ -197,8 +197,9 @@ impl Molecule {
     /// - The double bonds of a ring of alternating bonds are in one fixed
     ///   Kekulé form. A double bond with a configuration stays double.
     /// - The bonds of each ring that is aromatic by Hückel's rule are
-    ///   flagged aromatic ([`Bond::is_aromatic`](crate::Bond::is_aromatic)).
-    ///   The flags of the source are not kept.
+    ///   flagged aromatic ([`Bond::is_aromatic`](crate::Bond::is_aromatic)),
+    ///   except a ring that holds an end of a double bond with a
+    ///   configuration. The flags of the source are not kept.
     ///
     /// # Errors
     ///
@@ -211,10 +212,20 @@ impl Molecule {
         let (best, _) = search(&graph);
         let orders = kekule_form(graph.labels.len(), &best.certificate);
         let plain = assemble(&graph, &best, &orders, &[]);
+        // SMILES gives the geometry of a double bond with marks on the
+        // single bonds next to it. A bond between two lowercase atoms cannot
+        // have a mark. A ring that holds an end of a double bond with a
+        // geometry is therefore not flagged aromatic.
+        let ends: Vec<AtomId> = plain
+            .bonds()
+            .filter(|bond| bond.stereo().is_some())
+            .flat_map(|bond| <[AtomId; 2]>::from(bond.atoms()))
+            .collect();
         let aromatic: Vec<BondId> = plain
             .rings()
             .iter()
             .filter(|ring| ring.is_aromatic(Aromaticity::Huckel))
+            .filter(|ring| !ends.iter().any(|&end| ring.contains(end)))
             .flat_map(|ring| ring.bonds().iter().copied())
             .collect();
         let molecule = if aromatic.is_empty() {
