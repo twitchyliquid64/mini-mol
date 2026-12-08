@@ -14,9 +14,27 @@ use mm_standardise::{
 /// The results of RDKit. `data/standardise_rdkit.py` makes the file.
 pub const TABLE: &str = include_str!("../data/standardise_rdkit.tsv");
 
-/// Returns the rows of [`TABLE`]: the operation, the input SMILES and the
-/// SMILES of the result of RDKit.
+/// The name of the rows that have the list of all tautomers of the input.
+const TAUTOMERS: &str = "tautomers";
+
+/// Returns the rows of [`TABLE`] for the operations that give one
+/// molecule: the operation, the input SMILES and the SMILES of the result
+/// of RDKit.
 pub fn rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    all_rows().filter(|&(operation, _, _)| operation != TAUTOMERS)
+}
+
+/// Returns the rows of [`TABLE`] for the tautomers: the input SMILES and
+/// the SMILES of each tautomer that RDKit finds.
+pub fn tautomer_rows() -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
+    all_rows()
+        .filter(|&(operation, _, _)| operation == TAUTOMERS)
+        .map(|(_, input, expected)| (input, expected.split(' ').collect()))
+}
+
+/// Returns every row of [`TABLE`]: the operation, the input SMILES and the
+/// result of RDKit.
+fn all_rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
     TABLE
         .lines()
         .filter(|line| !line.starts_with('#'))

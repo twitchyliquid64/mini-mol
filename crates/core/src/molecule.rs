@@ -932,6 +932,28 @@ impl Molecule {
         &self.stereocentres
     }
 
+    /// Returns a copy of the molecule without some of its stereo
+    /// configurations. A tetrahedral centre loses its chirality if
+    /// `centre` returns `true` for its atom. A double bond loses its
+    /// geometry if `bond` returns `true` for it.
+    ///
+    /// The atoms and the bonds do not change, so every [`AtomId`] and
+    /// [`BondId`] identifies the same atom or bond in the copy.
+    pub fn without_stereo(
+        &self,
+        centre: impl Fn(AtomId) -> bool,
+        bond: impl Fn(BondId) -> bool,
+    ) -> Molecule {
+        let mut copy = self.clone();
+        copy.stereocentres.retain(|stereo| !centre(stereo.centre));
+        for (index, edge) in copy.bonds.iter_mut().enumerate() {
+            if edge.stereo.is_some() && bond(BondId(index as u32)) {
+                edge.stereo = None;
+            }
+        }
+        copy
+    }
+
     /// Returns whether `x` and `y` are cis or trans across the double bond
     /// `id`.
     ///

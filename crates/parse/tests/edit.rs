@@ -300,3 +300,24 @@ fn an_open_bond_at_a_centre_with_spare_valence_removes_the_chirality() {
     );
     assert!(copy.stereocentres().is_empty());
 }
+
+#[test]
+fn without_stereo_removes_only_the_selected_configurations() {
+    let mol = parse("C[C@H](F)C/C=C/[C@H](Cl)Br");
+    let centre = mol.stereocentres()[0].centre();
+    let double = mol.bonds().find(|bond| bond.stereo().is_some()).unwrap();
+
+    assert_same(
+        &mol.without_stereo(|atom| atom == centre, |_| false),
+        "CC(F)C/C=C/[C@H](Cl)Br",
+    );
+    assert_same(
+        &mol.without_stereo(|_| false, |bond| bond == double.id()),
+        "C[C@H](F)CC=C[C@H](Cl)Br",
+    );
+    assert_same(&mol.without_stereo(|_| true, |_| true), "CC(F)CC=CC(Cl)Br");
+    assert_same(
+        &mol.without_stereo(|_| false, |_| false),
+        "C[C@H](F)C/C=C/[C@H](Cl)Br",
+    );
+}

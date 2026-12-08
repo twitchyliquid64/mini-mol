@@ -976,6 +976,19 @@ def main():
                 print(f"# changed by the reader\t{name}\t{smiles}")
                 continue
             print(name, smiles, written(operation(mol)), sep="\t")
+    enumerator = std.TautomerEnumerator()
+    for smiles in dict.fromkeys(TAUTOMERS + DRUGS):
+        mol = Chem.MolFromSmiles(smiles)
+        if changed_by_reader(smiles):
+            print(f"# changed by the reader\ttautomers\t{smiles}")
+            continue
+        result = enumerator.Enumerate(mol)
+        if result.status != std.TautomerEnumeratorStatus.Completed:
+            print(f"# not complete\ttautomers\t{smiles}")
+            continue
+        # The result is the list of all tautomers, in the order of their
+        # SMILES, with a space between two tautomers.
+        print("tautomers", smiles, " ".join(sorted(map(written, result))), sep="\t")
 
 
 main()

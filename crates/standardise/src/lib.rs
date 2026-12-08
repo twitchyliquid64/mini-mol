@@ -17,12 +17,14 @@ mod metals;
 mod normalise;
 mod pipeline;
 mod rules;
+mod tautomers;
 
 pub use charges::{reionise, uncharge};
 pub use fragments::{FragmentChoice, FragmentSize, largest_fragment, remove_fragments};
 pub use metals::disconnect_metals;
 pub use normalise::normalise;
 pub use pipeline::{charge_parent, cleanup, fragment_parent};
+pub use tautomers::{TautomerSearch, Tautomers, tautomers};
 
 /// The options of the operations. The default of each option is the
 /// default of RDKit.
@@ -35,6 +37,13 @@ pub struct StandardiseOptions {
     /// The maximum number of times that [`normalise`] starts again from
     /// its first rule. The default is 200.
     pub max_restarts: usize,
+    /// The maximum number of tautomers that [`tautomers`] finds. The
+    /// default is 1,000.
+    pub max_tautomers: usize,
+    /// The maximum number of transforms that [`tautomers`] applies. One
+    /// transform that matches one tautomer counts once. The default is
+    /// 1,000.
+    pub max_transforms: usize,
 }
 
 impl Default for StandardiseOptions {
@@ -43,6 +52,8 @@ impl Default for StandardiseOptions {
             fragment_size: FragmentSize::default(),
             fragment_choice: FragmentChoice::default(),
             max_restarts: 200,
+            max_tautomers: 1000,
+            max_transforms: 1000,
         }
     }
 }
