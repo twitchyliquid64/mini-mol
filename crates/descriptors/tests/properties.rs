@@ -3,7 +3,7 @@
 //! sum to the totals.
 
 use mm_core::{Hydrogens, Molecule, MoleculeBuilder};
-use mm_descriptors::{Descriptors, PolarAtoms, QedWeights};
+use mm_descriptors::{Descriptors, PolarAtoms, QedWeights, Value};
 
 const TABLE: &str = include_str!("data/descriptors_rdkit.tsv");
 
@@ -24,44 +24,21 @@ fn molecules() -> impl Iterator<Item = (&'static str, Molecule)> {
         })
 }
 
-/// Returns every descriptor of `d`, with its name.
+/// Returns every descriptor of `d`, with its name, and also TPSA with
+/// sulfur and phosphorus.
 fn all(d: &Descriptors) -> Vec<(&'static str, f64)> {
-    let n = |x: usize| x as f64;
-    vec![
-        ("molecular_weight", d.molecular_weight().unwrap_or(f64::NAN)),
-        ("exact_mass", d.exact_mass().unwrap_or(f64::NAN)),
-        ("heavy_atoms", n(d.heavy_atoms())),
-        ("formal_charge", f64::from(d.formal_charge())),
-        ("hbond_donors", n(d.hbond_donors())),
-        ("hbond_acceptors", n(d.hbond_acceptors())),
-        ("lipinski_donors", n(d.lipinski_donors())),
-        ("lipinski_acceptors", n(d.lipinski_acceptors())),
-        ("rotatable_bonds", n(d.rotatable_bonds())),
-        ("tpsa", d.tpsa(PolarAtoms::NitrogenOxygen)),
-        ("tpsa_s_and_p", d.tpsa(PolarAtoms::WithPhosphorusSulfur)),
-        ("crippen_log_p", d.crippen_log_p()),
-        ("crippen_mr", d.crippen_mr()),
-        ("fraction_sp3", d.fraction_sp3()),
-        ("rings", n(d.rings())),
-        ("aromatic_rings", n(d.aromatic_rings())),
-        ("aromatic_heterocycles", n(d.aromatic_heterocycles())),
-        ("aromatic_carbocycles", n(d.aromatic_carbocycles())),
-        ("aliphatic_rings", n(d.aliphatic_rings())),
-        ("aliphatic_heterocycles", n(d.aliphatic_heterocycles())),
-        ("aliphatic_carbocycles", n(d.aliphatic_carbocycles())),
-        ("saturated_rings", n(d.saturated_rings())),
-        ("saturated_heterocycles", n(d.saturated_heterocycles())),
-        ("saturated_carbocycles", n(d.saturated_carbocycles())),
-        ("heterocycles", n(d.heterocycles())),
-        ("heteroatoms", n(d.heteroatoms())),
-        ("stereocentres", n(d.stereocentres())),
-        (
-            "unspecified_stereocentres",
-            n(d.unspecified_stereocentres()),
-        ),
-        ("lipinski_violations", n(d.lipinski_violations())),
-        ("qed", d.qed(QedWeights::Mean).unwrap_or(f64::NAN)),
-    ]
+    d.entries()
+        .into_iter()
+        .map(|entry| {
+            let value = match entry.value {
+                Value::Integer(n) => n as f64,
+                Value::Real(x) => x,
+                Value::Unknown => f64::NAN,
+            };
+            (entry.name, value)
+        })
+        .chain([("tpsa_s_and_p", d.tpsa(PolarAtoms::WithPhosphorusSulfur))])
+        .collect()
 }
 
 /// Asserts that two lists of descriptors are equal, to rounding.

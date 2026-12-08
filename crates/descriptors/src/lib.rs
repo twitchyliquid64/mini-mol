@@ -40,6 +40,7 @@
 mod counts;
 mod crippen;
 mod data;
+mod entries;
 mod lipinski;
 mod mass;
 mod qed;
@@ -53,6 +54,7 @@ use mm_core::{
 use mm_query::Target;
 
 pub use crippen::Contribution;
+pub use entries::{Entry, Value};
 pub use qed::{QedProperties, QedWeights};
 pub use tpsa::PolarAtoms;
 

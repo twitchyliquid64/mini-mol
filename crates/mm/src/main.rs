@@ -4,6 +4,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 
 mod classify;
+mod descriptors;
 mod draw;
 mod find;
 mod locate;
@@ -38,6 +39,15 @@ enum Command {
                       mm classify 'NCC(=O)N[C@@H](C)C(=O)O'"
     )]
     Classify(classify::ClassifyArgs),
+    /// Calculate the descriptors of a molecule: weight, log P, TPSA, QED
+    #[command(
+        long_about = "Read a SMILES string and print the descriptors of the molecule: its average and exact mass, the counts of heavy atoms, heteroatoms, hydrogen bond donors and acceptors and rotatable bonds, the topological polar surface area, the Wildman-Crippen log P and molar refractivity, the fraction of sp3 carbons, the counts of rings and stereocentres, and QED, the quantitative estimate of drug-likeness.\n\n\
+                      Each descriptor has the definition and the value that RDKit gives it, and the name of the function that calculates it in the mm-descriptors crate. The donors and acceptors are those of Lipinski's rule of five, as RDKit counts them, and the number of rules of five that the molecule breaks is given too. The aromaticity comes from Hückel's rule, so a few molecules, such as azulene, have rings that RDKit does not take as aromatic.\n\n\
+                      A mass is unknown if the molecule has an isotope that the table of isotopes does not have. With --json, the descriptors are printed as one JSON object.\n\n   \
+                      mm descriptors 'CC(=O)Oc1ccccc1C(=O)O aspirin'\n   \
+                      mm descriptors --json 'CCO'"
+    )]
+    Descriptors(descriptors::DescriptorsArgs),
     /// Find atoms by their names in a peptide or nucleic acid, or their locants on a ring
     #[command(
         long_about = "Read a SMILES string and find atoms by the names chemists give them.\n\nIn an amino acid, peptide, DNA or RNA, by position in the chain and atom name: 2.OG is the OG of the second residue, and S2.OG also checks that residue is serine. Positions count from 1, from the N terminus or the 5′ end; with a minus sign they count back from the C terminus or the 3′ end, so -1.O3' is the O3' of the last nucleotide. Nucleotide atoms are named as in 1.C5' and 1.N9.\n\nOn a ring with a numbering of its own, such as purine, indole, pyridine or a steroid's four rings, by locant: 9, or N9 to also check that atom is a nitrogen, or purine.N9 where more than one ring has a 9. A ring is numbered as its parent whatever is on it and however saturated it is. Benzene and other rings whose numbering depends on what is on them are not numbered.\n\nWith no locants, every named atom is listed. Atoms are shown as their element and their position in the order the SMILES writes them, from 1.\n\n   \
@@ -90,6 +100,7 @@ fn main() -> ExitCode {
     match Cli::parse().command {
         Command::Smiles(args) => smiles::run(args),
         Command::Classify(args) => classify::run(args),
+        Command::Descriptors(args) => descriptors::run(args),
         Command::Locate(args) => locate::run(args),
         Command::React(args) => react::run(args),
         Command::Match(args) => find::run(args),
