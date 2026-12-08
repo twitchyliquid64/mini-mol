@@ -232,6 +232,15 @@ fn antiaromatic_and_non_aromatic_rings() {
 }
 
 #[test]
+fn a_ring_carbon_with_a_double_bond_to_an_outside_carbon_is_not_aromatic() {
+    // 2-Methylene-imidazoline, C=C1NC=CN1. The two nitrogens and the ring
+    // C=C bond have 6 π electrons, but the carbon of the outside C=C bond
+    // interrupts the loop.
+    let methylene = molecule("C C N C C N", "0=1 1-2 2-3 3=4 4-5 5-1");
+    assert_eq!(huckels(&methylene), [Huckel::NotAromatic]);
+}
+
+#[test]
 fn the_aromaticity_rule_decides_a_ring_written_aromatic_that_fails_huckels_rule() {
     // Cyclooctatetraene written with aromatic bonds has 8 π electrons.
     let written = molecule("C C C C C C C C", &cycle(8, ':')).infer_hydrogens();
