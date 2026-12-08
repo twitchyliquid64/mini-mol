@@ -28,7 +28,7 @@ are. Read the relevant part if a phase touches one of them.
 
 Update this list when a step lands.
 
-1. [ ] Phase 1: canonical ranking and canonical SMILES
+1. [x] Phase 1: canonical ranking and canonical SMILES
 2. [ ] Phase 2: descriptors
 3. [ ] Phase 3: Molfile, SDF and XYZ
 4. [ ] Phase 4: standardisation and tautomers
@@ -359,6 +359,95 @@ file's own SMILES descriptor, in exactly the cases where
 - Symmetry-aware RMSD. It needs every automorphism, not only the
   classes. The search here can return them later.
 - CIP labels (R/S, E/Z).
+
+### Decisions
+
+- **No `AromaticOrder::Open` in the canonical form.** `canonical_form`
+  finds one perfect matching of the `Alternating` bonds itself
+  (`kekule::pair_off`, in canonical order) and adds every bond with an
+  explicit order. A double bond with a configuration is fixed as double
+  before the matching. The kekuliser therefore cannot fail, and the
+  Kekulé form depends only on the certificate.
+- **Aromatic flags from Hückel's rule.** The canonical form flags the
+  bonds of each ring that is aromatic by Hückel's rule, so that the
+  string does not depend on the flags of the input. A ring that holds
+  an end of a double bond with a configuration is not flagged: a bond
+  between two lowercase atoms cannot carry a `/` or `\` mark, and the
+  geometry would be lost. The CCD check found this (53 components).
+- **Degree first in the initial colours.** The initial key is
+  (degree, label, sorted links). The atom with rank 0 is then a chain
+  end, and the canonical SMILES starts there (`CCO`, not `C(C)O`).
+- **Stereo-inclusive symmetry classes.** A reflection is not an
+  automorphism, because the stereo is in the certificate. Meso tartaric
+  acid has 10 classes, and `C[C@H](C)O` has 4 (the mark on C2 is not a
+  true centre, but the two methyls are still in different classes,
+  because swapping them changes the stated winding).
+  `possible_stereo` uses the classes with stereo ignored.
+- **The tie rule of `possible_stereo` is more general than the design
+  above.** A group of neighbours of a candidate in the same class is
+  allowed if each member has a possible stereo element behind it. The
+  search behind a member does not pass back through the candidate. For
+  a tie through a ring, stated and unstated elements both count. For a
+  tie between separate branches, the branches are first compared with
+  the exact classes, with the candidate's own stereo removed; only
+  unstated elements behind the branches that are still tied count. The
+  sets shrink to a fixed point. This gives RDKit's answer for the ring
+  cases (1,3,5-trimethylcyclohexane, inositols) and for the
+  pseudo-asymmetric centres (2,3,4-trihydroxyglutaric acid,
+  pentane-2,3,4-triol).
+- **Possible centres.** Four neighbours (hydrogens included), or three
+  and a lone pair on a group 15 or 16 element other than oxygen. A
+  nitrogen with a lone pair also needs no conjugation and a
+  three-membered ring or a bridgehead position, as RDKit does.
+- **RDKit random SMILES.** `canonical_rdkit.py` drops a random SMILES
+  that RDKit itself does not read back as the molecule of its key.
+  RDKit 2026.09.3 has this fault for hexasubstituted cyclohexanes and
+  inositols (20 of the 2,940 random SMILES). The dropped ones are
+  listed as comments in the TSV.
+
+### What was checked
+
+- **Tests.** `crates/parse/tests/canonical.rs`: invariance under
+  renumbering, the contract on the groups of
+  `tests/common/groups.rs`, the round trip, fixed strings, the
+  symmetry classes, and the RDKit data.
+- **RDKit (2026.09.3).** 294 molecules, 2,920 random SMILES. Every
+  group gives one canonical string, and two groups give the same string
+  only if their molecules are the same. `possible_stereo` agrees with
+  `FindPotentialStereo(cleanIt=True, flagPossible=True)` for all 294
+  molecules except the two guanidines in `STEREO_DIFFERENCES`. There,
+  RDKit accepts the C=NH bond of a guanidine, although the two NH2
+  groups at the other end are equivalent.
+- **Performance (release build, Apple silicon).** Time for
+  `canonical_ranking` / `write_canonical`: C60 0.16 ms / 1.0 ms,
+  cubane 0.01 ms / 0.03 ms, dodecahedrane 0.04 ms / 0.11 ms,
+  β-cyclodextrin 0.09 ms / 7.1 ms, a 50-residue peptide 4.6 ms /
+  4.7 ms.
+- **CCD (components.cif of 2026-12-07, 52,302 components).** A
+  throwaway program compared the component (read with
+  `ccd::components`) with its SMILES descriptor (OpenEye
+  `SMILES_CANONICAL`, else CACTVS). 49 components were not read
+  (elements that mini-mol does not have, such as Pu and the
+  lanthanides). 9 descriptors were not read (`[H]` written with
+  `/`/`\` marks next to it, and the `|` bonds of RML). Of the remaining
+  52,244 pairs:
+  - 48,488 are the same molecule and have equal canonical SMILES.
+  - 3,737 are different molecules and have different canonical SMILES.
+    Most descriptors omit stereo that the component's coordinates give,
+    or the reverse.
+  - 0 are the same molecule with different canonical SMILES.
+  - 19 are different molecules with equal canonical SMILES. All are in
+    the stated limit of the contract: the canonical SMILES does not read
+    back as the canonical form. The causes are marks on a conjugated
+    chain that give a geometry to a double bond with none (OTT, the
+    bilins and porphyrins), a mark on a ring double bond, a centre that
+    SMILES cannot write (an oxygen with a hydrogen and a lone pair in
+    543), and a double bond with no single bond to mark at one end.
+    In PN2 the CCD reader gives a geometry from the coordinates to the
+    C=C of a ketene (`C(N)=C=O`). The far end has only the C=O, so the
+    geometry has no meaning. The CCD reader can skip a double bond
+    with an end that has no other single bond; that is not done here.
+  Before the aromatic-ring fix above, 72 pairs were in the last group.
 
 ---
 
