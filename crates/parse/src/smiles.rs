@@ -30,7 +30,8 @@
 //! the quadruple bond `$`, and ring numbers above 99 (`%(123)`).
 //!
 //! [`write()`] does the reverse: it writes a [`Molecule`] as a SMILES
-//! string.
+//! string. [`write_canonical`] writes the canonical SMILES: one string for
+//! each molecule, independently of the order of its atoms.
 //!
 //! # Stereo
 //!
@@ -81,7 +82,7 @@ use nom::{
 };
 use thiserror::Error;
 
-pub use write::write;
+pub use write::{write, write_canonical};
 
 /// A molecule parsed from SMILES, with details of how the SMILES was written.
 #[derive(Debug, Clone, PartialEq, Eq)]

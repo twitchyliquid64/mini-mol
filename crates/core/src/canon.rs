@@ -34,8 +34,10 @@
 //! of two equivalent neighbours and keeps the smaller certificate.
 
 use crate::molecule::UnknownHydrogens;
-use crate::view::{Across, Label, Link, View};
-use crate::{AtomId, AtomMap, Geometry, Molecule, Neighbour, StereoMatching, Tetrahedral};
+use crate::kekule;
+use crate::view::{Across, Kind, Label, Link, View};
+use crate::{AromaticOrder, Aromaticity, Atom, AtomId, AtomMap, BondId, BondOrder, Geometry};
+use crate::{Hydrogens, Molecule, MoleculeBuilder, Neighbour, StereoMatching, Tetrahedral};
 use crate::Winding;
 
 impl Molecule {
@@ -122,16 +124,8 @@ impl CanonicalRanking {
 pub(crate) fn ranking(mol: &Molecule, stereo: StereoMatching) -> CanonicalRanking {
     let view = View::new(mol, stereo);
     let graph = Graph::new(&view);
-    let mut search = Search {
-        graph: &graph,
-        first: None,
-        best: None,
-        automorphisms: Vec::new(),
-        orbits: Orbits::new(graph.atoms.len()),
-    };
-    search.visit(graph.initial_colours(), &mut Vec::new());
-    let best = search.best.map_or_else(Vec::new, |leaf| leaf.rank);
-    let mut orbits = search.orbits;
+    let (best, mut orbits) = search(&graph);
+    let best = best.rank;
 
     // The class of an atom is the lowest rank in its orbit.
     let mut lowest = vec![u32::MAX; graph.atoms.len()];
@@ -180,6 +174,243 @@ pub(crate) fn ranking(mol: &Molecule, stereo: StereoMatching) -> CanonicalRankin
         rank: rank.into(),
         class: class.into(),
     }
+}
+
+impl Molecule {
+    /// Returns the same molecule with its atoms in canonical order.
+    ///
+    /// Two molecules that are the same by
+    /// [`is_same_molecule`](Self::is_same_molecule) get equal canonical
+    /// forms (`==`), and two molecules that are not the same get different
+    /// ones. The canonical form is built from the normalised molecule that
+    /// the comparison uses:
+    ///
+    /// - The atoms are in the order of
+    ///   [`canonical_ranking`](Self::canonical_ranking).
+    /// - Each plain explicit hydrogen atom becomes an implicit hydrogen of
+    ///   its neighbour. The [`Canonical::map`] of such an atom is `None`.
+    /// - The bonds are added in order of the ranks of their atoms.
+    /// - The double bonds of a ring of alternating bonds are in one fixed
+    ///   Kekulé form. A double bond with a configuration stays double.
+    /// - The bonds of each ring that is aromatic by Hückel's rule are
+    ///   flagged aromatic ([`Bond::is_aromatic`](crate::Bond::is_aromatic)).
+    ///   The flags of the source are not kept.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
+    /// atom is not known.
+    pub fn canonical_form(&self) -> Result<Canonical, UnknownHydrogens> {
+        self.check_hydrogens()?;
+        let view = View::new(self, StereoMatching::Exact);
+        let graph = Graph::new(&view);
+        let (best, _) = search(&graph);
+        let orders = kekule_form(graph.labels.len(), &best.certificate);
+        let plain = assemble(&graph, &best, &orders, &[]);
+        let aromatic: Vec<BondId> = plain
+            .rings()
+            .iter()
+            .filter(|ring| ring.is_aromatic(Aromaticity::Huckel))
+            .flat_map(|ring| ring.bonds().iter().copied())
+            .collect();
+        let molecule = if aromatic.is_empty() {
+            plain
+        } else {
+            assemble(&graph, &best, &orders, &aromatic)
+        };
+        let map = graph
+            .index
+            .iter()
+            .map(|index| index.map(|atom| AtomId(best.rank[atom])))
+            .collect();
+        Ok(Canonical { molecule, map })
+    }
+}
+
+/// A molecule with its atoms in canonical order, from
+/// [`Molecule::canonical_form`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Canonical {
+    molecule: Molecule,
+    map: AtomMap<Option<AtomId>>,
+}
+
+impl Canonical {
+    /// Returns the molecule in canonical order.
+    pub fn molecule(&self) -> &Molecule {
+        &self.molecule
+    }
+
+    /// Returns the molecule in canonical order, and discards the map.
+    pub fn into_molecule(self) -> Molecule {
+        self.molecule
+    }
+
+    /// Returns a map from each atom of the source molecule to its atom in
+    /// the canonical molecule. A plain explicit hydrogen atom of the source
+    /// maps to `None`, because it is an implicit hydrogen in the canonical
+    /// molecule.
+    pub fn map(&self) -> &AtomMap<Option<AtomId>> {
+        &self.map
+    }
+}
+
+/// Returns the order of each bond of `certificate`, in its order. `atoms`
+/// is the number of atoms.
+///
+/// A bond of kind [`Kind::Alternating`] gets single or double from a
+/// perfect matching of the atoms with such bonds. The matching depends only
+/// on the certificate, so equal certificates get equal Kekulé forms. A
+/// double bond with a configuration is fixed as double.
+fn kekule_form(atoms: usize, certificate: &Certificate) -> Vec<BondOrder> {
+    let fixed: Vec<(u32, u32)> = certificate
+        .doubles
+        .iter()
+        .map(|&(x, y, _)| (x, y))
+        .collect();
+    let mut matched: Vec<Option<usize>> = vec![None; atoms];
+    // For each atom, its alternating bonds that are not fixed, and the atom
+    // at the other end of each.
+    let mut options: Vec<Vec<(usize, usize)>> = vec![Vec::new(); atoms];
+    for (bond, &(x, y, link)) in certificate.bonds.iter().enumerate() {
+        if link.kind != Kind::Alternating {
+            continue;
+        }
+        let (x, y) = (x as usize, y as usize);
+        if fixed.contains(&(x as u32, y as u32)) {
+            matched[x] = Some(bond);
+            matched[y] = Some(bond);
+        } else {
+            options[x].push((bond, y));
+            options[y].push((bond, x));
+        }
+    }
+    // The atoms of a fixed double bond are already matched.
+    let free: Vec<Vec<(usize, usize)>> = options
+        .iter()
+        .map(|list| {
+            list.iter()
+                .copied()
+                .filter(|&(_, other)| matched[other].is_none())
+                .collect()
+        })
+        .collect();
+    let mut seen = vec![false; atoms];
+    for start in 0..atoms {
+        if seen[start] || matched[start].is_some() || free[start].is_empty() {
+            continue;
+        }
+        let mut group = vec![start];
+        seen[start] = true;
+        let mut next = 0;
+        while let Some(&atom) = group.get(next) {
+            for &(_, other) in &free[atom] {
+                if !std::mem::replace(&mut seen[other], true) {
+                    group.push(other);
+                }
+            }
+            next += 1;
+        }
+        let paired = kekule::pair_off(&group, &free, &mut matched);
+        assert!(
+            paired,
+            "the double bonds of the source are a perfect matching of these atoms"
+        );
+    }
+    certificate
+        .bonds
+        .iter()
+        .enumerate()
+        .map(|(bond, &(x, _, link))| match link.kind {
+            Kind::Single => BondOrder::Single,
+            Kind::Double => BondOrder::Double,
+            Kind::Triple => BondOrder::Triple,
+            Kind::Alternating if matched[x as usize] == Some(bond) => BondOrder::Double,
+            Kind::Alternating => BondOrder::Single,
+        })
+        .collect()
+}
+
+/// Builds the molecule of the leaf `best` of `graph`, with the bond
+/// `orders` from [`kekule_form`]. The bonds in `aromatic` are flagged
+/// aromatic. A bond id is the position of the bond in the certificate.
+fn assemble(graph: &Graph, best: &Leaf, orders: &[BondOrder], aromatic: &[BondId]) -> Molecule {
+    let certificate = &best.certificate;
+    let mut labels = vec![None; graph.labels.len()];
+    for (atom, &r) in best.rank.iter().enumerate() {
+        labels[r as usize] = Some(graph.labels[atom]);
+    }
+    let mut b = MoleculeBuilder::new();
+    let ids: Vec<AtomId> = labels
+        .into_iter()
+        .map(|label| {
+            let label = label.expect("the ranks are a permutation");
+            b.add_atom(Atom {
+                element: label.element,
+                charge: label.charge,
+                isotope: label.isotope,
+                hydrogens: label.hydrogens,
+            })
+        })
+        .collect();
+    let mut neighbours: Vec<Vec<u32>> = vec![Vec::new(); ids.len()];
+    for (bond, (&(x, y, _), &order)) in certificate.bonds.iter().zip(orders).enumerate() {
+        neighbours[x as usize].push(y);
+        neighbours[y as usize].push(x);
+        let (x, y) = (ids[x as usize], ids[y as usize]);
+        let flagged = aromatic.contains(&BondId(bond as u32));
+        match AromaticOrder::try_from(order) {
+            Ok(order) if flagged => b.add_aromatic_bond(x, y, order),
+            _ => b.add_bond(x, y, order),
+        }
+        .expect("the certificate holds each bond once, between two atoms");
+    }
+    for &(centre, neighbours, clockwise) in &certificate.centres {
+        let winding = if clockwise {
+            Winding::Clockwise
+        } else {
+            Winding::Anticlockwise
+        };
+        b.set_tetrahedral(ids[centre as usize], neighbours, winding)
+            .expect("the centre was valid in the source, with the same neighbours");
+    }
+    for &(x, y, cis) in &certificate.doubles {
+        let lowest = |end: u32, other: u32| {
+            let lowest = neighbours[end as usize]
+                .iter()
+                .copied()
+                .filter(|&n| n != other)
+                .min()
+                .expect("an end with a configuration has a neighbour");
+            ids[lowest as usize]
+        };
+        let geometry = if cis { Geometry::Cis } else { Geometry::Trans };
+        b.set_bond_stereo(
+            (ids[x as usize], lowest(x, y)),
+            (ids[y as usize], lowest(y, x)),
+            geometry,
+        )
+        .expect("the bond is double, as in the source");
+    }
+    b.build(Hydrogens::AsStated)
+        .expect("no bond has an open order, and the stereo was checked above")
+}
+
+/// Searches the orders of the atoms of `graph`. Returns the leaf with the
+/// smallest certificate, and the orbits of the automorphisms.
+fn search(graph: &Graph) -> (Leaf, Orbits) {
+    let mut search = Search {
+        graph,
+        first: None,
+        best: None,
+        automorphisms: Vec::new(),
+        orbits: Orbits::new(graph.atoms.len()),
+    };
+    search.visit(graph.initial_colours(), &mut Vec::new());
+    let best = search
+        .best
+        .expect("the search reaches at least one leaf, also for no atoms");
+    (best, search.orbits)
 }
 
 /// The atoms of a [`View`] that are not hydrogens treated as implicit,
@@ -254,17 +485,22 @@ impl Graph {
         }
     }
 
-    /// Returns the colours from the label of each atom and the kinds of its
-    /// bonds.
+    /// Returns the colours from the number of neighbours of each atom, its
+    /// label and the kinds of its bonds.
+    ///
+    /// The number of neighbours comes first, so that an atom at the end of
+    /// a chain ranks before the atoms inside it. The SMILES writer starts
+    /// at the atom with the lowest rank, so the canonical SMILES then
+    /// starts at the end of a chain where it can.
     fn initial_colours(&self) -> Vec<u32> {
-        let keys: Vec<(Label, Vec<Link>)> = self
+        let keys: Vec<(usize, Label, Vec<Link>)> = self
             .labels
             .iter()
             .zip(&self.neighbours)
             .map(|(&label, neighbours)| {
                 let mut links: Vec<Link> = neighbours.iter().map(|&(_, link)| link).collect();
                 links.sort_unstable();
-                (label, links)
+                (links.len(), label, links)
             })
             .collect();
         colours_of(&keys).0

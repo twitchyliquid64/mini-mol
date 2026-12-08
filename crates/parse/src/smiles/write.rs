@@ -4,8 +4,38 @@ use std::fmt::Write as _;
 
 use mm_core::{
     AromaticOrder, Atom, AtomId, BondId, BondOrder, BondRef, BuildError, Element, Hydrogens,
-    Molecule, MoleculeBuilder, Neighbour, Winding,
+    Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens, Winding,
 };
+
+/// Writes the canonical SMILES of `molecule`.
+///
+/// Two molecules get the same string if and only if they are the same
+/// molecule by [`Molecule::is_same_molecule`], with one limit: the string
+/// does not hold the stereo that [`write`] cannot write (see its docs).
+/// Two molecules that differ only in such stereo get the same string.
+///
+/// The string is [`write`] of [`Molecule::canonical_form`]. It is canonical
+/// for mini-mol. It is not the canonical SMILES of other toolkits, such as
+/// RDKit, and it can change between versions of mini-mol.
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
+/// is not known.
+///
+/// # Examples
+///
+/// ```
+/// use mm_parse::smiles;
+///
+/// let a = smiles::parse("OCC")?.into_molecule();
+/// let b = smiles::parse("C(C)O")?.into_molecule();
+/// assert_eq!(smiles::write_canonical(&a)?, smiles::write_canonical(&b)?);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn write_canonical(molecule: &Molecule) -> Result<String, UnknownHydrogens> {
+    Ok(write(molecule.canonical_form()?.molecule()))
+}
 
 /// Writes `molecule` as SMILES.
 ///

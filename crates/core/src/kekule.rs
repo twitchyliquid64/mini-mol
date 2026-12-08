@@ -113,7 +113,7 @@ pub(crate) fn assign(
 /// The search always matches the unmatched atom with the fewest remaining
 /// choices first. Rings and chains therefore need no backtracking, and the
 /// search backtracks only at atoms with more than one valid choice.
-fn pair_off(
+pub(crate) fn pair_off(
     group: &[usize],
     options: &[Vec<(usize, usize)>],
     matched: &mut [Option<usize>],

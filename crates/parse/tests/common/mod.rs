@@ -1,9 +1,12 @@
 //! Code shared by the tests that read molecules from SMILES and from the
 //! CCD: checks of the valence orbitals of atoms and of rings against the
-//! orbitals of their atoms, and a molecule with its atoms in another order.
+//! orbitals of their atoms, a molecule with its atoms in another order, and
+//! groups of SMILES for the tests of molecule identity.
 
 // Each test binary that includes this uses only some of it.
 #![allow(dead_code)]
+
+pub mod groups;
 
 use mm_core::{
     AtomId, AtomRef, Block, Huckel, Hybridisation, Hydrogens, Molecule, MoleculeBuilder, Neighbour,

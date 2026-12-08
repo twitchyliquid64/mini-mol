@@ -3,6 +3,7 @@
 
 mod common;
 
+use common::groups::{ALL_DIFFERENT, ALL_SAME};
 use common::renumbered;
 use mm_core::{BondOrder, Element, Molecule};
 use mm_parse::smiles;
@@ -116,6 +117,83 @@ fn the_ranking_does_not_depend_on_the_atom_order() {
             };
             assert_eq!(pairs(&bonds), pairs(&expected.1), "{input}");
         }
+    }
+}
+
+fn canonical(mol: &Molecule) -> String {
+    smiles::write_canonical(mol).unwrap()
+}
+
+#[test]
+fn the_canonical_smiles_does_not_depend_on_the_atom_order() {
+    for input in CORPUS {
+        let mol = read(input);
+        let expected = canonical(&mol);
+        for order in orders(mol.len()) {
+            let other = renumbered(&mol, |i| order[i]);
+            assert_eq!(canonical(&other), expected, "{input}");
+        }
+    }
+}
+
+#[test]
+fn equal_strings_are_the_same_molecule() {
+    for groups in ALL_SAME {
+        for group in *groups {
+            let strings: Vec<String> = group.iter().map(|s| canonical(&read(s))).collect();
+            for (input, string) in group.iter().zip(&strings) {
+                assert_eq!(string, &strings[0], "{input} and {}", group[0]);
+            }
+        }
+    }
+    for groups in ALL_DIFFERENT {
+        for group in *groups {
+            let mut strings: Vec<String> = group.iter().map(|s| canonical(&read(s))).collect();
+            strings.sort();
+            strings.dedup();
+            assert_eq!(strings.len(), group.len(), "{group:?} gives {strings:?}");
+        }
+    }
+}
+
+#[test]
+fn the_canonical_smiles_reads_back_as_the_same_molecule() {
+    let groups = ALL_SAME.iter().chain(ALL_DIFFERENT).flat_map(|g| g.iter());
+    let inputs = CORPUS.iter().chain(groups.flat_map(|g| g.iter()));
+    for input in inputs {
+        let mol = read(input);
+        let written = canonical(&mol);
+        let again = read(&written);
+        assert!(mol.is_same_molecule(&again), "{input} gives {written}");
+        assert_eq!(canonical(&again), written, "{input}");
+    }
+}
+
+#[test]
+fn canonical_strings() {
+    // Fixed values, so that a change to the canonical form is seen.
+    let cases = [
+        ("OCC", "CCO"),
+        ("C1=CC=CC=C1", "c1ccccc1"),
+        ("N1C=CC=C1", "c1ccc[nH]1"),
+        ("[H]OC([H])([H])[H]", "CO"),
+        ("C1=CC=CC=CC=C1", "C1=CC=CC=CC=C1"),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(canonical(&read(input)), expected, "{input}");
+    }
+}
+
+#[test]
+fn the_canonical_form_maps_each_atom() {
+    let mol = read("[H]OC(C)=O");
+    let form = mol.canonical_form().unwrap();
+    let map = form.map();
+    let hydrogen = mol.atoms().next().unwrap().id();
+    assert_eq!(map[hydrogen], None);
+    for atom in mol.atoms().skip(1) {
+        let to = form.molecule().atom(map[atom.id()].unwrap());
+        assert_eq!(to.element, atom.element);
     }
 }
 
