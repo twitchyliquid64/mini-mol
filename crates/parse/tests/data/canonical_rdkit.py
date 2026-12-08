@@ -131,6 +131,11 @@ MOLECULES = [
     "c1ccc(cc1)[C@H](O)[C@@H](O)c1ccccc1", "c1ccc(cc1)[C@H](O)[C@H](O)c1ccccc1",
     "O=C(O)[C@@H]1CCCN1", "O=C(O)[C@H]1C[C@@H](O)CN1", "OC1CC2CCC(C1)N2",
     "C1C[C@H]2CC[C@@H]1C2", "C[C@H]1C[C@@H]2CC[C@H]1C2",
+    # A centre in a chain on a ring does not make a ring atom a centre.
+    "CC(O)CN1CCC(C)CC1", "C[C@H](O)CN1CCC(C)CC1", "CC1CCC(CC1)CC(C)O",
+    "CC(C)(C(=O)O)c1ccc(cc1)C(O)CCCN1CCC(CC1)C(O)(c1ccccc1)c1ccccc1",
+    # An exocyclic double bond and a ring centre make each other possible.
+    "CC1CCC(=CC(=O)O)CC1",
 ]
 
 # Families of stereoisomers. Each isomer is a molecule of its own.

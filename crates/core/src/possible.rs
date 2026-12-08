@@ -2,9 +2,12 @@
 //! [`Molecule::possible_stereo`].
 
 use crate::canon::{ranking, ranking_of};
-use crate::molecule::{AtomRef, UnknownHydrogens};
+use crate::molecule::{AtomRef, BondRef, UnknownHydrogens};
 use crate::view::View;
-use crate::{AtomId, AtomMap, BondId, BondMap, BondOrder, Element, Molecule, StereoMatching};
+use crate::{
+    AtomId, AtomMap, BondId, BondMap, BondOrder, Element, Molecule, RingSystem, RingSystemId,
+    StereoMatching,
+};
 
 /// The smallest ring in which a double bond can have a configuration. A
 /// double bond in a smaller ring is always cis. RDKit and InChI use the
@@ -44,7 +47,11 @@ impl Molecule {
     /// different:
     ///
     /// - If the two neighbours are in a ring with the atom, this gives the
-    ///   cis and trans forms of 1,4-dimethylcyclohexane.
+    ///   cis and trans forms of 1,4-dimethylcyclohexane. The other centre
+    ///   must be in the same ring system, or be an end of a double bond
+    ///   with an end in it. A centre in a chain on the ring does not count:
+    ///   the C4 of a 1-substituted piperidine is not a possible centre,
+    ///   also if the substituent has a centre.
     /// - If they are in separate branches, this gives the pseudo-asymmetric
     ///   centre of 2,3,4-trihydroxyglutaric acid. Here the stated stereo
     ///   counts. The classes are calculated again with all stated stereo
@@ -139,7 +146,10 @@ impl Molecule {
                         ties(end, tied(&off, classes.classes()), &forget)
                     })
                     .collect();
-                Candidate { id: bond.id(), ties }
+                Candidate {
+                    id: bond.id(),
+                    ties,
+                }
             })
             .collect();
 
@@ -163,9 +173,22 @@ impl Molecule {
                         Possible::Unstated => true,
                     };
                     tie.group.iter().all(|&n| {
-                        self.has_stereo_behind(tie.from, n, |atom| counts(atoms[atom]), |bond| {
-                            counts(doubles[bond])
-                        }, &counted)
+                        let within = tie
+                            .through_ring
+                            .then(|| self.bond_between(tie.from, n))
+                            .flatten()
+                            .and_then(|bond| bond.ring_system())
+                            .map(RingSystem::id);
+                        self.has_stereo_behind(
+                            Behind {
+                                from: tie.from,
+                                start: n,
+                                within,
+                            },
+                            |atom| counts(atoms[atom]),
+                            |bond| counts(doubles[bond]),
+                            &counted,
+                        )
                     })
                 })
             };
@@ -234,9 +257,9 @@ impl Molecule {
         let end_fits = |end: AtomRef<'_>, other: AtomId| {
             let off = heavy(end).iter().filter(|&&n| n != other).count();
             let h = hydrogens(end);
-            let other_multiple = end
-                .bonds()
-                .any(|(other_bond, _)| other_bond.id() != id && other_bond.order() != BondOrder::Single);
+            let other_multiple = end.bonds().any(|(other_bond, _)| {
+                other_bond.id() != id && other_bond.order() != BondOrder::Single
+            });
             (1..=2).contains(&off) && off + h <= 2 && !other_multiple
         };
         let small_ring = self
@@ -261,17 +284,26 @@ impl Molecule {
         })
     }
 
-    /// Returns whether the part of the molecule that is reached from
-    /// `start` without passing `from` has a centre for which `atoms` is
-    /// true, or a double bond for which `doubles` is true.
+    /// Returns whether the part of the molecule behind a tied neighbour
+    /// has a centre for which `atoms` is true, or a double bond for which
+    /// `doubles` is true. See [`Behind`] for the part that is searched. A
+    /// double bond counts if it has an atom of that part as an end, also if
+    /// the bond itself leaves the ring system.
     fn has_stereo_behind(
         &self,
-        from: AtomId,
-        start: AtomId,
+        behind: Behind,
         atoms: impl Fn(AtomId) -> bool,
         doubles: impl Fn(BondId) -> bool,
         counted: &AtomMap<bool>,
     ) -> bool {
+        let Behind {
+            from,
+            start,
+            within,
+        } = behind;
+        let follows = |bond: BondRef<'_>| {
+            within.is_none_or(|system| bond.ring_system().map(RingSystem::id) == Some(system))
+        };
         let mut seen = AtomMap::new(self, false);
         seen[from] = true;
         seen[start] = true;
@@ -284,13 +316,32 @@ impl Molecule {
                 if doubles(bond.id()) && to.id() != from {
                     return true;
                 }
-                if !counted[to.id()] && !std::mem::replace(&mut seen[to.id()], true) {
+                if follows(bond)
+                    && !counted[to.id()]
+                    && !std::mem::replace(&mut seen[to.id()], true)
+                {
                     stack.push(to.id());
                 }
             }
         }
         false
     }
+}
+
+/// The part of the molecule behind one tied neighbour of an atom.
+#[derive(Debug, Clone, Copy)]
+struct Behind {
+    /// The atom with the tied neighbours. The search does not pass it.
+    from: AtomId,
+    /// The tied neighbour where the search starts.
+    start: AtomId,
+    /// For a tie through a ring, the ring system of the bond from `from`
+    /// to `start`. The search then follows only the bonds of this ring
+    /// system. A stereo element outside the ring system cannot make the
+    /// two ring paths different, because an exchange of the two paths
+    /// does not move it. For a tie between separate branches, `None`: the
+    /// search follows every bond.
+    within: Option<RingSystemId>,
 }
 
 /// An atom or bond that can have a configuration if its ties can be
@@ -354,8 +405,7 @@ fn is_bridgehead(atom: AtomRef<'_>) -> bool {
             .filter(|bond| rings[y].bonds().contains(bond))
             .count()
     };
-    ring_bonds >= 3
-        && (0..rings.len()).any(|x| (x + 1..rings.len()).any(|y| shared(x, y) >= 2))
+    ring_bonds >= 3 && (0..rings.len()).any(|x| (x + 1..rings.len()).any(|y| shared(x, y) >= 2))
 }
 
 /// The atoms and double bonds that can have a stereo configuration, from
