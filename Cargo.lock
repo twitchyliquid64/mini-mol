@@ -158,6 +158,7 @@ version = "0.0.1"
 dependencies = [
  "mm-algo",
  "mm-core",
+ "mm-descriptors",
  "mm-draw",
  "mm-layout",
  "mm-parse",

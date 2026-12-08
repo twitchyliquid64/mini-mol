@@ -13,6 +13,7 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation, all at once or a step at a time (`Fire`); molecular dynamics by velocity Verlet; and partial charges as points, with the electric field they make around the molecule and the energy they have from each other. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
 | `mm-qm` (`crates/qm`) | Quantum mechanics, as a demonstration: restricted Hartree–Fock in the STO-3G basis, for hydrogen to argon, from where the nuclei are and how many electrons there are. Gives the energy, the orbitals' energies, Mulliken charges, the dipole and the electrostatic potential. The same numbers as PySCF to seven places. |
 | `mm-query` (`crates/query`) | Substructure search, as RDKit's `GetSubstructMatches`: a query of atoms and bonds, each with a logical expression over tests such as element, hydrogen count, ring size and aromaticity; a target molecule with its aromaticity calculated by Hückel's rule; and the matches of the query in the target, one for each set of atoms or one for each map, with an option to test stereo. A query is read from SMARTS by `mm-parse`, built in code, or made from a molecule. |
+| `mm-descriptors` (`crates/descriptors`) | Descriptors of a molecule with the definitions and values of RDKit, checked against RDKit for more than 700 molecules: average and exact mass, counts of atoms, hydrogen bond donors and acceptors, rotatable bonds, the topological polar surface area, the Wildman-Crippen log P and molar refractivity, the fraction of sp3 carbons, counts of rings and stereocentres, Lipinski's rule of five and QED. |
 | `mm-algo` (`crates/algo`) | Algorithms over molecules, kept out of `mm-core` so it stays small: taking charges off, cutting out fragments, finding functional groups, numbering rings that have a numbering of their own, partial charges, the π electrons by Hückel's method, and which atoms are likely nucleophiles and electrophiles. |
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. Also a first 3D guess from a layout (`Layout::to_3d_guess`), as a start for minimisation. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. And in three dimensions, from a conformer: balls and sticks in SVG. |
@@ -193,6 +194,25 @@ let target = Target::new(&d_alanine).unwrap();
 let checked = MatchOptions { stereo: Stereo::Checked, ..MatchOptions::default() };
 assert!(l_alanine.has_match(&target));
 assert_eq!(l_alanine.matches(&target, checked).count(), 0);
+```
+
+Calculate the descriptors of a molecule, with the definitions and values of RDKit (`mm-descriptors`):
+
+```rust
+use mm_descriptors::{Descriptors, QedWeights};
+
+let aspirin = mm_parse::smiles::parse("CC(=O)Oc1ccccc1C(=O)O").unwrap().into_molecule();
+let d = Descriptors::new(&aspirin).unwrap();
+
+assert!((d.molecular_weight().unwrap() - 180.159).abs() < 1e-3);
+assert_eq!((d.hbond_donors(), d.hbond_acceptors(), d.rotatable_bonds()), (1, 3, 2));
+assert_eq!(d.lipinski_violations(), 0);
+assert!((d.crippen_log_p() - 1.3101).abs() < 1e-4);
+assert!((d.qed(QedWeights::Mean).unwrap() - 0.5501).abs() < 1e-4);
+
+// Every descriptor, by name, as `mm descriptors` prints them.
+let entries = d.entries();
+assert_eq!(entries[0].name, "molecular_weight");
 ```
 
 Read a component of the PDB's Chemical Component Dictionary, and find atoms by their PDB names:
@@ -702,6 +722,22 @@ $ mm match '[OX2H][CX4]' 'OCC(O)CO'
   O#1 C#2
   O#4 C#3
   O#6 C#5
+```
+
+```console
+$ mm descriptors 'CC(=O)Oc1ccccc1C(=O)O aspirin'
+molecular_weight           180.1590
+...
+hbond_donors               1
+hbond_acceptors            3
+...
+rotatable_bonds            2
+tpsa                       63.6000
+crippen_log_p              1.3101
+...
+qed                        0.5501
+$ mm descriptors --json 'CCO'
+{"molecular_weight":46.069,"exact_mass":46.041864812,...}
 ```
 
 ```console
