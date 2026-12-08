@@ -16,6 +16,7 @@ pub mod orbitals;
 pub mod periodic;
 pub mod rings;
 pub mod stereo;
+mod view;
 
 pub use atoms::Atom;
 pub use bonds::{AromaticOrder, Bond, BondId, BondOrder, TripleAromaticBond};
