@@ -3,6 +3,7 @@
 
 pub mod atoms;
 pub mod bonds;
+pub mod canon;
 pub mod configuration;
 pub mod elements;
 pub mod formula;
@@ -20,6 +21,7 @@ mod view;
 
 pub use atoms::Atom;
 pub use bonds::{AromaticOrder, Bond, BondId, BondOrder, TripleAromaticBond};
+pub use canon::CanonicalRanking;
 pub use configuration::{Configuration, Orbital, Subshell};
 pub use elements::Element;
 pub use formula::Formula;
