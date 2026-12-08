@@ -274,6 +274,7 @@ dependencies = [
  "mm-algo",
  "mm-bio",
  "mm-core",
+ "mm-descriptors",
  "mm-draw",
  "mm-layout",
  "mm-parse",

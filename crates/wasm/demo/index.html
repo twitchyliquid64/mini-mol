@@ -159,6 +159,7 @@
   th { font-weight: 600; color: var(--muted); font-size: 12px; }
   tr:last-child td { border-bottom: 0; }
   td.wrap { white-space: normal; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .none { color: var(--muted); }
   details > summary { cursor: pointer; color: var(--muted); }
   pre { margin: 10px 0 0; font: 12.5px/1.25 var(--mono); overflow-x: auto; }
@@ -644,6 +645,52 @@ function bonds(r) {
         h("td", { class: "mono" }, [b.written.direction, b.written.ringClosure !== null && `ring ${b.written.ringClosure}`].filter(Boolean).join(" ") || none())))));
 }
 
+// What each descriptor is, by its name in mm-descriptors.
+const DESCRIPTORS = {
+  molecular_weight: ["molecular weight", "g/mol"],
+  exact_mass: ["exact mass", "Da"],
+  heavy_atoms: ["heavy atoms"],
+  heteroatoms: ["heteroatoms"],
+  formal_charge: ["formal charge"],
+  hbond_donors: ["H-bond donors"],
+  hbond_acceptors: ["H-bond acceptors"],
+  lipinski_donors: ["Lipinski donors", "NH and OH"],
+  lipinski_acceptors: ["Lipinski acceptors", "N and O"],
+  lipinski_violations: ["rule of five violations"],
+  rotatable_bonds: ["rotatable bonds"],
+  tpsa: ["polar surface area", "Å², TPSA"],
+  crippen_log_p: ["log P", "Wildman-Crippen"],
+  crippen_mr: ["molar refractivity", "Wildman-Crippen"],
+  fraction_sp3: ["fraction sp3", "of the carbons"],
+  rings: ["rings"],
+  aromatic_rings: ["aromatic rings"],
+  aromatic_heterocycles: ["aromatic heterocycles"],
+  aromatic_carbocycles: ["aromatic carbocycles"],
+  aliphatic_rings: ["aliphatic rings"],
+  aliphatic_heterocycles: ["aliphatic heterocycles"],
+  aliphatic_carbocycles: ["aliphatic carbocycles"],
+  saturated_rings: ["saturated rings"],
+  saturated_heterocycles: ["saturated heterocycles"],
+  saturated_carbocycles: ["saturated carbocycles"],
+  heterocycles: ["heterocycles"],
+  stereocentres: ["stereocentres", "tetrahedral, stated or not"],
+  unspecified_stereocentres: ["unspecified stereocentres"],
+  qed: ["QED", "drug-likeness, from 0 to 1"],
+};
+
+function descriptors(r) {
+  const value = (v) => (v === null ? "unknown" : Number.isInteger(v) ? String(v) : v.toFixed(4));
+  return section("Descriptors", "as RDKit defines them",
+    table(["descriptor", "value", "", "in mm-descriptors"], Object.entries(r.descriptors).map(([name, v]) => {
+      const [label, note] = DESCRIPTORS[name] ?? [name.replaceAll("_", " ")];
+      return h("tr", null,
+        h("td", null, label),
+        h("td", { class: "num" }, value(v)),
+        h("td", null, note ?? ""),
+        h("td", { class: "mono" }, name));
+    })));
+}
+
 function extras(r) {
   return section("More", null,
     h("details", null, h("summary", null, "The whole report, as JSON"),
@@ -861,7 +908,7 @@ function show(input) {
     const r = mm.describe(input);
     draw(r);
     $("summary").replaceChildren(...summary(r));
-    $("sections").replaceChildren(...[classification, patternSection, groups, reactivity, locants, stereo, rings, atoms, bonds, extras]
+    $("sections").replaceChildren(...[classification, descriptors, patternSection, groups, reactivity, locants, stereo, rings, atoms, bonds, extras]
       .map((part) => part(r)).filter(Boolean));
     error.hidden = true;
     report.hidden = false;

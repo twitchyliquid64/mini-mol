@@ -16,6 +16,7 @@ use mm_bio::{
     Monosaccharide, NCap, Nucleotide, Residue, RingForm, Saccharide, SideChain, Sugar, Unit,
 };
 use mm_core::{AtomId, AtomMap, BondId, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
+use mm_descriptors::{Descriptors, Value};
 use mm_draw::Style;
 use mm_layout::{Layout, WedgeStyle};
 use mm_parse::smiles::{self, Direction, Smiles};
@@ -144,6 +145,7 @@ fn report(input: &str, parsed: &Smiles) -> Json {
                 ),
             ]),
         ),
+        ("descriptors", descriptors(mol)),
         ("classification", classification(mol, &class)),
         ("groups", groups(mol)),
         ("reactivity", reactivity(mol)),
@@ -162,6 +164,22 @@ fn report(input: &str, parsed: &Smiles) -> Json {
             ]),
         ),
     ])
+}
+
+/// Returns every descriptor of `mol` as one object, with the names that
+/// [`Descriptors::entries`] gives them, in the same order. An unknown value
+/// is `null`.
+fn descriptors(mol: &Molecule) -> Json {
+    let descriptors = Descriptors::new(mol).expect("SMILES states or infers every hydrogen count");
+    let members = descriptors.entries().into_iter().map(|entry| {
+        let value = match entry.value {
+            Value::Integer(n) => Json::Int(n),
+            Value::Real(x) => Json::Number(x),
+            Value::Unknown => Json::Null,
+        };
+        (entry.name, value)
+    });
+    Json::Object(members.collect())
 }
 
 /// Returns the index of the connected component that contains each atom.
@@ -1045,6 +1063,16 @@ mod tests {
         has("[Na+].[Cl-]", r#""parts":2"#);
         has("[NH4+]", r#""charge":1,"elements""#);
         has("  CCO  ", r#""input":"CCO","name":null"#);
+    }
+
+    #[test]
+    fn descriptors_are_one_object() {
+        has(
+            "CCO",
+            r#""descriptors":{"molecular_weight":46.069,"exact_mass":46.041864812,"heavy_atoms":3,"#,
+        );
+        has("CCO", r#""hbond_donors":1,"#);
+        has("[2000C]", r#""molecular_weight":null,"#);
     }
 
     #[test]

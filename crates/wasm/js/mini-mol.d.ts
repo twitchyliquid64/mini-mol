@@ -267,6 +267,13 @@ export interface Report {
     /** Disconnected parts, as `.` separates them. */
     parts: number;
   };
+  /**
+   * The descriptors of mm-descriptors, with the definitions and values of
+   * RDKit. Each key is the name of the function that calculates the value,
+   * in the order of `Descriptors::entries`. TPSA counts nitrogen and oxygen
+   * only. QED uses the mean weights.
+   */
+  descriptors: Descriptors;
   classification: Classification;
   /** Functional groups, in order of the first atom of each. */
   groups: { kind: string; atoms: number[] }[];
@@ -351,6 +358,51 @@ export interface Report {
 }
 
 export type Huckel = "aromatic" | "not aromatic" | "unknown";
+
+export interface Descriptors {
+  /** In g/mol, from RDKit's average atomic weights. `null` if the molecule has an isotope with no known mass. */
+  molecular_weight: number | null;
+  /** The monoisotopic mass, less the mass of the electrons that a charge removes. `null` as for `molecular_weight`. */
+  exact_mass: number | null;
+  heavy_atoms: number;
+  /** Atoms that are not carbon or hydrogen. */
+  heteroatoms: number;
+  formal_charge: number;
+  hbond_donors: number;
+  hbond_acceptors: number;
+  /** Nitrogen and oxygen atoms with hydrogens, as in Lipinski's rule of five. */
+  lipinski_donors: number;
+  /** Nitrogen and oxygen atoms, as in Lipinski's rule of five. */
+  lipinski_acceptors: number;
+  /** The number of rules of five that the molecule breaks, from 0 to 4. */
+  lipinski_violations: number;
+  rotatable_bonds: number;
+  /** The topological polar surface area, in Å². */
+  tpsa: number;
+  /** The Wildman-Crippen log P. */
+  crippen_log_p: number;
+  /** The Wildman-Crippen molar refractivity. */
+  crippen_mr: number;
+  /** The fraction of carbon atoms that are sp3. */
+  fraction_sp3: number;
+  /** The relevant cycles. */
+  rings: number;
+  aromatic_rings: number;
+  aromatic_heterocycles: number;
+  aromatic_carbocycles: number;
+  aliphatic_rings: number;
+  aliphatic_heterocycles: number;
+  aliphatic_carbocycles: number;
+  saturated_rings: number;
+  saturated_heterocycles: number;
+  saturated_carbocycles: number;
+  heterocycles: number;
+  /** Tetrahedral atoms that can be stereocentres, stated or not. */
+  stereocentres: number;
+  unspecified_stereocentres: number;
+  /** The quantitative estimate of drug-likeness, from 0 to 1. `null` if the molecular weight is unknown. */
+  qed: number | null;
+}
 
 export interface ReactiveSite {
   atom: number;
