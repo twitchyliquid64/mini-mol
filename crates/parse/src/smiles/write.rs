@@ -11,10 +11,10 @@ use mm_core::{
 ///
 /// Two molecules get the same string if and only if they are the same
 /// molecule by [`Molecule::is_same_molecule`], with one limit: the string
-/// does not hold the stereo that [`write`] cannot write (see its docs).
+/// does not hold the stereo that [`write()`] cannot write (see its docs).
 /// Two molecules that differ only in such stereo get the same string.
 ///
-/// The string is [`write`] of [`Molecule::canonical_form`]. It is canonical
+/// The string is [`write()`] of [`Molecule::canonical_form`]. It is canonical
 /// for mini-mol. It is not the canonical SMILES of other toolkits, such as
 /// RDKit, and it can change between versions of mini-mol.
 ///
