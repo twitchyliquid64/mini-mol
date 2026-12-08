@@ -13,9 +13,10 @@
 //! Both record what the source specified. This module does not check that
 //! an atom is a true stereocentre. For example, the two methyl groups of
 //! `C[C@H](C)O` make its two configurations the same molecule, but the atom
-//! keeps the configuration it was written with. To detect such atoms, the
-//! atoms must be ranked by symmetry. That ranking, and the R/S and E/Z
-//! labels, belong with naming.
+//! keeps the configuration it was written with.
+//! [`Molecule::possible_stereo`](crate::Molecule::possible_stereo) uses the
+//! symmetry classes of the atoms to find the atoms and double bonds that
+//! can have a configuration. The R/S and E/Z labels are not implemented.
 //!
 //! Neither type describes a drawing. The wedge and hash bonds of a drawing
 //! are derived from these types after a 2D layout exists.

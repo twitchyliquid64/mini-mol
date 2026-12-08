@@ -189,6 +189,27 @@ impl View {
         self.labels.len()
     }
 
+    /// Removes the chirality of atom `atom`, as if it were not specified.
+    pub(crate) fn forget_centre(&mut self, atom: usize) {
+        self.centres[atom] = None;
+        if let Some(label) = &mut self.labels[atom] {
+            label.centre = false;
+        }
+    }
+
+    /// Removes the configuration of bond `bond`, as if it were not
+    /// specified.
+    pub(crate) fn forget_geometry(&mut self, bond: usize) {
+        self.geometries[bond] = None;
+        for neighbours in &mut self.neighbours {
+            for (_, at, link) in neighbours.iter_mut() {
+                if *at == bond {
+                    link.stereo = false;
+                }
+            }
+        }
+    }
+
     /// Returns the index of the bond between `x` and `y`.
     pub(crate) fn bond_between(&self, x: usize, y: usize) -> Option<usize> {
         self.neighbours[x]

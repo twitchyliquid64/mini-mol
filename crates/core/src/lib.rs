@@ -15,6 +15,7 @@ pub mod matching;
 pub mod molecule;
 pub mod orbitals;
 pub mod periodic;
+pub mod possible;
 pub mod rings;
 pub mod stereo;
 mod view;
@@ -36,5 +37,6 @@ pub use molecule::{
 };
 pub use orbitals::{Occupant, ValenceOrbitals};
 pub use periodic::{Block, Group, Period};
+pub use possible::PossibleStereo;
 pub use rings::{Aromaticity, Huckel, Ring, RingId, RingSystem, RingSystemId};
 pub use stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};

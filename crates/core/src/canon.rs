@@ -122,8 +122,12 @@ impl CanonicalRanking {
 /// Calculates the ranking of `mol`, with stereo compared as `stereo`
 /// states. Every hydrogen count must be known.
 pub(crate) fn ranking(mol: &Molecule, stereo: StereoMatching) -> CanonicalRanking {
-    let view = View::new(mol, stereo);
-    let graph = Graph::new(&view);
+    ranking_of(mol, &View::new(mol, stereo))
+}
+
+/// Calculates the ranking of `mol` from its normalised form `view`.
+pub(crate) fn ranking_of(mol: &Molecule, view: &View) -> CanonicalRanking {
+    let graph = Graph::new(view);
     let (best, mut orbits) = search(&graph);
     let best = best.rank;
 

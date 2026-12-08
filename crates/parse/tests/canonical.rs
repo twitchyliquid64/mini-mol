@@ -321,3 +321,180 @@ fn large_symmetric_molecules_are_quick() {
         }
     }
 }
+
+const RDKIT: &str = include_str!("data/canonical_rdkit.tsv");
+
+/// Returns the rows of `RDKIT` of `kind`, without the kind.
+fn rdkit_rows(kind: &str) -> impl Iterator<Item = Vec<&'static str>> + '_ {
+    RDKIT
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .filter(move |fields| fields[0] == kind)
+        .map(|fields| fields[1..].to_vec())
+}
+
+#[test]
+fn random_smiles_from_rdkit_have_one_canonical_smiles() {
+    let mut by_key: Vec<(&str, String)> = Vec::new();
+    for fields in rdkit_rows("random") {
+        let [key, random] = fields[..] else {
+            panic!("two fields: {fields:?}");
+        };
+        let expected = match by_key.iter().find(|(k, _)| *k == key) {
+            Some((_, string)) => string.clone(),
+            None => {
+                let string = canonical(&read(key));
+                by_key.push((key, string.clone()));
+                string
+            }
+        };
+        assert_eq!(canonical(&read(random)), expected, "{random} of {key}");
+    }
+    // Two molecules that RDKit tells apart get the same string only if
+    // they are the same molecule here.
+    for (i, (key, string)) in by_key.iter().enumerate() {
+        for (other, other_string) in &by_key[i + 1..] {
+            if string == other_string {
+                assert!(
+                    read(key).is_same_molecule(&read(other)),
+                    "{key} and {other} give {string}"
+                );
+            }
+        }
+    }
+    assert!(by_key.len() > 250, "{} molecules", by_key.len());
+}
+
+/// The molecules where the possible stereo differs from RDKit's
+/// `FindPotentialStereo`: the RDKit canonical SMILES, the centres and the
+/// double bonds that mini-mol finds (as in the TSV), and the reason.
+const STEREO_DIFFERENCES: &[(&str, &str, &str, &str)] = &[
+    (
+        "N=C(N)N",
+        "-",
+        "-",
+        "The two NH2 groups on the carbon end of C=NH are equivalent, so the \
+         bond has no cis and trans forms. RDKit accepts a double bond with an \
+         end that has only an implicit hydrogen without a check of the other \
+         end (FindStereo.cpp, updateBonds).",
+    ),
+    (
+        "N=C(N)NCCC[C@H](N)C(=O)O",
+        "7",
+        "-",
+        "The guanidine of arginine, as for N=C(N)N above.",
+    ),
+];
+
+/// Formats possible stereo as the TSV does.
+fn stereo_fields(mol: &Molecule) -> (String, String) {
+    let stereo = mol.possible_stereo().unwrap();
+    let atoms: Vec<String> = stereo.centres().iter().map(|a| a.to_string()).collect();
+    let mut bonds: Vec<(usize, usize)> = stereo
+        .bonds()
+        .iter()
+        .map(|&b| {
+            let (x, y) = mol.bond(b).atoms();
+            (x.index().min(y.index()), x.index().max(y.index()))
+        })
+        .collect();
+    bonds.sort_unstable();
+    let bonds: Vec<String> = bonds.iter().map(|(x, y)| format!("{x}-{y}")).collect();
+    let or_dash = |list: Vec<String>| {
+        if list.is_empty() {
+            "-".to_owned()
+        } else {
+            list.join(",")
+        }
+    };
+    (or_dash(atoms), or_dash(bonds))
+}
+
+#[test]
+fn possible_stereo_agrees_with_rdkit() {
+    let mut found = Vec::new();
+    for fields in rdkit_rows("stereo") {
+        let [key, atoms, bonds] = fields[..] else {
+            panic!("three fields: {fields:?}");
+        };
+        let (ours_atoms, ours_bonds) = stereo_fields(&read(key));
+        if (ours_atoms.as_str(), ours_bonds.as_str()) != (atoms, bonds) {
+            found.push((key, ours_atoms, ours_bonds, atoms, bonds));
+        }
+    }
+    let unexpected: Vec<String> = found
+        .iter()
+        .filter(|(key, atoms, bonds, _, _)| {
+            !STEREO_DIFFERENCES
+                .iter()
+                .any(|&(k, a, b, _)| (k, a, b) == (*key, atoms.as_str(), bonds.as_str()))
+        })
+        .map(|(key, atoms, bonds, rdkit_atoms, rdkit_bonds)| {
+            format!("{key}\tmini-mol {atoms} {bonds}\tRDKit {rdkit_atoms} {rdkit_bonds}")
+        })
+        .collect();
+    let stale: Vec<_> = STEREO_DIFFERENCES
+        .iter()
+        .filter(|&&(k, a, b, _)| {
+            !found
+                .iter()
+                .any(|(key, atoms, bonds, _, _)| (k, a, b) == (*key, atoms.as_str(), bonds.as_str()))
+        })
+        .collect();
+    assert!(
+        unexpected.is_empty() && stale.is_empty(),
+        "{} unexpected differences:\n{}\nstale entries: {stale:?}",
+        unexpected.len(),
+        unexpected.join("\n")
+    );
+}
+
+/// Returns the elements of the possible centres of `input`, and the number
+/// of possible double bonds.
+fn possible(input: &str) -> (Vec<Element>, usize) {
+    let mol = read(input);
+    let stereo = mol.possible_stereo().unwrap();
+    let centres = stereo
+        .centres()
+        .iter()
+        .map(|&a| mol.atom(a).element)
+        .collect();
+    (centres, stereo.bonds().len())
+}
+
+#[test]
+fn possible_stereo() {
+    use Element::{Carbon, Nitrogen, Phosphorus, Sulfur};
+    assert_eq!(possible("CC(O)CC"), (vec![Carbon], 0));
+    assert_eq!(possible("CC(C)O"), (vec![], 0));
+    // A stated configuration on an atom that is not a stereocentre.
+    assert_eq!(possible("C[C@H](C)O"), (vec![], 0));
+    // Cis and trans rings.
+    assert_eq!(possible("CC1CCC(C)CC1"), (vec![Carbon; 2], 0));
+    assert_eq!(possible("CC1CCCCC1"), (vec![], 0));
+    // The pseudo-asymmetric centre of 2,3,4-trihydroxyglutaric acid. It
+    // is not a centre if the two other centres are stated and equal.
+    assert_eq!(possible("OC(=O)C(O)C(O)C(O)C(=O)O"), (vec![Carbon; 3], 0));
+    assert_eq!(
+        possible("OC(=O)[C@@H](O)C(O)[C@H](O)C(=O)O"),
+        (vec![Carbon; 2], 0)
+    );
+    assert_eq!(
+        possible("OC(=O)[C@@H](O)C(O)[C@@H](O)C(=O)O"),
+        (vec![Carbon; 3], 0)
+    );
+    // An amine inverts. A sulfoxide, a phosphine and a bridgehead amine do
+    // not.
+    assert_eq!(possible("CN(CC)CCC"), (vec![], 0));
+    assert_eq!(possible("CS(=O)CC"), (vec![Sulfur], 0));
+    assert_eq!(possible("CP(CC)CCC"), (vec![Phosphorus], 0));
+    assert_eq!(possible("C1CN2CCC1CC2"), (vec![Nitrogen, Carbon], 0));
+    // Double bonds.
+    assert_eq!(possible("CC=CC"), (vec![], 1));
+    assert_eq!(possible("CC=C(C)C"), (vec![], 0));
+    assert_eq!(possible("CC=NO"), (vec![], 1));
+    assert_eq!(possible("CC=C=CC"), (vec![], 0));
+    assert_eq!(possible("C1=CCCCCC1"), (vec![], 0));
+    assert_eq!(possible("C1=CCCCCCC1"), (vec![], 1));
+}
