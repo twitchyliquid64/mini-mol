@@ -199,6 +199,25 @@ fn double_bond_geometry() {
 }
 
 #[test]
+fn unsupported_elements_match_no_atom() {
+    let none = Expr::Or(vec![]);
+    for smarts in ["[#43]", "[Ho]", "[U]", "[Tc+]"] {
+        let expr = first_atom(smarts);
+        assert!(
+            expr == none || matches!(&expr, Expr::And(all) if all.contains(&none)),
+            "{smarts}: {expr:?}"
+        );
+    }
+    let either = first_atom("[Fe,Ho]");
+    assert_eq!(either, Expr::Or(vec![aliphatic(Element::Iron), none]));
+
+    let molecule = mm_parse::smiles::parse("[Fe]C").unwrap().into_molecule();
+    let target = mm_query::Target::new(&molecule).unwrap();
+    assert!(!parse("[#43]").unwrap().has_match(&target));
+    assert!(parse("[Fe,Ho]").unwrap().has_match(&target));
+}
+
+#[test]
 fn errors_point_at_the_problem() {
     let cases = [
         ("", 0, ErrorKind::Empty),
@@ -215,7 +234,8 @@ fn errors_point_at_the_problem() {
         ("[]", 1, ErrorKind::Syntax),
         ("[C;Q]", 3, ErrorKind::Syntax),
         ("Q", 0, ErrorKind::Syntax),
-        ("[#43]", 1, ErrorKind::UnknownAtomicNumber(43)),
+        ("[#119]", 1, ErrorKind::UnknownAtomicNumber(119)),
+        ("[#0]", 1, ErrorKind::UnknownAtomicNumber(0)),
         ("[#99999999999]", 2, ErrorKind::NumberTooLarge),
         ("[^5]", 1, ErrorKind::UnknownHybridisation),
         ("[$(CC]", 3, ErrorKind::UnclosedRecursion),

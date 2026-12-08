@@ -113,6 +113,8 @@ PATTERNS = [
     "N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O", "C/C=C/C", "C/C=C\\C", "F/C=C/F", "F/C=C\\F",
     "[C@@H]", "[C@H](N)(C)C",
     "O=c", "[#8]=[#6;a]", "c(=O)", "C=CC=C",
+    # Elements that mini-mol does not support match no atom.
+    "[#43]", "[Ho]", "[C,Ho]", "[!#43;O]",
 ]
 
 CHIRAL = [

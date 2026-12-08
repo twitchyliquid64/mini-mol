@@ -37,6 +37,10 @@
 //!   has a match with its first atom at that atom.
 //! - **Atom classes.** `[C:1]` gives the atom class 1. The class has no
 //!   effect on matching.
+//! - **Elements that mini-mol does not support.** A symbol in brackets or
+//!   an atomic number of such an element, as `[Ho]` or `[#43]`, matches no
+//!   atom, because no molecule can contain the element. RDKit's own
+//!   pattern tables use such elements.
 //!
 //! Not supported, with an error: component grouping (`(C).(C)`), `@?`,
 //! chirality classes other than `@TH1` and `@TH2`, the quadruple bond `$`,
@@ -626,7 +630,7 @@ fn atom_operand(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
     let primitive = |p: AtomPrimitive| Expr::Primitive(Item::Primitive(p));
     let (rest, expr) = alt((
         value(primitive(AtomPrimitive::Any), char('*')),
-        atomic_number.map(primitive),
+        atomic_number.map(items),
         number::<u16>.map(|n| primitive(AtomPrimitive::Isotope(n))),
         recursive.map(|q| primitive(AtomPrimitive::Recursive(Arc::new(q)))),
         chirality.map(|w| Expr::Primitive(Item::Chirality(w))),
@@ -655,15 +659,39 @@ fn items(expr: Expr<AtomPrimitive>) -> Expr<Item<AtomPrimitive>> {
 }
 
 /// Parses `#` and an atomic number: `#6`.
-fn atomic_number(input: &str) -> Parsed<'_, AtomPrimitive> {
+///
+/// The atomic number of an element that mini-mol does not support, such
+/// as 43 (technetium), gives an expression that no atom matches. No
+/// molecule can contain such an element.
+fn atomic_number(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
     let (rest, n) = preceded(char('#'), cut(number::<u32>)).parse(input)?;
     match Element::ALL
         .iter()
         .find(|e| u32::from(e.atomic_number()) == n)
     {
-        Some(&element) => Ok((rest, AtomPrimitive::Element(element))),
+        Some(&element) => Ok((rest, AtomPrimitive::Element(element).into())),
+        None if (1..=LAST_ELEMENT).contains(&n) => Ok((rest, no_atom())),
         None => fail(input, ErrorKind::UnknownAtomicNumber(n)),
     }
+}
+
+/// The atomic number of the last element that IUPAC names (oganesson).
+const LAST_ELEMENT: u32 = 118;
+
+/// The symbols of the elements that IUPAC names and that mini-mol does not
+/// support ([`Element`]): technetium, the lanthanides, and the elements
+/// after bismuth.
+const UNSUPPORTED_SYMBOLS: &[&str] = &[
+    "Tc", "La", "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd", "Tb", "Dy", "Ho", "Er", "Tm", "Yb", "Lu",
+    "Po", "At", "Rn", "Fr", "Ra", "Ac", "Th", "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es",
+    "Fm", "Md", "No", "Lr", "Rf", "Db", "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn", "Nh", "Fl", "Mc",
+    "Lv", "Ts", "Og",
+];
+
+/// Returns an expression that no atom matches: an `Or` with no operands.
+/// It is the expression of an element that mini-mol does not support.
+fn no_atom() -> Expr<AtomPrimitive> {
+    Expr::Or(Vec::new())
 }
 
 /// Parses a recursive pattern: `$(C=O)`.
@@ -737,7 +765,8 @@ fn rdkit_z(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
 
 /// Parses an element symbol of two letters: `Cl`, `Hg`, or the aromatic
 /// `se`, `as` and `te`. Two letters take precedence over one, so `[Sc]` is
-/// scandium.
+/// scandium. The symbol of an element that mini-mol does not support, such
+/// as `Ho`, gives an expression that no atom matches.
 fn two_letter_symbol(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
     alt((
         alt((tag("se"), tag("as"), tag("te"))).map(|s| element_expr(s, true)),
@@ -749,6 +778,14 @@ fn two_letter_symbol(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
             |s: &str| Element::from_symbol(s).is_some(),
         )
         .map(|s| element_expr(s, false)),
+        verify(
+            recognize((
+                satisfy(|c| c.is_ascii_uppercase()),
+                satisfy(|c| c.is_ascii_lowercase()),
+            )),
+            |s: &str| UNSUPPORTED_SYMBOLS.contains(&s),
+        )
+        .map(|_| no_atom()),
     ))
     .parse(input)
 }
@@ -761,6 +798,7 @@ fn one_letter_symbol(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
             Element::from_symbol(s).is_some()
         })
         .map(|s| element_expr(s, false)),
+        value(no_atom(), char('U')),
     ))
     .parse(input)
 }
