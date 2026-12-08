@@ -38,6 +38,7 @@
 
 mod counts;
 mod data;
+mod lipinski;
 mod mass;
 
 use mm_core::{
@@ -87,6 +88,12 @@ impl Descriptors {
     /// its neighbour.
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
+    }
+
+    /// Returns a [`Target`] for substructure search in
+    /// [`molecule`](Self::molecule).
+    pub(crate) fn target(&self) -> Target<'_> {
+        Target::new(&self.molecule).expect("the hydrogen counts are known")
     }
 
     /// Returns the number of atoms that are not hydrogen, as RDKit's

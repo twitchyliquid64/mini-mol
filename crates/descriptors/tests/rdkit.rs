@@ -24,12 +24,29 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
     ("guaiazulene", AZULENE, "As azulene."),
     (
         "piroxicam",
-        SULFONE_RING,
+        &[
+            ("aromatic_rings", "3"),
+            ("aromatic_heterocycles", "2"),
+            ("aliphatic_rings", "0"),
+            ("aliphatic_heterocycles", "0"),
+            ("hbond_acceptors", "6"),
+        ],
         "Hückel's rule here gives the sulfone sulfur of the benzothiazine \
          ring no π electrons, as an exocyclic C=O, and the ring has six. \
-         RDKit does not make a ring with a sulfone aromatic.",
+         RDKit does not make a ring with a sulfone aromatic. The aromatic \
+         sulfur then matches the term `s` of the acceptor pattern.",
     ),
-    ("meloxicam", SULFONE_RING, "As piroxicam."),
+    (
+        "meloxicam",
+        &[
+            ("aromatic_rings", "3"),
+            ("aromatic_heterocycles", "2"),
+            ("aliphatic_rings", "0"),
+            ("aliphatic_heterocycles", "0"),
+            ("hbond_acceptors", "7"),
+        ],
+        "As piroxicam.",
+    ),
     (
         "riboflavin",
         &[
@@ -62,10 +79,12 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aliphatic_heterocycles", "0"),
             ("saturated_rings", "0"),
             ("saturated_heterocycles", "0"),
+            ("hbond_acceptors", "0"),
         ],
         "Hückel's rule here counts the empty p orbital of each boron and the \
          lone pair of each nitrogen, and the ring has six π electrons. RDKit \
-         does not make a ring with boron aromatic.",
+         does not make a ring with boron aromatic. An aromatic nitrogen with \
+         a hydrogen is not an acceptor, and an aliphatic one is.",
     ),
     (
         "arsole",
@@ -86,13 +105,6 @@ const AZULENE: Columns = &[
     ("aromatic_carbocycles", "2"),
     ("aliphatic_rings", "0"),
     ("aliphatic_carbocycles", "0"),
-];
-
-const SULFONE_RING: Columns = &[
-    ("aromatic_rings", "3"),
-    ("aromatic_heterocycles", "2"),
-    ("aliphatic_rings", "0"),
-    ("aliphatic_heterocycles", "0"),
 ];
 
 const PORPHYRIN: Columns = &[
@@ -162,17 +174,17 @@ fn calculate(d: &Descriptors, column: &str) -> Option<Value> {
         "saturated_carbocycles" => count(d.saturated_carbocycles()),
         "heterocycles" => count(d.heterocycles()),
         "heteroatoms" => count(d.heteroatoms()),
+        "hbond_donors" => count(d.hbond_donors()),
+        "hbond_acceptors" => count(d.hbond_acceptors()),
+        "lipinski_donors" => count(d.lipinski_donors()),
+        "lipinski_acceptors" => count(d.lipinski_acceptors()),
+        "rotatable_bonds" => count(d.rotatable_bonds()),
         other => panic!("no descriptor for the column {other}"),
     }
 }
 
 /// The columns that the test does not compare yet.
 const LATER: &[&str] = &[
-    "hbond_donors",
-    "hbond_acceptors",
-    "lipinski_donors",
-    "lipinski_acceptors",
-    "rotatable_bonds",
     "tpsa",
     "tpsa_s_and_p",
     "crippen_log_p",
