@@ -294,17 +294,16 @@ pub(crate) fn read(lines: &[&str], before: usize) -> Result<(Molfile, usize), Er
 
     let molecule = build(&atoms, &bonds, &properties)?;
     let points: Vec<[f64; 3]> = atoms.iter().map(|(_, atom)| atom.point).collect();
-    let (molecule, coordinates, unclear_centres, unclear_bonds) =
-        stereo::read(molecule, &points, &bonds);
+    let read = stereo::read(molecule, &points, &bonds);
 
     let molfile = Molfile {
-        molecule,
+        molecule: read.molecule,
         title,
         comment,
-        coordinates,
+        coordinates: read.coordinates,
         skipped: properties.skipped,
-        unclear_centres,
-        unclear_bonds,
+        unclear_centres: read.unclear_centres,
+        unclear_bonds: read.unclear_bonds,
     };
     Ok((molfile, cursor.next))
 }

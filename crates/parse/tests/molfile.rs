@@ -393,3 +393,158 @@ fn a_file_without_m_end_ends_at_the_input() {
     let text = file(&[A("O", ZERO, PLAIN)], &[], &[]).replace("M  END\n", "");
     assert_eq!(read(&text).atoms().next().unwrap().element, Element::Oxygen);
 }
+
+/// A 2D file of alanine with the centre (atom 2) at the origin and its
+/// three heavy neighbours 120° apart: nitrogen (1), methyl (3) and carboxyl
+/// carbon (4). `mark` is the stereo field of the bond from the centre to
+/// the methyl.
+fn alanine(mark: u8) -> String {
+    let at = |degrees: f64| {
+        let r = degrees.to_radians();
+        [1.5 * r.cos(), 1.5 * r.sin(), 0.0]
+    };
+    let [cx, cy, _] = at(330.0);
+    file(
+        &[
+            A("N", at(90.0), PLAIN),
+            A("C", ZERO, PLAIN),
+            A("C", at(210.0), PLAIN),
+            A("C", at(330.0), PLAIN),
+            A("O", [cx + 1.5, cy, 0.0], PLAIN),
+            A("O", [cx, cy - 1.5, 0.0], PLAIN),
+        ],
+        &[
+            "  2  1  1  0",
+            &format!("  2  3  1{mark:3}"),
+            "  2  4  1  0",
+            "  4  5  2  0",
+            "  4  6  1  0",
+        ],
+        &[],
+    )
+}
+
+#[test]
+fn a_wedge_gives_the_configuration_of_its_narrow_end() {
+    let up = read(&alanine(1));
+    let down = read(&alanine(6));
+    // With N at the top, the methyl at lower left and the carboxyl at lower
+    // right, a methyl towards the viewer gives D-alanine.
+    assert!(up.is_same_molecule(&smiles("N[C@H](C)C(=O)O")));
+    assert!(down.is_same_molecule(&smiles("N[C@@H](C)C(=O)O")));
+}
+
+#[test]
+fn a_wedge_from_the_wide_end_or_a_wavy_bond_gives_no_configuration() {
+    let reversed = alanine(1).replace("  2  3  1  1", "  3  2  1  1");
+    for text in [alanine(0), alanine(4), reversed] {
+        let read = molfile::parse(&text).unwrap();
+        assert!(read.molecule().stereocentres().is_empty());
+        assert!(read.unclear_centres().is_empty());
+    }
+}
+
+#[test]
+fn a_wedge_on_a_drawing_that_shows_nothing_is_unclear() {
+    // The nitrogen and the methyl are on one line through the centre, and
+    // the wedge is on the third bond. With the implicit hydrogen, the
+    // drawing shows no configuration.
+    let text = file(
+        &[
+            A("N", [0.0, 1.5, 0.0], PLAIN),
+            A("C", ZERO, PLAIN),
+            A("C", [0.0, -1.5, 0.0], PLAIN),
+            A("C", [1.5, 0.0, 0.0], PLAIN),
+            A("O", [3.0, 0.0, 0.0], PLAIN),
+            A("O", [1.5, -1.5, 0.0], PLAIN),
+        ],
+        &[
+            "  2  1  1  0",
+            "  2  3  1  0",
+            "  2  4  1  1",
+            "  4  5  2  0",
+            "  4  6  1  0",
+        ],
+        &[],
+    );
+    let read = molfile::parse(&text).unwrap();
+    assert!(read.molecule().stereocentres().is_empty());
+    assert_eq!(read.unclear_centres().len(), 1);
+}
+
+/// A 2D file of but-2-ene with the methyl carbons on the same side (cis).
+/// `mark` is the stereo field of the double bond, and `wavy` that of the
+/// first single bond.
+fn butene(mark: u8, wavy: u8) -> String {
+    file(
+        &[
+            A("C", [0.0, 1.0, 0.0], PLAIN),
+            A("C", ZERO, PLAIN),
+            A("C", [1.5, 0.0, 0.0], PLAIN),
+            A("C", [1.5, 1.0, 0.0], PLAIN),
+        ],
+        &[
+            &format!("  2  1  1{wavy:3}"),
+            &format!("  2  3  2{mark:3}"),
+            "  3  4  1  0",
+        ],
+        &[],
+    )
+}
+
+#[test]
+fn double_bonds_get_their_geometry_from_2d_coordinates() {
+    assert!(read(&butene(0, 0)).is_same_molecule(&smiles("C/C=C\\C")));
+    for unknown in [butene(3, 0), butene(0, 4)] {
+        let read = molfile::parse(&unknown).unwrap();
+        assert!(read.molecule().bonds().all(|bond| bond.stereo().is_none()));
+        assert!(read.unclear_bonds().is_empty());
+    }
+}
+
+#[test]
+fn a_collinear_double_bond_is_unclear() {
+    let text = butene(0, 0).replace(
+        "    0.0000    1.0000    0.0000 C",
+        "   -1.5000    0.0000    0.0000 C",
+    );
+    let read = molfile::parse(&text).unwrap();
+    assert_eq!(read.unclear_bonds().len(), 1);
+}
+
+#[test]
+fn three_d_coordinates_give_every_configuration() {
+    // Bromochlorofluoromethane, one enantiomer, with the hydrogen as an
+    // atom.
+    let text = file(
+        &[
+            A("C", ZERO, PLAIN),
+            A("F", [0.0, 0.0, 1.4], PLAIN),
+            A("Cl", [1.6, 0.0, -0.6], PLAIN),
+            A("Br", [-0.9, 1.5, -0.6], PLAIN),
+            A("H", [-0.5, -0.9, -0.4], PLAIN),
+        ],
+        &[
+            "  1  2  1  0",
+            "  1  3  1  0",
+            "  1  4  1  0",
+            "  1  5  1  0",
+        ],
+        &[],
+    );
+    let read = molfile::parse(&text).unwrap();
+    assert_eq!(read.molecule().stereocentres().len(), 1);
+    assert!(read.conformer().is_some());
+    // An exchange of the positions of chlorine and bromine gives the other
+    // enantiomer.
+    let mirror = text
+        .replace("    1.6000    0.0000   -0.6000 Cl", "@")
+        .replace(
+            "   -0.9000    1.5000   -0.6000 Br",
+            "    1.6000    0.0000   -0.6000 Br",
+        )
+        .replace("@", "   -0.9000    1.5000   -0.6000 Cl");
+    let mirrored = molfile::parse(&mirror).unwrap();
+    assert_eq!(mirrored.molecule().stereocentres().len(), 1);
+    assert!(!read.molecule().is_same_molecule(mirrored.molecule()));
+}

@@ -533,3 +533,39 @@ fn possible_stereo() {
     assert_eq!(possible("C1=CCCCCC1"), (vec![], 0));
     assert_eq!(possible("C1=CCCCCCC1"), (vec![], 1));
 }
+
+/// The number of stated centres and double bonds that
+/// `Molecule::effective_stereo` keeps.
+fn effective(input: &str) -> (usize, usize) {
+    let stereo = read(input).effective_stereo().unwrap();
+    (stereo.centres().len(), stereo.bonds().len())
+}
+
+#[test]
+fn effective_stereo_keeps_configurations_that_give_stereoisomers() {
+    assert_eq!(effective("N[C@@H](C)C(=O)O"), (1, 0));
+    assert_eq!(effective("C[C@H]1CC[C@@H](C)CC1"), (2, 0));
+    assert_eq!(effective("C/C=C/C"), (0, 1));
+    // The meso form of 2,3,4-trihydroxyglutaric acid has a
+    // pseudo-asymmetric centre at C3.
+    assert_eq!(effective("O=C(O)[C@@H](O)[C@@H](O)[C@@H](O)C(=O)O"), (3, 0));
+}
+
+#[test]
+fn effective_stereo_removes_configurations_that_give_none() {
+    // No stated stereo.
+    assert_eq!(effective("CC1CCC(C)CC1"), (0, 0));
+    // A centre with two equal branches.
+    assert_eq!(effective("C[C@H](C)O"), (0, 0));
+    // C3 between two centres with the same configuration.
+    assert_eq!(effective("O=C(O)[C@@H](O)[C@@H](O)[C@H](O)C(=O)O"), (2, 0));
+    // The ring carbon has no stated configuration, so the geometry of the
+    // exocyclic double bond gives no stereoisomer. possible_stereo keeps
+    // both.
+    assert_eq!(effective("CC1CC/C(=C/C(=O)O)CC1"), (0, 0));
+    assert_eq!(possible("CC1CC/C(=C/C(=O)O)CC1").1, 1);
+    // The bridgeheads of quinuclidine and of a bicyclo[2.2.2]octane each
+    // have three ring neighbours in one class.
+    assert_eq!(effective("C1C[N@]2CC[C@@H]1CC2"), (0, 0));
+    assert_eq!(effective("C[C@]12CC[C@](C)(CC1)CC2"), (0, 0));
+}

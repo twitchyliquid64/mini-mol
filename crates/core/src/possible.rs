@@ -69,6 +69,42 @@ impl Molecule {
     /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
     /// atom is not known.
     pub fn possible_stereo(&self) -> Result<PossibleStereo, UnknownHydrogens> {
+        self.find_stereo(Mode::Possible)
+    }
+
+    /// Returns the stated centres and double bonds whose configuration
+    /// gives a stereoisomer, when only the other stated configurations can
+    /// make tied neighbours different.
+    ///
+    /// The rules are those of [`possible_stereo`](Self::possible_stereo),
+    /// with three changes:
+    ///
+    /// - Only an atom or double bond with a stated configuration is a
+    ///   candidate.
+    /// - A tie is broken only by a stated configuration behind the tied
+    ///   neighbours. A possible centre with no stated configuration does
+    ///   not break it. For example, if a 4-methylcyclohexylidene acetic
+    ///   acid states the geometry of its double bond but not the
+    ///   configuration of the ring carbon, the geometry gives no
+    ///   stereoisomer.
+    /// - A centre with three neighbours in one symmetry class gives no
+    ///   stereoisomer, as at the two bridgeheads of quinuclidine. In such a
+    ///   cage, the inversion of one bridgehead is not possible in 3D.
+    ///
+    /// Use this method for stereo that a source states at every possible
+    /// element, as a reader of 3D coordinates does. It removes the
+    /// configurations that RDKit removes when it assigns stereo from
+    /// coordinates.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
+    /// atom is not known.
+    pub fn effective_stereo(&self) -> Result<PossibleStereo, UnknownHydrogens> {
+        self.find_stereo(Mode::Effective)
+    }
+
+    fn find_stereo(&self, mode: Mode) -> Result<PossibleStereo, UnknownHydrogens> {
         self.check_hydrogens()?;
         let classes = ranking(self, StereoMatching::Ignored);
         let counted: AtomMap<bool> = self.atoms().map(AtomRef::is_plain_hydrogen).collect();
@@ -120,8 +156,12 @@ impl Molecule {
         let mut centres: Vec<Candidate<AtomId>> = self
             .atoms()
             .filter(|atom| !counted[atom.id()] && self.can_hold_centre(*atom, heavy, hydrogens))
-            .map(|atom| {
-                let groups = tied(&heavy(atom), classes.classes());
+            .filter(|atom| mode == Mode::Possible || atom.stereo().is_some())
+            .map(|atom| (atom, tied(&heavy(atom), classes.classes())))
+            .filter(|(_, groups)| {
+                mode == Mode::Possible || groups.iter().all(|group| group.len() < 3)
+            })
+            .map(|(atom, groups)| {
                 let forget = |view: &mut View| view.forget_centre(atom.id().index());
                 Candidate {
                     id: atom.id(),
@@ -132,6 +172,7 @@ impl Molecule {
         let mut bonds: Vec<Candidate<BondId>> = self
             .bonds()
             .filter(|bond| self.can_hold_geometry(bond.id(), heavy, hydrogens))
+            .filter(|bond| mode == Mode::Possible || bond.stereo().is_some())
             .map(|bond| {
                 let (a, b) = bond.atoms();
                 let id = bond.id().index();
@@ -167,10 +208,11 @@ impl Molecule {
             }
             let untied = |ties: &[Tie]| {
                 ties.iter().all(|tie| {
-                    let counts = |possible: Possible| match possible {
-                        Possible::No => false,
-                        Possible::Stated => tie.through_ring,
-                        Possible::Unstated => true,
+                    let counts = |possible: Possible| match (possible, mode) {
+                        (Possible::No, _) => false,
+                        (Possible::Stated, _) => tie.through_ring,
+                        (Possible::Unstated, Mode::Possible) => true,
+                        (Possible::Unstated, Mode::Effective) => false,
                     };
                     tie.group.iter().all(|&n| {
                         let within = tie
@@ -342,6 +384,15 @@ struct Behind {
     /// does not move it. For a tie between separate branches, `None`: the
     /// search follows every bond.
     within: Option<RingSystemId>,
+}
+
+/// The question that [`Molecule::find_stereo`] answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// [`Molecule::possible_stereo`].
+    Possible,
+    /// [`Molecule::effective_stereo`].
+    Effective,
 }
 
 /// An atom or bond that can have a configuration if its ties can be
