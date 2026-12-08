@@ -130,3 +130,116 @@ fn plain_hydrogens_rank_after_the_other_atoms() {
         .collect();
     assert_eq!(last, [Element::Hydrogen; 3]);
 }
+
+/// Returns the number of symmetry classes of the atoms of `input`.
+fn class_count(input: &str) -> usize {
+    let mol = read(input);
+    let ranking = mol.canonical_ranking().unwrap();
+    let mut classes: Vec<u32> = ranking.classes().values().to_vec();
+    classes.sort_unstable();
+    classes.dedup();
+    classes.len()
+}
+
+#[test]
+fn symmetry_classes() {
+    assert_eq!(class_count("c1ccccc1"), 1);
+    assert_eq!(class_count("C1=CC=CC=C1"), 1);
+    assert_eq!(class_count("Cc1ccccc1"), 5);
+    assert_eq!(class_count(CUBANE), 1);
+    assert_eq!(class_count("c1ccc2ccccc2c1"), 3);
+    assert_eq!(class_count("[H][C@](F)(Cl)Br"), 5);
+    assert_eq!(class_count("[H][C@@](F)(Cl)Br"), 5);
+    // The hydrogens of a methyl group are one class.
+    assert_eq!(class_count("[H]C([H])([H])O[H]"), 4);
+    // The two methyls are one class without stereo. With the stated
+    // configuration, an exchange of the methyls inverts the winding, so it
+    // is not an automorphism.
+    assert_eq!(class_count("CC(C)O"), 3);
+    assert_eq!(class_count("C[C@H](C)O"), 4);
+    // The chiral form of tartaric acid has a twofold axis, so its two
+    // halves are one class. The meso form has only a mirror plane. A
+    // reflection inverts each centre, so it is not an automorphism, and
+    // the two halves are different classes.
+    assert_eq!(class_count("O[C@H](C(=O)O)[C@H](O)C(=O)O"), 5);
+    assert_eq!(class_count("O[C@H](C(=O)O)[C@@H](O)C(=O)O"), 10);
+    assert_eq!(class_count("OC(C(=O)O)C(O)C(=O)O"), 5);
+}
+
+#[test]
+fn atoms_of_one_class_are_exchanged_by_an_automorphism() {
+    // An isomorphism to the same molecule in another atom order maps each
+    // atom to an atom of the same class.
+    for input in CORPUS {
+        let mol = read(input);
+        let ranking = mol.canonical_ranking().unwrap();
+        let reversed = renumbered(&mol, |i| mol.len() - 1 - i);
+        let other = reversed.canonical_ranking().unwrap();
+        let map = mol.map_onto(&reversed).unwrap();
+        for (atom, to) in map.iter() {
+            if let Some(to) = to {
+                assert_eq!(ranking.class(atom), other.class(*to), "{input}");
+            }
+        }
+    }
+}
+
+const CUBANE: &str = "C12C3C4C1C5C2C3C45";
+
+/// Returns a peptide of `residues` L-amino acids.
+fn peptide(residues: usize) -> String {
+    const SIDE_CHAINS: &[&str] = &[
+        "C",
+        "CC(C)C",
+        "Cc1ccccc1",
+        "CO",
+        "CCCCN",
+        "CC(=O)O",
+        "Cc1c[nH]c2ccccc12",
+        "CCSC",
+        "CC(N)=O",
+        "Cc1ccc(O)cc1",
+        "CCCNC(=N)N",
+        "Cc1cnc[nH]1",
+        "C(C)C",
+        "CS",
+    ];
+    let mut out = String::new();
+    for i in 0..residues {
+        let side = SIDE_CHAINS[i % SIDE_CHAINS.len()];
+        out.push_str(&format!("N[C@@H]({side})C(=O)"));
+    }
+    out.push('O');
+    out
+}
+
+#[test]
+fn large_symmetric_molecules_are_quick() {
+    let c60 = "c12c3c4c5c1c1c6c7c2c2c8c3c3c9c4c4c%10c5c5c1c1c6c6c%11c7c2c2c7c8c3c3c8c9c4c4c9c%10c5c5c1c1c6c6c%11c2c2c7c3c3c8c4c4c9c5c1c1c6c2c3c41";
+    let dodecahedrane = "C12C3C4C5C1C6C7C2C8C3C9C4C1C5C6C2C7C8C9C12";
+    let cyclodextrin = "C([C@@H]1[C@@H]2[C@@H]([C@H]([C@H](O1)O[C@@H]3[C@H](O[C@@H]([C@@H]([C@H]3O)O)O[C@@H]4[C@H](O[C@@H]([C@@H]([C@H]4O)O)O[C@@H]5[C@H](O[C@@H]([C@@H]([C@H]5O)O)O[C@@H]6[C@H](O[C@@H]([C@@H]([C@H]6O)O)O[C@@H]7[C@H](O[C@@H]([C@@H]([C@H]7O)O)O[C@@H]8[C@H](O[C@H](O2)[C@@H]([C@H]8O)O)CO)CO)CO)CO)CO)CO)O)O)O";
+    let peptide = peptide(50);
+    let cases = [
+        ("C60", c60, 1),
+        ("cubane", CUBANE, 1),
+        ("dodecahedrane", dodecahedrane, 1),
+        ("β-cyclodextrin", cyclodextrin, 11),
+        ("peptide", &peptide, 0),
+    ];
+    for (name, input, classes) in cases {
+        let mol = read(input);
+        let start = std::time::Instant::now();
+        let ranking = mol.canonical_ranking().unwrap();
+        let elapsed = start.elapsed();
+        if classes > 0 {
+            let mut found: Vec<u32> = ranking.classes().values().to_vec();
+            found.sort_unstable();
+            found.dedup();
+            assert_eq!(found.len(), classes, "{name}");
+        }
+        // Debug builds are much slower. Check the time in release builds.
+        if !cfg!(debug_assertions) {
+            assert!(elapsed.as_secs_f64() < 1.0, "{name} took {elapsed:?}");
+        }
+    }
+}

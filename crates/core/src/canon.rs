@@ -16,6 +16,13 @@
 //!    is the molecule written in that order: its bonds and its stereo
 //!    configurations, with each atom replaced by its position.
 //! 4. The canonical order is the leaf with the smallest certificate.
+//! 5. Two leaves with equal certificates give an automorphism of the
+//!    molecule. The orbits of the automorphisms are the symmetry classes.
+//!    At each node, the search tries only one atom of each orbit of the
+//!    automorphisms that fix the atoms already given a colour of their
+//!    own. The subtrees of the other atoms of the orbit have the same
+//!    certificates. Without this pruning, a molecule such as C60 has too
+//!    many leaves to visit.
 //!
 //! The colours depend only on the structure of the molecule and not on the
 //! atom ids. The set of certificates is therefore the same for every atom
@@ -57,11 +64,12 @@ impl Molecule {
     }
 }
 
-/// The canonical order of the atoms of a molecule, from
-/// [`Molecule::canonical_ranking`].
+/// The canonical order of the atoms of a molecule and their symmetry
+/// classes, from [`Molecule::canonical_ranking`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalRanking {
     rank: AtomMap<u32>,
+    class: AtomMap<u32>,
 }
 
 impl CanonicalRanking {
@@ -80,6 +88,27 @@ impl CanonicalRanking {
         &self.rank
     }
 
+    /// Returns the symmetry class of `atom`.
+    ///
+    /// Two atoms have the same class if and only if an automorphism of the
+    /// molecule maps one to the other. An automorphism keeps every atom
+    /// property, bond and stereo configuration that
+    /// [`Molecule::is_same_molecule`] compares. The class is the lowest
+    /// rank of the atoms in the class.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `atom` is out of range for the molecule.
+    pub fn class(&self, atom: AtomId) -> u32 {
+        self.class[atom]
+    }
+
+    /// Returns the symmetry class of each atom. See
+    /// [`class`](Self::class).
+    pub fn classes(&self) -> &AtomMap<u32> {
+        &self.class
+    }
+
     /// Iterates over the atoms in canonical order.
     pub fn order(&self) -> impl ExactSizeIterator<Item = AtomId> + use<> {
         let mut order: Vec<AtomId> = self.rank.ids().collect();
@@ -95,14 +124,25 @@ pub(crate) fn ranking(mol: &Molecule, stereo: StereoMatching) -> CanonicalRankin
     let graph = Graph::new(&view);
     let mut search = Search {
         graph: &graph,
+        first: None,
         best: None,
+        automorphisms: Vec::new(),
+        orbits: Orbits::new(graph.atoms.len()),
     };
-    search.visit(graph.initial_colours());
+    search.visit(graph.initial_colours(), &mut Vec::new());
     let best = search.best.map_or_else(Vec::new, |leaf| leaf.rank);
+    let mut orbits = search.orbits;
+
+    // The class of an atom is the lowest rank in its orbit.
+    let mut lowest = vec![u32::MAX; graph.atoms.len()];
+    for (atom, &r) in best.iter().enumerate() {
+        let root = orbits.find(atom);
+        lowest[root] = lowest[root].min(r);
+    }
 
     // Rank the hydrogens that are treated as implicit after the other
     // atoms, by the rank of their neighbour and then by id.
-    let mut hydrogens: Vec<(u32, usize)> = view
+    let mut hydrogens: Vec<(u32, usize, usize)> = view
         .labels
         .iter()
         .enumerate()
@@ -115,18 +155,31 @@ pub(crate) fn ranking(mol: &Molecule, stereo: StereoMatching) -> CanonicalRankin
                 .expect("a plain hydrogen has one neighbour");
             let neighbour = graph.index[neighbour.id().index()]
                 .expect("the neighbour of a plain hydrogen is not a plain hydrogen");
-            (best[neighbour], i)
+            (best[neighbour], i, neighbour)
         })
         .collect();
     hydrogens.sort_unstable();
+
     let mut rank = vec![0; mol.len()];
-    for (&atom, &r) in graph.atoms.iter().zip(&best) {
-        rank[atom] = r;
+    let mut class = vec![0; mol.len()];
+    for (atom, &view_index) in graph.atoms.iter().enumerate() {
+        rank[view_index] = best[atom];
+        class[view_index] = lowest[orbits.find(atom)];
     }
-    for (position, &(_, atom)) in hydrogens.iter().enumerate() {
-        rank[atom] = (graph.atoms.len() + position) as u32;
+    // A hydrogen is in the class of the hydrogens whose neighbours are in
+    // the orbit of its own neighbour.
+    let mut lowest_hydrogen = vec![u32::MAX; graph.atoms.len()];
+    for (position, &(_, view_index, neighbour)) in hydrogens.iter().enumerate() {
+        let r = (graph.atoms.len() + position) as u32;
+        let root = orbits.find(neighbour);
+        lowest_hydrogen[root] = lowest_hydrogen[root].min(r);
+        rank[view_index] = r;
+        class[view_index] = lowest_hydrogen[root];
     }
-    CanonicalRanking { rank: rank.into() }
+    CanonicalRanking {
+        rank: rank.into(),
+        class: class.into(),
+    }
 }
 
 /// The atoms of a [`View`] that are not hydrogens treated as implicit,
@@ -392,6 +445,7 @@ struct Certificate {
 }
 
 /// A total order of the atoms, with its certificate.
+#[derive(Clone)]
 struct Leaf {
     rank: Vec<u32>,
     certificate: Certificate,
@@ -400,32 +454,140 @@ struct Leaf {
 /// The search over the orders of the atoms.
 struct Search<'g> {
     graph: &'g Graph,
+    /// The first leaf found.
+    first: Option<Leaf>,
     /// The leaf with the smallest certificate so far.
     best: Option<Leaf>,
+    /// The automorphisms found so far. Each maps an atom to its image.
+    automorphisms: Vec<Vec<usize>>,
+    /// The orbits of the group that the automorphisms generate.
+    orbits: Orbits,
 }
 
 impl Search<'_> {
-    fn visit(&mut self, mut colours: Vec<u32>) {
+    /// Refines `colours` and searches the orders below them. `fixed` holds
+    /// the atoms that were given a colour of their own on the way to this
+    /// node, in order.
+    ///
+    /// An automorphism that fixes each atom of `fixed` maps the subtree of
+    /// one atom of the target class onto the subtree of its image, with
+    /// the same certificates. The search therefore tries only one atom of
+    /// each orbit of these automorphisms.
+    fn visit(&mut self, mut colours: Vec<u32>, fixed: &mut Vec<usize>) {
         self.graph.refine(&mut colours);
         let Some((colour, atoms)) = target_cell(&colours) else {
             self.leaf(colours);
             return;
         };
+        let mut tried: Vec<usize> = Vec::new();
+        // The orbits of the automorphisms that fix `fixed`, and the number
+        // of automorphisms that they were calculated from.
+        let mut local: Option<(usize, Orbits)> = None;
         for atom in atoms {
+            if !tried.is_empty() {
+                if local
+                    .as_ref()
+                    .is_none_or(|(count, _)| *count != self.automorphisms.len())
+                {
+                    local = Some((self.automorphisms.len(), self.orbits_fixing(fixed)));
+                }
+                let (_, orbits) = local.as_mut().expect("set above");
+                let root = orbits.find(atom);
+                if tried.iter().any(|&other| orbits.find(other) == root) {
+                    continue;
+                }
+            }
+            tried.push(atom);
             let mut next = colours.clone();
             individualise(&mut next, colour, atom);
-            self.visit(next);
+            fixed.push(atom);
+            self.visit(next, fixed);
+            fixed.pop();
         }
     }
 
+    /// Returns the orbits of the automorphisms found so far that fix each
+    /// atom of `fixed`.
+    fn orbits_fixing(&self, fixed: &[usize]) -> Orbits {
+        let mut orbits = Orbits::new(self.graph.atoms.len());
+        self.automorphisms
+            .iter()
+            .filter(|map| fixed.iter().all(|&atom| map[atom] == atom))
+            .for_each(|map| orbits.join(map));
+        orbits
+    }
+
     fn leaf(&mut self, rank: Vec<u32>) {
-        let certificate = self.graph.certificate(&rank);
-        if self
-            .best
-            .as_ref()
-            .is_none_or(|best| certificate < best.certificate)
-        {
-            self.best = Some(Leaf { rank, certificate });
+        let leaf = Leaf {
+            certificate: self.graph.certificate(&rank),
+            rank,
+        };
+        let Some(first) = &self.first else {
+            self.first = Some(leaf.clone());
+            self.best = Some(leaf);
+            return;
+        };
+        let best = self.best.as_ref().expect("set with the first leaf");
+        let found = if leaf.certificate == first.certificate {
+            Some(automorphism(first, &leaf))
+        } else if leaf.certificate == best.certificate {
+            Some(automorphism(best, &leaf))
+        } else {
+            None
+        };
+        if let Some(map) = found {
+            self.orbits.join(&map);
+            self.automorphisms.push(map);
+        } else if leaf.certificate < best.certificate {
+            self.best = Some(leaf);
+        }
+    }
+}
+
+/// Returns the automorphism that maps each atom of `to` to the atom with
+/// the same rank in `from`. The two leaves must have equal certificates.
+fn automorphism(from: &Leaf, to: &Leaf) -> Vec<usize> {
+    let mut at_rank = vec![0; from.rank.len()];
+    for (atom, &r) in from.rank.iter().enumerate() {
+        at_rank[r as usize] = atom;
+    }
+    to.rank.iter().map(|&r| at_rank[r as usize]).collect()
+}
+
+/// A partition of the atoms into orbits, as a union-find structure.
+struct Orbits {
+    parent: Vec<usize>,
+}
+
+impl Orbits {
+    fn new(len: usize) -> Orbits {
+        Orbits {
+            parent: (0..len).collect(),
+        }
+    }
+
+    /// Returns the representative of the orbit of `atom`.
+    fn find(&mut self, atom: usize) -> usize {
+        let mut root = atom;
+        while self.parent[root] != root {
+            root = self.parent[root];
+        }
+        // Point each atom on the path directly at the root.
+        let mut at = atom;
+        while self.parent[at] != root {
+            at = std::mem::replace(&mut self.parent[at], root);
+        }
+        root
+    }
+
+    /// Joins the orbit of each atom with the orbit of its image under
+    /// `map`.
+    fn join(&mut self, map: &[usize]) {
+        for (atom, &image) in map.iter().enumerate() {
+            let (a, b) = (self.find(atom), self.find(image));
+            if a != b {
+                self.parent[a.max(b)] = a.min(b);
+            }
         }
     }
 }
