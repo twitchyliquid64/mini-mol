@@ -105,6 +105,16 @@ fn charge_and_isotope() {
 }
 
 #[test]
+fn hetero_neighbours_are_not_carbon_and_not_hydrogen() {
+    // Acetamide. The carbonyl carbon has an oxygen and a nitrogen.
+    let acetamide = "CC(=O)N";
+    assert_eq!(count(&atom(A::HeteroNeighbours(2)), acetamide), 1);
+    assert_eq!(count(&atom(A::HeteroNeighbours(0)), acetamide), 3);
+    // A hydrogen atom is not counted.
+    assert_eq!(count(&atom(A::HeteroNeighbours(1)), "[H]OC"), 2);
+}
+
+#[test]
 fn ring_primitives() {
     // Decalin: two fused six-membered rings. The fusion atoms are in two
     // rings and have three ring bonds.
