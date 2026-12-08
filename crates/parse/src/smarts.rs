@@ -636,8 +636,8 @@ fn atom_operand(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
         chirality.map(|w| Expr::Primitive(Item::Chirality(w))),
         charge.map(|c| primitive(AtomPrimitive::Charge(c))),
         hybridisation.map(|h| primitive(AtomPrimitive::Hybridisation(h))),
-        rdkit_z,
         two_letter_symbol.map(items),
+        rdkit_z,
         count.map(primitive),
         one_letter_symbol.map(items),
     ))
@@ -754,7 +754,8 @@ fn hybridisation(input: &str) -> Parsed<'_, Hybridisation> {
     }
 }
 
-/// Rejects the RDKit primitives `z` and `Z`.
+/// Rejects the RDKit primitives `z` and `Z`. The caller tries the element
+/// symbols first, so `Zn` and `Zr` are elements.
 fn rdkit_z(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
     one_of("zZ").parse(input)?;
     fail(

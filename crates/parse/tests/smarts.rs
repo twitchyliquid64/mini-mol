@@ -199,6 +199,19 @@ fn double_bond_geometry() {
 }
 
 #[test]
+fn zinc_and_zirconium_are_not_the_rdkit_primitive_z() {
+    assert_eq!(first_atom("[Zn]"), aliphatic(Element::Zinc));
+    assert_eq!(
+        first_atom("[Zr+4]"),
+        Expr::And(vec![aliphatic(Element::Zirconium), p(A::Charge(4))])
+    );
+    assert!(matches!(
+        error("[Z2]").1,
+        ErrorKind::Unsupported("the RDKit primitives z and Z")
+    ));
+}
+
+#[test]
 fn unsupported_elements_match_no_atom() {
     let none = Expr::Or(vec![]);
     for smarts in ["[#43]", "[Ho]", "[U]", "[Tc+]"] {

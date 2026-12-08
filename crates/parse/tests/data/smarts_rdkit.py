@@ -86,6 +86,7 @@ MOLECULES = {
     "acetylene": "C#C",
     "ethene": "C=C",
     "carbon dioxide": "O=C=O",
+    "zinc acetate": "CC(=O)[O-].CC(=O)[O-].[Zn+2]",
 }
 
 PATTERNS = [
@@ -115,6 +116,8 @@ PATTERNS = [
     "O=c", "[#8]=[#6;a]", "c(=O)", "C=CC=C",
     # Elements that mini-mol does not support match no atom.
     "[#43]", "[Ho]", "[C,Ho]", "[!#43;O]",
+    # A two-letter symbol that starts with Z is an element.
+    "[Zn]", "[Zn+2]", "[Zn,Fe]",
 ]
 
 CHIRAL = [
