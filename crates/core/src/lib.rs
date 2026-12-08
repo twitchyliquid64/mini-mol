@@ -8,6 +8,7 @@ pub mod configuration;
 pub mod elements;
 pub mod formula;
 pub mod hybridisation;
+mod isotopes;
 pub mod kekule;
 pub mod locants;
 pub mod maps;

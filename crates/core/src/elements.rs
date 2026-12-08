@@ -9,6 +9,7 @@
 //! so they are consistent with each other. They can differ from other
 //! tables. Pauling electronegativities in particular vary by source.
 
+use crate::isotopes::isotopes;
 use crate::periodic::{Block, Group, Period};
 
 /// Defines [`Element`] and its property methods from one table. All data for
@@ -266,6 +267,39 @@ impl Element {
         }
     }
 
+    /// Returns the mass number of the most abundant isotope: 12 for
+    /// carbon, 35 for chlorine.
+    pub const fn most_common_isotope(self) -> u16 {
+        isotopes(self).most_common
+    }
+
+    /// Returns the mass of the most abundant isotope, in daltons. An exact
+    /// (monoisotopic) mass of a molecule is the sum of these masses.
+    ///
+    /// The masses come from the periodic table of RDKit. See
+    /// `crates/core/data/isotopes_rdkit.py`.
+    pub fn monoisotopic_mass(self) -> f64 {
+        self.isotope_mass(self.most_common_isotope())
+            .expect("the table has a mass for the most common isotope of each element")
+    }
+
+    /// Returns the mass of the isotope with mass number `mass_number`, in
+    /// daltons. Returns `None` if the table has no mass for that isotope.
+    ///
+    /// ```
+    /// use mm_core::Element;
+    ///
+    /// assert_eq!(Element::Carbon.isotope_mass(12), Some(12.0));
+    /// assert_eq!(Element::Carbon.isotope_mass(99), None);
+    /// ```
+    pub fn isotope_mass(self, mass_number: u16) -> Option<f64> {
+        let masses = isotopes(self).masses;
+        masses
+            .binary_search_by_key(&mass_number, |&(number, _)| number)
+            .ok()
+            .map(|i| masses[i].1)
+    }
+
     /// Parses the name of an element, ignoring ASCII case: `"carbon"`,
     /// `"Carbon"`.
     ///
@@ -295,6 +329,26 @@ mod tests {
         for &element in Element::ALL {
             assert_eq!(Element::from_symbol(element.symbol()), Some(element));
             assert_eq!(Element::from_name(element.name()), Some(element));
+        }
+    }
+
+    #[test]
+    fn isotope_masses() {
+        assert_eq!(Element::Hydrogen.monoisotopic_mass(), 1.007825032);
+        assert_eq!(Element::Hydrogen.isotope_mass(2), Some(2.014101778));
+        assert_eq!(Element::Chlorine.most_common_isotope(), 35);
+        assert_eq!(Element::Carbon.isotope_mass(13), Some(13.00335484));
+        assert_eq!(Element::Carbon.isotope_mass(0), None);
+    }
+
+    #[test]
+    fn every_element_has_a_monoisotopic_mass_near_its_weight() {
+        for &element in Element::ALL {
+            let mass = element.monoisotopic_mass();
+            assert!(
+                (mass - element.atomic_weight()).abs() < 3.0,
+                "{element:?}: {mass}"
+            );
         }
     }
 
