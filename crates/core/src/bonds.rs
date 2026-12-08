@@ -83,6 +83,24 @@ impl TryFrom<BondOrder> for AromaticOrder {
     }
 }
 
+/// The change that
+/// [`MoleculeBuilder::append_with`](crate::MoleculeBuilder::append_with)
+/// makes to a bond when it copies a molecule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BondEdit {
+    /// Copies the bond with its order and its aromatic flag.
+    Keep,
+    /// Does not copy the bond. The two atoms are not bonded in the copy.
+    Remove,
+    /// Copies the bond with this order. The copy is not marked as aromatic.
+    Order(BondOrder),
+    /// Copies the bond as a bond that is marked as aromatic
+    /// ([`Bond::is_aromatic`]), with this order. For
+    /// [`AromaticOrder::Open`],
+    /// [`build`](crate::MoleculeBuilder::build) assigns single or double.
+    Aromatic(AromaticOrder),
+}
+
 /// A bond between two atoms of one molecule.
 ///
 /// The two atoms keep the order in which the bond was added and are not
