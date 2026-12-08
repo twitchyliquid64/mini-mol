@@ -10,7 +10,16 @@ use mm_parse::smiles;
 /// The cases where mm-standardise and RDKit give different molecules on
 /// purpose: the operation, the input SMILES, the canonical SMILES of the
 /// result of mm-standardise, and the reason.
-const DIFFERENCES: &[(&str, &str, &str, &str)] = &[];
+const DIFFERENCES: &[(&str, &str, &str, &str)] = &[(
+    "normalise",
+    "CN(=O)=S",
+    "C[N+](=O)[S-]",
+    "RDKit's SMILES reader changes this input before the rule is tested: it \
+     gives the charges to the nitrogen and the oxygen (`MolOps::cleanUp`). \
+     Here the nitro rule matches in two ways, and the negative charge goes \
+     to the oxygen or to the sulfur. The result whose canonical SMILES sorts \
+     first is used, as RDKit does for CP(=O)=S.",
+)];
 
 #[test]
 fn every_operation_agrees_with_rdkit() {

@@ -12,15 +12,31 @@
 mod data;
 mod fold;
 mod fragments;
+mod normalise;
+mod rules;
 
 pub use fragments::{FragmentChoice, FragmentSize, largest_fragment, remove_fragments};
+pub use normalise::normalise;
 
 /// The options of the operations. The default of each option is the
 /// default of RDKit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StandardiseOptions {
     /// The atoms that [`largest_fragment`] counts.
     pub fragment_size: FragmentSize,
     /// The components that [`largest_fragment`] selects from.
     pub fragment_choice: FragmentChoice,
+    /// The maximum number of times that [`normalise`] starts again from
+    /// its first rule. The default is 200.
+    pub max_restarts: usize,
+}
+
+impl Default for StandardiseOptions {
+    fn default() -> StandardiseOptions {
+        StandardiseOptions {
+            fragment_size: FragmentSize::default(),
+            fragment_choice: FragmentChoice::default(),
+            max_restarts: 200,
+        }
+    }
 }
