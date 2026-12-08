@@ -37,10 +37,13 @@
 //! differ from RDKit.
 
 mod counts;
+mod crippen;
 mod data;
 mod lipinski;
 mod mass;
 mod tpsa;
+
+use std::sync::OnceLock;
 
 use mm_core::{
     Aromaticity, Atom, AtomId, AtomMap, AtomRef, BondMap, Hydrogens, Molecule, MoleculeBuilder,
@@ -48,6 +51,7 @@ use mm_core::{
 };
 use mm_query::Target;
 
+pub use crippen::Contribution;
 pub use tpsa::PolarAtoms;
 
 /// A molecule prepared for the calculation of its descriptors.
@@ -62,6 +66,9 @@ pub struct Descriptors {
     /// For each bond of `molecule`, whether it is in a ring that is
     /// aromatic by Hückel's rule.
     aromatic_bonds: BondMap<bool>,
+    /// The Crippen contributions of the atoms of the input molecule,
+    /// calculated when first needed.
+    crippen: OnceLock<AtomMap<Contribution>>,
 }
 
 impl Descriptors {
@@ -88,6 +95,7 @@ impl Descriptors {
             molecule: folded_molecule,
             folded,
             aromatic_bonds,
+            crippen: OnceLock::new(),
         })
     }
 

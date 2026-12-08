@@ -15,48 +15,60 @@ type Columns = &'static [(&'static str, &'static str)];
 const DIFFERENCES: &[(&str, Columns, &str)] = &[
     (
         "azulene",
-        AZULENE,
+        &[
+            ("crippen_log_p", "2.8398"),
+            ("crippen_mr", "43.9480"),
+            ("aromatic_rings", "2"),
+            ("aromatic_carbocycles", "2"),
+            ("aliphatic_rings", "0"),
+            ("aliphatic_carbocycles", "0"),
+        ],
         "Hückel's rule here makes both rings of azulene aromatic. RDKit makes \
          only the ten-atom perimeter aromatic, so neither ring has only \
-         aromatic bonds.",
+         aromatic bonds. The Crippen types of the ring carbons then differ.",
     ),
-    ("azulene kekule", AZULENE, "As azulene."),
-    ("guaiazulene", AZULENE, "As azulene."),
     (
         "piroxicam",
         &[
+            ("hbond_acceptors", "6"),
+            ("tpsa", "101.2900"),
+            ("tpsa_s_and_p", "101.2900"),
+            ("crippen_log_p", "2.4871"),
+            ("crippen_mr", "85.0198"),
             ("aromatic_rings", "3"),
             ("aromatic_heterocycles", "2"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
-            ("hbond_acceptors", "6"),
-            ("tpsa", "101.2900"),
-            ("tpsa_s_and_p", "101.2900"),
         ],
-        "Hückel's rule here gives the sulfone sulfur of the benzothiazine \
-         ring no π electrons, as an exocyclic C=O, and the ring has six. \
-         RDKit does not make a ring with a sulfone aromatic. The aromatic \
-         sulfur then matches the term `s` of the acceptor pattern. For TPSA, \
-         the ring nitrogen has two aromatic bonds and one single bond, not \
-         three single bonds. No TPSA rule applies to a sulfur with two \
-         aromatic bonds and two double bonds, and it contributes 0.",
+        "Hückel's rule here gives the sulfone sulfur of the benzothiazine ring \
+         no π electrons, as an exocyclic C=O, and the ring has six. RDKit does \
+         not make a ring with a sulfone aromatic. The aromatic sulfur then \
+         matches the term `s` of the acceptor pattern. For TPSA, the ring \
+         nitrogen has two aromatic bonds and one single bond, not three single \
+         bonds. No TPSA rule applies to a sulfur with two aromatic bonds and \
+         two double bonds, and it contributes 0. The Crippen types of the ring \
+         atoms are aromatic.",
     ),
     (
         "meloxicam",
         &[
+            ("hbond_acceptors", "7"),
+            ("tpsa", "101.2900"),
+            ("tpsa_s_and_p", "129.5300"),
+            ("crippen_log_p", "2.8570"),
+            ("crippen_mr", "87.6338"),
             ("aromatic_rings", "3"),
             ("aromatic_heterocycles", "2"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
-            ("hbond_acceptors", "7"),
-            ("tpsa", "101.2900"),
-            ("tpsa_s_and_p", "129.5300"),
         ],
         "As piroxicam.",
     ),
     (
         "riboflavin",
         &[
+            ("crippen_log_p", "-1.6752"),
+            ("crippen_mr", "96.5049"),
             ("aromatic_rings", "3"),
             ("aromatic_heterocycles", "2"),
             ("aliphatic_rings", "0"),
@@ -64,42 +76,111 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
         ],
         "Hückel's rule here makes the two rings of the isoalloxazine with \
          exocyclic C=O and N-C=N bonds aromatic. RDKit marks their atoms \
-         aromatic but not each of their bonds, so it counts only the \
-         benzene ring.",
+         aromatic but not each of their bonds, so it counts only the benzene \
+         ring. The Crippen types of some ring atoms differ.",
+    ),
+    (
+        "heme b",
+        &[
+            ("crippen_log_p", "6.6798"),
+            ("crippen_mr", "167.3676"),
+            ("aromatic_rings", "5"),
+            ("aromatic_heterocycles", "5"),
+            ("aliphatic_rings", "0"),
+            ("aliphatic_heterocycles", "0"),
+        ],
+        "As porphine.",
+    ),
+    (
+        "chlorophyll fragment porphine",
+        &[
+            ("crippen_log_p", "4.8700"),
+            ("crippen_mr", "98.3854"),
+            ("aromatic_rings", "5"),
+            ("aromatic_heterocycles", "5"),
+            ("aliphatic_rings", "0"),
+            ("aliphatic_heterocycles", "0"),
+        ],
+        "As porphine.",
+    ),
+    (
+        "perchlorate",
+        &[
+            ("tpsa", "74.2700"),
+            ("tpsa_s_and_p", "74.2700"),
+            ("crippen_log_p", "-0.8559"),
+            ("crippen_mr", "7.9125"),
+        ],
+        "RDKit's SMILES reader (MolOps::cleanUp) changes Cl(=O)(=O)(=O)[O-] to \
+         [Cl+3] with four [O-]. mini-mol keeps the molecule as written, with a \
+         double bond to three of the oxygens.",
     ),
     (
         "porphine",
-        PORPHYRIN,
-        "Hückel's rule here makes each of the four pyrrole rings of a \
-         porphyrin aromatic, and also the macrocycle. RDKit makes the \
-         macrocycle and two of the pyrrole rings aromatic. The β carbons of \
-         the other two pyrrole rings are not aromatic in RDKit.",
+        &[
+            ("crippen_log_p", "4.8700"),
+            ("crippen_mr", "98.3854"),
+            ("aromatic_rings", "5"),
+            ("aromatic_heterocycles", "5"),
+            ("aliphatic_rings", "0"),
+            ("aliphatic_heterocycles", "0"),
+        ],
+        "Hückel's rule here makes each of the four pyrrole rings of a porphyrin \
+         aromatic, and also the macrocycle. RDKit makes the macrocycle and two \
+         of the pyrrole rings aromatic. The β carbons of the other two pyrrole \
+         rings are not aromatic in RDKit, and their Crippen types differ.",
     ),
-    ("chlorophyll fragment porphine", PORPHYRIN, "As porphine."),
-    ("heme b", PORPHYRIN, "As porphine."),
+    (
+        "azulene kekule",
+        &[
+            ("crippen_log_p", "2.8398"),
+            ("crippen_mr", "43.9480"),
+            ("aromatic_rings", "2"),
+            ("aromatic_carbocycles", "2"),
+            ("aliphatic_rings", "0"),
+            ("aliphatic_carbocycles", "0"),
+        ],
+        "As azulene.",
+    ),
+    (
+        "guaiazulene",
+        &[
+            ("crippen_log_p", "4.5800"),
+            ("crippen_mr", "67.5110"),
+            ("aromatic_rings", "2"),
+            ("aromatic_carbocycles", "2"),
+            ("aliphatic_rings", "0"),
+            ("aliphatic_carbocycles", "0"),
+        ],
+        "As azulene.",
+    ),
     (
         "borazine",
         &[
+            ("hbond_acceptors", "0"),
+            ("tpsa", "47.3700"),
+            ("tpsa_s_and_p", "47.3700"),
+            ("crippen_log_p", "-2.2746"),
+            ("crippen_mr", "30.9411"),
             ("aromatic_rings", "1"),
             ("aromatic_heterocycles", "1"),
             ("aliphatic_rings", "0"),
             ("aliphatic_heterocycles", "0"),
             ("saturated_rings", "0"),
             ("saturated_heterocycles", "0"),
-            ("hbond_acceptors", "0"),
-            ("tpsa", "47.3700"),
-            ("tpsa_s_and_p", "47.3700"),
         ],
         "Hückel's rule here counts the empty p orbital of each boron and the \
          lone pair of each nitrogen, and the ring has six π electrons. RDKit \
-         does not make a ring with boron aromatic. An aromatic nitrogen with \
-         a hydrogen is not an acceptor, and an aliphatic one is. The TPSA \
-         rule of an aromatic N-H differs from that of an N-H with two single \
-         bonds.",
+         does not make a ring with boron aromatic. An aromatic nitrogen with a \
+         hydrogen is not an acceptor, and an aliphatic one is. The TPSA rule \
+         and the Crippen type of an aromatic N-H differ from those of an N-H \
+         with two single bonds.",
     ),
     (
         "arsole",
         &[
+            ("crippen_log_p", "0.9682"),
+            ("crippen_mr", "28.9650"),
             ("aromatic_rings", "1"),
             ("aromatic_heterocycles", "1"),
             ("aliphatic_rings", "0"),
@@ -107,35 +188,19 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
         ],
         "Hückel's rule here counts the lone pair of the arsenic, as for the \
          nitrogen of pyrrole. RDKit does not make a ring with a trivalent \
-         arsenic aromatic.",
-    ),
-    (
-        "perchlorate",
-        &[("tpsa", "74.2700"), ("tpsa_s_and_p", "74.2700")],
-        "RDKit's SMILES reader (MolOps::cleanUp) changes Cl(=O)(=O)(=O)[O-] \
-         to [Cl+3] with four [O-]. mini-mol keeps the molecule as written, \
-         with a double bond to three of the oxygens.",
+         arsenic aromatic. The Crippen types of the ring atoms differ.",
     ),
     (
         "nitro pentavalent",
-        &[("tpsa", "45.8200"), ("tpsa_s_and_p", "45.8200")],
+        &[
+            ("tpsa", "45.8200"),
+            ("tpsa_s_and_p", "45.8200"),
+            ("crippen_log_p", "0.4161"),
+            ("crippen_mr", "15.0860"),
+        ],
         "RDKit's SMILES reader (MolOps::cleanUp) changes N(=O)=O to \
          [N+](=O)[O-]. mini-mol keeps the molecule as written.",
     ),
-];
-
-const AZULENE: Columns = &[
-    ("aromatic_rings", "2"),
-    ("aromatic_carbocycles", "2"),
-    ("aliphatic_rings", "0"),
-    ("aliphatic_carbocycles", "0"),
-];
-
-const PORPHYRIN: Columns = &[
-    ("aromatic_rings", "5"),
-    ("aromatic_heterocycles", "5"),
-    ("aliphatic_rings", "0"),
-    ("aliphatic_heterocycles", "0"),
 ];
 
 /// A value of one descriptor.
@@ -205,14 +270,14 @@ fn calculate(d: &Descriptors, column: &str) -> Option<Value> {
         "rotatable_bonds" => count(d.rotatable_bonds()),
         "tpsa" => Some(Value::Real(d.tpsa(PolarAtoms::NitrogenOxygen))),
         "tpsa_s_and_p" => Some(Value::Real(d.tpsa(PolarAtoms::WithPhosphorusSulfur))),
+        "crippen_log_p" => Some(Value::Real(d.crippen_log_p())),
+        "crippen_mr" => Some(Value::Real(d.crippen_mr())),
         other => panic!("no descriptor for the column {other}"),
     }
 }
 
 /// The columns that the test does not compare yet.
 const LATER: &[&str] = &[
-    "crippen_log_p",
-    "crippen_mr",
     "stereocentres",
     "unspecified_stereocentres",
     "qed",
