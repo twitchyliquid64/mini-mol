@@ -30,7 +30,7 @@ Update this list when a step lands.
 
 1. [x] Phase 1: canonical ranking and canonical SMILES
 2. [x] Phase 2: descriptors
-3. [ ] Phase 3: Molfile, SDF and XYZ
+3. [x] Phase 3: Molfile, SDF and XYZ
 4. [ ] Phase 4: standardisation and tautomers
 
 ---
@@ -842,6 +842,96 @@ One-off checks, recorded under "What was checked":
 V3000 and enhanced stereo, Mol2, the legacy PDB format, mmCIF writing,
 compressed files, reading from a `BufRead` (the readers take `&str`,
 as the CCD reader does), and Sgroup semantics.
+
+### Decisions
+
+- **`Molecule::effective_stereo`.** RDKit removes a stereo element from
+  a file when its configuration gives no stereoisomer. A new function in
+  `mm-core` does the same. It differs from `possible_stereo` in three
+  ways. Only the stated elements are candidates. Only stated
+  configurations break a tie between neighbours. A centre with three or
+  more neighbours in one tie group is removed (the bridgeheads of
+  quinuclidine). The Molfile reader and `guess_bonds` keep only the
+  stereo that `effective_stereo` keeps.
+- **Wedges use the model of `mm-layout`.** In 2D, a wedge gives its
+  neighbour a depth of ±1 along a unit 2D direction, and a centre is
+  flat below 0.05. This is the model that `mm_layout` uses for the
+  wedges it draws, with the sign convention of `mm_space`. The flat
+  threshold of `perceive_stereo` is too strict for a drawing: it lost
+  the wedge at the quaternary bridgehead of camphor. Double bonds in 2D
+  use `perceive_stereo` on the flat positions.
+- **Crossed and wavy bonds mean "unknown" in 2D and in 3D.** A crossed
+  double bond (3) or a wavy bond (4) at a centre removes that stereo
+  element, also in a 3D record. `Molfile::unclear_centres` and
+  `unclear_bonds` list them.
+- **The writer marks unstated stereo.** A possible double bond with no
+  stated geometry is written crossed (3). In 3D, a possible centre with
+  no stated configuration gets a wavy bond (4), on a bond that is not
+  at the end of a possible double bond. A round trip therefore does not
+  add stereo that the molecule does not state.
+- **`Header { title, comment }`** with a `Default`. The program line is
+  `  mini-mol          2D` (or `3D`). 2D coordinates are written as
+  the layout gives them, with no scaling.
+- **The valence field holds hydrogen counts.** The reader infers the
+  hydrogens of each atom from its valence. The writer sets the valence
+  field only when the hydrogen count differs from what the reader
+  infers. A charged atom with no valence field gets the hydrogens that
+  fill its bond order sum up to the next valence for its charge, as
+  RDKit does (`[NH4+]`, `[OH3+]`, `[CH3-]`). Every
+  hydrogen count of the 588 RDKit records agrees with RDKit.
+- **Charges in both places.** The writer puts a charge in the charge
+  code of the atom block and in `M  CHG`, so old readers see it too.
+  Isotopes go only in `M  ISO`.
+- **`guess_bonds` rules.** Bonds come from covalent radii plus 0.45 Å.
+  A period-2 atom keeps an octet; another atom takes the lowest
+  valence that fits, or a charge of ±1. Bond orders come from an exact
+  backtracking matching, shorter bonds first, with up to three atoms
+  left unfilled. A neighbour of an unfilled atom then takes a higher
+  neutral valence (sulfone, phosphate) or a charge of +1 (nitro). A
+  carbocation passes its charge to the neighbour with the shortest bond,
+  so guanidinium is C(=N⁺) and not C⁺.
+- **`describe` of a Molfile in wasm** reads the file, writes the SMILES
+  of its molecule with the title after it, and describes that SMILES.
+  The report's `input` is that SMILES, and the drawing is mini-mol's
+  own layout, not the coordinates of the file. A read error has a
+  `line` and is a `MolfileError` in JavaScript.
+- **The worker keeps the last relaxation** after it ends, so that
+  `Run.export` can write its positions. The next `start` frees it.
+- **RDKit differences** (`crates/parse/tests/molfile_rdkit.rs`):
+  cubane in 3D (RDKit gives each carbon a configuration), the aziridine
+  nitrogen of `C[C@H]1CN1C` in 3D (RDKit does not read it from 3D), and
+  `CC1CCC(=CC(=O)O)CC1` in 3D (a crossed double bond; RDKit keeps the
+  ring carbon). The four isomers of 2,3,4-trihydroxyglutaric acid with
+  ends of the same configuration are compared without stereo at C3
+  (`SAME_ENDS`).
+
+### What was checked
+
+- **Tests.** `crates/parse/tests/`: `molfile.rs` (20 hand-written
+  fixtures, one for each refused feature and error, CRLF, `M  CHG`,
+  `M  ISO` and a skipped Sgroup), `molfile_rdkit.rs`,
+  `molfile_round_trip.rs` (2D, 3D, no coordinates, the 28 CCD fixtures
+  and the RDKit records), `sdf.rs` and `xyz.rs`. `guess_bonds` in
+  `crates/space/tests/guess_bonds.rs` (every CCD fixture, all atoms,
+  ideal coordinates) and `crates/sim/tests/guess_bonds.rs` (34
+  molecules from SMILES after minimisation).
+- **RDKit (2026.09.3).** 588 records, 196 molecules, each with no
+  coordinates, in 2D and in 3D. Every record gives the same molecule
+  as the source SMILES, with the stereo that RDKit perceives, except
+  the 3 differences above. Every hydrogen count agrees.
+- **RDKit reads what mini-mol writes.** `mm convert` of the 165 SMILES
+  of `molfile_rdkit.py` to SDF: all 165 2D records give RDKit the same
+  canonical SMILES as the source. In 3D, 164 records (one molecule, a
+  bridged bicycle, has no 3D guess): 3 differ. RDKit gives cubane
+  configurations, and it reads a C=N–H geometry from the positions of
+  guanidine and arginine, where mini-mol states none.
+- **PubChem.** The SDF of CIDs 1 to 1,000 (2D, written by OEChem):
+  every record reads, with no error and no warning, in 0.07 s in a
+  release build. 993 give the same canonical SMILES as RDKit. 5 differ
+  because RDKit reads a C=N–H geometry from the drawn hydrogen;
+  PubChem's own SMILES states none, as mini-mol does. 2 are
+  phenylmercury (CIDs 566 and 567), where mini-mol gives the mercury
+  an implicit hydrogen and RDKit gives it none.
 
 ---
 
