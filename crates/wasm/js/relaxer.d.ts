@@ -65,4 +65,11 @@ export interface Run {
   setTolerance(tolerance: number): void;
   /** Stops the relaxation. `done` then resolves with reason "stopped". */
   stop(): void;
+  /**
+   * Resolves with the current positions as the text of a file: an SDF
+   * record with the bonds, or an XYZ frame. It works while the relaxation
+   * runs and after it ends, until the next relaxation starts. Throws a
+   * RangeError if `format` is not "sdf" or "xyz".
+   */
+  export(format: "sdf" | "xyz"): Promise<string>;
 }

@@ -12,12 +12,15 @@
 //   const alcohols = mm.find("[OX2H][CX4]", "OCC(O)CO glycerol");
 //   alcohols.matches[0].atoms;      // [0, 1]: the atoms of the molecule
 //
+//   mm.molfile("CC(=O)O acetic acid"); // a V2000 Molfile in 2D
+//
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
 //
 //   const relaxation = mm.relax("C1CCCCC1 cyclohexane", { tolerance: 0.01 });
 //   while (relaxation.frame.state === "running") relaxation.step(100);
 //   relaxation.frame.energy;        // kcal/mol, at the minimum
+//   relaxation.export("sdf");       // the positions as an SDF record
 //   relaxation.free();
 //
 // A relaxation can take seconds. On a web page, run it in a worker with
@@ -34,6 +37,9 @@ const BESIDE = new URL("mini_mol.wasm", import.meta.url);
  * largest force on any atom at which it converges.
  */
 export const DEFAULT_TOLERANCE = 0.01;
+
+/** The codes of the file formats of `mm_relax_export`. */
+const EXPORTS = { sdf: 0, xyz: 1 };
 
 /** How many bytes say how long a result is, ahead of it. */
 const HEADER = 4;
@@ -75,6 +81,22 @@ export class SmartsError extends Error {
     this.column = error.column;
     /** The message with the pattern under it and a mark under the place. */
     this.pointed = error.pointed;
+  }
+}
+
+/** Why a Molfile could not be read. */
+export class MolfileError extends Error {
+  /**
+   * @param {string} input The Molfile that could not be read.
+   * @param {{message: string, line: number}} error
+   */
+  constructor(input, error) {
+    super(`line ${error.line}: ${error.message}`);
+    this.name = "MolfileError";
+    /** The Molfile that could not be read. */
+    this.input = input;
+    /** The line of `input` with the problem, counted from 1. */
+    this.line = error.line;
   }
 }
 
@@ -166,6 +188,27 @@ export class Relaxation {
     return this.#update(report);
   }
 
+  /**
+   * Returns the current positions of the atoms as the text of a file, with
+   * the title of the SMILES.
+   *
+   * @param {"sdf" | "xyz"} format `"sdf"`: an SDF record with the bonds.
+   *   `"xyz"`: an XYZ frame with only the elements and the positions.
+   * @returns {string}
+   * @throws {RangeError} If `format` is not `"sdf"` or `"xyz"`.
+   */
+  export(format) {
+    const code = EXPORTS[format];
+    if (code === undefined) {
+      throw new RangeError(`the format must be "sdf" or "xyz", not ${format}`);
+    }
+    const report = this.#calls.export(this.#live(), code);
+    if (!report.ok) {
+      throw new Error(report.error.message);
+    }
+    return report.text;
+  }
+
   /** Frees the relaxation's memory. A second call does nothing. */
   free() {
     if (this.#handle !== null) {
@@ -213,16 +256,45 @@ export class MiniMol {
    * rings, what kind of molecule it is, the names its atoms go by, and a
    * drawing of it.
    *
-   * @param {string} input The SMILES, as `mm` takes it: `CCO ethanol`.
+   * The input can also be a V2000 Molfile. The report then describes the
+   * molecule of the file, and its `input` is the SMILES of that molecule
+   * with the title of the file after it.
+   *
+   * @param {string} input The SMILES, as `mm` takes it: `CCO ethanol`, or
+   *   the text of a Molfile.
    * @returns {import("./mini-mol.d.ts").Report}
    * @throws {SmilesError} If `input` is not SMILES.
+   * @throws {MolfileError} If `input` is a Molfile that cannot be read.
    */
   describe(input) {
     const report = this.#call("mm_describe", input);
     if (!report.ok) {
-      throw new SmilesError(report.input, report.error);
+      throw "line" in report.error
+        ? new MolfileError(report.input, report.error)
+        : new SmilesError(report.input, report.error);
     }
     return report;
+  }
+
+  /**
+   * Reads a SMILES string, with or without a title after it, and writes a
+   * V2000 Molfile of the molecule in 2D, with the coordinates of the
+   * drawing that `describe` makes. The title of the SMILES is the title of
+   * the file.
+   *
+   * @param {string} input The SMILES: `CC(=O)O acetic acid`.
+   * @returns {string} The text of the Molfile.
+   * @throws {SmilesError} If `input` is not SMILES.
+   * @throws {Error} If the molecule has more than 999 atoms or bonds.
+   */
+  molfile(input) {
+    const report = this.#call("mm_molfile", input);
+    if (!report.ok) {
+      throw "offset" in report.error
+        ? new SmilesError(report.input, report.error)
+        : new Error(report.error.message);
+    }
+    return report.molfile;
   }
 
   /**
@@ -291,10 +363,11 @@ export class MiniMol {
     if (!report.ok) {
       throw relaxError(report);
     }
-    const { mm_relax_step, mm_relax_set_tolerance, mm_relax_free } = this.#exports;
+    const { mm_relax_step, mm_relax_set_tolerance, mm_relax_export, mm_relax_free } = this.#exports;
     return new Relaxation(report, {
       step: (handle, steps) => this.#read(mm_relax_step(handle, steps)),
       setTolerance: (handle, value) => this.#read(mm_relax_set_tolerance(handle, value)),
+      export: (handle, format) => this.#read(mm_relax_export(handle, format)),
       free: (handle) => mm_relax_free(handle),
     });
   }

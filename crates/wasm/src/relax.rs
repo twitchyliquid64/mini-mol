@@ -11,7 +11,8 @@
 
 use mm_core::Molecule;
 use mm_draw::Rgb;
-use mm_parse::smiles;
+use mm_parse::molfile::{self, Header};
+use mm_parse::{sdf, smiles, xyz};
 use mm_sim::{Fire, Uff};
 use mm_space::{Conformer, add_hydrogens};
 
@@ -84,8 +85,19 @@ impl std::error::Error for InvalidTolerance {}
 #[derive(Debug, Clone)]
 pub struct Relaxation {
     molecule: Molecule,
+    /// The title after the SMILES, or an empty string.
+    title: String,
     fire: Fire<Uff>,
     tolerance: Tolerance,
+}
+
+/// The file formats of [`Relaxation::export`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Export {
+    /// One SDF record with 3D coordinates.
+    Sdf,
+    /// One XYZ frame.
+    Xyz,
 }
 
 /// The state of a relaxation, as a frame reports it.
@@ -164,6 +176,7 @@ impl Relaxation {
         let relaxation = Relaxation {
             fire: Fire::new(uff, &facing),
             molecule: with_hydrogens.molecule,
+            title: parsed.name().unwrap_or("").to_owned(),
             tolerance,
         };
         let report = Json::object([
@@ -205,6 +218,30 @@ impl Relaxation {
     /// Returns the tolerance at which the relaxation converges.
     pub fn tolerance(&self) -> Tolerance {
         self.tolerance
+    }
+
+    /// Returns the molecule at its current positions as the text of a file
+    /// in `format`, with the title of the SMILES.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message if a position is not finite, if the positions no
+    /// longer show the stereo of the molecule, or if the molecule has too
+    /// many atoms or bonds for a Molfile.
+    pub fn export(&self, format: Export) -> Result<String, String> {
+        let positions = self.fire.positions().map_err(|e| e.to_string())?;
+        let conformer = Conformer::new(&self.molecule, &positions).map_err(|e| e.to_string())?;
+        match format {
+            Export::Sdf => {
+                let header = Header {
+                    title: &self.title,
+                    comment: "",
+                };
+                let text = molfile::write_space(conformer, &header).map_err(|e| e.to_string())?;
+                Ok(sdf::write([(text.as_str(), &[][..])]))
+            }
+            Export::Xyz => Ok(xyz::write(conformer, &self.title)),
+        }
     }
 
     fn state(&self) -> State {
@@ -268,6 +305,20 @@ mod tests {
         assert_eq!(report.matches(r#""added":true"#).count(), 6);
         assert!(report.contains(r#""type":"O_3""#), "{report}");
         assert!(report.contains(r#""state":"running""#), "{report}");
+    }
+
+    #[test]
+    fn the_positions_export_as_sdf_and_xyz() {
+        let (mut relaxation, _) =
+            Relaxation::start("N[C@@H](C)C(=O)O alanine", Tolerance::default()).unwrap();
+        relaxation.step(100);
+        let sdf = relaxation.export(Export::Sdf).unwrap();
+        let record = mm_parse::sdf::parse(&sdf).unwrap().remove(0);
+        assert_eq!(record.molfile.title(), "alanine");
+        let alanine = smiles::parse("N[C@@H](C)C(=O)O").unwrap().into_molecule();
+        assert!(record.molfile.molecule().is_same_molecule(&alanine));
+        let xyz = relaxation.export(Export::Xyz).unwrap();
+        assert!(xyz.starts_with("13\nalanine\n"), "{xyz}");
     }
 
     #[test]

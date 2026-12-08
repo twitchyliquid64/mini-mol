@@ -1,10 +1,13 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has three functions and one type:
+//! The module has four functions and one type:
 //!
-//! - [`describe()`] parses a SMILES string and returns everything the other
-//!   crates can calculate about the molecule, as JSON.
+//! - [`describe()`] parses a SMILES string or a Molfile and returns
+//!   everything the other crates can calculate about the molecule, as
+//!   JSON.
+//! - [`molfile()`] parses a SMILES string and returns a 2D Molfile of the
+//!   molecule.
 //! - [`shape()`] parses a molecule with 3D coordinates (a component of the
 //!   PDB Chemical Component Dictionary) and returns the atom positions and
 //!   the electrostatic potential of the partial charges around the
@@ -15,25 +18,28 @@
 //!   takes steps in groups and returns the positions of the atoms after
 //!   each group, so that a web page can show the minimisation as it runs.
 //!   A minimisation can take seconds, so a page runs it in a web worker
-//!   (`js/relax-worker.js`).
+//!   (`js/relax-worker.js`). [`Relaxation::export`] writes the current
+//!   positions as an SDF record or an XYZ frame.
 //!
-//! The page in `demo/` uses all four.
+//! The page in `demo/` uses all of them.
 //!
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports nine functions and its memory. Strings are passed as
+//! host. It exports eleven functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
 //! - `mm_alloc(len) -> ptr`: allocates `len` bytes for the caller to fill.
-//! - `mm_free(ptr, len)`: frees memory that `mm_alloc`, `mm_describe` or
-//!   `mm_shape` returned.
+//! - `mm_free(ptr, len)`: frees memory that `mm_alloc` or a function that
+//!   returns a result returned.
 //! - `mm_describe(ptr, len) -> ptr`: reads `len` bytes of SMILES at `ptr`
 //!   and returns the report. The result is the length of the report in
 //!   bytes as a 4-byte little-endian integer, followed by that many bytes
 //!   of JSON. The caller must free all `4 + length` bytes of the result,
 //!   and its own input.
+//! - `mm_molfile(ptr, len) -> ptr`: the same as `mm_describe`. Returns the
+//!   report of [`molfile()`].
 //! - `mm_shape(ptr, len) -> ptr`: the same as `mm_describe`, for `len`
 //!   bytes of CIF. Returns the report of [`shape()`].
 //! - `mm_find(pattern_ptr, pattern_len, ptr, len, flags) -> ptr`: the same
@@ -49,12 +55,16 @@
 //!   the same layout as the result of `mm_describe`.
 //! - `mm_relax_set_tolerance(handle, tolerance) -> ptr`: changes the
 //!   tolerance of the relaxation and returns `{"ok":true,"frame":...}`.
+//! - `mm_relax_export(handle, format) -> ptr`: returns the current
+//!   positions of the relaxation as `{"ok":true,"text":...}`: an SDF
+//!   record for the format 0, an XYZ frame for 1.
 //! - `mm_relax_free(handle)`: ends the relaxation and frees its memory.
 //!   A handle that is not in use is ignored.
 //!
 //! To build the module, run `crates/wasm/build.sh`. The script puts the
 //! module in the same directory as the JavaScript.
 
+mod files;
 mod find;
 mod json;
 mod relax;
@@ -63,9 +73,10 @@ mod shape;
 
 use std::cell::RefCell;
 
+pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
 pub use json::Json;
-pub use relax::{InvalidTolerance, Relaxation, Tolerance};
+pub use relax::{Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
 pub use shape::shape;
 
@@ -249,6 +260,51 @@ fn failure(input: Option<&str>, message: &str) -> Json {
     }
     report.push("error", Json::object([("message", message.into())]));
     report
+}
+
+/// Returns the current positions of the relaxation with handle `handle`
+/// as a file: an SDF record if `format` is 0, an XYZ frame if it is 1.
+/// The report is `{"ok":true,"text":...}`, or `ok` is `false` with an
+/// `error` if no relaxation has the handle, the format is not 0 or 1, or
+/// the positions cannot be written. The result has the same layout as the
+/// result of [`mm_describe`]. Free the result with [`mm_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn mm_relax_export(handle: u32, format: u32) -> *mut u8 {
+    let format = match format {
+        0 => Some(Export::Sdf),
+        1 => Some(Export::Xyz),
+        _ => None,
+    };
+    let report = match format {
+        None => failure(None, "the format must be 0 (SDF) or 1 (XYZ)"),
+        Some(format) => {
+            let exported = RELAXATIONS.with_borrow(|relaxations| {
+                let index = usize::try_from(handle).ok()?.checked_sub(1)?;
+                let relaxation = relaxations.get(index)?.as_ref()?;
+                Some(relaxation.export(format))
+            });
+            match exported {
+                None => failure(None, &format!("no relaxation has the handle {handle}")),
+                Some(Err(message)) => failure(None, &message),
+                Some(Ok(text)) => Json::object([("ok", true.into()), ("text", text.into())]),
+            }
+        }
+    };
+    leak(result(&report))
+}
+
+/// Calls [`molfile()`] on the SMILES in the `len` bytes at `ptr`. The result
+/// has the same layout as the result of [`mm_describe`]. Free the result
+/// with [`mm_free`].
+///
+/// # Safety
+///
+/// `ptr` must point to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_molfile(ptr: *const u8, len: usize) -> *mut u8 {
+    // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
+    let input = unsafe { std::slice::from_raw_parts(ptr, len) };
+    leak(result(&molfile(&String::from_utf8_lossy(input))))
 }
 
 /// Ends the relaxation with handle `handle` and frees its memory. Does

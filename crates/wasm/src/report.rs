@@ -28,9 +28,15 @@ use crate::Json;
 /// Parses `input`, a SMILES string with an optional title after it, and
 /// returns a full description of the molecule.
 ///
+/// `input` can also be a V2000 Molfile. The report then describes the
+/// SMILES that mini-mol writes for the molecule of the file, with the
+/// title of the file, and `input` in the report is that SMILES. The atoms
+/// are in the order of that SMILES, not the order of the file.
+///
 /// The return value is a JSON object. If `ok` is `true`, the other members
 /// are the report. If `ok` is `false`, `error` gives the reason that
-/// `input` could not be parsed, and the position of the error.
+/// `input` could not be parsed, and the position of the error: for a
+/// Molfile, its `line`.
 /// `js/mini-mol.d.ts` declares the type of the report for JavaScript.
 ///
 /// ```
@@ -41,6 +47,12 @@ use crate::Json;
 /// assert!(report.contains(r#""message":"branch not closed""#));
 /// ```
 pub fn describe(input: &str) -> Json {
+    if crate::files::is_molfile(input) {
+        return match crate::files::molfile_smiles(input) {
+            Ok(written) => describe(&written),
+            Err(report) => report,
+        };
+    }
     let input = input.trim();
     match smiles::parse(input) {
         Ok(parsed) => report(input, &parsed),

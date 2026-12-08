@@ -13,6 +13,7 @@
 //   run.setTolerance(0.1);                     // converge at 0.1 kcal/mol/Å
 //   const { frame, reason } = await run.done; // reason: "converged", ...
 //   run.stop();                                // stops it early
+//   const sdf = await run.export("sdf");       // the positions as a file
 //
 // The types are in relaxer.d.ts.
 
@@ -31,6 +32,10 @@ export class Relaxer {
   #next = 1;
   /** The callbacks of the relaxation in progress, or null. */
   #current = null;
+  /** The number of the next export request. */
+  #request = 1;
+  /** The callbacks of each export without a reply, by request. */
+  #exports = new Map();
 
   /**
    * Starts the worker.
@@ -45,8 +50,10 @@ export class Relaxer {
     this.#worker = new Worker(WORKER, { type: "module" });
     this.#worker.addEventListener("message", ({ data }) => this.#receive(data));
     this.#worker.addEventListener("error", (event) => {
-      this.#current?.reject(new Error(`the relax worker failed: ${event.message}`));
+      const error = new Error(`the relax worker failed: ${event.message}`);
+      this.#current?.reject(error);
       this.#current = null;
+      this.#rejectExports(error);
     });
   }
 
@@ -85,6 +92,16 @@ export class Relaxer {
         this.#worker.postMessage({ type: "tolerance", id, tolerance: value });
       },
       stop: () => this.#worker.postMessage({ type: "stop", id }),
+      export: (format) => {
+        if (format !== "sdf" && format !== "xyz") {
+          throw new RangeError(`the format must be "sdf" or "xyz", not ${format}`);
+        }
+        const request = this.#request++;
+        return new Promise((resolve, reject) => {
+          this.#exports.set(request, { resolve, reject });
+          this.#worker.postMessage({ type: "export", id, request, format });
+        });
+      },
     };
   }
 
@@ -93,9 +110,27 @@ export class Relaxer {
     this.#worker.terminate();
     this.#current?.resolve({ frame: null, reason: "stopped" });
     this.#current = null;
+    this.#rejectExports(new Error("the relax worker is terminated"));
+  }
+
+  /** Rejects every export without a reply. */
+  #rejectExports(error) {
+    for (const { reject } of this.#exports.values()) reject(error);
+    this.#exports.clear();
   }
 
   #receive(data) {
+    // A reply to an export can arrive after the relaxation ends.
+    if (data.type === "exported") {
+      const pending = this.#exports.get(data.request);
+      this.#exports.delete(data.request);
+      if (data.error === null) {
+        pending?.resolve(data.text);
+      } else {
+        pending?.reject(new Error(data.error));
+      }
+      return;
+    }
     const current = this.#current;
     // A message about an earlier relaxation is out of date.
     if (current === null || current.id !== data.id) {

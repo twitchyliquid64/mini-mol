@@ -10,8 +10,16 @@ export function load(
 ): Promise<MiniMol>;
 
 export class MiniMol {
-  /** Everything about the molecule `input` writes: `CCO ethanol`. */
+  /**
+   * Everything about the molecule `input` writes: `CCO ethanol`. The
+   * input can also be the text of a V2000 Molfile.
+   */
   describe(input: string): Report;
+  /**
+   * A V2000 Molfile of the molecule `input` writes, in 2D, with the
+   * coordinates of the drawing of `describe`.
+   */
+  molfile(input: string): string;
   /**
    * The matches of the SMARTS `pattern` in the molecule of `input`. With `all`, every map from the pattern's atoms to the
    * molecule's, not one for each set of atoms. With `stereo`, the
@@ -58,6 +66,11 @@ export class Relaxation implements RelaxReport {
    * largest force is above the new tolerance.
    */
   setTolerance(tolerance: number): Frame;
+  /**
+   * The current positions as the text of a file: an SDF record with the
+   * bonds, or an XYZ frame.
+   */
+  export(format: "sdf" | "xyz"): string;
   /** Frees the relaxation's memory. A second call does nothing. */
   free(): void;
   [Symbol.dispose](): void;
@@ -224,6 +237,14 @@ export class SmartsError extends Error {
   column: number;
   /** The message with the pattern under it and a mark under the place. */
   pointed: string;
+}
+
+/** Why a Molfile could not be read. */
+export class MolfileError extends Error {
+  /** The Molfile that could not be read. */
+  input: string;
+  /** The line of `input` with the problem, counted from 1. */
+  line: number;
 }
 
 export class SmilesError extends Error {

@@ -216,7 +216,8 @@
   </header>
 
   <div id="flat" role="tabpanel" aria-labelledby="tab-flat">
-  <p class="lead">Type a molecule as SMILES, with a name after it if you like.</p>
+  <p class="lead">Type a molecule as SMILES, with a name after it if you like, or
+    <label class="chip" role="button" tabindex="0" id="open-mol">open a .mol file<input id="mol-file" type="file" accept=".mol,.sdf,text/plain" hidden></label></p>
   <input id="input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
          aria-label="A molecule, as SMILES" placeholder="Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine">
   <div id="examples"></div>
@@ -270,6 +271,8 @@
              aria-label="A molecule to relax, as SMILES" placeholder="C1CCCCC1 cyclohexane">
       <button class="chip" type="button" id="relax-go">relax</button>
       <button class="chip" type="button" id="relax-stop" disabled>stop</button>
+      <button class="chip" type="button" id="relax-sdf" disabled>download .sdf</button>
+      <button class="chip" type="button" id="relax-xyz" disabled>download .xyz</button>
     </div>
     <div id="relax-controls">
       <label class="pace" for="relax-pace">speed
@@ -294,7 +297,7 @@
 </main>
 
 <script type="module">
-import { load, RelaxError, ShapeError, SmartsError, SmilesError } from "../js/mini-mol.js";
+import { load, MolfileError, RelaxError, ShapeError, SmartsError, SmilesError } from "../js/mini-mol.js";
 import { Relaxer } from "../js/relaxer.js";
 
 const EXAMPLES = [
@@ -328,6 +331,16 @@ function h(tag, attrs, ...children) {
   node.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
   return node;
 }
+
+/** Makes the browser save `text` as a file called `name`. */
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  h("a", { href: url, download: name }).click();
+  URL.revokeObjectURL(url);
+}
+
+/** A file name from a title: its letters and digits, or `fallback`. */
+const fileName = (title, fallback) => (title ?? "").trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || fallback;
 
 const none = () => h("span", { class: "none" }, "–");
 const or = (value) => (value === null || value === undefined || value === "" ? none() : String(value));
@@ -385,6 +398,16 @@ function summary(r) {
       + r.possibleStereo.doubleBonds.filter((d) => !d.stated).length, "stereo element")));
   row("SMILES", h("code", null, r.smiles));
   row("canonical", h("code", null, r.canonical));
+  const save = h("button", { class: "chip", type: "button" }, "download .mol");
+  save.addEventListener("click", () => {
+    try {
+      download(`${fileName(r.name, "molecule")}.mol`, mm.molfile(r.input));
+    } catch (e) {
+      $("error").textContent = `mini-mol failed: ${e.message}`;
+      $("error").hidden = false;
+    }
+  });
+  row("file", save);
 
   return [
     h("p", { id: "title" }, r.name ?? c.is ?? formula(r.formula.text)),
@@ -920,6 +943,24 @@ function show(input) {
   }
 }
 
+// A Molfile becomes the SMILES of its molecule, with its title, in the input.
+$("mol-file").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (!file || !mm) return;
+  try {
+    set(mm.describe(await file.text()).input);
+  } catch (e) {
+    $("error").textContent = e instanceof MolfileError
+      ? `${file.name}, ${e.message}`
+      : `mini-mol failed: ${e.message}`;
+    $("error").hidden = false;
+  }
+});
+$("open-mol").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") $("mol-file").click();
+});
+
 function set(input) {
   $("input").value = input;
   history.replaceState(null, "", input ? `#${encodeURIComponent(input)}` : location.pathname);
@@ -1264,6 +1305,8 @@ const relax = (() => {
   // The worker starts on the first relaxation, not when the page loads.
   let relaxer = null;
   let run = null;
+  // The latest relaxation, which the worker keeps for an export after it ends.
+  let latest = null;
   let report = null;
   // The last frame shown, to decide whether a new tolerance needs more steps.
   let last = null;
@@ -1299,8 +1342,9 @@ const relax = (() => {
     if (run) {
       run.setTolerance(tolerance());
     } else if (last && last.force > tolerance()) {
-      // The relaxation has ended, and the worker has freed it. The new
-      // tolerance needs more steps, so relax the molecule again.
+      // The relaxation has ended, and a new tolerance does not start it
+      // again. The new tolerance needs more steps, so relax the molecule
+      // again.
       start($("relax-input").value);
     }
   });
@@ -1419,12 +1463,18 @@ const relax = (() => {
         report = begun;
         energies = [];
         recent = [];
+        if (run === mine) {
+          latest = { run: mine, name: fileName(begun.name, "relaxed") };
+          $("relax-sdf").disabled = $("relax-xyz").disabled = false;
+        }
         view.show(model(begun.frame.positions));
         show(begun.frame, null);
       },
       onFrame: (frame) => show(frame, null),
     });
     run = mine;
+    latest = null;
+    $("relax-sdf").disabled = $("relax-xyz").disabled = true;
     try {
       const { frame, reason } = await mine.done;
       if (frame && run === mine) {
@@ -1452,6 +1502,17 @@ const relax = (() => {
     if (event.key === "Enter") start(event.target.value);
   });
   $("relax-stop").addEventListener("click", () => run?.stop());
+  for (const format of ["sdf", "xyz"]) {
+    $(`relax-${format}`).addEventListener("click", async () => {
+      if (latest === null) return;
+      const { run: exported, name } = latest;
+      try {
+        download(`${name}.${format}`, await exported.export(format));
+      } catch (e) {
+        fail(`mini-mol failed: ${e.message}`);
+      }
+    });
+  }
   $("relax-examples").append(...RELAX_EXAMPLES.map(([name, smiles]) => {
     const button = h("button", { class: "chip", type: "button" }, name);
     button.addEventListener("click", () => {

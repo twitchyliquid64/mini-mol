@@ -4,7 +4,9 @@
 // this file directly.
 //
 // The worker runs one relaxation at a time. A new "start" message stops
-// the relaxation in progress.
+// the relaxation in progress. The worker keeps the latest relaxation after
+// it ends, so that an "export" message can write its positions, and frees
+// it on the next "start" message.
 //
 // Messages to the worker:
 //   { type: "start", id, smiles, wasm, tolerance, stepsPerSecond, frameInterval, maxSteps }
@@ -17,12 +19,17 @@
 //   { type: "pace", id, stepsPerSecond }   changes the pace of a relaxation
 //   { type: "tolerance", id, tolerance }   changes its tolerance
 //   { type: "stop", id }
+//   { type: "export", id, request, format }
+//       format: "sdf" or "xyz". request: a number that the reply repeats.
 // Messages from the worker, each with the `id` of its "start" message:
 //   { type: "begin", id, report }    the atoms, the bonds and frame 0
 //   { type: "frame", id, frame }     after each group of steps
 //   { type: "done", id, frame, reason }
 //       reason: "converged", "diverged", "maxSteps" or "stopped"
 //   { type: "error", id, error }     the relaxation did not start
+//   { type: "exported", id, request, text, error }
+//       text: the file, or null if the export failed. error: the message
+//       if the export failed, otherwise null.
 //
 // The positions of a frame arrive as a Float64Array: x, y and z of each
 // atom in turn.
@@ -35,11 +42,19 @@ let module = null;
 /** The relaxation in progress, or null. */
 let current = null;
 
+/** The latest relaxation, `{ id, relaxation }`, or null. */
+let kept = null;
+
 self.addEventListener("message", ({ data }) => {
   switch (data.type) {
     case "start":
       stop();
+      kept?.relaxation.free();
+      kept = null;
       begin(data);
+      break;
+    case "export":
+      exportFile(data);
       break;
     case "pace":
       if (current?.id === data.id) {
@@ -60,6 +75,21 @@ self.addEventListener("message", ({ data }) => {
       break;
   }
 });
+
+/** Writes the positions of the kept relaxation and posts the file. */
+function exportFile({ id, request, format }) {
+  const reply = { request, text: null, error: null };
+  if (kept?.id !== id) {
+    reply.error = "the relaxation is no longer kept";
+  } else {
+    try {
+      reply.text = kept.relaxation.export(format);
+    } catch (error) {
+      reply.error = String(error.message ?? error);
+    }
+  }
+  post("exported", id, reply);
+}
 
 /** Stops the relaxation in progress, if there is one. */
 function stop() {
@@ -90,6 +120,7 @@ async function begin({ id, smiles, tolerance, stepsPerSecond, frameInterval, max
   try {
     relaxation = mm.relax(smiles, run.tolerance === undefined ? {} : { tolerance: run.tolerance });
     run.relaxation = relaxation;
+    kept = { id, relaxation };
   } catch (error) {
     post("error", id, { error: describeError(error) });
     current = null;
@@ -102,8 +133,8 @@ async function begin({ id, smiles, tolerance, stepsPerSecond, frameInterval, max
     post("begin", id, { report: { ...report, frame: transferable(frame) } });
     await loop(run, relaxation, { frameInterval, maxSteps });
   } finally {
+    // The relaxation stays in `kept` for "export" messages.
     run.relaxation = null;
-    relaxation.free();
     if (current === run) {
       current = null;
     }
