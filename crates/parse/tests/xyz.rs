@@ -93,3 +93,51 @@ fn positions_for_a_molecule_that_does_not_fit() {
     let methanol = smiles::parse("CO").unwrap().into_molecule();
     assert!(frame.positions_for(&methanol).is_ok());
 }
+
+#[test]
+fn crlf_line_ends() {
+    let frames = xyz::parse("2\r\nwater \r\nO 0 0 0\r\nH 0.96 0 0\r\n\r\n").unwrap();
+    assert_eq!(frames.len(), 1);
+    assert_eq!(frames[0].comment, "water");
+    assert_eq!(frames[0].elements, [Element::Oxygen, Element::Hydrogen]);
+    assert_eq!(frames[0].points[1], Point3::new(0.96, 0.0, 0.0));
+    let error = xyz::parse("1\r\n\r\nC 0 0\r\n").unwrap_err();
+    assert_eq!((error.line, error.kind), (3, ErrorKind::MissingCoordinate));
+}
+
+#[test]
+fn a_file_with_no_line_break_at_the_end() {
+    let frames = xyz::parse("1\nmethane\nC 0 0 0").unwrap();
+    assert_eq!(frames[0].elements, [Element::Carbon]);
+    let error = |text: &str| {
+        let e = xyz::parse(text).unwrap_err();
+        (e.line, e.kind)
+    };
+    assert_eq!(error("1"), (2, ErrorKind::Truncated("comment line")));
+    assert_eq!(
+        error("2\n\nC 0 0 0"),
+        (4, ErrorKind::Truncated("atom lines"))
+    );
+    assert_eq!(error("1\n\nC 0 0"), (3, ErrorKind::MissingCoordinate));
+}
+
+#[test]
+fn line_errors_that_are_not_coordinates() {
+    let error = |text: &str| {
+        let e = xyz::parse(text).unwrap_err();
+        (e.line, e.kind)
+    };
+    assert_eq!(error("1\n\n   \n"), (3, ErrorKind::MissingCoordinate));
+    assert_eq!(
+        error("1\n\n0 0 0 0\n"),
+        (3, ErrorKind::UnknownElement("0".to_owned()))
+    );
+    assert_eq!(
+        error("1\n\nC 0 0 0\n\n1\n\nC 0 0 0\n"),
+        (4, ErrorKind::InvalidCount(String::new()))
+    );
+    assert_eq!(
+        error("  3 atoms\n"),
+        (1, ErrorKind::InvalidCount("3 atoms".to_owned()))
+    );
+}
