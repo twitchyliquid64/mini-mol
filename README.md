@@ -7,8 +7,8 @@ A small library for chemistry and molecular work: representing molecules, naming
 | Crate     | Role |
 |-----------|------|
 | `mm-core` (`crates/core`) | The library: molecule representation, naming and rendering, canonical ranking and symmetry classes, and where stereo can be. Atoms have no names of their own; a numbering laid over a molecule is a `Locants`, a table from labels to atoms. |
-| `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read, write and canonical), SMARTS (read, into a substructure query), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. |
-| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, one shape laid over another with the RMSD between them, hydrogens given places, the surface a solvent can reach, and the turn that shows a shape broadside on. |
+| `mm-parse` (`crates/parse`) | Readers and writers for molecule formats, built on nom: SMILES (read, write and canonical), SMARTS (read, into a substructure query), CIF, and the PDB's Chemical Component Dictionary on top of CIF, with its coordinates and the stereo they show. Molfiles and SDF files (V2000), read and written in 2D, in 3D or with no coordinates, with stereo from wedges or from positions; and XYZ files. |
+| `mm-space` (`crates/space`) | Molecules in three dimensions. A molecule holds no coordinates; `Positions` is a place for each of its atoms and a `Conformer` the two together, which exists only if the coordinates show the stereo the molecule states. Distances, angles and dihedrals, rigid motion, stereo read from coordinates, the atoms near a place, clashes, one shape laid over another with the RMSD between them, hydrogens given places, the surface a solvent can reach, and the turn that shows a shape broadside on. Bonds, bond orders and charges guessed from elements and positions alone, as an XYZ file gives them (`guess_bonds`). |
 | `mm-structure` (`crates/structure`) | Structures as files of the PDB give them. An mmCIF file and the components its residues name become one `Molecule` for the whole file, bonded within residues, along chains and where the file connects them, with the models' coordinates, chains, residues, occupancies and temperature factors laid over it. Says what is missing from the model and where its stereo is not its components'. |
 | `mm-sim` (`crates/sim`) | The energy of a shape and what follows from it. The Universal Force Field, with parameters for every element, assigned to a molecule or refused with the atoms it has none for; minimisation, all at once or a step at a time (`Fire`); molecular dynamics by velocity Verlet; and partial charges as points, with the electric field they make around the molecule and the energy they have from each other. Takes only molecules whose every hydrogen is an atom with a place (`mm_space::AllAtom`), which `mm_space::add_hydrogens` makes. |
 | `mm-qm` (`crates/qm`) | Quantum mechanics, as a demonstration: restricted Hartree–Fock in the STO-3G basis, for hydrogen to argon, from where the nuclei are and how many electrons there are. Gives the energy, the orbitals' energies, Mulliken charges, the dipole and the electrostatic potential. The same numbers as PySCF to seven places. |
@@ -18,8 +18,8 @@ A small library for chemistry and molecular work: representing molecules, naming
 | `mm-layout` (`crates/layout`) | Two-dimensional coordinates for drawing a molecule: rings as regular polygons, common cages and steroids drawn as chemists draw them, zigzag chains, cis and trans kept, and a wedge for each tetrahedral centre. Also a first 3D guess from a layout (`Layout::to_3d_guess`), as a start for minimisation. |
 | `mm-draw` (`crates/draw`) | Drawing a molecule as a skeletal formula, from a layout: as SVG, or in braille characters for a terminal. And in three dimensions, from a conformer: balls and sticks in SVG. |
 | `mm-bio` (`crates/bio`) | Recognising amino acids, peptides, DNA and RNA in a molecule, and their sequences; building a peptide or a strand from its sequence; simple sugars; fatty acids, glycerides, phospholipids and steroids. |
-| `mm` (`crates/mm`) | A small command-line frontend over the others. |
-| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it, finds a SMARTS pattern in it, and turns one with coordinates about in three dimensions with the field of its charges around it. It also relaxes a molecule from SMILES into 3D by energy minimisation, in a web worker. |
+| `mm` (`crates/mm`) | A small command-line frontend over the others. `mm convert` turns SMILES, Molfiles, SDF and XYZ files into one another. |
+| `mm-wasm` (`crates/wasm`) | The others compiled to one WebAssembly module, with a JavaScript layer over it and a page that shows everything about a molecule typed into it, finds a SMARTS pattern in it, and turns one with coordinates about in three dimensions with the field of its charges around it. It also relaxes a molecule from SMILES into 3D by energy minimisation, in a web worker. Molfiles go in and out of the page, and a relaxed molecule comes out as SDF or XYZ. |
 
 ## Examples
 
@@ -243,6 +243,40 @@ println!("{:.1}°", ideal.angle(n, ca, c).unwrap().degrees());
 // The CCD marks CA as a stereocentre, and the coordinates say which hand.
 let l_alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule();
 assert!(alanine.molecule().is_same_molecule(&l_alanine));
+```
+
+Write a molecule as a Molfile, and read it back. A drawing gives 2D coordinates with a wedge at each stereocentre, and the stereo comes back from the wedges (`mm-parse`, `mm-layout`):
+
+```rust
+use mm_parse::molfile::{self, Header};
+
+let alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule();
+let layout = mm_layout::layout(&alanine);
+let header = Header { title: "L-alanine", ..Header::default() };
+let text = molfile::write_flat(&layout, &header).unwrap();
+assert!(text.contains("V2000"));
+
+let read = molfile::parse(&text).unwrap();
+assert_eq!(read.title(), "L-alanine");
+assert!(read.molecule().is_same_molecule(&alanine));
+assert!(read.layout().is_some());
+```
+
+An XYZ file has only elements and positions. Guess the bonds, their orders and the charges from the distances, and the stereo from the positions (`mm-parse`, `mm-space`):
+
+```rust
+let xyz = "\
+3
+water
+O   0.000   0.000   0.117
+H   0.000   0.757  -0.467
+H   0.000  -0.757  -0.467
+";
+let frame = &mm_parse::xyz::parse(xyz).unwrap()[0];
+assert_eq!(frame.comment, "water");
+let guessed = mm_space::guess_bonds(&frame.elements, &frame.points, 0).unwrap();
+let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+assert!(guessed.molecule().is_same_molecule(&water));
 ```
 
 Put a molecule in space. A conformer has the hand its molecule states, so coordinates of the mirror image are refused, and moving one changes nothing about it (`mm-space`):
@@ -751,6 +785,13 @@ purine.C8  C#3
 
 ```console
 $ mm draw 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' -o caffeine.svg
+```
+
+`mm convert` reads SMILES (a `.smi` file, one molecule to a line), a Molfile, an SDF file or an XYZ file, and writes any of them. With `--3d`, a molecule with no 3D positions gets them, minimised by UFF. An XYZ file has no bonds, so `mm convert` guesses them from the distances; `--charge` gives the total charge:
+
+```console
+$ mm convert caffeine.smi -o caffeine.sdf --3d
+$ mm convert water.xyz -o water.mol
 ```
 
 `mm shape` takes a molecule with coordinates, a component of the PDB's Chemical Component Dictionary (<https://files.rcsb.org/ligands/download/ALA.cif>), and draws it in three dimensions with `-o`:
