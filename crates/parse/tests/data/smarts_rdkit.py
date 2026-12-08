@@ -87,6 +87,8 @@ MOLECULES = {
     "ethene": "C=C",
     "carbon dioxide": "O=C=O",
     "zinc acetate": "CC(=O)[O-].CC(=O)[O-].[Zn+2]",
+    "selenophene": "c1cc[se]c1",
+    "tellurophene": "C1=C[Te]C=C1",
 }
 
 PATTERNS = [
@@ -118,6 +120,8 @@ PATTERNS = [
     "[#43]", "[Ho]", "[C,Ho]", "[!#43;O]",
     # A two-letter symbol that starts with Z is an element.
     "[Zn]", "[Zn+2]", "[Zn,Fe]",
+    # An uppercase symbol outside the organic subset is the element only.
+    "[Se]", "[se]", "[Te]", "[As]", "[Se,Te;R]", "[Se;A]", "[#34;a]",
 ]
 
 CHIRAL = [

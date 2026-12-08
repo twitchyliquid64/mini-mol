@@ -110,7 +110,7 @@ fn h_is_hydrogen_only_first_and_alone() {
         first_atom("[CH]"),
         Expr::And(vec![aliphatic(Element::Carbon), p(A::TotalHydrogens(1))])
     );
-    assert_eq!(first_atom("[Hg]"), aliphatic(Element::Mercury));
+    assert_eq!(first_atom("[Hg]"), p(A::Element(Element::Mercury)));
 }
 
 #[test]
@@ -199,11 +199,25 @@ fn double_bond_geometry() {
 }
 
 #[test]
+fn a_symbol_outside_the_organic_subset_is_the_element_only() {
+    assert_eq!(first_atom("[Cl]"), aliphatic(Element::Chlorine));
+    assert_eq!(first_atom("[B]"), aliphatic(Element::Boron));
+    assert_eq!(first_atom("[Se]"), p(A::Element(Element::Selenium)));
+    assert_eq!(first_atom("[se]"), aromatic(Element::Selenium));
+    let selenophene = mm_parse::smiles::parse("c1cc[se]c1")
+        .unwrap()
+        .into_molecule();
+    let target = mm_query::Target::new(&selenophene).unwrap();
+    assert!(parse("[Se]").unwrap().has_match(&target));
+    assert!(!parse("[Se;A]").unwrap().has_match(&target));
+}
+
+#[test]
 fn zinc_and_zirconium_are_not_the_rdkit_primitive_z() {
-    assert_eq!(first_atom("[Zn]"), aliphatic(Element::Zinc));
+    assert_eq!(first_atom("[Zn]"), p(A::Element(Element::Zinc)));
     assert_eq!(
         first_atom("[Zr+4]"),
-        Expr::And(vec![aliphatic(Element::Zirconium), p(A::Charge(4))])
+        Expr::And(vec![p(A::Element(Element::Zirconium)), p(A::Charge(4))])
     );
     assert!(matches!(
         error("[Z2]").1,
@@ -222,7 +236,7 @@ fn unsupported_elements_match_no_atom() {
         );
     }
     let either = first_atom("[Fe,Ho]");
-    assert_eq!(either, Expr::Or(vec![aliphatic(Element::Iron), none]));
+    assert_eq!(either, Expr::Or(vec![p(A::Element(Element::Iron)), none]));
 
     let molecule = mm_parse::smiles::parse("[Fe]C").unwrap().into_molecule();
     let target = mm_query::Target::new(&molecule).unwrap();

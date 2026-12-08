@@ -16,7 +16,10 @@
 //!   `!` (not), `&` (and, high precedence), `,` (or) and `;` (and, low
 //!   precedence). Two primitives with no operator between them have `&`
 //!   between them. The primitives are in [`AtomPrimitive`]. The reader also
-//!   reads the RDKit extension `^0` to `^3` (hybridisation).
+//!   reads the RDKit extension `^0` to `^3` (hybridisation). An uppercase
+//!   element symbol is an aliphatic atom for the organic subset (`[C]`,
+//!   `[Cl]`). For the other elements it is the element only, aromatic or
+//!   not, as in RDKit: `[Se]` matches the selenium of selenophene.
 //! - **`H` in brackets** is the hydrogen element when it is the first
 //!   primitive, after an optional isotope, and the next character is `]`,
 //!   `+`, `-` or `:`, as in `[H]`, `[2H]` and `[H+]`. In all other
@@ -564,6 +567,21 @@ fn element_expr(symbol: &str, aromatic: bool) -> Expr<AtomPrimitive> {
     Expr::And(vec![AtomPrimitive::Element(element).into(), kind.into()])
 }
 
+/// Returns the expression of an uppercase element symbol in brackets. A
+/// symbol of the organic subset (B, C, N, O, P, S, F, Cl, Br, I) is the
+/// aliphatic atom of the element. Any other symbol is the element alone,
+/// aromatic or not, as in RDKit: `[Se]` also matches the selenium of
+/// selenophene.
+fn bracket_symbol(symbol: &str) -> Expr<AtomPrimitive> {
+    const ORGANIC: &[&str] = &["B", "C", "N", "O", "P", "S", "F", "Cl", "Br", "I"];
+    if ORGANIC.contains(&symbol) {
+        element_expr(symbol, false)
+    } else {
+        let element = Element::from_symbol(symbol).expect("the caller passes a known symbol");
+        AtomPrimitive::Element(element).into()
+    }
+}
+
 /// Parses a bracket atom: `[CH2]`, `[c,n;!R]`, `[$(C=O):1]`.
 fn bracket_atom(input: &str) -> Parsed<'_, ParsedAtom> {
     let (inside, _) = char('[').parse(input)?;
@@ -778,7 +796,7 @@ fn two_letter_symbol(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
             )),
             |s: &str| Element::from_symbol(s).is_some(),
         )
-        .map(|s| element_expr(s, false)),
+        .map(bracket_symbol),
         verify(
             recognize((
                 satisfy(|c| c.is_ascii_uppercase()),
@@ -798,7 +816,7 @@ fn one_letter_symbol(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
         verify(recognize(satisfy(|c| c.is_ascii_uppercase())), |s: &str| {
             Element::from_symbol(s).is_some()
         })
-        .map(|s| element_expr(s, false)),
+        .map(bracket_symbol),
         value(no_atom(), char('U')),
     ))
     .parse(input)
