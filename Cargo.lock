@@ -260,6 +260,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-standardise"
+version = "0.0.1"
+dependencies = [
+ "mm-algo",
+ "mm-core",
+ "mm-parse",
+ "mm-query",
+]
+
+[[package]]
 name = "mm-structure"
 version = "0.0.1"
 dependencies = [

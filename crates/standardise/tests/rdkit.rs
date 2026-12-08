@@ -1,0 +1,61 @@
+//! Compares each operation with the result that RDKit gives, from
+//! `data/standardise_rdkit.tsv`. `data/standardise_rdkit.py` makes the
+//! file.
+
+mod common;
+
+use common::{apply, parse, rows};
+use mm_parse::smiles;
+
+/// The cases where mm-standardise and RDKit give different molecules on
+/// purpose: the operation, the input SMILES, the canonical SMILES of the
+/// result of mm-standardise, and the reason.
+const DIFFERENCES: &[(&str, &str, &str, &str)] = &[];
+
+#[test]
+fn every_operation_agrees_with_rdkit() {
+    let mut failures = Vec::new();
+    let mut seen = vec![false; DIFFERENCES.len()];
+    let mut count = 0;
+    for (operation, input, expected) in rows() {
+        count += 1;
+        let got = apply(operation, &parse(input)).unwrap();
+        let name = smiles::write_canonical(&got).unwrap();
+        let known = DIFFERENCES
+            .iter()
+            .position(|&(op, from, _, _)| (op, from) == (operation, input));
+        if let Some(at) = known {
+            seen[at] = true;
+        }
+        match (got.is_same_molecule(&parse(expected)), known) {
+            (true, None) => {}
+            (true, Some(_)) => failures.push(format!(
+                "{operation} {input}: is in DIFFERENCES but agrees with RDKit"
+            )),
+            (false, None) => {
+                failures.push(format!("{operation} {input}: got {name}, RDKit {expected}"));
+            }
+            (false, Some(at)) if name != DIFFERENCES[at].2 => failures.push(format!(
+                "{operation} {input}: got {name}, DIFFERENCES has {}",
+                DIFFERENCES[at].2
+            )),
+            (false, Some(_)) => {}
+        }
+    }
+    failures.extend(
+        DIFFERENCES
+            .iter()
+            .zip(&seen)
+            .filter(|&(_, &seen)| !seen)
+            .map(|(&(operation, input, _, _), _)| {
+                format!("{operation} {input}: is in DIFFERENCES but not in the table")
+            }),
+    );
+    assert!(count > 0, "the table is empty");
+    assert!(
+        failures.is_empty(),
+        "{} of {count} rows:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
