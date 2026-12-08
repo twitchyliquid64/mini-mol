@@ -15,6 +15,8 @@
 //!   written.
 //! - [`smarts`]: SMARTS patterns, such as `[OX2H][CX4]`, parsed into
 //!   [`mm_query::Query`]s for substructure search.
+//! - [`xyz`]: XYZ files, elements and 3D positions with no bonds, read
+//!   and written.
 
 pub mod ccd;
 pub mod cif;
@@ -23,6 +25,7 @@ pub mod molfile;
 pub mod sdf;
 pub mod smarts;
 pub mod smiles;
+pub mod xyz;
 
 /// Formats a parse error for display: the message, the input on the next
 /// line, and a caret under the character at byte `offset`.
