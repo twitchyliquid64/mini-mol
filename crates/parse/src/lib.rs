@@ -7,6 +7,8 @@
 //! - [`mmcif`]: mmCIF structure files, parsed into atom rows and the
 //!   connections that the file records. The `mm-structure` crate builds
 //!   molecules from them.
+//! - [`molfile`]: MDL Molfiles (V2000), read and written, with 2D or
+//!   3D coordinates.
 //! - [`smiles`]: SMILES strings, such as `CCO` and `c1ccccc1`, parsed and
 //!   written.
 //! - [`smarts`]: SMARTS patterns, such as `[OX2H][CX4]`, parsed into
@@ -15,6 +17,7 @@
 pub mod ccd;
 pub mod cif;
 pub mod mmcif;
+pub mod molfile;
 pub mod smarts;
 pub mod smiles;
 

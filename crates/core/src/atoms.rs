@@ -46,6 +46,27 @@ impl Atom {
             hydrogens: None,
         }
     }
+
+    /// Returns the normal valences of this atom, lowest first, adjusted for
+    /// its charge.
+    ///
+    /// A neutral atom has the [normal valences](Element::normal_valences)
+    /// of its element. A charged main-group atom has the valences of the
+    /// neutral main-group element of the same period with the same number
+    /// of valence electrons. For example, N⁺ has the valences of carbon, O⁻
+    /// those of fluorine, and C⁻ those of nitrogen. The result is an empty
+    /// slice for a charged atom that is not main-group, or if no such
+    /// element exists.
+    ///
+    /// ```
+    /// use mm_core::{Atom, Element};
+    ///
+    /// let ammonium = Atom { charge: 1, ..Atom::new(Element::Nitrogen) };
+    /// assert_eq!(ammonium.valences(), Element::Carbon.normal_valences());
+    /// ```
+    pub fn valences(&self) -> &'static [u8] {
+        crate::kekule::valences(self)
+    }
 }
 
 impl From<Element> for Atom {
