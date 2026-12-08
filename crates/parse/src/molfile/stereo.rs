@@ -11,10 +11,13 @@
 //! - **2D.** A double bond gets its geometry from the 2D coordinates. A
 //!   centre gets a configuration only if a solid or hashed wedge starts at
 //!   it. The first atom of the bond line is the narrow end of the wedge. To
-//!   read the centre, the reader moves the wide end of each wedge out of
-//!   the plane by the 2D length of the bond (towards the viewer for a solid
-//!   wedge), and reads the configuration of these positions. A wedge does
-//!   not change the positions that the reader uses for other centres.
+//!   read the centre, the reader puts each neighbour atom at unit distance
+//!   from the centre in its drawn direction. It moves the neighbour at the
+//!   wide end of each wedge one unit out of the plane (towards the viewer
+//!   for a solid wedge), and reads the configuration of these directions.
+//!   `mm_layout` uses the same model to choose its wedges, so the reader
+//!   reads each wedge that `mm_layout` draws. A wedge does not change the
+//!   directions that the reader uses for other centres.
 //! - **No coordinates.** The molecule gets no stereo.
 //!
 //! Then the reader keeps only the configurations that give a stereoisomer
@@ -23,8 +26,9 @@
 //! quinuclidine have a configuration in the coordinates, but no
 //! stereoisomer. RDKit removes the same configurations.
 
+use mm_core::Winding;
 use mm_core::{AtomId, BondId, Hydrogens, Molecule, MoleculeBuilder, Neighbour, PossibleStereo};
-use mm_space::{Point3, Positions, perceive_stereo, shown_winding};
+use mm_space::{Point3, Positions, Vec3, perceive_stereo};
 
 use super::{BondLine, BondMark, Coordinates, coordinates};
 
@@ -195,22 +199,14 @@ fn drawn(
         if wedges.is_empty() {
             continue;
         }
-        let [cx, cy, _] = points[centre.index()];
-        let lifted = positions(
-            points,
-            |index| {
-                wedges
-                    .iter()
-                    .find(|&&(wide, _)| wide == index)
-                    .map_or(0.0, |&(_, sign)| {
-                        let [x, y, _] = points[index];
-                        sign * (x - cx).hypot(y - cy)
-                    })
-            },
-            false,
-        );
+        let depth = |atom: AtomId| {
+            wedges
+                .iter()
+                .find(|&&(wide, _)| wide == atom.index())
+                .map_or(0.0, |&(_, depth)| depth)
+        };
         let winding = neighbours(&perceived.molecule, centre).and_then(|neighbours| {
-            shown_winding(&lifted, centre, neighbours).map(|winding| (neighbours, winding))
+            drawn_winding(points, centre, neighbours, depth).map(|winding| (neighbours, winding))
         });
         match winding {
             Some((neighbours, winding)) => builder
@@ -239,4 +235,51 @@ fn neighbours(molecule: &Molecule, centre: AtomId) -> Option<[Neighbour; 4]> {
         _ => return None,
     }
     neighbours.try_into().ok()
+}
+
+/// The magnitude of the signed volume below which a drawing shows no
+/// configuration. `mm_layout` uses the same threshold.
+const FLAT: f64 = 0.05;
+
+/// Returns the configuration that a drawing shows for `centre` with
+/// `neighbours`, or `None` if the drawing is too flat to show one.
+///
+/// Each neighbour atom is at unit distance from the centre in its 2D
+/// direction, with the z coordinate `depth`. An implicit hydrogen or a
+/// lone pair is opposite the sum of the other three directions.
+fn drawn_winding(
+    points: &[[f64; 3]],
+    centre: AtomId,
+    neighbours: [Neighbour; 4],
+    depth: impl Fn(AtomId) -> f64,
+) -> Option<Winding> {
+    let [cx, cy, _] = points[centre.index()];
+    // A neighbour atom at the position of the centre has no direction.
+    let direction = |atom: AtomId| {
+        let [x, y, _] = points[atom.index()];
+        let length = (x - cx).hypot(y - cy);
+        (length > 1e-9).then(|| Vec3::new((x - cx) / length, (y - cy) / length, depth(atom)))
+    };
+    let drawn = neighbours
+        .iter()
+        .map(|&neighbour| match neighbour {
+            Neighbour::Atom(atom) => direction(atom).map(Some),
+            Neighbour::Hydrogen | Neighbour::LonePair => Some(None),
+        })
+        .collect::<Option<Vec<Option<Vec3>>>>()?;
+    if drawn.iter().filter(|direction| direction.is_none()).count() > 1 {
+        return None;
+    }
+    let opposite = -drawn.iter().flatten().fold(Vec3::ZERO, |sum, &v| sum + v);
+    let ends: Vec<Vec3> = drawn.iter().map(|d| d.unwrap_or(opposite)).collect();
+    let [a, b, c, d] = [ends[0], ends[1], ends[2], ends[3]];
+    // The sign convention is that of `mm_space::shown_winding`.
+    let volume = (b - a).dot((c - a).cross(d - a));
+    if volume.abs() < FLAT {
+        None
+    } else if volume > 0.0 {
+        Some(Winding::Clockwise)
+    } else {
+        Some(Winding::Anticlockwise)
+    }
 }

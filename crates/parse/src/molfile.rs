@@ -50,6 +50,19 @@
 //! not an error, because files from ChEMBL and PubChem commonly have
 //! Sgroups for display. [`Molfile::skipped`] lists their codes, so that a
 //! caller can see that the file had them.
+//!
+//! # Writing
+//!
+//! [`write`] writes a molecule with no coordinates, [`write_flat`] writes
+//! a [`Layout`] with its wedge bonds, and [`write_space`] writes a
+//! [`Conformer`]. [`Molfile::write`] writes a Molfile that was read, with
+//! its title, comment and coordinates. The writers always write a Kekulé
+//! form (bond types 1 to 3), with charges and isotopes in `M  CHG` and
+//! `M  ISO` lines. They write the hydrogens as the molecule has them:
+//! atoms stay atoms, and implicit hydrogens are not written as atoms. If
+//! the reader would infer a different implicit hydrogen count for an atom,
+//! the writer sets its valence field. A V2000 Molfile holds at most 999
+//! atoms and 999 bonds ([`TooLarge`]).
 
 use std::ops::Range;
 
@@ -62,6 +75,9 @@ use mm_space::{Conformer, Point3, Positions};
 use thiserror::Error;
 
 mod stereo;
+mod write;
+
+pub use write::{Header, MAX_COUNT, TooLarge, write, write_flat, write_space};
 
 /// A molecule read from a Molfile, with the other content of the file.
 #[derive(Debug, Clone, PartialEq)]
@@ -156,6 +172,25 @@ impl Molfile {
     /// molecule has no geometry for these bonds.
     pub fn unclear_bonds(&self) -> &[BondId] {
         &self.unclear_bonds
+    }
+
+    /// Writes the molecule with its title, comment and coordinates as a
+    /// Molfile, with [`write`], [`write_flat`] or [`write_space`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TooLarge`] if the molecule has more than [`MAX_COUNT`]
+    /// atoms or bonds.
+    pub fn write(&self) -> Result<String, TooLarge> {
+        let header = Header {
+            title: &self.title,
+            comment: &self.comment,
+        };
+        match (self.layout(), self.conformer()) {
+            (Some(layout), _) => write_flat(&layout, &header),
+            (None, Some(conformer)) => write_space(conformer, &header),
+            (None, None) => write(&self.molecule, &header),
+        }
     }
 
     /// Returns the codes of the property lines that the reader skipped, in
