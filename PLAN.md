@@ -31,7 +31,7 @@ Update this list when a step lands.
 1. [x] Phase 1: canonical ranking and canonical SMILES
 2. [x] Phase 2: descriptors
 3. [ ] Phase 3: Molfile, SDF and XYZ
-4. [ ] Phase 4: standardisation and tautomers
+4. [x] Phase 4: standardisation and tautomers
 
 ---
 
@@ -999,6 +999,117 @@ Also:
 Stereo parents and isotope parents, pKa prediction and protonation at
 a pH, a tautomer-insensitive option for `is_same_molecule`, and an
 RDKit-compatible aromaticity model.
+
+### Decisions
+
+- **The edit primitive is `MoleculeBuilder::append_with`.** The bond
+  function returns a `BondEdit` (`Keep`, `Remove`, `Order`,
+  `Aromatic(AromaticOrder)`), not an `Option<BondOrder>`. An aromatic
+  bond with `AromaticOrder::Open` gets its order from `build`.
+  `Molecule::without_stereo` removes the stereo of selected centres and
+  bonds.
+- **Rules are data, not coded edits.** A normalisation is a pattern
+  with atom classes and a list of new charges and bond orders for the
+  classes, generated from RDKit's reaction SMARTS. No rule needs a
+  function. The same holds for the tautomer transforms.
+- **Data copied from RDKit is in `crates/standardise/src/data/`.** Each
+  file names its RDKit source file, the version (2026.09.3) and the
+  licence: the normalisations, the acid and base pairs, the salts and
+  solvents, the tautomer transforms and the terms of the tautomer
+  score.
+- **SMARTS parser additions.** RDKit's data uses the primitive `z`
+  (the number of neighbours that are not carbon and not hydrogen) and
+  ranges of counts (`D{2-3}`, `z{1-}`). Both are read now
+  (`AtomPrimitive::HeteroNeighbours`).
+- **The order of the input atoms has no effect.** Where RDKit uses the
+  first match in the order of the input atoms, mini-mol uses the
+  canonical rank, or the result whose canonical SMILES sorts first.
+  This is the reason for most of the listed differences.
+- **Emulation of RDKit's reader.** RDKit's SMILES reader changes some
+  inputs before any operation runs. Two of its changes are part of
+  this crate, because the results depend on them: a neutral
+  pentavalent N=O becomes N⁺–O⁻ (a rule of our own, before RDKit's
+  rules), and a single bond from an over-valent non-metal to a metal is
+  dative and gives no charge when `disconnect_metals` removes it. The
+  reader's change to the halogen oxides is not emulated.
+- **`disconnect_metals` gives hydrogens as RDKit does.** An atom that
+  loses a metal gets a hydrogen if RDKit's valence model gives it one
+  (`C=C[Cu]` gives `C=C`).
+- **The Kekulé approach of the plan works, with three checks.** A
+  transform is matched on the `Target`, where a `-` or `=` of the
+  pattern also accepts an aromatic bond. The path bonds get their new
+  orders. The other aromatic bonds of the ring systems that the path
+  touches are opened, and `build` assigns them. A product is dropped if
+  the assignment fails, if the valence of an atom changes, or if an
+  atom gets two double bonds that the transform does not state.
+- **More tautomers than RDKit for some inputs.** RDKit tests a
+  transform on the one Kekulé form that it stores. mini-mol accepts
+  either form, so it finds tautomers that RDKit finds only from
+  another input order. The listed cases are supersets of RDKit's
+  sets.
+- **RDKit's transforms are not symmetric.** The tautomers of a
+  tautomer are not always the same set (`O=C1C=CCC=C1`). The plan did
+  not ask for this property and no test asserts it. The canonical
+  tautomer is the same for every tautomer of every test molecule.
+- **The search runs with no stereo.** The stereo of the input is
+  applied to each tautomer at the end, and removed at each atom and
+  bond that the transforms changed.
+- **The canonical tautomer.** The highest score, then the larger
+  number of stereo configurations kept, then the canonical SMILES. A
+  ring with a double bond from a ring atom to an outside carbon gets no
+  aromatic ring score.
+- **A fix in `mm-core`, found by the tautomer scores.** A ring carbon
+  with a double bond to an outside carbon is not aromatic by Hückel's
+  rule now. Before the fix, `C=C1NC=CN1` was aromatic.
+- **The pipelines are not idempotent for every input.** RDKit's
+  `Cleanup` is also not idempotent for the one test molecule where
+  this shows (a vanadium ester). The test names the molecule.
+- **wasm: a separate function, not part of the report.** The plan put
+  `standardised` and `tautomers` in the report of `describe`. They are
+  in `standardise()` (`mm_standardise`), so that `describe` does not
+  enumerate tautomers for every key press. The result has the super
+  parent, the molecule after each operation, and at most 50 tautomers,
+  each with its score and a drawing.
+- **CLI.** `mm standardise --steps` prints the name of each operation
+  and the canonical SMILES after it. `mm tautomers` prints a note on
+  stderr if the search stops at a limit.
+
+### What was checked
+
+- **Tests.** `crates/standardise/tests/rdkit.rs` compares 6,374 results
+  of 13 operations with RDKit. `tests/tautomers.rs` compares the
+  tautomer sets of 293 molecules and tests that every tautomer of a
+  molecule has the same canonical tautomer. `tests/properties.rs` tests
+  that every operation is idempotent, gives the same molecule for a
+  renumbered input, and gives the same result for hydrogen atoms and
+  hydrogen counts. The edit primitive has its own tests in
+  `crates/parse/tests/edit.rs`.
+- **RDKit (2026.09.3).** 804 molecules: the molecules of RDKit's own
+  tests for each rule, salts, zwitterions, N-oxides, nitro compounds,
+  metal complexes, drugs and compounds with well-known tautomers. 42
+  results are in `DIFFERENCES`, each with its reason:
+  - The order of the input atoms (17): the metal that takes the charge
+    of a bridging chloride, the match that `Cleanup` uses when a rule
+    matches in two ways, and the alpha carbon that loses a proton.
+  - RDKit's reader changes iodine oxides to separate charges (3).
+  - Aromaticity (9): Hückel's rule accepts the two fused rings of the
+    N3-H tautomer of adenine and of similar purines, and RDKit gives
+    them no ring score.
+  - Ties in the score (12): each toolkit selects the tautomer whose
+    canonical SMILES sorts first, and the two write different SMILES
+    (indazole, 1,2,3-triazole).
+  - One carbanion whose tautomers follow from a difference above.
+- **Tautomer sets.** 287 of 293 sets are equal to RDKit's. The other 6
+  contain RDKit's set and more tautomers (3-hydroxypyridine,
+  2-naphthol, a methylthio-pyrimidinone, salbutamol sulfate,
+  dinitrophenol, minoxidil).
+- **wasm.** The module builds for `wasm32-unknown-unknown`.
+  `standardise` takes 1 to 30 ms for the drug-size examples in Node,
+  and about 100 ms for a hexaketone that reaches the transform limit
+  (188 tautomers found).
+- **Not checked.** The demo page's new tab was not opened in a
+  browser. Its script was checked for syntax and its calls were run in
+  Node.
 
 ---
 
