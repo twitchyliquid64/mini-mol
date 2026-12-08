@@ -15,7 +15,7 @@ use mm_bio::{
     Anomer, CCap, Carbonyl, Chain, Chirality, Classification, End, FattyAcid, HeadGroup, Lipid,
     Monosaccharide, NCap, Nucleotide, Residue, RingForm, Saccharide, SideChain, Sugar, Unit,
 };
-use mm_core::{AtomId, AtomMap, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
+use mm_core::{AtomId, AtomMap, BondId, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding};
 use mm_draw::Style;
 use mm_layout::{Layout, WedgeStyle};
 use mm_parse::smiles::{self, Direction, Smiles};
@@ -107,6 +107,12 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         ("name", parsed.name().into()),
         ("smiles", smiles::write(mol).into()),
         (
+            "canonical",
+            smiles::write_canonical(mol)
+                .expect("SMILES states or infers every hydrogen count")
+                .into(),
+        ),
+        (
             "formula",
             Json::object([
                 ("text", formula.to_string().into()),
@@ -144,6 +150,7 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         ("atoms", atoms(parsed, &layout, &style, &parts, &named)),
         ("bonds", bonds(parsed, &layout)),
         ("stereo", stereo(parsed)),
+        ("possibleStereo", possible_stereo(mol)),
         ("rings", Json::array(mol.rings().iter().map(ring))),
         ("ringSystems", ring_systems(mol, &named)),
         ("locants", named.json(mol)),
@@ -297,6 +304,9 @@ fn atoms(
 ) -> Json {
     let mol = parsed.molecule();
     let charges = partial_charges(mol);
+    let ranking = mol
+        .canonical_ranking()
+        .expect("SMILES states or infers every hydrogen count");
     Json::array(mol.atoms().map(|atom| {
         let id = atom.id();
         let element = atom.element;
@@ -343,6 +353,7 @@ fn atoms(
                 Json::array(atom.neighbours().map(|n| n.id().index())),
             ),
             ("stereocentre", atom.stereo().is_some().into()),
+            ("symmetryClass", ranking.class(id).into()),
             ("names", Json::array(named.of(id))),
             (
                 "written",
@@ -521,6 +532,51 @@ fn stereo(parsed: &Smiles) -> Json {
         ("centres", Json::array(centres)),
         ("doubleBonds", Json::array(double_bonds)),
         ("marksNotInterpreted", (unused_atoms + unused_bonds).into()),
+    ])
+}
+
+/// Returns the atoms and double bonds that can have a configuration, each
+/// with whether the SMILES states it. `atoms` lists the centres and the
+/// ends of the double bonds that have no stated configuration.
+fn possible_stereo(mol: &Molecule) -> Json {
+    let possible = mol
+        .possible_stereo()
+        .expect("SMILES states or infers every hydrogen count");
+    let centre_stated = |&centre: &AtomId| mol.atom(centre).stereo().is_some();
+    let bond_stated = |&id: &BondId| mol.bond(id).stereo().is_some();
+    let centres = possible.centres().iter().map(|centre| {
+        Json::object([
+            ("atom", centre.index().into()),
+            ("label", label(mol, *centre).into()),
+            ("stated", centre_stated(centre).into()),
+        ])
+    });
+    let doubles = possible.bonds().iter().map(|id| {
+        let (a, b) = mol.bond(*id).atoms();
+        Json::object([
+            ("bond", id.index().into()),
+            ("label", format!("{}={}", label(mol, a), label(mol, b)).into()),
+            ("stated", bond_stated(id).into()),
+        ])
+    });
+    let mut unstated: Vec<AtomId> = possible
+        .centres()
+        .iter()
+        .filter(|centre| !centre_stated(centre))
+        .copied()
+        .chain(
+            possible
+                .bonds()
+                .iter()
+                .filter(|id| !bond_stated(id))
+                .flat_map(|id| <[AtomId; 2]>::from(mol.bond(*id).atoms())),
+        )
+        .collect();
+    unstated.sort_unstable();
+    Json::object([
+        ("centres", Json::array(centres)),
+        ("doubleBonds", Json::array(doubles)),
+        ("atoms", ids(&unstated)),
     ])
 }
 
@@ -1030,6 +1086,26 @@ mod tests {
         has(input, r#""text":"C#1 and C#4 are trans""#);
         has(input, r#""chirality":"@@""#);
         has("F/C=CF", r#""marksNotInterpreted":1"#);
+    }
+
+    #[test]
+    fn gives_the_canonical_smiles_and_the_symmetry() {
+        has("OCC", r#""smiles":"OCC","canonical":"CCO""#);
+        // The two methyls of isopropanol are one class.
+        let report = describe("CC(C)O").to_string();
+        assert_eq!(report.matches(r#""symmetryClass":0,"#).count(), 2);
+    }
+
+    #[test]
+    fn says_where_stereo_can_be() {
+        has(
+            "CC(O)CC",
+            r#""possibleStereo":{"centres":[{"atom":1,"label":"C#2","stated":false}],"doubleBonds":[],"atoms":[1]}"#,
+        );
+        has(
+            "C/C=C/C",
+            r#""doubleBonds":[{"bond":1,"label":"C#2=C#3","stated":true}],"atoms":[]"#,
+        );
     }
 
     #[test]

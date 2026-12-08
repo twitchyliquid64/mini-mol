@@ -378,7 +378,12 @@ function summary(r) {
     marksNotInterpreted && plural(marksNotInterpreted, "mark not interpreted", "marks not interpreted"),
   ].filter(Boolean);
   if (stereo.length) row("stereo", stereo.join(", "));
+  const unstated = r.possibleStereo.atoms;
+  if (unstated.length) row("unspecified", h("span", { atoms: unstated },
+    plural(r.possibleStereo.centres.filter((c) => !c.stated).length
+      + r.possibleStereo.doubleBonds.filter((d) => !d.stated).length, "stereo element")));
   row("SMILES", h("code", null, r.smiles));
+  row("canonical", h("code", null, r.canonical));
 
   return [
     h("p", { id: "title" }, r.name ?? c.is ?? formula(r.formula.text)),
@@ -574,11 +579,20 @@ function locants(r) {
 
 function stereo(r) {
   const { centres, doubleBonds } = r.stereo;
-  if (!centres.length && !doubleBonds.length) return null;
-  return section("Stereo", null, table(["where", "what"], [
-    ...centres.map((c) => h("tr", { atoms: c.atoms }, h("td", null, h("b", null, c.label)), h("td", { class: "wrap" }, c.text))),
-    ...doubleBonds.map((d) => h("tr", { atoms: d.atoms }, h("td", null, h("b", null, d.label)), h("td", { class: "wrap" }, d.text))),
-  ]));
+  const possible = r.possibleStereo;
+  const open = [...possible.centres, ...possible.doubleBonds].filter((p) => !p.stated);
+  if (!centres.length && !doubleBonds.length && !open.length) return null;
+  const where = (p) => p.atom !== undefined ? [p.atom] : r.bonds[p.bond].atoms;
+  return section("Stereo", null,
+    centres.length || doubleBonds.length ? table(["where", "what"], [
+      ...centres.map((c) => h("tr", { atoms: c.atoms }, h("td", null, h("b", null, c.label)), h("td", { class: "wrap" }, c.text))),
+      ...doubleBonds.map((d) => h("tr", { atoms: d.atoms }, h("td", null, h("b", null, d.label)), h("td", { class: "wrap" }, d.text))),
+    ]) : null,
+    open.length ? [
+      h("h3", { atoms: possible.atoms }, "not specified"),
+      h("div", { class: "chips" }, open.map((p) => chip(where(p), p.label,
+        p.atom !== undefined ? "centre" : "double bond"))),
+    ] : null);
 }
 
 function rings(r) {

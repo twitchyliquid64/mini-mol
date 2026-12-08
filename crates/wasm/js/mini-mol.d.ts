@@ -245,6 +245,11 @@ export interface Report {
   name: string | null;
   /** The molecule written back as SMILES. */
   smiles: string;
+  /**
+   * The canonical SMILES: one string for each molecule, however it was
+   * written. It is mini-mol's own, not RDKit's.
+   */
+  canonical: string;
   formula: {
     /** `C8H10N4O2` */
     text: string;
@@ -302,6 +307,16 @@ export interface Report {
     }[];
     /** `@`, `/` and `\` written where they say nothing. */
     marksNotInterpreted: number;
+  };
+  /**
+   * The atoms and double bonds that can have a configuration, whether or
+   * not the SMILES states one.
+   */
+  possibleStereo: {
+    centres: { atom: number; label: string; stated: boolean }[];
+    doubleBonds: { bond: number; label: string; stated: boolean }[];
+    /** The centres, and the ends of the double bonds, with none stated. */
+    atoms: number[];
   };
   rings: {
     index: number;
@@ -379,6 +394,11 @@ export interface Atom {
   part: number;
   neighbours: number[];
   stereocentre: boolean;
+  /**
+   * Atoms with the same class are exchanged by a symmetry of the molecule,
+   * stereo included. The class is the lowest canonical rank in it.
+   */
+  symmetryClass: number;
   /** The names it goes by, in full: `purine.N9`, `S2.OG`. */
   names: string[];
   /** How the SMILES wrote it. */
