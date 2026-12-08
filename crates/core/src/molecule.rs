@@ -34,7 +34,7 @@ use thiserror::Error;
 use crate::kekule::{self, KekuleError};
 use crate::rings::{Aromaticity, Ring, RingId, RingSystem, RingSystemId, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
-use crate::{AromaticOrder, Atom, AtomMap, Bond, BondId, BondOrder, Element, Formula};
+use crate::{AromaticOrder, Atom, AtomMap, Bond, BondEdit, BondId, BondOrder, Element, Formula};
 
 /// The identifier of one atom of a [`Molecule`].
 ///
@@ -530,7 +530,73 @@ impl MoleculeBuilder {
     pub fn append(
         &mut self,
         molecule: &Molecule,
+        atom: impl FnMut(AtomRef<'_>) -> Option<Atom>,
+    ) -> AtomMap<Option<AtomId>> {
+        self.append_with(molecule, atom, |_| BondEdit::Keep)
+    }
+
+    /// Adds a copy of all or part of `molecule` to the builder, with atoms
+    /// and bonds changed or removed.
+    ///
+    /// The closure `atom` selects and changes the atoms, as for
+    /// [`append`](Self::append). The closure `bond` is called for each bond
+    /// of `molecule` between two copied atoms, in order. It returns the
+    /// [`BondEdit`] for the copy of that bond. `append` is this method with
+    /// [`BondEdit::Keep`] for every bond.
+    ///
+    /// Returns a map from each atom of `molecule` to the id of its copy, or
+    /// to `None` if the atom was omitted.
+    ///
+    /// ```
+    /// use mm_core::{Atom, BondEdit, BondOrder, Element, Hydrogens, MoleculeBuilder};
+    ///
+    /// // Vinyl alcohol, C=C-O.
+    /// let mut b = MoleculeBuilder::new();
+    /// let [c1, c2, o] = [Element::Carbon, Element::Carbon, Element::Oxygen].map(|e| b.add_atom(e));
+    /// b.add_bond(c1, c2, BondOrder::Double).unwrap();
+    /// b.add_bond(c2, o, BondOrder::Single).unwrap();
+    /// let enol = b.build(Hydrogens::Infer).unwrap();
+    ///
+    /// // Move a hydrogen from the oxygen to C1 and exchange the bond orders.
+    /// let mut b = MoleculeBuilder::new();
+    /// b.append_with(
+    ///     &enol,
+    ///     |atom| {
+    ///         let hydrogens = match atom.id() {
+    ///             id if id == c1 => Some(3),
+    ///             id if id == o => Some(0),
+    ///             _ => atom.hydrogens,
+    ///         };
+    ///         Some(Atom { hydrogens, ..*atom })
+    ///     },
+    ///     |bond| match bond.order() {
+    ///         BondOrder::Double => BondEdit::Order(BondOrder::Single),
+    ///         _ => BondEdit::Order(BondOrder::Double),
+    ///     },
+    /// );
+    /// let acetaldehyde = b.build(Hydrogens::AsStated).unwrap();
+    /// assert_eq!(acetaldehyde.bond_between(c2, o).unwrap().order(), BondOrder::Double);
+    /// ```
+    ///
+    /// A stereo configuration is copied as [`append`](Self::append) copies
+    /// it, with these additional rules:
+    ///
+    /// - A double-bond configuration is not copied if the copy of the bond
+    ///   is not a double bond with a known order, if the bond from an end
+    ///   to a reference neighbour is removed, or if an end gets a second
+    ///   double bond or a triple bond.
+    /// - A tetrahedral centre is copied without its configuration if the
+    ///   order of one of its bonds becomes larger, or if a bond to a
+    ///   neighbour is removed. The exception for a removed hydrogen atom
+    ///   also applies to a hydrogen atom whose bond is removed.
+    /// - A bond with the order [`AromaticOrder::Open`] can become a double
+    ///   bond in [`build`](Self::build). It counts as a bond with a larger
+    ///   order if its atom has valence to spare for a double bond.
+    pub fn append_with(
+        &mut self,
+        molecule: &Molecule,
         mut atom: impl FnMut(AtomRef<'_>) -> Option<Atom>,
+        mut bond: impl FnMut(BondRef<'_>) -> BondEdit,
     ) -> AtomMap<Option<AtomId>> {
         let new: AtomMap<Option<(AtomId, Atom)>> = molecule
             .atoms()
@@ -538,18 +604,53 @@ impl MoleculeBuilder {
             .collect();
         let id = |old: AtomId| new[old].map(|(id, _)| id);
 
-        for bond in &molecule.bonds {
-            let (Some(x), Some(y)) = (id(bond.a), id(bond.b)) else {
+        // For each atom of `molecule`: whether the order of one of its
+        // bonds is larger in the copy, and whether one of its bonds is open
+        // in the copy.
+        let mut raised = AtomMap::new(molecule, false);
+        let mut on_open = AtomMap::new(molecule, false);
+        for old in molecule.bonds() {
+            let (Some(x), Some(y)) = (id(old.a), id(old.b)) else {
                 continue;
             };
-            self.push_bond(x, y, bond.order, bond.aromatic)
+            let (order, aromatic, open) = match bond(old) {
+                BondEdit::Remove => continue,
+                BondEdit::Keep => (old.order, old.aromatic, false),
+                BondEdit::Order(order) => (order, false, false),
+                BondEdit::Aromatic(AromaticOrder::Single) => (BondOrder::Single, true, false),
+                BondEdit::Aromatic(AromaticOrder::Double) => (BondOrder::Double, true, false),
+                BondEdit::Aromatic(AromaticOrder::Open) => (BondOrder::Single, true, true),
+            };
+            let at = self
+                .push_bond(x, y, order, aromatic)
                 .expect("the bond was in the molecule, so its atoms are distinct and joined once");
+            if open {
+                self.open.push(at);
+            }
+            for end in [old.a, old.b] {
+                raised[end] |= order > old.order;
+                on_open[end] |= open;
+            }
         }
+        // Returns whether the copy of atom `old` has, or can get in
+        // `build`, a bond with a larger order than in `molecule`.
+        let rises = |b: &MoleculeBuilder, old: AtomId, at: AtomId| {
+            let bonds = b.adjacency[at.index()].iter().map(|&i| &b.bonds[i]);
+            raised[old] || (on_open[old] && kekule::spare_valence(&b.atoms[at.index()], bonds) > 0)
+        };
+        let joined = |b: &MoleculeBuilder, x: AtomId, y: AtomId| {
+            b.adjacency[x.index()]
+                .iter()
+                .any(|&i| b.bonds[i].joins(x, y))
+        };
 
         for centre in &molecule.stereocentres {
             let Some((at, atom)) = new[centre.centre] else {
                 continue;
             };
+            if rises(self, centre.centre, at) {
+                continue;
+            }
             let old = centre.neighbours();
             let has = |n: Neighbour| old.contains(&n);
             let swap = match atom.hydrogens {
@@ -565,7 +666,7 @@ impl MoleculeBuilder {
             // True if a removed hydrogen atom went into the centre's count.
             let mut counted = atom.hydrogens == Some(1) && !has(Neighbour::Hydrogen);
             let neighbours = old.map(|n| match n {
-                Neighbour::Atom(old) => match id(old) {
+                Neighbour::Atom(old) => match id(old).filter(|&to| joined(self, at, to)) {
                     Some(to) => Neighbour::Atom(to),
                     None if counted && molecule.atoms[old.index()].element == Element::Hydrogen => {
                         counted = false;
@@ -594,7 +695,11 @@ impl MoleculeBuilder {
             let (beside_x, beside_y) = stereo.references();
             if let (Some(x), Some(y), Some(beside_x), Some(beside_y)) =
                 (id(bond.a), id(bond.b), id(beside_x), id(beside_y))
+                && !rises(self, bond.a, x)
+                && !rises(self, bond.b, y)
             {
+                // This fails if the copy is not a double bond, or if a
+                // reference neighbour is no longer bonded to its end.
                 let _ = self.set_bond_stereo((x, beside_x), (y, beside_y), stereo.geometry());
             }
         }
@@ -825,6 +930,28 @@ impl Molecule {
     /// order of the id of the centre.
     pub fn stereocentres(&self) -> &[Tetrahedral] {
         &self.stereocentres
+    }
+
+    /// Returns a copy of the molecule without some of its stereo
+    /// configurations. A tetrahedral centre loses its chirality if
+    /// `centre` returns `true` for its atom. A double bond loses its
+    /// geometry if `bond` returns `true` for it.
+    ///
+    /// The atoms and the bonds do not change, so every [`AtomId`] and
+    /// [`BondId`] identifies the same atom or bond in the copy.
+    pub fn without_stereo(
+        &self,
+        centre: impl Fn(AtomId) -> bool,
+        bond: impl Fn(BondId) -> bool,
+    ) -> Molecule {
+        let mut copy = self.clone();
+        copy.stereocentres.retain(|stereo| !centre(stereo.centre));
+        for (index, edge) in copy.bonds.iter_mut().enumerate() {
+            if edge.stereo.is_some() && bond(BondId(index as u32)) {
+                edge.stereo = None;
+            }
+        }
+        copy
     }
 
     /// Returns whether `x` and `y` are cis or trans across the double bond

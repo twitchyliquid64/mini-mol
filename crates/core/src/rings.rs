@@ -408,7 +408,10 @@ impl SkeletonSearch<'_> {
 /// - An atom with a double or triple bond to an atom of the same ring
 ///   system contributes 1.
 /// - An atom with a double or triple bond only to atoms outside the ring
-///   system, such as the carbon of a C=O, contributes 0.
+///   system, such as the carbon of a C=O, contributes 0. The outside atom
+///   draws the π electrons away from the ring. A carbon with a double bond
+///   to an outside carbon is the exception: it interrupts the loop, as in
+///   `C=C1NC=CN1`.
 /// - An atom with only single bonds contributes its lone pair, 2, if it is
 ///   a neutral group 15 atom with three bonds (N, P), a neutral group 16
 ///   atom with two bonds (O, S), as in pyrrole, furan and thiophene, or a
@@ -948,17 +951,25 @@ fn huckel(count: Result<u32, Huckel>) -> Huckel {
 fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huckel> {
     let mut multiple_in = false;
     let mut multiple_out = false;
+    let mut carbon_to_carbon_out = false;
     for (bond, other) in atom.bonds() {
         if bond.order() != BondOrder::Single {
             if in_system[other.id()] {
                 multiple_in = true;
             } else {
                 multiple_out = true;
+                carbon_to_carbon_out |=
+                    atom.element == Element::Carbon && other.element == Element::Carbon;
             }
         }
     }
     if multiple_in {
         return Ok(1);
+    }
+    // The π electrons of a C=C bond to an outside carbon are not drawn
+    // away from the ring atom, so its p orbital is not empty.
+    if carbon_to_carbon_out {
+        return Err(Huckel::NotAromatic);
     }
     if multiple_out {
         return Ok(0);

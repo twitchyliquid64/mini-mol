@@ -158,7 +158,7 @@ pub(crate) fn pair_off(
 /// `atom`, with every open bond counted as single, and the smallest of its
 /// valences that is not less than that total. Returns 0 if the total equals
 /// that valence or is larger than every valence.
-fn spare_valence<'b>(atom: &Atom, bonds: impl Iterator<Item = &'b Bond>) -> u8 {
+pub(crate) fn spare_valence<'b>(atom: &Atom, bonds: impl Iterator<Item = &'b Bond>) -> u8 {
     let used = bonds
         .map(|bond| bond.order.valence())
         .fold(atom.hydrogens.unwrap_or(0), u8::saturating_add);

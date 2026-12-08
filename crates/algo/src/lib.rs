@@ -6,6 +6,7 @@
 
 mod charges;
 mod class;
+mod components;
 mod fragment;
 mod groups;
 mod huckel;
@@ -16,6 +17,7 @@ mod rebuild;
 
 pub use charges::partial_charges;
 pub use class::compound_class;
+pub use components::components;
 pub use fragment::fragment;
 pub use groups::{Degree, FunctionalGroup, GroupKind, functional_groups};
 pub use huckel::{Cost, Gives, PiAtom, PiSystem, PiSystems, pi_systems};

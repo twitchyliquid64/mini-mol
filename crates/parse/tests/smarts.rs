@@ -221,8 +221,39 @@ fn zinc_and_zirconium_are_not_the_rdkit_primitive_z() {
     );
     assert!(matches!(
         error("[Z2]").1,
-        ErrorKind::Unsupported("the RDKit primitives z and Z")
+        ErrorKind::Unsupported("the RDKit primitive Z")
     ));
+}
+
+#[test]
+fn rdkit_z_counts_the_neighbours_that_are_not_carbon() {
+    assert_eq!(first_atom("[z2]"), p(A::HeteroNeighbours(2)));
+    assert_eq!(first_atom("[z]"), p(A::HeteroNeighbours(0)).negated());
+    assert_eq!(
+        first_atom("[#6z1]"),
+        Expr::And(vec![
+            p(A::Element(Element::Carbon)),
+            p(A::HeteroNeighbours(1))
+        ])
+    );
+}
+
+#[test]
+fn a_range_is_a_choice_of_counts() {
+    assert_eq!(
+        first_atom("[D{2-3}]"),
+        Expr::Or(vec![p(A::Degree(2)), p(A::Degree(3))])
+    );
+    assert_eq!(
+        first_atom("[R{-1}]"),
+        Expr::Or(vec![p(A::RingCount(0)), p(A::RingCount(1))])
+    );
+    assert_eq!(
+        first_atom("[z{1-}]"),
+        Expr::Or(vec![p(A::HeteroNeighbours(0))]).negated()
+    );
+    assert!(matches!(error("[D{-}]").1, ErrorKind::Syntax));
+    assert!(matches!(error("[D{2}]").1, ErrorKind::Syntax));
 }
 
 #[test]
@@ -292,8 +323,8 @@ fn unsupported_features_are_named() {
         ("[C@SP1]", 2),
         ("C$C", 1),
         ("C%(100)C", 1),
-        ("[z2]", 1),
-        ("[D{2-3}]", 2),
+        ("[Z2]", 1),
+        ("[r{5-6}]", 2),
     ] {
         let (at, kind) = error(smarts);
         assert!(

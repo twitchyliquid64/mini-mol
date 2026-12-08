@@ -325,6 +325,25 @@ export class MiniMol {
   }
 
   /**
+   * Standardises the molecule of a SMILES string with RDKit's rules, and
+   * lists its tautomers. The result has the super parent, the molecule
+   * after each operation that gives the super parent, and the tautomers
+   * of the input with their scores and a drawing of each. A molecule
+   * with many tautomers can take some seconds.
+   *
+   * @param {string} input The SMILES, as `mm` takes it: `[Na+].[O-]c1ccccn1`.
+   * @returns {import("./mini-mol.d.ts").Standardised}
+   * @throws {SmilesError} If `input` is not SMILES.
+   */
+  standardise(input) {
+    const report = this.#call("mm_standardise", input);
+    if (!report.ok) {
+      throw new SmilesError(report.input, report.error);
+    }
+    return report;
+  }
+
+  /**
    * Reads a component of the PDB's Chemical Component Dictionary, as the
    * text of its CIF file, and says where its atoms are in three
    * dimensions: turned to show as much of the molecule as can be seen

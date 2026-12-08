@@ -22,7 +22,7 @@ pub mod stereo;
 mod view;
 
 pub use atoms::Atom;
-pub use bonds::{AromaticOrder, Bond, BondId, BondOrder, TripleAromaticBond};
+pub use bonds::{AromaticOrder, Bond, BondEdit, BondId, BondOrder, TripleAromaticBond};
 pub use canon::{Canonical, CanonicalRanking};
 pub use configuration::{Configuration, Orbital, Subshell};
 pub use elements::Element;

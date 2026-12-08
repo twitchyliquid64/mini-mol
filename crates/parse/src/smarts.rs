@@ -16,7 +16,10 @@
 //!   `!` (not), `&` (and, high precedence), `,` (or) and `;` (and, low
 //!   precedence). Two primitives with no operator between them have `&`
 //!   between them. The primitives are in [`AtomPrimitive`]. The reader also
-//!   reads the RDKit extension `^0` to `^3` (hybridisation). An uppercase
+//!   reads three RDKit extensions: `^0` to `^3` (hybridisation), `z<n>`
+//!   (the number of neighbours that are not carbon and not hydrogen), and
+//!   a range of values for the counts `D`, `h`, `X`, `v`, `R`, `x` and
+//!   `z`, as `D{2-3}`, `R{-1}` and `z{1-}`. An uppercase
 //!   element symbol is an aliphatic atom for the organic subset (`[C]`,
 //!   `[Cl]`). For the other elements it is the element only, aromatic or
 //!   not, as in RDKit: `[Se]` matches the selenium of selenophene.
@@ -47,8 +50,8 @@
 //!
 //! Not supported, with an error: component grouping (`(C).(C)`), `@?`,
 //! chirality classes other than `@TH1` and `@TH2`, the quadruple bond `$`,
-//! ring numbers written as `%(nnn)`, and the RDKit extensions other than
-//! `^` (`z`, `Z` and ranges such as `D{2-3}`).
+//! ring numbers written as `%(nnn)`, the RDKit primitive `Z`, and a range
+//! on a primitive that is not in the list above, as `r{5-6}`.
 //!
 //! nom parses the tokens. A `Reader` builds the query from the tokens, one
 //! token at a time, as the SMILES reader does. An error holds the input
@@ -70,7 +73,7 @@ use nom::{
     character::complete::{char, digit1, one_of, satisfy},
     combinator::{cut, opt, peek, recognize, value, verify},
     multi::many0,
-    sequence::{preceded, terminated},
+    sequence::{delimited, preceded, terminated},
 };
 use thiserror::Error;
 
@@ -655,13 +658,14 @@ fn atom_operand(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
         charge.map(|c| primitive(AtomPrimitive::Charge(c))),
         hybridisation.map(|h| primitive(AtomPrimitive::Hybridisation(h))),
         two_letter_symbol.map(items),
+        ranged,
         rdkit_z,
         count.map(primitive),
         one_letter_symbol.map(items),
     ))
     .parse(input)?;
     if rest.starts_with('{') {
-        return fail(rest, ErrorKind::Unsupported("a range such as {2-3}"));
+        return fail(rest, ErrorKind::Unsupported("a range on this primitive"));
     }
     Ok((rest, expr))
 }
@@ -772,14 +776,51 @@ fn hybridisation(input: &str) -> Parsed<'_, Hybridisation> {
     }
 }
 
-/// Rejects the RDKit primitives `z` and `Z`. The caller tries the element
-/// symbols first, so `Zn` and `Zr` are elements.
+/// Parses the RDKit primitive `z`, the number of neighbours that are not
+/// carbon and not hydrogen: `z2`. With no number, `z` matches an atom that
+/// has at least one such neighbour. Rejects the RDKit primitive `Z`. The
+/// caller tries the element symbols first, so `Zn` and `Zr` are elements.
 fn rdkit_z(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
-    one_of("zZ").parse(input)?;
-    fail(
-        input,
-        ErrorKind::Unsupported("the RDKit primitives z and Z"),
-    )
+    let primitive = |n| Expr::Primitive(Item::Primitive(AtomPrimitive::HeteroNeighbours(n)));
+    let (rest, letter) = one_of("zZ").parse(input)?;
+    if letter == 'Z' {
+        return fail(input, ErrorKind::Unsupported("the RDKit primitive Z"));
+    }
+    let (rest, n) = opt(number::<u8>).parse(rest)?;
+    Ok((rest, n.map_or_else(|| primitive(0).negated(), primitive)))
+}
+
+/// Parses a count with a range of values, an extension of RDKit: `D{2-3}`,
+/// `R{-1}` (at most 1) and `z{1-}` (at least 1). The letters are `D`, `h`,
+/// `X`, `v`, `R`, `x` and `z`.
+fn ranged(input: &str) -> Parsed<'_, Expr<Item<AtomPrimitive>>> {
+    let (rest, letter) = terminated(one_of("DhXvRxz"), peek(char('{'))).parse(input)?;
+    let (after, (low, high)) = cut(delimited(
+        char('{'),
+        (opt(number::<u8>), preceded(char('-'), opt(number::<u8>))),
+        char('}'),
+    ))
+    .parse(rest)?;
+    let primitive = |n: u8| {
+        Expr::Primitive(Item::Primitive(match letter {
+            'D' => AtomPrimitive::Degree(n),
+            'h' => AtomPrimitive::ImplicitHydrogens(n),
+            'X' => AtomPrimitive::Connectivity(n),
+            'v' => AtomPrimitive::Valence(n),
+            'R' => AtomPrimitive::RingCount(n),
+            'x' => AtomPrimitive::RingBonds(n),
+            'z' => AtomPrimitive::HeteroNeighbours(n),
+            _ => unreachable!("one_of gives only these letters"),
+        }))
+    };
+    let expr = match (low, high) {
+        (low, Some(high)) => Expr::Or((low.unwrap_or(0)..=high).map(primitive).collect()),
+        // A range with no upper limit excludes the values below the lower
+        // limit.
+        (Some(low), None) => Expr::Or((0..low).map(primitive).collect()).negated(),
+        (None, None) => return fail(rest, ErrorKind::Syntax),
+    };
+    Ok((after, expr))
 }
 
 /// Parses an element symbol of two letters: `Cl`, `Hg`, or the aromatic

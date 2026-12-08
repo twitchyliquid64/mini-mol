@@ -197,6 +197,20 @@
   #relax-summary dd { font-variant-numeric: tabular-nums; }
   #relax-chart { width: 100%; height: 120px; display: block; margin-top: 12px; }
   #relax-chart-note { font-size: 12px; color: var(--muted); }
+  #standard { margin-top: 0; }
+  #standard-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #standard-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+  #standard-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #standard-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #standard-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  #standard-parent { margin: 0; overflow-wrap: anywhere; }
+  #standard-steps tr.same td { color: var(--muted); }
+  #standard-tautomers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  #standard-tautomers figure { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
+  #standard-tautomers figure.canonical { border-color: var(--accent); background: var(--accent-soft); }
+  #standard-tautomers svg { width: 100%; height: 130px; }
+  #standard-tautomers figcaption { font-size: 12.5px; overflow-wrap: anywhere; }
+  #standard-tautomers figcaption b { display: block; font-weight: 600; color: var(--muted); }
   .warn { color: var(--bad); }
   .pace { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .pace input { width: 9em; accent-color: var(--accent); }
@@ -212,6 +226,7 @@
       <button type="button" role="tab" id="tab-flat" data-mode="flat" aria-controls="flat" aria-selected="true">from SMILES</button>
       <button type="button" role="tab" id="tab-space" data-mode="space" aria-controls="space" aria-selected="false" tabindex="-1">in three dimensions</button>
       <button type="button" role="tab" id="tab-relax" data-mode="relax" aria-controls="relax" aria-selected="false" tabindex="-1">relax in 3D</button>
+      <button type="button" role="tab" id="tab-standard" data-mode="standard" aria-controls="standard" aria-selected="false" tabindex="-1">standardise</button>
     </nav>
   </header>
 
@@ -292,6 +307,26 @@
         <div class="hint">drag to turn · pinch or ⌘-scroll to zoom · point at an atom</div>
       </div>
       <div id="relax-summary"></div>
+    </div>
+  </section>
+
+  <section id="standard" role="tabpanel" aria-labelledby="tab-standard" hidden>
+    <h2>Standardise a molecule <small>the standard form, the parents and the tautomers, with RDKit's rules</small></h2>
+    <div id="standard-bar">
+      <input id="standard-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="A molecule to standardise, as SMILES" placeholder="[Na+].[O-]c1ccccn1">
+      <button class="chip" type="button" id="standard-go">standardise</button>
+    </div>
+    <div id="standard-examples"></div>
+    <div id="standard-error" hidden></div>
+    <div id="standard-report" hidden>
+      <h3>The super parent</h3>
+      <p id="standard-parent" class="mono big"></p>
+      <h3>The molecule after each operation</h3>
+      <div id="standard-steps"></div>
+      <h3 id="standard-count"></h3>
+      <p id="standard-note" class="hint" hidden></p>
+      <div id="standard-tautomers"></div>
     </div>
   </section>
 </main>
@@ -1533,16 +1568,99 @@ const relax = (() => {
   };
 })();
 
-// The three parts of the page, one shown at a time. `#3d` in the address
-// is the second and `#relax` is the third. Anything else there is a
-// SMILES for the first.
-const HASHES = { space: "#3d", relax: "#relax" };
+const STANDARD_EXAMPLES = [
+  ["warfarin sodium", "CC(=O)CC(c1ccccc1)c1c([O-])c2ccccc2oc1=O.[Na+]"],
+  ["a salt of 2-pyridone", "[Na+].[O-]c1ccccn1"],
+  ["a nitro group", "CN(=O)=O"],
+  ["a metal bond", "CC(=O)O[Na]"],
+  ["a zwitterion", "[NH3+]C(C)C([O-])=O"],
+  ["a hydrochloride", "C[C@H](N)c1ccccc1.Cl"],
+  ["guanine", "Nc1nc2[nH]cnc2c(=O)[nH]1"],
+  ["warfarin", "CC(=O)CC(c1ccccc1)c1c(O)c2ccccc2oc1=O"],
+];
+
+// The fourth part of the page: the standard forms and the tautomers of a
+// molecule from SMILES.
+const standard = (() => {
+  let shown = false;
+
+  function start(input) {
+    shown = true;
+    $("standard-error").hidden = true;
+    let r;
+    try {
+      r = mm.standardise(input);
+    } catch (e) {
+      if (!(e instanceof SmilesError)) throw e;
+      $("standard-error").textContent = e.pointed;
+      $("standard-error").hidden = false;
+      $("standard-report").hidden = true;
+      return;
+    }
+    $("standard-parent").textContent = r.standardised;
+    // A step that does not change the molecule is shown in a muted colour.
+    const rows = r.steps.map((step, i) =>
+      h("tr", { class: i > 0 && r.steps[i - 1].smiles === step.smiles && "same" },
+        h("td", null, step.name.replaceAll("_", " ")),
+        h("td", { class: "wrap mono" }, step.smiles)));
+    $("standard-steps").replaceChildren(
+      h("div", { class: "scroll" },
+        h("table", null,
+          h("thead", null, h("tr", null, h("th", null, "operation"), h("th", null, "canonical SMILES"))),
+          h("tbody", null, rows))));
+    const { count, complete, list } = r.tautomers;
+    $("standard-count").textContent =
+      `${plural(count, "tautomer")} of the input` + (list.length < count ? `, the first ${list.length} shown` : "");
+    $("standard-note").textContent = "The search stopped at its limit. The list is not complete.";
+    $("standard-note").hidden = complete;
+    $("standard-tautomers").replaceChildren(...list.map((tautomer, i) => {
+      const figure = h("figure", { class: i === 0 && "canonical" });
+      // The SVG comes from the module, which escapes all text that it draws.
+      figure.innerHTML = tautomer.svg;
+      figure.append(h("figcaption", null,
+        h("b", null, `score ${signed(tautomer.score)}${i === 0 ? " · canonical" : ""}`),
+        h("span", { class: "mono" }, tautomer.smiles)));
+      return figure;
+    }));
+    $("standard-report").hidden = false;
+  }
+
+  $("standard-go").addEventListener("click", () => start($("standard-input").value));
+  $("standard-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") start(event.target.value);
+  });
+  $("standard-examples").append(...STANDARD_EXAMPLES.map(([name, smiles]) => {
+    const button = h("button", { class: "chip", type: "button" }, name);
+    button.addEventListener("click", () => {
+      $("standard-input").value = smiles;
+      start(smiles);
+    });
+    return button;
+  }));
+
+  return {
+    /** Standardises the first example, if nothing has been standardised yet. */
+    open() {
+      if (!shown) {
+        $("standard-input").value = STANDARD_EXAMPLES[0][1];
+        start(STANDARD_EXAMPLES[0][1]);
+      }
+    },
+  };
+})();
+
+// The four parts of the page, one shown at a time. `#3d` in the address
+// is the second, `#relax` is the third and `#standardise` is the fourth.
+// Anything else there is a SMILES for the first.
+const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise" };
 
 function mode(name) {
   $("flat").hidden = name !== "flat";
   $("space").hidden = name !== "space";
   $("relax").hidden = name !== "relax";
+  $("standard").hidden = name !== "standard";
   if (name === "relax") relax.open();
+  if (name === "standard") standard.open();
   for (const tab of $("modes").children) {
     const selected = tab.dataset.mode === name;
     tab.setAttribute("aria-selected", selected);

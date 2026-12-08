@@ -12,6 +12,7 @@ members = [
     "crates/query",
     "crates/sim",
     "crates/space",
+    "crates/standardise",
     "crates/structure",
     "crates/wasm",
 ]
@@ -54,4 +55,5 @@ mm-qm = { path = "crates/qm" }
 mm-query = { path = "crates/query" }
 mm-sim = { path = "crates/sim" }
 mm-space = { path = "crates/space" }
+mm-standardise = { path = "crates/standardise" }
 mm-structure = { path = "crates/structure" }

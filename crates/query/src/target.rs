@@ -41,6 +41,7 @@ struct AtomFacts {
     ring_count: u8,
     smallest_ring: Option<u32>,
     ring_bonds: u8,
+    hetero_neighbours: u8,
     hybridisation: Option<Hybridisation>,
 }
 
@@ -91,6 +92,11 @@ impl<'m> Target<'m> {
                     ring_count: saturate(atom.rings().len()),
                     smallest_ring: atom.rings().map(|ring| ring.len() as u32).min(),
                     ring_bonds: saturate(atom.bonds().filter(|(b, _)| b.is_in_ring()).count()),
+                    hetero_neighbours: saturate(
+                        atom.neighbours()
+                            .filter(|n| !matches!(n.element, Element::Carbon | Element::Hydrogen))
+                            .count(),
+                    ),
                     hybridisation: atom.hybridisation(),
                 }
             })
@@ -147,6 +153,7 @@ impl<'m> Target<'m> {
             AtomPrimitive::RingCount(n) => facts.ring_count == *n,
             AtomPrimitive::SmallestRing(size) => facts.smallest_ring == Some(*size),
             AtomPrimitive::RingBonds(n) => facts.ring_bonds == *n,
+            AtomPrimitive::HeteroNeighbours(n) => facts.hetero_neighbours == *n,
             AtomPrimitive::Hybridisation(h) => facts.hybridisation == Some(*h),
             AtomPrimitive::Recursive(_) => return None,
         })

@@ -12,6 +12,7 @@ mod locate;
 mod react;
 mod shape;
 mod smiles;
+mod standardise;
 mod structures;
 
 #[derive(Parser)]
@@ -97,6 +98,19 @@ enum Command {
                       mm convert acetate.xyz --charge -1 -o acetate.sdf"
     )]
     Convert(convert::ConvertArgs),
+    /// Convert a SMILES string to its standard form or to a parent
+    #[command(
+        long_about = "Read a SMILES string and print the canonical SMILES of its standard form. Sources write one compound in different ways: a salt with a bond to the metal or with charges, a nitro group with or without charges, an acid or its anion. The standard form is the same for all of them.\n\nThe operations follow the rdMolStandardize module of RDKit, with its rules: remove the bonds between metals and non-metals, convert each functional group to one form, and move the hydrogens so that the strongest acids are ionised first.\n\nWith --parent, a parent is printed. The fragment parent is the largest component, without counter-ions and solvents. The charge parent is the fragment parent with its charges removed where a hydrogen can remove them. The tautomer parent is the canonical tautomer. The super parent is the charge parent with no isotopes and no stereo, as its canonical tautomer: it is a key that finds the same compound in different sources.\n\nWith --steps, the molecule is printed after each operation.\n\n   \
+                      mm standardise 'CC(=O)O[Na]'\n   \
+                      mm standardise --parent super --steps '[Na+].[O-]c1ccccn1'"
+    )]
+    Standardise(standardise::StandardiseArgs),
+    /// List the tautomers of a SMILES string, with their scores
+    #[command(
+        long_about = "Read a SMILES string and list its tautomers: the molecules that differ from it in the position of a hydrogen and of the double bonds, as a ketone and its enol do. Each line gives the score of a tautomer and its canonical SMILES. The canonical tautomer, which has the highest score, is first.\n\nThe transforms and the score are those of RDKit. The score prefers aromatic rings and bonds such as C=O. It selects one tautomer in the same way for every input and is no measure of stability. The aromaticity comes from Hückel's rule, and a tie between two tautomers is decided by mini-mol's canonical SMILES, so the canonical tautomer of a few molecules is not that of RDKit.\n\nA centre or a double bond that takes part in a transform loses its stereo. The search stops at 1,000 tautomers, and says so.\n\n   \
+                      mm tautomers 'Oc1ccccn1'"
+    )]
+    Tautomers(standardise::TautomersArgs),
     /// Generate shell completion script
     #[command(
         long_about = "Generate a shell tab-completion script for mm.\nSupported shells include bash, zsh, elvish and fish.\n\n   source <(mm completions bash)"
@@ -121,6 +135,8 @@ fn main() -> ExitCode {
         Command::Draw(args) => draw::run(args),
         Command::Shape(args) => shape::run(args),
         Command::Convert(args) => convert::run(args),
+        Command::Standardise(args) => standardise::run(args),
+        Command::Tautomers(args) => standardise::run_tautomers(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,

@@ -22,3 +22,4 @@ mm-qm.workspace = true
 mm-query.workspace = true
 mm-sim.workspace = true
 mm-space.workspace = true
+mm-standardise.workspace = true

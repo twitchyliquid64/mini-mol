@@ -31,6 +31,12 @@ use crate::rebuild::rebuild;
 ///
 /// The change is formal. This function does not predict the protonation
 /// state of the molecule in water.
+///
+/// `mm_standardise::uncharge` is a different operation, which follows the
+/// `Uncharger` of RDKit. It keeps the sum of the charges at zero where an
+/// atom must keep its charge. For betaine, `C[N+](C)(C)CC(=O)[O-]`, this
+/// function gives the cation `C[N+](C)(C)CC(=O)O`, and `uncharge` gives the
+/// zwitterion unchanged.
 pub fn neutralise(mol: &Molecule) -> Molecule {
     rebuild(mol, |atom| {
         Some(match neutral_hydrogens(atom) {

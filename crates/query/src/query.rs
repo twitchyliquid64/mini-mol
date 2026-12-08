@@ -120,6 +120,9 @@ pub enum AtomPrimitive {
     SmallestRing(u32),
     /// The number of ring bonds of the atom (`x<n>`).
     RingBonds(u8),
+    /// The number of bonded atoms that are not carbon and not hydrogen
+    /// (`z<n>`). This primitive is an extension of RDKit.
+    HeteroNeighbours(u8),
     /// The hybridisation (`^<n>`: 0 for s, 1 for sp, 2 for sp², 3 for sp³).
     Hybridisation(Hybridisation),
     /// The first atom of the query maps to this atom in at least one match
