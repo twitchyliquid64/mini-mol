@@ -29,7 +29,7 @@ are. Read the relevant part if a phase touches one of them.
 Update this list when a step lands.
 
 1. [x] Phase 1: canonical ranking and canonical SMILES
-2. [ ] Phase 2: descriptors
+2. [x] Phase 2: descriptors
 3. [ ] Phase 3: Molfile, SDF and XYZ
 4. [ ] Phase 4: standardisation and tautomers
 
@@ -548,6 +548,86 @@ that every descriptor is the same for a renumbered molecule.
 Labute ASA and the VSA descriptors, topological indices (Balaban, Chi,
 Kappa), BCUT, 3D descriptors, and RDKit's fragment counts (`fr_*`).
 `mm_algo::functional_groups` stays hand-coded.
+
+### Decisions
+
+- **`Descriptors` has no lifetime.** `Descriptors::new` makes its own
+  copy of the molecule, with every hydrogen atom that has one heavy
+  neighbour folded into the count of that neighbour. It keeps a map
+  from the input atoms to the folded atoms. The `Target` and the
+  per-atom tables are calculated from the copy. An input with explicit
+  hydrogen atoms therefore gives the same values as one with hydrogen
+  counts. `molecule()` returns the copy.
+- **`rings()` is the number of relevant cycles, not the cycle rank.**
+  The design above was wrong: RDKit's `CalcNumRings` counts a
+  symmetrised SSSR, which is larger than the cycle rank in cages.
+  `Molecule::rings()` (the relevant cycles) gives the same number as
+  RDKit for all 726 test molecules, cubane and β-cyclodextrin (135)
+  included.
+- **RDKit's atomic weights.** `molecular_weight` uses RDKit's average
+  atomic weights (`crates/descriptors/src/data/weights.rs`, generated
+  by `data/weights_rdkit.py`). `Element::atomic_weight` in `mm-core`
+  keeps its own values, and `Formula::weight` uses them. The two can
+  differ in the third decimal place.
+- **`exact_mass` subtracts the mass of an electron for each unit of
+  charge**, as RDKit does. A value is `None` if an atom has an isotope
+  that the table does not have. `qed` uses the molecular weight and is
+  `None` in the same case.
+- **Options as enums.** `tpsa(PolarAtoms)` (`NitrogenOxygen`, the
+  default, or `WithPhosphorusSulfur`) and `qed(QedWeights)` (`Mean`,
+  the default, `Max` or `Unweighted`), not bool flags.
+- **The Crippen table is the one in `Crippen.cpp`.** RDKit embeds the
+  table as a string in the C++ source. The `Crippen.txt` file of the
+  Python wheel differs from it in two rows (H2), and RDKit does not
+  read that file. The atom types are found with `Uniqueness::Mapping`,
+  and the first row that matches an atom gives its type.
+  `crippen_contributions` gives the contribution of each input atom. An
+  explicit hydrogen atom contributes 0, and the contribution of each
+  hydrogen goes to its heavy neighbour.
+- **Stereocentre counts against the non-legacy perception of RDKit.**
+  The default (legacy) perception of RDKit finds no stereocentres in
+  rings such as 1,4-disubstituted cyclohexanes.
+  `descriptors_rdkit.py` calls `SetUseLegacyStereoPerception(False)`
+  for the two stereo columns. This matches `possible_stereo`.
+- **`entries()` lists every descriptor by name**, in a fixed order,
+  with the default options. The CLI table, the CLI JSON and the wasm
+  report all use it, so the three show the same names.
+- **SMARTS parser changes, found by the RDKit data.** As RDKit does:
+  an element that mini-mol does not have (`[#43]`, `[Ho]`) matches no
+  atom and is not an error; `[Zn]` and `[Zr]` are elements and not the
+  `Z` primitive; and an uppercase symbol outside the organic subset
+  (`[Se]`, `[Te]`, `[As]`) is the element only, aromatic or not.
+- **A `possible_stereo` fix, found by the RDKit data.** A tie through a
+  ring now searches only the ring system of the tied neighbour. Before
+  the fix, C4 of a 1-substituted 4-methylpiperidine was a possible
+  centre if the substituent had a possible stereocentre. The new rows of
+  `canonical_rdkit.tsv` test this.
+
+### What was checked
+
+- **Tests.** `crates/descriptors/tests/rdkit.rs` compares 34 columns
+  for 726 molecules. `tests/properties.rs` tests that a renumbered
+  molecule (the canonical form) and the same molecule with explicit
+  hydrogen atoms give the same descriptors, that the Crippen and TPSA
+  contributions sum to the totals, the rule-of-five violations, and the
+  `None` cases.
+- **RDKit (2026.09.3).** 726 molecules: the list of `smarts_rdkit.py`
+  and drugs, natural products, salts, isotopes, cages and macrocycles.
+  All values agree to the tolerances of the plan, except 16 molecules
+  in `DIFFERENCES`:
+  - Aromaticity (Hückel's rule against RDKit's model): azulene, azulene
+    written in Kekulé form, guaiazulene, piroxicam, meloxicam,
+    riboflavin, porphine, a chlorophyll fragment, heme b, borazine and
+    arsole. The ring counts, and the Crippen, TPSA and QED values that
+    depend on aromaticity, differ.
+  - RDKit's SMILES reader changes the input (`MolOps::cleanUp`):
+    perchlorate and a pentavalent nitro group become charge-separated.
+  - Stereo that is not tetrahedral: RDKit counts the octahedral centre
+    of SF6 and of PF6⁻ (the bmim salt). It also makes the phosphorus of
+    hypophosphorous acid a stereocentre.
+- **Performance (release build, Apple silicon).** `qed` takes about
+  0.25 ms for each molecule. For all 726 molecules: `hbond_acceptors`
+  16 ms, `rotatable_bonds` 63 ms, `crippen_log_p` 44 ms.
 
 ---
 
