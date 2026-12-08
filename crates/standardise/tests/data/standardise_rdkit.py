@@ -13,6 +13,18 @@ file.
 
 RDKit reads each input with its default sanitisation. A line that starts
 with "# skipped" names an input that RDKit does not read.
+
+The sanitisation changes some inputs (MolOps::cleanUp). For example, it
+gives charges to a nitro group that is written with a pentavalent
+nitrogen. The rules of the normalisation make the same changes, so these
+inputs are used for the normalisation only. A line that starts with
+"# changed by the reader" names an input that is not used for an
+operation for this reason.
+
+Some operations of RDKit do not calculate aromaticity again after they
+change a molecule. The SMILES of the result can then have aromatic atoms
+in a ring that is no longer aromatic. This script therefore writes each
+result in a Kekulé form, which states every bond order.
 """
 import rdkit
 from rdkit import Chem, RDLogger
@@ -244,6 +256,218 @@ NORMALISE = [
     "CS(=O)C.[O-]c1cccc[n+]1C.CN(=O)=O",
 ]
 
+# Charged molecules. The first group is the molecules of RDKit's own
+# tests of the Uncharger and the Reionizer
+# (Code/GraphMol/MolStandardize/catch_tests.cpp and test1.cpp).
+CHARGES = [
+    "[NH3+]CC([O-])C[O-]",
+    "[O-][n+]1ccccc1",
+    "[O-]CCC[O-].[Ca+2]",
+    "C[B-](C)(C)C",
+    "C[B-](C)(C)CC([NH3+])C[NH3+]",
+    "C[BH-](C)(C)",
+    "C[BH+]",
+    "C[CH2-]",
+    "C[CH2+]",
+    "C[N+](C)(C)C.CC(=O)[O-]",
+    "C[N+](C)(C)C.O=[N+]([O-])[O-]",
+    "C[N+](C)(C)C(C(=O)[O-])c1cc[n+]([O-])cc1",
+    "C[N+](C)(C)CC([O-])C[O-]",
+    "C[N+](C)(C)CC(C(=O)[O-])CC(=O)[O-]",
+    "C[N+](C)(C)CC(C[O-])CC(=O)[O-]",
+    "C[N+](C)(C)CC(CC(=O)[O-])C[O-]",
+    "C[S+2]([O-])([O-])C([O-])C(=O)O.[Na+]",
+    "C[S+2]([O-])([O-])C([O-])C(=O)O",
+    "CC([O-])C[O-].[Na+]",
+    "CCC[N+](=O)[O-]",
+    "CN1C=CN[CH+]1",
+    "F[B-](F)(F)F.[NH3+]CC=C[NH3+]",
+    "F[B-](F)(F)F.[NH3+]CCC",
+    "O=[N+]([O-])[O-].O=[N+]([O-])[O-]",
+    "OP(=O)(O)[O-].OP(=O)([O-])[O-].[O-]S(=O)(=O)[O-].[Na+].[Na+].[Na+].[Mg+2].[Cl-].[Cl-].[K+].[K+]",
+    "[Na].[Na]",
+    "[Na].[Na].O[Se](O)=O",
+    "c1nn[n-]n1.[Na+]",
+    "CCCc1cc(-c2ccccc2)cc(CCC)[n+]1-c1nn[n-]n1",
+    # Acids, bases and their salts.
+    "CC(=O)[O-]",
+    "CC(=O)[O-].[Na+]",
+    "CC(=O)O",
+    "C[NH3+]",
+    "C[NH3+].[Cl-]",
+    "CN",
+    "C[NH+](C)C",
+    "C[N+](C)(C)C",
+    "C[N+](C)(C)C.[Cl-]",
+    "C[N+](C)(C)C.[OH-]",
+    "[NH4+].[OH-]",
+    "[NH4+]",
+    "[OH-]",
+    "[O-2]",
+    "[H+]",
+    "[Na+].[OH-]",
+    "[Na+].[Na+].[O-]C(=O)C(=O)[O-]",
+    "[Na+].[O-]C(=O)C(=O)[O-]",
+    "[Na+].[Na+].CC(=O)[O-]",
+    "[Ca+2].CC(=O)[O-]",
+    "[Ca+2].CC(=O)[O-].CC(=O)[O-].CC(=O)[O-]",
+    "[Fe+3].[O-]c1ccccc1",
+    "[O-]c1ccccc1",
+    "[S-]c1ccccc1",
+    "C[O-]",
+    "C[S-]",
+    "CC[NH-]",
+    "[O-]C(=O)[O-]",
+    "OC(=O)[O-]",
+    "CS(=O)(=O)[O-]",
+    "[O-]S(=O)(=O)[O-]",
+    "OS(=O)(=O)[O-]",
+    "[O-]S(=O)[O-]",
+    "[O-]P(=O)([O-])[O-]",
+    "CP(=O)([O-])[O-]",
+    "O=[N+]([O-])[O-]",
+    "[O-][Cl+3]([O-])([O-])[O-]",
+    "[O-][Cl+2]([O-])[O-]",
+    "[O-][I+2]([O-])[O-]",
+    "CC(=S)[S-]",
+    "CC(=O)[S-]",
+    "c1nnn[n-]1",
+    "Cc1nnn[n-]1",
+    "c1ncn[n-]1",
+    "c1cc[n-]c1",
+    "c1cnc[n-]1",
+    "[n-]1cccc1.[Na+]",
+    "C[C-](C)C",
+    "[CH3-]",
+    "[C-]#N",
+    "[C-]#N.[K+]",
+    "C[C+](C)C",
+    "[CH3+]",
+    "c1cccc[nH+]1",
+    "C[n+]1ccccc1",
+    "c1ccc[o+]c1",
+    "C[O+](C)C",
+    "C[OH+]C",
+    "C[S+](C)C",
+    "C[SH+]C",
+    "C[P+](C)(C)C",
+    "C[PH+](C)C",
+    "[NH3+]CC(=O)[O-]",
+    "[NH3+]CC(=O)O",
+    "NCC(=O)[O-]",
+    "C[N+](C)(C)CC(=O)[O-]",
+    "C[N+](C)(C)CC(=O)O",
+    "C[N+](C)(C)CCOP(=O)([O-])OC",
+    "[NH3+]CCCC[C@H]([NH3+])C(=O)[O-]",
+    "[NH3+][C@@H](CC(=O)[O-])C(=O)[O-]",
+    "[NH3+][C@@H](CCC(=O)[O-])C(=O)[O-].[Na+]",
+    "NC(=[NH2+])NCCC[C@H]([NH3+])C(=O)[O-]",
+    "C[NH2+]CC[N+](C)(C)C",
+    "[NH3+]CC[NH3+].[O-]C(=O)C",
+    "[NH3+]CC[NH3+].C[B-](C)(C)C",
+    "[NH3+]CCC[NH2+]C.C[B-](C)(C)C",
+    "[O-]CC[O-].C[N+](C)(C)C",
+    "[O-]CC(C)[O-].C[N+](C)(C)C",
+    "[O-]C(=O)CC([O-])C.C[N+](C)(C)C",
+    "[O-]C(=O)CCC(=O)[O-].C[N+](C)(C)C",
+    "[O-]C(=O)CC(C)C(=O)[O-].C[N+](C)(C)C",
+    "[O-]c1ccc(cc1)C(=O)[O-].C[N+](C)(C)C",
+    "CC[N+](CC)(CC)CC.[O-]c1ccc(C[O-])cc1",
+    "C[N+]([O-])(C)C",
+    "C[S+]([O-])C",
+    "C[P+](C)(C)[O-]",
+    "CC(C)=[N+]([O-])C",
+    "C=[N+]=[N-]",
+    "CN=[N+]=[N-]",
+    "[O-][N+](=O)c1ccc([O-])cc1",
+    "[O-][N+](=O)c1ccc(cc1)[NH3+]",
+    "[O-][n+]1ccc(cc1)C(=O)[O-]",
+    "[O-][N+]([O-])=O.C[NH3+]",
+    "[BH4-]",
+    "[BH4-].[Na+]",
+    "[AlH4-].[Li+]",
+    "F[B-](F)(F)F",
+    "O[B-](O)(O)O",
+    "c1ccccc1[B-](c1ccccc1)(c1ccccc1)c1ccccc1.[Na+]",
+    "F[P-](F)(F)(F)(F)F.C[NH3+]",
+    "[Cu+2].[O-]C(=O)C.[O-]C(=O)C",
+    "[Zn+2].[Cl-].[Cl-]",
+    "[Fe+2].[O-]S(=O)(=O)[O-]",
+    "[NH3+]CC(=O)[O-].[Na+].[Cl-]",
+    "[Cl-].[Br-].[NH3+]CC[NH3+]",
+    "Cl.NCC",
+    "[I-].C[S+](C)C",
+    "CC(=O)[O-].[NH4+]",
+    "C[N+]#[C-]",
+    "[O-]C1=CC=CC=C1.[NH+]1=CC=CC=C1",
+    "[O-][Se](=O)[O-]",
+    "[S-]C#N",
+    "[N-]=[N+]=[N-]",
+    "[NH2-]",
+    "[SH-]",
+    "[S-2]",
+    # Hydrogens on the wrong acid.
+    "[O-]c1ccc(cc1)C(=O)O",
+    "Oc1ccc(cc1)C(=O)[O-]",
+    "[O-]CCC(=O)O",
+    "OC(=O)CC(=O)[O-]",
+    "[O-]S(=O)(=O)CCC(=O)O",
+    "OS(=O)(=O)CCC(=O)[O-]",
+    "OS(=O)(=O)CCC(=O)[O-].[O-]c1ccccc1",
+    "OP(=O)(O)OCC(=O)[O-]",
+    "[O-]P(=O)(O)OCC(=O)O",
+    "[O-]P(=O)([O-])OCC(=O)O",
+    "OC(=O)c1ccc(cc1)S(=O)(=O)[NH-]",
+    "OC(=O)CCc1ccc(S)cc1.[O-]c1ccccc1",
+    "[S-]CCC(=O)O",
+    "[S-]c1ccc(cc1)C(=O)O",
+    "OC(=O)CC[NH-]",
+    "OC(=O)CC[CH2-]",
+    "OC(=O)C[C-](C)C(C)=O",
+    "CC(=O)[CH-]C(C)=O.OC(=O)C",
+    "[O-]c1ccccc1.OC(=O)C",
+    "[O-]c1ccccc1.OC(=O)C.OS(=O)(=O)C",
+    "[O-]c1ccccc1.[O-]CC.OC(=O)CC(=O)O",
+    "C[O-].OC(=O)c1ccccc1O",
+    "CC[O-].CCS",
+    "CC[O-].Sc1ccccc1",
+    "CC[O-].c1c[nH]cn1",
+    "CC[O-].CC(N)=O",
+    "CC[O-].O=C1NC(=O)c2ccccc12",
+    "CC[O-].CC(=O)OO",
+    "CC[O-].C1C=CC=C1",
+    "CC[O-].CC#C",
+    "CC[O-].C[N+](=O)[O-]",
+    "CC[O-].CS(N)(=O)=O",
+    "CC[O-].OB(O)c1ccccc1",
+    "CC[NH-].CCO",
+    "C[CH2-].CCO",
+    "[CH3-].Cc1ccccc1",
+    "C=[CH-].CC",
+    "OC(=O)CC(O)=O.[Na]",
+    "OC(=O)C.[Na]",
+    "OC(=O)C.[K]",
+    "OC(=O)C.OC(=O)C.[Ca]",
+    "OC(=O)C.OC(=O)C.[Mg]",
+    "CC(=O)O.[Li]",
+    "C[NH3+].[Cl]",
+    "CN.[Cl]",
+    "Oc1ccccc1.[Na]",
+    "OS(=O)(=O)c1ccc(cc1)C(=O)O.[Na]",
+    "OS(=O)(=O)c1ccc(cc1)C(=O)O.[Na].[Na]",
+    "OC(=O)c1ccc(O)cc1.[K].[K]",
+    "CCO.[Na]",
+    "CC.[Na]",
+    "[Na].[Cl]",
+    "[Na+].[Cl]",
+    "OC(=O)CCC(=O)[O-].[Na]",
+    "OC(=O)[C@@H](N)CS.[Na]",
+    "OC(=O)CC(C)C(=O)O.[Na]",
+    "OC(=O)CC(C)C(=O)O.[O-]c1ccccc1",
+    "OC(=O)CC(C)C(=O)O.[O-]c1ccccc1.[O-]c1ccccc1",
+    "OC(=O)c1ccc(cc1)C(=O)O.CC[O-]",
+]
+
 # Mixtures where the choice of the largest component is not trivial.
 LARGEST = [
     "CCO.CCCO",
@@ -284,7 +508,25 @@ OPERATIONS = [
         lambda m: std.LargestFragmentChooser(preferOrganic=True).choose(m),
     ),
     ("normalise", NORMALISE + FRAGMENTS, lambda m: std.Normalizer().normalize(m)),
+    ("uncharge", CHARGES + NORMALISE, lambda m: std.Uncharger().uncharge(m)),
+    ("reionise", CHARGES + NORMALISE, lambda m: std.Reionizer().reionize(m)),
 ]
+
+
+def changed_by_reader(smiles):
+    """Returns whether the sanitisation of RDKit changes the charges or
+    the bond orders of the molecule."""
+    mol = Chem.MolFromSmiles(smiles, sanitize=False)
+    before = Chem.MolToSmiles(mol)
+    Chem.SanitizeMol(mol, Chem.SANITIZE_CLEANUP)
+    return Chem.MolToSmiles(mol) != before
+
+
+def written(mol):
+    """Returns the SMILES of mol in a Kekulé form."""
+    mol = Chem.Mol(mol)
+    Chem.Kekulize(mol, clearAromaticFlags=True)
+    return Chem.MolToSmiles(mol)
 
 
 def main():
@@ -295,7 +537,10 @@ def main():
             if mol is None:
                 print(f"# skipped\t{name}\t{smiles}")
                 continue
-            print(name, smiles, Chem.MolToSmiles(operation(mol)), sep="\t")
+            if name != "normalise" and changed_by_reader(smiles):
+                print(f"# changed by the reader\t{name}\t{smiles}")
+                continue
+            print(name, smiles, written(operation(mol)), sep="\t")
 
 
 main()

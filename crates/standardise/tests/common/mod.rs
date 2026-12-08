@@ -7,7 +7,8 @@
 use mm_core::{Molecule, UnknownHydrogens};
 use mm_parse::smiles;
 use mm_standardise::{
-    FragmentChoice, StandardiseOptions, largest_fragment, normalise, remove_fragments,
+    FragmentChoice, StandardiseOptions, largest_fragment, normalise, reionise, remove_fragments,
+    uncharge,
 };
 
 /// The results of RDKit. `data/standardise_rdkit.py` makes the file.
@@ -42,6 +43,8 @@ pub fn apply(operation: &str, molecule: &Molecule) -> Result<Molecule, UnknownHy
             },
         ),
         "normalise" => normalise(molecule, options),
+        "uncharge" => uncharge(molecule),
+        "reionise" => reionise(molecule),
         other => panic!("the table has an operation that the test does not know: {other}"),
     }
 }

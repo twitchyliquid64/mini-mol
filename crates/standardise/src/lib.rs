@@ -9,12 +9,14 @@
 //! new one. Every operation first converts plain hydrogen atoms to
 //! hydrogen counts, so the result has no plain hydrogen atoms.
 
+mod charges;
 mod data;
 mod fold;
 mod fragments;
 mod normalise;
 mod rules;
 
+pub use charges::{reionise, uncharge};
 pub use fragments::{FragmentChoice, FragmentSize, largest_fragment, remove_fragments};
 pub use normalise::normalise;
 
