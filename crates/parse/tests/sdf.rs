@@ -112,3 +112,48 @@ fn records_written_and_read_again() {
         );
     }
 }
+
+/// The SDF text of the Molfile of `N`, then `fields` as written, then
+/// `$$$$`.
+fn with_fields(fields: &str) -> String {
+    let molecule = molfile::write(&smiles("N"), &Header::default()).unwrap();
+    format!("{molecule}{fields}$$$$\n")
+}
+
+#[test]
+fn field_headers_with_a_number_or_a_registry_number() {
+    let text = with_fields("> 25  <MELTING.POINT>\n-77.7\n\n>  <ID>  (MD-123)\n7\n\n");
+    let only = sdf::parse(&text).unwrap().remove(0);
+    assert_eq!(only.field("MELTING.POINT"), Some("-77.7"));
+    assert_eq!(only.field("ID"), Some("7"));
+}
+
+#[test]
+fn a_field_header_without_a_name_gives_an_empty_name() {
+    for header in [">", "> 25", "> <ID"] {
+        let text = with_fields(&format!("{header}\nvalue\n\n"));
+        let only = sdf::parse(&text).unwrap().remove(0);
+        assert_eq!(only.data, [(String::new(), "value".to_owned())], "{header}");
+    }
+}
+
+#[test]
+fn lines_outside_a_field_are_ignored() {
+    let text = with_fields("text\n\n> <a>\n1\n\nmore text\n> <b>\n>2\n");
+    let only = sdf::parse(&text).unwrap().remove(0);
+    assert_eq!(
+        only.data,
+        [
+            ("a".to_owned(), "1".to_owned()),
+            ("b".to_owned(), ">2".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn whitespace_after_the_last_dollars_gives_no_record() {
+    let text = record("C", &[("x", "1")]);
+    assert_eq!(sdf::parse(&format!("{text} \n\t\n  ")).unwrap().len(), 1);
+    let spaced = text.replace("$$$$\n", "$$$$  \n");
+    assert_eq!(sdf::parse(&format!("{spaced}{spaced}")).unwrap().len(), 2);
+}

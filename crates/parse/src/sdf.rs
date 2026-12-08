@@ -11,6 +11,15 @@
 //! line. Each error gives the number of its record and the line number in
 //! the whole file.
 
+use nom::{
+    IResult, Parser,
+    branch::alt,
+    bytes::complete::{take_till, take_till1},
+    character::complete::char,
+    combinator::{consumed, map, map_parser, not, opt, value, verify},
+    multi::{count, many0, many0_count},
+    sequence::{delimited, preceded, terminated},
+};
 use thiserror::Error;
 
 use crate::molfile::{self, Molfile, TooLarge};
@@ -64,27 +73,24 @@ pub struct Error {
 /// An empty input, or one with only whitespace after the last `$$$$`,
 /// gives no further record. The last record does not need a `$$$$` line.
 pub fn records(input: &str) -> impl Iterator<Item = Result<Record, Error>> + '_ {
-    let lines: Vec<&str> = molfile::lines(input).collect();
-    let mut start = 0;
+    let mut rest = input;
+    let mut before = 0;
     let mut record = 0;
     std::iter::from_fn(move || {
-        let rest = lines.get(start..)?;
-        let length = rest
-            .iter()
-            .position(|line| line.trim_end() == "$$$$")
-            .unwrap_or(rest.len());
-        let lines_of_record = &rest[..length];
-        let first = start;
-        start += length + 1;
-        if length == rest.len() && lines_of_record.iter().all(|line| line.trim().is_empty()) {
+        let (after, chunk) = chunk(rest).expect("the chunk parser accepts any text");
+        rest = after;
+        let first = before;
+        before += chunk.lines + usize::from(chunk.closed);
+        if !chunk.closed && chunk.text.trim().is_empty() {
             return None;
         }
         record += 1;
-        let read = molfile::read(lines_of_record, first)
+        let lines: Vec<&str> = molfile::lines(chunk.text).collect();
+        let read = molfile::read(&lines, first)
             .map_err(|error| Error { record, error })
             .map(|(molfile, used)| Record {
                 molfile,
-                data: data(&lines_of_record[used..]),
+                data: data(chunk.text, used),
             });
         Some(read)
     })
@@ -100,27 +106,100 @@ pub fn parse(input: &str) -> Result<Vec<Record>, Error> {
     records(input).collect()
 }
 
-/// Reads the data fields from the lines after the Molfile of a record.
-/// Lines outside a field are ignored.
-fn data(lines: &[&str]) -> Vec<(String, String)> {
-    let mut fields = Vec::new();
-    let mut lines = lines.iter();
-    while let Some(line) = lines.next() {
-        let Some(header) = line.strip_prefix('>') else {
-            continue;
-        };
-        let name = header
-            .split_once('<')
-            .and_then(|(_, rest)| rest.split_once('>'))
-            .map_or("", |(name, _)| name);
-        let value: Vec<&str> = lines
-            .by_ref()
-            .take_while(|line| !line.trim().is_empty())
-            .copied()
-            .collect();
-        fields.push((name.to_owned(), value.join("\n")));
-    }
-    fields
+type Res<'a, T> = IResult<&'a str, T>;
+
+/// The text of one record, before its `$$$$` line.
+struct Chunk<'a> {
+    /// The lines of the record, with their line ends.
+    text: &'a str,
+    /// The number of lines in `text`.
+    lines: usize,
+    /// `true` if a `$$$$` line ends the record, and `false` if the end of
+    /// the input ends it.
+    closed: bool,
+}
+
+/// Parses the lines of one record and the `$$$$` line after them, if there
+/// is one. At the end of the input, it gives an empty chunk.
+fn chunk(i: &str) -> Res<'_, Chunk<'_>> {
+    map(
+        (
+            consumed(many0_count(preceded(not(dollars), line))),
+            opt(dollars),
+        ),
+        |((text, lines), end)| Chunk {
+            text,
+            lines,
+            closed: end.is_some(),
+        },
+    )
+    .parse(i)
+}
+
+/// Parses the line `$$$$` that ends a record. Whitespace after `$$$$` is
+/// accepted.
+fn dollars(i: &str) -> Res<'_, &str> {
+    verify(line, |line: &str| line.trim_end() == "$$$$").parse(i)
+}
+
+/// Parses one line and its line end, and gives the line without its LF or
+/// CRLF. The lines are the same as the lines of [`str::lines`], which
+/// [`molfile::lines`] uses. The parser fails at the end of the input, so
+/// the repeating parsers stop there.
+fn line(i: &str) -> Res<'_, &str> {
+    alt((
+        map(
+            terminated(take_till(|c| c == '\n'), char('\n')),
+            |line: &str| line.strip_suffix('\r').unwrap_or(line),
+        ),
+        take_till1(|c| c == '\n'),
+    ))
+    .parse(i)
+}
+
+/// Parses a line that is empty or has only whitespace.
+fn blank(i: &str) -> Res<'_, &str> {
+    verify(line, |line: &str| line.trim().is_empty()).parse(i)
+}
+
+/// Reads the data fields of a record. `text` is the text of the record and
+/// `used` is the number of lines of its Molfile. Lines outside a field are
+/// ignored.
+fn data(text: &str, used: usize) -> Vec<(String, String)> {
+    let (_, fields) = preceded(
+        count(line, used),
+        many0(alt((map(field, Some), value(None, line)))),
+    )
+    .parse(text)
+    .expect("the Molfile uses only lines of the record, and any other line is accepted");
+    fields.into_iter().flatten().collect()
+}
+
+/// Parses a data field: a header line that starts with `>`, then the lines
+/// of the value up to an empty line or the end of the input. The parser
+/// also consumes the empty line.
+fn field(i: &str) -> Res<'_, (String, String)> {
+    map(
+        terminated(
+            (map_parser(line, header), many0(preceded(not(blank), line))),
+            opt(blank),
+        ),
+        |(name, value)| (name.to_owned(), value.join("\n")),
+    )
+    .parse(i)
+}
+
+/// Parses the header line of a data field, as in `> <NAME>`,
+/// `>  <NAME>  (MD-123)` or `> 25  <NAME>`, and gives the name. The name is
+/// the text between the first `<` and the next `>`. A header without a
+/// name in `<...>` gives an empty name.
+fn header(i: &str) -> Res<'_, &str> {
+    let name = delimited(
+        (take_till(|c| c == '<'), char('<')),
+        take_till(|c| c == '>'),
+        char('>'),
+    );
+    preceded(char('>'), map(opt(name), Option::unwrap_or_default)).parse(i)
 }
 
 /// Writes SDF text from records, each a Molfile (as the writers of
