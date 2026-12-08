@@ -17,14 +17,16 @@ mod metals;
 mod normalise;
 mod pipeline;
 mod rules;
+mod score;
 mod tautomers;
 
 pub use charges::{reionise, uncharge};
 pub use fragments::{FragmentChoice, FragmentSize, largest_fragment, remove_fragments};
 pub use metals::disconnect_metals;
 pub use normalise::normalise;
-pub use pipeline::{charge_parent, cleanup, fragment_parent};
-pub use tautomers::{TautomerSearch, Tautomers, tautomers};
+pub use pipeline::{charge_parent, cleanup, fragment_parent, super_parent, tautomer_parent};
+pub use score::tautomer_score;
+pub use tautomers::{TautomerSearch, Tautomers, canonical_tautomer, tautomers};
 
 /// The options of the operations. The default of each option is the
 /// default of RDKit.

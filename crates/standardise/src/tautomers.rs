@@ -16,6 +16,7 @@ use mm_query::{
 use crate::StandardiseOptions;
 use crate::data::tautomers::{TRANSFORMS, Transform};
 use crate::fold::fold_hydrogens;
+use crate::score::tautomer_score;
 
 /// The transforms of [`TRANSFORMS`], in the same order.
 static COMPILED: LazyLock<Vec<Compiled>> =
@@ -284,6 +285,10 @@ pub enum TautomerSearch {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tautomers {
     molecules: Vec<Molecule>,
+    /// The score of each molecule of `molecules`.
+    scores: Vec<i32>,
+    /// The position of the canonical tautomer in `molecules`.
+    canonical: usize,
     search: TautomerSearch,
 }
 
@@ -298,6 +303,24 @@ impl Tautomers {
     /// Returns the tautomers, as [`molecules`](Self::molecules) does.
     pub fn into_molecules(self) -> Vec<Molecule> {
         self.molecules
+    }
+
+    /// Returns the score of each tautomer ([`tautomer_score`]), in the
+    /// order of [`molecules`](Self::molecules).
+    pub fn scores(&self) -> &[i32] {
+        &self.scores
+    }
+
+    /// Returns the canonical tautomer: the tautomer with the highest
+    /// score. If two tautomers have the highest score, the tautomer with
+    /// more stereo configurations is selected, and then the tautomer
+    /// whose canonical SMILES sorts first.
+    ///
+    /// If the search stopped at a limit, the result is the best of the
+    /// tautomers that were found. It can depend on the tautomer that the
+    /// search started from.
+    pub fn canonical(&self) -> &Molecule {
+        &self.molecules[self.canonical]
     }
 
     /// Returns how the search ended. If the result is not
@@ -461,13 +484,70 @@ pub fn tautomers(
         })
         .collect();
     molecules.sort_by(|(a, _), (b, _)| a.cmp(b));
+    let molecules: Vec<Molecule> = molecules
+        .into_iter()
+        .map(|(_, molecule)| molecule)
+        .collect();
+    let scores: Vec<i32> = molecules
+        .iter()
+        .map(|tautomer| tautomer_score(tautomer).expect("the hydrogen counts are known"))
+        .collect();
+    // The first of the tautomers with the largest key. The tautomers are
+    // in the order of their SMILES.
+    let canonical = molecules
+        .iter()
+        .zip(&scores)
+        .map(|(tautomer, &score)| (score, stereo_count(tautomer)))
+        .enumerate()
+        .rev()
+        .max_by_key(|&(_, key)| key)
+        .map_or(0, |(index, _)| index);
     Ok(Tautomers {
-        molecules: molecules
-            .into_iter()
-            .map(|(_, molecule)| molecule)
-            .collect(),
+        molecules,
+        scores,
+        canonical,
         search: ended,
     })
+}
+
+/// Returns the number of stereo configurations of `molecule`: the centres
+/// and the double bonds.
+fn stereo_count(molecule: &Molecule) -> usize {
+    let double_bonds = molecule
+        .bonds()
+        .filter(|bond| bond.stereo().is_some())
+        .count();
+    molecule.stereocentres().len() + double_bonds
+}
+
+/// Returns the canonical tautomer of `molecule`: the tautomer with the
+/// highest [`tautomer_score`]. This is `TautomerEnumerator.Canonicalize` of
+/// RDKit.
+///
+/// The result is [`Tautomers::canonical`] of [`tautomers`], which
+/// describes the search, the stereo and the selection. Use [`tautomers`]
+/// to know whether the search reached a limit.
+///
+/// There are differences from RDKit, in addition to those of
+/// [`tautomers`] and [`tautomer_score`]: if two tautomers have the same
+/// score and the same number of stereo configurations, the canonical
+/// SMILES of mini-mol selects one. RDKit uses its own canonical SMILES,
+/// which is a different string.
+///
+/// The canonical tautomer of a tautomer of `molecule` is not always the
+/// canonical tautomer of `molecule`. Some transforms of RDKit have no
+/// reverse, so two tautomers of one molecule can have different sets of
+/// tautomers.
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
+/// is not known.
+pub fn canonical_tautomer(
+    molecule: &Molecule,
+    options: StandardiseOptions,
+) -> Result<Molecule, UnknownHydrogens> {
+    Ok(tautomers(molecule, options)?.canonical().clone())
 }
 
 /// Returns `tautomer` with the stereo configurations of `source` that are

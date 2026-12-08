@@ -942,10 +942,24 @@ OPERATIONS = [
     ("cleanup", EVERYTHING, std.Cleanup),
     ("fragment_parent", EVERYTHING, std.FragmentParent),
     ("charge_parent", EVERYTHING, std.ChargeParent),
+    (
+        "canonical_tautomer",
+        TAUTOMERS + DRUGS,
+        lambda m: std.TautomerEnumerator().Canonicalize(m),
+    ),
+    ("tautomer_parent", EVERYTHING, std.TautomerParent),
+    ("super_parent", EVERYTHING, std.SuperParent),
 ]
 
 # The operations that include the normalisation.
-WITH_NORMALISATION = {"normalise", "cleanup", "fragment_parent", "charge_parent"}
+WITH_NORMALISATION = {
+    "normalise",
+    "cleanup",
+    "fragment_parent",
+    "charge_parent",
+    "tautomer_parent",
+    "super_parent",
+}
 
 
 def changed_by_reader(smiles):

@@ -6,5 +6,6 @@ pub(crate) mod charges;
 pub(crate) mod fragments;
 pub(crate) mod metals;
 pub(crate) mod normalisations;
+pub(crate) mod tautomer_scores;
 pub(crate) mod tautomers;
 pub(crate) mod valences;

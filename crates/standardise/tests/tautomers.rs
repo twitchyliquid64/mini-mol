@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use common::{parse, tautomer_rows};
 use mm_parse::smiles;
-use mm_standardise::{StandardiseOptions, TautomerSearch, tautomers};
+use mm_standardise::{StandardiseOptions, TautomerSearch, canonical_tautomer, tautomers};
 
 /// Returns the canonical SMILES of each tautomer of `input`.
 fn found(input: &str) -> BTreeSet<String> {
@@ -93,4 +93,25 @@ fn the_tautomers_agree_with_rdkit() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn every_tautomer_has_the_same_canonical_tautomer() {
+    let options = StandardiseOptions::default();
+    let mut failures = Vec::new();
+    for (input, _) in tautomer_rows() {
+        let all = tautomers(&parse(input), options).unwrap();
+        let expected = smiles::write_canonical(all.canonical()).unwrap();
+        for tautomer in all.molecules() {
+            let got = canonical_tautomer(tautomer, options).unwrap();
+            let got = smiles::write_canonical(&got).unwrap();
+            if got != expected {
+                failures.push(format!(
+                    "{input}: {expected}, but {got} from {}",
+                    smiles::write_canonical(tautomer).unwrap()
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

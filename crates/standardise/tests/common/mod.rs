@@ -7,8 +7,9 @@
 use mm_core::{Molecule, UnknownHydrogens};
 use mm_parse::smiles;
 use mm_standardise::{
-    FragmentChoice, StandardiseOptions, charge_parent, cleanup, disconnect_metals, fragment_parent,
-    largest_fragment, normalise, reionise, remove_fragments, uncharge,
+    FragmentChoice, StandardiseOptions, canonical_tautomer, charge_parent, cleanup,
+    disconnect_metals, fragment_parent, largest_fragment, normalise, reionise, remove_fragments,
+    super_parent, tautomer_parent, uncharge,
 };
 
 /// The results of RDKit. `data/standardise_rdkit.py` makes the file.
@@ -67,6 +68,9 @@ pub fn apply(operation: &str, molecule: &Molecule) -> Result<Molecule, UnknownHy
         "cleanup" => cleanup(molecule, options),
         "fragment_parent" => fragment_parent(molecule, options),
         "charge_parent" => charge_parent(molecule, options),
+        "canonical_tautomer" => canonical_tautomer(molecule, options),
+        "tautomer_parent" => tautomer_parent(molecule, options),
+        "super_parent" => super_parent(molecule, options),
         other => panic!("the table has an operation that the test does not know: {other}"),
     }
 }

@@ -1,9 +1,10 @@
 //! The sequences of operations: [`cleanup`] and the parents.
 
-use mm_core::{Molecule, UnknownHydrogens};
+use mm_core::{Atom, BondEdit, Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens};
 
 use crate::{
-    StandardiseOptions, disconnect_metals, largest_fragment, normalise, reionise, uncharge,
+    StandardiseOptions, canonical_tautomer, disconnect_metals, largest_fragment, normalise,
+    reionise, uncharge,
 };
 
 /// Returns `molecule` in its standard form. This is the `Cleanup` of
@@ -76,4 +77,69 @@ pub fn charge_parent(
 ) -> Result<Molecule, UnknownHydrogens> {
     let uncharged = uncharge(&fragment_parent(molecule, options)?)?;
     cleanup(&uncharged, options)
+}
+
+/// Returns the tautomer parent of `molecule`: the canonical tautomer of
+/// its standard form. This is the `TautomerParent` of RDKit.
+///
+/// The steps are [`cleanup`], then [`canonical_tautomer`], then
+/// [`cleanup`] again.
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
+/// is not known.
+pub fn tautomer_parent(
+    molecule: &Molecule,
+    options: StandardiseOptions,
+) -> Result<Molecule, UnknownHydrogens> {
+    let tautomer = canonical_tautomer(&cleanup(molecule, options)?, options)?;
+    cleanup(&tautomer, options)
+}
+
+/// Returns the super parent of `molecule`: one form for all the molecules
+/// that differ only in counter-ions, charges, isotopes, stereo
+/// configurations and tautomers. This is the `SuperParent` of RDKit.
+///
+/// The steps are, in order:
+///
+/// 1. [`charge_parent`], which selects the largest component and removes
+///    its charges.
+/// 2. Each atom loses its isotope.
+/// 3. Each centre loses its chirality, and each double bond loses its
+///    geometry.
+/// 4. [`canonical_tautomer`].
+/// 5. [`cleanup`], two times, as in RDKit.
+///
+/// With [`Molecule::is_same_molecule`] or a canonical SMILES, the result
+/// is a key that finds the same compound in different sources.
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
+/// is not known.
+pub fn super_parent(
+    molecule: &Molecule,
+    options: StandardiseOptions,
+) -> Result<Molecule, UnknownHydrogens> {
+    let parent = charge_parent(molecule, options)?;
+    let mut builder = MoleculeBuilder::new();
+    builder.append_with(
+        &parent,
+        |atom| {
+            Some(Atom {
+                isotope: None,
+                ..*atom
+            })
+        },
+        |_| BondEdit::Keep,
+    );
+    let plain = builder
+        .build(Hydrogens::AsStated)
+        .expect("a copy of a valid molecule with the same bonds")
+        .without_stereo(|_| true, |_| true);
+    // RDKit applies the cleanup two times: one time in its tautomer parent
+    // and one time as the last step of the super parent.
+    let tautomer = cleanup(&canonical_tautomer(&plain, options)?, options)?;
+    cleanup(&tautomer, options)
 }
