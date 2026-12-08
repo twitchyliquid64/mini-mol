@@ -3,6 +3,7 @@ members = [
     "crates/algo",
     "crates/bio",
     "crates/core",
+    "crates/descriptors",
     "crates/draw",
     "crates/layout",
     "crates/mm",
@@ -45,6 +46,7 @@ thiserror = "2.0"
 mm-algo = { path = "crates/algo" }
 mm-bio = { path = "crates/bio" }
 mm-core = { path = "crates/core" }
+mm-descriptors = { path = "crates/descriptors" }
 mm-draw = { path = "crates/draw" }
 mm-layout = { path = "crates/layout" }
 mm-parse = { path = "crates/parse" }

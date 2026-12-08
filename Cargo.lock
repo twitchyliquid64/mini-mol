@@ -176,6 +176,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-descriptors"
+version = "0.0.1"
+dependencies = [
+ "mm-core",
+ "mm-parse",
+ "mm-query",
+]
+
+[[package]]
 name = "mm-draw"
 version = "0.0.1"
 dependencies = [
