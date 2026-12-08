@@ -246,8 +246,8 @@ export interface Report {
   /** The molecule written back as SMILES. */
   smiles: string;
   /**
-   * The canonical SMILES: one string for each molecule, however it was
-   * written. It is mini-mol's own, not RDKit's.
+   * The canonical SMILES: one string for each molecule, for every way the
+   * input writes it. It is mini-mol's own, not RDKit's.
    */
   canonical: string;
   formula: {

@@ -53,9 +53,9 @@ impl Molecule {
     ///   remains. In (2R,4R)-2,3,4-trihydroxyglutaric acid the two branches
     ///   are equal, so the centre between them is not a possible centre.
     ///
-    /// An element that is removed because its neighbours are equivalent can
-    /// make another element lose its reason. The rules are therefore applied
-    /// again until no element is removed.
+    /// When an element is removed, another element can have no possible
+    /// element behind its tied neighbours any more. The rules are therefore
+    /// applied again until no element is removed.
     ///
     /// # Errors
     ///

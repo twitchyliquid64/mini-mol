@@ -120,7 +120,7 @@ pub const CENTRES_SAME: &[&[&str]] = &[
         "O[C@H](C(=O)O)[C@@H](O)C(=O)O",
         "O[C@@H](C(=O)O)[C@H](O)C(=O)O",
     ],
-    // A centre with nothing to tell apart matches either hand.
+    // A centre with two equivalent neighbours matches both configurations.
     &["C[C@H](C)O", "C[C@@H](C)O", "O[C@H](C)C"],
     // Two hydrogens, one of them an atom. The stereo is not stated.
     &["N[C@H]([H])C", "N[C@@H]([H])C", "NCC"],
