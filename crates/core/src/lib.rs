@@ -1,5 +1,9 @@
 //! Core types for mini-mol: the molecular graph (atoms, bonds, rings and
 //! stereochemistry), element data, atom labels, and molecule comparison.
+//!
+//! An atom has no name. A [`Locants`] is a table from labels to atoms. It
+//! holds one numbering of a molecule, such as the numbering of a ring
+//! system or the PDB atom names of a residue.
 
 pub mod atoms;
 pub mod bonds;

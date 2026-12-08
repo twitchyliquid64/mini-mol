@@ -53,6 +53,65 @@
 //! group of arginine. The state of a residue before its charges are
 //! removed is recorded in its
 //! [`side_chain_charge`](Residue::side_chain_charge) and [`Variant`].
+//!
+//! # What the crate recognises
+//!
+//! - **Amino acids and residues.** The twenty standard amino acids, L or
+//!   D. A residue can be a free amino acid or have an open end, as when it
+//!   is cut from a chain. Charges, Kekulé forms, and explicit or implicit
+//!   hydrogens do not change the result.
+//! - **Variants.** Each variant belongs to one of the twenty amino acids
+//!   and has its one-letter code: the tautomers and the protonated form of
+//!   histidine, disulfide cysteine, phosphoserine, phosphothreonine,
+//!   phosphotyrosine, selenocysteine, selenomethionine, methionine
+//!   sulfoxide, hydroxyproline, acetyllysine, pyroglutamate and
+//!   citrulline. A methyl group on the backbone nitrogen is a flag on the
+//!   residue.
+//! - **Ends.** An end is free, open, a peptide bond, a named cap (acetyl,
+//!   formyl, amide, N-methylamide, methyl ester), or other.
+//! - **Peptides.** The sequence from the N terminus to the C terminus, for
+//!   a linear or a cyclic peptide. `X` marks an unknown residue.
+//! - **Atom names.** The PDB names of the heavy atoms of a residue (`CA`,
+//!   `OG`, `NE2`) and of a nucleotide (`C5'`, `P`, `N9`), alone or with
+//!   the position in a chain. Equivalent atoms, such as the two methyl
+//!   groups of valine, are numbered in the order of their ids.
+//! - **DNA and RNA.** The sequence from 5′ to 3′. `N` marks an unknown
+//!   base. The [`sequence`] module gives the complement, the transcription
+//!   and the translation with any genetic code.
+//! - **Sugars.** Monosaccharides of three to six carbons, as an open chain
+//!   or as a furanose or pyranose ring. The name comes from the
+//!   stereochemistry (glucose, galactose, fructose, ribose and others),
+//!   with D or L and α or β. Also deoxyribose, fucose and rhamnose, and
+//!   the disaccharides and longer chains that glycosidic bonds make. A
+//!   sugar with no stereochemistry gets the name of its class, for example
+//!   `aldohexopyranose`.
+//! - **Lipids.** Fatty acids, with their common names and shorthand
+//!   (`18:1 (9Z)`); monoglycerides, diglycerides and triglycerides;
+//!   glycerophospholipids by head group (choline, ethanolamine, serine,
+//!   glycerol, inositol, or none); and steroids, by their four rings.
+//!
+//! [`classify`] returns the one kind that a molecule is. A sugar, a fatty
+//! acid, a glyceride or a phospholipid must be the whole molecule. The
+//! same rule applies to an amino acid.
+//!
+//! # Limitations
+//!
+//! - The crate does not use stereochemistry inside a side chain or a
+//!   sugar to tell molecules apart. For example, allo-threonine is
+//!   recognised as threonine, and arabinose as ribose.
+//! - A residue that is bonded through its side chain, other than by a
+//!   disulfide, is `X`.
+//! - The crate does not recognise pyrrolysine, or bases that are bonded
+//!   through carbon, such as pseudouridine.
+//! - The crate does not remove a charge from an atom whose hydrogens are
+//!   all explicit atoms.
+//! - The crate does not classify amino sugars, uronic acids, sugars of
+//!   seven or more carbons, or sugars with substituents on their oxygens
+//!   other than another sugar. [`saccharides`] finds the sugar in a
+//!   glycoside or a sugar phosphate, but [`classify`] returns
+//!   [`Classification::Other`].
+//! - The crate does not recognise branched or hydroxy fatty acids, ether
+//!   lipids, sphingolipids, waxes or cardiolipin.
 
 mod amino;
 mod atoms;

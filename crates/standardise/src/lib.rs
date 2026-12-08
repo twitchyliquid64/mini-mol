@@ -8,6 +8,19 @@
 //! Every operation takes a [`Molecule`](mm_core::Molecule) and returns a
 //! new one. Every operation first converts plain hydrogen atoms to
 //! hydrogen counts, so the result has no plain hydrogen atoms.
+//!
+//! - [`disconnect_metals`], [`normalise`] and [`reionise`] are the steps
+//!   of [`cleanup`], which gives the standard form.
+//! - [`remove_fragments`] removes salts and solvents.
+//!   [`largest_fragment`] keeps the largest fragment.
+//! - [`uncharge`] neutralises the molecule where it can.
+//! - [`tautomers`] lists the tautomers with their scores.
+//!   [`canonical_tautomer`] selects the tautomer with the highest score.
+//! - [`fragment_parent`], [`charge_parent`], [`tautomer_parent`] and
+//!   [`super_parent`] combine the steps above.
+//!
+//! The test `tests/rdkit.rs` compares the results with RDKit for several
+//! hundred molecules.
 
 mod charges;
 mod data;
