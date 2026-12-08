@@ -13,11 +13,18 @@ pub struct SmilesArgs {
     /// if it contains brackets or parentheses
     #[arg(required = true, num_args = 1..)]
     smiles: Vec<String>,
+    /// Print only the canonical SMILES, for use in a pipe
+    #[arg(long)]
+    canonical: bool,
 }
 
 pub fn run(args: SmilesArgs) -> ExitCode {
     let input = args.smiles.join(" ");
     match smiles::parse(&input) {
+        Ok(parsed) if args.canonical => {
+            println!("{}", canonical(parsed.molecule()));
+            ExitCode::SUCCESS
+        }
         Ok(parsed) => {
             print!("{}", describe(&parsed));
             ExitCode::SUCCESS
@@ -29,18 +36,24 @@ pub fn run(args: SmilesArgs) -> ExitCode {
     }
 }
 
+/// Returns the canonical SMILES of `mol`.
+fn canonical(mol: &Molecule) -> String {
+    smiles::write_canonical(mol).expect("the SMILES reader knows every hydrogen count")
+}
+
 /// Returns a description of the molecule, one fact per line.
 fn describe(parsed: &Smiles) -> String {
     let mol = parsed.molecule();
     let formula = mol.formula();
     let mut head = String::new();
     let mut line = |label: &str, value: String| {
-        let _ = writeln!(head, "{label:<9}{value}");
+        let _ = writeln!(head, "{label:<10}{value}");
     };
 
     if let Some(name) = parsed.name() {
         line("name", name.to_owned());
     }
+    line("canonical", canonical(mol));
     line("formula", formula.to_string());
     line("weight", format!("{:.2} g/mol", formula.weight()));
     if formula.charge() != 0 {
@@ -66,7 +79,7 @@ fn describe(parsed: &Smiles) -> String {
     let systems = mol.ring_systems().len();
     let _ = writeln!(
         out,
-        "{:<9}{}",
+        "{:<10}{}",
         "rings",
         match mol.rings().len() {
             0 => "none".to_owned(),
@@ -106,7 +119,7 @@ fn describe(parsed: &Smiles) -> String {
             .collect();
         let _ = writeln!(
             out,
-            "{:<9}as {}: {}",
+            "{:<10}as {}: {}",
             if i == 0 { "locants" } else { "" },
             numbering.parent,
             atoms.join(", ")
@@ -162,7 +175,7 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     .into_iter()
     .flatten()
     .collect();
-    let _ = writeln!(out, "{:<9}{}", "stereo", summary.join(", "));
+    let _ = writeln!(out, "{:<10}{}", "stereo", summary.join(", "));
 
     let mut rows: Vec<(String, String)> = Vec::new();
     for centre in centres {
@@ -237,26 +250,40 @@ mod tests {
         assert_eq!(
             out,
             "\
-name     caffeine
-formula  C8H10N4O2
-weight   194.19 g/mol
-atoms    14, with 10 implicit hydrogens
-bonds    15
-rings    2, in 1 ring system; atoms #1, #2, ... in the order written
+name      caffeine
+canonical Cn1cnc2c1c(=O)n(C)c(=O)n2C
+formula   C8H10N4O2
+weight    194.19 g/mol
+atoms     14, with 10 implicit hydrogens
+bonds     15
+rings     2, in 1 ring system; atoms #1, #2, ... in the order written
    5  N#2 C#3 N#4 C#5 C#6        aromatic
    6  C#5 C#6 C#7 N#9 C#11 N#13  aromatic
-locants  as purine: N1 is #9, C2 is #11, N3 is #13, C4 is #5, C5 is #6, C6 is #7, N7 is #2, C8 is #3, N9 is #4
+locants   as purine: N1 is #9, C2 is #11, N3 is #13, C4 is #5, C5 is #6, C6 is #7, N7 is #2, C8 is #3, N9 is #4
 "
         );
     }
 
     #[test]
+    fn the_canonical_smiles_does_not_depend_on_how_it_is_written() {
+        let line = |input: &str| {
+            let out = describe_str(input);
+            out.lines()
+                .find(|line| line.starts_with("canonical"))
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(line("OCC"), "canonical CCO");
+        assert_eq!(line("C(O)C"), line("OCC"));
+    }
+
+    #[test]
     fn salts_and_charges() {
         let out = describe_str("[Na+].[Cl-]");
-        assert!(out.contains("parts    2\n"), "{out}");
+        assert!(out.contains("parts     2\n"), "{out}");
         assert!(!out.contains("charge"), "{out}");
-        assert!(describe_str("[NH4+]").contains("charge   +1\n"));
-        assert!(describe_str("CCO").contains("rings    none\n"));
+        assert!(describe_str("[NH4+]").contains("charge    +1\n"));
+        assert!(describe_str("CCO").contains("rings     none\n"));
         assert!(!describe_str("CCO").contains("stereo"));
     }
 
@@ -266,14 +293,14 @@ locants  as purine: N1 is #9, C2 is #11, N3 is #13, C4 is #5, C5 is #6, C6 is #7
         assert!(
             out.contains(
                 "\
-stereo   1 tetrahedral centre, 1 cis/trans double bond
+stereo    1 tetrahedral centre, 1 cis/trans double bond
   C#4      seen from C#3: O#5, Cl#6, H run clockwise
   C#2=C#3  C#1 and C#4 are trans
 "
             ),
             "{out}"
         );
-        assert!(describe_str("F/C=CF").contains("stereo   1 mark not interpreted\n"));
-        assert!(describe_str("CCO").contains("rings    none\n"));
+        assert!(describe_str("F/C=CF").contains("stereo    1 mark not interpreted\n"));
+        assert!(describe_str("CCO").contains("rings     none\n"));
     }
 }

@@ -23,10 +23,12 @@ struct Cli {
 enum Command {
     /// Read a SMILES string and describe the molecule
     #[command(
-        long_about = "Read a SMILES string and describe the molecule: its formula, weight, \
+        long_about = "Read a SMILES string and describe the molecule: its canonical SMILES, formula, weight, \
                       atoms, bonds, stereo and rings, and whether each ring is aromatic.\n\n\
+                      The canonical SMILES is one string for each molecule, however it was written: two inputs are the same molecule exactly when their canonical SMILES are equal. It is mini-mol's own and is not the canonical SMILES of RDKit or other toolkits. With --canonical, only the canonical SMILES is printed.\n\n\
                       Atoms are shown as their element and their position in the order the SMILES writes them, from 1: N#2 is the second atom written. These are not IUPAC locants; where a ring has a numbering of its own, as purine and indole have, its locants are listed too.\n\n   \
-                      mm smiles 'Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine'"
+                      mm smiles 'Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine'\n   \
+                      mm smiles --canonical 'OCC'"
     )]
     Smiles(smiles::SmilesArgs),
     /// Classify the molecule of a SMILES string: a peptide, DNA, a sugar,
