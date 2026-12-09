@@ -240,8 +240,8 @@ Design points already known:
 ### Other gaps, not planned
 
 For the record, from a comparison with RDKit in December 2026:
-conformer generation by distance geometry (ETKDG) and MMFF94; CIP
-labels; stereoisomer enumeration; stereo beyond tetrahedral and double
+conformer generation by distance geometry (ETKDG) and MMFF94;
+stereoisomer enumeration; stereo beyond tetrahedral and double
 bonds; radicals, dative bonds and wildcard atoms in `mm-core`; maximum
 common substructure; SMARTS writing; pharmacophore features and shape
 overlay; InChI; Python bindings; serialisation; parallel bulk

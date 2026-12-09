@@ -16,7 +16,8 @@
 //! keeps the configuration it was written with.
 //! [`Molecule::possible_stereo`](crate::Molecule::possible_stereo) uses the
 //! symmetry classes of the atoms to find the atoms and double bonds that
-//! can have a configuration. The R/S and E/Z labels are not implemented.
+//! can have a configuration. `mm_algo::cip_labels` gives the R/S and E/Z
+//! labels.
 //!
 //! Neither type describes a drawing. The wedge and hash bonds of a drawing
 //! are derived from these types after a 2D layout exists.

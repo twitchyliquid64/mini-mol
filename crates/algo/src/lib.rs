@@ -16,6 +16,8 @@
 //!   by Hückel's method.
 //! - [`reactive_sites`] finds the atoms that are likely nucleophiles and
 //!   electrophiles.
+//! - [`cip_labels`] gives the CIP labels (R/S, E/Z) of the stated
+//!   stereocentres and double bonds.
 //!
 //! # Functional groups
 //!
@@ -89,6 +91,7 @@
 //!   which is the cost of a bond that cannot form.
 
 mod charges;
+mod cip;
 mod class;
 mod components;
 mod fragment;
@@ -100,6 +103,7 @@ mod reactivity;
 mod rebuild;
 
 pub use charges::partial_charges;
+pub use cip::{CentreLabel, CipLabels, DoubleBondLabel, cip_labels};
 pub use class::compound_class;
 pub use components::components;
 pub use fragment::fragment;

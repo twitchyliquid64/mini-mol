@@ -173,6 +173,9 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     .collect();
     out.push_str(&format!("{:<10}{}\n", "stereo", summary.join(", ")));
 
+    let labels = mm_algo::cip_labels(mol).expect("the SMILES reader knows every hydrogen count");
+    // The CIP label in brackets, or nothing if the rules give none.
+    let tag = |label: Option<String>| label.map(|l| format!("({l}) ")).unwrap_or_default();
     let mut rows: Vec<(String, String)> = Vec::new();
     for centre in centres {
         let [from, rest @ ..] = centre.neighbours().map(|n| match n {
@@ -186,7 +189,11 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
         };
         rows.push((
             name(centre.centre()),
-            format!("seen from {from}: {} run {winding}", rest.join(", ")),
+            format!(
+                "{}seen from {from}: {} run {winding}",
+                tag(labels.centre(centre.centre()).map(|l| l.to_string())),
+                rest.join(", ")
+            ),
         ));
     }
     for bond in doubles {
@@ -199,7 +206,12 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
         };
         rows.push((
             format!("{}={}", name(a), name(b)),
-            format!("{} and {} are {geometry}", name(beside_a), name(beside_b)),
+            format!(
+                "{}{} and {} are {geometry}",
+                tag(labels.bond(bond.id()).map(|l| l.to_string())),
+                name(beside_a),
+                name(beside_b)
+            ),
         ));
     }
     let width = rows.iter().map(|(what, _)| what.len()).max().unwrap_or(0);
@@ -290,8 +302,8 @@ locants   as purine: N1 is #9, C2 is #11, N3 is #13, C4 is #5, C5 is #6, C6 is #
             out.contains(
                 "\
 stereo    1 tetrahedral centre, 1 cis/trans double bond
-  C#4      seen from C#3: O#5, Cl#6, H run clockwise
-  C#2=C#3  C#1 and C#4 are trans
+  C#4      (S) seen from C#3: O#5, Cl#6, H run clockwise
+  C#2=C#3  (E) C#1 and C#4 are trans
 "
             ),
             "{out}"

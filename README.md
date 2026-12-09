@@ -17,7 +17,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
-| `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, reactive sites. |
+| `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, reactive sites, CIP labels (R/S, E/Z). |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
 | `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. |
@@ -143,6 +143,22 @@ assert_ne!(methyl, centre);
 let possible = a.possible_stereo().unwrap();
 assert_eq!(possible.centres().len(), 1);
 assert!(possible.bonds().is_empty());
+```
+
+Label stereocentres R/S and double bonds E/Z by the Cahn–Ingold–Prelog rules (`mm-algo`). The labels agree with RDKit's CIP labeler:
+
+```rust
+use mm_algo::{CentreLabel, DoubleBondLabel, cip_labels};
+
+let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+
+let alanine = read("N[C@@H](C)C(=O)O");
+let centre = alanine.stereocentres()[0].centre();
+assert_eq!(cip_labels(&alanine).unwrap().centre(centre), Some(CentreLabel::S));
+
+let fumaric = read("OC(=O)/C=C/C(=O)O");
+let (_, label) = cip_labels(&fumaric).unwrap().bonds().next().unwrap();
+assert_eq!(label, DoubleBondLabel::E);
 ```
 
 Check whether two molecules are the same, independent of how each one is written:

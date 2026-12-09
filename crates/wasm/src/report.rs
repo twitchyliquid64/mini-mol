@@ -7,7 +7,7 @@
 //! a viewer can highlight them in the drawing.
 
 use mm_algo::{
-    ReactiveSite, RingNumbering, compound_class, functional_groups, partial_charges,
+    ReactiveSite, RingNumbering, cip_labels, compound_class, functional_groups, partial_charges,
     reactive_sites, ring_numberings,
 };
 use mm_bio::sequence::{CodonTable, NucleicKind};
@@ -351,6 +351,7 @@ fn atoms(
 ) -> Json {
     let mol = parsed.molecule();
     let charges = partial_charges(mol);
+    let labels = cip_labels(mol).expect("SMILES states or infers every hydrogen count");
     let ranking = mol
         .canonical_ranking()
         .expect("SMILES states or infers every hydrogen count");
@@ -401,6 +402,7 @@ fn atoms(
                 Json::array(atom.neighbours().map(|n| n.id().index())),
             ),
             ("stereocentre", atom.stereo().is_some().into()),
+            ("cip", labels.centre(id).map(|l| l.to_string()).into()),
             ("symmetryClass", ranking.class(id).into()),
             ("names", Json::array(named.of(id))),
             (
@@ -419,12 +421,14 @@ fn atoms(
 
 fn bonds(parsed: &Smiles, layout: &Layout<'_>) -> Json {
     let mol = parsed.molecule();
+    let labels = cip_labels(mol).expect("SMILES states or infers every hydrogen count");
     Json::array(mol.bonds().map(|bond| {
         let (a, b) = bond.atoms();
         let stereo = bond.stereo().map(|stereo| {
             let (beside_a, beside_b) = stereo.references();
             Json::object([
                 ("geometry", geometry(stereo.geometry()).into()),
+                ("cip", labels.bond(bond.id()).map(|l| l.to_string()).into()),
                 ("references", ids([&beside_a, &beside_b])),
             ])
         });
