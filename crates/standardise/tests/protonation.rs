@@ -162,3 +162,55 @@ fn the_charged_fraction_is_one_half_at_the_pka() {
     let fraction = found.sites()[0].charged_fraction();
     assert!((fraction - 0.99).abs() < 1e-3, "{fraction}");
 }
+
+#[test]
+fn common_drugs_have_their_known_charge_state_at_physiological_ph() {
+    // Each expected state follows from the measured pKa values of the
+    // molecule, not from the output of `protonate`.
+    let cases = [
+        // Neutral: no site has a pKa on the charged side of 7.4.
+        ("Cn1cnc2c1c(=O)n(C)c(=O)n2C", "Cn1cnc2c1c(=O)n(C)c(=O)n2C"), // caffeine
+        ("CC(=O)Nc1ccc(O)cc1", "CC(=O)Nc1ccc(O)cc1"),                 // paracetamol
+        // Anions.
+        ("CC(=O)Oc1ccccc1C(=O)O", "CC(=O)Oc1ccccc1C(=O)[O-]"), // aspirin
+        (
+            "CC(C)Cc1ccc(cc1)C(C)C(=O)O",
+            "CC(C)Cc1ccc(cc1)C(C)C(=O)[O-]",
+        ), // ibuprofen
+        (
+            "Cc1onc(NS(=O)(=O)c2ccc(N)cc2)c1",
+            "Cc1onc([N-]S(=O)(=O)c2ccc(N)cc2)c1",
+        ), // sulfamethoxazole
+        (
+            "OC(=O)CC(O)(CC(=O)O)C(=O)O",
+            "[O-]C(=O)CC(O)(CC(=O)[O-])C(=O)[O-]",
+        ), // citric acid
+        // Cations: the aliphatic amine is protonated, the aromatic
+        // nitrogen is not.
+        ("CN1CCC[C@H]1c1cccnc1", "C[NH+]1CCC[C@H]1c1cccnc1"), // nicotine
+        (
+            "CC(C)NCC(O)COc1cccc2ccccc12",
+            "CC(C)[NH2+]CC(O)COc1cccc2ccccc12",
+        ), // propranolol
+        (
+            "CN(C)CCCN1c2ccccc2CCc2ccccc21",
+            "C[NH+](C)CCCN1c2ccccc2CCc2ccccc21",
+        ), // imipramine
+        // Amino acids: zwitterions, with the charge of the side chain.
+        (
+            "N[C@@H](Cc1c[nH]cn1)C(=O)O",
+            "[NH3+][C@@H](Cc1c[nH]cn1)C(=O)[O-]",
+        ), // histidine
+        (
+            "N[C@@H](CCCNC(=N)N)C(=O)O",
+            "[NH3+][C@@H](CCCNC(=[NH2+])N)C(=O)[O-]",
+        ), // arginine
+        (
+            "OC(=O)C[C@@H](C(=O)O)N",
+            "[O-]C(=O)C[C@@H](C(=O)[O-])[NH3+]",
+        ), // aspartic acid
+    ];
+    for (input, expected) in cases {
+        assert_state(input, 7.4, expected);
+    }
+}
