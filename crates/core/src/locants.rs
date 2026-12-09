@@ -264,7 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn labels_alike_but_for_case_are_found_only_as_written() {
+    fn labels_that_differ_only_in_case_are_found_as_written() {
         let [a, b] = atoms();
         let locants = Locants::from_pairs([("4a", a), ("4A", b)]).unwrap();
         assert_eq!(locants.atom_ignoring_case("4a"), Some(a));

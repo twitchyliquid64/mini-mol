@@ -31,7 +31,7 @@ fn components(library: &Library) -> Vec<&Component> {
 }
 
 #[test]
-fn a_component_alone_with_every_atom_is_the_component() {
+fn a_structure_of_one_complete_component_reads_as_that_component() {
     let library = library();
     for component in components(&library) {
         let text = alone(component, |_| true, |at| at);

@@ -252,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn broadside_on_is_long_across_and_thin_towards_the_eye() {
+    fn broadside_puts_the_longest_axis_along_x_and_the_shortest_along_z() {
         use crate::Angle;
 
         // Make a slab 8 Å long, 3 Å wide and 1 Å thick, in two orientations.

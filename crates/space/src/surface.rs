@@ -165,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn an_atom_shut_in_shows_nothing() {
+    fn an_atom_enclosed_by_other_atoms_has_no_surface_dots() {
         // Put a xenon atom close to the hydrogen on each of its six sides.
         let mut elements = vec![Element::Hydrogen];
         elements.extend([Element::Xenon; 6]);

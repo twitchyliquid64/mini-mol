@@ -162,7 +162,7 @@ fn valence_electrons_agree_with_the_configuration() {
 }
 
 #[test]
-fn the_outer_shell_is_the_period_but_for_palladium() {
+fn the_outer_shell_is_the_period_except_for_palladium() {
     for &element in Element::ALL {
         let outer = element.electron_configuration().outer_shell();
         if element == Element::Palladium {
@@ -415,7 +415,7 @@ fn ionising_round_trips_where_no_exception_intervenes() {
 }
 
 #[test]
-fn charges_past_the_electrons_are_refused() {
+fn a_charge_outside_the_possible_electron_counts_has_no_configuration() {
     let over = |element: Element, charge| {
         Atom {
             charge,

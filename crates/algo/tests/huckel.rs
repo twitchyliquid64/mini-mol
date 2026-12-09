@@ -119,7 +119,7 @@ fn localisation_energies_of_alternant_hydrocarbons() {
 }
 
 #[test]
-fn azulene_takes_each_at_a_different_ring() {
+fn azulene_reacts_with_electrophiles_and_nucleophiles_on_different_rings() {
     // Azulene is not alternant. An electrophile goes to the five-membered
     // ring, at position 1. A nucleophile goes to the seven-membered ring.
     let azulene = system("c1ccc2cccc2cc1");
@@ -204,7 +204,7 @@ fn cost(input: &str, atom: usize, of: fn(&PiSystems, mm_core::AtomId) -> Cost) -
 }
 
 #[test]
-fn one_atom_asked_about() {
+fn pi_systems_give_the_costs_of_one_atom() {
     let mol = read("CC(=O)N(C)C#C");
     let pi = pi_systems(&mol).unwrap();
     let ids: Vec<_> = mol.atoms().map(|atom| atom.id()).collect();
@@ -338,17 +338,17 @@ fn where_a_nucleophile_goes() {
 }
 
 #[test]
-fn what_a_lone_pair_gains() {
-    let held = |input, atom| cost(input, atom, PiSystems::pair_delocalisation);
+fn lone_pair_delocalisation_energies_are_in_order() {
+    let gain = |input, atom| cost(input, atom, PiSystems::pair_delocalisation);
     // A pair gains more from a C=O than from a ring. It gains most when it
     // is part of an aromatic sextet.
-    let amide = held("CC(=O)N(C)C", 3);
-    let aniline = held("Nc1ccccc1", 0);
-    let pyrrole = held("c1cc[nH]c1", 3);
+    let amide = gain("CC(=O)N(C)C", 3);
+    let aniline = gain("Nc1ccccc1", 0);
+    let pyrrole = gain("c1cc[nH]c1", 3);
     assert!(aniline < amide && amide < pyrrole);
     assert!(aniline > 0.2);
     // A chlorine pair gains almost nothing.
-    assert!(held("Clc1ccccc1", 0) < 0.15);
+    assert!(gain("Clc1ccccc1", 0) < 0.15);
 }
 
 #[test]

@@ -112,7 +112,7 @@ fn wedges_are_drawn_solid_or_dotted() {
 }
 
 #[test]
-fn nothing_draws_as_nothing() {
+fn an_empty_molecule_draws_as_empty_text() {
     let mol = mm_core::MoleculeBuilder::new()
         .build(mm_core::Hydrogens::AsStated)
         .unwrap();

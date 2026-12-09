@@ -200,7 +200,7 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_about_a_point_leaves_the_point() {
+    fn a_rotation_about_a_point_does_not_move_the_point() {
         let centre = Point3::new(1.0, 1.0, 0.0);
         let half = Rigid::rotation_about(centre, Direction::Z, Angle::STRAIGHT);
         assert!(close(half.apply(centre), centre));
@@ -211,7 +211,7 @@ mod tests {
     }
 
     #[test]
-    fn one_then_another_and_back() {
+    fn then_composes_motions_and_inverse_undoes_a_motion() {
         let motion = some_motion();
         let p = Point3::new(0.3, -4.0, 2.5);
         let turn = Rigid::rotation(Direction::X, Angle::from_degrees(20.0));

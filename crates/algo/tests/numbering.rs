@@ -131,7 +131,7 @@ fn each_ring_system_is_numbered_on_its_own() {
 }
 
 #[test]
-fn where_there_is_a_choice_low_numbers_go_to_what_is_substituted() {
+fn substituted_atoms_get_the_lowest_locants() {
     // 2-Methylpyridine, not 6-methylpyridine, for each SMILES.
     for input in ["Cc1ccccn1", "n1ccccc1C", "c1ccc(C)nc1"] {
         let mol = read(input);

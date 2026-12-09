@@ -212,7 +212,7 @@ fn atoms_in_another_order_are_the_same_molecule() {
 }
 
 #[test]
-fn written_as_read_when_the_walk_is_the_same() {
+fn smiles_is_written_as_read_when_the_atom_order_is_the_same() {
     for input in [
         "CCO",
         "CC(=O)O",
@@ -261,7 +261,7 @@ fn written_as_read_when_the_walk_is_the_same() {
 }
 
 #[test]
-fn aromatic_bonds_the_reader_would_not_take_are_written_as_held() {
+fn aromatic_bonds_that_smiles_cannot_show_are_written_as_kekule_bonds() {
     // Aromatic bonds that are not in a ring.
     let mut b = MoleculeBuilder::new();
     let c1 = b.add_atom(Element::Carbon);
@@ -288,7 +288,7 @@ fn aromatic_bonds_the_reader_would_not_take_are_written_as_held() {
 }
 
 #[test]
-fn hydrogens_not_known_are_left_to_the_reader() {
+fn unknown_hydrogen_counts_are_written_with_no_count() {
     let mut b = MoleculeBuilder::new();
     let c = b.add_atom(Element::Carbon);
     let o = b.add_atom(Element::Oxygen);

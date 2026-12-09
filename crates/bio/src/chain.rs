@@ -237,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn a_unit_follows_only_one() {
+    fn a_unit_with_two_predecessors_joins_only_the_first_chain() {
         // 0 and 1 both have 2 as their next unit.
         assert_eq!(
             units(&[Some(2), Some(2), None]),

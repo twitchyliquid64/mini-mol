@@ -171,7 +171,7 @@ pub fn check_ring_pi_counts(mol: &Molecule, label: &str) -> usize {
 /// shares a bond with another ring. The 5-ring and the 7-ring of azulene
 /// share a bond and have 10 π electrons together. Also checks that a ring
 /// system is aromatic if and only if its π count is 4n + 2.
-pub fn check_aromatic_rings_pass_alone_or_fused(mol: &Molecule, label: &str) {
+pub fn check_aromatic_rings_follow_huckels_rule(mol: &Molecule, label: &str) {
     for ring in mol.rings() {
         if ring.huckel() != Huckel::Aromatic {
             continue;

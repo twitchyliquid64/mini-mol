@@ -196,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn equations_are_solved_or_said_to_have_no_answer() {
+    fn solve_returns_the_solution_or_none_for_a_singular_matrix() {
         let a = vec![
             vec![0.0, 2.0, 1.0],
             vec![1.0, 1.0, 0.0],

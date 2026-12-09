@@ -32,7 +32,7 @@ const AXES: [Vec3; 3] = [
 ];
 
 #[test]
-fn with_every_hydrogen_an_atom_the_charges_sum_to_the_molecules() {
+fn all_atom_gasteiger_charges_sum_to_the_molecular_charge() {
     for (smiles, charge) in [("CCO", 0.0), ("CC(=O)[O-]", -1.0), ("C[N+](C)(C)C", 1.0)] {
         let molecule = reference(smiles);
         let charges = PointCharges::gasteiger(all_atom(&molecule));
@@ -42,7 +42,7 @@ fn with_every_hydrogen_an_atom_the_charges_sum_to_the_molecules() {
 }
 
 #[test]
-fn the_field_is_how_the_potential_falls() {
+fn the_field_is_the_negative_gradient_of_the_potential() {
     let acid = reference("CC(=O)O");
     let charges = PointCharges::gasteiger(all_atom(&acid));
     let centre = acid.positions.centroid().unwrap();
@@ -60,7 +60,7 @@ fn the_field_is_how_the_potential_falls() {
 }
 
 #[test]
-fn from_far_off_an_ion_is_a_point_and_a_molecule_a_dipole() {
+fn far_away_an_ion_is_a_point_charge_and_a_molecule_is_a_dipole() {
     let acetate = reference("CC(=O)[O-]");
     let charges = PointCharges::gasteiger(all_atom(&acetate));
     let centre = acetate.positions.centroid().unwrap();
@@ -92,7 +92,7 @@ fn from_far_off_an_ion_is_a_point_and_a_molecule_a_dipole() {
 }
 
 #[test]
-fn charges_from_anywhere_make_a_field() {
+fn given_charges_give_the_coulomb_potential_and_field() {
     let water = reference("OO");
     let conformer = all_atom(&water);
     let ids: Vec<_> = water.molecule.atoms().map(|atom| atom.id()).collect();
@@ -107,7 +107,7 @@ fn charges_from_anywhere_make_a_field() {
 }
 
 #[test]
-fn a_force_is_how_the_energy_falls_as_its_atom_moves() {
+fn each_force_is_the_negative_gradient_of_the_energy() {
     for smiles in ["CC(=O)[O-]", "NCC(=O)O", "C[N+](C)(C)C"] {
         let molecule = reference(smiles);
         let coulomb = gasteiger(all_atom(&molecule));
@@ -165,7 +165,7 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
 }
 
 #[test]
-fn two_potentials_are_one() {
+fn a_pair_of_potentials_adds_their_energies_and_forces() {
     let alanine = reference("C[C@H](N)C(=O)O");
     let all = all_atom(&alanine);
     let (uff, coulomb) = (Uff::assign(all).unwrap(), gasteiger(all));
@@ -208,7 +208,7 @@ fn potentials_for_different_molecules_do_not_add() {
 }
 
 #[test]
-fn a_molecule_the_same_at_both_ends_has_next_to_no_dipole() {
+fn a_symmetric_molecule_has_almost_no_dipole() {
     // The dipole is not zero because the shape is not exactly symmetric.
     let ethane = reference("CC");
     let charges = PointCharges::gasteiger(all_atom(&ethane));
@@ -216,7 +216,7 @@ fn a_molecule_the_same_at_both_ends_has_next_to_no_dipole() {
 }
 
 #[test]
-fn an_ions_dipole_goes_with_it_and_can_be_measured_from_anywhere() {
+fn a_dipole_about_a_fixed_point_depends_on_position_only_for_an_ion() {
     let acetate = reference("CC(=O)[O-]");
     let here = PointCharges::gasteiger(all_atom(&acetate));
     let shift = Vec3::new(30.0, -8.0, 5.0);

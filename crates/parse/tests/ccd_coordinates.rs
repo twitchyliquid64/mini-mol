@@ -268,7 +268,7 @@ fn coordinates_missing_for_one_atom_are_not_given() {
 }
 
 #[test]
-fn two_sets_that_disagree_are_told_apart() {
+fn coordinates_with_the_opposite_chirality_give_a_stereo_mismatch() {
     let rows: Vec<String> = ONE_HAND
         .iter()
         .zip(OTHER_HAND)
@@ -316,7 +316,7 @@ fn a_coordinate_that_is_not_a_number_is_an_error() {
 }
 
 #[test]
-fn one_shape_laid_over_the_other() {
+fn ideal_coordinates_superpose_onto_model_coordinates() {
     // Benzene is rigid. Its ideal shape and its shape in a structure are
     // the same shape at two different positions.
     let benzene = component(include_str!("data/BNZ.cif"));

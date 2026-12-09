@@ -136,7 +136,7 @@ fn triple_bonds_and_cumulenes_use_both_p_orbitals() {
 }
 
 #[test]
-fn a_triple_bonds_two_pi_bonds_are_the_same_bond() {
+fn both_pi_bonds_of_a_triple_bond_refer_to_the_same_bond() {
     let ethyne = read("C#C");
     let orbitals = orbitals_of(&ethyne, 0).unwrap();
     let bond = ethyne.bonds().next().unwrap().id();
@@ -177,7 +177,7 @@ fn sigma_bonds_name_their_bonds_in_neighbour_order() {
 }
 
 #[test]
-fn conjugated_lone_pairs_sit_in_the_p_orbital() {
+fn conjugated_lone_pairs_are_in_the_p_orbital() {
     // Pyrrole's and an amide's nitrogen.
     assert_eq!(orbitals("c1cc[nH]c1", 3), "sp2 (σ, σ, σH) p (lone pair)");
     assert_eq!(orbitals("CC(=O)N", 3), "sp2 (σ, σH, σH) p (lone pair)");
@@ -214,7 +214,7 @@ fn pyridines_lone_pair_stays_in_the_plane() {
 }
 
 #[test]
-fn aromatic_carbons_hold_their_kekule_pi_bond() {
+fn an_aromatic_carbon_has_its_kekule_double_bond_as_its_pi_bond() {
     let benzene = read("c1ccccc1");
     for atom in benzene.atoms() {
         let orbitals = atom.valence_orbitals().unwrap();
@@ -304,7 +304,7 @@ fn bonds_to_metals() {
 }
 
 #[test]
-fn a_pyridine_bound_to_a_metal_lends_its_lone_pair() {
+fn a_pyridine_nitrogen_bound_to_a_metal_has_a_dative_sp2_hybrid() {
     let mut b = MoleculeBuilder::new();
     // The hydrogens are inferred. The bond to copper is dative, so the
     // nitrogen gets no hydrogens.

@@ -102,7 +102,7 @@ fn lone_pairs_beside_a_pi_system_conjugate() {
 }
 
 #[test]
-fn aromatic_rings_take_their_donors_lone_pairs() {
+fn a_lone_pair_donor_in_an_aromatic_ring_is_sp2() {
     assert_eq!(hybridisations("c1cc[nH]c1")[3], Some(Sp2));
     assert_eq!(hybridisations("c1ccoc1")[3], Some(Sp2));
     // Sulfur is not in the second period, but it gives its lone pair to
@@ -111,7 +111,7 @@ fn aromatic_rings_take_their_donors_lone_pairs() {
 }
 
 #[test]
-fn what_does_not_conjugate_stays_sp3() {
+fn atoms_with_lone_pairs_that_do_not_conjugate_are_sp3() {
     // Triphenylphosphine's phosphorus is pyramidal.
     assert_eq!(
         hybridisations("P(c1ccccc1)(c1ccccc1)c1ccccc1")[0],

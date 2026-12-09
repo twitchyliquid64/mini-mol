@@ -98,7 +98,7 @@ fn charges_and_hydrogens_as_atoms_do_not_matter() {
 }
 
 #[test]
-fn what_is_not_a_fatty_acid() {
+fn molecules_that_are_not_fatty_acids_are_not_lipids() {
     for input in [
         // These chains are too short, branched, or have a ring, a triple bond or
         // a hydroxyl.

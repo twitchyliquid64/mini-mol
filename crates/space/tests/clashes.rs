@@ -146,7 +146,7 @@ fn the_worst_clash_comes_first() {
 }
 
 #[test]
-fn atoms_held_together_by_bonds_do_not_clash() {
+fn atoms_up_to_three_bonds_apart_do_not_clash() {
     // Butane with its ends folded to 2.6 Å apart. Three bonds separate
     // them, so they do not clash. Unbonded carbons there would clash.
     let butane = read("CCCC");

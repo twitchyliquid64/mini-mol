@@ -123,7 +123,7 @@ fn charges(input: &str) -> Vec<f64> {
 }
 
 #[test]
-fn as_rdkit_gives_them() {
+fn charges_agree_with_rdkit() {
     for &(input, expected) in RDKIT {
         let found = charges(input);
         assert_eq!(found.len(), expected.len(), "{input}");

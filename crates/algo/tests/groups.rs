@@ -115,7 +115,7 @@ fn charges_are_taken_off_first() {
 }
 
 #[test]
-fn what_is_not_known_is_in_no_group() {
+fn structures_with_no_known_group_give_no_groups() {
     for input in [
         "O",
         "NC(N)=O",

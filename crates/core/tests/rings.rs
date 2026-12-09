@@ -313,7 +313,7 @@ fn a_pyrrole_nitrogen_bound_to_a_metal_keeps_its_lone_pair_in_the_ring() {
 }
 
 #[test]
-fn a_ch2_breaks_the_ring_once_its_hydrogens_are_known() {
+fn a_ring_with_a_ch2_is_not_aromatic_once_its_hydrogens_are_known() {
     let cyclopentadiene = molecule("C C C C C", "0=1 1-2 2=3 3-4 4-0");
     assert_eq!(huckels(&cyclopentadiene), [Huckel::Unknown]);
     let cyclopentadiene = cyclopentadiene.infer_hydrogens();
@@ -362,7 +362,7 @@ fn pi_electron_counts_of_single_rings() {
 }
 
 #[test]
-fn a_ch2_has_no_pi_count_and_unknown_hydrogens_none_yet() {
+fn rings_with_an_sp3_carbon_or_unknown_hydrogens_have_no_pi_count() {
     let cyclopentadiene = molecule("C C C C C", "0=1 1-2 2=3 3-4 4-0");
     assert_eq!(pi_counts(&cyclopentadiene), [None]);
     assert_eq!(pi_counts(&cyclopentadiene.infer_hydrogens()), [None]);
@@ -462,7 +462,7 @@ fn spiro_rings_are_two_systems_sharing_an_atom() {
 }
 
 #[test]
-fn biphenyls_linking_bond_is_on_no_ring() {
+fn the_bond_between_the_rings_of_biphenyl_is_not_in_a_ring() {
     let biphenyl = molecule(
         "C C C C C C C C C C C C",
         &format!("{} 0-6 6:7 7:8 8:9 9:10 10:11 11:6", cycle(6, ':')),

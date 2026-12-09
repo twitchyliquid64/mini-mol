@@ -7,7 +7,7 @@
 mod common;
 
 use common::{
-    check_aromatic_atoms_are_sp2, check_aromatic_rings_pass_alone_or_fused, check_ion_shells,
+    check_aromatic_atoms_are_sp2, check_aromatic_rings_follow_huckels_rule, check_ion_shells,
     check_ring_pi_counts,
 };
 use mm_core::Molecule;
@@ -79,9 +79,9 @@ fn ring_pi_counts_are_the_sums_of_their_atoms_p_orbitals() {
 }
 
 #[test]
-fn aromatic_rings_pass_alone_or_fused() {
+fn aromatic_rings_follow_huckels_rule_alone_or_fused() {
     for input in RINGED {
-        check_aromatic_rings_pass_alone_or_fused(&read(input), input);
+        check_aromatic_rings_follow_huckels_rule(&read(input), input);
     }
 }
 

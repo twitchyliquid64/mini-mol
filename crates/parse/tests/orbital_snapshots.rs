@@ -187,11 +187,11 @@ fn assert_as_kept(name: &str, now: &str) {
 }
 
 #[test]
-fn orbitals_and_rings_are_as_they_were() {
+fn orbitals_and_rings_match_the_snapshot() {
     assert_as_kept("orbitals.txt", &written());
 }
 
 #[test]
-fn the_components_orbitals_and_rings_are_as_they_were() {
+fn component_orbitals_and_rings_match_the_snapshot() {
     assert_as_kept("ccd_orbitals.txt", &written_components());
 }

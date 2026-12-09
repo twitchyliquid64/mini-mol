@@ -7,7 +7,7 @@ mod common;
 use std::path::PathBuf;
 
 use common::{
-    check_aromatic_atoms_are_sp2, check_aromatic_rings_pass_alone_or_fused, check_atom,
+    check_aromatic_atoms_are_sp2, check_aromatic_rings_follow_huckels_rule, check_atom,
     check_ion_shells, check_ring_pi_counts,
 };
 use mm_core::{Element, Matching, Molecule, Occupant, StereoMatching, ValenceOrbitals};
@@ -108,7 +108,7 @@ fn rings_agree_with_their_atoms_orbitals() {
         let (mol, id) = (fixture.component.molecule(), fixture.component.id());
         sp2 += check_aromatic_atoms_are_sp2(mol, id);
         counts += check_ring_pi_counts(mol, id);
-        check_aromatic_rings_pass_alone_or_fused(mol, id);
+        check_aromatic_rings_follow_huckels_rule(mol, id);
         shells += check_ion_shells(mol, id);
     }
     // These include benzene, the aromatic side chains and the bases.
@@ -169,7 +169,7 @@ fn stated_smiles(fixture: &Fixture) -> (String, Molecule) {
 }
 
 #[test]
-fn each_atom_has_the_orbitals_it_has_read_from_the_components_smiles() {
+fn an_atom_has_the_same_orbitals_from_the_ccd_and_from_smiles() {
     // The CCD gives hydrogens as atoms and SMILES gives them as counts. The
     // two also use different Kekulé forms. An atom read from each source
     // has the same kinds of occupant.

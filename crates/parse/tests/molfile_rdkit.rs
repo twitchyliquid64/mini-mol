@@ -153,7 +153,7 @@ fn check(record: &Record<'_>) -> Vec<String> {
 }
 
 #[test]
-fn every_record_reads_as_rdkit_reads_it() {
+fn every_record_is_read_as_rdkit_reads_it() {
     let records = records();
     assert!(records.len() > 500, "{} records", records.len());
     let mut found = BTreeSet::new();

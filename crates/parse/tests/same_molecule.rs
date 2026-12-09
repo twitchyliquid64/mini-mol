@@ -60,7 +60,7 @@ fn different_molecules_differ() {
 }
 
 #[test]
-fn atoms_alike_in_themselves_and_their_neighbours_are_still_told_apart() {
+fn molecules_whose_atoms_have_the_same_elements_and_neighbours_can_differ() {
     each_different(ALIKE_DIFFERENT);
 }
 
@@ -97,7 +97,7 @@ fn hydrogens_as_atoms_or_as_counts() {
 }
 
 #[test]
-fn hydrogens_not_known_match_only_not_known() {
+fn an_unknown_hydrogen_count_is_the_same_only_as_an_unknown_count() {
     let methane = |hydrogens| {
         let mut b = MoleculeBuilder::new();
         b.add_atom(Atom {
@@ -125,7 +125,7 @@ fn double_bond_geometry() {
 }
 
 #[test]
-fn map_onto_says_which_atom_is_which() {
+fn map_onto_maps_each_atom_to_its_match() {
     let ethanol = read("CCO");
     let other = read("OCC");
     let map = ethanol.map_onto(&other).unwrap();

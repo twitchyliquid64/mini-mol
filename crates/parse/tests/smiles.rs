@@ -84,7 +84,7 @@ fn aromatic_rings_come_out_kekule_and_aromatic() {
 }
 
 #[test]
-fn bracket_atoms_say_their_own_hydrogens() {
+fn a_bracket_atom_has_only_the_hydrogens_written_in_it() {
     let mol = read("[CH3][C]");
     let h: Vec<_> = mol.atoms().map(|a| a.hydrogens).collect();
     assert_eq!(h, [Some(3), Some(0)]);
@@ -121,7 +121,7 @@ fn a_title_after_a_tab_or_a_line_end() {
 }
 
 #[test]
-fn how_it_was_written_is_kept() {
+fn parsed_smiles_keeps_the_written_form_of_each_atom_and_bond() {
     let s = smiles::parse("[CH3:1]/C=C/[C@@H](O)Cl trans-thing").unwrap();
     assert_eq!(s.name(), Some("trans-thing"));
     let mol = s.molecule();
@@ -216,7 +216,7 @@ fn a_centre_is_the_same_however_it_is_written() {
 }
 
 #[test]
-fn a_centre_is_held_in_one_form() {
+fn a_centre_is_stored_with_its_implicit_hydrogen_last() {
     // Looking from N towards the centre, H, CH3 and COOH are clockwise.
     // CH3, COOH and H are then also clockwise.
     let mol = read("N[C@@H](C)C(=O)O");
@@ -237,7 +237,7 @@ fn a_centre_is_held_in_one_form() {
 }
 
 #[test]
-fn marks_that_fix_no_centre_are_left_alone() {
+fn chirality_marks_that_give_no_stereocentre_are_ignored() {
     for input in [
         "NCC(=O)O",
         // Two hydrogens, or three neighbours and no lone pair.

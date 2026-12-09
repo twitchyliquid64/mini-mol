@@ -405,7 +405,7 @@ fn a_molecule_query_keeps_the_stereo_of_a_left_out_hydrogen_atom() {
 }
 
 #[test]
-fn a_target_tells_which_atoms_are_aromatic() {
+fn a_target_finds_its_aromatic_atoms() {
     let pyridine = mol("c1ccncc1");
     let target = Target::new(&pyridine).unwrap();
     assert!(pyridine.atoms().all(|a| target.is_aromatic_atom(a.id())));

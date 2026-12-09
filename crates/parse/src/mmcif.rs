@@ -460,7 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn connections_say_what_kind_they_are() {
+    fn connections_are_read_with_their_kind_and_partners() {
         let input = format!(
             "{WATER}HETATM O HOH A . 101 0 0 0 1\nloop_\n_struct_conn.conn_type_id\n\
              _struct_conn.ptnr1_label_asym_id\n_struct_conn.ptnr1_label_comp_id\n\

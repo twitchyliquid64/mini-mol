@@ -126,7 +126,7 @@ fn colour_can_be_turned_off() {
 }
 
 #[test]
-fn the_picture_holds_everything_drawn() {
+fn every_coordinate_is_inside_the_view_box() {
     let image = draw("CC(=O)Nc1ccc(O)cc1");
     let view: Vec<f64> = {
         let start = image.find("viewBox=\"").unwrap() + 9;
@@ -151,7 +151,7 @@ fn the_picture_holds_everything_drawn() {
 }
 
 #[test]
-fn nothing_draws_as_an_empty_picture() {
+fn an_empty_molecule_draws_as_an_empty_svg() {
     let mol = mm_core::MoleculeBuilder::new()
         .build(mm_core::Hydrogens::AsStated)
         .unwrap();

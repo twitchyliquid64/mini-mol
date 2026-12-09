@@ -1070,7 +1070,7 @@ mod tests {
     }
 
     #[test]
-    fn says_what_was_written_and_what_it_weighs() {
+    fn the_report_gives_the_input_name_formula_and_counts() {
         let input = "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine";
         has(
             input,
@@ -1147,7 +1147,7 @@ mod tests {
     }
 
     #[test]
-    fn says_where_stereo_can_be() {
+    fn the_report_lists_possible_stereo() {
         has(
             "CC(O)CC",
             r#""possibleStereo":{"centres":[{"atom":1,"label":"C#2","stated":false}],"doubleBonds":[],"atoms":[1]}"#,
@@ -1233,7 +1233,7 @@ mod tests {
     }
 
     #[test]
-    fn says_where_a_molfile_goes_wrong() {
+    fn a_molfile_error_gives_the_line() {
         let alanine = mm_parse::smiles::parse("CC(N)C(=O)O")
             .unwrap()
             .into_molecule();
@@ -1250,7 +1250,7 @@ mod tests {
     }
 
     #[test]
-    fn says_where_a_smiles_goes_wrong() {
+    fn a_smiles_error_gives_the_offset_and_a_pointer() {
         assert_eq!(
             describe("CC(C").to_string(),
             r#"{"ok":false,"input":"CC(C","error":{"message":"branch not closed","offset":2,"column":2,"pointed":"branch not closed\n  CC(C\n    ^"}}"#

@@ -70,7 +70,7 @@ fn forces_are_the_ones_rdkit_gives() {
 }
 
 #[test]
-fn a_force_is_how_the_energy_falls_as_its_atom_moves() {
+fn each_force_is_the_negative_gradient_of_the_energy() {
     const STEP: f64 = 1e-5;
     for reference in references() {
         let uff = assign(&reference);
@@ -160,7 +160,7 @@ fn an_amide_bond_is_shorter_than_a_single_bond() {
 }
 
 #[test]
-fn every_kind_of_term_is_there_for_what_has_it() {
+fn each_kind_of_term_is_present_only_where_it_applies() {
     let references = references();
     let terms = |smiles: &str| {
         let reference = references.iter().find(|r| r.smiles == smiles).unwrap();

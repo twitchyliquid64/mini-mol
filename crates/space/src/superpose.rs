@@ -217,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn a_moved_shape_is_laid_back_exactly() {
+    fn superposition_recovers_a_rigid_motion_exactly() {
         for degrees in [0.0, 1e-4, 37.0, 90.0, 179.9, 180.0, 270.0] {
             let axis = Vec3::new(0.2, 1.0, -0.7).direction().unwrap();
             let motion = Rigid::rotation(axis, Angle::from_degrees(degrees))
@@ -232,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_does_better_than_the_fit() {
+    fn no_small_motion_lowers_the_rmsd_of_the_superposition() {
         // Make a shape and a distorted copy of it at a different position.
         let mut bent = shape();
         bent[3] += Vec3::new(0.4, -0.3, 0.5);
@@ -272,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shape_is_not_laid_over_its_mirror_image() {
+    fn superposition_does_not_reflect_a_mirror_image() {
         let mirrored: Vec<_> = shape()
             .into_iter()
             .map(|p| (p, Point3::new(-p.x, p.y, p.z)))
@@ -287,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn points_that_leave_the_turn_open() {
+    fn degenerate_point_sets_superpose_and_no_points_give_none() {
         let [a, b, c] = [[1.0, 2.0, 3.0], [2.0, 2.0, 3.0], [4.0, 2.0, 3.0]].map(Point3::from);
         let motion = some_motion();
 

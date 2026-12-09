@@ -416,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn dots_are_numbered_as_braille_numbers_them() {
+    fn dots_use_the_braille_dot_numbering() {
         let mut one = canvas(1.0, 1.0);
         one.dot(0, 0);
         assert_eq!(one.render(), "\u{2801}\n");
@@ -445,7 +445,7 @@ mod tests {
     }
 
     #[test]
-    fn letters_cover_lines_and_empty_edges_are_left_off() {
+    fn letters_replace_dots_and_empty_edges_are_trimmed() {
         let mut canvas = canvas(4.0, 3.0);
         canvas.line(Point::new(2.0, 5.0), Point::new(7.0, 5.0));
         canvas.write(2, 1, 'O', Some(91));

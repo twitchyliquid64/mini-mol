@@ -53,7 +53,7 @@ fn a_conformer_that_counts_hydrogens_is_not_all_atom() {
 }
 
 #[test]
-fn hydrogens_not_known_cannot_be_added() {
+fn add_hydrogens_refuses_an_unknown_hydrogen_count() {
     let mut builder = mm_core::MoleculeBuilder::new();
     builder.add_atom(Element::Carbon);
     let carbon = builder.build(mm_core::Hydrogens::AsStated).unwrap();
@@ -161,7 +161,7 @@ fn a_flat_atom_gets_its_hydrogens_in_its_plane() {
 }
 
 #[test]
-fn a_hydroxyl_is_staggered_against_the_bonds_next_door() {
+fn a_hydroxyl_hydrogen_is_staggered_against_the_adjacent_bonds() {
     // The heavy atoms of ethanol are in a zigzag.
     let ethanol = smiles::parse("CCO").unwrap().into_molecule();
     let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];

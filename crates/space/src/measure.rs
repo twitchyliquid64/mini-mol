@@ -75,7 +75,7 @@ mod tests {
     }
 
     #[test]
-    fn dihedrals_are_signed_as_iupac_has_them() {
+    fn dihedrals_follow_the_iupac_sign_convention() {
         let a = point(1.0, 0.0, 0.0);
         let b = Point3::ORIGIN;
         let c = point(0.0, 0.0, 1.0);

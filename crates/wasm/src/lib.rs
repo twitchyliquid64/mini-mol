@@ -385,7 +385,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_report_crosses_as_its_length_and_its_bytes() {
+    fn mm_describe_returns_the_length_then_the_json_bytes() {
         let input = "CCO ethanol";
         let report = unsafe {
             let ptr = mm_alloc(input.len());
@@ -403,7 +403,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shape_crosses_the_same_way() {
+    fn mm_shape_returns_the_same_json_as_shape() {
         let input = include_str!("../../parse/tests/data/ALA.cif");
         let report = unsafe {
             let out = mm_shape(input.as_ptr(), input.len());
@@ -525,13 +525,13 @@ mod tests {
     }
 
     #[test]
-    fn a_standardisation_crosses_the_same_way() {
+    fn mm_standardise_returns_the_same_json_as_standardise() {
         let input = "[Na+].[O-]c1ccccn1";
         assert_eq!(call(mm_standardise, input), standardise(input).to_string());
     }
 
     #[test]
-    fn a_molfile_crosses_the_same_way() {
+    fn mm_molfile_returns_the_same_json_as_molfile() {
         let input = "CC(=O)O acetic acid";
         assert_eq!(call(mm_molfile, input), molfile(input).to_string());
     }

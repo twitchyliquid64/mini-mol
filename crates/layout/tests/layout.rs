@@ -258,7 +258,7 @@ fn the_same_molecule_gets_the_same_layout() {
 }
 
 #[test]
-fn nothing_lays_out_as_nothing() {
+fn an_empty_molecule_has_an_empty_layout() {
     let empty = mm_core::MoleculeBuilder::new()
         .build(mm_core::Hydrogens::AsStated)
         .unwrap();
@@ -300,7 +300,7 @@ fn cis_and_trans_are_kept_at_a_ring() {
 }
 
 #[test]
-fn every_point_is_held_against_its_atom() {
+fn the_layout_has_one_point_per_atom_in_atom_order() {
     let mol = mol("CC(=O)O");
     let layout = layout(&mol);
     assert!(layout.fits(&mol));
@@ -329,7 +329,7 @@ fn a_layout_can_come_from_elsewhere() {
 }
 
 #[test]
-fn coordinates_are_kept_apart_and_put_back() {
+fn layout_coordinates_can_be_stored_apart_and_reattached() {
     let ethanol = mol("CCO");
     let drawn = layout(&ethanol);
     assert!(std::ptr::eq(drawn.molecule(), &ethanol));
@@ -462,7 +462,7 @@ fn rings_come_first_reading_left_to_right() {
 }
 
 #[test]
-fn steroid_methyls_stand_up() {
+fn steroid_angular_methyls_have_solid_wedges_and_point_up() {
     // Testosterone's two angular methyls are β. They have solid wedges and
     // point up.
     let mol = mol("C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@@H]2O");
@@ -650,7 +650,7 @@ fn a_morphinan_crosses_only_once() {
 }
 
 #[test]
-fn a_steroid_rises_to_the_right() {
+fn a_steroid_is_drawn_with_ring_a_bottom_left_and_ring_d_top_right() {
     // The textbook orientation: ring A at the bottom left, ring D at the top
     // right, and rings A and B side by side.
     let mol = mol("C[C@]12CC[C@H]3[C@@H](CCc4cc(O)ccc34)[C@@H]1CC[C@@H]2O");

@@ -236,7 +236,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_wedge_towards_the_viewer_reads_as_seen_from_above() {
+    fn a_solid_wedge_gives_the_chirality_seen_from_above_the_page() {
         // F[C@](Cl)(Br)I: seen from F, Cl, Br and I are anticlockwise.
         let mol = mm_parse::smiles::parse("F[C@](Cl)(Br)I")
             .unwrap()
@@ -291,7 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unseen_hydrogen_points_away_from_the_rest() {
+    fn the_wedge_of_a_centre_with_an_implicit_hydrogen_shows_its_chirality() {
         // L-alanine, N[C@@H](C)C(=O)O: seen from N, the hydrogen, methyl and
         // carboxyl are clockwise.
         let mol = mm_parse::smiles::parse("N[C@@H](C)C(=O)O")

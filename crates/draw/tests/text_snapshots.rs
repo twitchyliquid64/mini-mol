@@ -50,7 +50,7 @@ fn drawings() -> String {
 }
 
 #[test]
-fn drawings_in_text_are_as_they_were() {
+fn text_drawings_match_the_snapshot() {
     let now = drawings();
     if std::env::var_os("MM_BLESS").is_some() {
         std::fs::write(snapshot_path(), now).expect("the drawings can be written");

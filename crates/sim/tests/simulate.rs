@@ -23,7 +23,7 @@ fn all_atom(reference: &Reference) -> AllAtom<'_> {
 }
 
 #[test]
-fn ethane_settles_into_its_shape() {
+fn ethane_minimises_to_the_uff_bond_lengths_and_angles() {
     let ethane = reference("CC");
     let uff = Uff::assign(all_atom(&ethane)).unwrap();
     let found = minimise(&uff, &ethane.positions, Limits::default()).unwrap();
@@ -125,7 +125,7 @@ fn an_isotope_has_the_mass_of_its_mass_number() {
 }
 
 #[test]
-fn benzene_settles_flat_and_regular() {
+fn benzene_minimises_to_a_flat_regular_ring() {
     let benzene = reference("c1ccccc1");
     let uff = Uff::assign(all_atom(&benzene)).unwrap();
     let found = minimise(&uff, &benzene.positions, Limits::default()).unwrap();

@@ -412,7 +412,7 @@ mod tests {
     }
 
     #[test]
-    fn says_what_the_shape_is_like() {
+    fn a_shape_report_gives_size_surface_energy_and_charges() {
         assert_eq!(
             described(WATER_FILE, true),
             "HOH  WATER\n\

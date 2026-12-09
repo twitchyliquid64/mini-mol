@@ -487,7 +487,7 @@ mod ring_tests {
     }
 
     #[test]
-    fn rings_alike_are_told_apart() {
+    fn an_ambiguous_ring_locant_needs_the_ring_name_or_index() {
         // Nicotine has two rings, and each has a 2. 2,2'-Bipyridine has two
         // identical rings.
         let nicotine = "CN1CCCC1c1cccnc1";

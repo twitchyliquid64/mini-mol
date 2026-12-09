@@ -102,7 +102,7 @@ fn reference(smiles: &str) -> Reference {
 }
 
 #[test]
-fn everything_is_as_pyscf_has_it() {
+fn every_reference_molecule_matches_pyscf() {
     let references = references();
     assert_eq!(references.len(), 23);
     for reference in &references {
@@ -176,7 +176,7 @@ fn charges_sum_to_the_charge_of_the_molecule() {
 }
 
 #[test]
-fn turning_and_moving_a_molecule_leaves_its_energy_alone() {
+fn a_rigid_motion_does_not_change_the_energy() {
     use mm_space::{Angle, Rigid};
 
     let water = reference("O");
@@ -194,7 +194,7 @@ fn turning_and_moving_a_molecule_leaves_its_energy_alone() {
 }
 
 #[test]
-fn far_from_water_the_potential_is_its_dipoles() {
+fn the_potential_far_from_water_is_that_of_its_dipole() {
     let water = reference("O");
     let found = water.solve();
     let dipole = found.dipole();
@@ -221,7 +221,7 @@ fn far_from_water_the_potential_is_its_dipoles() {
 }
 
 #[test]
-fn what_cannot_be_computed_is_said() {
+fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
     let build = |atoms: &[(Element, i8)]| {
         let mut builder = MoleculeBuilder::new();
         for &(element, charge) in atoms {
@@ -293,7 +293,7 @@ fn what_cannot_be_computed_is_said() {
 }
 
 #[test]
-fn the_rounds_can_run_out() {
+fn the_calculation_stops_unconverged_at_the_round_limit() {
     let water = reference("O");
     let limits = Limits {
         rounds: 2,
@@ -309,7 +309,7 @@ fn the_rounds_can_run_out() {
 }
 
 #[test]
-fn its_charges_as_points_make_a_field_the_same_way_round_and_weaker() {
+fn mulliken_point_charges_give_a_weaker_potential_of_the_same_sign() {
     use mm_qm::HARTREE;
     use mm_sim::PointCharges;
 

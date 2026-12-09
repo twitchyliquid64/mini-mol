@@ -220,7 +220,7 @@ fn only_a_sugar_is_classified_as_one() {
 }
 
 #[test]
-fn what_is_not_a_sugar() {
+fn molecules_that_are_not_sugars_have_no_saccharides() {
     for input in [
         // These are rings with too few oxygens, and a lactone.
         "OC1CCCO1",

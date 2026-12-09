@@ -84,7 +84,7 @@ fn a_double_bond_is_two_sticks_and_a_triple_three() {
 }
 
 #[test]
-fn what_is_nearer_is_drawn_later() {
+fn nearer_atoms_are_drawn_after_farther_atoms() {
     // First a fluorine in front of a chlorine, then behind it.
     let salt = read("FCl");
     let centres = |image: &str| -> Vec<String> {
@@ -151,7 +151,7 @@ fn atoms_take_the_colours_they_are_given() {
 }
 
 #[test]
-fn a_charge_is_red_or_blue_by_its_sign_and_no_stronger_than_full() {
+fn charge_colours_are_blue_or_red_by_sign_and_clamped_at_full() {
     let blue = Rgb::of_charge(1.0, 0.5);
     assert_eq!(blue, Rgb::of_charge(0.5, 0.5));
     assert_eq!(blue.css(), "#1e46d7");
@@ -162,7 +162,7 @@ fn a_charge_is_red_or_blue_by_its_sign_and_no_stronger_than_full() {
 }
 
 #[test]
-fn nothing_draws_as_an_empty_picture() {
+fn an_empty_molecule_draws_as_an_empty_svg() {
     let nothing = mm_core::MoleculeBuilder::new()
         .build(mm_core::Hydrogens::AsStated)
         .unwrap();

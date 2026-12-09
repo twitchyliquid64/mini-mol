@@ -48,7 +48,7 @@ fn falling(role: Role, order: &[(&str, usize)]) {
 }
 
 #[test]
-fn nothing_in_an_alkane_or_benzene() {
+fn alkanes_and_benzene_have_no_reactive_sites() {
     assert!(sites("CCCC").is_empty());
     assert!(sites("C1CCCCC1").is_empty());
     assert!(sites("c1ccccc1").is_empty());
@@ -147,7 +147,7 @@ fn a_charge_makes_and_unmakes_a_nucleophile() {
 }
 
 #[test]
-fn groups_that_hold_a_pair_back() {
+fn electron_withdrawing_groups_lower_the_nucleophile_score() {
     // A sulfonamide nitrogen scores lower than an amine nitrogen.
     assert!(score("CS(=O)(=O)NC", 4, Nucleophile) < score("CNC", 1, Nucleophile) - 0.3);
     // The oxygens of a nitro group and of a sulfone are not nucleophiles.

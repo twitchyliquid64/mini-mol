@@ -149,7 +149,7 @@ fn stereo_is_read_from_coordinates() {
 }
 
 #[test]
-fn a_hydrogen_held_as_a_count_is_opposite_the_rest() {
+fn an_implicit_hydrogen_is_taken_to_be_opposite_the_other_neighbours() {
     // Use the same positions without the iodine. An implicit hydrogen is at
     // the corner of the iodine.
     let stated = read("F[C@H](Cl)Br");
@@ -223,7 +223,7 @@ fn a_flat_centre_has_no_chirality() {
 }
 
 #[test]
-fn what_is_not_a_centre_is_not_read() {
+fn atoms_that_cannot_be_stereocentres_get_no_configuration() {
     // A methyl carbon has three implicit hydrogens, and an alkene carbon
     // has too few neighbours. Neither gets a configuration.
     let propene = read("CC=C");

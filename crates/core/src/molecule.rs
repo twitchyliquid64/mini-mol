@@ -1313,7 +1313,7 @@ mod tests {
     }
 
     #[test]
-    fn neighbours_see_the_other_end() {
+    fn bonds_and_neighbours_give_the_atom_at_the_other_end() {
         let (mol, [methyl, carboxyl, carbonyl_o, _]) = acetic_acid();
         let mut seen: Vec<_> = mol
             .atom(carboxyl)
@@ -1727,7 +1727,7 @@ mod tests {
     }
 
     #[test]
-    fn a_centre_states_its_hydrogen_count() {
+    fn a_tetrahedral_centre_sets_the_hydrogen_count_of_its_atom() {
         // A carbon bonded to F and Cl, with no stated hydrogen count.
         // Inference gives it two hydrogens.
         let skeleton = || {

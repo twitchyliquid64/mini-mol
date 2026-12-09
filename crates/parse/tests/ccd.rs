@@ -199,7 +199,7 @@ fn a_component_names_its_atoms_as_a_numbering() {
 }
 
 #[test]
-fn a_component_says_which_atoms_leave_when_it_is_joined() {
+fn a_component_marks_its_leaving_atoms() {
     let gly = component(GLY);
     let leaving: Vec<&str> = gly
         .molecule()

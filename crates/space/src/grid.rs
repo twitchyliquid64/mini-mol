@@ -211,7 +211,7 @@ mod tests {
     }
 
     #[test]
-    fn the_same_pairs_as_measuring_every_one() {
+    fn pairs_within_agrees_with_a_test_of_every_pair() {
         let positions = scattered(400, 20.0);
         for cell in [0.5, 1.7, 4.0, 9.0, 50.0] {
             let grid = Grid::with_cell(&positions, cell);
@@ -230,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn near_a_place() {
+    fn within_finds_every_atom_near_a_point() {
         let positions = scattered(300, 15.0);
         let grid = Grid::new(&positions);
         let centre = Point3::new(7.0, 8.0, 6.0);

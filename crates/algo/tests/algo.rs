@@ -11,7 +11,7 @@ fn read(input: &str) -> Molecule {
 }
 
 #[test]
-fn charges_a_hydrogen_accounts_for_are_taken_off() {
+fn neutralise_removes_charges_by_adding_or_removing_hydrogens() {
     for (charged, neutral) in [
         ("[NH3+]CC(=O)[O-]", "NCC(=O)O"),
         ("CC(=O)[O-]", "CC(=O)O"),
@@ -92,7 +92,7 @@ fn a_fragment_is_the_atoms_and_the_bonds_between_them() {
 }
 
 #[test]
-fn a_fragment_keeps_the_stereo_it_holds_all_of() {
+fn a_fragment_keeps_only_the_stereo_whose_atoms_it_contains() {
     let mol = read("C/C=C/[C@@H](O)Cl");
     let ids: Vec<AtomId> = mol.atoms().map(|a| a.id()).collect();
     assert_eq!(fragment(&mol, &ids), mol);
@@ -110,7 +110,7 @@ fn a_fragment_keeps_the_stereo_it_holds_all_of() {
 }
 
 #[test]
-fn more_charges_that_come_off() {
+fn neutralise_removes_more_kinds_of_charge() {
     for (charged, neutral) in [
         // More than one charge, and more than one charge on an atom.
         ("[NH3+]CCC[NH3+]", "NCCCN"),
@@ -140,7 +140,7 @@ fn more_charges_that_come_off() {
 }
 
 #[test]
-fn more_charges_that_stay() {
+fn neutralise_keeps_charges_that_it_cannot_remove() {
     for input in [
         // Adjacent charges that balance.
         "CN=[N+]=[N-]",
@@ -213,7 +213,7 @@ fn neutralising_changes_only_charges_and_hydrogens() {
 }
 
 #[test]
-fn a_charge_stays_on_hydrogens_held_as_atoms() {
+fn a_charge_stays_when_the_hydrogens_are_explicit_atoms() {
     // Removing the charge would remove an atom, but every atom keeps its
     // id. The same ion with implicit hydrogens is neutralised.
     let mol = read("[H]C([H])([H])[N+]([H])([H])[H]");

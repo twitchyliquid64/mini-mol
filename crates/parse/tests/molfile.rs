@@ -489,7 +489,7 @@ fn a_wedge_from_the_wide_end_or_a_wavy_bond_gives_no_configuration() {
 }
 
 #[test]
-fn a_wedge_on_a_drawing_that_shows_nothing_is_unclear() {
+fn a_wedge_on_a_drawing_with_no_configuration_is_unclear() {
     // The nitrogen and the methyl are on one line through the centre, and
     // the wedge is on the third bond. With the implicit hydrogen, the
     // drawing shows no configuration.

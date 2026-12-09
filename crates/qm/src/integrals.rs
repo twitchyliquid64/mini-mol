@@ -386,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn a_function_overlaps_itself_wholly_and_its_shell_mates_not_at_all() {
+    fn a_function_is_normalised_and_orthogonal_to_other_kinds_on_its_atom() {
         let sulfur = functions(Element::Sulfur, [0.3, -1.0, 2.0]);
         for (i, a) in sulfur.iter().enumerate() {
             for (j, b) in sulfur.iter().enumerate() {
@@ -404,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn two_hydrogens_as_szabo_and_ostlund_have_them() {
+    fn h2_integrals_match_szabo_and_ostlund() {
         // The reference values are for H2 at 1.4 bohr, from Szabo and
         // Ostlund, Modern Quantum Chemistry, section 3.5.2.
         let a = &functions(Element::Hydrogen, [0.0; 3])[0];
@@ -440,7 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pair_far_away_repels_as_a_point_would() {
+    fn a_distant_charge_distribution_repels_as_a_point_charge() {
         // The square of a carbon 2p function is one unit of charge with no
         // dipole. At 50 bohr it acts as a point charge, apart from its
         // quadrupole.

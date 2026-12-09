@@ -92,7 +92,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn errors_say_which_string_is_wrong() {
+    fn errors_name_the_string_that_is_wrong() {
         let found = find("C", "C(", false, false).to_string();
         assert!(found.contains(r#""in":"smiles""#), "{found}");
         let found = find("[C", "CC", false, false).to_string();

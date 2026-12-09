@@ -652,7 +652,7 @@ mod tests {
     }
 
     #[test]
-    fn counting_stops_at_enough() {
+    fn the_cost_is_none_when_it_reaches_the_limit() {
         let (mol, points) = tangled().remove(0);
         let (part, bonds, hinges) = whole(&mol);
         let near = Near::new(&points, &part, &bonds);
