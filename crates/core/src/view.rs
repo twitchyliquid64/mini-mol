@@ -83,7 +83,8 @@ impl View {
         let counted: AtomMap<bool> = mol.atoms().map(AtomRef::is_plain_hydrogen).collect();
         let is_counted = |id: AtomId| counted[id];
 
-        // Mark atoms with exactly one double bond to another such atom.
+        // Mark the two atoms of each double bond whose atoms each have
+        // exactly one double bond.
         let doubles: AtomMap<usize> = mol
             .atoms()
             .map(|atom| {
@@ -108,7 +109,8 @@ impl View {
                 _ => across(mol, bond, &counted),
             })
             .collect();
-        // True if stated stereo makes an atom or bond different.
+        // True if the comparison is exact. A stated configuration then puts
+        // an atom or bond in a different class.
         let stated_differs = stereo == StereoMatching::Exact;
 
         let centres: Vec<Option<Centre>> = mol
@@ -238,7 +240,8 @@ fn across(mol: &Molecule, bond: BondRef<'_>, counted: &AtomMap<bool>) -> Option<
     let (a, b) = bond.atoms();
     let (beside_a, beside_b) = stereo.references();
     let mut geometry = stereo.geometry();
-    // Replace a counted hydrogen with the other neighbour of the end.
+    // Replace a hydrogen that is treated as implicit with the other
+    // neighbour of the end.
     // That neighbour is on the opposite side, so reverse the geometry.
     let mut kept = |end: AtomId, other: AtomId, beside: AtomId| {
         if !counted[beside] {

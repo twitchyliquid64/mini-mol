@@ -51,7 +51,7 @@ impl Molecule {
     ///   must be in the same ring system, or be an end of a double bond
     ///   with an end in it. A centre in a chain on the ring does not count:
     ///   the C4 of a 1-substituted piperidine is not a possible centre,
-    ///   also if the substituent has a centre.
+    ///   even if the substituent has a centre.
     /// - If they are in separate branches, this gives the pseudo-asymmetric
     ///   centre of 2,3,4-trihydroxyglutaric acid. Here the stated stereo
     ///   counts. The classes are calculated again with all stated stereo
@@ -60,9 +60,10 @@ impl Molecule {
     ///   remains. In (2R,4R)-2,3,4-trihydroxyglutaric acid the two branches
     ///   are equal, so the centre between them is not a possible centre.
     ///
-    /// When an element is removed, another element can have no possible
-    /// element behind its tied neighbours any more. The rules are therefore
-    /// applied again until no element is removed.
+    /// When the method removes a candidate centre or double bond, another
+    /// candidate can lose the only possible centre or double bond behind
+    /// its tied neighbours. The method therefore applies the rules again
+    /// until it removes no candidate.
     ///
     /// # Errors
     ///
@@ -73,8 +74,8 @@ impl Molecule {
     }
 
     /// Returns the stated centres and double bonds whose configuration
-    /// gives a stereoisomer, when only the other stated configurations can
-    /// make tied neighbours different.
+    /// gives a different stereoisomer. Only stated configurations can make
+    /// two neighbours in the same symmetry class different.
     ///
     /// The rules are those of [`possible_stereo`](Self::possible_stereo),
     /// with three changes:
@@ -92,7 +93,7 @@ impl Molecule {
     ///   cage, the inversion of one bridgehead is not possible in 3D.
     ///
     /// Use this method for stereo that a source states at every possible
-    /// element, as a reader of 3D coordinates does. It removes the
+    /// centre and double bond, as a reader of 3D coordinates does. It removes the
     /// configurations that RDKit removes when it assigns stereo from
     /// coordinates.
     ///
@@ -329,8 +330,8 @@ impl Molecule {
     /// Returns whether the part of the molecule behind a tied neighbour
     /// has a centre for which `atoms` is true, or a double bond for which
     /// `doubles` is true. See [`Behind`] for the part that is searched. A
-    /// double bond counts if it has an atom of that part as an end, also if
-    /// the bond itself leaves the ring system.
+    /// double bond counts if one of its ends is in that part, even if the
+    /// bond is not in the ring system.
     fn has_stereo_behind(
         &self,
         behind: Behind,

@@ -1,5 +1,5 @@
-//! Small real molecules, built through the public API and checked against what
-//! a chemist knows about them.
+//! Small real molecules, built through the public API and checked against
+//! known chemical data.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -77,7 +77,7 @@ fn cyclohexane() -> Molecule {
     b.build(Hydrogens::AsStated).unwrap()
 }
 
-/// The formula as counts by element, to compare against.
+/// Returns the formula as a count for each element.
 fn formula(mol: &Molecule) -> BTreeMap<Element, u32> {
     mol.formula().iter().collect()
 }
@@ -86,7 +86,8 @@ fn molecular_weight(mol: &Molecule) -> f64 {
     mol.formula().weight()
 }
 
-/// The atoms reachable from `start`, breadth first.
+/// Returns the atoms that can be reached from `start`, in breadth-first
+/// order.
 fn walk(mol: &Molecule, start: AtomId) -> Vec<AtomId> {
     let mut seen = vec![start];
     let mut queue = VecDeque::from([start]);
@@ -232,7 +233,7 @@ fn cyclohexane_is_one_ring() {
     let mol = cyclohexane();
     assert_eq!(walk(&mol, mol.atoms().next().unwrap().id()).len(), 6);
     assert!(mol.atoms().all(|a| a.degree() == 2));
-    // Rings in a connected graph = bonds - atoms + 1.
+    // The cycle rank of a connected graph is bonds - atoms + 1.
     assert_eq!(mol.bonds().len() + 1 - mol.len(), 1);
     assert_eq!(
         formula(&mol),

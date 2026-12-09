@@ -7,8 +7,9 @@
 //!   `mm_parse::smarts` reads one from SMARTS, and
 //!   [`Query::from_molecule`] makes one from a molecule.
 //! - A [`Target`] is the molecule to search, with the properties that the
-//!   primitives test. The aromaticity of its atoms and bonds comes from
-//!   Hückel's rule.
+//!   primitives test. By default, the aromaticity of its atoms and bonds
+//!   comes from Hückel's rule. [`Target::with_aromaticity`] sets a
+//!   different rule.
 //! - [`Query::matches`] returns each [`Match`]: the target atom for each
 //!   query atom. [`MatchOptions`] selects whether two matches on the same
 //!   atoms are both returned, and whether stereo is tested.

@@ -624,8 +624,9 @@ impl Graph {
 /// Returns a colour for each key, and the number of distinct colours.
 ///
 /// The colour of a key is the number of keys that are strictly smaller.
-/// Equal keys get equal colours, and the colours of a class of `n` equal
-/// keys leave room for `n` positions.
+/// Equal keys get equal colours. A class of `n` equal keys with colour `c`
+/// leaves the colours `c + 1` to `c + n - 1` unused, so that the class can
+/// split later.
 fn colours_of<K: Ord>(keys: &[K]) -> (Vec<u32>, usize) {
     let mut order: Vec<usize> = (0..keys.len()).collect();
     order.sort_by(|&x, &y| keys[x].cmp(&keys[y]));

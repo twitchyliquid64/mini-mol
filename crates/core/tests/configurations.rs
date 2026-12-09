@@ -1,5 +1,5 @@
 //! Electron configurations of every element and of common ions, against
-//! NIST's ground states, and against what else the element table says.
+//! NIST's ground states and against the other data of the element table.
 
 use mm_core::{Atom, Block, Configuration, Element, Orbital, Subshell};
 
@@ -152,7 +152,8 @@ fn valence_electrons_agree_with_the_configuration() {
         let configuration = element.electron_configuration();
         let n = element.period().number();
         let expected = match element.block() {
-            // The transition metals count their outer s electrons only.
+            // For a transition metal, the valence electron count includes
+            // only the outer s electrons.
             Block::D => configuration.occupancy(subshell(n, Orbital::S)),
             _ => configuration.shell_electrons(n),
         };
@@ -316,7 +317,8 @@ fn main_group_ions() {
         // N⁺ has the electrons of carbon. C⁻ has the electrons of nitrogen.
         (Nitrogen, 1, "[He] 2s2 2p2"),
         (Carbon, -1, "[He] 2s2 2p3"),
-        // p electrons go before s electrons. The inert pair stays.
+        // The ion loses its p electrons before its s electrons. The ns²
+        // pair (the inert pair) stays.
         (Tin, 2, "[Kr] 4d10 5s2"),
         (Tin, 4, "[Kr] 4d10"),
         (Thallium, 1, "[Xe] 4f14 5d10 6s2"),
@@ -433,7 +435,8 @@ fn charges_past_the_electrons_are_refused() {
     assert_eq!(over(Element::Bismuth, -36), None);
 }
 
-/// Every element's ion of `charge`, where it has the electrons to lose.
+/// Returns the ion with each charge in `charges` of each element that has
+/// enough electrons to lose.
 fn every_ion(charges: std::ops::RangeInclusive<i8>) -> Vec<(Element, i8, Configuration)> {
     let mut ions = Vec::new();
     for &element in Element::ALL {

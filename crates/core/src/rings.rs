@@ -5,7 +5,7 @@
 //!
 //! - **Ring systems.** A ring system is a biconnected component of the
 //!   molecular graph: a block that stays connected when any one atom is
-//!   removed. Components of a single bond, which is not in a ring, are
+//!   removed. A component with only one bond is not a ring and is
 //!   excluded. Each bond is in at most one ring system. The skeleton of
 //!   naphthalene is one system, and so is the skeleton of norbornane. A
 //!   spiro atom joins two systems. The ring systems are determined by the
@@ -629,8 +629,9 @@ fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: RingSystemId) -> Ring {
 /// Returns the bond indices of each ring system.
 ///
 /// Uses Tarjan's algorithm for biconnected components. A depth-first search
-/// pushes bonds on a stack. It pops one component at each articulation
-/// point: an atom whose subtree has no bond back to an earlier atom.
+/// pushes bonds on a stack. It pops one component when the subtree of a
+/// child has no bond back to an atom found before the parent. The parent is
+/// then an articulation point.
 fn ring_systems(mol: &Molecule) -> Vec<Vec<usize>> {
     const UNSEEN: u32 = u32::MAX;
     let n = mol.atoms.len();
@@ -724,7 +725,8 @@ fn relevant_cycles(mol: &Molecule, system: &RingSystem) -> Vec<Vec<AtomId>> {
     struct Prototype {
         root: usize,
         /// For an odd cycle, the bonded end atoms `[y, z]`. For an even
-        /// cycle, `[p, q]`, the two atoms bonded to the far atom `meet`.
+        /// cycle, `[p, q]`, the two atoms bonded to `meet`, the atom
+        /// opposite `root`.
         ends: [usize; 2],
         meet: Option<usize>,
         len: usize,

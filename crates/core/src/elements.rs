@@ -464,7 +464,9 @@ mod tests {
 
     #[test]
     fn table_periods_and_groups_are_in_range() {
-        // The table makes these values directly, without the range check.
+        // The element table creates these values directly and does not
+        // call `Period::new` or `Group::new`. Check that each value is in
+        // range.
         for &element in Element::ALL {
             assert!(Period::new(element.period().number()).is_some());
             assert!(Group::new(element.group().number()).is_some());

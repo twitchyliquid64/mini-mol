@@ -9,8 +9,8 @@
 //! its bonds and hydrogens already equal its valence. Examples are the
 //! `[nH]` of pyrrole, the `o` of furan, and a carbon with a double bond to
 //! an atom outside the ring, as in 2-pyridone. An unknown hydrogen count is
-//! treated as zero, so an atom gets a double bond before it gets a
-//! hydrogen. SMILES uses the same rule.
+//! treated as zero. An atom with an unknown count therefore gets a double
+//! bond and not a hydrogen. SMILES uses the same rule.
 //!
 //! The atoms that need a double bond are then matched in pairs along open
 //! bonds, each atom exactly once (a perfect matching). The bonds of the

@@ -48,9 +48,9 @@ impl Molecule {
     /// - **Atoms** must agree in element, charge, isotope and number of
     ///   hydrogens. An explicit hydrogen atom and an implicit hydrogen
     ///   ([`Atom::hydrogens`](crate::Atom::hydrogens)) are equivalent. An
-    ///   unknown count matches only another unknown count, so build a
-    ///   molecule that is constructed in code with
-    ///   [`Hydrogens::Infer`](crate::Hydrogens::Infer).
+    ///   unknown count matches only another unknown count. Build a molecule
+    ///   in code with [`Hydrogens::Infer`](crate::Hydrogens::Infer) to make
+    ///   the counts known.
     /// - **Bonds** must agree in order. The exception is a ring of
     ///   alternating single and double bonds, which matches with the orders
     ///   exchanged: the two Kekulé forms of a benzene ring are the same

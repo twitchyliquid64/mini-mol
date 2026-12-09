@@ -320,7 +320,8 @@ fn chirality_is_tested_only_when_asked() {
     assert_eq!(count_with(&l_alanine, "NC(C)C(=O)O", checked), 0);
     assert_eq!(count(&l_alanine, "N[C@H](C)C(=O)O"), 1);
     // L-alanine written in another order. The neighbours are an even
-    // permutation of the first order, so the mark is the same.
+    // permutation of the first order, so the chirality symbol (`@@`) is the
+    // same.
     assert_eq!(count_with(&l_alanine, "OC(=O)[C@@H](N)C", checked), 1);
     assert_eq!(count_with(&l_alanine, "OC(=O)[C@H](N)C", checked), 0);
     // As part of a larger molecule, with an explicit hydrogen atom.
@@ -397,7 +398,7 @@ fn a_molecule_query_keeps_the_stereo_of_a_left_out_hydrogen_atom() {
     let cis = query_of("[H]/C(Cl)=C/F");
     assert_eq!(count_with(&cis, "Cl/C=C\\F", checked), 1);
     assert_eq!(count_with(&cis, "Cl/C=C/F", checked), 0);
-    // L-alanine, with its hydrogen as an atom of the query.
+    // This L-alanine has its hydrogen as an atom. The query leaves it out.
     let l_alanine = query_of("[H][C@](N)(C)C(=O)O");
     assert_eq!(count_with(&l_alanine, "N[C@@H](C)C(=O)O", checked), 1);
     assert_eq!(count_with(&l_alanine, "N[C@H](C)C(=O)O", checked), 0);
@@ -450,7 +451,7 @@ fn a_query_bond_needs_two_distinct_unbonded_atoms_of_the_query() {
 
 #[test]
 fn a_query_centre_needs_three_bonded_atoms_and_one_chirality() {
-    // A carbon with N, O and F, and the fourth neighbour left open.
+    // The centre is a carbon with N, O and F. The fourth neighbour is open.
     let mut b = QueryBuilder::new();
     let centre = b.add_atom(element(C));
     let [n, o, f] = [N, O, Element::Fluorine].map(|e| b.add_atom(element(e)));
@@ -462,13 +463,13 @@ fn a_query_centre_needs_three_bonded_atoms_and_one_chirality() {
     let other = QueryNeighbour::Other;
     let invalid = Err(QueryError::InvalidCentre(centre));
     let clockwise = Winding::Clockwise;
-    // Two neighbours left open.
+    // Two neighbours are open.
     let two_open = [atom(n), atom(o), other, other];
     assert_eq!(b.set_chirality(centre, two_open, clockwise), invalid);
-    // The same atom twice.
+    // The same atom occurs twice.
     let repeated = [atom(n), atom(n), atom(o), other];
     assert_eq!(b.set_chirality(centre, repeated, clockwise), invalid);
-    // An atom that is not bonded to the centre.
+    // One atom is not bonded to the centre.
     let not_bonded = [atom(n), atom(o), atom(unbonded), other];
     assert_eq!(b.set_chirality(centre, not_bonded, clockwise), invalid);
 
@@ -482,14 +483,15 @@ fn a_query_centre_needs_three_bonded_atoms_and_one_chirality() {
 
 #[test]
 fn a_query_double_bond_configuration_needs_a_neighbour_at_each_end() {
-    // F-C=C-Cl.
+    // The query is F-C=C-Cl.
     let mut b = QueryBuilder::new();
     let [f, c1, c2, cl] =
         [Element::Fluorine, C, C, Element::Chlorine].map(|e| b.add_atom(element(e)));
     b.add_bond(f, c1, B::Single).unwrap();
     b.add_bond(c1, c2, B::Double).unwrap();
     b.add_bond(c2, cl, B::Single).unwrap();
-    // The other end of the bond is not a neighbour beside it.
+    // C2 is the other end of the double bond, so it cannot be the
+    // neighbour beside C1.
     assert_eq!(
         b.set_double_bond((c1, c2), (c2, cl), Geometry::Cis),
         Err(QueryError::InvalidDoubleBond)

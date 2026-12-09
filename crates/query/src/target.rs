@@ -112,8 +112,8 @@ impl<'m> Target<'m> {
         self.molecule
     }
 
-    /// Returns whether atom `id` is in a ring that is aromatic by Hückel's
-    /// rule.
+    /// Returns whether atom `id` is in a ring that is aromatic by the rule
+    /// of the target.
     ///
     /// # Panics
     ///
@@ -123,15 +123,16 @@ impl<'m> Target<'m> {
     }
 
     /// Returns whether the bond between `a` and `b` is in a ring that is
-    /// aromatic by Hückel's rule. Returns `false` if there is no such bond.
+    /// aromatic by the rule of the target. Returns `false` if there is no
+    /// such bond.
     pub fn is_aromatic_bond(&self, a: AtomId, b: AtomId) -> bool {
         self.molecule
             .bond_between(a, b)
             .is_some_and(|bond| self.aromatic_bonds[bond.id()])
     }
 
-    /// Returns the value of a primitive that does not need a search on atom
-    /// `id`. Returns `None` for [`AtomPrimitive::Recursive`].
+    /// Returns the value of `primitive` for atom `id`. Returns `None` for
+    /// [`AtomPrimitive::Recursive`], which needs a search.
     pub(crate) fn atom_test(&self, primitive: &AtomPrimitive, id: AtomId) -> Option<bool> {
         let atom = self.molecule.atom(id);
         let facts = &self.atoms[id];

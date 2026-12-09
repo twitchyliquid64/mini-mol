@@ -54,7 +54,7 @@ fn molecule(atoms: &str, bonds: &str) -> Molecule {
     build(atoms, bonds).unwrap()
 }
 
-/// The bonds of a ring through atoms `0..n` in order, all of `kind`.
+/// Returns the bonds of a ring through atoms `0..n` in order, all of `kind`.
 fn cycle(n: usize, kind: char) -> String {
     (0..n)
         .map(|i| format!("{i}{kind}{}", (i + 1) % n))
@@ -62,7 +62,8 @@ fn cycle(n: usize, kind: char) -> String {
         .join(" ")
 }
 
-/// A ring through atoms `0..n` with alternating double and single bonds.
+/// Returns the bonds of a ring through atoms `0..n`, alternately double and
+/// single.
 fn kekule_cycle(n: usize) -> String {
     (0..n)
         .map(|i| format!("{i}{}{}", if i % 2 == 0 { '=' } else { '-' }, (i + 1) % n))
@@ -88,7 +89,7 @@ fn doubles(mol: &Molecule) -> usize {
         .count()
 }
 
-/// What must hold for any molecule's rings.
+/// Checks the invariants that hold for the rings of every molecule.
 fn check_invariants(mol: &Molecule) {
     for ring in mol.rings() {
         assert!(ring.len() >= 3);
@@ -99,7 +100,8 @@ fn check_invariants(mol: &Molecule) {
         }
         let system = mol.ring_system(ring.system());
         assert!(ring.atoms().iter().all(|a| system.atoms().contains(a)));
-        // A ring and its system refer to each other. An id gives its own item.
+        // A ring and its system refer to each other. `Molecule::ring` returns
+        // the same ring for its id.
         assert!(system.rings().contains(&ring.id()));
         assert!(std::ptr::eq(mol.ring(ring.id()), ring));
         for &atom in ring.atoms() {
@@ -243,7 +245,8 @@ fn a_kekule_error_names_the_group_that_has_no_form() {
 
 #[test]
 fn pyrrole_needs_its_hydrogen_to_have_a_kekule_form() {
-    // `n1cccc1`: five atoms that each need a double bond cannot all pair.
+    // `n1cccc1`: five atoms need a double bond. An odd number of atoms has
+    // no perfect matching.
     let Err(BuildError::Kekule(err)) = build("N C C C C", &cycle(5, ':')) else {
         panic!("built, or refused for something else");
     };
@@ -412,10 +415,10 @@ fn azulene_is_aromatic_only_as_a_whole() {
 }
 
 #[test]
-fn indolizine_rings_pass_as_a_pair() {
+fn indolizine_rings_are_aromatic_as_a_pair() {
     // A 6-ring 0-5 and a 5-ring 0, 5-8 share the 0-5 bond. The bridgehead
     // N at 0 gives its lone pair to both. The 6-ring alone has 7; the pair
-    // has 10. A fused CH2 ring on the 5-ring makes the full system fail.
+    // has 10. A fused CH2 ring on the 5-ring makes the complete ring system not aromatic.
     // Drugs that contain this pattern often have such a ring.
     let fused = molecule(
         "N C C C C C C C C CH2 CH2 CH2",
@@ -557,8 +560,9 @@ fn a_skeleton_of_a_different_shape_has_no_mappings() {
     };
     let benzene: Vec<_> = (0..6).map(|i| (i, (i + 1) % 6)).collect();
     assert!(system.skeleton_mappings(&mol, &benzene, 100).is_empty());
-    // Ten atoms and eleven bonds, as in naphthalene, but in two parts: a
-    // complete graph of four atoms and a chain of six atoms.
+    // This skeleton has ten atoms and eleven bonds, as naphthalene has, but
+    // it has two parts: a complete graph of four atoms and a chain of six
+    // atoms.
     let parts = [
         (0, 1),
         (0, 2),

@@ -479,8 +479,9 @@ impl QueryBuilder {
         Ok(())
     }
 
-    /// Specifies that `beside_a` and `beside_b` are on the sides of the
-    /// double bond between `a` and `b` that `geometry` gives.
+    /// Specifies the cis/trans configuration of the double bond between `a`
+    /// and `b`: `beside_a` and `beside_b` have the relative position
+    /// `geometry`.
     /// `beside_a` is bonded to `a` and `beside_b` is bonded to `b`.
     ///
     /// The query bond does not have to test for a double bond. The

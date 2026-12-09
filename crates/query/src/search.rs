@@ -395,8 +395,8 @@ impl<'a> Search<'a> {
 }
 
 /// Returns whether target atom `t` satisfies the atom primitive `p`. For a
-/// recursive query, it searches the target once for each atom, and stores
-/// the result in `cache`.
+/// recursive query, the first call calculates the result for every target
+/// atom and stores it in `cache`.
 fn atom_satisfies(
     target: &Target<'_>,
     p: &AtomPrimitive,
@@ -437,10 +437,10 @@ fn order(query: &Query, counts: &[usize]) -> Vec<(QueryAtomId, Option<QueryAtomI
                 .filter(|(n, _)| placed[n.index()])
                 .count()
         };
-        // Select an atom that is bonded to a placed atom, if there is one.
-        // Of those, select the atom with the most bonds to placed atoms. If
-        // two atoms have the same number, select the atom with fewer
-        // candidates.
+        // Select an atom that is bonded to an atom already in the order, if
+        // there is one. Of those, select the atom with the most bonds to
+        // atoms in the order. If two atoms have the same number, select the
+        // atom with fewer candidates.
         let next = unplaced
             .max_by_key(|&a| {
                 let bonded = mapped_neighbours(a);

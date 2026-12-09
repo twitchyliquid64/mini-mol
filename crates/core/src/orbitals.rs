@@ -6,8 +6,8 @@
 //! remaining. [`AtomRef::valence_orbitals`] then assigns an occupant to
 //! each orbital:
 //!
-//! - Each bond puts a σ bond in a hybrid orbital. Each double or triple
-//!   bond also puts a π bond in one or two p orbitals.
+//! - Each bond has its σ bond in one hybrid orbital. A double or triple
+//!   bond also has one or two π bonds in p orbitals.
 //! - Lone pairs go in the remaining hybrid orbitals, and then in a p
 //!   orbital. A conjugated lone pair, such as that of the nitrogen of
 //!   pyrrole or an amide, is in a p orbital.
@@ -255,7 +255,8 @@ mod tests {
     use crate::Hydrogens;
     use crate::{Atom, BondOrder, Element, Molecule, MoleculeBuilder};
 
-    /// Two atoms joined by a bond of `order`, hydrogens inferred.
+    /// Returns a molecule of two atoms joined by a bond of `order`, with
+    /// inferred hydrogens.
     fn pair(a: Element, b: Element, order: BondOrder) -> Molecule {
         let mut builder = MoleculeBuilder::new();
         let x = builder.add_atom(a);

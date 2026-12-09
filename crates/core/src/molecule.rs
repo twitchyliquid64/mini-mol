@@ -123,8 +123,11 @@ impl UnknownHydrogens {
 /// different molecules, and neither is a safe default. For example, a carbon
 /// added as an [`Element`] with one bond becomes a methyl group if its
 /// hydrogens are inferred. If they are not inferred, its count stays
-/// unknown. An unknown count is treated as zero where a count is necessary:
-/// in the formula, in matching, and in the classification of the molecule.
+/// unknown. The formula counts an unknown count as zero.
+/// [`Molecule::is_same_molecule`] matches an unknown count only with another
+/// unknown count. The functions that need the counts, such as
+/// [`Molecule::canonical_ranking`], [`Molecule::possible_stereo`] and the
+/// substructure search, return an [`UnknownHydrogens`] error.
 ///
 /// ```
 /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
@@ -663,7 +666,9 @@ impl MoleculeBuilder {
                 _ => None,
             };
             let mut kept = true;
-            // True if a removed hydrogen atom went into the centre's count.
+            // True if the copied centre has one implicit hydrogen that the
+            // source centre does not have as a neighbour. The first removed
+            // hydrogen atom becomes this hydrogen.
             let mut counted = atom.hydrogens == Some(1) && !has(Neighbour::Hydrogen);
             let neighbours = old.map(|n| match n {
                 Neighbour::Atom(old) => match id(old).filter(|&to| joined(self, at, to)) {
@@ -771,9 +776,9 @@ impl Molecule {
     /// - an element with no normal valences: the transition metals of
     ///   groups 3 through 11;
     /// - a charged atom. Charge changes the valence (N⁺ forms four bonds, O⁻
-    ///   one) and the valence table describes neutral atoms only. SMILES
-    ///   always specifies the hydrogens of a charged atom, so no reader
-    ///   needs this inference yet.
+    ///   one). [`Atom::valences`] gives the adjusted valences, but this
+    ///   method does not use them yet. SMILES always specifies the
+    ///   hydrogens of a charged atom, so no reader needs this inference.
     ///
     /// There is one difference from
     /// [`Element::implicit_hydrogens`](crate::Element::implicit_hydrogens),
@@ -1282,7 +1287,7 @@ mod tests {
     use super::*;
     use crate::Element;
 
-    /// Acetic acid, CH3-C(=O)-OH, as the heavy-atom skeleton.
+    /// Returns the heavy-atom skeleton of acetic acid, CH3-C(=O)-OH.
     fn acetic_acid() -> (Molecule, [AtomId; 4]) {
         let mut b = MoleculeBuilder::new();
         let methyl = b.add_atom(Element::Carbon);
@@ -1420,9 +1425,9 @@ mod tests {
         assert_eq!(mol.atom(ammonium).hydrogens, None);
     }
 
-    /// Atom 0's inferred hydrogens in a molecule built from `atoms` (all
-    /// neutral, hydrogens unknown) and single, double or triple `bonds`
-    /// between them by index.
+    /// Returns the inferred hydrogen count of atom 0 of a molecule built
+    /// from `atoms` and `bonds`. The atoms are neutral with unknown counts.
+    /// Each bond gives two atom indices and an order.
     fn inferred(atoms: &[Element], bonds: &[(usize, usize, BondOrder)]) -> Option<u8> {
         let mut b = MoleculeBuilder::new();
         let ids: Vec<_> = atoms.iter().map(|&e| b.add_atom(e)).collect();
@@ -1433,7 +1438,7 @@ mod tests {
     }
 
     #[test]
-    fn infer_hydrogens_takes_bonds_past_the_lowest_valence_to_a_metal_as_lent() {
+    fn infer_hydrogens_takes_bonds_past_the_lowest_valence_to_a_metal_as_dative() {
         use BondOrder::*;
         use Element::*;
         // Trimethylamine on copper, trimethylphosphine on palladium, and
@@ -1510,8 +1515,8 @@ mod tests {
             &[(0, 1, Single), (0, 2, Double), (0, 3, Single)],
         );
         assert_eq!(phosphinic, Some(1));
-        // A nitrogen with four single bonds to carbon and no charge, as
-        // OpenSMILES reads it.
+        // OpenSMILES reads this nitrogen as neutral with four single bonds
+        // to carbon.
         let nitrogen = inferred(
             &[Nitrogen, Carbon, Carbon, Carbon, Carbon],
             &[
@@ -1641,8 +1646,8 @@ mod tests {
             .unwrap();
         let first = b.build(Hydrogens::AsStated).unwrap();
 
-        // Br is opposite Cl, so it is cis to F. The order of the ends can
-        // change.
+        // Br is trans to Cl, so it is cis to F. The result does not depend
+        // on the order of the ends.
         let (mut b, [cl, c1, br, c2, f]) = haloethene();
         b.set_bond_stereo((c2, f), (c1, br), Geometry::Cis).unwrap();
         let second = b.build(Hydrogens::AsStated).unwrap();
@@ -1839,7 +1844,7 @@ mod tests {
     }
 
     #[test]
-    fn a_copied_centre_keeps_its_hand_when_its_hydrogen_atom_becomes_a_count() {
+    fn a_copied_centre_keeps_its_chirality_when_its_hydrogen_atom_becomes_a_count() {
         // A carbon with F, Cl, Br and a hydrogen that is an atom.
         let mut b = MoleculeBuilder::new();
         let centre = b.add_atom(Atom {
