@@ -12,7 +12,9 @@ export function load(
 export class MiniMol {
   /**
    * Returns a report on the molecule of `input`, such as `CCO ethanol`.
-   * The input can also be the text of a V2000 Molfile.
+   * The input can also be the text of a V2000 Molfile, or a sequence
+   * after the prefix `peptide:`, `cyclo:`, `dna:` or `rna:`, such as
+   * `peptide:YGGFL`.
    */
   describe(input: string): Report;
   /**

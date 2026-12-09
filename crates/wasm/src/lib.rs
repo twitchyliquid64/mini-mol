@@ -3,7 +3,8 @@
 //!
 //! The module has five functions and one type:
 //!
-//! - [`describe()`] parses a SMILES string or a Molfile and returns
+//! - [`describe()`] parses a SMILES string, a Molfile, or a peptide, DNA
+//!   or RNA sequence after a prefix such as `peptide:`, and returns
 //!   everything the other crates can calculate about the molecule, as
 //!   JSON.
 //! - [`molfile()`] parses a SMILES string and returns a 2D Molfile of the
@@ -73,6 +74,7 @@ mod find;
 mod json;
 mod relax;
 mod report;
+mod sequence;
 mod shape;
 mod standardise;
 

@@ -265,10 +265,17 @@ export class MiniMol {
    * molecule of the file, and its `input` is the SMILES of that molecule
    * with the title of the file after it.
    *
-   * @param {string} input The SMILES, as `mm` takes it: `CCO ethanol`, or
-   *   the text of a Molfile.
+   * The input can also be a sequence after a prefix: `peptide:`,
+   * `cyclo:` (a cyclic peptide), `dna:` or `rna:`, as in
+   * `peptide:YGGFL Leu-enkephalin`. The report then describes the built
+   * molecule, and its `input` is the SMILES of that molecule with the
+   * title after it. An error in the sequence is a `SmilesError`, with its
+   * position in the input.
+   *
+   * @param {string} input The SMILES, as `mm` takes it: `CCO ethanol`, the
+   *   text of a Molfile, or a sequence after its prefix.
    * @returns {import("./mini-mol.d.ts").Report}
-   * @throws {SmilesError} If `input` is not SMILES.
+   * @throws {SmilesError} If `input` is not SMILES or a valid sequence.
    * @throws {MolfileError} If `input` is a Molfile that cannot be read.
    */
   describe(input) {

@@ -75,6 +75,11 @@
     border-radius: 8px;
   }
   #input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #kind { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; border: 0; }
+  #kind legend { float: left; margin-right: 4px; color: var(--muted); font-size: 13px; padding: 3px 0; }
+  #kind input { position: absolute; opacity: 0; pointer-events: none; }
+  #kind label:has(input:checked) { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+  #kind label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
   #examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
   button.chip, .chip {
     font: inherit;
@@ -231,10 +236,13 @@
   </header>
 
   <div id="flat" role="tabpanel" aria-labelledby="tab-flat">
-  <p class="lead">Type a molecule as SMILES, with a name after it if you like, or
+  <p class="lead">Type a molecule as SMILES or as a sequence, with a name after it if you like, or
     <label class="chip" role="button" tabindex="0" id="open-mol">open a .mol file<input id="mol-file" type="file" accept=".mol,.sdf,text/plain" hidden></label></p>
+  <fieldset id="kind">
+    <legend>read it as</legend>
+  </fieldset>
   <input id="input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
-         aria-label="A molecule, as SMILES" placeholder="Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine">
+         aria-label="A molecule, as SMILES or a sequence" placeholder="Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine">
   <div id="examples"></div>
 
   <div id="error" hidden></div>
@@ -332,7 +340,7 @@
 </main>
 
 <script type="module">
-import { load, MolfileError, RelaxError, ShapeError, SmartsError, SmilesError } from "../js/mini-mol.js";
+import { load as loadModule, MolfileError, RelaxError, ShapeError, SmartsError, SmilesError } from "../js/mini-mol.js";
 import { Relaxer } from "../js/relaxer.js";
 
 const EXAMPLES = [
@@ -348,7 +356,25 @@ const EXAMPLES = [
   ["nicotine", "CN1CCC[C@H]1c1cccnc1 nicotine"],
   ["stereo", "C/C=C/[C@@H](O)Cl"],
   ["a salt", "[Na+].[O-]C(=O)C sodium acetate"],
+  ["a peptide sequence", "peptide:YGGFL Leu-enkephalin"],
+  ["a cyclic peptide", "cyclo:GRGDSP"],
+  ["a DNA sequence", "dna:GATTACA"],
 ];
+
+/**
+ * The kinds of input of the first tab. A sequence needs a prefix, because
+ * most sequences are also valid SMILES. If the input has no prefix, the
+ * page adds the prefix of the chosen kind.
+ */
+const KINDS = [
+  { id: "smiles", label: "SMILES", prefix: "", placeholder: "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine" },
+  { id: "peptide", label: "peptide", prefix: "peptide:", placeholder: "YGGFL Leu-enkephalin" },
+  { id: "cyclo", label: "cyclic peptide", prefix: "cyclo:", placeholder: "GRGDSP" },
+  { id: "dna", label: "DNA", prefix: "dna:", placeholder: "GATTACA" },
+  { id: "rna", label: "RNA", prefix: "rna:", placeholder: "AUGGCC" },
+];
+/** Matches an input that starts with the prefix of a sequence. */
+const PREFIX = /^\s*(peptide|cyclo|dna|rna):\s*/i;
 
 const $ = (id) => document.getElementById(id);
 const SVG = "http://www.w3.org/2000/svg";
@@ -965,7 +991,7 @@ function show(input) {
     return;
   }
   try {
-    const r = mm.describe(input);
+    const r = mm.describe(prefixed(input));
     draw(r);
     $("summary").replaceChildren(...summary(r));
     $("sections").replaceChildren(...[classification, descriptors, patternSection, groups, reactivity, locants, stereo, rings, atoms, bonds, extras]
@@ -986,7 +1012,7 @@ $("mol-file").addEventListener("change", async (event) => {
   event.target.value = "";
   if (!file || !mm) return;
   try {
-    set(mm.describe(await file.text()).input);
+    loadInput(mm.describe(await file.text()).input);
   } catch (e) {
     $("error").textContent = e instanceof MolfileError
       ? `${file.name}, ${e.message}`
@@ -998,15 +1024,48 @@ $("open-mol").addEventListener("keydown", (event) => {
   if (event.key === "Enter" || event.key === " ") $("mol-file").click();
 });
 
+/** Returns the chosen kind of input. */
+const kind = () => KINDS.find((k) => k.id === document.querySelector("#kind input:checked").value);
+
+/** Returns `input` with the prefix of the chosen kind, if it has no prefix of its own. */
+const prefixed = (input) => (PREFIX.test(input) || !input.trim() ? input : kind().prefix + input);
+
+/** Shows `input` in the input box, and its report. The page address keeps the input with its prefix. */
 function set(input) {
   $("input").value = input;
-  history.replaceState(null, "", input ? `#${encodeURIComponent(input)}` : location.pathname);
+  const full = prefixed(input);
+  history.replaceState(null, "", full ? `#${encodeURIComponent(full)}` : location.pathname);
   if (mm) show(input);
 }
 
-$("examples").append(...EXAMPLES.map(([name, smiles]) => {
+/** Chooses the kind of `input` from its prefix, and puts `input` without the prefix in the input box. */
+function fill(input) {
+  const match = input.match(PREFIX);
+  pickKind(match ? KINDS.find((k) => k.prefix === `${match[1].toLowerCase()}:`).id : "smiles");
+  $("input").value = match ? input.slice(match[0].length) : input;
+}
+
+/** Fills the input box from `input`, as `fill` does, and shows the report. */
+function loadInput(input) {
+  fill(input);
+  set($("input").value);
+}
+
+/** Checks the radio button of the kind `id`, and sets the placeholder of the input box to an example of that kind. */
+function pickKind(id) {
+  document.querySelector(`#kind input[value="${id}"]`).checked = true;
+  $("input").placeholder = kind().placeholder;
+}
+
+$("kind").append(...KINDS.map(({ id, label }) => h("label", { class: "chip" },
+  h("input", { type: "radio", name: "kind", value: id, checked: id === "smiles" }), label)));
+$("kind").addEventListener("change", (event) => {
+  pickKind(event.target.value);
+  set($("input").value);
+});
+$("examples").append(...EXAMPLES.map(([name, input]) => {
   const button = h("button", { class: "chip", type: "button" }, name);
-  button.addEventListener("click", () => set(smiles));
+  button.addEventListener("click", () => loadInput(input));
   return button;
 }));
 $("input").addEventListener("input", (event) => set(event.target.value));
@@ -1695,10 +1754,10 @@ $("modes").addEventListener("keydown", (event) => {
 
 const opened = Object.keys(HASHES).find((name) => HASHES[name] === location.hash) ?? "flat";
 const start = location.hash.length > 1 && opened === "flat" ? decodeURIComponent(location.hash.slice(1)) : EXAMPLES[0][1];
-$("input").value = start;
+fill(start);
 try {
-  mm = await load();
-  show(start);
+  mm = await loadModule();
+  show($("input").value);
   space.start();
   mode(opened);
 } catch (e) {

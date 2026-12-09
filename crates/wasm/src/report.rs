@@ -37,6 +37,14 @@ use crate::Json;
 /// are the report. If `ok` is `false`, `error` gives the reason that
 /// `input` could not be parsed, and the position of the error: for a
 /// Molfile, its `line`.
+///
+/// `input` can also be a peptide, DNA or RNA sequence after the prefix
+/// `peptide:`, `cyclo:`, `dna:` or `rna:`, such as `peptide:GSAK`. A title
+/// can follow the sequence. The report then describes the SMILES of the
+/// built molecule, in the same way as for a Molfile. An error in the
+/// sequence has the same form as an error in SMILES, and its position
+/// refers to the input.
+///
 /// `js/mini-mol.d.ts` declares the type of the report for JavaScript.
 ///
 /// ```
@@ -49,6 +57,12 @@ use crate::Json;
 pub fn describe(input: &str) -> Json {
     if crate::files::is_molfile(input) {
         return match crate::files::molfile_smiles(input) {
+            Ok(written) => describe(&written),
+            Err(report) => report,
+        };
+    }
+    if let Some(sequence) = crate::sequence::Sequence::find(input) {
+        return match sequence.smiles() {
             Ok(written) => describe(&written),
             Err(report) => report,
         };
