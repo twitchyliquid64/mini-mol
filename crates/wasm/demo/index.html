@@ -1038,11 +1038,22 @@ function set(input) {
   if (mm) show(input);
 }
 
+/**
+ * Returns the kind of the prefix of `input` and the rest of `input`, or
+ * `null` if `input` has no prefix.
+ */
+function split(input) {
+  const match = input.match(PREFIX);
+  if (!match) return null;
+  const { id } = KINDS.find((k) => k.prefix === `${match[1].toLowerCase()}:`);
+  return { id, rest: input.slice(match[0].length) };
+}
+
 /** Chooses the kind of `input` from its prefix, and puts `input` without the prefix in the input box. */
 function fill(input) {
-  const match = input.match(PREFIX);
-  pickKind(match ? KINDS.find((k) => k.prefix === `${match[1].toLowerCase()}:`).id : "smiles");
-  $("input").value = match ? input.slice(match[0].length) : input;
+  const parts = split(input);
+  pickKind(parts?.id ?? "smiles");
+  $("input").value = parts?.rest ?? input;
 }
 
 /** Fills the input box from `input`, as `fill` does, and shows the report. */
@@ -1068,7 +1079,13 @@ $("examples").append(...EXAMPLES.map(([name, input]) => {
   button.addEventListener("click", () => loadInput(input));
   return button;
 }));
-$("input").addEventListener("input", (event) => set(event.target.value));
+// A prefix typed in the input box chooses its kind and leaves the box.
+// Input with no prefix keeps the chosen kind.
+$("input").addEventListener("input", (event) => {
+  const parts = split(event.target.value);
+  if (parts) pickKind(parts.id);
+  set(parts?.rest ?? event.target.value);
+});
 
 
 // The 3D view: a component with coordinates, drawn on a canvas as balls
