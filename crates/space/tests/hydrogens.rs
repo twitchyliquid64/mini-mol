@@ -176,3 +176,20 @@ fn a_hydroxyl_is_staggered_against_the_bonds_next_door() {
     assert!((degrees(all.conformer(), 1, 2, 8) - 109.47).abs() < 0.01);
     assert!(clashes(all.conformer(), CLASH_TOLERANCE).is_empty());
 }
+
+#[test]
+fn a_linear_atom_gets_its_hydrogen_on_its_axis() {
+    // Acetylene, with its two carbons on the x axis.
+    let acetylene = smiles::parse("C#C").unwrap().into_molecule();
+    let points = [[0.0, 0.0, 0.0], [1.2, 0.0, 0.0]];
+    let positions = Positions::from_points(points.map(Point3::from)).unwrap();
+    let conformer = Conformer::new(&acetylene, &positions).unwrap();
+    let added = add_hydrogens(conformer).unwrap();
+    let all = added.all_atom();
+    let ids: Vec<_> = all.molecule().atoms().map(|atom| atom.id()).collect();
+    assert_eq!(all.molecule().formula().to_string(), "C2H2");
+    // The hydrogen of each carbon is opposite the other carbon.
+    assert!((degrees(all.conformer(), 2, 0, 1) - 180.0).abs() < 1e-6);
+    assert!((degrees(all.conformer(), 3, 1, 0) - 180.0).abs() < 1e-6);
+    assert!((all.distance(ids[0], ids[2]) - 1.09).abs() < 1e-9);
+}

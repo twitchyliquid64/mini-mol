@@ -4,8 +4,8 @@ mod common;
 
 use common::{Reference, references};
 use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
-use mm_sim::{Contacts, Potential, Uff};
-use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
+use mm_sim::{Contacts, Limits, Potential, Uff, minimise};
+use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3, add_hydrogens};
 
 fn assign(reference: &Reference) -> Uff {
     let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
@@ -118,6 +118,44 @@ fn atoms_are_typed_by_element_and_surroundings() {
         ["C_3", "O_3", "P_3+5", "O_2", "O_3", "O_3"]
     );
     assert_eq!(heavy_types("CCl"), ["C_3", "Cl"]);
+}
+
+/// Returns the UFF types of the atoms of `smiles` that are not hydrogens.
+/// The hydrogens are added to the 3D guess of the layout.
+fn heavy_types_from_smiles(smiles: &str) -> Vec<&'static str> {
+    let molecule = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
+    let guess = mm_layout::layout(&molecule).to_3d_guess().unwrap();
+    let all = add_hydrogens(Conformer::new(&molecule, &guess).unwrap()).unwrap();
+    let uff = Uff::assign(all.all_atom()).unwrap();
+    let types = uff.types().values().to_vec();
+    types.into_iter().filter(|&label| label != "H_").collect()
+}
+
+#[test]
+fn halogens_boron_and_ions_have_types() {
+    assert_eq!(heavy_types_from_smiles("CF"), ["C_3", "F_"]);
+    assert_eq!(heavy_types_from_smiles("CBr"), ["C_3", "Br"]);
+    assert_eq!(heavy_types_from_smiles("CI"), ["C_3", "I_"]);
+    assert_eq!(heavy_types_from_smiles("[Na+].[Cl-]"), ["Na", "Cl"]);
+    // Boron has no resonant type. The boron of phenylboronic acid is B_2.
+    assert_eq!(heavy_types_from_smiles("OB(O)c1ccccc1")[1], "B_2");
+}
+
+#[test]
+fn an_amide_bond_is_shorter_than_a_single_bond() {
+    // With the UFF bond order of 1.41, the natural length of the C–N bond
+    // of an amide is 1.357 Å. With order 1, it is 1.422 Å.
+    let references = references();
+    let acetamide = references.iter().find(|r| r.smiles == "CC(N)=O").unwrap();
+    let uff = assign(acetamide);
+    let found = minimise(&uff, &acetamide.positions, Limits::default()).unwrap();
+    assert!(found.converged);
+    let ids: Vec<_> = acetamide.molecule.atoms().map(|atom| atom.id()).collect();
+    let length = found
+        .positions
+        .position(ids[1])
+        .distance(found.positions.position(ids[2]));
+    assert!((length - 1.357).abs() < 0.02, "{length}");
 }
 
 #[test]

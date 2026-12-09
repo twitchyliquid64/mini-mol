@@ -2,7 +2,8 @@
 //! Skiff (J. Am. Chem. Soc. 114, 10024, 1992).
 //!
 //! UFF has parameters for every element. It derives them by rule from a
-//! small set of values for each of 126 atom types, so it can describe
+//! small set of values for each atom type (126 in the paper, 127 in the
+//! RDKit table that this module uses), so it can describe
 //! any molecule. It is not accurate: a force field made for proteins or
 //! for drug-like molecules gives better results for those. Use UFF to
 //! clean up a geometry, to see how a molecule moves, or when no more
@@ -46,6 +47,7 @@ use thiserror::Error;
 
 use self::params::{ROWS, Row};
 pub use crate::contacts::Contacts;
+use crate::potential::UNDEFINED;
 use crate::{Potential, contacts};
 
 /// The Universal Force Field energy of a molecule: every term, with its
@@ -54,6 +56,10 @@ use crate::{Potential, contacts};
 /// [`Uff::assign`] makes one. It returns an error if an atom has no
 /// parameters, so a missing parameter is an error before a simulation
 /// starts and cannot cause an incorrect energy.
+///
+/// Two bonded atoms at the same position have an undefined force, so the
+/// forces on them are NaN. Two atoms at the same position with a van der
+/// Waals term also have an infinite energy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Uff {
     types: AtomMap<&'static str>,
@@ -162,6 +168,11 @@ impl Uff {
                 let pull = step * (term.k * stretch / length);
                 push(term.a, pull);
                 push(term.b, -pull);
+            } else {
+                // Two bonded atoms at the same position have no bond
+                // direction, so the force on them is undefined.
+                push(term.a, UNDEFINED);
+                push(term.b, UNDEFINED);
             }
         }
 
@@ -228,6 +239,11 @@ impl Uff {
             let step = at[term.b] - at[term.a];
             let squared = step.length_squared();
             if squared == 0.0 {
+                // Two atoms at the same position: the repulsion is
+                // infinite and the force has no direction.
+                energy.van_der_waals = f64::INFINITY;
+                push(term.a, UNDEFINED);
+                push(term.b, UNDEFINED);
                 continue;
             }
             let sixth = (term.distance * term.distance / squared).powi(3);
@@ -458,8 +474,9 @@ fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
                 0..=3 => row("P_3+3"),
                 _ => row("P_3+5"),
             },
-            // Use the only type of the element. If several types differ
-            // in the metal's bond geometry, use the first.
+            // For any other element, use its first type. Most of these
+            // elements have only one type. A metal can have one type for
+            // each coordination geometry.
             element => ROWS.iter().find(|row| element_of(row) == Some(element)),
         };
         match found {

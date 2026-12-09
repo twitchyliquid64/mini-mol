@@ -33,19 +33,25 @@ pub struct Minimised {
     /// The energy at the final positions, in kcal/mol.
     pub energy: f64,
     /// The largest force on any atom at the final positions, in
-    /// kcal/mol/Å.
+    /// kcal/mol/Å. The value is NaN if a force is undefined.
     pub force: f64,
     /// The number of steps taken.
     pub steps: usize,
-    /// `true` if the largest force is at or below the force tolerance.
-    /// `false` if minimisation stopped for another reason, such as the
-    /// step limit.
+    /// `true` if the energy is finite and the largest force is at or
+    /// below the force tolerance. `false` if minimisation stopped for
+    /// another reason, such as the step limit, an energy that is not
+    /// finite, or a force that is undefined.
     pub converged: bool,
 }
 
 /// Minimises the energy of `potential` from the positions `start`. Stops
 /// when the force on every atom is at or below `limits.force`, or after
-/// `limits.steps` steps.
+/// `limits.steps` steps. Also stops if the energy is not finite or a
+/// force is NaN. The result then has `converged` set to `false`.
+///
+/// A force is NaN where the potential does not define it, for example
+/// for two bonded atoms at the same position. Such a start does not give
+/// a minimum.
 ///
 /// The result is the nearest local minimum, which is not necessarily
 /// the global minimum.
@@ -81,7 +87,7 @@ pub fn minimise<P: Potential + ?Sized>(
         energy: fire.energy(),
         force: fire.force(),
         steps: fire.steps(),
-        converged: fire.force() <= limits.force,
+        converged: fire.energy().is_finite() && fire.force() <= limits.force,
     })
 }
 
@@ -127,7 +133,7 @@ pub struct Fire<P: Potential> {
     forces: Vec<Vec3>,
     /// The energy at `at`.
     energy: f64,
-    /// The largest force in `forces`.
+    /// The largest force in `forces`, or NaN if a force is NaN.
     force: f64,
     /// The time step.
     time_step: f64,
@@ -227,7 +233,7 @@ impl<P: Potential> Fire<P> {
     fn evaluate(&mut self) {
         self.forces.fill(Vec3::ZERO);
         self.energy = self.potential.add_forces(&self.at, &mut self.forces);
-        self.force = self.forces.iter().map(|f| f.length()).fold(0.0, f64::max);
+        self.force = largest(self.forces.iter().map(|f| f.length()));
     }
 
     /// Returns the potential.
@@ -241,7 +247,7 @@ impl<P: Potential> Fire<P> {
     }
 
     /// Returns the largest force on any atom at the current positions, in
-    /// kcal/mol/Å.
+    /// kcal/mol/Å. Returns NaN if a force is NaN.
     pub fn force(&self) -> f64 {
         self.force
     }
@@ -266,6 +272,17 @@ impl<P: Potential> Fire<P> {
     }
 }
 
+/// Returns the largest of `lengths`, or 0 if there are none. Returns NaN
+/// if a length is NaN. (`f64::max` ignores NaN, so it cannot do this.)
+fn largest(lengths: impl IntoIterator<Item = f64>) -> f64 {
+    lengths
+        .into_iter()
+        .try_fold(0.0, |most: f64, length| {
+            (!length.is_nan()).then(|| most.max(length))
+        })
+        .unwrap_or(f64::NAN)
+}
+
 /// Returns the square root of the sum of the squared lengths of
 /// `vectors`.
 fn norm(vectors: &[Vec3]) -> f64 {
@@ -274,4 +291,50 @@ fn norm(vectors: &[Vec3]) -> f64 {
         .map(|v| v.length_squared())
         .sum::<f64>()
         .sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A potential for one atom with an energy of NaN and a force of
+    /// `force` on the atom.
+    struct Broken {
+        force: Vec3,
+    }
+
+    impl Potential for Broken {
+        fn atoms(&self) -> usize {
+            1
+        }
+
+        fn add_forces(&self, _: &[Point3], forces: &mut [Vec3]) -> f64 {
+            forces[0] += self.force;
+            f64::NAN
+        }
+    }
+
+    fn one_atom() -> Positions {
+        Positions::from_points([Point3::ORIGIN]).unwrap()
+    }
+
+    #[test]
+    fn an_energy_that_is_not_a_number_does_not_converge() {
+        let found = minimise(
+            &Broken { force: Vec3::ZERO },
+            &one_atom(),
+            Limits::default(),
+        )
+        .unwrap();
+        assert!(!found.converged);
+        assert_eq!(found.steps, 0);
+    }
+
+    #[test]
+    fn a_force_that_is_not_a_number_does_not_converge() {
+        let nan = Vec3::new(f64::NAN, 0.0, 0.0);
+        let found = minimise(&Broken { force: nan }, &one_atom(), Limits::default()).unwrap();
+        assert!(!found.converged);
+        assert!(found.force.is_nan());
+    }
 }

@@ -111,3 +111,13 @@ fn hydrogen_molecule_and_ions() {
     let sodium = guess_bonds(&[Element::Sodium], &[Point3::new(0.0, 0.0, 0.0)], 1).unwrap();
     assert_eq!(sodium.molecule().atoms().next().unwrap().charge, 1);
 }
+
+#[test]
+fn no_atoms_give_an_empty_molecule() {
+    let empty = guess_bonds(&[], &[], 0).unwrap();
+    assert!(empty.molecule().is_empty());
+    assert!(matches!(
+        guess_bonds(&[], &[], 1),
+        Err(GuessError::NoFit { .. })
+    ));
+}

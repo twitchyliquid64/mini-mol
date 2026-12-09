@@ -2,6 +2,9 @@
 
 use mm_space::{Point3, Vec3};
 
+/// The force that a term adds to an atom where the force is undefined.
+pub(crate) const UNDEFINED: Vec3 = Vec3::new(f64::NAN, f64::NAN, f64::NAN);
+
 /// A potential energy function: an energy that depends on the positions
 /// of the atoms, and the force on each atom.
 ///
@@ -13,6 +16,10 @@ use mm_space::{Point3, Vec3};
 /// length, not a [`Positions`](mm_space::Positions), because a
 /// simulation moves the atoms many times between the points where it
 /// validates them.
+///
+/// A force can be undefined, for example on two bonded atoms at the same
+/// position. An undefined force is NaN. [`minimise`](crate::minimise)
+/// then stops and does not report convergence.
 pub trait Potential {
     /// Returns the number of atoms that this potential is for.
     fn atoms(&self) -> usize;

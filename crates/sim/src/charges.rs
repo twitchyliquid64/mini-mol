@@ -7,6 +7,7 @@ use mm_space::{AllAtom, Point3, Vec3};
 
 use crate::Potential;
 use crate::contacts::{self, Contacts};
+use crate::potential::UNDEFINED;
 
 /// The Coulomb constant: the electrostatic energy of two elementary
 /// charges 1 Å apart, in kcal/mol.
@@ -174,8 +175,10 @@ impl<'a> PointCharges<'a> {
 /// The electrostatic energy between the charges on the atoms of a
 /// molecule, as a [`Potential`].
 ///
-/// The energy is the sum of Coulomb's law over every pair of atoms that
-/// are not bonded to each other or to a common atom.
+/// The energy is the sum of Coulomb's law over the pairs of atoms that
+/// [`Contacts`] selects. No pair has atoms that are bonded to each other
+/// or to a common atom. Two charged atoms of a pair at the same position
+/// have an infinite energy and an undefined (NaN) force.
 ///
 /// [`Uff`](crate::Uff) has no electrostatic term. To add this one, use
 /// the tuple `(&uff, &coulomb)`: a pair of potentials is a potential
@@ -265,6 +268,10 @@ impl Potential for Coulomb {
             let step = positions[a] - positions[b];
             let length = step.length();
             if length == 0.0 {
+                // The energy is infinite and the force has no direction.
+                energy += strength.signum() * f64::INFINITY;
+                forces[a] += UNDEFINED;
+                forces[b] += UNDEFINED;
                 continue;
             }
             energy += strength / length;

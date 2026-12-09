@@ -146,7 +146,7 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
     if let Some(path) = &args.output {
         let image = draw(conformer, args.colour, !args.no_hydrogens);
         std::fs::write(path, image).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-        let _ = writeln!(out, "drawn to {}", path.display());
+        out += &format!("drawn to {}\n", path.display());
     }
     Ok(out)
 }

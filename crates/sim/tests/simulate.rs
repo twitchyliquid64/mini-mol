@@ -3,8 +3,11 @@
 mod common;
 
 use common::{Reference, references};
+use mm_core::Element;
 use mm_sim::{Contacts, Fire, Limits, Potential, Simulation, Uff, minimise};
-use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Point3, add_hydrogens, clashes};
+use mm_space::{
+    AllAtom, CLASH_TOLERANCE, Conformer, Point3, Positions, Vec3, add_hydrogens, clashes,
+};
 use mm_structure::{Library, Structure};
 
 fn reference(smiles: &str) -> Reference {
@@ -59,6 +62,65 @@ fn a_fire_stepped_by_hand_matches_minimise() {
     }
     assert_eq!(fire.positions().unwrap(), found.positions);
     assert_eq!((fire.energy(), fire.force()), (found.energy, found.force));
+}
+
+#[test]
+fn bonded_atoms_at_one_position_do_not_converge() {
+    // Ethane with the second carbon moved onto the first. The bond between
+    // them has no direction, so the force on them is undefined.
+    let ethane = reference("CC");
+    let uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let mut points = ethane.positions.as_slice().to_vec();
+    points[1] = points[0];
+    let collapsed = Positions::from_points(points).unwrap();
+    let found = minimise(&uff, &collapsed, Limits::default()).unwrap();
+    assert!(!found.converged);
+    assert!(found.force.is_nan());
+    assert_eq!(found.steps, 0);
+}
+
+#[test]
+fn heating_gives_the_centre_of_mass_no_velocity() {
+    let ethanol = reference("CCO");
+    let uff = Uff::assign(all_atom(&ethanol)).unwrap();
+    let masses: Vec<f64> = ethanol
+        .molecule
+        .atoms()
+        .map(|atom| atom.element.atomic_weight())
+        .collect();
+    let centre = |positions: &Positions| {
+        let total: f64 = masses.iter().sum();
+        positions
+            .as_slice()
+            .iter()
+            .zip(&masses)
+            .fold(Vec3::ZERO, |sum, (point, &mass)| {
+                sum + point.from_origin() * mass
+            })
+            / total
+    };
+    let mut simulation = Simulation::new(&uff, all_atom(&ethanol));
+    simulation.heat(300.0, 7);
+    simulation.run(200, 0.5);
+    let moved = centre(&simulation.positions().unwrap()) - centre(&ethanol.positions);
+    assert!(moved.length() < 1e-9, "{moved:?}");
+}
+
+#[test]
+fn an_isotope_has_the_mass_of_its_mass_number() {
+    // HD stretched beyond its natural length. The bond pulls both atoms
+    // with equal force, so each moves by a distance inversely
+    // proportional to its mass.
+    let molecule = mm_parse::smiles::parse("[2H][H]").unwrap().into_molecule();
+    let start = Positions::from_points([Point3::ORIGIN, Point3::new(1.0, 0.0, 0.0)]).unwrap();
+    let all = AllAtom::new(Conformer::new(&molecule, &start).unwrap()).unwrap();
+    let uff = Uff::assign(all).unwrap();
+    let mut simulation = Simulation::new(&uff, all);
+    simulation.step(0.1);
+    let now = simulation.positions().unwrap();
+    let [deuterium, hydrogen] = [0, 1].map(|i| now.as_slice()[i].distance(start.as_slice()[i]));
+    let expected = 2.0 / Element::Hydrogen.atomic_weight();
+    assert!((hydrogen / deuterium - expected).abs() < 1e-9);
 }
 
 #[test]
