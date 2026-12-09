@@ -108,7 +108,9 @@ pub enum FragmentChoice {
 /// Among components with the same number of atoms, it has the largest
 /// weight. The weight is the approximate one that RDKit uses: 100 for each
 /// unit of atomic number, plus the mass numbers of stated isotopes, plus 1
-/// for each hydrogen, minus 0.1 for each unit of charge. Among components
+/// for each hydrogen, minus 0.1 for each unit of charge. With
+/// [`FragmentSize::HeavyAtoms`], the hydrogens do not add to the weight.
+/// Among components
 /// that are still equal, it is the one whose canonical SMILES
 /// ([`mm_parse::smiles::write_canonical`]) sorts first.
 ///

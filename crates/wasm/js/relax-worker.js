@@ -176,7 +176,8 @@ async function loop(run, relaxation, { frameInterval = 33, maxSteps = 100000 }) 
       frame = relaxation.step(steps);
       due -= steps;
     }
-    // Keep only the fraction of a step that is due: drop what did not fit.
+    // Keep at most one step that is due. Drop the steps that did not fit in
+    // the interval.
     due = pace ? Math.min(due, 1) : 0;
     const reason =
       frame.state !== "running" ? frame.state : frame.steps >= maxSteps ? "maxSteps" : null;

@@ -211,8 +211,43 @@ mod tests {
         assert!(report.contains(r#""charge":0,"dipole":1."#), "{report}");
         // Each dot on the solvent-accessible surface has a potential.
         assert!(report.matches(r#""potential":"#).count() > 100);
-        assert!(report.contains(r#""potential":-"#) && report.contains(r#""potential":"#));
+        // Some dots have a negative potential and some have a positive one.
+        let signs: Vec<bool> = report
+            .split(r#""potential":"#)
+            .skip(1)
+            .map(|rest| rest.starts_with('-'))
+            .collect();
+        assert!(signs.contains(&true) && signs.contains(&false), "{report}");
         assert!(!report.contains("null"), "{report}");
+    }
+
+    #[test]
+    fn a_component_with_no_ideal_coordinates_uses_the_model_coordinates() {
+        // Each atom row has 21 fields. Fields 15 to 17 are the ideal
+        // coordinates. A `?` marks a value that is not given.
+        let model_only: Vec<String> = ALANINE
+            .lines()
+            .map(|line| {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                if fields.len() == 21 && fields[0] == "ALA" {
+                    fields
+                        .iter()
+                        .enumerate()
+                        .map(|(i, field)| if (15..18).contains(&i) { "?" } else { field })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect();
+        let report = shape(&model_only.join("\n")).to_string();
+        assert!(
+            report.contains(
+                r#""id":"ALA","name":"ALANINE","formula":"C3H7NO2","coordinates":"model""#
+            ),
+            "{report}"
+        );
     }
 
     #[test]

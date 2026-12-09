@@ -35,8 +35,8 @@
 //! - `mm_alloc(len) -> ptr`: allocates `len` bytes for the caller to fill.
 //! - `mm_free(ptr, len)`: frees memory that `mm_alloc` or a function that
 //!   returns a result returned.
-//! - `mm_describe(ptr, len) -> ptr`: reads `len` bytes of SMILES at `ptr`
-//!   and returns the report. The result is the length of the report in
+//! - `mm_describe(ptr, len) -> ptr`: reads `len` bytes of SMILES or of a
+//!   Molfile at `ptr` and returns the report. The result is the length of the report in
 //!   bytes as a 4-byte little-endian integer, followed by that many bytes
 //!   of JSON. The caller must free all `4 + length` bytes of the result,
 //!   and its own input.
@@ -88,8 +88,8 @@ pub use standardise::{MAX_TAUTOMERS, standardise};
 
 thread_local! {
     /// The relaxations in progress. The handle of a relaxation is its index
-    /// plus one. A finished relaxation leaves `None`, and the next one
-    /// takes its place.
+    /// plus one. A freed relaxation leaves `None` in its slot. The next
+    /// relaxation that starts uses the first such slot.
     static RELAXATIONS: RefCell<Vec<Option<Relaxation>>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -108,9 +108,9 @@ pub extern "C" fn mm_alloc(len: usize) -> *mut u8 {
 /// # Safety
 ///
 /// `ptr` must be a pointer that [`mm_alloc`] returned for a request of
-/// `len` bytes, or a pointer that [`mm_describe`] or [`mm_shape`] returned,
-/// with `len` equal to the full size of the result. The memory must not
-/// already be freed.
+/// `len` bytes, or a result that another function of this module
+/// returned, with `len` equal to the full size of the result. The memory
+/// must not already be freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mm_free(ptr: *mut u8, len: usize) {
     // SAFETY: the caller guarantees that this is a boxed slice of `len` bytes
@@ -118,9 +118,10 @@ pub unsafe extern "C" fn mm_free(ptr: *mut u8, len: usize) {
     drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) });
 }
 
-/// Calls [`describe()`] on the SMILES in the `len` bytes at `ptr`. The result
-/// is the length of the report in bytes as a little-endian `u32`, followed
-/// by that many bytes of JSON. Free the result with [`mm_free`].
+/// Calls [`describe()`] on the SMILES or the Molfile in the `len` bytes at
+/// `ptr`. The result is the length of the report in bytes as a
+/// little-endian `u32`, followed by that many bytes of JSON. Free the
+/// result with [`mm_free`].
 ///
 /// Bytes that are not valid UTF-8 are replaced with U+FFFD. U+FFFD is not
 /// valid in SMILES, so the error in the report gives the position of the
@@ -475,6 +476,100 @@ mod tests {
         let bad = unsafe { read(mm_relax_set_tolerance(handle, f64::NAN)) };
         assert!(bad.starts_with(r#"{"ok":false"#), "{bad}");
         mm_relax_free(handle);
+    }
+
+    /// Calls `function` with `input` and returns the JSON text of the result.
+    fn call(function: unsafe extern "C" fn(*const u8, usize) -> *mut u8, input: &str) -> String {
+        unsafe { read(function(input.as_ptr(), input.len())) }
+    }
+
+    /// Calls [`mm_find`] with `pattern`, `input` and `flags`.
+    fn find_with(pattern: &str, input: &str, flags: u32) -> String {
+        unsafe {
+            read(mm_find(
+                pattern.as_ptr(),
+                pattern.len(),
+                input.as_ptr(),
+                input.len(),
+                flags,
+            ))
+        }
+    }
+
+    /// Starts a relaxation of `input` and returns its handle.
+    fn start(input: &str) -> u32 {
+        let report = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01)) };
+        report
+            .rsplit_once(r#""handle":"#)
+            .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())
+            .unwrap_or_else(|| panic!("{report}"))
+    }
+
+    #[test]
+    fn the_flags_of_a_find_select_maps_and_stereo() {
+        assert_eq!(
+            find_with("CC", "CCC", 0),
+            find("CC", "CCC", false, false).to_string()
+        );
+        assert_eq!(
+            find_with("CC", "CCC", 1),
+            find("CC", "CCC", true, false).to_string()
+        );
+        let (l_alanine, d_alanine) = ("N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O");
+        assert_eq!(
+            find_with(l_alanine, d_alanine, 2),
+            find(l_alanine, d_alanine, false, true).to_string()
+        );
+        assert!(find_with(l_alanine, d_alanine, 2).contains(r#""matches":[]"#));
+        assert!(!find_with(l_alanine, d_alanine, 0).contains(r#""matches":[]"#));
+    }
+
+    #[test]
+    fn a_standardisation_crosses_the_same_way() {
+        let input = "[Na+].[O-]c1ccccn1";
+        assert_eq!(call(mm_standardise, input), standardise(input).to_string());
+    }
+
+    #[test]
+    fn a_molfile_crosses_the_same_way() {
+        let input = "CC(=O)O acetic acid";
+        assert_eq!(call(mm_molfile, input), molfile(input).to_string());
+    }
+
+    #[test]
+    fn a_relaxation_exports_its_positions_through_its_handle() {
+        let handle = start("CCO ethanol");
+        let sdf = unsafe { read(mm_relax_export(handle, 0)) };
+        assert!(sdf.starts_with(r#"{"ok":true,"text":"ethanol\n"#), "{sdf}");
+        assert!(sdf.contains("M  END"), "{sdf}");
+        let xyz = unsafe { read(mm_relax_export(handle, 1)) };
+        assert!(
+            xyz.starts_with(r#"{"ok":true,"text":"9\nethanol\n"#),
+            "{xyz}"
+        );
+        let other = unsafe { read(mm_relax_export(handle, 2)) };
+        assert!(
+            other.contains("the format must be 0 (SDF) or 1 (XYZ)"),
+            "{other}"
+        );
+        mm_relax_free(handle);
+        let gone = unsafe { read(mm_relax_export(handle, 0)) };
+        assert!(gone.starts_with(r#"{"ok":false"#), "{gone}");
+    }
+
+    #[test]
+    fn a_new_relaxation_takes_the_handle_of_a_freed_one() {
+        let first = start("CCO");
+        let second = start("CCC");
+        mm_relax_free(first);
+        let third = start("CCN");
+        assert_eq!(third, first);
+        assert_ne!(third, second);
+        // The relaxation of the second handle is still there.
+        let frame = unsafe { read(mm_relax_step(second, 1)) };
+        assert!(frame.starts_with(r#"{"ok":true"#), "{frame}");
+        mm_relax_free(second);
+        mm_relax_free(third);
     }
 
     #[test]

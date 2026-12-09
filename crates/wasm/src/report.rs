@@ -342,7 +342,8 @@ fn atoms(
     Json::array(mol.atoms().map(|atom| {
         let id = atom.id();
         let element = atom.element;
-        // The position in the drawing, scaled, with y increasing downwards.
+        // The position in the layout. The `x` and `y` members below scale
+        // it by the bond length and invert y, so y increases downwards.
         let at = layout.position(id);
         let chirality = parsed.chirality(id).map(|written| match written {
             smiles::Chirality::Anticlockwise => "@".to_owned(),
@@ -541,8 +542,9 @@ fn stereo(parsed: &Smiles) -> Json {
         ])
     });
 
-    // Find a `@` on an atom that is not a stereocentre, and a `/` or `\` on
-    // a bond that is not next to a double bond with a geometry.
+    // Count the `@` marks on atoms that are not stereocentres, and the `/`
+    // and `\` marks on bonds that are not next to a double bond with a
+    // geometry.
     let on_stereo_bond = |id: AtomId| {
         doubles
             .iter()
@@ -1210,6 +1212,38 @@ mod tests {
         // There is no background, and the bond length is in image units.
         assert!(!report.contains("<rect"), "{report}");
         assert!(report.contains(r#""bondLength":36"#), "{report}");
+    }
+
+    #[test]
+    fn describes_a_molfile_as_its_smiles_with_its_title() {
+        let alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O")
+            .unwrap()
+            .into_molecule();
+        let header = mm_parse::molfile::Header {
+            title: "alanine",
+            comment: "",
+        };
+        let text = mm_parse::molfile::write(&alanine, &header).unwrap();
+        let report = describe(&text).to_string();
+        assert!(report.starts_with(r#"{"ok":true,"input":""#), "{report}");
+        assert!(report.contains(r#" alanine","name":"alanine""#), "{report}");
+    }
+
+    #[test]
+    fn says_where_a_molfile_goes_wrong() {
+        let alanine = mm_parse::smiles::parse("CC(N)C(=O)O")
+            .unwrap()
+            .into_molecule();
+        let header = mm_parse::molfile::Header {
+            title: "alanine",
+            comment: "",
+        };
+        let text = mm_parse::molfile::write(&alanine, &header)
+            .unwrap()
+            .replace("V2000", "V3000");
+        let report = describe(&text).to_string();
+        assert!(report.starts_with(r#"{"ok":false"#), "{report}");
+        assert!(report.contains(r#""line":"#), "{report}");
     }
 
     #[test]

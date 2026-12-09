@@ -403,6 +403,8 @@ impl<'m> Site<'m> {
 
 #[cfg(test)]
 mod tests {
+    use mm_query::{AtomPrimitive, Expr};
+
     use super::*;
 
     #[test]
@@ -412,11 +414,39 @@ mod tests {
         assert!(!SITES.negative.is_empty());
     }
 
+    /// Returns whether `expr` contains the primitive `Charge(-1)`.
+    fn is_negative(expr: &Expr<AtomPrimitive>) -> bool {
+        match expr {
+            Expr::Primitive(primitive) => *primitive == AtomPrimitive::Charge(-1),
+            Expr::Not(inner) => is_negative(inner),
+            Expr::And(items) | Expr::Or(items) => items.iter().any(is_negative),
+        }
+    }
+
     #[test]
     fn the_acid_atom_is_the_last_atom_of_each_pattern() {
         // The base pattern has the same atoms with one negative charge.
-        for pair in ACIDS.iter() {
-            assert_eq!(pair.acid.len(), pair.base.len());
+        // Only the last atom of the base is negative where the acid atom
+        // is not.
+        for (name, pair) in ACID_BASE_PAIRS
+            .iter()
+            .map(|(name, ..)| name)
+            .zip(ACIDS.iter())
+        {
+            assert_eq!(pair.acid.len(), pair.base.len(), "{name}");
+            let negative = |query: &Query| -> Vec<bool> {
+                query
+                    .atoms()
+                    .map(|atom| is_negative(query.atom_expr(atom)))
+                    .collect()
+            };
+            let (acid, base) = (negative(&pair.acid), negative(&pair.base));
+            let (Some((false, acid_rest)), Some((true, base_rest))) =
+                (acid.split_last(), base.split_last())
+            else {
+                panic!("{name}: the last atom of the base is not the only new anion");
+            };
+            assert_eq!(acid_rest, base_rest, "{name}");
         }
     }
 }
