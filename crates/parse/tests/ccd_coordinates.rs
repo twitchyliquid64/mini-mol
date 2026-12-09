@@ -5,8 +5,8 @@ use mm_parse::ccd::{self, Component, Coordinates, NoConformer};
 use mm_parse::{cif, smiles};
 use mm_space::Disagreement;
 
-/// Every fixture: the twenty amino acids, five nucleotides, and a few
-/// small things.
+/// Every fixture: the twenty amino acids, five nucleotides, benzene, water
+/// and the chloride ion.
 const FIXTURES: &[&str] = &[
     include_str!("data/ALA.cif"),
     include_str!("data/ARG.cif"),

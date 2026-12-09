@@ -20,7 +20,8 @@ fn component(input: &str) -> Molecule {
     ccd::parse(input).unwrap().remove(0).molecule().clone()
 }
 
-/// Every one of `group` is the same molecule as every other, both ways.
+/// Checks that each molecule in `group` is the same molecule as every other
+/// molecule, in both directions.
 fn all_same(group: &[&str]) {
     for x in group {
         for y in group {
@@ -39,7 +40,7 @@ fn each_different(groups: &[&[&str]]) {
     groups.iter().for_each(|group| all_different(group));
 }
 
-/// No one of `group` is the same molecule as another.
+/// Checks that no two molecules in `group` are the same molecule.
 fn all_different(group: &[&str]) {
     for (i, x) in group.iter().enumerate() {
         for (j, y) in group.iter().enumerate() {

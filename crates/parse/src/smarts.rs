@@ -1002,7 +1002,8 @@ impl<'a> Reader<'a> {
                 }
             }
             Token::Open => {
-                // A branch with no atom before it groups components.
+                // A branch with no atom before it is component grouping, as in
+                // `(C).(C)`. The reader does not support it.
                 let Some(root) = self.previous else {
                     return fail(ErrorKind::Unsupported("component grouping"));
                 };
@@ -1107,8 +1108,8 @@ impl<'a> Reader<'a> {
                 kind: ErrorKind::UnclosedBranch,
             });
         }
-        // Report the ring that opened first. Its position has the longest
-        // remaining input.
+        // Report the ring that opened first. This ring has the longest
+        // remaining input, because its position is the earliest.
         if let Some((&number, open)) = self.rings.iter().max_by_key(|(_, r)| r.at.len()) {
             return Err(Fail {
                 at: open.at,

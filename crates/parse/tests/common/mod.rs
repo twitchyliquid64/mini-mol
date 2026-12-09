@@ -19,8 +19,8 @@ pub fn check(mol: &Molecule) -> usize {
     mol.atoms().filter(|&atom| check_atom(mol, atom)).count()
 }
 
-/// Every check that should hold of one atom's orbitals, if it has them.
-/// Whether it had them.
+/// Checks the orbitals of one atom, if the atom has orbitals. Returns
+/// `true` if the atom has orbitals.
 pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
     let Some(orbitals) = atom.valence_orbitals() else {
         return false;
@@ -86,9 +86,10 @@ pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
     true
 }
 
-/// The π electrons an atom's p orbitals give the ring system made of
-/// `system`'s atoms: two for a lone pair, one for each π bond within the
-/// system, and none for an empty orbital or a π bond leaving it.
+/// Returns the number of π electrons that the p orbitals of `atom` give to
+/// the ring system of the atoms in `system`: two for a lone pair, one for
+/// each π bond inside the system, and none for an empty orbital or a π bond
+/// that leaves the system.
 pub fn p_electrons(mol: &Molecule, atom: AtomId, system: &[AtomId]) -> u32 {
     let orbitals = mol
         .atom(atom)
@@ -166,9 +167,10 @@ pub fn check_ring_pi_counts(mol: &Molecule, label: &str) -> usize {
     checked
 }
 
-/// Checks that an aromatic ring either has 4n + 2 π electrons of its own,
-/// or shares a bond with a ring it passes with, as azulene's 5 and 7 make
-/// 10; and that a ring system is aromatic just when its count is 4n + 2.
+/// Checks that each aromatic ring has 4n + 2 π electrons of its own or
+/// shares a bond with another ring. The 5-ring and the 7-ring of azulene
+/// share a bond and have 10 π electrons together. Also checks that a ring
+/// system is aromatic if and only if its π count is 4n + 2.
 pub fn check_aromatic_rings_pass_alone_or_fused(mol: &Molecule, label: &str) {
     for ring in mol.rings() {
         if ring.huckel() != Huckel::Aromatic {

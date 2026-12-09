@@ -58,7 +58,8 @@ pub fn write_canonical(molecule: &Molecule) -> Result<String, UnknownHydrogens> 
 ///   them back. The parser then assigns the single and double bonds again,
 ///   and can choose the other Kekulé form of the ring. The parser cannot
 ///   read back an element with no lowercase form, an aromatic bond that is
-///   on no ring, or bonds that its valence rule reads differently. Such
+///   not in a ring, or bonds to which its valence rule gives different
+///   orders. Such
 ///   bonds are written as the single and double bonds that the molecule
 ///   stores, and the parsed bonds are not flagged aromatic.
 /// - **Unknown hydrogen counts** ([`Atom::hydrogens`](mm_core::Atom::hydrogens)
@@ -620,8 +621,9 @@ impl Marks {
                 && !(aromatic.atoms[a.index()] && aromatic.atoms[b.index()])
         };
 
-        // The double bonds with a geometry, in the order they are written.
-        // Then the chosen marks depend on that order and not on ids.
+        // Sort the double bonds that have a geometry into the order in which
+        // they are written. As a result, the chosen marks depend on the
+        // written order and not on the atom ids.
         let written = |i: usize| {
             let (a, b) = bonds[i].atoms();
             let (a, b) = (walk.reached[a.index()], walk.reached[b.index()]);

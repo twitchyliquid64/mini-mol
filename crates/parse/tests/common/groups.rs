@@ -38,8 +38,8 @@ pub const DIFFERENT: &[&[&str]] = &[
     &["", "C"],
 ];
 
-/// Atoms that are alike in themselves and in their neighbours, in
-/// molecules that are still different.
+/// Different molecules whose atoms have the same elements and the same
+/// neighbours.
 pub const ALIKE_DIFFERENT: &[&[&str]] = &[
     // Each has 8 CH2, each next to a CH2 and to a CH2 or a CH. Each has
     // 2 CH, next to each other and to two CH2. Only the rings differ.

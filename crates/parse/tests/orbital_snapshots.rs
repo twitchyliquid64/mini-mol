@@ -1,10 +1,12 @@
-//! Holds what is worked out about each atom and ring of some well-known
-//! molecules (hybridisation, steric number, lone pairs, valence orbitals,
-//! and Hückel's rule with π counts) to what is kept in
-//! `data/orbitals.txt`, and the same of every CCD component in `data/` to
-//! `data/ccd_orbitals.txt`, so that a change to any of it is seen and meant.
+//! Compares the computed properties of each atom and ring of some
+//! well-known molecules (hybridisation, steric number, lone pairs, valence
+//! orbitals, and Hückel's rule with π counts) with the snapshot in
+//! `data/orbitals.txt`. Compares the same properties of every CCD component
+//! in `data/` with `data/ccd_orbitals.txt`. A change to any value makes the
+//! test fail, so every change must be intentional.
 //!
-//! When a change is meant, look over the new file's diff and keep it with
+//! If a change is intentional, review the diff of the new file and accept
+//! it with
 //!
 //! ```text
 //! MM_BLESS=1 cargo test -p mm-parse --test orbital_snapshots
@@ -66,8 +68,9 @@ fn or_none<T: ToString>(value: Option<T>) -> String {
     value.map_or("-".to_owned(), |v| v.to_string())
 }
 
-/// `mol` written out under a line of `heading`: a line per atom, each with
-/// what `name` gives for it, then a line per ring and ring system.
+/// Appends `mol` to `out` as text: a `heading` line, one line for each atom
+/// with the label that `name` gives for it, then one line for each ring and
+/// each ring system.
 fn write_molecule(
     out: &mut String,
     heading: &str,
@@ -113,7 +116,8 @@ fn write_molecule(
     out.push('\n');
 }
 
-/// Every molecule written out, each under a line of its name and SMILES.
+/// Returns the text of every molecule. Each molecule starts with a line
+/// that gives its name and SMILES.
 fn written() -> String {
     let mut out = String::new();
     for &(name, input) in MOLECULES {
@@ -127,8 +131,9 @@ fn written() -> String {
     out
 }
 
-/// Every component in `data/` written out, in file name order, each under
-/// a line of its id and name, and each atom with its CCD name.
+/// Returns the text of every component in `data/`, in file name order. Each
+/// component starts with a line that gives its id and name. Each atom has
+/// its CCD name.
 fn written_components() -> String {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data");
     let mut paths: Vec<_> = std::fs::read_dir(dir)
@@ -150,8 +155,8 @@ fn written_components() -> String {
     out
 }
 
-/// Holds `now` to the snapshot kept in `data/{name}`, or with `MM_BLESS`
-/// set, keeps `now` as the snapshot.
+/// Asserts that `now` is equal to the snapshot in `data/{name}`. If
+/// `MM_BLESS` is set, writes `now` as the new snapshot.
 fn assert_as_kept(name: &str, now: &str) {
     let path = snapshot_path(name);
     if std::env::var_os("MM_BLESS").is_some() {

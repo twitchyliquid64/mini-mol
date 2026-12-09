@@ -141,10 +141,10 @@ fn how_it_was_written_is_kept() {
     assert_eq!(numbers, [2, 1]);
 }
 
-/// The handedness of the molecule's one stated centre, read with its
-/// neighbours in an order that does not depend on how it was written: by
-/// element, then by how many atoms each is bonded to.
-fn handedness(input: &str) -> Winding {
+/// Returns the chirality of the one stated stereocentre of the molecule.
+/// The neighbours are in an order that does not depend on the SMILES: by
+/// element, then by the number of atoms that each neighbour is bonded to.
+fn chirality_of(input: &str) -> Winding {
     let mol = read(input);
     let [centre] = mol.stereocentres() else {
         panic!("{input}: {} centres", mol.stereocentres().len());
@@ -205,12 +205,12 @@ fn a_centre_is_the_same_however_it_is_written() {
             vec!["C[S@@](=O)CC"],
         ),
     ] {
-        let expected = handedness(same[0]);
+        let expected = chirality_of(same[0]);
         for input in same {
-            assert_eq!(handedness(input), expected, "{input}");
+            assert_eq!(chirality_of(input), expected, "{input}");
         }
         for input in mirror {
-            assert_eq!(handedness(input), expected.reversed(), "{input}");
+            assert_eq!(chirality_of(input), expected.reversed(), "{input}");
         }
     }
 }

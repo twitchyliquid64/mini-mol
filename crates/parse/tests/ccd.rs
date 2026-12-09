@@ -69,7 +69,8 @@ fn glycine() {
     assert_eq!(mol.bonds().len(), 9);
     assert!(mol.atoms().all(|a| a.hydrogens == Some(0) && a.charge == 0));
 
-    // The carboxyl carbon, by its PDB name: double bonded to O, single to OXT.
+    // Find the carboxyl carbon by its PDB name. It has a double bond to O and
+    // a single bond to OXT.
     let c = mol.atom(gly.atom("C").unwrap());
     assert_eq!(c.element, Element::Carbon);
     let mut neighbours: Vec<_> = c
@@ -153,8 +154,8 @@ fn benzene_is_a_kekule_ring() {
 
 #[test]
 fn arom_bonds_get_a_kekule_form() {
-    // Benzene with the order `AROM` on every ring bond, in place of `SING`
-    // and `DOUB`.
+    // Replace the orders `SING` and `DOUB` of the ring bonds of benzene with
+    // `AROM`.
     let text = [" DOUB Y ", " SING Y "]
         .iter()
         .fold(BNZ.to_owned(), |text, order| {

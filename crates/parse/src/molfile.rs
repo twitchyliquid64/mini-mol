@@ -433,9 +433,10 @@ fn parse_line<'a, T>(
     }
 }
 
-/// Returns `bytes` as text. The bytes are part of a line, which is text, so
-/// they are not text only if they start or end inside a character. Such
-/// bytes give the empty text, as [`str::get`] gives no text for them.
+/// Returns `bytes` as text. The bytes are a slice of a line, and the line is
+/// valid UTF-8. The slice is not valid UTF-8 only if it starts or ends
+/// inside a character. In that case the function returns the empty string,
+/// as [`str::get`] returns no string for such a range.
 fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap_or("")
 }

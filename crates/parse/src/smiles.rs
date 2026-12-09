@@ -15,8 +15,8 @@
 //!   molecule stores them in a Kekulé form ([`mm_core::kekule`]), with
 //!   [`Bond::is_aromatic`](mm_core::Bond::is_aromatic) set on each bond.
 //!   Only ring bonds can be aromatic: the bond between the rings of biphenyl
-//!   in `c1ccccc1c1ccccc1` is single. A lowercase atom that is on no
-//!   aromatic ring, such as a single `c`, is rejected.
+//!   in `c1ccccc1c1ccccc1` is single. The parser rejects a lowercase atom
+//!   that is not in an aromatic ring, such as a single `c`.
 //! - **Notation.** The [`Smiles`] keeps the ring-closure digits, the atom
 //!   classes (`[CH3:1]`) and the title after the SMILES. The order in which
 //!   the atoms are written is their [`AtomId`] order.
@@ -593,9 +593,9 @@ impl Reader {
 
     /// Bonds `a` to `b` as `symbol` specifies. With no symbol, or with only a
     /// direction, the bond is aromatic between two aromatic atoms and single
-    /// otherwise. An aromatic bond that is later found to be on no ring, such
-    /// as the bond between the rings of biphenyl in `c1ccccc1c1ccccc1`,
-    /// becomes single.
+    /// otherwise. If an aromatic bond is not in a ring, the parser later
+    /// changes it to a single bond. An example is the bond between the rings
+    /// of biphenyl in `c1ccccc1c1ccccc1`.
     fn link(
         &mut self,
         a: AtomId,

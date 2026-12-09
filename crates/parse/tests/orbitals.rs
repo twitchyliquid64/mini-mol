@@ -18,7 +18,8 @@ fn orbitals_of(mol: &Molecule, index: usize) -> Option<ValenceOrbitals> {
     mol.atoms().nth(index).unwrap().valence_orbitals()
 }
 
-/// Atom `index` of `input`'s orbitals, written out, or "none".
+/// Returns the valence orbitals of atom `index` of `input` as text, or
+/// "none" if the atom has none.
 fn orbitals(input: &str, index: usize) -> String {
     orbitals_of(&read(input), index).map_or("none".to_owned(), |o| o.to_string())
 }
@@ -274,7 +275,7 @@ fn charge_separated_groups() {
 }
 
 #[test]
-fn double_bonds_past_an_octet_have_no_answer() {
+fn an_expanded_octet_has_no_orbital_assignment() {
     // DMSO and dimethyl sulfone drawn with S=O, and nitromethane drawn
     // with two N=O, get no orbital assignment at the central atom.
     assert_eq!(orbitals("CS(=O)C", 1), "none");
@@ -285,7 +286,8 @@ fn double_bonds_past_an_octet_have_no_answer() {
         orbitals("CS(=O)C", 2),
         "sp2 (σ, lone pair, lone pair) p (π)"
     );
-    // SF₆'s sulfur has six domains. No hybridisation here supports six.
+    // The sulfur of SF₆ has six electron domains. mini-mol has no
+    // hybridisation for six domains.
     assert_eq!(orbitals("FS(F)(F)(F)(F)F", 1), "none");
 }
 

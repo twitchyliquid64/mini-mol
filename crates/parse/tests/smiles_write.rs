@@ -29,8 +29,9 @@ struct Signature {
     atoms: Vec<AtomFacts>,
     aromatic_bonds: usize,
     rings: Vec<(usize, bool)>,
-    /// Each centre's element and handedness, its neighbours taken by
-    /// element, then how many atoms each is bonded to, then hydrogens.
+    /// The element and chirality of each stereocentre. The neighbours are
+    /// sorted by element, then by the number of atoms that each neighbour
+    /// is bonded to, then by hydrogens.
     centres: Vec<(u8, Winding)>,
     /// For each stated double bond, each pair of neighbours across it: their
     /// elements, and whether they are cis or trans.
@@ -347,9 +348,9 @@ fn ccd_components() {
     }
 }
 
-/// Well-known molecules, written the way the writer walks them, come back
-/// as the very same molecule: every atom, bond, ring and stereo mark equal,
-/// under the same ids.
+/// Well-known molecules, written in the order of the writer traversal, read
+/// back as the same molecule. Every atom, bond, ring and stereo mark is
+/// equal and has the same id.
 #[test]
 fn well_known_molecules_round_trip_identically() {
     for (name, input, formula) in [

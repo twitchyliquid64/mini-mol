@@ -1,7 +1,6 @@
-//! The checks `orbitals.rs` and `consistency.rs` make of molecules read
-//! from SMILES, made of every component in `data/`, as the CCD draws them:
-//! every hydrogen an atom of its own, and every charge on the atom that
-//! carries it.
+//! Runs the checks that `orbitals.rs` and `consistency.rs` make on
+//! molecules from SMILES, on every component in `data/`. The CCD gives each
+//! hydrogen as an explicit atom and puts each charge on its atom.
 
 mod common;
 
@@ -45,11 +44,12 @@ fn fixtures() -> Vec<Fixture> {
     fixtures
 }
 
-/// Why a phosphate's phosphorus has no orbitals: the CCD draws it with
-/// P=O, and its four σ bonds fill all four sp³ hybrids, leaving no p
-/// orbital for the π bond. It is the S=O of a sulfone over again, a double
-/// bond past an octet (see `double_bonds_past_an_octet_have_no_answer` in
-/// `orbitals.rs`); drawn `[P+]-[O-]` it would have an answer.
+/// The reason that the phosphorus of a phosphate has no orbitals. The CCD
+/// gives it a P=O bond. Its four σ bonds use all four sp³ hybrids, so no p
+/// orbital is free for the π bond. The S=O bond of a sulfone has the same
+/// problem: the double bond exceeds the octet (see
+/// `an_expanded_octet_has_no_orbital_assignment` in `orbitals.rs`). With the
+/// form `[P+]-[O-]`, the atom has orbitals.
 const PHOSPHATE: &str = "a phosphate drawn with P=O";
 
 /// Every atom of the fixtures with no valence orbitals, by component and
@@ -117,9 +117,9 @@ fn rings_agree_with_their_atoms_orbitals() {
     assert!(shells > 550, "only {shells} atoms checked");
 }
 
-/// An occupant as a kind, with a σ bond to a hydrogen atom and a hydrogen
-/// counted on the atom the same, so that a molecule with its hydrogens as
-/// atoms can be held to one with them as counts.
+/// Returns the kind of an occupant. A σ bond to a hydrogen atom and an
+/// implicit hydrogen give the same kind. This lets a test compare a
+/// molecule with explicit hydrogens to a molecule with implicit hydrogens.
 fn kind(occupant: &Occupant) -> &'static str {
     match occupant {
         Occupant::Sigma(_) | Occupant::Hydrogen => "σ",
@@ -131,8 +131,8 @@ fn kind(occupant: &Occupant) -> &'static str {
     }
 }
 
-/// `orbitals`, its occupants as kinds in order, so that two atoms whose
-/// bonds are listed in different orders read the same.
+/// Returns `orbitals` as text, with the occupant kinds of each set sorted.
+/// Two atoms whose bonds are in a different order give the same text.
 fn kinds(orbitals: Option<ValenceOrbitals>) -> String {
     orbitals.map_or("none".to_owned(), |o| {
         let sorted = |occupants: &[Occupant]| {

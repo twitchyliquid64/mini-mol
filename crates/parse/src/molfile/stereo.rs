@@ -20,9 +20,9 @@
 //!   directions that the reader uses for other centres.
 //! - **No coordinates.** The molecule gets no stereo.
 //!
-//! Then the reader keeps only the configurations that give a stereoisomer
-//! together with the others that it read
-//! ([`Molecule::effective_stereo`]). For example, the two bridgeheads of
+//! Then the reader keeps a configuration only if it gives a different
+//! stereoisomer when combined with the other configurations that the reader
+//! found ([`Molecule::effective_stereo`]). For example, the two bridgeheads of
 //! quinuclidine have a configuration in the coordinates, but no
 //! stereoisomer. RDKit removes the same configurations.
 

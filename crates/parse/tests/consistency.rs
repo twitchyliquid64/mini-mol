@@ -19,9 +19,9 @@ fn read(input: &str) -> Molecule {
         .into_molecule()
 }
 
-/// Molecules with rings of every kind Hückel's rule meets: neutral and
-/// charged, fused, with exocyclic π bonds, with heteroatoms giving one or
-/// two electrons, and some that are not aromatic at all.
+/// Molecules with every kind of ring to which Hückel's rule applies:
+/// neutral and charged, fused, with exocyclic π bonds, with heteroatoms
+/// that give one or two electrons, and some that are not aromatic.
 const RINGED: &[&str] = &[
     "c1ccccc1",
     "c1ccncc1",
