@@ -110,7 +110,7 @@ impl Xyz {
 ///
 /// # Errors
 ///
-/// Returns an [`Error`] with the line number if a frame is not valid.
+/// Returns an [`Error`](struct@Error) with the line number if a frame is not valid.
 pub fn parse(input: &str) -> Result<Vec<Xyz>, Error> {
     match terminated(many0(preceded(not(end), cut(frame))), end).parse(input) {
         Ok((_, frames)) => Ok(frames),

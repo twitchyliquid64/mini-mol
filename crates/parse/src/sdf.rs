@@ -1,6 +1,6 @@
 //! SDF files: a sequence of records, each a Molfile and data fields.
 //!
-//! Each record is a V2000 Molfile ([`molfile`](crate::molfile)), then data
+//! Each record is a V2000 Molfile ([`molfile`]), then data
 //! fields, then a line `$$$$`. A data field is a header line that starts
 //! with `>` and has the field name between `<` and `>`, as in
 //! `> <PUBCHEM_COMPOUND_CID>`, then the lines of the value, then an empty
@@ -100,7 +100,7 @@ pub fn records(input: &str) -> impl Iterator<Item = Result<Record, Error>> + '_ 
 ///
 /// # Errors
 ///
-/// Returns the first [`Error`]. Use [`records`] to read the records
+/// Returns the first [`Error`](struct@Error). Use [`records`] to read the records
 /// after an error.
 pub fn parse(input: &str) -> Result<Vec<Record>, Error> {
     records(input).collect()
@@ -203,7 +203,7 @@ fn header(i: &str) -> Res<'_, &str> {
 }
 
 /// Writes SDF text from records, each a Molfile (as the writers of
-/// [`molfile`](crate::molfile) return it) and its data fields.
+/// [`molfile`] return it) and its data fields.
 ///
 /// The writer writes each value line by line, without its empty lines.
 /// An empty line ends a field, so a reader would stop the value there.

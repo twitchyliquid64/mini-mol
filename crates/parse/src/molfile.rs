@@ -41,7 +41,7 @@
 //! # What is refused, and what is skipped
 //!
 //! A [`Molecule`] cannot hold some features of the format. A file with one
-//! of them gives an [`Error`] with its line number: radicals (charge code 4
+//! of them gives an [`Error`](struct@Error) with its line number: radicals (charge code 4
 //! or `M  RAD`), query bond types 5 to 8, atom lists, the query and R-group
 //! atom symbols (`A`, `Q`, `*`, `L`, `R#` and others), and V3000.
 //!
@@ -53,7 +53,7 @@
 //!
 //! # Writing
 //!
-//! [`write`] writes a molecule with no coordinates, [`write_flat`] writes
+//! [`write`](fn@write) writes a molecule with no coordinates, [`write_flat`] writes
 //! a [`Layout`] with its wedge bonds, and [`write_space`] writes a
 //! [`Conformer`]. [`Molfile::write`] writes a Molfile that was read, with
 //! its title, comment and coordinates. The writers always write a Kekulé
@@ -182,7 +182,7 @@ impl Molfile {
     }
 
     /// Writes the molecule with its title, comment and coordinates as a
-    /// Molfile, with [`write`], [`write_flat`] or [`write_space`].
+    /// Molfile, with [`write`](fn@write), [`write_flat`] or [`write_space`].
     ///
     /// # Errors
     ///
@@ -276,7 +276,7 @@ type Kind = ErrorKind;
 ///
 /// # Errors
 ///
-/// Returns an [`Error`] with the line number if the file is not a valid
+/// Returns an [`Error`](struct@Error) with the line number if the file is not a valid
 /// V2000 Molfile, or if it has a feature that a molecule cannot hold (see
 /// the [module documentation](self)).
 pub fn parse(input: &str) -> Result<Molfile, Error> {
