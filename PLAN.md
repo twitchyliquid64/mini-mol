@@ -1208,6 +1208,9 @@ RDKit-compatible aromaticity model.
 These two are not phases yet. Each needs its own plan, written when the
 phases above are done. The notes here record what is already known.
 
+The notes on allenes, atropisomers and coordination geometries are in
+`docs/extended-stereo.md`.
+
 ### Fingerprints and similarity
 
 What it is: fixed-length or sparse vectors that summarise the
