@@ -1,7 +1,6 @@
 //! `mm react`: lists the atoms of a molecule that are likely nucleophiles
 //! (electron donors) and electrophiles (electron acceptors).
 
-use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
@@ -42,18 +41,16 @@ fn describe(mol: &Molecule) -> String {
         let mut found: Vec<&ReactiveSite> = sites.of(role).iter().collect();
         // The sort is stable. Sites with equal scores keep their order.
         found.sort_by(|a, b| b.score.total_cmp(&a.score));
-        let _ = writeln!(
-            out,
-            "{}s{}",
+        out += &format!(
+            "{}s{}\n",
             role.name(),
             if found.is_empty() { "  none" } else { "" }
         );
         for site in found {
             let atom = mol.atom(site.atom);
             let name = format!("{}#{}", atom.element.symbol(), site.atom.index() + 1);
-            let _ = writeln!(
-                out,
-                "  {name:<6}{:.2}  {:+.2}  {}",
+            out += &format!(
+                "  {name:<6}{:.2}  {:+.2}  {}\n",
                 site.score,
                 charges[site.atom],
                 site.kind.name()
@@ -61,9 +58,8 @@ fn describe(mol: &Molecule) -> String {
         }
     }
     if !sites.unscored.is_empty() {
-        let _ = writeln!(
-            out,
-            "unscored  {} atoms of a π system too large to work through",
+        out += &format!(
+            "unscored  {} atoms of a π system too large to work through\n",
             sites.unscored.len()
         );
     }

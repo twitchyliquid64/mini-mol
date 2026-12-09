@@ -2,7 +2,6 @@
 //! nucleic acid, a sugar or a lipid. For any other molecule, it reports the
 //! class that the functional groups give.
 
-use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
@@ -40,7 +39,7 @@ pub fn run(args: ClassifyArgs) -> ExitCode {
 fn describe(mol: &Molecule) -> String {
     let mut out = String::new();
     let mut line = |label: &str, value: String| {
-        let _ = writeln!(out, "{label:<10}{value}");
+        out += &format!("{label:<10}{value}\n");
     };
     match mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count") {
         Classification::AminoAcid(residue) => {

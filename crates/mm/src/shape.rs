@@ -2,7 +2,6 @@
 //! PDB Chemical Component Dictionary, a Molfile, an SDF record or an XYZ
 //! frame), reports properties of its 3D structure, and draws it.
 
-use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -190,10 +189,9 @@ fn describe(
 ) -> String {
     let molecule = conformer.molecule();
     let mut out = String::new();
-    let _ = writeln!(out, "{header}");
-    let _ = writeln!(
-        out,
-        "{}, {} atom{}",
+    out += &format!("{header}\n");
+    out += &format!(
+        "{}, {} atom{}\n",
         Formula::of(molecule),
         molecule.len(),
         if molecule.len() == 1 { "" } else { "s" }
@@ -205,9 +203,8 @@ fn describe(
     {
         let mut size: [f64; 3] = (high - low).into();
         size.sort_by(|a, b| b.total_cmp(a));
-        let _ = writeln!(
-            out,
-            "size      {:.1} × {:.1} × {:.1} Å between the atoms furthest apart each way",
+        out += &format!(
+            "size      {:.1} × {:.1} × {:.1} Å between the atoms furthest apart each way\n",
             size[0], size[1], size[2]
         );
     }
@@ -215,15 +212,14 @@ fn describe(
         .iter()
         .map(|dot| dot.area)
         .sum();
-    let _ = writeln!(out, "surface   {open:.0} Å² that water can reach");
+    out += &format!("surface   {open:.0} Å² that water can reach\n");
     let found = clashes(conformer, CLASH_TOLERANCE);
     match found.first() {
         None => out.push_str("clashes   none\n"),
         Some(worst) => {
             let (a, b) = worst.atoms;
-            let _ = writeln!(
-                out,
-                "clashes   {}, the worst {} and {} {:.2} Å apart",
+            out += &format!(
+                "clashes   {}, the worst {} and {} {:.2} Å apart\n",
                 found.len(),
                 atom_name(a),
                 atom_name(b),
@@ -240,9 +236,8 @@ fn describe(
         Err(_) => match add_hydrogens(conformer) {
             Ok(added) => {
                 with_hydrogens = added;
-                let _ = writeln!(
-                    out,
-                    "hydrogens {} given places",
+                out += &format!(
+                    "hydrogens {} given places\n",
                     with_hydrogens.molecule.len() - molecule.len()
                 );
                 with_hydrogens.all_atom()
@@ -283,10 +278,9 @@ fn describe(
     match Uff::assign(all_atom) {
         Ok(uff) => {
             let terms = uff.terms(all_atom.as_slice());
-            let _ = writeln!(
-                out,
+            out += &format!(
                 "energy    {:.1} kcal/mol by UFF: bonds {:.1}, angles {:.1}, torsions {:.1}, \
-                 inversions {:.1}, van der Waals {:.1}",
+                 inversions {:.1}, van der Waals {:.1}\n",
                 uff.energy(all_atom.as_slice()),
                 terms.bonds,
                 terms.angles,
@@ -296,7 +290,7 @@ fn describe(
             );
         }
         Err(e) => {
-            let _ = writeln!(out, "energy    none by UFF: {e}");
+            out += &format!("energy    none by UFF: {e}\n");
         }
     }
     // The dipole of an ion depends on its origin, so state the origin.
@@ -314,9 +308,8 @@ fn describe(
         ),
     };
     let charges = PointCharges::gasteiger(all_atom);
-    let _ = writeln!(
-        out,
-        "charges   {}, by Gasteiger's method; {}",
+    out += &format!(
+        "charges   {}, by Gasteiger's method; {}\n",
         extremes(charges.charges()).unwrap_or_else(|| "none".to_owned()),
         dipole(charges.dipole())
     );
@@ -325,34 +318,30 @@ fn describe(
         out.push_str("Hartree–Fock in the STO-3G basis\n");
         match hartree_fock(all_atom, mm_qm::Limits::default()) {
             Err(e) => {
-                let _ = writeln!(out, "  none: {e}");
+                out += &format!("  none: {e}\n");
             }
             Ok(found) => {
                 let settled = match found.converged {
                     true => "",
                     false => ", and not yet settled",
                 };
-                let _ = writeln!(
-                    out,
-                    "  energy    {:.6} hartree after {} rounds{settled}",
+                out += &format!(
+                    "  energy    {:.6} hartree after {} rounds{settled}\n",
                     found.energy, found.rounds
                 );
-                let _ = write!(
-                    out,
+                out += &format!(
                     "  orbitals  {} of {} filled",
                     found.occupied,
                     found.orbital_energies.len()
                 );
                 if let (Some(homo), Some(lumo)) = (found.homo(), found.lumo()) {
-                    let _ = write!(
-                        out,
+                    out += &format!(
                         "; the highest filled at {homo:+.3} hartree and the lowest empty at {lumo:+.3}"
                     );
                 }
                 out.push('\n');
-                let _ = writeln!(
-                    out,
-                    "  charges   {}, as Mulliken shares them; {}",
+                out += &format!(
+                    "  charges   {}, as Mulliken shares them; {}\n",
                     extremes(&found.mulliken_charges()).unwrap_or_else(|| "none".to_owned()),
                     dipole(found.dipole())
                 );

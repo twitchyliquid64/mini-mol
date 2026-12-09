@@ -3,7 +3,6 @@
 //! `S2.OG`. An atom of a ring system that has a fixed numbering is found by
 //! its locant, for example `N9` or `purine.N9`.
 
-use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
@@ -337,7 +336,7 @@ fn located(mol: &Molecule, locants: &[String]) -> Result<String, String> {
     let mut out = String::new();
     for (locant, id) in found {
         let symbol = mol.atom(id).element.symbol();
-        let _ = writeln!(out, "{locant:<width$}{symbol}#{}", id.index() + 1);
+        out += &format!("{locant:<width$}{symbol}#{}\n", id.index() + 1);
     }
     Ok(out)
 }

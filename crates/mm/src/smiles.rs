@@ -1,6 +1,5 @@
 //! `mm smiles`: read a SMILES string and describe the molecule.
 
-use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use clap::Args;
@@ -47,7 +46,7 @@ fn describe(parsed: &Smiles) -> String {
     let formula = mol.formula();
     let mut head = String::new();
     let mut line = |label: &str, value: String| {
-        let _ = writeln!(head, "{label:<10}{value}");
+        head += &format!("{label:<10}{value}\n");
     };
 
     if let Some(name) = parsed.name() {
@@ -77,9 +76,8 @@ fn describe(parsed: &Smiles) -> String {
     stereo(parsed, &name, &mut out);
 
     let systems = mol.ring_systems().len();
-    let _ = writeln!(
-        out,
-        "{:<10}{}",
+    out += &format!(
+        "{:<10}{}\n",
         "rings",
         match mol.rings().len() {
             0 => "none".to_owned(),
@@ -99,9 +97,8 @@ fn describe(parsed: &Smiles) -> String {
         .collect();
     let width = rows.iter().map(|(atoms, _)| atoms.len()).max().unwrap_or(0);
     for (atoms, ring) in rows {
-        let _ = writeln!(
-            out,
-            "  {:>2}  {atoms:<width$}  {}",
+        out += &format!(
+            "  {:>2}  {atoms:<width$}  {}\n",
             ring.len(),
             ring.aromaticity_description()
         );
@@ -117,9 +114,8 @@ fn describe(parsed: &Smiles) -> String {
                 format!("{symbol}{label} is #{}", id.index() + 1)
             })
             .collect();
-        let _ = writeln!(
-            out,
-            "{:<10}as {}: {}",
+        out += &format!(
+            "{:<10}as {}: {}\n",
             if i == 0 { "locants" } else { "" },
             numbering.parent,
             atoms.join(", ")
@@ -175,7 +171,7 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     .into_iter()
     .flatten()
     .collect();
-    let _ = writeln!(out, "{:<10}{}", "stereo", summary.join(", "));
+    out.push_str(&format!("{:<10}{}\n", "stereo", summary.join(", ")));
 
     let mut rows: Vec<(String, String)> = Vec::new();
     for centre in centres {
@@ -208,7 +204,7 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     }
     let width = rows.iter().map(|(what, _)| what.len()).max().unwrap_or(0);
     for (what, how) in rows {
-        let _ = writeln!(out, "  {what:<width$}  {how}");
+        out.push_str(&format!("  {what:<width$}  {how}\n"));
     }
 }
 
