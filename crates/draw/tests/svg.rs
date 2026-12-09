@@ -1,5 +1,5 @@
-//! What an SVG drawing holds: a line per bond line, a label per labelled
-//! atom.
+//! Checks the content of an SVG drawing: one line for each bond line and
+//! one label for each atom that has a label.
 
 use mm_draw::{Style, svg, svg_with};
 use mm_layout::{Point, layout};

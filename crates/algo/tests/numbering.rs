@@ -17,8 +17,8 @@ fn only(mol: &Molecule) -> RingNumbering {
     found.remove(0)
 }
 
-/// The locants of the ring atoms with something other than hydrogen
-/// hanging off them, each with the elements of what hangs off.
+/// Returns the locant of each ring atom that has a substituent, with the
+/// elements of the substituent atoms bonded to it.
 fn substituents(mol: &Molecule, numbering: &RingNumbering) -> Vec<(String, String)> {
     numbering
         .locants

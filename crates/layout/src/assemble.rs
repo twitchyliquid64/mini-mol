@@ -609,7 +609,7 @@ fn orient(
 
     // Find the mean x of the ring atoms. The part is centred on the origin.
     // If the rings are less than a third of a bond off centre, the part is
-    // balanced and does not turn: biphenyl stays as it is.
+    // not rotated. For example, biphenyl keeps its orientation.
     let rings = part.iter().filter(|a| mol.atom(**a).is_in_ring());
     let (count, sum) = rings.fold((0, 0.0), |(n, x), a| (n + 1, x + points[*a].x));
     let rings_at = if count > 0 && count < part.len() {
@@ -620,8 +620,9 @@ fn orient(
     let turn = if rings_at.abs() > 1.0 / 3.0 {
         rings_at > 0.0
     } else {
-        // If the part is balanced, as an all-ring steroid is, point solid
-        // wedges up and hashed wedges down, as β and α groups are drawn.
+        // If the rings are near the centre, as in a steroid with no side
+        // chain, point solid wedges up and hashed wedges down, as β and α
+        // groups are drawn.
         let mut up = 0.0;
         for &(id, wedge) in wedges {
             if !part.contains(&wedge.narrow) {

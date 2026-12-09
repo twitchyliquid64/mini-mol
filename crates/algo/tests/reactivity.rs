@@ -178,7 +178,8 @@ fn pi_bonds_in_order() {
         site("C=CN(C)C", 0, Nucleophile).unwrap().kind,
         SiteKind::ActivatedPiBond
     );
-    // Markovnikov.
+    // Markovnikov's rule: an electrophile bonds to the terminal carbon of
+    // propene.
     assert!(score("CC=C", 2, Nucleophile) > score("CC=C", 1, Nucleophile));
     // An enamine and an enolate react at carbon.
     assert_eq!(best("C=CN(C)C", Nucleophile).0, 0);
@@ -377,7 +378,7 @@ fn acidic_carbons() {
 }
 
 #[test]
-fn a_system_too_large_to_score_is_said_to_be() {
+fn a_system_too_large_to_score_is_listed_as_unscored() {
     // A chain of 300 carbons with an amine at one end and a bromide at the
     // other. The two ends are found, and the chain is listed as unscored.
     let found = sites(&format!("NC{}CBr", "C=C".repeat(150)));

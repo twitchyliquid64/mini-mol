@@ -27,13 +27,14 @@ const WEDGE_DEPTH: f64 = 1.0;
 /// wedge.
 const CENTRE_DEPTH: f64 = 0.4;
 
-/// The distance in ångströms that each atom moves out of the plane for no
-/// reason of stereochemistry, up or down by turns along each path of
-/// bonds. A molecule that is exactly flat is a saddle point of the energy
-/// for a ring that is not flat, such as cyclohexane. The displacements let
-/// minimisation leave the saddle point. In a ring with an even number of
-/// atoms they alternate, which is the pattern of a chair, so a
-/// six-membered ring becomes a chair and not a twist-boat.
+/// The distance in ångströms that each atom moves out of the plane,
+/// independent of stereochemistry. The direction alternates between up
+/// and down along each path of bonds. A molecule that is exactly flat is
+/// a saddle point of the energy for a ring that is not flat, such as
+/// cyclohexane. The displacements let minimisation leave the saddle
+/// point. In a ring with an even number of atoms they alternate, which is
+/// the pattern of a chair, so a six-membered ring becomes a chair and not
+/// a twist-boat.
 const PUCKER: f64 = 0.25;
 
 impl Layout<'_> {
@@ -45,11 +46,11 @@ impl Layout<'_> {
     /// bond is about 1.5 Å long. The wide end of each wedge bond moves out
     /// of the plane: towards the viewer (positive z) for a solid wedge,
     /// and away for a hashed wedge. The narrow end, the centre, moves a
-    /// shorter distance in the opposite direction. Each atom also moves by
-    /// a small amount along z, up and down by turns along each path of
-    /// bonds, so that minimisation can make a ring that is not flat. A
-    /// six-membered ring starts as a flattened chair. The result is
-    /// deterministic.
+    /// shorter distance in the opposite direction. Each atom also moves a
+    /// small distance along z. The direction alternates between up and
+    /// down along each path of bonds, so that minimisation can make a ring
+    /// that is not flat. A six-membered ring starts as a flattened chair.
+    /// The result is deterministic.
     ///
     /// The method then checks the positions against the stereochemistry
     /// of the molecule. If a tetrahedral centre or a double bond does not

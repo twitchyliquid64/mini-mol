@@ -142,7 +142,7 @@ fn hydrogen_side(element: Element, bonds: &[Point]) -> Side {
         };
     }
     // The cosine of the smallest angle between a side and any bond. A lower
-    // value is clearer.
+    // value means that the side is further from every bond.
     let clear = |side: Point| {
         bonds
             .iter()

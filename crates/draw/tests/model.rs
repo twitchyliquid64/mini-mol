@@ -1,5 +1,5 @@
-//! What a drawing in three dimensions holds: a ball for each atom, and
-//! sticks for the bonds, the nearest drawn last.
+//! Checks the content of a ball-and-stick drawing: one ball for each atom,
+//! sticks for each bond, and the nearest parts drawn last.
 
 use mm_core::{AtomMap, Molecule};
 use mm_draw::{ModelStyle, Paint, Rgb, model, model_with};
@@ -17,13 +17,15 @@ fn count(haystack: &str, needle: &str) -> usize {
     haystack.matches(needle).count()
 }
 
-/// Water, each hydrogen an atom, flat in the plane of the page.
+/// Returns water with explicit hydrogen atoms, flat in the plane of the
+/// page.
 fn water() -> (Molecule, Positions) {
     let points = [[0.76, 0.59, 0.0], [0.0, 0.0, 0.0], [-0.76, 0.59, 0.0]];
     (read("[H]O[H]"), place(&points))
 }
 
-/// Ethene's two carbons, their hydrogens counted, along x.
+/// Returns the two carbons of ethene, with implicit hydrogens, on the x
+/// axis.
 fn ethene() -> (Molecule, Positions) {
     (read("C=C"), place(&[[-0.67, 0.0, 0.0], [0.67, 0.0, 0.0]]))
 }

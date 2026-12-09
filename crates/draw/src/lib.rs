@@ -12,12 +12,12 @@
 //! assert!(image.starts_with("<svg"));
 //! ```
 //!
-//! A carbon atom has no label. It is a corner or an end of the bond
-//! lines. Every other atom has a label with its element symbol, implicit
-//! hydrogens, charge and specified isotope. A carbon also has a label if
-//! it has a charge, a specified isotope or no bonds. Aromatic rings are
-//! drawn in the Kekulé form that the molecule stores, with alternating
-//! single and double bonds.
+//! A carbon atom usually has no label. It is drawn as a corner or an end
+//! of the bond lines. Every other atom has a label with its element
+//! symbol, implicit hydrogens, charge and specified isotope. A carbon also
+//! has a label if it has a charge, a specified isotope or no bonds.
+//! Aromatic rings are drawn in the Kekulé form that the molecule stores,
+//! with alternating single and double bonds.
 //!
 //! A tetrahedral centre is shown by the wedge that the layout has for it
 //! ([`Coordinates::wedge`](mm_layout::Coordinates::wedge)). A solid

@@ -136,7 +136,7 @@ pub(crate) fn untangle(mol: &Molecule, part: &[AtomId], points: &mut AtomMap<Poi
         for (h, hinge) in hinges.iter().enumerate() {
             for &step in &moves {
                 // A move must gain more than the best gain so far. If two
-                // moves gain the same, the first one found wins.
+                // moves have the same gain, keep the first move found.
                 let floor = best.map_or(MIN_GAIN, |(gain, _, _)| gain + 1e-9);
                 // The cost after a move cannot be less than zero. Thus the
                 // gain is at most the current cost minus the cost of the move.
@@ -607,7 +607,7 @@ mod tests {
     }
 
     #[test]
-    fn a_move_gains_what_trying_every_pair_says_it_does() {
+    fn the_grid_gives_the_same_gain_as_a_test_of_every_pair() {
         let moves = [
             Move::Flip,
             Move::Swing(FRAC_PI_6),
@@ -638,7 +638,7 @@ mod tests {
     }
 
     #[test]
-    fn what_is_wrong_now_is_what_moving_nothing_costs() {
+    fn the_current_cost_equals_the_cost_of_the_unmoved_positions() {
         for (mol, points) in tangled() {
             let (part, bonds, hinges) = whole(&mol);
             let near = Near::new(&points, &part, &bonds);

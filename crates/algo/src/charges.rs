@@ -146,8 +146,9 @@ fn transfer(a: Params, charge_a: f64, b: Params, charge_b: f64) -> f64 {
 /// and hybridisation, or `None` if the element has no parameters.
 fn parameters(atom: AtomRef<'_>) -> Option<Params> {
     use Hybridisation::{Sp, Sp2, Sp3};
-    // An atom past its octet, such as the sulfur of a sulfone, has no
-    // hybridisation. Treat it as sp³.
+    // An atom with an expanded octet, such as the sulfur of a sulfone, has
+    // no hybridisation. Treat it as sp³. Treat the nitrogen of a nitro
+    // group with two N=O bonds as sp².
     let hybridisation = match atom.hybridisation() {
         Some(hybridisation) => hybridisation,
         None if is_nitro_past_octet(atom) => Sp2,

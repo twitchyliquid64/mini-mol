@@ -1,7 +1,8 @@
-//! Holds how a few molecules are drawn in text to the drawings kept in
-//! `data/text.txt`, so that a change to how they look is seen and meant.
+//! Compares the text drawings of some molecules with the drawings in
+//! `data/text.txt`. A change to a drawing fails the test until a person
+//! checks and accepts it.
 //!
-//! When a change is meant, look at the new drawings and keep them with
+//! If the change is intended, check the new drawings and save them with
 //!
 //! ```text
 //! MM_BLESS=1 cargo test -p mm-draw --test text_snapshots
@@ -12,9 +13,10 @@ use std::path::PathBuf;
 
 use mm_draw::{TextStyle, text_with};
 
-/// Each molecule drawn, with the most columns it may take: between them
-/// a ring, labels on every side, double and triple bonds, a charge,
-/// wedges both ways, a cage and a drawing shrunk to fit.
+/// The molecules to draw, each with its maximum number of columns.
+/// Together they include a ring, labels on every side, double and triple
+/// bonds, a charge, both wedge styles, a cage and a drawing that is
+/// shrunk to fit.
 const DRAWN: &[(&str, &str, usize)] = &[
     ("benzene", "c1ccccc1", 80),
     ("paracetamol", "CC(=O)Nc1ccc(O)cc1", 80),
@@ -32,7 +34,7 @@ fn snapshot_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/text.txt")
 }
 
-/// Every drawing, each under a line of its name and SMILES.
+/// Returns every drawing, each below a line with its name and SMILES.
 fn drawings() -> String {
     let mut out = String::new();
     for &(name, smiles, columns) in DRAWN {

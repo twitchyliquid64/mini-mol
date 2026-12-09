@@ -1,5 +1,6 @@
-//! Checks on layouts that hold whatever the molecule: bonds one long, atoms
-//! kept apart, stated cis and trans drawn as such.
+//! Checks that apply to the layout of every molecule: each bond has unit
+//! length, no two atoms are too close, and each specified cis or trans
+//! geometry is drawn correctly.
 
 use mm_core::{Geometry, Molecule};
 use mm_layout::{Layout, Point, layout};
@@ -124,8 +125,8 @@ fn a_triple_bond_is_straight() {
     assert!((p[0].distance(p[3]) - 3.0).abs() < 1e-6);
 }
 
-/// How atoms `x` and `y`, either side of the double bond between `a` and
-/// `b`, are drawn.
+/// Returns the geometry that the layout shows for atoms `x` and `y`
+/// across the double bond between `a` and `b`.
 fn drawn(layout: &Layout, mol: &Molecule, x: usize, a: usize, b: usize, y: usize) -> Geometry {
     let id = |i: usize| mol.atoms().nth(i).unwrap().id();
     let bond = mol.bond_between(id(a), id(b)).unwrap();
@@ -314,7 +315,8 @@ fn every_point_is_held_against_its_atom() {
 #[test]
 fn a_layout_can_come_from_elsewhere() {
     let mol = mol("CCO");
-    // For example, from a file: x is the atom index, y the atomic number.
+    // The coordinates can come from a file. Here, x is the atom index and
+    // y is the atomic number.
     let layout = Layout::new(&mol, |atom| {
         Point::new(
             atom.id().index() as f64,
@@ -416,7 +418,8 @@ fn mirror_images_are_drawn_as_mirror_images() {
     let (layout_l, layout_d) = (layout(&l), layout(&d));
     let points = |layout: &Layout| layout.iter().map(|(_, p)| p).collect::<Vec<_>>();
     let (p, q) = (points(&layout_l), points(&layout_d));
-    // A reflection keeps all distances and reverses the sense of each turn.
+    // A reflection keeps all distances and changes clockwise to
+    // anticlockwise.
     for i in 0..p.len() {
         for j in 0..p.len() {
             assert!((p[i].distance(p[j]) - q[i].distance(q[j])).abs() < 1e-6);
@@ -540,9 +543,9 @@ fn cages_are_drawn_without_crossings() {
 
 #[test]
 fn cubane_is_drawn_as_a_cube() {
-    // One square behind another. Two bonds of the back face cross two bonds
-    // of the front face. The only other fault is the short bonds between the
-    // faces. Substituents go outside the cube.
+    // The drawing shows one square behind another. Two bonds of the back
+    // face cross two bonds of the front face. The only other fault is the
+    // short bonds between the faces. Substituents go outside the cube.
     for smiles in [
         "C12C3C4C1C5C2C3C45",
         "OC(=O)C12C3C4C1C5C2C3C45",
@@ -580,8 +583,8 @@ fn an_atom_is_not_hidden_between_two_bonds_in_a_line() {
 
 #[test]
 fn untangling_keeps_cis_and_trans() {
-    // Crowded molecules with stated double bonds. The untangler never makes
-    // a move that draws a double bond with the wrong geometry.
+    // Crowded molecules with stated double bonds. The untangling step never
+    // applies a move that draws a double bond with the wrong geometry.
     for smiles in [
         "CC/C(=C(\\c1ccccc1)/c1ccc(OCCN(C)C)cc1)/c1ccccc1",
         "CC2=C(\\C=C\\C(C)=C\\C=C\\C(C)=C\\C=C\\C=C(C)\\C=C\\C=C(C)\\C=C\\C1=C(C)CCCC1(C)C)C(C)(C)CCC2",

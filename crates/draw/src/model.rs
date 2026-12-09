@@ -191,7 +191,8 @@ pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
         let length = step.length();
         let (clear_a, clear_b) = (radius(a.element), radius(b.element));
         if length <= clear_a + clear_b {
-            // The balls touch, so no stick is visible.
+            // The balls touch or overlap, so no part of the stick is
+            // visible.
             continue;
         }
         let along = step / length;

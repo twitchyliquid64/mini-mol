@@ -18,8 +18,8 @@ fn a_hydrocarbon_is_named_by_its_multiple_bonds() {
         ("C1CCCCC1", "alkane"),
         ("C=CC", "alkene"),
         ("CC#C", "alkyne"),
-        // An arene takes precedence over an alkyne, and an alkyne over an
-        // alkene.
+        // An arene takes precedence over an alkyne. An alkyne takes
+        // precedence over an alkene.
         ("C=Cc1ccccc1", "aromatic hydrocarbon"),
         ("C=CC#C", "alkyne"),
     ] {
@@ -66,7 +66,7 @@ fn a_charge_is_removed_before_the_class_is_found() {
 #[test]
 fn some_molecules_have_no_class() {
     for input in [
-        // Two kinds of group.
+        // The molecule has two kinds of group.
         "NCCO",
         "CC(=O)CO",
         // A urea is not a known group.

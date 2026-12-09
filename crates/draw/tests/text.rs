@@ -1,5 +1,5 @@
-//! What a drawing in text holds: braille for the bonds, and the labels
-//! written out.
+//! Checks the content of a text drawing: braille characters for the bonds
+//! and ordinary characters for the labels.
 
 use mm_draw::{TextStyle, text, text_with};
 use mm_layout::layout;

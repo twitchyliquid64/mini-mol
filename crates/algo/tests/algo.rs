@@ -24,7 +24,8 @@ fn charges_a_hydrogen_accounts_for_are_taken_off() {
         ("[O-]c1ccccc1", "Oc1ccccc1"),
         ("C[S-]", "CS"),
         ("[CH3-]", "C"),
-        // Each ion separately: the acetate changes, the sodium does not.
+        // Each ion is neutralised separately. The acetate changes, and the
+        // sodium does not.
         ("CC(=O)[O-].[Na+]", "CC(=O)O.[Na+]"),
     ] {
         let made = neutralise(&read(charged));
@@ -225,8 +226,8 @@ fn fragments_of_every_sort() {
     for input in MIXED {
         let mol = read(input);
         let ids: Vec<AtomId> = mol.atoms().map(|a| a.id()).collect();
-        // Every third atom, the first half, all but the first, and each
-        // atom alone.
+        // Test these atom sets: every third atom, the first half of the
+        // atoms, all atoms except the first, and each atom alone.
         let mut picks: Vec<Vec<AtomId>> = vec![
             ids.iter().copied().step_by(3).collect(),
             ids[..ids.len() / 2].to_vec(),
@@ -282,7 +283,7 @@ fn fragments_of_rings() {
 }
 
 #[test]
-fn what_turns_on_hydrogens_is_refused_where_they_are_not_known() {
+fn unknown_hydrogen_counts_are_an_error() {
     use mm_algo::{functional_groups, pi_systems, reactive_sites};
     use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
 

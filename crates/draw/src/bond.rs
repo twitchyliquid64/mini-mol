@@ -76,7 +76,8 @@ fn wedge_shapes(start: Point, end: Point, wedge: WedgeStyle, pen: &Pen) -> Vec<S
             end + across * half,
             end - across * half,
         ])],
-        // Rungs across the wedge, wider as they go away from the centre.
+        // Draw rungs across the wedge. The rungs become wider from the
+        // centre to the wide end.
         WedgeStyle::Hashed => {
             let rungs = ((length / pen.hash_spacing).round() as usize).max(3);
             (1..=rungs)

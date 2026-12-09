@@ -32,7 +32,7 @@ struct Template {
 }
 
 /// Bicyclo[2.2.1]heptane: norbornane, camphor, borneol. Atoms 0 and 3 are
-/// the bridgeheads, 6 the one-atom bridge.
+/// the bridgeheads. Atom 6 is the one-atom bridge.
 const NORBORNANE: Template = Template {
     bonds: &[
         (0, 1),
@@ -73,7 +73,8 @@ const NORBORNANE: Template = Template {
 };
 
 /// Bicyclo[3.2.1]octane: tropane, cocaine, atropine. Atoms 0 and 4 are
-/// the bridgeheads, 7 the one-atom bridge (tropane's nitrogen).
+/// the bridgeheads. Atom 7 is the one-atom bridge (the nitrogen of
+/// tropane).
 const TROPANE: Template = Template {
     bonds: &[
         (0, 1),
@@ -143,7 +144,8 @@ const BICYCLOOCTANE: Template = Template {
             (0.250, 0.380),
             (0.250, -0.380),
         ],
-        // The same cage lying down. The back bridge is above the middle.
+        // This pose shows the same cage on its side. The back bridge is
+        // above the middle.
         &[
             (-1.150, 0.000),
             (1.150, 0.000),
@@ -239,7 +241,8 @@ const ADAMANTANE: Template = Template {
 /// skeleton with the substituent of the nitrogen on the outside avoids
 /// that crossing.
 ///
-/// Atom 0 is the bridging oxygen, 1 the nitrogen, 2 the quaternary C13.
+/// Atom 0 is the bridging oxygen. Atom 1 is the nitrogen. Atom 2 is the
+/// quaternary carbon C13.
 const EPOXYMORPHINAN: Template = Template {
     bonds: &[
         (0, 5),

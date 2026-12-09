@@ -95,8 +95,8 @@ fn fitted(layout: &Layout<'_>, style: &TextStyle) -> f64 {
 ///
 /// A component of a molecule is centred on the origin, so many lines lie
 /// on the boundary between two rows of dots, to within rounding error.
-/// Without the offset, rounding error decides which row each end of such
-/// a line is assigned to.
+/// Without the offset, the row of each end of such a line depends on
+/// rounding error.
 const NUDGE: f64 = 0.25;
 
 /// Returns the dot that contains `point`, as x and y counts of dots from

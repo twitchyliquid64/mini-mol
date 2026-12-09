@@ -598,8 +598,8 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         () => SiteKind::ConjugateAcceptor,
     };
     // A carbon in an all-carbon π system accepts a pair only if an
-    // acceptor further along pulls on the system. In that case the carbon
-    // accepts a pair more easily than it gives one.
+    // acceptor group further along the system withdraws electrons. In that
+    // case, the carbon accepts a pair more easily than it donates one.
     let pulled = part
         .electrophile_cost()
         .energy()

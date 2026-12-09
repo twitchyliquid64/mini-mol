@@ -1,5 +1,6 @@
 //! Draws every molecule of the layout benchmark into one HTML page, each
-//! with what [`Quality`] finds wrong with it, faulty ones first.
+//! with the faults that [`Quality`] counts. The layouts with the most
+//! faults come first.
 //!
 //! ```text
 //! cargo run -p mm-draw --example gallery -- gallery.html

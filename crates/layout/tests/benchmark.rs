@@ -1,13 +1,14 @@
-//! Holds the layout of every molecule in `data/benchmark.smi` to the faults
-//! recorded for it in `data/baseline.tsv`: none may get worse.
+//! Checks that the layout of each molecule in `data/benchmark.smi` has no
+//! more faults than `data/baseline.tsv` records for it.
 //!
-//! When a change makes layouts better, write the new counts down with
+//! If a change improves the layouts, save the new counts with
 //!
 //! ```text
 //! MM_BLESS=1 cargo test -p mm-layout --test benchmark
 //! ```
 //!
-//! and commit the baseline with the change, so the gain is kept.
+//! Commit the baseline with the change. The test then keeps the
+//! improvement.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

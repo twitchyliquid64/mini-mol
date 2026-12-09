@@ -22,8 +22,8 @@ use crate::rebuild::rebuild;
 ///   `[N+]`;
 /// - a negative atom bonded to such a positive atom, such as the oxygen of
 ///   a nitro group or an N-oxide (these charges are part of the bonding);
-/// - an atom that the change would give a valence that is not a normal
-///   valence of its element, such as a borate `[B-]`;
+/// - an atom that would have an abnormal valence for its element after
+///   the change, such as a borate `[B-]`;
 /// - an isolated atom with no hydrogens, such as `[Na+]` or `[Cl-]`;
 /// - an atom whose hydrogen count is unknown, or a positive atom whose
 ///   hydrogens are all explicit. This function does not remove explicit

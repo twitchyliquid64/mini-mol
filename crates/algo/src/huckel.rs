@@ -565,8 +565,8 @@ impl Basis {
             joined[x].push((y, k));
             joined[y].push((x, k));
         }
-        // Mark an end of a π bond as dangling if the other end has no
-        // orbital for the bond.
+        // Mark an end of a π bond as `Kind::Dangling` if the other end has
+        // no orbital for the bond.
         for &(orbital, bond) in of_atom.values().iter().flatten() {
             if bond.is_some() && joined[orbital].is_empty() {
                 orbitals[orbital].kind = Kind::Dangling;

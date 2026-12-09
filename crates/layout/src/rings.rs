@@ -48,7 +48,7 @@ pub(crate) fn layout_system<'m>(mol: &'m Molecule, system: &'m RingSystem) -> Sy
     let mut placed: Vec<Option<Point>> = vec![None; frame.len()];
 
     // Start with the ring that is fused to the most other rings. The other
-    // rings then grow outwards from the middle.
+    // rings are then added outwards from the middle.
     let ring_bonds = |i: usize| mol.ring(system.rings()[i]).bonds();
     let fused = |i: usize| {
         (0..rings.len())
@@ -338,8 +338,9 @@ fn enclosed(frame: &Frame, drawing: &[Point]) -> usize {
             .map(|&n| (drawing[n] - at).angle().rem_euclid(TAU))
             .collect();
         angles.sort_by(f64::total_cmp);
-        // A path out through the middle of any gap between its ring bonds is
-        // enough. At a ring fusion, two of the three gaps lead into rings.
+        // The atom is not enclosed if the probe point of at least one gap is
+        // outside every ring. At a ring fusion, two of the three gaps lead
+        // into rings.
         let way_out = angles.iter().enumerate().any(|(i, &angle)| {
             let gap = match angles.get(i + 1) {
                 Some(next) => next - angle,

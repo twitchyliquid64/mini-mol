@@ -1,5 +1,5 @@
-//! `pi_systems`, against the values in print for hydrocarbons, which the
-//! method here treats as plain Hückel theory does.
+//! Tests `pi_systems` against published values for hydrocarbons. For a
+//! hydrocarbon, this method is the simple Hückel method.
 
 use mm_algo::{Cost, Gives, PiSystem, PiSystems, pi_systems};
 use mm_core::Molecule;
@@ -378,7 +378,7 @@ fn a_large_system() {
 }
 
 #[test]
-fn what_an_atom_gives_says_which_costs_it_has() {
+fn the_electrons_an_atom_contributes_decide_which_costs_it_has() {
     // An amide: the carbonyl carbon and oxygen give one electron each, and
     // the nitrogen gives its pair. The pair has a delocalisation energy
     // instead of the two bond costs.

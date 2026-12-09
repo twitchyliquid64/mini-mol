@@ -1,4 +1,5 @@
-//! Prints what `Quality` finds wrong with the layout of each SMILES given.
+//! Prints the faults that `Quality` counts in the layout of each given
+//! SMILES.
 //!
 //! ```text
 //! cargo run -p mm-layout --example quality -- 'C1CCCC/C=C/CCC1'
