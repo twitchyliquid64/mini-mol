@@ -245,8 +245,8 @@ fn hermite(i: usize, j: usize, a: f64, b: f64, q: f64) -> [f64; 6] {
 /// integrals do not each allocate a table.
 #[derive(Debug, Clone)]
 pub(crate) struct Coulomb {
-    /// Indexed by the order of the Boys function, then by the orders along
-    /// x, y and z.
+    /// The integrals, indexed by the order of the Boys function and then
+    /// by the orders along x, y and z.
     table: [[f64; SIDE * SIDE * SIDE]; SIDE],
 }
 
@@ -353,7 +353,7 @@ mod tests {
     use super::*;
     use crate::basis::add_functions;
 
-    /// The Boys function by Simpson's rule.
+    /// Returns the Boys function, calculated by Simpson's rule.
     fn boys_by_sum(n: usize, x: f64) -> f64 {
         let steps = 20_000;
         let h = 1.0 / steps as f64;
@@ -395,7 +395,8 @@ mod tests {
                 if i == j {
                     assert!((overlap - 1.0).abs() < 1e-12, "{i}: {overlap}");
                 } else if !same_kind {
-                    // An s and a p, or two p along different axes.
+                    // The two functions are an s and a p, or two p functions
+                    // along different axes.
                     assert!(overlap.abs() < 1e-12, "{i} {j}: {overlap}");
                 }
             }
@@ -404,7 +405,8 @@ mod tests {
 
     #[test]
     fn two_hydrogens_as_szabo_and_ostlund_have_them() {
-        // Modern Quantum Chemistry, section 3.5.2: H2 at 1.4 bohr.
+        // The reference values are for H2 at 1.4 bohr, from Szabo and
+        // Ostlund, Modern Quantum Chemistry, section 3.5.2.
         let a = &functions(Element::Hydrogen, [0.0; 3])[0];
         let b = &functions(Element::Hydrogen, [0.0, 0.0, 1.4])[0];
         let close = |value: f64, expected: f64| (value - expected).abs() < 2e-4;
@@ -426,7 +428,7 @@ mod tests {
     }
 
     #[test]
-    fn kinetic_energy_does_not_care_which_function_is_differentiated() {
+    fn kinetic_energy_is_symmetric_in_its_two_functions() {
         let carbon = functions(Element::Carbon, [0.0, 0.1, -0.2]);
         let oxygen = functions(Element::Oxygen, [1.1, -0.4, 1.7]);
         for a in &carbon {

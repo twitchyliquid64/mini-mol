@@ -429,8 +429,8 @@ mod tests {
             find(tmp, &["1.N9"]),
             Err("1.N9: T1 has no atom N9".to_owned())
         );
-        // Negative positions count back from the 3′ end. Of two
-        // thymidines, -1 is the second.
+        // Negative positions count back from the 3′ end. In a chain of two
+        // thymidines, -1 is the second thymidine.
         let tt = "OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1OP(=O)(O)OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1O";
         let both = find(tt, &["-1.O3'", "2.O3'", "T-2.C5'", "1.C5'"]).unwrap();
         let atoms: Vec<&str> = both
@@ -444,7 +444,8 @@ mod tests {
             find(tmp, &["1.CA"]),
             Err("1.CA: CA is not a nucleotide atom name".to_owned())
         );
-        // The 21 atom names, and the ring numbers of its two rings.
+        // The list has the 21 atom names of the nucleotide and the ring
+        // locants of its two rings.
         let all = find(tmp, &[]).unwrap();
         assert_eq!(all.lines().count(), 21 + 6 + 5);
         assert!(all.contains("pyrimidine.N1") && all.contains("furan.O1"));
@@ -505,8 +506,8 @@ mod ring_tests {
 
     #[test]
     fn a_chain_with_a_numbered_ring_has_both() {
-        // Tryptophan: the atom names of the residue, and the ring numbers
-        // of the indole.
+        // Tryptophan has the atom names of its residue and the ring
+        // locants of its indole.
         let trp = "N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O";
         let out = find(trp, &["1.CA", "W1.NE1", "indole.N1", "3"]).unwrap();
         let atoms: Vec<&str> = out.lines().map(|l| l.rsplit(' ').next().unwrap()).collect();

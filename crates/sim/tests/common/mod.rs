@@ -1,20 +1,22 @@
-//! Molecules with coordinates, and the energy RDKit's UFF gives each.
+//! Reference molecules with coordinates, and the UFF energy that RDKit
+//! calculates for each.
 
 #![allow(dead_code)]
 
 use mm_core::{AromaticOrder, Atom, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_space::{Point3, Positions, Vec3};
 
-/// One molecule of the reference: every hydrogen an atom, in a shape
-/// RDKit made, with RDKit's UFF energy there and its gradient.
+/// One molecule of the reference data. Every hydrogen is an explicit
+/// atom. RDKit made the coordinates and calculated the UFF energy and its
+/// gradient at them.
 pub struct Reference {
     pub smiles: String,
     pub molecule: Molecule,
     pub positions: Positions,
-    /// kcal/mol.
+    /// The UFF energy from RDKit, in kcal/mol.
     pub energy: f64,
-    /// How the energy changes with each atom's place: the forces, with
-    /// the sign turned round.
+    /// The gradient of the energy with respect to the position of each
+    /// atom, in kcal/mol/Å. It is the negative of the force.
     pub gradient: Vec<Vec3>,
 }
 

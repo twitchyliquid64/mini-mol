@@ -171,8 +171,9 @@ pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownH
             points.push(at + direction * length);
             added.push(hydrogen);
         }
-        // The copy has no implicit hydrogen, so it reads the centre's
-        // hydrogen as a lone pair. Put the new hydrogen atom in its place.
+        // The copy has no implicit hydrogens, so the stereocentre now has a
+        // lone pair in place of its implicit hydrogen. Replace that
+        // neighbour with the new hydrogen atom.
         if let (Some(centre), &[hydrogen]) = (atom.stereo(), &added[..]) {
             let neighbours = centre.neighbours().map(|neighbour| match neighbour {
                 Neighbour::Hydrogen => Neighbour::Atom(hydrogen),

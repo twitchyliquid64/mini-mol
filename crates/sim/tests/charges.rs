@@ -1,4 +1,5 @@
-//! Charges on atoms: their field, and their energy.
+//! Tests for point charges: their electric field and their electrostatic
+//! energy.
 
 mod common;
 
@@ -76,7 +77,7 @@ fn from_far_off_an_ion_is_a_point_and_a_molecule_a_dipole() {
     let ethanol = reference("CCO");
     let charges = PointCharges::gasteiger(all_atom(&ethanol));
     let dipole = charges.dipole();
-    // About 1.5 debye. Ethanol's dipole is 1.7 debye, but charges at the
+    // The dipole is about 1.5 debye. Ethanol's dipole is 1.7 debye, but charges at the
     // atoms cannot show all of it.
     let debye = dipole.length() * 4.803;
     assert!((1.0..2.2).contains(&debye), "{debye}");

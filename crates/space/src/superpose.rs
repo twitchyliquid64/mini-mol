@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn nothing_does_better_than_the_fit() {
-        // A shape and a distorted copy of it at a different position.
+        // Make a shape and a distorted copy of it at a different position.
         let mut bent = shape();
         bent[3] += Vec3::new(0.4, -0.3, 0.5);
         bent[5] += Vec3::new(-0.2, 0.6, 0.1);
@@ -294,7 +294,7 @@ mod tests {
         // One pair determines only the translation.
         let one = superposition(&[(a, motion.apply(a))]).unwrap();
         assert!(one.rmsd < 1e-9);
-        // Collinear points, and three copies of one point.
+        // Test collinear points, and three copies of one point.
         let line = [a, b, c].map(|p| (p, motion.apply(p)));
         assert!(superposition(&line).unwrap().rmsd < 1e-9);
         let same = [(a, b), (a, b), (a, b)];

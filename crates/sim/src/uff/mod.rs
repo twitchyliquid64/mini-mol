@@ -239,8 +239,8 @@ impl Uff {
             let step = at[term.b] - at[term.a];
             let squared = step.length_squared();
             if squared == 0.0 {
-                // Two atoms at the same position: the repulsion is
-                // infinite and the force has no direction.
+                // The two atoms are at the same position. The repulsion is
+                // infinite, and the force has no direction.
                 energy.van_der_waals = f64::INFINITY;
                 push(term.a, UNDEFINED);
                 push(term.b, UNDEFINED);
@@ -327,8 +327,9 @@ enum BendShape {
     /// A term for any natural angle: three terms of a Fourier series,
     /// with coefficients that put the minimum at that angle.
     General { c0: f64, c1: f64, c2: f64 },
-    /// A term for the angles of a regular coordination geometry: 180°
-    /// for 1, 120° for 3, 90° for 4.
+    /// A term for the angles of a regular coordination geometry.
+    /// `Regular(n)` has its minimum at 180° for n = 1, 120° for n = 3 and
+    /// 90° for n = 4.
     Regular(u8),
 }
 

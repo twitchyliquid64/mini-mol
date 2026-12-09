@@ -49,7 +49,7 @@ pub struct ShapeArgs {
     charge: i32,
 
     /// Also calculate the energy and the charges with the Hartree–Fock
-    /// method. Slow for more than about thirty atoms
+    /// method. The calculation is slow for more than about thirty atoms
     #[arg(long)]
     hartree_fock: bool,
 
@@ -197,7 +197,7 @@ fn describe(
         if molecule.len() == 1 { "" } else { "s" }
     );
 
-    // The size of the molecule along each axis, the largest first.
+    // Report the size of the molecule along each axis, the largest first.
     if let Ok(facing) = conformer.moved(&conformer.broadside())
         && let Some((low, high)) = facing.bounds()
     {
@@ -248,7 +248,7 @@ fn describe(
             }
         },
     };
-    // The name of an atom in the component, or "an added H".
+    // Returns the name of an atom in the component, or "an added H".
     let name = |id: AtomId| match id.index() < molecule.len() {
         true => atom_name(id),
         false => "an added H".to_owned(),

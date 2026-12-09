@@ -10,7 +10,7 @@ pub(crate) struct Matrix {
 }
 
 impl Matrix {
-    /// A matrix of zeros, `side` by `side`.
+    /// Returns a matrix of zeros with `side` rows and `side` columns.
     pub(crate) fn zeros(side: usize) -> Matrix {
         Matrix {
             side,

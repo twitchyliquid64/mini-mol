@@ -3,8 +3,8 @@
 //!
 //! A file such as XYZ gives only elements and positions. The bonds follow
 //! from the distances, but the bond orders and the charges are a guess.
-//! The name of the function says so. Nothing else in this crate guesses
-//! bonds from distances.
+//! For this reason, the function name contains "guess". No other function
+//! in this crate guesses bonds from distances.
 
 use mm_core::{Atom, AtomId, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder};
 use thiserror::Error;

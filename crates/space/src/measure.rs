@@ -47,7 +47,7 @@ pub fn angle(a: Point3, vertex: Point3, b: Point3) -> Option<Angle> {
 /// ```
 pub fn dihedral(a: Point3, b: Point3, c: Point3, d: Point3) -> Option<Angle> {
     let axis = (c - b).direction()?.vector();
-    // The normals of the two planes.
+    // Calculate the normals of the two planes.
     let first = (b - a).cross(axis).direction()?.vector();
     let second = axis.cross(d - c).direction()?.vector();
     Some(Angle::from_radians(

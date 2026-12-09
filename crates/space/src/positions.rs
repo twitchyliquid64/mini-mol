@@ -81,7 +81,8 @@ impl Positions {
     ///
     /// # Panics
     ///
-    /// If `id` is out of range, which means it came from a different molecule.
+    /// Panics if `id` is out of range. This occurs when the id is from a
+    /// different molecule.
     pub fn position(&self, id: AtomId) -> Point3 {
         self.points[id]
     }
@@ -254,7 +255,7 @@ mod tests {
     fn broadside_on_is_long_across_and_thin_towards_the_eye() {
         use crate::Angle;
 
-        // A slab 8 long, 3 wide and 1 thick, in two orientations.
+        // Make a slab 8 Å long, 3 Å wide and 1 Å thick, in two orientations.
         let corners = (0..8).map(|n| {
             let side = |bit: usize, size: f64| if n >> bit & 1 == 1 { size } else { 0.0 };
             Point3::new(side(0, 1.0), side(1, 8.0), side(2, 3.0))

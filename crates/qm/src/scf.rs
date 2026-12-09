@@ -31,7 +31,7 @@ pub struct Limits {
 }
 
 impl Default for Limits {
-    /// An energy change below 10⁻⁹ hartree, a residual below 10⁻⁶, and at
+    /// Returns an energy change below 10⁻⁹ hartree, a residual below 10⁻⁶, and at
     /// most 100 iterations.
     fn default() -> Limits {
         Limits {

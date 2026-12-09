@@ -1,4 +1,4 @@
-//! `mm draw`: read a SMILES string and draw the molecule, as an SVG image
+//! `mm draw`: reads a SMILES string and draws the molecule, as an SVG image
 //! or in text.
 
 use std::io::IsTerminal;

@@ -1,4 +1,5 @@
-//! Molecules from SMILES, given a 3D guess by their layout and minimised.
+//! Tests that minimise molecules from SMILES, starting from the 3D guess
+//! of their layout.
 
 use mm_core::Molecule;
 use mm_sim::{Limits, Uff, minimise};

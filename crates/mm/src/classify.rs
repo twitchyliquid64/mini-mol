@@ -334,13 +334,13 @@ mod tests {
                 "Oc1ccccc1",
                 "kind      phenol\ngroups    aromatic ring, phenol\n",
             ),
-            // Groups of more than one type.
+            // The molecule has groups of more than one type.
             (
                 "NCCO",
                 "kind      other\ngroups    primary alcohol, primary amine\n",
             ),
-            // Atoms that are not in a known group: the nitrogen of
-            // pyridine, and water.
+            // The nitrogen of pyridine and the oxygen of water are not in a
+            // known group.
             ("c1ccncc1", "kind      other\ngroups    aromatic ring\n"),
             ("O", "kind      other\n"),
         ] {
@@ -357,7 +357,7 @@ mod tests {
              helm      PEPTIDE1{[ac].G.[Ser_PO3H2].[meA].[am]}$$$$V2.0\n\
              ends      N acetyl, C amide\nmodified  2 phosphoserine, 3 N-methylalanine\n"
         );
-        // A methyl ester, and an end that is not a named cap.
+        // The C terminus is a methyl ester, which is not a named cap.
         assert_eq!(
             described("NCC(=O)NCC(=O)OC"),
             "kind      peptide, 2 residues\nsequence  GG\nhelm      PEPTIDE1{G.G.[-OMe]}$$$$V2.0\n\

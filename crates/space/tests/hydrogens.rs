@@ -41,7 +41,8 @@ fn a_conformer_that_counts_hydrogens_is_not_all_atom() {
     let all = added.all_atom();
     assert_eq!(all.molecule().formula().to_string(), "CH4");
     assert_eq!(all.molecule().len(), 5);
-    // Four bonds of 1.09 Å, at the tetrahedral angle to each other.
+    // Each C–H bond is 1.09 Å long. Each pair of bonds has the tetrahedral
+    // angle.
     for h in 1..5 {
         let ids: Vec<_> = all.molecule().atoms().map(|atom| atom.id()).collect();
         assert!((all.distance(ids[0], ids[h]) - 1.09).abs() < 1e-9);
@@ -68,7 +69,8 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
         let ideal = component.conformer(Coordinates::Ideal).unwrap();
         let full = component.molecule();
 
-        // The component with implicit hydrogens in place of hydrogen atoms.
+        // Make a copy of the component with implicit hydrogens in place of
+        // hydrogen atoms.
         let mut builder = mm_core::MoleculeBuilder::new();
         let kept = builder.append(full, |atom| {
             let hydrogens = atom
@@ -142,7 +144,7 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
 
 #[test]
 fn a_flat_atom_gets_its_hydrogens_in_its_plane() {
-    // Planar formamide, with given positions for its heavy atoms.
+    // Formamide is planar. The test gives positions for its heavy atoms.
     let formamide = smiles::parse("NC=O").unwrap().into_molecule();
     let points = [[-1.16, -0.63, 0.0], [0.0, 0.0, 0.0], [1.08, -0.56, 0.0]];
     let positions = Positions::from_points(points.map(Point3::from)).unwrap();
@@ -160,7 +162,7 @@ fn a_flat_atom_gets_its_hydrogens_in_its_plane() {
 
 #[test]
 fn a_hydroxyl_is_staggered_against_the_bonds_next_door() {
-    // The heavy atoms of ethanol in a zigzag.
+    // The heavy atoms of ethanol are in a zigzag.
     let ethanol = smiles::parse("CCO").unwrap().into_molecule();
     let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
     let positions = Positions::from_points(points.map(Point3::from)).unwrap();
@@ -179,7 +181,7 @@ fn a_hydroxyl_is_staggered_against_the_bonds_next_door() {
 
 #[test]
 fn a_linear_atom_gets_its_hydrogen_on_its_axis() {
-    // Acetylene, with its two carbons on the x axis.
+    // The two carbons of acetylene are on the x axis.
     let acetylene = smiles::parse("C#C").unwrap().into_molecule();
     let points = [[0.0, 0.0, 0.0], [1.2, 0.0, 0.0]];
     let positions = Positions::from_points(points.map(Point3::from)).unwrap();

@@ -1,4 +1,4 @@
-//! Hartree–Fock against PySCF's.
+//! Tests that compare the Hartree–Fock results with those of PySCF.
 
 use std::time::Instant;
 
@@ -6,20 +6,21 @@ use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{BOHR, DEBYE, HartreeFock, Limits, NotComputed, hartree_fock};
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 
-/// One molecule of `tests/data/hf_reference.txt`: every hydrogen an
-/// atom, and what PySCF found for it.
+/// One molecule of `tests/data/hf_reference.txt`. Every hydrogen is an
+/// explicit atom. The other fields are the results from PySCF.
 struct Reference {
     smiles: String,
     /// The atoms, with their charges and no bonds: Hartree–Fock does not
-    /// look at bonds.
+    /// use bonds.
     molecule: Molecule,
     positions: Positions,
-    /// Hartree.
+    /// The total energy, in hartree.
     energy: f64,
     nuclear_repulsion: f64,
-    /// Debye, about the origin.
+    /// The dipole moment about the origin, in debye.
     dipole: Vec3,
-    /// Hartree per unit of charge, at [`probe`](Reference::probe).
+    /// The electrostatic potential at [`probe`](Reference::probe), in
+    /// hartree per elementary charge.
     potential: f64,
     charges: Vec<f64>,
     orbital_energies: Vec<f64>,
@@ -34,7 +35,7 @@ impl Reference {
         hartree_fock(self.all_atom(), Limits::default()).unwrap()
     }
 
-    /// Where the potential was worked out.
+    /// Returns the point at which PySCF calculated the potential.
     fn probe(&self) -> Point3 {
         self.positions.as_slice()[0] + Vec3::new(2.5, -1.5, 1.0) * BOHR
     }

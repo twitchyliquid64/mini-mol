@@ -100,7 +100,8 @@ fn real_components_barely_clash_with_themselves() {
 
 #[test]
 fn atoms_nearer_than_their_radii_clash() {
-    // Two methanes, carbon to carbon: their radii sum to 3.4 Å.
+    // The test measures between the carbons of two methanes. The sum of
+    // their radii is 3.4 Å.
     let methanes = read("C.C");
     let [a, b] = *ids(&methanes) else { panic!() };
     let apart = |distance: f64| {
@@ -112,7 +113,8 @@ fn atoms_nearer_than_their_radii_clash() {
     };
 
     assert!(apart(3.4).is_empty());
-    assert!(apart(3.1).is_empty()); // within the tolerance
+    // The overlap is within the tolerance.
+    assert!(apart(3.1).is_empty());
     let clash = apart(2.5);
     assert_eq!(clash.len(), 1);
     assert_eq!((clash[0].atoms, clash[0].distance), ((a, b), 2.5));
@@ -192,7 +194,7 @@ fn waters(distance: f64) -> (Molecule, Vec<[f64; 3]>) {
 
 #[test]
 fn a_hydrogen_bond_is_not_a_clash() {
-    // 1.9 Å from hydrogen to oxygen. The sum of their radii is 2.62 Å.
+    // The hydrogen is 1.9 Å from the oxygen. The sum of their radii is 2.62 Å.
     let (molecule, places) = waters(1.9);
     assert!(found(&molecule, &places, CLASH_TOLERANCE).is_empty());
 
@@ -238,8 +240,8 @@ fn a_hydrogen_bond_without_its_hydrogen() {
 }
 
 #[test]
-fn what_is_round_a_metal_is_not_in_its_way() {
-    // Zinc with a water 2.1 Å away, at a coordination distance.
+fn atoms_coordinated_to_a_metal_do_not_clash() {
+    // A water is 2.1 Å from a zinc, at a coordination distance.
     let zinc_water = read("[Zn+2].O");
     let places = [[0.0; 3], [2.1, 0.0, 0.0]];
     assert!(found(&zinc_water, &places, CLASH_TOLERANCE).is_empty());
@@ -249,8 +251,8 @@ fn what_is_round_a_metal_is_not_in_its_way() {
 
 #[test]
 fn clashes_between_two_parts() {
-    // Ethane, and a methane pushed into one of its carbons. A filter for
-    // pairs with one atom in each part keeps that clash.
+    // Put a methane 2.4 Å from a carbon of ethane. A filter for pairs with
+    // one atom in each part keeps that clash.
     let molecule = read("CC.C");
     let [_, near, methane] = *ids(&molecule) else {
         panic!()

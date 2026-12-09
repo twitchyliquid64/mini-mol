@@ -342,9 +342,9 @@ pub fn perceive_stereo(
         let read = (bond.order() == BondOrder::Double)
             .then_some(())
             .and_then(|()| {
-                // The molecule checks the geometry against the lowest
-                // neighbour of each end. Read the geometry against the
-                // same neighbours.
+                // `Conformer::new` measures the geometry from the neighbour
+                // with the lowest id at each end. Use the same neighbours
+                // here.
                 let x = reference(molecule, a, b)?;
                 let y = reference(molecule, b, a)?;
                 let geometry = shown_geometry(positions, x, (a, b), y)?;

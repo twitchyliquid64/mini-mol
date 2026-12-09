@@ -52,7 +52,7 @@ impl Rigid {
     /// The sign follows the right-hand rule: in a view from the tip of
     /// the axis towards the origin, a positive angle is anticlockwise.
     pub fn rotation(axis: Direction, angle: Angle) -> Rigid {
-        // Rodrigues' formula.
+        // This is Rodrigues' rotation formula.
         let Vec3 { x, y, z } = axis.vector();
         let (sin, cos) = (angle.sin(), angle.cos());
         let t = 1.0 - cos;
@@ -225,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_changes_shape_or_hand() {
+    fn a_rigid_motion_keeps_distances_and_chirality() {
         let motion = some_motion();
         let [a, b, c, d] = [
             [0.0, 0.0, 0.0],

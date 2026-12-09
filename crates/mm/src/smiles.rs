@@ -1,4 +1,4 @@
-//! `mm smiles`: read a SMILES string and describe the molecule.
+//! `mm smiles`: reads a SMILES string and describes the molecule.
 
 use std::process::ExitCode;
 

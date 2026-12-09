@@ -9,7 +9,8 @@
 /// rotations repeat until the off-diagonal entries are negligible, for
 /// at most 64 sweeps.
 pub(crate) fn eigenvectors<const N: usize>(mut a: [[f64; N]; N]) -> ([f64; N], [[f64; N]; N]) {
-    // The eigenvectors as columns: the product of all rotations so far.
+    // This matrix holds the eigenvectors as columns. It is the product of
+    // all rotations so far.
     let mut vectors = [[0.0; N]; N];
     for (i, row) in vectors.iter_mut().enumerate() {
         row[i] = 1.0;

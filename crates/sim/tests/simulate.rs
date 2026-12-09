@@ -1,4 +1,4 @@
-//! Shapes minimised and molecules set moving.
+//! Tests for energy minimisation and molecular dynamics.
 
 mod common;
 
@@ -34,7 +34,8 @@ fn ethane_settles_into_its_shape() {
 
     let settled = Conformer::new(&ethane.molecule, &found.positions).unwrap();
     let ids: Vec<_> = ethane.molecule.atoms().map(|atom| atom.id()).collect();
-    // UFF's C-C and C-H bond lengths and its tetrahedral carbon.
+    // Check the UFF C–C and C–H bond lengths and the tetrahedral angle at
+    // carbon.
     assert!((settled.distance(ids[0], ids[1]) - 1.514).abs() < 0.01);
     assert!((settled.distance(ids[0], ids[2]) - 1.11).abs() < 0.01);
     let angle = settled.angle(ids[2], ids[0], ids[1]).unwrap().degrees();
@@ -66,7 +67,7 @@ fn a_fire_stepped_by_hand_matches_minimise() {
 
 #[test]
 fn bonded_atoms_at_one_position_do_not_converge() {
-    // Ethane with the second carbon moved onto the first. The bond between
+    // Move the second carbon of ethane onto the first. The bond between
     // them has no direction, so the force on them is undefined.
     let ethane = reference("CC");
     let uff = Uff::assign(all_atom(&ethane)).unwrap();
@@ -108,9 +109,9 @@ fn heating_gives_the_centre_of_mass_no_velocity() {
 
 #[test]
 fn an_isotope_has_the_mass_of_its_mass_number() {
-    // HD stretched beyond its natural length. The bond pulls both atoms
-    // with equal force, so each moves by a distance inversely
-    // proportional to its mass.
+    // The HD molecule is stretched beyond its natural length. The bond
+    // pulls both atoms with equal force, so each atom moves by a distance
+    // inversely proportional to its mass.
     let molecule = mm_parse::smiles::parse("[2H][H]").unwrap().into_molecule();
     let start = Positions::from_points([Point3::ORIGIN, Point3::new(1.0, 0.0, 0.0)]).unwrap();
     let all = AllAtom::new(Conformer::new(&molecule, &start).unwrap()).unwrap();
@@ -133,8 +134,9 @@ fn benzene_settles_flat_and_regular() {
     let ids: Vec<_> = benzene.molecule.atoms().map(|atom| atom.id()).collect();
     for i in 0..6 {
         let (a, b, c, d) = (ids[i], ids[(i + 1) % 6], ids[(i + 2) % 6], ids[(i + 3) % 6]);
-        // A little longer than the natural bond length of 1.379 Å. The atoms
-        // across the ring push each other apart.
+        // Each bond is a little longer than the natural length of 1.379 Å.
+        // The van der Waals terms between atoms across the ring push them
+        // apart.
         assert!((settled.distance(a, b) - 1.40).abs() < 0.01);
         assert!((settled.angle(a, b, c).unwrap().degrees() - 120.0).abs() < 0.5);
         assert!(settled.dihedral(a, b, c, d).unwrap().degrees().abs() < 0.5);
@@ -142,7 +144,7 @@ fn benzene_settles_flat_and_regular() {
 }
 
 #[test]
-fn a_minimised_centre_keeps_its_hand() {
+fn a_minimised_centre_keeps_its_chirality() {
     let alanine = reference("C[C@H](N)C(=O)O");
     assert_eq!(alanine.molecule.stereocentres().len(), 0);
     // The reference has no stated stereo. Read it from the shape.

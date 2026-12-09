@@ -1,4 +1,4 @@
-//! `mm standardise` and `mm tautomers`: read a SMILES string and print its
+//! `mm standardise` and `mm tautomers`: reads a SMILES string and prints its
 //! standard form, a parent, or its tautomers.
 
 use std::process::ExitCode;
@@ -64,8 +64,10 @@ const CLEANUP: [Step; 3] = [
 /// standard form.
 ///
 /// The super parent removes the isotopes and the stereo configurations
-/// between two of its operations. This sequence has that change in its
-/// last step, which is the complete operation on the input.
+/// between two of its operations. This list cannot show that change as
+/// one step. For the super parent, the list is that of the charge parent.
+/// [`stages`] adds the complete super parent of the input as the last
+/// stage.
 fn steps(parent: Option<Parent>) -> Vec<Step> {
     let largest: Step = ("largest_fragment", |m| {
         largest_fragment(m, StandardiseOptions::default())

@@ -70,7 +70,7 @@ pub fn surface(conformer: Conformer<'_>, probe: f64, dots: usize) -> Vec<Surface
     let mut found = Vec::new();
     for (atom, centre) in conformer.iter() {
         let reach = radius[atom];
-        // The atoms whose spheres can cover part of this sphere.
+        // Find the atoms whose spheres can cover part of this sphere.
         let around: Vec<(Point3, f64)> = grid
             .within(centre, reach + widest)
             .filter(|near| near.atom != atom)
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn an_atom_shut_in_shows_nothing() {
-        // A hydrogen with a xenon close on each of six sides.
+        // Put a xenon atom close to the hydrogen on each of its six sides.
         let mut elements = vec![Element::Hydrogen];
         elements.extend([Element::Xenon; 6]);
         let cage = atoms(&elements);

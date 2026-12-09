@@ -61,7 +61,7 @@ fn convert(args: &ConvertArgs) -> Result<Vec<String>, String> {
     let (entries, mut problems) = match std::fs::read_to_string(&path) {
         Ok(text) => structures::read(&text, Format::of(&path)?, args.charge)
             .map_err(|e| format!("{}: {e}", path.display()))?,
-        // Not a file that can be read: try the input as SMILES.
+        // The input is not a readable file. Try to parse it as SMILES.
         Err(read_error) => match smiles::parse(&args.input) {
             Ok(_) => structures::read(&args.input, Format::Smiles, 0)?,
             Err(_) => return Err(format!("cannot read {}: {read_error}", path.display())),

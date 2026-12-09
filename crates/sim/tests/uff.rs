@@ -1,4 +1,5 @@
-//! The Universal Force Field against RDKit's, and against itself.
+//! Tests that compare UFF with the RDKit implementation, and that compare
+//! its forces with its energy.
 
 mod common;
 
@@ -12,7 +13,7 @@ fn assign(reference: &Reference) -> Uff {
     Uff::assign(AllAtom::new(conformer).unwrap()).unwrap()
 }
 
-/// The types of the atoms that are not hydrogens.
+/// Returns the UFF types of the atoms that are not hydrogens.
 fn heavy_types(smiles: &str) -> Vec<&'static str> {
     let reference = references()
         .into_iter()
@@ -181,7 +182,7 @@ fn every_kind_of_term_is_there_for_what_has_it() {
 
 #[test]
 fn an_atom_with_no_type_is_named_before_anything_is_worked_out() {
-    // A carbon with five hydrogens.
+    // Make a carbon with five hydrogens.
     let mut builder = MoleculeBuilder::new();
     let bare = |element| Atom {
         hydrogens: Some(0),

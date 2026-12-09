@@ -61,7 +61,7 @@ fn stereo_error(molecule: &Molecule, positions: &Positions) -> mm_space::StereoM
 }
 
 #[test]
-fn a_conformer_has_the_hand_its_molecule_states() {
+fn a_conformer_has_the_chirality_its_molecule_specifies() {
     let left = read("F[C@](Cl)(Br)I");
     let right = read("F[C@@](Cl)(Br)I");
     let unstated = read("FC(Cl)(Br)I");
@@ -100,7 +100,7 @@ fn the_same_centre_however_it_is_written() {
 }
 
 #[test]
-fn moving_a_conformer_keeps_its_hand() {
+fn moving_a_conformer_keeps_its_chirality() {
     let molecule = read("F[C@](Cl)(Br)I");
     let positions = by_element(&molecule, &HALOGENS);
     let axis = Vec3::new(0.3, -1.0, 2.0).direction().unwrap();
@@ -150,7 +150,8 @@ fn stereo_is_read_from_coordinates() {
 
 #[test]
 fn a_hydrogen_held_as_a_count_is_opposite_the_rest() {
-    // The same positions with no iodine. A hydrogen takes its corner.
+    // Use the same positions without the iodine. An implicit hydrogen is at
+    // the corner of the iodine.
     let stated = read("F[C@H](Cl)Br");
     let unstated = read("FC(Cl)Br");
     let positions = by_element(&unstated, &HALOGENS);
@@ -187,7 +188,7 @@ fn a_hydrogen_held_as_a_count_is_opposite_the_rest() {
 }
 
 #[test]
-fn a_flat_centre_shows_no_hand() {
+fn a_flat_centre_has_no_chirality() {
     let flat = [
         (Element::Fluorine, [1.0, 0.0, 0.0]),
         (Element::Chlorine, [0.0, 1.0, 0.0]),
