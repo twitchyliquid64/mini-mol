@@ -16,7 +16,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-qm` (`crates/qm`) | Restricted Hartree–Fock in the STO-3G basis for hydrogen to argon. This crate is a demonstration. |
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
-| `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`. |
+| `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
 | `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, reactive sites. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
@@ -346,6 +346,30 @@ let pyridinol = smiles::parse("Oc1ccccn1").unwrap().into_molecule();
 let found = tautomers(&pyridinol, options).unwrap();
 assert_eq!(found.molecules().len(), 3);
 assert_eq!(canonical(found.canonical()), "O=c1cccc[nH]1");
+```
+
+Give the main protonation state of a molecule in water at a given pH (`mm-standardise`). The sites and their pKa values come from a table of ionisable groups. A charge shifts the pKa of the sites of the same kind near it:
+
+```rust
+use mm_parse::smiles;
+use mm_standardise::{Ph, protonate};
+
+let canonical = |m: &mm_core::Molecule| smiles::write_canonical(m).unwrap();
+
+// Lysine at pH 7.4: two ammonium groups and a carboxylate.
+let lysine = smiles::parse("NCCCC[C@H](N)C(=O)O").unwrap().into_molecule();
+let found = protonate(&lysine, Ph::PHYSIOLOGICAL).unwrap();
+assert_eq!(canonical(found.molecule()), "[NH3+]CCCC[C@H]([NH3+])C([O-])=O");
+
+// The first nitrogen of piperazine shifts the pKa of the second below 7.4.
+let piperazine = smiles::parse("C1CNCCN1").unwrap().into_molecule();
+let found = protonate(&piperazine, Ph::PHYSIOLOGICAL).unwrap();
+assert_eq!(canonical(found.molecule()), "C1C[NH2+]CCN1");
+assert_eq!(found.sites().iter().filter(|s| s.is_charged()).count(), 1);
+
+// At pH 3, both nitrogens are protonated.
+let found = protonate(&piperazine, Ph::new(3.0).unwrap()).unwrap();
+assert_eq!(canonical(found.molecule()), "C1C[NH2+]CC[NH2+]1");
 ```
 
 ### Three dimensions
@@ -907,6 +931,10 @@ $ mm tautomers 'Oc1ccccn1'
 102  O=c1cccc[nH]1
 100  Oc1ccccn1
   6  O=C1CC=CC=N1
+$ mm protonate --sites 'NCC(=O)O glycine'
+[NH3+]CC([O-])=O
+  N#1   base   9.6  +  0.99  α-amino acid
+  O#5   acid   2.3  -  1.00  α-amino acid
 ```
 
 ```console

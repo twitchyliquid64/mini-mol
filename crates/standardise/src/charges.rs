@@ -22,7 +22,7 @@ use crate::fold::fold_hydrogens;
 /// # Panics
 ///
 /// Panics if the pattern is not valid SMARTS. A test parses each table.
-fn pattern(name: &str, smarts: &str) -> Query {
+pub(crate) fn pattern(name: &str, smarts: &str) -> Query {
     smarts::parse(smarts)
         .unwrap_or_else(|error| panic!("the pattern of {name} is not valid: {error}"))
 }
@@ -327,7 +327,10 @@ fn corrected(molecule: &Molecule) -> Molecule {
 /// Returns `molecule` after each atom of `moves` gains (`1`) or loses
 /// (`-1`) one hydrogen as H⁺. The charge of the atom changes by the same
 /// number.
-fn moved(molecule: &Molecule, moves: impl IntoIterator<Item = (AtomId, i8)>) -> Molecule {
+pub(crate) fn moved(
+    molecule: &Molecule,
+    moves: impl IntoIterator<Item = (AtomId, i8)>,
+) -> Molecule {
     let mut atoms: AtomMap<Atom> = molecule.atoms().map(|atom| *atom).collect();
     for (id, by) in moves {
         atoms[id] = changed(atoms[id], by, by);

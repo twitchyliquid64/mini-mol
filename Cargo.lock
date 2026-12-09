@@ -269,6 +269,7 @@ dependencies = [
  "mm-core",
  "mm-parse",
  "mm-query",
+ "thiserror",
 ]
 
 [[package]]

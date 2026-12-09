@@ -9,6 +9,7 @@ mod descriptors;
 mod draw;
 mod find;
 mod locate;
+mod protonate;
 mod react;
 mod shape;
 mod smiles;
@@ -105,6 +106,15 @@ enum Command {
                       mm standardise --parent super --steps '[Na+].[O-]c1ccccn1'"
     )]
     Standardise(standardise::StandardiseArgs),
+    /// Give the protonation state of a molecule in water at a given pH
+    #[command(
+        long_about = "Read a SMILES string and print the canonical SMILES of the main protonation state of the molecule in water at a given pH (7.4 if --ph is not given): carboxylic acids lose a hydrogen and amines gain one where the pH makes them charged.\n\n\
+                      The command finds the acid and base sites of the neutral form of the molecule from a table of ionisable groups, each with a typical pKa from standard tables. It then charges the sites one at a time, the site furthest past its pKa first. Each charge shifts the pKa of the sites of the same kind near it, so the second nitrogen of piperazine stays neutral at pH 7.4. The pKa of a group is not calculated for the molecule, so a value can differ from the measured pKa by a unit or more. The result does not depend on the charges of the input: acetic acid and acetate give the same result.\n\n\
+                      With --sites, each site is listed: the atom, acid or base, the pKa with the shifts from the other charges, the charge of the site in the result, the fraction of the site that is charged at the pH, and the group. A fraction near 0.5 shows a site with both states in similar amounts.\n\n   \
+                      mm protonate 'NCCCC[C@H](N)C(=O)O lysine'\n   \
+                      mm protonate --ph 3 --sites 'C1CNCCN1'"
+    )]
+    Protonate(protonate::ProtonateArgs),
     /// List the tautomers of a SMILES string, with their scores
     #[command(
         long_about = "Read a SMILES string and list its tautomers: the molecules that differ from it in the position of a hydrogen and of the double bonds, as a ketone and its enol do. Each line gives the score of a tautomer and its canonical SMILES. The canonical tautomer, which has the highest score, is first.\n\nThe transforms and the score are those of RDKit. The score prefers aromatic rings and bonds such as C=O. It selects one tautomer in the same way for every input. It does not measure stability. The aromaticity comes from Hückel's rule, and a tie between two tautomers is decided by mini-mol's canonical SMILES, so the canonical tautomer of a few molecules is not that of RDKit.\n\nA centre or a double bond that takes part in a transform loses its stereo. The search stops at 1,000 tautomers and prints a note.\n\n   \
@@ -137,6 +147,7 @@ fn main() -> ExitCode {
         Command::Convert(args) => convert::run(args),
         Command::Standardise(args) => standardise::run(args),
         Command::Tautomers(args) => standardise::run_tautomers(args),
+        Command::Protonate(args) => protonate::run(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,

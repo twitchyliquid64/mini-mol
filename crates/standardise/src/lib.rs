@@ -18,6 +18,10 @@
 //!   [`canonical_tautomer`] selects the tautomer with the highest score.
 //! - [`fragment_parent`], [`charge_parent`], [`tautomer_parent`] and
 //!   [`super_parent`] combine the steps above.
+//! - [`protonate`] gives the main protonation state of the molecule in
+//!   water at a given pH. [`ionisable_sites`] lists the acid and base
+//!   sites with their pKa values. RDKit has no such operation. The pKa
+//!   values come from standard tables.
 //!
 //! The test `tests/rdkit.rs` compares the results with RDKit for several
 //! hundred molecules.
@@ -29,6 +33,7 @@ mod fragments;
 mod metals;
 mod normalise;
 mod pipeline;
+mod protonation;
 mod rules;
 mod score;
 mod tautomers;
@@ -38,6 +43,10 @@ pub use fragments::{FragmentChoice, FragmentSize, largest_fragment, remove_fragm
 pub use metals::disconnect_metals;
 pub use normalise::normalise;
 pub use pipeline::{charge_parent, cleanup, fragment_parent, super_parent, tautomer_parent};
+pub use protonation::{
+    IonisableSite, Ph, PhOutOfRange, Pka, Protonation, SiteKind, SiteState, ionisable_sites,
+    protonate,
+};
 pub use score::tautomer_score;
 pub use tautomers::{TautomerSearch, Tautomers, canonical_tautomer, tautomers};
 
