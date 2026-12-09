@@ -2,9 +2,9 @@
 
 use std::num::NonZeroUsize;
 
-use mm_core::{Aromaticity, Element, Molecule, MoleculeBuilder, Winding};
+use mm_core::{Aromaticity, Element, Geometry, Molecule, MoleculeBuilder, Winding};
 use mm_query::{
-    AtomPrimitive as A, BondPrimitive as B, Expr, MatchOptions, Query, QueryBuilder,
+    AtomPrimitive as A, BondPrimitive as B, Expr, MatchOptions, Query, QueryBuilder, QueryError,
     QueryNeighbour, Stereo, Target, Uniqueness,
 };
 
@@ -385,4 +385,123 @@ fn a_target_needs_known_hydrogens() {
     let molecule = b.build(mm_core::Hydrogens::AsStated).unwrap();
     assert!(Target::new(&molecule).is_err());
     assert!(Target::new(&molecule.infer_hydrogens()).is_ok());
+}
+
+#[test]
+fn a_molecule_query_keeps_the_stereo_of_a_left_out_hydrogen_atom() {
+    let checked = MatchOptions {
+        stereo: Stereo::Checked,
+        ..MatchOptions::default()
+    };
+    // The hydrogen is trans to F, so Cl is cis to F.
+    let cis = query_of("[H]/C(Cl)=C/F");
+    assert_eq!(count_with(&cis, "Cl/C=C\\F", checked), 1);
+    assert_eq!(count_with(&cis, "Cl/C=C/F", checked), 0);
+    // L-alanine, with its hydrogen as an atom of the query.
+    let l_alanine = query_of("[H][C@](N)(C)C(=O)O");
+    assert_eq!(count_with(&l_alanine, "N[C@@H](C)C(=O)O", checked), 1);
+    assert_eq!(count_with(&l_alanine, "N[C@H](C)C(=O)O", checked), 0);
+}
+
+#[test]
+fn a_target_tells_which_atoms_are_aromatic() {
+    let pyridine = mol("c1ccncc1");
+    let target = Target::new(&pyridine).unwrap();
+    assert!(pyridine.atoms().all(|a| target.is_aromatic_atom(a.id())));
+    let toluene = mol("Cc1ccccc1");
+    let target = Target::new(&toluene).unwrap();
+    let aromatic: Vec<bool> = toluene
+        .atoms()
+        .map(|a| target.is_aromatic_atom(a.id()))
+        .collect();
+    assert_eq!(aromatic, [false, true, true, true, true, true, true]);
+}
+
+#[test]
+fn the_target_rule_decides_which_atoms_are_aromatic() {
+    // Cyclooctatetraene written aromatic fails Hückel's rule.
+    let molecule = mol("c1ccccccc1");
+    let first = molecule.atoms().next().unwrap().id();
+    let huckel = Target::with_aromaticity(&molecule, Aromaticity::Huckel).unwrap();
+    assert!(!huckel.is_aromatic_atom(first));
+    let stated = Target::with_aromaticity(&molecule, Aromaticity::StatedOrHuckel).unwrap();
+    assert!(stated.is_aromatic_atom(first));
+}
+
+#[test]
+fn a_query_bond_needs_two_distinct_unbonded_atoms_of_the_query() {
+    let mut other = QueryBuilder::new();
+    let [_, _, stray] = [C; 3].map(|e| other.add_atom(element(e)));
+    let mut b = QueryBuilder::new();
+    let c = b.add_atom(element(C));
+    let o = b.add_atom(element(O));
+    assert_eq!(
+        b.add_bond(c, stray, B::Single),
+        Err(QueryError::UnknownAtom(stray))
+    );
+    assert_eq!(b.set_class(stray, 1), Err(QueryError::UnknownAtom(stray)));
+    assert_eq!(b.add_bond(c, c, B::Single), Err(QueryError::SelfBond(c)));
+    b.add_bond(c, o, B::Single).unwrap();
+    assert_eq!(
+        b.add_bond(o, c, B::Double),
+        Err(QueryError::DuplicateBond(o, c))
+    );
+}
+
+#[test]
+fn a_query_centre_needs_three_bonded_atoms_and_one_chirality() {
+    // A carbon with N, O and F, and the fourth neighbour left open.
+    let mut b = QueryBuilder::new();
+    let centre = b.add_atom(element(C));
+    let [n, o, f] = [N, O, Element::Fluorine].map(|e| b.add_atom(element(e)));
+    let unbonded = b.add_atom(element(C));
+    for x in [n, o, f] {
+        b.add_bond(centre, x, B::Single).unwrap();
+    }
+    let atom = QueryNeighbour::Atom;
+    let other = QueryNeighbour::Other;
+    let invalid = Err(QueryError::InvalidCentre(centre));
+    let clockwise = Winding::Clockwise;
+    // Two neighbours left open.
+    let two_open = [atom(n), atom(o), other, other];
+    assert_eq!(b.set_chirality(centre, two_open, clockwise), invalid);
+    // The same atom twice.
+    let repeated = [atom(n), atom(n), atom(o), other];
+    assert_eq!(b.set_chirality(centre, repeated, clockwise), invalid);
+    // An atom that is not bonded to the centre.
+    let not_bonded = [atom(n), atom(o), atom(unbonded), other];
+    assert_eq!(b.set_chirality(centre, not_bonded, clockwise), invalid);
+
+    let valid = [atom(n), atom(o), atom(f), other];
+    b.set_chirality(centre, valid, clockwise).unwrap();
+    assert_eq!(
+        b.set_chirality(centre, valid, Winding::Anticlockwise),
+        Err(QueryError::DuplicateCentre(centre))
+    );
+}
+
+#[test]
+fn a_query_double_bond_configuration_needs_a_neighbour_at_each_end() {
+    // F-C=C-Cl.
+    let mut b = QueryBuilder::new();
+    let [f, c1, c2, cl] =
+        [Element::Fluorine, C, C, Element::Chlorine].map(|e| b.add_atom(element(e)));
+    b.add_bond(f, c1, B::Single).unwrap();
+    b.add_bond(c1, c2, B::Double).unwrap();
+    b.add_bond(c2, cl, B::Single).unwrap();
+    // The other end of the bond is not a neighbour beside it.
+    assert_eq!(
+        b.set_double_bond((c1, c2), (c2, cl), Geometry::Cis),
+        Err(QueryError::InvalidDoubleBond)
+    );
+    // F and C2 are not bonded.
+    assert_eq!(
+        b.set_double_bond((f, c2), (c1, cl), Geometry::Cis),
+        Err(QueryError::InvalidDoubleBond)
+    );
+    b.set_double_bond((c1, f), (c2, cl), Geometry::Cis).unwrap();
+    assert_eq!(
+        b.set_double_bond((c2, cl), (c1, f), Geometry::Trans),
+        Err(QueryError::DuplicateDoubleBond)
+    );
 }

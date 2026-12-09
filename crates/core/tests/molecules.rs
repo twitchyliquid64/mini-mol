@@ -239,3 +239,82 @@ fn cyclohexane_is_one_ring() {
         BTreeMap::from([(Element::Hydrogen, 12), (Element::Carbon, 6)])
     );
 }
+
+/// Methanol with its hydrogens as atoms of their own. Returns the molecule,
+/// the carbon and the oxygen.
+fn methanol_explicit() -> (Molecule, AtomId, AtomId) {
+    let mut b = MoleculeBuilder::new();
+    let c = b.add_atom(with_h(Element::Carbon, 0));
+    let o = b.add_atom(with_h(Element::Oxygen, 0));
+    b.add_bond(c, o, BondOrder::Single).unwrap();
+    for heavy in [c, c, c, o] {
+        let h = b.add_atom(with_h(Element::Hydrogen, 0));
+        b.add_bond(heavy, h, BondOrder::Single).unwrap();
+    }
+    (b.build(Hydrogens::AsStated).unwrap(), c, o)
+}
+
+#[test]
+fn heavy_neighbours_leave_out_hydrogen_atoms() {
+    let (mol, c, o) = methanol_explicit();
+    let heavy = |id| -> Vec<AtomId> { mol.atom(id).heavy_neighbours().map(|a| a.id()).collect() };
+    assert_eq!(heavy(c), [o]);
+    assert_eq!(heavy(o), [c]);
+    assert_eq!(mol.atom(c).neighbours().count(), 4);
+}
+
+#[test]
+fn the_formula_of_an_ion_keeps_its_charge() {
+    // Acetate, CH3-C(=O)-O⁻.
+    let mut b = MoleculeBuilder::new();
+    let methyl = b.add_atom(with_h(Element::Carbon, 3));
+    let carboxyl = b.add_atom(with_h(Element::Carbon, 0));
+    let carbonyl = b.add_atom(with_h(Element::Oxygen, 0));
+    let oxide = b.add_atom(Atom {
+        charge: -1,
+        ..with_h(Element::Oxygen, 0)
+    });
+    b.add_bond(methyl, carboxyl, BondOrder::Single).unwrap();
+    b.add_bond(carboxyl, carbonyl, BondOrder::Double).unwrap();
+    b.add_bond(carboxyl, oxide, BondOrder::Single).unwrap();
+    let formula = b.build(Hydrogens::AsStated).unwrap().formula();
+    // The written formula does not show the charge.
+    assert_eq!(formula.to_string(), "C2H3O2");
+    assert_eq!(formula.charge(), -1);
+}
+
+/// The skeleton of methanol, C-O, with unknown hydrogen counts.
+fn methanol_skeleton() -> Molecule {
+    let mut b = MoleculeBuilder::new();
+    let c = b.add_atom(Element::Carbon);
+    let o = b.add_atom(Element::Oxygen);
+    b.add_bond(c, o, BondOrder::Single).unwrap();
+    b.build(Hydrogens::AsStated).unwrap()
+}
+
+#[test]
+fn an_unknown_hydrogen_count_adds_no_hydrogens_to_the_formula() {
+    let skeleton = methanol_skeleton();
+    assert!(skeleton.atoms().all(|a| a.hydrogens.is_none()));
+    assert_eq!(skeleton.formula().to_string(), "CO");
+}
+
+#[test]
+fn functions_that_need_hydrogen_counts_refuse_unknown_counts() {
+    let skeleton = methanol_skeleton();
+    assert!(skeleton.check_hydrogens().is_err());
+    assert!(skeleton.possible_stereo().is_err());
+    assert!(skeleton.effective_stereo().is_err());
+    assert!(skeleton.canonical_ranking().is_err());
+    assert!(skeleton.canonical_form().is_err());
+    let methanol = skeleton.infer_hydrogens();
+    assert!(methanol.check_hydrogens().is_ok());
+    assert!(methanol.canonical_ranking().is_ok());
+}
+
+#[test]
+fn an_unknown_hydrogen_count_matches_only_an_unknown_count() {
+    let skeleton = methanol_skeleton();
+    assert!(skeleton.is_same_molecule(&methanol_skeleton()));
+    assert!(!skeleton.is_same_molecule(&methanol_skeleton().infer_hydrogens()));
+}

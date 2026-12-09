@@ -272,4 +272,15 @@ mod tests {
         assert_eq!(symbols[n], "N");
         assert_eq!(symbols.get(n), Some(&"N"));
     }
+
+    #[test]
+    fn get_returns_none_for_an_id_from_a_larger_molecule() {
+        let mut b = MoleculeBuilder::new();
+        b.add_atom(Element::Carbon);
+        let small = b.build(Hydrogens::AsStated).unwrap();
+        let mut b = MoleculeBuilder::new();
+        let [_, _, third] = [Element::Carbon; 3].map(|e| b.add_atom(e));
+        let map = AtomMap::new(&small, 0);
+        assert_eq!(map.get(third), None);
+    }
 }

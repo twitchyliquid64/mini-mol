@@ -207,6 +207,38 @@ fn heteroaromatic_five_and_six_rings() {
     // Pyrrole N keeps its given hydrogen.
     let pyridine = molecule("N C C C C C", &cycle(6, ':')).infer_hydrogens();
     assert_eq!(pyridine.atoms().next().unwrap().hydrogens, Some(0));
+    let pyrrole = molecule("NH C C C C", &cycle(5, ':')).infer_hydrogens();
+    assert_eq!(pyrrole.atoms().next().unwrap().hydrogens, Some(1));
+}
+
+#[test]
+fn aromatic_cations_have_a_kekule_form() {
+    // The N⁺ of pyridinium has the valence of carbon, so it needs a double
+    // bond. The C⁺ of tropylium has the valence of boron, so it needs none
+    // and its p orbital is empty.
+    for (name, atoms, ring) in [
+        ("pyridinium", "NH+ C C C C C", 6),
+        ("tropylium", "CH+ C C C C C C", 7),
+    ] {
+        let mol = molecule(atoms, &cycle(ring, ':')).infer_hydrogens();
+        check_invariants(&mol);
+        assert_eq!(doubles(&mol), 3, "{name}");
+        assert_eq!(pi_counts(&mol), [Some(6)], "{name}");
+        assert_eq!(huckels(&mol), [Huckel::Aromatic], "{name}");
+    }
+}
+
+#[test]
+fn a_kekule_error_names_the_group_that_has_no_form() {
+    // Benzene (atoms 0 to 5) has a Kekulé form. The pyrrole ring without
+    // its hydrogen (atoms 6 to 10) has none.
+    let Err(BuildError::Kekule(err)) = build(
+        "C C C C C C N C C C C",
+        "0:1 1:2 2:3 3:4 4:5 5:0 6:7 7:8 8:9 9:10 10:6",
+    ) else {
+        panic!("built, or refused for something else");
+    };
+    assert_eq!(err.atom.index(), 6);
 }
 
 #[test]
@@ -474,4 +506,71 @@ fn cubane_has_all_six_faces() {
     check_invariants(&cubane);
     assert_eq!(ring_sizes(&cubane), [4; 6]);
     assert!(cubane.atoms().all(|a| a.rings().count() == 3));
+}
+
+/// Returns naphthalene from aromatic bonds, with the bonds as pairs of atom
+/// indices. Atoms 4 and 5 are the fusion atoms.
+fn naphthalene() -> (Molecule, Vec<(usize, usize)>) {
+    let bonds = [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 4),
+        (4, 5),
+        (5, 0),
+        (4, 6),
+        (6, 7),
+        (7, 8),
+        (8, 9),
+        (9, 5),
+    ];
+    let text: Vec<_> = bonds.iter().map(|(a, b)| format!("{a}:{b}")).collect();
+    let mol = molecule("C C C C C C C C C C", &text.join(" ")).infer_hydrogens();
+    (mol, bonds.to_vec())
+}
+
+#[test]
+fn skeleton_mappings_return_each_symmetry_of_the_system() {
+    let (mol, skeleton) = naphthalene();
+    let [system] = mol.ring_systems() else {
+        panic!()
+    };
+    // The graph of naphthalene has four symmetries: the identity, two
+    // reflections and a rotation by 180°.
+    let mappings = system.skeleton_mappings(&mol, &skeleton, 100);
+    assert_eq!(mappings.len(), 4);
+    let atoms = system.atoms();
+    for mapping in &mappings {
+        assert!(skeleton.iter().all(|&(a, b)| {
+            mol.bond_between(atoms[mapping[a]], atoms[mapping[b]])
+                .is_some()
+        }));
+    }
+    assert_eq!(system.skeleton_mappings(&mol, &skeleton, 1).len(), 1);
+}
+
+#[test]
+fn a_skeleton_of_a_different_shape_has_no_mappings() {
+    let (mol, _) = naphthalene();
+    let [system] = mol.ring_systems() else {
+        panic!()
+    };
+    let benzene: Vec<_> = (0..6).map(|i| (i, (i + 1) % 6)).collect();
+    assert!(system.skeleton_mappings(&mol, &benzene, 100).is_empty());
+    // Ten atoms and eleven bonds, as in naphthalene, but in two parts: a
+    // complete graph of four atoms and a chain of six atoms.
+    let parts = [
+        (0, 1),
+        (0, 2),
+        (0, 3),
+        (1, 2),
+        (1, 3),
+        (2, 3),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 8),
+        (8, 9),
+    ];
+    assert!(system.skeleton_mappings(&mol, &parts, 100).is_empty());
 }
