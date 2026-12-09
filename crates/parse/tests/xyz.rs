@@ -141,3 +141,18 @@ fn line_errors_that_are_not_coordinates() {
         (1, ErrorKind::InvalidCount("3 atoms".to_owned()))
     );
 }
+
+#[test]
+fn implicit_hydrogens_are_not_written() {
+    let ethanol = smiles::parse("CCO").unwrap().into_molecule();
+    let frame = &xyz::parse("3\n\nC 0 0 0\nC 1.5 0 0\nO 2 1.4 0\n").unwrap()[0];
+    let positions = frame.positions_for(&ethanol).unwrap();
+    let text = xyz::write(Conformer::new(&ethanol, &positions).unwrap(), "ethanol");
+    let [written] = &xyz::parse(&text).unwrap()[..] else {
+        panic!("one frame:\n{text}")
+    };
+    assert_eq!(
+        written.elements,
+        [Element::Carbon, Element::Carbon, Element::Oxygen]
+    );
+}

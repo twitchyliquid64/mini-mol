@@ -230,3 +230,17 @@ fn more_than_999_atoms_is_too_large() {
         999
     );
 }
+
+#[test]
+fn only_the_first_lines_of_the_title_and_comment_are_written() {
+    let molecule = smiles::parse("CCO").unwrap().into_molecule();
+    let header = Header {
+        title: "ethanol\nsecond line",
+        comment: "made by a test\nsecond line",
+    };
+    let written = molfile::write(&molecule, &header).unwrap();
+    let read = molfile::parse(&written).unwrap();
+    assert_eq!(read.title(), "ethanol");
+    assert_eq!(read.comment(), "made by a test");
+    assert!(read.molecule().is_same_molecule(&molecule));
+}

@@ -157,3 +157,21 @@ fn whitespace_after_the_last_dollars_gives_no_record() {
     let spaced = text.replace("$$$$\n", "$$$$  \n");
     assert_eq!(sdf::parse(&format!("{spaced}{spaced}")).unwrap().len(), 2);
 }
+
+#[test]
+fn parse_returns_the_first_error() {
+    let broken = record("CC", &[]).replace("  1  2  1  0", "  1  9  1  0");
+    let first = record("CCO", &[]);
+    let text = [first.as_str(), &broken, &broken].concat();
+    let error = sdf::parse(&text).unwrap_err();
+    assert_eq!(error.record, 2);
+}
+
+#[test]
+fn the_writer_drops_the_empty_lines_of_a_value() {
+    // An empty line ends a field, so the writer cannot write it in a value.
+    let text = record("O", &[("notes", "first\n\n  \nsecond"), ("next", "1")]);
+    let only = sdf::parse(&text).unwrap().remove(0);
+    assert_eq!(only.field("notes"), Some("first\nsecond"));
+    assert_eq!(only.field("next"), Some("1"));
+}

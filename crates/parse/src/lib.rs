@@ -38,3 +38,19 @@ fn pointed(message: &impl std::fmt::Display, offset: usize, input: &str) -> Stri
     let column = before.chars().count();
     format!("{message}\n  {input}\n  {}^", " ".repeat(column))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::pointed;
+
+    #[test]
+    fn the_caret_counts_characters_and_not_bytes() {
+        // `é` has two bytes, so byte 3 is the start of the second `C`.
+        assert_eq!(pointed(&"error", 3, "éCC"), "error\n  éCC\n    ^");
+    }
+
+    #[test]
+    fn an_offset_inside_a_character_points_to_the_end() {
+        assert_eq!(pointed(&"error", 1, "éC"), "error\n  éC\n    ^");
+    }
+}

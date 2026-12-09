@@ -285,6 +285,24 @@ fn refused_features() {
 }
 
 #[test]
+fn a_counts_line_without_a_version_is_v2000() {
+    let methane = file(&[A("C", ZERO, PLAIN)], &[], &[]);
+    for counts in ["  1  0  0  0  0  0  0  0  0  0999", "  1  0"] {
+        let text = methane.replace("  1  0  0  0  0  0  0  0  0  0999 V2000", counts);
+        assert!(read(&text).is_same_molecule(&smiles("C")), "{counts:?}");
+    }
+}
+
+#[test]
+fn an_unknown_version_is_refused() {
+    let text = file(&[A("C", ZERO, PLAIN)], &[], &[]).replace("V2000", "V2001");
+    assert_eq!(
+        error(&text),
+        (4, ErrorKind::UnknownVersion("V2001".to_owned()))
+    );
+}
+
+#[test]
 fn errors_give_the_line() {
     let two = |bond: &str| {
         file(
@@ -367,6 +385,32 @@ fn errors_give_the_line() {
             }
         )
     ));
+    assert_eq!(
+        error(&file(
+            &[A("C", ZERO, " 0  8  0  0  0  0  0  0  0  0  0  0")],
+            &[],
+            &[]
+        )),
+        (5, ErrorKind::UnknownChargeCode(8))
+    );
+    // The most common isotope of hydrogen has the mass number 1, so a
+    // difference of -1 gives the mass number 0.
+    assert_eq!(
+        error(&file(
+            &[A("H", ZERO, "-1  0  0  0  0  0  0  0  0  0  0  0")],
+            &[],
+            &[]
+        )),
+        (5, ErrorKind::InvalidMassDifference(-1))
+    );
+    assert_eq!(
+        error(&file(
+            &[A("C", ZERO, " 0  0  0  0  0 16  0  0  0  0  0  0")],
+            &[],
+            &[]
+        )),
+        (5, ErrorKind::InvalidValence(16))
+    );
     let message = molfile::parse(&two("  1  3  1  0"))
         .unwrap_err()
         .to_string();

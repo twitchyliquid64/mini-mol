@@ -2,8 +2,8 @@
 //! gives the same molecule.
 
 use mm_core::{
-    AromaticOrder, AtomId, BondOrder, Element, Geometry, Hydrogens, Molecule, MoleculeBuilder,
-    Neighbour, Winding,
+    AromaticOrder, Atom, AtomId, BondOrder, Element, Geometry, Hydrogens, Molecule,
+    MoleculeBuilder, Neighbour, Winding,
 };
 use mm_parse::ccd;
 use mm_parse::smiles::{self, write};
@@ -295,6 +295,27 @@ fn hydrogens_not_known_are_left_to_the_reader() {
     b.add_bond(c, o, BondOrder::Single).unwrap();
     b.add_bond(o, fe, BondOrder::Single).unwrap();
     assert_eq!(write(&b.build(Hydrogens::AsStated).unwrap()), "CO[Fe]");
+}
+
+#[test]
+fn a_charged_atom_with_an_unknown_count_is_written_with_no_hydrogens() {
+    let mut b = MoleculeBuilder::new();
+    b.add_atom(Atom {
+        charge: 1,
+        ..Atom::new(Element::Nitrogen)
+    });
+    assert_eq!(write(&b.build(Hydrogens::AsStated).unwrap()), "[N+]");
+}
+
+#[test]
+fn the_canonical_smiles_needs_every_hydrogen_count() {
+    let mut b = MoleculeBuilder::new();
+    let c = b.add_atom(Element::Carbon);
+    let o = b.add_atom(Element::Oxygen);
+    b.add_bond(c, o, BondOrder::Single).unwrap();
+    let molecule = b.build(Hydrogens::AsStated).unwrap();
+    let error = smiles::write_canonical(&molecule).unwrap_err();
+    assert_eq!(error.atoms(), [c, o]);
 }
 
 /// The CCD's molecules, with their hydrogens as atoms, read back with the

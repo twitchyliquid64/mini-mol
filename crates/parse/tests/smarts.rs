@@ -315,6 +315,16 @@ fn errors_point_at_the_problem() {
 }
 
 #[test]
+fn conflicting_directions_are_refused() {
+    // Both neighbours of the first carbon are marked on the same side.
+    assert_eq!(
+        error("F/C(\\Cl)=C/F"),
+        (2, ErrorKind::ConflictingDirections)
+    );
+    assert!(parse("F/C(/Cl)=C/F").is_ok());
+}
+
+#[test]
 fn unsupported_features_are_named() {
     for (smarts, offset) in [
         ("(C.C)", 0),

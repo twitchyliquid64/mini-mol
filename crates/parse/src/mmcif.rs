@@ -399,6 +399,31 @@ mod tests {
     }
 
     #[test]
+    fn optional_columns_are_read() {
+        let input = "data_X\nloop_\n_atom_site.group_PDB\n_atom_site.type_symbol\n\
+            _atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n\
+            _atom_site.label_asym_id\n_atom_site.label_entity_id\n_atom_site.label_seq_id\n\
+            _atom_site.pdbx_PDB_ins_code\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n\
+            _atom_site.Cartn_z\n_atom_site.B_iso_or_equiv\n_atom_site.auth_seq_id\n\
+            _atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n\
+            ATOM N N B SER A 1 12 A 0 0 0 20.5 52 H 2\n";
+        let file = parse(input).unwrap();
+        let [site] = file.sites[..] else {
+            panic!("one row")
+        };
+        assert_eq!(site.model, 2);
+        assert_eq!(site.element, Some("N"));
+        assert_eq!(site.alternate, Some("B"));
+        assert_eq!(site.entity, Some("1"));
+        assert_eq!(site.residue.sequence, Some(12));
+        assert_eq!(site.residue.insertion, Some("A"));
+        assert_eq!(site.residue.author_sequence, Some(52));
+        assert_eq!(site.author_chain, Some("H"));
+        assert_eq!(site.b_factor, Some(20.5));
+        assert!(!site.hetero);
+    }
+
+    #[test]
     fn a_bad_row_is_named() {
         let err = |row: &str| parse(&format!("{WATER}{row}\n")).unwrap_err();
         assert_eq!(
@@ -461,5 +486,20 @@ mod tests {
         assert_eq!(covalent.order, Some(BondOrder::Double));
         assert!(!covalent.is_within_the_model());
         assert_eq!(metal.kind, ConnectionKind::Metal);
+    }
+
+    #[test]
+    fn hydrogen_bonds_and_other_connections_have_their_own_kinds() {
+        let input = format!(
+            "{WATER}HETATM O HOH A . 101 0 0 0 1\nloop_\n_struct_conn.conn_type_id\n\
+             _struct_conn.ptnr1_label_asym_id\n_struct_conn.ptnr1_label_comp_id\n\
+             _struct_conn.ptnr1_label_atom_id\n_struct_conn.ptnr2_label_asym_id\n\
+             _struct_conn.ptnr2_label_comp_id\n_struct_conn.ptnr2_label_atom_id\n\
+             hydrog A DG N1 B DC N3\n\
+             saltbr A LYS NZ A ASP OD1\n"
+        );
+        let file = parse(&input).unwrap();
+        let kinds: Vec<_> = file.connections.iter().map(|c| c.kind).collect();
+        assert_eq!(kinds, [ConnectionKind::HydrogenBond, ConnectionKind::Other]);
     }
 }

@@ -152,6 +152,30 @@ fn benzene_is_a_kekule_ring() {
 }
 
 #[test]
+fn arom_bonds_get_a_kekule_form() {
+    // Benzene with the order `AROM` on every ring bond, in place of `SING`
+    // and `DOUB`.
+    let text = [" DOUB Y ", " SING Y "]
+        .iter()
+        .fold(BNZ.to_owned(), |text, order| {
+            text.replace(order, " AROM Y ")
+        });
+    assert_eq!(text.matches(" AROM Y ").count(), 6);
+    let mol = component(&text).into_molecule();
+    let ring: Vec<_> = mol.bonds().filter(|b| b.is_aromatic()).collect();
+    assert_eq!(ring.len(), 6);
+    let doubles = ring
+        .iter()
+        .filter(|b| b.order() == BondOrder::Double)
+        .count();
+    assert_eq!(doubles, 3);
+    assert!(
+        mol.atoms()
+            .all(|a| a.bond_sum() == 4 || a.element == Element::Hydrogen)
+    );
+}
+
+#[test]
 fn several_components_in_one_file() {
     let all = [GLY, HOH, CL, BNZ].concat();
     let ids: Vec<_> = ccd::components(&all)

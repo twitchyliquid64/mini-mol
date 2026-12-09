@@ -111,6 +111,16 @@ fn ring_closures_may_carry_a_bond_at_either_end() {
 }
 
 #[test]
+fn a_title_after_a_tab_or_a_line_end() {
+    let s = smiles::parse("CCO\tethanol\r\n").unwrap();
+    assert_eq!(s.name(), Some("ethanol"));
+    assert_eq!(s.molecule().len(), 3);
+    let s = smiles::parse("CCO\r\n").unwrap();
+    assert_eq!(s.name(), None);
+    assert_eq!(s.molecule().len(), 3);
+}
+
+#[test]
 fn how_it_was_written_is_kept() {
     let s = smiles::parse("[CH3:1]/C=C/[C@@H](O)Cl trans-thing").unwrap();
     assert_eq!(s.name(), Some("trans-thing"));
