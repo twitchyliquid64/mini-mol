@@ -1,0 +1,33 @@
+data_ZN
+#
+_chem_comp.id                                    ZN
+_chem_comp.name                                  "ZINC ION"
+_chem_comp.type                                  NON-POLYMER
+_chem_comp.pdbx_type                             HETAI
+_chem_comp.formula                               Zn
+_chem_comp.pdbx_formal_charge                    2
+_chem_comp.formula_weight                        65.409
+_chem_comp.three_letter_code                     ZN
+#
+_chem_comp_atom.comp_id                     ZN
+_chem_comp_atom.atom_id                     ZN
+_chem_comp_atom.alt_atom_id                 ZN
+_chem_comp_atom.type_symbol                 ZN
+_chem_comp_atom.charge                      2
+_chem_comp_atom.pdbx_align                  0
+_chem_comp_atom.pdbx_aromatic_flag          N
+_chem_comp_atom.pdbx_leaving_atom_flag      N
+_chem_comp_atom.pdbx_stereo_config          N
+_chem_comp_atom.pdbx_backbone_atom_flag     N
+_chem_comp_atom.pdbx_n_terminal_atom_flag   N
+_chem_comp_atom.pdbx_c_terminal_atom_flag   N
+_chem_comp_atom.model_Cartn_x               0.000
+_chem_comp_atom.model_Cartn_y               0.000
+_chem_comp_atom.model_Cartn_z               0.000
+_chem_comp_atom.pdbx_model_Cartn_x_ideal    0.000
+_chem_comp_atom.pdbx_model_Cartn_y_ideal    0.000
+_chem_comp_atom.pdbx_model_Cartn_z_ideal    0.000
+_chem_comp_atom.pdbx_component_atom_id      ZN
+_chem_comp_atom.pdbx_component_comp_id      ZN
+_chem_comp_atom.pdbx_ordinal                1
+#

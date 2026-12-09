@@ -11,4 +11,5 @@ and `_struct_conn`, with every row of those as the PDB has it:
   glycan on the asparagine in the middle.
 
 `components/` holds the CCD components these use that `mm-parse` does
-not already test with.
+not already test with. It also holds `ZN`, which a test adds to `1CRN`
+to read a metal coordination.

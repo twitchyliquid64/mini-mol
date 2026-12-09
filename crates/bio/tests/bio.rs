@@ -548,6 +548,30 @@ fn peptides_with_rings_and_bridges() {
 }
 
 #[test]
+fn a_disulfide_inside_one_chain_keeps_the_chain_whole() {
+    // Oxytocin: a disulfide joins Cys1 and Cys6, and the C terminus is an
+    // amide.
+    let oxytocin = read(
+        "CC[C@H](C)[C@H]1C(=O)N[C@H](C(=O)N[C@H](C(=O)N[C@@H](CSSC[C@@H](C(=O)N[C@H](C(=O)N1)\
+         CC2=CC=C(C=C2)O)N)C(=O)N3CCC[C@H]3C(=O)N[C@@H](CC(C)C)C(=O)NCC(=O)N)CC(=O)N)CCC(=O)N",
+    );
+    let Classification::Peptide(found) = classify(&oxytocin).unwrap() else {
+        panic!();
+    };
+    assert_eq!(found.sequence(), "CYIQNCPLG");
+    assert!(!found.cyclic);
+    let first = found.unit(1).unwrap();
+    let sixth = found.unit(6).unwrap();
+    assert_eq!(first.variant(), Some(Variant::CysDisulfide));
+    assert_eq!(sixth.variant(), Some(Variant::CysDisulfide));
+    assert_eq!(first.n_end, End::Free);
+    assert_eq!(
+        found.unit_from_end(1).unwrap().c_end,
+        End::Capped(CCap::Amide)
+    );
+}
+
+#[test]
 fn dna_and_rna_spell_their_sequence() {
     let nucleic = |input: &str| match classify(&read(input)).unwrap() {
         Classification::NucleicAcid(found) => found,

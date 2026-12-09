@@ -2,6 +2,8 @@
 //! of the atoms or on explicit hydrogen atoms, and the atom contributions
 //! sum to the totals.
 
+use std::collections::HashMap;
+
 use mm_core::{Hydrogens, Molecule, MoleculeBuilder};
 use mm_descriptors::{Descriptors, PolarAtoms, QedWeights, Value};
 
@@ -68,6 +70,10 @@ fn explicit_hydrogen_atoms_give_the_same_descriptors() {
         ("[H]c1c([H])c([H])c([H])c([H])c1[H]", "c1ccccc1"),
         ("N[C@]([H])(C)C(=O)O", "N[C@@H](C)C(=O)O"),
         ("[H]N([H])C(=O)C", "NC(=O)C"),
+        // Hydrogen atoms on a charged atom and on an aromatic nitrogen.
+        ("C[N+]([H])([H])[H]", "C[NH3+]"),
+        ("[H][n+]1ccccc1", "[nH+]1ccccc1"),
+        ("[H]n1cccc1", "[nH]1cccc1"),
     ];
     for (explicit, implicit) in pairs {
         let a = mm_parse::smiles::parse(explicit).unwrap().into_molecule();
@@ -149,4 +155,71 @@ fn an_isotope_with_no_known_mass_has_no_mass() {
     assert_eq!(d.exact_mass(), None);
     assert_eq!(d.qed(QedWeights::Mean), None);
     assert_eq!(d.heavy_atoms(), 1);
+}
+
+/// Returns the RDKit values of each molecule of the test data, by column
+/// name.
+fn rdkit_rows() -> Vec<(String, HashMap<&'static str, f64>)> {
+    let mut lines = TABLE.lines().filter(|line| !line.starts_with('#'));
+    let header: Vec<&str> = lines.next().unwrap().split('\t').collect();
+    lines
+        .map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let values = header
+                .iter()
+                .zip(&fields)
+                .skip(2)
+                .map(|(&column, text)| (column, text.parse().unwrap()))
+                .collect();
+            (fields[1].to_owned(), values)
+        })
+        .collect()
+}
+
+#[test]
+fn lipinski_violations_agree_with_the_limits_of_the_rdkit_values() {
+    let mut weight_only = 0;
+    for (smiles, rdkit) in rdkit_rows() {
+        let broken = [
+            rdkit["molecular_weight"] > 500.0,
+            rdkit["crippen_log_p"] > 5.0,
+            rdkit["lipinski_donors"] > 5.0,
+            rdkit["lipinski_acceptors"] > 10.0,
+        ];
+        let expected = broken.iter().filter(|&&limit| limit).count();
+        let molecule = mm_parse::smiles::parse(&smiles).unwrap().into_molecule();
+        let d = Descriptors::new(&molecule).unwrap();
+        assert_eq!(d.lipinski_violations(), expected, "{smiles}");
+        weight_only += usize::from(broken == [true, false, false, false]);
+    }
+    // The data has molecules that break only the limit on the weight.
+    assert!(weight_only > 0);
+}
+
+#[test]
+fn an_unknown_weight_is_not_a_lipinski_violation() {
+    // The isotope has no known mass, and the chain has a log P above 5.
+    let molecule = mm_parse::smiles::parse("[99C]CCCCCCCCCCCCCCCC")
+        .unwrap()
+        .into_molecule();
+    let d = Descriptors::new(&molecule).unwrap();
+    assert_eq!(d.molecular_weight(), None);
+    assert!(d.crippen_log_p() > 5.0);
+    assert_eq!(d.lipinski_violations(), 1);
+}
+
+#[test]
+fn the_empty_molecule_has_zero_descriptors() {
+    let empty = MoleculeBuilder::new().build(Hydrogens::AsStated).unwrap();
+    let d = Descriptors::new(&empty).unwrap();
+    for entry in d.entries() {
+        match (entry.name, entry.value) {
+            // QED maps each property to a desirability, so a molecule with
+            // no atoms still has a value.
+            ("qed", Value::Real(x)) => assert!((0.0..=1.0).contains(&x)),
+            (_, Value::Integer(n)) => assert_eq!(n, 0, "{}", entry.name),
+            (_, Value::Real(x)) => assert_eq!(x, 0.0, "{}", entry.name),
+            (_, Value::Unknown) => panic!("{} is unknown", entry.name),
+        }
+    }
 }

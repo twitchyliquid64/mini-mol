@@ -5,7 +5,7 @@ mod common;
 
 use common::{fixture, library};
 use mm_core::{AtomId, Element};
-use mm_parse::mmcif;
+use mm_parse::mmcif::{self, AtomSite, Connection, ConnectionKind, Partner, ResidueKey};
 use mm_space::{CLASH_TOLERANCE, Disagreement, Point3, clashes};
 use mm_structure::{Alternates, Gap, Residue, Structure};
 
@@ -449,4 +449,112 @@ fn a_glycan_is_bonded_as_the_file_connects_it() {
     };
     assert_eq!(missing.residue, residue(&glycan, "A", 254).id());
     assert_eq!(missing.atoms, ["OXT"]);
+}
+
+#[test]
+fn a_hydrogen_bond_of_the_file_is_not_a_bond() {
+    let text = fixture("157D.cif");
+    let file = mmcif::parse(&text).unwrap();
+    let duplex = Structure::read(&file, &library(), &Alternates::MostOccupied).unwrap();
+    let pairs: Vec<[AtomId; 2]> = file
+        .connections
+        .iter()
+        .filter(|connection| connection.kind == ConnectionKind::HydrogenBond)
+        .map(|connection| {
+            connection.partners.map(|partner| {
+                let number = partner.residue.sequence.unwrap();
+                atom(&duplex, partner.residue.chain, number, partner.atom)
+            })
+        })
+        .collect();
+    assert_eq!(pairs.len(), 30);
+    for [a, b] in pairs {
+        assert!(!bonded(&duplex, a, b));
+    }
+    // The atoms of a base pair keep the hydrogens of their components:
+    // N4 of cytosine has two, and N1 of guanine has one.
+    assert_eq!(hydrogens(&duplex, atom(&duplex, "A", 1, "N4")), Some(2));
+    assert_eq!(hydrogens(&duplex, atom(&duplex, "B", 12, "N1")), Some(1));
+}
+
+#[test]
+fn a_metal_coordination_of_the_file_is_not_a_bond() {
+    let text = fixture("1CRN.cif");
+    let mut file = mmcif::parse(&text).unwrap();
+    let sulfur = *file
+        .sites
+        .iter()
+        .find(|site| site.residue.sequence == Some(3) && site.atom == "SG")
+        .unwrap();
+    // Add a zinc ion 2.3 Å from the sulfur of cysteine 3, and a `metalc`
+    // row that connects the two atoms.
+    let zinc = AtomSite {
+        residue: ResidueKey {
+            chain: "B",
+            sequence: None,
+            author_sequence: Some(101),
+            insertion: None,
+        },
+        component: "ZN",
+        atom: "ZN",
+        alternate: None,
+        element: Some("ZN"),
+        position: Point3::new(
+            sulfur.position.x + 2.3,
+            sulfur.position.y,
+            sulfur.position.z,
+        ),
+        entity: Some("2"),
+        hetero: true,
+        ..sulfur
+    };
+    file.sites.push(zinc);
+    fn partner<'a>(site: &AtomSite<'a>) -> Partner<'a> {
+        Partner {
+            residue: site.residue,
+            component: site.component,
+            atom: site.atom,
+            alternate: None,
+            symmetry: Some("1_555"),
+        }
+    }
+    file.connections.push(Connection {
+        kind: ConnectionKind::Metal,
+        partners: [partner(&sulfur), partner(&zinc)],
+        order: None,
+    });
+    let structure = Structure::read(&file, &library(), &Alternates::MostOccupied).unwrap();
+
+    let zinc = structure.chain_named("B").unwrap().residues()[0];
+    let zinc = structure
+        .molecule()
+        .atom(structure.atom(zinc, "ZN").unwrap());
+    assert_eq!(
+        (zinc.element, zinc.charge, zinc.degree()),
+        (Element::Zinc, 2, 0)
+    );
+    // The sulfur has only its bonds to CB and to the sulfur of cysteine 40.
+    let sulfur = atom(&structure, "A", 3, "SG");
+    assert_eq!(structure.molecule().atom(sulfur).degree(), 2);
+    assert_eq!(hydrogens(&structure, sulfur), Some(0));
+}
+
+#[test]
+fn each_chain_has_the_entity_of_its_molecule() {
+    let duplex = read("157D.cif");
+    let entities: Vec<(&str, Option<&str>)> = duplex
+        .chains()
+        .iter()
+        .map(|chain| (chain.name(), chain.entity()))
+        .collect();
+    // The two strands are copies of one entity. The waters are another.
+    assert_eq!(
+        entities,
+        [
+            ("A", Some("1")),
+            ("B", Some("1")),
+            ("C", Some("2")),
+            ("D", Some("2"))
+        ]
+    );
 }
