@@ -12,8 +12,9 @@ pub enum Value {
     Integer(i64),
     /// A real number, such as a mass or an area.
     Real(f64),
-    /// No value is known: a mass of an isotope that the table does not
-    /// have, and the descriptors that use that mass.
+    /// The value is not known. This occurs for a mass when an atom has an
+    /// isotope with no known mass, and for each descriptor that uses that
+    /// mass.
     Unknown,
 }
 

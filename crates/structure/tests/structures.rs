@@ -13,8 +13,8 @@ fn read(name: &str) -> Structure {
     Structure::parse(&fixture(name), &library()).unwrap()
 }
 
-/// The residue of chain `chain` the file numbers `number` in its
-/// sequence.
+/// Returns the residue of chain `chain` with the sequence number
+/// (`label_seq_id`) `number`.
 fn residue<'s>(structure: &'s Structure, chain: &str, number: u32) -> &'s Residue {
     let chain = structure.chain_named(chain).unwrap();
     chain
@@ -41,11 +41,12 @@ fn bonded(structure: &Structure, a: AtomId, b: AtomId) -> bool {
 }
 
 #[test]
-fn crambin_is_one_molecule_with_all_of_it_there() {
+fn crambin_is_one_complete_molecule() {
     let crambin = read("1CRN.cif");
     let molecule = crambin.molecule();
     assert_eq!(molecule.len(), 327);
-    // The full formula of crambin, with hydrogens, though the file has none.
+    // The full formula of crambin, with hydrogens, although the file has no
+    // hydrogens.
     assert_eq!(molecule.formula().to_string(), "C202H317N55O64S6");
     assert!(molecule.atoms().all(|atom| atom.hydrogens.is_some()));
 
@@ -63,7 +64,7 @@ fn crambin_is_one_molecule_with_all_of_it_there() {
 }
 
 #[test]
-fn every_atom_knows_its_residue_and_every_residue_its_atoms() {
+fn sites_and_residues_index_each_other() {
     let crambin = read("1CRN.cif");
     let mut seen = 0;
     for residue in crambin.residues() {
@@ -110,8 +111,9 @@ fn residues_of_a_protein_are_joined_by_peptide_bonds() {
         let carbon = atom(&crambin, "A", number, "C");
         let nitrogen = atom(&crambin, "A", number + 1, "N");
         assert!(bonded(&crambin, carbon, nitrogen), "after residue {number}");
-        // The carbon lost its OXT. The nitrogen lost a hydrogen. A
-        // proline nitrogen had only one hydrogen, so it now has none.
+        // The peptide bond replaces the OXT of the carbon and one hydrogen
+        // of the nitrogen. A proline nitrogen has only one hydrogen, so in
+        // the chain it has none.
         assert_eq!(hydrogens(&crambin, carbon), Some(0));
         let proline = residue(&crambin, "A", number + 1).component() == "PRO";
         assert_eq!(hydrogens(&crambin, nitrogen), Some(u8::from(!proline)));
@@ -124,7 +126,7 @@ fn residues_of_a_protein_are_joined_by_peptide_bonds() {
 }
 
 #[test]
-fn a_disulfide_joins_two_sulfurs_and_takes_their_hydrogens() {
+fn a_disulfide_bonds_two_sulfurs_and_removes_their_hydrogens() {
     let crambin = read("1CRN.cif");
     for (a, b) in [(3, 40), (4, 32), (16, 26)] {
         let [a, b] = [a, b].map(|number| atom(&crambin, "A", number, "SG"));
@@ -143,10 +145,10 @@ fn a_disulfide_joins_two_sulfurs_and_takes_their_hydrogens() {
 }
 
 #[test]
-fn the_molecule_states_the_stereo_the_model_shows() {
+fn the_molecule_has_the_configurations_that_the_model_shows() {
     let crambin = read("1CRN.cif");
-    // Each alpha carbon except glycine's, and the beta carbons of
-    // threonine and isoleucine.
+    // The stereocentres are the alpha carbons, except that of glycine, and
+    // the beta carbons of threonine and isoleucine.
     let expected = crambin
         .residues()
         .iter()
@@ -166,7 +168,7 @@ fn the_molecule_states_the_stereo_the_model_shows() {
 }
 
 #[test]
-fn a_mirrored_model_is_read_as_what_it_shows_and_every_centre_listed() {
+fn a_mirrored_model_gives_the_mirror_image_and_lists_every_centre() {
     let text = fixture("1CRN.cif");
     let library = library();
     let mut file = mmcif::parse(&text).unwrap();
@@ -199,7 +201,7 @@ fn a_mirrored_model_is_read_as_what_it_shows_and_every_centre_listed() {
 }
 
 #[test]
-fn a_skip_in_the_numbers_is_a_gap_and_its_edges_are_short_of_a_neighbour() {
+fn a_skip_in_sequence_numbers_is_a_gap() {
     let text = fixture("1CRN.cif");
     let mut file = mmcif::parse(&text).unwrap();
     file.sites
@@ -251,7 +253,8 @@ fn strands_of_rna_are_joined_through_their_phosphates() {
             let phosphorus = atom(&duplex, strand, number + 1, "P");
             assert!(bonded(&duplex, oxygen, phosphorus));
             assert_eq!(hydrogens(&duplex, oxygen), Some(0));
-            // OP3 left. OP2 keeps the hydrogen that the component gives it.
+            // OP3 is a leaving atom and is not in the strand. OP2 keeps the
+            // hydrogen that the component gives it.
             assert_eq!(hydrogens(&duplex, phosphorus), Some(0));
         }
         // The strand starts at O5', with no phosphate modelled.
@@ -299,7 +302,7 @@ fn each_water_is_a_residue_of_one_oxygen_with_two_hydrogens() {
         );
         assert_eq!(oxygen.degree(), 0);
     }
-    // Only the author numbers make the waters different.
+    // Only the author numbers distinguish the waters.
     let mut numbers: Vec<_> = waters
         .residues()
         .iter()
@@ -311,7 +314,7 @@ fn each_water_is_a_residue_of_one_oxygen_with_two_hydrogens() {
 }
 
 #[test]
-fn an_atom_in_two_places_is_read_in_the_one_most_occupied() {
+fn the_most_occupied_alternate_location_is_read() {
     let crambin = read("3NIR.cif");
     // The file has 1026 rows and 752 atoms.
     assert_eq!(crambin.molecule().len(), 752);
@@ -342,8 +345,8 @@ fn an_atom_in_two_places_is_read_in_the_one_most_occupied() {
     // Tyrosine 29 has three positions. A has the highest occupancy.
     let tyrosine = crambin.site(atom(&crambin, "A", 29, "OH"));
     assert_eq!(tyrosine.alternate(), Some("A"));
-    // The crystal has two residues with a mixture. The reader uses the
-    // more frequent residue.
+    // Two positions in the crystal hold a mixture of two residues. At each
+    // position, the reader uses the residue with the higher occupancy.
     assert_eq!(residue(&crambin, "A", 22).component(), "PRO");
     assert_eq!(residue(&crambin, "A", 25).component(), "LEU");
     assert!(crambin.departures().centres.is_empty());
@@ -360,7 +363,7 @@ fn a_named_alternate_is_read_wherever_there_is_one() {
         (first.alternate(), first.occupancy().get()),
         (Some("B"), 0.25)
     );
-    // The other residues of the mixture.
+    // Alternate B selects the other residue at each mixed position.
     assert_eq!(residue(&crambin, "A", 22).component(), "SER");
     assert_eq!(residue(&crambin, "A", 25).component(), "ILE");
     // For a residue with no B, the reader uses the default alternate.
@@ -381,9 +384,9 @@ fn a_named_alternate_is_read_wherever_there_is_one() {
 }
 
 #[test]
-fn hydrogens_the_file_places_are_atoms_and_the_rest_are_counted() {
+fn modelled_hydrogens_are_atoms_and_the_others_are_implicit() {
     let crambin = read("3NIR.cif");
-    // A backbone nitrogen with its hydrogen modelled.
+    // This backbone nitrogen has its hydrogen modelled as an atom.
     let nitrogen = atom(&crambin, "A", 3, "N");
     let hydrogen = atom(&crambin, "A", 3, "H");
     assert!(bonded(&crambin, nitrogen, hydrogen));
@@ -429,8 +432,8 @@ fn a_glycan_is_bonded_as_the_file_connects_it() {
     assert_eq!(hydrogens(&glycan, sugar(*first, "O4")), Some(0));
     assert_eq!(hydrogens(&glycan, sugar(*second, "O4")), Some(1));
 
-    // Each C1 lost its O1 and is still a centre. The atom that replaces
-    // the oxygen gives the chirality.
+    // The glycosidic bond replaces the O1 of each C1, and C1 is still a
+    // stereocentre. The atom that replaces the oxygen sets the chirality.
     for id in [*first, *second] {
         assert_eq!(glycan.atom(id, "O1"), None);
         let carbon = glycan.molecule().atom(sugar(id, "C1"));
@@ -438,8 +441,8 @@ fn a_glycan_is_bonded_as_the_file_connects_it() {
         assert_eq!(carbon.degree(), 3);
         assert!(carbon.stereo().is_some());
     }
-    // Five centres for each sugar, the three alpha carbons, and the beta
-    // carbons of the two isoleucines.
+    // The stereocentres are five in each sugar, the three alpha carbons,
+    // and the beta carbons of the two isoleucines.
     assert_eq!(glycan.molecule().stereocentres().len(), 15);
     assert!(glycan.departures().centres.is_empty());
 
@@ -547,7 +550,8 @@ fn each_chain_has_the_entity_of_its_molecule() {
         .iter()
         .map(|chain| (chain.name(), chain.entity()))
         .collect();
-    // The two strands are copies of one entity. The waters are another.
+    // The two strands are copies of one entity. The waters are copies of a
+    // second entity.
     assert_eq!(
         entities,
         [

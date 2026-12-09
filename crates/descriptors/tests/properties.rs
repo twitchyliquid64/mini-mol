@@ -1,6 +1,6 @@
-//! Properties that every descriptor has: it does not depend on the order
-//! of the atoms or on explicit hydrogen atoms, and the atom contributions
-//! sum to the totals.
+//! Tests of the properties that every descriptor has. A descriptor does
+//! not depend on the order of the atoms or on explicit hydrogen atoms. The
+//! atom contributions sum to the totals.
 
 use std::collections::HashMap;
 
@@ -9,7 +9,8 @@ use mm_descriptors::{Descriptors, PolarAtoms, QedWeights, Value};
 
 const TABLE: &str = include_str!("data/descriptors_rdkit.tsv");
 
-/// Returns the name and SMILES of each molecule of the RDKit test data.
+/// Returns the name and the parsed molecule of each row of the RDKit test
+/// data.
 fn molecules() -> impl Iterator<Item = (&'static str, Molecule)> {
     TABLE
         .lines()
@@ -43,7 +44,7 @@ fn all(d: &Descriptors) -> Vec<(&'static str, f64)> {
         .collect()
 }
 
-/// Asserts that two lists of descriptors are equal, to rounding.
+/// Asserts that two lists of descriptors are equal within rounding error.
 fn assert_same(name: &str, a: &[(&str, f64)], b: &[(&str, f64)]) {
     for (&(column, x), &(_, y)) in a.iter().zip(b) {
         let same = (x - y).abs() <= 1e-9 * x.abs().max(1.0) || (x.is_nan() && y.is_nan());
@@ -157,8 +158,8 @@ fn an_isotope_with_no_known_mass_has_no_mass() {
     assert_eq!(d.heavy_atoms(), 1);
 }
 
-/// Returns the RDKit values of each molecule of the test data, by column
-/// name.
+/// Returns the SMILES and the RDKit values of each molecule of the test
+/// data. The values are by column name.
 fn rdkit_rows() -> Vec<(String, HashMap<&'static str, f64>)> {
     let mut lines = TABLE.lines().filter(|line| !line.starts_with('#'));
     let header: Vec<&str> = lines.next().unwrap().split('\t').collect();

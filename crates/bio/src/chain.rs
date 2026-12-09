@@ -106,7 +106,7 @@ impl<U> Chain<U> {
 }
 
 impl<U: Unit> Chain<U> {
-    /// Returns the letter of each unit, in order: `GAVX`.
+    /// Returns the letter of each unit, in order, for example `GAVX`.
     pub fn letters(&self) -> String {
         self.units.iter().map(Unit::letter).collect()
     }

@@ -6,7 +6,8 @@ use crate::Descriptors;
 use crate::data::weights;
 
 /// The mass of an electron, in daltons (CODATA 2018). RDKit subtracts it
-/// once for each unit of positive charge.
+/// once for each unit of positive charge and adds it once for each unit of
+/// negative charge.
 const ELECTRON_MASS: f64 = 5.485_799_090_65e-4;
 
 impl Descriptors {

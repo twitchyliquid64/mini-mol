@@ -11,8 +11,8 @@
 //!   amino acids and `O3'` to `P` for nucleotides;
 //! - elsewhere, from the `_struct_conn` category of the file: its covalent
 //!   bonds and disulfides. This category lists the links of a glycan and
-//!   a ligand bonded to a side chain. Metal coordination is not made a
-//!   bond.
+//!   a ligand bonded to a side chain. The reader does not make a bond for
+//!   metal coordination or for a hydrogen bond.
 //!
 //! No bond is inferred from a distance.
 
@@ -255,7 +255,7 @@ pub(crate) fn read(
     }
 
     // Find the neighbours of each atom that are not in the model. From
-    // these, get the number of hydrogens that are not atoms.
+    // these, calculate the implicit hydrogen count of each atom.
     let around: Vec<Around> = atoms
         .iter()
         .enumerate()
@@ -330,7 +330,8 @@ pub(crate) fn read(
     let first = Positions::from_points(atoms.iter().map(point))
         .unwrap_or_else(|e| unreachable!("each coordinate was read as a finite number: {e}"));
 
-    // Read the stereo from the model where the components state it.
+    // At each stereocentre and stereo double bond that a component
+    // specifies, read the configuration from the first model.
     let mut odd_centres = Vec::new();
     let mut odd_bonds = Vec::new();
     for (r, draft) in drafts.iter().enumerate() {
@@ -369,15 +370,18 @@ pub(crate) fn read(
             let (Some(at_a), Some(at_b)) = (draft.placed[a], draft.placed[b]) else {
                 continue;
             };
-            // The neighbour of `end` that the molecule uses for the
-            // geometry, and whether it is on the side of the stated one.
+            // Returns the reference neighbour of `end` for the geometry of
+            // the double bond: the neighbour with the lowest index, other
+            // than `other`. Also returns whether this neighbour is on the
+            // same side as `stated`, the reference atom of the component.
             let reference = |end: usize, other: usize, of: AtomId, stated: AtomId| {
                 let lowest = bonded[end].iter().copied().filter(|&n| n != other).min()?;
                 let same_side = if atoms[lowest].residue == r {
                     atoms[lowest].of == stated
                 } else {
-                    // An atom of another residue that replaces the only
-                    // leaving neighbour.
+                    // The neighbour is in another residue and replaces a
+                    // leaving atom of `of`. Compare only if `of` has exactly
+                    // one unmodelled neighbour.
                     let mut left = component
                         .atom(of)
                         .neighbours()
@@ -481,9 +485,10 @@ pub(crate) fn read(
         }
     }
 
-    // Find the atoms of a component that are not in the model and did not
-    // leave on bonding. A leaving atom has left if its neighbour now has a
-    // bond to another residue instead.
+    // Find the heavy atoms of each component that are not in the model,
+    // except the leaving atoms that a bond to another residue replaces. A
+    // leaving atom is replaced if each of its modelled neighbours has a
+    // bond to another residue in its place.
     let mut missing_atoms = Vec::new();
     for (r, draft) in drafts.iter().enumerate() {
         let component = draft.component.molecule();
@@ -622,8 +627,8 @@ impl Links {
 /// Returns the alternate location to read for a residue with these rows,
 /// or `None` if no row has an alternate location.
 fn choose<'a>(rows: &[&AtomSite<'a>], alternates: &Alternates) -> Option<&'a str> {
-    // Each alternate with the sum of its occupancies and its number of
-    // atoms, in the order in which it first occurs.
+    // For each alternate, record the sum of its occupancies and its number
+    // of atoms. Keep the alternates in the order in which they first occur.
     let mut tallies: Vec<(&str, f64, u32)> = Vec::new();
     for row in rows {
         let Some(name) = row.alternate else {
@@ -659,9 +664,11 @@ fn choose<'a>(rows: &[&AtomSite<'a>], alternates: &Alternates) -> Option<&'a str
 ///
 /// A modelled neighbour maps to itself. An unmodelled hydrogen maps to
 /// the one implicit hydrogen of the centre. Any other unmodelled
-/// neighbour has left on bonding (otherwise the hydrogen count of the
-/// centre is unknown). The atom of another residue bonded to the centre
-/// takes its place, if there is exactly one such atom and one such place.
+/// neighbour is a leaving atom. If it is not, the hydrogen count of the
+/// centre is unknown and the function returns `None`. The atom of another
+/// residue that is bonded to the centre replaces the leaving atom. This
+/// occurs only if there is exactly one such atom and exactly one leaving
+/// atom.
 fn centre_in_model<'x>(
     draft: &Draft<'_, '_, '_>,
     neighbours: [Neighbour; 4],

@@ -32,7 +32,8 @@ fn one(input: &str) -> Monosaccharide {
     found.units[0].clone()
 }
 
-/// The mirror image: every `@` for `@@` and the other way.
+/// Returns the mirror image of `input`: each `@` becomes `@@`, and each
+/// `@@` becomes `@`.
 fn mirrored(input: &str) -> String {
     input
         .replace("@@", "!")
@@ -56,7 +57,7 @@ fn names_sugars_as_rings() {
             "C([C@@H]1[C@H]([C@@H]([C@@H]([C@H](O1)O)O)O)O)O",
             "α-D-mannopyranose",
         ),
-        // The same glucose written from its anomeric carbon.
+        // This is the same glucose, written from its anomeric carbon.
         (
             "O[C@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O",
             "α-D-glucopyranose",
@@ -117,7 +118,7 @@ fn the_mirror_image_is_the_l_sugar() {
 
 #[test]
 fn every_aldohexose_has_its_own_name() {
-    // Each chirality of carbons 2 to 4, with carbon 5 as in the D sugars.
+    // Test each chirality of carbons 2 to 4, with carbon 5 as in the D sugars.
     let mut names = Vec::new();
     for c2 in ["@", "@@"] {
         for c3 in ["@", "@@"] {
@@ -136,7 +137,7 @@ fn every_aldohexose_has_its_own_name() {
 }
 
 #[test]
-fn a_sugar_without_stereo_goes_by_its_class() {
+fn a_sugar_without_stereo_is_named_by_its_class() {
     let found = one("OCC1OC(O)C(O)C(O)C1O");
     assert_eq!(found.sugar, None);
     assert_eq!(found.chirality, Chirality::Unstated);
@@ -151,7 +152,7 @@ fn a_sugar_without_stereo_goes_by_its_class() {
 
 #[test]
 fn carbons_are_numbered_from_the_carbonyl_end() {
-    // O6 C6 C5 O5 C1 O1 C2 O2 C3 O3 C4 O4.
+    // The atoms are in the order O6 C6 C5 O5 C1 O1 C2 O2 C3 O3 C4 O4.
     let mol = read("OCC1OC(O)C(O)C(O)C1O");
     let found = &saccharides(&mol).unwrap()[0].units[0];
     let index =
@@ -165,7 +166,7 @@ fn carbons_are_numbered_from_the_carbonyl_end() {
     assert_eq!(found.deoxy(), [] as [usize; 0]);
     assert_eq!(found.atoms().len(), 12);
 
-    // Fructose as a ring: carbon 1 is bonded to the anomeric carbon.
+    // In the ring form of fructose, carbon 1 is bonded to the anomeric carbon.
     let mol = read("OCC1OC(O)(CO)C(O)C1O");
     let found = &saccharides(&mol).unwrap()[0].units[0];
     assert_eq!(index(&found.carbons), [6, 4, 8, 10, 2, 1]);
@@ -188,8 +189,8 @@ fn glycosidic_bonds_join_sugars() {
     let link = lactose.links[0];
     assert_eq!((link.from, link.to, link.position), (0, 1, 4));
 
-    // Three glucoses joined 1 to 4, without stereo. The first has a free
-    // anomeric carbon. Each other one is on the oxygen of carbon 4.
+    // This is three glucoses joined 1 to 4, without stereo. The first has a
+    // free anomeric carbon. Each of the others is on the oxygen of carbon 4.
     let found = sugar("OCC1OC(O)C(O)C(O)C1OC2OC(CO)C(OC3OC(CO)C(O)C(O)C3O)C(O)C2O");
     assert_eq!(found.units.len(), 3);
     let links: Vec<_> = found
@@ -212,7 +213,7 @@ fn only_a_sugar_is_classified_as_one() {
         assert_eq!(saccharides(&mol).unwrap().len(), 1, "{input}");
         assert_eq!(classify(&mol).unwrap(), Classification::Other, "{input}");
     }
-    // Two sugars that are not joined.
+    // This molecule has two sugars that are not joined.
     let mol = read("OCC(=O)CO.OCC(O)C=O");
     assert_eq!(saccharides(&mol).unwrap().len(), 2);
     assert_eq!(classify(&mol).unwrap(), Classification::Other);
@@ -221,19 +222,19 @@ fn only_a_sugar_is_classified_as_one() {
 #[test]
 fn what_is_not_a_sugar() {
     for input in [
-        // Rings with too few oxygens, and a lactone.
+        // These are rings with too few oxygens, and a lactone.
         "OC1CCCO1",
         "OC1CCCCO1",
         "OCC1OC(=O)C(O)C(O)C1O",
-        // Sugar alcohols, an acid, and an amino sugar.
+        // These are sugar alcohols, an acid, and an amino sugar.
         "OCC(O)CO",
         "OCC(O)C(O)C(O)C(O)CO",
         "OCC(O)C(O)C(O)C(O)C(=O)O",
         "OCC1OC(O)C(N)C(O)C1O",
-        // Hydroxyacetone, and a branched chain.
+        // These are hydroxyacetone and a branched chain.
         "CC(=O)CO",
         "OCC(O)(CO)C=O",
-        // Seven carbons.
+        // This chain has seven carbons.
         "OCC(O)C(O)C(O)C(O)C(O)C=O",
     ] {
         assert_eq!(saccharides(&read(input)).unwrap(), [], "{input}");

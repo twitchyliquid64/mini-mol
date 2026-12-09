@@ -61,8 +61,8 @@ pub use tpsa::PolarAtoms;
 /// A molecule prepared for the calculation of its descriptors.
 #[derive(Debug, Clone)]
 pub struct Descriptors {
-    /// The molecule with each plain hydrogen atom folded into the count of
-    /// its neighbour.
+    /// The molecule in which each plain hydrogen atom is an implicit
+    /// hydrogen of its neighbour.
     molecule: Molecule,
     /// For each atom of the molecule that the caller gave, its atom in
     /// `molecule`. A plain hydrogen atom has none.
@@ -105,9 +105,9 @@ impl Descriptors {
         })
     }
 
-    /// Returns the molecule that the descriptors describe: the input with
-    /// each plain hydrogen atom folded into the implicit hydrogen count of
-    /// its neighbour.
+    /// Returns the molecule that the descriptors describe: the input in
+    /// which each plain hydrogen atom is an implicit hydrogen of its
+    /// neighbour.
     pub fn molecule(&self) -> &Molecule {
         &self.molecule
     }

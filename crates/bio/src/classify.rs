@@ -73,8 +73,10 @@ pub(crate) fn find_classification(mol: &Molecule) -> Classification {
         }
         lone = lone_residue(mol, &peptide.units[0]);
     }
-    // An unknown amino acid can be a known molecule of another class. For
-    // example, the serine of a phospholipid makes it match an amino acid.
+    // A residue with an unrecognised side chain can be part of a molecule
+    // of another kind. For example, in a phosphatidylserine the side chain
+    // of the serine includes the whole lipid, so the molecule matches an
+    // unknown amino acid. Try the other kinds first.
     let known = |found: &Classification| match found {
         Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
             residue.kind.is_some()

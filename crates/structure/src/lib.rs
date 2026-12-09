@@ -59,9 +59,9 @@
 //!
 //! Metal coordination and hydrogen bonds are not bonds of the molecule,
 //! although `_struct_conn` lists both. No bond is inferred from the
-//! distance between two atoms. So a cyclic peptide whose file does not
-//! record the closing bond is read as linear, and
-//! [`Structure::missing_atoms`] shows its unjoined ends.
+//! distance between two atoms. So the reader reads a cyclic peptide as
+//! linear if its file does not record the closing bond.
+//! [`Structure::missing_atoms`] then lists the `OXT` of its last residue.
 //!
 //! # Hydrogens and charges
 //!
@@ -74,8 +74,8 @@
 //! If an atom has a neighbour in its component that is not modelled, the
 //! atom has [`Atom::hydrogens`](mm_core::Atom::hydrogens) `None`. This
 //! occurs at the end of a truncated side chain or at the edge of an
-//! unmodelled loop. The molecule is incomplete there, and the unknown
-//! hydrogen count records that.
+//! unmodelled loop. The unknown hydrogen count marks the place where the
+//! molecule is incomplete.
 //!
 //! Formal charges are those of the component. For example, an arginine is
 //! charged and an aspartate is not, at any pH of the crystal.

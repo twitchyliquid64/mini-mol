@@ -77,7 +77,7 @@ const KETOSES: [(SugarName, &str); 8] = [
 ];
 
 impl SugarName {
-    /// Returns the name of the sugar: `glucose`.
+    /// Returns the name of the sugar, for example `glucose`.
     pub const fn name(self) -> &'static str {
         match self {
             Glyceraldehyde => "glyceraldehyde",
@@ -293,9 +293,9 @@ impl Saccharide {
 /// not checked, so a sugar is found in a glycoside or a sugar phosphate.
 /// [`classify`](crate::classify) is stricter.
 ///
-/// Not found: amino sugars, uronic acids, sugar alcohols, ketoses with the
-/// C=O beyond carbon 2, and the sugar of a nucleoside, whose anomeric
-/// carbon has a nitrogen.
+/// This function does not find amino sugars, uronic acids, sugar
+/// alcohols, ketoses with the C=O beyond carbon 2, or the sugar of a
+/// nucleoside, whose anomeric carbon has a nitrogen.
 ///
 /// # Errors
 ///
@@ -417,7 +417,8 @@ fn cyclic(mol: &Molecule, ring: &Ring) -> Option<Found> {
         return None;
     }
     let oxygen = atoms.iter().position(|&id| is(id, Element::Oxygen))?;
-    // The atoms of `element` that are bonded to `id` and not in the ring.
+    // Returns the atoms of `element` that are bonded to `id` and are not in
+    // the ring.
     let off = |id: AtomId, element: Element| {
         mol.atom(id)
             .heavy_neighbours()
@@ -526,7 +527,8 @@ fn monosaccharide(mol: &Molecule, found: Found) -> Option<Monosaccharide> {
         return None;
     }
 
-    // The side of each oxygen, along the chiral carbons of the chain.
+    // Find the side, in the Fischer projection, of the oxygen on each chiral
+    // carbon of the chain.
     let sides: Vec<Option<Side>> = (carbonyl + 1..n - 1)
         .filter_map(|i| {
             Some(side(
@@ -557,7 +559,8 @@ fn monosaccharide(mol: &Molecule, found: Found) -> Option<Monosaccharide> {
     };
     let anomer = ring.and_then(|(ring_oxygen, _)| {
         // In the Fischer projection of a ring, the ring oxygen is above the
-        // anomeric carbon, and carbon 1 of a ketose is to one side.
+        // anomeric carbon. In a ketose, carbon 1 is a horizontal substituent
+        // of the anomeric carbon.
         let at = side(
             mol,
             carbons[carbonyl],
@@ -601,8 +604,8 @@ fn side(mol: &Molecule, centre: AtomId, above: AtomId, below: AtomId, x: AtomId)
         .neighbours()
         .into_iter()
         .find(|neighbour| !known.contains(neighbour))?;
-    // Seen from `above`, if `below`, `x` and the fourth neighbour run
-    // clockwise, `x` is on the right.
+    // If `below`, `x` and the fourth neighbour are clockwise when viewed
+    // from `above`, `x` is on the right.
     Some(
         match stated.winding_of([known[0], known[1], known[2], fourth])? {
             Winding::Clockwise => Side::Right,

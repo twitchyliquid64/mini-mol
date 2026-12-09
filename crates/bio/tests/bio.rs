@@ -38,11 +38,11 @@ fn strand(sequence: &str, sugar: Sugar, phosphate: &str) -> String {
                 'G' => "n2cnc3c(=O)[nH]c(N)nc23",
                 'T' => "n2cc(C)c(=O)[nH]c2=O",
                 'U' => "n2ccc(=O)[nH]c2=O",
-                // Hypoxanthine, as in inosine. It is not one of the five.
+                // This is hypoxanthine, as in inosine. It is not one of the five.
                 'N' => "n2cnc3c(=O)[nH]cnc23",
                 other => panic!("{other}"),
             };
-            // O5′ C5′ C4′ O4′ C1′(base) C2′ C3′ O3′.
+            // The atoms are in the order O5′ C5′ C4′ O4′ C1′(base) C2′ C3′ O3′.
             match sugar {
                 Sugar::Deoxyribose => format!("OCC1OC({base})CC1O"),
                 Sugar::Ribose => format!("OCC1OC({base})C(O)C1O"),
@@ -83,7 +83,7 @@ fn the_tables_are_in_order() {
 }
 
 #[test]
-fn each_of_the_twenty_is_itself() {
+fn each_of_the_twenty_is_recognised() {
     for acid in AminoAcid::ALL {
         let found = amino_acid(acid.smiles());
         assert_eq!(found.amino_acid(), Some(acid));
@@ -149,7 +149,7 @@ fn amino_acids_however_written() {
     is("NC(C)C(=O)O", Ala, Unstated);
     is("N[C@@]([H])(C)C(=O)O", Ala, L);
     is("[H]N([H])[C@]([H])(C)C(=O)O[H]", Ala, D);
-    // Charged forms.
+    // Test the charged forms.
     is("[NH3+][C@@H](C)C(=O)[O-]", Ala, L);
     is("[NH3+]CC(=O)[O-]", Gly, Achiral);
     is("[NH3+][C@@H](CCCC[NH3+])C(=O)[O-]", Lys, L);
@@ -159,10 +159,10 @@ fn amino_acids_however_written() {
     is("[NH3+][C@@H](Cc1c[nH]c[nH+]1)C(=O)[O-]", His, L);
     is("N[C@@H](Cc1cnc[nH]1)C(=O)O", His, L);
     is("N[C@@H](Cc1ccc([O-])cc1)C(=O)O", Tyr, L);
-    // Kekulé forms.
+    // Test the Kekulé forms.
     is("N[C@@H](CC1=CC=CC=C1)C(=O)O", Phe, L);
     is("N[C@@H](CC1=CNC2=CC=CC=C12)C(=O)O", Trp, L);
-    // D-proline. The stereo in a side chain is not checked.
+    // This is D-proline. The stereo in a side chain is not checked.
     is("N1CCC[C@@H]1C(=O)O", Pro, D);
     is("N[C@@H]([C@@H](O)C)C(=O)O", Thr, L);
 
@@ -179,8 +179,8 @@ fn amino_acids_however_written() {
 
 #[test]
 fn amino_acids_outside_the_twenty() {
-    // Ornithine, norvaline, and 2-aminoisobutyric acid. The last has two
-    // methyls on the α carbon.
+    // These are ornithine, norvaline, and 2-aminoisobutyric acid. The last
+    // has two methyls on the α carbon.
     for (input, noncanonical) in [
         ("NCCC[C@H](N)C(=O)O", Noncanonical::Ornithine),
         ("CCC[C@H](N)C(=O)O", Noncanonical::Norvaline),
@@ -190,10 +190,10 @@ fn amino_acids_outside_the_twenty() {
         assert_eq!(found.amino_acid(), None, "{input}");
         assert_eq!(found.kind, Some(SideChain::Noncanonical(noncanonical)));
     }
-    // Homolysine, an α-amino acid that is in no table.
+    // Homolysine is an α-amino acid that is in no table.
     let homolysine = amino_acid("N[C@@H](CCCCCN)C(=O)O");
     assert_eq!((homolysine.kind, homolysine.letter()), (None, 'X'));
-    // Molecules that are not an α-amino acid, or not only an α-amino acid.
+    // These molecules are not an α-amino acid, or not only an α-amino acid.
     for input in [
         "NCCC(=O)O",
         "CC(=O)O",
@@ -203,7 +203,7 @@ fn amino_acids_outside_the_twenty() {
         "N[C@@H](C)C(=O)OC",
         "N[C@@H](C)C=O",
         "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
-        // Methyl glycosides: a sugar with a group on it.
+        // These are methyl glycosides: a sugar with a group on it.
         "OCC1OC(OC)C(O)C(O)C1O",
         "OCC1OC(OC)C(O)C1O",
         "O",
@@ -218,7 +218,7 @@ fn amino_acids_outside_the_twenty() {
 }
 
 #[test]
-fn noncanonical_amino_acids_are_themselves() {
+fn noncanonical_amino_acids_are_recognised() {
     for (i, noncanonical) in Noncanonical::ALL.into_iter().enumerate() {
         assert_eq!(noncanonical as usize, i);
         assert!(!noncanonical.name().is_empty() && !noncanonical.code().is_empty());
@@ -234,7 +234,7 @@ fn noncanonical_amino_acids_are_themselves() {
         };
         assert_eq!(found.chirality, chirality, "{noncanonical:?}");
 
-        // The same residue inside a chain, between two glycines.
+        // Test the same residue inside a chain, between two glycines.
         let middle = noncanonical.smiles().strip_suffix('O').unwrap();
         let input = format!("NCC(=O){middle}NCC(=O)O");
         let found = peptides(&read(&input)).unwrap();
@@ -253,7 +253,7 @@ fn noncanonical_amino_acids_are_themselves() {
 
 #[test]
 fn elamipretide() {
-    // SS-31: D-Arg-Dmt-Lys-Phe-NH2. The Dmt atoms have the tyrosine names.
+    // SS-31 is D-Arg-Dmt-Lys-Phe-NH2. The Dmt atoms have the tyrosine names.
     let input = "CC1=CC(=CC(=C1C[C@@H](C(=O)N[C@@H](CCCCN)C(=O)N[C@@H](CC2=CC=CC=C2)C(=O)N)NC(=O)[C@@H](CCCN=C(N)N)N)C)O";
     let mol = read(input);
     let Classification::Peptide(found) = classify(&mol).unwrap() else {
@@ -281,7 +281,8 @@ fn peptides_in_helm() {
         found.helm()
     };
     let cases = [
-        // D, N-methyl, caps and a variant. Each has its own monomer.
+        // These have D residues, N-methyl residues, caps and a variant. Each has its
+        // own monomer.
         (
             "CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N",
             "PEPTIDE1{[ac].G.[Ser_PO3H2].[meA].[am]}$$$$V2.0",
@@ -300,7 +301,7 @@ fn peptides_in_helm() {
             "N[C@@H](Cc1c[nH]c[nH+]1)C(=O)NCC(=O)O",
             "PEPTIDE1{H.G}$$$$V2.0",
         ),
-        // A head-to-tail cyclic peptide.
+        // This is a head-to-tail cyclic peptide.
         (
             "C1C(=O)N[C@@H](C)C(=O)N1",
             "PEPTIDE1{G.A}$PEPTIDE1,PEPTIDE1,2:R2-1:R1$$$V2.0",
@@ -353,7 +354,7 @@ fn variants_belong_to_their_amino_acid() {
     assert_eq!(hip.side_chain_charge, 1);
     assert_eq!(amino_acid("NCC(=O)O").side_chain_charge, 0);
 
-    // Each half of cystine, and a phosphoserine inside a chain.
+    // Test each half of cystine, and a phosphoserine inside a chain.
     let cystine = residues(&read("N[C@@H](CSSC[C@H](N)C(=O)O)C(=O)O")).unwrap();
     assert_eq!(cystine[0].variant(), Some(Variant::CysDisulfide));
     assert_eq!(cystine[1].variant(), Some(Variant::CysDisulfide));
@@ -368,7 +369,7 @@ fn variants_belong_to_their_amino_acid() {
 }
 
 #[test]
-fn ends_say_what_is_on_them() {
+fn ends_report_their_group() {
     let ends = |input: &str| {
         let found = peptides(&read(input)).unwrap();
         assert_eq!(found.len(), 1, "{input}");
@@ -383,7 +384,7 @@ fn ends_say_what_is_on_them() {
             NCap::Acetyl,
             CCap::MethylEster,
         ),
-        // With explicit hydrogen atoms.
+        // Test the same molecules with explicit hydrogen atoms.
         (
             "[H]C([H])([H])C(=O)N([H])C([H])([H])C(=O)N([H])[H]",
             NCap::Acetyl,
@@ -396,7 +397,7 @@ fn ends_say_what_is_on_them() {
             "{input}"
         );
     }
-    // Caps that have no name: a benzoyl, and an ethyl ester.
+    // These caps have no name: a benzoyl, and an ethyl ester.
     assert_eq!(ends("O=C(c1ccccc1)NCC(=O)OCC"), (End::Other, End::Other));
     let capped = &residues(&read("CC(=O)NCC(=O)O")).unwrap()[0];
     assert!(capped.is_capped() && !capped.is_modified());
@@ -426,12 +427,12 @@ fn residues_on_their_own() {
         Classification::AminoAcidResidue(residue) => residue,
         other => panic!("{input}: {other:?}"),
     };
-    // Alanine as a residue in a chain: -NH-CH(CH3)-CO-.
+    // This is alanine as a residue in a chain: -NH-CH(CH3)-CO-.
     let ala = residue("[NH][C@@H](C)[C]=O");
     assert_eq!(ala.amino_acid(), Some(AminoAcid::Ala));
     assert_eq!(ala.chirality, Chirality::L);
     assert_eq!((ala.n_end, ala.c_end), (End::Open, End::Open));
-    // At the C terminus, and at the N terminus.
+    // Test the residue at the C terminus and at the N terminus.
     let last = residue("[NH][C@@H](CO)C(=O)O");
     assert_eq!(last.amino_acid(), Some(AminoAcid::Ser));
     assert_eq!((last.n_end, last.c_end), (End::Open, End::Free));
@@ -446,7 +447,7 @@ fn residues_on_their_own() {
 
 #[test]
 fn residues_inside_other_molecules() {
-    // N-acetylalanine methyl ester.
+    // This is N-acetylalanine methyl ester.
     let mol = read("CC(=O)N[C@@H](C)C(=O)OC");
     let found = residues(&mol).unwrap();
     assert_eq!(found.len(), 1);
@@ -458,7 +459,7 @@ fn residues_inside_other_molecules() {
     assert_eq!(found[0].side_chain.len(), 1);
     assert_eq!(mol.atom(found[0].alpha).hydrogens, Some(1));
 
-    // Cystine: two cysteines joined by a disulfide bridge, not a peptide.
+    // Cystine is two cysteines joined by a disulfide bridge. It is not a peptide.
     let mol = read("N[C@@H](CSSC[C@H](N)C(=O)O)C(=O)O");
     let found = residues(&mol).unwrap();
     assert_eq!(found.len(), 2);
@@ -472,7 +473,7 @@ fn residues_inside_other_molecules() {
 }
 
 #[test]
-fn peptides_spell_their_sequence() {
+fn peptides_give_their_sequence() {
     let all = "ACDEFGHIKLMNPQRSTVWY";
     assert_eq!(sequence_of(&peptide(all)), all);
     for sequence in ["GG", "GAV", "YGGFM", "PPGPP", "CCC", "WHY"] {
@@ -484,17 +485,17 @@ fn peptides_spell_their_sequence() {
         sequence_of("OC(=O)[C@H](C(C)C)NC(=O)[C@H](C)NC(=O)CN"),
         "GAV"
     );
-    // A zwitterion with charged side chains.
+    // This is a zwitterion with charged side chains.
     assert_eq!(
         sequence_of("[NH3+]CC(=O)N[C@@H](CCCC[NH3+])C(=O)N[C@@H](CC(=O)[O-])C(=O)[O-]"),
         "GKD"
     );
-    // Aspartame: Asp-Phe methyl ester.
+    // Aspartame is Asp-Phe methyl ester.
     assert_eq!(
         sequence_of("N[C@@H](CC(=O)O)C(=O)N[C@@H](Cc1ccccc1)C(=O)OC"),
         "DF"
     );
-    // Capped at both ends, with an ornithine in the middle.
+    // This peptide is capped at both ends and has an ornithine in the middle.
     assert_eq!(
         sequence_of("CC(=O)NCC(=O)N[C@@H](CCCN)C(=O)N[C@@H](C)C(=O)N"),
         "GXA"
@@ -514,7 +515,7 @@ fn peptides_spell_their_sequence() {
 
 #[test]
 fn peptides_with_rings_and_bridges() {
-    // cyclo(Gly-Ala), a diketopiperazine.
+    // This is cyclo(Gly-Ala), a diketopiperazine.
     let Classification::Peptide(found) = classify(&read("C1C(=O)N[C@@H](C)C(=O)N1")).unwrap()
     else {
         panic!();
@@ -536,7 +537,7 @@ fn peptides_with_rings_and_bridges() {
         "CG"
     );
 
-    // Two chains joined by a disulfide bridge: Cys-Gly and Ala-Cys.
+    // A disulfide bridge joins two chains: Cys-Gly and Ala-Cys.
     let mol = read("N[C@@H](CSSC[C@H](NC(=O)[C@H](C)N)C(=O)O)C(=O)NCC(=O)O");
     let mut runs: Vec<String> = peptides(&mol)
         .unwrap()
@@ -548,7 +549,7 @@ fn peptides_with_rings_and_bridges() {
 }
 
 #[test]
-fn a_disulfide_inside_one_chain_keeps_the_chain_whole() {
+fn an_intrachain_disulfide_does_not_split_the_peptide() {
     // Oxytocin: a disulfide joins Cys1 and Cys6, and the C terminus is an
     // amide.
     let oxytocin = read(
@@ -572,7 +573,7 @@ fn a_disulfide_inside_one_chain_keeps_the_chain_whole() {
 }
 
 #[test]
-fn dna_and_rna_spell_their_sequence() {
+fn dna_and_rna_give_their_sequence() {
     let nucleic = |input: &str| match classify(&read(input)).unwrap() {
         Classification::NucleicAcid(found) => found,
         other => panic!("{input}: {other:?}"),
@@ -593,7 +594,7 @@ fn dna_and_rna_spell_their_sequence() {
     assert_eq!(found.units[3].base, None);
     assert_eq!(found.units[0].base_atoms.len(), 10);
 
-    // A phosphate on the 5′ end, as is usual for a strand.
+    // The strand has a phosphate on the 5′ end, as is usual.
     let capped = format!(
         "OP(=O)(O){}",
         strand("TTAGGG", Sugar::Deoxyribose, "P(=O)(O)")
@@ -610,17 +611,17 @@ fn nucleosides_and_nucleotides_alone() {
         (runs[0].units[0].sugar, runs[0].units[0].base)
     };
     use Nucleobase::*;
-    // Adenosine, with its stereo.
+    // This is adenosine, with its stereo.
     assert_eq!(
         one("Nc1ncnc2c1ncn2[C@@H]1O[C@H](CO)[C@@H](O)[C@H]1O"),
         (Sugar::Ribose, Some(A))
     );
-    // Thymidine.
+    // This is thymidine.
     assert_eq!(
         one("CC1=CN(C(=O)NC1=O)[C@H]1C[C@H](O)[C@@H](CO)O1"),
         (Sugar::Deoxyribose, Some(T))
     );
-    // ATP.
+    // This is ATP.
     assert_eq!(
         one("Nc1ncnc2c1ncn2C1OC(COP(=O)(O)OP(=O)(O)OP(=O)(O)O)C(O)C1O"),
         (Sugar::Ribose, Some(A))
@@ -630,7 +631,7 @@ fn nucleosides_and_nucleotides_alone() {
     let camp = "Nc1ncnc2c1ncn2C1OC2COP(=O)(O)OC2C1O";
     assert_eq!(one(camp), (Sugar::Ribose, Some(A)));
     assert!(!nucleic_acids(&read(camp)).unwrap()[0].cyclic);
-    // Guanosine, cytidine, uridine in Kekulé form.
+    // These are guanosine, cytidine and uridine in Kekulé form.
     assert_eq!(
         one("NC1=NC2=C(N=CN2C2OC(CO)C(O)C2O)C(=O)N1"),
         (Sugar::Ribose, Some(G))
@@ -643,7 +644,7 @@ fn nucleosides_and_nucleotides_alone() {
         one("O=C1NC(=O)N(C=C1)C1OC(CO)C(O)C1O"),
         (Sugar::Ribose, Some(U))
     );
-    // Inosine.
+    // This is inosine.
     assert_eq!(
         one("O=c1[nH]cnc2c1ncn2C1OC(CO)C(O)C1O"),
         (Sugar::Ribose, None)
@@ -745,7 +746,8 @@ fn a_structure_translates_through_its_sequence() {
     assert_eq!(sequence_of(&peptide(&protein)), protein);
 }
 
-/// Each of the twenty with something done to its SMILES.
+/// Returns each of the twenty amino acids after `change` is applied to its
+/// SMILES, with the residue found in the result.
 fn each_as(change: impl Fn(&str) -> String) -> Vec<(AminoAcid, mm_bio::Residue)> {
     AminoAcid::ALL
         .into_iter()
@@ -783,7 +785,7 @@ fn each_of_the_twenty_in_every_form() {
         };
         assert_eq!(found.chirality, hand, "{acid:?}");
     }
-    // The zwitterion.
+    // Test the zwitterion.
     for (acid, found) in each_as(|s| {
         let s = s.strip_suffix("C(=O)O").unwrap();
         let s = match s.strip_prefix("N1") {
@@ -799,7 +801,7 @@ fn each_of_the_twenty_in_every_form() {
         );
         assert_eq!(found.side_chain_charge, 0);
     }
-    // As a residue in a chain, between two glycines, and alone.
+    // Test each as a residue in a chain, between two glycines, and alone.
     for (acid, found) in each_as(|s| {
         let s = s.strip_suffix("C(=O)O").unwrap();
         let s = match s.strip_prefix("N1") {
@@ -854,25 +856,25 @@ fn each_variant_inside_a_chain() {
 }
 
 #[test]
-fn look_alikes_are_not_residues() {
+fn similar_molecules_are_not_residues() {
     for input in [
-        // No α carbon between N and C=O: β-alanine, GABA, carbamic acid.
+        // These have no α carbon between N and C=O: β-alanine, GABA, carbamic acid.
         "NCCC(=O)O",
         "NCCCC(=O)O",
         "NC(=O)O",
         // The α carbon is not sp³: dehydroalanine, and anthranilic acid.
         "NC(=C)C(=O)O",
         "Nc1ccccc1C(=O)O",
-        // No nitrogen on it: lactic acid. No carbonyl: ethanolamine.
+        // Lactic acid has no nitrogen on it. Ethanolamine has no carbonyl.
         "CC(O)C(=O)O",
         "NCCO",
-        // A ketone, an aldehyde, a nitrile, or an acid chloride in place of
-        // the acid.
+        // These have a ketone, an aldehyde, a nitrile, or an acid chloride in
+        // place of the acid.
         "NCC(=O)C",
         "NCC=O",
         "NCC#N",
         "NCC(=O)Cl",
-        // A thiocarbonyl, and an amidine.
+        // These have a thiocarbonyl and an amidine.
         "NCC(=S)O",
         "NCC(=N)N",
     ] {
@@ -902,7 +904,7 @@ fn look_alikes_are_not_residues() {
 }
 
 #[test]
-fn chains_that_branch_or_come_in_pieces() {
+fn branched_and_disconnected_chains() {
     let runs = |input: &str| {
         let mut runs: Vec<String> = peptides(&read(input))
             .unwrap()
@@ -912,7 +914,7 @@ fn chains_that_branch_or_come_in_pieces() {
         runs.sort();
         runs
     };
-    // Two peptides in one molecule, and a peptide with water and sodium.
+    // Test two peptides in one molecule, and a peptide with water and sodium.
     assert_eq!(
         runs("NCC(=O)N[C@@H](C)C(=O)O.N[C@@H](CO)C(=O)NCC(=O)NCC(=O)O"),
         ["GA", "SGG"]
@@ -935,10 +937,10 @@ fn chains_that_branch_or_come_in_pieces() {
         .units[0];
     assert_eq!((glycine.n_end, glycine.c_end), (End::Free, End::Other));
 
-    // A chain three hundred long.
+    // This chain has three hundred residues.
     let long = "ACDEFGHIKLMNPQRSTVWY".repeat(15);
     assert_eq!(sequence_of(&peptide(&long)), long);
-    // A ring of eight.
+    // This ring has eight residues.
     let ring = format!(
         "N1{}C1=O",
         peptide("GAGAGAGA")
@@ -966,7 +968,7 @@ fn nucleic_acids_that_are_not_plain_strands() {
     let dna = strand("GAT", Sugar::Deoxyribose, "P(=O)(O)");
     let rna = strand("CCA", Sugar::Ribose, "P(=O)(O)");
 
-    // Two strands in one molecule.
+    // This molecule has two strands.
     let both = runs(&format!("{dna}.{rna}"));
     let mut found: Vec<_> = both
         .iter()
@@ -983,24 +985,24 @@ fn nucleic_acids_that_are_not_plain_strands() {
     let letters: String = found[0].units.iter().map(|n| n.letter()).collect();
     assert_eq!(letters, "AGAT");
 
-    // A phosphorothioate link, and a 2′-O-methyl ribose.
+    // Test a phosphorothioate link and a 2′-O-methyl ribose.
     let thio = strand("GAT", Sugar::Deoxyribose, "P(=S)(O)");
     assert_eq!(runs(&thio)[0].sequence().to_string(), "GAT");
     let methyl = runs("COC1C(O)C(CO)OC1n1ccc(=O)[nH]c1=O");
     assert_eq!(methyl[0].units[0].sugar, Sugar::Ribose);
     assert_eq!(methyl[0].units[0].base, Some(Nucleobase::U));
 
-    // A ring of two: the 3′ end of each joins the 5′ end of the other.
+    // In a ring of two, the 3′ end of each joins the 5′ end of the other.
     let ring = "O1CC2OC(n3cnc4c(N)ncnc34)CC2OP(=O)(O)OCC2OC(n3cnc4c(N)ncnc34)CC2OP1(=O)O";
     let found = runs(ring);
     assert_eq!(found.len(), 1);
     assert!(found[0].cyclic);
     assert_eq!(found[0].sequence().to_string(), "AA");
 
-    // Bases that are not the five: 5-methylcytosine, and no base.
+    // These bases are not the five: 5-methylcytosine, and no base.
     assert_eq!(runs("OCC1OC(n2cc(C)c(N)nc2=O)CC1O")[0].units[0].base, None);
     assert_eq!(runs("OCC1OC(O)CC1O"), []);
-    // Rings that are not the sugar: a six-membered ring, a ring with
+    // These rings are not the sugar: a six-membered ring, a ring with
     // sulfur, and a carbocycle.
     for input in [
         "OCC1OC(n2ccc(=O)[nH]c2=O)C(O)C(O)C1O",
@@ -1010,14 +1012,14 @@ fn nucleic_acids_that_are_not_plain_strands() {
         assert_eq!(runs(input), [], "{input}");
     }
 
-    // A strand five hundred long.
+    // This strand has five hundred nucleotides.
     let long = "GATTACA".repeat(72);
     let found = runs(&strand(&long, Sugar::Deoxyribose, "P(=O)(O)"));
     assert_eq!(found[0].sequence().to_string(), long);
 }
 
 #[test]
-fn sequences_at_their_edges() {
+fn sequence_edge_cases() {
     let dna: NucleicSequence = "GATNACA".parse().unwrap();
     // An unknown base stays unknown and stays in its position.
     assert_eq!(dna.complement().to_string(), "CTANTGT");
@@ -1080,7 +1082,7 @@ fn codon_tables() {
                 .flat_map(move |b| bases.map(|c| [a, b, c]))
         })
     };
-    // How many codons each amino acid has in the standard code.
+    // Count the codons of each amino acid in the standard code.
     let count = |table: &CodonTable, meaning: Codon| {
         codons()
             .filter(|&codon| table.codon(codon) == meaning)
@@ -1123,7 +1125,8 @@ fn codon_tables() {
     let letters = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG";
     assert_eq!(CodonTable::from_ncbi(letters).as_ref(), Some(standard));
     assert_ne!(CodonTable::from_ncbi(letters).as_ref(), Some(mito));
-    // Too short, too long, a letter that is not an amino acid, not ASCII.
+    // The strings are too short, too long, have a letter that is not an amino
+    // acid, or are not ASCII.
     assert_eq!(CodonTable::from_ncbi(&letters[1..]), None);
     assert_eq!(CodonTable::from_ncbi(&format!("{letters}F")), None);
     assert_eq!(CodonTable::from_ncbi(&letters.replace('W', "B")), None);
@@ -1170,7 +1173,8 @@ fn nothing_is_recognised_where_hydrogens_are_not_known() {
     use mm_bio::{lipid, saccharides};
     use mm_core::{Hydrogens, MoleculeBuilder};
 
-    // The heavy atoms of glycine, with unspecified hydrogen counts.
+    // This molecule has the heavy atoms of glycine, with unspecified hydrogen
+    // counts.
     let glycine = read("NCC(=O)O");
     let mut b = MoleculeBuilder::new();
     b.append(&glycine, |atom| {

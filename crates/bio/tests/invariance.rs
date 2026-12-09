@@ -1,5 +1,6 @@
-//! What is recognised does not depend on how a molecule is held: the order
-//! of its atoms, hydrogens as atoms or as counts, or a trip through SMILES.
+//! Tests that what is recognised does not depend on how a molecule is
+//! represented: the order of its atoms, explicit or implicit hydrogens, or
+//! a round trip through SMILES.
 
 use mm_algo::neutralise;
 use mm_bio::sequence::NucleicKind;
@@ -16,9 +17,9 @@ fn read(input: &str) -> Molecule {
         .into_molecule()
 }
 
-/// The same molecule held another way: atom `i` becomes atom `order(i)`,
-/// and if `explicit` every counted hydrogen becomes an atom, after the
-/// others.
+/// Returns the same molecule, represented in another way. Atom `i` becomes
+/// atom `order(i)`. If `explicit` is true, each implicit hydrogen becomes
+/// an explicit hydrogen atom, after the other atoms.
 fn held(mol: &Molecule, order: impl Fn(usize) -> usize, explicit: bool) -> Molecule {
     let n = mol.len();
     let old: Vec<_> = mol.atoms().collect();
@@ -47,7 +48,7 @@ fn held(mol: &Molecule, order: impl Fn(usize) -> usize, explicit: bool) -> Molec
             b.add_bond(id(x), id(y), bond.order()).unwrap();
         }
     }
-    // For each atom, the explicit hydrogen that replaces its first
+    // Record, for each atom, the explicit hydrogen that replaces its first
     // implicit hydrogen.
     let mut first_hydrogen = vec![None; n];
     if explicit {
@@ -87,7 +88,7 @@ fn held(mol: &Molecule, order: impl Fn(usize) -> usize, explicit: bool) -> Molec
     b.build(Hydrogens::AsStated).unwrap()
 }
 
-/// Where each atom goes when a molecule's atoms are put in another order.
+/// The new index of each atom when the atoms of a molecule are reordered.
 type Order = Box<dyn Fn(usize) -> usize>;
 
 /// Returns each representation of `mol` that the tests compare, with a
@@ -122,7 +123,7 @@ fn every_way(mol: &Molecule) -> Vec<(String, Molecule)> {
     ways
 }
 
-/// What a residue is, without its atom ids.
+/// The properties of a residue, without its atom ids.
 #[derive(Debug, Clone, PartialEq)]
 struct Facts {
     amino_acid: Option<AminoAcid>,
@@ -154,13 +155,14 @@ fn facts(mol: &Molecule, residue: &Residue) -> Facts {
     }
 }
 
-/// What a molecule is, in terms that do not depend on how it is held.
+/// What is recognised in a molecule, in terms that do not depend on how
+/// the molecule is represented.
 #[derive(Debug, PartialEq)]
 enum Reading {
     AminoAcid(Facts),
     Residue(Facts),
     Peptide(bool, Vec<Facts>),
-    /// With the names each nucleotide's atoms have, sorted.
+    /// The variant also holds the sorted atom names of each nucleotide.
     Nucleic(
         NucleicKind,
         bool,
@@ -169,17 +171,17 @@ enum Reading {
         Vec<Vec<&'static str>>,
     ),
     /// The name of each sugar, and the two ends of each bond between
-    /// them: a sugar's name and the number of its carbon. Sorted, as the
-    /// units come in atom order, and a bond between two anomeric carbons
-    /// is given from the earlier.
+    /// them: a sugar's name and the number of its carbon. The lists are
+    /// sorted because the units are in atom order, which changes. A bond
+    /// between two anomeric carbons is listed from the earlier unit.
     Sugar(Vec<String>, Vec<[(String, usize); 2]>),
     /// The kind of lipid, with its chains sorted.
     Lipid(String),
     Other,
 }
 
-/// The rotation of a ring's members that sorts first, as a ring may be
-/// read from any of them.
+/// Returns the cyclic rotation of the ring members that sorts first. A
+/// ring can start at any member, so this gives one form to compare.
 fn turned<T: Clone + std::fmt::Debug>(ring: &[T]) -> Vec<T> {
     (0..ring.len().max(1))
         .map(|by| {
@@ -264,7 +266,8 @@ fn reading(mol: &Molecule) -> Reading {
     }
 }
 
-/// Molecules with no charges, so hydrogens as atoms change nothing.
+/// Returns molecules with no charges. Explicit hydrogen atoms do not
+/// change what is recognised in them.
 fn neutral() -> Vec<String> {
     let mut all: Vec<String> = AminoAcid::ALL
         .iter()
@@ -279,40 +282,40 @@ fn neutral() -> Vec<String> {
     all.extend(Noncanonical::ALL.iter().map(|n| n.smiles().to_owned()));
     all.extend(
         [
-            // D-alanine, alanine with no stereo, sarcosine, ornithine.
+            // These are D-alanine, alanine with no stereo, sarcosine and ornithine.
             "N[C@H](C)C(=O)O",
             "NC(C)C(=O)O",
             "CNCC(=O)O",
             "NCCC[C@H](N)C(=O)O",
-            // Residues with open ends.
+            // These are residues with open ends.
             "[NH][C@@H](C)[C]=O",
             "[N]1CCC[C@H]1[C]=O",
-            // Met-enkephalin, and a chain of the difficult side chains.
+            // These are Met-enkephalin and a chain of the difficult side chains.
             "N[C@@H](Cc1ccc(O)cc1)C(=O)NCC(=O)NCC(=O)N[C@@H](Cc1ccccc1)C(=O)N[C@@H](CCSC)C(=O)O",
             "N[C@@H](Cc1c[nH]cn1)C(=O)N1CCC[C@H]1C(=O)N[C@@H](CCCNC(=N)N)C(=O)N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O",
-            // Capped, with a phosphoserine and an N-methylalanine.
+            // This chain is capped and has a phosphoserine and an N-methylalanine.
             "CC(=O)NCC(=O)N[C@@H](COP(=O)(O)O)C(=O)N(C)[C@@H](C)C(=O)N",
-            // D and L residues together, an ornithine, and a methyl ester.
+            // This chain has D and L residues, an ornithine, and a methyl ester.
             "N[C@H](C)C(=O)N[C@@H](CCCN)C(=O)N[C@@H](C)C(=O)OC",
-            // cyclo(Gly-Ala), cyclo(Ala-Val-Ser-Phe), glutathione, and two
+            // These are cyclo(Gly-Ala), cyclo(Ala-Val-Ser-Phe), glutathione, and two
             // chains joined by a disulfide bridge.
             "C1C(=O)N[C@@H](C)C(=O)N1",
             "C[C@H]1NC(=O)[C@H](Cc2ccccc2)NC(=O)[C@H](CO)NC(=O)[C@H](C(C)C)NC1=O",
             "N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O",
             "N[C@@H](CSSC[C@H](NC(=O)[C@H](C)N)C(=O)O)C(=O)NCC(=O)NCC(=O)O",
-            // d(GAT), r(GAU), adenosine, ATP, and then aspirin and caffeine.
+            // These are d(GAT), r(GAU), adenosine, ATP, aspirin and caffeine.
             "OCC1OC(n2cnc3c(=O)[nH]c(N)nc23)CC1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)CC1OP(=O)(O)OCC1OC(n2cc(C)c(=O)[nH]c2=O)CC1O",
             "OCC1OC(n2cnc3c(=O)[nH]c(N)nc23)C(O)C1OP(=O)(O)OCC1OC(n2cnc3c(N)ncnc23)C(O)C1OP(=O)(O)OCC1OC(n2ccc(=O)[nH]c2=O)C(O)C1O",
             "Nc1ncnc2c1ncn2[C@@H]1O[C@H](CO)[C@@H](O)[C@H]1O",
             "Nc1ncnc2c1ncn2C1OC(COP(=O)(O)OP(=O)(O)OP(=O)(O)O)C(O)C1O",
             "CC(=O)Oc1ccccc1C(=O)O",
             "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
-            // α-D-glucose as a ring, D-fructose open, sucrose and lactose.
+            // These are α-D-glucose as a ring, open D-fructose, sucrose and lactose.
             "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O)O)O)O)O",
             "C([C@H]([C@H]([C@@H](C(=O)CO)O)O)O)O",
             "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O",
             "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]2[C@H](O[C@H]([C@@H]([C@H]2O)O)O)CO)O)O)O)O",
-            // Linoleic acid, a triglyceride, a phosphatidylethanolamine
+            // These are linoleic acid, a triglyceride, a phosphatidylethanolamine
             // and cholesterol.
             r"CCCCC/C=C\C/C=C\CCCCCCCC(=O)O",
             r"CCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCC/C=C\CCCCCCCC)COC(=O)CCCCCCCCCCCCCCC",
@@ -324,8 +327,9 @@ fn neutral() -> Vec<String> {
     all
 }
 
-/// Molecules with charges. A charge is only taken off hydrogens held as
-/// counts, so with hydrogens as atoms these are read charged.
+/// Molecules with charges. Neutralisation removes a charge only from an
+/// atom with implicit hydrogens. With explicit hydrogen atoms, these
+/// molecules stay charged.
 const CHARGED: [&str; 8] = [
     "CCCCCCCCCCCCCCCC(=O)[O-]",
     "CCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCCCCCCCC",
@@ -338,7 +342,7 @@ const CHARGED: [&str; 8] = [
 ];
 
 #[test]
-fn a_molecule_reads_the_same_however_it_is_held() {
+fn recognition_does_not_depend_on_the_representation() {
     for input in neutral() {
         let mol = read(&input);
         let expected = reading(&mol);

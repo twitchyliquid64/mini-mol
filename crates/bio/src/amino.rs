@@ -55,7 +55,7 @@ const TABLE: [(AminoAcid, char, &str, &[Form]); 20] = [
         AminoAcid::Arg,
         'R',
         "arginine",
-        // The guanidine double bond goes to a terminal nitrogen or to NE.
+        // The guanidine double bond is to a terminal nitrogen or to NE.
         &[
             (
                 "N[C@@H](CCCNC(=N)N)C(=O)O",
@@ -65,8 +65,8 @@ const TABLE: [(AminoAcid, char, &str, &[Form]); 20] = [
                 "N[C@@H](CCCN=C(N)N)C(=O)O",
                 "N CA CB CG CD NE CZ NH1 NH2 C O OXT",
             ),
-            // Charged forms. These match when the hydrogens are explicit atoms
-            // and the charge cannot be removed.
+            // These are the charged forms. They match only when the hydrogens
+            // are explicit atoms, because then the charge cannot be removed.
             (
                 "N[C@@H](CCCNC(N)=[NH2+])C(=O)O",
                 "N CA CB CG CD NE CZ NH1 NH2 C O OXT",
@@ -141,7 +141,8 @@ const TABLE: [(AminoAcid, char, &str, &[Form]); 20] = [
         "lysine",
         &[
             ("N[C@@H](CCCCN)C(=O)O", "N CA CB CG CD CE NZ C O OXT"),
-            // Charged form, for the same reason as for arginine.
+            // This is the charged form. It is in the table for the same reason
+            // as the charged forms of arginine.
             ("N[C@@H](CCCC[NH3+])C(=O)O", "N CA CB CG CD CE NZ C O OXT"),
         ],
     ),
@@ -217,17 +218,17 @@ impl AminoAcid {
         all
     };
 
-    /// Returns the one-letter code: `A` for alanine.
+    /// Returns the one-letter code, for example `A` for alanine.
     pub const fn letter(self) -> char {
         TABLE[self as usize].1
     }
 
-    /// Returns the three-letter code: `Ala`.
+    /// Returns the three-letter code, for example `Ala`.
     pub fn code(self) -> String {
         format!("{self:?}")
     }
 
-    /// Returns the name in lowercase: `alanine`.
+    /// Returns the name in lowercase, for example `alanine`.
     pub const fn name(self) -> &'static str {
         TABLE[self as usize].2
     }
@@ -414,7 +415,7 @@ impl Variant {
         VARIANTS[self as usize].1
     }
 
-    /// Returns the name in lowercase: `phosphoserine`.
+    /// Returns the name in lowercase, for example `phosphoserine`.
     pub const fn name(self) -> &'static str {
         VARIANTS[self as usize].2
     }
@@ -607,12 +608,12 @@ impl Noncanonical {
         NONCANONICAL[self as usize].1
     }
 
-    /// Returns the abbreviation that peptide chemists use: `Dmt`, `Orn`.
+    /// Returns the abbreviation that peptide chemists use, for example `Dmt`, `Orn`.
     pub const fn code(self) -> &'static str {
         NONCANONICAL[self as usize].2
     }
 
-    /// Returns the name in lowercase: `2,6-dimethyltyrosine`.
+    /// Returns the name in lowercase, for example `2,6-dimethyltyrosine`.
     pub const fn name(self) -> &'static str {
         NONCANONICAL[self as usize].3
     }
@@ -660,7 +661,7 @@ impl SideChain {
         }
     }
 
-    /// Returns the name in lowercase: `serine`, `phosphoserine`.
+    /// Returns the name in lowercase, for example `serine`, `phosphoserine`.
     pub const fn name(self) -> &'static str {
         match self {
             SideChain::Standard(amino_acid) => amino_acid.name(),
@@ -689,12 +690,12 @@ pub enum Chirality {
 /// [`c_end`](Residue::c_end) is an `End<CCap>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum End<C> {
-    /// Terminated as in the free amino acid: the amine with its hydrogens,
+    /// The end is as in the free amino acid: the amine with its hydrogens,
     /// or the acid with its hydroxyl group.
     Free,
-    /// No group, with a bond missing: the nitrogen has one hydrogen fewer
-    /// than an amine, or the carbonyl carbon has nothing in place of the
-    /// hydroxyl group. A residue cut out of a chain has open ends.
+    /// The end has no group and has one bond fewer: the nitrogen has one
+    /// hydrogen fewer than an amine, or the carbonyl carbon has nothing in
+    /// place of the hydroxyl group. A residue cut out of a chain has open ends.
     Open,
     /// A peptide bond to the backbone of another residue.
     Peptide,
@@ -730,7 +731,7 @@ pub enum NCap {
 }
 
 impl NCap {
-    /// Returns the name in lowercase: `acetyl`.
+    /// Returns the name in lowercase, for example `acetyl`.
     pub const fn name(self) -> &'static str {
         match self {
             NCap::Acetyl => "acetyl",
@@ -752,7 +753,7 @@ pub enum CCap {
 }
 
 impl CCap {
-    /// Returns the name in lowercase: `amide`.
+    /// Returns the name in lowercase, for example `amide`.
     pub const fn name(self) -> &'static str {
         match self {
             CCap::Amide => "amide",
@@ -1201,7 +1202,8 @@ fn settle(mol: &Molecule, amino_acid: AminoAcid, ca: AtomId, names: &mut [(Amino
     let pairs: &[(AminoAtom, AminoAtom)] = match amino_acid {
         AminoAcid::Val => &[(CG1, CG2)],
         AminoAcid::Leu => &[(CD1, CD2)],
-        // Swap both sides of the ring, so that each δ stays beside its ε.
+        // Swap the δ pair and the ε pair together, so that CD1 stays bonded
+        // to CE1 and CD2 to CE2.
         AminoAcid::Phe | AminoAcid::Tyr => &[(CD1, CD2), (CE1, CE2)],
         AminoAcid::Arg => &[(NH1, NH2)],
         _ => return,
@@ -1221,9 +1223,10 @@ fn settle(mol: &Molecule, amino_acid: AminoAcid, ca: AtomId, names: &mut [(Amino
     }
 }
 
-/// Corrects `kind`, found after neutralisation, for the molecule as
-/// `stated`. A histidine with a hydrogen on both ring nitrogens is found
-/// as one of the two tautomers, and becomes [`Variant::HisProtonated`].
+/// Corrects `kind` for the charges of the input molecule `stated`. The
+/// side chain is matched after neutralisation, so a histidine with a
+/// hydrogen on both ring nitrogens matches one of the two tautomers. This
+/// function changes it to [`Variant::HisProtonated`].
 fn as_stated(kind: SideChain, stated: &Molecule, side: &[AtomId]) -> SideChain {
     let SideChain::Variant(variant) = kind else {
         return kind;
@@ -1242,10 +1245,10 @@ fn as_stated(kind: SideChain, stated: &Molecule, side: &[AtomId]) -> SideChain {
     })
 }
 
-/// Returns the group on one end of a backbone: every atom reachable from
-/// `first` without passing through `end`, the backbone atom that the
-/// group is on. Returns `None` if the search reaches a backbone atom of a
-/// residue.
+/// Returns the group on one end of a backbone. `end` is the backbone atom
+/// that carries the group. The group is every atom that is reachable from
+/// `first` without passing through `end`. Returns `None` if the search
+/// reaches a backbone atom of a residue.
 fn group(
     mol: &Molecule,
     first: AtomId,

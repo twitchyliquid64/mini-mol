@@ -138,8 +138,8 @@ pub use sugar::{
     Anomer, Carbonyl, Glycosidic, Monosaccharide, RingForm, Saccharide, SugarName, saccharides,
 };
 
-/// Runs the README's examples as tests. They are run from here because
-/// this crate can see all the others.
+/// Runs the README's examples as tests. They run here because this crate
+/// has every other crate of the workspace as a dev-dependency.
 #[cfg(doctest)]
 #[doc = include_str!("../../../README.md")]
 struct Readme;

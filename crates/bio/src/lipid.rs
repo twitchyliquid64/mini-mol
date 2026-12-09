@@ -204,9 +204,9 @@ pub enum Lipid {
 /// testosterone are both steroids.
 ///
 /// Charges that a hydrogen accounts for are removed first, so the anion
-/// of a soap is recognised as its fatty acid. Not found: branched and
-/// hydroxy fatty acids, ether lipids, sphingolipids, waxes, and lipids
-/// with two phosphates such as cardiolipin.
+/// of a soap is recognised as its fatty acid. This function does not find
+/// branched or hydroxy fatty acids, ether lipids, sphingolipids, waxes, or
+/// lipids with two phosphates such as cardiolipin.
 ///
 /// # Errors
 ///
@@ -276,7 +276,8 @@ fn acyl(c: AtomRef<'_>) -> Option<(FattyAcid, AtomRef<'_>)> {
             .bonds()
             .filter(|(_, to)| to.id() != before && !is(*to, Element::Hydrogen));
         let next = onward.next();
-        // The atom must have only carbon neighbours and one next atom.
+        // The atom must not be in a ring, must have only carbon atoms as
+        // its heavy neighbours, and must have at most one next atom.
         let plain = at.heavy_neighbours().all(|to| is(to, Element::Carbon));
         if at.is_in_ring() || !plain || onward.next().is_some() {
             return None;
@@ -447,8 +448,9 @@ fn heads() -> &'static Named<HeadGroup> {
 }
 
 /// Finds the steroid nucleus: three six-membered carbon rings and one
-/// five-membered carbon ring, fused in a line. Each of the two middle
-/// rings is fused angularly, as in phenanthrene.
+/// five-membered carbon ring, fused in sequence, each ring to the next
+/// one. Each of the two middle rings is fused angularly, as in
+/// phenanthrene, not linearly, as in anthracene.
 fn steroid(mol: &Molecule) -> Option<Steroid> {
     mol.ring_systems().iter().find_map(|system| {
         let rings: Vec<_> = mol.rings_of(system.id()).collect();
@@ -476,8 +478,8 @@ fn steroid(mol: &Molecule) -> Option<Steroid> {
         for (i, ring) in rings.iter().enumerate() {
             match fused(i)[..] {
                 [_] => ends += 1,
-                // The fusion is bent if an atom of one shared bond is bonded
-                // to an atom of the other.
+                // The fusion is angular if an atom of one shared bond is
+                // bonded to an atom of the other.
                 [(a, b), (c, d)] if ring.len() == 6 => {
                     let apart = ![c, d].contains(&a) && ![c, d].contains(&b);
                     let beside = [a, b]

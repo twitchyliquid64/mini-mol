@@ -1,4 +1,4 @@
-//! Atoms found by the names they go by in a residue or a nucleotide.
+//! Tests that find the atoms of a residue or a nucleotide by their names.
 
 use mm_bio::{
     AminoAcid, AminoAtom, NucleotideAtom, Residue, Unit, Variant, nucleic_acids, peptides, residues,
@@ -22,8 +22,8 @@ fn bonded(mol: &Molecule, a: Option<AtomId>, b: Option<AtomId>) -> bool {
     mol.bond_between(a.unwrap(), b.unwrap()).is_some()
 }
 
-/// How many bonds each atom is from the α carbon, not going through the
-/// backbone nitrogen.
+/// Returns the number of bonds from the α carbon to each atom, on paths
+/// that do not pass through the backbone nitrogen.
 fn from_alpha(mol: &Molecule, residue: &Residue) -> AtomMap<Option<usize>> {
     let mut far = AtomMap::new(mol, None);
     far[residue.alpha] = Some(0);
@@ -39,7 +39,7 @@ fn from_alpha(mol: &Molecule, residue: &Residue) -> AtomMap<Option<usize>> {
     far
 }
 
-/// What every name must be true of, whatever the residue.
+/// Checks the properties that every atom name has, in any residue.
 fn check_names(mol: &Molecule, residue: &Residue, input: &str) {
     let names: Vec<_> = residue.names().iter().collect();
     let far = from_alpha(mol, residue);
@@ -160,7 +160,8 @@ fn names_of_particular_atoms() {
         assert!(bonded(&mol, pro.atom(CA), pro.atom(CB)), "{input}");
         assert!(bonded(&mol, pro.atom(CB), pro.atom(CG)), "{input}");
     }
-    // In arginine, NH2 has the double bond if NH1 or NH2 has it.
+    // In arginine, if one terminal nitrogen has the double bond, that
+    // nitrogen is NH2.
     let (mol, arg) = one("N[C@@H](CCCNC(=N)N)C(=O)O");
     assert_eq!(order(&mol, arg.atom(CZ), arg.atom(NH2)), BondOrder::Double);
     assert_eq!(order(&mol, arg.atom(CZ), arg.atom(NH1)), BondOrder::Single);
@@ -170,7 +171,7 @@ fn names_of_particular_atoms() {
 }
 
 #[test]
-fn atoms_alike_are_numbered_by_id() {
+fn equivalent_atoms_are_numbered_by_id() {
     use AminoAtom::*;
     // Each molecule is written forwards and backwards, so each pair occurs
     // in both orders.
@@ -226,9 +227,9 @@ fn variants_keep_the_names_of_their_amino_acid() {
             .count();
         let expected = match variant {
             Variant::Selenocysteine | Variant::Selenomethionine => 1,
-            // The two terminal nitrogens of the guanidine. One is now oxygen.
+            // These are the two terminal nitrogens of the guanidine. One is now oxygen.
             Variant::Citrulline => 2,
-            // The acid OH, which the ring closure removes.
+            // This is the acid OH, which the ring closure removes.
             Variant::Pyroglutamate => 1,
             _ => 0,
         };
@@ -267,7 +268,7 @@ fn names_agree_with_the_ccd() {
 #[test]
 fn atoms_by_position_in_a_peptide() {
     use AminoAtom::*;
-    // Gly-Ser-Ala, capped.
+    // This is Gly-Ser-Ala, capped.
     let mol = read("CC(=O)NCC(=O)N[C@@H](CO)C(=O)N[C@@H](C)C(=O)N");
     let peptide = &peptides(&mol).unwrap()[0];
     assert_eq!(peptide.sequence(), "GSA");
@@ -283,7 +284,8 @@ fn atoms_by_position_in_a_peptide() {
             peptide.atom(position + 1, N)
         ));
     }
-    // No OXT inside a chain or at a cap, no CB on glycine, no residue 0 or 4.
+    // A chain has no OXT inside it or at a cap, glycine has no CB, and there is
+    // no residue 0 or 4.
     for position in 1..=3 {
         assert_eq!(peptide.atom(position, OXT), None);
         check_names(&mol, peptide.unit(position).unwrap(), "GSA");
@@ -295,7 +297,7 @@ fn atoms_by_position_in_a_peptide() {
     // Every heavy atom that is not in a cap is in one residue.
     let named: usize = peptide.units.iter().map(|r| r.names().len()).sum();
     assert_eq!(named, heavy_atoms(&mol) - 4);
-    // The ends, and the residues counted from the C terminus.
+    // Test the ends, and the residues counted from the C terminus.
     assert_eq!(peptide.n_terminus(), peptide.atom(1, N));
     assert_eq!(peptide.c_terminus(), peptide.atom(3, C));
     assert_eq!(peptide.unit_from_end(1), peptide.unit(3));
@@ -381,7 +383,7 @@ fn every_atom_of_a_strand_has_its_name() {
                 let symbol = mol.atom(id).element.symbol();
                 assert!(name.name().starts_with(symbol), "{sequence}: {name}");
             }
-            // Bonds along the backbone and round the sugar.
+            // Check the bonds along the backbone and round the sugar.
             for (a, b) in [
                 (P, OP1),
                 (P, OP2),
@@ -411,8 +413,8 @@ fn every_atom_of_a_strand_has_its_name() {
             if position < sequence.len() {
                 assert!(bonded(&mol, at(position, O3Prime), at(position + 1, P)));
             }
-            // Bonds round the six-membered ring of the base. A substituent has
-            // the number of the ring atom it is bonded to.
+            // Check the bonds round the six-membered ring of the base. A substituent
+            // has the number of the ring atom it is bonded to.
             for (a, b) in [(N1, C2), (C2, N3), (N3, C4), (C4, C5), (C5, C6), (C6, N1)] {
                 assert!(
                     bonded(&mol, at(position, a), at(position, b)),
@@ -470,7 +472,7 @@ fn names_of_particular_nucleotide_atoms() {
         Some(1)
     );
     assert_eq!(adenosine.atom(O6), None);
-    // ATP: the named phosphorus is the one on the sugar. Its oxygen that
+    // In ATP, the named phosphorus is the one on the sugar. Its oxygen that
     // bonds to the next phosphorus is not OP1, OP2 or OP3.
     let (mol, atp) = one("Nc1ncnc2c1ncn2C1OC(COP(=O)(O)OP(=O)(O)OP(=O)(O)O)C(O)C1O");
     assert!(bonded(&mol, atp.atom(P), atp.atom(O5Prime)));
@@ -490,7 +492,7 @@ fn names_of_particular_nucleotide_atoms() {
 #[test]
 fn names_through_a_whole_peptide() {
     use AminoAtom::*;
-    // All twenty in one chain. Every heavy atom has one name in one
+    // This chain has all twenty. Every heavy atom has one name in one
     // residue.
     let all = "ACDEFGHIKLMNPQRSTVWY";
     let mut chain = String::new();
@@ -508,7 +510,8 @@ fn names_through_a_whole_peptide() {
         let alone = residues(&read(residue.amino_acid().unwrap().smiles()))
             .unwrap()
             .remove(0);
-        // The names of the free amino acid, minus OXT except in the last one.
+        // The names are those of the free amino acid, without OXT except in the
+        // last residue.
         let last = i + 1 == all.len();
         let expected = alone.names().len() - usize::from(!last);
         assert_eq!(residue.names().len(), expected, "{}", residue.letter());
@@ -519,7 +522,7 @@ fn names_through_a_whole_peptide() {
     seen.dedup();
     assert_eq!((seen.len(), before), (heavy_atoms(&mol), before));
 
-    // A cyclic peptide, D-residues, and both halves of a cystine.
+    // Test a cyclic peptide, D-residues, and both halves of a cystine.
     let mol = read("C[C@H]1NC(=O)[C@H](Cc2ccccc2)NC(=O)[C@H](CO)NC(=O)[C@H](C(C)C)NC1=O");
     let ring = &peptides(&mol).unwrap()[0];
     assert!(ring.cyclic);
@@ -540,7 +543,7 @@ fn names_through_a_whole_peptide() {
 }
 
 #[test]
-fn names_do_not_turn_on_charge() {
+fn names_do_not_depend_on_charge() {
     use AminoAtom::*;
     // Each charged form has the names of the neutral one.
     for (charged, neutral) in [
@@ -585,7 +588,7 @@ fn names_do_not_turn_on_charge() {
 fn phosphates_that_are_not_plain() {
     use NucleotideAtom::*;
     let da = "OCC1OC(n2cnc3c(N)ncnc23)CC1O";
-    // A phosphorothioate link: the sulfur has no name, and the remaining
+    // In a phosphorothioate link, the sulfur has no name, and the remaining
     // oxygen is OP1.
     let mol = read(&format!("{da}P(=S)(O){da}"));
     let found = &nucleic_acids(&mol).unwrap()[0];
@@ -615,7 +618,7 @@ fn phosphates_that_are_not_plain() {
     assert_eq!(found.units[0].atom_name(phosphorus.id()), None);
     assert!(bonded(&mol, found.atom(1, O3Prime), Some(phosphorus.id())));
 
-    // A ring of two: each has a phosphate on the 3′ oxygen of the other.
+    // In a ring of two, each has a phosphate on the 3′ oxygen of the other.
     let ring = "O1CC2OC(n3cnc4c(N)ncnc34)CC2OP(=O)(O)OCC2OC(n3cnc4c(N)ncnc34)CC2OP1(=O)O";
     let mol = read(ring);
     let found = &nucleic_acids(&mol).unwrap()[0];
@@ -637,8 +640,9 @@ fn component(id: &str) -> ccd::Component {
     ccd::parse(&text).unwrap().remove(0)
 }
 
-/// `name` with the number of an atom that has a twin changed for its
-/// twin's, for `amino_acid`: the pairs that are numbered by id.
+/// Returns `name` changed to the name of its equivalent atom (for example
+/// CG1 to CG2 in valine), for the pairs of `amino_acid` that are numbered
+/// by id. Other names are unchanged.
 fn twin(amino_acid: AminoAcid, name: &str) -> String {
     let pairs: &[(&str, &str)] = match amino_acid {
         AminoAcid::Val => &[("CG1", "CG2")],

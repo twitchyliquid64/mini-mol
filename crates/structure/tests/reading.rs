@@ -1,4 +1,5 @@
-//! Files made by hand from components, each for one thing about reading.
+//! Tests that read small mmCIF files made from components. Each test
+//! checks one behaviour of the reader.
 
 mod common;
 
@@ -63,7 +64,7 @@ fn a_component_without_its_hydrogens_has_the_same_atoms_and_stereo() {
         assert_eq!(molecule.formula(), component.molecule().formula());
         assert!(molecule.atoms().all(|atom| atom.hydrogens.is_some()));
         assert!(structure.missing_atoms().is_empty(), "{}", component.id());
-        // A centre keeps its chirality when one hydrogen is a count.
+        // A centre keeps its chirality when one of its hydrogens is implicit.
         let centres = component
             .molecule()
             .stereocentres()
@@ -156,7 +157,8 @@ fn a_double_bond_is_read_as_the_model_shows_it() {
     cis.conformer();
 }
 
-/// Alanine in each of `shapes`, one model each.
+/// Returns an mmCIF file of alanine with one model for each of `shapes`.
+/// Each shape transforms the ideal coordinates.
 fn models(alanine: &Component, shapes: &[&dyn Fn(Point3) -> Point3]) -> String {
     let ideal = alanine.positions(Coordinates::Ideal).unwrap();
     let mut text = format!("data_MODELS\n{ATOM_SITE}");
@@ -197,7 +199,7 @@ fn every_model_places_the_same_atoms() {
 }
 
 #[test]
-fn a_model_short_of_an_atom_is_refused() {
+fn a_model_with_a_missing_atom_is_an_error() {
     let library = library();
     let alanine = library.get("ALA").unwrap();
     let text = models(alanine, &[&|at| at, &|at| at]);
@@ -219,7 +221,7 @@ fn a_model_short_of_an_atom_is_refused() {
 }
 
 #[test]
-fn what_cannot_be_a_structure_is_refused() {
+fn invalid_files_give_errors() {
     let library = library();
     let at = Point3::ORIGIN;
     let read = |rows: &[String]| {
@@ -340,7 +342,7 @@ fn a_later_model_can_list_its_atoms_in_another_order() {
 }
 
 #[test]
-fn a_model_with_an_atom_twice_is_refused() {
+fn a_model_with_a_duplicate_atom_is_an_error() {
     let library = library();
     let alanine = library.get("ALA").unwrap();
     let mut text = models(alanine, &[&|at| at, &|at| at]);
@@ -356,7 +358,7 @@ fn a_model_with_an_atom_twice_is_refused() {
 }
 
 #[test]
-fn a_file_with_no_atoms_is_refused() {
+fn a_file_with_no_atoms_is_an_error() {
     let library = library();
     let text = format!("data_X\n{ATOM_SITE}{}", row("CA", "ALA", Point3::ORIGIN, 1));
     let mut file = mmcif::parse(&text).unwrap();

@@ -6,7 +6,8 @@ use mm_descriptors::{Descriptors, PolarAtoms, QedWeights};
 
 const TABLE: &str = include_str!("data/descriptors_rdkit.tsv");
 
-/// Columns with a value of mm-descriptors.
+/// A list of (column, value) pairs. Each value is the value that
+/// mm-descriptors calculates.
 type Columns = &'static [(&'static str, &'static str)];
 
 /// The cases where mm-descriptors and RDKit give different values because
@@ -23,7 +24,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aliphatic_rings", "0"),
             ("aliphatic_carbocycles", "0"),
         ],
-        "Hückel's rule here makes both rings of azulene aromatic. RDKit makes \
+        "In mini-mol, Hückel's rule makes both rings of azulene aromatic. RDKit makes \
          only the ten-atom perimeter aromatic, so neither ring has only \
          aromatic bonds. The Crippen types of the ring carbons then differ. QED \
          uses these values, so it differs too.",
@@ -45,7 +46,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_unweighted", "0.7160"),
             ("qed_aromatic_rings", "3"),
         ],
-        "Hückel's rule here gives the sulfone sulfur of the benzothiazine ring \
+        "In mini-mol, Hückel's rule gives the sulfone sulfur of the benzothiazine ring \
          no π electrons, as an exocyclic C=O, and the ring has six. RDKit does \
          not make a ring with a sulfone aromatic. The aromatic sulfur then \
          matches the term `s` of the acceptor pattern. For TPSA, the ring \
@@ -71,7 +72,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_unweighted", "0.7077"),
             ("qed_aromatic_rings", "3"),
         ],
-        "As piroxicam.",
+        "The reason is the same as for piroxicam.",
     ),
     (
         "hypophosphorous acid",
@@ -99,7 +100,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_max", "0.3655"),
             ("qed_unweighted", "0.2604"),
         ],
-        "Hückel's rule here makes the two rings of the isoalloxazine with \
+        "In mini-mol, Hückel's rule makes the two rings of the isoalloxazine with \
          exocyclic C=O and N-C=N bonds aromatic. RDKit marks their atoms \
          aromatic but not each of their bonds, so it counts only the benzene \
          ring. The Crippen types of some ring atoms differ. QED uses these \
@@ -119,7 +120,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_unweighted", "0.1683"),
             ("qed_aromatic_rings", "5"),
         ],
-        "As porphine.",
+        "The reason is the same as for porphine.",
     ),
     (
         "chlorophyll fragment porphine",
@@ -134,7 +135,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_max", "0.5110"),
             ("qed_unweighted", "0.4462"),
         ],
-        "As porphine.",
+        "The reason is the same as for porphine.",
     ),
     (
         "perchlorate",
@@ -165,7 +166,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_max", "0.5110"),
             ("qed_unweighted", "0.4462"),
         ],
-        "Hückel's rule here makes each of the four pyrrole rings of a porphyrin \
+        "In mini-mol, Hückel's rule makes each of the four pyrrole rings of a porphyrin \
          aromatic, and also the macrocycle. RDKit makes the macrocycle and two \
          of the pyrrole rings aromatic. The β carbons of the other two pyrrole \
          rings are not aromatic in RDKit, and their Crippen types differ. QED \
@@ -181,7 +182,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("aliphatic_rings", "0"),
             ("aliphatic_carbocycles", "0"),
         ],
-        "As azulene.",
+        "The reason is the same as for azulene.",
     ),
     (
         "guaiazulene",
@@ -196,7 +197,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_max", "0.6712"),
             ("qed_unweighted", "0.3892"),
         ],
-        "As azulene.",
+        "The reason is the same as for azulene.",
     ),
     (
         "borazine",
@@ -219,7 +220,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_aromatic_rings", "1"),
             ("qed_alerts", "0"),
         ],
-        "Hückel's rule here counts the empty p orbital of each boron and the \
+        "In mini-mol, Hückel's rule counts the empty p orbital of each boron and the \
          lone pair of each nitrogen, and the ring has six π electrons. RDKit \
          does not make a ring with boron aromatic. An aromatic nitrogen with a \
          hydrogen is not an acceptor, and an aliphatic one is. The TPSA rule \
@@ -240,7 +241,7 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
             ("qed_unweighted", "0.3201"),
             ("qed_aromatic_rings", "1"),
         ],
-        "Hückel's rule here counts the lone pair of the arsenic, as for the \
+        "In mini-mol, Hückel's rule counts the lone pair of the arsenic, as for the \
          nitrogen of pyrrole. RDKit does not make a ring with a trivalent \
          arsenic aromatic. The Crippen types of the ring atoms differ. QED uses \
          these values, so it differs too.",

@@ -4,7 +4,7 @@ use mm_core::{AtomId, BondOrder, Element, Ring};
 
 use crate::{Descriptors, is_hydrogen};
 
-/// The atoms of a ring that a ring count accepts.
+/// The kind of ring, by its atoms, that a ring count includes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Atoms {
     /// Every ring.
@@ -15,7 +15,7 @@ enum Atoms {
     Carbon,
 }
 
-/// The bonds of a ring that a ring count accepts.
+/// The kind of ring, by its bonds, that a ring count includes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Bonds {
     /// Every bond is aromatic.

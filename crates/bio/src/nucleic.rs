@@ -82,7 +82,7 @@ impl Nucleobase {
         Nucleobase::U,
     ];
 
-    /// Returns the letter of the base: `A`.
+    /// Returns the letter of the base, for example `A`.
     pub const fn letter(self) -> char {
         match self {
             Nucleobase::A => 'A',
@@ -93,7 +93,7 @@ impl Nucleobase {
         }
     }
 
-    /// Returns the name in lowercase: `adenine`.
+    /// Returns the name in lowercase, for example `adenine`.
     pub const fn name(self) -> &'static str {
         TABLE[self as usize].1
     }
@@ -109,9 +109,9 @@ impl Nucleobase {
 /// The sugar of a nucleotide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Sugar {
-    /// Has an oxygen on the 2′ carbon. The sugar of RNA.
+    /// The sugar has an oxygen on the 2′ carbon. It is the sugar of RNA.
     Ribose,
-    /// Has no oxygen on the 2′ carbon. The sugar of DNA.
+    /// The sugar has no oxygen on the 2′ carbon. It is the sugar of DNA.
     Deoxyribose,
 }
 
@@ -136,9 +136,10 @@ pub struct Nucleotide {
 /// nucleotide has no such atom, or if the name is of a base atom and the
 /// base is not one of the five.
 ///
-/// The named phosphate is the phosphate on the 5′ oxygen. Of its oxygens
-/// that are bonded to no other heavy atom, the double-bonded oxygen is
-/// `OP1` and the others follow in id order. Hydrogens have no names.
+/// The named phosphate is the phosphate on the 5′ oxygen. Its oxygens
+/// that are bonded to no other heavy atom have the names `OP1` to `OP3`.
+/// The double-bonded oxygen is `OP1`. The others follow in id order.
+/// Hydrogens have no names.
 impl Unit for Nucleotide {
     type Atom = NucleotideAtom;
 

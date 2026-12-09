@@ -1,6 +1,6 @@
-//! Building peptides and nucleic acids from their sequences: what is built
-//! is the molecule the sequence spells, and the chain given with it is the
-//! chain the recognisers find in it.
+//! Tests that build peptides and nucleic acids from sequences. The built
+//! molecule has the given sequence, and the returned chain is the chain
+//! that the recognition functions find in it.
 
 use mm_bio::build::{self, BuildError, Ends, Handedness, Monomer, NucleicOptions, PeptideOptions};
 use mm_bio::sequence::{AminoSequence, NucleicKind, NucleicSequence};
@@ -17,8 +17,9 @@ fn read(input: &str) -> Molecule {
         .into_molecule()
 }
 
-/// A peptide of L-amino acids written out as SMILES, each residue's own
-/// SMILES less the OH it gives up.
+/// Returns a peptide of L-amino acids as SMILES. Each residue is the
+/// SMILES of its free amino acid without the OH that the peptide bond
+/// removes.
 fn written(sequence: &str) -> String {
     let mut out = String::new();
     for letter in sequence.chars() {
@@ -55,7 +56,7 @@ fn cyclic() -> PeptideOptions {
 const ALL: &str = "ACDEFGHIKLMNPQRSTVWY";
 
 #[test]
-fn a_peptide_is_the_molecule_its_sequence_spells() {
+fn a_built_peptide_has_its_sequence() {
     for sequence in ["G", "GA", "AG", "PPG", "GPW", ALL] {
         let built = peptide(sequence, &PeptideOptions::default());
         assert!(
@@ -68,7 +69,7 @@ fn a_peptide_is_the_molecule_its_sequence_spells() {
 }
 
 #[test]
-fn the_chain_given_is_the_chain_found() {
+fn the_returned_chain_is_the_chain_found() {
     let capped = capped(Some(NCap::Acetyl), Some(CCap::MethylAmide));
     let ring = cyclic();
     let mirrored = PeptideOptions {
@@ -110,7 +111,7 @@ fn a_sequence_is_typed_or_read() {
 }
 
 #[test]
-fn atoms_of_what_was_built_go_by_name() {
+fn built_atoms_are_found_by_name() {
     let built = peptide("GS", &PeptideOptions::default());
     let (mol, chain) = (&built.molecule, &built.chain);
     let oxygen = chain.atom(2, AminoAtom::OG).unwrap();
@@ -128,7 +129,7 @@ fn atoms_of_what_was_built_go_by_name() {
 }
 
 #[test]
-fn handedness_is_as_asked() {
+fn the_chirality_is_as_requested() {
     let hand = |handedness| PeptideOptions {
         handedness,
         ..PeptideOptions::default()
@@ -211,7 +212,7 @@ fn caps_rings_and_variants() {
 }
 
 #[test]
-fn what_cannot_be_built_says_why() {
+fn build_errors_give_the_reason() {
     let plain = PeptideOptions::default();
     // An X has no monomer to build.
     let unknown: AminoSequence = "GXA".parse().unwrap();
@@ -257,7 +258,7 @@ fn strand(sequence: &str, sugar: Sugar, five_prime_phosphate: bool) -> String {
 }
 
 #[test]
-fn a_strand_is_the_molecule_its_sequence_spells() {
+fn a_built_strand_has_its_sequence() {
     let no_stereo = Matching {
         stereo: StereoMatching::Ignored,
     };
@@ -296,7 +297,7 @@ fn a_strand_is_the_molecule_its_sequence_spells() {
 }
 
 #[test]
-fn atoms_of_a_strand_go_by_name() {
+fn strand_atoms_are_found_by_name() {
     let dna = NucleicSequence::of(NucleicKind::Dna, [Nucleobase::A, Nucleobase::T]);
     let built = build::nucleic_acid(&dna, &NucleicOptions::default()).unwrap();
     let (mol, chain) = (&built.molecule, &built.chain);

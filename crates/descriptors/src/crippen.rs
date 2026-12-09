@@ -1,10 +1,10 @@
 //! The log P and molar refractivity of Wildman and Crippen (J. Chem. Inf.
 //! Comput. Sci. 1999, 39, 868–873), as RDKit calculates them.
 //!
-//! Each atom, hydrogens included, gets the type of the first row of the
-//! table `data/crippen.txt` whose SMARTS pattern matches with its first
-//! atom at the atom. The type gives a contribution to log P and to MR. An
-//! atom that no row matches contributes 0.
+//! Each atom, including each hydrogen atom, gets the type of the first row
+//! of the table `data/crippen.txt` whose SMARTS pattern matches with the
+//! first pattern atom on that atom. The type gives a contribution to log P
+//! and to MR. An atom that no row matches contributes 0.
 
 use std::sync::LazyLock;
 

@@ -22,9 +22,10 @@ use crate::read::{self, Error};
 /// Disulfides, glycans and covalent ligands cross residues and chains.
 /// A search for atoms near other atoms needs one numbering of atoms.
 ///
-/// Only atoms with coordinates in the file are in the molecule. If every
-/// neighbour of an atom is modelled, or has left because its residue was
-/// joined to the next, the atom has the hydrogen count of its component.
+/// Only atoms with coordinates in the file are in the molecule. If each
+/// neighbour of an atom is modelled, or is a leaving atom that a bond to
+/// another residue replaces, the atom has the hydrogen count of its
+/// component.
 /// If a neighbour is not modelled, the atom has
 /// [`Atom::hydrogens`](mm_core::Atom::hydrogens) `None`, because the
 /// molecule is incomplete there.
@@ -59,7 +60,8 @@ pub struct Structure {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Alternates {
     /// The alternate whose atoms have the highest mean occupancy. If two
-    /// are equal, the alternate that the file lists first.
+    /// alternates have the same mean occupancy, the reader selects the
+    /// alternate that the file lists first.
     #[default]
     MostOccupied,
     /// The alternate with this name, in every residue that has it. A
@@ -293,7 +295,7 @@ impl Chain {
         self.id
     }
 
-    /// Returns the `label_asym_id` of the chain: `"A"`.
+    /// Returns the `label_asym_id` of the chain, for example `"A"`.
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -335,7 +337,8 @@ impl Residue {
         self.id
     }
 
-    /// Returns the id of the component of the residue: `"ALA"`.
+    /// Returns the id of the component of the residue, for example
+    /// `"ALA"`.
     pub fn component(&self) -> &str {
         &self.component
     }
@@ -386,7 +389,7 @@ impl Site {
         self.residue
     }
 
-    /// Returns the name of the atom in its component: `"CA"`.
+    /// Returns the name of the atom in its component, for example `"CA"`.
     pub fn name(&self) -> &str {
         &self.name
     }

@@ -28,7 +28,8 @@ fn acyl(carbons: usize) -> String {
     format!("{}(=O)", "C".repeat(carbons))
 }
 
-/// The same to be written after its oxygen: `C(=O)CCC`.
+/// Returns a saturated acyl group of `carbons` carbons, to write after
+/// the oxygen that it is on: `C(=O)CCC`.
 fn acyl_after(carbons: usize) -> String {
     format!("C(=O){}", "C".repeat(carbons - 1))
 }
@@ -99,14 +100,15 @@ fn charges_and_hydrogens_as_atoms_do_not_matter() {
 #[test]
 fn what_is_not_a_fatty_acid() {
     for input in [
-        // Too short, branched, with a ring, a triple bond or a hydroxyl.
+        // These chains are too short, branched, or have a ring, a triple bond or
+        // a hydroxyl.
         "CC(=O)O",
         "CCC(=O)O",
         "CC(C)CCCCC(=O)O",
         "OC(=O)CCCC1CCCCC1",
         "CCCCC#CCCCC(=O)O",
         "CCCCCC(O)CCCCC(=O)O",
-        // Two acid groups, an ester, and an amide.
+        // These have two acid groups, an ester, or an amide.
         "OC(=O)CCCCCCC(=O)O",
         "CCCCCCCC(=O)OC",
         "CCCCCCCC(N)=O",
@@ -142,7 +144,7 @@ fn glycerides() {
             (name, chains.iter().map(|s| s.to_string()).collect())
         );
     }
-    // Glycerol alone, an acetate, and an ether in place of an ester.
+    // These are glycerol alone, an acetate, and an ether in place of an ester.
     for input in [
         "OCC(O)CO".to_owned(),
         "CC(=O)OCC(O)CO".to_owned(),
@@ -201,7 +203,7 @@ fn phospholipids_by_head_group() {
             mm_core::Element::Phosphorus
         );
     }
-    // One chain, and the other oxygen is free.
+    // This lipid has one chain, and its other oxygen is free.
     let lyso = format!("{c16}OCC(O)COP(=O)(O)OCC[N+](C)(C)C");
     assert!(
         matches!(lipid(&read(&lyso)).unwrap(), Some(Lipid::Phospholipid(found)) if found.chains.len() == 1)
@@ -214,10 +216,10 @@ fn phospholipids_by_head_group() {
 fn steroids() {
     for input in [
         CHOLESTEROL,
-        // Testosterone, and estradiol with its aromatic ring.
+        // These are testosterone, and estradiol with its aromatic ring.
         "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C",
         "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=C3C=CC(=C4)O",
-        // The rings alone: gonane.
+        // Gonane is the ring system alone.
         "C1CCC2C(C1)CCC1C2CCC2CCCC12",
     ] {
         let Some(Lipid::Steroid(found)) = lipid(&read(input)).unwrap() else {
@@ -226,7 +228,7 @@ fn steroids() {
         assert_eq!(found.nucleus.len(), 17, "{input}");
     }
     for input in [
-        // Four rings of six, three rings, and the rings in a straight line.
+        // These have four rings of six, three rings, or the rings in a straight line.
         "C1CCC2C(C1)CCC1C2CCC2CCCCC12",
         "c1ccc2c(c1)ccc1ccccc12",
         "C1CCC2CC3CC4CCCC4CC3CC2C1",
@@ -237,7 +239,7 @@ fn steroids() {
 }
 
 #[test]
-fn classify_says_lipid() {
+fn classify_returns_lipid() {
     assert!(matches!(
         classify(&read(PALMITIC)).unwrap(),
         Classification::Lipid(Lipid::FattyAcid(_))
@@ -246,7 +248,7 @@ fn classify_says_lipid() {
         classify(&read(CHOLESTEROL)).unwrap(),
         Classification::Lipid(Lipid::Steroid(_))
     ));
-    // A known amino acid stays an amino acid, with or without a long chain.
+    // A known amino acid is classified as an amino acid, not as a lipid.
     assert!(matches!(
         classify(&read("N[C@@H](CO)C(=O)O")).unwrap(),
         Classification::AminoAcid(_)
