@@ -186,7 +186,10 @@ mod tests {
     #[test]
     fn a_cyclic_peptide_has_a_ring() {
         has("cyclo:GG", r#""rings":1,"#);
-        has("cyclo:G", r#""message":"a ring needs at least two residues""#);
+        has(
+            "cyclo:G",
+            r#""message":"a ring needs at least two residues""#,
+        );
     }
 
     #[test]
