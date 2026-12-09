@@ -165,3 +165,35 @@ fn where_there_is_a_choice_low_numbers_go_to_what_is_substituted() {
         );
     }
 }
+
+#[test]
+fn a_fused_ring_is_numbered_around_its_fusion_atoms() {
+    // Indole: the fusion atoms are 3a and 7a, and each is in both rings.
+    let indole = read("c1ccc2[nH]ccc2c1");
+    let numbering = only(&indole);
+    let labels: Vec<&str> = numbering.locants.iter().map(|(label, _)| label).collect();
+    assert_eq!(labels, ["1", "2", "3", "3a", "4", "5", "6", "7", "7a"]);
+    for label in ["3a", "7a"] {
+        let atom = numbering.locants.atom(label).unwrap();
+        assert_eq!(indole.atom(atom).degree(), 3, "{label}");
+    }
+    let n1 = numbering.locants.atom("1").unwrap();
+    assert_eq!(indole.atom(n1).element, Element::Nitrogen);
+}
+
+#[test]
+fn substituents_of_a_fused_ring_get_its_locants() {
+    for (input, expected) in [
+        // Tryptophan: 1H-indol-3-yl.
+        ("NC(Cc1c[nH]c2ccccc12)C(=O)O", vec![("3", "C")]),
+        // Serotonin: 3-(2-aminoethyl)-1H-indol-5-ol.
+        ("NCCc1c[nH]c2ccc(O)cc12", vec![("3", "C"), ("5", "O")]),
+        // 6-Methoxyquinoline.
+        ("COc1ccc2ncccc2c1", vec![("6", "O")]),
+        // 1-Methylisoquinoline.
+        ("Cc1nccc2ccccc12", vec![("1", "C")]),
+    ] {
+        let mol = read(input);
+        assert_eq!(pairs(&substituents(&mol, &only(&mol))), expected, "{input}");
+    }
+}

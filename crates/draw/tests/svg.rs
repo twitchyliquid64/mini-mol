@@ -2,7 +2,7 @@
 //! atom.
 
 use mm_draw::{Style, svg, svg_with};
-use mm_layout::layout;
+use mm_layout::{Point, layout};
 
 fn draw(smiles: &str) -> String {
     let mol = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
@@ -19,6 +19,40 @@ fn texts(svg: &str) -> Vec<String> {
         .skip(1)
         .map(|t| t[t.find('>').unwrap() + 1..t.find("</text>").unwrap()].to_owned())
         .collect()
+}
+
+/// Returns the value of attribute `name` in the start tag `tag`.
+fn attribute(tag: &str, name: &str) -> f64 {
+    let start = tag.find(&format!(" {name}=\"")).unwrap() + name.len() + 3;
+    tag[start..start + tag[start..].find('"').unwrap()]
+        .parse()
+        .unwrap()
+}
+
+/// Every `<text>` element as its text and its position, in order.
+fn placed_texts(svg: &str) -> Vec<(String, Point)> {
+    svg.split("<text")
+        .skip(1)
+        .zip(texts(svg))
+        .map(|(tag, text)| (text, Point::new(attribute(tag, "x"), attribute(tag, "y"))))
+        .collect()
+}
+
+/// Every `<line>` element as its two ends.
+fn lines(svg: &str) -> Vec<(Point, Point)> {
+    svg.split("<line")
+        .skip(1)
+        .map(|tag| {
+            (
+                Point::new(attribute(tag, "x1"), attribute(tag, "y1")),
+                Point::new(attribute(tag, "x2"), attribute(tag, "y2")),
+            )
+        })
+        .collect()
+}
+
+fn midpoint((a, b): (Point, Point)) -> Point {
+    Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
 }
 
 #[test]
@@ -155,4 +189,94 @@ fn a_centre_is_drawn_with_one_wedge() {
     // Four bonds: three lines and a solid wedge, or three lines and rungs.
     assert_eq!(count(&solid, "<line"), 3);
     assert!(count(&hashed, "<line") >= 3 + 3);
+}
+
+#[test]
+fn a_carbon_with_a_charge_or_an_isotope_has_a_label() {
+    // The methyl carbon has no label. The charged carbon has one.
+    assert_eq!(texts(&draw("C[CH2+]")), ["C", "+", "2", "H"]);
+    assert_eq!(texts(&draw("C[CH2-]")), ["C", "\u{2212}", "2", "H"]);
+    // The labelled carbon of ethanol-2-¹³C has a label, and the other
+    // carbon has none.
+    let labelled = texts(&draw("[13CH3]CO"));
+    assert_eq!(labelled.iter().filter(|t| *t == "C").count(), 1);
+    assert!(labelled.contains(&"13".to_owned()));
+}
+
+#[test]
+fn each_ion_of_a_salt_has_its_own_label() {
+    let image = draw("[Na+].[Cl-]");
+    assert_eq!(texts(&image), ["Na", "+", "Cl", "\u{2212}"]);
+    assert_eq!(count(&image, "<line"), 0);
+}
+
+#[test]
+fn an_isotope_is_between_left_hydrogens_and_the_symbol() {
+    // H₂¹⁸O reads from left to right: H, 2, 18, O.
+    let placed = placed_texts(&draw("[18OH2]"));
+    let x = |text: &str| placed.iter().find(|(t, _)| t == text).unwrap().1.x;
+    assert!(x("H") < x("2") && x("2") < x("18") && x("18") < x("O"));
+}
+
+#[test]
+fn hydrogens_with_bonds_either_side_go_above_or_below_the_symbol() {
+    // The nitrogen of pyrrolidine has a bond on each side. Its H is one
+    // line above or below the N, centred on the same atom.
+    let placed = placed_texts(&draw("C1CCNC1"));
+    assert_eq!(placed.len(), 2);
+    let (n, h) = (placed[0].1, placed[1].1);
+    assert_eq!(placed[0].0, "N");
+    assert_eq!(placed[1].0, "H");
+    let font_size = Style::default().font_size;
+    assert!(((h.y - n.y).abs() - font_size).abs() < 0.01);
+    assert!((h.x - n.x).abs() < font_size / 2.0);
+}
+
+#[test]
+fn the_second_line_of_a_ring_double_bond_is_inside_the_ring() {
+    // Cyclohexene has seven lines. The second line of the double bond is
+    // the shortest line.
+    let mut found = lines(&draw("C1=CCCCC1"));
+    assert_eq!(found.len(), 7);
+    let length = |(a, b): &(Point, Point)| a.distance(*b);
+    found.sort_by(|p, q| length(p).total_cmp(&length(q)));
+    let (second, ring) = found.split_first().unwrap();
+    // Each atom is at the end of two ring bonds, so the mean of the ends
+    // is the centre of the ring.
+    let ends = ring.iter().flat_map(|&(a, b)| [a, b]);
+    let sum = ends.fold(Point::default(), |s, p| Point::new(s.x + p.x, s.y + p.y));
+    let centre = Point::new(sum.x / 12.0, sum.y / 12.0);
+    let inner = midpoint(*second).distance(centre);
+    assert!(
+        ring.iter()
+            .all(|&line| midpoint(line).distance(centre) > inner)
+    );
+}
+
+#[test]
+fn the_two_lines_of_a_terminal_double_bond_straddle_it() {
+    // In acetone, the two single bonds end at the central carbon. The two
+    // lines of the C=O are offset by equal distances on each side of it.
+    let found = lines(&draw("CC(C)=O"));
+    assert_eq!(found.len(), 4);
+    let ends: Vec<Point> = found.iter().flat_map(|&(a, b)| [a, b]).collect();
+    let carbon = *ends
+        .iter()
+        .find(|p| ends.iter().filter(|q| q.distance(**p) < 0.01).count() == 2)
+        .unwrap();
+    let double: Vec<(Point, Point)> = found
+        .into_iter()
+        .filter(|(a, b)| a.distance(carbon) > 0.01 && b.distance(carbon) > 0.01)
+        .collect();
+    assert_eq!(double.len(), 2);
+    let near = |(a, b): (Point, Point)| {
+        if a.distance(carbon) < b.distance(carbon) {
+            a
+        } else {
+            b
+        }
+    };
+    let between = midpoint((near(double[0]), near(double[1])));
+    assert!(between.distance(carbon) < 0.01);
+    assert!(near(double[0]).distance(carbon) > 1.0);
 }

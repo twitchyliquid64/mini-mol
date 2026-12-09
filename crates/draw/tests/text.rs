@@ -118,3 +118,35 @@ fn nothing_draws_as_nothing() {
         .unwrap();
     assert_eq!(text(&layout(&mol)), "");
 }
+
+#[test]
+fn a_carbon_with_a_charge_or_an_isotope_has_a_label() {
+    // The hydrogens are on the side away from the bond. The charge follows
+    // the symbol and the hydrogens, and the isotope comes before the
+    // symbol.
+    let cation = draw("C[CH2+]");
+    assert!(
+        cation.contains("H₂C⁺") || cation.contains("CH₂⁺"),
+        "{cation}"
+    );
+    let anion = draw("C[CH2-]");
+    assert!(anion.contains("H₂C⁻") || anion.contains("CH₂⁻"), "{anion}");
+    let labelled = draw("CC[13CH3]");
+    assert!(
+        labelled.contains("H₃¹³C") || labelled.contains("¹³CH₃"),
+        "{labelled}"
+    );
+    assert_eq!(labelled.matches('C').count(), 1);
+}
+
+#[test]
+fn each_ion_of_a_salt_has_its_own_label() {
+    let salt = draw("[Na+].[Cl-]");
+    assert!(salt.contains("Na⁺") && salt.contains("Cl⁻"), "{salt}");
+    assert!(!salt.chars().any(is_braille));
+}
+
+#[test]
+fn an_isotope_is_between_left_hydrogens_and_the_symbol() {
+    assert_eq!(draw("[18OH2]"), "H₂¹⁸O\n");
+}

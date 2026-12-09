@@ -66,3 +66,20 @@ fn a_guess_is_the_same_every_time() {
     let second = layout(&molecule).to_3d_guess().unwrap();
     assert_eq!(first, second);
 }
+
+#[test]
+fn a_centre_drawn_flat_gives_no_guess() {
+    // All atoms are on one line, so every guess keeps them in one plane.
+    // No guess can show the chirality of the centre.
+    let molecule = mol("F[C@](Cl)(Br)I");
+    let flat = mm_layout::Layout::new(&molecule, |atom| {
+        mm_layout::Point::new(atom.id().index() as f64, 0.0)
+    });
+    let mismatch = flat.to_3d_guess().unwrap_err();
+    let carbon = molecule.atoms().nth(1).unwrap().id();
+    assert_eq!(
+        mismatch.centres,
+        [(carbon, mm_space::Disagreement::NotShown)]
+    );
+    assert!(mismatch.bonds.is_empty());
+}
