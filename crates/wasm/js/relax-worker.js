@@ -10,11 +10,12 @@
 //
 // Messages to the worker:
 //   { type: "start", id, smiles, wasm, tolerance, stepsPerSecond, frameInterval, maxSteps }
-//       wasm: where the module is, as `load` in mini-mol.js takes it: a URL
+//       wasm: the module, as `load` in mini-mol.js takes it: a URL
 //       as a string, or a compiled WebAssembly.Module. The worker loads
 //       the module once, on the first "start" message.
 //       tolerance: the largest force at which the relaxation converges, in
-//       kcal/mol/Å. Without it, the default of mini-mol.js.
+//       kcal/mol/Å. If it is not given, the worker uses the default of
+//       mini-mol.js.
 //       stepsPerSecond: the pace, or null for as fast as possible.
 //   { type: "pace", id, stepsPerSecond }   changes the pace of a relaxation
 //   { type: "tolerance", id, tolerance }   changes its tolerance
@@ -62,7 +63,8 @@ self.addEventListener("message", ({ data }) => {
       }
       break;
     case "tolerance":
-      // Before the relaxation exists, keep the value for the start.
+      // Store the tolerance in the run. If the relaxation does not exist
+      // yet, `start` uses this value.
       if (current?.id === data.id) {
         current.tolerance = data.tolerance;
         current.relaxation?.setTolerance(data.tolerance);
@@ -148,15 +150,19 @@ async function begin({ id, smiles, tolerance, stepsPerSecond, frameInterval, max
  * steps as fit in `frameInterval` milliseconds, posts a frame, and
  * continues at once. With a pace, the loop counts the steps that are due
  * at that pace since the previous frame, takes them, and waits for the
- * rest of the interval. The count keeps the fraction of a step, so a pace
- * below one step for each frame is also even. If the steps that are due
+ * rest of the interval. The count keeps the fraction of a step, so the
+ * steps stay evenly spaced when the pace is less than one step for each
+ * frame. If the steps that are due
  * take longer than the interval, the loop takes as many as fit and drops
  * the rest, so a slow molecule does not build up a backlog.
  */
 async function loop(run, relaxation, { frameInterval = 33, maxSteps = 100000 }) {
   /** The largest number of steps between two checks of the clock. */
   const chunk = 25;
-  /** The steps due at the pace and not yet taken, with a fraction. */
+  /**
+   * The number of steps that are due at the pace and not yet taken. The
+   * number can have a fraction.
+   */
   let due = 0;
   let previous = performance.now();
   for (;;) {

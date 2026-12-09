@@ -218,9 +218,10 @@ struct Charges {
 /// Calculates the charge of the non-metal `atom` after the bonds of `cut`
 /// are removed, and the charge that the metals get.
 ///
-/// This follows `MetalDisconnector::adjust_charges` of RDKit. The number of
-/// radical electrons of RDKit is here the difference between the valence
-/// of the atom and the lowest of its normal valences that is not smaller.
+/// This follows `MetalDisconnector::adjust_charges` of RDKit. In place of
+/// the number of radical electrons of RDKit, this function uses the
+/// difference between the valence of the atom and the lowest of its normal
+/// valences that is not smaller.
 fn charges_after(atom: AtomRef<'_>, cut: &Cut) -> Charges {
     let hydrogens = i32::from(atom.hydrogens.unwrap_or(0));
     let order = cut.order();
@@ -241,18 +242,18 @@ fn charges_after(atom: AtomRef<'_>, cut: &Cut) -> Charges {
         .map(|&v| i32::from(v))
         .find(|&v| v >= filled)
         .filter(|_| allowed.first() != Some(&-1));
-    let (mut charge, after, mut lone) = match (fits, allowed.last()) {
+    let (mut charge, after, mut kept_unpaired) = match (fits, allowed.last()) {
         (Some(v), _) => (filled - v, filled, 0),
         // The valence is larger than every allowed valence.
         (None, Some(&last)) if allowed.first() != Some(&-1) => (-order, i32::from(last), 0),
         _ => (-order, 0, 0),
     };
     // An atom that had an unpaired electron keeps the electron of the bond
-    // as a lone electron, and does not get the charge. An example is the
+    // as an unpaired electron, and does not get the charge. An example is the
     // carbon of a carbonyl ligand that is written as `[C]=O`.
     if fits.is_some() && unpaired % 2 == 1 && charge < 0 {
         charge += 1;
-        lone = 1;
+        kept_unpaired = 1;
     }
     let removed = i32::try_from(cut.bonds.len()).unwrap_or(i32::MAX);
     let degree = i32::try_from(atom.degree()).unwrap_or(i32::MAX) - removed + hydrogens;
@@ -261,10 +262,10 @@ fn charges_after(atom: AtomRef<'_>, cut: &Cut) -> Charges {
         charge = 0;
     }
     // A carbon with a triple bond keeps the electrons of a dative bond, as
-    // the carbon of `[C-]#[O+]`. The metal then gets no charge.
+    // in `[C-]#[O+]`. The metal then gets no charge.
     let dative = charge == -1 && atom.element == Element::Carbon && after == degree + 2;
     // An atom with no removed bond order had only a dative bond.
-    let from_metals = if dative || order == 0 { 0 } else { charge } + lone;
+    let from_metals = if dative || order == 0 { 0 } else { charge } + kept_unpaired;
 
     // RDKit calculates the hydrogens of an atom that is written with no
     // brackets again. The count changes for a carbon with a double bond,
@@ -302,8 +303,8 @@ fn metal_charge(element: Element, current: i32, excess: i32) -> Option<i32> {
     if highest != -1 && current >= highest {
         return None;
     }
-    // A positive charge that the source states is correct. The charge from
-    // the removed bonds is added to it.
+    // The function accepts a positive charge from the source as correct.
+    // It adds the charge from the removed bonds to it.
     let wanted = excess + current.max(0);
     // If the list ends with a real valence, that valence is the limit. A
     // list that ends with -1 has no limit.

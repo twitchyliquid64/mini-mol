@@ -73,7 +73,7 @@ pub(crate) const NORMALISATIONS: &[Rule] = &[
         hydrogens: &[],
         bonds: &[(2, 3, Single)],
     },
-    // Equivalent to #1.5 in InChI technical manual
+    // This rule is equivalent to rule 1.5 of the InChI technical manual.
     Rule {
         name: "Phosphate to P(O-)=O",
         reaction: "[O,S,Se,Te;-1:1][P+;D4:2][O,S,Se,Te;-1:3]>>[*+0:1]=[P+0;D5:2][*-1:3]",
@@ -81,7 +81,7 @@ pub(crate) const NORMALISATIONS: &[Rule] = &[
         hydrogens: &[],
         bonds: &[(1, 2, Double)],
     },
-    // Equivalent to #1.8 in InChI technical manual
+    // This rule is equivalent to rule 1.8 of the InChI technical manual.
     Rule {
         name: "C/S+N to C/S=N+",
         reaction: "[C,S&!$([S+]-[O-]);X3+1:1]([NX3:2])[NX3!H0:3]>>[*+0:1]([N:2])=[N+:3]",
@@ -89,7 +89,7 @@ pub(crate) const NORMALISATIONS: &[Rule] = &[
         hydrogens: &[],
         bonds: &[(1, 3, Double)],
     },
-    // Equivalent to #1.8 in InChI technical manual
+    // This rule is equivalent to rule 1.8 of the InChI technical manual.
     Rule {
         name: "P+N to P=N+",
         reaction: "[P;X4+1:1]([NX3:2])[NX3!H0:3]>>[*+0:1]([N:2])=[N+:3]",
@@ -105,7 +105,7 @@ pub(crate) const NORMALISATIONS: &[Rule] = &[
         hydrogens: &[(2, 0), (3, 1), (6, 1)],
         bonds: &[(2, 3, Double), (5, 6, Double)],
     },
-    // Equivalent to #1.3 in InChI technical manual
+    // This rule is equivalent to rule 1.3 of the InChI technical manual.
     Rule {
         name: "Recombine 1,3-separated charges",
         reaction: "[N,P,As,Sb,O,S,Se,Te;-1:1]-[A+0:2]=[N,P,As,Sb,O,S,Se,Te;+1:3]>>\
@@ -167,8 +167,8 @@ pub(crate) const NORMALISATIONS: &[Rule] = &[
             (4, 5, Aromatic),
         ],
     },
-    // Conjugated cation rules taken from Francis Atkinson's standardiser.
-    // Those that can reduce aromaticity aren't included
+    // The conjugated cation rules are from the standardiser of Francis
+    // Atkinson. The rules that can reduce aromaticity are not included.
     Rule {
         name: "Normalize 1,3 conjugated cation",
         reaction: "[N,O!$(*N);+0!H0:1]-[A:2]=[N!$(*~[N,O,P,S;-1]),O;+1H0:3]>>\
@@ -210,8 +210,8 @@ pub(crate) const NORMALISATIONS: &[Rule] = &[
             (4, 5, Single),
         ],
     },
-    // Equivalent to #1.6 in InChI technical manual. RDKit Sanitization
-    // handles this for perchlorate.
+    // This rule is equivalent to rule 1.6 of the InChI technical manual.
+    // The sanitisation of RDKit makes this change for perchlorate.
     Rule {
         name: "Charge normalization",
         reaction: "[F,Cl,Br,I,At;-1:1]=[O:2]>>[*-0:1][O-:2]",

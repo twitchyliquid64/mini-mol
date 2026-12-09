@@ -120,7 +120,7 @@ impl Relaxation {
     /// The return value is the relaxation and a JSON object that describes
     /// it: the atoms, including the hydrogens that the method adds, the
     /// bonds, and the first frame (see [`step`](Self::step)). The positions
-    /// are turned so that a view along z shows the largest projection of
+    /// are rotated so that a view along z shows the largest projection of
     /// the molecule.
     ///
     /// # Errors

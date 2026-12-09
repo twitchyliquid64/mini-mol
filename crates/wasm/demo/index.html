@@ -30,7 +30,7 @@
       --mark: #ffc533;
       --bad: #ff8a80;
     }
-    /* The drawing is black on clear: turn it over, and its colours back. */
+    /* The drawing is black on a transparent background. Invert it, then rotate the hue back. */
     #diagram svg { filter: invert(1) hue-rotate(180deg); }
   }
   * { box-sizing: border-box; }
@@ -124,7 +124,7 @@
   #diagram { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 260px; }
   #drawing { display: flex; align-items: center; justify-content: center; }
   #diagram svg { max-width: 100%; height: auto; max-height: 460px; overflow: visible; }
-  /* Shrunk to fit past reading: drag to pan, pinch or ⌘/Ctrl-scroll to zoom. */
+  /* The fitted drawing is too small to read: drag to pan, pinch or ⌘/Ctrl-scroll to zoom. */
   #diagram.zoomable svg { cursor: grab; touch-action: pan-x pan-y; }
   #diagram.zoomed svg { overflow: hidden; touch-action: none; }
   #diagram.panning svg { cursor: grabbing; }
@@ -353,7 +353,7 @@ const EXAMPLES = [
 const $ = (id) => document.getElementById(id);
 const SVG = "http://www.w3.org/2000/svg";
 
-/** An element: `h("td", {class: "wrap"}, "text", child)`. */
+/** Makes an element: `h("td", {class: "wrap"}, "text", child)`. */
 function h(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs ?? {})) {
@@ -374,7 +374,7 @@ function download(name, text) {
   URL.revokeObjectURL(url);
 }
 
-/** A file name from a title: its letters and digits, or `fallback`. */
+/** Returns a file name made of the letters and digits of `title`, or `fallback`. */
 const fileName = (title, fallback) => (title ?? "").trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || fallback;
 
 const none = () => h("span", { class: "none" }, "–");
@@ -383,7 +383,7 @@ const yes = (flag) => (flag ? "yes" : none());
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const signed = (n) => (n > 0 ? `+${n}` : String(n).replace("-", "−"));
 
-/** A formula with its counts set low: C8H10N4O2. */
+/** Returns a formula with the counts as subscripts: C8H10N4O2. */
 function formula(text) {
   return text.split(/(\d+)/).map((part, i) => (i % 2 ? h("sub", null, part) : part));
 }
@@ -403,7 +403,7 @@ function chip(atoms, strong, rest) {
   return h("span", { class: "chip", atoms }, h("b", null, strong), rest ? h("i", null, rest) : null);
 }
 
-// What the molecule is, in the panel beside the drawing.
+// Shows the properties of the molecule in the panel beside the drawing.
 
 function summary(r) {
   const c = r.classification;
@@ -451,7 +451,7 @@ function summary(r) {
   ];
 }
 
-// What kind of molecule it is, each kind in its own way.
+// Shows the classification of the molecule. Each kind has its own layout.
 
 function residueRows(residues) {
   return table(
@@ -703,7 +703,7 @@ function bonds(r) {
         h("td", { class: "mono" }, [b.written.direction, b.written.ringClosure !== null && `ring ${b.written.ringClosure}`].filter(Boolean).join(" ") || none())))));
 }
 
-// What each descriptor is, by its name in mm-descriptors.
+// The description of each descriptor, by its name in mm-descriptors.
 const DESCRIPTORS = {
   molecular_weight: ["molecular weight", "g/mol"],
   exact_mass: ["exact mass", "Da"],
@@ -755,13 +755,13 @@ function extras(r) {
       h("pre", null, JSON.stringify(r, (key, value) => (key === "svg" ? "…" : value), 2))));
 }
 
-// The drawing, with a mark behind each atom to light up.
+// Shows the drawing. Each atom has a mark behind it for highlighting.
 
 let halos = [];
 
 function draw(r) {
   const holder = $("drawing");
-  // The SVG is the module's own, with every label escaped as it is drawn.
+  // The SVG comes from the module, which escapes every label that it draws.
   holder.innerHTML = r.drawing.svg;
   const svg = holder.querySelector("svg");
   const radius = r.drawing.bondLength * 0.3;
@@ -790,22 +790,23 @@ function draw(r) {
   view.attach(svg);
 }
 
-// Panning and zooming, by moving the drawing's viewBox, for when fitting it
-// to the panel leaves it too small to read.
+// Pans and zooms the drawing by changing its viewBox. This is available
+// when the drawing that fits the panel is too small to read.
 
 const view = (() => {
   const panel = $("diagram"), controls = $("zoom");
-  const SMALL = 0.75; // shrunk below this much, it can be zoomed
-  const MOST = 2; // and zoomed in to twice its natural size
+  const SMALL = 0.75; // Zoom is available below this scale.
+  const MOST = 2; // The maximum zoom is twice the natural size.
   let svg = null, whole = null, box = null, natural = 1;
 
   const pixels = () => svg.getBoundingClientRect();
-  // Drawing units per screen pixel, as it stands.
+  // The number of drawing units per screen pixel at the current zoom.
   const unit = () => box.w / pixels().width;
   const zoomed = () => box.w < whole.w - 1e-6;
 
   function apply() {
-    // Never smaller than the whole drawing, and never off its edges.
+    // The view is never larger than the whole drawing, and it stays inside
+    // its edges.
     const least = Math.min(1, pixels().width / (natural * MOST) / whole.w);
     const k = Math.min(1, Math.max(box.w / whole.w, least));
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
@@ -817,7 +818,7 @@ const view = (() => {
     panel.classList.toggle("zoomed", zoomed());
   }
 
-  /** Zooms by `factor` about a point on the screen, the middle by default. */
+  /** Zooms by `factor` about a point on the screen. The default point is the centre. */
   function zoom(factor, clientX, clientY) {
     const r = pixels();
     const fx = clientX === undefined ? 0.5 : (clientX - r.left) / r.width;
@@ -835,7 +836,8 @@ const view = (() => {
     apply();
   }
 
-  // Whether it is shrunk enough to want this; checked again as the page resizes.
+  // Sets whether the drawing is small enough to need zoom. The page calls
+  // this again when it resizes.
   function check() {
     if (!svg) return;
     const can = pixels().width / whole.w < natural * SMALL;
@@ -864,7 +866,7 @@ const view = (() => {
     else zoom(what === "in" ? 1.5 : 1 / 1.5);
   });
 
-  // A pinch on a trackpad comes as a wheel with Ctrl held.
+  // The browser sends a pinch on a trackpad as a wheel event with Ctrl.
   panel.addEventListener("wheel", (event) => {
     if (!on() || !(event.ctrlKey || event.metaKey) || !svg.contains(event.target)) return;
     event.preventDefault();
@@ -872,8 +874,8 @@ const view = (() => {
     zoom(Math.exp(-step * 0.005), event.clientX, event.clientY);
   }, { passive: false });
 
-  // One pointer drags, two pinch. A drag only starts once it has moved, so a
-  // click on an atom is still a click.
+  // One pointer pans and two pointers zoom. A drag starts only after the
+  // pointer moves, so a click on an atom stays a click.
   const pointers = new Map();
   let dragged = false, pinch = null;
   const spread = () => {
@@ -923,7 +925,7 @@ const view = (() => {
   };
   panel.addEventListener("pointerup", up);
   panel.addEventListener("pointercancel", up);
-  // A drag that ends on an atom is not a click on it.
+  // Ignore the click at the end of a drag.
   panel.addEventListener("click", (event) => {
     if (dragged) {
       dragged = false;
@@ -952,7 +954,7 @@ $("diagram").addEventListener("click", (event) => {
   if (row !== undefined) $(`atom-${row}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
 });
 
-// Reading the input.
+// Reads the input.
 
 let mm = null;
 
@@ -971,14 +973,14 @@ function show(input) {
     error.hidden = true;
     report.hidden = false;
   } catch (e) {
-    // What it last showed stays up, under the reason this cannot be read.
+    // Keep the previous result visible below the error message.
     error.textContent = e instanceof SmilesError ? e.pointed : `mini-mol failed: ${e.message}`;
     error.hidden = false;
     if (!(e instanceof SmilesError)) console.error(e);
   }
 }
 
-// A Molfile becomes the SMILES of its molecule, with its title, in the input.
+// Replaces a Molfile with the SMILES and the title of its molecule in the input.
 $("mol-file").addEventListener("change", async (event) => {
   const [file] = event.target.files;
   event.target.value = "";
@@ -1010,26 +1012,26 @@ $("examples").append(...EXAMPLES.map(([name, smiles]) => {
 $("input").addEventListener("input", (event) => set(event.target.value));
 
 
-// In three dimensions: a component with coordinates, drawn on a canvas as
-// balls and sticks. The module says where the atoms are; turning them and
-// painting them is done here.
+// The 3D view: a component with coordinates, drawn on a canvas as balls
+// and sticks. The module gives the atom positions. This code rotates the
+// molecule and paints it.
 
 /** Components to fetch from the PDB by id. */
 const COMPONENTS = ["ATP", "HEM", "CFF", "GLC", "NAD", "CLR", "AIN"];
 
 /**
- * A canvas that draws a molecule as balls and sticks, which a person can
- * turn with a drag and zoom with a pinch. A model is `{ atoms, bonds,
+ * A canvas that draws a molecule as balls and sticks. A drag rotates the
+ * molecule and a pinch zooms it. A model is `{ atoms, bonds,
  * field }`: each atom has `index`, `symbol`, `x`, `y`, `z`, `radius` and
  * `colour`, and can have `chargeColour`; each bond has `a`, `b` and
- * `order`; `field` is null or has `probe` and `dots`. The atoms must be
- * about the origin. `onPoint` receives the atom under the pointer, or
+ * `order`; `field` is null or has `probe` and `dots`. The centre of the
+ * atoms must be at the origin. `onPoint` receives the atom under the pointer, or
  * null.
  */
 function scene(canvas, onPoint) {
   const ctx = canvas.getContext("2d");
   let model = null;
-  // The turn so far, as the rows of a rotation matrix, and the zoom.
+  // The current rotation, as the rows of a rotation matrix, and the zoom.
   let turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], zoom = 1;
   // The distance of the furthest atom's surface from the origin, for the
   // scale. It increases at once when the molecule grows, and decreases by
@@ -1037,7 +1039,8 @@ function scene(canvas, onPoint) {
   // molecule does not make the scale jump.
   let reach = 0;
   const options = { hydrogens: true, byCharge: false, field: false };
-  // What was painted last, nearest first, for finding the atom pointed at.
+  // The atoms of the last paint, nearest first, to find the atom under the
+  // pointer.
   let balls = [];
 
   const BALL = 0.25, STICK = 0.1;
@@ -1051,7 +1054,7 @@ function scene(canvas, onPoint) {
     turn = times(aboutX, times(aboutY, turn));
   }
 
-  /** A colour `amount` of the way to white (above 0) or black (below). */
+  /** Returns `css` moved by `amount` towards white (above 0) or black (below 0). */
   function shade(css, amount) {
     const to = amount > 0 ? 255 : 0, by = Math.abs(amount);
     const part = (i) => Math.round(parseInt(css.slice(i, i + 2), 16) * (1 - by) + to * by);
@@ -1070,7 +1073,7 @@ function scene(canvas, onPoint) {
     balls = [];
     if (!model) return;
 
-    // Room for the whole molecule however it is turned.
+    // The radius that holds the whole molecule in any rotation.
     const furthest = Math.max(...model.atoms.map((a) => Math.hypot(a.x, a.y, a.z) + a.radius));
     reach = Math.max(furthest, reach * 0.97);
     const room = reach + (options.field ? model.field?.probe ?? 0 : 0);
@@ -1115,7 +1118,7 @@ function scene(canvas, onPoint) {
       }
     }
 
-    // Furthest first, so that what is nearer is painted over it.
+    // Paint the furthest parts first, so that the nearer parts cover them.
     parts.sort((a, b) => a.z - b.z);
     ctx.lineCap = "butt";
     for (const { ball, stick, dot } of parts) {
@@ -1182,7 +1185,7 @@ function scene(canvas, onPoint) {
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
   canvas.addEventListener("wheel", (event) => {
-    // A pinch on a trackpad comes as a wheel with ctrl held.
+    // The browser sends a pinch on a trackpad as a wheel event with Ctrl.
     if (!event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
     zoom = Math.min(8, Math.max(0.3, zoom * Math.exp(-event.deltaY * 0.01)));
@@ -1203,7 +1206,7 @@ function scene(canvas, onPoint) {
   return {
     paint,
     toggle,
-    /** Shows a new molecule, unturned and at the first zoom. */
+    /** Shows a new molecule, with no rotation and at the first zoom. */
     show(next) {
       model = next;
       turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -1211,7 +1214,7 @@ function scene(canvas, onPoint) {
       reach = 0;
       paint();
     },
-    /** Shows the same molecule with its atoms moved. Keeps the turn and the zoom. */
+    /** Shows the same molecule with its atoms moved. Keeps the rotation and the zoom. */
     update(next) {
       model = next;
       paint();
@@ -1266,12 +1269,12 @@ const space = (() => {
     $("space-error").hidden = false;
   }
 
-  /** Shows the component the text of a CIF file holds. */
+  /** Shows the component in the text of a CIF file. */
   function show(cif) {
     try {
       shape = mm.shape(cif);
     } catch (e) {
-      // What it last showed stays up, under the reason this cannot be.
+      // Keep the previous result visible below the error message.
       fail(e instanceof ShapeError ? `That cannot be read: ${e.message}` : `mini-mol failed: ${e.message}`);
       if (!(e instanceof ShapeError)) console.error(e);
       return;
@@ -1316,15 +1319,15 @@ const space = (() => {
     return button;
   }));
 
-  // To begin with, one that is here already: nothing is fetched from
-  // anywhere else until it is asked for.
+  // Show the example file of the demo first. The page fetches nothing from
+  // the PDB until the user asks.
   return { start: () => get("AMP.cif", "the example") };
 })();
 
 
-// Relax in 3D: a molecule from SMILES, minimised in a web worker. The
-// worker sends the positions of the atoms at intervals, and this page
-// draws them with the same scene as above.
+// The relaxation view: a molecule from SMILES, minimised in a web worker.
+// The worker sends the positions of the atoms at intervals, and this page
+// draws them with the same scene as the 3D view.
 
 const RELAX_EXAMPLES = [
   ["cyclohexane", "C1CCCCC1 cyclohexane"],
@@ -1348,7 +1351,7 @@ const relax = (() => {
   // The energy at each frame, for the chart.
   let energies = [];
   // The positions of the speed slider, in steps a second. null is as fast
-  // as the worker can go. The scale is logarithmic: each position is about
+  // as possible. The scale is logarithmic: each position is about
   // three times the one before.
   const PACES = [10, 30, 100, 300, 1000, 3000, 10000, null];
   const pace = () => PACES[$("relax-pace").value];
@@ -1378,13 +1381,13 @@ const relax = (() => {
       run.setTolerance(tolerance());
     } else if (last && last.force > tolerance()) {
       // The relaxation has ended, and a new tolerance does not start it
-      // again. The new tolerance needs more steps, so relax the molecule
-      // again.
+      // again. The new tolerance needs more steps, so start a new
+      // relaxation of the molecule.
       start($("relax-input").value);
     }
   });
 
-  /** The atoms of `report` at `positions`, moved so that their centre is the origin. */
+  /** Returns the atoms of `report` at `positions`, moved so that their centre is the origin. */
   function model(positions) {
     const count = report.atoms.length;
     const centre = [0, 1, 2].map((k) => {
@@ -1430,7 +1433,7 @@ const relax = (() => {
     ];
   }
 
-  /** Draws the energy at each frame. asinh puts both 10⁹ and 10 kcal/mol on one chart. */
+  /** Draws the energy at each frame. The asinh scale shows both 10⁹ and 10 kcal/mol on one chart. */
   function chart() {
     const canvas = $("relax-chart");
     if (!canvas) return;
@@ -1442,9 +1445,9 @@ const relax = (() => {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     const values = energies.filter((e) => e !== null).map(Math.asinh);
     if (values.length < 3) return;
-    // The guess can have an energy many orders of magnitude above the
-    // rest. The top of the chart is the second frame, and the first is
-    // cut off at the top.
+    // The energy of the first positions can be many orders of magnitude
+    // above the rest. The top of the chart is the energy of the second
+    // frame, so the chart cuts off the first frame.
     const [low, high] = [Math.min(...values), Math.max(...values.slice(1))];
     const span = high - low || 1;
     const style = getComputedStyle(document.documentElement);
@@ -1463,7 +1466,7 @@ const relax = (() => {
     ctx.stroke();
   }
 
-  /** The steps a second over the last second of frames, or null if unknown. */
+  /** Returns the steps a second over the last second of frames, or null if it is not known. */
   function speed() {
     if (recent.length < 2) return null;
     const [first, last] = [recent[0], recent[recent.length - 1]];
@@ -1649,9 +1652,9 @@ const standard = (() => {
   };
 })();
 
-// The four parts of the page, one shown at a time. `#3d` in the address
-// is the second, `#relax` is the third and `#standardise` is the fourth.
-// Anything else there is a SMILES for the first.
+// The page has four parts and shows one at a time. The address hash `#3d`
+// selects the second part, `#relax` the third and `#standardise` the
+// fourth. Any other hash is a SMILES string for the first part.
 const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise" };
 
 function mode(name) {

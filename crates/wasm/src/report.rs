@@ -87,7 +87,7 @@ pub(crate) fn parse_error(input: &str, message: String, offset: usize, pointed: 
     ])
 }
 
-/// The indices of `atoms`.
+/// Returns the indices of `atoms`.
 fn ids<'a>(atoms: impl IntoIterator<Item = &'a AtomId>) -> Json {
     Json::array(atoms.into_iter().map(|id| id.index()))
 }
@@ -101,7 +101,8 @@ fn label(mol: &Molecule, id: AtomId) -> String {
 fn report(input: &str, parsed: &Smiles) -> Json {
     let mol = parsed.molecule();
     let layout = mm_layout::layout(mol);
-    // Use no background, so the page shows through the drawing.
+    // The drawing has no background, so the page background is visible
+    // behind it.
     let style = Style {
         background: None,
         ..Style::default()
@@ -506,7 +507,8 @@ fn stereo(parsed: &Smiles) -> Json {
         Json::object([
             ("centre", centre.centre().index().into()),
             ("label", name(centre.centre()).into()),
-            // Each entry is an atom index, or what replaces an atom.
+            // Each entry is an atom index, `H` for an implicit hydrogen, or
+            // `lone pair`.
             (
                 "neighbours",
                 Json::array(neighbours.map(|n| match n {
@@ -682,8 +684,8 @@ fn reactivity(mol: &Molecule) -> Json {
     ])
 }
 
-/// Rounds `value` to two decimal places. A score or a partial charge is not
-/// meaningful to more.
+/// Rounds `value` to two decimal places. More decimal places have no
+/// meaning for a score or a partial charge.
 fn hundredths(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
@@ -1108,7 +1110,8 @@ mod tests {
             input,
             r#"{"locant":"7","name":"purine.N7","atom":1,"label":"N#2"}"#,
         );
-        // Gly-Ser: the oxygen in the serine side chain.
+        // In Gly-Ser, the oxygen of the serine side chain has the name
+        // S2.OG.
         has(
             "NCC(=O)N[C@@H](CO)C(=O)O",
             r#"{"locant":"OG","name":"S2.OG","atom":7,"label":"O#8"}"#,
@@ -1123,7 +1126,7 @@ mod tests {
     }
 
     #[test]
-    fn stereo_is_told_as_mm_tells_it() {
+    fn stereo_has_the_text_that_mm_prints() {
         let input = "C/C=C/[C@@H](O)Cl";
         has(
             input,

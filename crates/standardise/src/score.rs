@@ -39,11 +39,11 @@ static COMPILED: LazyLock<Vec<(Query, i32)>> = LazyLock::new(|| {
 /// The score has a meaning only in a comparison between tautomers of the
 /// same molecule.
 ///
-/// Aromaticity is Hückel's rule, which is not the model of RDKit. The two
-/// toolkits can give different scores to a ring that only one of them
+/// This function uses Hückel's rule for aromaticity, and RDKit uses a
+/// different model. The two toolkits can give different scores to a ring that only one of them
 /// treats as aromatic. An example is a tautomer of adenine with the
 /// hydrogen on a nitrogen of the six-membered ring: its two rings have 10
-/// π electrons together and are aromatic here, and RDKit gives them no
+/// π electrons together and are aromatic in mini-mol. RDKit gives them no
 /// score. There is one exception to Hückel's rule in this function: a ring
 /// with a double bond from a ring atom to a carbon atom outside the rings
 /// gets no score, as in RDKit. The rings are the relevant cycles
@@ -89,7 +89,7 @@ fn rings(target: &Target<'_>) -> i32 {
 }
 
 /// Returns whether `atom` has a double bond that is not in a ring to a
-/// carbon atom, as the ring carbon of `C=C1C=CC=C1`.
+/// carbon atom. An example is the ring carbon of `C=C1C=CC=C1`.
 fn has_double_bond_to_outside_carbon(molecule: &Molecule, atom: AtomId) -> bool {
     molecule.atom(atom).bonds().any(|(bond, other)| {
         bond.order() == BondOrder::Double && !bond.is_in_ring() && other.element == Element::Carbon
@@ -155,15 +155,17 @@ mod tests {
 
     #[test]
     fn a_ketone_scores_more_than_its_enol() {
-        // Two methyl groups, C=O, and C=hetero.
+        // The score is 2 for two methyl groups, 2 for the C=O bond and 1
+        // for the C=hetero bond.
         assert_eq!(score("CC(C)=O"), 5);
-        // One methyl group.
+        // The score is 1 for one methyl group.
         assert_eq!(score("CC(O)=C"), 1);
     }
 
     #[test]
     fn a_hydrogen_on_sulfur_lowers_the_score() {
-        // A thiol: one hydrogen on sulfur, and one methyl group.
+        // Methanethiol has one hydrogen on sulfur (-1) and one methyl group
+        // (+1).
         assert_eq!(score("CS"), 0);
         // An amide scores more than its imidic acid.
         assert!(score("CC(N)=O") > score("CC(O)=N"));

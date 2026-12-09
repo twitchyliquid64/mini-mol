@@ -33,8 +33,8 @@
 //! this section is only for callers that do not use the wrapper.
 //!
 //! - `mm_alloc(len) -> ptr`: allocates `len` bytes for the caller to fill.
-//! - `mm_free(ptr, len)`: frees memory that `mm_alloc` or a function that
-//!   returns a result returned.
+//! - `mm_free(ptr, len)`: frees `len` bytes at `ptr`. The memory must come
+//!   from `mm_alloc`, or be the result of another function.
 //! - `mm_describe(ptr, len) -> ptr`: reads `len` bytes of SMILES or of a
 //!   Molfile at `ptr` and returns the report. The result is the length of the report in
 //!   bytes as a 4-byte little-endian integer, followed by that many bytes

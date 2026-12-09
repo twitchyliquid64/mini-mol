@@ -37,7 +37,7 @@ impl Json {
     ///
     /// # Panics
     ///
-    /// If this is not an object.
+    /// Panics if this value is not an object.
     pub fn push(&mut self, key: &'static str, value: impl Into<Json>) {
         match self {
             Json::Object(members) => members.push((key, value.into())),

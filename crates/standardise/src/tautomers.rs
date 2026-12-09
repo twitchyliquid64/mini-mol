@@ -132,8 +132,10 @@ impl Compiled {
                 // after it sets the stated orders.
                 Some(_) if aromatic => BondEdit::Aromatic(AromaticOrder::Open),
                 Some(orders) => BondEdit::Order(orders[index]),
-                // An aromatic bond has the order of the pattern in one
-                // Kekulé form of the ring.
+                // Each single bond becomes a double bond and each double
+                // bond becomes a single bond. For an aromatic bond, the
+                // order that the pattern writes is its order in one Kekulé
+                // form of the ring.
                 None => BondEdit::Order(match self.written[index] {
                     BondOrder::Single => BondOrder::Double,
                     BondOrder::Double => BondOrder::Single,
@@ -425,13 +427,13 @@ impl Search {
 ///
 /// There are differences from RDKit:
 ///
-/// - RDKit tests each pattern on one Kekulé form of the tautomer. Here an
-///   aromatic bond matches a single bond and a double bond of a pattern,
+/// - RDKit tests each pattern on one Kekulé form of the tautomer. In this
+///   function, an aromatic bond matches a single bond and a double bond of a pattern,
 ///   so the result does not depend on a Kekulé form. The result can have
 ///   tautomers that RDKit does not find.
-/// - The patterns have aromatic and aliphatic atoms. Aromaticity here is
-///   Hückel's rule, which is not the model of RDKit, so a transform can
-///   apply in one toolkit and not in the other.
+/// - The patterns have aromatic and aliphatic atoms. This function uses
+///   Hückel's rule for aromaticity, and RDKit uses a different model. A
+///   transform can therefore apply in one toolkit and not in the other.
 ///
 /// Plain hydrogen atoms become hydrogen counts.
 ///
@@ -492,8 +494,10 @@ pub fn tautomers(
         .iter()
         .map(|tautomer| tautomer_score(tautomer).expect("the hydrogen counts are known"))
         .collect();
-    // The first of the tautomers with the largest key. The tautomers are
-    // in the order of their SMILES.
+    // Select the tautomer with the highest score. If two scores are equal,
+    // select the tautomer with more stereo configurations. The tautomers
+    // are in the order of their SMILES, and `rev` makes `max_by_key` return
+    // the first of two equal tautomers.
     let canonical = molecules
         .iter()
         .zip(&scores)

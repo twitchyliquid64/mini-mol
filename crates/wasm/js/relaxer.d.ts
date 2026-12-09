@@ -1,16 +1,17 @@
-// What relaxer.js gives. The report and the frames are declared in
-// mini-mol.d.ts.
+// The types of relaxer.js. mini-mol.d.ts declares the report and the
+// frames.
 
 import type { Frame, RelaxReport } from "./mini-mol.d.ts";
 
 export class Relaxer {
   /**
-   * Starts the worker. `wasm` is where the module is, or the compiled
-   * module. The default is `mini_mol.wasm` beside relaxer.js.
+   * Starts the worker. `wasm` is the URL of the module, or the compiled
+   * module. The default is `mini_mol.wasm` in the directory of
+   * relaxer.js.
    */
   constructor(options?: { wasm?: string | URL | WebAssembly.Module });
   /**
-   * Starts a relaxation of the molecule that `smiles` writes. Stops the
+   * Starts a relaxation of the molecule of `smiles`. Stops the
    * relaxation in progress, if there is one. Throws a RangeError if
    * `options.tolerance` is given and is not a positive, finite number.
    */
@@ -25,8 +26,8 @@ export interface RelaxOptions {
   /** Called with each frame, the last frame included. */
   onFrame?: (frame: Frame & { positions: Float64Array }) => void;
   /**
-   * The pace, in steps a second. The default, null, is as fast as the
-   * worker can go. A small molecule converges in a few hundred steps, so
+   * The pace, in steps a second. The default, null, is as fast as
+   * possible. A small molecule converges in a few hundred steps, so
    * use a low pace, such as 100, to see it move.
    */
   stepsPerSecond?: number | null;

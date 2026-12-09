@@ -197,7 +197,7 @@ mod tests {
     const ALANINE: &str = include_str!("../../parse/tests/data/ALA.cif");
 
     #[test]
-    fn a_component_is_given_with_places_bonds_and_a_field() {
+    fn a_component_has_positions_bonds_and_a_field() {
         let report = shape(ALANINE).to_string();
         assert!(
             report.starts_with(

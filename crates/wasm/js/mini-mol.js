@@ -26,10 +26,10 @@
 // A relaxation can take seconds. On a web page, run it in a worker with
 // `Relaxer` from relaxer.js, so that the page does not stop responding.
 //
-// The shape of a report is written down in mini-mol.d.ts. It runs in a
-// browser and in Node alike; in Node, give `load` the module's bytes.
+// mini-mol.d.ts declares the type of each report. This file runs in a
+// browser and in Node. In Node, give `load` the bytes of the module.
 
-/** Where the module is, if `load` is not told: beside this file. */
+/** The default URL of the module, in the directory of this file. */
 const BESIDE = new URL("mini_mol.wasm", import.meta.url);
 
 /**
@@ -41,10 +41,10 @@ export const DEFAULT_TOLERANCE = 0.01;
 /** The codes of the file formats of `mm_relax_export`. */
 const EXPORTS = { sdf: 0, xyz: 1 };
 
-/** How many bytes say how long a result is, ahead of it. */
+/** The size in bytes of the length prefix of a result. */
 const HEADER = 4;
 
-/** Why a SMILES string could not be read. */
+/** The error when a SMILES string cannot be read. */
 export class SmilesError extends Error {
   /**
    * @param {string} input The SMILES that could not be read.
@@ -55,11 +55,14 @@ export class SmilesError extends Error {
     this.name = "SmilesError";
     /** The SMILES that could not be read, trimmed. */
     this.input = input;
-    /** Where in `input` the problem was found, in bytes of UTF-8. */
+    /** The byte offset of the error in `input`, in UTF-8. */
     this.offset = error.offset;
-    /** The same, in characters. */
+    /** The column of the error in `input`, in characters. */
     this.column = error.column;
-    /** The message with the SMILES under it and a mark under the place. */
+    /**
+     * The message, then the SMILES on the next line, then a caret under
+     * the position of the error.
+     */
     this.pointed = error.pointed;
   }
 }
@@ -75,16 +78,19 @@ export class SmartsError extends Error {
     this.name = "SmartsError";
     /** The pattern that could not be read, trimmed. */
     this.input = input;
-    /** Where in `input` the problem was found, in bytes of UTF-8. */
+    /** The byte offset of the error in `input`, in UTF-8. */
     this.offset = error.offset;
-    /** The same, in characters. */
+    /** The column of the error in `input`, in characters. */
     this.column = error.column;
-    /** The message with the pattern under it and a mark under the place. */
+    /**
+     * The message, then the pattern on the next line, then a caret under
+     * the position of the error.
+     */
     this.pointed = error.pointed;
   }
 }
 
-/** Why a Molfile could not be read. */
+/** The error when a Molfile cannot be read. */
 export class MolfileError extends Error {
   /**
    * @param {string} input The Molfile that could not be read.
@@ -100,7 +106,7 @@ export class MolfileError extends Error {
   }
 }
 
-/** Why a file gave no molecule in three dimensions. */
+/** The error when a CIF file has no component with 3D coordinates. */
 export class ShapeError extends Error {
   /** @param {string} message */
   constructor(message) {
@@ -109,7 +115,7 @@ export class ShapeError extends Error {
   }
 }
 
-/** Why a molecule could not be relaxed, when its SMILES could be read. */
+/** The error when a valid SMILES string gives no relaxation. */
 export class RelaxError extends Error {
   /**
    * @param {string} input The SMILES of the molecule, trimmed.
@@ -153,7 +159,7 @@ export class Relaxation {
     this.name = report.name;
     /** The formula, with every hydrogen. */
     this.formula = report.formula;
-    /** Every atom, the hydrogens added at the end. */
+    /** Every atom. The added hydrogens are at the end of the list. */
     this.atoms = report.atoms;
     this.bonds = report.bonds;
     /** The latest frame. */
@@ -239,7 +245,7 @@ export class Relaxation {
   }
 }
 
-/** The module, loaded. Make one with `load`. */
+/** A loaded module. Use `load` to make one. */
 export class MiniMol {
   #exports;
   #encoder = new TextEncoder();
@@ -251,10 +257,9 @@ export class MiniMol {
   }
 
   /**
-   * Reads a SMILES string, with or without a title after it, and says
-   * everything about the molecule: its formula, atoms, bonds, stereo and
-   * rings, what kind of molecule it is, the names its atoms go by, and a
-   * drawing of it.
+   * Reads a SMILES string, with or without a title after it, and returns
+   * a report on the molecule: its formula, atoms, bonds, stereo and rings,
+   * its classification, the names of its atoms, and a drawing.
    *
    * The input can also be a V2000 Molfile. The report then describes the
    * molecule of the file, and its `input` is the SMILES of that molecule
@@ -345,10 +350,10 @@ export class MiniMol {
 
   /**
    * Reads a component of the PDB's Chemical Component Dictionary, as the
-   * text of its CIF file, and says where its atoms are in three
-   * dimensions: turned to show as much of the molecule as can be seen
-   * from one side, with the bonds between them, each atom's partial
-   * charge, and the field of those charges at dots on the surface.
+   * text of its CIF file, and returns the 3D positions of its atoms. The
+   * molecule is rotated so that a view along z shows its largest
+   * projection. The report also has the bonds, the partial charge of each
+   * atom, and the potential of those charges at dots on the surface.
    *
    * @param {string} cif The file's text. Its first component is read.
    * @returns {import("./mini-mol.d.ts").Shape}
@@ -392,8 +397,9 @@ export class MiniMol {
   }
 
   /**
-   * Calls an export that takes a string, or each string of an array in
-   * turn, and the numbers in `extra` after them, and returns JSON.
+   * Calls the export `name`. Copies each string of `texts` into the memory
+   * of the module, and passes it as a pointer and a length. Passes the
+   * numbers of `extra` after them. Returns the parsed JSON of the result.
    */
   #call(name, texts, ...extra) {
     const { memory, mm_alloc, mm_free } = this.#exports;
@@ -403,8 +409,8 @@ export class MiniMol {
     });
     let output;
     try {
-      // The memory can grow on any call, which leaves an old view of it
-      // looking at nothing: take a new view each time.
+      // Any call can grow the memory, and a growth detaches the old views
+      // of it. Make a new view each time.
       for (const { bytes, ptr } of inputs) {
         new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
       }
@@ -433,9 +439,9 @@ export class MiniMol {
  * Loads the module.
  *
  * @param {string | URL | Response | Promise<Response> | BufferSource | WebAssembly.Module} [source]
- *   Where the module is: its address, a response fetching it, its bytes,
- *   or the module compiled already. Without one, `mini_mol.wasm` beside
- *   this file, fetched.
+ *   The module: its URL, a response that fetches it, its bytes, or the
+ *   compiled module. If `source` is not given, `load` fetches
+ *   `mini_mol.wasm` from the directory of this file.
  * @returns {Promise<MiniMol>}
  */
 export async function load(source = BESIDE) {
@@ -450,8 +456,9 @@ export async function load(source = BESIDE) {
     if (!source.ok) {
       throw new Error(`cannot fetch ${source.url}: ${source.status} ${source.statusText}`);
     }
-    // Compiling as it arrives wants the server to call it application/wasm.
-    // Where it does not, wait for all of it.
+    // Streaming compilation requires the MIME type application/wasm. If
+    // the server sends a different type, read the whole response, then
+    // compile it.
     const wasm = (source.headers.get("Content-Type") ?? "").startsWith("application/wasm");
     ({ instance } = wasm
       ? await WebAssembly.instantiateStreaming(source, {})

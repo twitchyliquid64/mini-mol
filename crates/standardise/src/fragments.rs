@@ -138,7 +138,8 @@ pub fn largest_fragment(
                 .expect("the hydrogen counts are known");
             (size, name, atoms)
         })
-        // The SMILES that sorts first is the larger.
+        // If two sizes are equal, the component whose canonical SMILES
+        // sorts first is the maximum.
         .max_by(|(size, name, _), (other, other_name, _)| {
             size.cmp(other).then_with(|| other_name.cmp(name))
         });
@@ -164,7 +165,8 @@ impl Size {
     /// Returns the size of the component `atoms` of `molecule`.
     fn of(molecule: &Molecule, atoms: &[AtomId], options: StandardiseOptions) -> Size {
         let atoms = || atoms.iter().map(|&id| molecule.atom(id));
-        // The hydrogens that count: none if only heavy atoms count.
+        // Returns the number of hydrogens that count. It is zero if only
+        // heavy atoms count.
         let hydrogens = |atom: mm_core::AtomRef<'_>| match options.fragment_size {
             FragmentSize::AllAtoms => atom.hydrogens.unwrap_or(0),
             FragmentSize::HeavyAtoms => 0,

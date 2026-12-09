@@ -71,7 +71,8 @@ pub(crate) fn molfile_smiles(input: &str) -> Result<String, Json> {
         ])
     })?;
     let written = smiles::write(read.molecule());
-    // A title on more than one word is still one title after the SMILES.
+    // A title can have more than one word. The whole title follows the
+    // SMILES.
     Ok(match read.title().trim() {
         "" => written,
         title => format!("{written} {title}"),

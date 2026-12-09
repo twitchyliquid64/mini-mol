@@ -20,8 +20,8 @@ pub(crate) const CHARGE_CORRECTIONS: &[(&str, i8)] = &[
     ("[Cl;X0+0]", -1),
 ];
 
-/// A positive atom with a hydrogen. It has no negative neighbour, or at
-/// least two.
+/// A positive atom with a hydrogen. It has no negative neighbour, or it
+/// has two or more negative neighbours.
 pub(crate) const POSITIVE_WITH_HYDROGEN: &str = "[+,+2,+3,+4;!h0;!$(*~[-]),$(*(~[-])~[-])]";
 
 /// A positive atom with no hydrogen and no negative neighbour.
@@ -32,16 +32,14 @@ pub(crate) const NEGATIVE: &str = "[-!$(*~[+,+2,+3,+4])]";
 
 /// The negative atom of the anion of an acid.
 pub(crate) const NEGATIVE_ACID: &str = concat!(
-    // carboxylate, carbonate, sulfi(a)te,
-    // and their thio-analogues
-    // (among other less likely structures)
+    // Carboxylate, carbonate, sulfite and sulfate, and their thio
+    // analogues. The pattern also matches some less common structures.
     "[$([O,S;-][C,S;+0]=[O,S]),",
-    // phosphi(a)te, nitrate
-    // and their thio-analogues
+    // Phosphite, phosphate and nitrate, and their thio analogues.
     "$([O,S;-][N,P;+](=[O,S])[O,S;-]),",
-    // hali(a)te, perhalate
+    // Halite, halate and perhalate.
     "$([O-][Cl,Br,I;+,+2,+3][O-]),",
-    // tetrazole
+    // The tetrazole anion.
     "$([n-]1nnnc1),$([n-]1ncnn1)]",
 );
 

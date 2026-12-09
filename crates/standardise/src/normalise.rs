@@ -70,9 +70,9 @@ const MAX_APPLICATIONS: usize = 20;
 /// which is a different string, so the two toolkits can select different
 /// results.
 ///
-/// The patterns of some rules have aromatic atoms. Aromaticity here is
-/// Hückel's rule, which is not the model of RDKit, so a rule can apply to
-/// a ring in one toolkit and not in the other.
+/// The patterns of some rules have aromatic atoms. This function uses
+/// Hückel's rule for aromaticity, and RDKit uses a different model. A rule
+/// can therefore apply to a ring in one toolkit and not in the other.
 ///
 /// The atoms stay in the same order. Plain hydrogen atoms become hydrogen
 /// counts. A centre or a double bond keeps its configuration unless a

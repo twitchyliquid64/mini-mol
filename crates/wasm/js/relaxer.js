@@ -19,10 +19,10 @@
 
 import { RelaxError, SmilesError } from "./mini-mol.js";
 
-/** Where the worker is: beside this file. */
+/** The URL of the worker script, in the directory of this file. */
 const WORKER = new URL("relax-worker.js", import.meta.url);
 
-/** Where the module is, if the constructor is not told: beside this file. */
+/** The default URL of the module, in the directory of this file. */
 const WASM = new URL("mini_mol.wasm", import.meta.url);
 
 /** Runs relaxations in one web worker, one at a time. */
@@ -34,18 +34,19 @@ export class Relaxer {
   #current = null;
   /** The number of the next export request. */
   #request = 1;
-  /** The callbacks of each export without a reply, by request. */
+  /** The callbacks of each export that has no reply yet, by request number. */
   #exports = new Map();
 
   /**
    * Starts the worker.
    *
    * @param {{ wasm?: string | URL | WebAssembly.Module }} [options]
-   *   `wasm`: where the module is, or the compiled module. The default is
-   *   `mini_mol.wasm` beside this file.
+   *   `wasm`: the URL of the module, or the compiled module. The default
+   *   is `mini_mol.wasm` in the directory of this file.
    */
   constructor({ wasm = WASM } = {}) {
-    // A URL object cannot pass to a worker in a message. A string can.
+    // A message to a worker cannot contain a URL object. Convert the URL
+    // to a string.
     this.#wasm = wasm instanceof URL ? wasm.href : wasm;
     this.#worker = new Worker(WORKER, { type: "module" });
     this.#worker.addEventListener("message", ({ data }) => this.#receive(data));
@@ -58,7 +59,7 @@ export class Relaxer {
   }
 
   /**
-   * Starts a relaxation of the molecule that `smiles` writes. Stops the
+   * Starts a relaxation of the molecule of `smiles`. Stops the
    * relaxation in progress, if there is one.
    *
    * @param {string} smiles The SMILES, with or without a title after it.
@@ -113,7 +114,7 @@ export class Relaxer {
     this.#rejectExports(new Error("the relax worker is terminated"));
   }
 
-  /** Rejects every export without a reply. */
+  /** Rejects every export that has no reply yet. */
   #rejectExports(error) {
     for (const { reject } of this.#exports.values()) reject(error);
     this.#exports.clear();

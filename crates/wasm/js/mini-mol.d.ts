@@ -1,9 +1,9 @@
-// What mini-mol.js gives, and the shape of a report.
+// The types of mini-mol.js and of its reports.
 //
-// Atoms, bonds, rings and ring systems are named by index, from 0: an
-// atom's is its place in the order the SMILES writes them. An atom's
-// `label` is how `mm` writes it, its element and its place from 1: `N#2`.
-// Wherever part of a report is about some atoms it lists them as `atoms`.
+// Atoms, bonds, rings and ring systems have a zero-based index. The index
+// of an atom is its position in the SMILES. The `label` of an atom is its
+// element symbol and its one-based position, as `mm` writes it: `N#2`.
+// Each part of a report that refers to atoms lists them in `atoms`.
 
 export function load(
   source?: string | URL | Response | Promise<Response> | BufferSource | WebAssembly.Module,
@@ -11,41 +11,42 @@ export function load(
 
 export class MiniMol {
   /**
-   * Everything about the molecule `input` writes: `CCO ethanol`. The
-   * input can also be the text of a V2000 Molfile.
+   * Returns a report on the molecule of `input`, such as `CCO ethanol`.
+   * The input can also be the text of a V2000 Molfile.
    */
   describe(input: string): Report;
   /**
-   * A V2000 Molfile of the molecule `input` writes, in 2D, with the
+   * Returns a V2000 Molfile of the molecule of `input`, in 2D, with the
    * coordinates of the drawing of `describe`.
    */
   molfile(input: string): string;
   /**
-   * The matches of the SMARTS `pattern` in the molecule of `input`. With `all`, every map from the pattern's atoms to the
-   * molecule's, not one for each set of atoms. With `stereo`, the
-   * chirality and double bond geometry of the pattern are tested.
+   * Returns the matches of the SMARTS `pattern` in the molecule of
+   * `input`. With `all`, the matches are every map from the pattern atoms
+   * to the molecule atoms, not one for each set of atoms. With `stereo`,
+   * the chirality and double bond geometry of the pattern are tested.
    */
   find(pattern: string, input: string, options?: { all?: boolean; stereo?: boolean }): Found;
   /**
-   * The standard forms and the tautomers of the molecule that `input`
-   * writes, with RDKit's rules.
+   * Returns the standard forms and the tautomers of the molecule of
+   * `input`, with the rules of RDKit.
    */
   standardise(input: string): Standardised;
   /**
-   * The molecule in the text of `cif`, a component of the PDB's Chemical
-   * Component Dictionary, in three dimensions.
+   * Returns the 3D structure of the first component in `cif`, a CIF file
+   * of the PDB Chemical Component Dictionary.
    */
   shape(cif: string): Shape;
   /**
-   * Starts an energy minimisation of the molecule that `input` writes, by
-   * the Universal Force Field, from a guess made from its 2D drawing. It
-   * converges when the largest force on any atom is at or below
-   * `tolerance`, in kcal/mol/Å (0.01 by default).
+   * Starts an energy minimisation of the molecule of `input` with the
+   * Universal Force Field. The first positions come from its 2D drawing.
+   * The minimisation converges when the largest force on any atom is at
+   * or below `tolerance`, in kcal/mol/Å (0.01 by default).
    */
   relax(input: string, options?: { tolerance?: number }): Relaxation;
 }
 
-/** Why a molecule could not be relaxed, when its SMILES could be read. */
+/** The error when a valid SMILES string gives no relaxation. */
 export class RelaxError extends Error {
   /** The SMILES, trimmed. */
   input: string;
@@ -90,12 +91,12 @@ export interface RelaxReport {
   input: string;
   /** The title after the SMILES, if there was one. */
   name: string | null;
-  /** With every hydrogen: `C6H12`. */
+  /** The formula, with every hydrogen: `C6H12`. */
   formula: string;
-  /** The atoms of the SMILES in order, then the hydrogens added. */
+  /** The atoms of the SMILES in order, then the added hydrogens. */
   atoms: RelaxAtom[];
   bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
-  /** Frame 0: the guess, before any step. */
+  /** Frame 0: the first positions, before any step. */
   frame: Frame;
 }
 
@@ -146,8 +147,8 @@ export const DEFAULT_TOLERANCE: 0.01;
 
 /**
  * A molecule in three dimensions. Lengths are in ångströms. The atoms are
- * turned to show as much of the molecule as can be seen from one side: x
- * runs across, y up, and z towards whoever is looking.
+ * rotated so that a view along z shows the largest projection. x points
+ * right, y points up and z points towards the viewer.
  */
 export interface Shape {
   ok: true;
@@ -157,15 +158,20 @@ export interface Shape {
   /** `C10H16N5O13P3` */
   formula: string;
   /**
-   * Which of the component's two sets of coordinates these are: worked
-   * out from ideal bond lengths, or as it was in one structure.
+   * The set of coordinates of the component. `ideal`: calculated from
+   * ideal geometry. `model`: taken from one experimental structure.
    */
   coordinates: "ideal" | "model";
-  /** How many hydrogens were only counted, and were given places here. */
+  /**
+   * The number of implicit hydrogens that were added as atoms with positions.
+   */
   hydrogensAdded: number;
   atoms: {
     index: number;
-    /** As the component names it, `CA`; null for a hydrogen added. */
+    /**
+     * The atom name in the component, such as `CA`. Null for an added
+     * hydrogen.
+     */
     name: string | null;
     symbol: string;
     x: number;
@@ -177,32 +183,44 @@ export interface Shape {
     colour: string;
     formalCharge: number;
     /**
-     * Its partial charge by Gasteiger's method, in elementary charges;
-     * null if not every hydrogen's place is known.
+     * Its Gasteiger partial charge, in elementary charges. Null if a
+     * hydrogen has no position.
      */
     charge: number | null;
-    /** Red for a negative charge, blue for a positive, white for none. */
+    /**
+     * The colour of the charge: red for negative, blue for positive, white for
+     * zero.
+     */
     chargeColour: string | null;
   }[];
   bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
-  /** How far apart the furthest atoms are along x, y and z. */
+  /** The extent of the atom centres along x, y and z. */
   size: [number, number, number];
-  /** The area water can reach, in Å². */
+  /** The solvent-accessible surface area for a water probe, in Å². */
   surfaceArea: number;
-  /** The molecule's charge. */
+  /** The net formal charge of the molecule. */
   charge: number;
   /**
-   * The dipole the partial charges make, in debye, measured from the
-   * middle of the atoms; null if there are no partial charges.
+   * The dipole moment of the partial charges, in debye, from the centre of
+   * the atoms. Null if there are no partial charges.
    */
   dipole: number | null;
-  /** By the Universal Force Field, in kcal/mol; null if it has no parameters. */
+  /**
+   * The energy from the Universal Force Field, in kcal/mol. Null if the
+   * force field has no parameters for an atom.
+   */
   energy: number | null;
-  /** The field of the partial charges; null where `charge` is. */
+  /**
+   * The electrostatic potential of the partial charges. Null if the partial
+   * charges are not known.
+   */
   field: {
-    /** How far outside the atoms' own radii the dots are. */
+    /**
+     * The probe radius. The dots are this distance outside the van der Waals
+     * radii.
+     */
     probe: number;
-    /** The largest potential at any dot, less its sign. */
+    /** The largest absolute potential at any dot. */
     strongest: number;
     dots: {
       x: number;
@@ -211,11 +229,14 @@ export interface Shape {
       /** The atom whose surface the dot is on. */
       atom: number;
       /**
-       * The energy a unit of positive charge would have here, in
-       * kcal/mol: negative where it is drawn in.
+       * The energy of a unit positive charge at the dot, in kcal/mol. It
+       * is negative where the molecule attracts a positive charge.
        */
       potential: number;
-      /** Red where negative, blue where positive, against `strongest`. */
+      /**
+       * The colour of the potential, scaled to `strongest`: red for negative,
+       * blue for positive.
+       */
       colour: string;
     }[];
   } | null;
@@ -228,7 +249,9 @@ export interface Found {
    * and its bonds in the order of the pattern's bonds. At most 1000.
    */
   matches: { atoms: number[]; bonds: number[] }[];
-  /** Whether there are more than 1000 matches. Only the first 1000 are listed. */
+  /**
+   * Whether there are more than 1000 matches. Only the first 1000 are listed.
+   */
   truncated: boolean;
 }
 
@@ -262,15 +285,18 @@ export interface Standardised {
 export class SmartsError extends Error {
   /** The pattern, trimmed. */
   input: string;
-  /** Where the problem was found, in bytes of UTF-8. */
+  /** The byte offset of the error in `input`, in UTF-8. */
   offset: number;
-  /** The same, in characters. */
+  /** The column of the error in `input`, in characters. */
   column: number;
-  /** The message with the pattern under it and a mark under the place. */
+  /**
+   * The message, then the pattern on the next line, then a caret under
+   * the position of the error.
+   */
   pointed: string;
 }
 
-/** Why a Molfile could not be read. */
+/** The error when a Molfile cannot be read. */
 export class MolfileError extends Error {
   /** The Molfile that could not be read. */
   input: string;
@@ -281,25 +307,29 @@ export class MolfileError extends Error {
 export class SmilesError extends Error {
   /** The SMILES that could not be read, trimmed. */
   input: string;
-  /** Where in `input` the problem was found, in bytes of UTF-8. */
+  /** The byte offset of the error in `input`, in UTF-8. */
   offset: number;
-  /** The same, in characters. */
+  /** The column of the error in `input`, in characters. */
   column: number;
-  /** The message with the SMILES under it and a mark under the place. */
+  /**
+   * The message, then the SMILES on the next line, then a caret under
+   * the position of the error.
+   */
   pointed: string;
 }
 
 export interface Report {
   ok: true;
-  /** What was read, trimmed. */
+  /** The input, trimmed. */
   input: string;
   /** The title after the SMILES, if there was one. */
   name: string | null;
   /** The molecule written back as SMILES. */
   smiles: string;
   /**
-   * The canonical SMILES: one string for each molecule, for every way the
-   * input writes it. It is mini-mol's own, not RDKit's.
+   * The canonical SMILES. Each molecule has one canonical SMILES, whichever
+   * way the input writes it. It is the canonical SMILES of mini-mol, not
+   * that of RDKit.
    */
   canonical: string;
   formula: {
@@ -316,7 +346,7 @@ export interface Report {
     bonds: number;
     rings: number;
     ringSystems: number;
-    /** Disconnected parts, as `.` separates them. */
+    /** The number of connected components (the parts that `.` separates). */
     parts: number;
   };
   /**
@@ -330,15 +360,14 @@ export interface Report {
   /** Functional groups, in order of the first atom of each. */
   groups: { kind: string; atoms: number[] }[];
   /**
-   * The atoms likely to react: those that give a pair of electrons to a new
-   * bond, and those that take one, each in order of atom. The two are
-   * scored on scales of their own, so a score orders the sites of one list
-   * and says nothing against the other. It is no rate.
+   * The atoms that are likely to react as nucleophiles and as
+   * electrophiles, in atom order. Each list has its own scale, so a score
+   * compares sites only within one list. A score is not a reaction rate.
    */
   reactivity: {
     nucleophiles: ReactiveSite[];
     electrophiles: ReactiveSite[];
-    /** Atoms of a π system too large to score as part of it. */
+    /** The atoms of π systems that are too large to score. */
     unscored: number[];
   };
   atoms: Atom[];
@@ -347,9 +376,12 @@ export interface Report {
     centres: {
       centre: number;
       label: string;
-      /** In order: each an atom, or what is there in place of one. */
+      /**
+       * The neighbours in order. Each entry is an atom index, `H` or `lone
+       * pair`.
+       */
       neighbours: (number | "H" | "lone pair")[];
-      /** How the last three run, seen from the first. */
+      /** The direction of the last three neighbours, viewed from the first. */
       winding: "clockwise" | "anticlockwise";
       /** `seen from C#3: O#5, Cl#6, H run clockwise` */
       text: string;
@@ -358,13 +390,18 @@ export interface Report {
     doubleBonds: {
       bond: number;
       label: string;
-      /** An atom beside each end, which `geometry` is about. */
+      /**
+       * One neighbour of each end atom. `geometry` describes these two atoms.
+       */
       references: [number, number];
       geometry: "cis" | "trans";
       text: string;
       atoms: number[];
     }[];
-    /** `@`, `/` and `\` written where they say nothing. */
+    /**
+     * The number of `@`, `/` and `\` marks that do not specify a
+     * configuration.
+     */
     marksNotInterpreted: number;
   };
   /**
@@ -374,7 +411,9 @@ export interface Report {
   possibleStereo: {
     centres: { atom: number; label: string; stated: boolean }[];
     doubleBonds: { bond: number; label: string; stated: boolean }[];
-    /** The centres, and the ends of the double bonds, with none stated. */
+    /**
+     * The centres and the double bond ends that have no stated configuration.
+     */
     atoms: number[];
   };
   rings: {
@@ -386,7 +425,7 @@ export interface Report {
     writtenAromatic: boolean;
     huckel: Huckel;
     piElectrons: number | null;
-    /** The two together, for a person to read. */
+    /** `writtenAromatic` and `huckel` together, as text for a person. */
     aromaticity: string;
   }[];
   ringSystems: {
@@ -396,15 +435,18 @@ export interface Report {
     rings: number[];
     huckel: Huckel;
     piElectrons: number | null;
-    /** The parent it is numbered as, if it has a numbering: `purine`. */
+    /**
+     * The parent that gives the numbering, such as `purine`. Null if there is
+     * none.
+     */
     numberedAs: string | null;
   }[];
-  /** Every set of names laid over the molecule's atoms. */
+  /** Every set of atom names of the molecule. */
   locants: Numbering[];
   drawing: {
-    /** A skeletal formula, with nothing behind it. */
+    /** A skeletal formula as SVG, with no background. */
     svg: string;
-    /** The length of a bond in the SVG, in its units. */
+    /** The length of a bond in the SVG, in SVG units. */
     bondLength: number;
   };
 }
@@ -412,9 +454,15 @@ export interface Report {
 export type Huckel = "aromatic" | "not aromatic" | "unknown";
 
 export interface Descriptors {
-  /** In g/mol, from RDKit's average atomic weights. `null` if the molecule has an isotope with no known mass. */
+  /**
+   * In g/mol, from RDKit's average atomic weights. `null` if the molecule has
+   * an isotope with no known mass.
+   */
   molecular_weight: number | null;
-  /** The monoisotopic mass, less the mass of the electrons that a charge removes. `null` as for `molecular_weight`. */
+  /**
+   * The monoisotopic mass, less the mass of the electrons that a charge
+   * removes. `null` if `molecular_weight` is `null`.
+   */
   exact_mass: number | null;
   heavy_atoms: number;
   /** Atoms that are not carbon or hydrogen. */
@@ -422,7 +470,9 @@ export interface Descriptors {
   formal_charge: number;
   hbond_donors: number;
   hbond_acceptors: number;
-  /** Nitrogen and oxygen atoms with hydrogens, as in Lipinski's rule of five. */
+  /**
+   * Nitrogen and oxygen atoms with hydrogens, as in Lipinski's rule of five.
+   */
   lipinski_donors: number;
   /** Nitrogen and oxygen atoms, as in Lipinski's rule of five. */
   lipinski_acceptors: number;
@@ -452,13 +502,19 @@ export interface Descriptors {
   /** Tetrahedral atoms that can be stereocentres, stated or not. */
   stereocentres: number;
   unspecified_stereocentres: number;
-  /** The quantitative estimate of drug-likeness, from 0 to 1. `null` if the molecular weight is unknown. */
+  /**
+   * The quantitative estimate of drug-likeness, from 0 to 1. `null` if the
+   * molecular weight is unknown.
+   */
   qed: number | null;
 }
 
 export interface ReactiveSite {
   atom: number;
-  /** Why: `lone pair`, `carbonyl carbon`, `conjugate acceptor`. */
+  /**
+   * The reason for the site: `lone pair`, `carbonyl carbon`, `conjugate
+   * acceptor`.
+   */
   kind: string;
   /** From 0 to 1. */
   score: number;
@@ -475,46 +531,50 @@ export interface Atom {
   atomicWeight: number;
   electronegativity: number | null;
   charge: number;
-  /** Its Gasteiger partial charge, from the pull of its neighbours. */
+  /** Its Gasteiger partial charge, in elementary charges. */
   partialCharge: number;
   /** A mass number, if one is stated. */
   isotope: number | null;
-  /** Hydrogens on it that are not atoms of their own. */
+  /** The number of implicit hydrogens. */
   hydrogens: number | null;
-  /** How many atoms it is bonded to. */
+  /** The number of atoms that it is bonded to. */
   degree: number;
-  /** The orders of its bonds added up, hydrogens included. */
+  /** The sum of its bond orders and its implicit hydrogens. */
   bondSum: number;
   hybridisation: "s" | "sp" | "sp2" | "sp3" | null;
   lonePairs: number | null;
   /** `sp2 (σ, σ, lone pair) p (π)` */
   orbitals: string | null;
-  /** Its electron configuration, with its charge taken off. */
+  /**
+   * The electron configuration of the atom as an ion with its formal charge:
+   * `[Ar] 3d6`.
+   */
   configuration: string | null;
   aromatic: boolean;
   inRing: boolean;
   rings: number[];
-  /** Which disconnected part it is in. */
+  /** The index of its connected component. */
   part: number;
   neighbours: number[];
   stereocentre: boolean;
   /**
-   * Atoms with the same class are exchanged by a symmetry of the molecule,
-   * stereo included. The class is the lowest canonical rank in it.
+   * Atoms with the same class are equivalent by a symmetry of the
+   * molecule, stereo included. The class is the lowest canonical rank of
+   * its atoms.
    */
   symmetryClass: number;
-  /** The names it goes by, in full: `purine.N9`, `S2.OG`. */
+  /** The full names of the atom: `purine.N9`, `S2.OG`. */
   names: string[];
-  /** How the SMILES wrote it. */
+  /** The atom as the SMILES writes it. */
   written: {
-    /** Where, in bytes of UTF-8 from the start of `input`. */
+    /** The byte offset of the atom in `input`, in UTF-8. */
     offset: number;
     /** Its class, as in `[CH3:1]`. */
     class: number | null;
     /** `@`, `@@` or an extended form. */
     chirality: string | null;
   };
-  /** Where it is in the SVG, in the SVG's units. */
+  /** The position of the atom in the SVG, in SVG units. */
   x: number;
   y: number;
 }
@@ -529,7 +589,7 @@ export interface Bond {
   inRing: boolean;
   ringSystem: number | null;
   stereo: { geometry: "cis" | "trans"; references: [number, number] } | null;
-  /** How the drawing shows a tetrahedral centre on it. */
+  /** The wedge that shows a tetrahedral centre at one end of the bond. */
   wedge: { style: "solid" | "hashed"; narrow: number } | null;
   written: {
     direction: "/" | "\\" | null;
@@ -538,7 +598,10 @@ export interface Bond {
 }
 
 export interface Numbering {
-  /** A ring numbered as its parent, or the atom names of a unit of a chain. */
+  /**
+   * `ring`: a ring system numbered as its parent. `residue` or `nucleotide`:
+   * the atom names of a unit of a chain.
+   */
   kind: "ring" | "residue" | "nucleotide";
   /** `purine`, `pyridine(2)`, `S2` */
   name: string;
@@ -547,7 +610,7 @@ export interface Numbering {
   entries: {
     /** `9`, `OG` */
     locant: string;
-    /** `purine.N9`, `S2.OG`: what `mm locate` calls it. */
+    /** `purine.N9`, `S2.OG`: the name that `mm locate` prints. */
     name: string;
     atom: number;
     label: string;
@@ -564,12 +627,15 @@ export type Classification =
       complement: string;
       reverseComplement: string;
       rna: string;
-      /** By the standard genetic code, from the first base, if it has three. */
+      /**
+       * The translation with the standard genetic code, from the first base.
+       * Null if there are fewer than three bases.
+       */
       translation: string | null;
       nucleotides: Nucleotide[];
     })
   | (Classified<"saccharide"> & {
-      /** The sugar's name, if there is one of it. */
+      /** The name of the saccharide, if it has one. */
       is?: string;
       units: Monosaccharide[];
       links: {
@@ -596,13 +662,16 @@ export type Classification =
   | {
       kind: "other";
       summary: string;
-      /** What its functional groups make it, if anything: `alcohol`. */
+      /**
+       * The compound class from its functional groups, such as `alcohol`. Null
+       * if there is none.
+       */
       class: string | null;
     };
 
 interface Classified<Kind> {
   kind: Kind;
-  /** For a person to read: `cyclic peptide, 5 residues`. */
+  /** A description for a person: `cyclic peptide, 5 residues`. */
   summary: string;
   atoms: number[];
 }
@@ -652,7 +721,7 @@ export interface Monosaccharide {
   anomer: "α" | "β" | null;
   /** The numbers of the carbons with no oxygen. */
   deoxy: number[];
-  /** From carbon 1. */
+  /** The carbon atoms, from carbon 1. */
   carbons: number[];
   oxygens: (number | null)[];
   anomeric: number;
@@ -664,7 +733,7 @@ export interface FattyAcid {
   /** `18:1 (9Z)` */
   shorthand: string;
   text: string;
-  /** From the acid's. */
+  /** The carbon atoms, from the carbon of the acid group. */
   carbons: number[];
   doubleBonds: { position: number; geometry: "cis" | "trans" | null }[];
   atoms: number[];

@@ -111,8 +111,8 @@ fn changed(atom: Atom, charge: i8, hydrogens: i8) -> Atom {
 /// operation keeps the charges that it cannot remove, and the charges that
 /// balance them:
 ///
-/// - A positive atom with no hydrogen keeps its charge, as the nitrogen of
-///   a quaternary ammonium. For each such charge, one negative atom keeps
+/// - A positive atom with no hydrogen keeps its charge. An example is the
+///   nitrogen of a quaternary ammonium. For each such charge, one negative atom keeps
 ///   its charge, so that the molecule stays neutral. The negative atoms
 ///   that are not anions of acids get their hydrogens first, then the
 ///   anions of acids, each group in canonical order. Betaine
@@ -203,10 +203,10 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
         .collect();
 
     let mut atoms: AtomMap<Atom> = folded.atoms().map(|atom| *atom).collect();
-    // The number of negative atoms that lose their charge. RDKit compares
-    // this number with zero, not with a lower limit. If it starts below
-    // zero, every negative atom loses its charge. This function does the
-    // same.
+    // The number of negative atoms that lose their charge. The loop stops
+    // when this number is zero. RDKit does not test for a negative number.
+    // If the number starts below zero, the loop does not stop early, and
+    // every negative atom loses its charge. This function does the same.
     let mut surplus = i32::try_from(removable.len()).unwrap_or(i32::MAX) - fixed;
     if surplus != 0 {
         for &id in &removable {
@@ -426,8 +426,8 @@ mod tests {
     #[test]
     fn the_acid_atom_is_the_last_atom_of_each_pattern() {
         // The base pattern has the same atoms with one negative charge.
-        // Only the last atom of the base is negative where the acid atom
-        // is not.
+        // The last atom of the base is negative, and the last atom of the
+        // acid is not. The other atoms of the two patterns agree.
         for (name, pair) in ACID_BASE_PAIRS
             .iter()
             .map(|(name, ..)| name)

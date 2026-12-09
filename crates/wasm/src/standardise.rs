@@ -110,7 +110,8 @@ fn tautomer_list(molecule: &Molecule, options: StandardiseOptions) -> Json {
         })
         .collect();
     rows.sort_by(|a, b| (b.0, b.1, &a.2).cmp(&(a.0, a.1, &b.2)));
-    // Use no background, so the page shows through the drawing.
+    // The drawing has no background, so the page background is visible
+    // behind it.
     let style = Style {
         background: None,
         ..Style::default()
