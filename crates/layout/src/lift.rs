@@ -89,6 +89,10 @@ impl Layout<'_> {
     /// A cage, such as norbornane, bicyclo[2.2.2]octane, adamantane or
     /// cubane, gets its 3D shape from a table. The 2D drawing of a cage is
     /// a projection, and the method cannot get the shape back from it.
+    /// The table also has some small bridged and fused skeletons, and a
+    /// chair for a saturated six-membered ring that is a ring system of
+    /// its own. In this description, "cage" means any ring system that
+    /// gets its shape from the table.
     /// The method rotates the shape to agree with the drawing. Each
     /// substituent of a cage atom points along a tetrahedral or trigonal
     /// direction in 3D. Of two such directions, it uses the one that
@@ -139,8 +143,8 @@ impl Layout<'_> {
     /// method then repeats the check and the repair. The result is
     /// deterministic.
     ///
-    /// A bridged ring system that is not in the table of cages keeps its
-    /// 2D shape. Its guess can be poor, and minimisation can give a
+    /// A bridged ring system that is not in the table keeps its 2D
+    /// shape. Its guess can be poor, and minimisation can give a
     /// structure with the wrong shape.
     ///
     /// ```

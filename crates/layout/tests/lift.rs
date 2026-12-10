@@ -4,7 +4,7 @@
 
 use mm_core::{AtomId, Molecule, Neighbour};
 use mm_layout::layout;
-use mm_space::{Conformer, bond_length, chirality_volume};
+use mm_space::{Conformer, bond_length, chirality_volume, dihedral};
 
 const BENCHMARK: &str = include_str!("data/benchmark.smi");
 
@@ -109,7 +109,11 @@ fn sorted_distances(molecule: &Molecule) -> Vec<f64> {
 fn a_cubane_guess_is_a_cube() {
     let distances = sorted_distances(&mol("C12C3C4C1C5C2C3C45"));
     let edge = 1.53;
-    let expected = [(12, edge), (12, edge * 2f64.sqrt()), (4, edge * 3f64.sqrt())];
+    let expected = [
+        (12, edge),
+        (12, edge * 2f64.sqrt()),
+        (4, edge * 3f64.sqrt()),
+    ];
     let expected = expected
         .iter()
         .flat_map(|&(count, length)| std::iter::repeat_n(length, count));
@@ -140,13 +144,57 @@ fn a_bicyclooctane_guess_has_its_bridgeheads_apart() {
 }
 
 #[test]
+fn a_bicyclopentane_guess_has_its_bridgeheads_across_the_cage() {
+    // In bicyclo[1.1.1]pentane, the two bridgeheads are about 1.85 Å
+    // apart, but they are not bonded.
+    let molecule = mol("C1C2CC1C2");
+    let positions = layout(&molecule).to_3d_guess().unwrap();
+    let bridgeheads: Vec<AtomId> = molecule
+        .atoms()
+        .filter(|atom| atom.degree() == 3)
+        .map(|atom| atom.id())
+        .collect();
+    let distance = positions
+        .position(bridgeheads[0])
+        .distance(positions.position(bridgeheads[1]));
+    assert!((1.7..2.0).contains(&distance), "{distance}");
+}
+
+#[test]
+fn a_cyclohexane_guess_is_a_chair() {
+    // The torsion angles of a chair are near 55°, with alternate signs.
+    let molecule = mol("C1CCCCC1");
+    let positions = layout(&molecule).to_3d_guess().unwrap();
+    let ring: Vec<_> = molecule
+        .atoms()
+        .map(|atom| positions.position(atom.id()))
+        .collect();
+    let torsions: Vec<f64> = (0..6)
+        .map(|i| {
+            let [a, b, c, d] = [0, 1, 2, 3].map(|k| ring[(i + k) % 6]);
+            dihedral(a, b, c, d).unwrap().degrees()
+        })
+        .collect();
+    for pair in torsions.windows(2) {
+        assert!(pair[0] * pair[1] < 0.0, "{torsions:?}");
+    }
+    for torsion in &torsions {
+        assert!((45.0..65.0).contains(&torsion.abs()), "{torsions:?}");
+    }
+}
+
+#[test]
 fn a_substituent_of_a_cage_points_away_from_the_cage() {
     // Amantadine: the nitrogen is on a bridgehead of adamantane.
     let molecule = mol("NC12CC3CC(CC(C3)C1)C2");
     let positions = layout(&molecule).to_3d_guess().unwrap();
     let nitrogen = molecule.atoms().next().unwrap();
     let bridgehead = nitrogen.neighbours().next().unwrap();
-    for carbon in molecule.atoms().skip(1).filter(|c| c.id() != bridgehead.id()) {
+    for carbon in molecule
+        .atoms()
+        .skip(1)
+        .filter(|c| c.id() != bridgehead.id())
+    {
         let distance = positions
             .position(nitrogen.id())
             .distance(positions.position(carbon.id()));
