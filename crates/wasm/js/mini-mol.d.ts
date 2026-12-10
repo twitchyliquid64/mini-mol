@@ -560,6 +560,12 @@ export interface Atom {
   neighbours: number[];
   stereocentre: boolean;
   /**
+   * The CIP label of the stated configuration: `R`, `S`, `r` or `s`. It is
+   * null if the atom has no stated configuration, or if the CIP rules cannot
+   * rank its neighbours.
+   */
+  cip: "R" | "S" | "r" | "s" | null;
+  /**
    * Atoms with the same class are equivalent by a symmetry of the
    * molecule, stereo included. The class is the lowest canonical rank of
    * its atoms.
@@ -590,7 +596,15 @@ export interface Bond {
   aromatic: boolean;
   inRing: boolean;
   ringSystem: number | null;
-  stereo: { geometry: "cis" | "trans"; references: [number, number] } | null;
+  stereo: {
+    geometry: "cis" | "trans";
+    /**
+     * The CIP label: `E`, `Z`, `seqCis` or `seqTrans`. It is null if the CIP
+     * rules cannot rank the neighbours of an end atom.
+     */
+    cip: "E" | "Z" | "seqCis" | "seqTrans" | null;
+    references: [number, number];
+  } | null;
   /** The wedge that shows a tetrahedral centre at one end of the bond. */
   wedge: { style: "solid" | "hashed"; narrow: number } | null;
   written: {

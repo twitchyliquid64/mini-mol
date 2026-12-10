@@ -140,6 +140,7 @@
   #diagram .halo { fill: var(--mark); opacity: 0; pointer-events: none; }
   #diagram .halo.on { opacity: 0.5; }
   #diagram .hit { fill: transparent; cursor: default; }
+  #diagram .cip { fill: var(--accent); font-style: italic; pointer-events: none; }
   @media (prefers-color-scheme: dark) { #diagram .halo { fill: #3d5bff; } #diagram .halo.on { opacity: 0.6; } }
 
   #title { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 0; overflow-wrap: anywhere; }
@@ -502,6 +503,10 @@ function summary(r) {
     marksNotInterpreted && plural(marksNotInterpreted, "mark not interpreted", "marks not interpreted"),
   ].filter(Boolean);
   if (stereo.length) row("stereo", stereo.join(", "));
+  const labelled = cip(r);
+  if (labelled.length) row("CIP", labelled.flatMap((l, i) => [
+    i ? ", " : null, h("span", { atoms: l.atoms }, `${l.where} `, h("i", null, l.cip)),
+  ]));
   const unstated = r.possibleStereo.atoms;
   if (unstated.length) row("unspecified", h("span", { atoms: unstated },
     plural(r.possibleStereo.centres.filter((c) => !c.stated).length
@@ -711,6 +716,17 @@ function locants(r) {
     ]));
 }
 
+// Returns the CIP labels of the centres and the double bonds, in the order
+// of the atoms and then the bonds.
+function cip(r) {
+  return [
+    ...r.atoms.filter((a) => a.cip).map((a) => ({ where: a.label, cip: a.cip, atoms: [a.index] })),
+    ...r.bonds.filter((b) => b.stereo?.cip).map((b) => ({ where: b.label, cip: b.stereo.cip, atoms: b.atoms })),
+  ];
+}
+
+const italic = (value) => (value ? h("i", null, value) : none());
+
 function stereo(r) {
   const { centres, doubleBonds } = r.stereo;
   const possible = r.possibleStereo;
@@ -718,9 +734,15 @@ function stereo(r) {
   if (!centres.length && !doubleBonds.length && !open.length) return null;
   const where = (p) => p.atom !== undefined ? [p.atom] : r.bonds[p.bond].atoms;
   return section("Stereo", null,
-    centres.length || doubleBonds.length ? table(["where", "what"], [
-      ...centres.map((c) => h("tr", { atoms: c.atoms }, h("td", null, h("b", null, c.label)), h("td", { class: "wrap" }, c.text))),
-      ...doubleBonds.map((d) => h("tr", { atoms: d.atoms }, h("td", null, h("b", null, d.label)), h("td", { class: "wrap" }, d.text))),
+    centres.length || doubleBonds.length ? table(["where", "CIP", "what"], [
+      ...centres.map((c) => h("tr", { atoms: c.atoms },
+        h("td", null, h("b", null, c.label)),
+        h("td", null, italic(r.atoms[c.centre].cip)),
+        h("td", { class: "wrap" }, c.text))),
+      ...doubleBonds.map((d) => h("tr", { atoms: d.atoms },
+        h("td", null, h("b", null, d.label)),
+        h("td", null, italic(r.bonds[d.bond].stereo?.cip)),
+        h("td", { class: "wrap" }, d.text))),
     ]) : null,
     open.length ? [
       h("h3", { atoms: possible.atoms }, "not specified"),
@@ -773,7 +795,7 @@ function bonds(r) {
         h("td", null, orders[b.order]),
         h("td", null, yes(b.aromatic)),
         h("td", null, yes(b.inRing)),
-        h("td", null, or(b.stereo?.geometry)),
+        h("td", null, b.stereo ? [b.stereo.geometry, b.stereo.cip && [" (", h("i", null, b.stereo.cip), ")"]] : none()),
         h("td", null, b.wedge ? `${b.wedge.style} wedge from ${r.atoms[b.wedge.narrow].label}` : none()),
         h("td", { class: "mono" }, [b.written.direction, b.written.ringClosure !== null && `ring ${b.written.ringClosure}`].filter(Boolean).join(" ") || none())))));
 }
@@ -861,8 +883,61 @@ function draw(r) {
     return under.appendChild(circle("halo"));
   });
   svg.prepend(under);
+  svg.append(cipLabels(r));
   svg.append(over);
   view.attach(svg);
+}
+
+// Returns the CIP labels to draw. The label of a centre goes in the largest
+// angle between the bonds of the atom. The label of a double bond goes beside
+// the middle of the bond, on the side away from the neighbours of its ends.
+function cipLabels(r) {
+  const length = r.drawing.bondLength;
+  const group = document.createElementNS(SVG, "g");
+  group.setAttribute("class", "cip");
+  group.setAttribute("font-size", length * 0.38);
+  group.setAttribute("text-anchor", "middle");
+  group.setAttribute("dominant-baseline", "central");
+  const unit = (x, y, fallback) => {
+    const size = Math.hypot(x, y);
+    return size > 1e-6 ? [x / size, y / size] : fallback;
+  };
+  const centroid = (indices) => indices.length
+    ? [indices.reduce((sum, i) => sum + r.atoms[i].x, 0) / indices.length,
+      indices.reduce((sum, i) => sum + r.atoms[i].y, 0) / indices.length]
+    : null;
+  const text = (x, y, value) => {
+    const node = document.createElementNS(SVG, "text");
+    node.setAttribute("x", x);
+    node.setAttribute("y", y);
+    node.textContent = `(${value})`;
+    group.append(node);
+  };
+  r.atoms.filter((a) => a.cip).forEach((a) => {
+    const angles = a.neighbours
+      .map((i) => Math.atan2(r.atoms[i].y - a.y, r.atoms[i].x - a.x))
+      .sort((p, q) => p - q);
+    // Each gap goes anticlockwise from one bond to the next. The last gap
+    // goes round to the first bond.
+    const gaps = angles.map((angle, i) => ({
+      from: angle,
+      size: (i + 1 < angles.length ? angles[i + 1] : angles[0] + 2 * Math.PI) - angle,
+    }));
+    const widest = gaps.reduce((best, gap) => (gap.size > best.size ? gap : best), { from: 0, size: 0 });
+    const angle = gaps.length ? widest.from + widest.size / 2 : Math.PI / 2;
+    text(a.x + Math.cos(angle) * length * 0.5, a.y + Math.sin(angle) * length * 0.5, a.cip);
+  });
+  r.bonds.filter((b) => b.stereo?.cip).forEach((b) => {
+    const [p, q] = b.atoms.map((i) => r.atoms[i]);
+    const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+    const [nx, ny] = unit(q.y - p.y, p.x - q.x, [0, 1]);
+    const others = [p, q].flatMap((end) => end.neighbours).filter((i) => !b.atoms.includes(i));
+    const near = centroid(others);
+    // The side is the one that points away from the neighbours.
+    const side = near && (near[0] - mx) * nx + (near[1] - my) * ny > 0 ? -1 : 1;
+    text(mx + side * nx * length * 0.4, my + side * ny * length * 0.4, b.stereo.cip);
+  });
+  return group;
 }
 
 // Pans and zooms the drawing by changing its viewBox. This is available
