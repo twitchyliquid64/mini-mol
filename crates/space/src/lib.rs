@@ -22,6 +22,8 @@
 //!   that are too close together.
 //! - [`surface`] returns the van der Waals or solvent-accessible surface
 //!   of a molecule as dots.
+//! - [`bond_length`] returns the typical length of a bond, from its
+//!   elements, its order and its aromaticity.
 //! - [`guess_bonds`] guesses the bonds, bond orders and charges of atoms
 //!   from their elements and positions, as for an XYZ file.
 //! - [`perceive_stereo`] is the reverse of the check that a conformer
@@ -39,6 +41,7 @@ mod eigen;
 mod ensemble;
 mod grid;
 mod hydrogens;
+mod lengths;
 mod measure;
 mod point;
 mod positions;
@@ -54,13 +57,14 @@ pub use conformer::{Conformer, ConformerError, Moved};
 pub use ensemble::{DifferentMolecule, Ensemble};
 pub use grid::{Grid, Near};
 pub use hydrogens::{AllAtom, HydrogensNotAtoms, WithHydrogens, add_hydrogens};
+pub use lengths::bond_length;
 pub use measure::{angle, dihedral};
 pub use point::{Direction, Point3, Vec3};
 pub use positions::{NotFinite, Positions};
 pub use rigid::Rigid;
 pub use stereo::{
-    Disagreement, NotForThisMolecule, Perceived, StereoMismatch, perceive_stereo, shown_geometry,
-    shown_winding,
+    Disagreement, NotForThisMolecule, Perceived, StereoMismatch, chirality_volume, perceive_stereo,
+    shown_geometry, shown_winding,
 };
 pub use superpose::{Superposition, rmsd, superposition};
 pub use surface::{SurfaceDot, WATER, surface};

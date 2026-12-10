@@ -15,7 +15,7 @@
 //! its parent atom.
 
 use std::f64::consts::PI;
-use std::ops::Deref;
+use std::ops::{Deref, Range};
 
 use mm_core::{
     Atom, AtomId, AtomRef, BondOrder, Element, Hybridisation, Hydrogens, Molecule, MoleculeBuilder,
@@ -23,7 +23,8 @@ use mm_core::{
 };
 use thiserror::Error;
 
-use crate::{Conformer, Point3, Positions, Vec3};
+use crate::lengths::length_to_hydrogen;
+use crate::{Conformer, Grid, Point3, Positions, Vec3};
 
 /// A conformer in which every hydrogen is explicit: the
 /// [`hydrogens`](Atom::hydrogens) field of every atom is `Some(0)`.
@@ -124,15 +125,18 @@ impl WithHydrogens {
 /// three. On a trigonal atom, the hydrogen is in the plane. If the
 /// geometry leaves a torsion free, as for a methyl or hydroxyl group,
 /// the hydrogens are staggered relative to the bonds of the neighbouring
-/// atom. The geometry of an atom comes from [`AtomRef::hybridisation`],
-/// so an amide nitrogen is planar. The bond lengths are standard values
-/// for boron, carbon, nitrogen, oxygen, phosphorus and sulfur, and the
-/// sum of the covalent radii for other elements.
+/// atom. If that rotation puts a hydrogen too near another atom, the
+/// function uses the rotation about the bond with the smallest overlap.
+/// It compares the new hydrogens with the atoms of the conformer and with
+/// the hydrogens that it added before. The geometry of an atom comes
+/// from [`AtomRef::hybridisation`], so an amide nitrogen is planar. The
+/// bond lengths come from [`bond_length`](crate::bond_length).
 ///
 /// The positions are reasonable but not optimised. The function does
-/// not rotate a hydroxyl group to make a hydrogen bond, and it does not
-/// check for clashes between hydrogens of different atoms. Use energy
-/// minimisation to refine the positions.
+/// not rotate a hydroxyl group to make a hydrogen bond. It does not move
+/// a hydrogen whose direction the other bonds of its atom fix, for
+/// example on a CH₂ group, even if that hydrogen is too near another
+/// atom. Use energy minimisation to refine the positions.
 ///
 /// The function keeps the stereochemistry. If a stereocentre has an
 /// implicit hydrogen, the new hydrogen atom takes its place in the
@@ -154,13 +158,38 @@ pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownH
             ..*atom
         })
     });
+    let grid = Grid::new(conformer.positions());
     let mut points: Vec<Point3> = conformer.as_slice().to_vec();
+    // The range in `points` of the hydrogens added to each atom so far,
+    // by atom index.
+    let mut placed: Vec<Range<usize>> = Vec::with_capacity(molecule.len());
     for atom in molecule.atoms() {
         let count = usize::from(atom.hydrogens.expect("checked"));
         let at = conformer.position(atom.id());
-        let length = bond_length(atom.element);
+        let length = length_to_hydrogen(atom.element);
+        let choices: Vec<Vec<Point3>> = directions(conformer, atom)
+            .into_iter()
+            .map(|set| {
+                set.into_iter()
+                    .take(count)
+                    .map(|direction| at + direction * length)
+                    .collect()
+            })
+            .collect();
+        // With one choice there is nothing to compare, so skip the search.
+        let others = match choices.len() {
+            1 => Vec::new(),
+            _ => obstacles(atom, &grid, &points, &placed),
+        };
+        // `min_by` returns the first of equal choices, so the staggered
+        // choice wins if no choice overlaps.
+        let chosen = choices
+            .into_iter()
+            .min_by(|a, b| overlap(a, &others).total_cmp(&overlap(b, &others)))
+            .expect("directions returns at least one choice");
+        let start = points.len();
         let mut added = Vec::with_capacity(count);
-        for direction in directions(conformer, atom).into_iter().take(count) {
+        for point in chosen {
             let hydrogen = builder.add_atom(Atom {
                 hydrogens: Some(0),
                 ..Atom::from(Element::Hydrogen)
@@ -168,9 +197,10 @@ pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownH
             builder
                 .add_bond(atom.id(), hydrogen, BondOrder::Single)
                 .expect("a new atom, bonded once");
-            points.push(at + direction * length);
+            points.push(point);
             added.push(hydrogen);
         }
+        placed.push(start..points.len());
         // The copy has no implicit hydrogens, so the stereocentre now has a
         // lone pair in place of its implicit hydrogen. Replace that
         // neighbour with the new hydrogen atom.
@@ -195,31 +225,90 @@ pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownH
     })
 }
 
-/// Returns the length of a bond from `element` to hydrogen, in
-/// ångströms.
-fn bond_length(element: Element) -> f64 {
-    match element {
-        Element::Carbon => 1.09,
-        Element::Nitrogen => 1.01,
-        Element::Oxygen => 0.96,
-        Element::Sulfur => 1.34,
-        Element::Phosphorus => 1.42,
-        Element::Boron => 1.19,
-        other => other.covalent_radius() + Element::Hydrogen.covalent_radius(),
-    }
+/// The distance in ångströms below which a new hydrogen overlaps an atom
+/// that is not a hydrogen. It is less than the sum of the van der Waals
+/// radii (2.8 Å for H and C), because a hydrogen is about 2.7 Å from the
+/// carbon atoms three bonds away in a staggered chain.
+const CONTACT_WITH_HEAVY: f64 = 2.4;
+
+/// The distance in ångströms below which a new hydrogen overlaps another
+/// hydrogen. Two hydrogens three bonds apart in a staggered chain are
+/// about 2.5 Å apart.
+const CONTACT_WITH_HYDROGEN: f64 = 2.0;
+
+/// The distance in ångströms around an atom in which [`obstacles`]
+/// searches. A hydrogen on the atom is at most about 1.5 Å from the atom,
+/// and a hydrogen on another atom is at most about 1.5 Å from that atom,
+/// so a contact of [`CONTACT_WITH_HEAVY`] is within this distance.
+const SEARCH: f64 = 5.5;
+
+/// Returns the points that a new hydrogen on `atom` must not overlap, with
+/// the contact distance for each: the atoms near `atom`, except `atom`
+/// and its neighbours, and the hydrogens already added to the atoms near
+/// `atom`.
+///
+/// The neighbours are not obstacles, because their distance to a new
+/// hydrogen is the same for each rotation about the bond. Their
+/// hydrogens are obstacles, so that the new hydrogens are staggered
+/// relative to them.
+fn obstacles(
+    atom: AtomRef<'_>,
+    grid: &Grid,
+    points: &[Point3],
+    placed: &[Range<usize>],
+) -> Vec<(Point3, f64)> {
+    let at = points[atom.id().index()];
+    grid.within(at, SEARCH)
+        .filter(|near| near.atom != atom.id())
+        .flat_map(|near| {
+            let bonded = atom.neighbours().any(|n| n.id() == near.atom);
+            let heavy = (!bonded).then_some((near.position, CONTACT_WITH_HEAVY));
+            let hydrogens = placed
+                .get(near.atom.index())
+                .cloned()
+                .unwrap_or_default()
+                .map(|index| (points[index], CONTACT_WITH_HYDROGEN));
+            heavy.into_iter().chain(hydrogens)
+        })
+        .collect()
+}
+
+/// Returns the overlap of the hydrogens at `points` with `obstacles`: the
+/// sum of the squares of the distances by which each pair is closer than
+/// its contact distance. The value is 0 if no pair is too close.
+fn overlap(points: &[Point3], obstacles: &[(Point3, f64)]) -> f64 {
+    points
+        .iter()
+        .flat_map(|point| {
+            obstacles
+                .iter()
+                .map(move |&(other, contact)| (contact - point.distance(other)).max(0.0).powi(2))
+        })
+        .sum()
 }
 
 /// The angle between two bonds of a tetrahedral atom, in radians
 /// (109.47°).
 const TETRAHEDRAL: f64 = 1.910_633_236_249_018_7;
 
-/// Returns the bond directions for the implicit hydrogens of `atom`, as
-/// unit vectors. The result has at least as many directions as the atom
-/// has implicit hydrogens.
-fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
+/// The angle in radians between two rotations of a methyl, amino or
+/// hydroxyl group that [`directions`] offers (30°).
+const ROTOR_STEP: f64 = PI / 6.0;
+
+/// Returns the choices of bond directions for the implicit hydrogens of
+/// `atom`, as unit vectors. Each choice has at least as many directions
+/// as the atom has implicit hydrogens.
+///
+/// There is one choice, unless the atom has one bond to another atom.
+/// The hydrogens can then turn about that bond. The first choice is
+/// staggered relative to a bond of the neighbour. The other choices are
+/// rotations of it about the bond: in steps of 30° for a tetrahedral
+/// atom, and by 180° for a trigonal atom, so that its hydrogens stay in
+/// the plane of the neighbour.
+fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec<Vec3>> {
     let count = usize::from(atom.hydrogens.unwrap_or(0));
     if count == 0 {
-        return Vec::new();
+        return vec![Vec::new()];
     }
     let at = conformer.position(atom.id());
     let unit = |from: Point3, to: Point3| (to - from).direction().map(Vec3::from);
@@ -242,7 +331,7 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
     };
 
     match bonds[..] {
-        [] => alone(places),
+        [] => vec![alone(places)],
         [bond] => {
             // In a view along the bond, put the first hydrogen opposite
             // a bond of the neighbour.
@@ -259,10 +348,24 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
             };
             let other = bond.cross(side);
             let turns = if places == 3 { 2 } else { 3 };
-            (0..turns)
-                .map(|i| {
-                    let turn = 2.0 * PI * f64::from(i) / f64::from(turns);
-                    bond * angle.cos() + (side * turn.cos() + other * turn.sin()) * angle.sin()
+            let rotations = match places {
+                2 => 1,
+                3 => 2,
+                _ => 12,
+            };
+            (0..rotations)
+                .map(|r| {
+                    let offset = match places {
+                        3 => PI * f64::from(r),
+                        _ => ROTOR_STEP * f64::from(r),
+                    };
+                    (0..turns)
+                        .map(|i| {
+                            let turn = 2.0 * PI * f64::from(i) / f64::from(turns) + offset;
+                            bond * angle.cos()
+                                + (side * turn.cos() + other * turn.sin()) * angle.sin()
+                        })
+                        .collect()
                 })
                 .collect()
         }
@@ -272,10 +375,10 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
             let away = unit_or(-(a + b), any_across(a));
             let up = unit_or(a.cross(b), any_across(away));
             let lean = TETRAHEDRAL / 2.0;
-            vec![
+            vec![vec![
                 away * lean.cos() + up * lean.sin(),
                 away * lean.cos() - up * lean.sin(),
-            ]
+            ]]
         }
         _ => {
             // Point opposite the sum of the bonds. If the sum is zero,
@@ -283,7 +386,7 @@ fn directions(conformer: Conformer<'_>, atom: AtomRef<'_>) -> Vec<Vec3> {
             let sum = bonds.iter().fold(Vec3::ZERO, |sum, &bond| sum + bond);
             let flat = bonds[0].cross(bonds[1]);
             let first = unit_or(-sum, unit_or(flat, any_across(bonds[0])));
-            vec![first, -first]
+            vec![vec![first, -first]]
         }
     }
 }

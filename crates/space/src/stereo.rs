@@ -58,6 +58,48 @@ pub(crate) enum Seen {
 }
 
 pub(crate) fn seen(positions: &Positions, centre: AtomId, neighbours: [Neighbour; 4]) -> Seen {
+    match volume(positions, centre, neighbours) {
+        Ok(volume) if volume.abs() < FLAT => Seen::Flat,
+        Ok(volume) if volume > 0.0 => Seen::Winding(Winding::Clockwise),
+        Ok(_) => Seen::Winding(Winding::Anticlockwise),
+        Err(unshown) => unshown,
+    }
+}
+
+/// Returns the signed chirality volume of `centre`: six times the volume
+/// of the tetrahedron whose vertices are the ends of unit vectors along
+/// the bonds to `neighbours`.
+///
+/// The value is positive if, in a view from the first neighbour, the
+/// other three run clockwise, and negative if they run anticlockwise. Its
+/// magnitude is 3.08 for a regular tetrahedron and 0 for four coplanar
+/// neighbours, so it measures how far the centre is from flat. A centre
+/// with a magnitude below 0.6 has no configuration
+/// ([`shown_winding`] returns `None`).
+///
+/// One of the four neighbours can be an implicit hydrogen or a lone pair,
+/// which has no position. The function puts it opposite the other three.
+///
+/// Returns `None` if a neighbour has the same position as the centre, if
+/// more than one neighbour has no position, or if one neighbour has no
+/// position and the other three are almost coplanar with the centre.
+///
+/// # Panics
+///
+/// Panics if `centre` or a neighbour is out of range for the molecule
+/// of the positions.
+pub fn chirality_volume(
+    positions: &Positions,
+    centre: AtomId,
+    neighbours: [Neighbour; 4],
+) -> Option<f64> {
+    volume(positions, centre, neighbours).ok()
+}
+
+/// Returns the signed chirality volume of `centre` (see
+/// [`chirality_volume`]), or the reason that the coordinates show no
+/// configuration.
+fn volume(positions: &Positions, centre: AtomId, neighbours: [Neighbour; 4]) -> Result<f64, Seen> {
     let at = positions.position(centre);
     let mut atoms = Vec3::ZERO;
     let mut unplaced = 0;
@@ -70,7 +112,7 @@ pub(crate) fn seen(positions: &Positions, centre: AtomId, neighbours: [Neighbour
                     *end = Some(direction.vector());
                 }
                 // The neighbour has the same position as the centre.
-                None => return Seen::Flat,
+                None => return Err(Seen::Flat),
             },
             Neighbour::Hydrogen | Neighbour::LonePair => unplaced += 1,
         }
@@ -80,22 +122,15 @@ pub(crate) fn seen(positions: &Positions, centre: AtomId, neighbours: [Neighbour
     let opposite = match unplaced {
         0 => None,
         1 if atoms.length() >= PLANAR => Some(-atoms / atoms.length()),
-        1 => return Seen::Flat,
-        _ => return Seen::NoWayToShow,
+        1 => return Err(Seen::Flat),
+        _ => return Err(Seen::NoWayToShow),
     };
     let [a, b, c, d] = ends.map(|end| end.or(opposite).expect("one end at most is unplaced"));
 
     // The value is positive if, in a view from `a`, the other three run
     // clockwise. A swap of any two of the four reverses the sign and keeps
     // the magnitude, so the result is correct for every order.
-    let volume = (b - a).dot((c - a).cross(d - a));
-    if volume.abs() < FLAT {
-        Seen::Flat
-    } else if volume > 0.0 {
-        Seen::Winding(Winding::Clockwise)
-    } else {
-        Seen::Winding(Winding::Anticlockwise)
-    }
+    Ok((b - a).dot((c - a).cross(d - a)))
 }
 
 /// Returns the configuration of `centre` in the coordinates, as a
