@@ -5,10 +5,11 @@ use std::collections::VecDeque;
 
 use mm_core::{AtomId, AtomMap, BondRef, Molecule, RingSystemMap};
 use mm_space::{
-    Conformer, ConformerError, Grid, Point3, Positions, StereoMismatch, bond_length,
+    Conformer, ConformerError, Grid, Point3, Positions, StereoMismatch, Vec3, bond_length,
     chirality_volume,
 };
 
+use crate::shapes::{self, Fit};
 use crate::{Layout, Point};
 
 /// The length in ångströms that one unit of the layout becomes for the
@@ -72,13 +73,33 @@ const MARGIN: f64 = 1.6;
 /// for each atom.
 const REPAIR_STEPS: [f64; 4] = [0.5, -0.5, 1.0, -1.0];
 
+/// The largest number of placements of the shape of a cage that the
+/// method compares, the best fits to the drawing first. A symmetric cage
+/// has many mappings that fit the drawing equally well.
+const CANDIDATES: usize = 16;
+
+/// The angle between two bonds of a tetrahedral atom, in degrees.
+const TETRAHEDRAL: f64 = 109.47;
+
 impl Layout<'_> {
     /// Returns 3D positions for the atoms, made from this 2D layout. The
     /// positions are a rough start for energy minimisation, not a
     /// realistic conformation.
     ///
-    /// The method keeps the directions of the bonds in the layout and
-    /// changes their lengths:
+    /// A cage, such as norbornane, bicyclo[2.2.2]octane, adamantane or
+    /// cubane, gets its 3D shape from a table. The 2D drawing of a cage is
+    /// a projection, and the method cannot get the shape back from it.
+    /// The method rotates the shape to agree with the drawing. Each
+    /// substituent of a cage atom points along a tetrahedral or trigonal
+    /// direction in 3D. Of two such directions, it uses the one that
+    /// agrees with the drawn bond and with its wedge. The method tries the
+    /// shape and its mirror image, and the different mappings of the shape
+    /// onto the cage. It uses the placement that agrees best with the
+    /// stereochemistry, and then with the drawing. The atoms of a cage do
+    /// not move after this step.
+    ///
+    /// For the other atoms, the method keeps the directions of the bonds
+    /// in the layout and changes their lengths:
     ///
     /// - A bond that is not in a ring gets its typical length
     ///   ([`bond_length`]).
@@ -113,13 +134,14 @@ impl Layout<'_> {
     ///
     /// Next, two atoms more than two bonds apart that are closer than
     /// 2.2 Å move apart along z. This separates atoms that the layout draws
-    /// close together, such as the atoms of a cage or of two crowded
-    /// substituents. A move that makes the agreement with the
-    /// stereochemistry worse is not made. The method then repeats the
-    /// check and the repair. The result is deterministic.
+    /// close together, such as two crowded substituents. A move that makes
+    /// the agreement with the stereochemistry worse is not made. The
+    /// method then repeats the check and the repair. The result is
+    /// deterministic.
     ///
-    /// A cage, such as cubane, has stretched bonds in 2D. Its guess is
-    /// poor, and minimisation can give a structure with the wrong shape.
+    /// A bridged ring system that is not in the table of cages keeps its
+    /// 2D shape. Its guess can be poor, and minimisation can give a
+    /// structure with the wrong shape.
     ///
     /// ```
     /// use mm_space::Conformer;
@@ -136,36 +158,106 @@ impl Layout<'_> {
     /// centres and double bonds that disagree at the best positions.
     pub fn to_3d_guess(&self) -> Result<Positions, StereoMismatch> {
         let molecule = self.molecule();
-        let mut depth = pucker(molecule);
-        let flat = self.planar(&depth);
+        let candidates: RingSystemMap<Vec<Fit>> = molecule
+            .ring_systems()
+            .iter()
+            .map(|system| {
+                let mut fits = shapes::fits(molecule, system, |atom| self.position(atom));
+                fits.truncate(CANDIDATES);
+                fits
+            })
+            .collect();
+        // Select a placement for each cage in turn. The selections of the
+        // earlier cages stay, and the later cages use their best fit to the
+        // drawing until their turn.
+        let mut chosen: RingSystemMap<Option<&Fit>> = candidates
+            .values()
+            .iter()
+            .map(|fits| fits.first())
+            .collect();
+        for (system, fits) in candidates.iter() {
+            let best = fits
+                .iter()
+                .map(|fit| {
+                    let mut trial = chosen.clone();
+                    trial[system] = Some(fit);
+                    let start = self.start(&trial);
+                    (assess(molecule, &start.flat, &start.depth).score(), fit)
+                })
+                .min_by(|(score, fit), (other_score, other)| {
+                    score.cmp(other_score).then(fit.rmsd.total_cmp(&other.rmsd))
+                })
+                .map(|(_, fit)| fit);
+            if let Some(best) = best {
+                chosen[system] = Some(best);
+            }
+        }
+        let Start { flat, depth, fixed } = self.start(&chosen);
+        // Repair first, so that separation starts from positions that agree
+        // with the stereochemistry and keeps that agreement.
+        let depth = repair(molecule, &flat, &fixed, depth).0;
+        let depth = separate(molecule, &flat, &fixed, depth);
+        repair(molecule, &flat, &fixed, depth).1.result
+    }
+
+    /// Returns the positions before the check against the stereochemistry,
+    /// with the placement `cages` for each cage. A ring system with no
+    /// placement is not a cage.
+    fn start(&self, cages: &RingSystemMap<Option<&Fit>>) -> Start {
+        let molecule = self.molecule();
+        let mut fixed = AtomMap::new(molecule, false);
+        for system in molecule.ring_systems() {
+            if cages[system.id()].is_some() {
+                for &atom in system.atoms() {
+                    fixed[atom] = true;
+                }
+            }
+        }
+        let (flat, mut depth) = self.planar(&pucker(molecule), cages, &fixed);
         for (bond, wedge) in self.wedges() {
+            // The direction of a substituent of a cage atom already agrees
+            // with its wedge.
+            if fixed[wedge.narrow] {
+                continue;
+            }
             let wide = molecule
                 .bond(bond)
                 .other(wedge.narrow)
                 .expect("the narrow end of a wedge is an atom of its bond");
-            depth[wide] += WEDGE_DEPTH * wedge.style.depth();
+            if !fixed[wide] {
+                depth[wide] += WEDGE_DEPTH * wedge.style.depth();
+            }
             depth[wedge.narrow] -= CENTRE_DEPTH * wedge.style.depth();
         }
-        twist_spiro_atoms(molecule, &mut depth);
-        // Repair first, so that separation starts from positions that agree
-        // with the stereochemistry and keeps that agreement.
-        let depth = repair(molecule, &flat, depth).0;
-        let depth = separate(molecule, &flat, depth);
-        repair(molecule, &flat, depth).1.result
+        twist_spiro_atoms(molecule, &fixed, &mut depth);
+        Start { flat, depth, fixed }
     }
 
-    /// Returns the x and y coordinates of each atom in ångströms: the
-    /// layout with the bond lengths changed as
+    /// Returns the x and y coordinates and the z coordinate of each atom
+    /// in ångströms, before the wedges and the spiro atoms move atoms
+    /// along z. The layout gets the bond lengths that
     /// [`to_3d_guess`](Self::to_3d_guess) describes. `pucker` is the
     /// displacement of each atom along z that the in-plane length of a
-    /// bond allows for.
+    /// bond allows for. `cages` holds the placement of each cage, and
+    /// `fixed` marks the atoms of the cages.
     ///
-    /// A search from the first atom of each connected component places
-    /// the atoms. It places a ring system as one unit when it reaches the
-    /// first atom of the system, and the far atom of a bond that is not in
-    /// a ring when it reaches the near atom. A bond that is not in a ring
-    /// is never part of a cycle, so each atom is placed once.
-    fn planar(&self, pucker: &AtomMap<f64>) -> AtomMap<Point> {
+    /// A search from one atom of each connected component places the
+    /// atoms. It starts from an atom of a cage if the component has one.
+    /// It places a ring system as one unit when it reaches the first atom
+    /// of the system, and the far atom of a bond that is not in a ring
+    /// when it reaches the near atom. A bond that is not in a ring is
+    /// never part of a cycle, so each atom is placed once.
+    ///
+    /// The z coordinate of an atom is its pucker plus an offset. The
+    /// offset is zero at the first atom of a component, and it changes
+    /// only at a cage. Thus the z coordinates of a component without a
+    /// cage are the pucker.
+    fn planar(
+        &self,
+        pucker: &AtomMap<f64>,
+        cages: &RingSystemMap<Option<&Fit>>,
+        fixed: &AtomMap<bool>,
+    ) -> (AtomMap<Point>, AtomMap<f64>) {
         let molecule = self.molecule();
         let in_plane = |bond: BondRef<'_>| {
             let (a, b) = bond.atoms();
@@ -193,25 +285,56 @@ impl Layout<'_> {
             })
             .collect();
 
-        let mut placed: AtomMap<Option<Point>> = AtomMap::new(molecule, None);
+        let mut placed: AtomMap<Option<(Point, f64)>> = AtomMap::new(molecule, None);
         let mut done: RingSystemMap<bool> = RingSystemMap::new(molecule, false);
-        for root in molecule.atoms() {
-            if placed[root.id()].is_some() {
+        let cage_atoms = molecule
+            .ring_systems()
+            .iter()
+            .filter(|system| cages[system.id()].is_some())
+            .filter_map(|system| system.atoms().first().copied());
+        let roots = cage_atoms.chain(molecule.atoms().map(|atom| atom.id()));
+        for root in roots {
+            if placed[root].is_some() {
                 continue;
             }
-            placed[root.id()] = Some(self.position(root.id()) * SCALE);
-            let mut queue = VecDeque::from([root.id()]);
+            placed[root] = Some((self.position(root) * SCALE, pucker[root]));
+            let mut queue = VecDeque::from([root]);
             while let Some(atom) = queue.pop_front() {
-                let at = placed[atom].expect("an atom in the queue has a position");
+                let (at, z) = placed[atom].expect("an atom in the queue has a position");
+                let offset = z - pucker[atom];
                 let drawn = self.position(atom);
                 for system in molecule.atom(atom).ring_systems() {
                     if std::mem::replace(&mut done[system.id()], true) {
                         continue;
                     }
-                    let scale = scales[system.id()];
-                    for &member in system.atoms() {
+                    let members = system.atoms().iter().copied();
+                    let new: Vec<(AtomId, (Point, f64))> = match cages[system.id()] {
+                        Some(fit) => {
+                            let anchor = fit.points[system
+                                .atoms()
+                                .binary_search(&atom)
+                                .expect("the atom is in its ring system")];
+                            members
+                                .zip(&fit.points)
+                                .map(|(member, &point)| {
+                                    let step = point - anchor;
+                                    (member, (at + Point::new(step.x, step.y), z + step.z))
+                                })
+                                .collect()
+                        }
+                        None => {
+                            let scale = scales[system.id()];
+                            members
+                                .map(|member| {
+                                    let step = (self.position(member) - drawn) * scale;
+                                    (member, (at + step, pucker[member] + offset))
+                                })
+                                .collect()
+                        }
+                    };
+                    for (member, position) in new {
                         if placed[member].is_none() {
-                            placed[member] = Some(at + (self.position(member) - drawn) * scale);
+                            placed[member] = Some(position);
                             queue.push_back(member);
                         }
                     }
@@ -221,27 +344,110 @@ impl Layout<'_> {
                         continue;
                     }
                     let direction = unit(self.position(other.id()) - drawn);
-                    placed[other.id()] = Some(at + direction * in_plane(bond));
+                    let (step, rise) = if fixed[atom] {
+                        let hint = self
+                            .wedge(bond.id())
+                            .filter(|wedge| wedge.narrow == atom)
+                            .map_or(0.0, |wedge| wedge.style.depth());
+                        let step = substituent_direction(molecule, &placed, atom, direction, hint)
+                            * bond_length(bond);
+                        (Point::new(step.x, step.y), step.z)
+                    } else {
+                        (
+                            direction * in_plane(bond),
+                            pucker[other.id()] - pucker[atom],
+                        )
+                    };
+                    placed[other.id()] = Some((at + step, z + rise));
                     queue.push_back(other.id());
                 }
             }
         }
-        placed
+        let (flat, depth) = placed
             .values()
             .iter()
             .map(|point| point.expect("the search reaches every atom"))
-            .collect()
+            .unzip::<_, _, Vec<Point>, Vec<f64>>();
+        (flat.into_iter().collect(), depth.into_iter().collect())
     }
 }
 
+/// The positions before the check against the stereochemistry.
+struct Start {
+    /// The x and y coordinates of each atom.
+    flat: AtomMap<Point>,
+    /// The z coordinate of each atom.
+    depth: AtomMap<f64>,
+    /// Whether each atom is in a cage. These atoms do not move after they
+    /// are placed.
+    fixed: AtomMap<bool>,
+}
+
+/// Returns the unit direction in 3D from the cage atom `atom` to a new
+/// substituent. The positions of the placed neighbours of `atom` are in
+/// `placed`. `drawn` is the direction of the bond in the layout, and
+/// `hint` is the depth of its wedge, or zero if the bond has no wedge
+/// with its narrow end at `atom`.
+///
+/// If the substituent is the last neighbour of the atom, it points away
+/// from the mean direction of the other neighbours. This gives the
+/// tetrahedral direction for an atom with four neighbours and the
+/// trigonal direction for an atom with three. If an atom with two placed
+/// neighbours has two more, two tetrahedral directions are possible. The
+/// function uses the one that agrees best with `drawn` and `hint`.
+fn substituent_direction(
+    molecule: &Molecule,
+    placed: &AtomMap<Option<(Point, f64)>>,
+    atom: AtomId,
+    drawn: Point,
+    hint: f64,
+) -> Vec3 {
+    let point = |(p, z): (Point, f64)| Point3::new(p.x, p.y, z);
+    let here = point(placed[atom].expect("the cage atom is placed"));
+    let towards: Vec<Vec3> = molecule
+        .atom(atom)
+        .neighbours()
+        .filter_map(|n| placed[n.id()])
+        .filter_map(|p| (point(p) - here).direction().map(Vec3::from))
+        .collect();
+    let along_drawing = Vec3::new(drawn.x, drawn.y, 0.0);
+    let away = towards.iter().fold(Vec3::ZERO, |sum, &u| sum - u);
+    let Some(away) = away.direction().map(Vec3::from) else {
+        return along_drawing;
+    };
+    let atom_ref = molecule.atom(atom);
+    let neighbours = atom_ref.degree() + usize::from(atom_ref.hydrogens.unwrap_or(0));
+    match towards.as_slice() {
+        &[first, second] if neighbours >= 4 => {
+            let Some(normal) = first.cross(second).direction().map(Vec3::from) else {
+                return away;
+            };
+            // Each of the two directions is at half the tetrahedral angle
+            // from `away`, on opposite sides of the plane of the two placed
+            // bonds.
+            let half = TETRAHEDRAL.to_radians() / 2.0;
+            let [up, down] =
+                [1.0, -1.0].map(|side| away * half.cos() + normal * (side * half.sin()));
+            let agreement = |d: Vec3| d.dot(along_drawing) + hint * d.z;
+            if agreement(up) >= agreement(down) {
+                up
+            } else {
+                down
+            }
+        }
+        _ => away,
+    }
+}
 /// Moves the atoms of the positions with x and y from `flat` and z from
 /// `depth` along z, one at a time, to improve the score of their
 /// [`Assessment`]. It keeps the best move of the atoms near each centre or
 /// double bond that has a fault, and stops when no move improves the
-/// score. Returns the final depths and their assessment.
+/// score. The atoms that `fixed` marks do not move. Returns the final
+/// depths and their assessment.
 fn repair(
     molecule: &Molecule,
     flat: &AtomMap<Point>,
+    fixed: &AtomMap<bool>,
     mut depth: AtomMap<f64>,
 ) -> (AtomMap<f64>, Assessment) {
     let mut best = assess(molecule, flat, &depth);
@@ -251,6 +457,7 @@ fn repair(
     while best.score() > (0, 0) {
         let moves = best
             .atoms_to_move(molecule)
+            .filter(|&atom| !fixed[atom])
             .flat_map(|atom| REPAIR_STEPS.iter().map(move |&step| (atom, step)));
         let improved = moves
             .map(|(atom, step)| {
@@ -275,15 +482,17 @@ fn repair(
 /// A spiro atom is in two or more ring systems. The function keeps the
 /// first ring system of the atom in the plane. In each other system, the
 /// neighbour of the spiro atom with the lower id moves up and the other
-/// neighbour moves down.
-fn twist_spiro_atoms(molecule: &Molecule, depth: &mut AtomMap<f64>) {
+/// neighbour moves down. The atoms that `fixed` marks do not move.
+fn twist_spiro_atoms(molecule: &Molecule, fixed: &AtomMap<bool>, depth: &mut AtomMap<f64>) {
     for atom in molecule.atoms() {
         for system in atom.ring_systems().skip(1) {
             let ring_neighbours = atom
                 .neighbours()
                 .filter(|n| system.atoms().binary_search(&n.id()).is_ok());
             for (neighbour, sign) in ring_neighbours.zip([1.0, -1.0]) {
-                depth[neighbour.id()] += sign * SPIRO_TWIST;
+                if !fixed[neighbour.id()] {
+                    depth[neighbour.id()] += sign * SPIRO_TWIST;
+                }
             }
         }
     }
@@ -325,8 +534,14 @@ fn positions(flat: &AtomMap<Point>, depth: &AtomMap<f64>) -> Positions {
 ///    This is necessary when one of the atoms is a stereocentre or holds
 ///    a wedge, and a move of that atom changes its configuration.
 ///
-/// If every move makes the score worse, the two atoms do not move.
-fn separate(molecule: &Molecule, flat: &AtomMap<Point>, mut depth: AtomMap<f64>) -> AtomMap<f64> {
+/// A move of an atom that `fixed` marks is not tried. If every move makes
+/// the score worse, the two atoms do not move.
+fn separate(
+    molecule: &Molecule,
+    flat: &AtomMap<Point>,
+    fixed: &AtomMap<bool>,
+    mut depth: AtomMap<f64>,
+) -> AtomMap<f64> {
     let score = |depth: &AtomMap<f64>| assess(molecule, flat, depth).score();
     let mut current = score(&depth);
     for _ in 0..SEPARATION_PASSES {
@@ -357,13 +572,17 @@ fn separate(molecule: &Molecule, flat: &AtomMap<Point>, mut depth: AtomMap<f64>)
                 (-reversed, 0.0),
                 (0.0, reversed),
             ];
-            let accepted = moves.into_iter().find_map(|(up, down)| {
-                let mut moved = depth.clone();
-                moved[upper] += up;
-                moved[lower] += down;
-                let after = score(&moved);
-                (after <= current).then_some((moved, after))
-            });
+            let movable = |atom: AtomId, step: f64| step == 0.0 || !fixed[atom];
+            let accepted = moves
+                .into_iter()
+                .filter(|&(up, down)| movable(upper, up) && movable(lower, down))
+                .find_map(|(up, down)| {
+                    let mut moved = depth.clone();
+                    moved[upper] += up;
+                    moved[lower] += down;
+                    let after = score(&moved);
+                    (after <= current).then_some((moved, after))
+                });
             if let Some((moved, after)) = accepted {
                 depth = moved;
                 current = after;

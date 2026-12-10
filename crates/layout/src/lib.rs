@@ -98,6 +98,7 @@ mod lift;
 mod point;
 mod quality;
 mod rings;
+mod shapes;
 mod templates;
 mod untangle;
 mod wedges;

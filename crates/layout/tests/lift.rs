@@ -1,6 +1,6 @@
 //! Checks on the 3D guess that a layout makes: it keeps the
 //! stereochemistry, it is not flat, its chain bonds have their typical
-//! lengths, and it has no atoms close together.
+//! lengths, it has no atoms close together, and a cage has its 3D shape.
 
 use mm_core::{AtomId, Molecule, Neighbour};
 use mm_layout::layout;
@@ -87,6 +87,70 @@ fn atoms_that_a_cage_drawing_puts_close_together_are_apart_in_the_guess() {
                 .distance(positions.position(b.id()));
             assert!(distance > 2.1, "{:?} {:?}: {distance}", a.id(), b.id());
         }
+    }
+}
+
+/// Returns the distances between all pairs of atoms of `molecule` in
+/// its guess, shortest first.
+fn sorted_distances(molecule: &Molecule) -> Vec<f64> {
+    let positions = layout(molecule).to_3d_guess().unwrap();
+    let ids: Vec<AtomId> = molecule.atoms().map(|atom| atom.id()).collect();
+    let mut distances: Vec<f64> = ids
+        .iter()
+        .enumerate()
+        .flat_map(|(i, &a)| ids[i + 1..].iter().map(move |&b| (a, b)))
+        .map(|(a, b)| positions.position(a).distance(positions.position(b)))
+        .collect();
+    distances.sort_by(f64::total_cmp);
+    distances
+}
+
+#[test]
+fn a_cubane_guess_is_a_cube() {
+    let distances = sorted_distances(&mol("C12C3C4C1C5C2C3C45"));
+    let edge = 1.53;
+    let expected = [(12, edge), (12, edge * 2f64.sqrt()), (4, edge * 3f64.sqrt())];
+    let expected = expected
+        .iter()
+        .flat_map(|&(count, length)| std::iter::repeat_n(length, count));
+    for (distance, expected) in distances.iter().zip(expected) {
+        assert!((distance - expected).abs() < 0.01, "{distance} {expected}");
+    }
+}
+
+#[test]
+fn a_bicyclooctane_guess_has_its_bridgeheads_apart() {
+    // In bicyclo[2.2.2]octane, the two bridgeheads are 2.6 Å apart. A flat
+    // drawing puts the atoms of the back bridge between them.
+    let molecule = mol("C1CC2CCC1CC2");
+    let positions = layout(&molecule).to_3d_guess().unwrap();
+    let bridgeheads: Vec<AtomId> = molecule
+        .atoms()
+        .filter(|atom| atom.degree() == 3)
+        .map(|atom| atom.id())
+        .collect();
+    let distance = positions
+        .position(bridgeheads[0])
+        .distance(positions.position(bridgeheads[1]));
+    assert!((2.4..2.8).contains(&distance), "{distance}");
+    // The nine shortest distances are the bonds. All other atoms are at
+    // least the distance across a bond angle apart.
+    let distances = sorted_distances(&molecule);
+    assert!(distances[9] > 2.3, "{}", distances[9]);
+}
+
+#[test]
+fn a_substituent_of_a_cage_points_away_from_the_cage() {
+    // Amantadine: the nitrogen is on a bridgehead of adamantane.
+    let molecule = mol("NC12CC3CC(CC(C3)C1)C2");
+    let positions = layout(&molecule).to_3d_guess().unwrap();
+    let nitrogen = molecule.atoms().next().unwrap();
+    let bridgehead = nitrogen.neighbours().next().unwrap();
+    for carbon in molecule.atoms().skip(1).filter(|c| c.id() != bridgehead.id()) {
+        let distance = positions
+            .position(nitrogen.id())
+            .distance(positions.position(carbon.id()));
+        assert!(distance > 2.4, "{:?}: {distance}", carbon.id());
     }
 }
 
