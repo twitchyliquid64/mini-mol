@@ -124,6 +124,24 @@
     color: var(--muted);
   }
   h2 small { font-weight: 400; letter-spacing: 0; text-transform: none; margin-left: 6px; }
+  /* A section of the report folds at its heading. */
+  section > details > summary { list-style: none; color: inherit; }
+  section > details > summary::-webkit-details-marker { display: none; }
+  section > details > summary h2::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin: 0 9px 0 1px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    vertical-align: 0.15em;
+    transition: transform 0.15s;
+  }
+  section > details[open] > summary h2::before { transform: rotate(45deg); vertical-align: 0.25em; }
+  section > details:not([open]) > summary h2 { margin-bottom: 0; }
+  section > details > summary:hover h2 { color: var(--ink); }
   h3 { margin: 14px 0 6px; font-size: 14px; }
 
   #diagram { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 260px; }
@@ -431,8 +449,19 @@ function table(head, rows) {
       h("tbody", null, rows)));
 }
 
+// The titles of the sections that the user closed. The report is made again
+// for each new input, and a section that was closed stays closed.
+const closedSections = new Set();
+
 function section(title, note, ...body) {
-  return h("section", null, h("h2", null, title, note ? h("small", null, note) : null), ...body);
+  const details = h("details", { open: !closedSections.has(title) },
+    h("summary", null, h("h2", null, title, note ? h("small", null, note) : null)),
+    ...body);
+  details.addEventListener("toggle", () => {
+    if (details.open) closedSections.delete(title);
+    else closedSections.add(title);
+  });
+  return h("section", null, details);
 }
 
 function chip(atoms, strong, rest) {
