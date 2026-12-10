@@ -1,9 +1,10 @@
 //! Checks on the 3D guess that a layout makes: it keeps the
-//! stereochemistry, and it is not flat.
+//! stereochemistry, it is not flat, its chain bonds have their typical
+//! lengths, and it has no atoms close together.
 
-use mm_core::Molecule;
+use mm_core::{AtomId, Molecule, Neighbour};
 use mm_layout::layout;
-use mm_space::Conformer;
+use mm_space::{Conformer, bond_length, chirality_volume};
 
 const BENCHMARK: &str = include_str!("data/benchmark.smi");
 
@@ -41,13 +42,74 @@ fn a_guess_keeps_the_configuration_of_each_enantiomer() {
 }
 
 #[test]
-fn a_guess_has_bonds_of_about_one_and_a_half_angstroms() {
+fn a_bond_on_a_chain_gets_its_typical_length() {
     let molecule = mol("CCCCO");
     let positions = layout(&molecule).to_3d_guess().unwrap();
     for bond in molecule.bonds() {
         let (a, b) = bond.atoms();
         let length = positions.position(a).distance(positions.position(b));
-        assert!((1.4..1.6).contains(&length), "{length}");
+        assert!((length - bond_length(bond)).abs() < 1e-9, "{length}");
+    }
+}
+
+#[test]
+fn a_ring_gets_the_mean_typical_length_of_its_bonds() {
+    for (smiles, typical) in [("c1ccccc1", 1.39), ("C1CCCCC1", 1.53)] {
+        let molecule = mol(smiles);
+        let positions = layout(&molecule).to_3d_guess().unwrap();
+        let lengths: Vec<f64> = molecule
+            .bonds()
+            .map(|bond| {
+                let (a, b) = bond.atoms();
+                positions.position(a).distance(positions.position(b))
+            })
+            .collect();
+        let mean = lengths.iter().sum::<f64>() / lengths.len() as f64;
+        assert!((mean - typical).abs() < 0.02, "{smiles}: {lengths:?}");
+    }
+}
+
+#[test]
+fn atoms_that_a_cage_drawing_puts_close_together_are_apart_in_the_guess() {
+    let molecule = mol("C1C2CC3CC1CC(C2)C3");
+    let positions = layout(&molecule).to_3d_guess().unwrap();
+    let apart = |a: AtomId, b: AtomId| {
+        let first = molecule.atom(a);
+        a != b
+            && !first
+                .neighbours()
+                .any(|n| n.id() == b || n.neighbours().any(|m| m.id() == b))
+    };
+    for a in molecule.atoms() {
+        for b in molecule.atoms().filter(|b| apart(a.id(), b.id())) {
+            let distance = positions
+                .position(a.id())
+                .distance(positions.position(b.id()));
+            assert!(distance > 2.1, "{:?} {:?}: {distance}", a.id(), b.id());
+        }
+    }
+}
+
+#[test]
+fn a_spiro_atom_is_not_flat_in_the_guess() {
+    let molecule = mol("C1CCC2(C1)CCCC2");
+    let positions = layout(&molecule).to_3d_guess().unwrap();
+    let spiro = molecule.atoms().find(|atom| atom.degree() == 4).unwrap();
+    let neighbours: Vec<Neighbour> = spiro
+        .neighbours()
+        .map(|n| Neighbour::Atom(n.id()))
+        .collect();
+    let volume = chirality_volume(&positions, spiro.id(), neighbours.try_into().unwrap()).unwrap();
+    assert!(volume.abs() > 1.0, "{volume}");
+}
+
+#[test]
+fn a_stereocentre_in_a_guess_is_far_from_flat() {
+    let molecule = mol("OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O");
+    let positions = layout(&molecule).to_3d_guess().unwrap();
+    for centre in molecule.stereocentres() {
+        let volume = chirality_volume(&positions, centre.centre(), centre.neighbours()).unwrap();
+        assert!(volume.abs() >= 1.6, "{:?}: {volume}", centre.centre());
     }
 }
 
