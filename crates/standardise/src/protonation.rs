@@ -1,33 +1,5 @@
 //! Protonation states in water at a given pH: [`ionisable_sites`] and
-//! [`protonate`].
-//!
-//! The model is a set of rules with a table of pKa values. It has three
-//! steps:
-//!
-//! 1. **Neutral form.** [`mm_algo::neutralise`] removes each charge that a
-//!    change of a hydrogen count can remove. The result therefore does not
-//!    depend on the charges of the input: acetic acid and acetate give the
-//!    same result.
-//! 2. **Sites.** A table of ionisable groups, each with a SMARTS pattern of
-//!    its neutral form and a pKa, gives the acid and base sites of the
-//!    neutral form.
-//! 3. **Titration.** The sites change their charge one at a time. At each
-//!    step, the site that is furthest on the charged side of its pKa
-//!    changes. Each charge then shifts the pKa of the sites with the same
-//!    kind that are near it: a second proton is harder to remove from a
-//!    phosphate, and a second nitrogen of piperazine is harder to protonate.
-//!    The titration stops when no remaining site has a pKa on the charged
-//!    side of the pH.
-//!
-//! The model does not include these effects:
-//!
-//! - the effect of a charge on a site of the other kind, as in a
-//!   zwitterion;
-//! - the effect of a charge that the neutral form keeps, such as that of a
-//!   quaternary ammonium;
-//! - the effect of substituents on the pKa of a group, except where the
-//!   table has a separate group;
-//! - tautomers. The sites are those of the tautomer of the input.
+//! [`protonate`]. The documentation of [`protonate`] describes the model.
 
 use std::fmt;
 use std::sync::LazyLock;
@@ -312,8 +284,35 @@ fn sites_of(neutral: &Molecule) -> Vec<IonisableSite> {
 ///
 /// Each acid site with a pKa below the pH loses a hydrogen, and each base
 /// site with a pKa above the pH gains one. A charge shifts the pKa of the
-/// sites of the same kind near it. The [module documentation](self)
-/// describes the model and its limits.
+/// sites of the same kind near it.
+///
+/// The model is a set of rules with a table of pKa values. It has three
+/// steps:
+///
+/// 1. **Neutral form.** [`mm_algo::neutralise`] removes each charge that a
+///    change of a hydrogen count can remove. The result therefore does not
+///    depend on the charges of the input: acetic acid and acetate give the
+///    same result.
+/// 2. **Sites.** A table of ionisable groups, each with a SMARTS pattern of
+///    its neutral form and a pKa, gives the acid and base sites of the
+///    neutral form.
+/// 3. **Titration.** The sites change their charge one at a time. At each
+///    step, the site that is furthest on the charged side of its pKa
+///    changes. Each charge then shifts the pKa of the sites with the same
+///    kind that are near it: a second proton is harder to remove from a
+///    phosphate, and a second nitrogen of piperazine is harder to protonate.
+///    The titration stops when no remaining site has a pKa on the charged
+///    side of the pH.
+///
+/// The model does not include these effects:
+///
+/// - the effect of a charge on a site of the other kind, as in a
+///   zwitterion;
+/// - the effect of a charge that the neutral form keeps, such as that of a
+///   quaternary ammonium;
+/// - the effect of substituents on the pKa of a group, except where the
+///   table has a separate group;
+/// - tautomers. The sites are those of the tautomer of the input.
 ///
 /// The result depends only on the compound, not on its charges in the
 /// input. At pH 7.4, acetic acid and acetate both give acetate, and the
