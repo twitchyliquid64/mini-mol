@@ -148,6 +148,15 @@
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
   .big { font-size: 18px; font-variant-numeric: tabular-nums; }
+  /* A long string shows 4 lines. A click on the text shows all of it. */
+  .clip { display: flex; gap: 6px; align-items: flex-start; }
+  .clip code { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  .clip.open code { display: block; }
+  .clip.long code { cursor: pointer; }
+  .clip.long code:hover { color: var(--accent); }
+  .copy { flex: none; display: inline-flex; padding: 3px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
+  .copy:hover { color: var(--accent); border-color: var(--line); }
+  .copy svg { width: 14px; height: 14px; }
   .sequence { font: 17px var(--mono); letter-spacing: 0.12em; overflow-wrap: anywhere; }
   .sequence span { border-radius: 3px; padding: 1px 0; }
 
@@ -429,6 +438,46 @@ function chip(atoms, strong, rest) {
   return h("span", { class: "chip", atoms }, h("b", null, strong), rest ? h("i", null, rest) : null);
 }
 
+const COPY_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>';
+const DONE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>';
+
+/**
+ * Returns a code string that shows at most 4 lines, with a button that copies
+ * the string to the clipboard. A click on a clipped string shows all of it.
+ */
+function clipped(text) {
+  const code = h("code", null, text);
+  const copy = h("button", { class: "copy", type: "button", title: "copy", "aria-label": "copy" });
+  copy.innerHTML = COPY_ICON;
+  const box = h("span", { class: "clip" }, code, copy);
+  // The string is clipped only when it needs more than 4 lines at the current width.
+  // The observer runs again when the panel changes width.
+  new ResizeObserver(() => {
+    if (box.classList.contains("open")) return;
+    const long = code.scrollHeight > code.clientHeight + 1;
+    box.classList.toggle("long", long);
+    code.title = long ? "click to show all" : "";
+  }).observe(code);
+  code.addEventListener("click", () => {
+    if (!box.classList.contains("long")) return;
+    const open = box.classList.toggle("open");
+    code.title = open ? "click to show less" : "click to show all";
+  });
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.innerHTML = DONE_ICON;
+      copy.title = "copied";
+    } catch (e) {
+      // The browser refuses clipboard access, for example on a page that is not served over HTTPS.
+      copy.title = `copy failed: ${e.message}`;
+      console.error(e);
+    }
+    setTimeout(() => { copy.innerHTML = COPY_ICON; copy.title = "copy"; }, 1200);
+  });
+  return box;
+}
+
 // Shows the properties of the molecule in the panel beside the drawing.
 
 function summary(r) {
@@ -457,8 +506,8 @@ function summary(r) {
   if (unstated.length) row("unspecified", h("span", { atoms: unstated },
     plural(r.possibleStereo.centres.filter((c) => !c.stated).length
       + r.possibleStereo.doubleBonds.filter((d) => !d.stated).length, "stereo element")));
-  row("SMILES", h("code", null, r.smiles));
-  row("canonical", h("code", null, r.canonical));
+  row("SMILES", clipped(r.smiles));
+  row("canonical", clipped(r.canonical));
   const save = h("button", { class: "chip", type: "button" }, "download .mol");
   save.addEventListener("click", () => {
     try {
