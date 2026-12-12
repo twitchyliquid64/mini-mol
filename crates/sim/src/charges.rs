@@ -43,7 +43,7 @@ pub const COULOMB: f64 = 332.063_713_3;
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 ///
 /// let charges = PointCharges::gasteiger(water.all_atom());
-/// let oxygen = water.molecule.atoms().next().unwrap().id();
+/// let oxygen = water.molecule().atoms().next().unwrap().id();
 /// assert!(charges.charge(oxygen) < -0.4);
 /// assert!(charges.total().abs() < 1e-9);
 ///
@@ -207,11 +207,11 @@ impl<'a> PointCharges<'a> {
 /// let charges = PointCharges::gasteiger(glycine.all_atom());
 /// let coulomb = Coulomb::new(&charges, Contacts::All);
 /// // The two charged groups attract each other.
-/// assert!(coulomb.energy(glycine.positions.as_slice()) < 0.0);
+/// assert!(coulomb.energy(glycine.positions().as_slice()) < 0.0);
 ///
 /// let both = (&uff, &coulomb);
-/// let settled = minimise(&both, &glycine.positions, Limits::default()).unwrap();
-/// assert!(settled.energy < both.energy(glycine.positions.as_slice()));
+/// let settled = minimise(&both, glycine.positions(), Limits::default()).unwrap();
+/// assert!(settled.energy < both.energy(glycine.positions().as_slice()));
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Coulomb {

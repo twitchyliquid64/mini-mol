@@ -30,12 +30,10 @@ use thiserror::Error;
 /// One frame of an XYZ file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Xyz {
-    /// The second line of the frame, without trailing whitespace.
-    pub comment: String,
-    pub elements: Vec<Element>,
-    /// The position of each atom, in the order of `elements`. Every
-    /// coordinate is finite.
-    pub points: Vec<Point3>,
+    comment: String,
+    elements: Vec<Element>,
+    /// One point for each element. Every coordinate is finite.
+    points: Vec<Point3>,
 }
 
 /// The reason that an XYZ file could not be read.
@@ -75,6 +73,22 @@ pub enum Mismatch {
 }
 
 impl Xyz {
+    /// Returns the second line of the frame, without trailing whitespace.
+    pub fn comment(&self) -> &str {
+        &self.comment
+    }
+
+    /// Returns the element of each atom, in the order of the file.
+    pub fn elements(&self) -> &[Element] {
+        &self.elements
+    }
+
+    /// Returns the position of each atom, in the order of
+    /// [`elements`](Self::elements). Every coordinate is finite.
+    pub fn points(&self) -> &[Point3] {
+        &self.points
+    }
+
     /// Returns the positions of the frame for `molecule`, if the elements
     /// of the frame are those of the atoms of the molecule, in order.
     ///

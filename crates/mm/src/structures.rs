@@ -137,11 +137,11 @@ pub fn read(text: &str, format: Format, charge: i32) -> Result<(Vec<Entry>, Vec<
         Format::Xyz => {
             let frames = xyz::parse(text).map_err(|e| e.to_string())?;
             for (number, frame) in frames.iter().enumerate() {
-                match guess_bonds(&frame.elements, &frame.points, charge) {
+                match guess_bonds(frame.elements(), frame.points(), charge) {
                     Ok(guessed) => {
                         let (molecule, positions) = guessed.into_parts();
                         entries.push(Entry::new(
-                            &frame.comment,
+                            frame.comment(),
                             molecule,
                             Coordinates::Space(positions),
                         ));
@@ -184,6 +184,6 @@ pub fn relaxed(molecule: &Molecule) -> Result<(Molecule, Positions), String> {
     let with_hydrogens = add_hydrogens(conformer).map_err(|e| e.to_string())?;
     let uff = Uff::assign(with_hydrogens.all_atom()).map_err(|e| e.to_string())?;
     let found =
-        minimise(&uff, &with_hydrogens.positions, Limits::default()).map_err(|e| e.to_string())?;
-    Ok((with_hydrogens.molecule, found.positions))
+        minimise(&uff, with_hydrogens.positions(), Limits::default()).map_err(|e| e.to_string())?;
+    Ok((with_hydrogens.into_parts().0, found.positions))
 }

@@ -266,18 +266,18 @@ fn crambin_from_its_file_to_a_lower_energy() {
     }
 
     let uff = Uff::assign_with(all, Contacts::Within(12.0)).unwrap();
-    let before = uff.terms(with_hydrogens.positions.as_slice());
+    let before = uff.terms(with_hydrogens.positions().as_slice());
     let limits = Limits {
         steps: 300,
         ..Limits::default()
     };
-    let found = minimise(&uff, &with_hydrogens.positions, limits).unwrap();
+    let found = minimise(&uff, with_hydrogens.positions(), limits).unwrap();
     let after = uff.terms(found.positions.as_slice());
     assert!(after.total() < before.total());
     assert!(after.bonds < before.bonds && after.angles < before.angles);
 
     // It is still crambin with the same chirality, and near the crystal.
-    let settled = Conformer::new(&with_hydrogens.molecule, &found.positions).unwrap();
+    let settled = Conformer::new(with_hydrogens.molecule(), &found.positions).unwrap();
     let heavy: Vec<(Point3, Point3)> = crambin
         .molecule()
         .atoms()

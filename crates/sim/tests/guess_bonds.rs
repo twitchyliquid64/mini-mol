@@ -15,8 +15,8 @@ fn relaxed(molecule: &Molecule) -> (Molecule, Positions) {
     let guess = mm_layout::layout(molecule).to_3d_guess().unwrap();
     let with_hydrogens = add_hydrogens(Conformer::new(molecule, &guess).unwrap()).unwrap();
     let uff = Uff::assign(with_hydrogens.all_atom()).unwrap();
-    let found = minimise(&uff, &with_hydrogens.positions, Limits::default()).unwrap();
-    (with_hydrogens.molecule, found.positions)
+    let found = minimise(&uff, with_hydrogens.positions(), Limits::default()).unwrap();
+    (with_hydrogens.into_parts().0, found.positions)
 }
 
 const MOLECULES: &[&str] = &[

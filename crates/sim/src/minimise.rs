@@ -117,7 +117,7 @@ pub fn minimise<P: Potential + ?Sized>(
 /// let ethanol = add_hydrogens(Conformer::new(&ethanol, &positions).unwrap()).unwrap();
 /// let uff = Uff::assign(ethanol.all_atom()).unwrap();
 ///
-/// let mut fire = Fire::new(uff, &ethanol.positions);
+/// let mut fire = Fire::new(uff, ethanol.positions());
 /// let start = fire.energy();
 /// while fire.force() > 0.1 {
 ///     fire.step();

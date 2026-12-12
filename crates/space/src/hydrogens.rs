@@ -97,16 +97,29 @@ impl<'a> Deref for AllAtom<'a> {
 /// every atom. This is the return type of [`add_hydrogens`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct WithHydrogens {
-    /// The molecule. The original atoms and bonds keep their ids. The
-    /// new hydrogens follow them, and the hydrogens of one parent atom
-    /// are consecutive.
-    pub molecule: Molecule,
-    /// The position of each atom. The original atoms keep their
-    /// positions.
-    pub positions: Positions,
+    molecule: Molecule,
+    positions: Positions,
 }
 
 impl WithHydrogens {
+    /// Returns the molecule. The original atoms and bonds keep their ids.
+    /// The new hydrogens follow them, and the hydrogens of one parent atom
+    /// are consecutive.
+    pub fn molecule(&self) -> &Molecule {
+        &self.molecule
+    }
+
+    /// Returns the position of each atom. The original atoms keep their
+    /// positions.
+    pub fn positions(&self) -> &Positions {
+        &self.positions
+    }
+
+    /// Returns the molecule and the positions.
+    pub fn into_parts(self) -> (Molecule, Positions) {
+        (self.molecule, self.positions)
+    }
+
     /// Returns the molecule and its positions as an [`AllAtom`]
     /// conformer.
     pub fn all_atom(&self) -> AllAtom<'_> {

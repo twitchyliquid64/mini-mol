@@ -148,12 +148,12 @@ impl Relaxation {
         let with_hydrogens =
             add_hydrogens(conformer).map_err(|e| failed(format!("cannot add hydrogens: {e}")))?;
         let uff = Uff::assign(with_hydrogens.all_atom()).map_err(|e| failed(e.to_string()))?;
-        let positions = &with_hydrogens.positions;
+        let positions = with_hydrogens.positions();
         let facing = positions
             .moved(&positions.broadside())
             .map_err(|e| failed(e.to_string()))?;
 
-        let atoms = Json::array(with_hydrogens.molecule.atoms().map(|atom| {
+        let atoms = Json::array(with_hydrogens.molecule().atoms().map(|atom| {
             let id = atom.id();
             Json::object([
                 ("index", id.index().into()),
@@ -164,7 +164,7 @@ impl Relaxation {
                 ("added", (id.index() >= molecule.len()).into()),
             ])
         }));
-        let bonds = Json::array(with_hydrogens.molecule.bonds().map(|bond| {
+        let bonds = Json::array(with_hydrogens.molecule().bonds().map(|bond| {
             let (a, b) = bond.atoms();
             Json::object([
                 ("a", a.index().into()),
@@ -175,7 +175,7 @@ impl Relaxation {
         }));
         let relaxation = Relaxation {
             fire: Fire::new(uff, &facing),
-            molecule: with_hydrogens.molecule,
+            molecule: with_hydrogens.into_parts().0,
             title: parsed.name().unwrap_or("").to_owned(),
             tolerance,
         };

@@ -271,8 +271,8 @@ H   0.000   0.757  -0.467
 H   0.000  -0.757  -0.467
 ";
 let frame = &mm_parse::xyz::parse(xyz).unwrap()[0];
-assert_eq!(frame.comment, "water");
-let guessed = mm_space::guess_bonds(&frame.elements, &frame.points, 0).unwrap();
+assert_eq!(frame.comment(), "water");
+let guessed = mm_space::guess_bonds(frame.elements(), frame.points(), 0).unwrap();
 let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
 assert!(guessed.molecule().is_same_molecule(&water));
 ```
@@ -530,20 +530,20 @@ let conformer = Conformer::new(&ethanol, &positions).unwrap();
 // A force field needs every hydrogen as an atom. The type `AllAtom` enforces this.
 assert!(AllAtom::new(conformer).is_err());
 let ethanol = add_hydrogens(conformer).unwrap();
-assert_eq!(ethanol.molecule.len(), 9);
+assert_eq!(ethanol.molecule().len(), 9);
 
 // The Universal Force Field assigns a type to each atom, or returns the atoms that have no type.
 let uff = Uff::assign(ethanol.all_atom()).unwrap();
 assert_eq!(uff.types().values()[..3], ["C_3", "C_3", "O_3"]);
-let rough = uff.terms(ethanol.positions.as_slice());
+let rough = uff.terms(ethanol.positions().as_slice());
 println!("{:.1} kcal/mol, {:.1} of it in angles", rough.total(), rough.angles);
 
 // Minimise the energy until the forces are below the tolerance.
-let settled = minimise(&uff, &ethanol.positions, Limits::default()).unwrap();
+let settled = minimise(&uff, ethanol.positions(), Limits::default()).unwrap();
 assert!(settled.converged && settled.energy < rough.total());
 
 // Run 0.1 ps of molecular dynamics at 300 K, with a time step of 0.5 fs.
-let start = Conformer::new(&ethanol.molecule, &settled.positions).unwrap();
+let start = Conformer::new(ethanol.molecule(), &settled.positions).unwrap();
 let mut simulation = Simulation::new(&uff, AllAtom::new(start).unwrap());
 simulation.heat(300.0, 42);
 let energy = simulation.total_energy();
@@ -552,7 +552,7 @@ assert!((simulation.total_energy() - energy).abs() < 0.1);
 
 // Check that the result is finite and is still a valid conformer of the molecule.
 let now = simulation.positions().unwrap();
-assert!(Conformer::new(&ethanol.molecule, &now).is_ok());
+assert!(Conformer::new(ethanol.molecule(), &now).is_ok());
 ```
 
 Calculate the potential and the field of the partial charges, and compare them with Hartree–Fock (`mm-sim`, `mm-qm`):
@@ -569,7 +569,7 @@ let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 
 // The Gasteiger partial charges, and the field that they make.
 let charges = PointCharges::gasteiger(water.all_atom());
-let oxygen = water.molecule.atoms().next().unwrap().id();
+let oxygen = water.molecule().atoms().next().unwrap().id();
 assert!(charges.charge(oxygen) < -0.4 && charges.total().abs() < 1e-9);
 // At 3 Å behind the oxygen, against the direction of the dipole, the potential
 // is negative and the field points along the dipole.
@@ -597,9 +597,9 @@ let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
 let uff = Uff::assign(glycine.all_atom()).unwrap();
 let coulomb = Coulomb::new(&PointCharges::gasteiger(glycine.all_atom()), Contacts::All);
-assert!(coulomb.energy(glycine.positions.as_slice()) < 0.0); // the two charged ends attract
-let settled = minimise(&(&uff, &coulomb), &glycine.positions, Limits::default()).unwrap();
-assert!(Conformer::new(&glycine.molecule, &settled.positions).is_ok());
+assert!(coulomb.energy(glycine.positions().as_slice()) < 0.0); // the two charged ends attract
+let settled = minimise(&(&uff, &coulomb), glycine.positions(), Limits::default()).unwrap();
+assert!(Conformer::new(glycine.molecule(), &settled.positions).is_ok());
 ```
 
 ### Biomolecules
@@ -836,7 +836,7 @@ let image: String = mm_draw::model(conformer);
 assert_eq!(image.matches("<circle").count(), 9);
 
 // Coloured by charge: red where negative, blue where positive.
-let charges = mm_algo::partial_charges(&ethanol.molecule);
+let charges = mm_algo::partial_charges(ethanol.molecule());
 let colours = charges.values().iter().map(|&q| Rgb::of_charge(q, 0.5)).collect();
 let style = ModelStyle { paint: Paint::Each(colours), ..ModelStyle::default() };
 let by_charge = mm_draw::model_with(conformer, &style);

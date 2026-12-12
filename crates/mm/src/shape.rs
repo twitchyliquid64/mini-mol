@@ -238,7 +238,7 @@ fn describe(
                 with_hydrogens = added;
                 out += &format!(
                     "hydrogens {} given places\n",
-                    with_hydrogens.molecule.len() - molecule.len()
+                    with_hydrogens.molecule().len() - molecule.len()
                 );
                 with_hydrogens.all_atom()
             }

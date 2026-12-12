@@ -150,8 +150,8 @@ fn a_flat_atom_gets_its_hydrogens_in_its_plane() {
     let positions = Positions::from_points(points.map(Point3::from)).unwrap();
     let conformer = Conformer::new(&formamide, &positions).unwrap();
     let added = add_hydrogens(conformer).unwrap();
-    assert_eq!(added.molecule.len(), 6);
-    for (_, at) in added.positions.iter() {
+    assert_eq!(added.molecule().len(), 6);
+    for (_, at) in added.positions().iter() {
         assert!(at.z.abs() < 1e-9);
     }
     let all = added.all_atom();
@@ -188,15 +188,15 @@ fn a_hydroxyl_hydrogen_turns_away_from_an_atom_in_its_staggered_position() {
     let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
     let positions = Positions::from_points(points.map(Point3::from)).unwrap();
     let alone = add_hydrogens(Conformer::new(&ethanol, &positions).unwrap()).unwrap();
-    let oxygen = alone.positions.as_slice()[2];
-    let staggered = alone.positions.as_slice()[8];
+    let oxygen = alone.positions().as_slice()[2];
+    let staggered = alone.positions().as_slice()[8];
     let ion = staggered + (staggered - oxygen) / 0.96 * 1.5;
 
     let salt = smiles::parse("CCO.[Cl-]").unwrap().into_molecule();
     let with_ion = points.map(Point3::from).into_iter().chain([ion]);
     let positions = Positions::from_points(with_ion).unwrap();
     let added = add_hydrogens(Conformer::new(&salt, &positions).unwrap()).unwrap();
-    let hydrogen = added.positions.as_slice()[9];
+    let hydrogen = added.positions().as_slice()[9];
     assert!(hydrogen.distance(ion) > 2.4, "{}", hydrogen.distance(ion));
     // The hydrogen stays on the oxygen, at the tetrahedral angle.
     let all = added.all_atom();

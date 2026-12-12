@@ -15,7 +15,7 @@ fn a_conformer_written_and_read_again() {
     let frames = xyz::parse(&text).unwrap();
     assert_eq!(frames.len(), 1);
     let frame = &frames[0];
-    assert_eq!(frame.comment, "alanine");
+    assert_eq!(frame.comment(), "alanine");
     let positions = frame.positions_for(component.molecule()).unwrap();
     for (atom, point) in positions.iter() {
         assert!(point.distance(conformer.positions().position(atom)) < 1e-6);
@@ -30,13 +30,13 @@ fn frames_symbols_and_extra_columns() {
     let frames = xyz::parse(text).unwrap();
     assert_eq!(frames.len(), 2);
     assert_eq!(
-        frames[0].elements,
+        frames[0].elements(),
         [Element::Oxygen, Element::Hydrogen, Element::Hydrogen]
     );
-    assert_eq!(frames[0].points[1], Point3::new(0.96, 0.0, 0.0));
-    assert_eq!(frames[1].comment, "");
-    assert_eq!(frames[1].elements, [Element::Chlorine]);
-    assert_eq!(frames[1].points[0], Point3::new(1.0, 2.5, -3.0));
+    assert_eq!(frames[0].points()[1], Point3::new(0.96, 0.0, 0.0));
+    assert_eq!(frames[1].comment(), "");
+    assert_eq!(frames[1].elements(), [Element::Chlorine]);
+    assert_eq!(frames[1].points()[0], Point3::new(1.0, 2.5, -3.0));
     assert!(xyz::parse("").unwrap().is_empty());
 }
 
@@ -98,9 +98,9 @@ fn positions_for_a_molecule_that_does_not_fit() {
 fn crlf_line_ends() {
     let frames = xyz::parse("2\r\nwater \r\nO 0 0 0\r\nH 0.96 0 0\r\n\r\n").unwrap();
     assert_eq!(frames.len(), 1);
-    assert_eq!(frames[0].comment, "water");
-    assert_eq!(frames[0].elements, [Element::Oxygen, Element::Hydrogen]);
-    assert_eq!(frames[0].points[1], Point3::new(0.96, 0.0, 0.0));
+    assert_eq!(frames[0].comment(), "water");
+    assert_eq!(frames[0].elements(), [Element::Oxygen, Element::Hydrogen]);
+    assert_eq!(frames[0].points()[1], Point3::new(0.96, 0.0, 0.0));
     let error = xyz::parse("1\r\n\r\nC 0 0\r\n").unwrap_err();
     assert_eq!((error.line, error.kind), (3, ErrorKind::MissingCoordinate));
 }
@@ -108,7 +108,7 @@ fn crlf_line_ends() {
 #[test]
 fn a_file_with_no_line_break_at_the_end() {
     let frames = xyz::parse("1\nmethane\nC 0 0 0").unwrap();
-    assert_eq!(frames[0].elements, [Element::Carbon]);
+    assert_eq!(frames[0].elements(), [Element::Carbon]);
     let error = |text: &str| {
         let e = xyz::parse(text).unwrap_err();
         (e.line, e.kind)
@@ -152,7 +152,7 @@ fn implicit_hydrogens_are_not_written() {
         panic!("one frame:\n{text}")
     };
     assert_eq!(
-        written.elements,
+        written.elements(),
         [Element::Carbon, Element::Carbon, Element::Oxygen]
     );
 }
