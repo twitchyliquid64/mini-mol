@@ -1,7 +1,7 @@
 // The types of relaxer.js. mini-mol.d.ts declares the report and the
 // frames.
 
-import type { Frame, RelaxReport } from "./mini-mol.d.ts";
+import type { Electrostatics, Frame, RelaxReport } from "./mini-mol.d.ts";
 
 export class Relaxer {
   /**
@@ -13,7 +13,10 @@ export class Relaxer {
   /**
    * Starts a relaxation of the molecule of `smiles`. Stops the
    * relaxation in progress, if there is one. Throws a RangeError if
-   * `options.tolerance` is given and is not a positive, finite number.
+   * `options.tolerance` is given and is not a positive, finite number,
+   * `options.electrostatics` is given and is not an `Electrostatics`, or
+   * `options.maxSteps` is given and is not a positive integer or
+   * `Infinity`.
    */
   relax(smiles: string, options?: RelaxOptions): Run;
   /** Stops the worker. A relaxation in progress does not finish. */
@@ -36,9 +39,14 @@ export interface RelaxOptions {
    * below this value, in kcal/mol/Å. The default is 0.01.
    */
   tolerance?: number;
+  /** The electrostatic term of the energy. The default is `"screened"`. */
+  electrostatics?: Electrostatics;
   /** The time between frames, in milliseconds. The default is 33. */
   frameInterval?: number;
-  /** The relaxation stops after this many steps. The default is 100 000. */
+  /**
+   * The relaxation stops after this many steps. The default is
+   * 1 000 000. `Infinity` is no limit.
+   */
   maxSteps?: number;
 }
 
@@ -64,6 +72,14 @@ export interface Run {
    * Throws a RangeError if `tolerance` is not a positive, finite number.
    */
   setTolerance(tolerance: number): void;
+  /**
+   * Changes the step limit while the relaxation runs. `Infinity` is no
+   * limit. If the relaxation has already taken that many steps, it ends
+   * with reason "maxSteps". After the relaxation ends, this does nothing:
+   * start a new one. Throws a RangeError if `maxSteps` is not a positive
+   * integer or `Infinity`.
+   */
+  setMaxSteps(maxSteps: number): void;
   /** Stops the relaxation. `done` then resolves with reason "stopped". */
   stop(): void;
   /**

@@ -1036,8 +1036,11 @@ atp.field.dots[0];        // { x: ..., y: ..., z: ..., potential: ..., colour: "
 // layout, with all hydrogens added. UFF minimises it in groups of steps.
 // The minimisation converges when the largest force on an atom is at most
 // `tolerance` kcal/mol/Å (default 0.01). `setTolerance` changes the
-// tolerance during the run.
-const relaxation = mm.relax("C1CCCCC1 cyclohexane", { tolerance: 0.01 });
+// tolerance during the run. UFF has no electrostatic term, so the
+// relaxation adds the energy between the Gasteiger partial charges.
+// `electrostatics` is "screened" (the default: a relative permittivity of
+// 4 × the distance in Å), "vacuum" or "none".
+const relaxation = mm.relax("C1CCCCC1 cyclohexane", { tolerance: 0.01, electrostatics: "screened" });
 while (relaxation.frame.state === "running") relaxation.step(100);
 relaxation.frame.energy;  // kcal/mol, for the chair conformation
 relaxation.free();
@@ -1050,6 +1053,7 @@ import { Relaxer } from "./crates/wasm/js/relaxer.js";
 
 const run = new Relaxer().relax("CC(C)Cc1ccc(cc1)C(C)C(=O)O", {
   onFrame: (frame) => draw(frame.positions), // x, y, z of each atom, as a Float64Array
+  maxSteps: 1_000_000,                       // the default; Infinity is no limit
 });
 const { frame, reason } = await run.done;    // reason: "converged", "maxSteps", "stopped", ...
 ```

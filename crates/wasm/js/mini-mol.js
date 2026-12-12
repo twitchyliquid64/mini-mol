@@ -38,6 +38,12 @@ const BESIDE = new URL("mini_mol.wasm", import.meta.url);
  */
 export const DEFAULT_TOLERANCE = 0.01;
 
+/** The default electrostatic term of a relaxation. */
+export const DEFAULT_ELECTROSTATICS = "screened";
+
+/** The codes of the electrostatic terms of `mm_relax_start`. */
+const ELECTROSTATICS = { none: 0, vacuum: 1, screened: 2 };
+
 /** The codes of the file formats of `mm_relax_export`. */
 const EXPORTS = { sdf: 0, xyz: 1 };
 
@@ -162,6 +168,8 @@ export class Relaxation {
     /** Every atom. The added hydrogens are at the end of the list. */
     this.atoms = report.atoms;
     this.bonds = report.bonds;
+    /** The electrostatic term: `"none"`, `"vacuum"` or `"screened"`. */
+    this.electrostatics = report.electrostatics;
     /** The latest frame. */
     this.frame = report.frame;
   }
@@ -380,17 +388,30 @@ export class MiniMol {
    * The atoms start at a guess made from the 2D drawing, with every
    * hydrogen added as an atom.
    *
+   * The force field has no electrostatic term. The relaxation adds the
+   * electrostatic energy between the Gasteiger partial charges of the
+   * atoms, which do not change when the atoms move.
+   *
    * @param {string} input The SMILES: `C1CCCCC1 cyclohexane`.
-   * @param {{ tolerance?: number }} [options]
+   * @param {{ tolerance?: number, electrostatics?: "none" | "vacuum" | "screened" }} [options]
    *   `tolerance`: the relaxation converges when the largest force on any
    *   atom is at or below this value, in kcal/mol/Å. The default is 0.01.
+   *   `electrostatics`: `"none"` adds no electrostatic term. `"vacuum"`
+   *   uses Coulomb's law in vacuum. `"screened"`, the default, uses a
+   *   relative permittivity of 4 multiplied by the distance in ångströms,
+   *   which is a simple model of a solvent.
    * @returns {Relaxation}
    * @throws {SmilesError} If `input` is not SMILES.
+   * @throws {RangeError} If `electrostatics` is not one of the three names.
    * @throws {RelaxError} If the tolerance is not a positive number, or
    *   there is no 3D guess or no force field parameters for the molecule.
    */
-  relax(input, { tolerance = DEFAULT_TOLERANCE } = {}) {
-    const report = this.#call("mm_relax_start", input, tolerance);
+  relax(input, { tolerance = DEFAULT_TOLERANCE, electrostatics = DEFAULT_ELECTROSTATICS } = {}) {
+    const code = ELECTROSTATICS[electrostatics];
+    if (code === undefined) {
+      throw new RangeError(`the electrostatics must be "none", "vacuum" or "screened", not ${electrostatics}`);
+    }
+    const report = this.#call("mm_relax_start", input, tolerance, code);
     if (!report.ok) {
       throw relaxError(report);
     }

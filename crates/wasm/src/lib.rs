@@ -17,7 +17,9 @@
 //!   the matches of the pattern in the molecule, as JSON.
 //! - [`standardise()`] parses a SMILES string and returns the standard
 //!   forms and the tautomers of the molecule, as JSON.
-//! - A [`Relaxation`] minimises the energy of a molecule from SMILES. It
+//! - A [`Relaxation`] minimises the energy of a molecule from SMILES: the
+//!   Universal Force Field, with the electrostatic term of its
+//!   [`Electrostatics`]. It
 //!   takes steps in groups and returns the positions of the atoms after
 //!   each group, so that a web page can show the minimisation as it runs.
 //!   A minimisation can take seconds, so a page runs it in a web worker
@@ -51,10 +53,12 @@
 //!   of [`find()`]. The caller frees both inputs.
 //! - `mm_standardise(ptr, len) -> ptr`: the same as `mm_describe`. Returns
 //!   the report of [`standardise()`].
-//! - `mm_relax_start(ptr, len, tolerance) -> ptr`: the same as
-//!   `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`. Starts
-//!   a [`Relaxation`] and returns its first report, with a `handle` member
-//!   for the other functions. The handle is never 0.
+//! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
+//!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
+//!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2
+//!   for screened. Starts a [`Relaxation`] and returns its first report,
+//!   with a `handle` member for the other functions. The handle is never
+//!   0.
 //! - `mm_relax_step(handle, steps) -> ptr`: takes up to `steps` steps of
 //!   the relaxation and returns `{"ok":true,"frame":...}`. The result has
 //!   the same layout as the result of `mm_describe`.
@@ -83,7 +87,7 @@ use std::cell::RefCell;
 pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
 pub use json::Json;
-pub use relax::{Export, InvalidTolerance, Relaxation, Tolerance};
+pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
 pub use shape::shape;
 pub use standardise::{MAX_TAUTOMERS, standardise};
@@ -204,10 +208,12 @@ pub unsafe extern "C" fn mm_standardise(ptr: *const u8, len: usize) -> *mut u8 {
 }
 
 /// Calls [`Relaxation::start`] on the SMILES in the `len` bytes at `ptr`,
-/// with a tolerance of `tolerance` kcal/mol/Å. If the relaxation starts,
-/// the report has a `handle` member for [`mm_relax_step`],
-/// [`mm_relax_set_tolerance`] and [`mm_relax_free`]. If `tolerance` is not
-/// a valid [`Tolerance`], `ok` is `false` and `error` has a `message`. The
+/// with a tolerance of `tolerance` kcal/mol/Å and the electrostatic term
+/// with the code `electrostatics` ([`Electrostatics::from_code`]). If the
+/// relaxation starts, the report has a `handle` member for
+/// [`mm_relax_step`], [`mm_relax_set_tolerance`] and [`mm_relax_free`]. If
+/// `tolerance` is not a valid [`Tolerance`], or `electrostatics` is not a
+/// code, `ok` is `false` and `error` has a `message`. The
 /// result has the same layout as the result of [`mm_describe`]. Free the
 /// result with [`mm_free`].
 ///
@@ -215,13 +221,28 @@ pub unsafe extern "C" fn mm_standardise(ptr: *const u8, len: usize) -> *mut u8 {
 ///
 /// `ptr` must point to `len` bytes that can be read.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mm_relax_start(ptr: *const u8, len: usize, tolerance: f64) -> *mut u8 {
+pub unsafe extern "C" fn mm_relax_start(
+    ptr: *const u8,
+    len: usize,
+    tolerance: f64,
+    electrostatics: u32,
+) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     let input = String::from_utf8_lossy(input);
+    let fail = |message: &str| failure(Some(input.trim()), message);
     let started = Tolerance::new(tolerance)
-        .map_err(|e| failure(Some(input.trim()), &e.to_string()))
-        .and_then(|tolerance| Relaxation::start(&input, tolerance));
+        .map_err(|e| fail(&e.to_string()))
+        .and_then(|tolerance| {
+            Electrostatics::from_code(electrostatics)
+                .ok_or_else(|| {
+                    fail("the electrostatics must be 0 (none), 1 (vacuum) or 2 (screened)")
+                })
+                .map(|electrostatics| (tolerance, electrostatics))
+        })
+        .and_then(|(tolerance, electrostatics)| {
+            Relaxation::start(&input, tolerance, electrostatics)
+        });
     let report = match started {
         Ok((relaxation, mut report)) => {
             report.push("handle", store(relaxation));
@@ -431,7 +452,7 @@ mod tests {
     #[test]
     fn a_relaxation_runs_through_its_handle_until_it_is_freed() {
         let input = "CCO";
-        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01)) };
+        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01, 2)) };
         let handle: u32 = start
             .rsplit_once(r#""handle":"#)
             .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())
@@ -453,7 +474,7 @@ mod tests {
     #[test]
     fn a_tolerance_that_is_not_positive_is_an_error_in_the_report() {
         let input = "CCO";
-        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), -1.0)) };
+        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), -1.0, 2)) };
         assert!(
             start.starts_with(r#"{"ok":false,"input":"CCO","error":{"message":"the tolerance"#),
             "{start}"
@@ -461,9 +482,20 @@ mod tests {
     }
 
     #[test]
+    fn an_electrostatics_code_that_is_not_known_is_an_error_in_the_report() {
+        let input = "CCO";
+        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01, 3)) };
+        assert!(
+            start
+                .starts_with(r#"{"ok":false,"input":"CCO","error":{"message":"the electrostatics"#),
+            "{start}"
+        );
+    }
+
+    #[test]
     fn the_tolerance_of_a_relaxation_changes_through_its_handle() {
         let input = "CCO";
-        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01)) };
+        let start = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01, 2)) };
         let handle: u32 = start
             .rsplit_once(r#""handle":"#)
             .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())
@@ -500,7 +532,7 @@ mod tests {
 
     /// Starts a relaxation of `input` and returns its handle.
     fn start(input: &str) -> u32 {
-        let report = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01)) };
+        let report = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01, 2)) };
         report
             .rsplit_once(r#""handle":"#)
             .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())

@@ -11,6 +11,7 @@
 //   });
 //   run.setPace(100);                          // 100 steps a second
 //   run.setTolerance(0.1);                     // converge at 0.1 kcal/mol/Å
+//   run.setMaxSteps(Infinity);                 // no step limit
 //   const { frame, reason } = await run.done; // reason: "converged", ...
 //   run.stop();                                // stops it early
 //   const sdf = await run.export("sdf");       // the positions as a file
@@ -24,6 +25,9 @@ const WORKER = new URL("relax-worker.js", import.meta.url);
 
 /** The default URL of the module, in the directory of this file. */
 const WASM = new URL("mini_mol.wasm", import.meta.url);
+
+/** The names of the electrostatic terms that `MiniMol.relax` accepts. */
+const ELECTROSTATICS = ["none", "vacuum", "screened"];
 
 /** Runs relaxations in one web worker, one at a time. */
 export class Relaxer {
@@ -66,9 +70,15 @@ export class Relaxer {
    * @param {import("./relaxer.d.ts").RelaxOptions} [options]
    * @returns {import("./relaxer.d.ts").Run}
    */
-  relax(smiles, { onBegin, onFrame, tolerance, stepsPerSecond = null, frameInterval, maxSteps } = {}) {
+  relax(smiles, { onBegin, onFrame, tolerance, electrostatics, stepsPerSecond = null, frameInterval, maxSteps } = {}) {
     if (tolerance !== undefined) {
       checkTolerance(tolerance);
+    }
+    if (electrostatics !== undefined && !ELECTROSTATICS.includes(electrostatics)) {
+      throw new RangeError(`the electrostatics must be "none", "vacuum" or "screened", not ${electrostatics}`);
+    }
+    if (maxSteps !== undefined) {
+      checkMaxSteps(maxSteps);
     }
     this.#current?.resolve({ frame: null, reason: "stopped" });
     const id = this.#next++;
@@ -81,6 +91,7 @@ export class Relaxer {
       smiles,
       wasm: this.#wasm,
       tolerance,
+      electrostatics,
       stepsPerSecond,
       frameInterval,
       maxSteps,
@@ -91,6 +102,10 @@ export class Relaxer {
       setTolerance: (value) => {
         checkTolerance(value);
         this.#worker.postMessage({ type: "tolerance", id, tolerance: value });
+      },
+      setMaxSteps: (value) => {
+        checkMaxSteps(value);
+        this.#worker.postMessage({ type: "maxSteps", id, maxSteps: value });
       },
       stop: () => this.#worker.postMessage({ type: "stop", id }),
       export: (format) => {
@@ -165,6 +180,16 @@ export class Relaxer {
 function checkTolerance(tolerance) {
   if (!(Number.isFinite(tolerance) && tolerance > 0)) {
     throw new RangeError(`the tolerance must be a positive, finite force in kcal/mol/Å, not ${tolerance}`);
+  }
+}
+
+/**
+ * Throws a RangeError if `maxSteps` is not a positive integer or
+ * Infinity. Infinity is no limit.
+ */
+function checkMaxSteps(maxSteps) {
+  if (!((Number.isInteger(maxSteps) || maxSteps === Infinity) && maxSteps > 0)) {
+    throw new RangeError(`the step limit must be a positive integer or Infinity, not ${maxSteps}`);
   }
 }
 

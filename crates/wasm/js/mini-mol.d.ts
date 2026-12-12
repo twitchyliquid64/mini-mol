@@ -44,9 +44,20 @@ export class MiniMol {
    * Universal Force Field. The first positions come from its 2D drawing.
    * The minimisation converges when the largest force on any atom is at
    * or below `tolerance`, in kcal/mol/Å (0.01 by default).
+   * `electrostatics` selects the electrostatic term (`"screened"` by
+   * default). Throws a RangeError if it is not an `Electrostatics`.
    */
-  relax(input: string, options?: { tolerance?: number }): Relaxation;
+  relax(input: string, options?: { tolerance?: number; electrostatics?: Electrostatics }): Relaxation;
 }
+
+/**
+ * The electrostatic term that a relaxation adds to the Universal Force
+ * Field: the energy between the Gasteiger partial charges of the atoms.
+ * `"none"`: no term. `"vacuum"`: Coulomb's law in vacuum. `"screened"`:
+ * Coulomb's law with a relative permittivity of 4 multiplied by the
+ * distance in ångströms, which is a simple model of a solvent.
+ */
+export type Electrostatics = "none" | "vacuum" | "screened";
 
 /** The error when a valid SMILES string gives no relaxation. */
 export class RelaxError extends Error {
@@ -64,6 +75,7 @@ export class Relaxation implements RelaxReport {
   formula: string;
   atoms: RelaxAtom[];
   bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
+  electrostatics: Electrostatics;
   /** The latest frame. */
   frame: Frame;
   /** Takes up to `steps` steps (100 by default) and returns the new frame. */
@@ -98,6 +110,8 @@ export interface RelaxReport {
   /** The atoms of the SMILES in order, then the added hydrogens. */
   atoms: RelaxAtom[];
   bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
+  /** The electrostatic term of the energy. */
+  electrostatics: Electrostatics;
   /** Frame 0: the first positions, before any step. */
   frame: Frame;
 }
@@ -111,6 +125,11 @@ export interface RelaxAtom {
   colour: string;
   /** Its atom type in the Universal Force Field: `C_3`, `O_R`. */
   type: string;
+  /**
+   * Its Gasteiger partial charge, in elementary charges. The value is
+   * present also when the relaxation has no electrostatic term.
+   */
+  charge: number;
   /** True for a hydrogen that the SMILES did not write as an atom. */
   added: boolean;
 }
@@ -146,6 +165,9 @@ export class ShapeError extends Error {}
 
 /** The default convergence tolerance of a relaxation, in kcal/mol/Å. */
 export const DEFAULT_TOLERANCE: 0.01;
+
+/** The default electrostatic term of a relaxation. */
+export const DEFAULT_ELECTROSTATICS: "screened";
 
 /**
  * A molecule in three dimensions. Lengths are in ångströms. The atoms are

@@ -248,6 +248,7 @@
   .pace { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .pace input { width: 9em; accent-color: var(--accent); }
   .pace output { min-width: 7.5em; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .pace select { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; }
 </style>
 </head>
 <body>
@@ -316,7 +317,7 @@
   </section>
 
   <section id="relax" role="tabpanel" aria-labelledby="tab-relax" hidden>
-    <h2>Relax a molecule from SMILES <small>energy minimisation by the Universal Force Field, in a web worker</small></h2>
+    <h2>Relax a molecule from SMILES <small>energy minimisation by the Universal Force Field with partial charges, in a web worker</small></h2>
     <div id="relax-bar">
       <input id="relax-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
              aria-label="A molecule to relax, as SMILES" placeholder="C1CCCCC1 cyclohexane">
@@ -332,6 +333,15 @@
       <label class="pace" for="relax-tolerance">converge at
         <input id="relax-tolerance" type="range" min="0" max="6" step="1" value="4">
         <output id="relax-tolerance-label" for="relax-tolerance"></output></label>
+      <label class="pace" for="relax-limit">stop after
+        <input id="relax-limit" type="range" min="0" max="4" step="1" value="2">
+        <output id="relax-limit-label" for="relax-limit"></output></label>
+      <label class="pace" for="relax-charges">charges
+        <select id="relax-charges">
+          <option value="screened" selected>screened</option>
+          <option value="vacuum">in vacuum</option>
+          <option value="none">off</option>
+        </select></label>
       <span class="gap"></span>
       <button class="chip on" type="button" id="relax-hydrogens" aria-pressed="true">hydrogens</button>
     </div>
@@ -1577,6 +1587,8 @@ const relax = (() => {
   let report = null;
   // The last frame shown, to decide whether a new tolerance needs more steps.
   let last = null;
+  // The reason that the last relaxation ended, or null while one runs.
+  let ended = null;
   // The energy at each frame, for the chart.
   let energies = [];
   // The positions of the speed slider, in steps a second. null is as fast
@@ -1589,7 +1601,7 @@ const relax = (() => {
   let recent = [];
   const view = scene($("relax-scene"), (atom) => {
     const line = $("relax-at");
-    if (line) line.textContent = atom === null ? "" : `${atom.symbol}${atom.index + 1} · UFF type ${atom.type}${atom.added ? " · added" : ""}`;
+    if (line) line.textContent = atom === null ? "" : `${atom.symbol}${atom.index + 1} · UFF type ${atom.type} · ${atom.charge < 0 ? "−" : "+"}${Math.abs(atom.charge).toFixed(2)} e${atom.added ? " · added" : ""}`;
   });
   view.toggle($("relax-hydrogens"), "hydrogens");
   $("relax-pace-label").value = paceText(pace());
@@ -1614,6 +1626,33 @@ const relax = (() => {
       // relaxation of the molecule.
       start($("relax-input").value);
     }
+  });
+
+  // The positions of the step limit slider, in steps. Infinity is no limit.
+  const LIMITS = [10000, 100000, 1000000, 10000000, Infinity];
+  const limit = () => LIMITS[$("relax-limit").value];
+  const limitText = (n) => (n === Infinity ? "no limit" : `${n.toLocaleString()} steps`);
+  $("relax-limit-label").value = limitText(limit());
+  $("relax-limit").addEventListener("input", () => {
+    $("relax-limit-label").value = limitText(limit());
+    if (run) {
+      run.setMaxSteps(limit());
+    } else if (ended === "maxSteps" && last && limit() > last.steps) {
+      // The relaxation ended at the old limit, and a new limit does not
+      // start it again. Start a new relaxation of the molecule.
+      start($("relax-input").value);
+    }
+  });
+
+  // The electrostatic term is part of the energy, so a change needs a new
+  // relaxation.
+  const ELECTROSTATICS = {
+    none: "none (the force field alone)",
+    vacuum: "partial charges in vacuum",
+    screened: "partial charges, screened (permittivity 4 × distance in Å)",
+  };
+  $("relax-charges").addEventListener("change", () => {
+    if (report) start($("relax-input").value);
   });
 
   /** Returns the atoms of `report` at `positions`, moved so that their centre is the origin. */
@@ -1644,6 +1683,7 @@ const relax = (() => {
     const rows = [
       ["formula", formula(report.formula)],
       ["atoms", `${report.atoms.length}, ${report.atoms.filter((a) => a.added).length} of them hydrogens added`],
+      ["electrostatics", ELECTROSTATICS[report.electrostatics]],
       ["steps", frame.steps.toLocaleString()],
       ["energy", h("span", null, energy(frame.energy), h("span", { class: "none" }, `  from ${energy(first)}`))],
       ["largest force", frame.force === null ? none() : `${frame.force.toFixed(3)} kcal/mol/Å`],
@@ -1704,6 +1744,7 @@ const relax = (() => {
 
   function show(frame, reason) {
     last = frame;
+    ended = reason;
     const now = performance.now();
     recent.push({ steps: frame.steps, time: now });
     recent = recent.filter((r) => now - r.time <= 1000);
@@ -1726,6 +1767,8 @@ const relax = (() => {
     const mine = relaxer.relax(smiles, {
       stepsPerSecond: pace(),
       tolerance: tolerance(),
+      maxSteps: limit(),
+      electrostatics: $("relax-charges").value,
       onBegin: (begun) => {
         report = begun;
         energies = [];

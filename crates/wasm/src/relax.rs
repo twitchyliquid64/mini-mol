@@ -5,7 +5,9 @@
 //! guess from the 2D layout of the molecule
 //! ([`Layout::to_3d_guess`](mm_layout::Layout::to_3d_guess)), adds every
 //! hydrogen as an atom, and assigns the parameters of the Universal Force
-//! Field. [`Relaxation::step`] then moves the atoms towards the nearest
+//! Field. It also adds the electrostatic energy between the partial
+//! charges of the atoms, as its [`Electrostatics`] selects.
+//! [`Relaxation::step`] then moves the atoms towards the nearest
 //! energy minimum and reports their positions. The relaxation converges
 //! when the largest force on any atom is at or below its [`Tolerance`].
 
@@ -13,8 +15,8 @@ use mm_core::Molecule;
 use mm_draw::Rgb;
 use mm_parse::molfile::{self, Header};
 use mm_parse::{sdf, smiles, xyz};
-use mm_sim::{Fire, Uff};
-use mm_space::{Conformer, add_hydrogens};
+use mm_sim::{Contacts, Coulomb, Fire, PointCharges, Potential, Uff};
+use mm_space::{Conformer, Point3, Vec3, add_hydrogens};
 
 use crate::Json;
 use crate::report::smiles_error;
@@ -80,6 +82,98 @@ impl std::fmt::Display for InvalidTolerance {
 
 impl std::error::Error for InvalidTolerance {}
 
+/// The electrostatic term that a relaxation adds to the Universal Force
+/// Field, which has none.
+///
+/// The charges are the Gasteiger partial charges of the atoms
+/// ([`PointCharges::gasteiger`]). They do not change when the atoms move.
+/// The term is the energy of [`Coulomb`] between every pair of atoms that
+/// are not bonded to each other or to a common atom.
+///
+/// ```
+/// use mm_wasm::Electrostatics;
+///
+/// assert_eq!(Electrostatics::default(), Electrostatics::Screened);
+/// assert_eq!(Electrostatics::from_code(1), Some(Electrostatics::Vacuum));
+/// assert_eq!(Electrostatics::from_code(3), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Electrostatics {
+    /// No electrostatic term. The energy is that of the Universal Force
+    /// Field alone.
+    None,
+    /// Coulomb's law in vacuum. Two groups with opposite formal charges
+    /// attract each other strongly, and a flexible molecule can fold until
+    /// they touch.
+    Vacuum,
+    /// Coulomb's law in a medium whose relative permittivity is 4
+    /// multiplied by the distance between the two charges in ångströms
+    /// ([`Coulomb::in_distance_dielectric`]). This is a simple model of a
+    /// solvent that is not there, and it is the default.
+    #[default]
+    Screened,
+}
+
+impl Electrostatics {
+    /// The relative permittivity of [`Screened`](Self::Screened) at a
+    /// distance of 1 Å.
+    const SLOPE: f64 = 4.0;
+
+    /// Returns the electrostatics for a code of the module's interface: 0
+    /// for `None`, 1 for `Vacuum` and 2 for `Screened`. Returns `None`
+    /// for any other code.
+    pub fn from_code(code: u32) -> Option<Electrostatics> {
+        match code {
+            0 => Some(Electrostatics::None),
+            1 => Some(Electrostatics::Vacuum),
+            2 => Some(Electrostatics::Screened),
+            _ => None,
+        }
+    }
+
+    /// Returns the name in a report: `none`, `vacuum` or `screened`.
+    fn name(self) -> &'static str {
+        match self {
+            Electrostatics::None => "none",
+            Electrostatics::Vacuum => "vacuum",
+            Electrostatics::Screened => "screened",
+        }
+    }
+
+    /// Returns the electrostatic term for `charges`, or `None` if there
+    /// is no term.
+    fn term(self, charges: &PointCharges<'_>) -> Option<Coulomb> {
+        let vacuum = || Coulomb::new(charges, Contacts::All);
+        match self {
+            Electrostatics::None => None,
+            Electrostatics::Vacuum => Some(vacuum()),
+            Electrostatics::Screened => Some(vacuum().in_distance_dielectric(Self::SLOPE)),
+        }
+    }
+}
+
+/// The energy that a relaxation minimises: the Universal Force Field, and
+/// the electrostatic term if there is one.
+#[derive(Debug, Clone)]
+struct ForceField {
+    uff: Uff,
+    coulomb: Option<Coulomb>,
+}
+
+impl Potential for ForceField {
+    fn atoms(&self) -> usize {
+        self.uff.atoms()
+    }
+
+    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+        let coulomb = self
+            .coulomb
+            .as_ref()
+            .map_or(0.0, |coulomb| coulomb.add_forces(positions, forces));
+        self.uff.add_forces(positions, forces) + coulomb
+    }
+}
+
 /// A minimisation in progress: a molecule with every hydrogen as an atom,
 /// the state of the minimisation, and the tolerance at which it converges.
 #[derive(Debug, Clone)]
@@ -87,7 +181,7 @@ pub struct Relaxation {
     molecule: Molecule,
     /// The title after the SMILES, or an empty string.
     title: String,
-    fire: Fire<Uff>,
+    fire: Fire<ForceField>,
     tolerance: Tolerance,
 }
 
@@ -115,11 +209,15 @@ enum State {
 impl Relaxation {
     /// Parses `input`, a SMILES string with an optional title after it,
     /// and starts a relaxation of the molecule. The relaxation converges
-    /// when the largest force on any atom is at or below `tolerance`.
+    /// when the largest force on any atom is at or below `tolerance`. The
+    /// energy is that of the Universal Force Field, with the electrostatic
+    /// term that `electrostatics` selects.
     ///
     /// The return value is the relaxation and a JSON object that describes
     /// it: the atoms, including the hydrogens that the method adds, the
-    /// bonds, and the first frame (see [`step`](Self::step)). The positions
+    /// bonds, the name of the electrostatic term, and the first frame (see
+    /// [`step`](Self::step)). Each atom has its partial charge, also when
+    /// there is no electrostatic term. The positions
     /// are rotated so that a view along z shows the largest projection of
     /// the molecule.
     ///
@@ -130,7 +228,11 @@ impl Relaxation {
     /// [`describe`](crate::describe). Otherwise, `error` has only a
     /// `message`: the 3D guess does not show the stereochemistry of the
     /// molecule, or the force field has no parameters for an atom.
-    pub fn start(input: &str, tolerance: Tolerance) -> Result<(Relaxation, Json), Json> {
+    pub fn start(
+        input: &str,
+        tolerance: Tolerance,
+        electrostatics: Electrostatics,
+    ) -> Result<(Relaxation, Json), Json> {
         let input = input.trim();
         let parsed = smiles::parse(input).map_err(|e| smiles_error(input, &e))?;
         let failed = |message: String| {
@@ -148,6 +250,8 @@ impl Relaxation {
         let with_hydrogens =
             add_hydrogens(conformer).map_err(|e| failed(format!("cannot add hydrogens: {e}")))?;
         let uff = Uff::assign(with_hydrogens.all_atom()).map_err(|e| failed(e.to_string()))?;
+        let charges = PointCharges::gasteiger(with_hydrogens.all_atom());
+        let coulomb = electrostatics.term(&charges);
         let positions = with_hydrogens.positions();
         let facing = positions
             .moved(&positions.broadside())
@@ -161,6 +265,7 @@ impl Relaxation {
                 ("radius", atom.element.van_der_waals_radius().into()),
                 ("colour", Rgb::of(atom.element).css().into()),
                 ("type", uff.types()[id].into()),
+                ("charge", charges.charge(id).into()),
                 ("added", (id.index() >= molecule.len()).into()),
             ])
         }));
@@ -174,7 +279,7 @@ impl Relaxation {
             ])
         }));
         let relaxation = Relaxation {
-            fire: Fire::new(uff, &facing),
+            fire: Fire::new(ForceField { uff, coulomb }, &facing),
             molecule: with_hydrogens.into_parts().0,
             title: parsed.name().unwrap_or("").to_owned(),
             tolerance,
@@ -186,6 +291,7 @@ impl Relaxation {
             ("formula", relaxation.molecule.formula().to_string().into()),
             ("atoms", atoms),
             ("bonds", bonds),
+            ("electrostatics", electrostatics.name().into()),
             ("frame", relaxation.frame()),
         ]);
         Ok((relaxation, report))
@@ -291,9 +397,89 @@ mod tests {
 
     use super::*;
 
+    /// Starts a relaxation of `input` with the default electrostatics.
+    fn start(input: &str, tolerance: Tolerance) -> Relaxation {
+        Relaxation::start(input, tolerance, Electrostatics::default())
+            .unwrap()
+            .0
+    }
+
+    /// Runs a relaxation of `input` with `electrostatics` until it
+    /// converges, and returns it.
+    fn settled(input: &str, electrostatics: Electrostatics) -> Relaxation {
+        let (mut relaxation, _) =
+            Relaxation::start(input, Tolerance::default(), electrostatics).unwrap();
+        while relaxation.state() == State::Running {
+            relaxation.step(500);
+        }
+        assert_eq!(relaxation.state(), State::Converged);
+        relaxation
+    }
+
+    /// Returns the largest distance between two atoms of `relaxation`.
+    fn extent(relaxation: &Relaxation) -> f64 {
+        let points = relaxation.fire.points();
+        points
+            .iter()
+            .flat_map(|a| points.iter().map(|b| a.distance(*b)))
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn the_report_names_the_electrostatics_and_gives_each_atom_a_charge() {
+        for (electrostatics, name) in [
+            (Electrostatics::None, "none"),
+            (Electrostatics::Vacuum, "vacuum"),
+            (Electrostatics::Screened, "screened"),
+        ] {
+            let (_, report) =
+                Relaxation::start("CCO", Tolerance::default(), electrostatics).unwrap();
+            let report = report.to_string();
+            assert!(
+                report.contains(&format!(r#""electrostatics":"{name}""#)),
+                "{report}"
+            );
+            assert_eq!(report.matches(r#""charge":"#).count(), 9, "{report}");
+        }
+    }
+
+    #[test]
+    fn the_electrostatic_term_changes_the_energy_of_a_polar_molecule() {
+        let energy = |electrostatics| settled("OCCO", electrostatics).fire.energy();
+        let [none, vacuum, screened] = [
+            Electrostatics::None,
+            Electrostatics::Vacuum,
+            Electrostatics::Screened,
+        ]
+        .map(energy);
+        assert!((none - vacuum).abs() > 1.0, "{none} {vacuum}");
+        assert!((none - screened).abs() > 0.1, "{none} {screened}");
+        // The screened term is weaker than the term in vacuum.
+        assert!((none - screened).abs() < (none - vacuum).abs());
+    }
+
+    #[test]
+    fn opposite_charges_fold_a_zwitterion_in_vacuum_but_not_when_screened() {
+        // Lysine with a charged side chain and a charged carboxylate.
+        let lysine = "N[C@@H](CCCC[NH3+])C(=O)[O-]";
+        let [none, vacuum, screened] = [
+            Electrostatics::None,
+            Electrostatics::Vacuum,
+            Electrostatics::Screened,
+        ]
+        .map(|electrostatics| extent(&settled(lysine, electrostatics)));
+        assert!(vacuum < none - 1.0, "{vacuum} {none}");
+        assert!((screened - none).abs() < 0.5, "{screened} {none}");
+    }
+
     #[test]
     fn a_relaxation_starts_with_every_hydrogen_as_an_atom() {
-        let (_, report) = Relaxation::start("CCO ethanol", Tolerance::default()).unwrap();
+        let (_, report) = Relaxation::start(
+            "CCO ethanol",
+            Tolerance::default(),
+            Electrostatics::default(),
+        )
+        .unwrap();
         let report = report.to_string();
         assert!(
             report.starts_with(
@@ -309,8 +495,7 @@ mod tests {
 
     #[test]
     fn the_positions_export_as_sdf_and_xyz() {
-        let (mut relaxation, _) =
-            Relaxation::start("N[C@@H](C)C(=O)O alanine", Tolerance::default()).unwrap();
+        let mut relaxation = start("N[C@@H](C)C(=O)O alanine", Tolerance::default());
         relaxation.step(100);
         let sdf = relaxation.export(Export::Sdf).unwrap();
         let record = mm_parse::sdf::parse(&sdf).unwrap().remove(0);
@@ -323,7 +508,7 @@ mod tests {
 
     #[test]
     fn steps_lower_the_energy_until_the_relaxation_converges() {
-        let (mut relaxation, _) = Relaxation::start("CC(=O)O", Tolerance::default()).unwrap();
+        let mut relaxation = start("CC(=O)O", Tolerance::default());
         let start = relaxation.fire.energy();
         relaxation.step(50);
         assert!(relaxation.fire.energy() < start);
@@ -346,8 +531,7 @@ mod tests {
     #[test]
     fn a_looser_tolerance_converges_in_fewer_steps() {
         let steps = |force| {
-            let (mut relaxation, _) =
-                Relaxation::start("CCCCCC", Tolerance::new(force).unwrap()).unwrap();
+            let mut relaxation = start("CCCCCC", Tolerance::new(force).unwrap());
             while relaxation.state() == State::Running {
                 relaxation.step(100);
             }
@@ -359,7 +543,7 @@ mod tests {
 
     #[test]
     fn a_tighter_tolerance_makes_a_converged_relaxation_run_again() {
-        let (mut relaxation, _) = Relaxation::start("CCO", Tolerance::new(1.0).unwrap()).unwrap();
+        let mut relaxation = start("CCO", Tolerance::new(1.0).unwrap());
         while relaxation.state() == State::Running {
             relaxation.step(100);
         }
@@ -376,7 +560,7 @@ mod tests {
 
     #[test]
     fn a_frame_has_three_coordinates_for_each_atom() {
-        let (relaxation, _) = Relaxation::start("O", Tolerance::default()).unwrap();
+        let relaxation = start("O", Tolerance::default());
         let Json::Object(members) = relaxation.frame() else {
             panic!("a frame is an object")
         };
@@ -386,7 +570,8 @@ mod tests {
 
     #[test]
     fn what_is_not_smiles_is_the_same_error_as_describe_gives() {
-        let error = Relaxation::start("CC(C", Tolerance::default()).unwrap_err();
+        let error =
+            Relaxation::start("CC(C", Tolerance::default(), Electrostatics::default()).unwrap_err();
         assert_eq!(error, crate::describe("CC(C"));
     }
 }

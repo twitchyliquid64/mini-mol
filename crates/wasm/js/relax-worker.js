@@ -9,16 +9,21 @@
 // it on the next "start" message.
 //
 // Messages to the worker:
-//   { type: "start", id, smiles, wasm, tolerance, stepsPerSecond, frameInterval, maxSteps }
+//   { type: "start", id, smiles, wasm, tolerance, electrostatics, stepsPerSecond, frameInterval, maxSteps }
 //       wasm: the module, as `load` in mini-mol.js takes it: a URL
 //       as a string, or a compiled WebAssembly.Module. The worker loads
 //       the module once, on the first "start" message.
 //       tolerance: the largest force at which the relaxation converges, in
 //       kcal/mol/Å. If it is not given, the worker uses the default of
 //       mini-mol.js.
+//       electrostatics: "none", "vacuum" or "screened". If it is not
+//       given, the worker uses the default of mini-mol.js.
 //       stepsPerSecond: the pace, or null for as fast as possible.
+//       maxSteps: the step limit. Infinity is no limit. If it is not
+//       given, the limit is 1 000 000 steps.
 //   { type: "pace", id, stepsPerSecond }   changes the pace of a relaxation
 //   { type: "tolerance", id, tolerance }   changes its tolerance
+//   { type: "maxSteps", id, maxSteps }     changes its step limit
 //   { type: "stop", id }
 //   { type: "export", id, request, format }
 //       format: "sdf" or "xyz". request: a number that the reply repeats.
@@ -70,6 +75,11 @@ self.addEventListener("message", ({ data }) => {
         current.relaxation?.setTolerance(data.tolerance);
       }
       break;
+    case "maxSteps":
+      if (current?.id === data.id) {
+        current.maxSteps = data.maxSteps;
+      }
+      break;
     case "stop":
       if (current?.id === data.id) {
         stop();
@@ -77,6 +87,9 @@ self.addEventListener("message", ({ data }) => {
       break;
   }
 });
+
+/** The step limit of a relaxation that is started without one. */
+const MAX_STEPS = 1000000;
 
 /** Writes the positions of the kept relaxation and posts the file. */
 function exportFile({ id, request, format }) {
@@ -102,10 +115,11 @@ function stop() {
 }
 
 /** Starts a relaxation and runs it until it ends or is stopped. */
-async function begin({ id, smiles, tolerance, stepsPerSecond, frameInterval, maxSteps, wasm }) {
-  // A "pace" message changes `stepsPerSecond` while the loop runs, and a
-  // "tolerance" message changes the tolerance of `relaxation`.
-  const run = { id, stopped: false, stepsPerSecond, tolerance, relaxation: null };
+async function begin({ id, smiles, tolerance, electrostatics, stepsPerSecond, frameInterval, maxSteps = MAX_STEPS, wasm }) {
+  // A "pace" message changes `stepsPerSecond` while the loop runs, a
+  // "maxSteps" message changes `maxSteps`, and a "tolerance" message
+  // changes the tolerance of `relaxation`.
+  const run = { id, stopped: false, stepsPerSecond, maxSteps, tolerance, relaxation: null };
   current = run;
   module ??= load(wasm);
   let mm;
@@ -120,7 +134,8 @@ async function begin({ id, smiles, tolerance, stepsPerSecond, frameInterval, max
   }
   let relaxation;
   try {
-    relaxation = mm.relax(smiles, run.tolerance === undefined ? {} : { tolerance: run.tolerance });
+    // An option that is undefined gets the default of mini-mol.js.
+    relaxation = mm.relax(smiles, { tolerance: run.tolerance, electrostatics });
     run.relaxation = relaxation;
     kept = { id, relaxation };
   } catch (error) {
@@ -133,7 +148,7 @@ async function begin({ id, smiles, tolerance, stepsPerSecond, frameInterval, max
     // handle.
     const { frame, ...report } = { ...relaxation };
     post("begin", id, { report: { ...report, frame: transferable(frame) } });
-    await loop(run, relaxation, { frameInterval, maxSteps });
+    await loop(run, relaxation, { frameInterval });
   } finally {
     // The relaxation stays in `kept` for "export" messages.
     run.relaxation = null;
@@ -155,8 +170,12 @@ async function begin({ id, smiles, tolerance, stepsPerSecond, frameInterval, max
  * frame. If the steps that are due
  * take longer than the interval, the loop takes as many as fit and drops
  * the rest, so a slow molecule does not build up a backlog.
+ *
+ * The loop reads the step limit (`run.maxSteps`) before each group of
+ * steps. If the limit decreases to the number of steps taken or below it,
+ * the relaxation ends at once.
  */
-async function loop(run, relaxation, { frameInterval = 33, maxSteps = 100000 }) {
+async function loop(run, relaxation, { frameInterval = 33 }) {
   /** The largest number of steps between two checks of the clock. */
   const chunk = 25;
   /**
@@ -168,6 +187,7 @@ async function loop(run, relaxation, { frameInterval = 33, maxSteps = 100000 }) 
   for (;;) {
     const started = performance.now();
     const pace = run.stepsPerSecond;
+    const maxSteps = run.maxSteps;
     due = pace ? due + (pace * (started - previous)) / 1000 : Infinity;
     previous = started;
     let frame = relaxation.frame;
