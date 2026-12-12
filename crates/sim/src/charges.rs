@@ -5,9 +5,7 @@ use mm_algo::partial_charges;
 use mm_core::{AtomId, AtomMap};
 use mm_space::{AllAtom, Point3, Vec3};
 
-use crate::Potential;
-use crate::contacts::{self, Contacts};
-use crate::potential::UNDEFINED;
+use crate::nonbonded::PairTerm;
 
 /// The Coulomb constant: the electrostatic energy of two elementary
 /// charges 1 Å apart, in kcal/mol.
@@ -29,8 +27,8 @@ pub const COULOMB: f64 = 332.063_713_3;
 /// regions of a molecule that attract cations or anions.
 ///
 /// [`Coulomb`], which is made from a `PointCharges`, is the
-/// electrostatic energy between the charges as a function of the atom
-/// positions.
+/// electrostatic energy between two of the charges as a function of the
+/// distance between them.
 ///
 /// # Examples
 ///
@@ -172,26 +170,28 @@ impl<'a> PointCharges<'a> {
     }
 }
 
-/// The electrostatic energy between the charges on the atoms of a
-/// molecule, as a [`Potential`].
+/// The electrostatic energy between the charges on two atoms, as a
+/// [`PairTerm`].
 ///
-/// The energy is the sum of Coulomb's law over the pairs of atoms that
-/// [`Contacts`] selects. No pair has atoms that are bonded to each other
-/// or to a common atom. Two charged atoms of a pair at the same position
-/// have an infinite energy and an undefined (NaN) force.
+/// The energy of a pair is Coulomb's law. A `Coulomb` holds the charge
+/// of each atom but does not select the pairs. To make a
+/// [`Potential`](crate::Potential), call [`over`](PairTerm::over) with a
+/// neighbour list, for example the pairs that
+/// [`Contacts`](crate::Contacts) selects. Two charged atoms of a pair at
+/// the same position have an infinite energy and an undefined (NaN)
+/// force.
 ///
 /// [`Uff`](crate::Uff) has no electrostatic term. To add this one, use
-/// the tuple `(&uff, &coulomb)`: a pair of potentials is a potential
+/// a tuple of the two potentials: a pair of potentials is a potential
 /// that is the sum of the two.
 ///
 /// The charges are fixed: they do not change when the atoms move. The
 /// medium between the atoms is vacuum unless you call
 /// [`in_dielectric`](Self::in_dielectric) or
 /// [`in_distance_dielectric`](Self::in_distance_dielectric). The UFF
-/// parameters were not
-/// fitted together with charges, so the sum of the two potentials is
-/// approximate. Use it to see the qualitative effect of the charges on
-/// a conformation, not for quantitative energies.
+/// parameters were not fitted together with charges, so the sum of the
+/// two potentials is approximate. Use it to see the qualitative effect
+/// of the charges on a conformation, not for quantitative energies.
 ///
 /// In vacuum, two groups with opposite formal charges attract each other
 /// much more strongly than they do in a solvent, and a flexible molecule
@@ -201,7 +201,7 @@ impl<'a> PointCharges<'a> {
 /// # Examples
 ///
 /// ```
-/// use mm_sim::{Contacts, Coulomb, Limits, PointCharges, Potential, Uff, minimise};
+/// use mm_sim::{Contacts, Coulomb, Limits, PairTerm, PointCharges, Potential, Uff, minimise};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
 /// // Glycine as the zwitterion, the form it has in water.
@@ -212,7 +212,7 @@ impl<'a> PointCharges<'a> {
 ///
 /// let mut uff = Uff::assign(glycine.all_atom()).unwrap();
 /// let charges = PointCharges::gasteiger(glycine.all_atom());
-/// let mut coulomb = Coulomb::new(&charges, Contacts::All);
+/// let mut coulomb = Coulomb::new(&charges).over(Contacts::All.pairs(glycine.all_atom()));
 /// // The two charged groups attract each other.
 /// assert!(coulomb.energy(glycine.positions().as_slice()) < 0.0);
 ///
@@ -222,10 +222,11 @@ impl<'a> PointCharges<'a> {
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Coulomb {
-    atoms: usize,
-    /// Each pair of atoms as two indices, and the energy of the pair at
-    /// a distance of 1 Å, in kcal/mol.
-    pairs: Vec<(usize, usize, f64)>,
+    /// The charge of each atom, in elementary charges.
+    charges: Vec<f64>,
+    /// The energy of two elementary charges at a distance of 1 Å, in
+    /// kcal/mol.
+    scale: f64,
     screening: Screening,
 }
 
@@ -242,40 +243,30 @@ enum Screening {
 }
 
 impl Coulomb {
-    /// Makes the electrostatic potential of `charges` for the pairs of
-    /// atoms that `contacts` selects.
+    /// Makes the electrostatic pair term of `charges`, in vacuum.
     ///
     /// The function takes a [`PointCharges`], which holds the molecule
     /// of the charges. The field around a molecule and the energy inside
     /// it can therefore use the same charges, calculated once. The
     /// result keeps the charge of each atom but not the positions of the
     /// atoms.
-    pub fn new(charges: &PointCharges<'_>, contacts: Contacts) -> Coulomb {
-        let all_atom = charges.all_atom();
-        let charges = charges.charges().values();
-        let pairs = contacts::pairs(all_atom, contacts)
-            .into_iter()
-            .map(|(a, b)| (a, b, COULOMB * charges[a] * charges[b]))
-            .filter(|&(_, _, energy)| energy != 0.0)
-            .collect();
+    pub fn new(charges: &PointCharges<'_>) -> Coulomb {
         Coulomb {
-            atoms: all_atom.len(),
-            pairs,
+            charges: charges.charges().values().to_vec(),
+            scale: COULOMB,
             screening: Screening::Constant,
         }
     }
 
-    /// Returns the same potential in a medium of relative permittivity
+    /// Returns the same term in a medium of relative permittivity
     /// `permittivity`, which divides every pair energy. The value is 1
     /// for vacuum and about 80 for water.
     pub fn in_dielectric(mut self, permittivity: f64) -> Coulomb {
-        for pair in &mut self.pairs {
-            pair.2 /= permittivity;
-        }
+        self.scale /= permittivity;
         self
     }
 
-    /// Returns the same potential in a medium whose relative permittivity
+    /// Returns the same term in a medium whose relative permittivity
     /// increases with distance: `slope` multiplied by the distance
     /// between the two charges in ångströms. The energy of a pair is then
     /// proportional to `1/r²`, not to `1/r`.
@@ -286,7 +277,7 @@ impl Coulomb {
     /// common value of `slope` is 4.
     ///
     /// ```
-    /// use mm_sim::{Contacts, Coulomb, PointCharges, Potential};
+    /// use mm_sim::{Contacts, Coulomb, PairTerm, PointCharges, Potential};
     /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
     ///
     /// // A sodium ion and a chloride ion, 5 Å apart.
@@ -296,55 +287,43 @@ impl Coulomb {
     /// let salt = add_hydrogens(Conformer::new(&salt, &positions).unwrap()).unwrap();
     ///
     /// let charges = PointCharges::gasteiger(salt.all_atom());
-    /// let mut vacuum = Coulomb::new(&charges, Contacts::All);
-    /// let mut screened = vacuum.clone().in_distance_dielectric(4.0);
+    /// let pairs = Contacts::All.pairs(salt.all_atom());
+    /// let mut vacuum = Coulomb::new(&charges).over(pairs.clone());
+    /// let mut screened = Coulomb::new(&charges).in_distance_dielectric(4.0).over(pairs);
     /// // At 5 Å the relative permittivity is 20.
     /// let at = salt.positions().as_slice();
     /// assert!((screened.energy(at) - vacuum.energy(at) / 20.0).abs() < 1e-9);
     /// ```
     pub fn in_distance_dielectric(mut self, slope: f64) -> Coulomb {
-        for pair in &mut self.pairs {
-            pair.2 /= slope;
-        }
+        self.scale /= slope;
         self.screening = Screening::Distance;
         self
     }
 }
 
-impl Potential for Coulomb {
-    fn atoms(&self) -> usize {
-        self.atoms
+impl PairTerm for Coulomb {
+    fn atoms(&self) -> Option<usize> {
+        Some(self.charges.len())
     }
 
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
-        assert_eq!(positions.len(), self.atoms, "positions for other atoms");
-        assert_eq!(forces.len(), self.atoms, "forces for other atoms");
-        let mut energy = 0.0;
-        for &(a, b, strength) in &self.pairs {
-            let step = positions[a] - positions[b];
-            let length = step.length();
-            if length == 0.0 {
-                // The energy is infinite and the force has no direction.
-                energy += strength.signum() * f64::INFINITY;
-                forces[a] += UNDEFINED;
-                forces[b] += UNDEFINED;
-                continue;
-            }
-            // `push` is the negative gradient of the pair energy with
-            // respect to the position of atom `a`.
-            let push = match self.screening {
+    fn pair(&self, a: usize, b: usize, squared: f64) -> (f64, f64) {
+        let strength = self.scale * self.charges[a] * self.charges[b];
+        if strength == 0.0 {
+            (0.0, 0.0)
+        } else if squared == 0.0 {
+            // The energy is infinite and the force has no direction.
+            (strength.signum() * f64::INFINITY, f64::NAN)
+        } else {
+            match self.screening {
                 Screening::Constant => {
-                    energy += strength / length;
-                    step * (strength / length.powi(3))
+                    let energy = strength / squared.sqrt();
+                    (energy, -energy / squared)
                 }
                 Screening::Distance => {
-                    energy += strength / length.powi(2);
-                    step * (2.0 * strength / length.powi(4))
+                    let energy = strength / squared;
+                    (energy, -2.0 * energy / squared)
                 }
-            };
-            forces[a] += push;
-            forces[b] -= push;
+            }
         }
-        energy
     }
 }

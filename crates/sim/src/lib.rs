@@ -7,9 +7,14 @@
 //!   parameters for every element. [`Uff::assign`] calculates the
 //!   parameters for a molecule, or returns the atoms that have none.
 //! - [`PointCharges`] holds a partial charge on each atom and calculates
-//!   the electric field of the charges around the molecule. [`Coulomb`]
-//!   is the electrostatic energy between the charges, as a potential
-//!   that you can add to [`Uff`].
+//!   the electric field of the charges around the molecule.
+//! - A [`PairTerm`] is an energy between two atoms that depends on their
+//!   distance: [`LennardJones`], or [`Coulomb`] for the electrostatic
+//!   energy between point charges. A [`Neighbours`] selects the pairs:
+//!   [`FixedPairs`], or a [`VerletList`] that has the pairs within a
+//!   [`Cutoff`] and updates as the atoms move. A [`NonBonded`] is the
+//!   potential that sums a pair term over a neighbour list.
+//! - A tuple of two potentials is a potential: their sum.
 //! - A [`System`] holds the positions of the atoms, and the energy and
 //!   the forces at those positions.
 //! - [`minimise`] moves the atoms to the nearest local energy minimum.
@@ -83,12 +88,12 @@
 //!   with. [`Uff`] has no electrostatic term, and [`Coulomb`] adds fixed
 //!   charges to it.
 //! - Periodic boundary conditions, bond constraints, or solvent.
-//! - A neighbour list that updates as the atoms move. See [`Contacts`].
 
 mod charges;
-mod contacts;
 mod dynamics;
 mod minimise;
+mod neighbours;
+mod nonbonded;
 mod potential;
 mod system;
 pub mod uff;
@@ -98,6 +103,10 @@ pub use dynamics::{Dynamics, Integrator, Langevin, Simulation, VelocityVerlet};
 pub use minimise::{
     Fire, Limits, Minimisation, Minimised, Minimiser, SteepestDescent, minimise, minimise_with,
 };
+pub use neighbours::{
+    Contacts, Cutoff, Exclusions, FixedPairs, InvalidCutoff, Neighbours, VerletList,
+};
+pub use nonbonded::{LennardJones, NonBonded, PairTerm};
 pub use potential::Potential;
 pub use system::System;
-pub use uff::{Contacts, Energy, Uff, Unparameterised};
+pub use uff::{Bonded, Energy, Uff, Unparameterised};

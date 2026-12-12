@@ -46,9 +46,11 @@ use mm_space::{AllAtom, Point3, Vec3};
 use thiserror::Error;
 
 use self::params::{ROWS, Row};
-pub use crate::contacts::Contacts;
+use crate::Potential;
+pub use crate::neighbours::Contacts;
+use crate::neighbours::{FixedPairs, Neighbours};
+use crate::nonbonded::{LennardJones, NonBonded, PairTerm};
 use crate::potential::UNDEFINED;
-use crate::{Potential, contacts};
 
 /// The Universal Force Field energy of a molecule: every term, with its
 /// parameters assigned.
@@ -60,14 +62,46 @@ use crate::{Potential, contacts};
 /// Two bonded atoms at the same position have an undefined force, so the
 /// forces on them are NaN. Two atoms at the same position with a van der
 /// Waals term also have an infinite energy.
+///
+/// The type parameter `N` is the neighbour list that selects the pairs
+/// of atoms with a van der Waals term. The default, [`FixedPairs`], is
+/// correct for a small molecule. For a large molecule, use a
+/// [`VerletList`](crate::VerletList), which has only the pairs within a
+/// cutoff and updates them as the atoms move:
+///
+/// ```
+/// use mm_sim::{Cutoff, Exclusions, Limits, Uff, VerletList, minimise};
+/// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+///
+/// let decane = mm_parse::smiles::parse("CCCCCCCCCC").unwrap().into_molecule();
+/// let guess = mm_layout::layout(&decane).to_3d_guess().unwrap();
+/// let decane = add_hydrogens(Conformer::new(&decane, &guess).unwrap()).unwrap();
+///
+/// let cutoff = Cutoff::new(8.0, 10.0).unwrap();
+/// let list = VerletList::new(Exclusions::of(decane.molecule()), cutoff);
+/// let mut uff = Uff::assign_over(decane.all_atom(), list).unwrap();
+/// let settled = minimise(&mut uff, decane.positions(), Limits::default()).unwrap();
+/// assert!(settled.converged);
+/// ```
 #[derive(Debug, Clone, PartialEq)]
-pub struct Uff {
+pub struct Uff<N = FixedPairs> {
     types: AtomMap<&'static str>,
+    bonded: Bonded,
+    van_der_waals: NonBonded<LennardJones, N>,
+}
+
+/// The terms of [`Uff`] that depend on the bonds: the bond, angle,
+/// torsion and inversion terms, as a [`Potential`].
+///
+/// [`Uff::into_parts`] returns one. Use it to combine the bonded terms
+/// of UFF with different non-bonded terms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bonded {
+    atoms: usize,
     bonds: Vec<Stretch>,
     angles: Vec<Bend>,
     torsions: Vec<Torsion>,
     inversions: Vec<Inversion>,
-    contacts: Vec<Contact>,
 }
 
 /// The error for atoms that the force field has no parameters for.
@@ -100,7 +134,7 @@ impl Energy {
     }
 }
 
-impl Uff {
+impl Uff<FixedPairs> {
     /// Assigns the parameters for a molecule, with a van der Waals term
     /// for [every pair](Contacts::All) of atoms.
     ///
@@ -127,7 +161,61 @@ impl Uff {
     /// Returns [`Unparameterised`] if an atom matches no UFF atom type.
     /// The error lists every such atom.
     pub fn assign_with(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameterised> {
-        assign(all_atom, contacts)
+        Uff::assign_over(all_atom, contacts.pairs(all_atom))
+    }
+}
+
+impl<N: Neighbours> Uff<N> {
+    /// Assigns the parameters for a molecule, with van der Waals terms
+    /// for the pairs of atoms in `neighbours`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Unparameterised`] if an atom matches no UFF atom type.
+    /// The error lists every such atom.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `neighbours` is not for the number of atoms of the
+    /// molecule.
+    pub fn assign_over(all_atom: AllAtom<'_>, neighbours: N) -> Result<Uff<N>, Unparameterised> {
+        let (types, bonded, van_der_waals) = assign(all_atom)?;
+        Ok(Uff {
+            types,
+            bonded,
+            van_der_waals: van_der_waals.over(neighbours),
+        })
+    }
+
+    /// Returns the same force field with van der Waals terms for the
+    /// pairs of atoms in `neighbours`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `neighbours` is not for the number of atoms of this
+    /// force field.
+    pub fn with_neighbours<M: Neighbours>(self, neighbours: M) -> Uff<M> {
+        Uff {
+            types: self.types,
+            bonded: self.bonded,
+            van_der_waals: self.van_der_waals.into_parts().0.over(neighbours),
+        }
+    }
+
+    /// Returns the neighbour list of the van der Waals terms.
+    pub fn neighbours(&self) -> &N {
+        self.van_der_waals.neighbours()
+    }
+
+    /// Returns the bonded terms and the van der Waals terms as two
+    /// potentials. Their sum is this force field.
+    ///
+    /// Use this to replace or extend one of the two. For example, a
+    /// tuple of the [`LennardJones`] term and a
+    /// [`Coulomb`](crate::Coulomb) term is a pair term that uses one
+    /// neighbour list for both.
+    pub fn into_parts(self) -> (Bonded, NonBonded<LennardJones, N>) {
+        (self.bonded, self.van_der_waals)
     }
 
     /// Returns the UFF atom type assigned to each atom, for example
@@ -143,12 +231,20 @@ impl Uff {
     ///
     /// Panics if the length of `positions` is not equal to the number of
     /// atoms of this force field.
-    pub fn terms(&self, positions: &[Point3]) -> Energy {
-        self.evaluate(positions, None)
+    pub fn terms(&mut self, positions: &[Point3]) -> Energy {
+        Energy {
+            van_der_waals: self.van_der_waals.energy(positions),
+            ..self.bonded.evaluate(positions, None)
+        }
     }
+}
 
+impl Bonded {
+    /// Returns the energy with the atoms at `at`, divided by kind of
+    /// term. The van der Waals energy is zero. If `forces` is not
+    /// `None`, adds the force on each atom to it.
     fn evaluate(&self, at: &[Point3], mut forces: Option<&mut [Vec3]>) -> Energy {
-        assert_eq!(at.len(), self.types.len(), "positions for other atoms");
+        assert_eq!(at.len(), self.atoms, "positions for other atoms");
         if let Some(forces) = &forces {
             assert_eq!(forces.len(), at.len(), "forces for other atoms");
         }
@@ -234,33 +330,32 @@ impl Uff {
             push(term.axis, on_axis * -slope);
             push(term.centre, (ga + gb + on_axis) * slope);
         }
-
-        for term in &self.contacts {
-            let step = at[term.b] - at[term.a];
-            let squared = step.length_squared();
-            if squared == 0.0 {
-                // The two atoms are at the same position. The repulsion is
-                // infinite, and the force has no direction.
-                energy.van_der_waals = f64::INFINITY;
-                push(term.a, UNDEFINED);
-                push(term.b, UNDEFINED);
-                continue;
-            }
-            let sixth = (term.distance * term.distance / squared).powi(3);
-            energy.van_der_waals += term.depth * (sixth * sixth - 2.0 * sixth);
-            // The derivative of the energy along the line between the atoms,
-            // divided by the distance.
-            let slope = -12.0 * term.depth * (sixth * sixth - sixth) / squared;
-            push(term.a, step * slope);
-            push(term.b, step * -slope);
-        }
         energy
     }
 }
 
-impl Potential for Uff {
+impl<N: Neighbours> Potential for Uff<N> {
     fn atoms(&self) -> usize {
         self.types.len()
+    }
+
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+        let bonded = self.bonded.evaluate(positions, Some(forces));
+        Energy {
+            van_der_waals: self.van_der_waals.add_forces(positions, forces),
+            ..bonded
+        }
+        .total()
+    }
+
+    fn energy(&mut self, positions: &[Point3]) -> f64 {
+        self.terms(positions).total()
+    }
+}
+
+impl Potential for Bonded {
+    fn atoms(&self) -> usize {
+        self.atoms
     }
 
     fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
@@ -375,15 +470,6 @@ struct Inversion {
     c0: f64,
     c1: f64,
     c2: f64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Contact {
-    a: usize,
-    b: usize,
-    /// The distance of minimum energy, in ångströms.
-    distance: f64,
-    depth: f64,
 }
 
 /// The coordination geometry of a UFF atom type.
@@ -539,7 +625,11 @@ fn is_chalcogen(row: &Row) -> bool {
     element_of(row).is_some_and(|element| element.group().number() == 16)
 }
 
-fn assign(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameterised> {
+/// Returns the atom type of each atom, the bonded terms and the van der
+/// Waals pair term of a molecule.
+fn assign(
+    all_atom: AllAtom<'_>,
+) -> Result<(AtomMap<&'static str>, Bonded, LennardJones), Unparameterised> {
     let molecule = all_atom.molecule();
     let rows = types(all_atom)?;
     let of = |atom: AtomRef<'_>| rows[atom.id().index()];
@@ -714,22 +804,17 @@ fn assign(all_atom: AllAtom<'_>, contacts: Contacts) -> Result<Uff, Unparameteri
         }
     }
 
-    let contacts = contacts::pairs(all_atom, contacts)
-        .into_iter()
-        .map(|(a, b)| Contact {
-            a,
-            b,
-            distance: (rows[a].x1 * rows[b].x1).sqrt(),
-            depth: (rows[a].d1 * rows[b].d1).sqrt(),
-        })
-        .collect();
-
-    Ok(Uff {
-        types: rows.iter().map(|row| row.label).collect(),
+    let bonded = Bonded {
+        atoms: rows.len(),
         bonds,
         angles,
         torsions,
         inversions,
-        contacts,
-    })
+    };
+    let van_der_waals = LennardJones::new(rows.iter().map(|row| (row.x1, row.d1)));
+    Ok((
+        rows.iter().map(|row| row.label).collect(),
+        bonded,
+        van_der_waals,
+    ))
 }

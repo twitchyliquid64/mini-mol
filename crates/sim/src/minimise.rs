@@ -476,12 +476,7 @@ mod tests {
 
     #[test]
     fn an_energy_that_is_not_a_number_does_not_converge() {
-        let found = minimise(
-            Broken { force: Vec3::ZERO },
-            &one_atom(),
-            Limits::default(),
-        )
-        .unwrap();
+        let found = minimise(Broken { force: Vec3::ZERO }, &one_atom(), Limits::default()).unwrap();
         assert!(!found.converged);
         assert_eq!(found.steps, 0);
     }

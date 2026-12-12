@@ -555,11 +555,40 @@ let now = simulation.positions().unwrap();
 assert!(Conformer::new(ethanol.molecule(), &now).is_ok());
 ```
 
+Each part of a simulation is a trait, so you can replace it: the minimisation method (`Minimiser`), the integrator (`Integrator`), the pair terms (`PairTerm`) and the neighbour list (`Neighbours`). Use a neighbour list with a cutoff, a different minimiser and a thermostat (`mm-sim`):
+
+```rust
+use mm_sim::{
+    Cutoff, Exclusions, Langevin, Limits, Simulation, SteepestDescent, Uff, VerletList, minimise_with,
+};
+use mm_space::{AllAtom, Conformer, add_hydrogens};
+
+let decane = mm_parse::smiles::parse("CCCCCCCCCC").unwrap().into_molecule();
+let guess = mm_layout::layout(&decane).to_3d_guess().unwrap();
+let decane = add_hydrogens(Conformer::new(&decane, &guess).unwrap()).unwrap();
+
+// Van der Waals terms only for the pairs within 10 Å. The terms decrease to zero
+// between 8 Å and 10 Å. The list updates as the atoms move.
+let list = VerletList::new(Exclusions::of(decane.molecule()), Cutoff::new(8.0, 10.0).unwrap());
+let mut uff = Uff::assign_over(decane.all_atom(), list).unwrap();
+
+// Minimise by steepest descent in place of FIRE, the default.
+let limits = Limits { steps: 5000, ..Limits::default() };
+let settled = minimise_with(SteepestDescent::new(), &mut uff, decane.positions(), limits).unwrap();
+
+// Run dynamics at a constant temperature of 300 K, with a friction of 0.01 per fs.
+let start = Conformer::new(decane.molecule(), &settled.positions).unwrap();
+let thermostat = Langevin::new(300.0, 0.01, 42);
+let mut simulation = Simulation::with(thermostat, &mut uff, AllAtom::new(start).unwrap());
+simulation.run(200, 0.5);
+assert!(simulation.temperature() > 0.0);
+```
+
 Calculate the potential and the field of the partial charges, and compare them with Hartree–Fock (`mm-sim`, `mm-qm`):
 
 ```rust
 use mm_qm::{DEBYE, HARTREE, hartree_fock};
-use mm_sim::{Contacts, Coulomb, Limits, PointCharges, Potential, Uff, minimise};
+use mm_sim::{Contacts, Coulomb, Limits, PairTerm, PointCharges, Potential, Uff, minimise};
 use mm_space::{Conformer, Point3, Positions, Vec3, add_hydrogens};
 
 // Water: an oxygen at the origin. `add_hydrogens` places the two hydrogens.
@@ -596,7 +625,9 @@ let points = [[-1.9, 0.3, 0.0], [-0.6, -0.5, 0.0], [0.6, 0.4, 0.0], [0.5, 1.6, 0
 let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
 let mut uff = Uff::assign(glycine.all_atom()).unwrap();
-let mut coulomb = Coulomb::new(&PointCharges::gasteiger(glycine.all_atom()), Contacts::All);
+// A pair term has the charges. A neighbour list selects the pairs.
+let charges = PointCharges::gasteiger(glycine.all_atom());
+let mut coulomb = Coulomb::new(&charges).over(Contacts::All.pairs(glycine.all_atom()));
 assert!(coulomb.energy(glycine.positions().as_slice()) < 0.0); // the two charged ends attract
 let settled = minimise((&mut uff, &mut coulomb), glycine.positions(), Limits::default()).unwrap();
 assert!(Conformer::new(glycine.molecule(), &settled.positions).is_ok());

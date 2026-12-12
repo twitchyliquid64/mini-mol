@@ -15,8 +15,11 @@ use mm_core::Molecule;
 use mm_draw::Rgb;
 use mm_parse::molfile::{self, Header};
 use mm_parse::{sdf, smiles, xyz};
-use mm_sim::{Contacts, Coulomb, Minimisation, PointCharges, Potential, Uff};
-use mm_space::{Conformer, Point3, Vec3, add_hydrogens};
+use mm_sim::uff::Bonded;
+use mm_sim::{
+    Coulomb, FixedPairs, LennardJones, Minimisation, NonBonded, PairTerm, PointCharges, Uff,
+};
+use mm_space::{Conformer, add_hydrogens};
 
 use crate::Json;
 use crate::report::smiles_error;
@@ -143,7 +146,7 @@ impl Electrostatics {
     /// Returns the electrostatic term for `charges`, or `None` if there
     /// is no term.
     fn term(self, charges: &PointCharges<'_>) -> Option<Coulomb> {
-        let vacuum = || Coulomb::new(charges, Contacts::All);
+        let vacuum = || Coulomb::new(charges);
         match self {
             Electrostatics::None => None,
             Electrostatics::Vacuum => Some(vacuum()),
@@ -152,27 +155,13 @@ impl Electrostatics {
     }
 }
 
-/// The energy that a relaxation minimises: the Universal Force Field, and
-/// the electrostatic term if there is one.
-#[derive(Debug, Clone)]
-struct ForceField {
-    uff: Uff,
-    coulomb: Option<Coulomb>,
-}
-
-impl Potential for ForceField {
-    fn atoms(&self) -> usize {
-        self.uff.atoms()
-    }
-
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
-        let coulomb = self
-            .coulomb
-            .as_mut()
-            .map_or(0.0, |coulomb| coulomb.add_forces(positions, forces));
-        self.uff.add_forces(positions, forces) + coulomb
-    }
-}
+/// The energy that a relaxation minimises: the bonded terms of the
+/// Universal Force Field, and its van der Waals term with the
+/// electrostatic term, if there is one, between every pair of atoms.
+type ForceField = (
+    Bonded,
+    NonBonded<(LennardJones, Option<Coulomb>), FixedPairs>,
+);
 
 /// A minimisation in progress: a molecule with every hydrogen as an atom,
 /// the state of the minimisation, and the tolerance at which it converges.
@@ -278,8 +267,11 @@ impl Relaxation {
                 ("aromatic", bond.is_aromatic().into()),
             ])
         }));
+        let (bonded, van_der_waals) = uff.into_parts();
+        let (van_der_waals, pairs) = van_der_waals.into_parts();
+        let non_bonded = (van_der_waals, coulomb).over(pairs);
         let relaxation = Relaxation {
-            minimisation: Minimisation::new(ForceField { uff, coulomb }, &facing),
+            minimisation: Minimisation::new((bonded, non_bonded), &facing),
             molecule: with_hydrogens.into_parts().0,
             title: parsed.name().unwrap_or("").to_owned(),
             tolerance,
@@ -351,7 +343,9 @@ impl Relaxation {
     }
 
     fn state(&self) -> State {
-        if !self.minimisation.energy().is_finite() || !self.minimisation.points().iter().all(|p| p.is_finite()) {
+        if !self.minimisation.energy().is_finite()
+            || !self.minimisation.points().iter().all(|p| p.is_finite())
+        {
             State::Diverged
         } else if self.minimisation.force() <= self.tolerance.get() {
             State::Converged
@@ -370,7 +364,11 @@ impl Relaxation {
         let stereo_kept = positions
             .as_ref()
             .is_some_and(|positions| Conformer::new(&self.molecule, positions).is_ok());
-        let points = self.minimisation.points().iter().flat_map(|p| [p.x, p.y, p.z]);
+        let points = self
+            .minimisation
+            .points()
+            .iter()
+            .flat_map(|p| [p.x, p.y, p.z]);
         Json::object([
             ("steps", self.minimisation.steps().into()),
             ("energy", self.minimisation.energy().into()),

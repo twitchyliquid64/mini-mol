@@ -5,7 +5,10 @@ mod common;
 
 use common::{Reference, references};
 use mm_core::AtomMap;
-use mm_sim::{COULOMB, Contacts, Coulomb, Limits, PointCharges, Potential, Uff, minimise};
+use mm_sim::{
+    COULOMB, Contacts, Coulomb, FixedPairs, Limits, NonBonded, PairTerm, PointCharges, Potential,
+    Uff, minimise,
+};
 use mm_space::{AllAtom, Conformer, Point3, Rigid, Vec3};
 
 fn reference(smiles: &str) -> Reference {
@@ -21,8 +24,8 @@ fn all_atom(reference: &Reference) -> AllAtom<'_> {
 }
 
 /// The energy of a molecule's Gasteiger charges, between every pair.
-fn gasteiger(all_atom: AllAtom<'_>) -> Coulomb {
-    Coulomb::new(&PointCharges::gasteiger(all_atom), Contacts::All)
+fn gasteiger(all_atom: AllAtom<'_>) -> NonBonded<Coulomb, FixedPairs> {
+    Coulomb::new(&PointCharges::gasteiger(all_atom)).over(Contacts::All.pairs(all_atom))
 }
 
 const AXES: [Vec3; 3] = [
@@ -113,12 +116,13 @@ fn each_force_is_the_negative_gradient_of_the_energy() {
         .flat_map(|smiles| [(smiles, false), (smiles, true)]);
     for (smiles, screened) in cases {
         let molecule = reference(smiles);
-        let vacuum = gasteiger(all_atom(&molecule));
-        let mut coulomb = if screened {
+        let (vacuum, pairs) = gasteiger(all_atom(&molecule)).into_parts();
+        let term = if screened {
             vacuum.in_distance_dielectric(4.0)
         } else {
             vacuum
         };
+        let mut coulomb = term.over(pairs);
         let at = molecule.positions.as_slice().to_vec();
         let mut forces = vec![Vec3::ZERO; at.len()];
         let energy = coulomb.add_forces(&at, &mut forces);
@@ -157,23 +161,28 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
         .collect();
     let [a, b] = hydrogens[..] else { panic!() };
     let expected = COULOMB * charges.charge(a) * charges.charge(b) / all.distance(a, b);
-    let mut coulomb = Coulomb::new(&charges, Contacts::All);
+    let pairs = Contacts::All.pairs(all);
+    let mut coulomb = Coulomb::new(&charges).over(pairs.clone());
     let energy = coulomb.energy(peroxide.positions.as_slice());
     assert!((energy - expected).abs() < 1e-9 && energy > 0.0);
 
     // In water, the energy is 80 times smaller.
-    let mut in_water = coulomb.clone().in_dielectric(80.0);
+    let mut in_water = Coulomb::new(&charges)
+        .in_dielectric(80.0)
+        .over(pairs.clone());
     let wet = in_water.energy(peroxide.positions.as_slice());
     assert!((wet - energy / 80.0).abs() < 1e-12);
 
     // In a medium whose permittivity is twice the distance, the energy
     // is smaller by that factor.
-    let mut screened = coulomb.clone().in_distance_dielectric(2.0);
+    let mut screened = Coulomb::new(&charges)
+        .in_distance_dielectric(2.0)
+        .over(pairs);
     let damped = screened.energy(peroxide.positions.as_slice());
     assert!((damped - energy / (2.0 * all.distance(a, b))).abs() < 1e-12);
 
     // The potential ignores pairs beyond the cutoff.
-    let mut near = Coulomb::new(&charges, Contacts::Within(0.5));
+    let mut near = Coulomb::new(&charges).over(Contacts::Within(0.5).pairs(all));
     assert_eq!(near.energy(peroxide.positions.as_slice()), 0.0);
     assert_eq!(coulomb.atoms(), 4);
 }

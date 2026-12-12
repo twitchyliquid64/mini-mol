@@ -5,8 +5,8 @@ mod common;
 use common::{Reference, references};
 use mm_core::Element;
 use mm_sim::{
-    Contacts, Langevin, Limits, Minimisation, Potential, Simulation, SteepestDescent, Uff, minimise,
-    minimise_with,
+    Contacts, Langevin, Limits, Minimisation, Potential, Simulation, SteepestDescent, Uff,
+    minimise, minimise_with,
 };
 use mm_space::{
     AllAtom, CLASH_TOLERANCE, Conformer, Point3, Positions, Vec3, add_hydrogens, clashes,
