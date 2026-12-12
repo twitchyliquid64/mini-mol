@@ -2,8 +2,6 @@
 
 use mm_core::{AtomId, AtomMap, Molecule};
 
-use crate::rebuild::rebuild;
-
 /// Returns the molecule made of `atoms` and the bonds of `mol` between
 /// them.
 ///
@@ -26,5 +24,5 @@ pub fn fragment(mol: &Molecule, atoms: &[AtomId]) -> Molecule {
     for &id in atoms {
         keep[id] = true;
     }
-    rebuild(mol, |atom| keep[atom.id()].then_some(*atom))
+    mol.with_atoms(|atom| keep[atom.id()].then_some(*atom))
 }

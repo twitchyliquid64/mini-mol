@@ -3,8 +3,6 @@
 
 use mm_core::{Atom, AtomRef, Molecule};
 
-use crate::rebuild::rebuild;
-
 /// Returns `mol` with each charge removed that a change in hydrogen count
 /// can remove.
 ///
@@ -38,7 +36,7 @@ use crate::rebuild::rebuild;
 /// function gives the cation `C[N+](C)(C)CC(=O)O`, and `uncharge` gives the
 /// zwitterion unchanged.
 pub fn neutralise(mol: &Molecule) -> Molecule {
-    rebuild(mol, |atom| {
+    mol.with_atoms(|atom| {
         Some(match neutral_hydrogens(atom) {
             Some(hydrogens) => Atom {
                 charge: 0,

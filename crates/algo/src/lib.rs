@@ -100,7 +100,6 @@ mod huckel;
 mod neutral;
 mod numbering;
 mod reactivity;
-mod rebuild;
 
 pub use charges::partial_charges;
 pub use cip::{CentreLabel, CipLabels, DoubleBondLabel, cip_labels};

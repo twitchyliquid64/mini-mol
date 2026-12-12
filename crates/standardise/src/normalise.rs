@@ -9,7 +9,6 @@ use mm_query::{MatchOptions, Target, Uniqueness};
 
 use crate::StandardiseOptions;
 use crate::data::normalisations::NORMALISATIONS;
-use crate::fold::fold_hydrogens;
 use crate::rules::{Compiled, Order, Rule};
 
 /// A neutral nitrogen with the valence 5 and a double bond to a neutral
@@ -88,7 +87,7 @@ pub fn normalise(
     molecule: &Molecule,
     options: StandardiseOptions,
 ) -> Result<Molecule, UnknownHydrogens> {
-    let mut current = fold_hydrogens(molecule)?;
+    let mut current = molecule.fold_hydrogens()?.into_molecule();
     // The results of earlier rules. A result that occurs again is not
     // used, so two rules that reverse each other cannot repeat without end.
     let mut seen: HashSet<String> = HashSet::new();

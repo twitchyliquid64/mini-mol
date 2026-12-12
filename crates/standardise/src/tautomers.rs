@@ -15,7 +15,6 @@ use mm_query::{
 
 use crate::StandardiseOptions;
 use crate::data::tautomers::{TRANSFORMS, Transform};
-use crate::fold::fold_hydrogens;
 use crate::score::tautomer_score;
 
 /// The transforms of [`TRANSFORMS`], in the same order.
@@ -445,7 +444,7 @@ pub fn tautomers(
     molecule: &Molecule,
     options: StandardiseOptions,
 ) -> Result<Tautomers, UnknownHydrogens> {
-    let folded = fold_hydrogens(molecule)?;
+    let folded = molecule.fold_hydrogens()?.into_molecule();
     let start = folded.without_stereo(|_| true, |_| true);
     let name = smiles::write_canonical(&start).expect("the hydrogen counts are known");
     let mut search = Search {

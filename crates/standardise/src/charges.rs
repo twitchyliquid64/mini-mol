@@ -5,7 +5,7 @@ use std::cell::LazyCell;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use mm_core::{Atom, AtomId, AtomMap, Element, Hydrogens, Molecule, MoleculeBuilder};
+use mm_core::{Atom, AtomId, AtomMap, Element, Molecule};
 use mm_core::{CanonicalRanking, UnknownHydrogens};
 use mm_parse::smarts;
 use mm_query::{MatchOptions, Query, Target};
@@ -15,7 +15,6 @@ use crate::data::charges::{
     CHARGE_CORRECTIONS, EARLY_ATOMS, NEGATIVE, NEGATIVE_ACID, POSITIVE_WITH_HYDROGEN,
     POSITIVE_WITHOUT_HYDROGEN,
 };
-use crate::fold::fold_hydrogens;
 
 /// Parses a pattern of a constant table.
 ///
@@ -75,16 +74,6 @@ static CORRECTIONS: LazyLock<Vec<(Query, i8)>> = LazyLock::new(|| {
 /// ([`EARLY_ATOMS`]).
 fn is_early(element: Element) -> bool {
     EARLY_ATOMS.contains(&element.atomic_number())
-}
-
-/// Returns a copy of `molecule` with the atoms of `atoms`. The bonds do not
-/// change. Stereo is kept as [`MoleculeBuilder::append`] keeps it.
-fn with_atoms(molecule: &Molecule, atoms: &AtomMap<Atom>) -> Molecule {
-    let mut builder = MoleculeBuilder::new();
-    builder.append(molecule, |atom| Some(atoms[atom.id()]));
-    builder
-        .build(Hydrogens::AsStated)
-        .expect("a copy of a valid molecule with the same bonds")
 }
 
 /// Returns the sum of the charges of the atoms of `molecule`.
@@ -149,7 +138,7 @@ fn changed(atom: Atom, charge: i8, hydrogens: i8) -> Atom {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = fold_hydrogens(molecule)?;
+    let folded = molecule.fold_hydrogens()?.into_molecule();
     let target = Target::new(&folded).expect("the hydrogen counts are known");
     // Each pattern is one atom, so each match is one atom.
     let found = |pattern: &Query| {
@@ -246,7 +235,7 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
             }
         }
     }
-    Ok(with_atoms(&folded, &atoms))
+    Ok(folded.with_atoms(|atom| Some(atoms[atom.id()])))
 }
 
 /// Returns `molecule` with its hydrogens moved so that the strongest acids
@@ -282,7 +271,7 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn reionise(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = fold_hydrogens(molecule)?;
+    let folded = molecule.fold_hydrogens()?.into_molecule();
     let start = total_charge(&folded);
     let mut current = corrected(&folded);
 
@@ -321,7 +310,7 @@ fn corrected(molecule: &Molecule) -> Molecule {
             atoms[found.atoms()[0]].charge = *charge;
         }
     }
-    with_atoms(molecule, &atoms)
+    molecule.with_atoms(|atom| Some(atoms[atom.id()]))
 }
 
 /// Returns `molecule` after each atom of `moves` gains (`1`) or loses
@@ -335,7 +324,7 @@ pub(crate) fn moved(
     for (id, by) in moves {
         atoms[id] = changed(atoms[id], by, by);
     }
-    with_atoms(molecule, &atoms)
+    molecule.with_atoms(|atom| Some(atoms[atom.id()]))
 }
 
 /// Finds the strongest acid of `molecule` that has its hydrogen.

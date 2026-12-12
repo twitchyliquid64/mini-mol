@@ -14,7 +14,6 @@ use mm_query::{MatchOptions, Query, Target};
 
 use crate::data::metals::{METAL_TO_N_O_F, METAL_TO_NON_METAL};
 use crate::data::valences::valences;
-use crate::fold::fold_hydrogens;
 
 /// The two patterns of a bond to remove. The metal is the first atom of
 /// each pattern.
@@ -113,7 +112,7 @@ fn is_over_valent(atom: AtomRef<'_>) -> bool {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn disconnect_metals(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = fold_hydrogens(molecule)?;
+    let folded = molecule.fold_hydrogens()?.into_molecule();
     let target = Target::new(&folded).expect("the hydrogen counts are known");
 
     let mut removed: BondMap<bool> = BondMap::new(&folded, false);

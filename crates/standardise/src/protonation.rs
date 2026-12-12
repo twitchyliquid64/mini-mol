@@ -9,7 +9,6 @@ use mm_query::{MatchOptions, Query, Target, Uniqueness};
 
 use crate::charges::{moved, pattern};
 use crate::data::pka::{IONISABLE_GROUPS, SHIFTS};
-use crate::fold::fold_hydrogens;
 
 /// The pH of an aqueous solution, from 0 to 14.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
@@ -234,7 +233,7 @@ static GROUPS: LazyLock<Vec<Group>> = LazyLock::new(|| {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn ionisable_sites(molecule: &Molecule) -> Result<Vec<IonisableSite>, UnknownHydrogens> {
-    let neutral = mm_algo::neutralise(&fold_hydrogens(molecule)?);
+    let neutral = mm_algo::neutralise(&molecule.fold_hydrogens()?.into_molecule());
     Ok(sites_of(&neutral))
 }
 
@@ -328,7 +327,7 @@ fn sites_of(neutral: &Molecule) -> Vec<IonisableSite> {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn protonate(molecule: &Molecule, ph: Ph) -> Result<Protonation, UnknownHydrogens> {
-    let neutral = mm_algo::neutralise(&fold_hydrogens(molecule)?);
+    let neutral = mm_algo::neutralise(&molecule.fold_hydrogens()?.into_molecule());
     let sites = sites_of(&neutral);
     let titration = Titration::new(&neutral, &sites);
     let charged = titration.run(ph);

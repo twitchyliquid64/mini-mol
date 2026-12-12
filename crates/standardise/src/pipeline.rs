@@ -1,6 +1,6 @@
 //! The sequences of operations: [`cleanup`] and the parents.
 
-use mm_core::{Atom, BondEdit, Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens};
+use mm_core::{Atom, Molecule, UnknownHydrogens};
 
 use crate::{
     StandardiseOptions, canonical_tautomer, disconnect_metals, largest_fragment, normalise,
@@ -123,20 +123,13 @@ pub fn super_parent(
     options: StandardiseOptions,
 ) -> Result<Molecule, UnknownHydrogens> {
     let parent = charge_parent(molecule, options)?;
-    let mut builder = MoleculeBuilder::new();
-    builder.append_with(
-        &parent,
-        |atom| {
+    let plain = parent
+        .with_atoms(|atom| {
             Some(Atom {
                 isotope: None,
                 ..*atom
             })
-        },
-        |_| BondEdit::Keep,
-    );
-    let plain = builder
-        .build(Hydrogens::AsStated)
-        .expect("a copy of a valid molecule with the same bonds")
+        })
         .without_stereo(|_| true, |_| true);
     // RDKit applies the cleanup two times: one time in its tautomer parent
     // and one time as the last step of the super parent.

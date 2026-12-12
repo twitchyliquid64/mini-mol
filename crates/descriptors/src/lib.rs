@@ -48,9 +48,7 @@ mod tpsa;
 
 use std::sync::OnceLock;
 
-use mm_core::{
-    Atom, AtomId, AtomMap, AtomRef, BondMap, Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens,
-};
+use mm_core::{AtomId, AtomMap, AtomRef, BondMap, Molecule, UnknownHydrogens};
 use mm_query::Target;
 
 pub use crippen::Contribution;
@@ -86,8 +84,7 @@ impl Descriptors {
     /// atom is not known. Every descriptor needs the counts.
     /// [`Molecule::infer_hydrogens`] makes them known.
     pub fn new(molecule: &Molecule) -> Result<Descriptors, UnknownHydrogens> {
-        molecule.check_hydrogens()?;
-        let (folded_molecule, folded) = fold_hydrogens(molecule);
+        let (folded_molecule, folded) = molecule.fold_hydrogens()?.into_parts();
         let target = Target::new(&folded_molecule).expect("the hydrogen counts are known");
         let aromatic_bonds = folded_molecule
             .bonds()
@@ -134,36 +131,6 @@ impl Descriptors {
             .map(|atom| i32::from(atom.charge))
             .sum()
     }
-}
-
-/// Returns a copy of `molecule` in which each plain hydrogen atom is an
-/// implicit hydrogen of its neighbour, and the map from the atoms of
-/// `molecule` to the atoms of the copy.
-///
-/// The hydrogen counts of `molecule` must be known.
-fn fold_hydrogens(molecule: &Molecule) -> (Molecule, AtomMap<Option<AtomId>>) {
-    let mut builder = MoleculeBuilder::new();
-    let folded = builder.append(molecule, |atom| {
-        let plain = atom
-            .neighbours()
-            .filter(|neighbour| neighbour.is_plain_hydrogen())
-            .count();
-        let hydrogens = atom
-            .hydrogens
-            .expect("the caller checks the hydrogen counts");
-        let hydrogens = u8::try_from(plain)
-            .ok()
-            .and_then(|plain| hydrogens.checked_add(plain))
-            .expect("an atom has fewer than 256 hydrogens");
-        (!atom.is_plain_hydrogen()).then_some(Atom {
-            hydrogens: Some(hydrogens),
-            ..*atom
-        })
-    });
-    let copy = builder
-        .build(Hydrogens::AsStated)
-        .expect("a copy of a valid molecule with fewer atoms and the same bond orders");
-    (copy, folded)
 }
 
 /// Returns whether `atom` is a hydrogen atom of any kind.

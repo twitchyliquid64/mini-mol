@@ -11,7 +11,6 @@ use mm_query::{Query, Target};
 
 use crate::StandardiseOptions;
 use crate::data::fragments::FRAGMENTS;
-use crate::fold::fold_hydrogens;
 
 /// The patterns of [`FRAGMENTS`], in the same order.
 static PATTERNS: LazyLock<Vec<Query>> = LazyLock::new(|| {
@@ -48,7 +47,7 @@ static PATTERNS: LazyLock<Vec<Query>> = LazyLock::new(|| {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn remove_fragments(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = fold_hydrogens(molecule)?;
+    let folded = molecule.fold_hydrogens()?.into_molecule();
     let parts: Vec<(Vec<AtomId>, Molecule)> = components(&folded)
         .into_iter()
         .map(|atoms| {
@@ -129,7 +128,7 @@ pub fn largest_fragment(
     molecule: &Molecule,
     options: StandardiseOptions,
 ) -> Result<Molecule, UnknownHydrogens> {
-    let folded = fold_hydrogens(molecule)?;
+    let folded = molecule.fold_hydrogens()?.into_molecule();
     let largest = components(&folded)
         .into_iter()
         .map(|atoms| {

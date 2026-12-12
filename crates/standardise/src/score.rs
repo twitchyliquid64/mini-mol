@@ -7,7 +7,6 @@ use mm_parse::smarts;
 use mm_query::{MatchOptions, Query, Target};
 
 use crate::data::tautomer_scores::{AROMATIC_RING, CARBON_RING, HETERO_HYDROGEN, TERMS};
-use crate::fold::fold_hydrogens;
 
 /// The pattern and the score of each term of [`TERMS`], in the same order.
 static COMPILED: LazyLock<Vec<(Query, i32)>> = LazyLock::new(|| {
@@ -55,7 +54,7 @@ static COMPILED: LazyLock<Vec<(Query, i32)>> = LazyLock::new(|| {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn tautomer_score(molecule: &Molecule) -> Result<i32, UnknownHydrogens> {
-    let folded = fold_hydrogens(molecule)?;
+    let folded = molecule.fold_hydrogens()?.into_molecule();
     let target = Target::new(&folded).expect("the hydrogen counts are known");
     Ok(rings(&target) + substructures(&target) + hetero_hydrogens(&folded))
 }

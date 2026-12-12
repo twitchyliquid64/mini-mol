@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use mm_core::{Atom, AtomId, BondId, Hydrogens, Molecule, MoleculeBuilder};
+use mm_core::{Atom, AtomId, BondId, Molecule};
 use mm_layout::{Layout, WedgeStyle};
 use mm_space::Conformer;
 use thiserror::Error;
@@ -193,16 +193,14 @@ fn wavy_bond(molecule: &Molecule, centre: AtomId) -> Option<BondId> {
 /// Returns, for each atom, the implicit hydrogen count that the reader
 /// infers when the valence field is not set.
 fn inferred(molecule: &Molecule) -> Vec<u8> {
-    let mut builder = MoleculeBuilder::new();
-    builder.append(molecule, |atom| {
-        Some(Atom {
-            hydrogens: None,
-            ..*atom
+    let bare = molecule
+        .with_atoms(|atom| {
+            Some(Atom {
+                hydrogens: None,
+                ..*atom
+            })
         })
-    });
-    let bare = builder
-        .build(Hydrogens::Infer)
-        .expect("a copy of a built molecule");
+        .infer_hydrogens();
     bare.atoms()
         .map(|atom| {
             atom.hydrogens
