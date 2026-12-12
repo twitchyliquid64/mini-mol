@@ -186,10 +186,17 @@ impl<'a> PointCharges<'a> {
 ///
 /// The charges are fixed: they do not change when the atoms move. The
 /// medium between the atoms is vacuum unless you call
-/// [`in_dielectric`](Self::in_dielectric). The UFF parameters were not
+/// [`in_dielectric`](Self::in_dielectric) or
+/// [`in_distance_dielectric`](Self::in_distance_dielectric). The UFF
+/// parameters were not
 /// fitted together with charges, so the sum of the two potentials is
 /// approximate. Use it to see the qualitative effect of the charges on
 /// a conformation, not for quantitative energies.
+///
+/// In vacuum, two groups with opposite formal charges attract each other
+/// much more strongly than they do in a solvent, and a flexible molecule
+/// folds until they touch. To minimise a molecule without solvent, use
+/// [`in_distance_dielectric`](Self::in_distance_dielectric).
 ///
 /// # Examples
 ///
@@ -219,6 +226,19 @@ pub struct Coulomb {
     /// Each pair of atoms as two indices, and the energy of the pair at
     /// a distance of 1 Å, in kcal/mol.
     pairs: Vec<(usize, usize, f64)>,
+    screening: Screening,
+}
+
+/// How the relative permittivity of the medium depends on the distance
+/// between two charges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Screening {
+    /// The permittivity is the same at every distance. The energy of a
+    /// pair is proportional to `1/r`.
+    Constant,
+    /// The permittivity is proportional to the distance. The energy of a
+    /// pair is proportional to `1/r²`.
+    Distance,
 }
 
 impl Coulomb {
@@ -241,6 +261,7 @@ impl Coulomb {
         Coulomb {
             atoms: all_atom.len(),
             pairs,
+            screening: Screening::Constant,
         }
     }
 
@@ -251,6 +272,41 @@ impl Coulomb {
         for pair in &mut self.pairs {
             pair.2 /= permittivity;
         }
+        self
+    }
+
+    /// Returns the same potential in a medium whose relative permittivity
+    /// increases with distance: `slope` multiplied by the distance
+    /// between the two charges in ångströms. The energy of a pair is then
+    /// proportional to `1/r²`, not to `1/r`.
+    ///
+    /// This is a simple model of a solvent that is not there. Two charges
+    /// that are close interact almost as in vacuum, and two charges that
+    /// are far apart interact weakly, as if solvent were between them. A
+    /// common value of `slope` is 4.
+    ///
+    /// ```
+    /// use mm_sim::{Contacts, Coulomb, PointCharges, Potential};
+    /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+    ///
+    /// // A sodium ion and a chloride ion, 5 Å apart.
+    /// let salt = mm_parse::smiles::parse("[Na+].[Cl-]").unwrap().into_molecule();
+    /// let points = [[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
+    /// let positions = Positions::from_points(points.map(Point3::from)).unwrap();
+    /// let salt = add_hydrogens(Conformer::new(&salt, &positions).unwrap()).unwrap();
+    ///
+    /// let charges = PointCharges::gasteiger(salt.all_atom());
+    /// let vacuum = Coulomb::new(&charges, Contacts::All);
+    /// let screened = vacuum.clone().in_distance_dielectric(4.0);
+    /// // At 5 Å the relative permittivity is 20.
+    /// let at = salt.positions().as_slice();
+    /// assert!((screened.energy(at) - vacuum.energy(at) / 20.0).abs() < 1e-9);
+    /// ```
+    pub fn in_distance_dielectric(mut self, slope: f64) -> Coulomb {
+        for pair in &mut self.pairs {
+            pair.2 /= slope;
+        }
+        self.screening = Screening::Distance;
         self
     }
 }
@@ -274,8 +330,18 @@ impl Potential for Coulomb {
                 forces[b] += UNDEFINED;
                 continue;
             }
-            energy += strength / length;
-            let push = step * (strength / length.powi(3));
+            // `push` is the negative gradient of the pair energy with
+            // respect to the position of atom `a`.
+            let push = match self.screening {
+                Screening::Constant => {
+                    energy += strength / length;
+                    step * (strength / length.powi(3))
+                }
+                Screening::Distance => {
+                    energy += strength / length.powi(2);
+                    step * (2.0 * strength / length.powi(4))
+                }
+            };
             forces[a] += push;
             forces[b] -= push;
         }

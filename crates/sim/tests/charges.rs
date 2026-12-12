@@ -108,9 +108,17 @@ fn given_charges_give_the_coulomb_potential_and_field() {
 
 #[test]
 fn each_force_is_the_negative_gradient_of_the_energy() {
-    for smiles in ["CC(=O)[O-]", "NCC(=O)O", "C[N+](C)(C)C"] {
+    let cases = ["CC(=O)[O-]", "NCC(=O)O", "C[N+](C)(C)C"]
+        .into_iter()
+        .flat_map(|smiles| [(smiles, false), (smiles, true)]);
+    for (smiles, screened) in cases {
         let molecule = reference(smiles);
-        let coulomb = gasteiger(all_atom(&molecule));
+        let vacuum = gasteiger(all_atom(&molecule));
+        let coulomb = if screened {
+            vacuum.in_distance_dielectric(4.0)
+        } else {
+            vacuum
+        };
         let at = molecule.positions.as_slice().to_vec();
         let mut forces = vec![Vec3::ZERO; at.len()];
         let energy = coulomb.add_forces(&at, &mut forces);
@@ -124,7 +132,7 @@ fn each_force_is_the_negative_gradient_of_the_energy() {
                 let slope = (coulomb.energy(&up) - coulomb.energy(&down)) / (2.0 * h);
                 assert!(
                     (forces[atom].dot(axis) + slope).abs() < 1e-5,
-                    "{smiles} atom {atom}"
+                    "{smiles} atom {atom} screened {screened}"
                 );
             }
         }
@@ -157,6 +165,12 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
     let in_water = coulomb.clone().in_dielectric(80.0);
     let wet = in_water.energy(peroxide.positions.as_slice());
     assert!((wet - energy / 80.0).abs() < 1e-12);
+
+    // In a medium whose permittivity is twice the distance, the energy
+    // is smaller by that factor.
+    let screened = coulomb.clone().in_distance_dielectric(2.0);
+    let damped = screened.energy(peroxide.positions.as_slice());
+    assert!((damped - energy / (2.0 * all.distance(a, b))).abs() < 1e-12);
 
     // The potential ignores pairs beyond the cutoff.
     let near = Coulomb::new(&charges, Contacts::Within(0.5));
