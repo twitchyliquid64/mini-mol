@@ -1244,7 +1244,7 @@ mod tests {
             title: "alanine",
             comment: "",
         };
-        let text = mm_parse::molfile::write(&alanine, &header).unwrap();
+        let text = mm_parse::molfile::write(&alanine, header).unwrap();
         let report = describe(&text).to_string();
         assert!(report.starts_with(r#"{"ok":true,"input":""#), "{report}");
         assert!(report.contains(r#" alanine","name":"alanine""#), "{report}");
@@ -1259,7 +1259,7 @@ mod tests {
             title: "alanine",
             comment: "",
         };
-        let text = mm_parse::molfile::write(&alanine, &header)
+        let text = mm_parse::molfile::write(&alanine, header)
             .unwrap()
             .replace("V2000", "V3000");
         let report = describe(&text).to_string();

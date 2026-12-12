@@ -26,7 +26,7 @@ pub fn molfile(input: &str) -> Json {
         comment: "",
     };
     let layout = mm_layout::layout(parsed.molecule());
-    match molfile::write_flat(&layout, &header) {
+    match molfile::write_flat(&layout, header) {
         Ok(text) => Json::object([
             ("ok", true.into()),
             ("input", input.into()),
@@ -99,7 +99,7 @@ mod tests {
     fn a_molfile_is_read_as_its_smiles() {
         let text = mm_parse::molfile::write(
             &smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule(),
-            &Header {
+            Header {
                 title: "alanine",
                 comment: "",
             },

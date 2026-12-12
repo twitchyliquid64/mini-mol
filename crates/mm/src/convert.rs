@@ -130,15 +130,15 @@ fn write_one(entry: &Entry, format: Format, three_d: bool) -> Result<String, Str
             title => format!("{} {title}\n", smiles::write(&entry.molecule)),
         }),
         Format::Molfile | Format::Sdf => match (conformer, &entry.coordinates) {
-            (Some(conformer), _) => molfile::write_space(conformer, &header),
+            (Some(conformer), _) => molfile::write_space(conformer, header),
             (None, Coordinates::Flat(flat)) => {
                 let layout = flat
                     .clone()
                     .for_molecule(&entry.molecule)
                     .map_err(|e| e.to_string())?;
-                molfile::write_flat(&layout, &header)
+                molfile::write_flat(&layout, header)
             }
-            (None, _) => molfile::write_flat(&mm_layout::layout(&entry.molecule), &header),
+            (None, _) => molfile::write_flat(&mm_layout::layout(&entry.molecule), header),
         }
         .map_err(|e| e.to_string()),
         Format::Xyz => Ok(xyz::write(

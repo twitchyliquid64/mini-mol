@@ -99,7 +99,7 @@ impl<'a> Sequence<'a> {
                 };
                 sequence
                     .monomers()
-                    .and_then(|monomers| build::peptide(&monomers, &options))
+                    .and_then(|monomers| build::peptide(&monomers, options))
                     .map(|built| built.molecule)
             }
             Kind::Nucleic(kind) => {
@@ -108,7 +108,7 @@ impl<'a> Sequence<'a> {
                 // The prefix sets the sugar. A U in DNA builds a
                 // deoxyuridine, and a T in RNA builds a ribothymidine.
                 let sequence = NucleicSequence::new(kind, parsed.bases().iter().copied());
-                build::nucleic_acid(&sequence, &NucleicOptions::default())
+                build::nucleic_acid(&sequence, NucleicOptions::default())
                     .map(|built| built.molecule)
             }
         };

@@ -11,7 +11,7 @@
 //! use mm_bio::AminoAtom;
 //! use mm_core::Element;
 //!
-//! let built = build::peptide(&[Gly.into(), Ser.into()], &PeptideOptions::default()).unwrap();
+//! let built = build::peptide(&[Gly.into(), Ser.into()], PeptideOptions::default()).unwrap();
 //! assert_eq!(built.molecule.formula().to_string(), "C5H10N2O4");
 //!
 //! let oxygen = built.chain.atom(2, AminoAtom::OG).unwrap();
@@ -231,7 +231,7 @@ fn handed(smiles: &str, handedness: Handedness) -> String {
 ///   a bond and has no hydrogen to replace.
 pub fn peptide(
     residues: &[Monomer],
-    options: &PeptideOptions,
+    options: PeptideOptions,
 ) -> Result<Built<Residue>, BuildError> {
     let count = residues.len();
     let (cyclic, n_cap, c_cap) = match options.ends {
@@ -341,7 +341,7 @@ pub fn peptide(
 /// The default is a free hydroxyl group on the 5′ carbon of the first
 /// nucleotide and on the 3′ carbon of the last, with a phosphate between
 /// each adjacent pair.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct NucleicOptions {
     /// Whether the first nucleotide has a phosphate on its 5′ oxygen. A
     /// strand cut from a longer strand has one. So does a single
@@ -371,7 +371,7 @@ const fn sugar(kind: NucleicKind) -> &'static str {
 /// Returns [`BuildError::Unknown`] at the first unknown base (`N`).
 pub fn nucleic_acid(
     sequence: &NucleicSequence,
-    options: &NucleicOptions,
+    options: NucleicOptions,
 ) -> Result<Built<Nucleotide>, BuildError> {
     let count = sequence.len();
     let mut references: HashMap<Nucleobase, (Molecule, Nucleotide)> = HashMap::new();

@@ -41,7 +41,7 @@ pub struct Header<'a> {
 ///
 /// Returns [`TooLarge`] if the molecule has more than [`MAX_COUNT`] atoms
 /// or bonds.
-pub fn write(molecule: &Molecule, header: &Header<'_>) -> Result<String, TooLarge> {
+pub fn write(molecule: &Molecule, header: Header<'_>) -> Result<String, TooLarge> {
     let points = vec![[0.0; 3]; molecule.len()];
     block(
         molecule,
@@ -63,7 +63,7 @@ pub fn write(molecule: &Molecule, header: &Header<'_>) -> Result<String, TooLarg
 ///
 /// Returns [`TooLarge`] if the molecule has more than [`MAX_COUNT`] atoms
 /// or bonds.
-pub fn write_flat(layout: &Layout<'_>, header: &Header<'_>) -> Result<String, TooLarge> {
+pub fn write_flat(layout: &Layout<'_>, header: Header<'_>) -> Result<String, TooLarge> {
     let molecule = layout.molecule();
     let points: Vec<[f64; 3]> = layout
         .iter()
@@ -100,7 +100,7 @@ pub fn write_flat(layout: &Layout<'_>, header: &Header<'_>) -> Result<String, To
 ///
 /// Returns [`TooLarge`] if the molecule has more than [`MAX_COUNT`] atoms
 /// or bonds.
-pub fn write_space(conformer: Conformer<'_>, header: &Header<'_>) -> Result<String, TooLarge> {
+pub fn write_space(conformer: Conformer<'_>, header: Header<'_>) -> Result<String, TooLarge> {
     let molecule = conformer.molecule();
     let points: Vec<[f64; 3]> = conformer
         .positions()
@@ -217,7 +217,7 @@ fn first_line(text: &str) -> &str {
 /// Writes the Molfile.
 fn block(
     molecule: &Molecule,
-    header: &Header<'_>,
+    header: Header<'_>,
     points: &[[f64; 3]],
     dimension: Dimension,
     marks: &Marks,

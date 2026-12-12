@@ -35,7 +35,7 @@ fn monomers(sequence: &str) -> Vec<Monomer> {
     sequence.monomers().unwrap()
 }
 
-fn peptide(sequence: &str, options: &PeptideOptions) -> build::Built<mm_bio::Residue> {
+fn peptide(sequence: &str, options: PeptideOptions) -> build::Built<mm_bio::Residue> {
     build::peptide(&monomers(sequence), options).unwrap()
 }
 
@@ -58,7 +58,7 @@ const ALL: &str = "ACDEFGHIKLMNPQRSTVWY";
 #[test]
 fn a_built_peptide_has_its_sequence() {
     for sequence in ["G", "GA", "AG", "PPG", "GPW", ALL] {
-        let built = peptide(sequence, &PeptideOptions::default());
+        let built = peptide(sequence, PeptideOptions::default());
         assert!(
             built.molecule.is_same_molecule(&read(&written(sequence))),
             "{sequence}: {}",
@@ -76,7 +76,7 @@ fn the_returned_chain_is_the_chain_found() {
         handedness: Handedness::D,
         ..PeptideOptions::default()
     };
-    for options in [&PeptideOptions::default(), &capped, &ring, &mirrored] {
+    for options in [PeptideOptions::default(), capped, ring, mirrored] {
         for sequence in ["GA", "GSW", ALL] {
             let built = peptide(sequence, options);
             let found = peptides(&built.molecule).unwrap();
@@ -85,7 +85,7 @@ fn the_returned_chain_is_the_chain_found() {
         }
     }
     // One residue cannot make a ring, but it is still a chain.
-    let glycine = peptide("G", &capped);
+    let glycine = peptide("G", capped);
     assert_eq!(peptides(&glycine.molecule).unwrap()[0], glycine.chain);
 }
 
@@ -102,17 +102,17 @@ fn a_sequence_is_typed_or_read() {
     assert!("GBV".parse::<AminoSequence>().is_err());
 
     let options = PeptideOptions::default();
-    let built = build::peptide(&typed.monomers().unwrap(), &options).unwrap();
-    assert_eq!(built, peptide("GAV", &options));
+    let built = build::peptide(&typed.monomers().unwrap(), options).unwrap();
+    assert_eq!(built, peptide("GAV", options));
     assert_eq!(built.molecule.formula().to_string(), "C10H19N3O4");
     let by_hand: Vec<Monomer> = vec![Gly.into(), Ala.into(), Val.into()];
     assert_eq!(typed.monomers().unwrap(), by_hand);
-    assert_eq!(build::peptide(&by_hand, &options).unwrap(), built);
+    assert_eq!(build::peptide(&by_hand, options).unwrap(), built);
 }
 
 #[test]
 fn built_atoms_are_found_by_name() {
-    let built = peptide("GS", &PeptideOptions::default());
+    let built = peptide("GS", PeptideOptions::default());
     let (mol, chain) = (&built.molecule, &built.chain);
     let oxygen = chain.atom(2, AminoAtom::OG).unwrap();
     assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
@@ -134,21 +134,21 @@ fn the_chirality_is_as_requested() {
         handedness,
         ..PeptideOptions::default()
     };
-    let of = |options: &PeptideOptions| -> Vec<Chirality> {
+    let of = |options: PeptideOptions| -> Vec<Chirality> {
         let built = peptide("ATG", options);
         built.chain.units.iter().map(|r| r.chirality).collect()
     };
     use Chirality::{Achiral, D, L, Unstated};
-    assert_eq!(of(&hand(Handedness::L)), [L, L, Achiral]);
-    assert_eq!(of(&hand(Handedness::D)), [D, D, Achiral]);
+    assert_eq!(of(hand(Handedness::L)), [L, L, Achiral]);
+    assert_eq!(of(hand(Handedness::D)), [D, D, Achiral]);
     assert_eq!(
-        of(&hand(Handedness::Unstated)),
+        of(hand(Handedness::Unstated)),
         [Unstated, Unstated, Achiral]
     );
 
-    let l = peptide("ATG", &hand(Handedness::L)).molecule;
-    let d = peptide("ATG", &hand(Handedness::D)).molecule;
-    let unstated = peptide("ATG", &hand(Handedness::Unstated)).molecule;
+    let l = peptide("ATG", hand(Handedness::L)).molecule;
+    let d = peptide("ATG", hand(Handedness::D)).molecule;
+    let unstated = peptide("ATG", hand(Handedness::Unstated)).molecule;
     assert!(!l.is_same_molecule(&d));
     // D-threonine has both centres inverted. The mirror image is the same
     // SMILES with each @ and @@ swapped.
@@ -167,7 +167,7 @@ fn the_chirality_is_as_requested() {
 
 #[test]
 fn caps_rings_and_variants() {
-    let built = peptide("GA", &capped(Some(NCap::Acetyl), Some(CCap::Amide)));
+    let built = peptide("GA", capped(Some(NCap::Acetyl), Some(CCap::Amide)));
     assert!(
         built
             .molecule
@@ -178,10 +178,10 @@ fn caps_rings_and_variants() {
     for (cap, tail) in [(CCap::MethylAmide, "NC"), (CCap::MethylEster, "OC")] {
         let options = capped(Some(NCap::Formyl), Some(cap));
         let expected = read(&format!("O=CNCC(=O){tail}"));
-        assert!(peptide("G", &options).molecule.is_same_molecule(&expected));
+        assert!(peptide("G", options).molecule.is_same_molecule(&expected));
     }
 
-    let built = peptide("GAG", &cyclic());
+    let built = peptide("GAG", cyclic());
     assert!(built.chain.cyclic);
     assert!(
         built
@@ -193,7 +193,7 @@ fn caps_rings_and_variants() {
     use AminoAcid::Gly;
     let plain = PeptideOptions::default();
     let phospho = [Gly.into(), Variant::Phosphoserine.into(), Gly.into()];
-    let built = build::peptide(&phospho, &plain).unwrap();
+    let built = build::peptide(&phospho, plain).unwrap();
     assert_eq!(built.chain.units[1].variant(), Some(Variant::Phosphoserine));
     assert_eq!(built.chain.sequence(), "GSG");
     assert_eq!(built.molecule.formula().count(Element::Phosphorus), 1);
@@ -202,7 +202,7 @@ fn caps_rings_and_variants() {
     for variant in Variant::ALL {
         let monomer = Monomer::from(variant);
         assert_eq!(monomer.amino_acid(), variant.amino_acid());
-        let built = build::peptide(&[Gly.into(), monomer, Gly.into()], &plain).unwrap();
+        let built = build::peptide(&[Gly.into(), monomer, Gly.into()], plain).unwrap();
         assert_eq!(
             peptides(&built.molecule).unwrap()[0],
             built.chain,
@@ -218,7 +218,7 @@ fn build_errors_give_the_reason() {
     let unknown: AminoSequence = "GXA".parse().unwrap();
     assert_eq!(unknown.monomers(), Err(BuildError::Unknown(2)));
     assert_eq!(
-        build::peptide(&monomers("G"), &cyclic()).map(|built| built.molecule),
+        build::peptide(&monomers("G"), cyclic()).map(|built| built.molecule),
         Err(BuildError::RingTooShort)
     );
     assert_eq!(
@@ -226,7 +226,7 @@ fn build_errors_give_the_reason() {
         "position 2 is not known, so there is nothing to build there"
     );
     // An empty sequence builds the empty molecule.
-    let nothing = build::peptide(&[], &plain).unwrap();
+    let nothing = build::peptide(&[], plain).unwrap();
     assert!(nothing.molecule.is_empty() && nothing.chain.is_empty());
 }
 
@@ -281,7 +281,7 @@ fn a_built_strand_has_its_sequence() {
             let options = NucleicOptions {
                 five_prime_phosphate,
             };
-            let built = build::nucleic_acid(&typed, &options).unwrap();
+            let built = build::nucleic_acid(&typed, options).unwrap();
             let expected = read(&strand(sequence, sugar, five_prime_phosphate));
             assert!(
                 built.molecule.is_same_molecule_with(&expected, no_stereo),
@@ -299,7 +299,7 @@ fn a_built_strand_has_its_sequence() {
 #[test]
 fn strand_atoms_are_found_by_name() {
     let dna = NucleicSequence::of(NucleicKind::Dna, [Nucleobase::A, Nucleobase::T]);
-    let built = build::nucleic_acid(&dna, &NucleicOptions::default()).unwrap();
+    let built = build::nucleic_acid(&dna, NucleicOptions::default()).unwrap();
     let (mol, chain) = (&built.molecule, &built.chain);
     assert_eq!(chain.kind(), NucleicKind::Dna);
     // The phosphate between the two belongs to the second nucleotide. It is
@@ -329,13 +329,13 @@ fn strand_atoms_are_found_by_name() {
     let options = NucleicOptions {
         five_prime_phosphate: true,
     };
-    let built = build::nucleic_acid(&amp, &options).unwrap();
+    let built = build::nucleic_acid(&amp, options).unwrap();
     assert!(built.chain.atom(1, OP3).is_some());
     assert_eq!(built.molecule.formula().to_string(), "C10H14N5O7P");
 
     let unknown: NucleicSequence = "ANG".parse().unwrap();
     assert_eq!(
-        build::nucleic_acid(&unknown, &NucleicOptions::default()).map(|b| b.molecule),
+        build::nucleic_acid(&unknown, NucleicOptions::default()).map(|b| b.molecule),
         Err(BuildError::Unknown(2))
     );
 }
@@ -357,7 +357,7 @@ fn the_sugars_are_the_natural_ones() {
 
         // The built strand has that sugar, with the same chirality.
         let strand = NucleicSequence::of(kind, [Nucleobase::U]);
-        let built = build::nucleic_acid(&strand, &NucleicOptions::default()).unwrap();
+        let built = build::nucleic_acid(&strand, NucleicOptions::default()).unwrap();
         let centres = match kind {
             NucleicKind::Rna => 4,
             NucleicKind::Dna => 3,
@@ -373,7 +373,7 @@ fn the_sugars_are_the_natural_ones() {
 
 #[test]
 fn an_end_keeps_its_kind_when_its_cap_is_written() {
-    let built = peptide("GA", &capped(Some(NCap::Formyl), None));
+    let built = peptide("GA", capped(Some(NCap::Formyl), None));
     let [first, last] = &built.chain.units[..] else {
         panic!("two residues");
     };

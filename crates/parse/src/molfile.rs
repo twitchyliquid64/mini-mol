@@ -194,9 +194,9 @@ impl Molfile {
             comment: &self.comment,
         };
         match (self.layout(), self.conformer()) {
-            (Some(layout), _) => write_flat(&layout, &header),
-            (None, Some(conformer)) => write_space(conformer, &header),
-            (None, None) => write(&self.molecule, &header),
+            (Some(layout), _) => write_flat(&layout, header),
+            (None, Some(conformer)) => write_space(conformer, header),
+            (None, None) => write(&self.molecule, header),
         }
     }
 

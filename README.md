@@ -251,7 +251,7 @@ use mm_parse::molfile::{self, Header};
 let alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule();
 let layout = mm_layout::layout(&alanine);
 let header = Header { title: "L-alanine", ..Header::default() };
-let text = molfile::write_flat(&layout, &header).unwrap();
+let text = molfile::write_flat(&layout, header).unwrap();
 assert!(text.contains("V2000"));
 
 let read = molfile::parse(&text).unwrap();
@@ -646,7 +646,7 @@ let options = PeptideOptions {
     ends: Ends::Linear { n_cap: Some(NCap::Acetyl), c_cap: Some(CCap::Amide) },
     ..PeptideOptions::default()
 };
-let built = build::peptide(&residues, &options).unwrap();
+let built = build::peptide(&residues, options).unwrap();
 let oxygen = built.chain.atom(2, AminoAtom::OG).unwrap();
 assert_eq!(built.molecule.atom(oxygen).degree(), 2); // the serine oxygen, which now carries the phosphate
 assert_eq!(peptides(&built.molecule).unwrap()[0], built.chain); // recognition gives the chain that was built
@@ -654,13 +654,13 @@ assert_eq!(peptides(&built.molecule).unwrap()[0], built.chain); // recognition g
 // Parse a sequence from text and build its monomers. An X has no monomer,
 // so `monomers` fails for a sequence that contains an X.
 let read: AminoSequence = "GSA".parse().unwrap();
-let plain = build::peptide(&read.monomers().unwrap(), &PeptideOptions::default()).unwrap();
+let plain = build::peptide(&read.monomers().unwrap(), PeptideOptions::default()).unwrap();
 assert_eq!(plain.chain.sequence(), read);
 assert!("GXA".parse::<AminoSequence>().unwrap().monomers().is_err());
 
 // DNA, with the stereochemistry of the sugars.
 let dna: NucleicSequence = "GATTACA".parse().unwrap();
-let strand = build::nucleic_acid(&dna, &NucleicOptions::default()).unwrap();
+let strand = build::nucleic_acid(&dna, NucleicOptions::default()).unwrap();
 assert_eq!(strand.chain.sequence(), dna);
 assert!(strand.chain.atom(2, NucleotideAtom::P).is_some());
 ```

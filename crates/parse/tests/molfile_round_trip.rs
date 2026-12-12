@@ -104,7 +104,7 @@ fn smiles_written_flat_and_read_again() {
     for input in corpus() {
         let molecule = smiles::parse(input).unwrap().into_molecule();
         let layout = mm_layout::layout(&molecule);
-        let text = molfile::write_flat(&layout, &Header::default()).unwrap();
+        let text = molfile::write_flat(&layout, Header::default()).unwrap();
         let back = read(&text);
         assert!(
             same(&back, &effective(&molecule), StereoMatching::Exact),
@@ -122,7 +122,7 @@ fn smiles_written_in_space_and_read_again() {
             continue;
         };
         let conformer = Conformer::new(&molecule, &positions).unwrap();
-        let text = molfile::write_space(conformer, &Header::default()).unwrap();
+        let text = molfile::write_space(conformer, Header::default()).unwrap();
         let back = read(&text);
         assert!(
             same(&back, &effective(&molecule), StereoMatching::Exact),
@@ -135,7 +135,7 @@ fn smiles_written_in_space_and_read_again() {
 fn smiles_written_without_coordinates_and_read_again() {
     for input in corpus() {
         let molecule = smiles::parse(input).unwrap().into_molecule();
-        let text = molfile::write(&molecule, &Header::default()).unwrap();
+        let text = molfile::write(&molecule, Header::default()).unwrap();
         let back = read(&text);
         assert!(back.stereocentres().is_empty());
         assert!(
@@ -156,7 +156,7 @@ fn ccd_components_written_and_read_again() {
                 title: component.id(),
                 comment: "",
             };
-            let written = molfile::write_space(conformer, &header).unwrap();
+            let written = molfile::write_space(conformer, header).unwrap();
             let back = molfile::parse(&written).unwrap();
             assert_eq!(back.title(), component.id());
             assert!(
@@ -203,7 +203,7 @@ fn charges_isotopes_and_hydrogens_survive() {
         "[C-]#[O+]",
     ] {
         let molecule = smiles::parse(input).unwrap().into_molecule();
-        let text = molfile::write(&molecule, &Header::default()).unwrap();
+        let text = molfile::write(&molecule, Header::default()).unwrap();
         assert!(
             same(&read(&text), &molecule, StereoMatching::Exact),
             "{input}\n{text}"
@@ -216,7 +216,7 @@ fn more_than_999_atoms_is_too_large() {
     let chain = "C".repeat(MAX_COUNT + 1);
     let molecule = smiles::parse(&chain).unwrap().into_molecule();
     assert_eq!(
-        molfile::write(&molecule, &Header::default()),
+        molfile::write(&molecule, Header::default()),
         Err(TooLarge {
             atoms: 1000,
             bonds: 999
@@ -226,7 +226,7 @@ fn more_than_999_atoms_is_too_large() {
         .unwrap()
         .into_molecule();
     assert_eq!(
-        read(&molfile::write(&fits, &Header::default()).unwrap()).len(),
+        read(&molfile::write(&fits, Header::default()).unwrap()).len(),
         999
     );
 }
@@ -238,7 +238,7 @@ fn only_the_first_lines_of_the_title_and_comment_are_written() {
         title: "ethanol\nsecond line",
         comment: "made by a test\nsecond line",
     };
-    let written = molfile::write(&molecule, &header).unwrap();
+    let written = molfile::write(&molecule, header).unwrap();
     let read = molfile::parse(&written).unwrap();
     assert_eq!(read.title(), "ethanol");
     assert_eq!(read.comment(), "made by a test");

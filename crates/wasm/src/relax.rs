@@ -237,7 +237,7 @@ impl Relaxation {
                     title: &self.title,
                     comment: "",
                 };
-                let text = molfile::write_space(conformer, &header).map_err(|e| e.to_string())?;
+                let text = molfile::write_space(conformer, header).map_err(|e| e.to_string())?;
                 Ok(sdf::write([(text.as_str(), &[][..])]))
             }
             Export::Xyz => Ok(xyz::write(conformer, &self.title)),

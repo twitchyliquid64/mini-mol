@@ -15,7 +15,7 @@ fn record(input: &str, data: &[(&str, &str)]) -> String {
     let molecule = smiles(input);
     let text = molfile::write(
         &molecule,
-        &Header {
+        Header {
             title: input,
             comment: "",
         },
@@ -81,7 +81,7 @@ fn data_fields_keep_their_order_and_their_lines() {
 
 #[test]
 fn field_headers_with_other_text_and_crlf() {
-    let molecule = molfile::write(&smiles("N"), &Header::default()).unwrap();
+    let molecule = molfile::write(&smiles("N"), Header::default()).unwrap();
     let text = format!("{molecule}>  <ID> (1)\r\n42\r\n\r\n$$$$\r\n").replace('\n', "\r\n");
     let text = text.replace("\r\r\n", "\r\n");
     let only = sdf::parse(&text).unwrap().remove(0);
@@ -116,7 +116,7 @@ fn records_written_and_read_again() {
 /// The SDF text of the Molfile of `N`, then `fields` as written, then
 /// `$$$$`.
 fn with_fields(fields: &str) -> String {
-    let molecule = molfile::write(&smiles("N"), &Header::default()).unwrap();
+    let molecule = molfile::write(&smiles("N"), Header::default()).unwrap();
     format!("{molecule}{fields}$$$$\n")
 }
 

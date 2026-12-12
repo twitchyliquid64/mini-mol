@@ -382,7 +382,7 @@ mod tests {
                 "water.mol",
                 molfile::write_space(
                     conformer,
-                    &molfile::Header {
+                    molfile::Header {
                         title: "water",
                         comment: "",
                     },
