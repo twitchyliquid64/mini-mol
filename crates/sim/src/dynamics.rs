@@ -30,9 +30,12 @@ const BOLTZMANN: f64 = 0.001_987_204_1;
 /// [`positions`](Self::positions) returns an error if a coordinate is
 /// not finite. [`Conformer::new`](mm_space::Conformer::new) on the
 /// result returns an error if a stereocentre has inverted.
+///
+/// A `Simulation` owns its potential. To simulate with a potential that
+/// you keep, pass a reference: `&P` is also a [`Potential`].
 #[derive(Debug, Clone)]
-pub struct Simulation<'p, P: Potential + ?Sized> {
-    potential: &'p P,
+pub struct Simulation<P: Potential> {
+    potential: P,
     masses: Vec<f64>,
     at: Vec<Point3>,
     velocities: Vec<Vec3>,
@@ -41,7 +44,7 @@ pub struct Simulation<'p, P: Potential + ?Sized> {
     time: f64,
 }
 
-impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
+impl<P: Potential> Simulation<P> {
     /// Makes a simulation of the molecule of `start` under `potential`.
     /// The atoms start at the positions of `start` with zero velocity.
     ///
@@ -52,7 +55,7 @@ impl<'p, P: Potential + ?Sized> Simulation<'p, P> {
     ///
     /// Panics if `potential` is not for the same number of atoms as
     /// `start`.
-    pub fn new(potential: &'p P, start: AllAtom<'_>) -> Simulation<'p, P> {
+    pub fn new(potential: P, start: AllAtom<'_>) -> Simulation<P> {
         let at = start.as_slice().to_vec();
         let masses = start
             .molecule()
