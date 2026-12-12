@@ -154,7 +154,7 @@ fn read(input: &str) -> Result<Json, String> {
     });
     let energy = all_atom
         .and_then(|all_atom| Uff::assign(all_atom).ok())
-        .map(|uff| uff.energy(facing.as_slice()));
+        .map(|mut uff| uff.energy(facing.as_slice()));
     let net: i32 = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();
     let dipole = charges
         .as_ref()

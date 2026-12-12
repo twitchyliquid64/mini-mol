@@ -114,7 +114,7 @@ fn each_force_is_the_negative_gradient_of_the_energy() {
     for (smiles, screened) in cases {
         let molecule = reference(smiles);
         let vacuum = gasteiger(all_atom(&molecule));
-        let coulomb = if screened {
+        let mut coulomb = if screened {
             vacuum.in_distance_dielectric(4.0)
         } else {
             vacuum
@@ -157,23 +157,23 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
         .collect();
     let [a, b] = hydrogens[..] else { panic!() };
     let expected = COULOMB * charges.charge(a) * charges.charge(b) / all.distance(a, b);
-    let coulomb = Coulomb::new(&charges, Contacts::All);
+    let mut coulomb = Coulomb::new(&charges, Contacts::All);
     let energy = coulomb.energy(peroxide.positions.as_slice());
     assert!((energy - expected).abs() < 1e-9 && energy > 0.0);
 
     // In water, the energy is 80 times smaller.
-    let in_water = coulomb.clone().in_dielectric(80.0);
+    let mut in_water = coulomb.clone().in_dielectric(80.0);
     let wet = in_water.energy(peroxide.positions.as_slice());
     assert!((wet - energy / 80.0).abs() < 1e-12);
 
     // In a medium whose permittivity is twice the distance, the energy
     // is smaller by that factor.
-    let screened = coulomb.clone().in_distance_dielectric(2.0);
+    let mut screened = coulomb.clone().in_distance_dielectric(2.0);
     let damped = screened.energy(peroxide.positions.as_slice());
     assert!((damped - energy / (2.0 * all.distance(a, b))).abs() < 1e-12);
 
     // The potential ignores pairs beyond the cutoff.
-    let near = Coulomb::new(&charges, Contacts::Within(0.5));
+    let mut near = Coulomb::new(&charges, Contacts::Within(0.5));
     assert_eq!(near.energy(peroxide.positions.as_slice()), 0.0);
     assert_eq!(coulomb.atoms(), 4);
 }
@@ -182,26 +182,28 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
 fn a_pair_of_potentials_adds_their_energies_and_forces() {
     let alanine = reference("C[C@H](N)C(=O)O");
     let all = all_atom(&alanine);
-    let (uff, coulomb) = (Uff::assign(all).unwrap(), gasteiger(all));
+    let (mut uff, mut coulomb) = (Uff::assign(all).unwrap(), gasteiger(all));
     let at = alanine.positions.as_slice();
-    let both = (&uff, &coulomb);
-    assert_eq!(both.atoms(), uff.atoms());
-    assert_eq!(both.energy(at), uff.energy(at) + coulomb.energy(at));
+    let apart_energy = uff.energy(at) + coulomb.energy(at);
 
     let mut forces = vec![Vec3::ZERO; at.len()];
     let mut apart = vec![Vec3::ZERO; at.len()];
-    let energy = both.add_forces(at, &mut forces);
     uff.add_forces(at, &mut apart);
     coulomb.add_forces(at, &mut apart);
+    let atoms = uff.atoms();
+    let mut both = (&mut uff, &mut coulomb);
+    assert_eq!(both.atoms(), atoms);
+    assert_eq!(both.energy(at), apart_energy);
+    let energy = both.add_forces(at, &mut forces);
     assert_eq!(energy, both.energy(at));
     assert_eq!(forces, apart);
 
     // Minimising the sum lowers the energy, and the result is L-alanine.
-    let found = minimise(&both, &alanine.positions, Limits::default()).unwrap();
+    let found = minimise(&mut both, &alanine.positions, Limits::default()).unwrap();
     assert!(found.converged && found.energy < energy);
     assert!(Conformer::new(&alanine.molecule, &found.positions).is_ok());
     // The result differs from the minimum of UFF alone.
-    let alone = minimise(&uff, &alanine.positions, Limits::default()).unwrap();
+    let alone = minimise(&mut uff, &alanine.positions, Limits::default()).unwrap();
     let moved = alone
         .positions
         .as_slice()

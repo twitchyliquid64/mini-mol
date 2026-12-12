@@ -533,18 +533,18 @@ let ethanol = add_hydrogens(conformer).unwrap();
 assert_eq!(ethanol.molecule().len(), 9);
 
 // The Universal Force Field assigns a type to each atom, or returns the atoms that have no type.
-let uff = Uff::assign(ethanol.all_atom()).unwrap();
+let mut uff = Uff::assign(ethanol.all_atom()).unwrap();
 assert_eq!(uff.types().values()[..3], ["C_3", "C_3", "O_3"]);
 let rough = uff.terms(ethanol.positions().as_slice());
 println!("{:.1} kcal/mol, {:.1} of it in angles", rough.total(), rough.angles);
 
 // Minimise the energy until the forces are below the tolerance.
-let settled = minimise(&uff, ethanol.positions(), Limits::default()).unwrap();
+let settled = minimise(&mut uff, ethanol.positions(), Limits::default()).unwrap();
 assert!(settled.converged && settled.energy < rough.total());
 
 // Run 0.1 ps of molecular dynamics at 300 K, with a time step of 0.5 fs.
 let start = Conformer::new(ethanol.molecule(), &settled.positions).unwrap();
-let mut simulation = Simulation::new(&uff, AllAtom::new(start).unwrap());
+let mut simulation = Simulation::new(&mut uff, AllAtom::new(start).unwrap());
 simulation.heat(300.0, 42);
 let energy = simulation.total_energy();
 simulation.run(200, 0.5);
@@ -595,10 +595,10 @@ let glycine = mm_parse::smiles::parse("[NH3+]CC(=O)[O-]").unwrap().into_molecule
 let points = [[-1.9, 0.3, 0.0], [-0.6, -0.5, 0.0], [0.6, 0.4, 0.0], [0.5, 1.6, 0.0], [1.7, -0.2, 0.0]];
 let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
-let uff = Uff::assign(glycine.all_atom()).unwrap();
-let coulomb = Coulomb::new(&PointCharges::gasteiger(glycine.all_atom()), Contacts::All);
+let mut uff = Uff::assign(glycine.all_atom()).unwrap();
+let mut coulomb = Coulomb::new(&PointCharges::gasteiger(glycine.all_atom()), Contacts::All);
 assert!(coulomb.energy(glycine.positions().as_slice()) < 0.0); // the two charged ends attract
-let settled = minimise(&(&uff, &coulomb), glycine.positions(), Limits::default()).unwrap();
+let settled = minimise((&mut uff, &mut coulomb), glycine.positions(), Limits::default()).unwrap();
 assert!(Conformer::new(glycine.molecule(), &settled.positions).is_ok());
 ```
 

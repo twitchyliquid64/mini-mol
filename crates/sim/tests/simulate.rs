@@ -25,8 +25,8 @@ fn all_atom(reference: &Reference) -> AllAtom<'_> {
 #[test]
 fn ethane_minimises_to_the_uff_bond_lengths_and_angles() {
     let ethane = reference("CC");
-    let uff = Uff::assign(all_atom(&ethane)).unwrap();
-    let found = minimise(&uff, &ethane.positions, Limits::default()).unwrap();
+    let mut uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let found = minimise(&mut uff, &ethane.positions, Limits::default()).unwrap();
     assert!(found.converged);
     assert!(found.force <= 0.01);
     assert!(found.energy < uff.energy(ethane.positions.as_slice()));
@@ -50,14 +50,14 @@ fn ethane_minimises_to_the_uff_bond_lengths_and_angles() {
 #[test]
 fn a_fire_stepped_by_hand_matches_minimise() {
     let ethanol = reference("CCO");
-    let uff = Uff::assign(all_atom(&ethanol)).unwrap();
+    let mut uff = Uff::assign(all_atom(&ethanol)).unwrap();
     let limits = Limits {
         force: 0.01,
         steps: 300,
     };
-    let found = minimise(&uff, &ethanol.positions, limits).unwrap();
+    let found = minimise(&mut uff, &ethanol.positions, limits).unwrap();
 
-    let mut fire = Fire::new(&uff, &ethanol.positions);
+    let mut fire = Fire::new(&mut uff, &ethanol.positions);
     while fire.steps() < found.steps {
         fire.step();
     }
@@ -70,11 +70,11 @@ fn bonded_atoms_at_one_position_do_not_converge() {
     // Move the second carbon of ethane onto the first. The bond between
     // them has no direction, so the force on them is undefined.
     let ethane = reference("CC");
-    let uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let mut uff = Uff::assign(all_atom(&ethane)).unwrap();
     let mut points = ethane.positions.as_slice().to_vec();
     points[1] = points[0];
     let collapsed = Positions::from_points(points).unwrap();
-    let found = minimise(&uff, &collapsed, Limits::default()).unwrap();
+    let found = minimise(&mut uff, &collapsed, Limits::default()).unwrap();
     assert!(!found.converged);
     assert!(found.force.is_nan());
     assert_eq!(found.steps, 0);
@@ -83,7 +83,7 @@ fn bonded_atoms_at_one_position_do_not_converge() {
 #[test]
 fn heating_gives_the_centre_of_mass_no_velocity() {
     let ethanol = reference("CCO");
-    let uff = Uff::assign(all_atom(&ethanol)).unwrap();
+    let mut uff = Uff::assign(all_atom(&ethanol)).unwrap();
     let masses: Vec<f64> = ethanol
         .molecule
         .atoms()
@@ -100,7 +100,7 @@ fn heating_gives_the_centre_of_mass_no_velocity() {
             })
             / total
     };
-    let mut simulation = Simulation::new(&uff, all_atom(&ethanol));
+    let mut simulation = Simulation::new(&mut uff, all_atom(&ethanol));
     simulation.heat(300.0, 7);
     simulation.run(200, 0.5);
     let moved = centre(&simulation.positions().unwrap()) - centre(&ethanol.positions);
@@ -115,8 +115,8 @@ fn an_isotope_has_the_mass_of_its_mass_number() {
     let molecule = mm_parse::smiles::parse("[2H][H]").unwrap().into_molecule();
     let start = Positions::from_points([Point3::ORIGIN, Point3::new(1.0, 0.0, 0.0)]).unwrap();
     let all = AllAtom::new(Conformer::new(&molecule, &start).unwrap()).unwrap();
-    let uff = Uff::assign(all).unwrap();
-    let mut simulation = Simulation::new(&uff, all);
+    let mut uff = Uff::assign(all).unwrap();
+    let mut simulation = Simulation::new(&mut uff, all);
     simulation.step(0.1);
     let now = simulation.positions().unwrap();
     let [deuterium, hydrogen] = [0, 1].map(|i| now.as_slice()[i].distance(start.as_slice()[i]));
@@ -127,8 +127,8 @@ fn an_isotope_has_the_mass_of_its_mass_number() {
 #[test]
 fn benzene_minimises_to_a_flat_regular_ring() {
     let benzene = reference("c1ccccc1");
-    let uff = Uff::assign(all_atom(&benzene)).unwrap();
-    let found = minimise(&uff, &benzene.positions, Limits::default()).unwrap();
+    let mut uff = Uff::assign(all_atom(&benzene)).unwrap();
+    let found = minimise(&mut uff, &benzene.positions, Limits::default()).unwrap();
     assert!(found.converged);
     let settled = Conformer::new(&benzene.molecule, &found.positions).unwrap();
     let ids: Vec<_> = benzene.molecule.atoms().map(|atom| atom.id()).collect();
@@ -153,8 +153,8 @@ fn a_minimised_centre_keeps_its_chirality() {
         mm_space::perceive_stereo(&alanine.molecule, &alanine.positions, [centre], []).unwrap();
     assert!(read.unclear_centres.is_empty());
     let conformer = Conformer::new(&read.molecule, &alanine.positions).unwrap();
-    let uff = Uff::assign(AllAtom::new(conformer).unwrap()).unwrap();
-    let found = minimise(&uff, &alanine.positions, Limits::default()).unwrap();
+    let mut uff = Uff::assign(AllAtom::new(conformer).unwrap()).unwrap();
+    let found = minimise(&mut uff, &alanine.positions, Limits::default()).unwrap();
     assert!(found.converged);
     // The result is still a conformer of the molecule with that chirality.
     assert!(Conformer::new(&read.molecule, &found.positions).is_ok());
@@ -163,12 +163,12 @@ fn a_minimised_centre_keeps_its_chirality() {
 #[test]
 fn steps_running_out_is_not_convergence() {
     let toluene = reference("Cc1ccccc1");
-    let uff = Uff::assign(all_atom(&toluene)).unwrap();
+    let mut uff = Uff::assign(all_atom(&toluene)).unwrap();
     let limits = Limits {
         steps: 3,
         ..Limits::default()
     };
-    let found = minimise(&uff, &toluene.positions, limits).unwrap();
+    let found = minimise(&mut uff, &toluene.positions, limits).unwrap();
     assert!(!found.converged);
     assert_eq!(found.steps, 3);
     assert!(found.force > limits.force);
@@ -177,10 +177,10 @@ fn steps_running_out_is_not_convergence() {
 #[test]
 fn a_molecule_in_motion_keeps_its_energy() {
     let ethanol = reference("CCO");
-    let uff = Uff::assign(all_atom(&ethanol)).unwrap();
-    let settled = minimise(&uff, &ethanol.positions, Limits::default()).unwrap();
+    let mut uff = Uff::assign(all_atom(&ethanol)).unwrap();
+    let settled = minimise(&mut uff, &ethanol.positions, Limits::default()).unwrap();
     let conformer = Conformer::new(&ethanol.molecule, &settled.positions).unwrap();
-    let mut simulation = Simulation::new(&uff, AllAtom::new(conformer).unwrap());
+    let mut simulation = Simulation::new(&mut uff, AllAtom::new(conformer).unwrap());
     assert_eq!(simulation.kinetic_energy(), 0.0);
     assert_eq!(simulation.potential_energy(), settled.energy);
 
@@ -209,9 +209,9 @@ fn a_molecule_in_motion_keeps_its_energy() {
 #[test]
 fn the_same_seed_gives_the_same_run() {
     let ethane = reference("CC");
-    let uff = Uff::assign(all_atom(&ethane)).unwrap();
-    let run = |seed| {
-        let mut simulation = Simulation::new(&uff, all_atom(&ethane));
+    let mut uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let mut run = |seed| {
+        let mut simulation = Simulation::new(&mut uff, all_atom(&ethane));
         simulation.heat(300.0, seed);
         simulation.run(20, 0.5);
         simulation.positions().unwrap()
@@ -223,8 +223,8 @@ fn the_same_seed_gives_the_same_run() {
 #[test]
 fn a_step_far_too_long_ends_in_no_positions() {
     let ethane = reference("CC");
-    let uff = Uff::assign(all_atom(&ethane)).unwrap();
-    let mut simulation = Simulation::new(&uff, all_atom(&ethane));
+    let mut uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let mut simulation = Simulation::new(&mut uff, all_atom(&ethane));
     simulation.heat(300.0, 1);
     simulation.run(200, 500.0);
     // The atoms moved without limit. Either reading the positions fails,
@@ -265,13 +265,13 @@ fn crambin_from_its_file_to_a_lower_energy() {
         );
     }
 
-    let uff = Uff::assign_with(all, Contacts::Within(12.0)).unwrap();
+    let mut uff = Uff::assign_with(all, Contacts::Within(12.0)).unwrap();
     let before = uff.terms(with_hydrogens.positions().as_slice());
     let limits = Limits {
         steps: 300,
         ..Limits::default()
     };
-    let found = minimise(&uff, with_hydrogens.positions(), limits).unwrap();
+    let found = minimise(&mut uff, with_hydrogens.positions(), limits).unwrap();
     let after = uff.terms(found.positions.as_slice());
     assert!(after.total() < before.total());
     assert!(after.bonds < before.bonds && after.angles < before.angles);

@@ -38,17 +38,17 @@
 //!
 //! // Add the six hydrogens as atoms and assign parameters to all nine.
 //! let ethanol = add_hydrogens(conformer).unwrap();
-//! let uff = Uff::assign(ethanol.all_atom()).unwrap();
+//! let mut uff = Uff::assign(ethanol.all_atom()).unwrap();
 //! assert_eq!(uff.types().values()[..3], ["C_3", "C_3", "O_3"]);
 //!
 //! // Minimise until the force on every atom is below the limit.
 //! let rough = uff.energy(ethanol.positions().as_slice());
-//! let settled = minimise(&uff, ethanol.positions(), Limits::default()).unwrap();
+//! let settled = minimise(&mut uff, ethanol.positions(), Limits::default()).unwrap();
 //! assert!(settled.converged && settled.energy < rough);
 //!
 //! // Run dynamics from 300 K for 100 fs.
 //! let start = Conformer::new(ethanol.molecule(), &settled.positions).unwrap();
-//! let mut simulation = Simulation::new(&uff, mm_space::AllAtom::new(start).unwrap());
+//! let mut simulation = Simulation::new(&mut uff, mm_space::AllAtom::new(start).unwrap());
 //! simulation.heat(300.0, 42);
 //! let energy = simulation.total_energy();
 //! simulation.run(200, 0.5);

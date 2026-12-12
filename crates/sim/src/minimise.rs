@@ -73,8 +73,8 @@ pub struct Minimised {
 ///
 /// Panics if `start` is not for the same number of atoms as
 /// `potential`.
-pub fn minimise<P: Potential + ?Sized>(
-    potential: &P,
+pub fn minimise<P: Potential>(
+    potential: P,
     start: &Positions,
     limits: Limits,
 ) -> Result<Minimised, NotFinite> {
@@ -105,7 +105,7 @@ pub fn minimise<P: Potential + ?Sized>(
 /// the motion increases the energy.
 ///
 /// A `Fire` owns its potential. To minimise with a potential that you
-/// keep, pass a reference: `&P` is also a [`Potential`].
+/// keep, pass a mutable reference: `&mut P` is also a [`Potential`].
 ///
 /// ```
 /// use mm_sim::{Fire, Uff};
@@ -308,7 +308,7 @@ mod tests {
             1
         }
 
-        fn add_forces(&self, _: &[Point3], forces: &mut [Vec3]) -> f64 {
+        fn add_forces(&mut self, _: &[Point3], forces: &mut [Vec3]) -> f64 {
             forces[0] += self.force;
             f64::NAN
         }
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn an_energy_that_is_not_a_number_does_not_converge() {
         let found = minimise(
-            &Broken { force: Vec3::ZERO },
+            Broken { force: Vec3::ZERO },
             &one_atom(),
             Limits::default(),
         )
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn a_force_that_is_not_a_number_does_not_converge() {
         let nan = Vec3::new(f64::NAN, 0.0, 0.0);
-        let found = minimise(&Broken { force: nan }, &one_atom(), Limits::default()).unwrap();
+        let found = minimise(Broken { force: nan }, &one_atom(), Limits::default()).unwrap();
         assert!(!found.converged);
         assert!(found.force.is_nan());
     }

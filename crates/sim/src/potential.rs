@@ -17,6 +17,13 @@ pub(crate) const UNDEFINED: Vec3 = Vec3::new(f64::NAN, f64::NAN, f64::NAN);
 /// simulation moves the atoms many times between the points where it
 /// validates them.
 ///
+/// The methods that calculate an energy take `&mut self`. A potential can
+/// hold state that depends on the positions, for example a neighbour list
+/// that it updates when the atoms move. To use a potential that you keep,
+/// pass a mutable reference: `&mut P` is also a `Potential`. A
+/// `Box<dyn Potential>` is a potential whose type is selected at run
+/// time.
+///
 /// A force can be undefined, for example on two bonded atoms at the same
 /// position. An undefined force is NaN. [`minimise`](crate::minimise)
 /// then stops and does not report convergence.
@@ -31,7 +38,7 @@ pub trait Potential {
     ///
     /// Panics if the length of `positions` or `forces` is not equal to
     /// [`atoms`](Self::atoms).
-    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64;
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64;
 
     /// Returns the energy with the atoms at `positions`.
     ///
@@ -39,22 +46,36 @@ pub trait Potential {
     ///
     /// Panics if the length of `positions` is not equal to
     /// [`atoms`](Self::atoms).
-    fn energy(&self, positions: &[Point3]) -> f64 {
+    fn energy(&mut self, positions: &[Point3]) -> f64 {
         let mut forces = vec![Vec3::ZERO; positions.len()];
         self.add_forces(positions, &mut forces)
     }
 }
 
-impl<P: Potential + ?Sized> Potential for &P {
+impl<P: Potential + ?Sized> Potential for &mut P {
     fn atoms(&self) -> usize {
         (**self).atoms()
     }
 
-    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
         (**self).add_forces(positions, forces)
     }
 
-    fn energy(&self, positions: &[Point3]) -> f64 {
+    fn energy(&mut self, positions: &[Point3]) -> f64 {
+        (**self).energy(positions)
+    }
+}
+
+impl<P: Potential + ?Sized> Potential for Box<P> {
+    fn atoms(&self) -> usize {
+        (**self).atoms()
+    }
+
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+        (**self).add_forces(positions, forces)
+    }
+
+    fn energy(&mut self, positions: &[Point3]) -> f64 {
         (**self).energy(positions)
     }
 }
@@ -73,12 +94,12 @@ impl<A: Potential, B: Potential> Potential for (A, B) {
         self.0.atoms()
     }
 
-    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
         assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");
         self.0.add_forces(positions, forces) + self.1.add_forces(positions, forces)
     }
 
-    fn energy(&self, positions: &[Point3]) -> f64 {
+    fn energy(&mut self, positions: &[Point3]) -> f64 {
         assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");
         self.0.energy(positions) + self.1.energy(positions)
     }

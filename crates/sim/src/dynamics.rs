@@ -32,7 +32,7 @@ const BOLTZMANN: f64 = 0.001_987_204_1;
 /// result returns an error if a stereocentre has inverted.
 ///
 /// A `Simulation` owns its potential. To simulate with a potential that
-/// you keep, pass a reference: `&P` is also a [`Potential`].
+/// you keep, pass a mutable reference: `&mut P` is also a [`Potential`].
 #[derive(Debug, Clone)]
 pub struct Simulation<P: Potential> {
     potential: P,
@@ -55,7 +55,7 @@ impl<P: Potential> Simulation<P> {
     ///
     /// Panics if `potential` is not for the same number of atoms as
     /// `start`.
-    pub fn new(potential: P, start: AllAtom<'_>) -> Simulation<P> {
+    pub fn new(mut potential: P, start: AllAtom<'_>) -> Simulation<P> {
         let at = start.as_slice().to_vec();
         let masses = start
             .molecule()

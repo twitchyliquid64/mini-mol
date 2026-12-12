@@ -276,7 +276,7 @@ fn describe(
     };
 
     match Uff::assign(all_atom) {
-        Ok(uff) => {
+        Ok(mut uff) => {
             let terms = uff.terms(all_atom.as_slice());
             out += &format!(
                 "energy    {:.1} kcal/mol by UFF: bonds {:.1}, angles {:.1}, torsions {:.1}, \

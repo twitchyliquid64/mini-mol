@@ -263,11 +263,11 @@ impl Potential for Uff {
         self.types.len()
     }
 
-    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
         self.evaluate(positions, Some(forces)).total()
     }
 
-    fn energy(&self, positions: &[Point3]) -> f64 {
+    fn energy(&mut self, positions: &[Point3]) -> f64 {
         self.evaluate(positions, None).total()
     }
 }

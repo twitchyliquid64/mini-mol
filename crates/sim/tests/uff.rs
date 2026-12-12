@@ -54,7 +54,7 @@ fn forces_are_the_ones_rdkit_gives() {
         if AMIDES.contains(&reference.smiles.as_str()) {
             continue;
         }
-        let uff = assign(&reference);
+        let mut uff = assign(&reference);
         let mut forces = vec![Vec3::ZERO; uff.atoms()];
         uff.add_forces(reference.positions.as_slice(), &mut forces);
         for (force, gradient) in forces.iter().zip(&reference.gradient) {
@@ -73,7 +73,7 @@ fn forces_are_the_ones_rdkit_gives() {
 fn each_force_is_the_negative_gradient_of_the_energy() {
     const STEP: f64 = 1e-5;
     for reference in references() {
-        let uff = assign(&reference);
+        let mut uff = assign(&reference);
         let at = reference.positions.as_slice().to_vec();
         let mut forces = vec![Vec3::ZERO; at.len()];
         let energy = uff.add_forces(&at, &mut forces);
@@ -148,8 +148,8 @@ fn an_amide_bond_is_shorter_than_a_single_bond() {
     // of an amide is 1.357 Å. With order 1, it is 1.422 Å.
     let references = references();
     let acetamide = references.iter().find(|r| r.smiles == "CC(N)=O").unwrap();
-    let uff = assign(acetamide);
-    let found = minimise(&uff, &acetamide.positions, Limits::default()).unwrap();
+    let mut uff = assign(acetamide);
+    let found = minimise(&mut uff, &acetamide.positions, Limits::default()).unwrap();
     assert!(found.converged);
     let ids: Vec<_> = acetamide.molecule.atoms().map(|atom| atom.id()).collect();
     let length = found

@@ -165,10 +165,10 @@ impl Potential for ForceField {
         self.uff.atoms()
     }
 
-    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
         let coulomb = self
             .coulomb
-            .as_ref()
+            .as_mut()
             .map_or(0.0, |coulomb| coulomb.add_forces(positions, forces));
         self.uff.add_forces(positions, forces) + coulomb
     }

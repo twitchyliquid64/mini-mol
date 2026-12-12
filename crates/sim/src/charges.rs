@@ -210,14 +210,14 @@ impl<'a> PointCharges<'a> {
 /// let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 /// let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
 ///
-/// let uff = Uff::assign(glycine.all_atom()).unwrap();
+/// let mut uff = Uff::assign(glycine.all_atom()).unwrap();
 /// let charges = PointCharges::gasteiger(glycine.all_atom());
-/// let coulomb = Coulomb::new(&charges, Contacts::All);
+/// let mut coulomb = Coulomb::new(&charges, Contacts::All);
 /// // The two charged groups attract each other.
 /// assert!(coulomb.energy(glycine.positions().as_slice()) < 0.0);
 ///
-/// let both = (&uff, &coulomb);
-/// let settled = minimise(&both, glycine.positions(), Limits::default()).unwrap();
+/// let mut both = (&mut uff, &mut coulomb);
+/// let settled = minimise(&mut both, glycine.positions(), Limits::default()).unwrap();
 /// assert!(settled.energy < both.energy(glycine.positions().as_slice()));
 /// ```
 #[derive(Debug, Clone, PartialEq)]
@@ -296,8 +296,8 @@ impl Coulomb {
     /// let salt = add_hydrogens(Conformer::new(&salt, &positions).unwrap()).unwrap();
     ///
     /// let charges = PointCharges::gasteiger(salt.all_atom());
-    /// let vacuum = Coulomb::new(&charges, Contacts::All);
-    /// let screened = vacuum.clone().in_distance_dielectric(4.0);
+    /// let mut vacuum = Coulomb::new(&charges, Contacts::All);
+    /// let mut screened = vacuum.clone().in_distance_dielectric(4.0);
     /// // At 5 Å the relative permittivity is 20.
     /// let at = salt.positions().as_slice();
     /// assert!((screened.energy(at) - vacuum.energy(at) / 20.0).abs() < 1e-9);
@@ -316,7 +316,7 @@ impl Potential for Coulomb {
         self.atoms
     }
 
-    fn add_forces(&self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
         assert_eq!(positions.len(), self.atoms, "positions for other atoms");
         assert_eq!(forces.len(), self.atoms, "forces for other atoms");
         let mut energy = 0.0;
