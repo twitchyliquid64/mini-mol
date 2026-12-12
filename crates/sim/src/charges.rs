@@ -173,7 +173,7 @@ impl<'a> PointCharges<'a> {
 /// The electrostatic energy between the charges on two atoms, as a
 /// [`PairTerm`].
 ///
-/// The energy of a pair is Coulomb's law. A `Coulomb` holds the charge
+/// Coulomb's law gives the energy of a pair. A `Coulomb` holds the charge
 /// of each atom but does not select the pairs. To make a
 /// [`Potential`](crate::Potential), call [`over`](PairTerm::over) with a
 /// neighbour list, for example the pairs that

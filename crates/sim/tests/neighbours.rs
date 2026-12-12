@@ -144,7 +144,8 @@ fn a_pair_just_beyond_the_cutoff_enters_without_a_new_list() {
     // The atom moves less than half of the skin.
     assert!(potential.energy(&at(9.6)) < 0.0);
     assert_eq!(potential.neighbours().builds(), 1);
-    // The switched energy is weaker than the full energy.
+    // In the switch range, the magnitude of the energy is smaller than
+    // that of the full energy. Below the range, the two are equal.
     let mut full =
         LennardJones::new([(3.868, 0.185); 2]).over(FixedPairs::all(&Exclusions::none(2)));
     assert!(potential.energy(&at(9.6)) > full.energy(&at(9.6)));
@@ -227,7 +228,7 @@ fn a_molecule_in_motion_with_a_cutoff_keeps_its_energy() {
     assert!(drift.abs() < 0.25, "{drift}");
     assert!(builds > 2 && builds < 1000, "{builds}");
     // A list that is made at each step gives the same trajectory, so the
-    // list with a skin lacks no pair.
+    // list with a skin has every pair within the cutoff.
     let (each_step, _) = run(0.0);
     assert!((drift - each_step).abs() < 1e-6);
 }

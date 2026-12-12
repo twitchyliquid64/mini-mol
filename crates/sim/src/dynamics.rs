@@ -263,7 +263,7 @@ impl Langevin {
 impl Integrator for Langevin {
     fn step<P: Potential>(&mut self, dynamics: &mut Dynamics<P>, femtoseconds: f64) {
         let half = 0.5 * femtoseconds;
-        // The fraction of each velocity that the friction keeps.
+        // The fraction of each velocity that remains after the friction.
         let kept = (-self.friction * femtoseconds).exp();
         let added = (1.0 - kept * kept).sqrt();
         let (kelvin, random) = (self.kelvin, &mut self.random);

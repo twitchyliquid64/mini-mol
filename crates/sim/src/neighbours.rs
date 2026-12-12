@@ -346,8 +346,8 @@ impl VerletList {
         self.pairs.is_empty()
     }
 
-    /// Returns `true` if the list can lack a pair that is within the
-    /// cutoff at `positions`.
+    /// Returns `true` if a pair that is within the cutoff at `positions`
+    /// can be absent from the list.
     fn is_stale(&self, positions: &[Point3]) -> bool {
         let limit = 0.25 * self.skin * self.skin;
         self.reference.as_ref().is_none_or(|reference| {

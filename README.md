@@ -12,7 +12,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-parse` (`crates/parse`) | Reads and writes SMILES, SMARTS, Molfile and SDF (V2000), XYZ, CIF and the PDB Chemical Component Dictionary (CCD). |
 | `mm-space` (`crates/space`) | 3D coordinates: conformers, geometry, superposition and RMSD, clashes, hydrogen placement, surfaces, and bond perception from positions. |
 | `mm-structure` (`crates/structure`) | Reads PDB mmCIF files into one molecule with chains, residues and models. |
-| `mm-sim` (`crates/sim`) | Universal Force Field: energy, minimisation, molecular dynamics, partial charges and electrostatics. |
+| `mm-sim` (`crates/sim`) | Universal Force Field: energy, minimisation, molecular dynamics, partial charges and electrostatics. The minimiser, the integrator, the pair terms and the neighbour list are traits that you can replace. |
 | `mm-qm` (`crates/qm`) | Restricted Hartree–Fock in the STO-3G basis for hydrogen to argon. This crate is a demonstration. |
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
@@ -567,12 +567,12 @@ let decane = mm_parse::smiles::parse("CCCCCCCCCC").unwrap().into_molecule();
 let guess = mm_layout::layout(&decane).to_3d_guess().unwrap();
 let decane = add_hydrogens(Conformer::new(&decane, &guess).unwrap()).unwrap();
 
-// Van der Waals terms only for the pairs within 10 Å. The terms decrease to zero
-// between 8 Å and 10 Å. The list updates as the atoms move.
+// The list has a van der Waals term only for the pairs within 10 Å. The terms
+// decrease to zero between 8 Å and 10 Å. The list updates as the atoms move.
 let list = VerletList::new(Exclusions::of(decane.molecule()), Cutoff::new(8.0, 10.0).unwrap());
 let mut uff = Uff::assign_over(decane.all_atom(), list).unwrap();
 
-// Minimise by steepest descent in place of FIRE, the default.
+// Minimise by steepest descent. The default method is FIRE.
 let limits = Limits { steps: 5000, ..Limits::default() };
 let settled = minimise_with(SteepestDescent::new(), &mut uff, decane.positions(), limits).unwrap();
 

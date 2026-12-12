@@ -183,7 +183,7 @@ pub fn relaxed(molecule: &Molecule) -> Result<(Molecule, Positions), String> {
     let conformer = Conformer::new(molecule, &guess).map_err(|e| e.to_string())?;
     let with_hydrogens = add_hydrogens(conformer).map_err(|e| e.to_string())?;
     let mut uff = Uff::assign(with_hydrogens.all_atom()).map_err(|e| e.to_string())?;
-    let found =
-        minimise(&mut uff, with_hydrogens.positions(), Limits::default()).map_err(|e| e.to_string())?;
+    let found = minimise(&mut uff, with_hydrogens.positions(), Limits::default())
+        .map_err(|e| e.to_string())?;
     Ok((with_hydrogens.into_parts().0, found.positions))
 }

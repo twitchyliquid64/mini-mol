@@ -254,7 +254,8 @@ fn a_langevin_run_keeps_the_target_temperature() {
     let mut simulation = Simulation::with(thermostat, &mut uff, start);
     assert_eq!(simulation.temperature(), 0.0);
     simulation.run(2_000, 0.5);
-    // The temperature of 9 atoms varies a lot. Use the mean of a long run.
+    // The temperature of 9 atoms has large fluctuations. Use the mean of
+    // a long run.
     let samples = 20_000;
     let mean = (0..samples)
         .map(|_| {

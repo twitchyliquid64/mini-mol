@@ -20,7 +20,7 @@ use crate::neighbours::Neighbours;
 ///
 /// # Examples
 ///
-/// A soft repulsion between spheres of diameter 3 Å:
+/// This pair term is a soft repulsion between spheres of diameter 3 Å:
 ///
 /// ```
 /// use mm_sim::{Exclusions, FixedPairs, PairTerm, Potential};

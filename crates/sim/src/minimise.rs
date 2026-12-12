@@ -272,7 +272,8 @@ impl<P: Potential, M: Minimiser> Minimisation<P, M> {
         self.steps
     }
 
-    /// Returns the current positions, without a check.
+    /// Returns the current positions. The method does not check that
+    /// they are finite.
     pub fn points(&self) -> &[Point3] {
         self.system.points()
     }
@@ -303,7 +304,8 @@ pub struct Fire {
     velocity: Vec<Vec3>,
     /// The time step.
     time_step: f64,
-    /// The fraction of the velocity that turns towards the force.
+    /// The fraction of the velocity that the method replaces with a
+    /// velocity of the same magnitude along the force.
     mix: f64,
     /// The number of consecutive steps in which the motion decreased the
     /// energy.
@@ -349,7 +351,7 @@ impl Minimiser for Fire {
             .map(|(f, v)| f.dot(*v))
             .sum();
         if power > 0.0 {
-            // Turn the velocity towards the force.
+            // Mix the velocity with the direction of the force.
             let speed = norm(&self.velocity);
             let pull = norm(forces);
             let mix = self.mix;
@@ -420,7 +422,8 @@ impl Minimiser for SteepestDescent {
     fn step<P: Potential>(&mut self, system: &mut System<P>) {
         let (energy, largest) = (system.energy(), system.largest_force());
         if largest.is_nan() || largest <= 0.0 {
-            // No force gives a direction.
+            // Every force is zero or a force is NaN, so there is no
+            // direction in which to move the atoms.
             return;
         }
         let scale = self.reach / largest;

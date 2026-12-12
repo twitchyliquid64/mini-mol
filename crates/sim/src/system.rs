@@ -48,7 +48,8 @@ pub struct System<P: Potential> {
     before: Evaluated,
 }
 
-/// Positions, and the result of the potential at those positions.
+/// The positions of the atoms, and the energy and the forces that the
+/// potential gives at those positions.
 #[derive(Debug, Clone)]
 struct Evaluated {
     at: Vec<Point3>,
@@ -135,7 +136,8 @@ impl<P: Potential> System<P> {
         self.now.at.is_empty()
     }
 
-    /// Returns the current positions, without a check.
+    /// Returns the current positions. The method does not check that
+    /// they are finite.
     pub fn points(&self) -> &[Point3] {
         &self.now.at
     }
@@ -168,7 +170,8 @@ impl<P: Potential> System<P> {
 }
 
 /// Returns the largest of `lengths`, or 0 if there are none. Returns NaN
-/// if a length is NaN. (`f64::max` ignores NaN, so it cannot do this.)
+/// if a length is NaN. The function does not use `f64::max`, because
+/// `f64::max` ignores NaN.
 fn largest(lengths: impl IntoIterator<Item = f64>) -> f64 {
     lengths
         .into_iter()
