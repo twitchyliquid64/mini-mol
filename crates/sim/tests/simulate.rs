@@ -5,7 +5,7 @@ mod common;
 use common::{Reference, references};
 use mm_core::Element;
 use mm_sim::{
-    Contacts, Limits, Minimisation, Potential, Simulation, SteepestDescent, Uff, minimise,
+    Contacts, Langevin, Limits, Minimisation, Potential, Simulation, SteepestDescent, Uff, minimise,
     minimise_with,
 };
 use mm_space::{
@@ -239,6 +239,55 @@ fn a_molecule_in_motion_keeps_its_energy() {
     let now = simulation.positions().unwrap();
     assert!(Conformer::new(&ethanol.molecule, &now).is_ok());
     assert!(now.superposition_onto(&settled.positions).unwrap().rmsd < 1.5);
+}
+
+#[test]
+fn a_langevin_run_keeps_the_target_temperature() {
+    let ethanol = reference("CCO");
+    let mut uff = Uff::assign(all_atom(&ethanol)).unwrap();
+    let settled = minimise(&mut uff, &ethanol.positions, Limits::default()).unwrap();
+    let conformer = Conformer::new(&ethanol.molecule, &settled.positions).unwrap();
+    let start = AllAtom::new(conformer).unwrap();
+
+    // The atoms start at rest. The thermostat heats them to 300 K.
+    let thermostat = Langevin::new(300.0, 0.05, 3);
+    let mut simulation = Simulation::with(thermostat, &mut uff, start);
+    assert_eq!(simulation.temperature(), 0.0);
+    simulation.run(2_000, 0.5);
+    // The temperature of 9 atoms varies a lot. Use the mean of a long run.
+    let samples = 20_000;
+    let mean = (0..samples)
+        .map(|_| {
+            simulation.step(0.5);
+            simulation.temperature()
+        })
+        .sum::<f64>()
+        / f64::from(samples);
+    assert!((mean - 300.0).abs() < 15.0, "{mean}");
+    let now = simulation.positions().unwrap();
+    assert!(Conformer::new(&ethanol.molecule, &now).is_ok());
+}
+
+#[test]
+fn langevin_without_friction_is_velocity_verlet() {
+    let ethane = reference("CC");
+    let mut uff = Uff::assign(all_atom(&ethane)).unwrap();
+    let mut plain = Simulation::new(&mut uff, all_atom(&ethane));
+    plain.heat(300.0, 9);
+    plain.run(50, 0.5);
+    let expected = plain.positions().unwrap();
+
+    let mut langevin = Simulation::with(Langevin::new(300.0, 0.0, 1), &mut uff, all_atom(&ethane));
+    langevin.heat(300.0, 9);
+    langevin.run(50, 0.5);
+    let found = langevin.positions().unwrap();
+    let apart = expected
+        .as_slice()
+        .iter()
+        .zip(found.as_slice())
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0, f64::max);
+    assert!(apart < 1e-9, "{apart}");
 }
 
 #[test]

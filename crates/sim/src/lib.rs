@@ -15,8 +15,9 @@
 //! - [`minimise`] moves the atoms to the nearest local energy minimum.
 //!   A [`Minimisation`] does the same one step at a time. A
 //!   [`Minimiser`] is the method: [`Fire`] or [`SteepestDescent`].
-//! - A [`Simulation`] runs molecular dynamics with the velocity Verlet
-//!   integrator.
+//! - A [`Simulation`] runs molecular dynamics. An [`Integrator`] is the
+//!   method: [`VelocityVerlet`], which conserves the energy, or
+//!   [`Langevin`], which keeps the temperature.
 //!
 //! Energies are in kcal/mol, distances in ångströms, times in
 //! femtoseconds and temperatures in kelvin.
@@ -81,8 +82,6 @@
 //! - Polarisable charges, or charges that the force field was fitted
 //!   with. [`Uff`] has no electrostatic term, and [`Coulomb`] adds fixed
 //!   charges to it.
-//! - A thermostat. A [`Simulation`] conserves the total energy, not the
-//!   temperature.
 //! - Periodic boundary conditions, bond constraints, or solvent.
 //! - A neighbour list that updates as the atoms move. See [`Contacts`].
 
@@ -95,7 +94,7 @@ mod system;
 pub mod uff;
 
 pub use charges::{COULOMB, Coulomb, PointCharges};
-pub use dynamics::Simulation;
+pub use dynamics::{Dynamics, Integrator, Langevin, Simulation, VelocityVerlet};
 pub use minimise::{
     Fire, Limits, Minimisation, Minimised, Minimiser, SteepestDescent, minimise, minimise_with,
 };
