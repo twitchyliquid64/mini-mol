@@ -1,7 +1,7 @@
 //! Checks the content of an SVG drawing: one line for each bond line and
 //! one label for each atom that has a label.
 
-use mm_draw::{Style, svg, svg_with};
+use mm_draw::{SvgStyle, svg, svg_with};
 use mm_layout::{Point, layout};
 
 fn draw(smiles: &str) -> String {
@@ -96,8 +96,8 @@ fn bonds_stop_short_of_labels() {
     let image = svg(&layout);
     let oxygen = layout.position(mol.atoms().nth(1).unwrap().id());
     let at = (
-        oxygen.x * Style::default().bond_length,
-        -oxygen.y * Style::default().bond_length,
+        oxygen.x * SvgStyle::default().bond_length,
+        -oxygen.y * SvgStyle::default().bond_length,
     );
     for line in image.split("<line").skip(1) {
         let number = |name: &str| -> f64 {
@@ -115,10 +115,10 @@ fn bonds_stop_short_of_labels() {
 #[test]
 fn colour_can_be_turned_off() {
     let mol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
-    let style = Style {
+    let style = SvgStyle {
         colour: false,
         background: None,
-        ..Style::default()
+        ..SvgStyle::default()
     };
     let image = svg_with(&layout(&mol), &style);
     assert!(!image.contains("#cc2222"));
@@ -227,7 +227,7 @@ fn hydrogens_with_bonds_either_side_go_above_or_below_the_symbol() {
     let (n, h) = (placed[0].1, placed[1].1);
     assert_eq!(placed[0].0, "N");
     assert_eq!(placed[1].0, "H");
-    let font_size = Style::default().font_size;
+    let font_size = SvgStyle::default().font_size;
     assert!(((h.y - n.y).abs() - font_size).abs() < 0.01);
     assert!((h.x - n.x).abs() < font_size / 2.0);
 }

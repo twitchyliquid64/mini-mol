@@ -63,9 +63,9 @@ pub fn run(args: DrawArgs) -> ExitCode {
     });
     let image = match format {
         Format::Svg => {
-            let style = mm_draw::Style {
+            let style = mm_draw::SvgStyle {
                 colour: !args.no_colour,
-                ..mm_draw::Style::default()
+                ..mm_draw::SvgStyle::default()
             };
             mm_draw::svg_with(&layout, &style)
         }

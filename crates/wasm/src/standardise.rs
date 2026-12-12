@@ -1,7 +1,7 @@
 //! Standardisation and tautomers for JavaScript: [`standardise`].
 
 use mm_core::{Molecule, UnknownHydrogens};
-use mm_draw::Style;
+use mm_draw::SvgStyle;
 use mm_parse::smiles;
 use mm_standardise::{
     StandardiseOptions, TautomerSearch, cleanup, disconnect_metals, largest_fragment, normalise,
@@ -112,9 +112,9 @@ fn tautomer_list(molecule: &Molecule, options: StandardiseOptions) -> Json {
     rows.sort_by(|a, b| (b.0, b.1, &a.2).cmp(&(a.0, a.1, &b.2)));
     // The drawing has no background, so the page background is visible
     // behind it.
-    let style = Style {
+    let style = SvgStyle {
         background: None,
-        ..Style::default()
+        ..SvgStyle::default()
     };
     let list = rows
         .iter()

@@ -19,7 +19,7 @@ use mm_core::{
     AtomId, AtomMap, BondId, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding,
 };
 use mm_descriptors::{Descriptors, Value};
-use mm_draw::Style;
+use mm_draw::SvgStyle;
 use mm_layout::{Layout, WedgeStyle};
 use mm_parse::smiles::{self, Direction, Smiles};
 
@@ -117,9 +117,9 @@ fn report(input: &str, parsed: &Smiles) -> Json {
     let layout = mm_layout::layout(mol);
     // The drawing has no background, so the page background is visible
     // behind it.
-    let style = Style {
+    let style = SvgStyle {
         background: None,
-        ..Style::default()
+        ..SvgStyle::default()
     };
     let class = mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count");
     let numberings = ring_numberings(mol);
@@ -345,7 +345,7 @@ fn units<U: Unit>(kind: &'static str, units: &[U]) -> Vec<Numbering> {
 fn atoms(
     parsed: &Smiles,
     layout: &Layout<'_>,
-    style: &Style,
+    style: &SvgStyle,
     parts: &AtomMap<usize>,
     named: &Named,
 ) -> Json {

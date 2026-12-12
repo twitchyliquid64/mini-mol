@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use mm_core::Element;
 use mm_layout::{Layout, Point};
 
-use crate::Style;
+use crate::SvgStyle;
 use crate::bond::Shape;
 use crate::label::{Label, Level, Run, Stack};
 use crate::scene::{Pen, Placed, Rect, Scene};
@@ -43,7 +43,7 @@ struct Type {
     colour: &'static str,
 }
 
-pub(crate) fn svg(layout: &Layout<'_>, style: &Style) -> String {
+pub(crate) fn svg(layout: &Layout<'_>, style: &SvgStyle) -> String {
     let pen = Pen {
         bond_length: style.bond_length,
         line_width: style.line_width,
@@ -71,7 +71,7 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &Style) -> String {
         num(width),
         num(height),
     );
-    if let Some(background) = &style.background {
+    if let Some(background) = style.background {
         let _ = writeln!(
             out,
             r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#,
@@ -79,7 +79,7 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &Style) -> String {
             num(page.top),
             num(width),
             num(height),
-            escape(background),
+            background.css(),
         );
     }
     if scene.shapes.iter().any(|s| matches!(s, Shape::Line(_))) {
@@ -157,20 +157,20 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &Style) -> String {
 }
 
 /// Returns the font size of `run`.
-fn size(run: &Run, style: &Style) -> f64 {
+fn size(run: &Run, style: &SvgStyle) -> f64 {
     match run.level {
         Level::Normal => style.font_size,
         Level::Subscript | Level::Superscript => style.font_size * 0.7,
     }
 }
 
-fn width(run: &Run, style: &Style) -> f64 {
+fn width(run: &Run, style: &SvgStyle) -> f64 {
     run.text.chars().map(char_width).sum::<f64>() * size(run, style)
 }
 
 /// Returns the distance of the baseline of `run` below the baseline of
 /// the line. The value is negative for a superscript.
-fn drop(run: &Run, style: &Style) -> f64 {
+fn drop(run: &Run, style: &SvgStyle) -> f64 {
     match run.level {
         Level::Normal => 0.0,
         Level::Subscript => style.font_size * 0.22,
@@ -179,7 +179,7 @@ fn drop(run: &Run, style: &Style) -> f64 {
 }
 
 /// Typesets `label` for the atom at `at`.
-fn typeset(label: &Label, at: Point, style: &Style) -> Placed<Type> {
+fn typeset(label: &Label, at: Point, style: &SvgStyle) -> Placed<Type> {
     // The symbol is centred on the atom. The rest of the label extends
     // from it to each side.
     let baseline = at.y + style.font_size * 0.36;

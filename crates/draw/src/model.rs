@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use mm_core::{AtomMap, BondOrder, Element};
 use mm_space::{Conformer, Point3, Vec3};
 
-use crate::svg::{escape, num};
+use crate::svg::num;
 
 /// A colour, as red, green and blue components from 0 to 255.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -118,9 +118,8 @@ pub struct ModelStyle {
     pub paint: Paint,
     /// The empty margin around the drawing.
     pub padding: f64,
-    /// The background colour, as a CSS colour, or `None` for a
-    /// transparent background.
-    pub background: Option<String>,
+    /// The background colour, or `None` for a transparent background.
+    pub background: Option<Rgb>,
 }
 
 impl Default for ModelStyle {
@@ -132,7 +131,7 @@ impl Default for ModelStyle {
             hydrogens: true,
             paint: Paint::Element,
             padding: 12.0,
-            background: Some("#ffffff".to_owned()),
+            background: Some(Rgb::WHITE),
         }
     }
 }
@@ -259,7 +258,7 @@ pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
         num(width),
         num(height),
     );
-    if let Some(background) = &style.background {
+    if let Some(background) = style.background {
         let _ = writeln!(
             out,
             r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#,
@@ -267,7 +266,7 @@ pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
             num(top),
             num(width),
             num(height),
-            escape(background),
+            background.css(),
         );
     }
     // The light comes from the upper left. Use one gradient for each colour.

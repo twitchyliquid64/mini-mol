@@ -24,7 +24,7 @@
 //! wedge is a bond towards the viewer, and a hashed wedge is a bond away
 //! from the viewer. The narrow end is at the centre.
 //!
-//! The crate has no font metrics, so label widths are estimates. [`Style`]
+//! The crate has no font metrics, so label widths are estimates. [`SvgStyle`]
 //! holds the settings that you can change.
 //!
 //! [`text()`] draws the same formula with the characters of a terminal.
@@ -93,7 +93,7 @@ pub use model::{ModelStyle, Paint, Rgb};
 /// The appearance of an SVG drawing. Lengths are in SVG user units, which
 /// are pixels at the natural size of the image.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Style {
+pub struct SvgStyle {
     /// The drawn length of a bond of length [`mm_layout::BOND_LENGTH`].
     pub bond_length: f64,
     /// The stroke width of bond lines.
@@ -102,7 +102,7 @@ pub struct Style {
     /// smaller.
     pub font_size: f64,
     /// The gap between the lines of a double bond, as a fraction of
-    /// [`bond_length`](Style::bond_length).
+    /// [`bond_length`](SvgStyle::bond_length).
     pub double_gap: f64,
     /// The empty margin around the drawing.
     pub padding: f64,
@@ -110,21 +110,20 @@ pub struct Style {
     /// example red for oxygen and blue for nitrogen. If false, all labels
     /// are black.
     pub colour: bool,
-    /// The background colour, as a CSS colour, or `None` for a
-    /// transparent background.
-    pub background: Option<String>,
+    /// The background colour, or `None` for a transparent background.
+    pub background: Option<Rgb>,
 }
 
-impl Default for Style {
-    fn default() -> Style {
-        Style {
+impl Default for SvgStyle {
+    fn default() -> SvgStyle {
+        SvgStyle {
             bond_length: 36.0,
             line_width: 1.4,
             font_size: 15.0,
             double_gap: 0.14,
             padding: 12.0,
             colour: true,
-            background: Some("#ffffff".to_owned()),
+            background: Some(Rgb::WHITE),
         }
     }
 }
@@ -159,14 +158,14 @@ impl Default for TextStyle {
 }
 
 /// Draws the molecule of `layout` as an SVG document, with its atoms at
-/// the positions in `layout`, in the default [`Style`].
+/// the positions in `layout`, in the default [`SvgStyle`].
 pub fn svg(layout: &Layout<'_>) -> String {
-    svg_with(layout, &Style::default())
+    svg_with(layout, &SvgStyle::default())
 }
 
 /// Draws the molecule of `layout` as an SVG document, as [`svg()`] does,
 /// in the given `style`.
-pub fn svg_with(layout: &Layout<'_>, style: &Style) -> String {
+pub fn svg_with(layout: &Layout<'_>, style: &SvgStyle) -> String {
     svg::svg(layout, style)
 }
 
