@@ -169,40 +169,42 @@ pub enum Error {
 /// # Errors
 ///
 /// Returns [`Error::NoBlock`] if `input` has no data block, and the errors
-/// of [`from_block`] otherwise.
+/// of [`File::from_block`] otherwise.
 pub fn parse(input: &str) -> Result<File<'_>, Error> {
     let block = cif::blocks(input).next().ok_or(Error::NoBlock)??;
-    from_block(&block)
+    File::from_block(&block)
 }
 
-/// Parses a structure from its CIF data block.
-///
-/// # Errors
-///
-/// Returns an [`enum@Error`] if the block has no `_atom_site` category, if a
-/// required value is missing, or if a number is not valid.
-pub fn from_block<'a>(block: &Block<'a>) -> Result<File<'a>, Error> {
-    let atoms = block
-        .category(ATOM_SITE)
-        .ok_or(Error::MissingCategory(ATOM_SITE))?;
-    let sites = atoms
-        .rows()
-        .enumerate()
-        .map(|(i, row)| site(&Cells::new(&row, ATOM_SITE, i + 1)))
-        .collect::<Result<_, _>>()?;
-    let connections = match block.category(STRUCT_CONN) {
-        Some(category) => category
+impl<'a> File<'a> {
+    /// Parses a structure from its CIF data block.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`enum@Error`] if the block has no `_atom_site` category, if a
+    /// required value is missing, or if a number is not valid.
+    pub fn from_block(block: &Block<'a>) -> Result<File<'a>, Error> {
+        let atoms = block
+            .category(ATOM_SITE)
+            .ok_or(Error::MissingCategory(ATOM_SITE))?;
+        let sites = atoms
             .rows()
             .enumerate()
-            .map(|(i, row)| connection(&Cells::new(&row, STRUCT_CONN, i + 1)))
-            .collect::<Result<_, _>>()?,
-        None => Vec::new(),
-    };
-    Ok(File {
-        name: block.name,
-        sites,
-        connections,
-    })
+            .map(|(i, row)| site(&Cells::new(&row, ATOM_SITE, i + 1)))
+            .collect::<Result<_, _>>()?;
+        let connections = match block.category(STRUCT_CONN) {
+            Some(category) => category
+                .rows()
+                .enumerate()
+                .map(|(i, row)| connection(&Cells::new(&row, STRUCT_CONN, i + 1)))
+                .collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        Ok(File {
+            name: block.name,
+            sites,
+            connections,
+        })
+    }
 }
 
 const ATOM_SITE: &str = "atom_site";

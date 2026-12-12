@@ -144,8 +144,8 @@ fn stereo_is_stated_where_the_file_marks_it() {
             "{}",
             component.id()
         );
-        assert!(component.unread_centres().is_empty(), "{}", component.id());
-        assert!(component.unread_bonds().is_empty(), "{}", component.id());
+        assert!(component.unclear_centres().is_empty(), "{}", component.id());
+        assert!(component.unclear_bonds().is_empty(), "{}", component.id());
     }
     let centres = |input| component(input).molecule().stereocentres().len();
     assert_eq!(centres(include_str!("data/GLY.cif")), 0);
@@ -254,7 +254,7 @@ fn stereo_comes_from_whichever_coordinates_there_are() {
     let neither = read(&halomethane("", [""; 5]));
     assert_eq!(neither.stereo_from(), None);
     assert!(neither.molecule().stereocentres().is_empty());
-    assert_eq!(neither.unread_centres(), [carbon(&neither)]);
+    assert_eq!(neither.unclear_centres(), [carbon(&neither)]);
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn coordinates_missing_for_one_atom_are_not_given() {
     let partial = read(&halomethane(IDEAL, rows));
     assert!(partial.positions(Coordinates::Ideal).is_none());
     assert_eq!(partial.stereo_from(), None);
-    assert_eq!(partial.unread_centres(), [carbon(&partial)]);
+    assert_eq!(partial.unclear_centres(), [carbon(&partial)]);
 }
 
 #[test]
@@ -293,7 +293,7 @@ fn a_centre_the_coordinates_do_not_show_is_left_unstated() {
     let component = read(&halomethane(IDEAL, flat));
     assert_eq!(component.stereo_from(), Some(Coordinates::Ideal));
     assert!(component.molecule().stereocentres().is_empty());
-    assert_eq!(component.unread_centres(), [carbon(&component)]);
+    assert_eq!(component.unclear_centres(), [carbon(&component)]);
     assert!(component.conformer(Coordinates::Ideal).is_ok());
 }
 

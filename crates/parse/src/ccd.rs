@@ -32,8 +32,8 @@
 //! from the ideal coordinates, or from the model coordinates if there are
 //! no ideal ones ([`Component::stereo_from`]). If there are no coordinates,
 //! or they do not determine the configuration, the molecule records no
-//! stereo for that atom or bond. [`Component::unread_centres`] and
-//! [`Component::unread_bonds`] list those atoms and bonds.
+//! stereo for that atom or bond. [`Component::unclear_centres`] and
+//! [`Component::unclear_bonds`] list those atoms and bonds.
 
 use mm_core::{
     AromaticOrder, Atom, AtomId, AtomMap, BondError, BondId, BondOrder, BuildError, Element,
@@ -56,8 +56,8 @@ pub struct Component {
     ideal: Option<Positions>,
     model: Option<Positions>,
     stereo_from: Option<Coordinates>,
-    unread_centres: Vec<AtomId>,
-    unread_bonds: Vec<BondId>,
+    unclear_centres: Vec<AtomId>,
+    unclear_bonds: Vec<BondId>,
 }
 
 /// One of the two sets of coordinates that the CCD gives for a component.
@@ -190,16 +190,16 @@ impl Component {
     /// but whose configuration the molecule does not record. This occurs
     /// if there are no coordinates, or if the coordinates do not determine
     /// the configuration.
-    pub fn unread_centres(&self) -> &[AtomId] {
-        &self.unread_centres
+    pub fn unclear_centres(&self) -> &[AtomId] {
+        &self.unclear_centres
     }
 
     /// Returns the bonds that the CCD labels `E` or `Z` but whose
     /// configuration the molecule does not record. This occurs if there are
     /// no coordinates, or if the coordinates do not determine the
     /// configuration.
-    pub fn unread_bonds(&self) -> &[BondId] {
-        &self.unread_bonds
+    pub fn unclear_bonds(&self) -> &[BondId] {
+        &self.unclear_bonds
     }
 
     /// Parses a component from its CIF data block.
@@ -407,7 +407,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         (None, Some(_)) => Some(Coordinates::Model),
         (None, None) => None,
     };
-    let (molecule, unread_centres, unread_bonds) = match ideal.as_ref().or(model.as_ref()) {
+    let (molecule, unclear_centres, unclear_bonds) = match ideal.as_ref().or(model.as_ref()) {
         Some(positions) => {
             let read = perceive_stereo(&molecule, positions, centres, double_bonds)
                 .unwrap_or_else(|e| unreachable!("read with a position for each atom: {e}"));
@@ -425,8 +425,8 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         ideal,
         model,
         stereo_from,
-        unread_centres,
-        unread_bonds,
+        unclear_centres,
+        unclear_bonds,
     })
 }
 
