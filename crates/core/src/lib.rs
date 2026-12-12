@@ -10,6 +10,7 @@ pub mod bonds;
 pub mod canon;
 pub mod configuration;
 pub mod elements;
+pub mod fold;
 pub mod formula;
 pub mod hybridisation;
 mod isotopes;
@@ -30,6 +31,7 @@ pub use bonds::{AromaticOrder, Bond, BondEdit, BondId, BondOrder, TripleAromatic
 pub use canon::{Canonical, CanonicalRanking};
 pub use configuration::{Configuration, Orbital, Subshell};
 pub use elements::Element;
+pub use fold::Folded;
 pub use formula::Formula;
 pub use hybridisation::Hybridisation;
 pub use kekule::KekuleError;

@@ -41,7 +41,9 @@ Other notes:
   `AtomId`s and `BondId`s are dense indices. To change a molecule, build
   a new one with `MoleculeBuilder`. `MoleculeBuilder::append(mol, f)`
   copies a molecule with atoms changed or removed, and keeps the stereo
-  that is still valid. `mm_algo`'s private `rebuild` shows the pattern.
+  that is still valid. `Molecule::with_atoms(f)` does this for a change
+  to the atoms only. `Molecule::fold_hydrogens()` converts plain
+  hydrogen atoms to hydrogen counts.
 - An `Atom` has `element`, `charge: i8`, `isotope: Option<u16>` and
   `hydrogens: Option<u8>` (the implicit hydrogen count; `None` means
   unknown). There is no radical count, no wildcard atom and no atom

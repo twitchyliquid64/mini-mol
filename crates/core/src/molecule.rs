@@ -937,6 +937,61 @@ impl Molecule {
         &self.stereocentres
     }
 
+    /// Returns a copy of the molecule with some of its atoms changed or
+    /// removed.
+    ///
+    /// The closure `atom` is called for each atom, in order. If it returns
+    /// `Some`, the returned atom replaces the atom in the copy. If it
+    /// returns `None`, the copy does not have the atom or its bonds. The
+    /// kept atoms stay in the same order, so if no atom is removed, every
+    /// [`AtomId`] and [`BondId`] identifies the same atom or bond in the
+    /// copy.
+    ///
+    /// The bonds between two kept atoms do not change. Stereo is kept as
+    /// [`MoleculeBuilder::append`] keeps it. Unknown hydrogen counts stay
+    /// unknown.
+    ///
+    /// To change bonds, to add atoms, or to get the map from the atoms of
+    /// the molecule to the atoms of the copy, use
+    /// [`MoleculeBuilder::append_with`].
+    ///
+    /// ```
+    /// use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
+    ///
+    /// let mut b = MoleculeBuilder::new();
+    /// let carbon = b.add_atom(Element::Carbon);
+    /// let oxygen = b.add_atom(Element::Oxygen);
+    /// b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+    /// let methanol = b.build(Hydrogens::Infer).unwrap();
+    ///
+    /// let methoxide = methanol.with_atoms(|atom| match atom.id() == oxygen {
+    ///     true => Some(Atom { charge: -1, hydrogens: Some(0), ..*atom }),
+    ///     false => Some(*atom),
+    /// });
+    /// assert_eq!(methoxide.formula().to_string(), "CH3O");
+    /// assert_eq!(methoxide.formula().charge(), -1);
+    ///
+    /// let methane = methanol.with_atoms(|atom| (atom.id() != oxygen).then_some(*atom));
+    /// assert_eq!(methane.len(), 1);
+    /// ```
+    pub fn with_atoms(&self, atom: impl FnMut(AtomRef<'_>) -> Option<Atom>) -> Molecule {
+        self.copy_atoms(atom).0
+    }
+
+    /// Returns the copy that [`with_atoms`](Self::with_atoms) describes,
+    /// and the map from each atom to its copy.
+    pub(crate) fn copy_atoms(
+        &self,
+        atom: impl FnMut(AtomRef<'_>) -> Option<Atom>,
+    ) -> (Molecule, AtomMap<Option<AtomId>>) {
+        let mut builder = MoleculeBuilder::new();
+        let map = builder.append(self, atom);
+        let copy = builder
+            .build(Hydrogens::AsStated)
+            .expect("a copy has no open aromatic bond, and no bond is added after its stereo");
+        (copy, map)
+    }
+
     /// Returns a copy of the molecule without some of its stereo
     /// configurations. A tetrahedral centre loses its chirality if
     /// `centre` returns `true` for its atom. A double bond loses its
