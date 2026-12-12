@@ -15,7 +15,7 @@ use mm_core::Molecule;
 use mm_draw::Rgb;
 use mm_parse::molfile::{self, Header};
 use mm_parse::{sdf, smiles, xyz};
-use mm_sim::{Contacts, Coulomb, Fire, PointCharges, Potential, Uff};
+use mm_sim::{Contacts, Coulomb, Minimisation, PointCharges, Potential, Uff};
 use mm_space::{Conformer, Point3, Vec3, add_hydrogens};
 
 use crate::Json;
@@ -181,7 +181,7 @@ pub struct Relaxation {
     molecule: Molecule,
     /// The title after the SMILES, or an empty string.
     title: String,
-    fire: Fire<ForceField>,
+    minimisation: Minimisation<ForceField>,
     tolerance: Tolerance,
 }
 
@@ -279,7 +279,7 @@ impl Relaxation {
             ])
         }));
         let relaxation = Relaxation {
-            fire: Fire::new(ForceField { uff, coulomb }, &facing),
+            minimisation: Minimisation::new(ForceField { uff, coulomb }, &facing),
             molecule: with_hydrogens.into_parts().0,
             title: parsed.name().unwrap_or("").to_owned(),
             tolerance,
@@ -308,7 +308,7 @@ impl Relaxation {
             if self.state() != State::Running {
                 break;
             }
-            self.fire.step();
+            self.minimisation.step();
         }
         self.frame()
     }
@@ -335,7 +335,7 @@ impl Relaxation {
     /// longer show the stereo of the molecule, or if the molecule has too
     /// many atoms or bonds for a Molfile.
     pub fn export(&self, format: Export) -> Result<String, String> {
-        let positions = self.fire.positions().map_err(|e| e.to_string())?;
+        let positions = self.minimisation.positions().map_err(|e| e.to_string())?;
         let conformer = Conformer::new(&self.molecule, &positions).map_err(|e| e.to_string())?;
         match format {
             Export::Sdf => {
@@ -351,9 +351,9 @@ impl Relaxation {
     }
 
     fn state(&self) -> State {
-        if !self.fire.energy().is_finite() || !self.fire.points().iter().all(|p| p.is_finite()) {
+        if !self.minimisation.energy().is_finite() || !self.minimisation.points().iter().all(|p| p.is_finite()) {
             State::Diverged
-        } else if self.fire.force() <= self.tolerance.get() {
+        } else if self.minimisation.force() <= self.tolerance.get() {
             State::Converged
         } else {
             State::Running
@@ -366,15 +366,15 @@ impl Relaxation {
     /// that the SMILES states. `tolerance` is the tolerance in kcal/mol/Å.
     pub fn frame(&self) -> Json {
         let state = self.state();
-        let positions = self.fire.positions().ok();
+        let positions = self.minimisation.positions().ok();
         let stereo_kept = positions
             .as_ref()
             .is_some_and(|positions| Conformer::new(&self.molecule, positions).is_ok());
-        let points = self.fire.points().iter().flat_map(|p| [p.x, p.y, p.z]);
+        let points = self.minimisation.points().iter().flat_map(|p| [p.x, p.y, p.z]);
         Json::object([
-            ("steps", self.fire.steps().into()),
-            ("energy", self.fire.energy().into()),
-            ("force", self.fire.force().into()),
+            ("steps", self.minimisation.steps().into()),
+            ("energy", self.minimisation.energy().into()),
+            ("force", self.minimisation.force().into()),
             ("tolerance", self.tolerance.get().into()),
             (
                 "state",
@@ -418,7 +418,7 @@ mod tests {
 
     /// Returns the largest distance between two atoms of `relaxation`.
     fn extent(relaxation: &Relaxation) -> f64 {
-        let points = relaxation.fire.points();
+        let points = relaxation.minimisation.points();
         points
             .iter()
             .flat_map(|a| points.iter().map(|b| a.distance(*b)))
@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn the_electrostatic_term_changes_the_energy_of_a_polar_molecule() {
-        let energy = |electrostatics| settled("OCCO", electrostatics).fire.energy();
+        let energy = |electrostatics| settled("OCCO", electrostatics).minimisation.energy();
         let [none, vacuum, screened] = [
             Electrostatics::None,
             Electrostatics::Vacuum,
@@ -509,9 +509,9 @@ mod tests {
     #[test]
     fn steps_lower_the_energy_until_the_relaxation_converges() {
         let mut relaxation = start("CC(=O)O", Tolerance::default());
-        let start = relaxation.fire.energy();
+        let start = relaxation.minimisation.energy();
         relaxation.step(50);
-        assert!(relaxation.fire.energy() < start);
+        assert!(relaxation.minimisation.energy() < start);
         while relaxation.state() == State::Running {
             relaxation.step(500);
         }
@@ -535,8 +535,8 @@ mod tests {
             while relaxation.state() == State::Running {
                 relaxation.step(100);
             }
-            assert!(relaxation.fire.force() <= force);
-            relaxation.fire.steps()
+            assert!(relaxation.minimisation.force() <= force);
+            relaxation.minimisation.steps()
         };
         assert!(steps(0.5) < steps(0.01));
     }
@@ -548,14 +548,14 @@ mod tests {
             relaxation.step(100);
         }
         assert_eq!(relaxation.state(), State::Converged);
-        let force = relaxation.fire.force();
+        let force = relaxation.minimisation.force();
 
         relaxation.set_tolerance(Tolerance::new(force / 10.0).unwrap());
         assert_eq!(relaxation.state(), State::Running);
         while relaxation.state() == State::Running {
             relaxation.step(100);
         }
-        assert!(relaxation.fire.force() <= force / 10.0);
+        assert!(relaxation.minimisation.force() <= force / 10.0);
     }
 
     #[test]

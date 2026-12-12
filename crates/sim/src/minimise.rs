@@ -2,9 +2,9 @@
 
 use mm_space::{NotFinite, Point3, Positions, Vec3};
 
-use crate::Potential;
+use crate::{Potential, System};
 
-/// The stop conditions for [`minimise`].
+/// The stop conditions for [`minimise`] and [`minimise_with`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
     /// The force tolerance, in kcal/mol/Å. Minimisation stops when the
@@ -26,7 +26,7 @@ impl Default for Limits {
     }
 }
 
-/// The result of [`minimise`].
+/// The result of [`minimise`] or [`minimise_with`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Minimised {
     pub positions: Positions,
@@ -44,26 +44,51 @@ pub struct Minimised {
     pub converged: bool,
 }
 
-/// Minimises the energy of `potential` from the positions `start`. Stops
-/// when the force on every atom is at or below `limits.force`, or after
-/// `limits.steps` steps. Also stops if the energy is not finite or a
-/// force is NaN. The result then has `converged` set to `false`.
+/// A minimisation method: a rule that moves the atoms of a [`System`]
+/// towards a local energy minimum, one step at a time.
 ///
-/// A force is NaN where the potential does not define it, for example
-/// for two bonded atoms at the same position. Such a start does not give
-/// a minimum.
+/// A minimiser holds only the state of its method, for example a step
+/// length. The [`System`] holds the positions, the energy and the forces.
+/// [`Fire`] and [`SteepestDescent`] are minimisers. To add a method,
+/// implement this trait. [`minimise_with`] and [`Minimisation`] then run
+/// it.
 ///
-/// The result is the nearest local minimum, which is not necessarily
-/// the global minimum.
+/// ```
+/// use mm_sim::{Limits, Minimiser, Potential, System, Uff, minimise_with};
+/// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
-/// The result holds positions, not a conformer. Pass them to
-/// [`Conformer::new`](mm_space::Conformer::new) to check that the
-/// stereochemistry is unchanged. A start with large forces can invert a
-/// stereocentre, and `Conformer::new` then returns an error.
+/// /// Moves each atom along the force on it, by a fixed factor.
+/// struct Downhill;
 ///
-/// The method is FIRE. [`Fire`] describes it. To see the positions
-/// between steps, or to stop on another condition, use a [`Fire`]
-/// directly.
+/// impl Minimiser for Downhill {
+///     fn step<P: Potential>(&mut self, system: &mut System<P>) {
+///         system.move_atoms(|points, forces| {
+///             for (point, force) in points.iter_mut().zip(forces) {
+///                 *point += *force * 1e-4;
+///             }
+///         });
+///     }
+/// }
+///
+/// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+/// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
+/// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
+/// let uff = Uff::assign(water.all_atom()).unwrap();
+///
+/// let found = minimise_with(Downhill, uff, water.positions(), Limits::default()).unwrap();
+/// assert!(found.converged);
+/// ```
+pub trait Minimiser {
+    /// Moves the atoms of `system` one step.
+    ///
+    /// A step does not check the result. If the energy of the system is
+    /// not finite, a further step does not make it finite.
+    fn step<P: Potential>(&mut self, system: &mut System<P>);
+}
+
+/// Minimises the energy of `potential` from the positions `start` with
+/// the FIRE method. [`Fire`] describes it. [`minimise_with`] does the
+/// same with another method, and has the full description.
 ///
 /// # Errors
 ///
@@ -78,110 +103,132 @@ pub fn minimise<P: Potential>(
     start: &Positions,
     limits: Limits,
 ) -> Result<Minimised, NotFinite> {
-    let mut fire = Fire::new(potential, start);
-    while fire.energy().is_finite() && fire.force() > limits.force && fire.steps() < limits.steps {
-        fire.step();
+    minimise_with(Fire::new(), potential, start, limits)
+}
+
+/// Minimises the energy of `potential` from the positions `start` with
+/// the method `minimiser`. Stops when the force on every atom is at or
+/// below `limits.force`, or after `limits.steps` steps. Also stops if
+/// the energy is not finite or a force is NaN. The result then has
+/// `converged` set to `false`.
+///
+/// A force is NaN where the potential does not define it, for example
+/// for two bonded atoms at the same position. Such a start does not give
+/// a minimum.
+///
+/// The result is the nearest local minimum, which is not necessarily
+/// the global minimum.
+///
+/// The result holds positions, not a conformer. Pass them to
+/// [`Conformer::new`](mm_space::Conformer::new) to check that the
+/// stereochemistry is unchanged. A start with large forces can invert a
+/// stereocentre, and `Conformer::new` then returns an error.
+///
+/// To see the positions between steps, or to stop on another condition,
+/// use a [`Minimisation`].
+///
+/// # Errors
+///
+/// Returns [`NotFinite`] if a final coordinate is infinite or NaN.
+///
+/// # Panics
+///
+/// Panics if `start` is not for the same number of atoms as
+/// `potential`.
+pub fn minimise_with<M: Minimiser, P: Potential>(
+    minimiser: M,
+    potential: P,
+    start: &Positions,
+    limits: Limits,
+) -> Result<Minimised, NotFinite> {
+    let mut run = Minimisation::with(minimiser, potential, start);
+    while run.energy().is_finite() && run.force() > limits.force && run.steps() < limits.steps {
+        run.step();
     }
     Ok(Minimised {
-        positions: fire.positions()?,
-        energy: fire.energy(),
-        force: fire.force(),
-        steps: fire.steps(),
-        converged: fire.energy().is_finite() && fire.force() <= limits.force,
+        positions: run.positions()?,
+        energy: run.energy(),
+        force: run.force(),
+        steps: run.steps(),
+        converged: run.energy().is_finite() && run.force() <= limits.force,
     })
 }
 
-/// An energy minimisation that advances one step at a time: the
-/// positions of the atoms, their velocities, and the state of the method.
+/// An energy minimisation that advances one step at a time: a
+/// [`System`], the [`Minimiser`] that moves its atoms, and the number of
+/// steps taken.
 ///
-/// [`minimise`] runs a `Fire` to a stop condition. Use a `Fire` directly
-/// to read the positions between steps, for example to show the
-/// minimisation as it runs, or to stop on a condition of your own.
+/// [`minimise_with`] runs a `Minimisation` to a stop condition. Use a
+/// `Minimisation` directly to read the positions between steps, for
+/// example to show the minimisation as it runs, or to stop on a
+/// condition of your own.
 ///
-/// The method is FIRE (Bitzek et al., Phys. Rev. Lett. 97, 170201,
-/// 2006). It gives the atoms velocities and mixes each velocity with
-/// the direction of the force. It increases the time step while the
-/// motion decreases the energy, and sets the velocities to zero when
-/// the motion increases the energy.
+/// The default method is [`Fire`].
 ///
-/// A `Fire` owns its potential. To minimise with a potential that you
-/// keep, pass a mutable reference: `&mut P` is also a [`Potential`].
+/// A `Minimisation` owns its potential. To minimise with a potential that
+/// you keep, pass a mutable reference: `&mut P` is also a [`Potential`].
 ///
 /// ```
-/// use mm_sim::{Fire, Uff};
+/// use mm_sim::{Minimisation, SteepestDescent, Uff};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
 /// let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
 /// let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
 /// let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 /// let ethanol = add_hydrogens(Conformer::new(&ethanol, &positions).unwrap()).unwrap();
-/// let uff = Uff::assign(ethanol.all_atom()).unwrap();
+/// let mut uff = Uff::assign(ethanol.all_atom()).unwrap();
 ///
-/// let mut fire = Fire::new(uff, ethanol.positions());
+/// let mut fire = Minimisation::new(&mut uff, ethanol.positions());
 /// let start = fire.energy();
 /// while fire.force() > 0.1 {
 ///     fire.step();
 /// }
 /// assert!(fire.energy() < start);
+///
+/// // The same with another method.
+/// let method = SteepestDescent::new();
+/// let mut descent = Minimisation::with(method, &mut uff, ethanol.positions());
+/// while descent.force() > 0.1 {
+///     descent.step();
+/// }
+/// assert!(descent.energy() < start);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Fire<P: Potential> {
-    potential: P,
-    at: Vec<Point3>,
-    velocity: Vec<Vec3>,
-    /// The force on each atom at `at`.
-    forces: Vec<Vec3>,
-    /// The energy at `at`.
-    energy: f64,
-    /// The largest force in `forces`, or NaN if a force is NaN.
-    force: f64,
-    /// The time step.
-    time_step: f64,
-    /// The fraction of the velocity that turns towards the force.
-    mix: f64,
-    /// The number of consecutive steps in which the motion decreased the
-    /// energy.
-    downhill: usize,
+pub struct Minimisation<P: Potential, M: Minimiser = Fire> {
+    system: System<P>,
+    minimiser: M,
     steps: usize,
 }
 
-impl<P: Potential> Fire<P> {
-    const FIRST_STEP: f64 = 0.005;
-    const LONGEST_STEP: f64 = 0.04;
-    const MIX: f64 = 0.1;
-    /// The largest displacement of an atom in one step, in Å.
-    const REACH: f64 = 0.1;
-
-    /// Starts a minimisation of `potential` from the positions `start`,
-    /// with the atoms at rest. Calculates the energy and the forces at
+impl<P: Potential> Minimisation<P> {
+    /// Starts a minimisation of `potential` from the positions `start`
+    /// with the FIRE method. Calculates the energy and the forces at
     /// `start`.
     ///
     /// # Panics
     ///
     /// Panics if `start` is not for the same number of atoms as
     /// `potential`.
-    pub fn new(potential: P, start: &Positions) -> Fire<P> {
-        assert_eq!(
-            start.len(),
-            potential.atoms(),
-            "the positions and the potential are for the same atoms"
-        );
-        let at = start.as_slice().to_vec();
-        let count = at.len();
-        let mut fire = Fire {
-            potential,
-            at,
-            velocity: vec![Vec3::ZERO; count],
-            forces: vec![Vec3::ZERO; count],
-            energy: 0.0,
-            force: 0.0,
-            time_step: Self::FIRST_STEP,
-            mix: Self::MIX,
-            downhill: 0,
+    pub fn new(potential: P, start: &Positions) -> Minimisation<P> {
+        Minimisation::with(Fire::new(), potential, start)
+    }
+}
+
+impl<P: Potential, M: Minimiser> Minimisation<P, M> {
+    /// Starts a minimisation of `potential` from the positions `start`
+    /// with the method `minimiser`. Calculates the energy and the forces
+    /// at `start`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `start` is not for the same number of atoms as
+    /// `potential`.
+    pub fn with(minimiser: M, potential: P, start: &Positions) -> Minimisation<P, M> {
+        Minimisation {
+            system: System::new(potential, start),
+            minimiser,
             steps: 0,
-        };
-        fire.evaluate();
-        fire
+        }
     }
 
     /// Moves the atoms one step, and calculates the energy and the forces
@@ -191,8 +238,112 @@ impl<P: Potential> Fire<P> {
     /// further step does not make it finite.
     pub fn step(&mut self) {
         self.steps += 1;
-        let power: f64 = self
-            .forces
+        self.minimiser.step(&mut self.system);
+    }
+
+    /// Returns the system: the positions, the energy and the forces.
+    pub fn system(&self) -> &System<P> {
+        &self.system
+    }
+
+    /// Returns the minimiser.
+    pub fn minimiser(&self) -> &M {
+        &self.minimiser
+    }
+
+    /// Returns the potential.
+    pub fn potential(&self) -> &P {
+        self.system.potential()
+    }
+
+    /// Returns the energy at the current positions, in kcal/mol.
+    pub fn energy(&self) -> f64 {
+        self.system.energy()
+    }
+
+    /// Returns the largest force on any atom at the current positions, in
+    /// kcal/mol/Å. Returns NaN if a force is NaN.
+    pub fn force(&self) -> f64 {
+        self.system.largest_force()
+    }
+
+    /// Returns the number of steps taken.
+    pub fn steps(&self) -> usize {
+        self.steps
+    }
+
+    /// Returns the current positions, without a check.
+    pub fn points(&self) -> &[Point3] {
+        self.system.points()
+    }
+
+    /// Returns the current positions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotFinite`] if a coordinate is infinite or NaN.
+    pub fn positions(&self) -> Result<Positions, NotFinite> {
+        self.system.positions()
+    }
+}
+
+/// The FIRE minimisation method (Bitzek et al., Phys. Rev. Lett. 97,
+/// 170201, 2006).
+///
+/// FIRE gives the atoms velocities and mixes each velocity with the
+/// direction of the force. It increases the time step while the motion
+/// decreases the energy, and sets the velocities to zero when the motion
+/// increases the energy.
+///
+/// A `Fire` holds the velocities and the time step. Use one `Fire` for
+/// one [`System`]. If the number of atoms changes, the method starts
+/// again with the atoms at rest.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fire {
+    velocity: Vec<Vec3>,
+    /// The time step.
+    time_step: f64,
+    /// The fraction of the velocity that turns towards the force.
+    mix: f64,
+    /// The number of consecutive steps in which the motion decreased the
+    /// energy.
+    downhill: usize,
+}
+
+impl Fire {
+    const FIRST_STEP: f64 = 0.005;
+    const LONGEST_STEP: f64 = 0.04;
+    const MIX: f64 = 0.1;
+    /// The largest displacement of an atom in one step, in Å.
+    const REACH: f64 = 0.1;
+
+    /// Returns the method at its start: the atoms at rest and the first
+    /// time step.
+    pub fn new() -> Fire {
+        Fire {
+            velocity: Vec::new(),
+            time_step: Self::FIRST_STEP,
+            mix: Self::MIX,
+            downhill: 0,
+        }
+    }
+}
+
+impl Default for Fire {
+    /// Returns the method at its start, as [`Fire::new`] does.
+    fn default() -> Fire {
+        Fire::new()
+    }
+}
+
+impl Minimiser for Fire {
+    fn step<P: Potential>(&mut self, system: &mut System<P>) {
+        if self.velocity.len() != system.len() {
+            *self = Fire::new();
+            self.velocity.resize(system.len(), Vec3::ZERO);
+        }
+        let forces = system.forces();
+        let power: f64 = forces
             .iter()
             .zip(&self.velocity)
             .map(|(f, v)| f.dot(*v))
@@ -200,9 +351,9 @@ impl<P: Potential> Fire<P> {
         if power > 0.0 {
             // Turn the velocity towards the force.
             let speed = norm(&self.velocity);
-            let pull = norm(&self.forces);
+            let pull = norm(forces);
             let mix = self.mix;
-            for (v, f) in self.velocity.iter_mut().zip(&self.forces) {
+            for (v, f) in self.velocity.iter_mut().zip(forces) {
                 *v = *v * (1.0 - mix) + *f * (mix * speed / pull);
             }
             self.downhill += 1;
@@ -217,70 +368,75 @@ impl<P: Potential> Fire<P> {
             self.downhill = 0;
         }
         let time_step = self.time_step;
-        for ((point, v), f) in self.at.iter_mut().zip(&mut self.velocity).zip(&self.forces) {
-            *v += *f * time_step;
-            let mut moved = *v * time_step;
-            if moved.length() > Self::REACH {
-                moved = moved * (Self::REACH / moved.length());
+        let velocity = &mut self.velocity;
+        system.move_atoms(|points, forces| {
+            for ((point, v), f) in points.iter_mut().zip(velocity).zip(forces) {
+                *v += *f * time_step;
+                let mut moved = *v * time_step;
+                if moved.length() > Self::REACH {
+                    moved = moved * (Self::REACH / moved.length());
+                }
+                *point += moved;
             }
-            *point += moved;
-        }
-        self.evaluate();
-    }
-
-    /// Calculates the energy, the forces and the largest force at the
-    /// current positions.
-    fn evaluate(&mut self) {
-        self.forces.fill(Vec3::ZERO);
-        self.energy = self.potential.add_forces(&self.at, &mut self.forces);
-        self.force = largest(self.forces.iter().map(|f| f.length()));
-    }
-
-    /// Returns the potential.
-    pub fn potential(&self) -> &P {
-        &self.potential
-    }
-
-    /// Returns the energy at the current positions, in kcal/mol.
-    pub fn energy(&self) -> f64 {
-        self.energy
-    }
-
-    /// Returns the largest force on any atom at the current positions, in
-    /// kcal/mol/Å. Returns NaN if a force is NaN.
-    pub fn force(&self) -> f64 {
-        self.force
-    }
-
-    /// Returns the number of steps taken.
-    pub fn steps(&self) -> usize {
-        self.steps
-    }
-
-    /// Returns the current positions, without a check.
-    pub fn points(&self) -> &[Point3] {
-        &self.at
-    }
-
-    /// Returns the current positions.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`NotFinite`] if a coordinate is infinite or NaN.
-    pub fn positions(&self) -> Result<Positions, NotFinite> {
-        Positions::from_points(self.at.iter().copied())
+        });
     }
 }
 
-/// Returns the largest of `lengths`, or 0 if there are none. Returns NaN
-/// if a length is NaN. (`f64::max` ignores NaN, so it cannot do this.)
-fn largest(lengths: impl IntoIterator<Item = f64>) -> f64 {
-    lengths
-        .into_iter()
-        .try_fold(0.0, |most: f64, length| {
-            (!length.is_nan()).then(|| most.max(length))
-        })
-        .unwrap_or(f64::NAN)
+/// The steepest descent minimisation method with an adaptive step.
+///
+/// Each step moves every atom along the force on it. The atom with the
+/// largest force moves by the step length. If the step decreases the
+/// energy, the method keeps it and increases the step length. If not,
+/// the method restores the positions and halves the step length.
+///
+/// Steepest descent is reliable far from a minimum, where the forces are
+/// large. Near a minimum it needs many more steps than [`Fire`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SteepestDescent {
+    /// The displacement of the atom with the largest force, in Å.
+    reach: f64,
+}
+
+impl SteepestDescent {
+    const FIRST_REACH: f64 = 0.01;
+    const LONGEST_REACH: f64 = 0.1;
+
+    /// Returns the method at its start, with a step length of 0.01 Å.
+    pub fn new() -> SteepestDescent {
+        SteepestDescent {
+            reach: Self::FIRST_REACH,
+        }
+    }
+}
+
+impl Default for SteepestDescent {
+    /// Returns the method at its start, as [`SteepestDescent::new`] does.
+    fn default() -> SteepestDescent {
+        SteepestDescent::new()
+    }
+}
+
+impl Minimiser for SteepestDescent {
+    fn step<P: Potential>(&mut self, system: &mut System<P>) {
+        let (energy, largest) = (system.energy(), system.largest_force());
+        if largest.is_nan() || largest <= 0.0 {
+            // No force gives a direction.
+            return;
+        }
+        let scale = self.reach / largest;
+        system.move_atoms(|points, forces| {
+            for (point, force) in points.iter_mut().zip(forces) {
+                *point += *force * scale;
+            }
+        });
+        if system.energy() < energy {
+            self.reach = (self.reach * 1.2).min(Self::LONGEST_REACH);
+        } else {
+            // The energy did not decrease, or it is NaN.
+            system.revert();
+            self.reach *= 0.5;
+        }
+    }
 }
 
 /// Returns the square root of the sum of the squared lengths of

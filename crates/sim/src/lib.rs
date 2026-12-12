@@ -10,8 +10,11 @@
 //!   the electric field of the charges around the molecule. [`Coulomb`]
 //!   is the electrostatic energy between the charges, as a potential
 //!   that you can add to [`Uff`].
+//! - A [`System`] holds the positions of the atoms, and the energy and
+//!   the forces at those positions.
 //! - [`minimise`] moves the atoms to the nearest local energy minimum.
-//!   A [`Fire`] does the same one step at a time.
+//!   A [`Minimisation`] does the same one step at a time. A
+//!   [`Minimiser`] is the method: [`Fire`] or [`SteepestDescent`].
 //! - A [`Simulation`] runs molecular dynamics with the velocity Verlet
 //!   integrator.
 //!
@@ -88,10 +91,14 @@ mod contacts;
 mod dynamics;
 mod minimise;
 mod potential;
+mod system;
 pub mod uff;
 
 pub use charges::{COULOMB, Coulomb, PointCharges};
 pub use dynamics::Simulation;
-pub use minimise::{Fire, Limits, Minimised, minimise};
+pub use minimise::{
+    Fire, Limits, Minimisation, Minimised, Minimiser, SteepestDescent, minimise, minimise_with,
+};
 pub use potential::Potential;
+pub use system::System;
 pub use uff::{Contacts, Energy, Uff, Unparameterised};

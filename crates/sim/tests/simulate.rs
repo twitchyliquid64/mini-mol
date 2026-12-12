@@ -4,7 +4,10 @@ mod common;
 
 use common::{Reference, references};
 use mm_core::Element;
-use mm_sim::{Contacts, Fire, Limits, Potential, Simulation, Uff, minimise};
+use mm_sim::{
+    Contacts, Limits, Minimisation, Potential, Simulation, SteepestDescent, Uff, minimise,
+    minimise_with,
+};
 use mm_space::{
     AllAtom, CLASH_TOLERANCE, Conformer, Point3, Positions, Vec3, add_hydrogens, clashes,
 };
@@ -48,7 +51,7 @@ fn ethane_minimises_to_the_uff_bond_lengths_and_angles() {
 }
 
 #[test]
-fn a_fire_stepped_by_hand_matches_minimise() {
+fn a_minimisation_stepped_by_hand_matches_minimise() {
     let ethanol = reference("CCO");
     let mut uff = Uff::assign(all_atom(&ethanol)).unwrap();
     let limits = Limits {
@@ -57,12 +60,44 @@ fn a_fire_stepped_by_hand_matches_minimise() {
     };
     let found = minimise(&mut uff, &ethanol.positions, limits).unwrap();
 
-    let mut fire = Fire::new(&mut uff, &ethanol.positions);
+    let mut fire = Minimisation::new(&mut uff, &ethanol.positions);
     while fire.steps() < found.steps {
         fire.step();
     }
     assert_eq!(fire.positions().unwrap(), found.positions);
     assert_eq!((fire.energy(), fire.force()), (found.energy, found.force));
+}
+
+#[test]
+fn steepest_descent_finds_the_minimum_that_fire_finds() {
+    let ethanol = reference("CCO");
+    let mut uff = Uff::assign(all_atom(&ethanol)).unwrap();
+    let limits = Limits {
+        steps: 100_000,
+        ..Limits::default()
+    };
+    let fire = minimise(&mut uff, &ethanol.positions, limits).unwrap();
+    let descent =
+        minimise_with(SteepestDescent::new(), &mut uff, &ethanol.positions, limits).unwrap();
+    assert!(fire.converged && descent.converged);
+    assert!((fire.energy - descent.energy).abs() < 1e-3);
+    // Steepest descent needs more steps near the minimum.
+    assert!(descent.steps > fire.steps);
+}
+
+#[test]
+fn steepest_descent_never_increases_the_energy() {
+    let toluene = reference("Cc1ccccc1");
+    let mut uff = Uff::assign(all_atom(&toluene)).unwrap();
+    let method = SteepestDescent::new();
+    let mut descent = Minimisation::with(method, &mut uff, &toluene.positions);
+    let mut energy = descent.energy();
+    for _ in 0..200 {
+        descent.step();
+        assert!(descent.energy() <= energy);
+        energy = descent.energy();
+    }
+    assert_eq!(descent.steps(), 200);
 }
 
 #[test]
