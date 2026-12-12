@@ -16,7 +16,7 @@ pub const ON_BOND: f64 = 0.3;
 
 /// The largest deviation of a bond length from [`BOND_LENGTH`], as a
 /// fraction of [`BOND_LENGTH`], before the bond counts as uneven.
-pub const BOND_TOLERANCE: f64 = 0.1;
+pub const LENGTH_TOLERANCE: f64 = 0.1;
 
 /// The number of faults of each kind in a layout.
 ///
@@ -30,7 +30,7 @@ pub struct Quality {
     pub crossings: usize,
     /// The number of pairs of atoms nearer than [`TOO_CLOSE`].
     pub close_atoms: usize,
-    /// The number of bonds more than [`BOND_TOLERANCE`] longer or shorter
+    /// The number of bonds more than [`LENGTH_TOLERANCE`] longer or shorter
     /// than [`BOND_LENGTH`].
     pub uneven_bonds: usize,
     /// The number of pairs of atoms across a double bond with specified
@@ -70,7 +70,7 @@ impl Quality {
         Quality {
             crossings: faults::crossings(placed, &bonds),
             close_atoms: faults::close_pairs(placed, TOO_CLOSE * BOND_LENGTH),
-            uneven_bonds: faults::uneven_bonds(placed, &bonds, BOND_TOLERANCE),
+            uneven_bonds: faults::uneven_bonds(placed, &bonds, LENGTH_TOLERANCE),
             wrong_geometry: faults::wrong_geometry(molecule, points),
             wrong_chirality: molecule
                 .stereocentres()

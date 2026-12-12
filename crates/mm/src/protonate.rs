@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use clap::Args;
 use mm_core::Molecule;
 use mm_parse::smiles;
-use mm_standardise::{Ph, Protonation, SiteKind, protonate};
+use mm_standardise::{IonisableKind, Ph, Protonation, protonate};
 
 #[derive(Args)]
 pub struct ProtonateArgs {
@@ -58,8 +58,8 @@ fn describe(found: &Protonation, sites: bool) -> String {
         let label = format!("{}#{}", atom.element.symbol(), site.atom().index() + 1);
         let charge = if state.is_charged() {
             match site.kind() {
-                SiteKind::Acid => "-",
-                SiteKind::Base => "+",
+                IonisableKind::Acid => "-",
+                IonisableKind::Base => "+",
             }
         } else {
             "0"

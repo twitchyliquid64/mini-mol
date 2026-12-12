@@ -43,7 +43,7 @@ pub use metals::disconnect_metals;
 pub use normalise::normalise;
 pub use pipeline::{charge_parent, cleanup, fragment_parent, super_parent, tautomer_parent};
 pub use protonation::{
-    IonisableSite, Ph, PhOutOfRange, Pka, Protonation, SiteKind, SiteState, ionisable_sites,
+    IonisableKind, IonisableSite, Ph, PhOutOfRange, Pka, Protonation, SiteState, ionisable_sites,
     protonate,
 };
 pub use score::tautomer_score;

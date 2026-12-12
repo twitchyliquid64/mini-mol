@@ -4,7 +4,7 @@ mod common;
 
 use common::parse;
 use mm_parse::smiles;
-use mm_standardise::{Ph, SiteKind, ionisable_sites, protonate};
+use mm_standardise::{IonisableKind, Ph, ionisable_sites, protonate};
 
 /// Asserts that `input` at pH `ph` gives the molecule `expected`.
 #[track_caller]
@@ -123,7 +123,7 @@ fn a_protonation_state_is_its_own_result() {
 #[test]
 fn each_site_has_its_group_and_pka() {
     let sites = ionisable_sites(&parse("NCC(=O)O")).unwrap();
-    let found: Vec<(usize, SiteKind, &str, f64)> = sites
+    let found: Vec<(usize, IonisableKind, &str, f64)> = sites
         .iter()
         .map(|site| {
             let at = site.atom().index();
@@ -133,8 +133,8 @@ fn each_site_has_its_group_and_pka() {
     assert_eq!(
         found,
         [
-            (0, SiteKind::Base, "α-amino acid", 9.6),
-            (4, SiteKind::Acid, "α-amino acid", 2.3),
+            (0, IonisableKind::Base, "α-amino acid", 9.6),
+            (4, IonisableKind::Acid, "α-amino acid", 2.3),
         ]
     );
 }

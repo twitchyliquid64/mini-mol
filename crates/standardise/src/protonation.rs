@@ -67,7 +67,7 @@ impl fmt::Display for Pka {
 
 /// The kind of an ionisable site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SiteKind {
+pub enum IonisableKind {
     /// The site has a hydrogen in the neutral form. Above its pKa, the site
     /// loses the hydrogen and becomes negative.
     Acid,
@@ -76,12 +76,12 @@ pub enum SiteKind {
     Base,
 }
 
-impl SiteKind {
+impl IonisableKind {
     /// Returns the name of the kind: "acid" or "base".
     pub fn name(self) -> &'static str {
         match self {
-            SiteKind::Acid => "acid",
-            SiteKind::Base => "base",
+            IonisableKind::Acid => "acid",
+            IonisableKind::Base => "base",
         }
     }
 
@@ -89,8 +89,8 @@ impl SiteKind {
     /// pKa: up for an acid, down for a base.
     fn shift_sign(self) -> f64 {
         match self {
-            SiteKind::Acid => 1.0,
-            SiteKind::Base => -1.0,
+            IonisableKind::Acid => 1.0,
+            IonisableKind::Base => -1.0,
         }
     }
 
@@ -98,8 +98,8 @@ impl SiteKind {
     /// The value is negative if `ph` is on the neutral side.
     fn drive(self, pka: f64, ph: Ph) -> f64 {
         match self {
-            SiteKind::Acid => ph.0 - pka,
-            SiteKind::Base => pka - ph.0,
+            IonisableKind::Acid => ph.0 - pka,
+            IonisableKind::Base => pka - ph.0,
         }
     }
 }
@@ -109,7 +109,7 @@ impl SiteKind {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IonisableSite {
     pub(crate) atom: AtomId,
-    pub(crate) kind: SiteKind,
+    pub(crate) kind: IonisableKind,
     pub(crate) group: &'static str,
     pub(crate) pka: Pka,
 }
@@ -121,7 +121,7 @@ impl IonisableSite {
     }
 
     /// Returns whether the site is an acid or a base.
-    pub fn kind(&self) -> SiteKind {
+    pub fn kind(&self) -> IonisableKind {
         self.kind
     }
 
@@ -201,7 +201,7 @@ impl Protonation {
 /// A group of [`IONISABLE_GROUPS`] with its pattern.
 struct Group {
     name: &'static str,
-    kind: SiteKind,
+    kind: IonisableKind,
     pattern: Query,
     pka: Pka,
 }
@@ -338,8 +338,8 @@ pub fn protonate(molecule: &Molecule, ph: Ph) -> Result<Protonation, UnknownHydr
             .zip(&charged)
             .filter(|&(_, &on)| on)
             .map(|(site, _)| match site.kind {
-                SiteKind::Acid => (site.atom, -1),
-                SiteKind::Base => (site.atom, 1),
+                IonisableKind::Acid => (site.atom, -1),
+                IonisableKind::Base => (site.atom, 1),
             }),
     );
     let states = sites

@@ -7,7 +7,7 @@
 //! for one molecule. Substituents can move the pKa of a real molecule by
 //! one or two units from the value of its group.
 
-use crate::protonation::SiteKind::{self, Acid, Base};
+use crate::protonation::IonisableKind::{self, Acid, Base};
 
 /// The conditions on a nitrogen atom of an aliphatic amine: three
 /// connections, only carbon neighbours, no aromatic neighbour, and no
@@ -47,7 +47,7 @@ macro_rules! amino {
 ///
 /// The list has the groups with a pKa from about −1 to 13. A group with a
 /// pKa outside this range does not change its charge in water.
-pub(crate) const IONISABLE_GROUPS: &[(&str, SiteKind, &str, f64)] = &[
+pub(crate) const IONISABLE_GROUPS: &[(&str, IonisableKind, &str, f64)] = &[
     // Acids.
     ("sulfonic acid", Acid, "[SX4](=O)(=O)[OX2H1]", -1.0),
     ("phosphoric acid", Acid, "[PX4](=O)[OX2H1]", 1.8),

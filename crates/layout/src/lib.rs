@@ -109,7 +109,7 @@ use mm_core::{AtomId, AtomMap, AtomRef, BondId, Geometry, Molecule, Tetrahedral,
 use thiserror::Error;
 
 pub use point::Point;
-pub use quality::{BOND_TOLERANCE, ON_BOND, Quality, TOO_CLOSE};
+pub use quality::{LENGTH_TOLERANCE, ON_BOND, Quality, TOO_CLOSE};
 pub use wedges::{Wedge, WedgeStyle};
 
 /// The length that [`layout`] gives each bond, where the geometry of the

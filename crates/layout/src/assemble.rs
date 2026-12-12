@@ -12,7 +12,7 @@ use mm_core::{AtomId, AtomMap, BondId, BondOrder, Molecule, RingSystemId, RingSy
 
 use crate::faults::{geometry_tally, is_linear};
 use crate::point::{Point, Transform, centroid, crowding, move_atoms};
-use crate::quality::{BOND_TOLERANCE, Quality};
+use crate::quality::{LENGTH_TOLERANCE, Quality};
 use crate::rings::{self, SystemLayout};
 use crate::untangle;
 use crate::wedges::{self, Wedge, WedgeStyle};
@@ -110,7 +110,7 @@ fn score(mol: &Molecule, points: &AtomMap<Point>) -> (usize, usize, bool) {
         .filter(|bond| {
             let (a, b) = bond.atoms();
             let length = points[a].distance(points[b]);
-            length < crate::BOND_LENGTH * (1.0 - BOND_TOLERANCE)
+            length < crate::BOND_LENGTH * (1.0 - LENGTH_TOLERANCE)
         })
         .count();
     let hashed = wedges
