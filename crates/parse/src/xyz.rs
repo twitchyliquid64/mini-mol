@@ -66,7 +66,7 @@ pub enum ErrorKind {
 pub enum Mismatch {
     #[error("the frame has {frame} atoms, and the molecule has {molecule}")]
     Count { frame: usize, molecule: usize },
-    #[error("atom {atom} is {frame:?} in the frame and {molecule:?} in the molecule")]
+    #[error("atom {atom} is {frame} in the frame and {molecule} in the molecule")]
     Element {
         atom: AtomId,
         frame: Element,

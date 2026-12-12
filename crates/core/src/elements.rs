@@ -9,6 +9,8 @@
 //! so they are consistent with each other. They can differ from other
 //! tables. Pauling electronegativities in particular vary by source.
 
+use std::fmt;
+
 use crate::isotopes::isotopes;
 use crate::periodic::{Block, Group, Period};
 
@@ -317,6 +319,13 @@ impl Element {
                 .copied()
                 .find(|element| element.name() == name),
         }
+    }
+}
+
+/// Writes the symbol of the element ([`Element::symbol`]): `C`, `Cl`.
+impl fmt::Display for Element {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.symbol())
     }
 }
 
