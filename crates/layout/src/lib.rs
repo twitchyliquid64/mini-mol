@@ -106,6 +106,7 @@ mod wedges;
 use std::ops::Deref;
 
 use mm_core::{AtomId, AtomMap, AtomRef, BondId, Geometry, Molecule, Tetrahedral, Winding};
+use thiserror::Error;
 
 pub use point::Point;
 pub use quality::{BOND_TOLERANCE, ON_BOND, Quality, TOO_CLOSE};
@@ -243,27 +244,17 @@ pub struct Coordinates {
 
 /// The error returned when coordinates are combined with a molecule that
 /// has a different number of atoms or bonds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error(
+    "coordinates for {} atoms and {} bonds do not fit a molecule of {} atoms and {} bonds",
+    coordinates.0, coordinates.1, molecule.0, molecule.1
+)]
 pub struct NotForThisMolecule {
     /// The numbers of atoms and bonds that the coordinates were made for.
     pub coordinates: (usize, usize),
     /// The numbers of atoms and bonds in the molecule.
     pub molecule: (usize, usize),
 }
-
-impl std::fmt::Display for NotForThisMolecule {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (atoms, bonds) = self.coordinates;
-        let (has_atoms, has_bonds) = self.molecule;
-        write!(
-            f,
-            "coordinates for {atoms} atoms and {bonds} bonds do not fit a molecule \
-             of {has_atoms} atoms and {has_bonds} bonds"
-        )
-    }
-}
-
-impl std::error::Error for NotForThisMolecule {}
 
 impl Coordinates {
     /// Converts these coordinates into a layout of `molecule`.
