@@ -139,7 +139,7 @@ pub(crate) fn wedge_on(wedges: &[(BondId, Wedge)], id: BondId) -> Option<Wedge> 
 ///
 /// Returns `None` if the drawing shows no configuration: the centre has
 /// no wedge, or the geometry with its wedge is too flat.
-pub(crate) fn drawn_winding(
+pub(crate) fn shown_winding(
     mol: &Molecule,
     centre: &Tetrahedral,
     points: &AtomMap<Point>,
@@ -271,14 +271,14 @@ mod tests {
             },
         )];
         assert_eq!(
-            drawn_winding(&mol, &centre, &points, &towards),
+            shown_winding(&mol, &centre, &points, &towards),
             Some(Winding::Anticlockwise)
         );
         assert_eq!(
-            drawn_winding(&mol, &centre, &points, &away),
+            shown_winding(&mol, &centre, &points, &away),
             Some(Winding::Clockwise)
         );
-        assert_eq!(drawn_winding(&mol, &centre, &points, &[]), None);
+        assert_eq!(shown_winding(&mol, &centre, &points, &[]), None);
         // A wedge with its wide end at this centre shows nothing about it.
         let wrong_end = [(
             bond,
@@ -287,7 +287,7 @@ mod tests {
                 narrow: f,
             },
         )];
-        assert_eq!(drawn_winding(&mol, &centre, &points, &wrong_end), None);
+        assert_eq!(shown_winding(&mol, &centre, &points, &wrong_end), None);
     }
 
     #[test]
@@ -302,7 +302,7 @@ mod tests {
         let wedges = choose(&mol, &points);
         assert_eq!(wedges.len(), 1);
         assert_eq!(
-            drawn_winding(&mol, &centre, &points, &wedges),
+            shown_winding(&mol, &centre, &points, &wedges),
             Some(centre.winding())
         );
     }

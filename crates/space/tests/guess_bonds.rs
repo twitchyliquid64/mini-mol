@@ -53,7 +53,7 @@ fn every_ccd_component_from_its_ideal_coordinates() {
     let mut checked = 0;
     for text in CCD {
         for component in ccd::parse(text).unwrap() {
-            let Some(positions) = component.positions(ccd::Coordinates::Ideal) else {
+            let Some(positions) = component.positions(ccd::CoordinateSet::Ideal) else {
                 continue;
             };
             let molecule = component.molecule();

@@ -90,6 +90,20 @@ impl<'a> Conformer<'a> {
         })
     }
 
+    /// Makes a conformer of the same molecule with its atoms at
+    /// `positions`. Use this for positions that a minimisation or a
+    /// simulation returns.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Conformer::new`].
+    pub fn with_positions(
+        &self,
+        positions: &'a Positions,
+    ) -> Result<Conformer<'a>, ConformerError> {
+        Conformer::new(self.molecule, positions)
+    }
+
     /// Returns the molecule of this conformer.
     pub fn molecule(&self) -> &'a Molecule {
         self.molecule

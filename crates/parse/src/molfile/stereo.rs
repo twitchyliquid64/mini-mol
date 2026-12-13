@@ -206,7 +206,7 @@ fn drawn(
                 .map_or(0.0, |&(_, depth)| depth)
         };
         let winding = neighbours(&perceived.molecule, centre).and_then(|neighbours| {
-            drawn_winding(points, centre, neighbours, depth).map(|winding| (neighbours, winding))
+            shown_winding(points, centre, neighbours, depth).map(|winding| (neighbours, winding))
         });
         match winding {
             Some((neighbours, winding)) => builder
@@ -247,7 +247,7 @@ const FLAT: f64 = 0.05;
 /// Each neighbour atom is at unit distance from the centre in its 2D
 /// direction, with the z coordinate `depth`. An implicit hydrogen or a
 /// lone pair is opposite the sum of the other three directions.
-fn drawn_winding(
+fn shown_winding(
     points: &[[f64; 3]],
     centre: AtomId,
     neighbours: [Neighbour; 4],

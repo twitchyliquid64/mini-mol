@@ -1,7 +1,7 @@
 //! The coordinates of real components, and the stereo read from them.
 
 use mm_core::{AtomId, Molecule};
-use mm_parse::ccd::{self, Component, Coordinates, NoConformer};
+use mm_parse::ccd::{self, Component, CoordinateSet, NoConformer};
 use mm_parse::{cif, smiles};
 use mm_space::Disagreement;
 
@@ -74,12 +74,12 @@ fn every_fixture_has_both_sets_of_coordinates() {
     for input in FIXTURES {
         let component = component(input);
         let id = component.id();
-        for coordinates in [Coordinates::Ideal, Coordinates::Model] {
+        for coordinates in [CoordinateSet::Ideal, CoordinateSet::Model] {
             let positions = component.positions(coordinates).expect(id);
             assert_eq!(positions.len(), component.molecule().len(), "{id}");
             assert!(component.conformer(coordinates).is_ok(), "{id}");
         }
-        assert_eq!(component.stereo_from(), Some(Coordinates::Ideal), "{id}");
+        assert_eq!(component.stereo_from(), Some(CoordinateSet::Ideal), "{id}");
     }
 }
 
@@ -88,7 +88,7 @@ fn bonded_atoms_are_a_bond_length_apart() {
     // This fails if a coordinate goes to the wrong atom or axis.
     for input in FIXTURES {
         let component = component(input);
-        for coordinates in [Coordinates::Ideal, Coordinates::Model] {
+        for coordinates in [CoordinateSet::Ideal, CoordinateSet::Model] {
             let conformer = component.conformer(coordinates).unwrap();
             for bond in component.molecule().bonds() {
                 let (a, b) = bond.atoms();
@@ -108,7 +108,7 @@ fn bonded_atoms_are_a_bond_length_apart() {
 #[test]
 fn glycine_as_the_file_has_it() {
     let glycine = component(include_str!("data/GLY.cif"));
-    let ideal = glycine.conformer(Coordinates::Ideal).unwrap();
+    let ideal = glycine.conformer(CoordinateSet::Ideal).unwrap();
     let [n, ca, c, o] = ["N", "CA", "C", "O"].map(|name| glycine.atom(name).unwrap());
     let block = cif::parse(include_str!("data/GLY.cif")).unwrap().remove(0);
     let row = block.category("chem_comp_atom").unwrap().rows().nth(1);
@@ -125,7 +125,10 @@ fn glycine_as_the_file_has_it() {
             stated("pdbx_model_Cartn_z_ideal")
         )
     );
-    let model = glycine.positions(Coordinates::Model).unwrap().position(ca);
+    let model = glycine
+        .positions(CoordinateSet::Model)
+        .unwrap()
+        .position(ca);
     assert_eq!(model.x, stated("model_Cartn_x"));
 
     assert!((ideal.distance(ca, c) - 1.5).abs() < 0.05);
@@ -235,19 +238,19 @@ fn stereo_comes_from_whichever_coordinates_there_are() {
     let other = smiles("F[C@@](Cl)(Br)I");
 
     let ideal = read(&halomethane(IDEAL, ONE_HAND));
-    assert_eq!(ideal.stereo_from(), Some(Coordinates::Ideal));
+    assert_eq!(ideal.stereo_from(), Some(CoordinateSet::Ideal));
     assert!(ideal.molecule().is_same_molecule(&one));
-    assert!(ideal.conformer(Coordinates::Ideal).is_ok());
+    assert!(ideal.conformer(CoordinateSet::Ideal).is_ok());
     assert_eq!(
-        ideal.conformer(Coordinates::Model).unwrap_err(),
+        ideal.conformer(CoordinateSet::Model).unwrap_err(),
         NoConformer::NotGiven
     );
-    assert!(ideal.positions(Coordinates::Model).is_none());
+    assert!(ideal.positions(CoordinateSet::Model).is_none());
 
     let model = read(&halomethane(MODEL, OTHER_HAND));
-    assert_eq!(model.stereo_from(), Some(Coordinates::Model));
+    assert_eq!(model.stereo_from(), Some(CoordinateSet::Model));
     assert!(model.molecule().is_same_molecule(&other));
-    assert!(model.conformer(Coordinates::Model).is_ok());
+    assert!(model.conformer(CoordinateSet::Model).is_ok());
 
     // With no coordinates, the molecule has no stereo. The component
     // reports the centres that it did not read.
@@ -262,7 +265,7 @@ fn coordinates_missing_for_one_atom_are_not_given() {
     let mut rows = ONE_HAND;
     rows[3] = "? ? ?";
     let partial = read(&halomethane(IDEAL, rows));
-    assert!(partial.positions(Coordinates::Ideal).is_none());
+    assert!(partial.positions(CoordinateSet::Ideal).is_none());
     assert_eq!(partial.stereo_from(), None);
     assert_eq!(partial.unclear_centres(), [carbon(&partial)]);
 }
@@ -279,9 +282,9 @@ fn coordinates_with_the_opposite_chirality_give_a_stereo_mismatch() {
 
     // The reader uses the ideal coordinates. The model coordinates show
     // the opposite chirality.
-    assert_eq!(both.stereo_from(), Some(Coordinates::Ideal));
-    assert!(both.conformer(Coordinates::Ideal).is_ok());
-    let Err(NoConformer::Stereo(mismatch)) = both.conformer(Coordinates::Model) else {
+    assert_eq!(both.stereo_from(), Some(CoordinateSet::Ideal));
+    assert!(both.conformer(CoordinateSet::Ideal).is_ok());
+    let Err(NoConformer::Stereo(mismatch)) = both.conformer(CoordinateSet::Model) else {
         panic!()
     };
     assert_eq!(mismatch.centres, [(carbon(&both), Disagreement::Opposite)]);
@@ -291,10 +294,10 @@ fn coordinates_with_the_opposite_chirality_give_a_stereo_mismatch() {
 fn a_centre_the_coordinates_do_not_show_is_left_unstated() {
     let flat = ["0 0 0", "1 0 0", "0 1 0", "-1 0 0", "0 -1 0"];
     let component = read(&halomethane(IDEAL, flat));
-    assert_eq!(component.stereo_from(), Some(Coordinates::Ideal));
+    assert_eq!(component.stereo_from(), Some(CoordinateSet::Ideal));
     assert!(component.molecule().stereocentres().is_empty());
     assert_eq!(component.unclear_centres(), [carbon(&component)]);
-    assert!(component.conformer(Coordinates::Ideal).is_ok());
+    assert!(component.conformer(CoordinateSet::Ideal).is_ok());
 }
 
 #[test]
@@ -320,8 +323,8 @@ fn ideal_coordinates_superpose_onto_model_coordinates() {
     // Benzene is rigid. Its ideal shape and its shape in a structure are
     // the same shape at two different positions.
     let benzene = component(include_str!("data/BNZ.cif"));
-    let ideal = benzene.positions(Coordinates::Ideal).unwrap();
-    let model = benzene.positions(Coordinates::Model).unwrap();
+    let ideal = benzene.positions(CoordinateSet::Ideal).unwrap();
+    let model = benzene.positions(CoordinateSet::Model).unwrap();
     assert!(ideal.rmsd(model).unwrap() > 5.0);
     let fit = ideal.superposition_onto(model).unwrap();
     assert!(fit.rmsd < 0.1, "{}", fit.rmsd);
@@ -329,8 +332,8 @@ fn ideal_coordinates_superpose_onto_model_coordinates() {
     // Alanine can rotate about its bonds, so its two shapes differ. After
     // superposition they are close, and the moved shape is still alanine.
     let alanine = component(include_str!("data/ALA.cif"));
-    let ideal = alanine.positions(Coordinates::Ideal).unwrap();
-    let model = alanine.positions(Coordinates::Model).unwrap();
+    let ideal = alanine.positions(CoordinateSet::Ideal).unwrap();
+    let model = alanine.positions(CoordinateSet::Model).unwrap();
     let fit = ideal.superposition_onto(model).unwrap();
     assert!(fit.rmsd > 0.1 && fit.rmsd < 1.5, "{}", fit.rmsd);
     let moved = ideal.moved(&fit.motion).unwrap();

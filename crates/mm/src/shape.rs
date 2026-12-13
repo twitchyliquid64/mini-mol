@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use mm_core::{AtomId, AtomMap, Formula, UnknownHydrogens};
 use mm_draw::{ModelStyle, Paint, Rgb};
-use mm_parse::ccd::{self, Coordinates};
+use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
 use mm_qm::{DEBYE, hartree_fock};
 use mm_sim::{PointCharges, Potential, Uff};
@@ -98,8 +98,8 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
             .find(|component| wanted(component.id()))
             .ok_or_else(|| format!("{file}: no such component"))?;
         let coordinates = match args.model {
-            true => Coordinates::Model,
-            false => Coordinates::Ideal,
+            true => CoordinateSet::Model,
+            false => CoordinateSet::Ideal,
         };
         let positions = component
             .positions(coordinates)
@@ -375,7 +375,7 @@ mod tests {
         let name = |id: AtomId| component.atom_name(id).to_owned();
         describe(
             &header,
-            component.conformer(Coordinates::Ideal).unwrap(),
+            component.conformer(CoordinateSet::Ideal).unwrap(),
             &name,
             quantum,
         )
@@ -386,7 +386,7 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("mm-shape-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         let component = &ccd::parse(WATER_FILE).unwrap()[0];
-        let conformer = component.conformer(Coordinates::Ideal).unwrap();
+        let conformer = component.conformer(CoordinateSet::Ideal).unwrap();
         let files = [
             (
                 "water.mol",
@@ -455,7 +455,7 @@ mod tests {
     #[test]
     fn draws_every_atom_or_all_but_the_hydrogens() {
         let component = &ccd::parse(ALANINE).unwrap()[0];
-        let conformer = component.conformer(Coordinates::Ideal).unwrap();
+        let conformer = component.conformer(CoordinateSet::Ideal).unwrap();
         let image = draw(conformer, Colour::Element, true).unwrap();
         assert_eq!(image.matches("<circle").count(), 13);
         let image = draw(conformer, Colour::Charge, false).unwrap();

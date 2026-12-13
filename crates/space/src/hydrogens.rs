@@ -24,7 +24,7 @@ use mm_core::{
 use thiserror::Error;
 
 use crate::lengths::length_to_hydrogen;
-use crate::{Conformer, Grid, Point3, Positions, Vec3};
+use crate::{Conformer, ConformerError, Grid, Point3, Positions, Vec3};
 
 /// A conformer in which every hydrogen is explicit: the
 /// [`hydrogens`](Atom::hydrogens) field of every atom is `Some(0)`.
@@ -77,6 +77,37 @@ impl<'a> AllAtom<'a> {
             true => Ok(AllAtom(conformer)),
             false => Err(HydrogensNotAtoms { atoms }),
         }
+    }
+
+    /// Makes an all-atom conformer of the same molecule with its atoms at
+    /// `positions`. Use this for positions that a minimisation or a
+    /// simulation returns.
+    ///
+    /// The molecule does not change, so every hydrogen is still explicit
+    /// and that check is not done again.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Conformer::new`]: the number of positions
+    /// is not equal to the number of atoms, or the positions do not agree
+    /// with the stereochemistry of the molecule.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+    ///
+    /// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+    /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
+    /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
+    ///
+    /// let points = [[0.0, 0.0, 0.1], [0.8, 0.6, 0.0], [-0.8, 0.6, 0.0]];
+    /// let moved = Positions::from_points(points.map(Point3::from)).unwrap();
+    /// let all_atom = water.all_atom().with_positions(&moved).unwrap();
+    /// assert_eq!(all_atom.position(water.molecule().atoms().next().unwrap().id()).z, 0.1);
+    /// ```
+    pub fn with_positions(&self, positions: &'a Positions) -> Result<AllAtom<'a>, ConformerError> {
+        self.0.with_positions(positions).map(AllAtom)
     }
 
     /// Returns the conformer.

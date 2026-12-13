@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mm_parse::ccd::{self, Component, Coordinates};
+use mm_parse::ccd::{self, Component, CoordinateSet};
 use mm_space::Point3;
 use mm_structure::Library;
 
@@ -63,7 +63,7 @@ pub fn alone(
     keep: impl Fn(&str) -> bool,
     place: impl Fn(Point3) -> Point3,
 ) -> String {
-    let ideal = component.positions(Coordinates::Ideal).unwrap();
+    let ideal = component.positions(CoordinateSet::Ideal).unwrap();
     let mut text = format!("data_ONE\n{ATOM_SITE}");
     for (atom, at) in ideal.iter() {
         let name = component.atom_name(atom);

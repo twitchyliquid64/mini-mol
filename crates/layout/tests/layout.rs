@@ -130,7 +130,7 @@ fn a_triple_bond_is_straight() {
 fn drawn(layout: &Layout, mol: &Molecule, x: usize, a: usize, b: usize, y: usize) -> Geometry {
     let id = |i: usize| mol.atoms().nth(i).unwrap().id();
     let bond = mol.bond_between(id(a), id(b)).unwrap();
-    layout.drawn_geometry(bond.id(), id(x), id(y))
+    layout.shown_geometry(bond.id(), id(x), id(y))
 }
 
 #[test]
@@ -377,7 +377,7 @@ fn every_stated_centre_is_shown() {
         let layout = layout(&mol);
         for centre in mol.stereocentres() {
             assert_eq!(
-                layout.drawn_winding(centre),
+                layout.shown_winding(centre),
                 Some(centre.winding()),
                 "{smiles}: centre {}",
                 centre.centre()
@@ -490,7 +490,7 @@ fn coordinates_from_elsewhere_get_wedges_too() {
         i => Point::unit(angles[i].to_radians()),
     });
     let centre = &mol.stereocentres()[0];
-    assert_eq!(layout.drawn_winding(centre), Some(centre.winding()));
+    assert_eq!(layout.shown_winding(centre), Some(centre.winding()));
     let (bond, wedge) = layout.wedges().next().unwrap();
     let fluorine = mol.atoms().next().unwrap().id();
     if mol.bond(bond).atoms().0 == fluorine || mol.bond(bond).atoms().1 == fluorine {
@@ -504,7 +504,7 @@ fn a_centre_drawn_flat_gets_no_wedge() {
     let mol = mol("F[C@](Cl)(Br)I");
     let layout = Layout::new(&mol, |atom| Point::new(atom.id().index() as f64, 0.0));
     assert_eq!(layout.wedges().len(), 0);
-    assert_eq!(layout.drawn_winding(&mol.stereocentres()[0]), None);
+    assert_eq!(layout.shown_winding(&mol.stereocentres()[0]), None);
 }
 
 #[test]

@@ -56,8 +56,8 @@
 //! assert!(settled.converged && settled.energy < rough);
 //!
 //! // Run dynamics from 300 K for 100 fs.
-//! let start = Conformer::new(ethanol.molecule(), &settled.positions).unwrap();
-//! let mut simulation = Simulation::new(&mut uff, mm_space::AllAtom::new(start).unwrap());
+//! let start = ethanol.all_atom().with_positions(&settled.positions).unwrap();
+//! let mut simulation = Simulation::new(&mut uff, start);
 //! simulation.heat(300.0, 42);
 //! let energy = simulation.total_energy();
 //! simulation.run(200, 0.5);

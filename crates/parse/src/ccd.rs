@@ -18,8 +18,8 @@
 //! molecule builder assigns its order.
 //!
 //! Each atom has two sets of coordinates, and either set can be absent.
-//! [`Coordinates::Ideal`] is calculated by a program from the bonds alone.
-//! [`Coordinates::Model`] is copied from one structure that contains the
+//! [`CoordinateSet::Ideal`] is calculated by a program from the bonds alone.
+//! [`CoordinateSet::Model`] is copied from one structure that contains the
 //! component. [`Component::positions`] returns either set, and
 //! [`Component::conformer`] returns the component with those coordinates.
 //!
@@ -55,14 +55,14 @@ pub struct Component {
     leaving: AtomMap<bool>,
     ideal: Option<Positions>,
     model: Option<Positions>,
-    stereo_from: Option<Coordinates>,
+    stereo_from: Option<CoordinateSet>,
     unclear_centres: Vec<AtomId>,
     unclear_bonds: Vec<BondId>,
 }
 
 /// One of the two sets of coordinates that the CCD gives for a component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Coordinates {
+pub enum CoordinateSet {
     /// Coordinates calculated by a program from the atoms and bonds alone,
     /// with ideal bond lengths and angles: `pdbx_model_Cartn_x_ideal` and
     /// the matching y and z columns.
@@ -148,10 +148,10 @@ impl Component {
     /// Returns the position of each atom in one of the sets of coordinates
     /// of the component, or `None` if the component does not give that set
     /// for every atom.
-    pub fn positions(&self, coordinates: Coordinates) -> Option<&Positions> {
+    pub fn positions(&self, coordinates: CoordinateSet) -> Option<&Positions> {
         match coordinates {
-            Coordinates::Ideal => self.ideal.as_ref(),
-            Coordinates::Model => self.model.as_ref(),
+            CoordinateSet::Ideal => self.ideal.as_ref(),
+            CoordinateSet::Model => self.model.as_ref(),
         }
     }
 
@@ -168,7 +168,7 @@ impl Component {
     /// the set that the stereo was perceived from
     /// ([`stereo_from`](Self::stereo_from)). For the other set, it shows
     /// an inconsistency in the component.
-    pub fn conformer(&self, coordinates: Coordinates) -> Result<Conformer<'_>, NoConformer> {
+    pub fn conformer(&self, coordinates: CoordinateSet) -> Result<Conformer<'_>, NoConformer> {
         let positions = self.positions(coordinates).ok_or(NoConformer::NotGiven)?;
         Conformer::new(&self.molecule, positions).map_err(|e| match e {
             mm_space::ConformerError::Stereo(mismatch) => NoConformer::Stereo(mismatch),
@@ -182,7 +182,7 @@ impl Component {
     /// perceived from: the ideal coordinates, or the model coordinates if
     /// there are no ideal ones. Returns `None` if the component has neither
     /// set. The molecule then has no stereo.
-    pub fn stereo_from(&self) -> Option<Coordinates> {
+    pub fn stereo_from(&self) -> Option<CoordinateSet> {
         self.stereo_from
     }
 
@@ -403,8 +403,8 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         .collect();
 
     let stereo_from = match (&ideal, &model) {
-        (Some(_), _) => Some(Coordinates::Ideal),
-        (None, Some(_)) => Some(Coordinates::Model),
+        (Some(_), _) => Some(CoordinateSet::Ideal),
+        (None, Some(_)) => Some(CoordinateSet::Model),
         (None, None) => None,
     };
     let (molecule, unclear_centres, unclear_bonds) = match ideal.as_ref().or(model.as_ref()) {

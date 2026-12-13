@@ -432,14 +432,14 @@ assert!(read_from.molecule.is_same_molecule(&read("F[C@@](Cl)(Br)I")));
 A CCD component has coordinates, and the reader gets its stereochemistry from them (`mm-space`):
 
 ```rust,no_run
-use mm_parse::ccd::{self, Coordinates};
+use mm_parse::ccd::{self, CoordinateSet};
 
 let cif = std::fs::read_to_string("ALA.cif").unwrap();
 let alanine = &ccd::parse(&cif).unwrap()[0];
 let [n, ca, c] = ["N", "CA", "C"].map(|name| alanine.atom(name).unwrap());
 
 // The conformer from the ideal coordinates of the component.
-let ideal = alanine.conformer(Coordinates::Ideal).unwrap();
+let ideal = alanine.conformer(CoordinateSet::Ideal).unwrap();
 println!("{:.2} Å", ideal.distance(ca, c));
 println!("{:.1}°", ideal.angle(n, ca, c).unwrap().degrees());
 

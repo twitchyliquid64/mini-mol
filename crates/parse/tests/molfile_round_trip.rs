@@ -149,7 +149,7 @@ fn smiles_written_without_coordinates_and_read_again() {
 fn ccd_components_written_and_read_again() {
     for text in CCD {
         for component in ccd::parse(text).unwrap() {
-            let Ok(conformer) = component.conformer(ccd::Coordinates::Ideal) else {
+            let Ok(conformer) = component.conformer(ccd::CoordinateSet::Ideal) else {
                 continue;
             };
             let header = Header {

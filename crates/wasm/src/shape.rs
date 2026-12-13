@@ -7,7 +7,7 @@
 
 use mm_core::Formula;
 use mm_draw::Rgb;
-use mm_parse::ccd::{self, Coordinates};
+use mm_parse::ccd::{self, CoordinateSet};
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{AllAtom, WATER, add_hydrogens, surface};
 
@@ -57,7 +57,7 @@ fn read(input: &str) -> Result<Json, String> {
     let component = components
         .first()
         .ok_or("there is no component in this file")?;
-    let (coordinates, conformer) = [Coordinates::Ideal, Coordinates::Model]
+    let (coordinates, conformer) = [CoordinateSet::Ideal, CoordinateSet::Model]
         .into_iter()
         .find_map(|set| Some((set, component.conformer(set).ok()?)))
         .ok_or_else(|| format!("{} has no coordinates for every atom", component.id()))?;
@@ -170,8 +170,8 @@ fn read(input: &str) -> Result<Json, String> {
         (
             "coordinates",
             match coordinates {
-                Coordinates::Ideal => "ideal",
-                Coordinates::Model => "model",
+                CoordinateSet::Ideal => "ideal",
+                CoordinateSet::Model => "model",
             }
             .into(),
         ),

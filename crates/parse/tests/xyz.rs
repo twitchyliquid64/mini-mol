@@ -10,7 +10,7 @@ const ALANINE: &str = include_str!("data/ALA.cif");
 #[test]
 fn a_conformer_written_and_read_again() {
     let component = ccd::parse(ALANINE).unwrap().remove(0);
-    let conformer = component.conformer(ccd::Coordinates::Ideal).unwrap();
+    let conformer = component.conformer(ccd::CoordinateSet::Ideal).unwrap();
     let text = xyz::write(conformer, "alanine\nsecond line");
     let frames = xyz::parse(&text).unwrap();
     assert_eq!(frames.len(), 1);

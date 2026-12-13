@@ -187,9 +187,9 @@ impl<'m> Layout<'m> {
     /// # Panics
     ///
     /// Panics if `centre` does not belong to the molecule of this layout.
-    pub fn drawn_winding(&self, centre: &Tetrahedral) -> Option<Winding> {
+    pub fn shown_winding(&self, centre: &Tetrahedral) -> Option<Winding> {
         let Coordinates { points, wedges, .. } = &self.coordinates;
-        wedges::drawn_winding(self.molecule, centre, points, wedges)
+        wedges::shown_winding(self.molecule, centre, points, wedges)
     }
 
     /// Returns the geometry that the drawing shows for atoms `x` and `y`
@@ -203,9 +203,9 @@ impl<'m> Layout<'m> {
     ///
     /// Panics if `bond`, `x` or `y` does not belong to the molecule of
     /// this layout.
-    pub fn drawn_geometry(&self, bond: BondId, x: AtomId, y: AtomId) -> Geometry {
+    pub fn shown_geometry(&self, bond: BondId, x: AtomId, y: AtomId) -> Geometry {
         let (a, b) = self.molecule.bond(bond).atoms();
-        faults::drawn_geometry(
+        faults::shown_geometry(
             self.position(a),
             self.position(b),
             self.position(x),

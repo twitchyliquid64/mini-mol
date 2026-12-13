@@ -5,7 +5,7 @@ mod common;
 
 use common::{ATOM_SITE, alone, library, row};
 use mm_core::{Geometry, Matching, StereoMatching};
-use mm_parse::ccd::{Component, Coordinates};
+use mm_parse::ccd::{Component, CoordinateSet};
 use mm_parse::mmcif;
 use mm_space::{Disagreement, Point3};
 use mm_structure::{Alternates, Error, Library, Structure};
@@ -135,7 +135,7 @@ fn a_double_bond_is_read_as_the_model_shows_it() {
 
     // Rotate one end of the molecule 180° about the double bond. The model
     // is then maleate, but the file still calls it FUM.
-    let ideal = fumarate.positions(Coordinates::Ideal).unwrap();
+    let ideal = fumarate.positions(CoordinateSet::Ideal).unwrap();
     let [c4, c5] = ["C4", "C5"].map(|name| ideal.position(fumarate.atom(name).unwrap()));
     let axis = (c5 - c4).direction().unwrap();
     let turn = mm_space::Rigid::rotation_about(c4, axis, mm_space::Angle::STRAIGHT);
@@ -160,7 +160,7 @@ fn a_double_bond_is_read_as_the_model_shows_it() {
 /// Returns an mmCIF file of alanine with one model for each of `shapes`.
 /// Each shape transforms the ideal coordinates.
 fn models(alanine: &Component, shapes: &[&dyn Fn(Point3) -> Point3]) -> String {
-    let ideal = alanine.positions(Coordinates::Ideal).unwrap();
+    let ideal = alanine.positions(CoordinateSet::Ideal).unwrap();
     let mut text = format!("data_MODELS\n{ATOM_SITE}");
     for (model, shape) in shapes.iter().enumerate() {
         for (atom, at) in ideal.iter() {
@@ -285,7 +285,7 @@ fn an_atom_the_component_does_not_have_is_left_out_and_listed() {
 fn a_flat_centre_is_listed_and_has_no_configuration() {
     let library = library();
     let alanine = library.get("ALA").unwrap();
-    let ideal = alanine.positions(Coordinates::Ideal).unwrap();
+    let ideal = alanine.positions(CoordinateSet::Ideal).unwrap();
     let [n, c, cb] = ["N", "C", "CB"].map(|name| ideal.position(alanine.atom(name).unwrap()));
     // Leave out HA, and put CA at the centre of N, C and CB. The
     // implicit hydrogen of CA is then in the plane of the three atoms, and
@@ -319,7 +319,7 @@ fn a_flat_centre_is_listed_and_has_no_configuration() {
 fn a_later_model_can_list_its_atoms_in_another_order() {
     let library = library();
     let alanine = library.get("ALA").unwrap();
-    let ideal = alanine.positions(Coordinates::Ideal).unwrap();
+    let ideal = alanine.positions(CoordinateSet::Ideal).unwrap();
     let shifted = |at: Point3| Point3::new(at.x + 1.0, at.y, at.z);
     let mut text = format!("data_MODELS\n{ATOM_SITE}");
     for (atom, at) in ideal.iter() {
@@ -378,7 +378,7 @@ const WITH_INSERTION: &str = "loop_\n_atom_site.label_atom_id\n_atom_site.label_
 /// author number 52 and the insertion code `insertion`. Each atom is
 /// moved `shift` Å along x from its ideal position.
 fn glycine_52(glycine: &Component, number: u32, insertion: &str, shift: f64) -> String {
-    let ideal = glycine.positions(Coordinates::Ideal).unwrap();
+    let ideal = glycine.positions(CoordinateSet::Ideal).unwrap();
     ideal
         .iter()
         .map(|(atom, at)| {

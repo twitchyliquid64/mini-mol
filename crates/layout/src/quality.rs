@@ -3,7 +3,7 @@
 use mm_core::{AtomMap, BondId, Molecule};
 
 use crate::faults;
-use crate::wedges::{Wedge, drawn_winding};
+use crate::wedges::{Wedge, shown_winding};
 use crate::{BOND_LENGTH, Layout, Point};
 
 /// The distance, in bond lengths, below which two atoms count as too
@@ -76,7 +76,7 @@ impl Quality {
                 .stereocentres()
                 .iter()
                 .filter(|centre| {
-                    drawn_winding(molecule, centre, points, wedges) != Some(centre.winding())
+                    shown_winding(molecule, centre, points, wedges) != Some(centre.winding())
                 })
                 .count(),
             atoms_on_bonds: faults::atoms_on_bonds(placed, &bonds, ON_BOND * BOND_LENGTH),

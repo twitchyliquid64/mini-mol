@@ -1,7 +1,7 @@
 //! Tests for steric clashes, and for close contacts that are not clashes.
 
 use mm_core::{AtomId, Element, Molecule};
-use mm_parse::ccd::{self, Coordinates};
+use mm_parse::ccd::{self, CoordinateSet};
 use mm_space::{CLASH_TOLERANCE, Clash, Conformer, Point3, Positions, clashes};
 
 fn read(smiles: &str) -> Molecule {
@@ -55,7 +55,7 @@ fn real_components_barely_clash_with_themselves() {
     let mut all = Vec::new();
     for file in files {
         let component = ccd::parse(file).unwrap().remove(0);
-        for coordinates in [Coordinates::Ideal, Coordinates::Model] {
+        for coordinates in [CoordinateSet::Ideal, CoordinateSet::Model] {
             let conformer = component.conformer(coordinates).unwrap();
             let found = clashes(conformer, CLASH_TOLERANCE);
             let names: Vec<_> = found

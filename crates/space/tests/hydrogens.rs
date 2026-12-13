@@ -1,7 +1,7 @@
 //! Tests for adding hydrogens with positions.
 
 use mm_core::{Element, Matching, StereoMatching};
-use mm_parse::ccd::{self, Coordinates};
+use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::smiles;
 use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Point3, Positions, add_hydrogens, clashes};
 
@@ -66,7 +66,7 @@ fn add_hydrogens_refuses_an_unknown_hydrogen_count() {
 fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
     for input in FIXTURES {
         let component = ccd::parse(input).unwrap().remove(0);
-        let ideal = component.conformer(Coordinates::Ideal).unwrap();
+        let ideal = component.conformer(CoordinateSet::Ideal).unwrap();
         let full = component.molecule();
 
         // Make a copy of the component with implicit hydrogens in place of

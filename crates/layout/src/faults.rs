@@ -159,7 +159,7 @@ pub(crate) fn hidden_atoms(mol: &Molecule, points: &AtomMap<Point>) -> usize {
 ///
 /// The geometry is cis if `x` and `y` are on the same side of the line
 /// through the bond, and trans otherwise.
-pub(crate) fn drawn_geometry(a: Point, b: Point, x: Point, y: Point) -> Geometry {
+pub(crate) fn shown_geometry(a: Point, b: Point, x: Point, y: Point) -> Geometry {
     let axis = b - a;
     if axis.cross(x - a) * axis.cross(y - a) > 0.0 {
         Geometry::Cis
@@ -197,7 +197,7 @@ pub(crate) fn geometry_tally(
                 else {
                     continue;
                 };
-                if drawn_geometry(pa, pb, px, py) == stated {
+                if shown_geometry(pa, pb, px, py) == stated {
                     right += 1;
                 } else {
                     wrong += 1;
