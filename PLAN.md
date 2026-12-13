@@ -28,10 +28,13 @@ Other notes:
 `CLAUDE.md` has the hard rules. The ones that agents most often break:
 
 - Comments and doc comments are in Simplified Technical English.
-- Run `cargo clippy --all-targets -- -D warnings` for every change.
-- Run only the tests of the crate you change while you work
-  (`cargo test -p mm-core canon`). Run `cargo test --workspace` once at
-  the end of the work.
+- While you work, run only the tests of the crate you change, or one
+  test by name (`cargo test -p mm-core canon`). Do not run the tests of
+  the whole workspace while you work: they take about 5 minutes.
+- Before each commit, run these three commands, in this order:
+  `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, and
+  `cargo test --workspace`. This is the only time to run the tests of
+  the whole workspace.
 - Use Conventional Commits. Commit each step separately, on
   `main`. Push at the end of the session.
 - Errors are `thiserror` enums. No `unwrap()` outside tests.
@@ -160,8 +163,8 @@ README examples run as doctests of `mm-bio`.
 
 ### Definition of done
 
-- Every step is committed. Clippy is clean. `cargo test --workspace`
-  passes.
+- Every step is committed. Each commit passed `cargo fmt --all`,
+  clippy and `cargo test --workspace`.
 - The acceptance tests of the plan exist and pass.
 - The plan has a "What was checked" section, with the numbers from
   any one-off check.
@@ -604,8 +607,9 @@ both rule representations possible. Check each new type against them.
 
 ### Steps
 
-Commit each step separately. Each step ends with clippy clean and the
-tests of the changed crates passing.
+Commit each step separately. While you work on a step, run only the
+tests of the changed crates. Before the commit of each step, run the
+three commands in "Rules".
 
 1. **Create `mm-react` and move `reactive_sites`.** Add the crate.
    Move `reactivity.rs` and `tests/reactivity.rs`. Add `Reactant`, and
@@ -629,7 +633,7 @@ tests of the changed crates passing.
    form, `mm react --reagent`, prints the roles of a reagent. Add the
    same data to the wasm report, the JS types and the demo page. Add a
    README example.
-10. **`cargo test --workspace`**, then fill in "What was checked".
+10. **Fill in "What was checked".**
 
 Steps 1 to 6 are enough for rules about substitution, elimination,
 acid–base reactions and addition to C=O. Steps 7 and 8 can wait for
