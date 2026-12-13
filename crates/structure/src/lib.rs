@@ -80,6 +80,15 @@
 //! Formal charges are those of the component. For example, an arginine is
 //! charged and an aspartate is not, at any pH of the crystal.
 //!
+//! Functions that need every hydrogen count return
+//! [`UnknownHydrogens`](mm_core::UnknownHydrogens) for such a molecule.
+//! These include the recognition functions of `mm-bio`. To get the
+//! sequence of a chain that is not completely modelled, use the component
+//! of each residue ([`Residue::component`]) with
+//! `mm_bio::AminoAcid::from_code`. The [`Chain`] and [`Residue`] of this
+//! crate are tables of the names in the file. They are not the types of
+//! the same names in `mm-bio`, which are recognised from the atoms.
+//!
 //! # Stereochemistry
 //!
 //! For a structure file, the coordinates are the source of the

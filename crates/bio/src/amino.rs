@@ -240,6 +240,20 @@ impl AminoAcid {
         TABLE.iter().find(|row| row.1 == letter).map(|row| row.0)
     }
 
+    /// Returns the amino acid with the three-letter code `code`, for
+    /// example `Ala`. The comparison ignores ASCII case, so the id of a
+    /// component of the PDB (`ALA`) is also a code. This gives the amino
+    /// acid of a residue of a structure file:
+    /// `AminoAcid::from_code(residue.component())`.
+    ///
+    /// Returns `None` for any other text, including the code of a modified
+    /// residue such as `MSE`.
+    pub fn from_code(code: &str) -> Option<AminoAcid> {
+        AminoAcid::ALL
+            .into_iter()
+            .find(|amino| amino.code().eq_ignore_ascii_case(code))
+    }
+
     /// Returns the free, neutral L-amino acid as SMILES.
     pub const fn smiles(self) -> &'static str {
         TABLE[self as usize].3[0].0

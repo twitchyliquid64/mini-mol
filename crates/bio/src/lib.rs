@@ -54,6 +54,24 @@
 //! removed is recorded in its
 //! [`side_chain_charge`](Residue::side_chain_charge) and [`Variant`].
 //!
+//! # Structure files
+//!
+//! A structure read by `mm-structure` has its own chains and residues,
+//! which come from the names in the file. This crate does not use them.
+//! There are two ways to relate the two:
+//!
+//! - **By name.** [`AminoAcid::from_code`] gives the amino acid of a
+//!   residue from the id of its component (`ALA`). Collect the results
+//!   into an [`AminoSequence`](sequence::AminoSequence) to get the sequence
+//!   of a chain. [`AminoAtom::from_name`] does the same for an atom name.
+//!   This way does not look at the atoms, so it also works for a residue
+//!   that is not completely modelled.
+//! - **By the atoms.** [`peptides`] and [`nucleic_acids`] accept the
+//!   molecule of the structure, as for any other molecule. If a residue
+//!   lacks atoms, the atom at the break has an unknown hydrogen count, and
+//!   the functions return
+//!   [`UnknownHydrogens`](mm_core::UnknownHydrogens) with that atom.
+//!
 //! # What the crate recognises
 //!
 //! - **Amino acids and residues.** The twenty standard amino acids, L or
