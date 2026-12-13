@@ -11,6 +11,7 @@
 //!
 //! - [`reactive_sites`] finds the atoms that are likely nucleophiles and
 //!   electrophiles.
+//! - [`distinct`] keeps one fact for each symmetry class of atoms.
 //!
 //! # How the facts reach the rules
 //!
@@ -71,6 +72,8 @@
 
 mod reactant;
 mod reactivity;
+mod symmetry;
 
 pub use reactant::Reactant;
 pub use reactivity::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
+pub use symmetry::distinct;
