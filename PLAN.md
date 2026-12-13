@@ -89,8 +89,20 @@ Other notes:
 
 ### Crate dependencies
 
-`core` ← `query`, `space`, `algo` ← `layout` (core, space), `parse`
-(core, query, space) ← `structure`, `bio`, `draw`, `sim` ← `mm`, `wasm`.
+Each crate and the workspace crates that it depends on:
+
+- `core`: none.
+- `query`, `space`, `algo`: `core`.
+- `layout`, `qm`: `core`, `space`.
+- `parse`: `core`, `query`, `space`, `layout`.
+- `draw`: `core`, `space`, `layout`.
+- `sim`: `core`, `space`, `algo`.
+- `structure`: `core`, `space`, `parse`.
+- `descriptors`: `core`, `query`, `parse`.
+- `standardise`: `core`, `query`, `algo`, `parse`.
+- `bio`: `core`, `algo`, `parse`.
+- `mm`, `wasm`: most of the crates above.
+
 A new crate must not create a cycle. A dev-dependency on `mm-parse` is
 allowed in every crate, and most tests use it to read SMILES.
 
