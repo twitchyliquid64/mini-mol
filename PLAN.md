@@ -104,6 +104,7 @@ Each crate and the workspace crates that it depends on:
 - `descriptors`: `core`, `query`, `parse`.
 - `standardise`: `core`, `query`, `algo`, `parse`.
 - `bio`: `core`, `algo`, `parse`.
+- `react`: `core`, `algo`, `query`, `parse`.
 - `mm`, `wasm`: most of the crates above.
 
 A new crate must not create a cycle. A dev-dependency on `mm-parse` is

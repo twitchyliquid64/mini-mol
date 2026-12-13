@@ -4,9 +4,10 @@
 use std::process::ExitCode;
 
 use clap::Args;
-use mm_algo::{ReactiveSite, Role, partial_charges, reactive_sites};
+use mm_algo::partial_charges;
 use mm_core::Molecule;
 use mm_parse::smiles;
+use mm_react::{Reactant, ReactiveSite, Role, reactive_sites};
 
 #[derive(Args)]
 pub struct ReactArgs {
@@ -34,7 +35,8 @@ pub fn run(args: ReactArgs) -> ExitCode {
 /// each in order of decreasing score, one per line. Each line gives the
 /// atom, its score, its partial charge and the reason it is listed.
 fn describe(mol: &Molecule) -> String {
-    let sites = reactive_sites(mol).expect("SMILES states or infers every hydrogen count");
+    let reactant = Reactant::new(mol).expect("SMILES states or infers every hydrogen count");
+    let sites = reactive_sites(&reactant);
     let charges = partial_charges(mol).expect("SMILES states or infers every hydrogen count");
     let mut out = String::new();
     for role in [Role::Nucleophile, Role::Electrophile] {

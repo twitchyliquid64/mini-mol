@@ -7,8 +7,7 @@
 //! a viewer can highlight them in the drawing.
 
 use mm_algo::{
-    ReactiveSite, RingNumbering, cip_labels, compound_class, functional_groups, partial_charges,
-    reactive_sites, ring_numberings,
+    RingNumbering, cip_labels, compound_class, functional_groups, partial_charges, ring_numberings,
 };
 use mm_bio::sequence::{CodonTable, NucleicKind};
 use mm_bio::{
@@ -22,6 +21,7 @@ use mm_descriptors::{Descriptors, Value};
 use mm_draw::SvgStyle;
 use mm_layout::{Layout, WedgeStyle};
 use mm_parse::smiles::{self, Direction, Smiles};
+use mm_react::{Reactant, ReactiveSite, reactive_sites};
 
 use crate::Json;
 
@@ -685,7 +685,8 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
 /// Returns the atoms that are likely to react as nucleophiles and as
 /// electrophiles.
 fn reactivity(mol: &Molecule) -> Json {
-    let found = reactive_sites(mol).expect("SMILES states or infers every hydrogen count");
+    let reactant = Reactant::new(mol).expect("SMILES states or infers every hydrogen count");
+    let found = reactive_sites(&reactant);
     let sites = |sites: &[ReactiveSite]| {
         Json::array(sites.iter().map(|site| {
             Json::object([

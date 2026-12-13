@@ -140,6 +140,7 @@ dependencies = [
  "mm-parse",
  "mm-qm",
  "mm-query",
+ "mm-react",
  "mm-sim",
  "mm-space",
  "mm-standardise",
@@ -165,6 +166,7 @@ dependencies = [
  "mm-parse",
  "mm-qm",
  "mm-query",
+ "mm-react",
  "mm-sim",
  "mm-space",
  "mm-standardise",
@@ -241,6 +243,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-react"
+version = "0.0.1"
+dependencies = [
+ "mm-algo",
+ "mm-core",
+ "mm-parse",
+ "mm-query",
+]
+
+[[package]]
 name = "mm-sim"
 version = "0.0.1"
 dependencies = [
@@ -295,6 +307,7 @@ dependencies = [
  "mm-layout",
  "mm-parse",
  "mm-query",
+ "mm-react",
  "mm-sim",
  "mm-space",
  "mm-standardise",

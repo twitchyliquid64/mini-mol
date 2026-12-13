@@ -1,0 +1,76 @@
+//! Reactivity perception: facts about the atoms and bonds of a molecule
+//! that the rules of organic reactions use.
+//!
+//! Perception is a pure function from a molecule to facts about its atoms
+//! and bonds. This crate does not contain the rules of reactions, their
+//! mechanisms or their products.
+//!
+//! Each perception function takes a [`Reactant`]: a molecule with known
+//! hydrogen counts. [`Reactant::new`] is the one place that checks the
+//! hydrogen counts, so no perception function returns a `Result`.
+//!
+//! - [`reactive_sites`] finds the atoms that are likely nucleophiles and
+//!   electrophiles.
+//!
+//! # How the facts reach the rules
+//!
+//! - Each fact names its atoms and bonds by id. A rule joins two facts on
+//!   these ids.
+//! - A class is an enum, and a strength is a number on a documented scale.
+//!   No fact contains the answer of a rule.
+//! - Perception uses the molecule as written. The conditions of a reaction
+//!   change the molecule, or select among the facts. They are never an
+//!   argument of a perception function.
+//! - No fact merges equivalent atoms. Each fact names its own atoms.
+//!
+//! # Nucleophiles and electrophiles
+//!
+//! [`reactive_sites`] lists the atoms that are likely to donate an
+//! electron pair to a new bond (nucleophiles) and the atoms that are
+//! likely to accept one (electrophiles). Each site has a kind and a score
+//! from 0 to 1. Nucleophiles and electrophiles are in two separate lists,
+//! because their scores use different scales.
+//!
+//! Rules find the sites. Three methods give the scores:
+//!
+//! - **A lone pair.** The score depends on the element and the charge. A
+//!   π system next to the atom lowers the score. The order is: amine,
+//!   then aniline, then the oxygen of an amide, then the nitrogen of an
+//!   amide.
+//! - **A carbon in a π system.** The score comes from the localisation
+//!   energy that [`mm_algo::pi_systems`] calculates. This is the energy
+//!   that the system loses when the carbon leaves it to form the new bond.
+//!   It measures the stability of the intermediate. The method puts an
+//!   electrophile on the less substituted carbon of propene, on positions
+//!   2 and 4 of anisole and on position 3 of indole. It puts a nucleophile
+//!   on the carbon of a C=O (acyl chloride, then aldehyde, ketone, ester
+//!   and amide), on the far carbon of an enone or an acrylamide, and on
+//!   the carbon that carries the halogen in 4-fluoronitrobenzene.
+//! - **A carbon with a leaving group.** The score depends on the leaving
+//!   group and on the steric hindrance at the carbon. The same method
+//!   scores the carbons of an epoxide and the sulfur of a sulfonyl halide
+//!   or a disulfide.
+//!
+//! The parameters for molecules other than hydrocarbons, and the scores,
+//! are fitted to the known order of reactivity. They do not come from a
+//! publication.
+//!
+//! The score is not a reaction rate. The method does not include the
+//! solvent, the other reactant or its size, or hard and soft acid–base
+//! effects. Known errors and gaps:
+//!
+//! - Benzofuran and benzothiophene get an electrophile at position 3. The
+//!   real site is position 2.
+//! - Halogens on a benzene ring are weakly activating in the model,
+//!   because the model does not include their σ-inductive effect on the
+//!   ring.
+//! - The method does not handle acidic hydrogens, metals and the atoms
+//!   bonded to them, radicals, or pericyclic reactions.
+//! - The method cannot score the carbons of a π system with more than 256
+//!   orbitals. Their atoms are in [`ReactiveSites::unscored`].
+
+mod reactant;
+mod reactivity;
+
+pub use reactant::Reactant;
+pub use reactivity::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};

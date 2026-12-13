@@ -5,17 +5,16 @@
 //! lone pair or a π bond donates electrons. An empty orbital, the carbon
 //! of a C=O, or a carbon with a leaving group accepts them. Each site then
 //! gets a score. The score of a site in a π system comes from
-//! [Hückel theory](crate::pi_systems): it is the cost to the system of
+//! [Hückel theory](mm_algo::pi_systems): it is the cost to the system of
 //! forming the new bond at that atom. This cost measures the stability of
 //! the intermediate that a chemist would draw.
 
+use mm_algo::{Cost, Gives, PiAtom, PiSystem, PiSystems};
 use mm_core::{
     Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, Element, Hybridisation, Molecule, Occupant,
-    UnknownHydrogens,
 };
 
-use crate::huckel::systems_of;
-use crate::{Cost, Gives, PiAtom, PiSystem, PiSystems};
+use crate::Reactant;
 
 /// The direction of electron flow at a site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -208,18 +207,12 @@ impl ReactiveSites {
     }
 }
 
-/// Finds the atoms of `mol` that are likely to react as nucleophiles and
-/// as electrophiles.
+/// Finds the atoms of the molecule of `reactant` that are likely to react
+/// as nucleophiles and as electrophiles.
 ///
 /// The molecule is used as written. An amine is a nucleophile, but the
 /// ammonium ion that it becomes in acid is not. Set the charges to match
 /// the reaction conditions.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]). The hydrogen count
-/// distinguishes the oxygen of an alcohol from the oxygen of an alkoxide.
 ///
 /// # The score
 ///
@@ -250,34 +243,28 @@ impl ReactiveSites {
 /// with a sufficiently reactive partner.
 ///
 /// ```
-/// use mm_algo::{Role, SiteKind, reactive_sites};
+/// use mm_react::{Reactant, Role, SiteKind, reactive_sites};
 ///
 /// // Acrylamide, C=C–C(=O)–N. A thiol adds to the β carbon.
 /// let acrylamide = mm_parse::smiles::parse("C=CC(=O)N").unwrap().into_molecule();
-/// let sites = reactive_sites(&acrylamide).unwrap();
+/// let sites = reactive_sites(&Reactant::new(&acrylamide).unwrap());
 /// let best = sites.strongest(Role::Electrophile).unwrap();
 /// assert_eq!(best.atom.index(), 0);
 /// assert_eq!(best.kind, SiteKind::ConjugateAcceptor);
 /// // The nucleophiles are the oxygen and the nitrogen.
 /// assert_eq!(sites.nucleophiles.len(), 2);
 /// ```
-pub fn reactive_sites(mol: &Molecule) -> Result<ReactiveSites, UnknownHydrogens> {
-    mol.check_hydrogens()?;
-    Ok(sites_of(mol))
-}
-
-/// Implements [`reactive_sites`] for a molecule whose hydrogen counts are
-/// known.
-fn sites_of(mol: &Molecule) -> ReactiveSites {
+pub fn reactive_sites(reactant: &Reactant) -> ReactiveSites {
+    let mol = reactant.molecule();
     let mut found = Found {
         nucleophiles: AtomMap::new(mol, None),
         electrophiles: AtomMap::new(mol, None),
     };
-    let pi = systems_of(mol);
+    let pi = reactant.pi_systems();
     for atom in mol.atoms() {
-        lone_pair(atom, &pi, &mut found);
-        pi_carbon(atom, &pi, &mut found);
-        pi_acceptor(atom, &pi, &mut found);
+        lone_pair(atom, pi, &mut found);
+        pi_carbon(atom, pi, &mut found);
+        pi_acceptor(atom, pi, &mut found);
         saturated(atom, &mut found);
         alpha_carbon(atom, &mut found);
     }

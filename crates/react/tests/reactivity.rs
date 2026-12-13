@@ -1,8 +1,8 @@
 //! `reactive_sites`, on molecules read from SMILES. Atoms are given by
 //! their place in the SMILES, from 0.
 
-use mm_algo::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 use mm_parse::smiles;
+use mm_react::{Reactant, ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 
 use Role::{Electrophile, Nucleophile};
 
@@ -10,7 +10,7 @@ fn sites(input: &str) -> ReactiveSites {
     let mol = smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
         .into_molecule();
-    reactive_sites(&mol).unwrap()
+    reactive_sites(&Reactant::new(&mol).unwrap())
 }
 
 fn site(input: &str, atom: usize, role: Role) -> Option<ReactiveSite> {

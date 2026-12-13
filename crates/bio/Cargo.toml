@@ -21,6 +21,7 @@ mm-draw.workspace = true
 mm-layout.workspace = true
 mm-qm.workspace = true
 mm-query.workspace = true
+mm-react.workspace = true
 mm-sim.workspace = true
 mm-space.workspace = true
 mm-standardise.workspace = true

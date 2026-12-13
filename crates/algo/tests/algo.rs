@@ -288,7 +288,7 @@ fn fragments_of_rings() {
 
 #[test]
 fn unknown_hydrogen_counts_are_an_error() {
-    use mm_algo::{functional_groups, pi_systems, reactive_sites};
+    use mm_algo::{functional_groups, pi_systems};
     use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
 
     // C–O can be methanol, half of dimethyl ether or a methoxide. The
@@ -301,11 +301,9 @@ fn unknown_hydrogen_counts_are_an_error() {
     let unknown = [carbon, oxygen];
     assert_eq!(functional_groups(&skeleton).unwrap_err().atoms(), unknown);
     assert_eq!(pi_systems(&skeleton).unwrap_err().atoms(), unknown);
-    assert_eq!(reactive_sites(&skeleton).unwrap_err().atoms(), unknown);
 
     let methanol = b.build(Hydrogens::Infer).unwrap();
     assert_eq!(methanol, read("CO"));
     assert_eq!(functional_groups(&methanol).unwrap().len(), 1);
     assert!(pi_systems(&methanol).unwrap().is_empty());
-    assert!(!reactive_sites(&methanol).unwrap().is_empty());
 }

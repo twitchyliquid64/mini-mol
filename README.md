@@ -17,7 +17,8 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
-| `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, reactive sites, CIP labels (R/S, E/Z). |
+| `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
+| `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, and the facts about a molecule that reaction rules use. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
 | `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. |
@@ -786,19 +787,20 @@ assert_eq!(groups[0].kind, GroupKind::Alcohol(Degree::Secondary));
 
 ### Reactivity
 
-`mm-algo` finds the atoms that are likely nucleophiles and electrophiles. Its crate docs describe the method, how it is tested, and its known errors.
+`mm-react` finds the atoms that are likely nucleophiles and electrophiles. Its crate docs describe the method, how it is tested, and its known errors.
 
-Find the atoms where a molecule is likely to react (`mm-algo`):
+Find the atoms where a molecule is likely to react (`mm-react`, `mm-algo`):
 
 ```rust
-use mm_algo::{Cost, Role, SiteKind, partial_charges, pi_systems, reactive_sites};
+use mm_algo::{Cost, partial_charges, pi_systems};
+use mm_react::{Reactant, Role, SiteKind, reactive_sites};
 
 let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 
 // Acrylamide, C=C–C(=O)–N. A thiol adds at the far carbon of the double
 // bond. The oxygen, not the nitrogen, is the strongest nucleophile.
 let acrylamide = read("C=CC(=O)N");
-let sites = reactive_sites(&acrylamide).unwrap();
+let sites = reactive_sites(&Reactant::new(&acrylamide).unwrap());
 let electrophile = sites.strongest(Role::Electrophile).unwrap();
 assert_eq!((electrophile.atom.index(), electrophile.kind), (0, SiteKind::ConjugateAcceptor));
 assert_eq!(sites.strongest(Role::Nucleophile).unwrap().atom.index(), 3);
@@ -1101,4 +1103,4 @@ and open <http://localhost:8000/demo/>.
 
 ## Limitations
 
-Each crate lists its limitations in its crate docs. The main ones are in `mm-bio` (molecules it does not recognise), `mm-algo` (functional groups it does not find, and the known errors of the reactivity scores) and `mm-descriptors` (aromaticity that differs from RDKit).
+Each crate lists its limitations in its crate docs. The main ones are in `mm-bio` (molecules it does not recognise), `mm-algo` (functional groups it does not find), `mm-react` (the known errors of the reactivity scores) and `mm-descriptors` (aromaticity that differs from RDKit).
