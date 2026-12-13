@@ -1,7 +1,7 @@
 //! Gasteiger partial charges, calculated from electronegativity only:
 //! [`partial_charges`].
 
-use mm_core::{AtomMap, AtomRef, BondOrder, Element, Hybridisation, Molecule};
+use mm_core::{AtomMap, AtomRef, BondOrder, Element, Hybridisation, Molecule, UnknownHydrogens};
 
 /// The number of charge-transfer iterations. Each iteration transfers half
 /// as much as the previous one, so the charges converge to four decimal
@@ -25,8 +25,7 @@ const ROUNDS: i32 = 12;
 /// The returned charge is that of the atom alone. The charge of an
 /// implicit hydrogen ([`Atom::hydrogens`](mm_core::Atom::hydrogens)) is
 /// calculated but not returned. The charges of a molecule with implicit
-/// hydrogens therefore do not sum to its formal charge. An unknown
-/// hydrogen count is treated as zero.
+/// hydrogens therefore do not sum to its formal charge.
 ///
 /// Only σ bonds are considered. No charge moves through a π system, so the
 /// oxygen of an amide is no more negative than the oxygen of a ketone.
@@ -43,20 +42,26 @@ const ROUNDS: i32 = 12;
 /// RDKit to four decimal places for molecules where both assign the same
 /// hybridisation to every atom.
 ///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is
+/// unknown. The charge of an atom depends on its hydrogens.
+///
 /// ```
 /// use mm_algo::partial_charges;
 ///
 /// let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
-/// let charges = partial_charges(&ethanol);
+/// let charges = partial_charges(&ethanol).unwrap();
 /// let [methyl, methylene, oxygen] = charges.values() else { panic!() };
 /// assert!(*oxygen < -0.3);
 /// assert!(methylene > methyl);
 /// ```
-pub fn partial_charges(mol: &Molecule) -> AtomMap<f64> {
+pub fn partial_charges(mol: &Molecule) -> Result<AtomMap<f64>, UnknownHydrogens> {
+    mol.check_hydrogens()?;
     let params: AtomMap<Option<Params>> = mol.atoms().map(parameters).collect();
     let hydrogens: AtomMap<f64> = mol
         .atoms()
-        .map(|atom| f64::from(atom.hydrogens.unwrap_or(0)))
+        .map(|atom| f64::from(atom.hydrogens.expect("every count was checked")))
         .collect();
     let mut charge: AtomMap<f64> = mol.atoms().map(|atom| f64::from(atom.charge)).collect();
     share_between_oxygens(mol, &mut charge);
@@ -94,7 +99,7 @@ pub fn partial_charges(mol: &Molecule) -> AtomMap<f64> {
             on_hydrogen[id] += moved_hydrogen[id];
         }
     }
-    charge
+    Ok(charge)
 }
 
 /// The electronegativity of an atom as a quadratic in its charge,

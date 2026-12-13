@@ -522,7 +522,7 @@ impl Basis {
             });
         }
 
-        let charges = partial_charges(mol);
+        let charges = partial_charges(mol).expect("the caller checked the hydrogen counts");
         for orbital in &mut orbitals {
             let atom = mol.atom(orbital.atom);
             if atom.element == Element::Carbon && atom.charge == 0 {

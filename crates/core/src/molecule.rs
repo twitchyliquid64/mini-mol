@@ -84,6 +84,26 @@ pub enum BuildError {
     Stereo(#[from] StereoError),
 }
 
+/// Returns the implicit hydrogen count of a charged atom with the bond
+/// order sum `bond_sum`, or `None` if it cannot be inferred.
+///
+/// The count fills the bond order sum up to the smallest of the valences
+/// of the atom ([`Atom::valences`]) that is not less than it. It is zero if
+/// the sum is larger than every valence.
+fn charged_hydrogens(atom: &Atom, bond_sum: u8) -> Option<u8> {
+    let valences = atom.valences();
+    if valences.is_empty() {
+        // A main-group cation with no valence electrons left cannot bond
+        // to a hydrogen. Any other atom here has no known valences.
+        let element = atom.element;
+        let bare = element.group().is_main_group()
+            && i16::from(atom.charge) >= i16::from(element.valence_electrons());
+        return bare.then_some(0);
+    }
+    let fill = valences.iter().find(|&&valence| valence >= bond_sum);
+    Some(fill.map_or(0, |&valence| valence - bond_sum))
+}
+
 /// The error from [`Molecule::check_hydrogens`]: the implicit hydrogen
 /// counts of some atoms are unknown ([`Atom::hydrogens`] is `None`).
 ///
@@ -91,8 +111,8 @@ pub enum BuildError {
 /// between a lone pair and a C–H, or between an alcohol and an ether.
 ///
 /// A molecule built with [`Hydrogens::Infer`] has every count known, except
-/// those of charged atoms and of the transition metals of groups 3 through
-/// 11, which have no normal valences to infer from. A molecule read from
+/// those of the transition metals of groups 3 through 11, which have no
+/// normal valences to infer from. A molecule read from
 /// SMILES or the CCD has every count known.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{} not known", Self::list(&self.atoms))]
@@ -770,15 +790,17 @@ impl Molecule {
     /// `None`) from the bonds of the atom and
     /// [`Element::implicit_hydrogens`](crate::Element::implicit_hydrogens).
     ///
-    /// A known count, including zero, does not change. A count that cannot
-    /// be inferred stays `None`. This applies to:
+    /// A known count, including zero, does not change.
     ///
-    /// - an element with no normal valences: the transition metals of
-    ///   groups 3 through 11;
-    /// - a charged atom. Charge changes the valence (N⁺ forms four bonds, O⁻
-    ///   one). [`Atom::valences`] gives the adjusted valences, but this
-    ///   method does not use them yet. SMILES always specifies the
-    ///   hydrogens of a charged atom, so no reader needs this inference.
+    /// A charged atom is inferred from its valences adjusted for the
+    /// charge ([`Atom::valences`]): N⁺ forms four bonds and O⁻ one. So an
+    /// N⁺ with no bonds becomes ammonium, and the O⁻ of an acetate gets no
+    /// hydrogens. A main-group atom whose charge removes all its valence
+    /// electrons, such as Na⁺ or H⁺, gets no hydrogens.
+    ///
+    /// A count that cannot be inferred stays `None`. This applies to the
+    /// transition metals of groups 3 through 11, neutral or charged, which
+    /// have no normal valences.
     ///
     /// There is one difference from
     /// [`Element::implicit_hydrogens`](crate::Element::implicit_hydrogens),
@@ -801,11 +823,15 @@ impl Molecule {
     pub fn infer_hydrogens(mut self) -> Molecule {
         for i in 0..self.atoms.len() {
             let atom = self.atoms[i];
-            if atom.hydrogens.is_some() || atom.charge != 0 {
+            if atom.hydrogens.is_some() {
                 continue;
             }
             let this = self.atom(AtomId(i as u32));
             let bond_sum = this.bond_sum();
+            if atom.charge != 0 {
+                self.atoms[i].hydrogens = charged_hydrogens(&atom, bond_sum);
+                continue;
+            }
             let lowest = atom.element.normal_valences().first().copied();
             let lent_to_metal = lowest.is_some_and(|lowest| bond_sum > lowest)
                 && this.neighbours().any(|other| is_metal(other.element));
@@ -1490,13 +1516,40 @@ mod tests {
     fn infer_hydrogens_leaves_what_it_cannot_infer_unknown() {
         let mut b = MoleculeBuilder::new();
         let iron = b.add_atom(Element::Iron);
-        let ammonium = b.add_atom(Atom {
-            charge: 1,
-            ..Atom::new(Element::Nitrogen)
+        let ferrous = b.add_atom(Atom {
+            charge: 2,
+            ..Atom::new(Element::Iron)
         });
         let mol = b.build(Hydrogens::Infer).unwrap();
         assert_eq!(mol.atom(iron).hydrogens, None);
-        assert_eq!(mol.atom(ammonium).hydrogens, None);
+        assert_eq!(mol.atom(ferrous).hydrogens, None);
+    }
+
+    #[test]
+    fn infer_hydrogens_uses_the_valences_of_a_charged_atom() {
+        let charged = |element, charge| Atom {
+            charge,
+            ..Atom::new(element)
+        };
+        // Acetate with an ammonium, a sodium and a chloride ion.
+        let mut b = MoleculeBuilder::new();
+        let methyl = b.add_atom(Element::Carbon);
+        let carboxyl = b.add_atom(Element::Carbon);
+        let carbonyl = b.add_atom(Element::Oxygen);
+        let oxide = b.add_atom(charged(Element::Oxygen, -1));
+        let ammonium = b.add_atom(charged(Element::Nitrogen, 1));
+        let sodium = b.add_atom(charged(Element::Sodium, 1));
+        let chloride = b.add_atom(charged(Element::Chlorine, -1));
+        b.add_bond(methyl, carboxyl, BondOrder::Single).unwrap();
+        b.add_bond(carboxyl, carbonyl, BondOrder::Double).unwrap();
+        b.add_bond(carboxyl, oxide, BondOrder::Single).unwrap();
+        let mol = b.build(Hydrogens::Infer).unwrap();
+        assert_eq!(mol.check_hydrogens(), Ok(()));
+        let count = |id| mol.atom(id).hydrogens;
+        assert_eq!(
+            [oxide, ammonium, sodium, chloride].map(count),
+            [Some(0), Some(4), Some(0), Some(0)]
+        );
     }
 
     /// Returns the inferred hydrogen count of atom 0 of a molecule built
@@ -1766,19 +1819,15 @@ mod tests {
         let acid = skeleton.infer_hydrogens();
         assert_eq!(acid.check_hydrogens(), Ok(()));
 
-        // Inference leaves the count of a charged atom unknown. The example is
-        // an acetate oxygen with a charge but no hydrogen count.
+        // Inference leaves the count of a transition metal unknown.
         let mut b = MoleculeBuilder::new();
         let carbon = b.add_atom(Element::Carbon);
-        let oxygen = b.add_atom(Atom {
-            charge: -1,
-            ..Atom::new(Element::Oxygen)
-        });
-        b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+        let iron = b.add_atom(Element::Iron);
+        b.add_bond(carbon, iron, BondOrder::Single).unwrap();
         let unknown = b.build(Hydrogens::Infer).unwrap().check_hydrogens();
         assert_eq!(
             unknown.as_ref().map_err(UnknownHydrogens::atoms),
-            Err(&[oxygen][..])
+            Err(&[iron][..])
         );
         assert_eq!(
             unknown.unwrap_err().to_string(),

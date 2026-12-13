@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
-use mm_core::{AtomId, AtomMap, Formula};
+use mm_core::{AtomId, AtomMap, Formula, UnknownHydrogens};
 use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, Coordinates};
 use mm_parse::molfile;
@@ -143,7 +143,8 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
 
     out += &describe(&header, conformer, &name, args.hartree_fock);
     if let Some(path) = &args.output {
-        let image = draw(conformer, args.colour, !args.no_hydrogens);
+        let image =
+            draw(conformer, args.colour, !args.no_hydrogens).map_err(|e| format!("{file}: {e}"))?;
         std::fs::write(path, image).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
         out += &format!("drawn to {}\n", path.display());
     }
@@ -152,7 +153,16 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
 
 /// Returns an SVG drawing of the molecule, with its principal axes aligned
 /// to the coordinate axes.
-fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the atoms are coloured by charge and the
+/// hydrogen count of an atom is unknown.
+fn draw(
+    conformer: Conformer<'_>,
+    colour: Colour,
+    hydrogens: bool,
+) -> Result<String, UnknownHydrogens> {
     let molecule = conformer.molecule();
     let facing = conformer
         .moved(&conformer.broadside())
@@ -160,7 +170,7 @@ fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
     let paint = match colour {
         Colour::Element => Paint::Element,
         Colour::Charge => {
-            let charges = mm_algo::partial_charges(molecule);
+            let charges = mm_algo::partial_charges(molecule)?;
             Paint::Each(
                 charges
                     .values()
@@ -175,7 +185,7 @@ fn draw(conformer: Conformer<'_>, colour: Colour, hydrogens: bool) -> String {
         paint,
         ..ModelStyle::default()
     };
-    mm_draw::model_with(facing.conformer(), &style)
+    Ok(mm_draw::model_with(facing.conformer(), &style))
 }
 
 /// Returns the text report for the molecule with the coordinates of
@@ -446,9 +456,9 @@ mod tests {
     fn draws_every_atom_or_all_but_the_hydrogens() {
         let component = &ccd::parse(ALANINE).unwrap()[0];
         let conformer = component.conformer(Coordinates::Ideal).unwrap();
-        let image = draw(conformer, Colour::Element, true);
+        let image = draw(conformer, Colour::Element, true).unwrap();
         assert_eq!(image.matches("<circle").count(), 13);
-        let image = draw(conformer, Colour::Charge, false);
+        let image = draw(conformer, Colour::Charge, false).unwrap();
         assert_eq!(image.matches("<circle").count(), 6);
         // No two atoms of alanine have exactly the same charge, but there
         // are fewer colours than atoms, so some atoms share a colour.

@@ -12,7 +12,7 @@ fn read(input: &str) -> Molecule {
 
 /// The one numbering of `mol`.
 fn only(mol: &Molecule) -> RingNumbering {
-    let mut found = ring_numberings(mol);
+    let mut found = ring_numberings(mol).unwrap();
     assert_eq!(found.len(), 1);
     found.remove(0)
 }
@@ -109,7 +109,7 @@ fn rings_with_no_numbering_of_their_own_have_none() {
     // Benzene, naphthalene and cyclohexane get their numbers from their
     // substituents. The last ring is not in the table.
     for input in ["c1ccccc1", "c1ccc2ccccc2c1", "C1CCCCC1", "CCO", "C1CCSSC1"] {
-        assert_eq!(ring_numberings(&read(input)), [], "{input}");
+        assert_eq!(ring_numberings(&read(input)).unwrap(), [], "{input}");
     }
 }
 
@@ -117,7 +117,7 @@ fn rings_with_no_numbering_of_their_own_have_none() {
 fn each_ring_system_is_numbered_on_its_own() {
     // Nicotine: a pyridine and a pyrrolidine, joined by a single bond.
     let mol = read("CN1CCCC1c1cccnc1");
-    let found = ring_numberings(&mol);
+    let found = ring_numberings(&mol).unwrap();
     let parents: Vec<&str> = found.iter().map(|n| n.parent).collect();
     assert_eq!(parents, ["pyrrole", "pyridine"]);
     let systems: Vec<_> = found.iter().map(|n| n.system.index()).collect();

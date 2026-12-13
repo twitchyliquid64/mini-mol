@@ -35,7 +35,7 @@ pub fn run(args: ReactArgs) -> ExitCode {
 /// atom, its score, its partial charge and the reason it is listed.
 fn describe(mol: &Molecule) -> String {
     let sites = reactive_sites(mol).expect("SMILES states or infers every hydrogen count");
-    let charges = partial_charges(mol);
+    let charges = partial_charges(mol).expect("SMILES states or infers every hydrogen count");
     let mut out = String::new();
     for role in [Role::Nucleophile, Role::Electrophile] {
         let mut found: Vec<&ReactiveSite> = sites.of(role).iter().collect();

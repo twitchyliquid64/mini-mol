@@ -105,7 +105,9 @@ fn describe(parsed: &Smiles) -> String {
     }
     // The ring systems that have a standard numbering. Each atom shows its
     // locant and its position in the SMILES.
-    for (i, numbering) in mm_algo::ring_numberings(mol).iter().enumerate() {
+    let numberings =
+        mm_algo::ring_numberings(mol).expect("SMILES states or infers every hydrogen count");
+    for (i, numbering) in numberings.iter().enumerate() {
         let atoms: Vec<String> = numbering
             .locants
             .iter()

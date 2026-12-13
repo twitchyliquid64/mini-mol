@@ -1,6 +1,7 @@
 //! `partial_charges`, against RDKit.
 
 use mm_algo::partial_charges;
+use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
 use mm_parse::smiles;
 
 /// The charge on each atom as RDKit 2026.09.3 gives it, from
@@ -119,7 +120,7 @@ fn charges(input: &str) -> Vec<f64> {
     let mol = smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
         .into_molecule();
-    partial_charges(&mol).into_values()
+    partial_charges(&mol).unwrap().into_values()
 }
 
 #[test]
@@ -158,4 +159,15 @@ fn an_element_with_no_parameters_keeps_its_charge() {
     let found = charges("C[Zn]C");
     assert_eq!(found[1], 0.0);
     assert!((found[0] - charges("C")[0]).abs() < 0.02);
+}
+
+#[test]
+fn an_unknown_hydrogen_count_is_an_error() {
+    let mut b = MoleculeBuilder::new();
+    let carbon = b.add_atom(Element::Carbon);
+    let oxygen = b.add_atom(Element::Oxygen);
+    b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+    let skeleton = b.build(Hydrogens::AsStated).unwrap();
+    let unknown = partial_charges(&skeleton).unwrap_err();
+    assert_eq!(unknown.atoms(), [carbon, oxygen]);
 }

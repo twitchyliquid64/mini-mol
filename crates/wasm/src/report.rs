@@ -122,7 +122,7 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         ..SvgStyle::default()
     };
     let class = mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count");
-    let numberings = ring_numberings(mol);
+    let numberings = ring_numberings(mol).expect("SMILES states or infers every hydrogen count");
     let named = Named::new(mol, &class, &numberings);
     let formula = mol.formula();
     let parts = parts(mol);
@@ -350,7 +350,7 @@ fn atoms(
     named: &Named,
 ) -> Json {
     let mol = parsed.molecule();
-    let charges = partial_charges(mol);
+    let charges = partial_charges(mol).expect("SMILES states or infers every hydrogen count");
     let labels = cip_labels(mol).expect("SMILES states or infers every hydrogen count");
     let ranking = mol
         .canonical_ranking()

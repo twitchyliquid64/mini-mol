@@ -211,7 +211,7 @@ struct Rings<'m> {
 
 impl<'m> Rings<'m> {
     fn of(mol: &'m Molecule) -> Rings<'m> {
-        let found = ring_numberings(mol);
+        let found = ring_numberings(mol).expect("SMILES states or infers every hydrogen count");
         let numbered = found
             .iter()
             .enumerate()
