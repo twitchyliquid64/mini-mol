@@ -40,10 +40,13 @@ mod tautomers;
 pub use charges::{reionise, uncharge};
 pub use fragments::{FragmentChoice, FragmentSize, largest_fragment, remove_fragments};
 pub use metals::disconnect_metals;
+/// The pKa type is defined in `mm-algo`. It is exported here again, so
+/// that the API of this crate does not change.
+pub use mm_algo::Pka;
 pub use normalise::normalise;
 pub use pipeline::{charge_parent, cleanup, fragment_parent, super_parent, tautomer_parent};
 pub use protonation::{
-    IonisableKind, IonisableSite, Ph, PhOutOfRange, Pka, Protonation, SiteState, ionisable_sites,
+    IonisableKind, IonisableSite, Ph, PhOutOfRange, Protonation, SiteState, ionisable_sites,
     protonate,
 };
 pub use score::tautomer_score;

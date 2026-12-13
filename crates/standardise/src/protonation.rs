@@ -4,6 +4,7 @@
 use std::fmt;
 use std::sync::LazyLock;
 
+use mm_algo::Pka;
 use mm_core::{AtomId, AtomMap, Molecule, UnknownHydrogens};
 use mm_query::{MatchOptions, Query, Target, Uniqueness};
 
@@ -47,23 +48,6 @@ impl fmt::Display for Ph {
 #[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
 #[error("the pH {0} is not a number from 0 to 14")]
 pub struct PhOutOfRange(pub f64);
-
-/// The pKa of a site: the pH at which half of the site is charged.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct Pka(pub(crate) f64);
-
-impl Pka {
-    /// Returns the value of the pKa.
-    pub fn value(self) -> f64 {
-        self.0
-    }
-}
-
-impl fmt::Display for Pka {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:.1}", self.0)
-    }
-}
 
 /// The kind of an ionisable site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -168,7 +152,7 @@ impl SiteState {
     /// pKa. A value near 0.5 shows a site that has both states in similar
     /// amounts.
     pub fn charged_fraction(&self) -> f64 {
-        let drive = self.site.kind.drive(self.pka.0, self.ph);
+        let drive = self.site.kind.drive(self.pka.value(), self.ph);
         1.0 / (1.0 + 10f64.powf(-drive))
     }
 }
@@ -214,7 +198,7 @@ static GROUPS: LazyLock<Vec<Group>> = LazyLock::new(|| {
             name,
             kind,
             pattern: pattern(name, smarts),
-            pka: Pka(pka),
+            pka: Pka::new(pka).expect("the table has a finite pKa for each group"),
         })
         .collect()
 });
@@ -348,7 +332,7 @@ pub fn protonate(molecule: &Molecule, ph: Ph) -> Result<Protonation, UnknownHydr
         .zip(&charged)
         .map(|((&site, &pka), &charged)| SiteState {
             site,
-            pka: Pka(pka),
+            pka: Pka::new(pka).expect("the shifts of the titration are finite"),
             ph,
             charged,
         })
@@ -412,7 +396,7 @@ impl<'s> Titration<'s> {
                     .filter_map(|(_, &bonds)| bonds.filter(|&n| n > 0))
                     .map(|n| SHIFTS[n - 1])
                     .sum();
-                site.pka.0 + site.kind.shift_sign() * shift
+                site.pka.value() + site.kind.shift_sign() * shift
             })
             .collect()
     }

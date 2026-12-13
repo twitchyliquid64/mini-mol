@@ -307,3 +307,15 @@ fn unknown_hydrogen_counts_are_an_error() {
     assert_eq!(functional_groups(&methanol).unwrap().len(), 1);
     assert!(pi_systems(&methanol).unwrap().is_empty());
 }
+
+#[test]
+fn a_pka_is_finite() {
+    use mm_algo::Pka;
+
+    let acetic = Pka::new(4.76).unwrap();
+    assert_eq!(acetic.value(), 4.76);
+    assert_eq!(acetic.to_string(), "4.8");
+    assert!(acetic < Pka::new(15.7).unwrap());
+    assert_eq!(Pka::new(f64::NAN), None);
+    assert_eq!(Pka::new(f64::INFINITY), None);
+}

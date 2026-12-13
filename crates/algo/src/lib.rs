@@ -15,6 +15,7 @@
 //! - [`pi_systems`] calculates the π electrons of each conjugated system
 //!   by Hückel's method. The crate `mm-react` uses these π systems to find
 //!   the atoms that are likely nucleophiles and electrophiles.
+//! - [`Pka`] is the pKa of an acid, for the crates that estimate one.
 //! - [`cip_labels`] gives the CIP labels (R/S, E/Z) of the stated
 //!   stereocentres and double bonds.
 //!
@@ -56,6 +57,7 @@ mod groups;
 mod huckel;
 mod neutral;
 mod numbering;
+mod pka;
 
 pub use charges::partial_charges;
 pub use cip::{CentreLabel, CipLabels, DoubleBondLabel, cip_labels};
@@ -66,3 +68,4 @@ pub use groups::{Degree, FunctionalGroup, GroupKind, functional_groups};
 pub use huckel::{Cost, Gives, PiAtom, PiSystem, PiSystems, pi_systems};
 pub use neutral::neutralise;
 pub use numbering::{RingNumbering, ring_numberings};
+pub use pka::Pka;
