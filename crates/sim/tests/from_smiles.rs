@@ -49,3 +49,24 @@ fn a_centre_from_its_layout_keeps_its_configuration_when_minimised() {
         assert!(Conformer::new(&molecule, &positions).is_ok(), "{smiles}");
     }
 }
+
+#[test]
+fn a_kekule_form_minimises_to_the_same_ring_as_the_aromatic_form() {
+    for (kekule, aromatic) in [
+        ("C1=CC=CC=C1", "c1ccccc1"),
+        ("C1=CC=NC=C1", "c1ccncc1"),
+        ("C1=CNC=C1", "c1c[nH]cc1"),
+    ] {
+        let lengths = |smiles: &str| -> Vec<f64> {
+            let (molecule, positions) = relaxed(&mol(smiles));
+            let settled = Conformer::new(&molecule, &positions).unwrap();
+            let ring = &molecule.rings()[0];
+            let bonds = ring.bonds().iter().map(|&id| molecule.bond(id).atoms());
+            bonds.map(|(a, b)| settled.distance(a, b)).collect()
+        };
+        let (written_kekule, written_aromatic) = (lengths(kekule), lengths(aromatic));
+        for (one, other) in written_kekule.iter().zip(&written_aromatic) {
+            assert!((one - other).abs() < 1e-3, "{kekule}: {written_kekule:?}");
+        }
+    }
+}

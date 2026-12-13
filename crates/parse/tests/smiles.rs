@@ -72,11 +72,11 @@ fn aromatic_rings_come_out_kekule_and_aromatic() {
         .filter(|b| b.order() == BondOrder::Double)
         .count();
     assert_eq!(doubles, 3);
-    assert!(benzene.bonds().all(|b| b.is_aromatic()));
+    assert!(benzene.bonds().all(|b| b.is_stated_aromatic()));
 
     // Biphenyl's linking bond is written `-`. It is single, not aromatic.
     let biphenyl = read("c1ccccc1-c1ccccc1");
-    let aromatic = biphenyl.bonds().filter(|b| b.is_aromatic()).count();
+    let aromatic = biphenyl.bonds().filter(|b| b.is_stated_aromatic()).count();
     assert_eq!(aromatic, 12);
     // Without `-` the result is the same. A bond that is not in a ring
     // cannot be aromatic.

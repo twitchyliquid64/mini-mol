@@ -84,7 +84,7 @@ fn a_changed_order_is_not_marked_as_aromatic() {
         |_, atom| Some(atom),
         |_, bond| BondEdit::Order(bond.order()),
     );
-    assert!(copy.bonds().all(|bond| !bond.is_aromatic()));
+    assert!(copy.bonds().all(|bond| !bond.is_stated_aromatic()));
     assert_same(&copy, "C1=CC=CC=C1");
 }
 

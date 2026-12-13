@@ -305,7 +305,7 @@ pub(crate) fn read(
             let (Some(a), Some(b)) = (draft.placed[a], draft.placed[b]) else {
                 continue;
             };
-            let added = match bond.is_aromatic() {
+            let added = match bond.is_stated_aromatic() {
                 true => {
                     let order = AromaticOrder::try_from(bond.order())
                         .expect("an aromatic bond of a molecule is single or double");

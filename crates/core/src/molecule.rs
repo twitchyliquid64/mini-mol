@@ -207,7 +207,7 @@ impl MoleculeBuilder {
     }
 
     /// Adds a bond that the source marks as aromatic
-    /// ([`Bond::is_aromatic`]).
+    /// ([`Bond::is_stated_aromatic`]).
     ///
     /// If the source gives a Kekulé form, as the CCD does, `order` is the
     /// order of the bond in that form. Otherwise, as for the SMILES
@@ -1196,7 +1196,7 @@ impl<'m> AtomRef<'m> {
     /// Returns whether this atom is in at least one ring that is aromatic
     /// by `rule` ([`Ring::is_aromatic`]).
     ///
-    /// This differs from [`is_aromatic`](Self::is_aromatic), which returns
+    /// This differs from [`is_stated_aromatic`](Self::is_stated_aromatic), which returns
     /// only the aromaticity that the source marked.
     pub fn in_aromatic_ring(self, rule: Aromaticity) -> bool {
         self.rings().any(|ring| ring.is_aromatic(rule))
@@ -1237,11 +1237,12 @@ impl<'m> AtomRef<'m> {
     }
 
     /// Returns whether the source marked at least one bond of this atom as
-    /// aromatic. A lowercase SMILES atom has this meaning. To test the
-    /// atom with a rule of aromaticity, use
+    /// aromatic. A lowercase SMILES atom has this meaning. The result
+    /// depends on how the source wrote the molecule. To test the atom with
+    /// a rule of aromaticity, use
     /// [`in_aromatic_ring`](Self::in_aromatic_ring).
-    pub fn is_aromatic(self) -> bool {
-        self.bonds().any(|(bond, _)| bond.is_aromatic())
+    pub fn is_stated_aromatic(self) -> bool {
+        self.bonds().any(|(bond, _)| bond.is_stated_aromatic())
     }
 
     /// Returns the bond order sum of this atom: the total order of its
@@ -1309,6 +1310,24 @@ impl<'m> BondRef<'m> {
 
     pub fn is_in_ring(self) -> bool {
         self.ring_system().is_some()
+    }
+
+    /// Iterates over the rings that contain this bond, smallest first.
+    pub fn rings(self) -> impl Iterator<Item = &'m Ring> {
+        let id = self.id;
+        let (a, _) = self.ends();
+        a.rings().filter(move |ring| ring.bonds().contains(&id))
+    }
+
+    /// Returns whether this bond is in at least one ring that is aromatic
+    /// by `rule` ([`Ring::is_aromatic`]).
+    ///
+    /// This differs from
+    /// [`is_stated_aromatic`](Bond::is_stated_aromatic), which returns
+    /// only the aromaticity that the source marked. A Kekulé form and an
+    /// aromatic form of the same molecule give the same result here.
+    pub fn in_aromatic_ring(self, rule: Aromaticity) -> bool {
+        self.rings().any(|ring| ring.is_aromatic(rule))
     }
 
     /// Returns whether `x` and `y` are cis or trans across this double

@@ -172,7 +172,7 @@ fn benzene_from_aromatic_bonds() {
     assert!(
         benzene
             .atoms()
-            .all(|a| a.hydrogens == Some(1) && a.is_aromatic())
+            .all(|a| a.hydrogens == Some(1) && a.is_stated_aromatic())
     );
 
     let [ring] = benzene.rings() else { panic!() };

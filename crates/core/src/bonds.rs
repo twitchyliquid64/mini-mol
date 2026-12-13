@@ -25,7 +25,7 @@ impl BondId {
 ///
 /// There is no aromatic order. An aromatic ring is stored in a Kekulé form,
 /// with alternating single and double bonds, so every bond order sum is an
-/// integer. [`Bond::is_aromatic`] records separately that a bond is aromatic.
+/// integer. [`Bond::is_stated_aromatic`] records separately that a bond is aromatic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum BondOrder {
     Single,
@@ -95,7 +95,7 @@ pub enum BondEdit {
     /// Copies the bond with this order. The copy is not marked as aromatic.
     Order(BondOrder),
     /// Copies the bond as a bond that is marked as aromatic
-    /// ([`Bond::is_aromatic`]), with this order. For
+    /// ([`Bond::is_stated_aromatic`]), with this order. For
     /// [`AromaticOrder::Open`],
     /// [`build`](crate::MoleculeBuilder::build) assigns single or double.
     Aromatic(AromaticOrder),
@@ -135,9 +135,11 @@ impl Bond {
     /// Returns whether the source marked this bond as aromatic, for example
     /// with a lowercase SMILES ring or the aromatic flag of the CCD.
     ///
-    /// The value is copied from the input and is not checked. To test a ring
-    /// for aromaticity, use [`Ring::is_aromatic`](crate::Ring::is_aromatic).
-    pub const fn is_aromatic(&self) -> bool {
+    /// The value is copied from the input and is not checked, so it depends
+    /// on how the source wrote the molecule. To test the bond with a rule
+    /// of aromaticity, use
+    /// [`BondRef::in_aromatic_ring`](crate::BondRef::in_aromatic_ring).
+    pub const fn is_stated_aromatic(&self) -> bool {
         self.aromatic
     }
 
@@ -197,7 +199,7 @@ mod tests {
         let mol = b.build(Hydrogens::Infer).unwrap();
         let bond = mol.bond_between(x, y).unwrap();
         assert_eq!(
-            (bond.order(), bond.is_aromatic()),
+            (bond.order(), bond.is_stated_aromatic()),
             (BondOrder::Double, true)
         );
     }

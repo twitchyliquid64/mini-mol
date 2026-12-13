@@ -117,7 +117,7 @@ fn read(input: &str) -> Result<Json, String> {
             ("a", a.index().into()),
             ("b", b.index().into()),
             ("order", bond.order().valence().into()),
-            ("aromatic", bond.is_aromatic().into()),
+            ("aromatic", bond.is_stated_aromatic().into()),
         ])
     }));
 

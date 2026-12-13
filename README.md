@@ -80,7 +80,7 @@ assert_eq!((oxygen.degree(), oxygen.hydrogens, oxygen.is_in_ring()), (1, Some(1)
 
 // An aromatic ring has single and double bonds with an aromatic flag.
 let doubles = mol.bonds().filter(|b| b.order() == BondOrder::Double).count();
-let aromatic = mol.bonds().filter(|b| b.is_aromatic()).count();
+let aromatic = mol.bonds().filter(|b| b.is_stated_aromatic()).count();
 assert_eq!((doubles, aromatic), (3, 6));
 
 let ring = &mol.rings()[0];

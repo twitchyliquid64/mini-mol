@@ -361,7 +361,7 @@ pub(crate) fn fits(
         molecule
             .atom(atom)
             .bonds()
-            .all(|(bond, _)| bond.order() == BondOrder::Single && !bond.is_aromatic())
+            .all(|(bond, _)| bond.order() == BondOrder::Single && !bond.is_stated_aromatic())
     });
     let Some((shape, mappings)) = SHAPES.iter().find_map(|shape| {
         if shape.saturated && !saturated {

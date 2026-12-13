@@ -35,7 +35,7 @@
 //!
 //! Each ring and ring system also has two aromaticity results: the
 //! aromaticity that the source specified, from
-//! [`Bond::is_aromatic`](crate::Bond::is_aromatic), and the result of
+//! [`Bond::is_stated_aromatic`](crate::Bond::is_stated_aromatic), and the result of
 //! Hückel's rule, which this module calculates ([`Huckel`]).
 
 use std::collections::HashSet;
@@ -613,7 +613,7 @@ fn ring(mol: &Molecule, mut atoms: Vec<AtomId>, system: RingSystemId) -> Ring {
                 .id()
         })
         .collect();
-    let stated_aromatic = bonds.iter().all(|&b| mol.bond(b).is_aromatic());
+    let stated_aromatic = bonds.iter().all(|&b| mol.bond(b).is_stated_aromatic());
     Ring {
         // Set after the rings are sorted.
         id: RingId(0),

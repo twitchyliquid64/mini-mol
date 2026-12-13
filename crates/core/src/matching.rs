@@ -55,7 +55,7 @@ impl Molecule {
     ///   alternating single and double bonds, which matches with the orders
     ///   exchanged: the two Kekulé forms of a benzene ring are the same
     ///   molecule. The aromatic flag from the source
-    ///   ([`Bond::is_aromatic`](crate::Bond::is_aromatic)) is not compared.
+    ///   ([`Bond::is_stated_aromatic`](crate::Bond::is_stated_aromatic)) is not compared.
     /// - **Stereo** must agree. The same centres and double bonds must have
     ///   a specified configuration, with the same chirality and geometry. A
     ///   molecule and its mirror image are different. A molecule with a

@@ -50,7 +50,7 @@ const SP_SHORTENING: f64 = 0.05;
 /// ```
 pub fn bond_length(bond: BondRef<'_>) -> f64 {
     let (a, b) = bond.ends();
-    let kind = if is_aromatic(bond) {
+    let kind = if bond.in_aromatic_ring(Aromaticity::default()) {
         Kind::Aromatic
     } else {
         match bond.order() {
@@ -72,16 +72,6 @@ pub fn bond_length(bond: BondRef<'_>) -> f64 {
 pub(crate) fn length_to_hydrogen(element: Element) -> f64 {
     table(element, Element::Hydrogen, Kind::Single)
         .unwrap_or_else(|| from_radii(element, Element::Hydrogen, Kind::Single))
-}
-
-/// Returns whether `bond` is in a ring that is aromatic by
-/// [`Aromaticity::default`], or the source marked it as aromatic.
-fn is_aromatic(bond: BondRef<'_>) -> bool {
-    let (a, _) = bond.ends();
-    bond.is_aromatic()
-        || a.rings().any(|ring| {
-            ring.bonds().contains(&bond.id()) && ring.is_aromatic(Aromaticity::default())
-        })
 }
 
 /// Returns the decrease in the length of a single bond that `atom` causes

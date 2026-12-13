@@ -18,7 +18,7 @@ use crate::{AtomPrimitive, BondPrimitive};
 /// the rule of the target ([`Ring::is_aromatic`](mm_core::Ring::is_aromatic)).
 /// [`Target::new`] uses [`Aromaticity::default`], which is Hückel's rule
 /// only, and which the functional groups also use. The aromatic flag of
-/// the source ([`Bond::is_aromatic`](mm_core::Bond::is_aromatic)) is then
+/// the source ([`Bond::is_stated_aromatic`](mm_core::Bond::is_stated_aromatic)) is then
 /// not used. A molecule in a Kekulé form therefore matches an aromatic
 /// query, and the result does not depend on how the molecule was written.
 /// [`Target::with_aromaticity`] sets a different rule. RDKit also

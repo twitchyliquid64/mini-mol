@@ -13,7 +13,7 @@
 //!
 //! Bonds are single, double or triple, also in aromatic rings (a Kekulé
 //! form). A flag on each bond records whether the bond is aromatic. That
-//! flag becomes [`Bond::is_aromatic`](mm_core::Bond::is_aromatic). The
+//! flag becomes [`Bond::is_stated_aromatic`](mm_core::Bond::is_stated_aromatic). The
 //! rare `AROM` order is an aromatic bond with no Kekulé order. The
 //! molecule builder assigns its order.
 //!
@@ -627,7 +627,7 @@ mod tests {
         );
         let flagged = read(&aromatic("DOUB")).unwrap();
         let only = flagged.molecule().bonds().next().unwrap();
-        assert!(only.is_aromatic());
+        assert!(only.is_stated_aromatic());
         assert_eq!(only.order(), BondOrder::Double);
     }
 

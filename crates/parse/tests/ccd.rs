@@ -148,7 +148,7 @@ fn benzene_is_a_kekule_ring() {
     assert!(ring.is_stated_aromatic());
     assert_eq!(ring.huckel(), Huckel::Aromatic);
     // The C-H bonds are not flagged.
-    let aromatic = mol.bonds().filter(|b| b.is_aromatic()).count();
+    let aromatic = mol.bonds().filter(|b| b.is_stated_aromatic()).count();
     assert_eq!(aromatic, 6);
 }
 
@@ -163,7 +163,7 @@ fn arom_bonds_get_a_kekule_form() {
         });
     assert_eq!(text.matches(" AROM Y ").count(), 6);
     let mol = component(&text).into_molecule();
-    let ring: Vec<_> = mol.bonds().filter(|b| b.is_aromatic()).collect();
+    let ring: Vec<_> = mol.bonds().filter(|b| b.is_stated_aromatic()).collect();
     assert_eq!(ring.len(), 6);
     let doubles = ring
         .iter()

@@ -13,7 +13,7 @@
 //!   bracket atom specifies its own count: `[CH4]`, or `[C]` for none.
 //! - **Aromaticity.** Lowercase atoms are connected by aromatic bonds. The
 //!   molecule stores them in a Kekulé form ([`mm_core::kekule`]), with
-//!   [`Bond::is_aromatic`](mm_core::Bond::is_aromatic) set on each bond.
+//!   [`Bond::is_stated_aromatic`](mm_core::Bond::is_stated_aromatic) set on each bond.
 //!   Only ring bonds can be aromatic: the bond between the rings of biphenyl
 //!   in `c1ccccc1c1ccccc1` is single. The parser rejects a lowercase atom
 //!   that is not in an aromatic ring, such as a single `c`.

@@ -229,7 +229,7 @@ pub fn renumbered(mol: &Molecule, order: impl Fn(usize) -> usize) -> Molecule {
     let id = |old: AtomId| new[order(old.index())];
     for bond in mol.bonds() {
         let (x, y) = bond.atoms();
-        if bond.is_aromatic() {
+        if bond.is_stated_aromatic() {
             let order = bond.order().try_into().expect("single or double");
             b.add_aromatic_bond(id(x), id(y), order).unwrap();
         } else {

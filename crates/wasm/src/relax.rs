@@ -264,7 +264,7 @@ impl Relaxation {
                 ("a", a.index().into()),
                 ("b", b.index().into()),
                 ("order", bond.order().valence().into()),
-                ("aromatic", bond.is_aromatic().into()),
+                ("aromatic", bond.is_stated_aromatic().into()),
             ])
         }));
         let (bonded, van_der_waals) = uff.into_parts();

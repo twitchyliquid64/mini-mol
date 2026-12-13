@@ -197,7 +197,7 @@ impl Molecule {
     /// - The double bonds of a ring of alternating bonds are in one fixed
     ///   Kekulé form. A double bond with a configuration stays double.
     /// - The bonds of each ring that is aromatic by Hückel's rule are
-    ///   flagged aromatic ([`Bond::is_aromatic`](crate::Bond::is_aromatic)),
+    ///   flagged aromatic ([`Bond::is_stated_aromatic`](crate::Bond::is_stated_aromatic)),
     ///   except a ring that holds an end of a double bond with a
     ///   configuration. The flags of the source are not kept.
     ///

@@ -393,7 +393,7 @@ fn atoms(
                 "configuration",
                 atom.electron_configuration().map(|c| c.to_string()).into(),
             ),
-            ("aromatic", atom.is_aromatic().into()),
+            ("aromatic", atom.is_stated_aromatic().into()),
             ("inRing", atom.is_in_ring().into()),
             ("rings", Json::array(atom.rings().map(|r| r.id().index()))),
             ("part", parts[id].into()),
@@ -464,7 +464,7 @@ fn bonds(parsed: &Smiles, layout: &Layout<'_>) -> Json {
                 .into(),
             ),
             ("order", bond.order().valence().into()),
-            ("aromatic", bond.is_aromatic().into()),
+            ("aromatic", bond.is_stated_aromatic().into()),
             ("inRing", bond.is_in_ring().into()),
             (
                 "ringSystem",

@@ -292,7 +292,7 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     let mut group_of_atom: Vec<Option<usize>> = vec![None; graph.ids.len()];
     let mut groups = 0;
     for start in 0..graph.ids.len() {
-        let flagged = |&&(_, bond): &&(usize, usize)| bonds[bond].is_aromatic();
+        let flagged = |&&(_, bond): &&(usize, usize)| bonds[bond].is_stated_aromatic();
         if group_of_atom[start].is_some() || !graph.neighbours[start].iter().any(|n| flagged(&n)) {
             continue;
         }
@@ -313,7 +313,7 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     // A group can be lowercase only if each atom has a lowercase symbol
     // and each bond is in a ring.
     let mut lowercase = vec![true; groups];
-    for bond in molecule.bonds().filter(|b| b.is_aromatic()) {
+    for bond in molecule.bonds().filter(|b| b.is_stated_aromatic()) {
         let (id, (a, b)) = (bond.id(), bond.atoms());
         let has_form = |id: AtomId| {
             matches!(
@@ -337,7 +337,9 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     // or gives different bonds, write that group with single and double.
     loop {
         let written: Vec<bool> = (0..bonds.len())
-            .map(|i| bonds[i].is_aromatic() && group_of_bond(i).is_some_and(|g| lowercase[g]))
+            .map(|i| {
+                bonds[i].is_stated_aromatic() && group_of_bond(i).is_some_and(|g| lowercase[g])
+            })
             .collect();
         let aromatic = Aromatic::of(graph, written);
         let mut builder = MoleculeBuilder::new();

@@ -41,7 +41,7 @@
 
 mod params;
 
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, BondRef, Element, Hybridisation};
+use mm_core::{Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, BondRef, Element, Hybridisation};
 use mm_space::{AllAtom, Point3, Vec3};
 use thiserror::Error;
 
@@ -523,7 +523,7 @@ fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
                 .any(|(bond, other)| bond.order() == BondOrder::Single && is_flat(other))
     });
     let conjugated = |atom: AtomRef<'_>| {
-        atom.is_aromatic()
+        atom.in_aromatic_ring(Aromaticity::default())
             || beside_flat[atom.id()]
             || atom
                 .bonds()
@@ -585,10 +585,14 @@ const G: f64 = 332.06;
 /// The bond order that UFF gives to the C–N bond of an amide.
 const AMIDE: f64 = 1.41;
 
-/// Returns the bond order that UFF uses. An aromatic bond has order 1.5,
-/// and the C–N bond of an amide has order 1.41.
+/// Returns the bond order that UFF uses. A bond in an aromatic ring has
+/// order 1.5, and the C–N bond of an amide has order 1.41.
+///
+/// The ring is aromatic by [`Aromaticity::default`], not by the mark of
+/// the source. A Kekulé form and an aromatic form of one molecule
+/// therefore get the same parameters.
 fn order(bond: BondRef<'_>) -> f64 {
-    if bond.is_aromatic() {
+    if bond.in_aromatic_ring(Aromaticity::default()) {
         return 1.5;
     }
     let (a, b) = bond.ends();

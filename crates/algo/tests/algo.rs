@@ -205,7 +205,11 @@ fn neutralising_changes_only_charges_and_hydrogens() {
         }
         for (old, new) in mol.bonds().zip(made.bonds()) {
             assert_eq!((old.atoms(), old.order()), (new.atoms(), new.order()));
-            assert_eq!(old.is_aromatic(), new.is_aromatic(), "{input}");
+            assert_eq!(
+                old.is_stated_aromatic(),
+                new.is_stated_aromatic(),
+                "{input}"
+            );
         }
         // A second neutralisation changes nothing.
         assert_eq!(neutralise(&made), made, "{input}");
@@ -268,7 +272,7 @@ fn fragments_of_rings() {
     let cut = fragment(&naphthalene, &ring);
     assert_eq!(cut.formula().to_string(), "C6H4");
     assert_eq!(cut.rings().len(), 1);
-    assert!(cut.bonds().all(|b| b.is_aromatic()));
+    assert!(cut.bonds().all(|b| b.is_stated_aromatic()));
     // An opened ring is a chain. Its bonds keep their original orders.
     let benzene = read("c1ccccc1");
     let ids: Vec<AtomId> = benzene.atoms().map(|a| a.id()).collect();

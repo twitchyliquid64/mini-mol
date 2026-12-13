@@ -94,7 +94,7 @@ fn signature(mol: &Molecule) -> Signature {
     Signature {
         formula: mol.formula().to_string(),
         atoms,
-        aromatic_bonds: mol.bonds().filter(|b| b.is_aromatic()).count(),
+        aromatic_bonds: mol.bonds().filter(|b| b.is_stated_aromatic()).count(),
         rings,
         centres,
         geometries,

@@ -198,7 +198,7 @@ fn aromatic_bonds_get_a_kekule_form() {
             .count(),
         3
     );
-    assert!(benzene.bonds().all(|bond| bond.is_aromatic()));
+    assert!(benzene.bonds().all(|bond| bond.is_stated_aromatic()));
 }
 
 #[test]

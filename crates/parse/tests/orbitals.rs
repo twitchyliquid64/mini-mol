@@ -222,7 +222,7 @@ fn an_aromatic_carbon_has_its_kekule_double_bond_as_its_pi_bond() {
         let Occupant::Pi(bond) = orbitals.p()[0] else {
             panic!()
         };
-        assert!(benzene.bond(bond).is_aromatic());
+        assert!(benzene.bond(bond).is_stated_aromatic());
         assert_eq!(benzene.bond(bond).order(), BondOrder::Double);
     }
 }
