@@ -215,7 +215,7 @@ let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
 
 // Caffeine is 1,3,7-trimethylpurine-2,6-dione. The numbering does not depend on the SMILES.
 let caffeine = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
-let purine = &ring_numberings(&caffeine)[0];
+let purine = &ring_numberings(&caffeine).unwrap()[0];
 assert_eq!(purine.parent, "purine");
 let n7 = purine.locants.atom("7").unwrap();
 assert_eq!(caffeine.atom(n7).element, Element::Nitrogen);
@@ -543,8 +543,8 @@ let settled = minimise(&mut uff, ethanol.positions(), Limits::default()).unwrap(
 assert!(settled.converged && settled.energy < rough.total());
 
 // Run 0.1 ps of molecular dynamics at 300 K, with a time step of 0.5 fs.
-let start = Conformer::new(ethanol.molecule(), &settled.positions).unwrap();
-let mut simulation = Simulation::new(&mut uff, AllAtom::new(start).unwrap());
+let start = ethanol.all_atom().with_positions(&settled.positions).unwrap();
+let mut simulation = Simulation::new(&mut uff, start);
 simulation.heat(300.0, 42);
 let energy = simulation.total_energy();
 simulation.run(200, 0.5);
@@ -561,7 +561,7 @@ Each part of a simulation is a trait, so you can replace it: the minimisation me
 use mm_sim::{
     Cutoff, Exclusions, Langevin, Limits, Simulation, SteepestDescent, Uff, VerletList, minimise_with,
 };
-use mm_space::{AllAtom, Conformer, add_hydrogens};
+use mm_space::{Conformer, add_hydrogens};
 
 let decane = mm_parse::smiles::parse("CCCCCCCCCC").unwrap().into_molecule();
 let guess = mm_layout::layout(&decane).to_3d_guess().unwrap();
@@ -577,9 +577,9 @@ let limits = Limits { steps: 5000, ..Limits::default() };
 let settled = minimise_with(SteepestDescent::new(), &mut uff, decane.positions(), limits).unwrap();
 
 // Run dynamics at a constant temperature of 300 K, with a friction of 0.01 per fs.
-let start = Conformer::new(decane.molecule(), &settled.positions).unwrap();
+let start = decane.all_atom().with_positions(&settled.positions).unwrap();
 let thermostat = Langevin::new(300.0, 0.01, 42);
-let mut simulation = Simulation::with(thermostat, &mut uff, AllAtom::new(start).unwrap());
+let mut simulation = Simulation::with(thermostat, &mut uff, start);
 simulation.run(200, 0.5);
 assert!(simulation.temperature() > 0.0);
 ```
@@ -807,7 +807,7 @@ assert_eq!(sites.strongest(Role::Nucleophile).unwrap().atom.index(), 3);
 assert_eq!((sites.nucleophiles.len(), sites.electrophiles.len()), (2, 1));
 
 // The scores use the Gasteiger partial charges, which come from the σ bonds,
-let charges = partial_charges(&acrylamide);
+let charges = partial_charges(&acrylamide).unwrap();
 assert!(charges.values()[2] > 0.2 && charges.values()[3] < -0.2);
 
 // and Hückel's method for the π electrons. It gives the cost to the π system
@@ -867,7 +867,7 @@ let image: String = mm_draw::model(conformer);
 assert_eq!(image.matches("<circle").count(), 9);
 
 // Coloured by charge: red where negative, blue where positive.
-let charges = mm_algo::partial_charges(ethanol.molecule());
+let charges = mm_algo::partial_charges(ethanol.molecule()).unwrap();
 let colours = charges.values().iter().map(|&q| Rgb::of_charge(q, 0.5)).collect();
 let style = ModelStyle { paint: Paint::Each(colours), ..ModelStyle::default() };
 let by_charge = mm_draw::model_with(conformer, &style);
