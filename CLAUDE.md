@@ -47,12 +47,13 @@ Example:
   per unit of work or large step, not one commit for a whole session.
 - Commit and push on `main` (no branches or PRs). Push at the end of a
   session or when asked.
-- Every change: run `cargo clippy --all-targets -- -D warnings` and the
-  tests. Justify any `#[allow(...)]` with a comment.
-- The workspace has hundreds of tests, and some are slow. During
-  development, run only the tests for the part of the code you change (for
-  example `-p <crate>` or a test name filter). Run the full suite once at
-  the end with `cargo test --workspace`.
+- During development, run only the tests for the part of the code you
+  change (for example `-p <crate>` or a test name filter). The tests of the
+  whole workspace take about 5 minutes.
+- Before each commit, run `cargo fmt --all`, then
+  `cargo clippy --all-targets -- -D warnings`, then `cargo test --workspace`.
+  This is the only time to run the tests of the whole workspace.
+- Justify any `#[allow(...)]` with a comment.
 
 ### Rust coding standards
 
