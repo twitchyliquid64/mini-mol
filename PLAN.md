@@ -1,7 +1,10 @@
 # Plan: future work
 
 This file records the guidance that applies to any large piece of work
-in mini-mol, and the notes on work that is not started yet.
+in mini-mol, the active plan, and the notes on work that is not started
+yet.
+
+The active plan is "Reactivity perception (`mm-react`)".
 
 The completed plans are in git history. Their decision records explain
 why the code is shaped as it is. Read the relevant part before you
@@ -155,6 +158,531 @@ README examples run as doctests of `mm-bio`.
 
 ---
 
+## Active plan: reactivity perception (`mm-react`)
+
+### Goal
+
+A later piece of work will predict the textbook reactions that are
+likely between given molecules in given conditions. That work needs
+facts about each molecule: its acids and bases, the environment of each
+carbon, its leaving groups, its π bonds, and the role of each reagent.
+This plan adds those facts. It does not add the rules, the mechanisms
+or the products.
+
+The term for the work of this plan is **perception**: a pure function
+from a molecule to facts about its atoms and bonds.
+
+### Decisions
+
+Tom made these decisions on 2026-12-13, or delegated them as stated.
+
+1. **A new crate, `mm-react`.** It depends on `mm-core`, `mm-algo`,
+   `mm-query` and `mm-parse`. Only `mm` and `mm-wasm` depend on it.
+   Nothing is added to `mm-core`. Reason: `mm-sim` and `mm-standardise`
+   depend on `mm-algo`, and they must not compile reactivity code that
+   they do not call.
+2. **`reactive_sites` moves from `mm-algo` to `mm-react`.** Only `mm`
+   and `mm-wasm` call it. `pi_systems` and `partial_charges` stay in
+   `mm-algo`, because `mm-sim` uses them.
+3. **`mm-algo` gains only general chemistry**: more `GroupKind`
+   variants, `oxidation_states`, and the isomer `Relation`. These are
+   useful without reactions.
+4. **One pKa scale.** The scale is the aqueous scale, extended below 0
+   and above 14 with the extrapolated values that textbook tables give.
+   A second scale (DMSO) must stay possible. `Acid` and `Base`
+   therefore give the pKa through a method, not a public field. A
+   later `pka_in(scale)` method can be added without a breaking
+   change.
+5. **Free functions that take a `&Reactant`.** A `Reactant<'m>` is a
+   molecule with known hydrogen counts and a cache of the expensive
+   shared results. See "The `Reactant` type". Tom left the choice to
+   the plan. Reason: `Reactant::new` is the one place that returns
+   `UnknownHydrogens`, so no perception function returns a `Result`.
+   The Hückel calculation and the search target are also made once.
+6. **Enantiotopic atoms are not detected in this plan.** The API must
+   allow them later. The rule that keeps this possible: no perception
+   function merges two atoms into one fact. Each fact names its atoms.
+   Equivalent atoms are grouped by a separate function, `distinct`,
+   which uses `CanonicalRanking::class`. That class is the class of
+   the atom under the automorphisms of the graph. It puts homotopic,
+   enantiotopic and diastereotopic atoms in one class: the two methyl
+   groups of 2-methylbutane are enantiotopic and have the same class.
+   `distinct` therefore counts the products that differ in
+   constitution, which is the usual textbook count. A later `Topicity`
+   function can divide a class into homotopic, enantiotopic and
+   diastereotopic atoms without a change to any fact type.
+7. **Spectator ions are decided in `mm-react`, by element.** Tom
+   delegated this. The fragment list of `mm-standardise` is not used.
+   Reason: that list is for the removal of salts from a drug molecule.
+   It contains hydroxide, chloride, ammonia and the common solvents,
+   and in a reaction these are the reagents. The rule of `mm-react` is
+   short: a monatomic cation of group 1 or group 2 is a spectator, and
+   so is a quaternary ammonium ion with four carbon neighbours. A
+   covalent bond from a group 1 or group 2 metal to N, O, S or a
+   halogen is read as ionic. A bond from Li or Mg to carbon is kept,
+   and the carbon is a carbanion equivalent.
+8. **The rule representation is not decided.** The outputs of this plan
+   must work with either representation (mechanism steps or reaction
+   templates). See "How the facts reach the rules".
+
+### The `Reactant` type
+
+```rust
+/// A molecule with known hydrogen counts, prepared for perception.
+pub struct Reactant<'m> { /* the molecule and the caches */ }
+
+impl<'m> Reactant<'m> {
+    /// # Errors
+    /// Returns `UnknownHydrogens` if a hydrogen count is unknown.
+    pub fn new(molecule: &'m Molecule) -> Result<Self, UnknownHydrogens>;
+    pub fn molecule(&self) -> &'m Molecule;
+    pub fn pi_systems(&self) -> &PiSystems;      // made at first use
+    pub fn groups(&self) -> &[FunctionalGroup];  // made at first use
+    pub fn symmetry(&self) -> &CanonicalRanking; // made at first use
+}
+```
+
+- The caches are `OnceLock` fields. A function that does not need
+  Hückel does not pay for it.
+- The `mm_query::Target` for the SMARTS tables is also cached, and is
+  private.
+- The molecule is used as written. An amine is a base and an ammonium
+  ion is an acid. To apply conditions, change the molecule first (for
+  example with `mm_standardise::protonate`) and make a new `Reactant`.
+- The results of the perception functions are not cached. Each is
+  cheap when the shared parts exist.
+
+The name is not final. `Reactant` is also used for a reagent molecule.
+If that reads badly in the rule code, rename it before step 3.
+
+### The facts
+
+Each function takes `&Reactant` and returns a plain value. The names
+and fields here are the intended shape. Small changes during the work
+are expected. Record each one under "Changes to the plan".
+
+#### Acidity (`acidity.rs`)
+
+```rust
+pub fn acidity(reactant: &Reactant) -> Acidity;
+
+pub struct Acidity { /* private */ }
+impl Acidity {
+    pub fn acids(&self) -> &[Acid];   // in order of atom
+    pub fn bases(&self) -> &[Base];   // in order of atom
+    pub fn strongest_acid(&self) -> Option<&Acid>;  // lowest pKa
+    pub fn strongest_base(&self) -> Option<&Base>;  // highest conjugate acid pKa
+}
+
+/// An atom that can lose a hydrogen.
+pub struct Acid { /* private */ }      // atom(), class(), pka()
+/// An atom that can gain a hydrogen.
+pub struct Base { /* private */ }      // atom(), class(), conjugate_acid()
+```
+
+- `Acid` and `Base` are two types. The number of a base is the pKa of
+  its conjugate acid. Two types with two method names prevent the
+  comparison of a pKa with a conjugate acid pKa by accident.
+- `AcidClass` and `BaseClass` are enums, one variant for each row of
+  the table: `SulfonicAcid`, `CarboxylicAcid`, `Phenol`, `Thiol`,
+  `Ammonium`, `BetaDicarbonyl`, `Alcohol`, `Water`, `Amide`,
+  `AlphaToKetone`, `AlphaToEster`, `AlphaToNitrile`, `AlphaToNitro`,
+  `TerminalAlkyne`, `Amine`, `Benzylic`, `Allylic`, `Vinylic`,
+  `Alkane`, and others as the table needs.
+- An atom can be both: water, an alcohol, an amine.
+- `Pka` moves from `mm-standardise` to `mm-algo` and gets a public
+  constructor. `mm-standardise` exports it again, so its API does not
+  change.
+- The table is `data/acidity.rs`: class, SMARTS pattern, pKa, source.
+  Take every value from a published table (the Evans pKa table, the
+  Bordwell table for carbon acids, the CRC Handbook). Do not write a
+  value from memory. The header of the file names the sources.
+- The pKa is the value of the class. A second acidifying group on the
+  same carbon has its own row (`BetaDicarbonyl`). Other substituent
+  effects are not modelled. State this in the docs.
+- `ionisable_sites` of `mm-standardise` stays as it is. It answers a
+  different question (the charge state in water), and its pKa shift
+  for a nearby charge does not apply here. Where the two tables have a
+  row for the same group, a test checks that the values agree to
+  within one unit.
+
+#### Carbon environment (`carbon.rs`)
+
+```rust
+pub fn carbons(reactant: &Reactant) -> AtomMap<Option<Carbon>>;
+
+pub enum Carbon {
+    /// A carbon with single bonds only.
+    Saturated(Saturated),
+    /// A carbon of a C=C that is not in an aromatic ring.
+    Vinylic,
+    /// A carbon of an aromatic ring.
+    Aryl,
+    /// A carbon of a triple bond.
+    Alkynyl,
+    /// A carbon with a double bond to an atom that is not carbon.
+    Heteroatom,
+}
+
+pub struct Saturated {
+    pub substitution: Substitution,
+    pub adjacent: Adjacent,
+    pub bridgehead: bool,
+}
+
+/// The number of carbon neighbours.
+pub enum Substitution { Methyl, Primary, Secondary, Tertiary, Quaternary }
+```
+
+- Substitution and the adjacent groups have meaning only for a
+  saturated carbon, so only `Saturated` has them.
+- `Adjacent` is a set with these members: allylic, benzylic,
+  propargylic, α to C=O, α to a heteroatom with a lone pair. A carbon
+  can be allylic and benzylic. Write the set by hand as a newtype over
+  `u8` with named constructors and `contains`. Do not add the
+  `bitflags` crate.
+- `Substitution` derives `Ord`. `Degree` of `mm-algo` has three values
+  and stays as it is.
+- `bridgehead` is true for an atom in two or more rings of one ring
+  system that is not a spiro atom. Bredt's rule uses it.
+- The map has `None` for an atom that is not carbon.
+
+#### Leaving groups (`leaving.rs`)
+
+```rust
+pub fn leaving_groups(reactant: &Reactant) -> Vec<LeavingGroup>;
+
+pub struct LeavingGroup {
+    /// The bond that breaks.
+    pub bond: BondId,
+    pub carbon: AtomId,
+    pub atom: AtomId,
+    pub kind: LeavingGroupKind,
+    pub activation: Activation,
+    /// The pKa of the conjugate acid of the group after it leaves.
+    pub conjugate_acid: Pka,
+    /// The carbons next to `carbon` that have a hydrogen.
+    pub beta: Vec<BetaCarbon>,
+}
+
+pub enum Activation {
+    /// The group leaves as written: a halide, a sulfonate, an oxonium.
+    AsWritten,
+    /// The group leaves only after it gains a hydrogen: OH, OR, NR2.
+    AfterProtonation,
+}
+
+pub struct BetaCarbon {
+    pub atom: AtomId,
+    pub hydrogens: NonZeroU8,
+    /// The substitution of the C=C that elimination forms here.
+    pub alkene: AlkeneSubstitution,
+    pub anti_hydrogen: AntiHydrogen,
+}
+
+pub enum AntiHydrogen { Present, Absent, Unknown }
+```
+
+- The β carbons belong to the leaving group. A β hydrogen with no
+  leaving group cannot be expressed.
+- `anti_hydrogen` says whether a hydrogen can be anti-periplanar to
+  the leaving group. It is `Present` if the bond between the two
+  carbons is not in a ring, or if the β carbon has two hydrogens. For
+  a ring bond and one hydrogen, it comes from the stated stereo of the
+  two carbons, and is `Unknown` if either is not stated.
+- `LeavingGroup` only covers a saturated carbon. A leaving group on a
+  C=O carbon or on an aromatic carbon is already a `SiteKind` of
+  `reactive_sites`. Keep this division. State it in the docs of both.
+- The current `SiteKind::LeavingGroup` scoring code is the start of
+  this module. `reactive_sites` then uses `leaving_groups`.
+
+#### π bonds (`pi.rs`)
+
+```rust
+pub fn alkenes(reactant: &Reactant) -> Vec<Alkene>;
+pub fn dienes(reactant: &Reactant) -> Vec<Diene>;
+
+pub struct Alkene {
+    pub bond: BondId,
+    pub substitution: AlkeneSubstitution,
+    pub polarity: Polarity,           // ElectronRich, Neutral, ElectronPoor
+}
+
+pub enum AlkeneSubstitution {
+    Unsubstituted, Mono, Geminal, Cis, Trans, Tri, Tetra,
+    /// Two substituents, one on each carbon, with no stated geometry.
+    Vicinal,
+}
+
+pub struct Diene {
+    /// The four carbons, in order along the chain.
+    pub atoms: [AtomId; 4],
+    pub s_cis: SCis,                  // Locked, Reachable, Impossible
+}
+```
+
+- `polarity` comes from the donors and acceptors that are conjugated
+  with the bond, by the π charges of `Reactant::pi_systems`.
+- `s_cis` is `Locked` for a diene in one ring (cyclopentadiene),
+  `Impossible` for a diene that a ring holds s-trans, and `Reachable`
+  for an open chain.
+- Alkynes: `Carbon::Alkynyl` and `AcidClass::TerminalAlkyne` cover
+  what the rules need. Add an `Alkyne` type only if a rule needs it.
+
+#### Arene substituents (`arene.rs`)
+
+```rust
+pub fn substituents(reactant: &Reactant) -> Vec<Substituent>;
+
+pub struct Substituent {
+    pub ring_atom: AtomId,
+    pub atom: AtomId,
+    pub effect: RingEffect,   // StronglyActivating .. StronglyDeactivating
+    pub directs: Directs,     // OrthoPara, Meta
+}
+```
+
+- `effect` and `directs` are two fields because they are independent:
+  a halogen is deactivating and directs ortho and para.
+- This is a table by group. It names the reason for the positions that
+  `reactive_sites` finds by Hückel. A test checks that the two agree
+  on the monosubstituted benzenes. The halogen error in the `mm-algo`
+  docs is fixed in this step or listed as a known difference.
+
+#### Hard and soft sites
+
+`ReactiveSite` gains `pub hardness: Hardness` (`Hard`, `Borderline`,
+`Soft`). It comes from the element, the charge and the `SiteKind`.
+
+#### Ring closure (`closure.rs`)
+
+```rust
+pub fn ring_closures(reactant: &Reactant, sites: &ReactiveSites) -> Vec<RingClosure>;
+
+pub struct RingClosure {
+    pub nucleophile: AtomId,
+    pub electrophile: AtomId,
+    /// The size of the ring that forms, from 3 to 7.
+    pub size: u8,
+    pub mode: Baldwin,        // Exo or Endo, with Tet, Trig or Dig
+    pub favoured: bool,
+}
+```
+
+#### Symmetry
+
+```rust
+/// Returns one item for each symmetry class of `atom_of(item)`.
+pub fn distinct<T>(
+    reactant: &Reactant,
+    items: impl IntoIterator<Item = T>,
+    atom_of: impl Fn(&T) -> AtomId,
+) -> impl Iterator<Item = T>;
+```
+
+This is the only function that groups equivalent atoms. See decision 6.
+Two atoms are in one class if an automorphism of the graph maps one to
+the other. The docs must state that enantiotopic and diastereotopic
+atoms are in one class, so that a later, finer grouping is an addition
+and not a change of meaning.
+
+#### Reagents and conditions (`reagent.rs`, `conditions.rs`)
+
+```rust
+pub fn reagent(molecule: &Molecule) -> Result<Reagent, UnknownHydrogens>;
+
+pub struct Reagent { /* private */ }
+impl Reagent {
+    /// The reagent, if it is in the table of named reagents.
+    pub fn known(&self) -> Option<KnownReagent>;
+    pub fn roles(&self) -> &[ReagentRole];
+    /// The atoms of the ions that take no part.
+    pub fn spectators(&self) -> &[AtomId];
+}
+
+pub enum ReagentRole {
+    Base { strength: Strength, bulky: bool },
+    Nucleophile { strength: Strength, hardness: Hardness },
+    BronstedAcid { strength: Strength },
+    LewisAcid,
+    HydrideDonor(HydrideStrength),
+    Oxidant(OxidantKind),
+    Reductant(ReductantKind),
+    HalogenSource,
+    RadicalInitiator,
+}
+
+pub enum Strength { Weak, Moderate, Strong }   // derives Ord
+
+pub struct Conditions {
+    pub solvent: Option<SolventClass>,   // Protic, PolarAprotic, Nonpolar
+    pub temperature: Temperature,        // Cold, Ambient, Heated
+    pub light: bool,
+}
+```
+
+- A reagent can have several roles: hydroxide is a base and a
+  nucleophile. Each variant holds only the data of its role.
+- `KnownReagent` is an enum with one variant for each row of
+  `data/reagents.rs` (NaBH4, LiAlH4, DIBAL, LDA, potassium
+  tert-butoxide, PCC, mCPBA, OsO4, O3, Br2, NBS, AlCl3, and others),
+  with a `name()`. A row is a SMILES and its roles. The reagent is
+  compared with each row by `Molecule::is_same_molecule`, after the
+  spectator ions are removed. The counter-ion is therefore ignored:
+  LiBH4 and NaBH4 are the same reagent. This is a known limit.
+- A molecule that is not in the table gets its roles from `acidity`
+  and `reactive_sites`: a base from the conjugate acid pKa of its
+  strongest base, a nucleophile from its strongest nucleophile, an
+  acid from its lowest pKa. `bulky` comes from the substitution of the
+  neighbours of the basic atom.
+- `Strength` for a base and an acid is defined by pKa limits. Write
+  the limits in the docs.
+- `solvent_class(molecule) -> Option<SolventClass>` reads a table of
+  the common solvents. For a molecule that is not in the table, it
+  returns `Protic` if the molecule has an O–H or N–H, and `None` if
+  not.
+- `Conditions` implements `Default`: no solvent stated, ambient
+  temperature, no light. The temperature is not a number, because the
+  textbook rules use only "cold" and "heat".
+- Whether the medium is acidic or basic is not a field. It follows
+  from the reagents, and a field could disagree with them.
+
+#### In `mm-algo`
+
+- `GroupKind` gains: `AcylHalide`, `Anhydride`, `Thioester`,
+  `Carbamate`, `Urea`, `Imine`, `Enamine`, `Oxime`, `Hydrazone`,
+  `Epoxide`, `SulfonateEster`, `Sulfonamide`, `Sulfoxide`, `Sulfone`,
+  `Isocyanate`, `Azide`, `BoronicAcid`, `Peroxide`, `Organometallic`.
+  Update the rule on nested groups in the docs of `functional_groups`
+  for each one.
+- `oxidation_states(mol) -> Result<AtomMap<i8>, UnknownHydrogens>`:
+  the formal oxidation state of each atom, by electronegativity.
+- `relation(a, b) -> Result<Relation, UnknownHydrogens>` with
+  `Relation::{Identical, Enantiomers, Diastereomers,
+  ConstitutionalIsomers, Unrelated}`. It uses `is_same_molecule`,
+  `without_stereo`, and the mirror image (every `Winding` inverted).
+  Tautomers are `ConstitutionalIsomers`. A molecule with a stereocentre
+  that is not stated is compared as written.
+- `is_meso` is a short function on top: the molecule has stated
+  stereocentres and is identical to its mirror image.
+
+### How the facts reach the rules
+
+The rule layer is a later plan. These properties of the facts keep
+both rule representations possible. Check each new type against them.
+
+1. **Each fact names its atoms and bonds by id.** A rule joins facts
+   on those ids: the `carbon` of a `LeavingGroup` is a key of
+   `carbons`, and a `BetaCarbon::atom` is the `atom` of an `Acid`.
+2. **A class is an enum, and a strength is a number on a documented
+   scale.** A rule matches on the class and compares the numbers. No
+   fact contains the answer of a rule. There is no field such as
+   `sn2_likely`.
+3. **A number has a type that states its scale** (`Pka`). Scores of
+   nucleophiles and electrophiles stay in separate lists, as now.
+4. **Perception is a pure function of the molecule as written.**
+   Conditions change the molecule or select among the facts. They are
+   never an argument of a perception function. `Activation` is the
+   one place where a fact states a condition, because the alternative
+   is to perceive every protonated form.
+5. **Every enum derives `Copy`, `Eq` and `Hash`**, and `Ord` where an
+   order has chemical meaning, so that a fact can be a key in a rule
+   table.
+6. **No fact merges equivalent atoms.** See decision 6.
+
+### Steps
+
+Commit each step separately. Each step ends with clippy clean and the
+tests of the changed crates passing.
+
+1. **Create `mm-react` and move `reactive_sites`.** Add the crate.
+   Move `reactivity.rs` and `tests/reactivity.rs`. Add `Reactant`, and
+   change `reactive_sites` to take it. Update `mm react`,
+   `crates/wasm/src/report.rs`, the `mm-algo` crate docs, the README
+   crate map and the "Crate dependencies" section above. This is a
+   breaking change to `mm-algo` (`refactor(algo)!`).
+2. **`Pka` to `mm-algo`.** Move the type, add the constructor, export
+   it again from `mm-standardise`.
+3. **`acidity`.** The table with its sources, the function, the tests.
+4. **`carbons`.**
+5. **`leaving_groups`**, and `reactive_sites` on top of it.
+6. **`reagent`, `solvent_class` and `Conditions`.**
+7. **`mm-algo`: the new `GroupKind` variants, `oxidation_states`,
+   `relation`, `is_meso`.** One commit for each.
+8. **`alkenes`, `dienes`, `substituents`, `hardness`,
+   `ring_closures`, `distinct`.** One commit for each. Each is
+   independent. Do them in the order that the rule work needs.
+9. **Surfaces.** `mm react` prints the acids and bases, the leaving
+   groups and the carbon environment of each site. A second argument
+   form, `mm react --reagent`, prints the roles of a reagent. Add the
+   same data to the wasm report, the JS types and the demo page. Add a
+   README example.
+10. **`cargo test --workspace`**, then fill in "What was checked".
+
+Steps 1 to 6 are enough for rules about substitution, elimination,
+acid–base reactions and addition to C=O. Steps 7 and 8 can wait for
+the rule plan if that plan shows a different need.
+
+### Acceptance tests
+
+Tests are in `crates/react/tests/`, one file for each module. They
+read SMILES and check behaviour. There is no RDKit reference for this
+work, so the reference is the textbook.
+
+- **Acidity order.** For a list of about 40 compounds, the strongest
+  acid is on the expected atom, and the order of the pKa values is:
+  sulfonic acid, carboxylic acid, phenol, thiol, β-diketone, water,
+  alcohol, ketone α C–H, ester α C–H, terminal alkyne, amine N–H,
+  alkane. Each value is within 2 units of the published value of the
+  test compound.
+- **Acid–base direction.** For pairs such as ethoxide with
+  acetylacetone and ethoxide with acetone, the difference of the two
+  pKa values has the expected sign.
+- **Carbon environment.** One test for each `Substitution` and each
+  member of `Adjacent`. Norbornane has two bridgehead carbons and
+  spiro[4.4]nonane has none.
+- **Leaving groups.** 2-Bromobutane has two β carbons, and their
+  alkenes are `Mono` and `Vicinal`. Ethanol has a leaving group with
+  `AfterProtonation`. Neomenthyl and menthyl chloride differ in
+  `anti_hydrogen`.
+- **Reagents.** Each row of the table is found from its SMILES with a
+  sodium, lithium or potassium counter-ion and without one. Sodium
+  ethoxide written as `CCO[Na]` and as `[Na+].[O-]CC` gives the same
+  roles. tert-Butoxide is a bulky strong base. Butyllithium is a
+  strong base and a nucleophile. Triethylamine, which is not in the
+  table, is a moderate base.
+- **Relation.** The pairs of tartaric acids give `Identical`,
+  `Enantiomers` and `Diastereomers`. meso-Tartaric acid is meso.
+  Butane and isobutane are `ConstitutionalIsomers`.
+- **Symmetry.** `distinct` gives 2 classes for the carbons of propane
+  and 4 for the carbons of 2-methylbutane. The two enantiotopic methyl
+  groups of 2-methylbutane are one class, and a comment says why.
+- **`reactive_sites` does not change.** The moved tests pass with no
+  change to an expected value, except for the new `hardness` field.
+
+### Not in this plan
+
+- The rules, the mechanisms and the products. See "Reactions and
+  graph editing" below for the graph edits that products need.
+- Enantiotopic and diastereotopic atoms.
+- A second pKa scale, and the effect of substituents on a pKa.
+- Radicals. `Atom` has no radical count. `RadicalInitiator` is a role
+  of a closed-shell reagent.
+- Pericyclic reactions other than the `Diene` and `Alkene` facts.
+- Transition metal catalysts.
+- Three-dimensional effects, other than `anti_hydrogen` from stated
+  stereo.
+
+### Changes to the plan
+
+None yet.
+
+### What was checked
+
+To fill in at the end of the work.
+
+---
+
 ## Future work
 
 Each subject here needs its own plan before work starts. The notes
@@ -221,6 +749,11 @@ Scope:
 6. Then, on top: Murcko scaffolds, BRICS and RECAP fragmentation,
    R-group decomposition, and the normalisation rules of
    `mm-standardise` rewritten as reaction SMARTS.
+
+Reaction prediction is a separate subject. The active plan above
+(`mm-react`) finds the facts that prediction needs. The rules that use
+those facts will make their products with the machinery of this
+section.
 
 What it needs: the graph edit primitive
 `MoleculeBuilder::append_with` is the foundation. Canonical SMILES
