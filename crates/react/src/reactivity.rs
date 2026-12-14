@@ -331,7 +331,7 @@ impl ReactiveSites {
 /// - The kind of a site and each correction for a charge come from the sum
 ///   of the formal charges of the π system. A carbon of a cationic system
 ///   gets +20 on the scale of E (+8 if it is aromatic). A carbon of a
-///   non-aromatic anionic system gets +5 on the scale of N.
+///   non-aromatic anionic system gets +20 on the scale of N.
 /// - An atom carries the negative charge of an anionic system if it is
 ///   written with the charge, or if it is a nitrogen, oxygen or sulfur with
 ///   a π bond in that system. Such an atom gets the value of an anion.
@@ -435,7 +435,8 @@ const HELD_ANION: f64 = 17.0;
 
 /// The value on Mayr's scale that a carbon of a non-aromatic anionic π
 /// system gains, because its π energy does not include the negative charge.
-const CARBANION: f64 = 5.0;
+/// It is the same as the correction for a cation on the scale of E.
+const CARBANION: f64 = 20.0;
 
 /// The sites found so far, each with its value on Mayr's scale: N for a
 /// nucleophile and E for an electrophile.

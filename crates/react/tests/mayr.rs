@@ -418,7 +418,7 @@ const CORRELATIONS: &[(&str, &[Family], f64)] = &[
     ("π bonds and arenes", &[PiBond, Arene], 0.55),
     ("neutral lone pairs", &[NeutralLonePair], 0.15),
     ("lone pairs in water", &[LonePairInWater], 0.30),
-    ("anions in DMSO", &[AnionInDmso], 0.10),
+    ("anions in DMSO", &[AnionInDmso], 0.20),
     ("benzhydrylium ions", &[Benzhydrylium], 0.95),
     ("cations", &[Benzhydrylium, Carbocation, Iminium], 0.40),
     ("Michael acceptors", &[MichaelAcceptor], 0.35),
@@ -543,11 +543,6 @@ const BETA_SILICON: &str = "the model has no β-silicon effect. The Hückel mode
      as an alkyl donor only if it has no bond to an atom other than carbon or hydrogen, so a CH2–Si \
      group donates nothing. Allyltrimethylsilane scores as ethene";
 
-/// The reason for the deviation of the stabilised carbanions.
-const CARBANION: &str = "a carbanion in a π system is scored by the delocalisation energy of its \
-     pair, on the scale of neutral π nucleophiles. The correction for the negative charge (+5) is \
-     much smaller than the correction of the electrophile scale for a positive charge (+20)";
-
 /// The reason for the deviation of the thiophenes.
 const THIOPHENE: &str = "the Hückel parameters of sulfur make thiophene more reactive than furan. \
      The measured order is the reverse";
@@ -604,10 +599,11 @@ const DEVIATIONS: &[(&str, &str)] = &[
         "a terminal nitrogen of azide gets the value of a nitrogen anion (20) minus 8 for the \
          cumulated double bond. The measured value in DMSO is 20.5",
     ),
-    ("diethyl malonate anion", CARBANION),
-    ("acetylacetonate", CARBANION),
-    ("malononitrile anion", CARBANION),
-    ("nitromethane anion", CARBANION),
+    (
+        "diethyl malonate anion",
+        "the Hückel model makes the two ester groups take too much of the negative charge. The \
+         estimate is 12.5",
+    ),
     (
         "(dma)2CH+",
         "the scores of the benzhydrylium ions span 0.78 to 1, which is −1 to 8 on the scale of E. \
@@ -683,10 +679,6 @@ const STERIC: &str = "the model puts the position ortho to a substituent, or bet
      substituents, above the position that the database means. The score ignores steric \
      hindrance";
 
-/// The reason that a carbanion reacts at a heteroatom.
-const CARBANION_SITE: &str = "the carbon scores far below the oxygens or the nitrogens of the same \
-     anion. See the deviation of the carbanions";
-
 /// The reason that an acceptor with a phenyl group on the β carbon reacts
 /// at the ring.
 const RING: &str = "a carbon of the phenyl ring scores above the β carbon. The aromatic correction \
@@ -714,9 +706,6 @@ const OTHER_SITES: &[(&str, &str)] = &[
         "the oxygen lone pair scores above the ring carbons",
     ),
     ("1,3-dimethoxybenzene", STERIC),
-    ("diethyl malonate anion", CARBANION_SITE),
-    ("acetylacetonate", CARBANION_SITE),
-    ("malononitrile anion", CARBANION_SITE),
     (
         "PhCH=CHCH=NMe2+",
         "the carbon at the far end of the C=C, which has the phenyl group, scores above the \
