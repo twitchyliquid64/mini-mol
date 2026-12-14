@@ -23,6 +23,7 @@
 //!   each C=C, and whether each conjugated diene can be s-cis.
 //! - [`leaving_groups`] finds the groups that can leave from a saturated
 //!   carbon, with the pKa of their conjugate acids and their β carbons.
+//! - [`acidity`] finds the acids and the bases, with a pKa for each.
 //!
 //! # How the facts reach the rules
 //!
@@ -84,15 +85,18 @@
 //! - The method cannot score the carbons of a π system with more than 256
 //!   orbitals. Their atoms are in [`ReactiveSites::unscored`].
 
+mod acidity;
 mod arene;
 mod carbon;
 mod closure;
+mod data;
 mod leaving;
 mod pi;
 mod reactant;
 mod reactivity;
 mod symmetry;
 
+pub use acidity::{Acid, AcidClass, Acidity, Base, BaseClass, acidity};
 pub use arene::{Directs, RingEffect, Substituent, substituents};
 pub use carbon::{Adjacent, Carbon, Saturated, Substitution, carbons};
 pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};

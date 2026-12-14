@@ -12,3 +12,6 @@ mm-algo.workspace = true
 mm-core.workspace = true
 mm-parse.workspace = true
 mm-query.workspace = true
+
+[dev-dependencies]
+mm-standardise.workspace = true
