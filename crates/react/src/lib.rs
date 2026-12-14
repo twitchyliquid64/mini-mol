@@ -11,6 +11,8 @@
 //!
 //! - [`reactive_sites`] finds the atoms that are likely nucleophiles and
 //!   electrophiles.
+//! - [`substituents`] gives the effect of each substituent of an aromatic
+//!   ring on electrophilic aromatic substitution.
 //! - [`distinct`] keeps one fact for each symmetry class of atoms.
 //!
 //! # How the facts reach the rules
@@ -64,16 +66,21 @@
 //!   real site is position 2.
 //! - Halogens on a benzene ring are weakly activating in the model,
 //!   because the model does not include their σ-inductive effect on the
-//!   ring.
+//!   ring. They are weakly deactivating. [`substituents`] gives the
+//!   textbook effect.
+//! - Benzonitrile gets its lowest localisation energy at the ortho and
+//!   para carbons. A nitrile directs to the meta carbons.
 //! - The method does not handle acidic hydrogens, metals and the atoms
 //!   bonded to them, radicals, or pericyclic reactions.
 //! - The method cannot score the carbons of a π system with more than 256
 //!   orbitals. Their atoms are in [`ReactiveSites::unscored`].
 
+mod arene;
 mod reactant;
 mod reactivity;
 mod symmetry;
 
+pub use arene::{Directs, RingEffect, Substituent, substituents};
 pub use reactant::Reactant;
 pub use reactivity::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 pub use symmetry::distinct;
