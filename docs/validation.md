@@ -184,13 +184,20 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   rows and 63 validation rows, each with its paper. The refit lowered
   the mean error from 4.61 to 3.33 (fitting) and from 5.97 to 2.96
   (validation). The open errors are in the docs of the score
-  (`07f21c8`).
+  (`07f21c8`). On 2026-12-14 three ynones were added to the validation
+  rows (tentative values from glutathione kinetics, *Angew. Chem. Int.
+  Ed.* 2019, **58**, 17704). The carbon of a C≡C then lost its
+  correction of +0.5 to the cost. The validation error of the Michael
+  acceptors fell from 8.55 to 6.22, and of all 66 validation rows from
+  3.39 to 3.03.
 - **Ring closures from the literature** (`d3b291e`).
   `closures_literature.rs`, `closures_noise.rs`. 64 literature
   cyclisations: 54 that must be listed and 10 that must not. Many
   citations were written from memory; the atom indices are checked, the
-  bibliography is not. 5 closures are missing because `reactive_sites`
-  does not list their electrophile.
+  bibliography is not. 5 closures were missing because `reactive_sites`
+  did not list their electrophile. The 3 alkyne closures among them are
+  listed since 2026-12-14. A conjugated ester and an alkyl nitrile
+  remain.
 - **Review of the output on 726 molecules** (`160110d`).
   `perception_snapshots.rs` keeps the reviewed output of
   `leaving_groups`, `acidity` and `reagent` for 80 molecules

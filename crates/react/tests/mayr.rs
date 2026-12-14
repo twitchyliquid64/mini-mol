@@ -7,11 +7,11 @@
 //! (<https://www.cup.lmu.de/oc/mayr/reaktionsdatenbank/>), read on
 //! 13 December 2026. The database states no licence and no terms of use.
 //! It is therefore not copied here. This file holds only a short table of
-//! single facts (163 of about 1750 entries). Each row cites the paper that
+//! single facts (166 of about 1750 entries). Each row cites the paper that
 //! the database gives for the value.
 //!
 //! There are two tables. The parameters of the score are fitted to the 100
-//! species of [`SPECIES`]. The 63 species of [`VALIDATION`] are used only
+//! species of [`SPECIES`]. The 66 species of [`VALIDATION`] are used only
 //! to check a change: a change to the score must not make the validation
 //! set worse. [`report`] prints the mean error and the rank correlation of
 //! each family for both tables.
@@ -292,6 +292,12 @@ const VALIDATION: &[Species] = &[
     Species { name: "cyclopentanone", smiles: "O=C1CCCC1", atom: 1, family: Carbonyl, parameter: E(-21.00), solvent: Dmso, source: "J. Am. Chem. Soc. 2018, 140, 5500, doi:10.1021/jacs.8b01657" },
     Species { name: "pentan-2-one", smiles: "CCCC(C)=O", atom: 3, family: Carbonyl, parameter: E(-22.30), solvent: Dmso, source: "J. Am. Chem. Soc. 2018, 140, 5500, doi:10.1021/jacs.8b01657" },
     Species { name: "2,4-dinitrothiophene", smiles: "O=[N+]([O-])c1cc(sc1)[N+](=O)[O-]", atom: 7, family: ElectronPoorArene, parameter: E(-12.33), solvent: NotGiven, source: "J. Org. Chem. 2005, 70, 6242, doi:10.1021/jo0505526" },
+    // The database derives the E of the three ynones from their kinetics
+    // with glutathione in water (pH 7.4) and calls the values tentative.
+    // It gives no solvent.
+    Species { name: "butynone", smiles: "C#CC(C)=O", atom: 0, family: MichaelAcceptor, parameter: E(-16.60), solvent: NotGiven, source: "Angew. Chem. Int. Ed. 2019, 58, 17704, doi:10.1002/anie.201909803" },
+    Species { name: "hex-3-yn-2-one", smiles: "CCC#CC(C)=O", atom: 2, family: MichaelAcceptor, parameter: E(-17.90), solvent: NotGiven, source: "Angew. Chem. Int. Ed. 2019, 58, 17704, doi:10.1002/anie.201909803" },
+    Species { name: "4-phenylbut-3-yn-2-one", smiles: "CC(=O)C#Cc1ccccc1", atom: 4, family: MichaelAcceptor, parameter: E(-16.90), solvent: NotGiven, source: "Angew. Chem. Int. Ed. 2019, 58, 17704, doi:10.1002/anie.201909803" },
 ];
 
 /// The lowest score that `reactive_sites` lists.

@@ -78,7 +78,7 @@
 //!
 //! The parameters for molecules other than hydrocarbons, and the scores,
 //! are fitted to the known order of reactivity and to 100 values of Mayr's
-//! N and E. A second set of 63 values checks each change
+//! N and E. A second set of 66 values checks each change
 //! (`tests/mayr.rs`). The parameters do not come from a publication.
 //!
 //! The score is not a reaction rate. The method does not include the
@@ -106,7 +106,8 @@
 //!   2-Chloropropene scores above propene, and fumaronitrile and
 //!   ethenesulfonyl fluoride score far below their measured E.
 //! - A phenyl group on the β carbon of an acceptor lowers the score of that
-//!   carbon too much (chalcone, benzylidenemalononitrile). A phenyl group
+//!   carbon too much (chalcone, benzylidenemalononitrile,
+//!   4-phenylbut-3-yn-2-one). A phenyl group
 //!   on the carbon of a C=O lowers it to that of a ketone (benzaldehyde).
 //! - The carbons of an aromatic cation get a smaller correction (+8) than
 //!   other carbocations (+20). Tropylium scores 10 units of E below its

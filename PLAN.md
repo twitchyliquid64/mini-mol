@@ -285,7 +285,7 @@ These remain from the reactivity perception plan.
   not in the tests, because mini-mol has the licence Apache-2.0.
 - The scores still have one value for each kind of lone pair (ρ 0.19
   for neutral lone pairs), no inductive effect, and poor values for
-  Michael acceptors (validation error 6.9) and aromatic cations.
+  Michael acceptors (validation error 6.2) and aromatic cations.
 - `anti_hydrogen` does not know rings that cannot flip, or norbornane.
 - `ring_closures` still lists many amide closures in peptides. An idea
   of an activated carbonyl is needed to separate them.

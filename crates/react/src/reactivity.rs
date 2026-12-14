@@ -848,6 +848,9 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         .filter(|(bond, _)| bond.order() == BondOrder::Single)
         .map(|(_, to)| to)
         .collect();
+    let alkyne = partners
+        .iter()
+        .any(|(order, to)| *order == BondOrder::Triple && is(*to, Element::Carbon));
     let mut scale = -14.0
         - 25.0
             * (cost - 1.17 - 0.6 * low
@@ -857,7 +860,11 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
                     // share the charge.
                     _ if aromatic && cation => -0.5,
                     _ if aromatic => -0.2,
-                    // The model makes a triple-bond carbon, or the central
+                    // A carbon of a C≡C gets no correction. With the
+                    // correction, the β carbon of an ynone was 12 units below
+                    // the E of butynone and hex-3-yn-2-one.
+                    _ if alkyne => 0.0,
+                    // The model makes the carbon of a C≡N, or the central
                     // carbon of C=C=O, too reactive.
                     Some(Hybridisation::Sp) => 0.5,
                     _ => 0.0,

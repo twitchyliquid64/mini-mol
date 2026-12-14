@@ -18,18 +18,6 @@ const MISSING: &[(&str, &str)] = &[
         "the score of the carbon of a conjugated ester is below the lowest listed score",
     ),
     (
-        "alpha'-hydroxy ynone",
-        "the far carbon of an ynone with a substituent is not a conjugate acceptor",
-    ),
-    (
-        "methyl 6-hydroxyhex-2-ynoate",
-        "the far carbon of an ynoate is not a conjugate acceptor",
-    ),
-    (
-        "2'-hydroxyaryl ynone",
-        "the far carbon of an ynone with a substituent is not a conjugate acceptor",
-    ),
-    (
         "Thorpe-Ziegler, adiponitrile",
         "the score of the carbon of an alkyl nitrile is below the lowest listed score",
     ),
