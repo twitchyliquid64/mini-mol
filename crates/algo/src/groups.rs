@@ -280,10 +280,17 @@ fn single_bonds_only(atom: AtomRef<'_>) -> bool {
 }
 
 /// Returns `true` if `atom` has a double or triple bond to an atom that is
-/// not carbon.
+/// not carbon, and the bond is not in an aromatic ring.
+///
+/// A double bond in an aromatic ring is not used, because its position
+/// depends on the Kekulé form. Without this rule, the chlorine of
+/// 2-chloropyridine is a halide in one Kekulé form and not in the other.
 fn multiple_to_hetero(atom: AtomRef<'_>) -> bool {
-    atom.bonds()
-        .any(|(bond, to)| bond.order() != BondOrder::Single && !is(to, Element::Carbon))
+    atom.bonds().any(|(bond, to)| {
+        bond.order() != BondOrder::Single
+            && !is(to, Element::Carbon)
+            && !bond.in_aromatic_ring(Aromaticity::default())
+    })
 }
 
 /// Finds the groups of a C=O at carbon `c`: aldehyde, ketone, carboxylic
@@ -299,7 +306,15 @@ fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
         match bond.order() {
             _ if is(to, Element::Hydrogen) => {}
             BondOrder::Single => others.push(to),
-            BondOrder::Double if is(to, Element::Oxygen) && double.is_none() => double = Some(to),
+            // The oxygen of a C=O has no other bond. The ring oxygen of a
+            // pyrylium ion is not a C=O.
+            BondOrder::Double
+                if is(to, Element::Oxygen)
+                    && to.heavy_neighbours().count() == 1
+                    && double.is_none() =>
+            {
+                double = Some(to)
+            }
             _ => return,
         }
     }

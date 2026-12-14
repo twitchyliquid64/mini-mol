@@ -294,3 +294,24 @@ fn atoms_are_the_carbons_then_the_rest() {
     // Groups are in order of their first atom.
     assert_eq!(index("OCCN"), [[1, 0], [2, 3]]);
 }
+
+#[test]
+fn a_group_on_an_aromatic_ring_does_not_depend_on_the_kekule_form() {
+    // Each pair is one molecule, written so that the carbon next to the ring
+    // nitrogen has a double bond to the nitrogen in one Kekulé form only.
+    for (a, b, kind) in [
+        ("Clc1ccccn1", "Clc1ncccc1", Halide),
+        ("COc1ccccn1", "COc1ncccc1", Ether),
+        ("Nc1ccccn1", "Nc1ncccc1", Amine(Primary)),
+        ("CSc1ccccn1", "CSc1ncccc1", Sulfide),
+        ("CC(=O)Oc1ccccn1", "CC(=O)Oc1ncccc1", Ester),
+    ] {
+        assert_eq!(kinds(a), kinds(b), "{a} and {b}");
+        assert!(kinds(a).contains(&kind), "{a}");
+    }
+}
+
+#[test]
+fn the_ring_oxygen_of_a_pyrylium_ion_is_not_a_carbonyl() {
+    assert_eq!(kinds("c1cc[o+]cc1"), [Arene]);
+}
