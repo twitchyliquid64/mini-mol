@@ -832,10 +832,22 @@ reason.
 
 #### Open items
 
-- The pKa of a protonated dialkyl sulfide (−6.8) comes from Bonvicini,
-  Levi, Lucchini and Scorrano (*J. Chem. Soc., Perkin Trans. 2* 1972,
-  2267), as the range −6.7 to −6.9. The value was taken from a summary,
-  not from the paper. Check it against the paper.
+- The pKa of a protonated dialkyl sulfide is −6.8, from the abstract of
+  Bonvicini, Levi, Lucchini and Scorrano (*J. Chem. Soc., Perkin
+  Trans. 2* 1972, 2267; doi:10.1039/P29720002267): pK(BH+) −6.7 to −6.9
+  for alkyl methyl sulfides, by the method of Bunnett and Olsen. Reich
+  gives −5.4, which is −H0 at half protonation, not a pKa. The full text
+  was not read.
+- Protonated dimethyl ether is −3.8 (Evans, Reich). Perdoncin and
+  Scorrano (*J. Am. Chem. Soc.* 1977, **99**, 6983) give −2.48 by the
+  method that gives the sulfide its value. The table therefore mixes two
+  methods. The order of the two bases does not change.
+- The IUPAC Digitized pKa Dataset has the licence CC BY-NC 4.0. It is
+  not in the tests, because mini-mol has the licence Apache-2.0.
+- `is_meso` is true for every molecule with stated stereo that is
+  identical to its mirror image. cis- and trans-1,4-dimethylcyclohexane
+  are therefore meso. RDKit agrees, but many textbooks do not call these
+  molecules meso.
 - The table of reagents has no row for a Grignard reagent, Dess–Martin
   periodinane, thionyl chloride or PBr3. A Grignard reagent gets its
   roles from its sites.
@@ -846,7 +858,7 @@ reason.
 ### What was checked
 
 The tests of `mm-react` are in `crates/react/tests/`, one file for each
-module (105 tests), with more in the doc tests. The tests of step 7 are
+module, with more in the doc tests. The tests of step 7 are
 in `crates/algo/tests/`.
 
 - **`reactive_sites` does not change.** The moved tests pass with no
@@ -902,6 +914,69 @@ in `crates/algo/tests/`.
 - **Relation.** The three pairs of tartaric acids give `Identical`,
   `Enantiomers` and `Diastereomers`. meso-Tartaric acid is meso. Butane
   and isobutane are `ConstitutionalIsomers`.
+
+#### Reference data added after the first review
+
+These comparisons follow "How RDKit reference data works here" (RDKit
+2026.09.3), or compare with a published table. Each difference is in
+the `DIFFERENCES` list of its test, with the reason.
+
+- **`oxidation_states` against `CalcOxidationNumbers`.** 915 molecules,
+  11115 atoms, 34 differences. 24 come from a different Kekulé form: for
+  each, the mini-mol values are the RDKit values of one of the Kekulé
+  forms that RDKit enumerates. 10 are hydrogens written as atoms, where
+  RDKit does not count the bond at the heavy atom, so its values do not
+  add up to the charge.
+- **`functional_groups` against 22 `fr_*` counters.** 825 molecules,
+  18150 counts, 150 differences. 75 come from SMARTS of RDKit that use
+  aliphatic atoms and miss a C=O, N or O in an aromatic ring. 26 are
+  halogens that are not on carbon. The others are differences of
+  definition and of the nested-group rule. The comparison found two
+  bugs, now fixed: a group on a carbon next to an aromatic nitrogen
+  depended on the Kekulé form, and the pyrylium ion had an aldehyde.
+- **`relation` and `is_meso` against stereoisomers that RDKit
+  enumerates.** 32 families, 545 pairs and 144 meso cases, no
+  difference. The RDKit side removes each configuration that its CIP
+  labeler does not label, which is the rule of mini-mol.
+- **`carbons` against RDKit.** 866 molecules, 8203 carbons. The
+  bridgeheads (129 in 54 molecules) agree with `CalcNumBridgeheadAtoms`
+  in every molecule. The 6 differences come from the aromaticity model
+  (piroxicam, meloxicam, porphine, a chlorophyll fragment, heme b,
+  arsole).
+- **Symmetry classes against `CanonicalRankAtoms(breakTies=False,
+  includeChirality=False)`.** 794 molecules, 11155 atoms, 5 differences.
+  Two come from the RDKit reader (perchlorate, a nitro group with five
+  bonds to N). Pentalene has a higher symmetry in mini-mol, because its
+  two Kekulé forms are one molecule. In two ring systems, the refinement
+  of RDKit does not separate rings that mini-mol separates. The
+  comparison found a bug, now fixed: `Reactant::symmetry` used the
+  stated stereo, so the enantiotopic methyl groups of
+  meso-2,3-butanediol were in two classes.
+- **`alkenes`, β carbons and `dienes` against RDKit.** 839 molecules,
+  312 C=C bonds, 1191 β carbons, 74 dienes. The β carbons agree with no
+  difference. The other differences come from the aromaticity model,
+  and from a trans C=C written in a ring of seven atoms, which mini-mol
+  keeps as `Trans`.
+- **The pKa values of leaving groups.** `LeavingGroupKind::conjugate_acid`
+  reads the value of the matching base in `data/acidity.rs`, so the two
+  tables cannot disagree. Before, the sulfide was −6.8 in one and −5.4
+  in the other, and HI was −10.0 in one and −10.3 in the other.
+- **An unattributed teaching chart of pKa values** ("values to know").
+  21 rows, checked to 1 unit. 4 differences: water (14.0 against 15.7,
+  by the convention of Evans 2024), the amide N–H (15.1 against 18), the
+  amine N–H (36 against 38 to 40), and the α C–H of an aldehyde (16.7
+  against 20; the chart gives one value for ketones and aldehydes).
+- **`substituents` against Hammett constants** (Hansch, Leo and Taft,
+  *Chem. Rev.* 1991, **91**, 165, Tables I and V). 43 substituents.
+  `RingEffect` follows σp+ (σp where σp+ is not known), except for 36
+  pairs from three causes: NHCHO has no σp+; the acetoxy group is a
+  weaker donor than the alkyl groups; NMe3+, NH3+, CF3 and CCl3 have no
+  π acceptor. `Directs::Meta` agrees with the Swain–Lupton R > 0 except
+  for NMe3+ and NH3+, which direct meta by their field effect.
+- **Hardness against Pearson** (*J. Am. Chem. Soc.* 1963, **85**, 3533,
+  Table I, and the text for the bases). 50 species. 31 agree, 13 have
+  no reactive site, and 6 differ (azide, sulfate, B(CH3)3, R3C+,
+  trinitrobenzene, benzene).
 
 ---
 
