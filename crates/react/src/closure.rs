@@ -162,6 +162,12 @@ impl fmt::Display for RingClosure {
 ///    (4-endo-trig), the two oxygens of a carboxylic acid and its α
 ///    carbon, an aromatic carbon and the carbonyl carbon of its own ester,
 ///    and the 1,3-dipoles.
+/// 2. **A ring of 3 atoms at a trigonal carbon.** The ring would contain
+///    the tetrahedral carbon of the former π bond: an α-lactone, an
+///    α-lactam, or an epoxide from an α-hydroxy carbonyl compound. The
+///    strain makes the ring much less stable than the open chain, so the
+///    adduct opens again. A carbanion is the exception: an unstabilised
+///    carbanion and a C=O can give a cyclopropoxide.
 ///
 /// ```
 /// use mm_react::{BreakingBond, ElectrophileGeometry, Reactant, reactive_sites, ring_closures};
@@ -241,11 +247,16 @@ fn closure(
         .map(|(bond, _)| bond.id())
         .collect();
     let from = mol.atom(nucleophile.atom);
-    // The rule of `ring_closures` that excludes a pair.
-    if size <= 4
-        && (!has_path_without_pi(atom, distance, &broken)
-            || conjugated(pi, from, nucleophile.kind, atom))
-    {
+    // The rules of `ring_closures` that exclude a pair, in their order.
+    let rules = [
+        size <= 4
+            && (!has_path_without_pi(atom, distance, &broken)
+                || conjugated(pi, from, nucleophile.kind, atom)),
+        size == 3
+            && geometry == ElectrophileGeometry::Trig
+            && nucleophile.kind != SiteKind::Carbanion,
+    ];
+    if rules.contains(&true) {
         return None;
     }
     let size = u8::try_from(size).expect("the size is at most LARGEST");

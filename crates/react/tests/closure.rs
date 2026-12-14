@@ -190,3 +190,17 @@ fn a_four_membered_ring_without_a_pi_bond_is_listed() {
     // A β-hydroxy acid closes a β-lactone: no π bond on the path.
     assert_eq!(closure("OCCC(=O)O", 0, 3), favoured("4-exo-trig"));
 }
+
+#[test]
+fn no_three_membered_ring_forms_at_a_trigonal_carbon() {
+    // Lactic acid gives no α-lactone, glycine gives no α-lactam, and
+    // glycolaldehyde gives no epoxide.
+    assert!(!has("CC(O)C(=O)O", 2, 3));
+    assert!(!has("NCC(=O)O", 0, 2));
+    assert!(!has("OCC=O", 0, 2));
+}
+
+#[test]
+fn a_three_membered_ring_at_a_tetrahedral_carbon_is_listed() {
+    assert_eq!(closure("OC(C)C(C)Cl", 0, 3), favoured("3-exo-tet"));
+}
