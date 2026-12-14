@@ -22,6 +22,14 @@
 //!   "The acid–base behaviour of sulphides", J. Chem. Soc., Perkin Trans. 2,
 //!   1972, 2267, doi:10.1039/P29720002267. The value comes from the
 //!   abstract, which gives a range. The full text was not read.
+//! - **OPERA**: the experimental pKa values in water of K. Mansouri et
+//!   al., J. Cheminform. 2019, 11, 60 (CC0), from the pKa file of
+//!   DataWarrior. These rows are for classes that the tables of Evans,
+//!   Reich and Williams do not give in water. Each row says whether its value was checked
+//!   against a primary source. `tests/pka_opera.rs` compares the table
+//!   with the same data, so it does not check these rows independently.
+//! - **Primary source**: a value read in the paper that reports the
+//!   measurement.
 //!
 //! A value is for a class, not for one molecule. Substituents can move the
 //! pKa of a real molecule by several units from the value of its class.
@@ -127,6 +135,44 @@ macro_rules! pyrazine {
     };
 }
 
+/// A ring atom of a 1,2,4-triazole: an aromatic ring of five atoms with
+/// nitrogens in positions 1, 2 and 4.
+macro_rules! triazole {
+    () => {
+        "$(n1:c:n:n:c1),$(n1:n:c:n:c1)"
+    };
+}
+
+/// A ring nitrogen of a tetrazole: an aromatic ring of five atoms with
+/// four nitrogens.
+macro_rules! tetrazole {
+    () => {
+        "$(n1:n:n:n:c1),$(n1:n:n:c:n1),$(n1:n:c:n:n1)"
+    };
+}
+
+/// A nitrogen next to a nitrogen with three neighbours in an aromatic ring
+/// of five atoms, as in pyrazole. A nitrogen of a 1,2,3-triazole or of a
+/// tetrazole is not a pyrazole nitrogen. Each `!` of SMARTS applies to one
+/// recursive pattern only, so each ring is excluded separately.
+macro_rules! pyrazole {
+    () => {
+        concat!(
+            "$(n:[nX3])",
+            ";!$(n1:n:n:c:c1);!$(n1:n:c:c:n1)",
+            ";!$(n1:n:n:n:c1);!$(n1:n:n:c:n1);!$(n1:n:c:n:n1)",
+        )
+    };
+}
+
+/// The nitrogen of a thiazole: an aromatic ring of five atoms with the
+/// sulfur in position 1 and the nitrogen in position 3.
+macro_rules! thiazole {
+    () => {
+        "$(n1:c:s:c:c1)"
+    };
+}
+
 /// The acids. An atom is the site of the first row that matches it, so the
 /// more specific rows come first.
 pub(crate) const ACIDS: &[Row<AcidClass>] = {
@@ -163,6 +209,18 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             "[CX3](=O)[NX3][OX2H1]",
             8.88,
             "benzohydroxamic acid (Evans)",
+        ),
+        row(
+            Tetrazole,
+            concat!("[nX3H1;", tetrazole!(), "]"),
+            4.84,
+            "tetrazole (OPERA, not checked against a primary source)",
+        ),
+        row(
+            Sulfonamide,
+            "[SX4](=O)(=O)[NX3;H1,H2;+0]",
+            9.95,
+            "benzenesulfonamide (checked against primary source)",
         ),
         row(
             Oxime,
@@ -275,11 +333,31 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             "acetamidine (Williams)",
         ),
         row(Anilinium, "c[NX4+;!H0]", 4.6, "anilinium ion (Evans)"),
+        // The conjugate acids of the azole bases. Each has the value of its
+        // base in the table of bases.
+        row(
+            Triazolium,
+            concat!("[nX3H1+;", triazole!(), "]"),
+            2.5,
+            "1,2,4-triazole (OPERA, not checked against a primary source)",
+        ),
         row(
             Imidazolium,
             "[nX3H1+;r5;$(n:c:[nX3])]",
             6.95,
             "imidazolium ion (Evans)",
+        ),
+        row(
+            Pyrazolium,
+            concat!("[nX3H1+;r5;", pyrazole!(), "]"),
+            2.61,
+            "pyrazole (OPERA, not checked against a primary source)",
+        ),
+        row(
+            Thiazolium,
+            concat!("[nX3H1+;", thiazole!(), "]"),
+            2.6,
+            "thiazole (OPERA, not checked against a primary source)",
         ),
         // The conjugate acids of the diazine bases. Each has the value of
         // its base in the table of bases.
@@ -503,11 +581,32 @@ pub(crate) const BASES: &[Row<BaseClass>] = {
             4.6,
             "anilinium ion (Evans)",
         ),
+        // A 1,2,4-triazole matches the pattern of imidazole too, so its
+        // row comes first. A nitrogen of a tetrazole is not a base in this
+        // table.
+        row(
+            Triazole,
+            concat!("[nX2;", triazole!(), "]"),
+            2.5,
+            "1,2,4-triazole (OPERA, not checked against a primary source)",
+        ),
         row(
             Imidazole,
-            "[nX2;r5;$(n:c:[nX3])]",
+            "[nX2;r5;$(n:c:[nX3]);!$(n:n)]",
             6.95,
             "imidazolium ion (Evans)",
+        ),
+        row(
+            Pyrazole,
+            concat!("[nX2;r5;", pyrazole!(), "]"),
+            2.61,
+            "pyrazole (OPERA, not checked against a primary source)",
+        ),
+        row(
+            Thiazole,
+            concat!("[nX2;", thiazole!(), "]"),
+            2.6,
+            "thiazole (OPERA, not checked against a primary source)",
         ),
         // Williams gives two values for pyrazine, 1.1 (ref. 49) and 0.6
         // (ref. 39). The value is the one of ref. 39, which is also the

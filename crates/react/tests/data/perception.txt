@@ -160,9 +160,9 @@ base: N2 imidazole 6.95
 reagent: base (weak); nucleophile (moderate, borderline)
 ## tetrazole: c1nn[nH]n1
 leaving: none
-acid: N3 pyrrole N–H 15
+acid: N3 tetrazole N–H 4.84
 base: none
-reagent: nucleophile (moderate, borderline)
+reagent: nucleophile (moderate, borderline); Brønsted acid (moderate)
 ## succinimide: O=C1CCC(=O)N1
 leaving: none
 acid: N6 imide 8.3
@@ -180,9 +180,9 @@ base: N3 guanidine 13.71
 reagent: base (moderate); nucleophile (moderate, borderline)
 ## methanesulfonamide: CS(N)(=O)=O
 leaving: none
-acid: C0 alkane C–H 50
+acid: N2 sulfonamide N–H 9.95
 base: none
-reagent: none
+reagent: Brønsted acid (weak)
 ## hydroxamic acid: CC(=O)NO
 leaving: none
 acid: O4 hydroxamic acid 8.88
@@ -285,19 +285,19 @@ base: O0 amide C=O -0.2
 reagent: nucleophile (moderate, hard); Brønsted acid (weak)
 ## topiramate: CC1(C)O[C@@H]2CO[C@@]3(COS(N)(=O)=O)OC(C)(C)O[C@H]3[C@@H]2O1
 leaving: C1–O3 alcohol, after protonation; C1–O21 alcohol, after protonation; C4–O3 alcohol, after protonation; C5–O6 alcohol, after protonation; C7–O6 alcohol, after protonation; C7–O14 alcohol, after protonation; C8–O9 sulfonate; C15–O14 alcohol, after protonation; C15–O18 alcohol, after protonation; C19–O18 alcohol, after protonation; C20–O21 alcohol, after protonation
-acid: C0 alkane C–H 50
+acid: N11 sulfonamide N–H 9.95
 base: O3 ether -3.8
-reagent: nucleophile (weak, hard)
+reagent: nucleophile (weak, hard); Brønsted acid (weak)
 ## celecoxib: Cc1ccc(cc1)-c1cc(nn1-c1ccc(cc1)S(N)(=O)=O)C(F)(F)F
 leaving: none
-acid: C0 benzylic C–H 41
-base: none
-reagent: nucleophile (moderate, borderline)
+acid: N19 sulfonamide N–H 9.95
+base: N10 pyrazole 2.61
+reagent: nucleophile (moderate, borderline); Brønsted acid (weak)
 ## losartan: CCCCc1nc(Cl)c(CO)n1Cc1ccc(cc1)-c1ccccc1-c1nn[nH]n1
 leaving: C9–O10 water, after protonation
-acid: N28 pyrrole N–H 15
+acid: N28 tetrazole N–H 4.84
 base: N5 imidazole 6.95
-reagent: base (weak); nucleophile (moderate, borderline)
+reagent: base (weak); nucleophile (moderate, borderline); Brønsted acid (moderate)
 ## metformin: CN(C)C(=N)NC(N)=N
 leaving: none
 acid: C0 alkane C–H 50

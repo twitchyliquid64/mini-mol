@@ -121,6 +121,15 @@ const ACIDS: &[(&str, usize, AcidClass, f64)] = {
         ("O=C(NO)c1ccccc1", 3, HydroxamicAcid, 8.88),
         // Acetohydroxamic acid, 9.40 (Williams).
         ("CC(=O)NO", 4, HydroxamicAcid, 9.40),
+        // Tetrazole, 4.84 (OPERA).
+        ("c1nnn[nH]1", 4, Tetrazole, 4.84),
+        // 5-Methyltetrazole, 5.52 (OPERA).
+        ("Cc1nnn[nH]1", 5, Tetrazole, 5.52),
+        // Methanesulfonamide, 10.8 (OPERA, not checked against a primary
+        // source).
+        ("CS(N)(=O)=O", 2, Sulfonamide, 10.8),
+        // Benzenesulfonamide, 9.95 (checked against primary source).
+        ("NS(=O)(=O)c1ccccc1", 0, Sulfonamide, 9.95),
         // Uracil, 9.38 (Williams).
         ("O=c1cc[nH]c(=O)[nH]1", 7, Uracil, 9.38),
         // 1-Methyluracil, 9.95 (Williams).
@@ -261,6 +270,11 @@ fn the_strongest_base_is_on_the_expected_atom() {
         ("c1ccc2ncncc2c1", 4, Pyrimidine),
         ("Nc1cc[nH]c(=O)n1", 7, Pyridine),
         ("c1c[nH]cn1", 4, Imidazole),
+        ("c1cn[nH]c1", 2, Pyrazole),
+        ("Cn1cccn1", 5, Pyrazole),
+        ("c1nc[nH]n1", 1, Triazole),
+        ("Cn1cncn1", 3, Triazole),
+        ("c1cscn1", 4, Thiazole),
         ("CN(C)C(=N)N(C)C", 4, Guanidine),
         ("CC(=N)N", 2, Amidine),
         ("CCP(CC)CC", 2, Phosphine),
@@ -298,6 +312,9 @@ fn the_conjugate_acid_of_each_base_is_an_acid_with_the_same_pka() {
         ("c1cncnc1", "c1c[nH+]cnc1"),
         ("c1cnccn1", "c1c[nH+]ccn1"),
         ("Cc1c[nH]cn1", "Cc1c[nH]c[nH+]1"),
+        ("Cn1cccn1", "Cn1ccc[nH+]1"),
+        ("Cn1cncn1", "Cn1c[nH+]cn1"),
+        ("c1cscn1", "c1csc[nH+]1"),
         ("NC(N)=N", "NC(N)=[NH2+]"),
         ("CC(N)=N", "CC(N)=[NH2+]"),
         ("CCP(CC)CC", "CC[PH+](CC)CC"),

@@ -289,9 +289,13 @@ These remain from the reactivity perception plan.
 - `anti_hydrogen` does not know rings that cannot flip, or norbornane.
 - `ring_closures` still lists many amide closures in peptides. An idea
   of an activated carbonyl is needed to separate them.
-- Missing acid classes: sulfonamide N–H and tetrazole. The tables of
-  Evans, Reich and Williams give no water value for a simple sulfonamide
-  (Evans gives only CF3SO2NH2, 6.3) or for tetrazole. The `bulky` rule
+- The values of tetrazole (4.84), pyrazole (2.61), thiazole (2.6) and
+  1,2,4-triazole (2.5) come from OPERA and are not yet checked against a
+  primary source: the papers are behind paywalls. The papers to check
+  are Ostrovskii et al., Chem. Heterocycl. Compd. 1981, 17, 412
+  (tetrazole), Forlani et al., J. Chem. Soc., Perkin Trans. 2 1979, 163
+  (thiazole), and the azole basicity papers of Catalán and Elguero. An
+  N-acyl sulfonamide gets the value of a sulfonamide. The `bulky` rule
   counts ring carbons.
 - `is_meso` is true for every molecule with stated stereo that is
   identical to its mirror image. cis- and trans-1,4-dimethylcyclohexane
@@ -300,10 +304,9 @@ These remain from the reactivity perception plan.
 - A Grignard reagent other than the methyl, ethyl and phenyl rows gets
   the roles of an organometallic carbon, not a name. PCl3, PCl5 and the
   Appel and Swern reagents have no row.
-- Azoles other than imidazole (pyrazole, oxazole, thiazole) are not
-  bases, and a 1,2,4-triazole gets the value of imidazole. The three
-  tables give no water value for these bases. A carbanion other than an
-  acetylide or cyanide gets the alkane value, 50.
+- Oxazole, isoxazole and 1,2,3-triazole are not bases. OPERA has no
+  value for oxazole, and its value for isoxazole is doubtful. A carbanion
+  other than an acetylide or cyanide gets the alkane value, 50.
 
 ### Other gaps, not planned
 

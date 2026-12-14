@@ -30,6 +30,10 @@ pub enum AcidClass {
     Phenol,
     /// The O–H of a hydroxamic acid, RC(=O)NHOH.
     HydroxamicAcid,
+    /// The N–H of a tetrazole.
+    Tetrazole,
+    /// An N–H of a sulfonamide, RSO₂NH₂ or RSO₂NHR.
+    Sulfonamide,
     /// The O–H of an oxime.
     Oxime,
     /// The O–H of a hydroperoxide or of hydrogen peroxide.
@@ -76,8 +80,16 @@ pub enum AcidClass {
     Amidinium,
     /// An N–H of an ammonium ion on an aromatic carbon, ArNH₃⁺.
     Anilinium,
+    /// The N–H of a 1,2,4-triazole with a hydrogen on the ring nitrogen
+    /// that is the base.
+    Triazolium,
     /// The N–H of an imidazolium ion.
     Imidazolium,
+    /// The N–H of a pyrazole with a hydrogen on the ring nitrogen that is
+    /// the base.
+    Pyrazolium,
+    /// The N–H of a thiazole with a hydrogen on its ring nitrogen.
+    Thiazolium,
     /// The N–H of a pyridazine with a hydrogen on one ring nitrogen.
     Pyridazinium,
     /// The N–H of a pyrimidine with a hydrogen on one ring nitrogen.
@@ -152,6 +164,8 @@ impl AcidClass {
             AcidClass::CarboxylicAcid => "carboxylic acid",
             AcidClass::Phenol => "phenol",
             AcidClass::HydroxamicAcid => "hydroxamic acid",
+            AcidClass::Tetrazole => "tetrazole N–H",
+            AcidClass::Sulfonamide => "sulfonamide N–H",
             AcidClass::Oxime => "oxime",
             AcidClass::Hydroperoxide => "hydroperoxide",
             AcidClass::Water => "water",
@@ -175,7 +189,10 @@ impl AcidClass {
             AcidClass::Guanidinium => "guanidinium",
             AcidClass::Amidinium => "amidinium",
             AcidClass::Anilinium => "anilinium",
+            AcidClass::Triazolium => "triazolium",
             AcidClass::Imidazolium => "imidazolium",
+            AcidClass::Pyrazolium => "pyrazolium",
+            AcidClass::Thiazolium => "thiazolium",
             AcidClass::Pyridazinium => "pyridazinium",
             AcidClass::Pyrimidinium => "pyrimidinium",
             AcidClass::Pyrazinium => "pyrazinium",
@@ -264,8 +281,14 @@ pub enum BaseClass {
     Amine,
     /// The nitrogen of an aniline.
     Aniline,
+    /// A ring nitrogen with no hydrogen of a 1,2,4-triazole.
+    Triazole,
     /// The nitrogen of an imidazole that has no hydrogen.
     Imidazole,
+    /// The nitrogen of a pyrazole that has no hydrogen.
+    Pyrazole,
+    /// The nitrogen of a thiazole.
+    Thiazole,
     /// A ring nitrogen of a pyridazine: two ring nitrogens next to each
     /// other in a ring of six atoms.
     Pyridazine,
@@ -328,7 +351,10 @@ impl BaseClass {
             BaseClass::Amidine => "amidine",
             BaseClass::Amine => "amine",
             BaseClass::Aniline => "aniline",
+            BaseClass::Triazole => "triazole",
             BaseClass::Imidazole => "imidazole",
+            BaseClass::Pyrazole => "pyrazole",
+            BaseClass::Thiazole => "thiazole",
             BaseClass::Pyridazine => "pyridazine",
             BaseClass::Pyrimidine => "pyrimidine",
             BaseClass::Pyrazine => "pyrazine",

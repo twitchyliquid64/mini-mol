@@ -34,6 +34,10 @@
 # On 2026-12-14 the diazine classes were added to the table. The class
 # of the four diazine rows changed from pyridine to pyridazine or
 # pyrimidine. No row was added or removed.
+# Later on 2026-12-14 the tetrazole and 1,2,4-triazole classes were
+# added. The class of each tetrazole row changed from pyrrole N–H to
+# tetrazole N–H, and of each 1,2,4-triazole row from imidazole to
+# triazole.
 #
 # Columns: the SMILES (as mini-mol writes it), acid or base, the pKa (of
 # the conjugate acid for a base), the class of the site in mini-mol, and
@@ -180,26 +184,26 @@ CCCCP(=O)(O)CCCC	acid	3.22	phosphoric acid	4064
 c1ccc[nH]1	acid	16.5	pyrrole N–H	7589
 c1ccn[nH]1	acid	14.18	pyrrole N–H	7581
 c1cnc[nH]1	acid	14.47	pyrrole N–H	7583
-c1nnn[nH]1	acid	4.84	pyrrole N–H	7577
+c1nnn[nH]1	acid	4.84	tetrazole N–H	7577
 Brc1c[nH]nc1	acid	12.69	pyrrole N–H	7303
-Brc1nnn[nH]1	acid	2.13	pyrrole N–H	7282
-Cc1nnn[nH]1	acid	5.52	pyrrole N–H	7279
-Clc1nnn[nH]1	acid	2.07	pyrrole N–H	7280
-Ic1nnn[nH]1	acid	2.85	pyrrole N–H	7281
-CCc1nnn[nH]1	acid	5.59	pyrrole N–H	7780
-CNc1nnn[nH]1	acid	6.06	pyrrole N–H	7897
+Brc1nnn[nH]1	acid	2.13	tetrazole N–H	7282
+Cc1nnn[nH]1	acid	5.52	tetrazole N–H	7279
+Clc1nnn[nH]1	acid	2.07	tetrazole N–H	7280
+Ic1nnn[nH]1	acid	2.85	tetrazole N–H	7281
+CCc1nnn[nH]1	acid	5.59	tetrazole N–H	7780
+CNc1nnn[nH]1	acid	6.06	tetrazole N–H	7897
 Cc1cc(C)n[nH]1	acid	15	pyrrole N–H	7792
 O=c1cc[nH]cc1	acid	11.12	pyrrole N–H	7884
 CC(=O)c1cc[nH]n1	acid	11.85	pyrrole N–H	156
-CC(C)c1nnn[nH]1	acid	5.55	pyrrole N–H	61
-CCCc1nnn[nH]1	acid	5.61	pyrrole N–H	60
-CCNc1nnn[nH]1	acid	6.12	pyrrole N–H	300
-CN(C)c1nnn[nH]1	acid	5.92	pyrrole N–H	301
+CC(C)c1nnn[nH]1	acid	5.55	tetrazole N–H	61
+CCCc1nnn[nH]1	acid	5.61	tetrazole N–H	60
+CCNc1nnn[nH]1	acid	6.12	tetrazole N–H	300
+CN(C)c1nnn[nH]1	acid	5.92	tetrazole N–H	301
 N#Cc1[nH]nnc1C#N	acid	1.47	pyrrole N–H	3143
 c1cc2cccnc2[nH]1	acid	12.1	pyrrole N–H	2726
 c1ccc2nn[nH]c2c1	acid	8.39	pyrrole N–H	2747
 c1nc2ccccc2[nH]1	acid	12.63	pyrrole N–H	2724
-CCN(CC)c1nnn[nH]1	acid	6.33	pyrrole N–H	1803
+CCN(CC)c1nnn[nH]1	acid	6.33	tetrazole N–H	1803
 Cc1cc(n[nH]1)C(F)(F)F	acid	12.33	pyrrole N–H	1535
 Cc1ccc2[nH]nnc2c1	acid	8.9	pyrrole N–H	2082
 CCCS	acid	10.56	thiol	7227
@@ -335,15 +339,15 @@ CN=C(N(C)C)N(C)C	base	13.8	guanidine	2702
 N=C(N)Nc1ccccc1	base	10.79	guanidine	1812
 N=C(N)Nc1nc(N)nc(N)n1	base	9.4	guanidine	626
 c1cnc[nH]1	base	7.07	imidazole	7582
-c1ncn[nH]1	base	2.5	imidazole	7599
+c1ncn[nH]1	base	2.5	triazole	7599
 Brc1c[nH]cn1	base	3.8	imidazole	7304
 Cc1c[nH]cn1	base	7.51	imidazole	7291
 Cc1ncc[nH]1	base	7.97	imidazole	7295
 Cn1ccnc1	base	7.15	imidazole	7294
-Cn1cncn1	base	2.31	imidazole	7325
-Nn1cnnc1	base	2.53	imidazole	7277
+Cn1cncn1	base	2.31	triazole	7325
+Nn1cnnc1	base	2.53	triazole	7277
 CCc1ncc[nH]1	base	8.05	imidazole	7804
-CCn1cncn1	base	2.39	imidazole	7905
+CCn1cncn1	base	2.39	triazole	7905
 Cc1[nH]cnc1C	base	8.19	imidazole	7797
 Cc1nc(C)c[nH]1	base	8.39	imidazole	7802
 Cc1nccn1C	base	7.64	imidazole	7801
@@ -352,7 +356,7 @@ SCc1c[nH]cn1	base	6.54	imidazole	7823
 SCc1ncc[nH]1	base	6.37	imidazole	7820
 CC(=O)n1ccnc1	base	3.6	imidazole	160
 CCCc1ncc[nH]1	base	8.02	imidazole	101
-CCCn1cncn1	base	2.36	imidazole	306
+CCCn1cncn1	base	2.36	triazole	306
 CCc1nc(C)c[nH]1	base	8.5	imidazole	97
 CCn1ccnc1C	base	8.09	imidazole	102
 Cn1ccnc1CS	base	6.31	imidazole	139

@@ -148,8 +148,10 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
 - **Experimental pKa values from OPERA** (`d3337b9`). `pka_opera.rs`.
   Mansouri et al., *J. Cheminform.* 2019, **11**, 60 (CC0). 346
   molecules: 208 within 2 units (mean error 0.75), 138 in `DIFFERENCES`,
-  mostly substituent effects. On 2026-12-14 the diazine classes removed
-  4 differences (134 remain).
+  mostly substituent effects. On 2026-12-14 the diazine, tetrazole and
+  1,2,4-triazole classes removed 19 differences (119 remain). The values
+  of tetrazole and 1,2,4-triazole come from the same data, so these rows
+  agree by construction.
 - **Carbons and bridgeheads** (`4737f61`). `carbons_rdkit.rs`. 866
   molecules, 8,203 carbons. The bridgeheads agree with
   `CalcNumBridgeheadAtoms` in every molecule. 6 differences from the
@@ -203,6 +205,8 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   `leaving_groups`, `acidity` and `reagent` for 80 molecules
   (`tests/data/perception.txt`). The review fixed five bugs
   (`c3bb9a3`, `de9b7b5`, `d8f402e`, `d9aa19e`, `284bbfd`).
+- **Sulfonamide pKa** (2026-12-14). The value of the sulfonamide class,
+  9.95 for benzenesulfonamide, was checked against primary source.
 - **Reagents** (`7dfd76f`). `reagent.rs`. Each of the 48 rows of the
   table is found from its SMILES, and each anion also with Na+, Li+ or
   K+. On 2026-12-14 six rows were added (three Grignard reagents,

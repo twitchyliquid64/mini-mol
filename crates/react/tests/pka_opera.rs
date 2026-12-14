@@ -27,14 +27,10 @@ const TOLERANCE: f64 = 2.0;
 const SUBSTITUENT: &str = "substituent effect";
 
 /// A pyrrole N–H with more nitrogens in the ring or in a fused ring
-/// (pyrazole, triazole, tetrazole, benzimidazole, indazole, azaindole) or
-/// a pyridone N–H. Each extra nitrogen stabilises the anion. The table has
-/// only the value of pyrrole.
+/// (pyrazole, triazole, benzimidazole, indazole, azaindole) or a pyridone
+/// N–H. Each extra nitrogen stabilises the anion. The table has only the
+/// value of pyrrole. A tetrazole has its own class.
 const AZOLE_ACID: &str = "azole N–H with more ring nitrogens";
-
-/// A 1,2,4-triazole. The extra ring nitrogen makes the base weaker. The
-/// table has only the value of imidazole.
-const TRIAZOLE_BASE: &str = "triazole with the value of imidazole";
 
 /// An aziridine. Its nitrogen is a weaker base than that of an open-chain
 /// amine. The table has no row for it.
@@ -109,25 +105,15 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ("O=C1C=CC(C=C1)=NO", SUBSTITUENT),
     ("Oc1conc1", HETEROARYL),
     ("CCc1nsc(O)n1", HETEROARYL),
-    ("c1nnn[nH]1", AZOLE_ACID),
     ("Brc1c[nH]nc1", AZOLE_ACID),
-    ("Brc1nnn[nH]1", AZOLE_ACID),
-    ("Cc1nnn[nH]1", AZOLE_ACID),
-    ("Clc1nnn[nH]1", AZOLE_ACID),
-    ("Ic1nnn[nH]1", AZOLE_ACID),
-    ("CCc1nnn[nH]1", AZOLE_ACID),
-    ("CNc1nnn[nH]1", AZOLE_ACID),
+    ("Brc1nnn[nH]1", SUBSTITUENT),
+    ("Clc1nnn[nH]1", SUBSTITUENT),
     ("O=c1cc[nH]cc1", AZOLE_ACID),
     ("CC(=O)c1cc[nH]n1", AZOLE_ACID),
-    ("CC(C)c1nnn[nH]1", AZOLE_ACID),
-    ("CCCc1nnn[nH]1", AZOLE_ACID),
-    ("CCNc1nnn[nH]1", AZOLE_ACID),
-    ("CN(C)c1nnn[nH]1", AZOLE_ACID),
     ("N#Cc1[nH]nnc1C#N", AZOLE_ACID),
     ("c1cc2cccnc2[nH]1", AZOLE_ACID),
     ("c1ccc2nn[nH]c2c1", AZOLE_ACID),
     ("c1nc2ccccc2[nH]1", AZOLE_ACID),
-    ("CCN(CC)c1nnn[nH]1", AZOLE_ACID),
     ("Cc1cc(n[nH]1)C(F)(F)F", AZOLE_ACID),
     ("Cc1ccc2[nH]nnc2c1", AZOLE_ACID),
     ("NC(=O)CS", SUBSTITUENT),
@@ -182,13 +168,8 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ("CC1(C)CN1", AZIRIDINE),
     ("N=C(N)Nc1ccccc1", SUBSTITUENT),
     ("N=C(N)Nc1nc(N)nc(N)n1", SUBSTITUENT),
-    ("c1ncn[nH]1", TRIAZOLE_BASE),
     ("Brc1c[nH]cn1", SUBSTITUENT),
-    ("Cn1cncn1", TRIAZOLE_BASE),
-    ("Nn1cnnc1", TRIAZOLE_BASE),
-    ("CCn1cncn1", TRIAZOLE_BASE),
     ("CC(=O)n1ccnc1", SUBSTITUENT),
-    ("CCCn1cncn1", TRIAZOLE_BASE),
     ("Brc1ccccn1", SUBSTITUENT),
     ("Brc1cccnc1", SUBSTITUENT),
     ("Clc1ccccn1", SUBSTITUENT),
