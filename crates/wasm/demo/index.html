@@ -427,6 +427,8 @@ const EXAMPLES = [
   ["nicotine", "CN1CCC[C@H]1c1cccnc1 nicotine"],
   ["stereo", "C/C=C/[C@@H](O)Cl"],
   ["a salt", "[Na+].[O-]C(=O)C sodium acetate"],
+  ["a ring closure", "OCCCCBr 4-bromobutan-1-ol"],
+  ["meso", "O=C(O)[C@H](O)[C@H](O)C(=O)O meso-tartaric acid"],
   ["a peptide sequence", "peptide:YGGFL Leu-enkephalin"],
   ["a cyclic peptide", "cyclo:GRGDSP"],
   ["a DNA sequence", "dna:GATTACA"],
@@ -836,6 +838,40 @@ function leavingGroups(r) {
           : none())))));
 }
 
+function piBonds(r) {
+  const { alkenes, dienes } = r.reactivity.piBonds;
+  if (!alkenes.length && !dienes.length) return null;
+  const label = (i) => r.atoms[i].label;
+  return section("π bonds", "the C=C bonds outside aromatic rings, and the conjugated dienes",
+    alkenes.length ? [h("h3", null, "Alkenes"), h("div", { class: "chips" },
+      alkenes.map((a) => chip(a.atoms, a.label, `${a.substitution}, ${a.polarity}`)))] : null,
+    dienes.length ? [h("h3", null, "Dienes"), h("div", { class: "chips" },
+      dienes.map((d) => chip(d.atoms, d.atoms.map(label).join(" "), d.sCis)))] : null);
+}
+
+function aromaticSubstituents(r) {
+  const found = r.reactivity.aromaticSubstituents;
+  if (!found.length) return null;
+  const label = (i) => r.atoms[i].label;
+  return section("Aromatic substituents", "the effect on electrophilic aromatic substitution",
+    h("div", { class: "chips" }, found.map((s) =>
+      chip(s.atoms, `${label(s.atom)} on ${label(s.ringAtom)}`, `${s.effect}, directs ${s.directs}`))));
+}
+
+function ringClosures(r) {
+  const closures = r.reactivity.ringClosures;
+  if (!closures.length) return null;
+  const label = (i) => r.atoms[i].label;
+  return section("Ring closures", "by Baldwin's rules",
+    table(["nucleophile", "electrophile", "ring", "mode", "favoured"], closures.map((c) =>
+      h("tr", { atoms: c.atoms },
+        h("td", null, h("b", null, label(c.nucleophile))),
+        h("td", null, label(c.electrophile)),
+        h("td", null, c.size),
+        h("td", null, c.mode),
+        h("td", null, c.favoured ? "favoured" : "disfavoured")))));
+}
+
 function locants(r) {
   if (!r.locants.length) return null;
   const kinds = { ring: "ring, numbered as", residue: "residue", nucleotide: "nucleotide" };
@@ -858,7 +894,7 @@ function cip(r) {
 const italic = (value) => (value ? h("i", null, value) : none());
 
 function stereo(r) {
-  const { centres, doubleBonds } = r.stereo;
+  const { centres, doubleBonds, meso } = r.stereo;
   const possible = r.possibleStereo;
   const open = [...possible.centres, ...possible.doubleBonds].filter((p) => !p.stated);
   if (!centres.length && !doubleBonds.length && !open.length) return null;
@@ -874,6 +910,8 @@ function stereo(r) {
         h("td", null, italic(r.bonds[d.bond].stereo?.cip)),
         h("td", { class: "wrap" }, d.text))),
     ]) : null,
+    centres.length ? h("dl", null, h("dt", null, "meso"),
+      h("dd", null, meso ? "yes: the molecule is the same as its mirror image" : "no")) : null,
     open.length ? [
       h("h3", { atoms: possible.atoms }, "not specified"),
       h("div", { class: "chips" }, open.map((p) => chip(where(p), p.label,
@@ -899,12 +937,13 @@ function rings(r) {
 
 function atoms(r) {
   return section("Atoms", "in the order written",
-    table(["atom", "element", "charge", "δ", "H", "bonded to", "hybridisation", "lone pairs", "orbitals", "ring", "names", "written"],
+    table(["atom", "element", "charge", "δ", "ox.", "H", "bonded to", "hybridisation", "lone pairs", "orbitals", "ring", "names", "written"],
       r.atoms.map((a) => h("tr", { atoms: [a.index], id: `atom-${a.index}` },
         h("td", null, h("b", null, a.label)),
         h("td", null, a.isotope ? `${a.element}-${a.isotope}` : a.element),
         h("td", null, a.charge ? signed(a.charge) : none()),
         h("td", null, (a.partialCharge > 0 ? "+" : "") + a.partialCharge.toFixed(2)),
+        h("td", null, signed(a.oxidationState)),
         h("td", null, or(a.hydrogens)),
         h("td", null, a.neighbours.length ? a.neighbours.map((n) => r.atoms[n].label).join(" ") : none()),
         h("td", null, or(a.hybridisation)),
@@ -1248,7 +1287,7 @@ function show(input) {
     const r = mm.describe(prefixed(input));
     draw(r);
     $("summary").replaceChildren(...summary(r));
-    $("sections").replaceChildren(...[classification, descriptors, patternSection, groups, reactivity, acidsAndBases, leavingGroups, locants, stereo, rings, atoms, bonds, extras]
+    $("sections").replaceChildren(...[classification, descriptors, patternSection, groups, reactivity, acidsAndBases, leavingGroups, piBonds, aromaticSubstituents, ringClosures, locants, stereo, rings, atoms, bonds, extras]
       .map((part) => part(r)).filter(Boolean));
     error.hidden = true;
     report.hidden = false;

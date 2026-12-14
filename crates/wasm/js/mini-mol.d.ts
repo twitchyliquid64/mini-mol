@@ -450,6 +450,23 @@ export interface Report {
     leavingGroups: LeavingGroup[];
     /** The environment of each carbon, in atom order. */
     carbons: CarbonEnvironment[];
+    /** The C=C bonds that are not in an aromatic ring, and the conjugated dienes. */
+    piBonds: {
+      /** In order of bond. */
+      alkenes: Alkene[];
+      dienes: Diene[];
+    };
+    /**
+     * The substituents on the carbons of aromatic rings, in order of ring
+     * atom.
+     */
+    aromaticSubstituents: AromaticSubstituent[];
+    /**
+     * The rings of 3 to 7 atoms that a nucleophile can close by a bond to an
+     * electrophile of the same molecule, in order of nucleophile and then of
+     * electrophile.
+     */
+    ringClosures: RingClosure[];
   };
   atoms: Atom[];
   bonds: Bond[];
@@ -484,6 +501,11 @@ export interface Report {
      * configuration.
      */
     marksNotInterpreted: number;
+    /**
+     * True if the molecule is a meso compound: it has stated stereocentres
+     * and it is the same molecule as its mirror image.
+     */
+    meso: boolean;
   };
   /**
    * The atoms and double bonds that can have a configuration, whether or
@@ -662,6 +684,81 @@ export interface LeavingGroup {
   }[];
 }
 
+/** A C=C bond that is not in an aromatic ring. */
+export interface Alkene {
+  bond: number;
+  /** The two carbons of the bond. */
+  atoms: [number, number];
+  /** `C#1=C#2` */
+  label: string;
+  /** The number and the positions of the substituents on the two carbons. */
+  substitution:
+    | "unsubstituted"
+    | "monosubstituted"
+    | "geminal"
+    | "cis"
+    | "trans"
+    | "vicinal"
+    | "trisubstituted"
+    | "tetrasubstituted";
+  /**
+   * Whether the groups conjugated with the bond make it rich or poor in
+   * electrons.
+   */
+  polarity: "electron-poor" | "neutral" | "electron-rich";
+}
+
+/** Two C=C bonds joined by a single bond between carbons. */
+export interface Diene {
+  /**
+   * The four carbons, in order along the chain. The second and the third
+   * are bonded by the single bond.
+   */
+  atoms: [number, number, number, number];
+  /**
+   * Whether the diene can take the s-cis conformation that the Diels–Alder
+   * reaction needs.
+   */
+  sCis: "locked s-cis" | "can turn to s-cis" | "held s-trans";
+}
+
+/**
+ * A substituent on a carbon of an aromatic ring, with its textbook effect on
+ * electrophilic aromatic substitution.
+ */
+export interface AromaticSubstituent {
+  /** The carbon of the aromatic ring. */
+  ringAtom: number;
+  /** The first atom of the substituent, bonded to `ringAtom`. */
+  atom: number;
+  /** `ringAtom`, then `atom`. */
+  atoms: [number, number];
+  /** The effect on the rate, relative to benzene. */
+  effect:
+    | "strongly activating"
+    | "moderately activating"
+    | "weakly activating"
+    | "weakly deactivating"
+    | "moderately deactivating"
+    | "strongly deactivating";
+  /** The ring positions where the substituent directs an electrophile. */
+  directs: "ortho, para" | "meta";
+}
+
+/** A ring that a nucleophile can close by a bond to an electrophile. */
+export interface RingClosure {
+  nucleophile: number;
+  electrophile: number;
+  /** The nucleophile, then the electrophile. */
+  atoms: [number, number];
+  /** The size of the ring that forms, from 3 to 7. */
+  size: number;
+  /** The class by Baldwin's rules, with the size: `5-exo-tet`. */
+  mode: string;
+  /** Whether Baldwin's rules state that the closure is favoured. */
+  favoured: boolean;
+}
+
 /** The environment of a carbon. */
 export interface CarbonEnvironment {
   atom: number;
@@ -690,6 +787,11 @@ export interface Atom {
   charge: number;
   /** Its Gasteiger partial charge, in elementary charges. */
   partialCharge: number;
+  /**
+   * Its formal oxidation state: its charge if the two electrons of each bond
+   * go to the more electronegative atom, by Pauling's values.
+   */
+  oxidationState: number;
   /** A mass number, if one is stated. */
   isotope: number | null;
   /** The number of implicit hydrogens. */

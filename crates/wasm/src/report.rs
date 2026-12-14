@@ -7,7 +7,8 @@
 //! a viewer can highlight them in the drawing.
 
 use mm_algo::{
-    RingNumbering, cip_labels, compound_class, functional_groups, partial_charges, ring_numberings,
+    RingNumbering, cip_labels, compound_class, functional_groups, is_meso, oxidation_states,
+    partial_charges, ring_numberings,
 };
 use mm_bio::sequence::{CodonTable, NucleicKind};
 use mm_bio::{
@@ -22,7 +23,8 @@ use mm_draw::SvgStyle;
 use mm_layout::{Layout, WedgeStyle};
 use mm_parse::smiles::{self, Direction, Smiles};
 use mm_react::{
-    LeavingGroup, Reactant, ReactiveSite, acidity, carbons, leaving_groups, reactive_sites,
+    LeavingGroup, Reactant, ReactiveSite, acidity, alkenes, carbons, dienes, leaving_groups,
+    reactive_sites, ring_closures, substituents,
 };
 
 use crate::Json;
@@ -353,6 +355,7 @@ fn atoms(
 ) -> Json {
     let mol = parsed.molecule();
     let charges = partial_charges(mol).expect("SMILES states or infers every hydrogen count");
+    let oxidation = oxidation_states(mol).expect("SMILES states or infers every hydrogen count");
     let labels = cip_labels(mol).expect("SMILES states or infers every hydrogen count");
     let ranking = mol
         .canonical_ranking()
@@ -378,6 +381,7 @@ fn atoms(
             ("electronegativity", element.electronegativity().into()),
             ("charge", atom.charge.into()),
             ("partialCharge", hundredths(charges[id]).into()),
+            ("oxidationState", oxidation[id].into()),
             ("isotope", atom.isotope.into()),
             ("hydrogens", atom.hydrogens.into()),
             ("degree", atom.degree().into()),
@@ -501,8 +505,9 @@ fn geometry(geometry: Geometry) -> &'static str {
 }
 
 /// Returns the stereochemistry of the molecule: each tetrahedral centre,
-/// each double bond with a cis or trans configuration, and the number of
-/// stereo marks in the SMILES that apply to neither.
+/// each double bond with a cis or trans configuration, the number of stereo
+/// marks in the SMILES that apply to neither, and whether the molecule is a
+/// meso compound.
 fn stereo(parsed: &Smiles) -> Json {
     let mol = parsed.molecule();
     let name = |id: AtomId| label(mol, id);
@@ -588,6 +593,12 @@ fn stereo(parsed: &Smiles) -> Json {
         ("centres", Json::array(centres)),
         ("doubleBonds", Json::array(double_bonds)),
         ("marksNotInterpreted", (unused_atoms + unused_bonds).into()),
+        (
+            "meso",
+            is_meso(mol)
+                .expect("SMILES states or infers every hydrogen count")
+                .into(),
+        ),
     ])
 }
 
@@ -686,8 +697,9 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
 
 /// Returns the facts about the molecule that the rules of reactions use:
 /// the atoms that are likely to react as nucleophiles and as electrophiles,
-/// the acids and bases, the leaving groups and the environment of each
-/// carbon.
+/// the acids and bases, the leaving groups, the environment of each carbon,
+/// the π bonds, the substituents of aromatic rings and the rings that the
+/// molecule can close.
 fn reactivity(mol: &Molecule) -> Json {
     let reactant = Reactant::new(mol).expect("SMILES states or infers every hydrogen count");
     let found = reactive_sites(&reactant);
@@ -748,6 +760,60 @@ fn reactivity(mol: &Molecule) -> Json {
             Json::array(leaving_groups(&reactant).iter().map(leaving_group)),
         ),
         ("carbons", Json::array(carbons)),
+        ("piBonds", pi_bonds(mol, &reactant)),
+        (
+            "aromaticSubstituents",
+            Json::array(substituents(&reactant).iter().map(|found| {
+                Json::object([
+                    ("ringAtom", found.ring_atom.index().into()),
+                    ("atom", found.atom.index().into()),
+                    ("atoms", ids([&found.ring_atom, &found.atom])),
+                    ("effect", found.effect.name().into()),
+                    ("directs", found.directs.name().into()),
+                ])
+            })),
+        ),
+        (
+            "ringClosures",
+            Json::array(ring_closures(&reactant, &found).iter().map(|closure| {
+                Json::object([
+                    ("nucleophile", closure.nucleophile.index().into()),
+                    ("electrophile", closure.electrophile.index().into()),
+                    ("atoms", ids([&closure.nucleophile, &closure.electrophile])),
+                    ("size", closure.size.into()),
+                    ("mode", closure.to_string().into()),
+                    ("favoured", closure.favoured.into()),
+                ])
+            })),
+        ),
+    ])
+}
+
+/// Returns the C=C bonds that are not in an aromatic ring, and the
+/// conjugated dienes.
+fn pi_bonds(mol: &Molecule, reactant: &Reactant) -> Json {
+    let alkenes = alkenes(reactant).into_iter().map(|alkene| {
+        let (a, b) = mol.bond(alkene.bond).atoms();
+        Json::object([
+            ("bond", alkene.bond.index().into()),
+            ("atoms", ids([&a, &b])),
+            (
+                "label",
+                format!("{}={}", label(mol, a), label(mol, b)).into(),
+            ),
+            ("substitution", alkene.substitution.name().into()),
+            ("polarity", alkene.polarity.name().into()),
+        ])
+    });
+    let dienes = dienes(reactant).into_iter().map(|diene| {
+        Json::object([
+            ("atoms", ids(&diene.atoms)),
+            ("sCis", diene.s_cis.name().into()),
+        ])
+    });
+    Json::object([
+        ("alkenes", Json::array(alkenes)),
+        ("dienes", Json::array(dienes)),
     ])
 }
 
@@ -1318,6 +1384,71 @@ mod tests {
             "C=CC",
             r#"{"atom":0,"class":"vinylic","substitution":null,"adjacent":[],"bridgehead":false}"#,
         );
+    }
+
+    #[test]
+    fn the_report_gives_the_pi_bonds() {
+        has(
+            "C=CC(C)=O",
+            r#""alkenes":[{"bond":0,"atoms":[0,1],"label":"C#1=C#2","substitution":"monosubstituted","polarity":"electron-poor"}]"#,
+        );
+        // Isoprene can turn to s-cis, and cyclopentadiene is held s-cis.
+        has(
+            "CC(=C)C=C",
+            r#""dienes":[{"atoms":[2,1,3,4],"sCis":"can turn to s-cis"}]"#,
+        );
+        has(
+            "C1=CCC=C1",
+            r#""dienes":[{"atoms":[1,0,4,3],"sCis":"locked s-cis"}]"#,
+        );
+        has("CCO", r#""piBonds":{"alkenes":[],"dienes":[]}"#);
+    }
+
+    #[test]
+    fn the_report_gives_the_aromatic_substituents() {
+        has(
+            "COc1ccccc1",
+            r#""aromaticSubstituents":[{"ringAtom":2,"atom":1,"atoms":[2,1],"effect":"moderately activating","directs":"ortho, para"}]"#,
+        );
+        has(
+            "c1ccccc1[N+](=O)[O-]",
+            r#""effect":"strongly deactivating","directs":"meta""#,
+        );
+    }
+
+    #[test]
+    fn the_report_gives_the_ring_closures() {
+        has(
+            "OCCCCBr",
+            r#""ringClosures":[{"nucleophile":0,"electrophile":4,"atoms":[0,4],"size":5,"mode":"5-exo-tet","favoured":true}]"#,
+        );
+        has(
+            "C=CC(C)=O",
+            r#"{"nucleophile":4,"electrophile":0,"atoms":[4,0],"size":4,"mode":"4-endo-trig","favoured":false}"#,
+        );
+    }
+
+    #[test]
+    fn atoms_have_an_oxidation_state() {
+        let report = describe("CC(=O)O").to_string();
+        let states: Vec<&str> = report
+            .match_indices(r#""oxidationState":"#)
+            .map(|(at, key)| {
+                let rest = &report[at + key.len()..];
+                &rest[..rest.find(',').unwrap()]
+            })
+            .collect();
+        assert_eq!(states, ["-3", "3", "-2", "-2"]);
+    }
+
+    #[test]
+    fn the_stereo_says_whether_the_molecule_is_meso() {
+        has(
+            "O=C(O)[C@H](O)[C@H](O)C(=O)O",
+            r#""marksNotInterpreted":0,"meso":true"#,
+        );
+        has("O=C(O)[C@H](O)[C@@H](O)C(=O)O", r#""meso":false"#);
+        has("O=C(O)C(O)C(O)C(=O)O", r#""meso":false"#);
     }
 
     #[test]
