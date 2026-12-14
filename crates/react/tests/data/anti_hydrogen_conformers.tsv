@@ -1,0 +1,87 @@
+# RDKit 2026.09.3
+bromocyclohexane	BrC1CCCCC1	1-0-2:P 1-0-6:P	1-0-2:0.0:164 1-0-6:0.0:164
+cyclohexyl tosylate	Cc1ccc(cc1)S(=O)(=O)OC1CCCCC1	11-10-12:P 11-10-16:P	11-10-12:0.0:64 11-10-16:0.0:64
+cyclohexyl mesylate	CS(=O)(=O)OC1CCCCC1	5-4-10:P 5-4-6:P	5-4-10:0.2:64 5-4-6:0.2:63
+1-bromo-1-methylcyclohexane	CC1(Br)CCCCC1	1-2-0:P 1-2-3:P 1-2-7:P	1-2-0:0.0:180 1-2-3:0.0:167 1-2-7:0.0:167
+cis-4-tert-butylcyclohexyl bromide	Br[C@H]1CC[C@@H](C(C)(C)C)CC1	1-0-10:P 1-0-2:P	1-0-10:0.0:165 1-0-2:0.0:165
+trans-4-tert-butylcyclohexyl bromide	Br[C@H]1CC[C@H](C(C)(C)C)CC1	1-0-10:A 1-0-2:A	1-0-10:6.0:62 1-0-2:6.0:62
+cis-4-tert-butylcyclohexyl tosylate	Cc1ccc(cc1)S(=O)(=O)O[C@H]1CC[C@@H](C(C)(C)C)CC1	11-10-12:P 11-10-20:P	11-10-12:0.0:173 11-10-20:0.0:174
+trans-4-tert-butylcyclohexyl tosylate	Cc1ccc(cc1)S(=O)(=O)O[C@H]1CC[C@H](C(C)(C)C)CC1	11-10-12:A 11-10-20:A	11-10-12:5.8:63 11-10-20:5.8:64
+menthyl chloride	CC(C)[C@@H]1CC[C@@H](C)C[C@H]1Cl	9-10-3:A 9-10-8:A	9-10-3:58.2:60 9-10-8:5.0:59
+neomenthyl chloride	CC(C)[C@@H]1CC[C@@H](C)C[C@@H]1Cl	9-10-3:P 9-10-8:P	9-10-3:0.0:174 9-10-8:0.0:168
+menthyl tosylate	CC(C)[C@@H]1CC[C@@H](C)C[C@H]1OS(=O)(=O)c1ccc(C)cc1	9-10-3:A 9-10-8:A	9-10-3:56.6:57 9-10-8:4.2:63
+neomenthyl tosylate	CC(C)[C@@H]1CC[C@@H](C)C[C@@H]1OS(=O)(=O)c1ccc(C)cc1	9-10-3:P 9-10-8:P	9-10-3:0.0:179 9-10-8:0.0:175
+trans-2-methylcyclohexyl bromide	C[C@@H]1CCCC[C@H]1Br	6-7-1:A 6-7-5:P	6-7-1:inf:54 6-7-5:0.5:63
+cis-2-methylcyclohexyl bromide	C[C@@H]1CCCC[C@@H]1Br	6-7-1:P 6-7-5:P	6-7-1:0.0:172 6-7-5:0.0:165
+trans-2-methylcyclohexyl tosylate	C[C@@H]1CCCC[C@H]1OS(=O)(=O)c1ccc(C)cc1	6-7-1:A 6-7-5:P	6-7-1:56.3:54 6-7-5:1.5:63
+cis-2-methylcyclohexyl tosylate	C[C@@H]1CCCC[C@@H]1OS(=O)(=O)c1ccc(C)cc1	6-7-1:P 6-7-5:P	6-7-1:0.0:177 6-7-5:0.0:173
+trans-2-phenylcyclohexyl bromide	c1ccc(cc1)[C@@H]1CCCC[C@H]1Br	11-12-10:P 11-12-6:A	11-12-10:1.4:63 11-12-6:inf:55
+cis-2-phenylcyclohexyl bromide	c1ccc(cc1)[C@@H]1CCCC[C@@H]1Br	11-12-10:P 11-12-6:P	11-12-10:0.0:165 11-12-6:0.0:176
+trans-1,2-dibromocyclohexane	Br[C@@H]1CCCC[C@H]1Br	1-0-2:P 1-0-6:A 6-7-1:A 6-7-5:P	1-0-2:0.0:163 1-0-6:65.2:45 6-7-1:65.2:45 6-7-5:0.0:163
+cis-1,2-dibromocyclohexane	Br[C@@H]1CCCC[C@@H]1Br	1-0-2:P 1-0-6:P 6-7-1:P 6-7-5:P	1-0-2:0.0:166 1-0-6:0.0:171 6-7-1:0.0:58 6-7-5:0.0:61
+cis-3-methylcyclohexyl bromide	C[C@@H]1CCC[C@H](Br)C1	5-6-4:P 5-6-7:A	5-6-4:3.4:62 5-6-7:7.8:62
+trans-3-methylcyclohexyl bromide	C[C@@H]1CCC[C@@H](Br)C1	5-6-4:P 5-6-7:P	5-6-4:0.0:164 5-6-7:0.0:164
+cis-2-tert-butylcyclohexyl bromide	CC(C)(C)[C@@H]1CCCC[C@@H]1Br	9-10-4:P 9-10-8:P	9-10-4:0.0:178 9-10-8:0.0:166
+trans-2-tert-butylcyclohexyl bromide	CC(C)(C)[C@@H]1CCCC[C@H]1Br	9-10-4:A 9-10-8:P	9-10-4:89.8:32 9-10-8:0.0:162
+beta-hexachlorocyclohexane	Cl[C@H]1[C@H](Cl)[C@@H](Cl)[C@H](Cl)[C@@H](Cl)[C@@H]1Cl	1-0-10:A 1-0-2:A 10-11-1:A 10-11-8:A 2-3-1:A 2-3-4:A 4-5-2:A 4-5-6:A 6-7-4:A 6-7-8:A 8-9-10:A 8-9-6:A	1-0-10:inf:52 1-0-2:inf:52 10-11-1:inf:52 10-11-8:inf:52 2-3-1:inf:52 2-3-4:inf:52 4-5-2:inf:52 4-5-6:57.7:52 6-7-4:inf:52 6-7-8:inf:52 8-9-10:inf:52 8-9-6:57.7:52
+lindane	Cl[C@H]1[C@H](Cl)[C@@H](Cl)[C@@H](Cl)[C@H](Cl)[C@H]1Cl	1-0-10:P 1-0-2:A 10-11-1:P 10-11-8:A 2-3-1:A 2-3-4:A 4-5-2:A 4-5-6:P 6-7-4:P 6-7-8:A 8-9-10:A 8-9-6:A	1-0-10:0.0:60 1-0-2:74.9:58 10-11-1:0.0:167 10-11-8:74.9:48 2-3-1:81.9:56 2-3-4:76.7:56 4-5-2:74.9:58 4-5-6:0.0:60 6-7-4:0.0:167 6-7-8:74.9:48 8-9-10:81.9:47 8-9-6:81.9:47
+trans-2-bromo-5-tert-butyl-1,1-dimethylcyclohexane	CC1(C)C[C@@H](C(C)(C)C)CC[C@@H]1Br	11-12-10:A	11-12-10:8.2:60
+bromocyclopentane	BrC1CCCC1	1-0-2:P 1-0-5:P	1-0-2:0.0:160 1-0-5:0.0:160
+cyclopentyl tosylate	Cc1ccc(cc1)S(=O)(=O)OC1CCCC1	11-10-12:P 11-10-15:P	11-10-12:0.0:166 11-10-15:0.0:164
+trans-2-methylcyclopentyl bromide	C[C@@H]1CCC[C@H]1Br	5-6-1:A 5-6-4:P	5-6-1:inf:20 5-6-4:0.8:133
+cis-2-methylcyclopentyl bromide	C[C@@H]1CCC[C@@H]1Br	5-6-1:P 5-6-4:P	5-6-1:0.0:168 5-6-4:0.0:157
+trans-2-methylcyclopentyl tosylate	C[C@@H]1CCC[C@H]1OS(=O)(=O)c1ccc(C)cc1	5-6-1:A 5-6-4:P	5-6-1:69.8:45 5-6-4:0.7:90
+cis-2-methylcyclopentyl tosylate	C[C@@H]1CCC[C@@H]1OS(=O)(=O)c1ccc(C)cc1	5-6-1:P 5-6-4:P	5-6-1:0.0:171 5-6-4:0.0:162
+trans-1,2-dibromocyclopentane	Br[C@@H]1CCC[C@H]1Br	1-0-2:P 1-0-5:A 5-6-1:A 5-6-4:P	1-0-2:0.1:152 1-0-5:56.5:40 5-6-1:56.5:40 5-6-4:0.1:152
+cis-1,2-dibromocyclopentane	Br[C@@H]1CCC[C@@H]1Br	1-0-2:P 1-0-5:P 5-6-1:P 5-6-4:P	1-0-2:0.0:81 1-0-5:0.0:72 5-6-1:0.0:168 5-6-4:0.0:158
+trans-2-phenylcyclopentyl tosylate	c1ccc(cc1)[C@@H]1CCC[C@H]1OS(=O)(=O)c1ccc(C)cc1	10-11-6:A 10-11-9:P	10-11-6:65.7:24 10-11-9:0.6:82
+bromocyclobutane	BrC1CCC1	1-0-2:P 1-0-4:P	1-0-2:1.7:100 1-0-4:1.7:100
+trans-2-methylcyclobutyl bromide	C[C@@H]1CC[C@H]1Br	4-5-1:A 4-5-3:P	4-5-1:inf:31 4-5-3:2.8:100
+cis-2-methylcyclobutyl bromide	C[C@@H]1CC[C@@H]1Br	4-5-1:P 4-5-3:P	4-5-1:0.8:104 4-5-3:1.4:98
+bromocycloheptane	BrC1CCCCCC1	1-0-2:P 1-0-7:P	1-0-2:0.4:150 1-0-7:0.4:74
+trans-2-methylcycloheptyl bromide	C[C@@H]1CCCCC[C@H]1Br	7-8-1:A 7-8-6:P	7-8-1:28.5:36 7-8-6:0.1:155
+cis-2-methylcycloheptyl bromide	C[C@@H]1CCCCC[C@@H]1Br	7-8-1:P 7-8-6:P	7-8-1:0.7:39 7-8-6:0.7:64
+bromocyclooctane	BrC1CCCCCCC1	1-0-2:P 1-0-8:P	1-0-2:0.2:61 1-0-8:0.2:154
+trans-2-methylcyclooctyl bromide	C[C@@H]1CCCCCC[C@H]1Br	8-9-1:A 8-9-7:P	8-9-1:14.1:42 8-9-7:0.6:96
+cis-2-methylcyclooctyl bromide	C[C@@H]1CCCCCC[C@@H]1Br	8-9-1:P 8-9-7:P	8-9-1:0.2:50 8-9-7:2.1:62
+cis-1,2-dibromocyclooctane	Br[C@@H]1CCCCCC[C@@H]1Br	1-0-2:P 1-0-8:P 8-9-1:P 8-9-7:P	1-0-2:2.0:61 1-0-8:0.0:47 8-9-1:0.0:176 8-9-7:2.0:73
+trans-2-methylcyclononyl bromide	C[C@@H]1CCCCCCC[C@H]1Br	9-10-1:A 9-10-8:P	9-10-1:6.8:56 9-10-8:0.1:125
+cis-2-methylcyclononyl bromide	C[C@@H]1CCCCCCC[C@@H]1Br	9-10-1:P 9-10-8:P	9-10-1:1.3:55 9-10-8:3.2:134
+cyclodecyl tosylate	Cc1ccc(cc1)S(=O)(=O)OC1CCCCCCCCC1	11-10-12:P 11-10-20:P	11-10-12:0.0:176 11-10-20:0.2:63
+trans-2-methylcyclodecyl bromide	C[C@@H]1CCCCCCCC[C@H]1Br	10-11-1:P 10-11-9:P	10-11-1:1.3:52 10-11-9:0.6:150
+cis-2-methylcyclodecyl bromide	C[C@@H]1CCCCCCCC[C@@H]1Br	10-11-1:P 10-11-9:P	10-11-1:0.4:49 10-11-9:0.5:64
+cis-1,2-dibromocyclodecane	Br[C@@H]1CCCCCCCC[C@@H]1Br	1-0-10:P 1-0-2:P 10-11-1:P 10-11-9:P	1-0-10:0.0:46 1-0-2:0.6:63 10-11-1:0.0:176 10-11-9:0.1:61
+trans-2-methylcyclododecyl bromide	C[C@@H]1CCCCCCCCCC[C@H]1Br	12-13-11:P 12-13-1:P	12-13-11:0.5:68 12-13-1:0.0:174
+cis-2-methylcyclododecyl bromide	C[C@@H]1CCCCCCCCCC[C@@H]1Br	12-13-11:P 12-13-1:P	12-13-11:0.1:154 12-13-1:2.8:46
+endo-2-norbornyl bromide	Br[C@@H]1C[C@@H]2CC[C@H]1C2	1-0-2:A 1-0-6:A	1-0-2:14.8:114 1-0-6:48.9:73
+exo-2-norbornyl bromide	Br[C@H]1C[C@@H]2CC[C@H]1C2	1-0-2:A 1-0-6:A	1-0-2:12.3:118 1-0-6:67.8:39
+endo-2-norbornyl tosylate	Cc1ccc(cc1)S(=O)(=O)O[C@@H]1C[C@@H]2CC[C@H]1C2	11-10-12:A 11-10-16:A	11-10-12:9.5:121 11-10-16:40.5:79
+exo-2-norbornyl tosylate	Cc1ccc(cc1)S(=O)(=O)O[C@H]1C[C@@H]2CC[C@H]1C2	11-10-12:A 11-10-16:A	11-10-12:8.6:123 11-10-16:69.5:42
+exo-3-methyl-endo-2-norbornyl bromide	C[C@H]1[C@@H]2CC[C@@H](C2)[C@@H]1Br	7-8-1:A 7-8-5:A	7-8-1:inf:13 7-8-5:52.5:72
+endo-3-methyl-endo-2-norbornyl bromide	C[C@@H]1[C@@H]2CC[C@@H](C2)[C@@H]1Br	7-8-1:A 7-8-5:A	7-8-1:11.7:120 7-8-5:52.2:70
+trans-decalin-2-yl bromide, Br cis to H-8a	Br[C@@H]1CC[C@@H]2CCCC[C@H]2C1	1-0-10:P 1-0-2:P	1-0-10:0.0:164 1-0-2:0.0:164
+trans-decalin-2-yl bromide, Br trans to H-8a	Br[C@H]1CC[C@@H]2CCCC[C@H]2C1	1-0-10:A 1-0-2:A	1-0-10:8.6:62 1-0-2:6.6:62
+cis-decalin-2-yl bromide, Br trans to H-8a	Br[C@@H]1CC[C@@H]2CCCC[C@@H]2C1	1-0-10:A 1-0-2:A	1-0-10:10.3:62 1-0-2:6.5:63
+cis-decalin-2-yl bromide, Br cis to H-8a	Br[C@H]1CC[C@@H]2CCCC[C@@H]2C1	1-0-10:P 1-0-2:P	1-0-10:0.2:62 1-0-2:0.2:62
+cis-decalin-1-yl bromide, Br trans to H-8a	Br[C@@H]1CCC[C@@H]2CCCC[C@H]12	1-0-10:A 1-0-2:A	1-0-10:5.0:62 1-0-2:5.0:61
+cis-decalin-1-yl bromide, Br cis to H-8a	Br[C@H]1CCC[C@@H]2CCCC[C@H]12	1-0-10:A 1-0-2:P	1-0-10:96.5:42 1-0-2:0.0:163
+trans-decalin-1-yl bromide, Br cis to H-8a	Br[C@@H]1CCC[C@@H]2CCCC[C@@H]12	1-0-10:A 1-0-2:A	1-0-10:inf:55 1-0-2:5.0:63
+trans-decalin-1-yl bromide, Br trans to H-8a	Br[C@H]1CCC[C@@H]2CCCC[C@@H]12	1-0-10:P 1-0-2:P	1-0-10:0.0:173 1-0-2:0.0:165
+3-beta-chloro-5-alpha-cholestane	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC[C@H]4C[C@@H](Cl)CC[C@]4(C)[C@H]3CC[C@]12C	17-18-16:A 17-18-19:A	17-18-16:15.2:63 17-18-19:8.5:64
+3-alpha-chloro-5-alpha-cholestane	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC[C@H]4C[C@H](Cl)CC[C@]4(C)[C@H]3CC[C@]12C	17-18-16:P 17-18-19:P	17-18-16:0.0:165 17-18-19:0.0:164
+5-alpha-cholestan-3-beta-yl tosylate	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC[C@H]4C[C@@H](OS(=O)(=O)c5ccc(C)cc5)CC[C@]4(C)[C@H]3CC[C@]12C	17-18-16:A 17-18-29:A	17-18-16:11.8:66 17-18-29:7.3:66
+5-alpha-cholestan-3-alpha-yl tosylate	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC[C@H]4C[C@H](OS(=O)(=O)c5ccc(C)cc5)CC[C@]4(C)[C@H]3CC[C@]12C	17-18-16:P 17-18-29:P	17-18-16:0.0:170 17-18-29:0.0:169
+2-beta,3-alpha-dibromo-5-alpha-cholestane	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC[C@H]4C[C@H](Br)[C@@H](Br)C[C@]4(C)[C@H]3CC[C@]12C	17-18-16:P 17-18-19:A 19-20-17:A 19-20-21:P	17-18-16:0.0:161 17-18-19:70.7:38 19-20-17:68.3:36 19-20-21:0.3:154
+2-bromobutane	CC[C@@H](C)Br	2-4-1:P 2-4-3:P	2-4-1:0.0:169 2-4-3:0.0:178
+2-bromo-2-methylbutane	CCC(C)(C)Br	2-5-1:P 2-5-3:P 2-5-4:P	2-5-1:0.1:58 2-5-3:0.0:176 2-5-4:0.0:176
+3-bromo-2,4-dimethylpentane	CC(C)C(Br)C(C)C	3-4-1:P 3-4-5:P	3-4-1:0.0:178 3-4-5:0.0:52
+3-bromo-2,2,4-trimethylpentane	CC(C)[C@@H](Br)C(C)(C)C	3-4-1:P	3-4-1:0.0:174
+3-bromo-3-isopropyl-2,4-dimethylpentane	CC(C)C(Br)(C(C)C)C(C)C	3-4-1:P 3-4-5:P 3-4-8:P	3-4-1:0.1:48 3-4-5:0.1:48 3-4-8:0.1:48
+meso-2,3-dibromobutane	C[C@@H](Br)[C@H](C)Br	1-2-0:P 1-2-3:P 3-5-1:P 3-5-4:P	1-2-0:0.0:172 1-2-3:0.4:64 3-5-1:0.4:64 3-5-4:0.0:172
+(2R,3R)-2,3-dibromobutane	C[C@@H](Br)[C@@H](C)Br	1-2-0:P 1-2-3:P 3-5-1:P 3-5-4:P	1-2-0:0.0:180 1-2-3:1.9:47 3-5-1:1.9:47 3-5-4:0.0:180
+meso-1,2-dibromo-1,2-diphenylethane	Br[C@@H](c1ccccc1)[C@H](Br)c1ccccc1	1-0-8:P 8-9-1:P	1-0-8:1.9:66 8-9-1:1.9:66
+(1R,2R)-1,2-dibromo-1,2-diphenylethane	Br[C@@H](c1ccccc1)[C@@H](Br)c1ccccc1	1-0-8:P 8-9-1:P	1-0-8:3.6:46 8-9-1:3.6:46
+(1R,2S)-1-bromo-1,2-diphenylpropane	C[C@H](c1ccccc1)[C@@H](Br)c1ccccc1	8-9-1:P	8-9-1:2.1:57
+(1R,2R)-1-bromo-1,2-diphenylpropane	C[C@@H](c1ccccc1)[C@@H](Br)c1ccccc1	8-9-1:P	8-9-1:1.6:56
+2-butyl tosylate	CC[C@@H](C)OS(=O)(=O)c1ccc(C)cc1	2-4-1:P 2-4-3:P	2-4-1:0.0:175 2-4-3:0.0:179
+2-bromo-3,3-dimethylbutane	C[C@@H](Br)C(C)(C)C	1-2-0:P	1-2-0:0.0:174

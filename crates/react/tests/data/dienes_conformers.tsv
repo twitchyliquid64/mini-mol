@@ -1,0 +1,148 @@
+# RDKit 2026.09.3
+butadiene	C=CC=C	0-1-2-3:R	0-1-2-3:-180:2.5:0.0:180-180	C=CC=C
+cyclopentadiene	C1=CCC=C1	1-0-4-3:L	1-0-4-3:-0:0.0:inf:0-0	C1=CCC=C1
+simvastatin	CCC(C)(C)C(=O)O[C@H]1C[C@@H](C)C=C2C=C[C@H](C)[C@H](CC[C@@H]3C[C@@H](O)CC(=O)O3)[C@@H]12	12-13-14-15:I	12-13-14-15:177:64.4:0.0:174-180	CCC(C)(C)C(=O)O[C@H]1C[C@@H](C)C=C2C=C[C@H](C)[C@H](CC[C@@H]3C[C@@H](O)CC(=O)O3)[C@H]21
+pravastatin	CC[C@H](C)C(=O)O[C@H]1C[C@@H](O)C=C2C=C[C@H](C)[C@H](CC[C@@H](O)C[C@@H](O)CC(=O)O)[C@@H]12	11-12-13-14:I	11-12-13-14:179:64.0:0.0:172-179	CC[C@H](C)C(=O)O[C@H]1C[C@@H](O)C=C2C=C[C@H](C)[C@H](CC[C@@H](O)C[C@@H](O)CC(=O)O)[C@H]21
+rifampicin	CO[C@H]1/C=C/O[C@@]2(C)Oc3c(C2=O)c2c(O)c(/C=N/N4CCN(C)CC4)c(NC(=O)/C(C)=C\C=C\[C@H](C)[C@H](O)[C@@H](C)[C@@H](O)[C@@H](C)[C@H](OC(C)=O)[C@@H]1C)c(O)c2c(O)c3C	30-32-33-34:R	30-32-33-34:175:0.9:0.0:52-176	CO[C@H]1/C=C/O[C@@]2(C)Oc3c(C)c(O)c4c(O)c(c(/C=N/N5CCN(C)CC5)c(O)c4c3C2=O)NC(=O)/C(C)=C\C=C\[C@H](C)[C@H](O)[C@@H](C)[C@@H](O)[C@@H](C)[C@H](OC(C)=O)[C@@H]1C
+ivermectin aglycone	CC[C@H](C)[C@H]1O[C@@]2(CC[C@@H]1C)C[C@@H]1C[C@@H](C/C=C(C)/[C@@H](O)[C@@H](C)/C=C/C=C3\CO[C@@H]4[C@H](O)C(C)=C[C@@H](C(=O)O1)[C@]34O)O2	23-24-25-26:R	23-24-25-26:-180:2.9:0.0:61-180	CC[C@H](C)[C@H]1O[C@@]2(CC[C@@H]1C)C[C@@H]1C[C@@H](C/C=C(\C)[C@@H](O)[C@@H](C)/C=C/C=C3\CO[C@@H]4[C@H](O)C(C)=C[C@@H](C(=O)O1)[C@]34O)O2
+thiophene oxide	O=S1C=CC=C1	2-3-4-5:L	2-3-4-5:0:0.0:inf:0-0	O=S1C=CC=C1
+beta-carotene	CC1=C(/C=C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=C/C=C(C)/C=C/C2=C(C)CCCC2(C)C)C(C)(C)CCC1	1-2-3-4:L 10-12-13-14:R 13-14-15-16:R 15-16-18-19:R 18-19-20-21:R 20-21-23-24:R 23-24-25-26:L 3-4-5-7:R 5-7-8-9:R 8-9-10-12:R	1-2-3-4:69:2.4:inf:67-69 10-12-13-14:-180:3.1:0.0:58-180 13-14-15-16:-180:3.1:0.0:58-180 15-16-18-19:-180:3.2:0.0:50-180 18-19-20-21:180:3.1:0.0:60-180 20-21-23-24:-180:1.7:0.0:51-180 23-24-25-26:69:2.4:inf:67-69 3-4-5-7:-180:1.7:0.0:49-180 5-7-8-9:180:3.1:0.0:59-180 8-9-10-12:-180:3.7:0.0:50-180	CC1=C(/C=C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=C/C=C(C)/C=C/C2=C(C)CCCC2(C)C)C(C)(C)CCC1
+retinol	CC1=C(/C=C/C(C)=C/C=C/C(C)=C/CO)C(C)(C)CCC1	1-2-3-4:L 3-4-5-7:R 5-7-8-9:R 8-9-10-12:R	1-2-3-4:69:2.3:inf:67-69 3-4-5-7:-180:1.7:0.0:50-180 5-7-8-9:180:3.2:0.0:59-180 8-9-10-12:180:1.7:0.0:179-180	CC1=C(/C=C/C(C)=C/C=C/C(C)=C/CO)C(C)(C)CCC1
+vitamin d3	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2/C(=C/C=C3/C[C@@H](O)CCC3=C)CCC[C@]12C	12-13-14-15:I 14-15-21-22:L	12-13-14-15:176:8.2:0.0:171-178 14-15-21-22:-59:1.5:inf:46-61	C=C1CC[C@H](O)C/C1=C/C=C1\CCC[C@]2(C)[C@@H]([C@H](C)CCCC(C)C)CC[C@@H]12
+heme b	CC1=C(CCC(=O)O)c2cc3[n-]c(cc4nc(cc5[n-]c(cc1n2)c(C)c5C=C)c(C)c4C=C)c(C)c3CCC(=O)O.[Fe+2]	29-31-32-33:R	29-31-32-33:-54:0.7:0.0:53-135	C=CC1=C(C)c2cc3[n-]c(cc4nc(cc5[n-]c(cc1n2)c(C)c5CCC(=O)O)C(CCC(=O)O)=C4C)c(C)c3C=C.[Fe+2]
+pentalene	C1=CC2=CC=CC2=C1	0-1-2-3:I 1-0-7-6:L 2-3-4-5:L 3-2-6-7:I 4-5-6-7:I	0-1-2-3:-180:50.5:0.0:180-180 1-0-7-6:0:0.0:inf:0-0 2-3-4-5:0:0.0:inf:0-0 3-2-6-7:180:172.2:0.0:180-180 4-5-6-7:-180:50.5:0.0:180-180	C1=CC2=CC=CC2=C1
+fulvene	C=C1C=CC=C1	0-1-2-3:I 0-1-5-4:I 2-3-4-5:L	0-1-2-3:-180:83.2:0.0:180-180 0-1-5-4:-180:83.2:0.0:180-180 2-3-4-5:0:0.0:inf:0-0	C=C1C=CC=C1
+cyclooctatetraene	C1=CC=CC=CC=C1	0-1-2-3:L 1-0-7-6:L 2-3-4-5:L 4-5-6-7:L	0-1-2-3:-55:1.3:inf:55-55 1-0-7-6:55:1.3:inf:55-55 2-3-4-5:55:1.3:inf:55-55 4-5-6-7:-55:1.3:inf:55-55	C1=CC=CC=CC=C1
+silole	C[Si]1(C)C=CC=C1	3-4-5-6:L	3-4-5-6:0:0.0:inf:0-0	C[Si]1(C)C=CC=C1
+2,4-hexadiene	CC=CC=CC	1-2-3-4:R	1-2-3-4:180:2.5:0.0:180-180	C/C=C/C=C/C
+2,4-hexadiene ez	C/C=C/C=C\C	1-2-3-4:R	1-2-3-4:180:3.2:0.0:180-180	C/C=C\C=C\C
+cyclohexene with an exocyclic double bond	C=C1C=CCCC1	0-1-2-3:I	0-1-2-3:-172:54.5:0.0:172-172	C=C1C=CCCC1
+1,3-butadiene	C=CC=C	0-1-2-3:R	0-1-2-3:-180:2.5:0.0:180-180	C=CC=C
+isoprene	CC(=C)C=C	2-1-3-4:R	2-1-3-4:180:2.1:0.0:180-180	C=CC(=C)C
+(E)-1,3-pentadiene	C/C=C/C=C	1-2-3-4:R	1-2-3-4:-180:2.5:0.0:180-180	C=C/C=C/C
+2,3-dimethylbutadiene	CC(=C)C(C)=C	2-1-3-5:R	2-1-3-5:180:0.3:0.1:180-180	C=C(C)C(=C)C
+1,3,5-hexatriene	C=CC=CC=C	0-1-2-3:R 2-3-4-5:R	0-1-2-3:-180:2.5:0.0:45-180 2-3-4-5:-180:2.5:0.0:180-180	C=C/C=C/C=C
+3-methylenepenta-1,4-diene	C=CC(=C)C=C	0-1-2-3:R 3-2-4-5:R	0-1-2-3:145:0.0:0.6:145-145 3-2-4-5:145:0.0:0.6:145-145	C=CC(=C)C=C
+myrcene	CC(C)=CCCC(=C)C=C	7-6-8-9:R	7-6-8-9:177:1.7:0.0:47-180	C=CC(=C)CCC=C(C)C
+(E)-beta-ocimene	CC(C)=CC/C=C(\C)C=C	5-6-8-9:R	5-6-8-9:178:1.8:0.0:178-179	C=C/C(C)=C/CC=C(C)C
+1,3-cyclohexadiene	C1=CCCC=C1	1-0-5-4:L	1-0-5-4:-7:0.0:inf:0-7	C1=CCCC=C1
+1,3-cycloheptadiene	C1=CCCCC=C1	1-0-6-5:L	1-0-6-5:-0:0.0:inf:0-43	C1=CCCCC=C1
+1,3-cyclooctadiene	C1=CCCCCC=C1	1-0-7-6:L	1-0-7-6:-56:1.6:inf:46-56	C1=CCCCCC=C1
+cycloheptatriene	C1=CCC=CC=C1	1-0-6-5:L 3-4-5-6:L	1-0-6-5:-25:0.0:inf:25-25 3-4-5-6:25:0.0:inf:25-25	C1=CC=CCC=C1
+alpha-terpinene	CC(C)C1=CC=C(C)CC1	3-4-5-6:L	3-4-5-6:-11:0.0:inf:11-13	CC1=CC=C(C(C)C)CC1
+alpha-phellandrene	CC(C)C1CC=C(C)C=C1	5-6-8-9:L	5-6-8-9:11:0.0:inf:10-16	CC1=CC[C@@H](C(C)C)C=C1
+beta-phellandrene	CC(C)C1CCC(=C)C=C1	7-6-8-9:I	7-6-8-9:-171:58.0:0.0:170-175	C=C1C=C[C@H](C(C)C)CC1
+3-methylenecyclohexene	C=C1CCCC=C1	0-1-6-5:I	0-1-6-5:-172:54.5:0.0:172-172	C=C1C=CCCC1
+1,2-dimethylenecyclohexane	C=C1CCCCC1=C	0-1-6-7:L	0-1-6-7:-50:0.4:inf:24-50	C=C1CCCCC1=C
+1-vinylcyclohexene	C=CC1=CCCCC1	0-1-2-3:R	0-1-2-3:176:1.9:0.0:176-176	C=CC1=CCCCC1
+1,1'-bi(cyclohexenyl)	C1CCC(=CC1)C1=CCCCC1	4-3-6-7:R	4-3-6-7:-56:0.5:1.0:56-180	C1=C(C2=CCCCC2)CCCC1
+cholesta-3,5-diene	CC(C)CCCC(C)C1CCC2C3CC=C4C=CCCC4(C)C3CCC12C	14-15-16-17:I	14-15-16-17:-172:61.4:0.0:171-172	CC(C)CCC[C@H](C)[C@@H]1CC[C@@H]2[C@@H]3CC=C4C=CCC[C@]4(C)[C@@H]3CC[C@@]21C
+ergosterol	CC(C)C(C)/C=C/C(C)C1CCC2C3=CC=C4CC(O)CCC4(C)C3CCC12C	13-14-15-16:L	13-14-15-16:11:0.0:inf:10-17	CC(C)[C@H](C)/C=C/[C@H](C)[C@@H]1CC[C@@H]2C3=CC=C4C[C@H](O)CC[C@]4(C)[C@@H]3CC[C@@]21C
+levopimaric acid	CC(C)C1=CC2=CCC3C(C)(CCCC3(C)C(=O)O)C2CC1	3-4-5-6:I	3-4-5-6:154:50.5:0.0:154-155	CC(C)C1=CC2=CC[C@@H]3[C@](C)(CCC[C@]3(C)C(=O)O)[C@@H]2CC1
+abietic acid	CC(C)C1=CC2=CCC3C(C)(CCCC3(C)C(=O)O)C2CC1	3-4-5-6:I	3-4-5-6:154:50.5:0.0:154-155	CC(C)C1=CC2=CC[C@@H]3[C@](C)(CCC[C@]3(C)C(=O)O)[C@@H]2CC1
+vitamin D3	CC(C)CCCC(C)C1CCC2/C(=C/C=C3/CC(O)CCC3=C)CCCC12C	12-13-14-15:I 14-15-21-22:L	12-13-14-15:177:5.5:0.0:174-177 14-15-21-22:-60:1.6:inf:58-60	C=C1CC[C@@H](O)C/C1=C/C=C1\CCC[C@@]2(C)[C@@H]1CC[C@H]2[C@@H](C)CCCC(C)C
+danishefsky diene	COC=CC(=C)O[Si](C)(C)C	2-3-4-5:R	2-3-4-5:172:0.6:0.0:172-180	C=C(/C=C/OC)O[Si](C)(C)C
+2-methoxybutadiene	COC(=C)C=C	3-2-4-5:R	3-2-4-5:-180:1.5:0.0:180-180	C=CC(=C)OC
+sorbic acid	C/C=C/C=C/C(=O)O	1-2-3-4:R	1-2-3-4:-180:2.3:0.0:180-180	C/C=C/C=C/C(=O)O
+spiro diene	C1=CC2(C=C1)CCCC2	1-0-4-3:L	1-0-4-3:-0:0.0:inf:0-0	C1=CC2(C=C1)CCCC2
+(Z)-1,3-pentadiene	C/C=C\C=C	1-2-3-4:R	1-2-3-4:-180:3.2:0.0:180-180	C=C/C=C\C
+(E,E)-2,4-hexadiene	C/C=C/C=C/C	1-2-3-4:R	1-2-3-4:180:2.5:0.0:180-180	C/C=C/C=C/C
+(E,Z)-2,4-hexadiene	C/C=C/C=C\C	1-2-3-4:R	1-2-3-4:180:3.2:0.0:180-180	C/C=C\C=C\C
+(Z,Z)-2,4-hexadiene	C/C=C\C=C/C	1-2-3-4:R	1-2-3-4:180:4.3:0.0:180-180	C/C=C\C=C/C
+4-methyl-1,3-pentadiene	CC(C)=CC=C	1-3-4-5:R	1-3-4-5:180:3.3:0.0:180-180	C=CC=C(C)C
+2,4-dimethyl-1,3-pentadiene	CC(C)=CC(C)=C	1-3-4-6:R	1-3-4-6:171:0.9:1.8:171-171	C=C(C)C=C(C)C
+2,5-dimethyl-2,4-hexadiene	CC(C)=CC=C(C)C	1-3-4-5:R	1-3-4-5:180:4.3:0.0:180-180	CC(C)=CC=C(C)C
+(E)-2-methyl-1,3-pentadiene	C/C=C/C(C)=C	1-2-3-5:R	1-2-3-5:-180:2.1:0.0:180-180	C=C(C)/C=C/C
+(Z)-3-methyl-1,3-pentadiene	C/C=C(/C)C=C	1-2-4-5:R	1-2-4-5:-180:2.5:0.0:180-180	C=C/C(C)=C\C
+(E,E)-3,4-dimethyl-2,4-hexadiene	C/C=C(\C)/C(C)=C/C	1-2-4-6:L	1-2-4-6:-63:1.0:inf:63-63	C/C=C(C)/C(C)=C/C
+2-tert-butyl-1,3-butadiene	CC(C)(C)C(=C)C=C	5-4-6-7:R	5-4-6-7:180:0.2:2.6:180-180	C=CC(=C)C(C)(C)C
+2,3-di-tert-butyl-1,3-butadiene	C=C(C(C)(C)C)C(=C)C(C)(C)C	0-1-6-7:I	0-1-6-7:93:11.1:0.0:93-93	C=C(C(=C)C(C)(C)C)C(C)(C)C
+2,3-diphenyl-1,3-butadiene	C=C(c1ccccc1)C(=C)c1ccccc1	0-1-8-9:R	0-1-8-9:180:0.5:0.0:180-180	C=C(C(=C)c1ccccc1)c1ccccc1
+(E)-1-phenyl-1,3-butadiene	C=C/C=C/c1ccccc1	0-1-2-3:R	0-1-2-3:180:2.4:0.0:180-180	C=C/C=C/c1ccccc1
+(E,E)-1,4-diphenyl-1,3-butadiene	c1ccc(cc1)/C=C/C=C/c1ccccc1	6-7-8-9:R	6-7-8-9:179:2.3:0.0:179-180	C(/C=C/c1ccccc1)=C\c1ccccc1
+1,1-diphenyl-1,3-butadiene	C=CC=C(c1ccccc1)c1ccccc1	0-1-2-3:R	0-1-2-3:178:3.6:0.0:178-178	C=CC=C(c1ccccc1)c1ccccc1
+(E)-1-methoxy-1,3-butadiene	CO/C=C/C=C	2-3-4-5:R	2-3-4-5:-180:2.7:0.0:180-180	C=C/C=C/OC
+(E)-1-acetoxy-1,3-butadiene	CC(=O)O/C=C/C=C	4-5-6-7:R	4-5-6-7:-180:2.6:0.0:180-180	C=C/C=C/OC(C)=O
+(E)-1-(trimethylsilyloxy)-1,3-butadiene	C[Si](C)(C)O/C=C/C=C	5-6-7-8:R	5-6-7-8:180:2.4:0.0:180-180	C=C/C=C/O[Si](C)(C)C
+2-(trimethylsilyloxy)-1,3-butadiene	C=CC(=C)O[Si](C)(C)C	0-1-2-3:R	0-1-2-3:173:0.9:0.0:173-180	C=CC(=C)O[Si](C)(C)C
+(E)-Danishefsky diene	CO/C=C/C(=C)O[Si](C)(C)C	2-3-4-5:R	2-3-4-5:172:0.6:0.0:172-180	C=C(/C=C/OC)O[Si](C)(C)C
+(E)-Rawal diene	CN(C)/C=C/C(=C)O[Si](C)(C)C(C)(C)C	3-4-5-6:R	3-4-5-6:172:0.9:0.0:170-172	C=C(/C=C/N(C)C)O[Si](C)(C)C(C)(C)C
+chloroprene	C=CC(Cl)=C	0-1-2-4:R	0-1-2-4:-180:0.5:0.0:180-180	C=CC(=C)Cl
+hexachlorobutadiene	ClC(Cl)=C(Cl)C(Cl)=C(Cl)Cl	1-3-5-7:I	1-3-5-7:83:6.7:inf:83-83	ClC(Cl)=C(Cl)C(Cl)=C(Cl)Cl
+methyl (E,E)-sorbate	C/C=C/C=C/C(=O)OC	1-2-3-4:R	1-2-3-4:-180:2.2:0.0:180-180	C/C=C/C=C/C(=O)OC
+methyl (E)-penta-2,4-dienoate	C=C/C=C/C(=O)OC	0-1-2-3:R	0-1-2-3:-180:2.2:0.0:180-180	C=C/C=C/C(=O)OC
+(E)-1,3,5-hexatriene	C=C/C=C/C=C	0-1-2-3:R 2-3-4-5:R	0-1-2-3:-180:2.5:0.0:45-180 2-3-4-5:-180:2.5:0.0:180-180	C=C/C=C/C=C
+(Z)-1,3,5-hexatriene	C=C/C=C\C=C	0-1-2-3:R 2-3-4-5:R	0-1-2-3:-180:3.5:0.0:180-180 2-3-4-5:-180:3.5:0.0:180-180	C=C/C=C\C=C
+alloocimene	C/C=C(\C)/C=C/C=C(C)C	1-2-4-5:R 4-5-6-7:R	1-2-4-5:-180:1.8:0.0:49-180 4-5-6-7:-180:4.7:0.0:58-180	C/C=C(C)/C=C/C=C(C)C
+(Z)-beta-ocimene	CC(C)=CC/C=C(/C)C=C	5-6-8-9:R	5-6-8-9:178:2.5:0.0:60-178	C=C/C(C)=C\CC=C(C)C
+1-vinylcyclopentene	C=CC1=CCCC1	0-1-2-3:R	0-1-2-3:178:2.7:0.0:178-178	C=CC1=CCCC1
+1-vinylcyclooctene	C=CC1=C\CCCCCC/1	0-1-2-3:R	0-1-2-3:176:1.4:0.0:170-179	C=C/C1=C/CCCCCC1
+1,1'-bi(cyclopentenyl)	C1CC=C(C1)C1=CCCC1	2-3-5-6:R	2-3-5-6:176:2.0:0.0:24-180	C1=C(C2=CCCC2)CCC1
+2-methyl-1-vinylcyclohexene	C=CC1=C(C)CCCC1	0-1-2-3:R	0-1-2-3:-178:1.8:0.0:178-178	C=CC1=C(C)CCCC1
+1-isopropenylcyclohexene	CC(=C)C1=CCCCC1	2-1-3-4:R	2-1-3-4:-55:0.4:0.7:55-164	C=C(C)C1=CCCCC1
+beta-ionone	CC1=C(/C=C/C(C)=O)C(C)(C)CCC1	1-2-3-4:L	1-2-3-4:-67:2.0:inf:66-68	CC(=O)/C=C/C1=C(C)CCCC1(C)C
+previtamin D3	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2C(=CC[C@]12C)/C=C\C1=C(C)CC[C@H](O)C1	13-12-17-18:R 17-18-19-20:R	13-12-17-18:-55:0.5:0.0:44-158 17-18-19-20:-76:3.4:0.0:64-139	CC1=C(/C=C\C2=CC[C@]3(C)[C@@H]([C@H](C)CCCC(C)C)CC[C@@H]23)C[C@@H](O)CC1
+tachysterol3	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2C(=CC[C@]12C)/C=C/C1=C(C)CC[C@H](O)C1	13-12-17-18:R 17-18-19-20:R	13-12-17-18:174:1.8:0.0:32-175 17-18-19-20:-165:2.4:0.0:62-180	CC1=C(/C=C/C2=CC[C@]3(C)[C@@H]([C@H](C)CCCC(C)C)CC[C@@H]23)C[C@@H](O)CC1
+1-methylcyclopentadiene	CC1=CC=CC1	1-2-3-4:L	1-2-3-4:-0:0.0:inf:0-0	CC1=CC=CC1
+5-methylcyclopentadiene	CC1C=CC=C1	2-3-4-5:L	2-3-4-5:0:0.0:inf:0-0	CC1C=CC=C1
+5,5-dimethylcyclopentadiene	CC1(C)C=CC=C1	3-4-5-6:L	3-4-5-6:-0:0.0:inf:0-0	CC1(C)C=CC=C1
+pentamethylcyclopentadiene	CC1C(C)=C(C)C(C)=C1C	2-4-6-8:L	2-4-6-8:0:0.0:inf:0-0	CC1=C(C)C(C)C(C)=C1C
+hexachlorocyclopentadiene	ClC1=C(Cl)C(Cl)(Cl)C(Cl)=C1Cl	2-1-9-7:L	2-1-9-7:-0:0.0:inf:0-0	ClC1=C(Cl)C(Cl)(Cl)C(Cl)=C1Cl
+spiro[2.4]hepta-4,6-diene	C1CC12C=CC=C2	3-4-5-6:L	3-4-5-6:0:0.0:inf:0-0	C1=CC2(C=C1)CC2
+spiro[4.4]nona-1,3-diene	C1=CC2(C=C1)CCCC2	1-0-4-3:L	1-0-4-3:-0:0.0:inf:0-0	C1=CC2(C=C1)CCCC2
+tetraphenylcyclopentadienone	O=C1C(c2ccccc2)=C(c2ccccc2)C(c2ccccc2)=C1c1ccccc1	2-9-16-23:L	2-9-16-23:-2:0.0:inf:0-2	O=C1C(c2ccccc2)=C(c2ccccc2)C(c2ccccc2)=C1c1ccccc1
+1-methoxy-1,3-cyclohexadiene	COC1=CC=CCC1	2-3-4-5:L	2-3-4-5:11:0.0:inf:8-13	COC1=CC=CCC1
+5,5-dimethyl-1,3-cyclohexadiene	CC1(C)CC=CC=C1	4-5-6-7:L	4-5-6-7:13:0.0:inf:13-13	CC1(C)C=CC=CC1
+methyl cyclohexa-1,3-dienecarboxylate	COC(=O)C1=CC=CCC1	4-5-6-7:L	4-5-6-7:10:0.0:inf:9-10	COC(=O)C1=CC=CCC1
+2H-pyran	C1OC=CC=C1	2-3-4-5:L	2-3-4-5:0:0.0:inf:0-0	C1=CCOC=C1
+methyl 1,2-dihydropyridine-1-carboxylate	COC(=O)N1CC=CC=C1	6-7-8-9:L	6-7-8-9:0:0.0:inf:0-0	COC(=O)N1C=CC=CC1
+1,3,5-cycloheptatriene, 7-methyl	CC1C=CC=CC=C1	2-3-4-5:L 4-5-6-7:L	2-3-4-5:27:0.0:inf:27-30 4-5-6-7:-27:0.0:inf:27-30	CC1C=CC=CC=C1
+(Z,Z)-1,3-cyclooctadiene	C1CC/C=C\C=C/C1	3-4-5-6:L	3-4-5-6:-56:1.6:inf:46-56	C1=C\CCCC\C=C/1
+(Z,Z,Z)-1,3,5-cyclooctatriene	C1C/C=C\C=C/C=C\1	2-3-4-5:L 4-5-6-7:L	2-3-4-5:-50:0.4:inf:50-55 4-5-6-7:55:0.4:inf:50-55	C1=C\C=C/CC\C=C/1
+(Z,Z)-1,3-cyclononadiene	C1CCC/C=C\C=C/C1	4-5-6-7:L	4-5-6-7:-68:4.5:inf:57-76	C1=C\CCCCC\C=C/1
+(Z,Z)-1,3-cyclodecadiene	C1CCCC/C=C\C=C/C1	5-6-7-8:I	5-6-7-8:84:6.5:4.4:58-98	C1=C\CCCCCC\C=C/1
+(E,Z)-1,3-cyclodecadiene	C1CCCC/C=C/C=C\C1	5-6-7-8:I	5-6-7-8:-95:10.2:0.0:53-95	C1=C\CCCCCC/C=C/1
+(E,E)-1,3-cyclodecadiene	C1CCCC/C=C/C=C/C1	5-6-7-8:I	5-6-7-8:103:7.6:0.0:103-103	C1=C/CCCCCC/C=C/1
+(Z,Z)-1,3-cyclododecadiene	C1CCCCCC/C=C\C=C/C1	7-8-9-10:I	7-8-9-10:-122:8.9:0.0:65-142	C1=C\CCCCCCCC\C=C/1
+(E,E)-1,3-cyclododecadiene	C1CCCCCC/C=C/C=C/C1	7-8-9-10:R	7-8-9-10:-144:3.8:0.0:3-144	C1=C/CCCCCCCC/C=C/1
+(E,Z)-1,3-cyclododecadiene	C1CCCCCC/C=C/C=C\C1	7-8-9-10:R	7-8-9-10:-157:1.9:0.0:51-157	C1=C\CCCCCCCC/C=C/1
+1,2-dimethylenecyclobutane	C=C1CCC1=C	0-1-4-5:L	0-1-4-5:-0:0.0:inf:0-0	C=C1CCC1=C
+1,2-dimethylenecyclopentane	C=C1CCCC1=C	0-1-5-6:L	0-1-5-6:0:0.0:inf:0-0	C=C1CCCC1=C
+1,2-dimethylenecycloheptane	C=C1CCCCCC1=C	0-1-7-8:L	0-1-7-8:39:0.0:inf:26-67	C=C1CCCCCC1=C
+1,2-dimethylenecyclooctane	C=C1CCCCCCC1=C	0-1-8-9:R	0-1-8-9:-43:0.0:1.0:41-113	C=C1CCCCCCC1=C
+1,2-dimethylenecyclodecane	C=C1CCCCCCCCC1=C	0-1-10-11:R	0-1-10-11:-145:2.4:0.0:97-145	C=C1CCCCCCCCC1=C
+1,2-dimethylenecyclododecane	C=C1CCCCCCCCCCC1=C	0-1-12-13:R	0-1-12-13:142:3.0:0.0:96-162	C=C1CCCCCCCCCCC1=C
+(Z,Z)-1,3-cyclotetradecadiene	C1CCCCCCCC/C=C\C=C/C1	9-10-11-12:I	9-10-11-12:-151:11.5:0.0:125-162	C1=C\CCCCCCCCCC\C=C/1
+(E,E)-1,3-cyclotetradecadiene	C1CCCCCCCC/C=C/C=C/C1	9-10-11-12:R	9-10-11-12:-161:3.1:0.0:24-163	C1=C/CCCCCCCCCC/C=C/1
+(E,E)-1,3-cyclohexadecadiene	C1CCCCCCCCCC/C=C/C=C/C1	11-12-13-14:R	11-12-13-14:178:1.1:0.0:33-178	C1=C/CCCCCCCCCCCC/C=C/1
+2,3-dimethylenenorbornane	C=C1C2CCC(C2)C1=C	0-1-7-8:L	0-1-7-8:-0:0.0:inf:0-0	C=C1C(=C)[C@H]2CC[C@@H]1C2
+2,3-dimethylenebicyclo[2.2.2]octane	C=C1C2CCC(CC2)C1=C	0-1-8-9:L	0-1-8-9:-0:0.0:inf:0-0	C=C1C(=C)[C@H]2CC[C@@H]1CC2
+4,5-dimethylenecyclohexene	C=C1CC=CCC1=C	0-1-6-7:L	0-1-6-7:52:0.4:inf:52-52	C=C1CC=CCC1=C
+3-methylenecyclobutene	C=C1CC=C1	0-1-4-3:I	0-1-4-3:180:58.2:0.0:180-180	C=C1C=CC1
+3-methylenecyclopentene	C=C1CCC=C1	0-1-5-4:I	0-1-5-4:-180:81.2:0.0:180-180	C=C1C=CCC1
+3-methylenecycloheptene	C=C1CCCCC=C1	0-1-7-6:I	0-1-7-6:162:30.6:0.0:150-162	C=C1C=CCCCC1
+(Z)-3-methylenecyclooctene	C=C1CCCCC/C=C\1	0-1-8-7:I	0-1-8-7:177:14.6:0.0:88-177	C=C1/C=C\CCCCC1
+(Z)-3-methylenecyclodecene	C=C1CCCCCCC/C=C\1	0-1-10-9:R	0-1-10-9:70:4.0:1.7:68-179	C=C1/C=C\CCCCCCC1
+(Z)-3-methylenecyclododecene	C=C1CCCCCCCCC/C=C\1	0-1-12-11:R	0-1-12-11:58:1.5:3.8:52-176	C=C1/C=C\CCCCCCCCC1
+(Z)-3-methylenecyclotetradecene	C=C1CCCCCCCCCCC/C=C\1	0-1-14-13:R	0-1-14-13:52:0.6:2.2:49-179	C=C1/C=C\CCCCCCCCCCC1
+3-isopropylidenecyclohexene	CC(C)=C1CCCC=C1	1-3-8-7:I	1-3-8-7:172:53.2:0.0:172-172	CC(C)=C1C=CCCC1
+1,2,3,4,6,7-hexahydronaphthalene	C1CC=C2CCCC=C2C1	2-3-8-7:I	2-3-8-7:-167:85.4:0.0:167-180	C1=C2CCCC=C2CCC1
+2,3,4,4a,5,6-hexahydronaphthalene	C1CC2CCC=CC2=CC1	5-6-7-8:I	5-6-7-8:171:59.1:0.0:158-171	C1=CC2=CCCC[C@@H]2CC1
+3,4,4a,5,6,7-hexahydronaphthalene	C1CC2CCCC=C2C=C1	6-7-8-9:I	6-7-8-9:-171:57.0:0.0:158-171	C1=CC2=CCCC[C@H]2CC1
+3,4,5,6-tetrahydro-2H-naphthalene, 1(8a),4a(5)	C1CCC2=CCCCC2=C1	4-3-8-9:I	4-3-8-9:167:85.4:0.0:167-180	C1=C2CCCC=C2CCC1
+7-dehydrocholesterol	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2C3=CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C	12-13-14-15:L	12-13-14-15:-13:0.0:inf:13-16	CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2C3=CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C
+cholesta-2,4-diene	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CCC4=CC=CC[C@]4(C)[C@H]3CC[C@]12C	15-16-17-18:L	15-16-17-18:13:0.0:inf:13-13	CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CCC4=CC=CC[C@]4(C)[C@H]3CC[C@]12C
+cholesta-3,5-diene, stereo	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3CC=C4C=CCC[C@]4(C)[C@H]3CC[C@]12C	14-15-16-17:I	14-15-16-17:-167:60.9:0.0:167-167	CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CC=C4C=CCC[C@]4(C)[C@H]3CC[C@]12C
+cholesta-4,6-diene	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3C=CC4=CCCC[C@]4(C)[C@H]3CC[C@]12C	13-14-15-16:I	13-14-15-16:168:67.9:0.0:168-168	CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3C=CC4=CCCC[C@]4(C)[C@H]3CC[C@]12C
+cholesta-4,6-dien-3-one	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2[C@@H]3C=CC4=CC(=O)CC[C@]4(C)[C@H]3CC[C@]12C	13-14-15-16:I	13-14-15-16:172:67.7:0.0:172-172	CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3C=CC4=CC(=O)CC[C@]4(C)[C@H]3CC[C@]12C
+cholesta-5,7-dien-3-one	C[C@H](CCCC(C)C)[C@H]1CC[C@H]2C3=CC=C4CC(=O)CC[C@]4(C)[C@H]3CC[C@]12C	12-13-14-15:L	12-13-14-15:-12:0.0:inf:12-16	CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2C3=CC=C4CC(=O)CC[C@]4(C)[C@H]3CC[C@]12C
+cholesta-8,14-diene	C[C@H](CCCC(C)C)[C@H]1CC=C2C3CC[C@H]4CCCC[C@]4(C)C=3CC[C@]12C	10-11-12-22:I	10-11-12-22:-166:52.3:0.0:165-166	CC(C)CCC[C@@H](C)[C@H]1CC=C2C3=C(CC[C@@]21C)[C@@]1(C)CCCC[C@@H]1CC3
+levopimaric acid, corrected	CC(C)C1=CC[C@@H]2C(=C1)CC[C@H]1[C@](C)(CCC[C@@]21C)C(=O)O	4-3-8-7:L	4-3-8-7:1:0.0:inf:0-12	CC(C)C1=CC[C@@H]2C(=C1)CC[C@@H]1[C@@]2(C)CCC[C@]1(C)C(=O)O
+palustric acid	CC(C)C1=CC2=C(CC1)[C@@]1(C)CCC[C@@](C)([C@@H]1CC2)C(=O)O	3-4-5-6:L	3-4-5-6:15:0.0:inf:11-16	CC(C)C1=CC2=C(CC1)[C@@]1(C)CCC[C@](C)(C(=O)O)[C@@H]1CC2
+neoabietic acid	CC(C)=C1CC[C@H]2C(=C1)CC[C@H]1[C@](C)(CCC[C@@]21C)C(=O)O	1-3-8-7:I	1-3-8-7:164:57.6:0.0:164-168	CC(C)=C1C=C2CC[C@@H]3[C@@](C)(CCC[C@]3(C)C(=O)O)[C@H]2CC1
+alpha-phellandrene, (R)	CC(C)[C@H]1CC=C(C)C=C1	5-6-8-9:L	5-6-8-9:-11:0.0:inf:10-16	CC1=CC[C@H](C(C)C)C=C1
+alpha-terpinene, again with a methyl group	CC1=CC=C(C(C)C)CC1	1-2-3-4:L	1-2-3-4:11:0.0:inf:11-13	CC1=CC=C(C(C)C)CC1
+safranal	CC1=C(C=O)C(C)(C)CC=C1	2-1-10-9:L	2-1-10-9:-14:0.0:inf:14-16	CC1=C(C=O)C(C)(C)CC=C1
+thebaine	CN1CC[C@]23[C@@H]4C(=CC=C2[C@H]1CC1=C3C(=C(C=C1)OC)O4)OC	6-7-8-9:L	6-7-8-9:2:0.0:inf:1-2	COC1=CC=C2[C@H]3Cc4ccc(OC)c5c4[C@@]2(CCN3C)[C@H]1O5
+zingiberene	CC(C)=CCC[C@H](C)[C@@H]1CC=C(C)C=C1	10-11-13-14:L	10-11-13-14:10:0.0:inf:6-16	CC(C)=CCC[C@H](C)[C@H]1C=CC(C)=CC1
+1,3-cyclohexadiene-1-methanol	OCC1=CC=CCC1	2-3-4-5:L	2-3-4-5:-10:0.0:inf:0-10	OCC1=CC=CCC1
