@@ -234,3 +234,23 @@ fn the_oxygen_of_an_ester_is_not_a_neighbouring_group() {
     // The lone pairs of O1 are delocalised into the C=O.
     assert!(!has("CC(=O)OCCCCCl", 3, 7));
 }
+
+#[test]
+fn an_atom_of_the_leaving_group_does_not_attack_its_own_carbon() {
+    // Methyl methanesulfonate: the oxygens of the sulfonate are 4 atoms
+    // from the methyl carbon, through the sulfur and O3.
+    let input = "CS(=O)(=O)OC";
+    assert!(!has(input, 2, 5));
+    assert!(!has(input, 3, 5));
+    // Trimethylamine N-oxide.
+    assert!(!has("C[N+](C)(C)[O-]", 4, 0));
+}
+
+#[test]
+fn a_larger_endo_tet_closure_is_listed_as_disfavoured() {
+    // The methyl transfer of Eschenmoser: 6-endo-tet.
+    assert_eq!(
+        closure("[CH-](S(C)(=O)=O)c1ccccc1S(=O)(=O)OC", 0, 15),
+        disfavoured("6-endo-tet")
+    );
+}

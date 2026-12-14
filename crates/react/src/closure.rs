@@ -181,6 +181,12 @@ impl fmt::Display for RingClosure {
 ///    through a ring of these sizes (Winstein *et al.*, *Tetrahedron*
 ///    1958, **3**, 1). A thioether closes rings of all sizes, as in the
 ///    episulfonium ion of a sulfur mustard.
+/// 4. **Endo-tet of 3 or 4 atoms at a carbon with a leaving group.** The
+///    nucleophile is then an atom of the leaving group itself, or bonded to
+///    its atom: the oxygen of an N-oxide, or another oxygen of a sulfonate
+///    or a phosphate. The reaction moves the carbon from one atom of the
+///    group to another, and no ring forms. Baldwin's rules give no result
+///    for these sizes.
 ///
 /// ```
 /// use mm_react::{BreakingBond, ElectrophileGeometry, Reactant, reactive_sites, ring_closures};
@@ -269,6 +275,7 @@ fn closure(
             && geometry == ElectrophileGeometry::Trig
             && nucleophile.kind != SiteKind::Carbanion,
         is_onium_former(from) && !is_neighbouring_group(from, size, geometry),
+        size <= 4 && electrophile.kind == SiteKind::LeavingGroup && bond == BreakingBond::Endo,
     ];
     if rules.contains(&true) {
         return None;
