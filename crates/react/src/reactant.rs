@@ -68,12 +68,20 @@ impl<'m> Reactant<'m> {
         })
     }
 
-    /// Returns the canonical ranking of the molecule. Its
-    /// [`class`](CanonicalRanking::class) is the symmetry class of each
-    /// atom.
+    /// Returns the canonical ranking of the molecule without its stereo
+    /// configurations. Its [`class`](CanonicalRanking::class) is the
+    /// symmetry class of each atom.
+    ///
+    /// The ranking does not use the stereo, so that enantiotopic atoms are
+    /// in one class. The two methyl groups of meso-2,3-butanediol are
+    /// enantiotopic. No automorphism that keeps the stated configurations
+    /// maps one to the other, because the mirror plane exchanges the R and
+    /// the S centre. A configuration on an atom that is not a stereocentre,
+    /// as in `C[C@H](C)O`, also does not divide a class.
     pub fn symmetry(&self) -> &CanonicalRanking {
         self.symmetry.get_or_init(|| {
             self.molecule
+                .without_stereo(|_| true, |_| true)
                 .canonical_ranking()
                 .expect("Reactant::new checks the hydrogen counts")
         })

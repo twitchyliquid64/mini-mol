@@ -39,6 +39,19 @@ fn methylbutane_has_four_classes_of_carbon() {
 }
 
 #[test]
+fn enantiotopic_atoms_of_a_meso_compound_are_in_one_class() {
+    // meso-2,3-Butanediol, C[C@@H](O)[C@H](C)O. The mirror plane exchanges
+    // atoms 0 and 4, 1 and 3, and 2 and 5. The stated configurations do not
+    // divide these classes.
+    assert_eq!(distinct_carbons("C[C@@H](O)[C@H](C)O"), [0, 1]);
+}
+
+#[test]
+fn a_configuration_on_an_atom_that_is_not_a_stereocentre_does_not_divide_a_class() {
+    assert_eq!(distinct_carbons("C[C@H](C)O"), [0, 1]);
+}
+
+#[test]
 fn the_first_item_of_each_class_is_kept_in_input_order() {
     let mol = molecule("CCC");
     let reactant = Reactant::new(&mol).unwrap();

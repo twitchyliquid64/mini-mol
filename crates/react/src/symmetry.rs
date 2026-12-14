@@ -9,7 +9,9 @@ use crate::Reactant;
 /// Returns one item for each symmetry class of `atom_of(item)`.
 ///
 /// Two atoms are in one symmetry class if an automorphism of the graph
-/// maps one atom to the other ([`CanonicalRanking::class`]). The function
+/// maps one atom to the other ([`CanonicalRanking::class`]). The
+/// automorphism does not have to keep the stated stereo configurations
+/// ([`Reactant::symmetry`]). The function
 /// keeps the first item of each class, in the order of `items`, and skips
 /// the items that follow it in the same class.
 ///
