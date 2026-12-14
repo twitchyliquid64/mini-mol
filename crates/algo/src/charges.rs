@@ -58,12 +58,20 @@ const ROUNDS: i32 = 12;
 /// ```
 pub fn partial_charges(mol: &Molecule) -> Result<AtomMap<f64>, UnknownHydrogens> {
     mol.check_hydrogens()?;
+    let start: AtomMap<f64> = mol.atoms().map(|atom| f64::from(atom.charge)).collect();
+    Ok(partial_charges_from(mol, start))
+}
+
+/// Calculates the partial charges of `mol` as [`partial_charges`] does, but
+/// each atom starts with its charge in `start`, not with its formal charge.
+/// The hydrogen counts of `mol` must be known.
+pub(crate) fn partial_charges_from(mol: &Molecule, start: AtomMap<f64>) -> AtomMap<f64> {
     let params: AtomMap<Option<Params>> = mol.atoms().map(parameters).collect();
     let hydrogens: AtomMap<f64> = mol
         .atoms()
         .map(|atom| f64::from(atom.hydrogens.expect("every count was checked")))
         .collect();
-    let mut charge: AtomMap<f64> = mol.atoms().map(|atom| f64::from(atom.charge)).collect();
+    let mut charge = start;
     share_between_oxygens(mol, &mut charge);
     // The charge on each counted hydrogen of an atom. All hydrogens of one
     // atom have the same charge.
@@ -99,7 +107,7 @@ pub fn partial_charges(mol: &Molecule) -> Result<AtomMap<f64>, UnknownHydrogens>
             on_hydrogen[id] += moved_hydrogen[id];
         }
     }
-    Ok(charge)
+    charge
 }
 
 /// The electronegativity of an atom as a quadratic in its charge,

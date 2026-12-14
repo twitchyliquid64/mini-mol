@@ -274,9 +274,12 @@ fn where_an_electrophile_goes() {
     }
     // Naphthalene reacts at 1.
     assert!(to_e("c1ccc2ccccc2c1", 2) < to_e("c1ccc2ccccc2c1", 1));
-    // A stronger donor makes the far carbon more reactive.
-    let far = ["C=C", "CC=C", "CC(C)=C", "C=COC", "C=CN(C)C", "C=C(C)[O-]"];
-    let ends: Vec<usize> = vec![0, 2, 3, 0, 0, 0];
+    // A stronger donor makes the far carbon more reactive. An enolate is
+    // not in the list: its O⁻ has the parameters of the O of a C=O, so that
+    // both of its resonance forms give the same costs. `mm-react` adds the
+    // effect of the negative charge.
+    let far = ["C=C", "CC=C", "CC(C)=C", "C=COC", "C=CN(C)C"];
+    let ends: Vec<usize> = vec![0, 2, 3, 0, 0];
     for pair in far.iter().zip(&ends).collect::<Vec<_>>().windows(2) {
         let ((less, &a), (more, &b)) = (pair[0], pair[1]);
         assert!(to_e(more, b) < to_e(less, a), "{more} before {less}");
@@ -426,4 +429,77 @@ fn the_electrons_an_atom_contributes_decide_which_costs_it_has() {
     assert!(electrophile_cost.energy().is_some());
     assert!(nucleophile_cost.energy().unwrap() < 1.5);
     assert_eq!(empty.pair_delocalisation(), Cost::NotPossible);
+}
+
+/// Returns the electrophile cost, the nucleophile cost and the pair
+/// delocalisation of each atom of `input`, in order of atom. An atom that
+/// gives a pair has its delocalisation in place of its electrophile cost,
+/// because the two are the same localisation energy.
+fn costs(input: &str) -> Vec<(Option<f64>, Option<f64>)> {
+    let mol = read(input);
+    let pi = pi_systems(&mol).unwrap();
+    mol.atoms()
+        .map(|atom| {
+            let giving = pi
+                .electrophile_cost(atom.id())
+                .energy()
+                .or(pi.pair_delocalisation(atom.id()).energy());
+            (giving, pi.nucleophile_cost(atom.id()).energy())
+        })
+        .collect()
+}
+
+/// Returns `true` if the two lists of costs are equal to 1e-9. An atom
+/// that gives a pair in one form has no nucleophile cost in that form, so a
+/// missing nucleophile cost matches any value.
+fn same_costs(a: &[(Option<f64>, Option<f64>)], b: &[(Option<f64>, Option<f64>)]) -> bool {
+    let close = |x: Option<f64>, y: Option<f64>| match (x, y) {
+        (Some(x), Some(y)) => (x - y).abs() < 1e-9,
+        (None, None) => true,
+        _ => false,
+    };
+    let close_or_missing =
+        |x: Option<f64>, y: Option<f64>| x.is_none() || y.is_none() || close(x, y);
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| close(x.0, y.0) && close_or_missing(x.1, y.1))
+}
+
+#[test]
+fn the_costs_do_not_depend_on_the_resonance_form() {
+    // Each pair writes one molecule with the same order of atoms.
+    let pairs = [
+        ("[CH2-]C(C)=O", "C=C(C)[O-]"),
+        ("C=C[CH2+]", "[CH2+]C=C"),
+        ("C=C[CH2-]", "[CH2-]C=C"),
+        ("NC(C)=[NH2+]", "[NH2+]=C(C)N"),
+        ("CO[CH+]c1ccccc1", "C[O+]=Cc1ccccc1"),
+        ("[n-]1ccnc1", "n1cc[n-]c1"),
+    ];
+    for (a, b) in pairs {
+        assert!(
+            same_costs(&costs(a), &costs(b)),
+            "{a} and {b}: {:?} {:?}",
+            costs(a),
+            costs(b)
+        );
+    }
+}
+
+#[test]
+fn the_carbons_of_tropylium_have_one_cost() {
+    // The SMILES write the charge on a different atom of the ring.
+    for input in [
+        "[CH+]1C=CC=CC=C1",
+        "C1=C[CH+]C=CC=C1",
+        "C1=CC=C[CH+]C=C1",
+        "C1=CC=CC=C[CH+]1",
+    ] {
+        let found = costs(input);
+        assert!(
+            found.iter().all(|c| same_costs(&[*c], &[found[0]])),
+            "{input}: {found:?}"
+        );
+    }
 }

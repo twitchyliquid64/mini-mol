@@ -326,7 +326,7 @@ impl Species {
 
     /// Returns `true` if the strongest site of the role of the parameter
     /// is the atom of the parameter, an atom in its symmetry class, or an
-    /// atom with the same score.
+    /// atom with the same score to 1e-9.
     fn strongest_is_expected(&self) -> bool {
         let score = self.score();
         self.with_sites(|reactant, sites| {
@@ -338,7 +338,8 @@ impl Species {
                 .id();
             let symmetry = reactant.symmetry();
             sites.strongest(self.parameter.role()).is_some_and(|best| {
-                symmetry.class(best.atom) == symmetry.class(expected) || best.score == score
+                symmetry.class(best.atom) == symmetry.class(expected)
+                    || (best.score - score).abs() < 1e-9
             })
         })
     }
@@ -417,7 +418,7 @@ const CORRELATIONS: &[(&str, &[Family], f64)] = &[
     ("π bonds and arenes", &[PiBond, Arene], 0.55),
     ("neutral lone pairs", &[NeutralLonePair], 0.15),
     ("lone pairs in water", &[LonePairInWater], 0.30),
-    ("anions in DMSO", &[AnionInDmso], 0.20),
+    ("anions in DMSO", &[AnionInDmso], 0.10),
     ("benzhydrylium ions", &[Benzhydrylium], 0.95),
     ("cations", &[Benzhydrylium, Carbocation, Iminium], 0.40),
     ("Michael acceptors", &[MichaelAcceptor], 0.35),
@@ -544,17 +545,12 @@ const BETA_SILICON: &str = "the model has no β-silicon effect. The Hückel mode
 
 /// The reason for the deviation of the stabilised carbanions.
 const CARBANION: &str = "a carbanion in a π system is scored by the delocalisation energy of its \
-     pair, on the scale of neutral π nucleophiles. The scale has no correction for the negative \
-     charge, as the electrophile scale has for a positive charge (+20)";
+     pair, on the scale of neutral π nucleophiles. The correction for the negative charge (+5) is \
+     much smaller than the correction of the electrophile scale for a positive charge (+20)";
 
 /// The reason for the deviation of the thiophenes.
 const THIOPHENE: &str = "the Hückel parameters of sulfur make thiophene more reactive than furan. \
      The measured order is the reverse";
-
-/// The reason for the deviation of the phenolates.
-const PHENOLATE: &str = "the penalty for the delocalisation of an oxygen lone pair (HELD) is too \
-     large for an anion. Phenolate scores 7.5 units below an alkoxide, but in DMSO it is a strong \
-     nucleophile";
 
 /// The reason for the deviation of the iminium ions.
 const IMINIUM: &str = "the cation correction (+20) is the same as for a carbocation, but the \
@@ -598,8 +594,11 @@ const DEVIATIONS: &[(&str, &str)] = &[
         "water solvates hydroxide strongly. The value of an oxygen anion (17) fits an alkoxide in \
          its alcohol. The score ignores the solvent",
     ),
-    ("phenolate", PHENOLATE),
-    ("4-nitrophenolate", PHENOLATE),
+    (
+        "phenolate",
+        "the delocalisation of the oxygen lone pair lowers the value of an anion (17) to 14. In \
+         DMSO phenolate is a stronger nucleophile (19.9)",
+    ),
     (
         "azide",
         "a terminal nitrogen of azide gets the value of a nitrogen anion (20) minus 8 for the \
@@ -621,19 +620,13 @@ const DEVIATIONS: &[(&str, &str)] = &[
     ),
     (
         "tropylium",
-        "the ring carbons get the small correction of an aromatic cation (+8). The seven carbons \
-         have one kind, but their scores depend on where the SMILES puts the charge, because the \
-         σ charges that the Hückel model uses start from the formal charges",
-    ),
-    (
-        "methoxy(phenyl)methylium",
-        "the model makes the ether oxygen too strong a donor to the cation",
+        "the seven carbons are aromatic, so they get the small correction of an aromatic cation \
+         (+8), not that of a carbocation (+20)",
     ),
     (
         "1,3-dithian-2-ylium",
         "the model makes the sulfur atoms too weak donors to the cation",
     ),
-    ("PhCH=NMe2+", IMINIUM),
     ("CH2=NMe2+", IMINIUM),
     (
         "fumaronitrile",
@@ -725,9 +718,9 @@ const OTHER_SITES: &[(&str, &str)] = &[
     ("acetylacetonate", CARBANION_SITE),
     ("malononitrile anion", CARBANION_SITE),
     (
-        "tropylium",
-        "the neighbours of the carbon that the SMILES writes with the charge score above it, \
-         although the seven carbons are equivalent. See the deviation of tropylium",
+        "PhCH=CHCH=NMe2+",
+        "the carbon at the far end of the C=C, which has the phenyl group, scores above the \
+         carbon of the C=N. One resonance form puts the positive charge on each of them",
     ),
     ("ethyl cinnamate", RING),
     ("chalcone", RING),

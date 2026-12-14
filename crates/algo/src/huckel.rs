@@ -23,7 +23,12 @@
 //! - The `h` of a carbon increases with the positive
 //!   [σ charge](crate::partial_charges) that its neighbours induce on it.
 //!   The carbon of an acyl chloride therefore holds electrons more tightly
-//!   than the carbon of a ketone.
+//!   than the carbon of a ketone. The σ charges do not include the net
+//!   charge of a charged π system.
+//!
+//! No parameter depends on the atom that the input writes the charge of a
+//! π system on. Each resonance form of a system therefore gives the same
+//! Hückel matrix and the same costs.
 //! - A sulfonyl or phosphoryl group on a carbon of the system is a weak
 //!   acceptor, modelled as an empty orbital. This makes a vinyl sulfone
 //!   react with a nucleophile.
@@ -32,8 +37,7 @@ use mm_core::{
     AtomId, AtomMap, AtomRef, BondId, BondOrder, Element, Hybridisation, Molecule, UnknownHydrogens,
 };
 
-use crate::charges::is_nitro_past_octet;
-use crate::partial_charges;
+use crate::charges::{is_nitro_past_octet, partial_charges_from};
 
 /// The change in the `h` of an atom per unit of σ charge on it.
 const INDUCTION: f64 = 1.5;
@@ -526,10 +530,14 @@ impl Basis {
             });
         }
 
-        let charges = partial_charges(mol).expect("the caller checked the hydrogen counts");
+        // The σ charges do not include the net charge of a charged π
+        // system. The π system holds that charge, and the σ charges would
+        // otherwise depend on the atom that the input writes it on.
+        let start = sigma_start(mol, &orbitals, &pairs);
+        let charges = partial_charges_from(mol, start.clone());
         for orbital in &mut orbitals {
             let atom = mol.atom(orbital.atom);
-            if atom.element == Element::Carbon && atom.charge == 0 {
+            if atom.element == Element::Carbon && start[orbital.atom] == 0.0 {
                 orbital.induced = INDUCTION * charges[orbital.atom].max(0.0);
             }
         }
@@ -671,6 +679,61 @@ impl Basis {
     }
 }
 
+/// Returns the charge of each atom at the start of the calculation of σ
+/// charges. This is the formal charge, except in a π system whose formal
+/// charges do not sum to zero. In such a system, each atom that carries the
+/// net charge starts at zero. An atom carries the net charge if its charge
+/// has the sign of the net charge and no neighbour has the opposite charge.
+/// The N⁺ and O⁻ of a nitro group therefore keep their charges.
+///
+/// `orbitals` and `pairs` are the p orbitals and their overlaps, before the
+/// group orbitals are added.
+fn sigma_start(mol: &Molecule, orbitals: &[Orbital], pairs: &[(usize, usize)]) -> AtomMap<f64> {
+    // The root of the system of each orbital, by union–find.
+    let mut root: Vec<usize> = (0..orbitals.len()).collect();
+    fn find(root: &mut [usize], mut x: usize) -> usize {
+        while root[x] != x {
+            root[x] = root[root[x]];
+            x = root[x];
+        }
+        x
+    }
+    for &(x, y) in pairs {
+        let (a, b) = (find(&mut root, x), find(&mut root, y));
+        root[a] = b;
+    }
+    let mut start: AtomMap<f64> = mol.atoms().map(|atom| f64::from(atom.charge)).collect();
+    let systems: Vec<usize> = (0..orbitals.len()).map(|x| find(&mut root, x)).collect();
+    let mut roots = systems.clone();
+    roots.sort_unstable();
+    roots.dedup();
+    for system in roots {
+        let mut atoms: Vec<AtomId> = orbitals
+            .iter()
+            .zip(&systems)
+            .filter(|&(_, &of)| of == system)
+            .map(|(orbital, _)| orbital.atom)
+            .collect();
+        atoms.sort_unstable();
+        atoms.dedup();
+        let net: i32 = atoms.iter().map(|&id| i32::from(mol.atom(id).charge)).sum();
+        if net == 0 {
+            continue;
+        }
+        for &id in &atoms {
+            let atom = mol.atom(id);
+            let carries = i32::from(atom.charge).signum() == net.signum()
+                && !atom
+                    .neighbours()
+                    .any(|to| i32::from(to.charge).signum() == -net.signum());
+            if carries {
+                start[id] = 0.0;
+            }
+        }
+    }
+    start
+}
+
 /// Returns the total energy of `electrons` in orbitals of `energies`,
 /// filled in the order given with two electrons each. Returns `None` if
 /// there are more electrons than the orbitals can hold.
@@ -741,11 +804,17 @@ fn is_alkyl(atom: AtomRef<'_>) -> bool {
 /// Returns the `h` and `k` of a p orbital of `atom` that holds `electrons`
 /// of its own. `in_pi_bond` is `true` if the orbital is an end of a π
 /// bond.
+///
+/// The parameters do not depend on where the input writes a charge in a π
+/// system. An anion gets the parameters of the same atom with a double
+/// bond, because one resonance form puts a double bond there: the O⁻ of an
+/// enolate gets the parameters of the O of a C=O. A cation gets the
+/// parameters of the same atom with a lone pair: the N⁺ of an iminium ion
+/// gets those of the N of an enamine. The system therefore has one Hückel
+/// matrix for all its resonance forms.
 fn parameters(atom: AtomRef<'_>, electrons: u8, in_pi_bond: bool) -> (f64, f64) {
     let cation = atom.charge > 0;
-    // An anion holds its pair less tightly.
-    let anion = if atom.charge < 0 { 1.0 } else { 0.0 };
-    let pair = electrons == 2 && !in_pi_bond;
+    let pair = electrons == 2 && !in_pi_bond && atom.charge >= 0;
     match atom.element {
         Element::Carbon => (0.0, 1.0),
         Element::Boron => (-0.5, 0.7),
@@ -753,20 +822,17 @@ fn parameters(atom: AtomRef<'_>, electrons: u8, in_pi_bond: bool) -> (f64, f64) 
         Element::Nitrogen if is_nitro(atom) => (2.0, 1.0),
         // An iminium ion is a carbocation next to the lone pair of an
         // amine, drawn in a different way. It gets the same parameters.
-        Element::Nitrogen if pair || cation => (0.9 - anion, 1.0),
+        Element::Nitrogen if pair || cation => (0.9, 1.0),
         Element::Nitrogen => (0.5, 1.0),
-        // The O⁻ of a charge-separated nitro group or N-oxide. It gets the
-        // parameters of the O in the form with a double bond.
-        Element::Oxygen if pair && atom.neighbours().any(|to| to.charge > 0) => (1.0, 1.0),
-        Element::Oxygen if pair || cation => (1.5 - anion, 1.0),
+        Element::Oxygen if pair || cation => (1.5, 1.0),
         Element::Oxygen => (1.0, 1.0),
         Element::Fluorine => (3.0, 0.7),
         Element::Chlorine => (2.0, 0.5),
         Element::Bromine => (1.5, 0.4),
         Element::Iodine => (1.3, 0.35),
-        Element::Sulfur | Element::Selenium if pair => (1.3 - anion, 0.75),
+        Element::Sulfur | Element::Selenium if pair || cation => (1.3, 0.75),
         Element::Sulfur | Element::Selenium => (0.5, 0.8),
-        Element::Phosphorus if pair => (0.75, 0.75),
+        Element::Phosphorus if pair || cation => (0.75, 0.75),
         Element::Phosphorus => (0.2, 0.8),
         // Use the difference in electronegativity from carbon.
         other => {

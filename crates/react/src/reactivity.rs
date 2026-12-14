@@ -318,6 +318,24 @@ impl ReactiveSites {
 /// - A carbon with a leaving group is scored by the group and by the
 ///   steric hindrance at the carbon.
 ///
+/// # Resonance forms
+///
+/// The sites, their kinds and their scores do not depend on the resonance
+/// form that the input uses for a charged π system. The two forms of an
+/// enolate, `[CH2-]C(C)=O` and `C=C(C)[O-]`, give the same sites, and
+/// tropylium gives seven carbons with one kind and one score, whichever
+/// carbon has the charge.
+///
+/// - The Hückel parameters of an atom do not depend on its formal charge
+///   ([`mm_algo::pi_systems`]).
+/// - The kind of a site and each correction for a charge come from the sum
+///   of the formal charges of the π system. A carbon of a cationic system
+///   gets +20 on the scale of E (+8 if it is aromatic). A carbon of a
+///   non-aromatic anionic system gets +5 on the scale of N.
+/// - An atom carries the negative charge of an anionic system if it is
+///   written with the charge, or if it is a nitrogen, oxygen or sulfur with
+///   a π bond in that system. Such an atom gets the value of an anion.
+///
 /// # Leaving groups
 ///
 /// The [`LeavingGroup`](SiteKind::LeavingGroup) sites are the groups of
@@ -357,13 +375,13 @@ pub fn reactive_sites(reactant: &Reactant) -> ReactiveSites {
         electrophiles: AtomMap::new(mol, None),
     };
     let pi = reactant.pi_systems();
-    let leaving = leaving_values(reactant);
+    let leaving = leaving_values(reactant, pi);
     for atom in mol.atoms() {
         lone_pair(atom, pi, &mut found);
         pi_carbon(atom, pi, &mut found);
         pi_acceptor(atom, pi, &mut found);
         saturated(atom, leaving[atom.id()], &mut found);
-        alpha_carbon(atom, &mut found);
+        alpha_carbon(atom, pi, &mut found);
     }
     share_between_oxygens(mol, &mut found);
 
@@ -410,6 +428,14 @@ const LEAST: f64 = 0.05;
 /// The penalty on a lone pair per unit of the square of its
 /// delocalisation energy in a π system.
 const HELD: f64 = 25.0;
+
+/// The penalty of [`HELD`] for an atom that carries a negative charge
+/// ([`carries_anion`]).
+const HELD_ANION: f64 = 17.0;
+
+/// The value on Mayr's scale that a carbon of a non-aromatic anionic π
+/// system gains, because its π energy does not include the negative charge.
+const CARBANION: f64 = 5.0;
 
 /// The sites found so far, each with its value on Mayr's scale: N for a
 /// nucleophile and E for an electrophile.
@@ -674,7 +700,7 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         None
     };
     if let Some(gained) = gained {
-        scale -= HELD * gained * gained;
+        scale -= if anion { HELD_ANION } else { HELD } * gained * gained;
     }
     // The nitrogen of a sulfonamide, or the oxygen of a sulfonate or a
     // phosphate.
@@ -732,7 +758,12 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
             Some(Hybridisation::Sp) => 0.15,
             _ => 0.0,
         };
-    found.add(atom, kind, 22.0 * (1.72 - cost));
+    let charged = if kind == SiteKind::Carbanion {
+        CARBANION
+    } else {
+        0.0
+    };
+    found.add(atom, kind, 22.0 * (1.72 - cost) + charged);
 }
 
 /// Adds `atom` if it is a carbon or boron that accepts electrons into a
@@ -957,12 +988,17 @@ fn saturated(atom: AtomRef<'_>, leaving: Option<f64>, found: &mut Found) {
 /// on Mayr's scale of a methyl group that has the leaving group.
 ///
 /// A group that leaves only after it gains a hydrogen is not included,
-/// because the molecule is used as written.
-fn leaving_values(reactant: &Reactant) -> AtomMap<Option<f64>> {
-    let mut values = AtomMap::new(reactant.molecule(), None);
+/// because the molecule is used as written. A group whose atom is in a
+/// cationic π system is not included either. The charge of that system is
+/// on the atom in only some of its resonance forms, as in the oxygen of
+/// `C[O+]=CC`, which is also `CO[CH+]C`.
+fn leaving_values(reactant: &Reactant, pi: &PiSystems) -> AtomMap<Option<f64>> {
+    let mol = reactant.molecule();
+    let mut values = AtomMap::new(mol, None);
     leaving_groups(reactant)
         .iter()
         .filter(|group| group.activation == Activation::AsWritten)
+        .filter(|group| !pi.of(group.atom).any(|(system, _)| is_cation(system, mol)))
         .for_each(|group| {
             let value = match group.kind {
                 LeavingGroupKind::Iodide => -7.0,
@@ -1007,7 +1043,7 @@ fn is_diazonium(atom: AtomRef<'_>) -> bool {
 
 /// Adds `atom` if it is a carbon with a hydrogen that a base can remove
 /// to give an enolate or a similar anion.
-fn alpha_carbon(atom: AtomRef<'_>, found: &mut Found) {
+fn alpha_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     if !is(atom, Element::Carbon)
         || atom.charge != 0
         || atom.hybridisation() != Some(Hybridisation::Sp3)
@@ -1019,6 +1055,12 @@ fn alpha_carbon(atom: AtomRef<'_>, found: &mut Found) {
     let steadied: f64 = atom
         .heavy_neighbours()
         .map(|to| {
+            // A group that is already part of an anion does not stabilise a
+            // second negative charge. Its C=O is not written in every
+            // resonance form.
+            if in_anion(pi, to) {
+                return 0.0;
+            }
             let double = |element| {
                 to.bonds()
                     .any(|(bond, x)| bond.order() == BondOrder::Double && is(x, element))

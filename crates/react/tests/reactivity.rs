@@ -212,6 +212,78 @@ fn a_cation_has_one_kind_in_every_resonance_form() {
     }
 }
 
+/// Returns `true` if two SMILES that write one molecule with the same
+/// order of atoms give the same sites, with the same kinds and scores.
+fn same_sites(a: &str, b: &str) -> bool {
+    let (a, b) = (sites(a), sites(b));
+    let same = |x: &[ReactiveSite], y: &[ReactiveSite]| {
+        x.len() == y.len()
+            && x.iter().zip(y).all(|(x, y)| {
+                x.atom == y.atom && x.kind == y.kind && (x.score - y.score).abs() < 1e-9
+            })
+    };
+    same(&a.nucleophiles, &b.nucleophiles) && same(&a.electrophiles, &b.electrophiles)
+}
+
+#[test]
+fn the_scores_do_not_depend_on_the_resonance_form() {
+    for (a, b) in [
+        ("[CH2-]C(C)=O", "C=C(C)[O-]"),            // an enolate
+        ("CC(=O)[CH-]C(C)=O", "CC([O-])=CC(C)=O"), // acetylacetonate
+        ("C=C[CH2+]", "[CH2+]C=C"),                // an allyl cation
+        ("C=C[CH2-]", "[CH2-]C=C"),                // an allyl anion
+        ("NC(C)=[NH2+]", "[NH2+]=C(C)N"),          // an amidinium ion
+        ("C[N+](C)=C", "CN(C)[CH2+]"),             // an iminium ion
+        ("CO[CH+]c1ccccc1", "C[O+]=Cc1ccccc1"),    // an oxocarbenium ion
+        ("[n-]1ccnc1", "n1cc[n-]c1"),              // imidazolide
+    ] {
+        assert!(same_sites(a, b), "{a} and {b}");
+    }
+    // The two ends of an allyl cation or anion have one score.
+    for input in ["C=C[CH2+]", "C=C[CH-]"] {
+        let found = sites(input);
+        let role = if input.contains('+') {
+            Electrophile
+        } else {
+            Nucleophile
+        };
+        let ends: Vec<f64> = found
+            .of(role)
+            .iter()
+            .filter(|site| site.atom.index() != 1)
+            .map(|site| site.score)
+            .collect();
+        assert_eq!(ends.len(), 2, "{input}");
+        assert!((ends[0] - ends[1]).abs() < 1e-9, "{input}");
+    }
+}
+
+#[test]
+fn the_carbons_of_tropylium_have_one_kind_and_one_score() {
+    // The charge on each of the seven carbons in turn.
+    for input in [
+        "[CH+]1C=CC=CC=C1",
+        "C=1[CH+]C=CC=CC=1",
+        "C1=C[CH+]C=CC=C1",
+        "C=1C=C[CH+]C=CC=1",
+        "C1=CC=C[CH+]C=C1",
+        "C=1C=CC=C[CH+]C=1",
+        "C1=CC=CC=C[CH+]1",
+    ] {
+        let found = sites(input).electrophiles;
+        assert_eq!(found.len(), 7, "{input}");
+        let first = found[0];
+        assert!(
+            found
+                .iter()
+                .all(|site| site.kind == first.kind && (site.score - first.score).abs() < 1e-9),
+            "{input}: {found:?}"
+        );
+        let reference = sites("[CH+]1C=CC=CC=C1").electrophiles[0];
+        assert!((first.score - reference.score).abs() < 1e-9, "{input}");
+    }
+}
+
 #[test]
 fn electron_withdrawing_groups_lower_the_nucleophile_score() {
     // A sulfonamide nitrogen scores lower than an amine nitrogen.
