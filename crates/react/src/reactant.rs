@@ -89,7 +89,6 @@ impl<'m> Reactant<'m> {
 
     /// Returns the target for substructure search with the SMARTS tables of
     /// this crate.
-    #[allow(dead_code)] // The SMARTS tables of the later modules use it.
     pub(crate) fn target(&self) -> &Target<'m> {
         self.target.get_or_init(|| {
             Target::new(self.molecule).expect("Reactant::new checks the hydrogen counts")
