@@ -1,0 +1,135 @@
+//! `ring_closures`, on molecules read from SMILES. Atoms are given by their
+//! place in the SMILES, from 0.
+
+use mm_parse::smiles;
+use mm_react::{
+    Baldwin, BreakingBond, ElectrophileGeometry, Reactant, RingClosure, reactive_sites,
+    ring_closures,
+};
+
+use BreakingBond::{Endo, Exo};
+use ElectrophileGeometry::{Dig, Tet, Trig};
+
+fn closures(input: &str) -> Vec<RingClosure> {
+    let mol = smiles::parse(input)
+        .unwrap_or_else(|e| panic!("{input}: {e}"))
+        .into_molecule();
+    let reactant = Reactant::new(&mol).unwrap();
+    ring_closures(&reactant, &reactive_sites(&reactant))
+}
+
+/// The name of the closure from `nucleophile` to `electrophile`, and
+/// whether it is favoured.
+fn closure(input: &str, nucleophile: usize, electrophile: usize) -> (String, bool) {
+    closures(input)
+        .into_iter()
+        .find(|c| c.nucleophile.index() == nucleophile && c.electrophile.index() == electrophile)
+        .map(|c| (c.to_string(), c.favoured))
+        .unwrap_or_else(|| panic!("{input}: no closure from {nucleophile} to {electrophile}"))
+}
+
+fn favoured(name: &str) -> (String, bool) {
+    (name.to_owned(), true)
+}
+
+fn disfavoured(name: &str) -> (String, bool) {
+    (name.to_owned(), false)
+}
+
+#[test]
+fn an_alkoxide_displaces_a_halide_exo_tet() {
+    // A halohydrin alkoxide closes an epoxide: 3-exo-tet.
+    assert_eq!(closure("[O-]CCCl", 0, 2), favoured("3-exo-tet"));
+    assert_eq!(closure("[O-]CCCCl", 0, 3), favoured("4-exo-tet"));
+    // Tetrahydrofuran and tetrahydropyran.
+    assert_eq!(closure("[O-]CCCCCl", 0, 4), favoured("5-exo-tet"));
+    assert_eq!(closure("[O-]CCCCCCl", 0, 5), favoured("6-exo-tet"));
+}
+
+#[test]
+fn an_epoxide_opens_five_exo_not_six_endo() {
+    // 4,5-Epoxyhexan-1-ol. Attack at C4 gives a tetrahydrofuran (5-exo-tet).
+    // Attack at C5 gives a tetrahydropyran (6-endo-tet). The bond from C4
+    // to C5 is in the six-membered ring.
+    let input = "OCCCC1OC1C";
+    assert_eq!(closure(input, 0, 4), favoured("5-exo-tet"));
+    assert_eq!(closure(input, 0, 6), disfavoured("6-endo-tet"));
+}
+
+#[test]
+fn a_hydroxy_aldehyde_closes_exo_trig() {
+    // The lactols of 4-hydroxybutanal and 5-hydroxypentanal.
+    assert_eq!(closure("OCCCC=O", 0, 4), favoured("5-exo-trig"));
+    assert_eq!(closure("OCCCCC=O", 0, 5), favoured("6-exo-trig"));
+    // An amino ester closes a lactam.
+    assert_eq!(closure("NCCCC(=O)OC", 0, 4), favoured("5-exo-trig"));
+}
+
+#[test]
+fn a_conjugate_addition_with_the_alkene_in_the_ring_is_endo_trig() {
+    // The alcohol adds to the CH2 of the enone. The other carbon of the
+    // C=C is on the path, so the π bond is in the ring.
+    assert_eq!(closure("OCCC(=C)C(C)=O", 0, 4), disfavoured("5-endo-trig"));
+    assert_eq!(closure("OCCCC(=C)C(C)=O", 0, 5), favoured("6-endo-trig"));
+    // The same alcohol also attacks the C=O: 5-exo-trig.
+    assert_eq!(closure("OCCC(=C)C(C)=O", 0, 5), favoured("5-exo-trig"));
+}
+
+#[test]
+fn a_conjugate_addition_with_the_alkene_outside_the_ring_is_exo_trig() {
+    assert_eq!(closure("OCCCC=CC=O", 0, 4), favoured("5-exo-trig"));
+}
+
+#[test]
+fn an_alkyne_closes_endo_dig_and_exo_dig() {
+    // The alcohol adds to the far carbon of an ynone: 6-endo-dig.
+    assert_eq!(closure("OCCC(=O)C#C", 0, 6), favoured("6-endo-dig"));
+    // The alcohol adds to the near carbon of a nitroalkyne: the C≡C is
+    // outside the ring.
+    assert_eq!(closure("OCCCC#C[N+](=O)[O-]", 0, 4), favoured("5-exo-dig"));
+    assert_eq!(
+        closure("OCCC#C[N+](=O)[O-]", 0, 3),
+        disfavoured("4-exo-dig")
+    );
+    assert_eq!(closure("OCC#CC(C)=O", 0, 2), disfavoured("3-exo-dig"));
+}
+
+#[test]
+fn only_rings_of_three_to_seven_atoms_are_listed() {
+    // The ring from the alkoxide to the carbon with the chlorine would
+    // have eight atoms.
+    assert!(closures("[O-]CCCCCCCCl").is_empty());
+    // A nucleophile and an electrophile in two molecules close no ring.
+    assert!(closures("[O-]C.ClC").is_empty());
+}
+
+#[test]
+fn the_closure_names_its_atoms_and_size() {
+    let found = closures("[O-]CCCCCl");
+    assert_eq!(found.len(), 1);
+    let c = found[0];
+    assert_eq!((c.nucleophile.index(), c.electrophile.index()), (0, 4));
+    assert_eq!(c.size, 5);
+    assert_eq!(
+        c.mode,
+        Baldwin {
+            bond: Exo,
+            geometry: Tet
+        }
+    );
+}
+
+#[test]
+fn baldwins_rules() {
+    let rule = |bond, geometry| {
+        (3..=7)
+            .filter(|&size| Baldwin { bond, geometry }.is_favoured(size))
+            .collect::<Vec<u8>>()
+    };
+    assert_eq!(rule(Exo, Tet), [3, 4, 5, 6, 7]);
+    assert_eq!(rule(Endo, Tet), []);
+    assert_eq!(rule(Exo, Trig), [3, 4, 5, 6, 7]);
+    assert_eq!(rule(Endo, Trig), [6, 7]);
+    assert_eq!(rule(Exo, Dig), [5, 6, 7]);
+    assert_eq!(rule(Endo, Dig), [3, 4, 5, 6, 7]);
+}

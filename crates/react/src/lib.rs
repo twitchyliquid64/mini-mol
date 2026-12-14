@@ -13,6 +13,9 @@
 //!   electrophiles.
 //! - [`substituents`] gives the effect of each substituent of an aromatic
 //!   ring on electrophilic aromatic substitution.
+//! - [`ring_closures`] finds the rings that a nucleophile and an
+//!   electrophile of one molecule can close, and classifies them by
+//!   Baldwin's rules.
 //! - [`distinct`] keeps one fact for each symmetry class of atoms.
 //!
 //! # How the facts reach the rules
@@ -76,11 +79,13 @@
 //!   orbitals. Their atoms are in [`ReactiveSites::unscored`].
 
 mod arene;
+mod closure;
 mod reactant;
 mod reactivity;
 mod symmetry;
 
 pub use arene::{Directs, RingEffect, Substituent, substituents};
+pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};
 pub use reactant::Reactant;
 pub use reactivity::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 pub use symmetry::distinct;

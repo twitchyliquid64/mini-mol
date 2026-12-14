@@ -1,0 +1,278 @@
+//! The rings that a nucleophile and an electrophile of one molecule can
+//! close, classified by Baldwin's rules: [`ring_closures`].
+
+use std::collections::VecDeque;
+use std::fmt;
+
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Molecule};
+
+use crate::{Reactant, ReactiveSite, ReactiveSites, SiteKind};
+
+/// The smallest ring that [`ring_closures`] lists.
+const SMALLEST: usize = 3;
+
+/// The largest ring that [`ring_closures`] lists.
+const LARGEST: usize = 7;
+
+/// The position of the bond that breaks, relative to the ring that forms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BreakingBond {
+    /// The bond that breaks is outside the ring.
+    Exo,
+    /// The bond that breaks is inside the ring.
+    Endo,
+}
+
+/// The geometry of the electrophile that the nucleophile attacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ElectrophileGeometry {
+    /// A tetrahedral carbon: a carbon with a leaving group, or a carbon of
+    /// an epoxide.
+    Tet,
+    /// A trigonal carbon: the carbon of a C=O or a C=N, or the β carbon of
+    /// an enone.
+    Trig,
+    /// A digonal carbon: a carbon of a C≡C or a C≡N.
+    Dig,
+}
+
+/// The class of a ring closure by Baldwin's rules (*J. Chem. Soc., Chem.
+/// Commun.* 1976, 734), without the size of the ring.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Baldwin {
+    pub bond: BreakingBond,
+    pub geometry: ElectrophileGeometry,
+}
+
+impl Baldwin {
+    /// Returns `true` if Baldwin's rules state that a ring of `size` atoms
+    /// with this class is favoured.
+    ///
+    /// - Tet: 3- to 7-exo is favoured. Endo is disfavoured.
+    /// - Trig: 3- to 7-exo is favoured. 3- to 5-endo is disfavoured, and
+    ///   6- and 7-endo are favoured.
+    /// - Dig: 3- and 4-exo are disfavoured, and 5- to 7-exo are favoured.
+    ///   3- to 7-endo is favoured.
+    ///
+    /// Baldwin's rules state no result for 3-, 4- and 7-endo-tet. The
+    /// geometry of these closures is the same as for 5- and 6-endo-tet, so
+    /// this function returns `false` for them too.
+    pub const fn is_favoured(self, size: u8) -> bool {
+        use BreakingBond::{Endo, Exo};
+        use ElectrophileGeometry::{Dig, Tet, Trig};
+        match (self.bond, self.geometry) {
+            (Exo, Tet | Trig) => true,
+            (Endo, Tet) => false,
+            (Endo, Trig) => size >= 6,
+            (Exo, Dig) => size >= 5,
+            (Endo, Dig) => true,
+        }
+    }
+
+    /// Returns the name of the class, for example `exo-tet`.
+    pub const fn name(self) -> &'static str {
+        use BreakingBond::{Endo, Exo};
+        use ElectrophileGeometry::{Dig, Tet, Trig};
+        match (self.bond, self.geometry) {
+            (Exo, Tet) => "exo-tet",
+            (Exo, Trig) => "exo-trig",
+            (Exo, Dig) => "exo-dig",
+            (Endo, Tet) => "endo-tet",
+            (Endo, Trig) => "endo-trig",
+            (Endo, Dig) => "endo-dig",
+        }
+    }
+}
+
+/// A ring that a nucleophile can close by a bond to an electrophile of the
+/// same molecule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RingClosure {
+    pub nucleophile: AtomId,
+    pub electrophile: AtomId,
+    /// The size of the ring that forms, from 3 to 7.
+    pub size: u8,
+    pub mode: Baldwin,
+    /// Whether Baldwin's rules state that the closure is favoured
+    /// ([`Baldwin::is_favoured`]).
+    pub favoured: bool,
+}
+
+impl fmt::Display for RingClosure {
+    /// Writes the name of the closure, for example `5-exo-tet`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}-{}", self.size, self.mode.name())
+    }
+}
+
+/// Finds the rings of 3 to 7 atoms that a nucleophile of `sites` can close
+/// by a bond to an electrophile of `sites`, in the molecule of `reactant`.
+///
+/// `sites` are the reactive sites of the same molecule
+/// ([`reactive_sites`](crate::reactive_sites)). The function takes each
+/// pair of a nucleophile and an electrophile on two different atoms.
+///
+/// - **The size** of the ring is the number of atoms on the shortest path
+///   between the two atoms, both included.
+/// - **The geometry** comes from the electrophile. A carbon with a leaving
+///   group and a carbon of a strained three-membered ring are Tet. The
+///   carbon of a C=O, a C=S or a C=N and a conjugate acceptor are Trig if
+///   their π bond is a double bond, and Dig if it is a triple bond. A
+///   nitrile is Dig.
+/// - **Exo or endo** depends on the bond that breaks. For Trig and Dig,
+///   this is the π bond of the electrophile. For a carbon with a leaving
+///   group, it is the bond to a neighbour that is not carbon or hydrogen.
+///   The closure is endo if every shortest path passes through the other
+///   atom of that bond, so that the bond is in the ring. It is exo if not.
+///   For a carbon of a three-membered ring, the bond to the other carbon of
+///   the ring counts, as in the usual names of epoxide openings (5-exo and
+///   6-endo).
+///
+/// The list is in order of nucleophile, then of electrophile. Each pair of
+/// atoms is listed, also if two pairs are equivalent (see
+/// [`distinct`](crate::distinct)).
+///
+/// Other electrophiles are not listed: a carbocation, a carbon of an
+/// aromatic ring, and the sulfur of a sulfonyl halide or a disulfide.
+/// The function does not apply the rules for enolates (Baldwin and Lusch,
+/// *Tetrahedron* 1982, **38**, 2939). For an enolate carbon, `favoured`
+/// comes from the electrophile only. The function does not include the
+/// strain of the ring or of the transition state, other than by Baldwin's
+/// rules.
+///
+/// ```
+/// use mm_react::{BreakingBond, ElectrophileGeometry, Reactant, reactive_sites, ring_closures};
+///
+/// // 4-Chlorobutan-1-olate closes tetrahydrofuran: 5-exo-tet.
+/// let mol = mm_parse::smiles::parse("[O-]CCCCCl").unwrap().into_molecule();
+/// let reactant = Reactant::new(&mol).unwrap();
+/// let closures = ring_closures(&reactant, &reactive_sites(&reactant));
+/// assert_eq!(closures.len(), 1);
+/// assert_eq!(closures[0].to_string(), "5-exo-tet");
+/// assert!(closures[0].favoured);
+/// ```
+pub fn ring_closures(reactant: &Reactant, sites: &ReactiveSites) -> Vec<RingClosure> {
+    let mol = reactant.molecule();
+    sites
+        .nucleophiles
+        .iter()
+        .flat_map(|nucleophile| {
+            let distance = distances(mol, nucleophile.atom);
+            sites.electrophiles.iter().filter_map(move |electrophile| {
+                closure(mol, nucleophile.atom, electrophile, &distance)
+            })
+        })
+        .collect()
+}
+
+/// Returns the ring closure from `nucleophile` to `electrophile`, or `None`
+/// if the ring is too small or too large, or if the kind of the
+/// electrophile has no Baldwin class.
+fn closure(
+    mol: &Molecule,
+    nucleophile: AtomId,
+    electrophile: &ReactiveSite,
+    distance: &AtomMap<Option<usize>>,
+) -> Option<RingClosure> {
+    let steps = distance[electrophile.atom]?;
+    let size = steps + 1;
+    if !(SMALLEST..=LARGEST).contains(&size) {
+        return None;
+    }
+    let atom = mol.atom(electrophile.atom);
+    let (geometry, breaking) = breaking_bonds(atom, electrophile.kind)?;
+    if breaking.is_empty() {
+        return None;
+    }
+    // The neighbours of the electrophile that are on a shortest path from
+    // the nucleophile.
+    let before: Vec<AtomRef<'_>> = atom
+        .neighbours()
+        .filter(|to| distance[to.id()] == Some(steps - 1))
+        .collect();
+    // A bond to `to` is in the ring if every shortest path passes
+    // through `to`.
+    let in_ring = |to: &AtomRef<'_>| before.iter().all(|other| other == to);
+    let bond = if breaking.iter().all(in_ring) {
+        BreakingBond::Endo
+    } else {
+        BreakingBond::Exo
+    };
+    let mode = Baldwin { bond, geometry };
+    let size = u8::try_from(size).expect("the size is at most LARGEST");
+    Some(RingClosure {
+        nucleophile,
+        electrophile: electrophile.atom,
+        size,
+        mode,
+        favoured: mode.is_favoured(size),
+    })
+}
+
+/// Returns the geometry of the electrophile `atom` and the atoms at the
+/// other end of the bonds that can break when a nucleophile attacks it, or
+/// `None` if the kind of site has no Baldwin class.
+fn breaking_bonds(
+    atom: AtomRef<'_>,
+    kind: SiteKind,
+) -> Option<(ElectrophileGeometry, Vec<AtomRef<'_>>)> {
+    if atom.element != Element::Carbon {
+        return None;
+    }
+    match kind {
+        SiteKind::LeavingGroup => Some((
+            ElectrophileGeometry::Tet,
+            atom.heavy_neighbours()
+                .filter(|to| to.element != Element::Carbon)
+                .collect(),
+        )),
+        SiteKind::StrainedRing => {
+            let partners: Vec<AtomRef<'_>> = atom
+                .rings()
+                .filter(|ring| ring.len() == 3)
+                .flat_map(|ring| ring.atoms())
+                .map(|&id| atom.molecule().atom(id))
+                .filter(|to| *to != atom && to.element == Element::Carbon)
+                .collect();
+            Some((ElectrophileGeometry::Tet, partners))
+        }
+        SiteKind::Carbonyl
+        | SiteKind::Thiocarbonyl
+        | SiteKind::Imine
+        | SiteKind::Nitrile
+        | SiteKind::ConjugateAcceptor => {
+            let pi: Vec<(BondOrder, AtomRef<'_>)> = atom
+                .bonds()
+                .filter(|(bond, _)| bond.order() != BondOrder::Single)
+                .map(|(bond, to)| (bond.order(), to))
+                .collect();
+            let geometry = if pi.iter().any(|(order, _)| *order == BondOrder::Triple) {
+                ElectrophileGeometry::Dig
+            } else {
+                ElectrophileGeometry::Trig
+            };
+            Some((geometry, pi.into_iter().map(|(_, to)| to).collect()))
+        }
+        _ => None,
+    }
+}
+
+/// Returns the number of bonds on the shortest path from `start` to each
+/// atom, up to `LARGEST - 1` bonds. Atoms further away are `None`.
+fn distances(mol: &Molecule, start: AtomId) -> AtomMap<Option<usize>> {
+    let mut distance = AtomMap::new(mol, None);
+    distance[start] = Some(0);
+    let mut queue = VecDeque::from([(start, 0)]);
+    while let Some((atom, steps)) = queue.pop_front() {
+        if steps + 1 >= LARGEST {
+            continue;
+        }
+        for to in mol.atom(atom).neighbours() {
+            if distance[to.id()].is_none() {
+                distance[to.id()] = Some(steps + 1);
+                queue.push_back((to.id(), steps + 1));
+            }
+        }
+    }
+    distance
+}
