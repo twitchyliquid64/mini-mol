@@ -286,11 +286,17 @@ pub fn leaving_groups(reactant: &Reactant) -> Vec<LeavingGroup> {
                     kind,
                     activation,
                     conjugate_acid: kind.conjugate_acid(),
-                    beta: carbon
-                        .neighbours()
-                        .filter(|&to| to != group && is_saturated(to))
-                        .filter_map(|beta| beta_carbon(carbon, beta, group))
-                        .collect(),
+                    beta: {
+                        // The neighbours come in the order of the bonds. Sort
+                        // the β carbons into the order of the atoms.
+                        let mut beta: Vec<BetaCarbon> = carbon
+                            .neighbours()
+                            .filter(|&to| to != group && is_saturated(to))
+                            .filter_map(|beta| beta_carbon(carbon, beta, group))
+                            .collect();
+                        beta.sort_by_key(|beta| beta.atom);
+                        beta
+                    },
                 })
             })
         })

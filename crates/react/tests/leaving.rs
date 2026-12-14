@@ -218,3 +218,16 @@ fn a_ring_double_bond_from_elimination_is_cis() {
             .all(|carbon| carbon.alkene == AlkeneSubstitution::Cis)
     );
 }
+
+#[test]
+fn beta_carbons_are_in_order_of_atom() {
+    // In this norbornyl chloride, the bonds of the carbon with the chlorine
+    // are not stored in the order of their atoms.
+    let mol = mm_parse::smiles::parse("C1CC2CCC1C2Cl")
+        .unwrap()
+        .into_molecule();
+    let reactant = mm_react::Reactant::new(&mol).unwrap();
+    let found = mm_react::leaving_groups(&reactant);
+    let atoms: Vec<usize> = found[0].beta.iter().map(|beta| beta.atom.index()).collect();
+    assert_eq!(atoms, [2, 5]);
+}
