@@ -19,6 +19,8 @@
 //! - [`distinct`] keeps one fact for each symmetry class of atoms.
 //! - [`carbons`] gives the environment of each carbon: its class, and for a
 //!   saturated carbon its substitution, adjacent groups and bridgeheads.
+//! - [`alkenes`] and [`dienes`] give the substitution and the polarity of
+//!   each C=C, and whether each conjugated diene can be s-cis.
 //!
 //! # How the facts reach the rules
 //!
@@ -83,6 +85,7 @@
 mod arene;
 mod carbon;
 mod closure;
+mod pi;
 mod reactant;
 mod reactivity;
 mod symmetry;
@@ -90,6 +93,7 @@ mod symmetry;
 pub use arene::{Directs, RingEffect, Substituent, substituents};
 pub use carbon::{Adjacent, Carbon, Saturated, Substitution, carbons};
 pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};
+pub use pi::{Alkene, AlkeneSubstitution, Diene, Polarity, SCis, alkenes, dienes};
 pub use reactant::Reactant;
 pub use reactivity::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 pub use symmetry::distinct;
