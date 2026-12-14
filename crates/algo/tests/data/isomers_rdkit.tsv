@@ -1,0 +1,690 @@
+# RDKit 2026.09.3
+meso	tartaric acid	O=C(O)[C@@H](O)[C@@H](O)C(=O)O	true
+pair	tartaric acid	O=C(O)[C@@H](O)[C@@H](O)C(=O)O	O=C(O)[C@@H]([C@@H](C(=O)O)O)O	Identical
+pair	tartaric acid	O=C(O)[C@@H](O)[C@@H](O)C(=O)O	O=C(O)[C@@H](O)[C@H](O)C(=O)O	Diastereomers
+pair	tartaric acid	O=C(O)[C@@H](O)[C@@H](O)C(=O)O	O=C(O)[C@H](O)[C@@H](O)C(=O)O	Diastereomers
+meso	tartaric acid	O=C(O)[C@@H](O)[C@H](O)C(=O)O	false
+pair	tartaric acid	O=C(O)[C@@H](O)[C@H](O)C(=O)O	C(O)(=O)[C@@H](O)[C@H](O)C(O)=O	Identical
+pair	tartaric acid	O=C(O)[C@@H](O)[C@H](O)C(=O)O	O=C(O)[C@H](O)[C@@H](O)C(=O)O	Enantiomers
+meso	tartaric acid	O=C(O)[C@H](O)[C@@H](O)C(=O)O	false
+pair	tartaric acid	O=C(O)[C@H](O)[C@@H](O)C(=O)O	[C@@H]([C@H](C(O)=O)O)(C(O)=O)O	Identical
+meso	2,3-dibromobutane	C[C@@H](Br)[C@@H](C)Br	false
+pair	2,3-dibromobutane	C[C@@H](Br)[C@@H](C)Br	[C@@H](Br)(C)[C@H](Br)C	Identical
+pair	2,3-dibromobutane	C[C@@H](Br)[C@@H](C)Br	C[C@H](Br)[C@@H](C)Br	Diastereomers
+pair	2,3-dibromobutane	C[C@@H](Br)[C@@H](C)Br	C[C@H](Br)[C@H](C)Br	Enantiomers
+meso	2,3-dibromobutane	C[C@H](Br)[C@@H](C)Br	true
+pair	2,3-dibromobutane	C[C@H](Br)[C@@H](C)Br	Br[C@@H]([C@@H](Br)C)C	Identical
+pair	2,3-dibromobutane	C[C@H](Br)[C@@H](C)Br	C[C@H](Br)[C@H](C)Br	Diastereomers
+meso	2,3-dibromobutane	C[C@H](Br)[C@H](C)Br	false
+pair	2,3-dibromobutane	C[C@H](Br)[C@H](C)Br	[C@H](Br)(C)[C@@H](Br)C	Identical
+meso	butane-2,3-diol	C[C@@H](O)[C@@H](C)O	false
+pair	butane-2,3-diol	C[C@@H](O)[C@@H](C)O	O[C@@H]([C@H](O)C)C	Identical
+pair	butane-2,3-diol	C[C@@H](O)[C@@H](C)O	C[C@H](O)[C@@H](C)O	Diastereomers
+pair	butane-2,3-diol	C[C@@H](O)[C@@H](C)O	C[C@H](O)[C@H](C)O	Enantiomers
+meso	butane-2,3-diol	C[C@H](O)[C@@H](C)O	true
+pair	butane-2,3-diol	C[C@H](O)[C@@H](C)O	[C@@H]([C@H](O)C)(C)O	Identical
+pair	butane-2,3-diol	C[C@H](O)[C@@H](C)O	C[C@H](O)[C@H](C)O	Diastereomers
+meso	butane-2,3-diol	C[C@H](O)[C@H](C)O	false
+pair	butane-2,3-diol	C[C@H](O)[C@H](C)O	C[C@H](O)[C@@H](O)C	Identical
+meso	2,3-dichloropentane	CC[C@@H](Cl)[C@@H](C)Cl	false
+pair	2,3-dichloropentane	CC[C@@H](Cl)[C@@H](C)Cl	CC[C@H]([C@@H](C)Cl)Cl	Identical
+pair	2,3-dichloropentane	CC[C@@H](Cl)[C@@H](C)Cl	CC[C@@H](Cl)[C@H](C)Cl	Diastereomers
+pair	2,3-dichloropentane	CC[C@@H](Cl)[C@@H](C)Cl	CC[C@H](Cl)[C@@H](C)Cl	Diastereomers
+pair	2,3-dichloropentane	CC[C@@H](Cl)[C@@H](C)Cl	CC[C@H](Cl)[C@H](C)Cl	Enantiomers
+meso	2,3-dichloropentane	CC[C@@H](Cl)[C@H](C)Cl	false
+pair	2,3-dichloropentane	CC[C@@H](Cl)[C@H](C)Cl	Cl[C@@H]([C@H](C)Cl)CC	Identical
+pair	2,3-dichloropentane	CC[C@@H](Cl)[C@H](C)Cl	CC[C@H](Cl)[C@@H](C)Cl	Enantiomers
+pair	2,3-dichloropentane	CC[C@@H](Cl)[C@H](C)Cl	CC[C@H](Cl)[C@H](C)Cl	Diastereomers
+meso	2,3-dichloropentane	CC[C@H](Cl)[C@@H](C)Cl	false
+pair	2,3-dichloropentane	CC[C@H](Cl)[C@@H](C)Cl	Cl[C@H](C)[C@H](CC)Cl	Identical
+pair	2,3-dichloropentane	CC[C@H](Cl)[C@@H](C)Cl	CC[C@H](Cl)[C@H](C)Cl	Diastereomers
+meso	2,3-dichloropentane	CC[C@H](Cl)[C@H](C)Cl	false
+pair	2,3-dichloropentane	CC[C@H](Cl)[C@H](C)Cl	[C@@H](CC)(Cl)[C@@H](Cl)C	Identical
+meso	pentane-2,4-diol	C[C@@H](O)C[C@@H](C)O	false
+pair	pentane-2,4-diol	C[C@@H](O)C[C@@H](C)O	C[C@@H](O)C[C@H](O)C	Identical
+pair	pentane-2,4-diol	C[C@@H](O)C[C@@H](C)O	C[C@H](O)C[C@@H](C)O	Diastereomers
+pair	pentane-2,4-diol	C[C@@H](O)C[C@@H](C)O	C[C@H](O)C[C@H](C)O	Enantiomers
+meso	pentane-2,4-diol	C[C@H](O)C[C@@H](C)O	true
+pair	pentane-2,4-diol	C[C@H](O)C[C@@H](C)O	C[C@@H](C[C@H](O)C)O	Identical
+pair	pentane-2,4-diol	C[C@H](O)C[C@@H](C)O	C[C@H](O)C[C@H](C)O	Diastereomers
+meso	pentane-2,4-diol	C[C@H](O)C[C@H](C)O	false
+pair	pentane-2,4-diol	C[C@H](O)C[C@H](C)O	[C@H](C[C@H](C)O)(O)C	Identical
+meso	pentane-2,3,4-triol	C[C@@H](O)C(O)[C@@H](C)O	false
+pair	pentane-2,3,4-triol	C[C@@H](O)C(O)[C@@H](C)O	O[C@@H](C(O)[C@H](O)C)C	Identical
+pair	pentane-2,3,4-triol	C[C@@H](O)C(O)[C@@H](C)O	C[C@H](O)C(O)[C@H](C)O	Enantiomers
+pair	pentane-2,3,4-triol	C[C@@H](O)C(O)[C@@H](C)O	C[C@H](O)[C@@H](O)[C@@H](C)O	Diastereomers
+pair	pentane-2,3,4-triol	C[C@@H](O)C(O)[C@@H](C)O	C[C@H](O)[C@H](O)[C@@H](C)O	Diastereomers
+meso	pentane-2,3,4-triol	C[C@H](O)C(O)[C@H](C)O	false
+pair	pentane-2,3,4-triol	C[C@H](O)C(O)[C@H](C)O	O[C@@H](C)C(O)[C@@H](O)C	Identical
+pair	pentane-2,3,4-triol	C[C@H](O)C(O)[C@H](C)O	C[C@H](O)[C@@H](O)[C@@H](C)O	Diastereomers
+pair	pentane-2,3,4-triol	C[C@H](O)C(O)[C@H](C)O	C[C@H](O)[C@H](O)[C@@H](C)O	Diastereomers
+meso	pentane-2,3,4-triol	C[C@H](O)[C@@H](O)[C@@H](C)O	true
+pair	pentane-2,3,4-triol	C[C@H](O)[C@@H](O)[C@@H](C)O	[C@H](O)([C@@H](C)O)[C@@H](O)C	Identical
+pair	pentane-2,3,4-triol	C[C@H](O)[C@@H](O)[C@@H](C)O	C[C@H](O)[C@H](O)[C@@H](C)O	Diastereomers
+meso	pentane-2,3,4-triol	C[C@H](O)[C@H](O)[C@@H](C)O	true
+pair	pentane-2,3,4-triol	C[C@H](O)[C@H](O)[C@@H](C)O	O[C@H]([C@H](O)C)[C@@H](O)C	Identical
+meso	3-methylpentane-2,4-diol	CC([C@@H](C)O)[C@@H](C)O	false
+pair	3-methylpentane-2,4-diol	CC([C@@H](C)O)[C@@H](C)O	CC([C@@H](C)O)[C@@H](C)O	Identical
+pair	3-methylpentane-2,4-diol	CC([C@@H](C)O)[C@@H](C)O	CC([C@H](C)O)[C@H](C)O	Enantiomers
+pair	3-methylpentane-2,4-diol	CC([C@@H](C)O)[C@@H](C)O	C[C@@H]([C@H](C)O)[C@@H](C)O	Diastereomers
+pair	3-methylpentane-2,4-diol	CC([C@@H](C)O)[C@@H](C)O	C[C@H]([C@H](C)O)[C@@H](C)O	Diastereomers
+meso	3-methylpentane-2,4-diol	CC([C@H](C)O)[C@H](C)O	false
+pair	3-methylpentane-2,4-diol	CC([C@H](C)O)[C@H](C)O	C[C@@H](C([C@@H](O)C)C)O	Identical
+pair	3-methylpentane-2,4-diol	CC([C@H](C)O)[C@H](C)O	C[C@@H]([C@H](C)O)[C@@H](C)O	Diastereomers
+pair	3-methylpentane-2,4-diol	CC([C@H](C)O)[C@H](C)O	C[C@H]([C@H](C)O)[C@@H](C)O	Diastereomers
+meso	3-methylpentane-2,4-diol	C[C@@H]([C@H](C)O)[C@@H](C)O	true
+pair	3-methylpentane-2,4-diol	C[C@@H]([C@H](C)O)[C@@H](C)O	O[C@H](C)[C@@H](C)[C@H](C)O	Identical
+pair	3-methylpentane-2,4-diol	C[C@@H]([C@H](C)O)[C@@H](C)O	C[C@H]([C@H](C)O)[C@@H](C)O	Diastereomers
+meso	3-methylpentane-2,4-diol	C[C@H]([C@H](C)O)[C@@H](C)O	true
+pair	3-methylpentane-2,4-diol	C[C@H]([C@H](C)O)[C@@H](C)O	[C@@H](O)(C)[C@H](C)[C@H](C)O	Identical
+meso	aldotetrose	O=C[C@@H](O)[C@@H](O)CO	false
+pair	aldotetrose	O=C[C@@H](O)[C@@H](O)CO	O[C@@H]([C@H](CO)O)C=O	Identical
+pair	aldotetrose	O=C[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldotetrose	O=C[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldotetrose	O=C[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)CO	Enantiomers
+meso	aldotetrose	O=C[C@@H](O)[C@H](O)CO	false
+pair	aldotetrose	O=C[C@@H](O)[C@H](O)CO	[C@@H]([C@@H](C=O)O)(O)CO	Identical
+pair	aldotetrose	O=C[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)CO	Enantiomers
+pair	aldotetrose	O=C[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldotetrose	O=C[C@H](O)[C@@H](O)CO	false
+pair	aldotetrose	O=C[C@H](O)[C@@H](O)CO	[C@H]([C@@H](O)C=O)(O)CO	Identical
+pair	aldotetrose	O=C[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldotetrose	O=C[C@H](O)[C@H](O)CO	false
+pair	aldotetrose	O=C[C@H](O)[C@H](O)CO	C([C@H](O)[C@@H](CO)O)=O	Identical
+meso	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	[C@@H](O)([C@@H]([C@H](O)C=O)O)CO	Identical
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)CO	Enantiomers
+meso	aldopentose	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	false
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	O[C@H](CO)[C@H](O)[C@@H](C=O)O	Identical
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)CO	Enantiomers
+pair	aldopentose	O=C[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldopentose	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	false
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	O[C@@H]([C@@H]([C@H](CO)O)O)C=O	Identical
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)CO	Enantiomers
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldopentose	O=C[C@@H](O)[C@H](O)[C@H](O)CO	false
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@H](O)CO	[C@H](CO)(O)[C@@H](O)[C@H](O)C=O	Identical
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	Enantiomers
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldopentose	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	aldopentose	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	O[C@@H](C=O)[C@H]([C@@H](O)CO)O	Identical
+pair	aldopentose	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldopentose	O=C[C@H](O)[C@@H](O)[C@H](O)CO	false
+pair	aldopentose	O=C[C@H](O)[C@@H](O)[C@H](O)CO	[C@@H]([C@H]([C@H](O)CO)O)(C=O)O	Identical
+pair	aldopentose	O=C[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldopentose	O=C[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldopentose	O=C[C@H](O)[C@H](O)[C@@H](O)CO	false
+pair	aldopentose	O=C[C@H](O)[C@H](O)[C@@H](O)CO	C([C@@H]([C@@H](O)[C@H](C=O)O)O)O	Identical
+pair	aldopentose	O=C[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldopentose	O=C[C@H](O)[C@H](O)[C@H](O)CO	false
+pair	aldopentose	O=C[C@H](O)[C@H](O)[C@H](O)CO	C(=O)[C@H](O)[C@@H]([C@H](O)CO)O	Identical
+meso	pentitol	OC[C@@H](O)C(O)[C@H](O)CO	false
+pair	pentitol	OC[C@@H](O)C(O)[C@H](O)CO	C(O)([C@@H](CO)O)[C@H](O)CO	Identical
+pair	pentitol	OC[C@@H](O)C(O)[C@H](O)CO	OC[C@@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	pentitol	OC[C@@H](O)C(O)[C@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	pentitol	OC[C@@H](O)C(O)[C@H](O)CO	OC[C@H](O)C(O)[C@@H](O)CO	Enantiomers
+meso	pentitol	OC[C@@H](O)[C@@H](O)[C@@H](O)CO	true
+pair	pentitol	OC[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H]([C@@H]([C@H](O)CO)O)O	Identical
+pair	pentitol	OC[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	pentitol	OC[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@H](O)C(O)[C@@H](O)CO	Diastereomers
+meso	pentitol	OC[C@@H](O)[C@H](O)[C@@H](O)CO	true
+pair	pentitol	OC[C@@H](O)[C@H](O)[C@@H](O)CO	O[C@H](CO)[C@H](O)[C@H](CO)O	Identical
+pair	pentitol	OC[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)C(O)[C@@H](O)CO	Diastereomers
+meso	pentitol	OC[C@H](O)C(O)[C@@H](O)CO	false
+pair	pentitol	OC[C@H](O)C(O)[C@@H](O)CO	O[C@H](C(O)[C@H](CO)O)CO	Identical
+meso	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O[C@@H]([C@H]([C@H]([C@H](CO)O)O)O)C=O	Identical
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Enantiomers
+meso	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	false
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O[C@H]([C@H](O)[C@H](O)C=O)[C@H](O)CO	Identical
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Enantiomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	false
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	C(O)[C@@H]([C@@H](O)[C@@H]([C@@H](C=O)O)O)O	Identical
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Enantiomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	false
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O[C@H](C=O)[C@@H](O)[C@@H]([C@H](O)CO)O	Identical
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Enantiomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O[C@H]([C@H]([C@H](CO)O)O)[C@H](O)C=O	Identical
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Enantiomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	false
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	C([C@@H](O)[C@@H]([C@@H](O)[C@H](O)CO)O)=O	Identical
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Enantiomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	false
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	[C@@H](O)(C=O)[C@@H]([C@H](O)[C@@H](O)CO)O	Identical
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Enantiomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	false
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O[C@@H]([C@H](O)C=O)[C@@H]([C@@H](CO)O)O	Identical
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	Enantiomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O[C@@H]([C@H]([C@H](CO)O)O)[C@@H](O)C=O	Identical
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	false
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O[C@@H]([C@H](O)[C@H](O)[C@H](C=O)O)CO	Identical
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	false
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@@H]([C@@H](O)[C@@H]([C@H](CO)O)O)O	Identical
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	false
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O[C@@H]([C@@H]([C@H](C=O)O)O)[C@H](O)CO	Identical
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	C([C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO)=O	Identical
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	false
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	C([C@H]([C@H](O)[C@@H](O)[C@@H](O)C=O)O)O	Identical
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	false
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	C(=O)[C@H](O)[C@H](O)[C@@H]([C@@H](O)CO)O	Identical
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	aldohexose	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	false
+pair	aldohexose	O=C[C@H](O)[C@H](O)[C@H](O)[C@H](O)CO	O[C@@H]([C@@H](O)C=O)[C@H](O)[C@H](O)CO	Identical
+meso	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	true
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	[C@@H](CO)(O)[C@@H]([C@@H]([C@H](O)CO)O)O	Identical
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+meso	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	false
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	[C@@H](O)([C@@H](O)[C@H](O)[C@H](O)CO)CO	Identical
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Enantiomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+meso	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	false
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	C(O)[C@@H](O)[C@H]([C@H](O)[C@H](O)CO)O	Identical
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Enantiomers
+pair	hexitol	OC[C@@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+meso	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	[C@@H]([C@@H](O)[C@@H](O)CO)([C@@H](CO)O)O	Identical
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+meso	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	false
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	Identical
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Enantiomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+meso	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	true
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	[C@@H](O)([C@H](CO)O)[C@@H](O)[C@H](O)CO	Identical
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+meso	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	false
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	[C@H](O)([C@H]([C@@H](CO)O)O)[C@H](O)CO	Identical
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@@H](O)[C@H](O)[C@H](O)[C@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Enantiomers
+meso	hexitol	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	false
+pair	hexitol	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	C(O)[C@@H]([C@@H](O)[C@@H]([C@@H](O)CO)O)O	Identical
+pair	hexitol	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	hexitol	OC[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+meso	hexitol	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	hexitol	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	O[C@H]([C@@H]([C@H]([C@@H](O)CO)O)O)CO	Identical
+pair	hexitol	OC[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)CO	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+meso	hexitol	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	false
+pair	hexitol	OC[C@H](O)[C@H](O)[C@H](O)[C@@H](O)CO	O[C@H]([C@@H](O)CO)[C@@H](O)[C@@H](O)CO	Identical
+meso	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C([C@H]([C@@H](O)[C@@H](O)CO)O)CO	Identical
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	Enantiomers
+meso	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	false
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	C(=O)([C@@H](O)[C@@H](O)[C@@H](CO)O)CO	Identical
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	Enantiomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	false
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	[C@H](C(CO)=O)(O)[C@H](O)[C@H](CO)O	Identical
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	Enantiomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	false
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	C(O)[C@@H](O)[C@H]([C@H](O)C(CO)=O)O	Identical
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	Enantiomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@@H](O)[C@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	false
+pair	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	C(O)C([C@@H]([C@H]([C@H](CO)O)O)O)=O	Identical
+pair	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	false
+pair	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	OC[C@H]([C@H](O)[C@H](C(CO)=O)O)O	Identical
+pair	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	Diastereomers
+pair	ketohexose	O=C(CO)[C@H](O)[C@@H](O)[C@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	ketohexose	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	false
+pair	ketohexose	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	[C@@H](O)([C@@H]([C@H](CO)O)O)C(CO)=O	Identical
+pair	ketohexose	O=C(CO)[C@H](O)[C@H](O)[C@@H](O)CO	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	Diastereomers
+meso	ketohexose	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	false
+pair	ketohexose	O=C(CO)[C@H](O)[C@H](O)[C@H](O)CO	OC[C@H]([C@H]([C@@H](O)C(CO)=O)O)O	Identical
+meso	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	true
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O	Identical
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+meso	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	true
+pair	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	[C@H]1(O)[C@@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Identical
+pair	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@@H]1[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+meso	inositol	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	true
+pair	inositol	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	[C@@H]1(O)[C@H](O)[C@H](O)[C@H](O)[C@H](O)[C@@H]1O	Identical
+pair	inositol	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+meso	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	true
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	[C@@H]1(O)[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	Identical
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+meso	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	true
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	[C@@H]1(O)[C@@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	Identical
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+meso	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	false
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Enantiomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Enantiomers
+pair	inositol	O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+meso	inositol	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	true
+pair	inositol	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@@H](O)[C@@H](O)[C@@H](O)[C@H](O)[C@@H]1O	Identical
+pair	inositol	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Diastereomers
+pair	inositol	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+meso	inositol	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	false
+pair	inositol	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	[C@H]1(O)[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	Identical
+pair	inositol	O[C@H]1[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	Diastereomers
+meso	inositol	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	true
+pair	inositol	O[C@H]1[C@H](O)[C@H](O)[C@H](O)[C@@H](O)[C@H]1O	O[C@H]1[C@@H](O)[C@H](O)[C@H](O)[C@H](O)[C@H]1O	Identical
+meso	cyclohexane-1,2-diol	O[C@@H]1CCCC[C@@H]1O	true
+pair	cyclohexane-1,2-diol	O[C@@H]1CCCC[C@@H]1O	O[C@H]1[C@@H](O)CCCC1	Identical
+pair	cyclohexane-1,2-diol	O[C@@H]1CCCC[C@@H]1O	O[C@@H]1CCCC[C@H]1O	Diastereomers
+pair	cyclohexane-1,2-diol	O[C@@H]1CCCC[C@@H]1O	O[C@H]1CCCC[C@@H]1O	Diastereomers
+meso	cyclohexane-1,2-diol	O[C@@H]1CCCC[C@H]1O	false
+pair	cyclohexane-1,2-diol	O[C@@H]1CCCC[C@H]1O	O[C@H]1[C@H](O)CCCC1	Identical
+pair	cyclohexane-1,2-diol	O[C@@H]1CCCC[C@H]1O	O[C@H]1CCCC[C@@H]1O	Enantiomers
+meso	cyclohexane-1,2-diol	O[C@H]1CCCC[C@@H]1O	false
+pair	cyclohexane-1,2-diol	O[C@H]1CCCC[C@@H]1O	C1CCC[C@H](O)[C@H]1O	Identical
+meso	1,2-dimethylcyclohexane	C[C@@H]1CCCC[C@@H]1C	true
+pair	1,2-dimethylcyclohexane	C[C@@H]1CCCC[C@@H]1C	[C@H]1(C)[C@@H](C)CCCC1	Identical
+pair	1,2-dimethylcyclohexane	C[C@@H]1CCCC[C@@H]1C	C[C@@H]1CCCC[C@H]1C	Diastereomers
+pair	1,2-dimethylcyclohexane	C[C@@H]1CCCC[C@@H]1C	C[C@H]1CCCC[C@@H]1C	Diastereomers
+meso	1,2-dimethylcyclohexane	C[C@@H]1CCCC[C@H]1C	false
+pair	1,2-dimethylcyclohexane	C[C@@H]1CCCC[C@H]1C	C1C[C@@H](C)[C@H](C)CC1	Identical
+pair	1,2-dimethylcyclohexane	C[C@@H]1CCCC[C@H]1C	C[C@H]1CCCC[C@@H]1C	Enantiomers
+meso	1,2-dimethylcyclohexane	C[C@H]1CCCC[C@@H]1C	false
+pair	1,2-dimethylcyclohexane	C[C@H]1CCCC[C@@H]1C	C1CC[C@H](C)[C@@H](C)C1	Identical
+meso	1,3-dimethylcyclohexane	C[C@@H]1CCC[C@@H](C)C1	false
+pair	1,3-dimethylcyclohexane	C[C@@H]1CCC[C@@H](C)C1	C[C@@H]1CCC[C@@H](C)C1	Identical
+pair	1,3-dimethylcyclohexane	C[C@@H]1CCC[C@@H](C)C1	C[C@@H]1CCC[C@H](C)C1	Diastereomers
+pair	1,3-dimethylcyclohexane	C[C@@H]1CCC[C@@H](C)C1	C[C@H]1CCC[C@H](C)C1	Enantiomers
+meso	1,3-dimethylcyclohexane	C[C@@H]1CCC[C@H](C)C1	true
+pair	1,3-dimethylcyclohexane	C[C@@H]1CCC[C@H](C)C1	C1[C@H](C)CCC[C@@H]1C	Identical
+pair	1,3-dimethylcyclohexane	C[C@@H]1CCC[C@H](C)C1	C[C@H]1CCC[C@H](C)C1	Diastereomers
+meso	1,3-dimethylcyclohexane	C[C@H]1CCC[C@H](C)C1	false
+pair	1,3-dimethylcyclohexane	C[C@H]1CCC[C@H](C)C1	C1[C@@H](C)CCC[C@@H]1C	Identical
+meso	1,4-dimethylcyclohexane	C[C@H]1CC[C@@H](C)CC1	true
+pair	1,4-dimethylcyclohexane	C[C@H]1CC[C@@H](C)CC1	C1[C@H](C)CC[C@H](C)C1	Identical
+pair	1,4-dimethylcyclohexane	C[C@H]1CC[C@@H](C)CC1	C[C@H]1CC[C@H](C)CC1	Diastereomers
+meso	1,4-dimethylcyclohexane	C[C@H]1CC[C@H](C)CC1	true
+pair	1,4-dimethylcyclohexane	C[C@H]1CC[C@H](C)CC1	[C@H]1(C)CC[C@H](C)CC1	Identical
+meso	1,2-dichlorocyclopropane	Cl[C@@H]1C[C@@H]1Cl	true
+pair	1,2-dichlorocyclopropane	Cl[C@@H]1C[C@@H]1Cl	C1[C@@H](Cl)[C@H]1Cl	Identical
+pair	1,2-dichlorocyclopropane	Cl[C@@H]1C[C@@H]1Cl	Cl[C@@H]1C[C@H]1Cl	Diastereomers
+pair	1,2-dichlorocyclopropane	Cl[C@@H]1C[C@@H]1Cl	Cl[C@H]1C[C@@H]1Cl	Diastereomers
+meso	1,2-dichlorocyclopropane	Cl[C@@H]1C[C@H]1Cl	false
+pair	1,2-dichlorocyclopropane	Cl[C@@H]1C[C@H]1Cl	[C@@H]1(Cl)C[C@H]1Cl	Identical
+pair	1,2-dichlorocyclopropane	Cl[C@@H]1C[C@H]1Cl	Cl[C@H]1C[C@@H]1Cl	Enantiomers
+meso	1,2-dichlorocyclopropane	Cl[C@H]1C[C@@H]1Cl	false
+pair	1,2-dichlorocyclopropane	Cl[C@H]1C[C@@H]1Cl	[C@@H]1(Cl)[C@@H](Cl)C1	Identical
+meso	1,3-dichlorocyclobutane	Cl[C@H]1C[C@@H](Cl)C1	true
+pair	1,3-dichlorocyclobutane	Cl[C@H]1C[C@@H](Cl)C1	[C@H]1(Cl)C[C@@H](Cl)C1	Identical
+pair	1,3-dichlorocyclobutane	Cl[C@H]1C[C@@H](Cl)C1	Cl[C@H]1C[C@H](Cl)C1	Diastereomers
+meso	1,3-dichlorocyclobutane	Cl[C@H]1C[C@H](Cl)C1	true
+pair	1,3-dichlorocyclobutane	Cl[C@H]1C[C@H](Cl)C1	[C@H]1(Cl)C[C@H](Cl)C1	Identical
+meso	2-methylcyclohexanol	C[C@@H]1CCCC[C@@H]1O	false
+pair	2-methylcyclohexanol	C[C@@H]1CCCC[C@@H]1O	[C@H]1(C)[C@@H](O)CCCC1	Identical
+pair	2-methylcyclohexanol	C[C@@H]1CCCC[C@@H]1O	C[C@@H]1CCCC[C@H]1O	Diastereomers
+pair	2-methylcyclohexanol	C[C@@H]1CCCC[C@@H]1O	C[C@H]1CCCC[C@@H]1O	Diastereomers
+pair	2-methylcyclohexanol	C[C@@H]1CCCC[C@@H]1O	C[C@H]1CCCC[C@H]1O	Enantiomers
+meso	2-methylcyclohexanol	C[C@@H]1CCCC[C@H]1O	false
+pair	2-methylcyclohexanol	C[C@@H]1CCCC[C@H]1O	[C@@H]1(O)CCCC[C@H]1C	Identical
+pair	2-methylcyclohexanol	C[C@@H]1CCCC[C@H]1O	C[C@H]1CCCC[C@@H]1O	Enantiomers
+pair	2-methylcyclohexanol	C[C@@H]1CCCC[C@H]1O	C[C@H]1CCCC[C@H]1O	Diastereomers
+meso	2-methylcyclohexanol	C[C@H]1CCCC[C@@H]1O	false
+pair	2-methylcyclohexanol	C[C@H]1CCCC[C@@H]1O	O[C@@H]1[C@@H](C)CCCC1	Identical
+pair	2-methylcyclohexanol	C[C@H]1CCCC[C@@H]1O	C[C@H]1CCCC[C@H]1O	Diastereomers
+meso	2-methylcyclohexanol	C[C@H]1CCCC[C@H]1O	false
+pair	2-methylcyclohexanol	C[C@H]1CCCC[C@H]1O	C1C[C@@H](O)[C@@H](C)CC1	Identical
+meso	threonine	C[C@@H](O)[C@@H](N)C(=O)O	false
+pair	threonine	C[C@@H](O)[C@@H](N)C(=O)O	[C@@H](O)(C)[C@@H](N)C(=O)O	Identical
+pair	threonine	C[C@@H](O)[C@@H](N)C(=O)O	C[C@@H](O)[C@H](N)C(=O)O	Diastereomers
+pair	threonine	C[C@@H](O)[C@@H](N)C(=O)O	C[C@H](O)[C@@H](N)C(=O)O	Diastereomers
+pair	threonine	C[C@@H](O)[C@@H](N)C(=O)O	C[C@H](O)[C@H](N)C(=O)O	Enantiomers
+meso	threonine	C[C@@H](O)[C@H](N)C(=O)O	false
+pair	threonine	C[C@@H](O)[C@H](N)C(=O)O	O[C@H](C)[C@H](N)C(=O)O	Identical
+pair	threonine	C[C@@H](O)[C@H](N)C(=O)O	C[C@H](O)[C@@H](N)C(=O)O	Enantiomers
+pair	threonine	C[C@@H](O)[C@H](N)C(=O)O	C[C@H](O)[C@H](N)C(=O)O	Diastereomers
+meso	threonine	C[C@H](O)[C@@H](N)C(=O)O	false
+pair	threonine	C[C@H](O)[C@@H](N)C(=O)O	N[C@@H](C(O)=O)[C@H](C)O	Identical
+pair	threonine	C[C@H](O)[C@@H](N)C(=O)O	C[C@H](O)[C@H](N)C(=O)O	Diastereomers
+meso	threonine	C[C@H](O)[C@H](N)C(=O)O	false
+pair	threonine	C[C@H](O)[C@H](N)C(=O)O	OC([C@@H](N)[C@H](C)O)=O	Identical
+meso	isoleucine	CC[C@@H](C)[C@@H](N)C(=O)O	false
+pair	isoleucine	CC[C@@H](C)[C@@H](N)C(=O)O	[C@@H](N)([C@H](C)CC)C(=O)O	Identical
+pair	isoleucine	CC[C@@H](C)[C@@H](N)C(=O)O	CC[C@@H](C)[C@H](N)C(=O)O	Diastereomers
+pair	isoleucine	CC[C@@H](C)[C@@H](N)C(=O)O	CC[C@H](C)[C@@H](N)C(=O)O	Diastereomers
+pair	isoleucine	CC[C@@H](C)[C@@H](N)C(=O)O	CC[C@H](C)[C@H](N)C(=O)O	Enantiomers
+meso	isoleucine	CC[C@@H](C)[C@H](N)C(=O)O	false
+pair	isoleucine	CC[C@@H](C)[C@H](N)C(=O)O	C(C)[C@H]([C@H](N)C(O)=O)C	Identical
+pair	isoleucine	CC[C@@H](C)[C@H](N)C(=O)O	CC[C@H](C)[C@@H](N)C(=O)O	Enantiomers
+pair	isoleucine	CC[C@@H](C)[C@H](N)C(=O)O	CC[C@H](C)[C@H](N)C(=O)O	Diastereomers
+meso	isoleucine	CC[C@H](C)[C@@H](N)C(=O)O	false
+pair	isoleucine	CC[C@H](C)[C@@H](N)C(=O)O	[C@@H]([C@H](C(O)=O)N)(CC)C	Identical
+pair	isoleucine	CC[C@H](C)[C@@H](N)C(=O)O	CC[C@H](C)[C@H](N)C(=O)O	Diastereomers
+meso	isoleucine	CC[C@H](C)[C@H](N)C(=O)O	false
+pair	isoleucine	CC[C@H](C)[C@H](N)C(=O)O	N[C@H](C(=O)O)[C@H](CC)C	Identical
+meso	ephedrine	CN[C@@H](C)[C@@H](O)c1ccccc1	false
+pair	ephedrine	CN[C@@H](C)[C@@H](O)c1ccccc1	[C@H](O)(c1ccccc1)[C@H](C)NC	Identical
+pair	ephedrine	CN[C@@H](C)[C@@H](O)c1ccccc1	CN[C@@H](C)[C@H](O)c1ccccc1	Diastereomers
+pair	ephedrine	CN[C@@H](C)[C@@H](O)c1ccccc1	CN[C@H](C)[C@@H](O)c1ccccc1	Diastereomers
+pair	ephedrine	CN[C@@H](C)[C@@H](O)c1ccccc1	CN[C@H](C)[C@H](O)c1ccccc1	Enantiomers
+meso	ephedrine	CN[C@@H](C)[C@H](O)c1ccccc1	false
+pair	ephedrine	CN[C@@H](C)[C@H](O)c1ccccc1	[C@H](NC)(C)[C@H](O)c1ccccc1	Identical
+pair	ephedrine	CN[C@@H](C)[C@H](O)c1ccccc1	CN[C@H](C)[C@@H](O)c1ccccc1	Enantiomers
+pair	ephedrine	CN[C@@H](C)[C@H](O)c1ccccc1	CN[C@H](C)[C@H](O)c1ccccc1	Diastereomers
+meso	ephedrine	CN[C@H](C)[C@@H](O)c1ccccc1	false
+pair	ephedrine	CN[C@H](C)[C@@H](O)c1ccccc1	c1cccc([C@@H]([C@@H](C)NC)O)c1	Identical
+pair	ephedrine	CN[C@H](C)[C@@H](O)c1ccccc1	CN[C@H](C)[C@H](O)c1ccccc1	Diastereomers
+meso	ephedrine	CN[C@H](C)[C@H](O)c1ccccc1	false
+pair	ephedrine	CN[C@H](C)[C@H](O)c1ccccc1	[C@@H](c1ccccc1)([C@H](NC)C)O	Identical
+meso	but-2-ene	C/C=C/C	false
+pair	but-2-ene	C/C=C/C	C/C=C/C	Identical
+pair	but-2-ene	C/C=C/C	C/C=C\C	Diastereomers
+meso	but-2-ene	C/C=C\C	false
+pair	but-2-ene	C/C=C\C	C(/C)=C/C	Identical
+meso	hexa-2,4-diene	C/C=C/C=C/C	false
+pair	hexa-2,4-diene	C/C=C/C=C/C	C(=C\C)/C=C/C	Identical
+pair	hexa-2,4-diene	C/C=C/C=C/C	C/C=C\C=C/C	Diastereomers
+pair	hexa-2,4-diene	C/C=C/C=C/C	C/C=C\C=C\C	Diastereomers
+meso	hexa-2,4-diene	C/C=C\C=C/C	false
+pair	hexa-2,4-diene	C/C=C\C=C/C	C(=C/C=C\C)/C	Identical
+pair	hexa-2,4-diene	C/C=C\C=C/C	C/C=C\C=C\C	Diastereomers
+meso	hexa-2,4-diene	C/C=C\C=C\C	false
+pair	hexa-2,4-diene	C/C=C\C=C\C	C(=C\C)/C=C\C	Identical
+meso	pent-3-en-2-ol	C/C=C/[C@@H](C)O	false
+pair	pent-3-en-2-ol	C/C=C/[C@@H](C)O	C(/C)=C\[C@@H](C)O	Identical
+pair	pent-3-en-2-ol	C/C=C/[C@@H](C)O	C/C=C/[C@H](C)O	Enantiomers
+pair	pent-3-en-2-ol	C/C=C/[C@@H](C)O	C/C=C\[C@@H](C)O	Diastereomers
+pair	pent-3-en-2-ol	C/C=C/[C@@H](C)O	C/C=C\[C@H](C)O	Diastereomers
+meso	pent-3-en-2-ol	C/C=C/[C@H](C)O	false
+pair	pent-3-en-2-ol	C/C=C/[C@H](C)O	[C@@H](/C=C/C)(C)O	Identical
+pair	pent-3-en-2-ol	C/C=C/[C@H](C)O	C/C=C\[C@@H](C)O	Diastereomers
+pair	pent-3-en-2-ol	C/C=C/[C@H](C)O	C/C=C\[C@H](C)O	Diastereomers
+meso	pent-3-en-2-ol	C/C=C\[C@@H](C)O	false
+pair	pent-3-en-2-ol	C/C=C\[C@@H](C)O	C[C@@H](O)/C=C\C	Identical
+pair	pent-3-en-2-ol	C/C=C\[C@@H](C)O	C/C=C\[C@H](C)O	Enantiomers
+meso	pent-3-en-2-ol	C/C=C\[C@H](C)O	false
+pair	pent-3-en-2-ol	C/C=C\[C@H](C)O	O[C@@H](C)/C=C\C	Identical
+meso	hepta-2,5-dien-4-ol	C/C=C/C(O)/C=C/C	false
+pair	hepta-2,5-dien-4-ol	C/C=C/C(O)/C=C/C	C/C=C/C(/C=C/C)O	Identical
+pair	hepta-2,5-dien-4-ol	C/C=C/C(O)/C=C/C	C/C=C\C(O)/C=C\C	Diastereomers
+pair	hepta-2,5-dien-4-ol	C/C=C/C(O)/C=C/C	C/C=C\[C@@H](O)/C=C/C	Diastereomers
+pair	hepta-2,5-dien-4-ol	C/C=C/C(O)/C=C/C	C/C=C\[C@H](O)/C=C/C	Diastereomers
+meso	hepta-2,5-dien-4-ol	C/C=C\C(O)/C=C\C	false
+pair	hepta-2,5-dien-4-ol	C/C=C\C(O)/C=C\C	C(/C(/C=C\C)O)=C/C	Identical
+pair	hepta-2,5-dien-4-ol	C/C=C\C(O)/C=C\C	C/C=C\[C@@H](O)/C=C/C	Diastereomers
+pair	hepta-2,5-dien-4-ol	C/C=C\C(O)/C=C\C	C/C=C\[C@H](O)/C=C/C	Diastereomers
+meso	hepta-2,5-dien-4-ol	C/C=C\[C@@H](O)/C=C/C	false
+pair	hepta-2,5-dien-4-ol	C/C=C\[C@@H](O)/C=C/C	O[C@H](/C=C\C)/C=C/C	Identical
+pair	hepta-2,5-dien-4-ol	C/C=C\[C@@H](O)/C=C/C	C/C=C\[C@H](O)/C=C/C	Enantiomers
+meso	hepta-2,5-dien-4-ol	C/C=C\[C@H](O)/C=C/C	false
+pair	hepta-2,5-dien-4-ol	C/C=C\[C@H](O)/C=C/C	C/C=C/[C@@H](O)/C=C\C	Identical
+meso	1,2-dichloroethene	Cl/C=C/Cl	false
+pair	1,2-dichloroethene	Cl/C=C/Cl	Cl/C=C/Cl	Identical
+pair	1,2-dichloroethene	Cl/C=C/Cl	Cl/C=C\Cl	Diastereomers
+meso	1,2-dichloroethene	Cl/C=C\Cl	false
+pair	1,2-dichloroethene	Cl/C=C\Cl	Cl/C=C\Cl	Identical
+meso	acetaldehyde oxime	C/C=N/O	false
+pair	acetaldehyde oxime	C/C=N/O	N(=C\C)/O	Identical
+pair	acetaldehyde oxime	C/C=N/O	C/C=N\O	Diastereomers
+meso	acetaldehyde oxime	C/C=N\O	false
+pair	acetaldehyde oxime	C/C=N\O	O/N=C\C	Identical
+meso	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C/C(=O)O	false
+pair	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C/C(=O)O	O=C(/C=C/[C@H](O)CC)O	Identical
+pair	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C/C(=O)O	CC[C@@H](O)/C=C\C(=O)O	Diastereomers
+pair	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C/C(=O)O	CC[C@H](O)/C=C/C(=O)O	Enantiomers
+pair	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C/C(=O)O	CC[C@H](O)/C=C\C(=O)O	Diastereomers
+meso	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C\C(=O)O	false
+pair	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C\C(=O)O	C(=C/C(=O)O)/[C@@H](CC)O	Identical
+pair	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C\C(=O)O	CC[C@H](O)/C=C/C(=O)O	Diastereomers
+pair	4-hydroxyhex-2-enoic acid	CC[C@@H](O)/C=C\C(=O)O	CC[C@H](O)/C=C\C(=O)O	Enantiomers
+meso	4-hydroxyhex-2-enoic acid	CC[C@H](O)/C=C/C(=O)O	false
+pair	4-hydroxyhex-2-enoic acid	CC[C@H](O)/C=C/C(=O)O	O[C@@H](CC)/C=C/C(O)=O	Identical
+pair	4-hydroxyhex-2-enoic acid	CC[C@H](O)/C=C/C(=O)O	CC[C@H](O)/C=C\C(=O)O	Diastereomers
+meso	4-hydroxyhex-2-enoic acid	CC[C@H](O)/C=C\C(=O)O	false
+pair	4-hydroxyhex-2-enoic acid	CC[C@H](O)/C=C\C(=O)O	C(=C/[C@H](CC)O)/C(O)=O	Identical
+meso	methyl ethyl sulfoxide	CC[S@@](C)=O	false
+pair	methyl ethyl sulfoxide	CC[S@@](C)=O	C([S@@](C)=O)C	Identical
+pair	methyl ethyl sulfoxide	CC[S@@](C)=O	CC[S@](C)=O	Enantiomers
+meso	methyl ethyl sulfoxide	CC[S@](C)=O	false
+pair	methyl ethyl sulfoxide	CC[S@](C)=O	C[S@](=O)CC	Identical
+pair	butane and isobutane	CCCC	CC(C)C	ConstitutionalIsomers
+pair	ethanol and dimethyl ether	CCO	COC	ConstitutionalIsomers
+pair	propan-1-ol and propan-2-ol	CCCO	CC(C)O	ConstitutionalIsomers
+pair	propanal and acetone	CCC=O	CC(C)=O	ConstitutionalIsomers
+pair	2,3- and 1,2-dibromobutane	C[C@@H](Br)[C@H](C)Br	CCC(Br)CBr	ConstitutionalIsomers
+pair	1,2- and 1,3-dimethylcyclohexane	C[C@@H]1CCCC[C@H]1C	C[C@@H]1CCC[C@H](C)C1	ConstitutionalIsomers
+pair	1,3- and 1,4-dimethylcyclohexane	C[C@@H]1CCC[C@H](C)C1	C[C@H]1CC[C@@H](C)CC1	ConstitutionalIsomers
+pair	glucose and fructose, open chains	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	OCC(=O)[C@@H](O)[C@H](O)[C@H](O)CO	ConstitutionalIsomers
+pair	o- and p-xylene	Cc1ccccc1C	Cc1ccc(C)cc1	ConstitutionalIsomers
+pair	but-1-ene and cyclobutane	C=CCC	C1CCC1	ConstitutionalIsomers
+pair	E-but-2-ene and but-1-ene	C/C=C/C	C=CCC	ConstitutionalIsomers
+pair	alanine and sarcosine	C[C@H](N)C(=O)O	CNCC(=O)O	ConstitutionalIsomers
+pair	acetone and its enol	CC(C)=O	C=C(C)O	ConstitutionalIsomers
+pair	cyclohexanone and its enol	O=C1CCCCC1	OC1=CCCCC1	ConstitutionalIsomers
+pair	2-pyridone and 2-hydroxypyridine	O=c1cccc[nH]1	Oc1ccccn1	ConstitutionalIsomers
+pair	4-pyridone and 4-hydroxypyridine	O=c1cc[nH]cc1	Oc1ccncc1	ConstitutionalIsomers
+pair	acetamide and acetimidic acid	CC(N)=O	CC(O)=N	ConstitutionalIsomers
+pair	nitrosomethane and formaldoxime	CN=O	C=NO	ConstitutionalIsomers
+pair	acetaldehyde and vinyl alcohol	CC=O	C=CO	ConstitutionalIsomers
+pair	imine and enamine	CC(C)=NC	C=C(C)NC	ConstitutionalIsomers
+pair	1H- and 3H-indole	c1ccc2[nH]ccc2c1	C1C=Nc2ccccc21	ConstitutionalIsomers
+pair	uracil, lactam and lactim	O=c1cc[nH]c(=O)[nH]1	Oc1ccnc(O)n1	ConstitutionalIsomers
+pair	ethanol and methanol	CCO	CO	Unrelated
+pair	acetic acid and acetate	CC(=O)O	CC(=O)[O-]	Unrelated
+pair	ammonia and ammonium	N	[NH4+]	Unrelated
+pair	methyl cation and methyl anion	[CH3+]	[CH3-]	Unrelated
+pair	ethanol and deuterated ethanol	CCO	[2H]C(C)O	Unrelated
+pair	(R)-ethanol-1-d and ethanol-1-t	[2H][C@@H](C)O	[3H][C@@H](C)O	Unrelated
+pair	L-alanine and L-serine	C[C@H](N)C(=O)O	OC[C@H](N)C(=O)O	Unrelated
+pair	benzene and cyclohexane	c1ccccc1	C1CCCCC1	Unrelated
+pair	centre with two methyl groups	C[C@H](C)O	CC(C)O	Identical
+pair	centre with two methyl groups, both ways	C[C@H](C)O	C[C@@H](C)O	Identical
+pair	double bond with two methyl groups on one end	C/C(C)=C/C	CC(C)=CC	Identical
+pair	terminal double bond	C/C=C(/F)F	CC=C(F)F	Identical
+pair	ring centre with two equal ring branches	C[C@H]1CCCCC1	CC1CCCCC1	Identical
+pair	tertiary centre with three equal groups	C[C@](O)(C)C	CC(C)(C)O	Identical
+pair	stated centre and no stated centre	C[C@H](O)C(=O)O	CC(O)C(=O)O	Diastereomers
+pair	stated centre and its mirror image	C[C@H](O)C(=O)O	C[C@@H](O)C(=O)O	Enantiomers
+pair	one of two centres stated, and both stated	C[C@@H](Br)C(C)Br	C[C@@H](Br)[C@H](C)Br	Diastereomers
+pair	one of two centres stated, the other one	C[C@@H](Br)C(C)Br	CC(Br)[C@@H](C)Br	Identical
+pair	one of two centres stated, the other one inverted	C[C@@H](Br)C(C)Br	CC(Br)[C@H](C)Br	Enantiomers
+pair	stated double bond and no stated double bond	C/C=C/C	CC=CC	Diastereomers
+pair	cis-1,4-dimethylcyclohexane and no stated stereo	C[C@H]1CC[C@@H](C)CC1	CC1CCC(C)CC1	Diastereomers
+pair	pseudo-asymmetric centre between like centres, both ways	C[C@@H](O)[C@H](O)[C@@H](C)O	C[C@@H](O)[C@@H](O)[C@@H](C)O	Identical
+pair	pseudo-asymmetric centre between like centres, and not stated	C[C@@H](O)[C@H](O)[C@@H](C)O	C[C@@H](O)C(O)[C@@H](C)O	Identical
+meso	no stereo	OC(=O)C(O)C(O)C(=O)O	false
+meso	centre with two methyl groups	C[C@H](C)O	false
+meso	one of two centres stated	C[C@@H](Br)C(C)Br	false
+meso	pseudo-asymmetric centre only	CC(O)[C@H](O)C(C)O	false
+meso	double bond only	C/C=C/C	false
+meso	achiral sulfoxide	C[S@](C)=O	false
