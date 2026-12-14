@@ -9,6 +9,7 @@
 //!   returns the connected components.
 //! - [`functional_groups`] finds the functional groups of a molecule, and
 //!   [`compound_class`] names the molecule by them.
+//! - [`oxidation_states`] gives the formal oxidation state of each atom.
 //! - [`ring_numberings`] numbers the ring systems that have a standard
 //!   numbering, such as purine and indole.
 //! - [`partial_charges`] calculates Gasteiger–Marsili partial charges.
@@ -60,6 +61,7 @@ mod groups;
 mod huckel;
 mod neutral;
 mod numbering;
+mod oxidation;
 mod pka;
 
 pub use charges::partial_charges;
@@ -71,4 +73,5 @@ pub use groups::{Degree, FunctionalGroup, GroupKind, functional_groups};
 pub use huckel::{Cost, Gives, PiAtom, PiSystem, PiSystems, pi_systems};
 pub use neutral::neutralise;
 pub use numbering::{RingNumbering, ring_numberings};
+pub use oxidation::oxidation_states;
 pub use pka::Pka;
