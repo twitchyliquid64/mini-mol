@@ -4,7 +4,7 @@ This file records the guidance that applies to any large piece of work
 in mini-mol, the active plan, and the notes on work that is not started
 yet.
 
-The active plan is "Reactivity perception (`mm-react`)".
+The active plan is "Reactivity perception (`mm-react`)". Its steps 1 to 10 are done.
 
 The completed plans are in git history. Their decision records explain
 why the code is shaped as it is. Read the relevant part before you
@@ -154,7 +154,8 @@ A new feature ends with three surfaces over the library API:
   `report.rs` builds the report for `mm_describe`.
   `crates/wasm/js/mini-mol.js` wraps the exports and `mini-mol.d.ts`
   declares the types. `crates/wasm/build.sh` builds the module and
-  copies it to `js/mini_mol.wasm`, which is committed.
+  copies it to `js/mini_mol.wasm`. Git ignores that file, so build it
+  before you open the demo page.
 - **Demo page**: `crates/wasm/demo/index.html`. It has tabs for its
   modes. Check the page in a browser after a change
   (`python3 -m http.server --directory crates/wasm 8000`).
@@ -692,11 +693,215 @@ work, so the reference is the textbook.
 
 ### Changes to the plan
 
-None yet.
+The work was done on 2026-12-13. Each item gives the change and the
+reason.
+
+#### `Reactant` and the crate (steps 1 and 2)
+
+- The name `Reactant` is kept.
+- `Pka::new` returns `Option<Pka>`: `None` for a value that is not
+  finite. The tables keep plain `f64` values and convert them once.
+
+#### `acidity` (step 3)
+
+- The order in the acceptance test is the order of the published
+  values, not the order in this plan. Acetylacetone (9.0) is a stronger
+  acid than phenol (9.95) and a thiol (10.5). An ester α C–H and a
+  terminal alkyne have the same value (24), so the test checks an order
+  that does not decrease.
+- Water is 14.0 and H3O+ is 0.0, as in the 2024 Evans table, not 15.7
+  and −1.7.
+- `BetaDicarbonyl` is split into `BetaDiketone` (9.0), `BetaKetoEster`
+  (10.7), `Malonate` (12.9) and `Malononitrile`. One value cannot be
+  within 2 units of all of these compounds.
+- There is one variant for each row of the table. `AcidClass` has 45
+  variants and `BaseClass` has 35.
+- `Acid::source` and `Base::source` name the compound and the table of
+  each value.
+- The sulfonic acid is not in the comparison with `ionisable_sites`.
+  That table gives −1.0, because its scale starts near −1. The published
+  value is −2.6.
+
+#### `carbons` (step 4)
+
+- A bridgehead is an end of a path of two or more bonds that two rings
+  share. The definition in this plan also marks the shared atoms of
+  fused rings, such as those of decalin, and Bredt's rule does not apply
+  to them.
+- `Adjacent::HETEROATOM` includes halogens and the atom of a leaving
+  group. The carbon of a chloroalkane is therefore α to a heteroatom.
+- `Adjacent` also has `NONE`, `union`, `is_empty`, `names` and the `|`
+  operator.
+
+#### `leaving_groups` (step 5)
+
+- Each `LeavingGroupKind` names the species that leaves. Ethanol gives
+  `Water` with `AfterProtonation`. An oxonium ion gives `Water` with
+  `AsWritten`. `LeavingGroupKind::conjugate_acid` therefore depends on
+  the kind only. The table of values is a `match` in that method.
+- An alkyl diazonium ion is not a `LeavingGroup`, because there is no
+  published pKa for N2H+. `reactive_sites` still scores it, and
+  `ring_closures` uses the bond to its nitrogen.
+- A β carbon must be saturated. A vinylic β carbon gives an allene and
+  an aryl β carbon gives an aryne.
+- The fluorines of a CF3 group, as in a triflate, are listed as
+  `Fluoride` leaving groups. The scoring code before this work did the
+  same.
+
+#### `reagent`, `solvent_class` and `Conditions` (step 6)
+
+- `KnownReagent` has 48 rows, and `smiles()` and `all()` so that a test
+  can cover every row.
+- Decision 7 is extended. A bond from a group 1 or group 2 metal other
+  than Li and Mg to carbon is read as ionic. The implicit hydrogens of a
+  metal are hydride ions, so `[NaH]` is read as `[Na+].[H-]`. `acidity`
+  still uses the molecule as written.
+- `Strength` has three sets of limits, in its docs. A base, by the pKa
+  of its conjugate acid: strong from 14, moderate from 7, weak from 3,
+  no role below 3. An acid, by its pKa: strong below 1, moderate below
+  7, weak below 11, no role from 11. A nucleophile, by its
+  `reactive_sites` score: strong from 0.7, moderate from 0.5, weak from
+  0.4.
+- The plan did not name the data of three roles. They are
+  `HydrideStrength`, `OxidantKind` (`Mild`, `Strong`, `Epoxidation`,
+  `Dihydroxylation`, `Ozonolysis`) and `ReductantKind`
+  (`Hydrogenation`, `DissolvingMetal`, `OxygenAcceptor`).
+- An aprotic solvent is polar if its dielectric constant is 15 or more.
+  THF, diethyl ether and dichloromethane are therefore `Nonpolar`.
+
+#### `mm-algo` (step 7)
+
+- The ring oxygen of an epoxide is not also an ether. A nitrogen on a
+  C=C that is not aromatic is an `Enamine`, not an `Amine`, in the same
+  way that an enol is not an alcohol.
+- `BoronicAcid` is the free acid only. A boronic ester is not found.
+- `Peroxide` includes hydroperoxides, peracids and H2O2. A peracid is
+  not also a carboxylic acid.
+- A nitrogen can be in two groups: a semicarbazone nitrogen is in a
+  hydrazone and a urea, and the nitrogen of an N-acyl sulfonamide is in
+  an amide and a sulfonamide.
+- `compound_class` has the class "organometallic compound".
+- `oxidation_states` uses the Pauling values with no exception. The
+  phosphorus of PH3 is +3, because hydrogen (2.20) is more
+  electronegative than phosphorus (2.19). In an aromatic ring, the
+  value of an atom next to a different element depends on the Kekulé
+  form. An element with no Pauling value (He, Ne, Ar, Kr) adds nothing.
+- `relation` and `is_meso` first remove each stated configuration that
+  gives no stereoisomer (`Molecule::effective_stereo`). Without this,
+  `C[C@H](C)O` is meso.
+- `relation` returns `Unrelated` also when the total charge or the
+  isotopes differ.
+- `is_meso` returns `Result<bool, UnknownHydrogens>`.
+- The mirror image is built in `mm-algo`. `mm-core` does not change.
+
+#### The facts of step 8
+
+- `Polarity` does not use π charges, because `PiSystems` does not
+  give them. It uses the Hückel costs: the lowest nucleophile cost minus
+  the lowest electrophile cost of the two carbons. Above 0.5 is
+  `ElectronRich`. Below −0.3 is `ElectronPoor`.
+- `AlkeneSubstitution` does not derive `Ord`, because `Vicinal` can be
+  cis or trans. `count()` gives the number of substituents.
+- A C=C in a ring of 7 atoms or fewer, with no stated geometry, is
+  `Cis`.
+- `Hardness` follows the tables of Pearson (*J. Am. Chem. Soc.* 1963,
+  **85**, 3533). The score does not use it.
+- `RingEffect` has six values. The table of substituents is keyed by
+  the bonds of the first atom of the substituent, not by `GroupKind`,
+  because alkyl, aryl and alkenyl groups are not functional groups. A
+  carboxylate, a sulfonate, a nitroso group, CH2X, an alkynyl group and
+  SR are not in the table.
+- `Baldwin` is a struct of `BreakingBond` (`Exo`, `Endo`) and
+  `ElectrophileGeometry` (`Tet`, `Trig`, `Dig`). Baldwin states no rule
+  for 3-, 4- and 7-endo-tet. They are disfavoured, because their
+  geometry is that of 5- and 6-endo-tet. The opening of an epoxide at
+  the far carbon is endo. The rules for enolates (Baldwin and Lusch)
+  are not applied. A carbocation, an aromatic carbon and a sulfur
+  electrophile give no closure.
+
+#### Surfaces (step 9)
+
+- `mm react` prints one line for the acids or bases of one class and
+  one pKa. Without this, each C–H of an alkane has its own line.
+- The carbon list of `mm react` also has the carbon of each leaving
+  group, so that the carbon of an alcohol is listed.
+- Many enums of `mm-react` have a `name()`, so that the CLI and the
+  wasm report use the same words.
+- The wasm module has a new export, `mm_reagent` (`MiniMol.reagent()`
+  in JavaScript). The demo page has a "reagent" tab.
+
+#### Open items
+
+- The pKa of a protonated dialkyl sulfide (−6.8) comes from Bonvicini,
+  Levi, Lucchini and Scorrano (*J. Chem. Soc., Perkin Trans. 2* 1972,
+  2267), as the range −6.7 to −6.9. The value was taken from a summary,
+  not from the paper. Check it against the paper.
+- The table of reagents has no row for a Grignard reagent, Dess–Martin
+  periodinane, thionyl chloride or PBr3. A Grignard reagent gets its
+  roles from its sites.
+- Pyrazine and the other diazines get the pKa of pyridinium. Azoles
+  other than imidazole are not bases. A carbanion other than an
+  acetylide or cyanide gets the alkane value, 50.
 
 ### What was checked
 
-To fill in at the end of the work.
+The tests of `mm-react` are in `crates/react/tests/`, one file for each
+module (105 tests), with more in the doc tests. The tests of step 7 are
+in `crates/algo/tests/`.
+
+- **`reactive_sites` does not change.** The moved tests pass with no
+  change to an expected value. After `leaving_groups` replaced the
+  scoring of leaving groups, the output of the old and the new code was
+  compared on 434 molecules (every SMILES in the tests of `mm-react`,
+  `mm-algo` and `mm-standardise`, and 19 more with leaving groups). It
+  is identical. 72 of the molecules have a leaving group.
+- **Acidity.** 59 test compounds. For each, the strongest acid is on
+  the expected atom, with the expected class. The largest difference
+  from the published value of the test compound is 2.0: methane (48)
+  against the alkane value (50), and ammonia (38) against the amine
+  value (36). Next is chloroacetic acid, 1.9 (2.86 against 4.76). There
+  are 26 cases for the strongest base and 11 pairs for the direction of
+  an acid–base reaction.
+- **Agreement with `ionisable_sites`.** 13 groups are in both tables.
+  All agree to within one unit. The largest difference is the imide,
+  8.3 against 9.0.
+- **Sources of the pKa values.** The table of Ripin and Evans (ACS
+  Organic Division, version of 16 April 2024), the table of Reich
+  (equilibrium pKa in water, with the Bordwell data) and the
+  compilation of R. Williams. The CRC Handbook was not used.
+- **Carbons.** Norbornane and bicyclo[2.2.2]octane have 2 bridgeheads,
+  adamantane 4, spiro[4.4]nonane and decalin 0.
+- **Leaving groups.** Menthyl chloride gives `AntiHydrogen::Absent` and
+  neomenthyl chloride `Present`. The cis and trans faces of the test
+  SMILES were checked with 3D structures from RDKit.
+- **Polarity**, as the nucleophile cost minus the electrophile cost:
+  ethene, butadiene and styrene 0, propene 0.39, tetramethylethylene
+  0.72, methyl vinyl ether 0.82, an enamine 1.29, acrylonitrile −0.51,
+  methyl vinyl ketone −0.88, nitroethylene −1.22.
+- **Substituents against `reactive_sites`.** 31 monosubstituted
+  benzenes were compared by the Hückel localisation energy. The effect
+  and the direction agree for 25. For the four halobenzenes the
+  direction agrees, but the model makes the halogen activating.
+  Benzonitrile gets ortho and para in the model. For benzamide, the
+  direction differs by less than 0.001 β. These six are in the
+  `DIFFERENCES` list of `tests/arene.rs`.
+- **Symmetry.** Propane has 2 classes of carbon, 2-methylbutane 4 and
+  toluene 5.
+- **Ring closures.** 3- to 6-exo-tet, 5- and 6-exo-trig, 6-endo-trig,
+  6-endo-dig and 5-exo-dig are favoured. 5-endo-trig, 4-exo-dig,
+  3-exo-dig and the 6-endo-tet opening of an epoxide are disfavoured.
+- **Reagents.** Each of the 48 rows is found from its SMILES. Each row
+  with a negative charge is also found with Na+, Li+ or K+ as the
+  counter-ion.
+- **Surfaces.** The module was built with `build.sh` and loaded in
+  Node through `mini-mol.js`. `describe` returns the new data, and
+  `reagent` returns the expected name, roles and spectators for the 10
+  examples of the demo page. The page, the JavaScript and the module
+  are served without an error. The new tab was not checked in a
+  browser.
+- **Relation.** The three pairs of tartaric acids give `Identical`,
+  `Enantiomers` and `Diastereomers`. meso-Tartaric acid is meso. Butane
+  and isobutane are `ConstitutionalIsomers`.
 
 ---
 
