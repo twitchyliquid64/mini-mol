@@ -303,13 +303,16 @@ impl ReactiveSites {
 /// The score is an estimate of Mayr's nucleophilicity and electrophilicity
 /// parameters (*Acc. Chem. Res.* 2003, **36**, 66), scaled to the range 0
 /// to 1. It ranks the sites of one molecule, and it ranks molecules of the
-/// same kind against each other. It is not a reaction rate.
+/// same kind against each other. It is not a reaction rate. On the 100
+/// species of the fitting set of the tests, the value that the score
+/// estimates differs from N or E by 3.3 units on average. On 63 other
+/// species it differs by 3.0 units.
 ///
 /// - A lone pair starts from a value for its element and charge. The
 ///   value decreases with the delocalisation energy of the pair in an
 ///   adjacent π system. The nitrogen of an amide therefore scores far
 ///   below the nitrogen of an amine, and below the oxygen of the same
-///   amide.
+///   amide. The decrease is half as large for an anion.
 /// - A carbon of a π system is scored by its localisation energy: the
 ///   energy that the system loses when the carbon leaves it to form the
 ///   new bond. This puts an electrophile on the less substituted carbon of
@@ -355,6 +358,7 @@ impl ReactiveSites {
 /// three-dimensional effects. An atom that is not listed can still react
 /// with a sufficiently reactive partner. Each site states its
 /// [`Hardness`], but the score does not use it.
+/// The crate docs list the known errors.
 ///
 /// ```
 /// use mm_react::{Reactant, Role, SiteKind, reactive_sites};

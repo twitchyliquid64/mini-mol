@@ -54,7 +54,8 @@
 //! - **A lone pair.** The score depends on the element and the charge. A
 //!   π system next to the atom lowers the score. The order is: amine,
 //!   then aniline, then the oxygen of an amide, then the nitrogen of an
-//!   amide.
+//!   amide. An atom that carries the charge of an anion in any resonance
+//!   form gets the value of an anion.
 //! - **A carbon in a π system.** The score comes from the localisation
 //!   energy that [`mm_algo::pi_systems`] calculates. This is the energy
 //!   that the system loses when the carbon leaves it to form the new bond.
@@ -69,9 +70,16 @@
 //!   scores the carbons of an epoxide and the sulfur of a sulfonyl halide
 //!   or a disulfide.
 //!
+//! A charged π system gets the same sites, kinds and scores in each of its
+//! resonance forms. A correction for the charge comes from the sum of the
+//! formal charges of the system: +20 on the scale of E for a carbon of a
+//! cation (+8 if the carbon is aromatic), and +20 on the scale of N for a
+//! carbon of a non-aromatic anion.
+//!
 //! The parameters for molecules other than hydrocarbons, and the scores,
-//! are fitted to the known order of reactivity. They do not come from a
-//! publication.
+//! are fitted to the known order of reactivity and to 100 values of Mayr's
+//! N and E. A second set of 63 values checks each change
+//! (`tests/mayr.rs`). The parameters do not come from a publication.
 //!
 //! The score is not a reaction rate. The method does not include the
 //! solvent, the other reactant or its size, or hard and soft acid–base
@@ -90,6 +98,27 @@
 //!   bonded to them, radicals, or pericyclic reactions.
 //! - The method cannot score the carbons of a π system with more than 256
 //!   orbitals. Their atoms are in [`ReactiveSites::unscored`].
+//! - Every amine has one value, every pyridine another and every phosphine
+//!   a third. The score does not rank amines, or phosphines, against each
+//!   other: quinuclidine scores as triethylamine, and triphenyl phosphite
+//!   as tributylphosphine.
+//! - The model has no inductive effect of a substituent on a π system.
+//!   2-Chloropropene scores above propene, and fumaronitrile and
+//!   ethenesulfonyl fluoride score far below their measured E.
+//! - A phenyl group on the β carbon of an acceptor lowers the score of that
+//!   carbon too much (chalcone, benzylidenemalononitrile). A phenyl group
+//!   on the carbon of a C=O lowers it to that of a ketone (benzaldehyde).
+//! - The carbons of an aromatic cation get a smaller correction (+8) than
+//!   other carbocations (+20). Tropylium scores 10 units of E below its
+//!   measured value. The phenyl groups of tritylium are twisted, but the
+//!   model assumes a planar ion.
+//! - The Hückel parameters of sulfur make thiophene more reactive than
+//!   furan. The measured order is the reverse.
+//! - The β-silicon effect is modelled as an alkyl group. The electrophile
+//!   of prenyltrimethylsilane goes to the wrong carbon.
+//! - The score ignores the solvent. Hydroxide in water scores as an
+//!   alkoxide.
+//! - SO₂ is an electrophile at the sulfur, but no rule finds that site.
 
 mod acidity;
 mod arene;

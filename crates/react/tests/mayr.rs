@@ -408,34 +408,36 @@ fn spearman(a: &[f64], b: &[f64]) -> f64 {
 /// down to a multiple of 0.05. A change to the scores that lowers a
 /// correlation must therefore change its threshold on purpose.
 ///
-/// The correlation is low for the lone pairs because the score has one
-/// value for each kind of lone pair: every amine is 14 on the scale, every
-/// pyridine 12 and every phosphine 15. In the database, the values of the
-/// amines in water span 9.5 (ammonia) to 18.3 (azepane).
+/// The correlation is low for the neutral lone pairs because the score has
+/// one value for each kind of lone pair: every amine is 14 on the scale,
+/// every pyridine 12 and every phosphine 15. In the database, the values of
+/// the amines in water span 9.5 (ammonia) to 18.3 (azepane).
 const CORRELATIONS: &[(&str, &[Family], f64)] = &[
-    ("π bonds", &[PiBond], 0.50),
+    ("π bonds", &[PiBond], 0.60),
     ("arenes", &[Arene], 0.55),
-    ("π bonds and arenes", &[PiBond, Arene], 0.55),
+    ("π bonds and arenes", &[PiBond, Arene], 0.60),
     ("neutral lone pairs", &[NeutralLonePair], 0.15),
-    ("lone pairs in water", &[LonePairInWater], 0.30),
+    ("lone pairs in water", &[LonePairInWater], 0.75),
     ("anions in DMSO", &[AnionInDmso], 0.20),
     ("benzhydrylium ions", &[Benzhydrylium], 0.95),
-    ("cations", &[Benzhydrylium, Carbocation, Iminium], 0.40),
+    ("cations", &[Benzhydrylium, Carbocation, Iminium], 0.70),
     ("Michael acceptors", &[MichaelAcceptor], 0.35),
 ];
 
 /// The lowest correlations that the test accepts on [`VALIDATION`], in the
 /// same way as [`CORRELATIONS`]. A family with fewer than five species in
-/// [`VALIDATION`] is not tested.
+/// [`VALIDATION`] is not tested. The limit of the benzhydrylium ions is
+/// 0.95, not 1, because the correlation of 1 is calculated as slightly less
+/// than 1.
 const VALIDATION_CORRELATIONS: &[(&str, &[Family], f64)] = &[
-    ("π bonds", &[PiBond], 0.75),
+    ("π bonds", &[PiBond], 0.95),
     ("arenes", &[Arene], 0.65),
     ("π bonds and arenes", &[PiBond, Arene], 0.85),
     ("neutral lone pairs", &[NeutralLonePair], 0.65),
     ("lone pairs in water", &[LonePairInWater], 0.20),
-    ("anions in DMSO", &[AnionInDmso], 0.60),
+    ("anions in DMSO", &[AnionInDmso], 0.80),
     ("benzhydrylium ions", &[Benzhydrylium], 0.95),
-    ("cations", &[Benzhydrylium, Carbocation, Iminium], 0.35),
+    ("cations", &[Benzhydrylium, Carbocation, Iminium], 0.65),
     ("Michael acceptors", &[MichaelAcceptor], 0.35),
 ];
 
