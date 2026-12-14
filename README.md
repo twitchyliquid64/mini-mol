@@ -18,7 +18,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
 | `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
-| `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, and the facts about a molecule that reaction rules use. |
+| `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, acids and bases with a pKa, leaving groups, carbon environments, and the roles of a reagent. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
 | `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. |
@@ -787,7 +787,7 @@ assert_eq!(groups[0].kind, GroupKind::Alcohol(Degree::Secondary));
 
 ### Reactivity
 
-`mm-react` finds the atoms that are likely nucleophiles and electrophiles. Its crate docs describe the method, how it is tested, and its known errors.
+`mm-react` finds the atoms that are likely nucleophiles and electrophiles, the acids and bases, the leaving groups and the roles of a reagent. Its crate docs describe the method, how it is tested, and its known errors.
 
 Find the atoms where a molecule is likely to react (`mm-react`, `mm-algo`):
 
@@ -827,6 +827,38 @@ let benzene = read("c1ccccc1");
 let ring = &pi_systems(&benzene).unwrap()[0];
 assert_eq!((ring.electrons, ring.homo.map(f64::round)), (6, Some(1.0)));
 assert_eq!(ring.atoms[0].electrophile_cost().energy().map(|cost| (cost * 1e3).round()), Some(2536.0));
+```
+
+Find the acids, the leaving groups and the roles of a reagent (`mm-react`):
+
+```rust
+use mm_react::{
+    AcidClass, AlkeneSubstitution, KnownReagent, LeavingGroupKind, Reactant, ReagentRole,
+    Strength, acidity, leaving_groups, reagent,
+};
+
+let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+
+// 3-Bromobutanoic acid. The strongest acid is the O–H of the carboxylic acid.
+let acid = read("CC(Br)CC(=O)O");
+let reactant = Reactant::new(&acid).unwrap();
+let strongest = *acidity(&reactant).strongest_acid().unwrap();
+assert_eq!((strongest.atom().index(), strongest.class()), (6, AcidClass::CarboxylicAcid));
+assert!((strongest.pka().value() - 4.8).abs() < 0.1);
+
+// The bromide can leave from C2. An elimination toward C1 or C3 gives a
+// monosubstituted or a 1,2-disubstituted alkene.
+let groups = leaving_groups(&reactant);
+assert_eq!(groups[0].kind, LeavingGroupKind::Bromide);
+let alkenes: Vec<_> = groups[0].beta.iter().map(|beta| beta.alkene).collect();
+assert_eq!(alkenes, [AlkeneSubstitution::Mono, AlkeneSubstitution::Vicinal]);
+
+// Potassium tert-butoxide is a strong, bulky base. The potassium ion is a
+// spectator.
+let found = reagent(&read("CC(C)(C)[O-].[K+]")).unwrap();
+assert_eq!(found.known(), Some(KnownReagent::PotassiumTertButoxide));
+assert_eq!(found.roles(), [ReagentRole::Base { strength: Strength::Strong, bulky: true }]);
+assert_eq!(found.spectators().len(), 1);
 ```
 
 ### Drawing
@@ -932,12 +964,33 @@ groups    2 primary alcohols, secondary alcohol
 ```
 
 ```console
-$ mm react 'C=CC(=O)N'
+$ mm react 'CC(Br)CC(=O)O'
 nucleophiles
-  O#4   0.51  -0.27  lone pair
-  N#5   0.30  -0.37  conjugated lone pair
+  O#6   0.42  -0.25  hard        lone pair
+  O#7   0.16  -0.48  hard        lone pair
 electrophiles
-  C#1   0.29  -0.09  conjugate acceptor
+  C#2   0.35  +0.02  soft        leaving group
+  C#5   0.13  +0.30  hard        carbonyl carbon
+acids (pKa)
+    4.8  carboxylic acid  O#7
+   50.0  alkane C–H  C#1 C#2 C#4
+bases (pKa of the conjugate acid)
+   -7.8  carboxylic acid C=O  O#6
+leaving groups (pKa of the conjugate acid)
+   -9.0  bromide  Br#3 on C#2, leaves as written
+    β C#1  3 H  monosubstituted alkene  anti-periplanar H present
+    β C#4  2 H  vicinal alkene  anti-periplanar H present
+carbons of the sites and the leaving groups
+  C#2   saturated, secondary, α to a heteroatom
+  C#5   heteroatom
+```
+
+```console
+$ mm react --reagent 'CC(C)(C)[O-].[K+]'
+known reagent  potassium tert-butoxide
+roles
+  base, strong, bulky
+spectators  K#6
 ```
 
 ```console
