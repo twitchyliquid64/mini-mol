@@ -437,3 +437,32 @@ fn drugs_that_bond_to_their_targets() {
         assert_eq!(best(input, Electrophile), (atom, kind), "{name}");
     }
 }
+
+#[test]
+fn each_site_has_its_hardness() {
+    use mm_react::Hardness::{Borderline, Hard, Soft};
+    let hardness = |input: &str, atom: usize, role: Role| {
+        site(input, atom, role)
+            .unwrap_or_else(|| panic!("{input}: no {} at {atom}", role.name()))
+            .hardness
+    };
+    // Nucleophiles.
+    assert_eq!(hardness("CC[O-]", 2, Nucleophile), Hard);
+    assert_eq!(hardness("CCN", 2, Nucleophile), Hard);
+    assert_eq!(hardness("c1ccncc1", 3, Nucleophile), Borderline);
+    assert_eq!(hardness("Nc1ccccc1", 0, Nucleophile), Borderline);
+    assert_eq!(hardness("[Br-]", 0, Nucleophile), Borderline);
+    assert_eq!(hardness("[I-]", 0, Nucleophile), Soft);
+    assert_eq!(hardness("CC[S-]", 2, Nucleophile), Soft);
+    assert_eq!(hardness("CCP(CC)CC", 2, Nucleophile), Soft);
+    // The carbon of an enolate is soft, and its oxygen is hard.
+    assert_eq!(hardness("C=C(C)[O-]", 0, Nucleophile), Soft);
+    assert_eq!(hardness("C=C(C)[O-]", 3, Nucleophile), Hard);
+    // Electrophiles. The C=O carbon of an enone is hard, and its β carbon
+    // is soft.
+    assert_eq!(hardness("C=CC(C)=O", 2, Electrophile), Hard);
+    assert_eq!(hardness("C=CC(C)=O", 0, Electrophile), Soft);
+    assert_eq!(hardness("CI", 0, Electrophile), Soft);
+    assert_eq!(hardness("C[C+](C)C", 1, Electrophile), Borderline);
+    assert_eq!(hardness("FB(F)F", 1, Electrophile), Hard);
+}

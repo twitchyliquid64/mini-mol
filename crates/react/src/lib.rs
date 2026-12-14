@@ -24,6 +24,8 @@
 //! - [`leaving_groups`] finds the groups that can leave from a saturated
 //!   carbon, with the pKa of their conjugate acids and their β carbons.
 //! - [`acidity`] finds the acids and the bases, with a pKa for each.
+//! - Each [`ReactiveSite`] has a [`Hardness`] in the hard and soft
+//!   acid–base model.
 //!
 //! # How the facts reach the rules
 //!
@@ -70,7 +72,8 @@
 //!
 //! The score is not a reaction rate. The method does not include the
 //! solvent, the other reactant or its size, or hard and soft acid–base
-//! effects. Known errors and gaps:
+//! effects. Each site states its [`Hardness`] for the rules to use, but the
+//! score does not use it. Known errors and gaps:
 //!
 //! - Benzofuran and benzothiophene get an electrophile at position 3. The
 //!   real site is position 2.
@@ -105,5 +108,5 @@ pub use leaving::{
 };
 pub use pi::{Alkene, AlkeneSubstitution, Diene, Polarity, SCis, alkenes, dienes};
 pub use reactant::Reactant;
-pub use reactivity::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
+pub use reactivity::{Hardness, ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 pub use symmetry::distinct;

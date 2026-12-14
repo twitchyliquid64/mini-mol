@@ -139,6 +139,79 @@ impl SiteKind {
     }
 }
 
+/// The hardness of a site in the hard and soft acid–base (HSAB) model of
+/// Pearson (*J. Am. Chem. Soc.* 1963, **85**, 3533).
+///
+/// A hard site is small, has a high charge density and is not easily
+/// polarised: the oxygen of an alkoxide, the carbon of a C=O. A soft site is
+/// large and easily polarised: a thiolate, an iodide ion, the β carbon of an
+/// enone. Hard nucleophiles react faster with hard electrophiles, and soft
+/// nucleophiles with soft electrophiles.
+///
+/// The order is from hard to soft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Hardness {
+    Hard,
+    Borderline,
+    Soft,
+}
+
+impl Hardness {
+    /// Returns the name of the hardness, for example `borderline`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Hardness::Hard => "hard",
+            Hardness::Borderline => "borderline",
+            Hardness::Soft => "soft",
+        }
+    }
+
+    /// Returns the hardness of a site of `kind` at `atom`, from the element,
+    /// the charge and the kind. The classes follow the tables of Pearson.
+    fn of(atom: AtomRef<'_>, kind: SiteKind) -> Hardness {
+        match kind {
+            SiteKind::LonePair | SiteKind::ConjugatedLonePair => match atom.element {
+                Element::Oxygen | Element::Fluorine | Element::Chlorine => Hardness::Hard,
+                // An amine or an amide ion is hard. Pyridine and aniline
+                // are borderline.
+                Element::Nitrogen
+                    if kind == SiteKind::LonePair
+                        && (atom.charge < 0
+                            || atom.hybridisation() == Some(Hybridisation::Sp3)) =>
+                {
+                    Hardness::Hard
+                }
+                Element::Nitrogen | Element::Bromine => Hardness::Borderline,
+                _ => Hardness::Soft,
+            },
+            // A carbanion, a π bond and an aromatic ring are soft. The
+            // carbon of an enolate is soft, and its oxygen is hard.
+            SiteKind::Carbanion
+            | SiteKind::PiBond
+            | SiteKind::ActivatedPiBond
+            | SiteKind::AromaticCarbon
+            | SiteKind::AlphaCarbon => Hardness::Soft,
+            // A borane with a hydrogen (BH₃) is soft. A boron with a halogen
+            // or an oxygen (BF₃) is hard. A carbocation is borderline.
+            SiteKind::EmptyOrbital => match atom.element {
+                Element::Boron if atom.hydrogen_count() > 0 => Hardness::Soft,
+                Element::Boron => Hardness::Hard,
+                _ => Hardness::Borderline,
+            },
+            SiteKind::Carbonyl | SiteKind::Imine | SiteKind::Sulfonyl => Hardness::Hard,
+            SiteKind::Nitrile | SiteKind::ElectronPoorArene | SiteKind::StrainedRing => {
+                Hardness::Borderline
+            }
+            // The β carbon of an enone, a carbon of an alkyl halide, the
+            // carbon of a C=S and a sulfur of a disulfide are soft.
+            SiteKind::ConjugateAcceptor
+            | SiteKind::LeavingGroup
+            | SiteKind::Thiocarbonyl
+            | SiteKind::Disulfide => Hardness::Soft,
+        }
+    }
+}
+
 /// One atom of a molecule that is likely to react as a nucleophile or an
 /// electrophile.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -151,6 +224,8 @@ pub struct ReactiveSite {
     /// is near 1, the carbon of an aldehyde about 0.4 and the carbon of an
     /// ester near 0.
     pub score: f64,
+    /// The hardness of the site in the hard and soft acid–base model.
+    pub hardness: Hardness,
 }
 
 impl ReactiveSite {
@@ -251,7 +326,8 @@ impl ReactiveSites {
 /// whether that reactant is hard or soft. It also ignores acidic
 /// hydrogens (which are a kind of electrophile), metals, and all
 /// three-dimensional effects. An atom that is not listed can still react
-/// with a sufficiently reactive partner.
+/// with a sufficiently reactive partner. Each site states its
+/// [`Hardness`], but the score does not use it.
 ///
 /// ```
 /// use mm_react::{Reactant, Role, SiteKind, reactive_sites};
@@ -289,7 +365,12 @@ pub fn reactive_sites(reactant: &Reactant) -> ReactiveSites {
             .filter_map(|(atom, site)| {
                 let (kind, scale) = (*site)?;
                 let score = ((scale - least) / span).min(1.0);
-                (score >= LEAST).then_some(ReactiveSite { atom, kind, score })
+                (score >= LEAST).then(|| ReactiveSite {
+                    atom,
+                    kind,
+                    score,
+                    hardness: Hardness::of(mol.atom(atom), kind),
+                })
             })
             .collect()
     };
