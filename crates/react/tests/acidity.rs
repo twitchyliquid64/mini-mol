@@ -371,3 +371,155 @@ fn the_values_agree_with_ionisable_sites() {
         );
     }
 }
+
+/// A site of the table of `acidity`: an acid class or a base class.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Site {
+    Acid(AcidClass),
+    Base(BaseClass),
+}
+
+/// The value of the table for `site`, from a compound of the class.
+fn table_value(input: &str, site: Site) -> f64 {
+    let found = of(input);
+    match site {
+        Site::Acid(class) => found
+            .acids()
+            .iter()
+            .find(|acid| acid.class() == class)
+            .map(|acid| acid.pka()),
+        Site::Base(class) => found
+            .bases()
+            .iter()
+            .find(|base| base.class() == class)
+            .map(|base| base.conjugate_acid()),
+    }
+    .unwrap_or_else(|| panic!("{input}: no site of {site:?}"))
+    .value()
+}
+
+/// The rows of "Approximate pKa chart of the functional groups: values to
+/// know". This is a teaching chart of rounded values. It names no source,
+/// so it is only a coarse check. The tables that `data/acidity.rs` names
+/// are the primary sources, and the values of the table do not change to
+/// agree with the chart.
+///
+/// Each row is the label of the chart, the lowest and highest value of
+/// the chart (the same value for a single value), a compound, and the
+/// site of the table for the row. "Above 50" is the range from 50 with no
+/// upper end.
+const CHART: &[(&str, f64, f64, &str, Site)] = {
+    use AcidClass::*;
+    use Site::Acid;
+    &[
+        (
+            "protonated carbonyl",
+            -7.0,
+            -7.0,
+            "CC(C)=[OH+]",
+            Acid(ProtonatedCarbonyl),
+        ),
+        (
+            "protonated alcohol",
+            -3.0,
+            -2.0,
+            "C[OH2+]",
+            Acid(ProtonatedAlcohol),
+        ),
+        (
+            "protonated ether",
+            -3.0,
+            -2.0,
+            "C[OH+]C",
+            Acid(ProtonatedEther),
+        ),
+        ("carboxylic acid", 4.0, 5.0, "CC(=O)O", Acid(CarboxylicAcid)),
+        ("ammonium ion", 9.0, 10.0, "CC[NH3+]", Acid(Ammonium)),
+        ("phenol", 10.0, 10.0, "Oc1ccccc1", Acid(Phenol)),
+        ("thiol", 10.0, 10.0, "CCS", Acid(Thiol)),
+        ("alcohol", 16.0, 18.0, "CCO", Acid(Alcohol)),
+        ("water", 15.7, 15.7, "O", Acid(Water)),
+        ("amide", 18.0, 18.0, "CC(N)=O", Acid(Amide)),
+        (
+            "alpha proton of ketone",
+            20.0,
+            20.0,
+            "CC(C)=O",
+            Acid(AlphaToKetone),
+        ),
+        (
+            "alpha proton of aldehyde",
+            20.0,
+            20.0,
+            "CC=O",
+            Acid(AlphaToAldehyde),
+        ),
+        (
+            "alpha proton of ester",
+            25.0,
+            25.0,
+            "CC(=O)OCC",
+            Acid(AlphaToEster),
+        ),
+        ("terminal alkyne", 25.0, 25.0, "CC#C", Acid(TerminalAlkyne)),
+        ("amine", 38.0, 40.0, "CC(C)NC(C)C", Acid(Amine)),
+        ("aryl", 43.0, 43.0, "c1ccccc1", Acid(Aryl)),
+        ("benzylic", 41.0, 41.0, "Cc1ccccc1", Acid(Benzylic)),
+        ("vinyl", 45.0, 50.0, "C=C", Acid(Vinylic)),
+        ("allylic", 43.0, 43.0, "C=CC", Acid(Allylic)),
+        ("alkane", 50.0, f64::INFINITY, "CC", Acid(Alkane)),
+        // The pKa of H2 is the value of the conjugate acid of hydride.
+        ("H2", 35.0, 35.0, "[H-]", Site::Base(BaseClass::Hydride)),
+    ]
+};
+
+/// The rows of `CHART` where the table is more than `CHART_TOLERANCE` from
+/// the range of the chart: the label, the value of the table, and the
+/// reason.
+const CHART_DIFFERENCES: &[(&str, f64, &str)] = &[
+    (
+        "water",
+        14.0,
+        "the chart uses the older 15.7; Evans (2024) gives 14.0 as the \
+         measured value",
+    ),
+    (
+        "amide",
+        15.1,
+        "acetamide is 15.1 (Evans); the chart rounds to 18",
+    ),
+    (
+        "alpha proton of aldehyde",
+        16.7,
+        "the chart gives one value (20) for a ketone and an aldehyde; \
+         acetaldehyde is 16.7 (Reich)",
+    ),
+    (
+        "amine",
+        36.0,
+        "diisopropylamine is 36 (Reich); the chart gives 38-40, near \
+         ammonia (38, Evans)",
+    ),
+];
+
+/// The largest distance in pKa units from the range of the chart. All the
+/// values are within 3 units except acetaldehyde (3.3). A tolerance of 3
+/// units finds almost no differences, so the check uses 1 unit.
+const CHART_TOLERANCE: f64 = 1.0;
+
+#[test]
+fn the_values_agree_with_a_teaching_chart() {
+    let differences: Vec<(&str, f64)> = CHART
+        .iter()
+        .filter_map(|&(label, low, high, input, site)| {
+            let value = table_value(input, site);
+            let distance = (low - value).max(value - high).max(0.0);
+            (distance > CHART_TOLERANCE).then_some((label, value))
+        })
+        .collect();
+    let expected: Vec<(&str, f64)> = CHART_DIFFERENCES
+        .iter()
+        .map(|&(label, value, _)| (label, value))
+        .collect();
+    assert_eq!(differences, expected);
+}
