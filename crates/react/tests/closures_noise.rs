@@ -78,11 +78,13 @@ fn a_dinucleotide_closes_rings_only_onto_the_carbons_of_the_phosphate() {
 #[test]
 fn large_molecules_have_few_closures() {
     // The counts were 22, 32, 44 and 84 before the rules of
-    // `ring_closures` that exclude pairs.
+    // `ring_closures` that exclude pairs, and 15, 27, 38 and 28 before the
+    // rules for acyl carbons. The closures of the peptide that remain are
+    // onto the carbon of the phosphoserine.
     let at_most = [
-        (PEPTIDE, 15),
-        (LEU_ENKEPHALIN, 27),
-        (CYCLO_GRGDSP, 38),
+        (PEPTIDE, 6),
+        (LEU_ENKEPHALIN, 0),
+        (CYCLO_GRGDSP, 0),
         (GATTACA, 28),
     ];
     for (input, most) in at_most {
@@ -101,4 +103,41 @@ fn no_closure_of_the_large_molecules_is_a_three_membered_ring_at_a_trigonal_carb
             .collect();
         assert!(small.is_empty(), "{input}: {small:?}");
     }
+}
+
+#[test]
+fn no_closure_is_onto_the_carbon_of_an_amide() {
+    // 4-Amino-N-methylbutanamide does not give the lactam.
+    assert!(closures("NCCCC(=O)NC").is_empty());
+}
+
+#[test]
+fn an_amide_closes_the_oxazolone_only_onto_an_activated_carbonyl() {
+    // N-Benzoylglycine, its methyl ester and its activated forms. O0 is the
+    // oxygen of the amide and C4 is the acyl carbon.
+    assert!(closures("O=C(NCC(=O)O)c1ccccc1").is_empty());
+    assert!(closures("O=C(NCC(=O)OC)c1ccccc1").is_empty());
+    for activated in [
+        "O=C(NCC(=O)Cl)c1ccccc1",
+        "O=C(NCC(=O)SC)c1ccccc1",
+        "O=C(NCC(=O)OC(C)=O)c1ccccc1",
+        "O=C(NCC(=O)Oc1ccccc1)c1ccccc1",
+        "O=C(NCC(=O)ON1C(=O)CCC1=O)c1ccccc1",
+    ] {
+        let found = names(activated);
+        assert!(
+            found.contains(&"0>4 5-exo-trig".to_owned()),
+            "{activated}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn an_arene_closes_a_ring_onto_an_acyl_chloride_but_not_onto_an_acid() {
+    // 4-Phenylbutanoyl chloride gives 1-tetralone.
+    assert!(closures("c1ccccc1CCCC(=O)O").is_empty());
+    assert_eq!(
+        names("c1ccccc1CCCC(=O)Cl"),
+        ["0>9 6-exo-trig", "4>9 6-exo-trig"]
+    );
 }

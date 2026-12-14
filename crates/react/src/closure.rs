@@ -192,6 +192,18 @@ impl fmt::Display for RingClosure {
 ///    splits it into two rings of 3 or 4 atoms each, as a bond between C3
 ///    and C6 of cyclohex-2-enone does (bicyclo\[2.2.0\]hexane). The strain
 ///    of these bicyclic rings is too large.
+/// 6. **An amide carbon.** The electrophile is the carbon of an amide, a
+///    urea or a carbamate. The leaving group would be an amide anion, which
+///    is too poor a leaving group. The adduct opens again.
+/// 7. **A weak nucleophile onto an acyl carbon that is not activated.**
+///    The nucleophile is the nitrogen or the oxygen of an amide, or an
+///    aromatic carbon. The electrophile is the carbon of a carboxylic acid
+///    or of an alkyl ester. These closures need an activated carbonyl: an
+///    acyl halide, an anhydride, an aryl ester, an ester of an N–O
+///    compound such as an N-hydroxysuccinimide ester, a thioester or an
+///    acyl azole. An example is the oxazolone (azlactone) that an N-acyl
+///    amino acid forms when a coupling reagent activates its carboxy
+///    group.
 ///
 /// ```
 /// use mm_react::{BreakingBond, ElectrophileGeometry, Reactant, reactive_sites, ring_closures};
@@ -282,6 +294,9 @@ fn closure(
         is_onium_former(from) && !is_neighbouring_group(from, size, geometry),
         size <= 4 && electrophile.kind == SiteKind::LeavingGroup && bond == BreakingBond::Endo,
         splits_ring(atom, nucleophile.atom, size),
+        acyl(atom) == Some(Acyl::Amide),
+        is_weak_nucleophile(from, nucleophile.kind)
+            && matches!(acyl(atom), Some(Acyl::Acid | Acyl::Ester)),
     ];
     if rules.contains(&true) {
         return None;
@@ -319,6 +334,91 @@ fn is_onium_former(atom: AtomRef<'_>) -> bool {
         && atom
             .bonds()
             .all(|(bond, _)| bond.order() == BondOrder::Single)
+}
+
+/// The kind of an acyl carbon: a carbon with a C=O and a single bond to a
+/// heteroatom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Acyl {
+    /// An acyl halide, an anhydride, an aryl ester, an ester of an N–O
+    /// compound, a thioester or an acyl azole.
+    Activated,
+    /// An amide, a urea or a carbamate: a carbon with a nitrogen and no
+    /// activating group.
+    Amide,
+    /// A carboxylic acid or a carboxylate.
+    Acid,
+    /// An ester of an alkyl alcohol, or a carbonate.
+    Ester,
+}
+
+/// Returns the kind of the acyl carbon `atom`, or `None` if `atom` is not
+/// a carbon with a C=O and a single bond to a nitrogen, an oxygen, a sulfur
+/// or a halogen.
+fn acyl(atom: AtomRef<'_>) -> Option<Acyl> {
+    let oxo = atom
+        .bonds()
+        .any(|(bond, to)| bond.order() == BondOrder::Double && to.element == Element::Oxygen);
+    if atom.element != Element::Carbon || !oxo {
+        return None;
+    }
+    let groups: Vec<AtomRef<'_>> = atom
+        .bonds()
+        .filter(|(bond, _)| bond.order() == BondOrder::Single)
+        .map(|(_, to)| to)
+        .filter(|to| to.element != Element::Carbon && to.element != Element::Hydrogen)
+        .collect();
+    let kinds: Vec<Acyl> = groups.iter().map(|to| acyl_group(atom, *to)).collect();
+    [Acyl::Activated, Acyl::Amide, Acyl::Ester, Acyl::Acid]
+        .into_iter()
+        .find(|kind| kinds.contains(kind))
+}
+
+/// Returns the kind that the heteroatom `group` gives to the acyl carbon
+/// `carbon`.
+fn acyl_group(carbon: AtomRef<'_>, group: AtomRef<'_>) -> Acyl {
+    let others = || group.heavy_neighbours().filter(move |to| *to != carbon);
+    let aromatic = |to: AtomRef<'_>| to.in_aromatic_ring(Aromaticity::default());
+    match group.element {
+        // An acyl azole. A lactam in an aromatic ring, as in uracil, is an
+        // amide.
+        Element::Nitrogen if aromatic(group) && !aromatic(carbon) => Acyl::Activated,
+        Element::Nitrogen => Acyl::Amide,
+        Element::Oxygen if group.charge < 0 || group.hydrogen_count() > 0 => Acyl::Acid,
+        Element::Oxygen
+            if others().any(|to| {
+                aromatic(to)
+                    || matches!(to.element, Element::Nitrogen | Element::Oxygen)
+                    || is_oxo_centre(to)
+            }) =>
+        {
+            Acyl::Activated
+        }
+        Element::Oxygen => Acyl::Ester,
+        _ => Acyl::Activated,
+    }
+}
+
+/// Returns `true` for an atom with a double bond to an oxygen: the carbon
+/// of a C=O, or a sulfur or a phosphorus with an oxo group.
+fn is_oxo_centre(atom: AtomRef<'_>) -> bool {
+    atom.bonds()
+        .any(|(bond, to)| bond.order() == BondOrder::Double && to.element == Element::Oxygen)
+}
+
+/// Returns `true` for a nucleophile that closes a ring only onto an
+/// activated acyl carbon: an aromatic carbon, or the nitrogen or the
+/// oxygen of an amide.
+fn is_weak_nucleophile(atom: AtomRef<'_>, kind: SiteKind) -> bool {
+    let amide = |to: AtomRef<'_>| acyl(to) == Some(Acyl::Amide);
+    let of_amide = match atom.element {
+        Element::Oxygen => atom
+            .bonds()
+            .any(|(bond, to)| bond.order() == BondOrder::Double && amide(to)),
+        Element::Nitrogen => atom.charge == 0 && atom.neighbours().any(amide),
+        _ => false,
+    };
+    kind == SiteKind::AromaticCarbon || of_amide
 }
 
 /// Returns `true` for a carbon with only single bonds.

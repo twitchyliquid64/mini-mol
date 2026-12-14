@@ -288,8 +288,10 @@ These remain from the reactivity perception plan.
   rules for amines, pyridines and phosphorus do not cover anilines, which
   score about 4 units too low.
 - `anti_hydrogen` does not know rings that cannot flip, or norbornane.
-- `ring_closures` still lists many amide closures in peptides. An idea
-  of an activated carbonyl is needed to separate them.
+- `ring_closures` treats the imide oxygens of an N-hydroxysuccinimide
+  ester as amide oxygens, and lists their closures onto the activated
+  carbon. An aromatic carbon of an aryl ester closes a ring onto its own
+  acyl carbon through the ester oxygen.
 - The values of tetrazole (4.84), pyrazole (2.61), thiazole (2.6) and
   1,2,4-triazole (2.5) come from OPERA and are not yet checked against a
   primary source: the papers are behind paywalls. The papers to check

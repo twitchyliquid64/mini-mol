@@ -202,7 +202,11 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   bibliography is not. 5 closures were missing because `reactive_sites`
   did not list their electrophile. The 3 alkyne closures among them are
   listed since 2026-12-14. A conjugated ester and an alkyl nitrile
-  remain.
+  remain. Also on 2026-12-14, two rules for acyl carbons removed the
+  closures onto amide carbons, and the closures of amides and arenes
+  onto acids and alkyl esters. The closures of the four large molecules
+  of `closures_noise.rs` fell from 15, 27, 38 and 28 to 6, 0, 0 and 28.
+  The 64 literature cyclisations did not change.
 - **Review of the output on 726 molecules** (`160110d`).
   `perception_snapshots.rs` keeps the reviewed output of
   `leaving_groups`, `acidity` and `reagent` for 80 molecules
