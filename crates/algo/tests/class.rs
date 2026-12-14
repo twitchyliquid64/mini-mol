@@ -52,6 +52,11 @@ fn one_kind_of_group_gives_its_name() {
         ("NCCNC", "amine"),
         // A C=C does not count as a second group.
         ("C=CC(C)=O", "ketone"),
+        ("CNC(=O)NC", "urea"),
+        ("CC(=O)Cl", "acyl halide"),
+        ("CS(C)=O", "sulfoxide"),
+        ("C1CO1", "epoxide"),
+        ("CC[Li]", "organometallic compound"),
     ] {
         assert_eq!(class(input), Some(expected), "{input}");
     }
@@ -69,8 +74,8 @@ fn some_molecules_have_no_class() {
         // The molecule has two kinds of group.
         "NCCO",
         "CC(=O)CO",
-        // A urea is not a known group.
-        "CNC(=O)NC",
+        // A carbonate is not a known group.
+        "COC(=O)OC",
         // There is no carbon.
         "O",
         "N",

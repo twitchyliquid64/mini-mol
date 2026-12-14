@@ -70,6 +70,7 @@ pub fn compound_class(mol: &Molecule, groups: &[FunctionalGroup]) -> Option<&'st
         (&["alcohol"], 3) => "triol",
         (&["alcohol"], 4..) => "polyol",
         (&["nitro group"], _) => "nitro compound",
+        (&["organometallic"], _) => "organometallic compound",
         (&[class], _) => class,
         _ => return None,
     })

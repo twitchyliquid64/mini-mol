@@ -22,15 +22,18 @@
 //! # Functional groups
 //!
 //! [`functional_groups`] finds alcohols (primary, secondary, tertiary),
-//! phenols, enols, ethers, hemiacetals and acetals, aldehydes, ketones,
-//! carboxylic acids, esters, amides, amines, nitriles, nitro groups,
-//! thiols, sulfides, disulfides, halides, phosphates, alkenes, alkynes and
-//! aromatic rings. If all the groups of a molecule are of one kind,
-//! [`compound_class`] names the molecule by them: an alcohol, a diol, a
-//! ketone, an alkane.
+//! phenols, enols, ethers, epoxides, hemiacetals and acetals, peroxides,
+//! aldehydes, ketones, carboxylic acids, esters, anhydrides, acyl halides,
+//! thioesters, amides, carbamates, ureas, amines, enamines, imines, oximes,
+//! hydrazones, nitriles, isocyanates, azides, nitro groups, thiols,
+//! sulfides, disulfides, sulfoxides, sulfones, sulfonate esters,
+//! sulfonamides, halides, phosphates, boronic acids, carbon–metal bonds,
+//! alkenes, alkynes and aromatic rings. If all the groups of a molecule are
+//! of one kind, [`compound_class`] names the molecule by them: an alcohol,
+//! a diol, a ketone, an alkane.
 //!
-//! The crate does not find other groups, for example ureas, carbamates,
-//! anhydrides, acyl halides, sulfonates and nitrogens in aromatic rings.
+//! The crate does not find other groups, for example carbonates, sulfonic
+//! acids, sulfonyl halides, boronic esters and nitrogens in aromatic rings.
 //!
 //! # Tests against external values
 //!

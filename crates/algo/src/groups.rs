@@ -1,7 +1,7 @@
 //! Finds the functional groups of a molecule: [`functional_groups`].
 
 use mm_core::{
-    Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, Element, Molecule, UnknownHydrogens,
+    Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, BondRef, Element, Molecule, UnknownHydrogens,
 };
 
 use crate::neutralise;
@@ -56,6 +56,52 @@ pub enum GroupKind {
     /// A phosphorus bonded to four oxygens, with any substituents on the
     /// oxygens.
     Phosphate,
+    /// A C=O carbon with a single bond to F, Cl, Br or I.
+    AcylHalide,
+    /// Two C=O carbons bonded to one oxygen, as in acetic anhydride.
+    Anhydride,
+    /// A C=O carbon with a single bond to a sulfur that is bonded to a
+    /// second carbon.
+    Thioester,
+    /// A C=O carbon bonded to a nitrogen and to an oxygen. The oxygen is an
+    /// OH or is bonded to a second carbon.
+    Carbamate,
+    /// A C=O carbon bonded to two nitrogens.
+    Urea,
+    /// A C=N double bond that is not in an aromatic ring. The nitrogen is
+    /// bonded to a hydrogen or a carbon.
+    Imine,
+    /// A nitrogen with single bonds to carbons only, where one of the
+    /// carbons has a C=C double bond that is not in an aromatic ring.
+    Enamine,
+    /// A C=N double bond where the nitrogen is bonded to an oxygen.
+    Oxime,
+    /// A C=N double bond where the nitrogen is bonded to a second nitrogen.
+    Hydrazone,
+    /// A ring of two carbons and one oxygen.
+    Epoxide,
+    /// A sulfur bonded to one carbon, to two oxygens with no other bond, and
+    /// to an oxygen that is bonded to a second carbon.
+    SulfonateEster,
+    /// A sulfur bonded to one carbon, to two oxygens with no other bond, and
+    /// to a nitrogen.
+    Sulfonamide,
+    /// A sulfur bonded to two carbons and to one oxygen with no other bond.
+    Sulfoxide,
+    /// A sulfur bonded to two carbons and to two oxygens with no other bond.
+    Sulfone,
+    /// A carbon with a double bond to a nitrogen and a double bond to an
+    /// oxygen, where the nitrogen is bonded to a second carbon: R–N=C=O.
+    Isocyanate,
+    /// A chain of three nitrogens on a carbon, as in R–N=N⁺=N⁻.
+    Azide,
+    /// A boron bonded to one carbon and to two OH groups.
+    BoronicAcid,
+    /// An O–O single bond, where each oxygen is bonded to one carbon or one
+    /// hydrogen.
+    Peroxide,
+    /// A bond between a carbon and a metal ([`Element::is_metal`]).
+    Organometallic,
 }
 
 impl GroupKind {
@@ -89,6 +135,25 @@ impl GroupKind {
             GroupKind::Disulfide => "disulfide",
             GroupKind::Halide => "halide",
             GroupKind::Phosphate => "phosphate",
+            GroupKind::AcylHalide => "acyl halide",
+            GroupKind::Anhydride => "anhydride",
+            GroupKind::Thioester => "thioester",
+            GroupKind::Carbamate => "carbamate",
+            GroupKind::Urea => "urea",
+            GroupKind::Imine => "imine",
+            GroupKind::Enamine => "enamine",
+            GroupKind::Oxime => "oxime",
+            GroupKind::Hydrazone => "hydrazone",
+            GroupKind::Epoxide => "epoxide",
+            GroupKind::SulfonateEster => "sulfonate ester",
+            GroupKind::Sulfonamide => "sulfonamide",
+            GroupKind::Sulfoxide => "sulfoxide",
+            GroupKind::Sulfone => "sulfone",
+            GroupKind::Isocyanate => "isocyanate",
+            GroupKind::Azide => "azide",
+            GroupKind::BoronicAcid => "boronic acid",
+            GroupKind::Peroxide => "peroxide",
+            GroupKind::Organometallic => "organometallic",
         }
     }
 }
@@ -112,18 +177,33 @@ pub struct FunctionalGroup {
 ///
 /// An atom other than carbon and hydrogen that is in no returned group is
 /// part of a group that this function does not recognise. Examples are a
-/// urea, a carbamate, an anhydride, an acyl halide, a sulfonate, a
-/// quaternary nitrogen and a nitrogen in an aromatic ring.
+/// carbonate, a sulfonic acid, a sulfonyl halide, a boronic ester, a
+/// thioketone, a quaternary nitrogen and a nitrogen in an aromatic ring.
 ///
 /// An atom or bond is aromatic if it is in a ring that is aromatic by
 /// [`Aromaticity::default`], which is the rule that substructure search
 /// also uses. A ring that the source marks as aromatic but that fails
 /// Hückel's rule is therefore not a [`GroupKind::Arene`].
 ///
-/// A group is reported even when it is part of a larger group, with one
-/// exception: the oxygens of an acid, ester, acetal or phosphate and the
-/// nitrogen of an amide are not also reported as an alcohol, ether or
-/// amine.
+/// A group is reported even when it is part of a larger group, with these
+/// exceptions:
+///
+/// - The oxygens of an acid, ester, anhydride, carbamate, acetal,
+///   phosphate, sulfonate ester, oxime, boronic acid or peroxide are not
+///   also reported as an alcohol or an ether. The nitrogens of an amide, carbamate, urea,
+///   sulfonamide or hydrazone are not also reported as an amine. The sulfur
+///   of a thioester is not also reported as a sulfide.
+/// - A nitrogen bonded to two C=O or S=O centres is in the group of each.
+///   The second nitrogen of a semicarbazone is in a hydrazone and in a
+///   urea, and the nitrogen of an N-acyl sulfonamide is in an amide and in
+///   a sulfonamide.
+/// - A C=O carbon is in one group only. An anhydride is not also an ester,
+///   and a carbamate or a urea is not also an amide.
+/// - The nitrogen of an enamine is not also reported as an amine, and the
+///   oxygen of an epoxide is not also reported as an ether. The C=C of an
+///   enamine or an enol is also reported as an alkene.
+/// - An organometallic group is one carbon and one metal. A carbon with
+///   bonds to two metals gives two groups.
 ///
 /// # Errors
 ///
@@ -157,7 +237,13 @@ fn groups_of(mol: &Molecule) -> Vec<FunctionalGroup> {
     }
     for atom in mol.atoms() {
         phosphate_or_nitro(atom, &mut found);
+        sulfur(atom, &mut found);
+        boronic_acid(atom, &mut found);
+        azide(atom, &mut found);
+        carbon_nitrogen(atom, &mut found);
+        peroxide(atom, &mut found);
     }
+    organometallic(mol, &mut found);
     for atom in mol.atoms() {
         if !found.used[atom.id()] && atom.charge == 0 {
             lone(atom, &mut found);
@@ -201,7 +287,8 @@ fn multiple_to_hetero(atom: AtomRef<'_>) -> bool {
 }
 
 /// Finds the groups of a C=O at carbon `c`: aldehyde, ketone, carboxylic
-/// acid, ester and amide.
+/// acid, ester, anhydride, amide, acyl halide, thioester, carbamate and
+/// urea.
 fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
     if !is(c, Element::Carbon) {
         return;
@@ -224,29 +311,91 @@ fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
         .copied()
         .filter(|to| !is(*to, Element::Carbon))
         .collect();
-    let (kind, other) = match hetero[..] {
-        [] if c.hydrogen_count() > 0 => (GroupKind::Aldehyde, None),
-        [] if others.len() == 2 => (GroupKind::Ketone, None),
+    let amide_nitrogen =
+        |n: AtomRef<'_>| is(n, Element::Nitrogen) && n.charge == 0 && single_bonds_only(n);
+    let (kind, rest) = match hetero[..] {
+        [] if c.hydrogen_count() > 0 => (GroupKind::Aldehyde, vec![]),
+        [] if others.len() == 2 => (GroupKind::Ketone, vec![]),
         [o] if is(o, Element::Oxygen) && o.hydrogen_count() == 1 => {
-            (GroupKind::CarboxylicAcid, Some(o))
+            (GroupKind::CarboxylicAcid, vec![o])
         }
-        // The other carbon on the oxygen must not be a C=O. If it is, the
-        // group is an anhydride.
-        [o] if is(o, Element::Oxygen)
-            && o.heavy_neighbours()
-                .all(|to| is(to, Element::Carbon) && (to == c || !multiple_to_hetero(to)))
-            && o.heavy_neighbours().count() == 2 =>
+        [o] if ester_oxygen(o, c) => (GroupKind::Ester, vec![o]),
+        [o] if is(o, Element::Oxygen) => {
+            let Some((acyl, acyl_oxygen)) = anhydride_partner(o, c) else {
+                return;
+            };
+            // The group is found from both C=O carbons. Add it once, from
+            // the carbon with the lower id.
+            if acyl.id() < c.id() {
+                return;
+            }
+            let atoms = vec![c.id(), acyl.id(), oxygen.id(), acyl_oxygen.id(), o.id()];
+            found.add(GroupKind::Anhydride, atoms);
+            return;
+        }
+        [n] if amide_nitrogen(n) => (GroupKind::Amide, vec![n]),
+        [x] if is_halogen(x) => (GroupKind::AcylHalide, vec![x]),
+        [s] if is(s, Element::Sulfur)
+            && single_bonds_only(s)
+            && s.heavy_neighbours().count() == 2
+            && s.heavy_neighbours()
+                .all(|to| is(to, Element::Carbon) && (to == c || !multiple_to_hetero(to))) =>
         {
-            (GroupKind::Ester, Some(o))
+            (GroupKind::Thioester, vec![s])
         }
-        [n] if is(n, Element::Nitrogen) && n.charge == 0 && single_bonds_only(n) => {
-            (GroupKind::Amide, Some(n))
+        [n, o] | [o, n]
+            if amide_nitrogen(n)
+                && is(o, Element::Oxygen)
+                && (o.hydrogen_count() == 1 || ester_oxygen(o, c)) =>
+        {
+            (GroupKind::Carbamate, vec![o, n])
         }
+        [n, m] if amide_nitrogen(n) && amide_nitrogen(m) => (GroupKind::Urea, vec![n, m]),
         _ => return,
     };
     let mut atoms = vec![c.id(), oxygen.id()];
-    atoms.extend(other.map(AtomRef::id));
+    atoms.extend(rest.into_iter().map(AtomRef::id));
     found.add(kind, atoms);
+}
+
+fn is_halogen(atom: AtomRef<'_>) -> bool {
+    matches!(
+        atom.element,
+        Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine
+    )
+}
+
+/// Returns `true` if `o` is the single-bonded oxygen of an ester on the
+/// C=O carbon `c`: an oxygen bonded to `c` and to a second carbon, where
+/// the second carbon has no double or triple bond to an atom that is not
+/// carbon.
+fn ester_oxygen(o: AtomRef<'_>, c: AtomRef<'_>) -> bool {
+    is(o, Element::Oxygen)
+        && o.heavy_neighbours().count() == 2
+        && o.heavy_neighbours()
+            .all(|to| is(to, Element::Carbon) && (to == c || !multiple_to_hetero(to)))
+}
+
+/// Returns the second C=O carbon on the oxygen `o` and the oxygen of its
+/// C=O, if `o` joins the C=O carbon `c` to a second C=O carbon.
+fn anhydride_partner<'m>(o: AtomRef<'m>, c: AtomRef<'m>) -> Option<(AtomRef<'m>, AtomRef<'m>)> {
+    if !single_bonds_only(o) || o.heavy_neighbours().count() != 2 {
+        return None;
+    }
+    let acyl = o.heavy_neighbours().find(|to| *to != c)?;
+    if !is(acyl, Element::Carbon) {
+        return None;
+    }
+    let acyl_oxygen = acyl
+        .bonds()
+        .find(|(bond, to)| bond.order() == BondOrder::Double && is(*to, Element::Oxygen))
+        .map(|(_, to)| to)?;
+    // The second carbon must have no other double or triple bond.
+    let multiple = acyl
+        .bonds()
+        .filter(|(bond, _)| bond.order() != BondOrder::Single)
+        .count();
+    (multiple == 1).then_some((acyl, acyl_oxygen))
 }
 
 /// Returns the acetal or hemiacetal at carbon `c`, if there is one: a
@@ -303,6 +452,218 @@ fn phosphate_or_nitro(atom: AtomRef<'_>, found: &mut Found) {
     found.add(kind, atoms);
 }
 
+/// Finds the groups of a sulfur with S=O bonds: sulfoxide, sulfone,
+/// sulfonate ester and sulfonamide.
+fn sulfur(s: AtomRef<'_>, found: &mut Found) {
+    if !is(s, Element::Sulfur) || s.hydrogen_count() > 0 {
+        return;
+    }
+    // An oxygen with no other bond. The charged form S⁺–O⁻ is also an S=O.
+    let (oxygens, rest): (Vec<_>, Vec<_>) = s.bonds().partition(|(bond, o)| {
+        is(*o, Element::Oxygen)
+            && o.degree() == 1
+            && (bond.order() == BondOrder::Double || o.charge == -1)
+    });
+    let (carbons, rest): (Vec<_>, Vec<_>) = rest
+        .into_iter()
+        .partition(|(_, to)| is(*to, Element::Carbon));
+    let id = |(_, atom): &(_, AtomRef<'_>)| atom.id();
+    let carbons: Vec<AtomId> = carbons.iter().map(id).collect();
+    let oxygens: Vec<AtomId> = oxygens.iter().map(id).collect();
+    let rest: Vec<AtomRef<'_>> = rest.into_iter().map(|(_, to)| to).collect();
+    let (kind, atoms) = match (&carbons[..], oxygens.len(), &rest[..]) {
+        ([_, _], 1, []) => (GroupKind::Sulfoxide, [carbons, vec![s.id()], oxygens]),
+        ([_, _], 2, []) => (GroupKind::Sulfone, [carbons, vec![s.id()], oxygens]),
+        ([c], 2, [o]) if is_sulfonate_oxygen(*o, s) => {
+            let Some(ester) = o.heavy_neighbours().find(|to| *to != s) else {
+                return;
+            };
+            (
+                GroupKind::SulfonateEster,
+                [vec![*c, ester.id(), s.id()], oxygens, vec![o.id()]],
+            )
+        }
+        ([c], 2, [n]) if is(*n, Element::Nitrogen) && n.charge == 0 && single_bonds_only(*n) => (
+            GroupKind::Sulfonamide,
+            [vec![*c, s.id()], oxygens, vec![n.id()]],
+        ),
+        _ => return,
+    };
+    found.add(kind, atoms.concat());
+}
+
+/// Returns `true` if `o` is an oxygen with single bonds to the sulfur `s`
+/// and to one carbon.
+fn is_sulfonate_oxygen(o: AtomRef<'_>, s: AtomRef<'_>) -> bool {
+    is(o, Element::Oxygen)
+        && o.charge == 0
+        && single_bonds_only(o)
+        && o.heavy_neighbours().count() == 2
+        && o.heavy_neighbours()
+            .any(|to| to != s && is(to, Element::Carbon))
+}
+
+/// Finds a boronic acid at boron `b`: one carbon and two OH groups.
+fn boronic_acid(b: AtomRef<'_>, found: &mut Found) {
+    if !is(b, Element::Boron) || b.charge != 0 || !single_bonds_only(b) {
+        return;
+    }
+    let (carbons, others): (Vec<_>, Vec<_>) = b
+        .heavy_neighbours()
+        .partition(|to| is(*to, Element::Carbon));
+    let hydroxy = |o: &AtomRef<'_>| {
+        is(*o, Element::Oxygen) && o.hydrogen_count() == 1 && o.heavy_neighbours().count() == 1
+    };
+    if let ([c], [o1, o2]) = (&carbons[..], &others[..])
+        && hydroxy(o1)
+        && hydroxy(o2)
+    {
+        found.add(
+            GroupKind::BoronicAcid,
+            vec![c.id(), b.id(), o1.id(), o2.id()],
+        );
+    }
+}
+
+/// Finds an azide whose first nitrogen is `n`: a carbon, then a chain of
+/// three nitrogens that ends in a nitrogen with no other bond.
+fn azide(n: AtomRef<'_>, found: &mut Found) {
+    if !is(n, Element::Nitrogen) {
+        return;
+    }
+    let only = |atom: AtomRef<'_>, count: usize| {
+        atom.hydrogen_count() == 0 && atom.heavy_neighbours().count() == count
+    };
+    let around: Vec<AtomRef<'_>> = n.heavy_neighbours().collect();
+    let [c, middle] = match around[..] {
+        [x, y] if is(x, Element::Carbon) => [x, y],
+        [x, y] if is(y, Element::Carbon) => [y, x],
+        _ => return,
+    };
+    if !is(middle, Element::Nitrogen) || !only(middle, 2) {
+        return;
+    }
+    let Some(end) = middle.heavy_neighbours().find(|to| *to != n) else {
+        return;
+    };
+    if is(end, Element::Nitrogen) && only(end, 1) {
+        found.add(
+            GroupKind::Azide,
+            vec![c.id(), n.id(), middle.id(), end.id()],
+        );
+    }
+}
+
+/// Finds the groups of a C=N at carbon `c`: imine, oxime, hydrazone and
+/// isocyanate.
+fn carbon_nitrogen(c: AtomRef<'_>, found: &mut Found) {
+    if !is(c, Element::Carbon) {
+        return;
+    }
+    let multiple: Vec<_> = c
+        .bonds()
+        .filter(|(bond, _)| bond.order() != BondOrder::Single)
+        .collect();
+    let double_to = |(bond, to): &(BondRef<'_>, AtomRef<'_>), element| {
+        bond.order() == BondOrder::Double && is(*to, element)
+    };
+    match &multiple[..] {
+        [nitrogen, oxygen] | [oxygen, nitrogen]
+            if double_to(nitrogen, Element::Nitrogen) && double_to(oxygen, Element::Oxygen) =>
+        {
+            isocyanate(c, nitrogen.1, oxygen.1, found);
+        }
+        [nitrogen]
+            if double_to(nitrogen, Element::Nitrogen)
+                && !nitrogen.0.in_aromatic_ring(Aromaticity::default())
+                && c.heavy_neighbours()
+                    .all(|to| to == nitrogen.1 || is(to, Element::Carbon)) =>
+        {
+            imine(c, nitrogen.1, found);
+        }
+        _ => {}
+    }
+}
+
+/// Finds the isocyanate with carbon `c`, nitrogen `n` and oxygen `o`.
+fn isocyanate(c: AtomRef<'_>, n: AtomRef<'_>, o: AtomRef<'_>, found: &mut Found) {
+    let ends = c.heavy_neighbours().count() == 2
+        && o.degree() == 1
+        && n.charge == 0
+        && n.heavy_neighbours().count() == 2
+        && n.bonds().all(|(bond, to)| {
+            to == c || (is(to, Element::Carbon) && bond.order() == BondOrder::Single)
+        });
+    if ends {
+        found.add(GroupKind::Isocyanate, vec![c.id(), n.id(), o.id()]);
+    }
+}
+
+/// Finds the imine, oxime or hydrazone at the C=N between carbon `c` and
+/// nitrogen `n`. The group depends on the atom on the nitrogen.
+fn imine(c: AtomRef<'_>, n: AtomRef<'_>, found: &mut Found) {
+    if n.charge != 0 {
+        return;
+    }
+    let beyond: Vec<AtomRef<'_>> = n.heavy_neighbours().filter(|to| *to != c).collect();
+    let plain = |atom: AtomRef<'_>| atom.charge == 0 && single_bonds_only(atom);
+    let (kind, rest) = match beyond[..] {
+        [] => (GroupKind::Imine, None),
+        [x] if is(x, Element::Carbon) => (GroupKind::Imine, None),
+        [o] if is(o, Element::Oxygen) && plain(o) => (GroupKind::Oxime, Some(o)),
+        [m] if is(m, Element::Nitrogen) && plain(m) => (GroupKind::Hydrazone, Some(m)),
+        _ => return,
+    };
+    let mut atoms = vec![c.id(), n.id()];
+    atoms.extend(rest.map(AtomRef::id));
+    found.add(kind, atoms);
+}
+
+/// Finds a peroxide at oxygen `o`: an O–O single bond, where each oxygen
+/// has one other bond, to a carbon or a hydrogen.
+fn peroxide(o: AtomRef<'_>, found: &mut Found) {
+    let end = |atom: AtomRef<'_>| {
+        is(atom, Element::Oxygen)
+            && !found.used[atom.id()]
+            && atom.charge == 0
+            && single_bonds_only(atom)
+            && atom.neighbours().all(|to| {
+                is(to, Element::Oxygen) || is(to, Element::Carbon) || is(to, Element::Hydrogen)
+            })
+            && atom.hydrogen_count() + atom.heavy_neighbours().count() == 2
+    };
+    if !end(o) {
+        return;
+    }
+    // The group is found from both oxygens. Add it once, from the oxygen
+    // with the lower id.
+    let Some(other) = o
+        .heavy_neighbours()
+        .find(|to| is(*to, Element::Oxygen) && to.id() > o.id() && end(*to))
+    else {
+        return;
+    };
+    let carbon = |x: AtomRef<'_>| {
+        x.heavy_neighbours()
+            .find(|to| is(*to, Element::Carbon))
+            .map(|to| to.id())
+    };
+    let atoms = [carbon(o), carbon(other), Some(o.id()), Some(other.id())];
+    found.add(GroupKind::Peroxide, atoms.into_iter().flatten().collect());
+}
+
+/// Finds each bond between a carbon and a metal.
+fn organometallic(mol: &Molecule, found: &mut Found) {
+    for bond in mol.bonds() {
+        let (a, b) = bond.ends();
+        let pair = match (a, b) {
+            (c, m) | (m, c) if is(c, Element::Carbon) && m.element.is_metal() => [c.id(), m.id()],
+            _ => continue,
+        };
+        found.add(GroupKind::Organometallic, pair.to_vec());
+    }
+}
+
 /// Finds the groups of a single atom that is not carbon, together with
 /// the carbons it is bonded to.
 fn lone(atom: AtomRef<'_>, found: &mut Found) {
@@ -338,8 +699,20 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
                 })
             }
         }
-        Element::Oxygen if plain && carbons == 2 => GroupKind::Ether,
+        Element::Oxygen if plain && carbons == 2 => {
+            let ring = atom.molecule().bond_between(around[0].id(), around[1].id());
+            match ring {
+                Some(_) => GroupKind::Epoxide,
+                None => GroupKind::Ether,
+            }
+        }
         Element::Nitrogen if plain && !atom.in_aromatic_ring(Aromaticity::default()) => {
+            // An enamine lists the two carbons of the C=C, then the
+            // nitrogen.
+            if let Some((alpha, beta)) = around.iter().find_map(|c| vinyl(*c)) {
+                found.add(GroupKind::Enamine, vec![alpha, beta, atom.id()]);
+                return;
+            }
             GroupKind::Amine(degree)
         }
         Element::Nitrogen
@@ -380,16 +753,24 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
             found.add(GroupKind::Disulfide, atoms.into_iter().flatten().collect());
             return;
         }
-        Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine
-            if plain && carbons == 1 =>
-        {
-            GroupKind::Halide
-        }
+        _ if is_halogen(atom) && plain && carbons == 1 => GroupKind::Halide,
         _ => return,
     };
     let mut atoms: Vec<AtomId> = around.iter().map(|c| c.id()).collect();
     atoms.push(atom.id());
     found.add(kind, atoms);
+}
+
+/// Returns carbon `c` and the other carbon of its C=C, if `c` has a C=C
+/// double bond that is not in an aromatic ring.
+fn vinyl(c: AtomRef<'_>) -> Option<(AtomId, AtomId)> {
+    c.bonds()
+        .find(|(bond, to)| {
+            bond.order() == BondOrder::Double
+                && is(*to, Element::Carbon)
+                && !bond.in_aromatic_ring(Aromaticity::default())
+        })
+        .map(|(_, to)| (c.id(), to.id()))
 }
 
 /// Finds double and triple bonds between carbons, and aromatic rings.

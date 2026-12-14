@@ -32,7 +32,7 @@ fn one_group_each() {
         ("CC(C)O", Alcohol(Secondary)),
         ("CC(C)(C)O", Alcohol(Tertiary)),
         ("COC", Ether),
-        ("C1CO1", Ether),
+        ("C1CCO1", Ether),
         ("CC=O", Aldehyde),
         ("C=O", Aldehyde),
         ("CC(C)=O", Ketone),
@@ -115,17 +115,158 @@ fn charges_are_taken_off_first() {
 }
 
 #[test]
+fn acyl_groups() {
+    for (input, kind) in [
+        ("CC(=O)Cl", AcylHalide),
+        ("O=C(F)c1ccccc1", AcylHalide),
+        ("CC(=O)OC(C)=O", Anhydride),
+        // Succinic anhydride: a cyclic anhydride.
+        ("O=C1CCC(=O)O1", Anhydride),
+        ("CC(=O)SC", Thioester),
+        ("COC(N)=O", Carbamate),
+        ("CNC(=O)OC(C)(C)C", Carbamate),
+        // A carbamic acid.
+        ("NC(=O)O", Carbamate),
+        ("NC(N)=O", Urea),
+        ("CNC(=O)N(C)C", Urea),
+    ] {
+        let mut found = kinds(input);
+        found.retain(|kind| *kind != Arene);
+        assert_eq!(found, [kind], "{input}");
+    }
+}
+
+#[test]
+fn an_anhydride_is_not_also_an_ester() {
+    let groups = functional_groups(&read("CC(=O)OC(C)=O")).unwrap();
+    assert_eq!(groups.len(), 1);
+    // The two C=O carbons, their oxygens, then the oxygen between them.
+    let atoms: Vec<usize> = groups[0].atoms.iter().map(|id| id.index()).collect();
+    assert_eq!(atoms, [1, 4, 2, 6, 3]);
+}
+
+#[test]
+fn carbon_nitrogen_double_bonds() {
+    for (input, kind) in [
+        ("CC=NC", Imine),
+        ("CC(C)=N", Imine),
+        // A ring that is not aromatic.
+        ("C1CC=NC1", Imine),
+        ("CC=NO", Oxime),
+        ("CC(C)=NOC", Oxime),
+        ("CC=NN", Hydrazone),
+        ("CC(C)=NN(C)C", Hydrazone),
+        ("CN=C=O", Isocyanate),
+    ] {
+        assert_eq!(kinds(input), [kind], "{input}");
+    }
+    // The C=N of pyridine is in an aromatic ring. An amidine has a second
+    // nitrogen on the carbon.
+    assert_eq!(kinds("c1ccncc1"), [Arene]);
+    assert_eq!(kinds("CC(N)=N"), []);
+}
+
+#[test]
+fn a_semicarbazone_is_a_hydrazone_and_a_urea() {
+    assert_eq!(kinds("CC(C)=NNC(N)=O"), [Urea, Hydrazone]);
+}
+
+#[test]
+fn an_enamine_is_not_also_an_amine() {
+    assert_eq!(kinds("C=CN(C)C"), [Alkene, Enamine]);
+    // 1-Pyrrolidinocyclohexene.
+    assert_eq!(kinds("C1CCC(=CC1)N1CCCC1"), [Alkene, Enamine]);
+    // The C=C of aniline is in an aromatic ring.
+    assert_eq!(kinds("CNc1ccccc1"), [Arene, Amine(Secondary)]);
+    let groups = functional_groups(&read("C=CN(C)C")).unwrap();
+    let enamine = groups.iter().find(|group| group.kind == Enamine).unwrap();
+    let atoms: Vec<usize> = enamine.atoms.iter().map(|id| id.index()).collect();
+    assert_eq!(atoms, [1, 0, 2]);
+}
+
+#[test]
+fn an_epoxide_is_not_also_an_ether() {
+    assert_eq!(kinds("C1CO1"), [Epoxide]);
+    assert_eq!(kinds("CC1OC1C"), [Epoxide]);
+    // Oxetane has a ring of four atoms.
+    assert_eq!(kinds("C1COC1"), [Ether]);
+}
+
+#[test]
+fn sulfur_oxygen_groups() {
+    for (input, kind) in [
+        ("CS(C)=O", Sulfoxide),
+        // The same sulfoxide with charges.
+        ("C[S+](C)[O-]", Sulfoxide),
+        ("CS(C)(=O)=O", Sulfone),
+        ("CS(=O)(=O)OC", SulfonateEster),
+        // Methyl tosylate.
+        ("Cc1ccc(cc1)S(=O)(=O)OC", SulfonateEster),
+        ("CS(N)(=O)=O", Sulfonamide),
+        ("CS(=O)(=O)N(C)C", Sulfonamide),
+    ] {
+        let mut found = kinds(input);
+        found.retain(|kind| *kind != Arene);
+        assert_eq!(found, [kind], "{input}");
+    }
+}
+
+#[test]
+fn sulfonate_ester_atoms() {
+    let groups = functional_groups(&read("CS(=O)(=O)OC")).unwrap();
+    let atoms: Vec<usize> = groups[0].atoms.iter().map(|id| id.index()).collect();
+    // The carbon on the sulfur, the carbon on the oxygen, the sulfur, the
+    // two S=O oxygens, then the oxygen between the sulfur and the carbon.
+    assert_eq!(atoms, [0, 5, 1, 2, 3, 4]);
+}
+
+#[test]
+fn nitrogen_chains_and_other_elements() {
+    for (input, kind) in [
+        ("CN=[N+]=[N-]", Azide),
+        ("[N-]=[N+]=Nc1ccccc1", Azide),
+        ("CB(O)O", BoronicAcid),
+        ("OB(O)c1ccccc1", BoronicAcid),
+        ("COOC", Peroxide),
+        // A hydroperoxide.
+        ("CC(C)(C)OO", Peroxide),
+        ("OO", Peroxide),
+        ("C[Li]", Organometallic),
+        ("CC[Mg]Br", Organometallic),
+    ] {
+        let mut found = kinds(input);
+        found.retain(|kind| *kind != Arene);
+        assert_eq!(found, [kind], "{input}");
+    }
+}
+
+#[test]
+fn a_peracid_is_a_peroxide_and_not_an_acid() {
+    assert_eq!(kinds("CC(=O)OO"), [Peroxide]);
+    // Benzoyl peroxide.
+    assert_eq!(
+        kinds("O=C(OOC(=O)c1ccccc1)c1ccccc1"),
+        [Arene, Arene, Peroxide]
+    );
+}
+
+#[test]
+fn each_carbon_metal_bond_is_one_group() {
+    assert_eq!(kinds("C[Zn]C"), [Organometallic, Organometallic]);
+}
+
+#[test]
 fn structures_with_no_known_group_give_no_groups() {
     for input in [
         "O",
-        "NC(N)=O",
-        "COC(N)=O",
-        "CC(=O)OC(C)=O",
-        "CC(=O)Cl",
+        // A carbonate, a sulfonic acid, a sulfonyl chloride and a boronic
+        // ester.
+        "COC(=O)OC",
         "CS(=O)(=O)O",
+        "CS(=O)(=O)Cl",
+        "CB1OC(C)(C)C(C)(C)O1",
         "C[N+](C)(C)C",
         "CC(C)=S",
-        "COO",
     ] {
         assert_eq!(kinds(input), [], "{input}");
     }
