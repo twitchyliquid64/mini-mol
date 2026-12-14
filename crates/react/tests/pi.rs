@@ -91,6 +91,8 @@ fn acceptors_make_an_alkene_electron_poor() {
         "C=C[N+](=O)[O-]",
         "C=CS(=O)(=O)C",
         "N#CC(C#N)=C(C#N)C#N",
+        // Methacrylonitrile: the methyl group makes the bond less poor.
+        "C=C(C)C#N",
     ] {
         assert_eq!(alkene(input).polarity, Polarity::ElectronPoor, "{input}");
     }
@@ -98,7 +100,16 @@ fn acceptors_make_an_alkene_electron_poor() {
 
 #[test]
 fn hydrocarbons_are_neutral() {
-    for input in ["C=C", "CC=C", "C1=CCCCC1", "C=Cc1ccccc1", "C=CCl"] {
+    for input in [
+        "C=C",
+        "CC=C",
+        "C1=CCCCC1",
+        "C=Cc1ccccc1",
+        "C=CCl",
+        // Alkyl groups are not π donors: isobutylene, tetramethylethylene.
+        "C=C(C)C",
+        "CC(C)=C(C)C",
+    ] {
         let found = alkenes_of(input);
         assert!(
             found

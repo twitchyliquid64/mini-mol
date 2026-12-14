@@ -21,8 +21,8 @@ use mm_react::{Polarity, Reactant, alkenes};
 const DATA: &str = include_str!("data/polarity_pyscf.tsv");
 
 /// The limits of `Polarity` in `mm_react::alkenes`, in units of β.
-const RICH: f64 = 0.5;
-const POOR: f64 = -0.3;
+const RICH: f64 = 0.75;
+const POOR: f64 = -0.25;
 
 /// One row of `data/polarity_pyscf.tsv`.
 struct Row {
@@ -227,54 +227,25 @@ fn the_value_follows_the_frontier_orbitals() {
     }
 }
 
-/// The reason for the differences of the alkyl alkenes.
-const GEMINAL_ALKYL: &str = "two alkyl groups on one carbon give a value of 0.72, above the \
-     limit of 0.5. Alkyl groups are not π donors. Mayr's N of these alkenes (−1.0 to 2.8) is in \
-     the range of the other hydrocarbons, far below the enol ethers (3.9 and above)";
-
 /// Each alkene of `data/polarity_pyscf.tsv` whose class differs from the
 /// reference class, with the class of `alkenes` and the reason.
+///
+/// The limits of `alkenes` were chosen with this list. With the earlier
+/// limits (0.5 and −0.3), 13 alkenes differed: the nine alkenes with two
+/// alkyl groups on one carbon (value 0.72), 2-chloropropene (0.57) and
+/// methacrylonitrile (−0.299), and the two that differ here. Mayr's N of
+/// the alkyl alkenes (−1.0 to 2.8) is in the range of the other
+/// hydrocarbons, far below the enol ethers (3.9 and above). For
+/// tetramethylethylene, the orbitals disagree: its C=C HOMO (−8.50 eV) is
+/// higher than that of methyl vinyl ether (−9.25 eV). But its N (−1.00) is
+/// lower than that of isobutylene (1.11), and it has no π donor, so this
+/// test keeps it neutral.
 const CLASS_DIFFERENCES: &[(&str, Polarity, &str)] = &[
-    ("isobutylene", Polarity::ElectronRich, GEMINAL_ALKYL),
-    ("2-methyl-1-butene", Polarity::ElectronRich, GEMINAL_ALKYL),
-    ("2-methyl-2-butene", Polarity::ElectronRich, GEMINAL_ALKYL),
-    (
-        "tetramethylethylene",
-        Polarity::ElectronRich,
-        "the reason is that of the other alkyl alkenes. Its C=C HOMO (−8.50 eV) is higher than \
-         that of methyl vinyl ether (−9.25 eV), so the orbitals support the class of the model. \
-         But Mayr's N (−1.00) is lower than that of isobutylene (1.11), because of the steric \
-         hindrance of the four methyl groups",
-    ),
-    (
-        "1-methylcyclopentene",
-        Polarity::ElectronRich,
-        GEMINAL_ALKYL,
-    ),
-    ("1-methylcyclohexene", Polarity::ElectronRich, GEMINAL_ALKYL),
-    (
-        "methylenecyclopentane",
-        Polarity::ElectronRich,
-        GEMINAL_ALKYL,
-    ),
-    (
-        "methylenecyclohexane",
-        Polarity::ElectronRich,
-        GEMINAL_ALKYL,
-    ),
-    ("alpha-pinene", Polarity::ElectronRich, GEMINAL_ALKYL),
     (
         "4-nitrostyrene",
         Polarity::ElectronPoor,
         "the nitro group is conjugated with the C=C through the ring, and the value is −0.43. \
          The reference class counts only a group bonded to the C=C",
-    ),
-    (
-        "2-chloropropene",
-        Polarity::ElectronRich,
-        "the methyl group and the chlorine give 0.57. In the model, the π donation of the \
-         chlorine is larger than its σ withdrawal. Mayr's N is −3.65, below that of propene \
-         (−2.41)",
     ),
     (
         "tetrafluoroethylene",
@@ -284,10 +255,27 @@ const CLASS_DIFFERENCES: &[(&str, Polarity, &str)] = &[
          in practice. The reference class puts all halogens with the neutral groups",
     ),
     (
-        "methacrylonitrile",
+        "phenyl vinyl ether",
         Polarity::Neutral,
-        "the methyl group raises the value of acrylonitrile (−0.51) to −0.299, just above the \
-         limit of −0.3",
+        "the oxygen also gives its pair to the phenyl ring, and the value is 0.68",
+    ),
+    (
+        "N-vinylcarbazole",
+        Polarity::Neutral,
+        "the nitrogen is in an aromatic ring and gives its pair mainly to that ring. The value \
+         is 0.70. Mayr's N is 5.02, in the range of the enol ethers",
+    ),
+    (
+        "methyl vinyl sulfide",
+        Polarity::Neutral,
+        "the 3p orbital of the sulfur overlaps less with the 2p orbital of the carbon than \
+         that of an oxygen, and the value is 0.69",
+    ),
+    (
+        "phenyl vinyl sulfide",
+        Polarity::Neutral,
+        "the reason is that of methyl vinyl sulfide, and the sulfur also gives its pair to \
+         the phenyl ring. The value is 0.64",
     ),
 ];
 

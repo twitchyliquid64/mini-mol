@@ -103,11 +103,12 @@ pub enum Polarity {
     /// acrylate, acrylonitrile. The bond reacts with nucleophiles and is a
     /// good dienophile.
     ElectronPoor,
-    /// No group has a large effect: ethene, propene, butadiene, styrene.
+    /// No group has a large effect: ethene, propene, tetramethylethylene,
+    /// butadiene, styrene, vinyl chloride.
     Neutral,
     /// A donor group pushes electrons into the bond: an enol ether, an
-    /// enamine, a silyl enol ether. Four alkyl groups also make a bond
-    /// electron-rich.
+    /// enamine, a silyl enol ether. Alkyl groups alone do not make a bond
+    /// electron-rich: tetramethylethylene is neutral.
     ElectronRich,
 }
 
@@ -165,8 +166,15 @@ impl SCis {
 const LARGEST_CIS_RING: usize = 7;
 
 /// The limits of [`Polarity`], in units of β. See [`alkenes`].
-const RICH: f64 = 0.5;
-const POOR: f64 = -0.3;
+///
+/// The limits come from a comparison with 135 alkenes in
+/// `tests/polarity.rs`. One, two or more alkyl groups give at most 0.72,
+/// and an ether oxygen or an amine nitrogen gives at least 0.77. Among the
+/// acceptors, methacrylonitrile has the highest value (−0.30), and among
+/// the alkenes with no acceptor, tetrachloroethylene has the lowest
+/// (−0.23).
+const RICH: f64 = 0.75;
+const POOR: f64 = -0.25;
 
 /// Returns the C=C bonds of the molecule of `reactant` that are not in an
 /// aromatic ring, in order of bond.
@@ -192,12 +200,17 @@ const POOR: f64 = -0.3;
 /// the electrophile cost from the nucleophile cost. A donor group lowers
 /// the electrophile cost, and an acceptor group lowers the nucleophile
 /// cost. The difference is 0 for ethene, butadiene and styrene, 0.4 for
-/// propene, 0.8 for methyl vinyl ether, 1.3 for an enamine, −0.5 for
-/// acrylonitrile and −0.9 for methyl vinyl ketone. A difference above 0.5
-/// is [`ElectronRich`](Polarity::ElectronRich), and a difference below
-/// −0.3 is [`ElectronPoor`](Polarity::ElectronPoor). The bond is
+/// propene, 0.7 for isobutylene and tetramethylethylene, 0.8 for methyl
+/// vinyl ether, 1.3 for an enamine, −0.5 for acrylonitrile and −0.9 for
+/// methyl vinyl ketone. A difference above 0.75 is
+/// [`ElectronRich`](Polarity::ElectronRich), and a difference below −0.25
+/// is [`ElectronPoor`](Polarity::ElectronPoor). The bond is
 /// [`Neutral`](Polarity::Neutral) if the π system is too large for the
 /// calculation.
+///
+/// A sulfur, the oxygen of an aryl ether and the nitrogen of a carbazole
+/// give less than 0.75, so a vinyl sulfide, phenyl vinyl ether and
+/// N-vinylcarbazole are neutral.
 ///
 /// ```
 /// use mm_react::{AlkeneSubstitution, Polarity, Reactant, alkenes};
