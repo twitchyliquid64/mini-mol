@@ -62,8 +62,7 @@ fn each_kind_is_found() {
         ("C[S+](C)C", Sulfide, Activation::AsWritten),
         ("C[N+](C)(C)C", Amine, Activation::AsWritten),
     ] {
-        // The group on the first carbon. The fluorines of a triflate are
-        // also listed, as fluorides on the carbon of the CF₃.
+        // The group on the first carbon.
         let found = groups(input);
         let first = found
             .iter()
@@ -122,6 +121,31 @@ fn a_nitrogen_in_an_aromatic_ring_is_not_a_leaving_group() {
     );
     // An N-alkyl aniline keeps its leaving group.
     assert_eq!(group("CNc1ccccc1").kind, LeavingGroupKind::Amine);
+}
+
+#[test]
+fn a_fluorine_of_a_cf2_or_cf3_group_is_not_a_leaving_group() {
+    // A triflate has one leaving group, the triflate itself.
+    assert_eq!(
+        group("COS(=O)(=O)C(F)(F)F").kind,
+        LeavingGroupKind::Triflate
+    );
+    for input in [
+        "FC(F)(F)c1ccccc1",
+        "OC(=O)C(F)(F)F",
+        "FC(F)(Cl)Cl",
+        "OCC(F)F",
+    ] {
+        assert!(
+            groups(input)
+                .iter()
+                .all(|group| group.kind != LeavingGroupKind::Fluoride),
+            "{input}"
+        );
+    }
+    // A fluorine with no other fluorine on its carbon still leaves.
+    assert_eq!(group("CCF").kind, LeavingGroupKind::Fluoride);
+    assert_eq!(groups("FCOC")[0].kind, LeavingGroupKind::Fluoride);
 }
 
 #[test]

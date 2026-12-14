@@ -204,7 +204,8 @@ impl AntiHydrogen {
 /// # The groups
 ///
 /// These groups leave as written ([`Activation::AsWritten`]): a halogen
-/// with one bond, the oxygen of a sulfonate, a sulfate or a phosphate, an
+/// with one bond, except a fluorine on a carbon with two or more
+/// fluorines (CF₂, CF₃), the oxygen of a sulfonate, a sulfate or a phosphate, an
 /// oxonium ion, a sulfonium ion and a tetraalkylammonium ion. These groups
 /// leave only after they gain a hydrogen
 /// ([`Activation::AfterProtonation`]): the OH of an alcohol, the oxygen of
@@ -303,7 +304,11 @@ fn classify(
         Element::Iodine if halide => (LeavingGroupKind::Iodide, AsWritten),
         Element::Bromine if halide => (LeavingGroupKind::Bromide, AsWritten),
         Element::Chlorine if halide => (LeavingGroupKind::Chloride, AsWritten),
-        Element::Fluorine if halide => (LeavingGroupKind::Fluoride, AsWritten),
+        // A fluorine of a CF₂ or CF₃ group does not leave. Each extra
+        // fluorine makes the C–F bonds shorter and stronger.
+        Element::Fluorine if halide && fluorines(carbon) == 1 => {
+            (LeavingGroupKind::Fluoride, AsWritten)
+        }
         Element::Oxygen if group.charge > 0 => {
             let kind = match group.hydrogen_count() {
                 0 => LeavingGroupKind::Ether,
@@ -353,6 +358,14 @@ fn classify(
         }
         _ => return None,
     })
+}
+
+/// Returns the number of fluorine neighbours of `carbon`.
+fn fluorines(carbon: AtomRef<'_>) -> usize {
+    carbon
+        .neighbours()
+        .filter(|to| to.element == Element::Fluorine)
+        .count()
 }
 
 /// Returns the kind of the sulfonyl oxygen `oxygen` of `sulfur`: a
