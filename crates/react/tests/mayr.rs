@@ -588,8 +588,8 @@ const DEVIATIONS: &[(&str, &str)] = &[
     ),
     (
         "phenolate",
-        "the delocalisation of the oxygen lone pair lowers the value of an anion (17) to 14. In \
-         DMSO phenolate is a stronger nucleophile (19.9)",
+        "the delocalisation of the oxygen lone pair lowers the value of an anion (17) to 14.8. \
+         In DMSO phenolate is a stronger nucleophile (19.9)",
     ),
     (
         "azide",

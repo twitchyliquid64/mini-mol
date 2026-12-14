@@ -430,8 +430,9 @@ const LEAST: f64 = 0.05;
 const HELD: f64 = 25.0;
 
 /// The penalty of [`HELD`] for an atom that carries a negative charge
-/// ([`carries_anion`]).
-const HELD_ANION: f64 = 17.0;
+/// ([`carries_anion`]). It is half of [`HELD`], because the charge makes
+/// the pair a strong donor even when it is delocalised.
+const HELD_ANION: f64 = 12.5;
 
 /// The value on Mayr's scale that a carbon of a non-aromatic anionic π
 /// system gains, because its π energy does not include the negative charge.
