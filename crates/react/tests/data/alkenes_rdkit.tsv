@@ -226,11 +226,11 @@ trimethoprim	COc1cc(Cc2cnc(N)nc2N)cc(OC)c1OC
 metronidazole	Cc1ncc([N+]([O-])=O)n1CCO		10-11-9:M 9-8-10:M	
 nitrofurantoin	O=C1CN(\N=C\c2ccc(o2)[N+]([O-])=O)C(=O)N1			
 isoniazid	NNC(=O)c1ccncc1			
-rifampicin	CO[C@H]1/C=C/O[C@@]2(C)Oc3c(C2=O)c2c(O)c(/C=N/N4CCN(C)CC4)c(NC(=O)/C(C)=C\C=C\[C@H](C)[C@H](O)[C@@H](C)[C@@H](O)[C@@H](C)[C@H](OC(C)=O)[C@@H]1C)c(O)c2c(O)c3C	3-4:T 30-32:3 33-34:T	2-1-50:3 20-19-21:M 21-22-20:M 24-22-25:M 25-19-24:M 37-38-35:3 37-38-39:3 41-42-39:3 41-42-43:3 45-46-43:3 45-46-50:3 6-5-7:G 6-8-7:G	30-32-33-34:L
+rifampicin	CO[C@H]1/C=C/O[C@@]2(C)Oc3c(C2=O)c2c(O)c(/C=N/N4CCN(C)CC4)c(NC(=O)/C(C)=C\C=C\[C@H](C)[C@H](O)[C@@H](C)[C@@H](O)[C@@H](C)[C@H](OC(C)=O)[C@@H]1C)c(O)c2c(O)c3C	3-4:T 30-32:3 33-34:T	2-1-50:3 20-19-21:M 21-22-20:M 24-22-25:M 25-19-24:M 37-38-35:3 37-38-39:3 41-42-39:3 41-42-43:3 45-46-43:3 45-46-50:3 6-5-7:G 6-8-7:G	30-32-33-34:R
 chloroquine	CCN(CC)CCCC(C)Nc1ccnc2cc(Cl)ccc12		1-2-0:U 3-2-4:U 5-2-6:M 8-10-7:V 8-10-9:M	
 hydroxychloroquine	CCN(CCO)CCCC(C)Nc1ccnc2cc(Cl)ccc12		1-2-0:U 3-2-4:M 4-5-3:M 6-2-7:M 9-11-10:M 9-11-8:V	
 artemisinin	C[C@@H]1CC[C@H]2[C@@H](C)C(=O)O[C@@H]3O[C@@]4(C)CC[C@@H]1[C@]32OO4		12-11-13:G 12-11-14:3 12-19-13:G 12-19-14:3 17-18-10:4 17-18-16:4 17-18-4:4	
-ivermectin aglycone	CC[C@H](C)[C@H]1O[C@@]2(CC[C@@H]1C)C[C@@H]1C[C@@H](C/C=C(C)/[C@@H](O)[C@@H](C)/C=C/C=C3\CO[C@@H]4[C@H](O)C(C)=C[C@@H](C(=O)O1)[C@]34O)O2	16-17:3 23-24:T 25-26:3 32-34:3	12-38-11:C 12-38-13:C 14-41-13:C 14-41-15:V 19-20-21:3 29-28-30:3 30-31-29:3 39-40-29:4 39-40-35:4 4-5-2:3 4-5-9:3 6-41-11:3 6-41-7:3 6-5-11:3 6-5-7:3	23-24-25-26:L
+ivermectin aglycone	CC[C@H](C)[C@H]1O[C@@]2(CC[C@@H]1C)C[C@@H]1C[C@@H](C/C=C(C)/[C@@H](O)[C@@H](C)/C=C/C=C3\CO[C@@H]4[C@H](O)C(C)=C[C@@H](C(=O)O1)[C@]34O)O2	16-17:3 23-24:T 25-26:3 32-34:3	12-38-11:C 12-38-13:C 14-41-13:C 14-41-15:V 19-20-21:3 29-28-30:3 30-31-29:3 39-40-29:4 39-40-35:4 4-5-2:3 4-5-9:3 6-41-11:3 6-41-7:3 6-5-11:3 6-5-7:3	23-24-25-26:R
 praziquantel	O=C(C1CCCCC1)N1CC2N(CCc3ccccc23)C(=O)C1		10-11-9:C 12-11-13:M 9-8-10:G	
 albendazole	CCCSc1ccc2nc(NC(=O)OC)[nH]c2c1		2-3-1:M	
 allopurinol	O=c1[nH]cnc2[nH]ncc12			

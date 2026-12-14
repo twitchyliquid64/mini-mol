@@ -29,10 +29,11 @@ and atoms are given by their position in the SMILES, from 0.
 5. The conjugated dienes: two C=C bonds that are not aromatic, joined by a
    single bond between carbons. An item is "a-b-c-d:code", where b-c is the
    single bond and b < c. The code is the s-cis possibility: R (reachable)
-   if b-c is not in a ring. Otherwise the smallest ring with b-c decides:
-   L (locked) if a and d are both in that ring or both outside it, so that
-   the ring holds them on the same side of b-c, and I (impossible) if only
-   one of them is in that ring.
+   if b-c is not in a ring. Otherwise the smallest ring with b-c decides.
+   If it has more than 9 atoms, the code is R, because b-c can turn.
+   Otherwise the code is L (locked) if a and d are both in that ring or
+   both outside it, so that the ring holds them on the same side of b-c,
+   and I (impossible) if only one of them is in that ring.
 
 The test alkenes_rdkit.rs compares mm_react::alkenes, the beta carbons of
 mm_react::leaving_groups and mm_react::dienes with this file. The rules
@@ -202,6 +203,7 @@ TRIPLE = Chem.BondType.TRIPLE
 STEREO_CIS = Chem.BondStereo.STEREOCIS
 STEREO_TRANS = Chem.BondStereo.STEREOTRANS
 LARGEST_CIS_RING = 7
+LARGEST_RIGID_RING = 9
 LEAVING = {7, 8, 9, 16, 17, 35, 53}
 
 
@@ -339,10 +341,10 @@ def dienes(mol):
                 if not is_alkene(second):
                     continue
                 d = second.GetOtherAtom(c)
-                if not single.IsInRing():
+                ring = smallest_ring_atoms(mol, single) if single.IsInRing() else None
+                if ring is None or len(ring) > LARGEST_RIGID_RING:
                     code = "R"
                 else:
-                    ring = smallest_ring_atoms(mol, single)
                     code = "L" if (a.GetIdx() in ring) == (d.GetIdx() in ring) else "I"
                 items.append(f"{a.GetIdx()}-{b.GetIdx()}-{c.GetIdx()}-{d.GetIdx()}:{code}")
     return items

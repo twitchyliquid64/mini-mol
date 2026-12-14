@@ -7,7 +7,7 @@ use mm_core::{
     Aromaticity, AtomId, AtomRef, BondId, BondOrder, Element, Geometry, Hybridisation, Neighbour,
 };
 
-use crate::pi::{in_small_ring, substituents};
+use crate::pi::{LARGEST_RIGID_RING, in_small_ring, substituents};
 use crate::reactivity::{has_oxo, oxo_count};
 use crate::{AlkeneSubstitution, BaseClass, Carbon, Reactant, carbons};
 
@@ -229,9 +229,11 @@ impl AntiHydrogen {
 /// `anti_hydrogen` is [`Present`](AntiHydrogen::Present) if the bond
 /// between the two carbons is not in a ring, or if the β carbon has two
 /// or more hydrogens. Otherwise the smallest ring that contains the bond
-/// decides. The hydrogen can be anti-periplanar to the leaving group only
-/// if the two are trans on that ring. The stated stereo of the two carbons
-/// gives cis or trans. The value is [`Unknown`](AntiHydrogen::Unknown) if
+/// decides. In a ring of more than 9 atoms, the bond can turn far enough,
+/// and the value is [`Present`](AntiHydrogen::Present). In a smaller ring,
+/// the hydrogen can be anti-periplanar to the leaving group only if the two
+/// are trans on that ring. The stated stereo of the two carbons gives cis
+/// or trans. The value is [`Unknown`](AntiHydrogen::Unknown) if
 /// the stereo of either carbon is not stated, or if the leaving group is
 /// in that ring.
 ///
@@ -447,7 +449,7 @@ fn anti_hydrogen<'m>(
     let Some(ring) = bond.rings().next() else {
         return AntiHydrogen::Present;
     };
-    if hydrogens.get() > 1 {
+    if hydrogens.get() > 1 || ring.len() > LARGEST_RIGID_RING {
         return AntiHydrogen::Present;
     }
     if ring.contains(group.id()) {

@@ -269,8 +269,11 @@ fn neomenthyl_and_menthyl_chloride_differ_in_anti_hydrogen() {
     let neomenthyl = "CC(C)[C@@H]1CC[C@@H](C)C[C@@H]1Cl";
     assert_eq!(anti_hydrogen(menthyl, 3), AntiHydrogen::Absent);
     assert_eq!(anti_hydrogen(neomenthyl, 3), AntiHydrogen::Present);
-    // The CH₂ of the ring (atom 8) has two hydrogens. One of them can
-    // always be anti-periplanar.
+    // The CH₂ of the ring (atom 8) has two hydrogens. The rule gives
+    // `Present` for a β carbon with two hydrogens. In menthyl chloride, the
+    // conformer with an anti-periplanar hydrogen has all three groups
+    // axial, and MMFF94 puts it 5 kcal/mol above the lowest conformer (see
+    // `tests/anti_hydrogen_conformers.rs`).
     assert_eq!(anti_hydrogen(menthyl, 8), AntiHydrogen::Present);
     assert_eq!(anti_hydrogen(neomenthyl, 8), AntiHydrogen::Present);
 }
@@ -286,6 +289,23 @@ fn trans_and_cis_substituents_on_a_ring() {
     assert_eq!(
         anti_hydrogen("C[C@@H]1CCCC[C@@H]1Br", 1),
         AntiHydrogen::Present
+    );
+}
+
+#[test]
+fn a_ring_of_more_than_nine_atoms_can_turn_a_cis_hydrogen_anti() {
+    // trans-2-Methylcyclodecyl bromide: the hydrogen on C2 is cis to the
+    // bromine, but the ring of 10 atoms can turn the bond.
+    assert_eq!(
+        anti_hydrogen("C[C@@H]1CCCCCCCC[C@H]1Br", 1),
+        AntiHydrogen::Present
+    );
+    // The stereo is then not needed.
+    assert_eq!(anti_hydrogen("CC1CCCCCCCCC1Br", 1), AntiHydrogen::Present);
+    // A ring of 9 atoms cannot: trans-2-methylcyclononyl bromide.
+    assert_eq!(
+        anti_hydrogen("C[C@@H]1CCCCCCC[C@H]1Br", 1),
+        AntiHydrogen::Absent
     );
 }
 

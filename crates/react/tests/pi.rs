@@ -167,6 +167,16 @@ fn a_ring_can_hold_a_diene_s_trans() {
 }
 
 #[test]
+fn a_diene_in_a_ring_of_more_than_nine_atoms_can_reach_s_cis() {
+    // (E,E)-1,3-Cyclododecadiene: both double bonds are in the ring.
+    assert_eq!(diene("C1CCCCCC/C=C/C=C/C1").s_cis, SCis::Reachable);
+    // (Z)-3-Methylenecyclododecene: one double bond is in the ring.
+    assert_eq!(diene("C=C1CCCCCCCCC/C=C\\1").s_cis, SCis::Reachable);
+    // A ring of 9 atoms still holds the diene: (Z,Z)-1,3-cyclononadiene.
+    assert_eq!(diene("C1CCC/C=C\\C=C/C1").s_cis, SCis::Locked);
+}
+
+#[test]
 fn an_open_chain_diene_can_reach_s_cis() {
     assert_eq!(diene("CC(=C)C=C").s_cis, SCis::Reachable);
     // 1,1'-Bi(cyclohexenyl): the single bond is not in a ring.

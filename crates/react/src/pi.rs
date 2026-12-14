@@ -142,7 +142,8 @@ pub enum SCis {
     /// A ring holds the diene s-cis: cyclopentadiene, cyclohexa-1,3-diene,
     /// 1,2-dimethylenecyclohexane.
     Locked,
-    /// The single bond is not in a ring, so the diene can turn to s-cis.
+    /// The single bond is not in a ring, or only in rings of more than 9
+    /// atoms, so the diene can turn to s-cis.
     Reachable,
     /// A ring holds the diene s-trans: a diene with one double bond in a
     /// ring and the other outside that ring, as in 3-methylenecyclohexene,
@@ -164,6 +165,14 @@ impl SCis {
 /// The largest ring in which a double bond is always cis. A ring of eight
 /// atoms can hold a trans double bond (trans-cyclooctene).
 const LARGEST_CIS_RING: usize = 7;
+
+/// The largest ring that holds the bonds of its atoms in place. In a ring
+/// of 10 or more atoms, a bond of the ring can turn far enough that a diene
+/// becomes s-cis or s-trans, and that a hydrogen on one ring atom becomes
+/// anti-periplanar to a group on the next ring atom. MMFF94 conformers show
+/// this for 1,3-cyclododecadiene, 3-methylenecyclododecene and
+/// trans-2-methylcyclodecyl bromide.
+pub(crate) const LARGEST_RIGID_RING: usize = 9;
 
 /// The limits of [`Polarity`], in units of β. See [`alkenes`].
 ///
@@ -258,10 +267,12 @@ pub fn alkenes(reactant: &Reactant) -> Vec<Alkene> {
 ///
 /// If the single bond is not in a ring, the diene is
 /// [`Reachable`](SCis::Reachable). Otherwise the smallest ring that
-/// contains the single bond decides. The two double bonds are on the same
-/// side of the single bond if both of them are in that ring, or if neither
-/// is: the diene is [`Locked`](SCis::Locked). If only one of them is in
-/// that ring, the ring holds the diene s-trans: it is
+/// contains the single bond decides. If that ring has more than 9 atoms,
+/// the single bond can turn, and the diene is
+/// [`Reachable`](SCis::Reachable). In a smaller ring, the two double bonds
+/// are on the same side of the single bond if both of them are in that
+/// ring, or if neither is: the diene is [`Locked`](SCis::Locked). If only
+/// one of them is in that ring, the ring holds the diene s-trans: it is
 /// [`Impossible`](SCis::Impossible).
 ///
 /// ```
@@ -349,6 +360,7 @@ fn s_cis(single: BondRef<'_>, first: BondId, second: BondId) -> SCis {
     // The rings are smallest first.
     match single.rings().next() {
         None => SCis::Reachable,
+        Some(ring) if ring.len() > LARGEST_RIGID_RING => SCis::Reachable,
         Some(ring) if ring.bonds().contains(&first) == ring.bonds().contains(&second) => {
             SCis::Locked
         }
