@@ -4,7 +4,8 @@
 use std::collections::VecDeque;
 use std::fmt;
 
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Molecule};
+use mm_algo::{PiSystem, PiSystems};
+use mm_core::{Aromaticity, AtomId, AtomMap, AtomRef, BondId, BondOrder, Element, Molecule};
 
 use crate::{Reactant, ReactiveSite, ReactiveSites, SiteKind, leaving_groups};
 
@@ -142,7 +143,25 @@ impl fmt::Display for RingClosure {
 /// *Tetrahedron* 1982, **38**, 2939). For an enolate carbon, `favoured`
 /// comes from the electrophile only. The function does not include the
 /// strain of the ring or of the transition state, other than by Baldwin's
-/// rules.
+/// rules and the rules below.
+///
+/// # Pairs that are not listed
+///
+/// Baldwin's rules classify the geometry of a closure. They do not say
+/// whether the ring can form at all. The function does not list a pair if
+/// one of these rules applies:
+///
+/// 1. **A π bond in a ring of 3 or 4 atoms.** Every shortest path has a
+///    double bond, a triple bond or an aromatic bond, other than the bond
+///    that breaks, or the nucleophile and the electrophile are in one π
+///    system. An α carbon is in the π systems of its neighbours, because
+///    the enolate that a base gives is in them. The atoms of a π system
+///    need bond angles near 120°, so the nucleophile cannot reach the
+///    electrophile, and the ring would be a cyclopropene, a cyclobutene or
+///    an oxete. This removes the oxygen of an enone and its own β carbon
+///    (4-endo-trig), the two oxygens of a carboxylic acid and its α
+///    carbon, an aromatic carbon and the carbonyl carbon of its own ester,
+///    and the 1,3-dipoles.
 ///
 /// ```
 /// use mm_react::{BreakingBond, ElectrophileGeometry, Reactant, reactive_sites, ring_closures};
@@ -165,25 +184,27 @@ pub fn ring_closures(reactant: &Reactant, sites: &ReactiveSites) -> Vec<RingClos
         },
     );
     let leaving = &leaving;
+    let pi = reactant.pi_systems();
     sites
         .nucleophiles
         .iter()
         .flat_map(|nucleophile| {
             let distance = distances(mol, nucleophile.atom);
             sites.electrophiles.iter().filter_map(move |electrophile| {
-                closure(mol, nucleophile.atom, electrophile, &distance, leaving)
+                closure(mol, pi, nucleophile, electrophile, &distance, leaving)
             })
         })
         .collect()
 }
 
 /// Returns the ring closure from `nucleophile` to `electrophile`, or `None`
-/// if the ring is too small or too large, or if the kind of the
-/// electrophile has no Baldwin class. `leaving` gives the atoms of the
-/// leaving groups of each carbon.
+/// if the ring is too small or too large, if the kind of the electrophile
+/// has no Baldwin class, or if a rule of [`ring_closures`] excludes the
+/// pair. `leaving` gives the atoms of the leaving groups of each carbon.
 fn closure(
     mol: &Molecule,
-    nucleophile: AtomId,
+    pi: &PiSystems,
+    nucleophile: &ReactiveSite,
     electrophile: &ReactiveSite,
     distance: &AtomMap<Option<usize>>,
     leaving: &AtomMap<Vec<AtomId>>,
@@ -213,14 +234,63 @@ fn closure(
         BreakingBond::Exo
     };
     let mode = Baldwin { bond, geometry };
+    // The bonds that break, as bond ids.
+    let broken: Vec<BondId> = atom
+        .bonds()
+        .filter(|(_, to)| breaking.contains(to))
+        .map(|(bond, _)| bond.id())
+        .collect();
+    let from = mol.atom(nucleophile.atom);
+    // The rule of `ring_closures` that excludes a pair.
+    if size <= 4
+        && (!has_path_without_pi(atom, distance, &broken)
+            || conjugated(pi, from, nucleophile.kind, atom))
+    {
+        return None;
+    }
     let size = u8::try_from(size).expect("the size is at most LARGEST");
     Some(RingClosure {
-        nucleophile,
+        nucleophile: nucleophile.atom,
         electrophile: electrophile.atom,
         size,
         mode,
         favoured: mode.is_favoured(size),
     })
+}
+
+/// Returns `true` if the nucleophile `atom` of `kind` and the electrophile
+/// `to` are in one π system. An α carbon is in the π systems of its
+/// neighbours, because the enolate that a base gives is in them.
+fn conjugated(pi: &PiSystems, atom: AtomRef<'_>, kind: SiteKind, to: AtomRef<'_>) -> bool {
+    let systems = |atom: AtomRef<'_>| pi.of(atom.id()).map(|(system, _)| system);
+    let near: Vec<&PiSystem> = if kind == SiteKind::AlphaCarbon {
+        atom.neighbours().flat_map(systems).collect()
+    } else {
+        systems(atom).collect()
+    };
+    systems(to).any(|system| near.iter().any(|other| std::ptr::eq(*other, system)))
+}
+
+/// Returns `true` if a shortest path from the nucleophile to `atom` has no
+/// π bond, other than a bond of `broken`. A π bond is a double or a triple
+/// bond, or a bond of an aromatic ring. `distance` gives the number of
+/// bonds from the nucleophile to each atom.
+fn has_path_without_pi(
+    atom: AtomRef<'_>,
+    distance: &AtomMap<Option<usize>>,
+    broken: &[BondId],
+) -> bool {
+    match distance[atom.id()] {
+        None => false,
+        Some(0) => true,
+        Some(steps) => atom.bonds().any(|(bond, to)| {
+            let pi =
+                bond.order() != BondOrder::Single || bond.in_aromatic_ring(Aromaticity::default());
+            distance[to.id()] == Some(steps - 1)
+                && (!pi || broken.contains(&bond.id()))
+                && has_path_without_pi(to, distance, broken)
+        }),
+    }
 }
 
 /// Returns the geometry of the electrophile `atom` and the atoms at the

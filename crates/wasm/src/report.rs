@@ -1422,9 +1422,12 @@ mod tests {
             "OCCCCBr",
             r#""ringClosures":[{"nucleophile":0,"electrophile":4,"atoms":[0,4],"size":5,"mode":"5-exo-tet","favoured":true}]"#,
         );
+        // The oxygen of an enone does not close a ring onto its own β
+        // carbon. An alcohol three atoms away closes a 5-endo-trig ring.
+        has("C=CC(C)=O", r#""ringClosures":[]"#);
         has(
-            "C=CC(C)=O",
-            r#"{"nucleophile":4,"electrophile":0,"atoms":[4,0],"size":4,"mode":"4-endo-trig","favoured":false}"#,
+            "OCCC(=C)C(C)=O",
+            r#"{"nucleophile":0,"electrophile":4,"atoms":[0,4],"size":5,"mode":"5-endo-trig","favoured":false}"#,
         );
     }
 

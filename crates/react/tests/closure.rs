@@ -142,3 +142,51 @@ fn an_episulfonium_ion_opens_as_an_epoxide_does() {
     assert_eq!(closure(input, 0, 4), favoured("5-exo-tet"));
     assert_eq!(closure(input, 0, 5), disfavoured("6-endo-tet"));
 }
+
+/// Returns `true` if the closures of `input` include the pair from
+/// `nucleophile` to `electrophile`.
+fn has(input: &str, nucleophile: usize, electrophile: usize) -> bool {
+    closures(input)
+        .iter()
+        .any(|c| c.nucleophile.index() == nucleophile && c.electrophile.index() == electrophile)
+}
+
+#[test]
+fn the_oxygen_of_an_enone_does_not_close_onto_its_own_beta_carbon() {
+    // O4=C2 is on the path from O4 to C0. The ring would be an oxete.
+    assert!(!has("C=CC(C)=O", 4, 0));
+}
+
+#[test]
+fn a_carboxylic_acid_does_not_close_onto_its_own_alpha_carbon() {
+    // Maleic acid. C3 is the β carbon of the other acid group.
+    let input = "OC(=O)/C=C\\C(=O)O";
+    assert!(!has(input, 0, 3));
+    assert!(!has(input, 2, 3));
+    // Propiolic acid: 4-endo-dig, with the C=O in the ring.
+    assert!(!has("C#CC(=O)O", 3, 0));
+}
+
+#[test]
+fn an_aromatic_carbon_does_not_close_a_four_membered_ring_through_its_ring() {
+    // Phenyl acetate. The path from C5 to C1 has the aromatic bond C4–C5.
+    assert!(!has("CC(=O)Oc1ccccc1", 5, 1));
+}
+
+#[test]
+fn an_alpha_carbon_does_not_close_onto_its_own_enone() {
+    // But-3-en-2-one. As an enolate, C3 is in the π system of C0.
+    assert!(!has("C=CC(C)=O", 3, 0));
+}
+
+#[test]
+fn an_alpha_carbon_displaces_the_halide_of_an_alpha_haloketone() {
+    // The first step of the Favorskii rearrangement: 3-exo-tet.
+    assert_eq!(closure("ClCC(=O)CC", 4, 1), favoured("3-exo-tet"));
+}
+
+#[test]
+fn a_four_membered_ring_without_a_pi_bond_is_listed() {
+    // A β-hydroxy acid closes a β-lactone: no π bond on the path.
+    assert_eq!(closure("OCCC(=O)O", 0, 3), favoured("4-exo-trig"));
+}
