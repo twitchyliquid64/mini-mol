@@ -744,9 +744,10 @@ reason.
   `ring_closures` uses the bond to its nitrogen.
 - A β carbon must be saturated. A vinylic β carbon gives an allene and
   an aryl β carbon gives an aryne.
-- The fluorines of a CF3 group, as in a triflate, are listed as
-  `Fluoride` leaving groups. The scoring code before this work did the
-  same.
+- A fluorine of a CF2 or CF3 group is not a leaving group. The first
+  version listed them, as the scoring code before this work did. The
+  review of the output on 726 molecules showed that 50 of 57 fluorides
+  were of this kind.
 
 #### `reagent`, `solvent_class` and `Conditions` (step 6)
 
@@ -798,8 +799,13 @@ reason.
 
 - `Polarity` does not use π charges, because `PiSystems` does not
   give them. It uses the Hückel costs: the lowest nucleophile cost minus
-  the lowest electrophile cost of the two carbons. Above 0.5 is
-  `ElectronRich`. Below −0.3 is `ElectronPoor`.
+  the lowest electrophile cost of the two carbons. From 0.75 is
+  `ElectronRich`. Below −0.25 is `ElectronPoor`. The first limits were
+  0.5 and −0.3. They made every alkene with two alkyl groups on one
+  carbon electron-rich (0.717). The Hartree–Fock and Mayr data of the
+  third review set the new limits.
+- A bond whose smallest ring has more than 9 atoms can turn. Its diene
+  is `Reachable` and its β hydrogen is `Present`.
 - `AlkeneSubstitution` does not derive `Ord`, because `Vicinal` can be
   cis or trans. `count()` gives the number of substituents.
 - A C=C in a ring of 7 atoms or fewer, with no stated geometry, is
@@ -830,6 +836,54 @@ reason.
 - The wasm module has a new export, `mm_reagent` (`MiniMol.reagent()`
   in JavaScript). The demo page has a "reagent" tab.
 
+#### Reference data and fixes of the third review
+
+- **Ring closures.** A set of 64 literature cyclisations
+  (`tests/data/closures_literature.tsv`): 54 that must be listed and 10
+  that must not. Many citations were written from memory, because the
+  papers were behind paywalls. The atom indices are checked; the
+  bibliography is not. Five rules in the docs of `ring_closures` remove
+  impossible closures. On the 726 molecules the closures fell from 1511
+  to 899, and on the demo examples from 255 to 147. Five electrophiles
+  that `reactive_sites` does not list are in the `MISSING` list.
+- **Checks for wrong results.** The output of `leaving_groups`,
+  `reagent` and `acidity` on the 726 molecules was reviewed. Five bugs
+  were fixed: an aromatic nitrogen read as an amine leaving group, the
+  fluorines of CF2 and CF3, sulfonium and ammonium groups read by bond
+  count, an isocyanide and CO read as carbon bases, and base classes
+  whose conjugate acid was not an acid. The reviewed output of 80
+  molecules is a snapshot (`tests/data/perception.txt`).
+- **Experimental pKa values** from OPERA (Mansouri et al., *J.
+  Cheminform.* 2019, **11**, 60; CC0). 346 simple molecules. 208 are
+  within 2 units (mean error 0.75). 138 are in `DIFFERENCES`, mostly
+  substituent effects. The expected site of each row was recorded from
+  mini-mol, so the site check only guards against a change.
+- **Polarity.** RHF/6-31G* frontier orbitals of 135 alkenes from PySCF
+  2.12.1 on MMFF94 geometries, and 40 N and 25 E values of Mayr.
+  Spearman ρ 0.92 against the mean of the HOMO and the LUMO, 0.72
+  against N, −0.63 against E. The class differences fell from 13 to 6.
+- **3D geometry.** Conformers from RDKit (ETKDGv3, MMFF94), with
+  GFN2-xTB on 11 borderline energies. 180 dienes and 331 β hydrogens.
+  The rule for rings of more than 9 atoms comes from this check. The 18
+  differences of `anti_hydrogen` are rings that cannot flip
+  (4-tert-butylcyclohexyl, menthyl, decalins, cholestanes) and
+  norbornanes, where the rule says `Present` and 3D says `Absent`.
+- **Mayr's N and E.** 100 fitting rows and 63 validation rows in
+  `tests/mayr.rs`, each with its paper. Mayr's database states no
+  licence, so only these short tables are committed. The refit lowered
+  the mean error from 4.61 to 3.33 on the fitting rows and from 5.97 to
+  2.96 on the validation rows. No order in `tests/reactivity.rs`
+  changed. The accepted changes: the site kinds and the Hückel
+  parameters of a charged π system come from its net charge, so every
+  resonance form and charge placement gives the same scores; +20 for a
+  carbon of an anionic π system; a CH2 bonded to Si is an alkyl donor;
+  an aromatic correction of −0.2 for a neutral acceptor; half the
+  delocalisation penalty for an anion. A larger slope for cations was
+  rejected, because it made the validation rows worse.
+- **Expanded octets.** `mm-core` gives valence orbitals to S, Se and P
+  with an expanded octet. The sulfur of sulfite is now a site (N ≈ 17.3
+  against 16.83), and SO2 is not a nucleophile.
+
 #### Open items
 
 - The pKa of a protonated dialkyl sulfide is −6.8, from the abstract of
@@ -844,6 +898,14 @@ reason.
   methods. The order of the two bases does not change.
 - The IUPAC Digitized pKa Dataset has the licence CC BY-NC 4.0. It is
   not in the tests, because mini-mol has the licence Apache-2.0.
+- The scores still have one value for each kind of lone pair (ρ 0.19
+  for neutral lone pairs), no inductive effect, and poor values for
+  Michael acceptors (validation error 6.9) and aromatic cations.
+- `anti_hydrogen` does not know rings that cannot flip, or norbornane.
+- `ring_closures` still lists many amide closures in peptides. An idea
+  of an activated carbonyl is needed to separate them.
+- Missing acid classes: sulfonamide N–H, tetrazole, hydroxamic acid,
+  uracil N–H. The `bulky` rule counts ring carbons.
 - `is_meso` is true for every molecule with stated stereo that is
   identical to its mirror image. cis- and trans-1,4-dimethylcyclohexane
   are therefore meso. RDKit agrees, but many textbooks do not call these
@@ -888,7 +950,8 @@ in `crates/algo/tests/`.
   SMILES were checked with 3D structures from RDKit.
 - **Polarity**, as the nucleophile cost minus the electrophile cost:
   ethene, butadiene and styrene 0, propene 0.39, tetramethylethylene
-  0.72, methyl vinyl ether 0.82, an enamine 1.29, acrylonitrile −0.51,
+  0.72 (`Neutral` with the limits of the third review), methyl vinyl
+  ether 0.82, an enamine 1.29, acrylonitrile −0.51,
   methyl vinyl ketone −0.88, nitroethylene −1.22.
 - **Substituents against `reactive_sites`.** 31 monosubstituted
   benzenes were compared by the Hückel localisation energy. The effect
