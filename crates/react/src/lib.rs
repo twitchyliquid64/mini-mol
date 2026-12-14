@@ -17,6 +17,8 @@
 //!   electrophile of one molecule can close, and classifies them by
 //!   Baldwin's rules.
 //! - [`distinct`] keeps one fact for each symmetry class of atoms.
+//! - [`carbons`] gives the environment of each carbon: its class, and for a
+//!   saturated carbon its substitution, adjacent groups and bridgeheads.
 //!
 //! # How the facts reach the rules
 //!
@@ -79,12 +81,14 @@
 //!   orbitals. Their atoms are in [`ReactiveSites::unscored`].
 
 mod arene;
+mod carbon;
 mod closure;
 mod reactant;
 mod reactivity;
 mod symmetry;
 
 pub use arene::{Directs, RingEffect, Substituent, substituents};
+pub use carbon::{Adjacent, Carbon, Saturated, Substitution, carbons};
 pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};
 pub use reactant::Reactant;
 pub use reactivity::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
