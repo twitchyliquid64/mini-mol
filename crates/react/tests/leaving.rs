@@ -1,0 +1,220 @@
+//! `leaving_groups`, on molecules read from SMILES. Atoms are given by
+//! their place in the SMILES, from 0.
+
+use mm_parse::smiles;
+use mm_react::{
+    Activation, AlkeneSubstitution, AntiHydrogen, LeavingGroup, LeavingGroupKind, Reactant,
+    leaving_groups,
+};
+
+fn groups(input: &str) -> Vec<LeavingGroup> {
+    let mol = smiles::parse(input)
+        .unwrap_or_else(|e| panic!("{input}: {e}"))
+        .into_molecule();
+    leaving_groups(&Reactant::new(&mol).unwrap())
+}
+
+/// The one leaving group of `input`.
+fn group(input: &str) -> LeavingGroup {
+    match groups(input).as_slice() {
+        [group] => group.clone(),
+        other => panic!("{input}: {} leaving groups", other.len()),
+    }
+}
+
+/// The anti hydrogen of the β carbon `beta` of the one leaving group of
+/// `input`.
+fn anti_hydrogen(input: &str, beta: usize) -> AntiHydrogen {
+    group(input)
+        .beta
+        .iter()
+        .find(|carbon| carbon.atom.index() == beta)
+        .unwrap_or_else(|| panic!("{input}: atom {beta} is not a β carbon"))
+        .anti_hydrogen
+}
+
+#[test]
+fn a_leaving_group_names_its_bond_and_atoms() {
+    let found = group("CCBr");
+    assert_eq!(found.carbon.index(), 1);
+    assert_eq!(found.atom.index(), 2);
+    assert_eq!(found.kind, LeavingGroupKind::Bromide);
+    assert_eq!(found.activation, Activation::AsWritten);
+    let mol = smiles::parse("CCBr").unwrap().into_molecule();
+    let (a, b) = mol.bond(found.bond).atoms();
+    assert_eq!((a.index(), b.index()), (1, 2));
+}
+
+#[test]
+fn each_kind_is_found() {
+    use LeavingGroupKind::*;
+    for (input, kind, activation) in [
+        ("CI", Iodide, Activation::AsWritten),
+        ("CBr", Bromide, Activation::AsWritten),
+        ("CCl", Chloride, Activation::AsWritten),
+        ("CF", Fluoride, Activation::AsWritten),
+        ("COS(=O)(=O)C(F)(F)F", Triflate, Activation::AsWritten),
+        ("COS(=O)(=O)c1ccc(C)cc1", Sulfonate, Activation::AsWritten),
+        ("COS(=O)(=O)[O-]", Sulfate, Activation::AsWritten),
+        ("COP(=O)([O-])[O-]", Phosphate, Activation::AsWritten),
+        ("C[OH2+]", Water, Activation::AsWritten),
+        ("CO", Water, Activation::AfterProtonation),
+        ("C[S+](C)C", Sulfide, Activation::AsWritten),
+        ("C[N+](C)(C)C", Amine, Activation::AsWritten),
+    ] {
+        // The group on the first carbon. The fluorines of a triflate are
+        // also listed, as fluorides on the carbon of the CF₃.
+        let found = groups(input);
+        let first = found
+            .iter()
+            .find(|group| group.carbon.index() == 0)
+            .unwrap_or_else(|| panic!("{input}: no leaving group on atom 0"));
+        assert_eq!(
+            (first.kind, first.activation),
+            (kind, activation),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn an_ether_and_an_amine_leave_after_protonation() {
+    // Each carbon of diethyl ether has the other half as a leaving group.
+    let found = groups("CCOCC");
+    assert_eq!(found.len(), 2);
+    assert!(
+        found
+            .iter()
+            .all(|group| group.kind == LeavingGroupKind::Alcohol
+                && group.activation == Activation::AfterProtonation)
+    );
+    let amine = group("CCN");
+    assert_eq!(amine.kind, LeavingGroupKind::Amine);
+    assert_eq!(amine.activation, Activation::AfterProtonation);
+}
+
+#[test]
+fn esters_amides_and_unsaturated_carbons_have_no_leaving_group() {
+    // The C–O bond of the methyl of an ester can break, but it is not
+    // listed. The oxygen is bonded to the carbon of a C=O.
+    assert!(groups("CC(=O)OC").is_empty());
+    assert!(groups("CC(=O)NC").is_empty());
+    // A vinyl, an aryl and an acyl halide are not saturated carbons.
+    assert!(groups("C=CBr").is_empty());
+    assert!(groups("Brc1ccccc1").is_empty());
+    assert!(groups("CC(=O)Cl").is_empty());
+    assert!(groups("CCCC").is_empty());
+}
+
+#[test]
+fn the_conjugate_acid_orders_the_leaving_groups() {
+    // The group on the first carbon.
+    let pka = |input: &str| groups(input)[0].conjugate_acid.value();
+    // Iodide leaves best, then bromide, chloride and fluoride.
+    assert!(pka("CI") < pka("CBr"));
+    assert!(pka("CBr") < pka("CCl"));
+    assert!(pka("CCl") < pka("CF"));
+    // A triflate leaves better than a tosylate, and water better than
+    // hydroxide would.
+    assert!(pka("COS(=O)(=O)C(F)(F)F") < pka("COS(=O)(=O)c1ccc(C)cc1"));
+    assert!(pka("CBr") < pka("COS(=O)(=O)c1ccc(C)cc1"));
+    assert!(pka("CO") < pka("CCN"));
+}
+
+#[test]
+fn two_bromobutane_has_two_beta_carbons() {
+    let found = group("CC(Br)CC");
+    let beta: Vec<(usize, u8, AlkeneSubstitution)> = found
+        .beta
+        .iter()
+        .map(|carbon| (carbon.atom.index(), carbon.hydrogens.get(), carbon.alkene))
+        .collect();
+    // Elimination towards C1 gives but-1-ene. Elimination towards C3 gives
+    // but-2-ene, with no geometry.
+    assert_eq!(
+        beta,
+        [
+            (0, 3, AlkeneSubstitution::Mono),
+            (3, 2, AlkeneSubstitution::Vicinal)
+        ]
+    );
+    assert!(
+        found
+            .beta
+            .iter()
+            .all(|carbon| carbon.anti_hydrogen == AntiHydrogen::Present)
+    );
+}
+
+#[test]
+fn a_beta_carbon_needs_a_hydrogen() {
+    // tert-Butyl bromide has three β carbons. Neopentyl bromide has none,
+    // because its β carbon has no hydrogen.
+    assert_eq!(group("CC(C)(C)Br").beta.len(), 3);
+    assert!(group("CC(C)(C)CBr").beta.is_empty());
+    // An aryl carbon is not a β carbon.
+    assert!(group("BrCc1ccccc1").beta.is_empty());
+}
+
+#[test]
+fn ethanol_has_a_leaving_group_after_protonation() {
+    let found = group("CCO");
+    assert_eq!(found.carbon.index(), 1);
+    assert_eq!(found.activation, Activation::AfterProtonation);
+    assert_eq!(found.kind, LeavingGroupKind::Water);
+}
+
+#[test]
+fn neomenthyl_and_menthyl_chloride_differ_in_anti_hydrogen() {
+    // In menthyl chloride, the chlorine and the isopropyl group are trans.
+    // The hydrogen on the carbon with the isopropyl group (atom 3) is
+    // therefore cis to the chlorine, and cannot be anti-periplanar to it.
+    // In neomenthyl chloride, the chlorine is on the other face.
+    let menthyl = "CC(C)[C@@H]1CC[C@@H](C)C[C@H]1Cl";
+    let neomenthyl = "CC(C)[C@@H]1CC[C@@H](C)C[C@@H]1Cl";
+    assert_eq!(anti_hydrogen(menthyl, 3), AntiHydrogen::Absent);
+    assert_eq!(anti_hydrogen(neomenthyl, 3), AntiHydrogen::Present);
+    // The CH₂ of the ring (atom 8) has two hydrogens. One of them can
+    // always be anti-periplanar.
+    assert_eq!(anti_hydrogen(menthyl, 8), AntiHydrogen::Present);
+    assert_eq!(anti_hydrogen(neomenthyl, 8), AntiHydrogen::Present);
+}
+
+#[test]
+fn trans_and_cis_substituents_on_a_ring() {
+    // trans-1-Bromo-2-methylcyclohexane, (1R,2R): the hydrogen on C2 is
+    // cis to the bromine. In the cis isomer, it is trans.
+    assert_eq!(
+        anti_hydrogen("C[C@@H]1CCCC[C@H]1Br", 1),
+        AntiHydrogen::Absent
+    );
+    assert_eq!(
+        anti_hydrogen("C[C@@H]1CCCC[C@@H]1Br", 1),
+        AntiHydrogen::Present
+    );
+}
+
+#[test]
+fn an_explicit_hydrogen_gives_the_same_answer() {
+    let implicit = anti_hydrogen("C[C@@H]1CCCC[C@H]1Br", 1);
+    // The hydrogen follows the ring bond here, so the same centre is `@`.
+    let explicit = anti_hydrogen("C[C@]1([H])CCCC[C@H]1Br", 1);
+    assert_eq!(implicit, explicit);
+}
+
+#[test]
+fn unstated_stereo_gives_an_unknown_anti_hydrogen() {
+    assert_eq!(anti_hydrogen("CC1CCCCC1Br", 1), AntiHydrogen::Unknown);
+    assert_eq!(anti_hydrogen("C[C@@H]1CCCCC1Br", 1), AntiHydrogen::Unknown);
+}
+
+#[test]
+fn a_ring_double_bond_from_elimination_is_cis() {
+    let found = group("BrC1CCCCC1");
+    assert!(
+        found
+            .beta
+            .iter()
+            .all(|carbon| carbon.alkene == AlkeneSubstitution::Cis)
+    );
+}

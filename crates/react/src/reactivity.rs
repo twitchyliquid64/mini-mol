@@ -14,7 +14,7 @@ use mm_core::{
     Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, Element, Hybridisation, Molecule, Occupant,
 };
 
-use crate::Reactant;
+use crate::{Activation, LeavingGroupKind, Reactant, leaving_groups};
 
 /// The direction of electron flow at a site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -234,6 +234,17 @@ impl ReactiveSites {
 /// - A carbon with a leaving group is scored by the group and by the
 ///   steric hindrance at the carbon.
 ///
+/// # Leaving groups
+///
+/// The [`LeavingGroup`](SiteKind::LeavingGroup) sites are the groups of
+/// [`leaving_groups`] that leave as written
+/// ([`Activation::AsWritten`]), and the nitrogen of an alkyl diazonium
+/// ion. A [`LeavingGroup`](crate::LeavingGroup) covers only a saturated
+/// carbon. A group that leaves from the carbon of a C=O is part of the
+/// [`Carbonyl`](SiteKind::Carbonyl) site, and a group that leaves from an
+/// aromatic carbon is part of the
+/// [`ElectronPoorArene`](SiteKind::ElectronPoorArene) site.
+///
 /// # Limitations
 ///
 /// The score ignores the solvent, the size of the other reactant, and
@@ -261,11 +272,12 @@ pub fn reactive_sites(reactant: &Reactant) -> ReactiveSites {
         electrophiles: AtomMap::new(mol, None),
     };
     let pi = reactant.pi_systems();
+    let leaving = leaving_values(reactant);
     for atom in mol.atoms() {
         lone_pair(atom, pi, &mut found);
         pi_carbon(atom, pi, &mut found);
         pi_acceptor(atom, pi, &mut found);
-        saturated(atom, &mut found);
+        saturated(atom, leaving[atom.id()], &mut found);
         alpha_carbon(atom, &mut found);
     }
     share_between_oxygens(mol, &mut found);
@@ -375,11 +387,13 @@ fn is(atom: AtomRef<'_>, element: Element) -> bool {
 
 /// Returns `true` for a sulfur or phosphorus with a terminal oxygen,
 /// written with a double bond or as S⁺–O⁻.
-fn has_oxo(atom: AtomRef<'_>) -> bool {
+pub(crate) fn has_oxo(atom: AtomRef<'_>) -> bool {
     oxo_count(atom) > 0
 }
 
-fn oxo_count(atom: AtomRef<'_>) -> usize {
+/// Returns the number of terminal oxygens of a sulfur or phosphorus, as
+/// [`has_oxo`] defines them.
+pub(crate) fn oxo_count(atom: AtomRef<'_>) -> usize {
     if !matches!(atom.element, Element::Sulfur | Element::Phosphorus) {
         return 0;
     }
@@ -664,8 +678,9 @@ fn is_acyl_oxygen(oxygen: AtomRef<'_>, carbon: AtomRef<'_>) -> bool {
 
 /// Adds the electrophiles that have single bonds only: a carbon with a
 /// leaving group or in a strained ring, and the sulfur of a sulfonyl
-/// halide or a disulfide.
-fn saturated(atom: AtomRef<'_>, found: &mut Found) {
+/// halide or a disulfide. `leaving` is the value of the best leaving group
+/// on the atom ([`leaving_values`]).
+fn saturated(atom: AtomRef<'_>, leaving: Option<f64>, found: &mut Found) {
     let around: Vec<AtomRef<'_>> = atom.heavy_neighbours().collect();
     if is(atom, Element::Sulfur) {
         if oxo_count(atom) >= 2 {
@@ -710,10 +725,11 @@ fn saturated(atom: AtomRef<'_>, found: &mut Found) {
     });
     let helped = if beside_pi { 3.0 } else { 0.0 };
 
-    let leaving = around
+    let diazonium = around
         .iter()
-        .filter_map(|to| leaving_group(*to, atom))
-        .reduce(f64::max);
+        .any(|to| is_diazonium(*to))
+        .then_some(DIAZONIUM);
+    let leaving = leaving.into_iter().chain(diazonium).reduce(f64::max);
     if let Some(scale) = leaving {
         found.add(atom, SiteKind::LeavingGroup, scale + crowding + helped);
     }
@@ -742,43 +758,57 @@ fn saturated(atom: AtomRef<'_>, found: &mut Found) {
     }
 }
 
-/// Returns the leaving-group ability of `group` from `carbon`, or `None`
-/// if it is not a leaving group. The value is the value on Mayr's scale
-/// of a methyl group that has the leaving group.
-fn leaving_group(group: AtomRef<'_>, carbon: AtomRef<'_>) -> Option<f64> {
-    let single = group
-        .bonds()
-        .all(|(bond, to)| to != carbon || bond.order() == BondOrder::Single);
-    if !single {
-        return None;
-    }
-    let others = || group.heavy_neighbours().filter(move |to| *to != carbon);
-    Some(match group.element {
-        Element::Iodine if group.degree() == 1 => -7.0,
-        Element::Bromine if group.degree() == 1 => -10.0,
-        Element::Chlorine if group.degree() == 1 => -15.0,
-        Element::Fluorine if group.degree() == 1 => -29.5,
-        // Water or an alcohol leaving from an oxonium ion.
-        Element::Oxygen if group.charge > 0 => -4.0,
-        // A sulfonate (such as a tosylate or a mesylate) or a sulfate.
-        // A phosphate leaves less easily.
-        Element::Oxygen if others().any(|to| is(to, Element::Sulfur) && oxo_count(to) >= 2) => -9.0,
-        Element::Oxygen if others().any(|to| is(to, Element::Phosphorus) && has_oxo(to)) => -22.0,
-        // A sulfide leaving from a sulfonium ion.
-        Element::Sulfur if group.charge > 0 && group.degree() == 3 => -12.0,
-        // Nitrogen leaving from a diazonium ion. An amine leaves from an
-        // ammonium ion only with difficulty.
-        Element::Nitrogen
-            if group.charge > 0
-                && group.bonds().any(|(bond, to)| {
-                    bond.order() != BondOrder::Single && is(to, Element::Nitrogen)
-                }) =>
-        {
-            6.0
-        }
-        Element::Nitrogen if group.charge > 0 && group.degree() == 4 => -27.0,
-        _ => return None,
-    })
+/// Returns, for each atom, the leaving-group ability of the best group that
+/// leaves from it as written ([`leaving_groups`]). The value is the value
+/// on Mayr's scale of a methyl group that has the leaving group.
+///
+/// A group that leaves only after it gains a hydrogen is not included,
+/// because the molecule is used as written.
+fn leaving_values(reactant: &Reactant) -> AtomMap<Option<f64>> {
+    let mut values = AtomMap::new(reactant.molecule(), None);
+    leaving_groups(reactant)
+        .iter()
+        .filter(|group| group.activation == Activation::AsWritten)
+        .for_each(|group| {
+            let value = match group.kind {
+                LeavingGroupKind::Iodide => -7.0,
+                LeavingGroupKind::Bromide => -10.0,
+                LeavingGroupKind::Chloride => -15.0,
+                LeavingGroupKind::Fluoride => -29.5,
+                // Water, an alcohol or an ether leaving from an oxonium ion.
+                LeavingGroupKind::Water | LeavingGroupKind::Alcohol | LeavingGroupKind::Ether => {
+                    -4.0
+                }
+                // A sulfonate (such as a tosylate or a mesylate) or a sulfate.
+                LeavingGroupKind::Triflate
+                | LeavingGroupKind::Sulfonate
+                | LeavingGroupKind::Sulfate => -9.0,
+                // A phosphate leaves less easily.
+                LeavingGroupKind::Phosphate => -22.0,
+                // A sulfide leaving from a sulfonium ion.
+                LeavingGroupKind::Sulfide => -12.0,
+                // An amine leaves from an ammonium ion only with difficulty.
+                LeavingGroupKind::Amine => -27.0,
+            };
+            let slot: &mut Option<f64> = &mut values[group.carbon];
+            *slot = Some(slot.map_or(value, |best| best.max(value)));
+        });
+    values
+}
+
+/// The leaving-group ability of nitrogen from an alkyl diazonium ion, on
+/// the scale of [`leaving_values`]. A diazonium ion is not a
+/// [`LeavingGroup`](crate::LeavingGroup), because no table gives the pKa of
+/// the conjugate acid of N₂.
+const DIAZONIUM: f64 = 6.0;
+
+/// Returns `true` if `atom` is the charged nitrogen of a diazonium ion.
+fn is_diazonium(atom: AtomRef<'_>) -> bool {
+    is(atom, Element::Nitrogen)
+        && atom.charge > 0
+        && atom
+            .bonds()
+            .any(|(bond, to)| bond.order() != BondOrder::Single && is(to, Element::Nitrogen))
 }
 
 /// Adds `atom` if it is a carbon with a hydrogen that a base can remove

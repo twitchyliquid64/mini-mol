@@ -21,6 +21,8 @@
 //!   saturated carbon its substitution, adjacent groups and bridgeheads.
 //! - [`alkenes`] and [`dienes`] give the substitution and the polarity of
 //!   each C=C, and whether each conjugated diene can be s-cis.
+//! - [`leaving_groups`] finds the groups that can leave from a saturated
+//!   carbon, with the pKa of their conjugate acids and their β carbons.
 //!
 //! # How the facts reach the rules
 //!
@@ -85,6 +87,7 @@
 mod arene;
 mod carbon;
 mod closure;
+mod leaving;
 mod pi;
 mod reactant;
 mod reactivity;
@@ -93,6 +96,9 @@ mod symmetry;
 pub use arene::{Directs, RingEffect, Substituent, substituents};
 pub use carbon::{Adjacent, Carbon, Saturated, Substitution, carbons};
 pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};
+pub use leaving::{
+    Activation, AntiHydrogen, BetaCarbon, LeavingGroup, LeavingGroupKind, leaving_groups,
+};
 pub use pi::{Alkene, AlkeneSubstitution, Diene, Polarity, SCis, alkenes, dienes};
 pub use reactant::Reactant;
 pub use reactivity::{ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
