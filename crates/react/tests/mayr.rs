@@ -7,8 +7,14 @@
 //! (<https://www.cup.lmu.de/oc/mayr/reaktionsdatenbank/>), read on
 //! 13 December 2026. The database states no licence and no terms of use.
 //! It is therefore not copied here. This file holds only a short table of
-//! single facts (100 of about 1750 entries). Each row cites the paper that
+//! single facts (163 of about 1750 entries). Each row cites the paper that
 //! the database gives for the value.
+//!
+//! There are two tables. The parameters of the score are fitted to the 100
+//! species of [`SPECIES`]. The 63 species of [`VALIDATION`] are used only
+//! to check a change: a change to the score must not make the validation
+//! set worse. [`report`] prints the mean error and the rank correlation of
+//! each family for both tables.
 //!
 //! Each species has the value in one solvent, as the database gives it.
 //! Neutral nucleophiles are in dichloromethane where the database has a
@@ -16,16 +22,17 @@
 //! carbocations and for some Michael acceptors the database gives no
 //! solvent, because E does not depend much on the solvent.
 //!
-//! The tests compare three things:
+//! The tests compare three things. Only the first uses both tables.
 //!
 //! - The Spearman rank correlation between the score and the parameter in
-//!   each family ([`the_score_ranks_each_family`]).
+//!   each family ([`the_score_ranks_each_family`]), in both tables.
 //! - The difference between the parameter and the value that the score
 //!   estimates ([`the_score_estimates_the_parameter`]). Each difference
 //!   larger than [`TOLERANCE`] is in [`DEVIATIONS`], with its reason.
 //! - The strongest site of each molecule
-//!   ([`the_strongest_site_is_the_site_of_the_parameter`]). Each molecule whose strongest site is not the atom of the parameter is
-//!   in [`OTHER_SITES`], with its reason.
+//!   ([`the_strongest_site_is_the_site_of_the_parameter`]). Each molecule
+//!   whose strongest site is not the atom of the parameter is in
+//!   [`OTHER_SITES`], with its reason.
 
 use mm_parse::smiles;
 use mm_react::{Reactant, ReactiveSites, Role, reactive_sites};
@@ -151,7 +158,7 @@ const SPECIES: &[Species] = &[
     Species { name: "pyridine", smiles: "c1ccncc1", atom: 3, family: NeutralLonePair, parameter: N { n: 12.90, s_n: 0.67 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2007, 13, 336, doi:10.1002/chem.200600941" },
     Species { name: "4-(dimethylamino)pyridine", smiles: "CN(C)c1ccncc1", atom: 6, family: NeutralLonePair, parameter: N { n: 15.80, s_n: 0.66 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2007, 13, 336, doi:10.1002/chem.200600941" },
     Species { name: "2,6-lutidine", smiles: "Cc1cccc(C)n1", atom: 7, family: NeutralLonePair, parameter: N { n: 9.87, s_n: 0.68 }, solvent: Dichloromethane, source: "Synthesis 2017, 49, 3495, doi:10.1055/s-0036-1590504" },
-    Species { name: "dimethyl sulfide", smiles: "CSC", atom: 1, family: NeutralLonePair, parameter: N { n: 12.32, s_n: 0.72 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2021, 21, 11367, doi:10.1002/chem.202100977" },
+    Species { name: "dimethyl sulfide", smiles: "CSC", atom: 1, family: NeutralLonePair, parameter: N { n: 12.32, s_n: 0.72 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2021, 27, 11367, doi:10.1002/chem.202100977" },
     Species { name: "aniline", smiles: "Nc1ccccc1", atom: 0, family: NeutralLonePair, parameter: N { n: 12.64, s_n: 0.68 }, solvent: Acetonitrile, source: "J. Org. Chem. 2007, 72, 3679, doi:10.1021/jo062586z" },
     Species { name: "quinuclidine", smiles: "C1CN2CCC1CC2", atom: 2, family: NeutralLonePair, parameter: N { n: 20.54, s_n: 0.60 }, solvent: Acetonitrile, source: "Angew. Chem. Int. Ed. 2007, 46, 6176, doi:10.1002/anie.200701489" },
     Species { name: "water", smiles: "O", atom: 0, family: LonePairInWater, parameter: N { n: 5.20, s_n: 0.89 }, solvent: Water, source: "J. Am. Chem. Soc. 2004, 126, 5174, doi:10.1021/ja031828z" },
@@ -213,6 +220,78 @@ const SPECIES: &[Species] = &[
     Species { name: "cyclohexanone", smiles: "O=C1CCCCC1", atom: 1, family: Carbonyl, parameter: E(-19.90), solvent: Dmso, source: "J. Am. Chem. Soc. 2018, 140, 5500, doi:10.1021/jacs.8b01657" },
     Species { name: "1,3,5-trinitrobenzene", smiles: "O=[N+]([O-])c1cc(cc(c1)[N+](=O)[O-])[N+](=O)[O-]", atom: 4, family: ElectronPoorArene, parameter: E(-13.19), solvent: NotGiven, source: "J. Org. Chem. 2005, 70, 6242, doi:10.1021/jo0505526" },
     Species { name: "4,6-dinitrobenzofurazan", smiles: "O=[N+]([O-])c1cc([N+](=O)[O-])c2nonc2c1", atom: 14, family: ElectronPoorArene, parameter: E(-5.46), solvent: NotGiven, source: "J. Org. Chem. 2005, 70, 6242, doi:10.1021/jo0505526" },
+];
+
+/// The validation set: species of the database that are not in
+/// [`SPECIES`]. The parameters of the score are fitted to [`SPECIES`] only.
+/// This set checks that a change to the score also improves species that
+/// the fit did not see. Each row cites the paper that the database gives
+/// for the value.
+#[rustfmt::skip]
+const VALIDATION: &[Species] = &[
+    Species { name: "(E)-prop-1-enylbenzene", smiles: "C/C=C/c1ccccc1", atom: 1, family: PiBond, parameter: N { n: -0.49, s_n: 1.18 }, solvent: Dichloromethane, source: "J. Am. Chem. Soc. 2012, 134, 13902, doi:10.1021/ja306522b" },
+    Species { name: "1-methylcyclohexene", smiles: "CC1=CCCCC1", atom: 2, family: PiBond, parameter: N { n: 0.08, s_n: 1.15 }, solvent: Dichloromethane, source: "J. Am. Chem. Soc. 2001, 123, 9500, doi:10.1021/ja010890y" },
+    Species { name: "α-methylstyrene", smiles: "C=C(C)c1ccccc1", atom: 0, family: PiBond, parameter: N { n: 2.35, s_n: 1.00 }, solvent: Dichloromethane, source: "Acc. Chem. Res. 2003, 36, 66, doi:10.1021/ar020094c" },
+    Species { name: "cyclohexa-1,3-diene", smiles: "C1=CCCC=C1", atom: 1, family: PiBond, parameter: N { n: 0.67, s_n: 1.10 }, solvent: Dichloromethane, source: "Acc. Chem. Res. 2003, 36, 66, doi:10.1021/ar020094c" },
+    Species { name: "allyltriphenylsilane", smiles: "C=CC[Si](c1ccccc1)(c1ccccc1)c1ccccc1", atom: 0, family: PiBond, parameter: N { n: -0.13, s_n: 1.21 }, solvent: Dichloromethane, source: "J. Am. Chem. Soc. 2001, 123, 9500, doi:10.1021/ja010890y" },
+    Species { name: "(2-phenylallyl)trimethylsilane", smiles: "C=C(c1ccccc1)C[Si](C)(C)C", atom: 0, family: PiBond, parameter: N { n: 5.38, s_n: 0.89 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2014, 20, 1103, doi:10.1002/chem.201303215" },
+    Species { name: "2,3-dihydrofuran", smiles: "C1=COCC1", atom: 0, family: PiBond, parameter: N { n: 4.37, s_n: 0.90 }, solvent: Dichloromethane, source: "Eur. J. Org. Chem. 2005, 1760, doi:10.1002/ejoc.200400706" },
+    Species { name: "1-(trimethylsiloxy)cyclohexene", smiles: "C1=C(O[Si](C)(C)C)CCCC1", atom: 0, family: PiBond, parameter: N { n: 5.21, s_n: 1.00 }, solvent: Dichloromethane, source: "J. Am. Chem. Soc. 2001, 123, 9500, doi:10.1021/ja010890y" },
+    Species { name: "1-pyrrolidinocyclohexene", smiles: "C1=C(N2CCCC2)CCCC1", atom: 0, family: PiBond, parameter: N { n: 14.91, s_n: 0.86 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2003, 9, 2209, doi:10.1002/chem.200204666" },
+    Species { name: "(E)-4-(prop-1-enyl)morpholine", smiles: "C/C=C/N1CCOCC1", atom: 1, family: PiBond, parameter: N { n: 12.06, s_n: 0.80 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2003, 9, 2209, doi:10.1002/chem.200204666" },
+    Species { name: "3-methylanisole", smiles: "Cc1cccc(OC)c1", atom: 2, family: Arene, parameter: N { n: 0.13, s_n: 1.27 }, solvent: Dichloromethane, source: "J. Am. Chem. Soc. 2001, 123, 9500, doi:10.1021/ja010890y" },
+    Species { name: "1,2-dimethylindole", smiles: "Cn1c(C)cc2ccccc21", atom: 4, family: Arene, parameter: N { n: 6.54, s_n: 1.10 }, solvent: Dichloromethane, source: "J. Org. Chem. 2006, 71, 9088, doi:10.1021/jo0614339" },
+    Species { name: "5-methoxyindole", smiles: "COc1ccc2[nH]ccc2c1", atom: 8, family: Arene, parameter: N { n: 6.22, s_n: 1.12 }, solvent: Dichloromethane, source: "J. Org. Chem. 2006, 71, 9088, doi:10.1021/jo0614339" },
+    Species { name: "5-cyanoindole", smiles: "N#Cc1ccc2[nH]ccc2c1", atom: 8, family: Arene, parameter: N { n: 2.83, s_n: 1.10 }, solvent: Acetonitrile, source: "J. Org. Chem. 2006, 71, 9088, doi:10.1021/jo0614339" },
+    Species { name: "2,5-dimethylpyrrole", smiles: "Cc1ccc(C)[nH]1", atom: 2, family: Arene, parameter: N { n: 8.01, s_n: 0.96 }, solvent: Acetonitrile, source: "Eur. J. Org. Chem. 2008, 2369, doi:10.1002/ejoc.200800092" },
+    Species { name: "2-(trimethylsilyl)furan", smiles: "C[Si](C)(C)c1ccco1", atom: 7, family: Arene, parameter: N { n: 2.16, s_n: 1.10 }, solvent: Dichloromethane, source: "Acc. Chem. Res. 2003, 36, 66, doi:10.1021/ar020094c" },
+    Species { name: "4-methylpyridine", smiles: "Cc1ccncc1", atom: 4, family: NeutralLonePair, parameter: N { n: 13.70, s_n: 0.67 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2007, 13, 336, doi:10.1002/chem.200600941" },
+    Species { name: "4-chloropyridine", smiles: "Clc1ccncc1", atom: 4, family: NeutralLonePair, parameter: N { n: 11.70, s_n: 0.67 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2007, 13, 336, doi:10.1002/chem.200600941" },
+    Species { name: "DABCO", smiles: "C1CN2CCN1CC2", atom: 2, family: NeutralLonePair, parameter: N { n: 18.80, s_n: 0.70 }, solvent: Acetonitrile, source: "Angew. Chem. Int. Ed. 2007, 46, 6176, doi:10.1002/anie.200701489" },
+    Species { name: "tris(4-methoxyphenyl)phosphine", smiles: "COc1ccc(cc1)P(c1ccc(OC)cc1)c1ccc(OC)cc1", atom: 8, family: NeutralLonePair, parameter: N { n: 16.17, s_n: 0.62 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2005, 11, 917, doi:10.1002/chem.200400696" },
+    Species { name: "tetrahydrothiophene", smiles: "C1CCSC1", atom: 3, family: NeutralLonePair, parameter: N { n: 13.10, s_n: 0.72 }, solvent: Dichloromethane, source: "Chem. Eur. J. 2021, 27, 11367, doi:10.1002/chem.202100977" },
+    Species { name: "triethylamine", smiles: "CCN(CC)CC", atom: 2, family: NeutralLonePair, parameter: N { n: 17.30, s_n: 0.52 }, solvent: Dichloromethane, source: "J. Phys. Org. Chem. 2010, 23, 1029, doi:10.1002/poc.1707" },
+    Species { name: "4-methoxyaniline", smiles: "COc1ccc(N)cc1", atom: 6, family: NeutralLonePair, parameter: N { n: 13.42, s_n: 0.73 }, solvent: Acetonitrile, source: "J. Org. Chem. 2007, 72, 3679, doi:10.1021/jo062586z" },
+    Species { name: "ethylamine", smiles: "CCN", atom: 2, family: LonePairInWater, parameter: N { n: 12.87, s_n: 0.58 }, solvent: Water, source: "J. Org. Chem. 2007, 72, 3679, doi:10.1021/jo062586z" },
+    Species { name: "dimethylamine", smiles: "CNC", atom: 1, family: LonePairInWater, parameter: N { n: 17.12, s_n: 0.50 }, solvent: Water, source: "J. Org. Chem. 2007, 72, 3679, doi:10.1021/jo062586z" },
+    Species { name: "morpholine", smiles: "C1COCCN1", atom: 5, family: LonePairInWater, parameter: N { n: 15.62, s_n: 0.54 }, solvent: Water, source: "J. Org. Chem. 2007, 72, 3679, doi:10.1021/jo062586z" },
+    Species { name: "4-(dimethylamino)pyridine (water)", smiles: "CN(C)c1ccncc1", atom: 6, family: LonePairInWater, parameter: N { n: 13.19, s_n: 0.56 }, solvent: Water, source: "Chem. Eur. J. 2007, 13, 336, doi:10.1002/chem.200600941" },
+    Species { name: "2,2,2-trifluoroethoxide", smiles: "[O-]CC(F)(F)F", atom: 0, family: LonePairInWater, parameter: N { n: 12.66, s_n: 0.59 }, solvent: Water, source: "J. Am. Chem. Soc. 2003, 125, 286, doi:10.1021/ja021010y" },
+    Species { name: "cysteine dianion", smiles: "NC(C[S-])C(=O)[O-]", atom: 3, family: LonePairInWater, parameter: N { n: 23.43, s_n: 0.42 }, solvent: Water, source: "Org. Biomol. Chem. 2007, 5, 3814, doi:10.1039/b713778h" },
+    Species { name: "Meldrum's acid anion", smiles: "CC1(C)OC(=O)[CH-]C(=O)O1", atom: 6, family: AnionInDmso, parameter: N { n: 13.91, s_n: 0.86 }, solvent: Dmso, source: "Angew. Chem. Int. Ed. 2002, 41, 91, doi:10.1002/1521-3773(20020104)41:1<91::AID-ANIE91>3.0.CO;2-P" },
+    Species { name: "dimedone anion", smiles: "CC1(C)CC(=O)[CH-]C(=O)C1", atom: 6, family: AnionInDmso, parameter: N { n: 16.27, s_n: 0.77 }, solvent: Dmso, source: "Angew. Chem. Int. Ed. 2002, 41, 91, doi:10.1002/1521-3773(20020104)41:1<91::AID-ANIE91>3.0.CO;2-P" },
+    Species { name: "ethyl acetoacetate anion", smiles: "CC(=O)[CH-]C(=O)OCC", atom: 3, family: AnionInDmso, parameter: N { n: 18.82, s_n: 0.69 }, solvent: Dmso, source: "Angew. Chem. Int. Ed. 2002, 41, 91, doi:10.1002/1521-3773(20020104)41:1<91::AID-ANIE91>3.0.CO;2-P" },
+    Species { name: "nitroethane anion", smiles: "C[CH-][N+](=O)[O-]", atom: 1, family: AnionInDmso, parameter: N { n: 21.54, s_n: 0.62 }, solvent: Dmso, source: "J. Org. Chem. 2003, 68, 6880, doi:10.1021/jo0344182" },
+    Species { name: "phenylnitromethane anion", smiles: "[O-][N+](=O)[CH-]c1ccccc1", atom: 3, family: AnionInDmso, parameter: N { n: 18.29, s_n: 0.71 }, solvent: Dmso, source: "J. Org. Chem. 2004, 69, 7565, doi:10.1021/jo048773j" },
+    Species { name: "deoxybenzoin anion", smiles: "O=C([CH-]c1ccccc1)c1ccccc1", atom: 2, family: AnionInDmso, parameter: N { n: 23.15, s_n: 0.60 }, solvent: Dmso, source: "Chem. Eur. J. 2015, 21, 875, doi:10.1002/chem.201404500" },
+    Species { name: "benzyl phenyl sulfone anion", smiles: "O=S(=O)([CH-]c1ccccc1)c1ccccc1", atom: 3, family: AnionInDmso, parameter: N { n: 25.77, s_n: 0.56 }, solvent: Dmso, source: "Chem. Eur. J. 2015, 21, 875, doi:10.1002/chem.201404500" },
+    Species { name: "4-methylthiophenolate", smiles: "Cc1ccc([S-])cc1", atom: 5, family: AnionInDmso, parameter: N { n: 24.35, s_n: 0.69 }, solvent: Dmso, source: "J. Org. Chem. 2021, 86, 5965, doi:10.1021/acs.joc.1c00025" },
+    Species { name: "4-cyanophenolate", smiles: "N#Cc1ccc([O-])cc1", atom: 6, family: AnionInDmso, parameter: N { n: 18.78, s_n: 0.57 }, solvent: Dmso, source: "J. Org. Chem. 2019, 84, 8837, doi:10.1021/acs.joc.9b01485" },
+    Species { name: "imidazolide", smiles: "[n-]1ccnc1", atom: 0, family: AnionInDmso, parameter: N { n: 21.09, s_n: 0.51 }, solvent: Dmso, source: "Chem. Eur. J. 2012, 18, 127, doi:10.1002/chem.201102411" },
+    Species { name: "(pcp)2CH+", smiles: "Clc1ccc(cc1)[CH+]c1ccc(Cl)cc1", atom: 7, family: Benzhydrylium, parameter: E(5.48), solvent: NotGiven, source: "J. Am. Chem. Soc. 2012, 134, 13902, doi:10.1021/ja306522b" },
+    Species { name: "tol(Ph)CH+", smiles: "Cc1ccc(cc1)[CH+]c1ccccc1", atom: 7, family: Benzhydrylium, parameter: E(4.43), solvent: NotGiven, source: "J. Am. Chem. Soc. 2012, 134, 13902, doi:10.1021/ja306522b" },
+    Species { name: "(fur)2CH+", smiles: "[CH+](c1ccc2OCCc2c1)c1ccc2OCCc2c1", atom: 0, family: Benzhydrylium, parameter: E(-1.36), solvent: NotGiven, source: "J. Am. Chem. Soc. 2001, 123, 9500, doi:10.1021/ja010890y" },
+    Species { name: "(pyr)2CH+", smiles: "[CH+](c1ccc(cc1)N1CCCC1)c1ccc(cc1)N1CCCC1", atom: 0, family: Benzhydrylium, parameter: E(-7.69), solvent: NotGiven, source: "J. Am. Chem. Soc. 2001, 123, 9500, doi:10.1021/ja010890y" },
+    Species { name: "(tfm)2CH+", smiles: "[CH+](c1ccc(cc1)C(F)(F)F)c1ccc(cc1)C(F)(F)F", atom: 0, family: Benzhydrylium, parameter: E(7.96), solvent: NotGiven, source: "J. Am. Chem. Soc. 2012, 134, 13902, doi:10.1021/ja306522b" },
+    Species { name: "dibenzotropylium", smiles: "[CH+]1c2ccccc2C=Cc2ccccc21", atom: 0, family: Carbocation, parameter: E(-0.63), solvent: Dichloromethane, source: "Liebigs Ann. 1995, 2005, doi:10.1002/jlac.1995199511281" },
+    Species { name: "9-(4-methoxyphenyl)fluorenylium", smiles: "COc1ccc(cc1)[C+]1c2ccccc2-c2ccccc12", atom: 8, family: Carbocation, parameter: E(0.85), solvent: Dichloromethane, source: "Chem. Eur. J. 2017, 23, 623, doi:10.1002/chem.201603963" },
+    Species { name: "methoxy(4-methoxyphenyl)methylium", smiles: "CO[CH+]c1ccc(OC)cc1", atom: 2, family: Carbocation, parameter: E(0.14), solvent: NotGiven, source: "Acc. Chem. Res. 2003, 36, 66, doi:10.1021/ar020094c" },
+    Species { name: "2-phenyl-1,3-dithian-2-ylium", smiles: "[C+]1(c2ccccc2)SCCCS1", atom: 0, family: Carbocation, parameter: E(-6.43), solvent: NotGiven, source: "Acc. Chem. Res. 2003, 36, 66, doi:10.1021/ar020094c" },
+    Species { name: "CH2=N(Me)Ph+", smiles: "C[N+](=C)c1ccccc1", atom: 2, family: Iminium, parameter: E(-5.17), solvent: NotGiven, source: "Acc. Chem. Res. 2003, 36, 66, doi:10.1021/ar020094c" },
+    Species { name: "Vilsmeier ion", smiles: "C/[N+](C)=C/Cl", atom: 3, family: Iminium, parameter: E(-5.77), solvent: NotGiven, source: "Acc. Chem. Res. 2003, 36, 66, doi:10.1021/ar020094c" },
+    Species { name: "4-MeOC6H4CH=NMe2+", smiles: "C/[N+](C)=C/c1ccc(OC)cc1", atom: 3, family: Iminium, parameter: E(-10.69), solvent: Acetonitrile, source: "J. Am. Chem. Soc. 2013, 135, 6579, doi:10.1021/ja401106x" },
+    Species { name: "PhCH=CHCH=N(CH2)4+", smiles: "C1CC[N+](C1)=C/C=C/c1ccccc1", atom: 5, family: Iminium, parameter: E(-9.80), solvent: NotGiven, source: "Angew. Chem. Int. Ed. 2008, 47, 8723, doi:10.1002/anie.200802889" },
+    Species { name: "maleic anhydride", smiles: "O=C1C=CC(=O)O1", atom: 2, family: MichaelAcceptor, parameter: E(-11.31), solvent: Dmso, source: "Eur. J. Org. Chem. 2014, 2956, doi:10.1002/ejoc.201301779" },
+    Species { name: "diethyl fumarate", smiles: "CCOC(=O)/C=C/C(=O)OCC", atom: 5, family: MichaelAcceptor, parameter: E(-17.79), solvent: Dmso, source: "Eur. J. Org. Chem. 2014, 2956, doi:10.1002/ejoc.201301779" },
+    Species { name: "benzylidene Meldrum's acid", smiles: "CC1(C)OC(=O)C(=Cc2ccccc2)C(=O)O1", atom: 7, family: MichaelAcceptor, parameter: E(-9.15), solvent: NotGiven, source: "J. Org. Chem. 2008, 73, 2738, doi:10.1021/jo702590s" },
+    Species { name: "2-benzylideneindan-1,3-dione", smiles: "O=C1C(=Cc2ccccc2)C(=O)c2ccccc12", atom: 3, family: MichaelAcceptor, parameter: E(-10.11), solvent: NotGiven, source: "Org. Biomol. Chem. 2007, 5, 3020, doi:10.1039/b708025e" },
+    Species { name: "phenyl vinyl ketone", smiles: "C=CC(=O)c1ccccc1", atom: 0, family: MichaelAcceptor, parameter: E(-15.25), solvent: Dmso, source: "J. Am. Chem. Soc. 2017, 139, 13318, doi:10.1021/jacs.7b05106" },
+    Species { name: "cinnamonitrile", smiles: "N#C/C=C/c1ccccc1", atom: 3, family: MichaelAcceptor, parameter: E(-24.60), solvent: Dmso, source: "J. Am. Chem. Soc. 2017, 139, 13318, doi:10.1021/jacs.7b05106" },
+    Species { name: "(t-Bu)2QM", smiles: "C=C1C=C(C(C)(C)C)C(=O)C(=C1)C(C)(C)C", atom: 0, family: MichaelAcceptor, parameter: E(-11.17), solvent: NotGiven, source: "Chem. Eur. J. 2025, 31, e202501224, doi:10.1002/chem.202501224" },
+    Species { name: "cyclobutanone", smiles: "O=C1CCC1", atom: 1, family: Carbonyl, parameter: E(-17.50), solvent: Dmso, source: "J. Am. Chem. Soc. 2018, 140, 5500, doi:10.1021/jacs.8b01657" },
+    Species { name: "cyclopentanone", smiles: "O=C1CCCC1", atom: 1, family: Carbonyl, parameter: E(-21.00), solvent: Dmso, source: "J. Am. Chem. Soc. 2018, 140, 5500, doi:10.1021/jacs.8b01657" },
+    Species { name: "pentan-2-one", smiles: "CCCC(C)=O", atom: 3, family: Carbonyl, parameter: E(-22.30), solvent: Dmso, source: "J. Am. Chem. Soc. 2018, 140, 5500, doi:10.1021/jacs.8b01657" },
+    Species { name: "2,4-dinitrothiophene", smiles: "O=[N+]([O-])c1cc(sc1)[N+](=O)[O-]", atom: 7, family: ElectronPoorArene, parameter: E(-12.33), solvent: NotGiven, source: "J. Org. Chem. 2005, 70, 6242, doi:10.1021/jo0505526" },
 ];
 
 /// The lowest score that `reactive_sites` lists.
@@ -344,25 +423,116 @@ const CORRELATIONS: &[(&str, &[Family], f64)] = &[
     ("Michael acceptors", &[MichaelAcceptor], 0.35),
 ];
 
-#[test]
-fn the_score_ranks_each_family() {
-    let found: Vec<(&str, f64, f64)> = CORRELATIONS
+/// The lowest correlations that the test accepts on [`VALIDATION`], in the
+/// same way as [`CORRELATIONS`]. A family with fewer than five species in
+/// [`VALIDATION`] is not tested.
+const VALIDATION_CORRELATIONS: &[(&str, &[Family], f64)] = &[
+    ("π bonds", &[PiBond], 0.75),
+    ("arenes", &[Arene], 0.65),
+    ("π bonds and arenes", &[PiBond, Arene], 0.85),
+    ("neutral lone pairs", &[NeutralLonePair], 0.65),
+    ("lone pairs in water", &[LonePairInWater], 0.20),
+    ("anions in DMSO", &[AnionInDmso], 0.60),
+    ("benzhydrylium ions", &[Benzhydrylium], 0.95),
+    ("cations", &[Benzhydrylium, Carbocation, Iminium], 0.35),
+    ("Michael acceptors", &[MichaelAcceptor], 0.35),
+];
+
+/// Returns the members of `rows` that are in one of `families`.
+fn members<'a>(rows: &'a [Species], families: &[Family]) -> Vec<&'a Species> {
+    rows.iter()
+        .filter(|species| families.contains(&species.family))
+        .collect()
+}
+
+/// Returns the Spearman rank correlation between the parameter and the
+/// score of `members`.
+fn correlation(members: &[&Species]) -> f64 {
+    let values: Vec<f64> = members.iter().map(|s| s.parameter.value()).collect();
+    let scores: Vec<f64> = members.iter().map(|s| s.score()).collect();
+    spearman(&values, &scores)
+}
+
+/// Returns the mean absolute deviation of `members`, in units of N or E.
+fn mean_error(members: &[&Species]) -> f64 {
+    members.iter().map(|s| s.deviation().abs()).sum::<f64>() / members.len() as f64
+}
+
+/// Returns the correlations of `rows` that are below their limits in
+/// `limits`, and prints each correlation.
+fn low_correlations(
+    rows: &[Species],
+    limits: &[(&'static str, &[Family], f64)],
+) -> Vec<(&'static str, f64, f64)> {
+    let found: Vec<(&str, f64, f64)> = limits
         .iter()
-        .map(|&(name, families, least)| {
-            let members: Vec<&Species> = SPECIES
-                .iter()
-                .filter(|species| families.contains(&species.family))
-                .collect();
-            let values: Vec<f64> = members.iter().map(|s| s.parameter.value()).collect();
-            let scores: Vec<f64> = members.iter().map(|s| s.score()).collect();
-            (name, spearman(&values, &scores), least)
-        })
+        .map(|&(name, families, least)| (name, correlation(&members(rows, families)), least))
         .collect();
     for (name, rho, least) in &found {
         println!("{name}: {rho:.3} (at least {least:.2})");
     }
-    let low: Vec<_> = found.iter().filter(|(_, rho, least)| rho < least).collect();
+    found
+        .into_iter()
+        .filter(|(_, rho, least)| rho < least)
+        .collect()
+}
+
+#[test]
+fn the_score_ranks_each_family() {
+    let low = low_correlations(SPECIES, CORRELATIONS);
     assert!(low.is_empty(), "{low:?}");
+}
+
+#[test]
+fn the_score_ranks_each_family_of_the_validation_set() {
+    let low = low_correlations(VALIDATION, VALIDATION_CORRELATIONS);
+    assert!(low.is_empty(), "{low:?}");
+}
+
+/// Prints the mean absolute deviation and the rank correlation of each
+/// family, for [`SPECIES`] and for [`VALIDATION`]. Run it with
+/// `--nocapture` to compare two versions of the score.
+#[test]
+fn report() {
+    let all = [
+        PiBond,
+        Arene,
+        NeutralLonePair,
+        LonePairInWater,
+        AnionInDmso,
+        Benzhydrylium,
+        Carbocation,
+        Iminium,
+        MichaelAcceptor,
+        Carbonyl,
+        ElectronPoorArene,
+    ];
+    let groups: Vec<(String, Vec<Family>)> = all
+        .iter()
+        .map(|family| (format!("{family:?}"), vec![*family]))
+        .chain(
+            CORRELATIONS
+                .iter()
+                .filter(|(_, families, _)| families.len() > 1)
+                .map(|(name, families, _)| ((*name).to_owned(), families.to_vec())),
+        )
+        .chain(std::iter::once(("all".to_owned(), all.to_vec())))
+        .collect();
+    println!("family | fit n, error, ρ | validation n, error, ρ");
+    for (name, families) in &groups {
+        let line: Vec<String> = [SPECIES, VALIDATION]
+            .iter()
+            .map(|rows| {
+                let found = members(rows, families);
+                match found.len() {
+                    0 => "-".to_owned(),
+                    n if n < 3 || name == "all" => format!("{n}, {:.2}, -", mean_error(&found)),
+                    n => format!("{n}, {:.2}, {:.2}", mean_error(&found), correlation(&found)),
+                }
+            })
+            .collect();
+        println!("{name} | {} | {}", line[0], line[1]);
+    }
 }
 
 /// The species whose score estimates a value more than [`TOLERANCE`] from
@@ -593,16 +763,20 @@ fn the_strongest_site_is_the_site_of_the_parameter() {
 #[test]
 fn the_table_is_consistent() {
     // Each name is used once, so that the lists above are not ambiguous.
-    let mut names: Vec<&str> = SPECIES.iter().map(|species| species.name).collect();
+    let mut names: Vec<&str> = SPECIES
+        .iter()
+        .chain(VALIDATION)
+        .map(|species| species.name)
+        .collect();
     names.sort_unstable();
     names.dedup();
-    assert_eq!(names.len(), SPECIES.len());
-    for species in SPECIES {
+    assert_eq!(names.len(), SPECIES.len() + VALIDATION.len());
+    for species in SPECIES.iter().chain(VALIDATION) {
         // Each family has the values of one solvent, except the neutral
         // lone pairs, which also take values in acetonitrile.
         let solvent_fits = matches!(
             (species.family, species.solvent),
-            (PiBond | Arene, Dichloromethane)
+            (PiBond | Arene, Dichloromethane | Acetonitrile)
                 | (NeutralLonePair, Dichloromethane | Acetonitrile)
                 | (LonePairInWater, Water)
                 | (AnionInDmso, Dmso)
