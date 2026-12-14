@@ -598,12 +598,6 @@ const DEVIATIONS: &[(&str, &str)] = &[
         "water solvates hydroxide strongly. The value of an oxygen anion (17) fits an alkoxide in \
          its alcohol. The score ignores the solvent",
     ),
-    (
-        "sulfite",
-        "the charges are on the oxygens, so the sulfur gets the value of a neutral sulfur with a \
-         double bond (12), as in a thioamide, minus the delocalisation of its lone pair into the \
-         S=O bond. The estimate of N is 2.5. The database means the sulfur",
-    ),
     ("phenolate", PHENOLATE),
     ("4-nitrophenolate", PHENOLATE),
     (
@@ -628,7 +622,8 @@ const DEVIATIONS: &[(&str, &str)] = &[
     (
         "tropylium",
         "the ring carbons get the small correction of an aromatic cation (+8). The seven carbons \
-         are equivalent, but their scores (0.47 to 0.51) depend on where the SMILES puts the charge",
+         have one kind, but their scores depend on where the SMILES puts the charge, because the \
+         σ charges that the Hückel model uses start from the formal charges",
     ),
     (
         "methoxy(phenyl)methylium",
@@ -726,17 +721,13 @@ const OTHER_SITES: &[(&str, &str)] = &[
         "the oxygen lone pair scores above the ring carbons",
     ),
     ("1,3-dimethoxybenzene", STERIC),
-    (
-        "sulfite",
-        "the sulfur scores below the oxygens. See the deviation of sulfite",
-    ),
     ("diethyl malonate anion", CARBANION_SITE),
     ("acetylacetonate", CARBANION_SITE),
     ("malononitrile anion", CARBANION_SITE),
     (
         "tropylium",
-        "the carbon that the SMILES writes with the charge scores below its neighbours, although \
-         the seven carbons are equivalent",
+        "the neighbours of the carbon that the SMILES writes with the charge score above it, \
+         although the seven carbons are equivalent. See the deviation of tropylium",
     ),
     ("ethyl cinnamate", RING),
     ("chalcone", RING),

@@ -45,7 +45,10 @@ pub enum SiteKind {
     /// other lone pair: the nitrogen of aniline or of an amide. The score
     /// decreases as the delocalisation energy of the pair increases.
     ConjugatedLonePair,
-    /// A lone pair on carbon.
+    /// A carbon of a π system that is not aromatic and whose formal charges
+    /// sum to a negative value, as in an enolate or an allyl anion. Every such
+    /// carbon has this kind, whichever atom the input writes the charge on.
+    /// Also a lone pair on carbon.
     Carbanion,
     /// A carbon of a C=C or C≡C.
     PiBond,
@@ -59,13 +62,18 @@ pub enum SiteKind {
     /// It is not a nucleophile itself, but it becomes one when a base
     /// removes the hydrogen.
     AlphaCarbon,
-    /// An atom with an empty orbital: a carbocation or a borane.
+    /// An atom with an empty orbital: a carbocation or a borane. In a π
+    /// system whose formal charges sum to a positive value, this is every
+    /// carbon that is not aromatic, not bonded to a nitrogen of the system and
+    /// not in a C=O, whichever atom the input writes the charge on.
     EmptyOrbital,
     /// The carbon of a C=O.
     Carbonyl,
     /// The carbon of a C=S.
     Thiocarbonyl,
-    /// The carbon of a C=N, including that of an iminium ion.
+    /// The carbon of a C=N, including that of an iminium ion. In a cationic
+    /// π system, every carbon bonded to a nitrogen of the system, as in an
+    /// amidinium ion.
     Imine,
     /// The carbon of a C≡N.
     Nitrile,
@@ -75,7 +83,8 @@ pub enum SiteKind {
     ConjugateAcceptor,
     /// A carbon of an electron-poor aromatic ring, as an electrophile: a
     /// carbon adjacent to the nitrogen of a pyridine, or para to a nitro
-    /// group. The score is higher if the carbon has a leaving group.
+    /// group. The score is higher if the carbon has a leaving group. Every
+    /// aromatic carbon of a cationic π system, as in tropylium.
     ElectronPoorArene,
     /// A carbon with four single bonds, one of them to a leaving group: a
     /// halide, a sulfonate, or an oxygen, sulfur or nitrogen with a positive
@@ -451,15 +460,72 @@ fn gives_pair(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
         .any(|(_, part)| matches!(part.gives, Gives::Pair { .. }))
 }
 
-/// Returns `true` if the formal charges of the atoms of `system` sum to a
-/// positive value.
-fn is_cation(system: &PiSystem, mol: &Molecule) -> bool {
-    let charge: i32 = system
+/// Returns the sum of the formal charges of the atoms of `system`. The sum
+/// is the same in every resonance form of the system.
+fn net_charge(system: &PiSystem, mol: &Molecule) -> i32 {
+    system
         .atoms
         .iter()
         .map(|part| i32::from(mol.atom(part.atom).charge))
-        .sum();
-    charge > 0
+        .sum()
+}
+
+/// Returns `true` if the formal charges of the atoms of `system` sum to a
+/// positive value.
+fn is_cation(system: &PiSystem, mol: &Molecule) -> bool {
+    net_charge(system, mol) > 0
+}
+
+/// Returns `true` if `atom` is in a π system whose formal charges sum to a
+/// negative value.
+fn in_anion(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
+    pi.of(atom.id())
+        .any(|(system, _)| net_charge(system, atom.molecule()) < 0)
+}
+
+/// Returns `true` if `atom` gives a lone pair to a π system whose formal
+/// charges sum to a positive value. One resonance form puts the positive
+/// charge on the atom, as on the nitrogen of an iminium ion.
+fn gives_pair_to_cation(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
+    pi.of(atom.id()).any(|(system, part)| {
+        matches!(part.gives, Gives::Pair { .. }) && is_cation(system, atom.molecule())
+    })
+}
+
+/// Returns `true` if `atom` carries a negative charge in one resonance form
+/// of the molecule:
+///
+/// - an atom written with a negative charge;
+/// - a nitrogen, oxygen or sulfur with a π bond in an anionic π system, such
+///   as the oxygen of an enolate written as `[CH2-]C(C)=O`;
+/// - the sulfur of a sulfite or a sulfinate, whose terminal O⁻ can move its
+///   charge to the sulfur;
+/// - the terminal sulfur of a thiosulfate written with S=S.
+fn carries_anion(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
+    let has_oxo_anion = |centre: AtomRef<'_>| {
+        has_oxo(centre)
+            && centre.charge <= 0
+            && centre
+                .neighbours()
+                .any(|o| is(o, Element::Oxygen) && o.degree() == 1 && o.charge < 0)
+    };
+    let pi_bonded = atom
+        .bonds()
+        .any(|(bond, _)| bond.order() != BondOrder::Single);
+    atom.charge < 0
+        || (atom.charge == 0
+            && matches!(
+                atom.element,
+                Element::Nitrogen | Element::Oxygen | Element::Sulfur
+            )
+            && pi_bonded
+            && in_anion(pi, atom))
+        || has_oxo_anion(atom)
+        || (matches!(atom.element, Element::Sulfur | Element::Selenium)
+            && atom.degree() == 1
+            && atom
+                .bonds()
+                .any(|(bond, to)| bond.order() == BondOrder::Double && has_oxo_anion(to)))
 }
 
 fn is(atom: AtomRef<'_>, element: Element) -> bool {
@@ -499,11 +565,12 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     let Some(orbitals) = atom.valence_orbitals() else {
         return;
     };
-    if orbitals.count(Occupant::LonePair) == 0 || atom.charge > 0 {
+    if orbitals.count(Occupant::LonePair) == 0 || atom.charge > 0 || gives_pair_to_cation(pi, atom)
+    {
         return;
     }
     let free = orbitals.hybrids().contains(&Occupant::LonePair);
-    let anion = atom.charge < 0;
+    let anion = carries_anion(pi, atom);
     let around: Vec<AtomRef<'_>> = atom.heavy_neighbours().collect();
     // A lone pair on an atom bonded to a cation is part of a
     // charge-separated bond, as in a nitro group or a sulfoxide.
@@ -521,7 +588,11 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
                     .count()
                     > 1
         });
-    if oxo || nitro {
+    // A neutral sulfur with two oxo groups, as in SO₂, is an electrophile.
+    let dioxo = matches!(atom.element, Element::Sulfur | Element::Selenium)
+        && oxo_count(atom) >= 2
+        && !anion;
+    if oxo || nitro || dioxo {
         return;
     }
     let (kind, mut scale) = match atom.element {
@@ -587,8 +658,22 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     } else {
         SiteKind::ConjugatedLonePair
     };
-    if gives_pair(pi, atom) {
-        let gained = pi.pair_delocalisation(atom.id()).energy().unwrap_or(0.0);
+    // The delocalisation of the pair. An atom that carries the charge of an
+    // anionic π system in another resonance form has the same value as its
+    // electrophile cost ([`Gives::Pair`]). An anion in an aromatic ring with
+    // a lone pair in a hybrid orbital reacts with that pair, which is at
+    // right angles to the π system, as in the imidazolide ion.
+    let orthogonal = free && anion && atom.in_aromatic_ring(Aromaticity::default());
+    let gained = if orthogonal {
+        None
+    } else if gives_pair(pi, atom) {
+        pi.pair_delocalisation(atom.id()).energy()
+    } else if anion && in_anion(pi, atom) {
+        pi.electrophile_cost(atom.id()).energy()
+    } else {
+        None
+    };
+    if let Some(gained) = gained {
         scale -= HELD * gained * gained;
     }
     // The nitrogen of a sulfonamide, or the oxygen of a sulfonate or a
@@ -608,11 +693,14 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     let Some((part, cost)) = giving(pi, atom) else {
         return;
     };
-    // Skip the carbon if it accepts a pair more easily than it gives one.
-    if part
-        .nucleophile_cost()
-        .energy()
-        .is_some_and(|taking| taking + 0.1 < cost)
+    let anion = in_anion(pi, atom);
+    // Skip the carbon if it accepts a pair more easily than it gives one. A
+    // carbon of an anionic system does not accept a pair.
+    if !anion
+        && part
+            .nucleophile_cost()
+            .energy()
+            .is_some_and(|taking| taking + 0.1 < cost)
     {
         return;
     }
@@ -628,9 +716,11 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         || atom
             .bonds()
             .any(|(bond, to)| bond.order() != BondOrder::Single && pushed(to));
+    // The kind does not depend on the resonance form: every carbon of a
+    // non-aromatic anionic system is a carbanion.
     let kind = match () {
-        () if matches!(part.gives, Gives::Pair { .. }) => SiteKind::Carbanion,
         () if aromatic => SiteKind::AromaticCarbon,
+        () if anion => SiteKind::Carbanion,
         () if donor => SiteKind::ActivatedPiBond,
         () => SiteKind::PiBond,
     };
@@ -651,10 +741,15 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     if !matches!(atom.element, Element::Carbon | Element::Boron) {
         return;
     }
+    // An anion does not accept a pair.
+    if in_anion(pi, atom) {
+        return;
+    }
     let Some((system, part, cost)) = taking(pi, atom) else {
         return;
     };
     let aromatic = atom.in_aromatic_ring(Aromaticity::default());
+    let cation = is_cation(system, atom.molecule());
     // A system with acceptors at both ends, as in a maleimide or a
     // quinone, has a lower LUMO than its addition cost shows.
     let low = system.lumo.map_or(0.0, |lumo| (lumo + 0.3).max(0.0));
@@ -665,7 +760,25 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         .map(|(bond, to)| (bond.order(), to))
         .collect();
     let to = |element| partners.iter().any(|(_, to)| is(*to, element));
+    // In a cationic system, the kind does not depend on the atom that the
+    // input writes the charge on. A carbon bonded to a nitrogen of the
+    // system is an imine carbon, as in an iminium or an amidinium ion. A
+    // carbon of an aromatic ring is an electron-poor aromatic carbon, as in
+    // tropylium. Any other carbon that has no C=O is an empty orbital.
+    let in_system = |other: AtomRef<'_>| system.atoms.iter().any(|part| part.atom == other.id());
+    let to_neutral_oxygen = partners
+        .iter()
+        .any(|(_, to)| is(*to, Element::Oxygen) && to.charge == 0);
     let kind = match () {
+        () if cation && aromatic => SiteKind::ElectronPoorArene,
+        () if cation
+            && atom
+                .neighbours()
+                .any(|to| is(to, Element::Nitrogen) && in_system(to)) =>
+        {
+            SiteKind::Imine
+        }
+        () if cation && !to_neutral_oxygen => SiteKind::EmptyOrbital,
         () if matches!(part.gives, Gives::Nothing { .. }) => SiteKind::EmptyOrbital,
         () if aromatic => SiteKind::ElectronPoorArene,
         () if to(Element::Oxygen) => SiteKind::Carbonyl,
@@ -711,7 +824,7 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     // A cation accepts a pair much more easily than its π energy shows,
     // because no charges separate. The effect is large on the charged
     // atom, and smaller on aromatic ring carbons that share the charge.
-    if is_cation(system, atom.molecule()) {
+    if cation {
         scale += if aromatic { 8.0 } else { 20.0 };
     }
     match kind {

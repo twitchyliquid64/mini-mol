@@ -159,6 +159,60 @@ fn the_sulfur_of_sulfite_is_a_soft_nucleophile() {
 }
 
 #[test]
+fn the_charge_of_an_oxo_anion_belongs_to_the_sulfur() {
+    // The sulfur of sulfite and of a sulfinate gets the value of an anion,
+    // so it scores above the oxygens.
+    for input in ["[O-]S([O-])=O", "CS(=O)[O-]"] {
+        let oxygen = score(input, 2, Nucleophile);
+        assert!(score(input, 1, Nucleophile) > oxygen, "{input}");
+    }
+    // Thiosulfate reacts at the terminal sulfur, written as S⁻ or as S=S.
+    for input in ["[O-]S(=O)(=O)[S-]", "[O-]S([O-])(=O)=S"] {
+        assert_eq!(best(input, Nucleophile), (4, SiteKind::LonePair), "{input}");
+    }
+    assert_eq!(
+        score("[O-]S(=O)(=O)[S-]", 4, Nucleophile),
+        score("[O-]S([O-])(=O)=S", 4, Nucleophile)
+    );
+    // SO₂ is an electrophile. Its sulfur has no lone-pair site.
+    assert!(sites("O=S=O").nucleophiles.is_empty());
+}
+
+#[test]
+fn a_cation_has_one_kind_in_every_resonance_form() {
+    let kinds = |input: &str| -> Vec<(usize, SiteKind)> {
+        sites(input)
+            .electrophiles
+            .iter()
+            .map(|site| (site.atom.index(), site.kind))
+            .collect()
+    };
+    // Tropylium, with the charge on three different carbons.
+    for input in ["[CH+]1C=CC=CC=C1", "C1=C[CH+]C=CC=C1", "C1=CC=C[CH+]C=C1"] {
+        let found = kinds(input);
+        assert_eq!(found.len(), 7, "{input}");
+        assert!(
+            found
+                .iter()
+                .all(|(_, kind)| *kind == SiteKind::ElectronPoorArene),
+            "{input}"
+        );
+    }
+    // The ends of an allyl cation are both empty orbitals.
+    for input in ["C=C[CH2+]", "[CH2+]C=C"] {
+        let found = kinds(input);
+        assert!(found.contains(&(0, SiteKind::EmptyOrbital)), "{input}");
+        assert!(found.contains(&(2, SiteKind::EmptyOrbital)), "{input}");
+    }
+    // An amidinium ion is an imine carbon, and its nitrogens give their
+    // pairs to the cation, so they are not nucleophiles.
+    for input in ["NC(C)=[NH2+]", "[NH2+]=C(C)N"] {
+        assert_eq!(kinds(input), vec![(1, SiteKind::Imine)], "{input}");
+        assert!(sites(input).nucleophiles.is_empty(), "{input}");
+    }
+}
+
+#[test]
 fn electron_withdrawing_groups_lower_the_nucleophile_score() {
     // A sulfonamide nitrogen scores lower than an amine nitrogen.
     assert!(score("CS(=O)(=O)NC", 4, Nucleophile) < score("CNC", 1, Nucleophile) - 0.3);
