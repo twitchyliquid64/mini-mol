@@ -847,7 +847,11 @@ fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         - 25.0
             * (cost - 1.17 - 0.6 * low
                 + match atom.hybridisation() {
-                    _ if aromatic => -0.5,
+                    // The model makes an aromatic carbon too unreactive. The
+                    // correction is larger in a cation, whose ring carbons
+                    // share the charge.
+                    _ if aromatic && cation => -0.5,
+                    _ if aromatic => -0.2,
                     // The model makes a triple-bond carbon, or the central
                     // carbon of C=C=O, too reactive.
                     Some(Hybridisation::Sp) => 0.5,

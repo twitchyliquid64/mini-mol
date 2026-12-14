@@ -639,8 +639,9 @@ const DEVIATIONS: &[(&str, &str)] = &[
          of benzaldehyde is 7 units above that of cyclohexanone",
     ),
     (
-        "1,3,5-trinitrobenzene",
-        "the aromatic correction (−0.5 in the cost) makes an electron-poor arene too reactive",
+        "4,6-dinitrobenzofurazan",
+        "the Hückel model does not see how strongly the furazan ring withdraws electrons. The \
+         estimate (−12.1) is that of a nitroarene with a weaker acceptor",
     ),
 ];
 
@@ -676,11 +677,6 @@ const STERIC: &str = "the model puts the position ortho to a substituent, or bet
      substituents, above the position that the database means. The score ignores steric \
      hindrance";
 
-/// The reason that an acceptor with a phenyl group on the β carbon reacts
-/// at the ring.
-const RING: &str = "a carbon of the phenyl ring scores above the β carbon. The aromatic correction \
-     (−0.5 in the cost) applies to the ring carbons, which share the π system of the acceptor";
-
 /// The species whose strongest site is not the atom of the parameter, in
 /// the order of [`SPECIES`], with the reason.
 const OTHER_SITES: &[(&str, &str)] = &[
@@ -708,15 +704,11 @@ const OTHER_SITES: &[(&str, &str)] = &[
         "the carbon at the far end of the C=C, which has the phenyl group, scores above the \
          carbon of the C=N. One resonance form puts the positive charge on each of them",
     ),
-    ("ethyl cinnamate", RING),
-    ("chalcone", RING),
     (
         "ethenesulfonyl fluoride",
         "the sulfur scores above the β carbon. The value of a sulfonyl fluoride (−14) is too high \
          for the carbanions of the database, which add to the β carbon",
     ),
-    ("diethyl benzylidenemalonate", RING),
-    ("benzylidenemalononitrile", RING),
 ];
 
 #[test]
