@@ -1,0 +1,195 @@
+//! `reagent`, `solvent_class` and `Conditions`.
+
+use mm_parse::smiles;
+use mm_react::{
+    Conditions, Hardness, KnownReagent, Reagent, ReagentRole, SolventClass, Strength, Temperature,
+    reagent, solvent_class,
+};
+
+use ReagentRole::{Base, BronstedAcid, Nucleophile};
+use Strength::{Moderate, Strong, Weak};
+
+fn of(input: &str) -> Reagent {
+    let mol = smiles::parse(input)
+        .unwrap_or_else(|e| panic!("{input}: {e}"))
+        .into_molecule();
+    reagent(&mol).unwrap()
+}
+
+/// The sum of the formal charges of `input`.
+fn charge(input: &str) -> i32 {
+    let mol = smiles::parse(input).unwrap().into_molecule();
+    mol.atoms().map(|atom| i32::from(atom.charge)).sum()
+}
+
+#[test]
+fn each_row_is_found_with_and_without_a_counter_ion() {
+    let all: Vec<KnownReagent> = KnownReagent::all().collect();
+    for (at, known) in all.iter().enumerate() {
+        assert!(!all[..at].contains(known), "{known:?} has two rows");
+    }
+    for known in all {
+        let input = known.smiles();
+        assert_eq!(of(input).known(), Some(known), "{input}");
+        let missing = usize::try_from(-charge(input)).unwrap_or(0);
+        if missing == 0 {
+            continue;
+        }
+        for metal in ["[Na+]", "[Li+]", "[K+]"] {
+            let salt = format!("{input}{}", format!(".{metal}").repeat(missing));
+            let found = of(&salt);
+            assert_eq!(found.known(), Some(known), "{salt}");
+            assert_eq!(found.spectators().len(), missing, "{salt}");
+        }
+    }
+}
+
+#[test]
+fn a_covalent_bond_to_sodium_is_read_as_ionic() {
+    let covalent = of("CCO[Na]");
+    let ions = of("[Na+].[O-]CC");
+    assert_eq!(covalent.known(), Some(KnownReagent::SodiumEthoxide));
+    assert_eq!(covalent.roles(), ions.roles());
+    assert_eq!(covalent.spectators()[0].index(), 3);
+    assert_eq!(ions.spectators()[0].index(), 0);
+    assert_eq!(of("[NaH]").known(), Some(KnownReagent::SodiumHydride));
+    assert_eq!(of("CC#C[Na]").roles(), of("CC#[C-].[Na+]").roles());
+}
+
+#[test]
+fn tert_butoxide_is_a_bulky_strong_base() {
+    for input in ["CC(C)(C)O[K]", "CC(C)(C)[O-].[K+]"] {
+        assert!(
+            of(input).roles().contains(&Base {
+                strength: Strong,
+                bulky: true
+            }),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn butyllithium_is_a_strong_base_and_a_nucleophile() {
+    let found = of("CCCC[Li]");
+    assert_eq!(found.known(), Some(KnownReagent::Butyllithium));
+    assert!(found.spectators().is_empty());
+    assert!(found.roles().contains(&Base {
+        strength: Strong,
+        bulky: false
+    }));
+    assert!(
+        found
+            .roles()
+            .iter()
+            .any(|role| matches!(role, Nucleophile { .. }))
+    );
+}
+
+#[test]
+fn a_reagent_not_in_the_table_gets_its_roles_from_its_sites() {
+    let base = |input: &str| {
+        of(input)
+            .roles()
+            .iter()
+            .find_map(|role| match *role {
+                Base { strength, bulky } => Some((strength, bulky)),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{input}: no base"))
+    };
+    // Triethylamine.
+    assert_eq!(of("CCN(CC)CC").known(), None);
+    assert_eq!(base("CCN(CC)CC"), (Moderate, false));
+    // Diisopropylethylamine (Hünig's base) is hindered.
+    assert_eq!(base("CCN(C(C)C)C(C)C"), (Moderate, true));
+    // Pyridine and 2,6-lutidine.
+    assert_eq!(base("c1ccncc1"), (Weak, false));
+    assert_eq!(base("Cc1cccc(C)n1"), (Weak, true));
+    // Sodium acetate.
+    assert_eq!(base("CC(=O)[O-].[Na+]"), (Weak, false));
+    // Isopropylmagnesium bromide: the carbon keeps its bond to magnesium.
+    assert_eq!(base("CC(C)[Mg]Br"), (Strong, false));
+
+    let acid = |input: &str| {
+        of(input).roles().iter().find_map(|role| match *role {
+            BronstedAcid { strength } => Some(strength),
+            _ => None,
+        })
+    };
+    assert_eq!(acid("CC(=O)O"), Some(Moderate));
+    assert_eq!(acid("Oc1ccccc1"), Some(Weak));
+    assert_eq!(acid("CS(=O)(=O)O"), Some(Strong));
+    // Ethanol is not an acid by the limits of `Strength`.
+    assert_eq!(acid("CCO"), None);
+
+    let nucleophile = |input: &str| {
+        of(input).roles().iter().find_map(|role| match *role {
+            Nucleophile { strength, hardness } => Some((strength, hardness)),
+            _ => None,
+        })
+    };
+    assert_eq!(nucleophile("CC[S-].[Na+]"), Some((Strong, Hardness::Soft)));
+    assert_eq!(
+        nucleophile("[Br-].[Na+]"),
+        Some((Moderate, Hardness::Borderline))
+    );
+    assert_eq!(nucleophile("CCN"), Some((Strong, Hardness::Hard)));
+    assert_eq!(nucleophile("CCCC"), None);
+}
+
+#[test]
+fn a_quaternary_ammonium_ion_is_a_spectator() {
+    let found = of("CCCC[N+](CCCC)(CCCC)CCCC.[Br-]");
+    assert_eq!(found.spectators().len(), 17);
+    assert_eq!(
+        found.roles(),
+        [Nucleophile {
+            strength: Moderate,
+            hardness: Hardness::Borderline
+        }]
+    );
+}
+
+#[test]
+fn the_strengths_are_ordered() {
+    assert!(Weak < Moderate && Moderate < Strong);
+    assert!(Temperature::Cold < Temperature::Ambient);
+    assert!(Temperature::Ambient < Temperature::Heated);
+}
+
+#[test]
+fn the_default_conditions_state_nothing() {
+    let conditions = Conditions::default();
+    assert_eq!(conditions.solvent, None);
+    assert_eq!(conditions.temperature, Temperature::Ambient);
+    assert!(!conditions.light);
+}
+
+#[test]
+fn the_class_of_a_solvent() {
+    let class = |input: &str| solvent_class(&smiles::parse(input).unwrap().into_molecule());
+    assert_eq!(class("O"), Some(SolventClass::Protic));
+    assert_eq!(class("CS(C)=O"), Some(SolventClass::PolarAprotic));
+    assert_eq!(class("CN(C)C=O"), Some(SolventClass::PolarAprotic));
+    assert_eq!(class("C1CCOC1"), Some(SolventClass::Nonpolar));
+    assert_eq!(class("CCCCCC"), Some(SolventClass::Nonpolar));
+    // Not in the table.
+    assert_eq!(class("CCCCO"), Some(SolventClass::Protic));
+    assert_eq!(class("CCCCCCC"), None);
+}
+
+#[test]
+fn the_strength_of_a_nucleophile_not_in_the_table() {
+    let strength = |input: &str| {
+        of(input).roles().iter().find_map(|role| match *role {
+            Nucleophile { strength, .. } => Some(strength),
+            _ => None,
+        })
+    };
+    assert_eq!(strength("[Cl-].[Na+]"), Some(Moderate));
+    assert_eq!(strength("CC(=O)[O-].[Na+]"), Some(Moderate));
+    assert_eq!(strength("O"), Some(Weak));
+    assert_eq!(strength("[F-].[K+]"), Some(Weak));
+    assert_eq!(strength("CC(C)=O"), None);
+}

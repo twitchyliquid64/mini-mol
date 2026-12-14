@@ -11,21 +11,24 @@
 //!
 //! - [`reactive_sites`] finds the atoms that are likely nucleophiles and
 //!   electrophiles.
+//! - Each [`ReactiveSite`] has a [`Hardness`] in the hard and soft
+//!   acid–base model.
+//! - [`acidity`] finds the acids and the bases, with a pKa for each.
+//! - [`carbons`] gives the environment of each carbon: its class, and for a
+//!   saturated carbon its substitution, adjacent groups and bridgeheads.
+//! - [`leaving_groups`] finds the groups that can leave from a saturated
+//!   carbon, with the pKa of their conjugate acids and their β carbons.
+//! - [`alkenes`] and [`dienes`] give the substitution and the polarity of
+//!   each C=C, and whether each conjugated diene can be s-cis.
 //! - [`substituents`] gives the effect of each substituent of an aromatic
 //!   ring on electrophilic aromatic substitution.
 //! - [`ring_closures`] finds the rings that a nucleophile and an
 //!   electrophile of one molecule can close, and classifies them by
 //!   Baldwin's rules.
 //! - [`distinct`] keeps one fact for each symmetry class of atoms.
-//! - [`carbons`] gives the environment of each carbon: its class, and for a
-//!   saturated carbon its substitution, adjacent groups and bridgeheads.
-//! - [`alkenes`] and [`dienes`] give the substitution and the polarity of
-//!   each C=C, and whether each conjugated diene can be s-cis.
-//! - [`leaving_groups`] finds the groups that can leave from a saturated
-//!   carbon, with the pKa of their conjugate acids and their β carbons.
-//! - [`acidity`] finds the acids and the bases, with a pKa for each.
-//! - Each [`ReactiveSite`] has a [`Hardness`] in the hard and soft
-//!   acid–base model.
+//! - [`reagent`] finds the roles of a reagent, and [`solvent_class`] the
+//!   class of a solvent. [`Conditions`] states the other conditions of a
+//!   reaction.
 //!
 //! # How the facts reach the rules
 //!
@@ -92,21 +95,28 @@ mod acidity;
 mod arene;
 mod carbon;
 mod closure;
+mod conditions;
 mod data;
 mod leaving;
 mod pi;
 mod reactant;
 mod reactivity;
+mod reagent;
 mod symmetry;
 
 pub use acidity::{Acid, AcidClass, Acidity, Base, BaseClass, acidity};
 pub use arene::{Directs, RingEffect, Substituent, substituents};
 pub use carbon::{Adjacent, Carbon, Saturated, Substitution, carbons};
 pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};
+pub use conditions::{Conditions, SolventClass, Temperature, solvent_class};
 pub use leaving::{
     Activation, AntiHydrogen, BetaCarbon, LeavingGroup, LeavingGroupKind, leaving_groups,
 };
 pub use pi::{Alkene, AlkeneSubstitution, Diene, Polarity, SCis, alkenes, dienes};
 pub use reactant::Reactant;
 pub use reactivity::{Hardness, ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
+pub use reagent::{
+    HydrideStrength, KnownReagent, OxidantKind, Reagent, ReagentRole, ReductantKind, Strength,
+    reagent,
+};
 pub use symmetry::distinct;

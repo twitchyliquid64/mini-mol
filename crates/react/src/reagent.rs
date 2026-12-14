@@ -1,0 +1,583 @@
+//! The roles of a reagent: [`reagent`].
+
+use std::sync::LazyLock;
+
+use mm_algo::{Pka, components};
+use mm_core::{
+    Atom, AtomId, AtomMap, AtomRef, BondEdit, BondRef, Element, Hydrogens, Molecule,
+    MoleculeBuilder, UnknownHydrogens,
+};
+use mm_parse::smiles;
+
+use crate::data::reagents::REAGENTS;
+use crate::reactivity::{Hardness, Role, SiteKind, reactive_sites};
+use crate::{Reactant, acidity};
+
+/// The strength of a base, a nucleophile or a Brønsted acid.
+///
+/// The order is from weak to strong. [`Strength::of_base`],
+/// [`Strength::of_acid`] and [`Strength::of_nucleophile`] give the limits
+/// for a reagent that is not in the table of named reagents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Strength {
+    Weak,
+    Moderate,
+    Strong,
+}
+
+impl Strength {
+    /// Returns the strength of a base from the pKa of its conjugate acid,
+    /// or `None` if the pKa is below 3 and the atom is not a useful base.
+    ///
+    /// - `Strong`: 14 or more. Hydroxide, alkoxides, amide ions,
+    ///   carbanions and the hydride ion.
+    /// - `Moderate`: from 7 to 14. Amines and phenoxides.
+    /// - `Weak`: from 3 to 7. Carboxylates, pyridines and anilines.
+    pub fn of_base(conjugate_acid: Pka) -> Option<Strength> {
+        match conjugate_acid.value() {
+            pka if pka >= 14.0 => Some(Strength::Strong),
+            pka if pka >= 7.0 => Some(Strength::Moderate),
+            pka if pka >= 3.0 => Some(Strength::Weak),
+            _ => None,
+        }
+    }
+
+    /// Returns the strength of a Brønsted acid from its pKa, or `None` if
+    /// the pKa is 11 or more and the molecule is not a useful acid.
+    ///
+    /// - `Strong`: below 1. The hydrogen halides except HF, sulfonic acids
+    ///   and the hydronium ion.
+    /// - `Moderate`: from 1 to 7. Carboxylic acids, phosphoric acid and
+    ///   HF.
+    /// - `Weak`: from 7 to 11. Phenols, thiols, β-diketones and ammonium
+    ///   ions.
+    ///
+    /// Water and alcohols (pKa 14 and above) are not acids by this rule.
+    pub fn of_acid(pka: Pka) -> Option<Strength> {
+        match pka.value() {
+            pka if pka < 1.0 => Some(Strength::Strong),
+            pka if pka < 7.0 => Some(Strength::Moderate),
+            pka if pka < 11.0 => Some(Strength::Weak),
+            _ => None,
+        }
+    }
+
+    /// Returns the strength of a nucleophile from the score of its site in
+    /// [`reactive_sites`], or `None` if the score is below 0.4.
+    ///
+    /// - `Strong`: 0.7 or more. Thiolates, alkoxides, amines, the iodide
+    ///   ion and carbanions.
+    /// - `Moderate`: from 0.5 to 0.7. The bromide and chloride ions,
+    ///   carboxylates.
+    /// - `Weak`: from 0.4 to 0.5. Water, alcohols, ethers and the fluoride
+    ///   ion.
+    pub fn of_nucleophile(score: f64) -> Option<Strength> {
+        match score {
+            score if score >= 0.7 => Some(Strength::Strong),
+            score if score >= 0.5 => Some(Strength::Moderate),
+            score if score >= 0.4 => Some(Strength::Weak),
+            _ => None,
+        }
+    }
+}
+
+/// The strength of a hydride donor, by the groups that it reduces.
+///
+/// The order is from weak to strong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum HydrideStrength {
+    /// Reduces an iminium ion faster than a ketone, as in a reductive
+    /// amination: sodium cyanoborohydride, sodium triacetoxyborohydride.
+    Weak,
+    /// Reduces an aldehyde and a ketone, but not an ester or an amide:
+    /// sodium borohydride.
+    Moderate,
+    /// Reduces an ester, a carboxylic acid and an amide: lithium aluminium
+    /// hydride, DIBAL.
+    Strong,
+}
+
+/// The kind of an oxidant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OxidantKind {
+    /// Oxidises a primary alcohol to an aldehyde and stops there: PCC.
+    Mild,
+    /// Oxidises a primary alcohol or an aldehyde to a carboxylic acid:
+    /// chromic acid, dichromate, permanganate.
+    Strong,
+    /// Gives an epoxide from a C=C: a peroxy acid such as mCPBA.
+    Epoxidation,
+    /// Gives a 1,2-diol from a C=C with syn addition: osmium tetroxide,
+    /// cold permanganate.
+    Dihydroxylation,
+    /// Cuts a C=C into two C=O: ozone.
+    Ozonolysis,
+}
+
+/// The kind of a reductant that is not a hydride donor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ReductantKind {
+    /// Adds hydrogen to a π bond with a metal catalyst: hydrogen gas.
+    Hydrogenation,
+    /// Gives electrons from a metal in liquid ammonia: lithium, sodium,
+    /// potassium.
+    DissolvingMetal,
+    /// Takes an oxygen atom, as in the work-up of an ozonide: dimethyl
+    /// sulfide, triphenylphosphine.
+    OxygenAcceptor,
+}
+
+/// The role of a reagent in a reaction. A reagent can have several roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ReagentRole {
+    /// Removes a hydrogen ion. `bulky` is true if the basic atom is
+    /// hindered, which favours the less substituted alkene in an
+    /// elimination.
+    Base { strength: Strength, bulky: bool },
+    /// Gives an electron pair to an electrophile.
+    Nucleophile {
+        strength: Strength,
+        hardness: Hardness,
+    },
+    /// Gives a hydrogen ion.
+    BronstedAcid { strength: Strength },
+    /// Accepts an electron pair into an empty orbital.
+    LewisAcid,
+    /// Gives a hydride ion.
+    HydrideDonor(HydrideStrength),
+    /// Takes electrons from the substrate.
+    Oxidant(OxidantKind),
+    /// Gives electrons to the substrate, but not as a hydride ion.
+    Reductant(ReductantKind),
+    /// Gives an electrophilic or a radical halogen atom: Br₂, NBS.
+    HalogenSource,
+    /// Gives radicals when it is heated or irradiated: AIBN, benzoyl
+    /// peroxide. The reagent itself has no unpaired electrons.
+    RadicalInitiator,
+}
+
+/// A reagent of the table of named reagents. The name of the variant is the
+/// usual form of the reagent. The counter-ion is ignored, so the variant
+/// also stands for the same ion with another counter-ion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum KnownReagent {
+    SodiumBorohydride,
+    SodiumCyanoborohydride,
+    SodiumTriacetoxyborohydride,
+    LithiumAluminiumHydride,
+    /// Diisobutylaluminium hydride.
+    Dibal,
+    SodiumHydride,
+    /// Lithium diisopropylamide.
+    Lda,
+    PotassiumTertButoxide,
+    SodiumEthoxide,
+    SodiumMethoxide,
+    SodiumHydroxide,
+    SodiumAmide,
+    Butyllithium,
+    /// 1,8-Diazabicyclo[5.4.0]undec-7-ene.
+    Dbu,
+    PotassiumCarbonate,
+    SodiumBicarbonate,
+    SodiumCyanide,
+    SodiumAzide,
+    SodiumIodide,
+    SulfuricAcid,
+    /// para-Toluenesulfonic acid.
+    TosicAcid,
+    TrifluoroaceticAcid,
+    HydrogenChloride,
+    HydrogenBromide,
+    AluminiumChloride,
+    IronTribromide,
+    BoronTrifluoride,
+    Borane,
+    /// Pyridinium chlorochromate.
+    Pcc,
+    ChromiumTrioxide,
+    PotassiumDichromate,
+    PotassiumPermanganate,
+    /// meta-Chloroperoxybenzoic acid.
+    Mcpba,
+    OsmiumTetroxide,
+    Ozone,
+    Bromine,
+    Chlorine,
+    Iodine,
+    /// N-Bromosuccinimide.
+    Nbs,
+    /// N-Chlorosuccinimide.
+    Ncs,
+    /// Azobisisobutyronitrile.
+    Aibn,
+    BenzoylPeroxide,
+    Hydrogen,
+    Lithium,
+    Sodium,
+    Potassium,
+    DimethylSulfide,
+    Triphenylphosphine,
+}
+
+impl KnownReagent {
+    /// Returns the reagents of the table, in the order of the table.
+    pub fn all() -> impl Iterator<Item = KnownReagent> {
+        REAGENTS.iter().map(|&(known, _, _)| known)
+    }
+
+    /// Returns the SMILES of the reagent in the table, without its
+    /// spectator ions.
+    pub fn smiles(self) -> &'static str {
+        REAGENTS
+            .iter()
+            .find(|&&(known, _, _)| known == self)
+            .map(|&(_, input, _)| input)
+            .expect("the table has a row for each reagent")
+    }
+
+    /// Returns the name of the reagent, for example `sodium borohydride`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            KnownReagent::SodiumBorohydride => "sodium borohydride",
+            KnownReagent::SodiumCyanoborohydride => "sodium cyanoborohydride",
+            KnownReagent::SodiumTriacetoxyborohydride => "sodium triacetoxyborohydride",
+            KnownReagent::LithiumAluminiumHydride => "lithium aluminium hydride",
+            KnownReagent::Dibal => "DIBAL",
+            KnownReagent::SodiumHydride => "sodium hydride",
+            KnownReagent::Lda => "LDA",
+            KnownReagent::PotassiumTertButoxide => "potassium tert-butoxide",
+            KnownReagent::SodiumEthoxide => "sodium ethoxide",
+            KnownReagent::SodiumMethoxide => "sodium methoxide",
+            KnownReagent::SodiumHydroxide => "sodium hydroxide",
+            KnownReagent::SodiumAmide => "sodium amide",
+            KnownReagent::Butyllithium => "butyllithium",
+            KnownReagent::Dbu => "DBU",
+            KnownReagent::PotassiumCarbonate => "potassium carbonate",
+            KnownReagent::SodiumBicarbonate => "sodium bicarbonate",
+            KnownReagent::SodiumCyanide => "sodium cyanide",
+            KnownReagent::SodiumAzide => "sodium azide",
+            KnownReagent::SodiumIodide => "sodium iodide",
+            KnownReagent::SulfuricAcid => "sulfuric acid",
+            KnownReagent::TosicAcid => "tosic acid",
+            KnownReagent::TrifluoroaceticAcid => "trifluoroacetic acid",
+            KnownReagent::HydrogenChloride => "hydrogen chloride",
+            KnownReagent::HydrogenBromide => "hydrogen bromide",
+            KnownReagent::AluminiumChloride => "aluminium chloride",
+            KnownReagent::IronTribromide => "iron(III) bromide",
+            KnownReagent::BoronTrifluoride => "boron trifluoride",
+            KnownReagent::Borane => "borane",
+            KnownReagent::Pcc => "PCC",
+            KnownReagent::ChromiumTrioxide => "chromium trioxide",
+            KnownReagent::PotassiumDichromate => "potassium dichromate",
+            KnownReagent::PotassiumPermanganate => "potassium permanganate",
+            KnownReagent::Mcpba => "mCPBA",
+            KnownReagent::OsmiumTetroxide => "osmium tetroxide",
+            KnownReagent::Ozone => "ozone",
+            KnownReagent::Bromine => "bromine",
+            KnownReagent::Chlorine => "chlorine",
+            KnownReagent::Iodine => "iodine",
+            KnownReagent::Nbs => "NBS",
+            KnownReagent::Ncs => "NCS",
+            KnownReagent::Aibn => "AIBN",
+            KnownReagent::BenzoylPeroxide => "benzoyl peroxide",
+            KnownReagent::Hydrogen => "hydrogen",
+            KnownReagent::Lithium => "lithium",
+            KnownReagent::Sodium => "sodium",
+            KnownReagent::Potassium => "potassium",
+            KnownReagent::DimethylSulfide => "dimethyl sulfide",
+            KnownReagent::Triphenylphosphine => "triphenylphosphine",
+        }
+    }
+}
+
+/// The roles of a reagent, as [`reagent`] returns them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reagent {
+    known: Option<KnownReagent>,
+    roles: Vec<ReagentRole>,
+    spectators: Vec<AtomId>,
+}
+
+impl Reagent {
+    /// Returns the reagent, if it is in the table of named reagents.
+    pub fn known(&self) -> Option<KnownReagent> {
+        self.known
+    }
+
+    /// Returns the roles of the reagent.
+    pub fn roles(&self) -> &[ReagentRole] {
+        &self.roles
+    }
+
+    /// Returns the atoms of the ions that take no part, in order of atom.
+    pub fn spectators(&self) -> &[AtomId] {
+        &self.spectators
+    }
+}
+
+/// Returns the roles of the reagent `molecule`.
+///
+/// # Spectator ions
+///
+/// First, these rules read the ions of the reagent:
+///
+/// - A bond from a metal of group 1 or group 2 to nitrogen, oxygen,
+///   sulfur or a halogen is ionic. The metal gets a positive charge and the
+///   other atom a negative charge. `CCO[Na]` is therefore read as
+///   `CC[O-].[Na+]`.
+/// - A bond from such a metal to carbon is ionic, except for a bond from
+///   lithium or magnesium. The carbon of butyllithium or of a Grignard
+///   reagent keeps its bond, and is a carbanion equivalent.
+/// - The hydrogens of such a metal are hydride ions: `[NaH]` is read as
+///   `[Na+].[H-]`.
+///
+/// Then a monatomic cation of a group 1 or group 2 metal is a spectator ion,
+/// and so is a quaternary ammonium ion with four carbon neighbours.
+///
+/// # Roles
+///
+/// The reagent without its spectator ions is compared with each row of the
+/// table of named reagents by [`Molecule::is_same_molecule`]. The
+/// counter-ion is therefore ignored: lithium borohydride is
+/// [`KnownReagent::SodiumBorohydride`]. The roles of a named reagent come
+/// from the table.
+///
+/// A reagent that is not in the table gets its roles from [`acidity`] and
+/// [`reactive_sites`], with the limits of [`Strength`]:
+///
+/// - a base from the pKa of the conjugate acid of its strongest base;
+/// - a nucleophile from the score of its strongest nucleophile. A carbon
+///   that becomes a nucleophile only after a base removes its hydrogen
+///   ([`SiteKind::AlphaCarbon`]) does not count;
+/// - a Brønsted acid from its lowest pKa.
+///
+/// A base is bulky if a neighbour of the basic atom is a carbon with three
+/// other carbon neighbours, or if two neighbours are carbons with two or
+/// more other carbon neighbours each.
+///
+/// # Errors
+///
+/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is
+/// unknown.
+///
+/// ```
+/// use mm_react::{KnownReagent, ReagentRole, Strength, reagent};
+///
+/// let lialh4 = mm_parse::smiles::parse("[Li+].[AlH4-]").unwrap().into_molecule();
+/// let found = reagent(&lialh4).unwrap();
+/// assert_eq!(found.known(), Some(KnownReagent::LithiumAluminiumHydride));
+/// assert_eq!(found.spectators().len(), 1);
+///
+/// // Triethylamine is not in the table.
+/// let et3n = mm_parse::smiles::parse("CCN(CC)CC").unwrap().into_molecule();
+/// let found = reagent(&et3n).unwrap();
+/// assert_eq!(found.known(), None);
+/// assert!(found.roles().contains(&ReagentRole::Base {
+///     strength: Strength::Moderate,
+///     bulky: false,
+/// }));
+/// ```
+pub fn reagent(molecule: &Molecule) -> Result<Reagent, UnknownHydrogens> {
+    molecule.check_hydrogens()?;
+    let ions = ionised(molecule);
+    let spectator = spectators(&ions);
+    let mut b = MoleculeBuilder::new();
+    b.append(&ions, |atom| (!spectator[atom.id()]).then_some(*atom));
+    let rest = b
+        .build(Hydrogens::AsStated)
+        .expect("a copy of whole components of a valid molecule is valid");
+    let known = KNOWN
+        .iter()
+        .find(|(_, row, _)| row.is_same_molecule(&rest))
+        .map(|&(known, _, roles)| (known, roles));
+    let roles = match known {
+        Some((_, roles)) => roles.to_vec(),
+        None => derived_roles(&rest),
+    };
+    Ok(Reagent {
+        known: known.map(|(known, _)| known),
+        roles,
+        spectators: molecule
+            .atoms()
+            .map(|atom| atom.id())
+            .filter(|&id| spectator[id])
+            .collect(),
+    })
+}
+
+/// The rows of the table of named reagents, with each SMILES read.
+static KNOWN: LazyLock<Vec<(KnownReagent, Molecule, &'static [ReagentRole])>> =
+    LazyLock::new(|| {
+        REAGENTS
+            .iter()
+            .map(|&(known, input, roles)| {
+                let molecule = smiles::parse(input)
+                    .unwrap_or_else(|error| panic!("the SMILES of {known:?} is not valid: {error}"))
+                    .into_molecule();
+                (known, molecule, roles)
+            })
+            .collect()
+    });
+
+/// Returns `true` for a metal of group 1 or group 2.
+fn is_ionic_metal(atom: AtomRef<'_>) -> bool {
+    atom.element.is_metal() && matches!(atom.element.group().number(), 1 | 2)
+}
+
+/// Returns `true` if the bond from `metal` to `other` is ionic.
+fn is_ionic(metal: AtomRef<'_>, other: AtomRef<'_>) -> bool {
+    is_ionic_metal(metal)
+        && match other.element {
+            Element::Nitrogen
+            | Element::Oxygen
+            | Element::Sulfur
+            | Element::Fluorine
+            | Element::Chlorine
+            | Element::Bromine
+            | Element::Iodine => true,
+            Element::Carbon => !matches!(metal.element, Element::Lithium | Element::Magnesium),
+            _ => false,
+        }
+}
+
+fn is_ionic_bond(bond: BondRef<'_>) -> bool {
+    let (a, b) = bond.ends();
+    is_ionic(a, b) || is_ionic(b, a)
+}
+
+/// Returns `molecule` with each ionic bond to a metal removed and with the
+/// hydrogens of a metal as hydride ions. The atoms of `molecule` keep their
+/// ids. The hydride ions are added after them.
+fn ionised(molecule: &Molecule) -> Molecule {
+    // The change of the charge of each atom: one for each ionic bond, and
+    // one for each hydrogen of a metal.
+    let change = |atom: AtomRef<'_>| -> i8 {
+        let bonds = atom
+            .bonds()
+            .filter(|(bond, _)| is_ionic_bond(*bond))
+            .count();
+        let count = i8::try_from(bonds).expect("an atom has fewer than 128 bonds");
+        if is_ionic_metal(atom) {
+            count + hydrides(atom)
+        } else {
+            -count
+        }
+    };
+    let mut b = MoleculeBuilder::new();
+    b.append_with(
+        molecule,
+        |atom| {
+            Some(Atom {
+                charge: atom.charge + change(atom),
+                hydrogens: if is_ionic_metal(atom) {
+                    Some(0)
+                } else {
+                    atom.hydrogens
+                },
+                ..*atom
+            })
+        },
+        |bond| {
+            if is_ionic_bond(bond) {
+                BondEdit::Remove
+            } else {
+                BondEdit::Keep
+            }
+        },
+    );
+    let count: i8 = molecule.atoms().map(hydrides).sum();
+    (0..count).for_each(|_| {
+        b.add_atom(Atom {
+            element: Element::Hydrogen,
+            charge: -1,
+            isotope: None,
+            hydrogens: Some(0),
+        });
+    });
+    b.build(Hydrogens::AsStated)
+        .expect("removing bonds and adding single atoms keeps a molecule valid")
+}
+
+/// Returns the number of hydride ions that the implicit hydrogens of `atom`
+/// give.
+fn hydrides(atom: AtomRef<'_>) -> i8 {
+    if is_ionic_metal(atom) {
+        i8::try_from(atom.hydrogens.unwrap_or(0)).expect("an atom has fewer than 128 hydrogens")
+    } else {
+        0
+    }
+}
+
+/// Returns, for each atom of `ions`, whether it is in a spectator ion.
+fn spectators(ions: &Molecule) -> AtomMap<bool> {
+    let mut spectator = AtomMap::new(ions, false);
+    components(ions)
+        .into_iter()
+        .filter(|atoms| {
+            let charge: i32 = atoms
+                .iter()
+                .map(|&id| i32::from(ions.atom(id).charge))
+                .sum();
+            let quaternary = |id: AtomId| {
+                let atom = ions.atom(id);
+                atom.element == Element::Nitrogen
+                    && atom.charge == 1
+                    && atom.degree() == 4
+                    && atom.neighbours().all(|to| to.element == Element::Carbon)
+            };
+            match atoms.as_slice() {
+                [only] => is_ionic_metal(ions.atom(*only)) && charge > 0,
+                _ => charge == 1 && atoms.iter().any(|&id| quaternary(id)),
+            }
+        })
+        .flatten()
+        .for_each(|id| spectator[id] = true);
+    spectator
+}
+
+/// Returns the roles of a reagent that is not in the table.
+fn derived_roles(molecule: &Molecule) -> Vec<ReagentRole> {
+    let reactant = Reactant::new(molecule).expect("the hydrogen counts are known");
+    let found = acidity(&reactant);
+    let base = found.strongest_base().and_then(|base| {
+        Strength::of_base(base.conjugate_acid()).map(|strength| ReagentRole::Base {
+            strength,
+            bulky: is_bulky(molecule.atom(base.atom())),
+        })
+    });
+    let sites = reactive_sites(&reactant);
+    let nucleophile = sites
+        .of(Role::Nucleophile)
+        .iter()
+        .filter(|site| site.kind != SiteKind::AlphaCarbon)
+        .reduce(|best, site| if site.score > best.score { site } else { best })
+        .and_then(|site| {
+            Strength::of_nucleophile(site.score).map(|strength| ReagentRole::Nucleophile {
+                strength,
+                hardness: site.hardness,
+            })
+        });
+    let acid = found
+        .strongest_acid()
+        .and_then(|acid| Strength::of_acid(acid.pka()))
+        .map(|strength| ReagentRole::BronstedAcid { strength });
+    [base, nucleophile, acid].into_iter().flatten().collect()
+}
+
+/// Returns `true` if the basic atom `atom` is hindered by its neighbours.
+fn is_bulky(atom: AtomRef<'_>) -> bool {
+    // The number of carbon neighbours of each carbon neighbour of `atom`,
+    // other than `atom`.
+    let branches: Vec<usize> = atom
+        .heavy_neighbours()
+        .filter(|to| to.element == Element::Carbon)
+        .map(|carbon| {
+            carbon
+                .heavy_neighbours()
+                .filter(|to| *to != atom && to.element == Element::Carbon)
+                .count()
+        })
+        .collect();
+    branches.iter().any(|&n| n >= 3) || branches.iter().filter(|&&n| n >= 2).count() >= 2
+}
