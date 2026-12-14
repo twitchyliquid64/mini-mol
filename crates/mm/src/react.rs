@@ -268,9 +268,10 @@ fn role_text(role: ReagentRole) -> String {
         ReagentRole::HydrideDonor(strength) => vec![strength.name()],
         ReagentRole::Oxidant(kind) => vec![kind.name()],
         ReagentRole::Reductant(kind) => vec![kind.name()],
-        ReagentRole::LewisAcid | ReagentRole::HalogenSource | ReagentRole::RadicalInitiator => {
-            Vec::new()
-        }
+        ReagentRole::LewisAcid
+        | ReagentRole::HalogenSource
+        | ReagentRole::RadicalInitiator
+        | ReagentRole::Deoxyhalogenation => Vec::new(),
     };
     std::iter::once(role.name())
         .chain(details)

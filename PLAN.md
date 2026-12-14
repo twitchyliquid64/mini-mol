@@ -297,9 +297,9 @@ These remain from the reactivity perception plan.
   identical to its mirror image. cis- and trans-1,4-dimethylcyclohexane
   are therefore meso. RDKit agrees, but many textbooks do not call these
   molecules meso.
-- The table of reagents has no row for a Grignard reagent, Dess–Martin
-  periodinane, thionyl chloride or PBr3. A Grignard reagent gets its
-  roles from its sites.
+- A Grignard reagent other than the methyl, ethyl and phenyl rows gets
+  the roles of an organometallic carbon, not a name. PCl3, PCl5 and the
+  Appel and Swern reagents have no row.
 - Azoles other than imidazole (pyrazole, oxazole, thiazole) are not
   bases, and a 1,2,4-triazole gets the value of imidazole. The three
   tables give no water value for these bases. A carbanion other than an

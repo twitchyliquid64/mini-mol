@@ -87,6 +87,47 @@ fn butyllithium_is_a_strong_base_and_a_nucleophile() {
 }
 
 #[test]
+fn the_halide_of_a_grignard_reagent_is_a_spectator() {
+    for input in ["C[Mg]Cl", "C[Mg]Br", "C[Mg]I", "[Cl-].C[Mg+]"] {
+        let found = of(input);
+        assert_eq!(
+            found.known(),
+            Some(KnownReagent::MethylmagnesiumBromide),
+            "{input}"
+        );
+        assert_eq!(found.spectators().len(), 1, "{input}");
+    }
+    // A halide ion with no bond from magnesium to carbon is not a
+    // spectator.
+    assert!(of("[Br-].[Na+]").spectators().len() == 1);
+}
+
+#[test]
+fn an_unnamed_grignard_reagent_is_a_strong_base_and_nucleophile() {
+    let found = of("CC(C)[Mg]Br");
+    assert_eq!(found.known(), None);
+    assert!(found.roles().contains(&Base {
+        strength: Strong,
+        bulky: false
+    }));
+    assert!(found.roles().contains(&Nucleophile {
+        strength: Strong,
+        hardness: Hardness::Soft
+    }));
+}
+
+#[test]
+fn thionyl_chloride_and_pbr3_replace_an_oh_with_a_halogen() {
+    for input in ["O=S(Cl)Cl", "BrP(Br)Br"] {
+        assert_eq!(
+            of(input).roles(),
+            [ReagentRole::Deoxyhalogenation],
+            "{input}"
+        );
+    }
+}
+
+#[test]
 fn a_reagent_not_in_the_table_gets_its_roles_from_its_sites() {
     let base = |input: &str| {
         of(input)

@@ -80,6 +80,23 @@ pub(crate) const REAGENTS: &[(KnownReagent, &str, &[ReagentRole])] = &[
         "CCCC[Li]",
         &[base(Strong, false), nucleophile(Strong, Soft)],
     ),
+    // Grignard reagents. The halide ion is a spectator, so the row has
+    // only the cation.
+    (
+        MethylmagnesiumBromide,
+        "C[Mg+]",
+        &[base(Strong, false), nucleophile(Strong, Soft)],
+    ),
+    (
+        EthylmagnesiumBromide,
+        "CC[Mg+]",
+        &[base(Strong, false), nucleophile(Strong, Soft)],
+    ),
+    (
+        PhenylmagnesiumBromide,
+        "[Mg+]c1ccccc1",
+        &[base(Strong, false), nucleophile(Strong, Soft)],
+    ),
     (Dbu, "C1CCC2=NCCCN2CC1", &[base(Strong, false)]),
     (
         PotassiumCarbonate,
@@ -117,6 +134,11 @@ pub(crate) const REAGENTS: &[(KnownReagent, &str, &[ReagentRole])] = &[
         &[Oxidant(OxidantKind::Mild)],
     ),
     (
+        DessMartinPeriodinane,
+        "CC(=O)OI1(OC(C)=O)(OC(C)=O)OC(=O)c2ccccc21",
+        &[Oxidant(OxidantKind::Mild)],
+    ),
+    (
         ChromiumTrioxide,
         "O=[Cr](=O)=O",
         &[Oxidant(OxidantKind::Strong)],
@@ -151,6 +173,9 @@ pub(crate) const REAGENTS: &[(KnownReagent, &str, &[ReagentRole])] = &[
     (Iodine, "II", &[HalogenSource]),
     (Nbs, "BrN1C(=O)CCC1=O", &[HalogenSource]),
     (Ncs, "ClN1C(=O)CCC1=O", &[HalogenSource]),
+    // Reagents that replace an OH with a halogen.
+    (ThionylChloride, "O=S(Cl)Cl", &[Deoxyhalogenation]),
+    (PhosphorusTribromide, "BrP(Br)Br", &[Deoxyhalogenation]),
     // Radical initiators.
     (Aibn, "CC(C)(C#N)N=NC(C)(C)C#N", &[RadicalInitiator]),
     (

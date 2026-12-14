@@ -11,7 +11,7 @@ use mm_parse::smiles;
 
 use crate::data::reagents::REAGENTS;
 use crate::reactivity::{Hardness, Role, SiteKind, reactive_sites};
-use crate::{Reactant, acidity};
+use crate::{BaseClass, Reactant, acidity};
 
 /// The strength of a base, a nucleophile or a Brønsted acid.
 ///
@@ -120,7 +120,8 @@ impl HydrideStrength {
 /// The kind of an oxidant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OxidantKind {
-    /// Oxidises a primary alcohol to an aldehyde and stops there: PCC.
+    /// Oxidises a primary alcohol to an aldehyde and stops there: PCC,
+    /// Dess–Martin periodinane.
     Mild,
     /// Oxidises a primary alcohol or an aldehyde to a carboxylic acid:
     /// chromic acid, dichromate, permanganate.
@@ -198,6 +199,9 @@ pub enum ReagentRole {
     /// Gives radicals when it is heated or irradiated: AIBN, benzoyl
     /// peroxide. The reagent itself has no unpaired electrons.
     RadicalInitiator,
+    /// Replaces the OH of an alcohol or of a carboxylic acid with a
+    /// halogen: thionyl chloride, phosphorus tribromide.
+    Deoxyhalogenation,
 }
 
 impl ReagentRole {
@@ -214,6 +218,7 @@ impl ReagentRole {
             ReagentRole::Reductant(_) => "reductant",
             ReagentRole::HalogenSource => "halogen source",
             ReagentRole::RadicalInitiator => "radical initiator",
+            ReagentRole::Deoxyhalogenation => "deoxyhalogenation",
         }
     }
 }
@@ -238,6 +243,9 @@ pub enum KnownReagent {
     SodiumHydroxide,
     SodiumAmide,
     Butyllithium,
+    MethylmagnesiumBromide,
+    EthylmagnesiumBromide,
+    PhenylmagnesiumBromide,
     /// 1,8-Diazabicyclo[5.4.0]undec-7-ene.
     Dbu,
     PotassiumCarbonate,
@@ -257,6 +265,7 @@ pub enum KnownReagent {
     Borane,
     /// Pyridinium chlorochromate.
     Pcc,
+    DessMartinPeriodinane,
     ChromiumTrioxide,
     PotassiumDichromate,
     PotassiumPermanganate,
@@ -280,6 +289,8 @@ pub enum KnownReagent {
     Potassium,
     DimethylSulfide,
     Triphenylphosphine,
+    ThionylChloride,
+    PhosphorusTribromide,
 }
 
 impl KnownReagent {
@@ -314,6 +325,9 @@ impl KnownReagent {
             KnownReagent::SodiumHydroxide => "sodium hydroxide",
             KnownReagent::SodiumAmide => "sodium amide",
             KnownReagent::Butyllithium => "butyllithium",
+            KnownReagent::MethylmagnesiumBromide => "methylmagnesium bromide",
+            KnownReagent::EthylmagnesiumBromide => "ethylmagnesium bromide",
+            KnownReagent::PhenylmagnesiumBromide => "phenylmagnesium bromide",
             KnownReagent::Dbu => "DBU",
             KnownReagent::PotassiumCarbonate => "potassium carbonate",
             KnownReagent::SodiumBicarbonate => "sodium bicarbonate",
@@ -330,6 +344,7 @@ impl KnownReagent {
             KnownReagent::BoronTrifluoride => "boron trifluoride",
             KnownReagent::Borane => "borane",
             KnownReagent::Pcc => "PCC",
+            KnownReagent::DessMartinPeriodinane => "Dess–Martin periodinane",
             KnownReagent::ChromiumTrioxide => "chromium trioxide",
             KnownReagent::PotassiumDichromate => "potassium dichromate",
             KnownReagent::PotassiumPermanganate => "potassium permanganate",
@@ -349,6 +364,8 @@ impl KnownReagent {
             KnownReagent::Potassium => "potassium",
             KnownReagent::DimethylSulfide => "dimethyl sulfide",
             KnownReagent::Triphenylphosphine => "triphenylphosphine",
+            KnownReagent::ThionylChloride => "thionyl chloride",
+            KnownReagent::PhosphorusTribromide => "phosphorus tribromide",
         }
     }
 }
@@ -395,7 +412,10 @@ impl Reagent {
 ///   `[Na+].[H-]`.
 ///
 /// Then a monatomic cation of a group 1 or group 2 metal is a spectator ion,
-/// and so is a quaternary ammonium ion with four carbon neighbours.
+/// and so is a quaternary ammonium ion with four carbon neighbours. In a
+/// Grignard reagent, a reagent with a bond from magnesium to carbon, the
+/// halide ion is also a spectator. Methylmagnesium chloride, bromide and
+/// iodide are therefore one reagent.
 ///
 /// # Roles
 ///
@@ -411,7 +431,9 @@ impl Reagent {
 /// - a base from the pKa of the conjugate acid of its strongest base;
 /// - a nucleophile from the score of its strongest nucleophile. A carbon
 ///   that becomes a nucleophile only after a base removes its hydrogen
-///   ([`SiteKind::AlphaCarbon`]) does not count;
+///   ([`SiteKind::AlphaCarbon`]) does not count. If the strongest base is
+///   a carbon bonded to lithium or magnesium, the nucleophile is strong and
+///   soft, as for the named organolithium and Grignard reagents;
 /// - a Brønsted acid from its lowest pKa.
 ///
 /// A base is bulky if a neighbour of the basic atom is a carbon with three
@@ -574,6 +596,10 @@ fn hydrides(atom: AtomRef<'_>) -> i8 {
 /// Returns, for each atom of `ions`, whether it is in a spectator ion.
 fn spectators(ions: &Molecule) -> AtomMap<bool> {
     let mut spectator = AtomMap::new(ions, false);
+    let grignard = ions.atoms().any(|atom| {
+        atom.element == Element::Magnesium
+            && atom.neighbours().any(|to| to.element == Element::Carbon)
+    });
     components(ions)
         .into_iter()
         .filter(|atoms| {
@@ -589,6 +615,7 @@ fn spectators(ions: &Molecule) -> AtomMap<bool> {
                     && atom.neighbours().all(|to| to.element == Element::Carbon)
             };
             match atoms.as_slice() {
+                [only] if charge < 0 => grignard && is_halogen(ions.atom(*only)),
                 [only] => is_ionic_metal(ions.atom(*only)) && charge > 0,
                 _ => charge == 1 && atoms.iter().any(|&id| quaternary(id)),
             }
@@ -596,6 +623,14 @@ fn spectators(ions: &Molecule) -> AtomMap<bool> {
         .flatten()
         .for_each(|id| spectator[id] = true);
     spectator
+}
+
+/// Returns `true` for a fluorine, chlorine, bromine or iodine atom.
+fn is_halogen(atom: AtomRef<'_>) -> bool {
+    matches!(
+        atom.element,
+        Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine
+    )
 }
 
 /// Returns the roles of a reagent that is not in the table.
@@ -608,8 +643,24 @@ fn derived_roles(molecule: &Molecule) -> Vec<ReagentRole> {
             bulky: is_bulky(molecule.atom(base.atom())),
         })
     });
+    // `reactive_sites` does not score an atom bonded to a metal. The carbon
+    // of an organolithium or a Grignard reagent gets the nucleophile role of
+    // the named reagents of this kind.
+    let organometallic = found
+        .strongest_base()
+        .filter(|base| {
+            base.class() == BaseClass::Carbanion
+                && molecule
+                    .atom(base.atom())
+                    .neighbours()
+                    .any(|to| matches!(to.element, Element::Lithium | Element::Magnesium))
+        })
+        .map(|_| ReagentRole::Nucleophile {
+            strength: Strength::Strong,
+            hardness: Hardness::Soft,
+        });
     let sites = reactive_sites(&reactant);
-    let nucleophile = sites
+    let from_sites = sites
         .of(Role::Nucleophile)
         .iter()
         .filter(|site| site.kind != SiteKind::AlphaCarbon)
@@ -620,6 +671,7 @@ fn derived_roles(molecule: &Molecule) -> Vec<ReagentRole> {
                 hardness: site.hardness,
             })
         });
+    let nucleophile = organometallic.or(from_sites);
     let acid = found
         .strongest_acid()
         .and_then(|acid| Strength::of_acid(acid.pka()))

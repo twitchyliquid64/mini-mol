@@ -205,4 +205,5 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   (`c3bb9a3`, `de9b7b5`, `d8f402e`, `d9aa19e`, `284bbfd`).
 - **Reagents** (`7dfd76f`). `reagent.rs`. Each of the 48 rows of the
   table is found from its SMILES, and each anion also with Na+, Li+ or
-  K+.
+  K+. On 2026-12-14 six rows were added (three Grignard reagents,
+  Dess–Martin periodinane, SOCl2, PBr3), so the table has 54 rows.

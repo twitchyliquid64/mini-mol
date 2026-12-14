@@ -323,7 +323,8 @@ export type ReagentRole =
   | { name: "oxidant"; kind: "mild" | "strong" | "epoxidation" | "dihydroxylation" | "ozonolysis" }
   | { name: "reductant"; kind: "hydrogenation" | "dissolving metal" | "oxygen acceptor" }
   | { name: "halogen source" }
-  | { name: "radical initiator" };
+  | { name: "radical initiator" }
+  | { name: "deoxyhalogenation" };
 
 /** The standard forms and the tautomers of a molecule. */
 export interface Standardised {
