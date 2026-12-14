@@ -328,7 +328,9 @@ pub(crate) const BASES: &[Row<BaseClass>] = {
         row(Thiophenolate, "c[SX1-]", 6.5, "thiophenol (Reich)"),
         row(Thiolate, "[CX4][SX1-]", 10.50, "ethanethiol (Williams)"),
         row(Hydrosulfide, "[SX1H1-]", 7.00, "hydrogen sulfide (Evans)"),
-        row(Cyanide, "N#[CX1-]", 9.4, "hydrogen cyanide (Evans)"),
+        // The nitrogen of the cyanide ion has no other neighbour. The
+        // carbon of an isocyanide, R–N⁺≡C⁻, is not a cyanide ion.
+        row(Cyanide, "[NX1]#[CX1-]", 9.4, "hydrogen cyanide (Evans)"),
         row(
             Acetylide,
             concat!("[#6;$([CX1-]#[#6]),$([CX2](", metal!(), ")#[#6])]"),
@@ -336,7 +338,14 @@ pub(crate) const BASES: &[Row<BaseClass>] = {
             "acetylene (Evans)",
         ),
         // Other carbanions, and a carbon bonded to lithium or magnesium.
-        row(Carbanion, "[#6;-1,$([#6][#3,#12])]", 50.0, "ethane (Reich)"),
+        // The carbon of an isocyanide or of carbon monoxide, C⁻≡N⁺ or
+        // C⁻≡O⁺, has a formal charge but is not a carbanion.
+        row(
+            Carbanion,
+            "[#6;-1,$([#6][#3,#12]);!$([#6-]#[+])]",
+            50.0,
+            "ethane (Reich)",
+        ),
         row(
             AmideIon,
             "[NX2-;!$(N~[!#6]);!$(N[#6]=*)]",

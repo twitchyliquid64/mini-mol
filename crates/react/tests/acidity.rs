@@ -266,6 +266,22 @@ fn the_strongest_base_is_on_the_expected_atom() {
 }
 
 #[test]
+fn an_isocyanide_and_carbon_monoxide_are_not_carbon_bases() {
+    // Each carbon has a formal negative charge and a triple bond to a
+    // positive atom. Neither is a cyanide ion or a carbanion.
+    for input in ["[C-]#[N+]c1ccccc1", "C[N+]#[C-]", "[C-]#[O+]"] {
+        let found = of(input);
+        assert!(
+            found
+                .bases()
+                .iter()
+                .all(|base| !matches!(base.class(), BaseClass::Cyanide | BaseClass::Carbanion)),
+            "{input}"
+        );
+    }
+}
+
+#[test]
 fn both_oxygens_of_a_carboxylate_are_bases() {
     let found = of("CC(=O)[O-]");
     let classes: Vec<(usize, BaseClass)> = found
