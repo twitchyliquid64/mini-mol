@@ -2,8 +2,7 @@
 
 This note records what is known about adding three kinds of
 stereochemistry that mini-mol cannot represent now. It is not a phase
-plan yet. Write the plan when the work starts, and do CIP labels first
-(see "Order of work").
+plan yet. Write the plan when the work starts.
 
 ## What mini-mol has now
 
@@ -15,7 +14,8 @@ plan yet. Write the plan when the work starts, and do CIP labels first
 - `BondStereo`: the cis/trans `Geometry` of one neighbour at each end of
   a double bond. It is on `Bond::stereo`.
 
-Both refer to atom ids and have one canonical form. The SMILES reader
+Both refer to atom ids and have one canonical form. `mm-algo` gives
+their CIP labels (R/S, r/s and E/Z) in `crates/algo/src/cip/`. The SMILES reader
 reads `@TH1` and `@TH2` as `@` and `@@`, and does not interpret `@AL`,
 `@SP`, `@TB` or `@OH` (`crates/parse/src/smiles.rs`). The SMARTS reader
 rejects them.
@@ -37,7 +37,7 @@ places:
 | 2D layout and drawing | `layout/src/wedges.rs`, `layout/src/quality.rs`, `layout/src/faults.rs`, `draw` | Choose the wedge bonds that show the configuration. Check that a layout agrees with it. |
 | 3D | `space/src/stereo.rs`, `space/src/conformer.rs`, `space/src/hydrogens.rs` | Perceive the configuration from positions. `Conformer::new` refuses positions that disagree with it. |
 | Structures and biology | `structure/src/read.rs`, `bio` | Compare with the components of the CCD. Most code here needs no change. |
-| Labels | the CIP module (to be written) | The label of the new kind, such as Ra/Sa for axial chirality. |
+| Labels | `algo/src/cip/` | The label of the new kind, such as Ra/Sa for axial chirality. |
 | Surfaces | `mm/src/smiles.rs`, `wasm/src/report.rs` | Show the new kind. |
 
 ## Step 0: one extensible stereo type
@@ -139,13 +139,13 @@ complexes, this work has little use.
 
 ## Order of work
 
-1. CIP labels for the present kinds (R/S, E/Z, and r/s for
-   pseudo-asymmetric centres). The new kinds need CIP for their labels
-   (Ra/Sa, P/M), so CIP comes first.
-2. Step 0: the single `Stereo` enum, with no change of behaviour.
-3. Allenes.
-4. Atropisomers.
-5. Coordination geometries, only if metal complexes become a goal.
+1. Step 0: the single `Stereo` enum, with no change of behaviour.
+2. Allenes.
+3. Atropisomers.
+4. Coordination geometries, only if metal complexes become a goal.
+
+The CIP labels of the present kinds are done. Each new kind adds its
+labels (Ra/Sa, P/M) to the CIP module.
 
 ## Test data to use
 

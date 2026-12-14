@@ -1,0 +1,200 @@
+# Validation against reference data
+
+This note lists each comparison of mini-mol with an external reference:
+RDKit, other programs, the CCD and PDB, and published tables. For each
+comparison it gives the date, the commit, the test (if there is one),
+the reference and the result.
+
+The numbers are those of the date given. A committed test keeps each
+comparison that has one, so the test is the current state. A one-off
+check, with no test, was done by a program that is not committed. Its
+numbers are only here and in the plan of its time.
+
+The finished plans have more detail and the reasons for each
+difference:
+
+- Substructure search and 3D: `git show 2761c9c:PLAN.md`, "What has
+  been checked".
+- The cheminformatics layer: `git show 87c87b7:PLAN.md`, "What was
+  checked" of each phase.
+- Reactivity perception (`mm-react`): `git show 9c85817:PLAN.md`, "What
+  was checked" and "Reference data and fixes of the third review".
+
+For the pattern of the RDKit tests (a script and a TSV in
+`tests/data/`, and a `DIFFERENCES` list), see "How RDKit reference data
+works here" in `PLAN.md`. The RDKit version is 2026.09.3 unless another
+version is given.
+
+## Parsing and the CCD
+
+- **SMARTS** (2026-12-06, `4748831`). `crates/parse/tests/smarts_rdkit.rs`.
+  The match counts of 154 patterns in 72 molecules agree with RDKit,
+  except at the bond between the rings of azulene (aromaticity model).
+- **Stereo of the CCD** (2026-12-07, one-off, step 1 of `2761c9c`). The
+  whole CCD (52,302 components) with stereo from the coordinates,
+  against the canonical SMILES of the file (CACTVS and OpenEye). 97,807
+  SMILES are the same molecule, stereo included. 305 state the opposite
+  configuration somewhere; in 263 of these components the other SMILES
+  of the file agrees with mini-mol. 4,399 differ only in what is stated.
+  49 components are not read (elements that mini-mol does not have).
+- **Canonical SMILES** (2026-12-07, `9b9ee2d`).
+  `crates/parse/tests/canonical.rs`. 294 molecules, 2,920 random
+  SMILES: each molecule gives one canonical string, and two molecules
+  give the same string only if they are the same molecule.
+  `possible_stereo` agrees with `FindPotentialStereo` except for two
+  guanidines.
+- **Canonical SMILES against the CCD** (2026-12-09, one-off, phase 1 of
+  `87c87b7`). components.cif of 2026-12-07, 52,244 pairs of component
+  and SMILES descriptor. 48,488 are the same molecule with equal
+  canonical SMILES. 0 are the same molecule with different canonical
+  SMILES. 19 are different molecules with equal canonical SMILES, all
+  in the stated limit of the contract.
+- **Molfile and SDF** (2026-12-07, `e9a4ffe`).
+  `crates/parse/tests/molfile_rdkit.rs`. 588 records of 196 molecules,
+  with no coordinates, in 2D and in 3D. Each gives the same molecule as
+  its source SMILES, with the stereo that RDKit perceives, except 3
+  differences. Every hydrogen count agrees.
+- **RDKit reads Molfiles from mini-mol** (one-off, phase 3 of
+  `87c87b7`). 165 molecules: all 165 2D records give RDKit the source
+  canonical SMILES. In 3D, 3 of 164 differ (cubane, and a C=N–H
+  geometry in guanidine and arginine).
+- **PubChem SDF** (one-off, phase 3 of `87c87b7`). CIDs 1 to 1,000 read
+  with no error or warning. 993 give the same canonical SMILES as
+  RDKit. 5 differ by a C=N–H geometry and 2 by phenylmercury.
+
+## Descriptors and standardisation
+
+- **Descriptors** (2026-12-07, `2235d7d` and `3399aa5`).
+  `crates/descriptors/tests/rdkit.rs`. 34 columns for 726 molecules.
+  All agree within tolerance except 16 molecules: aromaticity (11),
+  the RDKit reader (perchlorate, a nitro group), and octahedral or
+  other stereo (SF6, PF6⁻, hypophosphorous acid).
+- **Standardisation** (2026-12-07, `d32422f`).
+  `crates/standardise/tests/rdkit.rs`. 6,374 results of 13 operations
+  on 804 molecules. 42 differences: atom order (17), the RDKit reader
+  (3), aromaticity (9), ties in the tautomer score (12) and one
+  carbanion.
+- **Tautomers** (2026-12-07, `4094582`).
+  `crates/standardise/tests/tautomers.rs`. 287 of 293 tautomer sets
+  are equal to those of RDKit. The other 6 contain the set of RDKit and
+  more tautomers.
+
+## 2D layout
+
+- **Layout benchmark** (2026-11-16, `eaa02f3`).
+  `crates/layout/tests/benchmark.rs`. 110 molecules against a baseline
+  of `Quality` faults (`tests/data/baseline.tsv`). At the time, 99 had
+  no fault. This is a check against itself, not against an external
+  reference.
+
+## 3D, simulation and quantum mechanics
+
+- **Clashes** (one-off, step 2 of `2761c9c`). The 50 shapes of the
+  amino acid and nucleotide fixtures. At 0.4 Å, 13 pairs, all between
+  0.41 and 0.57 Å. None at 0.6 Å.
+- **Structures from the PDB** (one-off, step 3 of `2761c9c`). 18
+  entries, up to 294,856 atoms (4YBB, 0.45 s to make the structure).
+  Crambin gives C202H317N55O64S6. Stereo departures in 2 entries only
+  (4HHB, 5XNL).
+- **UFF** (2026-12-05, `e880081`). `crates/sim/tests/data/`. 25 small
+  molecules against RDKit: the energy within 1 part in 10⁶ and each
+  force within 1 part in 10⁵ for 24. Acetamide differs by its amide
+  bond order.
+- **Hydrogen positions** (one-off, step 4 of `2761c9c`). On 12 CCD
+  components, each hydrogen whose position its neighbours fix is within
+  0.2 Å of the CCD position. Crambin after 300 steps of minimisation
+  stays within 0.5 Å RMSD of the crystal.
+- **Hartree–Fock** (2026-12-05, `2771a35`). `crates/qm/tests/reference.rs`.
+  23 molecules, ions and atoms (H to Ar) against PySCF 2.15.0: the
+  energy within 10⁻⁷ hartree, orbital energies and Mulliken charges
+  within 10⁻⁵, the dipole within 10⁻⁴ D. Benzene gives −227.8912
+  hartree.
+
+## Stereo labels and isomers (`mm-algo`)
+
+- **CIP labels** (2026-12-09, `790cee1`). `crates/algo/tests/cip_rdkit.rs`.
+  257 molecules against the CIP labeler of RDKit, 3 differences. On
+  the CIP validation suite, 294 of 300 compounds agree. The other 6 are
+  the cumulene cases that RDKit also overrides.
+- **`relation` and `is_meso`** (2026-12-13, `7a83f1f`).
+  `crates/algo/tests/isomers_rdkit.rs`. 32 families of stereoisomers
+  that RDKit enumerates, 545 pairs and 144 meso cases, no difference.
+
+## Functional groups and oxidation states (`mm-algo`)
+
+- **`functional_groups`** (2026-12-13, `d55a29b`).
+  `crates/algo/tests/groups_rdkit.rs`. 22 `fr_*` counters of RDKit, 825
+  molecules, 18,150 counts, 150 differences. 75 come from RDKit SMARTS
+  that use aliphatic atoms. The comparison found two bugs, now fixed.
+- **`oxidation_states`** (2026-12-13, `3740494`).
+  `crates/algo/tests/oxidation_rdkit.rs`. `CalcOxidationNumbers`, 915
+  molecules, 11,115 atoms, 34 differences: 24 from a different Kekulé
+  form and 10 from hydrogens written as atoms.
+
+## Reactivity perception (`mm-react`)
+
+All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
+
+- **`reactive_sites` does not change** (`8b8a96c`, one-off). The old
+  and new scoring of leaving groups give the same output on 434
+  molecules.
+- **Acidity** (`d009249`). `acidity.rs`. 59 test compounds: the
+  strongest acid is on the expected atom, and each value is within 2.0
+  units of the published value. The 13 groups that are also in
+  `ionisable_sites` agree within 1 unit. Sources: Ripin and Evans (2024),
+  Reich (with Bordwell), R. Williams.
+- **A teaching chart of pKa values** (`97799c2`). 21 rows, within 1 unit
+  except 4 (water, amide N–H, amine N–H, aldehyde α C–H).
+- **Experimental pKa values from OPERA** (`d3337b9`). `pka_opera.rs`.
+  Mansouri et al., *J. Cheminform.* 2019, **11**, 60 (CC0). 346
+  molecules: 208 within 2 units (mean error 0.75), 138 in `DIFFERENCES`,
+  mostly substituent effects.
+- **Carbons and bridgeheads** (`4737f61`). `carbons_rdkit.rs`. 866
+  molecules, 8,203 carbons. The bridgeheads agree with
+  `CalcNumBridgeheadAtoms` in every molecule. 6 differences from the
+  aromaticity model.
+- **Symmetry classes** (`43abccb`). `symmetry_rdkit.rs`.
+  `CanonicalRankAtoms(breakTies=False)`, 794 molecules, 11,155 atoms, 5
+  differences. The comparison found a bug, now fixed (`9f6ebb7`).
+- **Alkenes, β carbons and dienes** (`792a7c0`). `alkenes_rdkit.rs`.
+  839 molecules, 312 C=C bonds, 1,191 β carbons, 74 dienes. The β
+  carbons agree with no difference.
+- **s-cis and anti hydrogens from 3D conformers** (`d1c4999`).
+  `dienes_conformers.rs`, `anti_hydrogen_conformers.rs`. RDKit ETKDGv3
+  and MMFF94: 180 dienes and 331 β hydrogens. GFN2-xTB (tblite) checks
+  11 borderline energies. The rule for rings of more than 9 atoms
+  (`f9e9985`) comes from this check. 18 differences of `anti_hydrogen`
+  remain (rings that cannot flip, norbornanes).
+- **Substituents against Hammett constants** (`a200953`). `hammett.rs`.
+  Hansch, Leo and Taft, *Chem. Rev.* 1991, **91**, 165. 43
+  substituents. `RingEffect` follows σp+, except 36 pairs from three
+  known causes.
+- **Substituents against `reactive_sites`** (`fe04379`). `arene.rs`. 31
+  monosubstituted benzenes. The effect and the direction agree for 25.
+- **Hardness against Pearson** (`20b182e`). `hsab.rs`. *J. Am. Chem.
+  Soc.* 1963, **85**, 3533. 50 species: 31 agree, 13 have no reactive
+  site, 6 differ.
+- **Polarity of alkenes** (`964f39a`). `polarity.rs`. RHF/6-31G*
+  frontier orbitals of 135 alkenes from PySCF 2.12.1, and 40 N and 25 E
+  values of Mayr. Spearman ρ 0.92 against the mean of the HOMO and the
+  LUMO, 0.72 against N, −0.63 against E. The limits of `Polarity` were
+  set from this data (`c43914c`).
+- **Mayr's N and E** (`5d1cdfb`, `3d84f08`). `mayr.rs`. 100 fitting
+  rows and 63 validation rows, each with its paper. The refit lowered
+  the mean error from 4.61 to 3.33 (fitting) and from 5.97 to 2.96
+  (validation). The open errors are in the docs of the score
+  (`07f21c8`).
+- **Ring closures from the literature** (`d3b291e`).
+  `closures_literature.rs`, `closures_noise.rs`. 64 literature
+  cyclisations: 54 that must be listed and 10 that must not. Many
+  citations were written from memory; the atom indices are checked, the
+  bibliography is not. 5 closures are missing because `reactive_sites`
+  does not list their electrophile.
+- **Review of the output on 726 molecules** (`160110d`).
+  `perception_snapshots.rs` keeps the reviewed output of
+  `leaving_groups`, `acidity` and `reagent` for 80 molecules
+  (`tests/data/perception.txt`). The review fixed five bugs
+  (`c3bb9a3`, `de9b7b5`, `d8f402e`, `d9aa19e`, `284bbfd`).
+- **Reagents** (`7dfd76f`). `reagent.rs`. Each of the 48 rows of the
+  table is found from its SMILES, and each anion also with Na+, Li+ or
+  K+.
