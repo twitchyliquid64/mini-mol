@@ -148,7 +148,8 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
 - **Experimental pKa values from OPERA** (`d3337b9`). `pka_opera.rs`.
   Mansouri et al., *J. Cheminform.* 2019, **11**, 60 (CC0). 346
   molecules: 208 within 2 units (mean error 0.75), 138 in `DIFFERENCES`,
-  mostly substituent effects.
+  mostly substituent effects. On 2026-12-14 the diazine classes removed
+  4 differences (134 remain).
 - **Carbons and bridgeheads** (`4737f61`). `carbons_rdkit.rs`. 866
   molecules, 8,203 carbons. The bridgeheads agree with
   `CalcNumBridgeheadAtoms` in every molecule. 6 differences from the

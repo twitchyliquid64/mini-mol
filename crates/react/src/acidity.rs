@@ -28,6 +28,8 @@ pub enum AcidClass {
     CarboxylicAcid,
     /// The O–H of a phenol.
     Phenol,
+    /// The O–H of a hydroxamic acid, RC(=O)NHOH.
+    HydroxamicAcid,
     /// The O–H of an oxime.
     Oxime,
     /// The O–H of a hydroperoxide or of hydrogen peroxide.
@@ -76,6 +78,12 @@ pub enum AcidClass {
     Anilinium,
     /// The N–H of an imidazolium ion.
     Imidazolium,
+    /// The N–H of a pyridazine with a hydrogen on one ring nitrogen.
+    Pyridazinium,
+    /// The N–H of a pyrimidine with a hydrogen on one ring nitrogen.
+    Pyrimidinium,
+    /// The N–H of a pyrazine with a hydrogen on one ring nitrogen.
+    Pyrazinium,
     /// The N–H of an aromatic nitrogen with a positive charge, as in the
     /// pyridinium ion.
     Pyridinium,
@@ -83,6 +91,9 @@ pub enum AcidClass {
     Ammonium,
     /// The N–H of an imide, (RCO)₂NH.
     Imide,
+    /// The N–H between the two C=O groups of a uracil, as in uracil and
+    /// thymine: an aromatic nitrogen with a hydrogen and two C=O neighbours.
+    Uracil,
     /// A nitrile with a hydrogen on its nitrogen, RC≡NH⁺.
     ProtonatedNitrile,
     /// The P–H of a phosphonium ion, R₃PH⁺.
@@ -140,6 +151,7 @@ impl AcidClass {
             AcidClass::PhosphoricAcid => "phosphoric acid",
             AcidClass::CarboxylicAcid => "carboxylic acid",
             AcidClass::Phenol => "phenol",
+            AcidClass::HydroxamicAcid => "hydroxamic acid",
             AcidClass::Oxime => "oxime",
             AcidClass::Hydroperoxide => "hydroperoxide",
             AcidClass::Water => "water",
@@ -164,9 +176,13 @@ impl AcidClass {
             AcidClass::Amidinium => "amidinium",
             AcidClass::Anilinium => "anilinium",
             AcidClass::Imidazolium => "imidazolium",
+            AcidClass::Pyridazinium => "pyridazinium",
+            AcidClass::Pyrimidinium => "pyrimidinium",
+            AcidClass::Pyrazinium => "pyrazinium",
             AcidClass::Pyridinium => "pyridinium",
             AcidClass::Ammonium => "ammonium",
             AcidClass::Imide => "imide",
+            AcidClass::Uracil => "uracil N–H",
             AcidClass::ProtonatedNitrile => "protonated nitrile",
             AcidClass::Phosphonium => "phosphonium",
             AcidClass::Amide => "amide N–H",
@@ -250,6 +266,15 @@ pub enum BaseClass {
     Aniline,
     /// The nitrogen of an imidazole that has no hydrogen.
     Imidazole,
+    /// A ring nitrogen of a pyridazine: two ring nitrogens next to each
+    /// other in a ring of six atoms.
+    Pyridazine,
+    /// A ring nitrogen of a pyrimidine: two ring nitrogens in positions 1
+    /// and 3 of a ring of six atoms.
+    Pyrimidine,
+    /// A ring nitrogen of a pyrazine: two ring nitrogens in positions 1
+    /// and 4 of a ring of six atoms.
+    Pyrazine,
     /// The nitrogen of a pyridine.
     Pyridine,
     /// The nitrogen of a nitrile.
@@ -304,6 +329,9 @@ impl BaseClass {
             BaseClass::Amine => "amine",
             BaseClass::Aniline => "aniline",
             BaseClass::Imidazole => "imidazole",
+            BaseClass::Pyridazine => "pyridazine",
+            BaseClass::Pyrimidine => "pyrimidine",
+            BaseClass::Pyrazine => "pyrazine",
             BaseClass::Pyridine => "pyridine",
             BaseClass::Nitrile => "nitrile",
             BaseClass::Phosphine => "phosphine",

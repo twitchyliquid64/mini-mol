@@ -117,6 +117,14 @@ const ACIDS: &[(&str, usize, AcidClass, f64)] = {
         ("CC(N)=O", 2, Amide, 15.1),
         // Phthalimide, 8.30 (Evans).
         ("O=C1NC(=O)c2ccccc12", 2, Imide, 8.30),
+        // Benzohydroxamic acid, 8.88 (Evans).
+        ("O=C(NO)c1ccccc1", 3, HydroxamicAcid, 8.88),
+        // Acetohydroxamic acid, 9.40 (Williams).
+        ("CC(=O)NO", 4, HydroxamicAcid, 9.40),
+        // Uracil, 9.38 (Williams).
+        ("O=c1cc[nH]c(=O)[nH]1", 7, Uracil, 9.38),
+        // 1-Methyluracil, 9.95 (Williams).
+        ("Cn1ccc(=O)[nH]c1=O", 6, Uracil, 9.95),
         // Pyrrole, 15 (Reich).
         ("c1cc[nH]c1", 3, Pyrrole, 15.0),
         // Aniline, 28 (Reich).
@@ -247,6 +255,11 @@ fn the_strongest_base_is_on_the_expected_atom() {
         ("CCN(CC)CC", 2, Amine),
         ("Nc1ccccc1", 0, Aniline),
         ("c1ccncc1", 3, Pyridine),
+        ("c1ccnnc1", 3, Pyridazine),
+        ("c1cncnc1", 2, Pyrimidine),
+        ("c1cnccn1", 2, Pyrazine),
+        ("c1ccc2ncncc2c1", 4, Pyrimidine),
+        ("Nc1cc[nH]c(=O)n1", 7, Pyridine),
         ("c1c[nH]cn1", 4, Imidazole),
         ("CN(C)C(=N)N(C)C", 4, Guanidine),
         ("CC(=N)N", 2, Amidine),
@@ -281,6 +294,9 @@ fn the_conjugate_acid_of_each_base_is_an_acid_with_the_same_pka() {
         ("CCN", "CC[NH3+]"),
         ("Nc1ccccc1", "[NH3+]c1ccccc1"),
         ("c1ccncc1", "c1cc[nH+]cc1"),
+        ("c1ccnnc1", "c1cc[nH+]nc1"),
+        ("c1cncnc1", "c1c[nH+]cnc1"),
+        ("c1cnccn1", "c1c[nH+]ccn1"),
         ("Cc1c[nH]cn1", "Cc1c[nH]c[nH+]1"),
         ("NC(N)=N", "NC(N)=[NH2+]"),
         ("CC(N)=N", "CC(N)=[NH2+]"),

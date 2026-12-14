@@ -185,9 +185,9 @@ base: none
 reagent: none
 ## hydroxamic acid: CC(=O)NO
 leaving: none
-acid: N3 amide N–H 15.1
+acid: O4 hydroxamic acid 8.88
 base: O2 amide C=O -0.2
-reagent: nucleophile (weak, hard)
+reagent: nucleophile (weak, hard); Brønsted acid (weak)
 ## thiolate: C[S-]
 leaving: none
 acid: C0 alkane C–H 50
@@ -340,9 +340,9 @@ base: N11 imidazole 6.95
 reagent: base (weak); nucleophile (moderate, borderline)
 ## zidovudine: Cc1cn([C@H]2C[C@H](N=[N+]=[N-])[C@@H](CO)O2)c(=O)[nH]c1=O
 leaving: C4–O13 alcohol, after protonation; C10–O13 alcohol, after protonation; C11–O12 water, after protonation
-acid: N16 pyrrole N–H 15
+acid: N16 uracil N–H 9.38
 base: O12 alcohol -2.2
-reagent: nucleophile (moderate, hard)
+reagent: nucleophile (moderate, hard); Brønsted acid (weak)
 ## ketoconazole: CC(=O)N1CCN(CC1)c1ccc(OC[C@H]2CO[C@](Cn3ccnc3)(O2)c2ccc(Cl)cc2Cl)cc1
 leaving: C5–N6 amine, after protonation; C7–N6 amine, after protonation; C14–O13 alcohol, after protonation; C15–O25 alcohol, after protonation; C16–O17 alcohol, after protonation; C18–O17 alcohol, after protonation; C18–O25 alcohol, after protonation
 acid: C19 benzylic C–H 41
@@ -375,9 +375,9 @@ base: O8 ester C=O -3.9
 reagent: nucleophile (weak, hard)
 ## sofosbuvir: CC(C)OC(=O)[C@H](C)N[P@](=O)(OC[C@H]1O[C@@H](n2ccc(=O)[nH]c2=O)[C@](C)(F)[C@@H]1O)Oc1ccccc1
 leaving: C12–O11 phosphate; C13–O14 alcohol, after protonation; C15–O14 alcohol, after protonation; C24–F26 fluoride; C27–O28 water, after protonation
-acid: N21 pyrrole N–H 15
+acid: N21 uracil N–H 9.38
 base: O28 alcohol -2.2
-reagent: nucleophile (moderate, hard)
+reagent: nucleophile (moderate, hard); Brønsted acid (weak)
 ## mesna: OS(=O)(=O)CCS
 leaving: none
 acid: O0 sulfonic acid -2.6

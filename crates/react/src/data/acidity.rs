@@ -98,6 +98,35 @@ macro_rules! imino {
     };
 }
 
+/// A ring nitrogen with a second ring nitrogen next to it in an aromatic
+/// ring of six atoms, as in pyridazine.
+///
+/// The second nitrogen of each diazine pattern has two neighbours, or
+/// three neighbours and a positive charge. A neutral nitrogen with three
+/// neighbours, as in cytosine, is a pyrrole-type nitrogen and does not
+/// make the ring a diazine.
+macro_rules! pyridazine {
+    () => {
+        "$(n1:[nX2,nX3+]:a:a:a:a1)"
+    };
+}
+
+/// A ring nitrogen with a second ring nitrogen in position 3 of an aromatic
+/// ring of six atoms, as in pyrimidine.
+macro_rules! pyrimidine {
+    () => {
+        "$(n1:a:[nX2,nX3+]:a:a:a1)"
+    };
+}
+
+/// A ring nitrogen with a second ring nitrogen in position 4 of an aromatic
+/// ring of six atoms, as in pyrazine.
+macro_rules! pyrazine {
+    () => {
+        "$(n1:a:a:[nX2,nX3+]:a:a1)"
+    };
+}
+
 /// The acids. An atom is the site of the first row that matches it, so the
 /// more specific rows come first.
 pub(crate) const ACIDS: &[Row<AcidClass>] = {
@@ -129,6 +158,12 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             "acetic acid (Evans)",
         ),
         row(Phenol, "c[OX2H1]", 9.95, "phenol (Evans)"),
+        row(
+            HydroxamicAcid,
+            "[CX3](=O)[NX3][OX2H1]",
+            8.88,
+            "benzohydroxamic acid (Evans)",
+        ),
         row(
             Oxime,
             "[CX3]=[NX2][OX2H1]",
@@ -246,6 +281,26 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             6.95,
             "imidazolium ion (Evans)",
         ),
+        // The conjugate acids of the diazine bases. Each has the value of
+        // its base in the table of bases.
+        row(
+            Pyridazinium,
+            concat!("[nX3H1+;", pyridazine!(), "]"),
+            2.33,
+            "pyridazine (Williams)",
+        ),
+        row(
+            Pyrimidinium,
+            concat!("[nX3H1+;", pyrimidine!(), "]"),
+            1.30,
+            "pyrimidine (Williams)",
+        ),
+        row(
+            Pyrazinium,
+            concat!("[nX3H1+;", pyrazine!(), "]"),
+            0.6,
+            "pyrazine (Williams)",
+        ),
         row(Pyridinium, "[nX3H1+]", 5.21, "pyridinium ion (Evans)"),
         row(Ammonium, "[NX4+;!H0]", 10.6, "ethylammonium ion (Evans)"),
         row(
@@ -254,6 +309,8 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             8.30,
             "phthalimide (Evans)",
         ),
+        // Williams gives 9.38 (ref. 39) and 9.5 (ref. 6) for uracil.
+        row(Uracil, "[nX3H1;$(n(c=O)c=O)]", 9.38, "uracil (Williams)"),
         row(
             ProtonatedNitrile,
             "[#6]#[NX2H1+]",
@@ -451,6 +508,27 @@ pub(crate) const BASES: &[Row<BaseClass>] = {
             "[nX2;r5;$(n:c:[nX3])]",
             6.95,
             "imidazolium ion (Evans)",
+        ),
+        // Williams gives two values for pyrazine, 1.1 (ref. 49) and 0.6
+        // (ref. 39). The value is the one of ref. 39, which is also the
+        // source of the value of uracil.
+        row(
+            Pyridazine,
+            concat!("[nX2;", pyridazine!(), "]"),
+            2.33,
+            "pyridazine (Williams)",
+        ),
+        row(
+            Pyrimidine,
+            concat!("[nX2;", pyrimidine!(), "]"),
+            1.30,
+            "pyrimidine (Williams)",
+        ),
+        row(
+            Pyrazine,
+            concat!("[nX2;", pyrazine!(), "]"),
+            0.6,
+            "pyrazine (Williams)",
         ),
         row(Pyridine, "[nX2;r6]", 5.21, "pyridinium ion (Evans)"),
         row(

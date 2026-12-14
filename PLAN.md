@@ -289,8 +289,10 @@ These remain from the reactivity perception plan.
 - `anti_hydrogen` does not know rings that cannot flip, or norbornane.
 - `ring_closures` still lists many amide closures in peptides. An idea
   of an activated carbonyl is needed to separate them.
-- Missing acid classes: sulfonamide N–H, tetrazole, hydroxamic acid,
-  uracil N–H. The `bulky` rule counts ring carbons.
+- Missing acid classes: sulfonamide N–H and tetrazole. The tables of
+  Evans, Reich and Williams give no water value for a simple sulfonamide
+  (Evans gives only CF3SO2NH2, 6.3) or for tetrazole. The `bulky` rule
+  counts ring carbons.
 - `is_meso` is true for every molecule with stated stereo that is
   identical to its mirror image. cis- and trans-1,4-dimethylcyclohexane
   are therefore meso. RDKit agrees, but many textbooks do not call these
@@ -298,8 +300,9 @@ These remain from the reactivity perception plan.
 - The table of reagents has no row for a Grignard reagent, Dess–Martin
   periodinane, thionyl chloride or PBr3. A Grignard reagent gets its
   roles from its sites.
-- Pyrazine and the other diazines get the pKa of pyridinium. Azoles
-  other than imidazole are not bases. A carbanion other than an
+- Azoles other than imidazole (pyrazole, oxazole, thiazole) are not
+  bases, and a 1,2,4-triazole gets the value of imidazole. The three
+  tables give no water value for these bases. A carbanion other than an
   acetylide or cyanide gets the alkane value, 50.
 
 ### Other gaps, not planned

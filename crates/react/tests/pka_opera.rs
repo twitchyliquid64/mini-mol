@@ -36,10 +36,6 @@ const AZOLE_ACID: &str = "azole N–H with more ring nitrogens";
 /// table has only the value of imidazole.
 const TRIAZOLE_BASE: &str = "triazole with the value of imidazole";
 
-/// A diazine. The table gives each diazine the value of pyridine (an open
-/// item of the plan).
-const DIAZINE: &str = "diazine with the value of pyridine";
-
 /// An aziridine. Its nitrogen is a weaker base than that of an open-chain
 /// amine. The table has no row for it.
 const AZIRIDINE: &str = "aziridine with the value of an open-chain amine";
@@ -193,8 +189,6 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ("CCn1cncn1", TRIAZOLE_BASE),
     ("CC(=O)n1ccnc1", SUBSTITUENT),
     ("CCCn1cncn1", TRIAZOLE_BASE),
-    ("c1ccnnc1", DIAZINE),
-    ("c1cncnc1", DIAZINE),
     ("Brc1ccccn1", SUBSTITUENT),
     ("Brc1cccnc1", SUBSTITUENT),
     ("Clc1ccccn1", SUBSTITUENT),
@@ -202,9 +196,7 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ("Fc1ccccn1", SUBSTITUENT),
     ("Fc1cccnc1", SUBSTITUENT),
     ("Ic1ccccn1", SUBSTITUENT),
-    ("Oc1cncnc1", DIAZINE),
     ("Sc1cccnc1", SUBSTITUENT),
-    ("COc1cccnn1", DIAZINE),
 ];
 
 /// One row of the data file.

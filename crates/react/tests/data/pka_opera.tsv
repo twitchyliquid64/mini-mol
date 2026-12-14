@@ -31,6 +31,10 @@
 #   dropped if they differ by more than 1 unit. Each class keeps its 25
 #   smallest molecules.
 #
+# On 2026-12-14 the diazine classes were added to the table. The class
+# of the four diazine rows changed from pyridine to pyridazine or
+# pyrimidine. No row was added or removed.
+#
 # Columns: the SMILES (as mini-mol writes it), acid or base, the pKa (of
 # the conjugate acid for a base), the class of the site in mini-mol, and
 # the Row-IDs of the source file.
@@ -356,8 +360,8 @@ CC(=O)n1ccnc1C	base	5.03	imidazole	2958
 CC(C)(C)n1ccnc1	base	7.35	imidazole	2895
 CCCCn1ccnc1	base	7.14	imidazole	2894
 c1ccncc1	base	5.26	pyridine	7309
-c1ccnnc1	base	2.33	pyridine	7285
-c1cncnc1	base	1.3	pyridine	7292
+c1ccnnc1	base	2.33	pyridazine	7285
+c1cncnc1	base	1.3	pyrimidine	7292
 Brc1ccccn1	base	0.9	pyridine	7874
 Brc1cccnc1	base	2.94	pyridine	7870
 Cc1ccccn1	base	5.98	pyridine	7853
@@ -369,7 +373,7 @@ Fc1ccccn1	base	-0.44	pyridine	7872
 Fc1cccnc1	base	2.97	pyridine	7868
 Ic1ccccn1	base	1.82	pyridine	7873
 Ic1cccnc1	base	3.25	pyridine	7869
-Oc1cncnc1	base	1.87	pyridine	7832
+Oc1cncnc1	base	1.87	pyrimidine	7832
 Sc1cccnc1	base	2.28	pyridine	7866
 C=Cc1ccccn1	base	4.92	pyridine	196
 C=Cc1cccnc1	base	4.87	pyridine	213
@@ -379,4 +383,4 @@ CCc1cccnc1	base	5.57	pyridine	214
 CCc1ccncc1	base	5.94	pyridine	195
 COc1ccccn1	base	3.34	pyridine	285
 COc1cccnc1	base	4.89	pyridine	282
-COc1cccnn1	base	2.52	pyridine	164
+COc1cccnn1	base	2.52	pyridazine	164
