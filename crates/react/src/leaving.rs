@@ -63,8 +63,8 @@ pub enum LeavingGroupKind {
     Ether,
     /// A sulfide, from a sulfonium ion.
     Sulfide,
-    /// An amine, from a tetraalkylammonium ion, or from an amine after it
-    /// gains a hydrogen.
+    /// An amine, from an ammonium ion, or from an amine after it gains a
+    /// hydrogen.
     Amine,
 }
 
@@ -205,8 +205,10 @@ impl AntiHydrogen {
 ///
 /// These groups leave as written ([`Activation::AsWritten`]): a halogen
 /// with one bond, except a fluorine on a carbon with two or more
-/// fluorines (CF₂, CF₃), the oxygen of a sulfonate, a sulfate or a phosphate, an
-/// oxonium ion, a sulfonium ion and a tetraalkylammonium ion. These groups
+/// fluorines (CF₂, CF₃), the oxygen of a sulfonate, a sulfate or a
+/// phosphate, an oxonium ion, a sulfonium ion with three carbon neighbours,
+/// and an ammonium ion with only carbon neighbours (R₄N⁺, R₃NH⁺, RNH₃⁺). A
+/// sulfoxide and an amine oxide are not leaving groups. These groups
 /// leave only after they gain a hydrogen
 /// ([`Activation::AfterProtonation`]): the OH of an alcohol, the oxygen of
 /// an ether whose other neighbour is a saturated or aromatic carbon, and
@@ -337,10 +339,25 @@ fn classify(
                 }
             }
         }
-        Element::Sulfur if group.charge > 0 && group.degree() == 3 => {
+        // A sulfonium ion has three carbon neighbours. A sulfoxide written
+        // as S⁺–O⁻ is not a sulfonium ion.
+        Element::Sulfur
+            if group.charge > 0
+                && group.degree() == 3
+                && group.neighbours().all(|to| to.element == Element::Carbon) =>
+        {
             (LeavingGroupKind::Sulfide, AsWritten)
         }
-        Element::Nitrogen if group.charge > 0 && group.degree() == 4 => {
+        // An ammonium ion with only carbon neighbours: a tetraalkylammonium
+        // ion, or an amine with a hydrogen on its nitrogen. An amine oxide
+        // is not an ammonium ion.
+        Element::Nitrogen
+            if group.charge > 0
+                && group.heavy_neighbours().count() + group.hydrogen_count() == 4
+                && group
+                    .heavy_neighbours()
+                    .all(|to| to.element == Element::Carbon) =>
+        {
             (LeavingGroupKind::Amine, AsWritten)
         }
         // A nitrogen in an aromatic ring, as in an N-alkyl imidazole or a

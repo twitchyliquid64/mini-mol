@@ -149,6 +149,32 @@ fn a_fluorine_of_a_cf2_or_cf3_group_is_not_a_leaving_group() {
 }
 
 #[test]
+fn a_sulfoxide_and_an_amine_oxide_are_not_leaving_groups() {
+    // Each is written with a positive charge on the central atom.
+    assert!(groups("C[S+](C)[O-]").is_empty());
+    assert!(groups("C[S@@+]([O-])c1ccccc1").is_empty());
+    assert!(groups("C[N+](C)(C)[O-]").is_empty());
+}
+
+#[test]
+fn a_protonated_amine_leaves_as_written() {
+    // The ammonium ion is the form of an amine after it gains a hydrogen,
+    // as the oxonium ion is for an alcohol.
+    for input in ["CC[NH3+]", "CC[NH+](C)C"] {
+        let found = &groups(input)[0];
+        assert_eq!(found.carbon.index(), 1, "{input}");
+        assert_eq!(
+            (found.kind, found.activation),
+            (LeavingGroupKind::Amine, Activation::AsWritten),
+            "{input}"
+        );
+    }
+    // An iminium ion and an N-alkylpyridinium ion are not ammonium ions.
+    assert!(groups("C[NH+]=CC").is_empty());
+    assert!(groups("C[n+]1ccccc1").is_empty());
+}
+
+#[test]
 fn the_conjugate_acid_orders_the_leaving_groups() {
     // The group on the first carbon.
     let pka = |input: &str| groups(input)[0].conjugate_acid.value();
