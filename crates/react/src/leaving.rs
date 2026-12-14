@@ -3,7 +3,9 @@
 use std::num::NonZeroU8;
 
 use mm_algo::Pka;
-use mm_core::{AtomId, AtomRef, BondId, BondOrder, Element, Geometry, Hybridisation, Neighbour};
+use mm_core::{
+    Aromaticity, AtomId, AtomRef, BondId, BondOrder, Element, Geometry, Hybridisation, Neighbour,
+};
 
 use crate::pi::{in_small_ring, substituents};
 use crate::reactivity::{has_oxo, oxo_count};
@@ -208,8 +210,8 @@ impl AntiHydrogen {
 /// ([`Activation::AfterProtonation`]): the OH of an alcohol, the oxygen of
 /// an ether whose other neighbour is a saturated or aromatic carbon, and
 /// the nitrogen of an amine whose other neighbours are saturated or
-/// aromatic carbons. The oxygen of an ester and the nitrogen of an amide
-/// are not leaving groups.
+/// aromatic carbons. The oxygen of an ester, the nitrogen of an amide and
+/// a nitrogen in an aromatic ring are not leaving groups.
 ///
 /// An alkyl diazonium ion is not a `LeavingGroup`, because no table gives a
 /// pKa for the conjugate acid of N₂. `reactive_sites` still scores its
@@ -336,8 +338,12 @@ fn classify(
         Element::Nitrogen if group.charge > 0 && group.degree() == 4 => {
             (LeavingGroupKind::Amine, AsWritten)
         }
+        // A nitrogen in an aromatic ring, as in an N-alkyl imidazole or a
+        // nucleoside, is not an amine. Its bonds are single in some Kekulé
+        // forms, so test the ring.
         Element::Nitrogen
             if group.charge == 0
+                && !group.in_aromatic_ring(Aromaticity::default())
                 && group
                     .bonds()
                     .all(|(bond, _)| bond.order() == BondOrder::Single)

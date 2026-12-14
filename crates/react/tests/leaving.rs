@@ -107,6 +107,24 @@ fn esters_amides_and_unsaturated_carbons_have_no_leaving_group() {
 }
 
 #[test]
+fn a_nitrogen_in_an_aromatic_ring_is_not_a_leaving_group() {
+    // N-methylimidazole, N-methylindole, caffeine and the N-glycosidic
+    // bond of thymidine. Each ring nitrogen has only single bonds in a
+    // Kekulé form, but it is not an amine.
+    for input in ["Cn1ccnc1", "Cn1ccc2ccccc21", "Cn1cnc2c1c(=O)n(C)c(=O)n2C"] {
+        assert!(groups(input).is_empty(), "{input}");
+    }
+    let thymidine = groups("Cc1cn([C@H]2C[C@H](O)[C@@H](CO)O2)c(=O)[nH]c1=O");
+    assert!(
+        thymidine
+            .iter()
+            .all(|group| group.kind != LeavingGroupKind::Amine)
+    );
+    // An N-alkyl aniline keeps its leaving group.
+    assert_eq!(group("CNc1ccccc1").kind, LeavingGroupKind::Amine);
+}
+
+#[test]
 fn the_conjugate_acid_orders_the_leaving_groups() {
     // The group on the first carbon.
     let pka = |input: &str| groups(input)[0].conjugate_acid.value();
