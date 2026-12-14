@@ -6,7 +6,7 @@ use std::fmt;
 
 use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Molecule};
 
-use crate::{Reactant, ReactiveSite, ReactiveSites, SiteKind};
+use crate::{Reactant, ReactiveSite, ReactiveSites, SiteKind, leaving_groups};
 
 /// The smallest ring that [`ring_closures`] lists.
 const SMALLEST: usize = 3;
@@ -121,7 +121,10 @@ impl fmt::Display for RingClosure {
 ///   nitrile is Dig.
 /// - **Exo or endo** depends on the bond that breaks. For Trig and Dig,
 ///   this is the π bond of the electrophile. For a carbon with a leaving
-///   group, it is the bond to a neighbour that is not carbon or hydrogen.
+///   group, it is the bond to the leaving group
+///   ([`leaving_groups`](crate::leaving_groups)). An alkyl diazonium ion
+///   has no [`LeavingGroup`](crate::LeavingGroup). For it, the bond to the
+///   nitrogen counts.
 ///   The closure is endo if every shortest path passes through the other
 ///   atom of that bond, so that the bond is in the ring. It is exo if not.
 ///   For a carbon of a three-membered ring, the bond to the other carbon of
@@ -153,13 +156,21 @@ impl fmt::Display for RingClosure {
 /// ```
 pub fn ring_closures(reactant: &Reactant, sites: &ReactiveSites) -> Vec<RingClosure> {
     let mol = reactant.molecule();
+    let leaving = leaving_groups(reactant).into_iter().fold(
+        AtomMap::new(mol, Vec::new()),
+        |mut leaving, group| {
+            leaving[group.carbon].push(group.atom);
+            leaving
+        },
+    );
+    let leaving = &leaving;
     sites
         .nucleophiles
         .iter()
         .flat_map(|nucleophile| {
             let distance = distances(mol, nucleophile.atom);
             sites.electrophiles.iter().filter_map(move |electrophile| {
-                closure(mol, nucleophile.atom, electrophile, &distance)
+                closure(mol, nucleophile.atom, electrophile, &distance, leaving)
             })
         })
         .collect()
@@ -167,12 +178,14 @@ pub fn ring_closures(reactant: &Reactant, sites: &ReactiveSites) -> Vec<RingClos
 
 /// Returns the ring closure from `nucleophile` to `electrophile`, or `None`
 /// if the ring is too small or too large, or if the kind of the
-/// electrophile has no Baldwin class.
+/// electrophile has no Baldwin class. `leaving` gives the atoms of the
+/// leaving groups of each carbon.
 fn closure(
     mol: &Molecule,
     nucleophile: AtomId,
     electrophile: &ReactiveSite,
     distance: &AtomMap<Option<usize>>,
+    leaving: &AtomMap<Vec<AtomId>>,
 ) -> Option<RingClosure> {
     let steps = distance[electrophile.atom]?;
     let size = steps + 1;
@@ -180,7 +193,7 @@ fn closure(
         return None;
     }
     let atom = mol.atom(electrophile.atom);
-    let (geometry, breaking) = breaking_bonds(atom, electrophile.kind)?;
+    let (geometry, breaking) = breaking_bonds(atom, electrophile.kind, &leaving[atom.id()])?;
     if breaking.is_empty() {
         return None;
     }
@@ -211,20 +224,28 @@ fn closure(
 
 /// Returns the geometry of the electrophile `atom` and the atoms at the
 /// other end of the bonds that can break when a nucleophile attacks it, or
-/// `None` if the kind of site has no Baldwin class.
-fn breaking_bonds(
-    atom: AtomRef<'_>,
+/// `None` if the kind of site has no Baldwin class. `leaving` are the atoms
+/// of the leaving groups of `atom`.
+fn breaking_bonds<'m>(
+    atom: AtomRef<'m>,
     kind: SiteKind,
-) -> Option<(ElectrophileGeometry, Vec<AtomRef<'_>>)> {
+    leaving: &[AtomId],
+) -> Option<(ElectrophileGeometry, Vec<AtomRef<'m>>)> {
     if atom.element != Element::Carbon {
         return None;
     }
     match kind {
-        SiteKind::LeavingGroup => Some((
+        // An alkyl diazonium ion has no `LeavingGroup`. Its nitrogen is the
+        // neighbour that is not carbon.
+        SiteKind::LeavingGroup if leaving.is_empty() => Some((
             ElectrophileGeometry::Tet,
             atom.heavy_neighbours()
                 .filter(|to| to.element != Element::Carbon)
                 .collect(),
+        )),
+        SiteKind::LeavingGroup => Some((
+            ElectrophileGeometry::Tet,
+            leaving.iter().map(|&id| atom.molecule().atom(id)).collect(),
         )),
         SiteKind::StrainedRing => {
             let partners: Vec<AtomRef<'_>> = atom
