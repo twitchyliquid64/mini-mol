@@ -1,0 +1,81 @@
+# Intramolecular ring closures from the literature, for ring_closures.
+# The test closures_literature.rs reads this file.
+#
+# Columns: name, SMILES, nucleophile, electrophile, size, mode, favoured,
+# listed, outcome, source.
+# - nucleophile and electrophile are the positions of the atoms in the
+#   SMILES, from 0.
+# - size, mode and favoured are the class of the closure by Baldwin's
+#   rules (J. Chem. Soc. Chem. Commun. 1976, 734).
+# - listed is "yes" if ring_closures must list the pair with this class,
+#   and "no" if it must not list the pair. The reason for a "no" is in
+#   the outcome column.
+# - An enolate is written as the carbonyl compound. Its nucleophile is the
+#   alpha carbon (SiteKind::AlphaCarbon).
+# - The class of an enolate closure is that of Baldwin 1976, not that of
+#   Baldwin and Lusch (Tetrahedron 1982, 38, 2939).
+name	smiles	nucleophile	electrophile	size	mode	favoured	listed	outcome	source
+methyl 4-hydroxy-2-methylenebutanoate, lactone	OCCC(=C)C(=O)OC	0	5	5	exo-trig	yes	yes	forms alpha-methylene-gamma-butyrolactone	Baldwin, J. Chem. Soc. Chem. Commun. 1976, 734
+methyl 4-hydroxy-2-methylenebutanoate, conjugate addition	OCCC(=C)C(=O)OC	0	4	5	endo-trig	no	yes	no tetrahydrofuran; the 5-exo lactone forms	Baldwin, J. Chem. Soc. Chem. Commun. 1976, 734
+methyl 4-mercapto-2-methylenebutanoate, conjugate addition	SCCC(=C)C(=O)OC	0	4	5	endo-trig	no	yes	the thiol gives the 5-endo product; sulfur is an exception to the rules	Baldwin, Cutting, Dupont, Kruse, Silberman, Thomas, J. Chem. Soc. Chem. Commun. 1976, 736
+alpha'-hydroxy enone	CC(C)(O)C(=O)/C=C/C	3	7	5	endo-trig	no	yes	no 3(2H)-furanone with base	Baldwin, Thomas, Kruse, Silberman, J. Org. Chem. 1977, 42, 3846
+alpha'-hydroxy ynone	CC(C)(O)C(=O)C#CC	3	7	5	endo-dig	yes	yes	forms the 3(2H)-furanone	Baldwin, Thomas, Kruse, Silberman, J. Org. Chem. 1977, 42, 3846
+Eschenmoser methyl transfer	[CH-](S(C)(=O)=O)c1ccccc1S(=O)(=O)OC	0	15	6	endo-tet	no	yes	the methyl transfer is intermolecular only (crossover experiment)	Tenud, Farooq, Seibl, Eschenmoser, Helv. Chim. Acta 1970, 53, 2059
+Dieckmann, diethyl adipate	CCOC(=O)CCCCC(=O)OCC	5	9	5	exo-trig	yes	yes	forms ethyl 2-oxocyclopentanecarboxylate	Schaefer, Bloomfield, Org. React. 1967, 15, 1
+Dieckmann, diethyl pimelate	CCOC(=O)CCCCCC(=O)OCC	5	10	6	exo-trig	yes	yes	forms ethyl 2-oxocyclohexanecarboxylate	Schaefer, Bloomfield, Org. React. 1967, 15, 1
+Dieckmann, diethyl glutarate	CCOC(=O)CCCC(=O)OCC	5	8	4	exo-trig	yes	yes	no cyclobutanone: the strain makes the closure reversible	Schaefer, Bloomfield, Org. React. 1967, 15, 1
+aldol, 2,6-heptanedione, methyl group	CC(=O)CCCC(C)=O	0	6	6	exo-trig	yes	yes	forms 3-methylcyclohex-2-enone	Clayden, Greeves, Warren, Organic Chemistry, 2nd ed., 2012, ch. 26
+aldol, 2,6-heptanedione, CH2 group	CC(=O)CCCC(C)=O	3	6	4	exo-trig	yes	yes	no cyclobutanol	Clayden, Greeves, Warren, Organic Chemistry, 2nd ed., 2012, ch. 26
+aldol, 2,5-hexanedione, methyl group	CC(=O)CCC(C)=O	0	5	5	exo-trig	yes	yes	forms 3-methylcyclopent-2-enone; Baldwin and Lusch class it 5-(enolendo)-exo-trig, disfavoured	Baldwin, Lusch, Tetrahedron 1982, 38, 2939
+aldol, 2,5-hexanedione, CH2 group	CC(=O)CCC(C)=O	3	5	3	exo-trig	yes	no	no cyclopropanol (rule 2)	Baldwin, Lusch, Tetrahedron 1982, 38, 2939
+aldol, 2,7-octanedione, CH2 group	CC(=O)CCCCC(C)=O	3	7	5	exo-trig	yes	yes	forms 1-acetyl-2-methylcyclopentene	Clayden, Greeves, Warren, Organic Chemistry, 2nd ed., 2012, ch. 26
+aldol, 2,7-octanedione, methyl group	CC(=O)CCCCC(C)=O	0	7	7	exo-trig	yes	yes	the 5-membered ring forms instead	Clayden, Greeves, Warren, Organic Chemistry, 2nd ed., 2012, ch. 26
+Wieland-Miescher ketone	CC(=O)CCC1(C)C(=O)CCCC1=O	0	7	6	exo-trig	yes	yes	forms the Wieland-Miescher ketone	Wieland, Miescher, Helv. Chim. Acta 1950, 33, 2215
+4-hydroxybutanoic acid	OCCCC(=O)O	0	4	5	exo-trig	yes	yes	forms gamma-butyrolactone in acid	Kirby, Adv. Phys. Org. Chem. 1980, 17, 183
+5-hydroxypentanoic acid	OCCCCC(=O)O	0	5	6	exo-trig	yes	yes	forms delta-valerolactone	Kirby, Adv. Phys. Org. Chem. 1980, 17, 183
+3-hydroxypropanoic acid	OCCC(=O)O	0	3	4	exo-trig	yes	yes	a beta-lactone forms only from an activated carboxyl group	Adam, Baeza, Liu, J. Am. Chem. Soc. 1972, 94, 2000
+lactic acid	CC(O)C(=O)O	2	3	3	exo-trig	yes	no	no alpha-lactone; lactide forms (rule 2)	Chapman, Wojtkowski, Adam, Rodriguez, Rucktaschel, J. Am. Chem. Soc. 1972, 94, 1365
+methyl 4-aminobutanoate	NCCCC(=O)OC	0	4	5	exo-trig	yes	yes	forms 2-pyrrolidinone	Illuminati, Mandolini, Acc. Chem. Res. 1981, 14, 95
+methyl 5-aminopentanoate	NCCCCC(=O)OC	0	5	6	exo-trig	yes	yes	forms 2-piperidinone	Illuminati, Mandolini, Acc. Chem. Res. 1981, 14, 95
+methyl 3-aminopropanoate	NCCC(=O)OC	0	3	4	exo-trig	yes	yes	forms the beta-lactam with a Grignard reagent	Breckpot, Bull. Soc. Chim. Belg. 1923, 32, 412
+glycine methyl ester	NCC(=O)OC	0	2	3	exo-trig	yes	no	no alpha-lactam; 2,5-diketopiperazine forms (rule 2)	Curtius, Goebel, J. Prakt. Chem. 1888, 37, 150
+2-chloroethoxide	[O-]CCCl	0	2	3	exo-tet	yes	yes	forms oxirane	Clayden, Greeves, Warren, Organic Chemistry, 2nd ed., 2012, ch. 31
+2-chloroethylamine	NCCCl	0	2	3	exo-tet	yes	yes	forms aziridine	Gabriel, Ber. 1888, 21, 1049
+mechlorethamine	CN(CCCl)CCCl	1	3	3	exo-tet	yes	yes	forms the aziridinium ion	Golumbic, Fruton, Bergmann, J. Org. Chem. 1946, 11, 518
+sulfur mustard	ClCCSCCCl	3	1	3	exo-tet	yes	yes	forms the episulfonium ion	Bartlett, Swain, J. Am. Chem. Soc. 1949, 71, 1406
+3-bromopropane-1-thiolate	[S-]CCCBr	0	3	4	exo-tet	yes	yes	forms thietane	Clayden, Greeves, Warren, Organic Chemistry, 2nd ed., 2012, ch. 31
+4-chlorobutan-1-olate	[O-]CCCCCl	0	4	5	exo-tet	yes	yes	forms tetrahydrofuran, the fastest ring size	Illuminati, Mandolini, Acc. Chem. Res. 1981, 14, 95
+5-chloropentan-1-olate	[O-]CCCCCCl	0	5	6	exo-tet	yes	yes	forms tetrahydropyran	Illuminati, Mandolini, Acc. Chem. Res. 1981, 14, 95
+3-chloropropan-1-olate	[O-]CCCCl	0	3	4	exo-tet	yes	yes	forms oxetane, slowly	Derick, Bissell, J. Am. Chem. Soc. 1916, 38, 2478
+4-bromobutylamine	NCCCCBr	0	4	5	exo-tet	yes	yes	forms pyrrolidine	Mandolini, Adv. Phys. Org. Chem. 1986, 22, 1
+3-bromopropylamine	NCCCBr	0	3	4	exo-tet	yes	yes	forms azetidine, slowly	Mandolini, Adv. Phys. Org. Chem. 1986, 22, 1
+2'-hydroxychalcone	O=C(/C=C/c1ccccc1)c1ccccc1O	16	3	6	endo-trig	yes	yes	forms flavanone	Nibbs, Scheidt, Eur. J. Org. Chem. 2012, 449
+methyl 6-hydroxyhex-2-enoate	OCCC/C=C/C(=O)OC	0	4	5	exo-trig	yes	yes	forms a 2-substituted tetrahydrofuran	Nising, Brase, Chem. Soc. Rev. 2008, 37, 1218
+methyl 7-hydroxyhept-2-enoate	OCCCC/C=C/C(=O)OC	0	5	6	exo-trig	yes	yes	forms a 2-substituted tetrahydropyran	Nising, Brase, Chem. Soc. Rev. 2012, 41, 988
+4-hydroxybutanal	OCCCC=O	0	4	5	exo-trig	yes	yes	the lactol is the main form	Whiting, Edward, Can. J. Chem. 1971, 49, 3799
+5-hydroxypentanal	OCCCCC=O	0	5	6	exo-trig	yes	yes	the lactol is the main form	Whiting, Edward, Can. J. Chem. 1971, 49, 3799
+D-glucose, O5	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	9	1	6	exo-trig	yes	yes	the pyranose is the main form	Angyal, Adv. Carbohydr. Chem. Biochem. 1984, 42, 15
+D-glucose, O4	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	7	1	5	exo-trig	yes	yes	the furanose is a minor form	Angyal, Adv. Carbohydr. Chem. Biochem. 1984, 42, 15
+D-glucose, O2	O=C[C@H](O)[C@@H](O)[C@H](O)[C@H](O)CO	3	1	3	exo-trig	yes	no	no epoxide lactol (rule 2)	Angyal, Adv. Carbohydr. Chem. Biochem. 1984, 42, 15
+glycolaldehyde	OCC=O	0	2	3	exo-trig	yes	no	no epoxide lactol; the hydrate and the dimer form (rule 2)	Collins, George, J. Chem. Soc. B 1971, 1352
+azlactone from N-benzoylglycine	O=C(NCC(=O)OC(C)=O)c1ccccc1	0	4	5	exo-trig	yes	yes	forms 2-phenyloxazol-5(4H)-one	Goodman, Levine, J. Am. Chem. Soc. 1964, 86, 2918
+succinic acid, mixed anhydride	OC(=O)CCC(=O)OC(C)=O	0	5	5	exo-trig	yes	yes	forms succinic anhydride	Kirby, Adv. Phys. Org. Chem. 1980, 17, 183
+phthalic acid	OC(=O)c1ccccc1C(=O)O	0	9	5	exo-trig	yes	yes	forms phthalic anhydride when heated	Kirby, Adv. Phys. Org. Chem. 1980, 17, 183
+4,5-epoxyoctan-1-ol, C4	OCCC[C@@H]1O[C@H]1CCC	0	4	5	exo-tet	yes	yes	forms the tetrahydrofuran	Nicolaou, Prasad, Hwang, Duggan, Veale, J. Am. Chem. Soc. 1989, 111, 5330
+4,5-epoxyoctan-1-ol, C5	OCCC[C@@H]1O[C@H]1CCC	0	6	6	endo-tet	no	yes	little or no tetrahydropyran	Nicolaou, Prasad, Hwang, Duggan, Veale, J. Am. Chem. Soc. 1989, 111, 5330
+vinyl epoxy alcohol, C5	OCCC[C@@H]1O[C@H]1C=C	0	6	6	endo-tet	no	yes	the vinyl group makes the tetrahydropyran the main product	Nicolaou, Prasad, Hwang, Duggan, Veale, J. Am. Chem. Soc. 1989, 111, 5330
+methyl 6-hydroxyhex-2-ynoate	OCCCC#CC(=O)OC	0	4	5	exo-dig	yes	yes	forms a 2-alkylidenetetrahydrofuran	Gilmore, Alabugin, Chem. Rev. 2011, 111, 6513
+pent-4-yn-1-ol	OCCCC#C	0	4	5	exo-dig	yes	no	needs a metal catalyst; an alkyne without an acceptor is not an electrophile here	Gilmore, Alabugin, Chem. Rev. 2011, 111, 6513
+2'-hydroxyaryl ynone	O=C(C#Cc1ccccc1)c1ccccc1O	16	3	6	endo-dig	yes	yes	forms the flavone with acid	Garcia, Iborra, Primo, Miranda, J. Org. Chem. 1986, 51, 4432
+pent-4-enoic acid, iodolactonisation	C=CCCC(=O)O	6	1	5	exo-trig	yes	no	forms 5-(iodomethyl)-gamma-butyrolactone with I2; an alkene is not an electrophile here	Dowle, Davies, Chem. Soc. Rev. 1979, 8, 171
+pent-4-en-1-ol, iodoetherification	C=CCCCO	5	1	5	exo-trig	yes	no	forms 2-(iodomethyl)tetrahydrofuran with I2; an alkene is not an electrophile here	Cardillo, Orena, Tetrahedron 1990, 46, 3321
+5-chloropentan-2-one	CC(=O)CCCCl	3	5	3	exo-tet	yes	yes	forms cyclopropyl methyl ketone with NaOH	Cannon, Ellis, Leal, Org. Synth. Coll. Vol. 4, 597 (1963)
+diethyl (2-bromoethyl)malonate	CCOC(=O)C(CCBr)C(=O)OCC	5	7	3	exo-tet	yes	yes	forms diethyl cyclopropane-1,1-dicarboxylate	Singh, Danishefsky, Org. Synth. 1981, 60, 66
+diethyl (3-bromopropyl)malonate	CCOC(=O)C(CCCBr)C(=O)OCC	5	8	4	exo-tet	yes	yes	forms diethyl cyclobutane-1,1-dicarboxylate	Perkin, J. Chem. Soc. 1887, 51, 1
+Thorpe-Ziegler, adiponitrile	N#CCCCCC#N	2	6	5	exo-dig	yes	yes	forms 2-aminocyclopent-1-enecarbonitrile	Schaefer, Bloomfield, Org. React. 1967, 15, 1
+5-aminopentan-2-one	CC(=O)CCCN	6	1	5	exo-trig	yes	yes	forms 2-methyl-1-pyrroline	Clayden, Greeves, Warren, Organic Chemistry, 2nd ed., 2012
+4-methoxybutyl brosylate	COCCCCOS(=O)(=O)c1ccc(Br)cc1	1	5	5	exo-tet	yes	yes	strong participation through the cyclic oxonium ion	Winstein, Allred, Heck, Glick, Tetrahedron 1958, 3, 1
+5-methoxypentyl brosylate	COCCCCCOS(=O)(=O)c1ccc(Br)cc1	1	6	6	exo-tet	yes	yes	participation, smaller than for the 4-methoxybutyl ester	Winstein, Allred, Heck, Glick, Tetrahedron 1958, 3, 1
+2-methoxyethyl brosylate	COCCOS(=O)(=O)c1ccc(Br)cc1	1	3	3	exo-tet	yes	no	no participation by the ether oxygen (rule 3)	McManus et al., J. Org. Chem. 1987, 52, 2518
+3-methoxypropyl brosylate	COCCCOS(=O)(=O)c1ccc(Br)cc1	1	4	4	exo-tet	yes	no	no participation by the ether oxygen (rule 3)	Winstein, Allred, Heck, Glick, Tetrahedron 1958, 3, 1
+Favorskii, 1-chlorobutan-2-one	ClCC(=O)CC	4	1	3	exo-tet	yes	yes	the cyclopropanone forms with alkoxide; Baldwin and Lusch class it 3-(enolendo)-exo-tet, disfavoured, and the mechanism is debated	Baldwin, Lusch, Tetrahedron 1982, 38, 2939
