@@ -538,11 +538,6 @@ fn report() {
 
 /// The species whose score estimates a value more than [`TOLERANCE`] from
 /// the parameter are listed in [`DEVIATIONS`].
-/// The reason for the deviation of the allylsilanes.
-const BETA_SILICON: &str = "the model has no β-silicon effect. The Hückel model counts a CH2 group \
-     as an alkyl donor only if it has no bond to an atom other than carbon or hydrogen, so a CH2–Si \
-     group donates nothing. Allyltrimethylsilane scores as ethene";
-
 /// The reason for the deviation of the thiophenes.
 const THIOPHENE: &str = "the Hückel parameters of sulfur make thiophene more reactive than furan. \
      The measured order is the reverse";
@@ -563,9 +558,11 @@ const DEVIATIONS: &[(&str, &str)] = &[
         "the model treats the chlorine as a π donor. Its inductive effect makes the alkene less \
          nucleophilic than propene, by 1.2 units",
     ),
-    ("allyltrimethylsilane", BETA_SILICON),
-    ("(2-methylallyl)trimethylsilane", BETA_SILICON),
-    ("prenyltrimethylsilane", BETA_SILICON),
+    (
+        "prenyltrimethylsilane",
+        "the Hückel model counts the C–Si bond only as a weak donor, as a C–C bond. The β-silicon \
+         effect is stronger, and it makes the electrophile bond to the γ carbon",
+    ),
     (
         "1-pyrrolidinocyclopentene",
         "every enamine of a cyclic ketone scores 10.8. The model does not see the stronger \
@@ -690,7 +687,7 @@ const OTHER_SITES: &[(&str, &str)] = &[
     (
         "prenyltrimethylsilane",
         "the electrophile bonds to the γ carbon, which gives a cation β to the silicon. The model \
-         has no β-silicon effect and treats the molecule as a trisubstituted alkene",
+         counts the C–Si bond as a C–C bond and treats the molecule as a trisubstituted alkene",
     ),
     ("1-ethoxy-2-methylpropene", HETEROATOM),
     ("2-methyl-1-(trimethylsiloxy)propene", HETEROATOM),

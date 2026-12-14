@@ -19,7 +19,8 @@
 //!
 //! - An alkyl group on a carbon of the system is a weak donor of two
 //!   electrons. This models hyperconjugation, and it distinguishes the two
-//!   alkene carbons of propene.
+//!   alkene carbons of propene. A CH₂ bonded to a silicon, as in an
+//!   allylsilane, is also an alkyl group.
 //! - The `h` of a carbon increases with the positive
 //!   [σ charge](crate::partial_charges) that its neighbours induce on it.
 //!   The carbon of an acyl chloride therefore holds electrons more tightly
@@ -790,15 +791,19 @@ fn is_second_nitro_oxygen(atom: AtomRef<'_>, bond: BondId) -> bool {
         })
 }
 
-/// Returns `true` for an uncharged sp³ carbon bonded to carbons and
-/// hydrogens only.
+/// Returns `true` for an uncharged sp³ carbon bonded to carbons, hydrogens
+/// and silicons only. The C–Si bond of an allylsilane donates electrons to
+/// the π system, as a C–C bond does (the β-silicon effect).
 fn is_alkyl(atom: AtomRef<'_>) -> bool {
     atom.element == Element::Carbon
         && atom.charge == 0
         && atom.hybridisation() == Some(Hybridisation::Sp3)
-        && atom
-            .neighbours()
-            .all(|to| matches!(to.element, Element::Carbon | Element::Hydrogen))
+        && atom.neighbours().all(|to| {
+            matches!(
+                to.element,
+                Element::Carbon | Element::Hydrogen | Element::Silicon
+            )
+        })
 }
 
 /// Returns the `h` and `k` of a p orbital of `atom` that holds `electrons`
