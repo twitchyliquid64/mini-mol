@@ -244,6 +244,16 @@
   #standard-tautomers svg { width: 100%; height: 130px; }
   #standard-tautomers figcaption { font-size: 12.5px; overflow-wrap: anywhere; }
   #standard-tautomers figcaption b { display: block; font-weight: 600; color: var(--muted); }
+  #reagent { margin-top: 0; }
+  #reagent-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #reagent-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+  #reagent-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #reagent-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #reagent-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  #reagent-report { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  #reagent-drawing { flex: 0 0 220px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  #reagent-drawing svg { width: 100%; height: 160px; }
+  #reagent-facts { flex: 1 1 18em; }
   .warn { color: var(--bad); }
   .pace { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .pace input { width: 9em; accent-color: var(--accent); }
@@ -261,6 +271,7 @@
       <button type="button" role="tab" id="tab-space" data-mode="space" aria-controls="space" aria-selected="false" tabindex="-1">in three dimensions</button>
       <button type="button" role="tab" id="tab-relax" data-mode="relax" aria-controls="relax" aria-selected="false" tabindex="-1">relax in 3D</button>
       <button type="button" role="tab" id="tab-standard" data-mode="standard" aria-controls="standard" aria-selected="false" tabindex="-1">standardise</button>
+      <button type="button" role="tab" id="tab-reagent" data-mode="reagent" aria-controls="reagent" aria-selected="false" tabindex="-1">reagent</button>
     </nav>
   </header>
 
@@ -373,6 +384,28 @@
       <h3 id="standard-count"></h3>
       <p id="standard-note" class="hint" hidden></p>
       <div id="standard-tautomers"></div>
+    </div>
+  </section>
+
+  <section id="reagent" role="tabpanel" aria-labelledby="tab-reagent" hidden>
+    <h2>The roles of a reagent <small>base, nucleophile, acid, hydride donor, oxidant and others, from a table of named reagents or from perception</small></h2>
+    <div id="reagent-bar">
+      <input id="reagent-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="A reagent, as SMILES" placeholder="[Li+].[AlH4-]">
+      <button class="chip" type="button" id="reagent-go">find the roles</button>
+    </div>
+    <div id="reagent-examples"></div>
+    <div id="reagent-error" hidden></div>
+    <div id="reagent-report" hidden>
+      <div id="reagent-drawing"></div>
+      <div id="reagent-facts">
+        <h3>Known reagent</h3>
+        <p id="reagent-known"></p>
+        <h3>Roles</h3>
+        <div id="reagent-roles" class="chips"></div>
+        <h3>Spectator ions</h3>
+        <div id="reagent-spectators" class="chips"></div>
+      </div>
     </div>
   </section>
 </main>
@@ -731,18 +764,76 @@ function found(r, smarts) {
 }
 
 function reactivity(r) {
-  const { nucleophiles, electrophiles, unscored } = r.reactivity;
-  if (!nucleophiles.length && !electrophiles.length && !unscored.length) return null;
+  const { nucleophiles, electrophiles, unscored, leavingGroups, carbons } = r.reactivity;
+  if (!nucleophiles.length && !electrophiles.length && !unscored.length && !leavingGroups.length) return null;
+  const label = (i) => r.atoms[i].label;
   const row = (title, sites) => sites.length ? [
     h("h3", null, title),
     h("div", { class: "chips" }, [...sites].sort((a, b) => b.score - a.score)
-      .map((s) => chip([s.atom], `${r.atoms[s.atom].label} ${s.score.toFixed(2)}`, s.kind))),
+      .map((s) => chip([s.atom], `${label(s.atom)} ${s.score.toFixed(2)}`, `${s.kind}, ${s.hardness}`))),
   ] : [];
-  return section("Reactive sites", "scored from 0 to 1, strongest first",
+  // The environment of each carbon that is a site or that carries a leaving group.
+  const shown = new Set([...nucleophiles, ...electrophiles].map((s) => s.atom).concat(leavingGroups.map((g) => g.carbon)));
+  const environments = carbons.filter((c) => shown.has(c.atom));
+  const environment = (c) => [c.class, c.substitution, ...c.adjacent, c.bridgehead ? "bridgehead" : null]
+    .filter(Boolean).join(", ");
+  return section("Reactive sites", "scored from 0 to 1, strongest first, with the hardness of each",
     ...row("Nucleophiles", nucleophiles),
     ...row("Electrophiles", electrophiles),
     unscored.length ? h("div", { class: "chips" },
-      chip(unscored, "not scored", `${plural(unscored.length, "atom")} of a π system too large to work through`)) : null);
+      chip(unscored, "not scored", `${plural(unscored.length, "atom")} of a π system too large to work through`)) : null,
+    environments.length ? h("h3", null, "Carbons of the sites and the leaving groups") : null,
+    environments.length ? h("div", { class: "chips" },
+      environments.map((c) => chip([c.atom], label(c.atom), environment(c)))) : null);
+}
+
+/** Returns a pKa with one decimal place and a true minus sign. */
+const pkaText = (pka) => pka.toFixed(1).replace("-", "−");
+
+/**
+ * Returns one chip for each class and pKa, with the atoms of the class.
+ * `pka` gives the pKa of an entry. The strongest is first: the lowest pKa
+ * for an acid, the highest pKa of the conjugate acid for a base.
+ */
+function pkaChips(r, entries, pka, descending) {
+  const groups = new Map();
+  for (const e of entries) {
+    const key = `${pka(e)} ${e.class}`;
+    if (!groups.has(key)) groups.set(key, { pka: pka(e), class: e.class, source: e.source, atoms: [] });
+    groups.get(key).atoms.push(e.atom);
+  }
+  const sorted = [...groups.values()].sort((a, b) => (descending ? b.pka - a.pka : a.pka - b.pka));
+  return h("div", { class: "chips" }, sorted.map((g) => {
+    const one = chip(g.atoms, `pKa ${pkaText(g.pka)}`, `${g.class} · ${g.atoms.map((i) => r.atoms[i].label).join(" ")}`);
+    one.title = g.source;
+    return one;
+  }));
+}
+
+function acidsAndBases(r) {
+  const { acids, bases } = r.reactivity;
+  if (!acids.length && !bases.length) return null;
+  return section("Acids and bases", "aqueous pKa of each class, strongest first",
+    acids.length ? [h("h3", null, "Acids"), pkaChips(r, acids, (a) => a.pka, false)] : null,
+    bases.length ? [h("h3", null, "Bases, by the pKa of the conjugate acid"),
+      pkaChips(r, bases, (b) => b.conjugateAcid, true)] : null);
+}
+
+function leavingGroups(r) {
+  const groups = r.reactivity.leavingGroups;
+  if (!groups.length) return null;
+  const label = (i) => r.atoms[i].label;
+  return section("Leaving groups", "the pKa of the conjugate acid: lower leaves better",
+    table(["group", "from", "becomes", "leaves", "pKa", "β carbons"], groups.map((g) =>
+      h("tr", { atoms: [g.atom, g.carbon] },
+        h("td", null, h("b", null, label(g.atom))),
+        h("td", null, label(g.carbon)),
+        h("td", null, g.kind),
+        h("td", null, g.activation),
+        h("td", null, pkaText(g.conjugateAcid)),
+        h("td", { class: "wrap" }, g.beta.length
+          ? g.beta.map((b) => `${label(b.atom)} (${b.hydrogens} H, ${b.alkene} alkene, anti H ${b.antiHydrogen})`).join("; ")
+          : none())))));
 }
 
 function locants(r) {
@@ -1157,7 +1248,7 @@ function show(input) {
     const r = mm.describe(prefixed(input));
     draw(r);
     $("summary").replaceChildren(...summary(r));
-    $("sections").replaceChildren(...[classification, descriptors, patternSection, groups, reactivity, locants, stereo, rings, atoms, bonds, extras]
+    $("sections").replaceChildren(...[classification, descriptors, patternSection, groups, reactivity, acidsAndBases, leavingGroups, locants, stereo, rings, atoms, bonds, extras]
       .map((part) => part(r)).filter(Boolean));
     error.hidden = true;
     report.hidden = false;
@@ -1924,18 +2015,93 @@ const standard = (() => {
   };
 })();
 
-// The page has four parts and shows one at a time. The address hash `#3d`
-// selects the second part, `#relax` the third and `#standardise` the
-// fourth. Any other hash is a SMILES string for the first part.
-const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise" };
+const REAGENT_EXAMPLES = [
+  ["LiAlH4", "[Li+].[AlH4-]"],
+  ["NaBH4", "[Na+].[BH4-]"],
+  ["KOtBu", "CC(C)(C)[O-].[K+]"],
+  ["LDA", "CC(C)[N-]C(C)C.[Li+]"],
+  ["NaOEt", "CC[O-].[Na+]"],
+  ["mCPBA", "OOC(=O)c1cccc(Cl)c1"],
+  ["NBS", "BrN1C(=O)CCC1=O"],
+  ["H2SO4", "OS(=O)(=O)O"],
+  ["triethylamine", "CCN(CC)CC"],
+  ["acetic acid", "CC(=O)O"],
+];
+
+// The fifth part of the page: the roles of a reagent.
+const reagentPart = (() => {
+  let shown = false;
+
+  /** Returns the text of a role: its name and its details. */
+  function roleText(role) {
+    const details = [role.strength, role.bulky ? "bulky" : null, role.hardness, role.kind].filter(Boolean);
+    return details.length ? [role.name, details.join(", ")] : [role.name, null];
+  }
+
+  function start(input) {
+    shown = true;
+    $("reagent-error").hidden = true;
+    let r;
+    try {
+      r = mm.reagent(input);
+    } catch (e) {
+      if (!(e instanceof SmilesError)) throw e;
+      $("reagent-error").textContent = e.pointed;
+      $("reagent-error").hidden = false;
+      $("reagent-report").hidden = true;
+      return;
+    }
+    // The SVG comes from the module, which escapes all text that it draws.
+    $("reagent-drawing").innerHTML = r.svg;
+    $("reagent-known").replaceChildren(r.known ?? "not in the table: the roles come from perception");
+    $("reagent-roles").replaceChildren(...(r.roles.length
+      ? r.roles.map((role) => chip(null, ...roleText(role)))
+      : [none()]));
+    $("reagent-spectators").replaceChildren(...(r.spectators.length
+      ? r.spectators.map((s) => chip(null, s.label))
+      : [none()]));
+    $("reagent-report").hidden = false;
+  }
+
+  $("reagent-go").addEventListener("click", () => start($("reagent-input").value));
+  $("reagent-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") start(event.target.value);
+  });
+  $("reagent-examples").append(...REAGENT_EXAMPLES.map(([name, smiles]) => {
+    const button = h("button", { class: "chip", type: "button" }, name);
+    button.addEventListener("click", () => {
+      $("reagent-input").value = smiles;
+      start(smiles);
+    });
+    return button;
+  }));
+
+  return {
+    /** Shows the roles of the first example, if no reagent is shown yet. */
+    open() {
+      if (!shown) {
+        $("reagent-input").value = REAGENT_EXAMPLES[0][1];
+        start(REAGENT_EXAMPLES[0][1]);
+      }
+    },
+  };
+})();
+
+// The page has five parts and shows one at a time. The address hash `#3d`
+// selects the second part, `#relax` the third, `#standardise` the fourth
+// and `#reagent` the fifth. Any other hash is a SMILES string for the
+// first part.
+const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise", reagent: "#reagent" };
 
 function mode(name) {
   $("flat").hidden = name !== "flat";
   $("space").hidden = name !== "space";
   $("relax").hidden = name !== "relax";
   $("standard").hidden = name !== "standard";
+  $("reagent").hidden = name !== "reagent";
   if (name === "relax") relax.open();
   if (name === "standard") standard.open();
+  if (name === "reagent") reagentPart.open();
   for (const tab of $("modes").children) {
     const selected = tab.dataset.mode === name;
     tab.setAttribute("aria-selected", selected);

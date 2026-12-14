@@ -14,6 +14,10 @@
 //
 //   mm.molfile("CC(=O)O acetic acid"); // a V2000 Molfile in 2D
 //
+//   const lialh4 = mm.reagent("[Li+].[AlH4-]");
+//   lialh4.known;                   // "lithium aluminium hydride"
+//   lialh4.roles[0];                // { name: "hydride donor", strength: "strong" }
+//
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
 //
@@ -357,6 +361,23 @@ export class MiniMol {
    */
   standardise(input) {
     const report = this.#call("mm_standardise", input);
+    if (!report.ok) {
+      throw new SmilesError(report.input, report.error);
+    }
+    return report;
+  }
+
+  /**
+   * Finds the roles of a reagent: its name if it is in the table of named
+   * reagents, its roles (base, nucleophile, Brønsted acid, hydride donor,
+   * oxidant and others) and its spectator ions.
+   *
+   * @param {string} input The SMILES, as `mm` takes it: `CC(C)(C)[O-].[K+]`.
+   * @returns {import("./mini-mol.d.ts").ReagentReport}
+   * @throws {SmilesError} If `input` is not SMILES.
+   */
+  reagent(input) {
+    const report = this.#call("mm_reagent", input);
     if (!report.ok) {
       throw new SmilesError(report.input, report.error);
     }

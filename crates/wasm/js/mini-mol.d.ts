@@ -35,6 +35,12 @@ export class MiniMol {
    */
   standardise(input: string): Standardised;
   /**
+   * Returns the roles of the molecule of `input` as a reagent: its name if
+   * it is in the table of named reagents, its roles and its spectator
+   * ions.
+   */
+  reagent(input: string): ReagentReport;
+  /**
    * Returns the 3D structure of the first component in `cif`, a CIF file
    * of the PDB Chemical Component Dictionary.
    */
@@ -279,6 +285,46 @@ export interface Found {
   truncated: boolean;
 }
 
+/** The roles of a reagent. */
+export interface ReagentReport {
+  /** The SMILES, trimmed. */
+  input: string;
+  /**
+   * The name of the reagent, if it is in the table of named reagents:
+   * `sodium borohydride`, `LDA`. The counter-ion is ignored.
+   */
+  known: string | null;
+  /** The roles. A reagent can have several, or none. */
+  roles: ReagentRole[];
+  /** The atoms of the ions that take no part, in atom order. */
+  spectators: { atom: number; label: string }[];
+  /** A drawing of the molecule. */
+  svg: string;
+}
+
+/** A strength, from weak to strong. */
+export type Strength = "weak" | "moderate" | "strong";
+
+/** A class of the hard and soft acid–base model. */
+export type Hardness = "hard" | "borderline" | "soft";
+
+/** A role of a reagent, with the details of its kind. */
+export type ReagentRole =
+  /** `bulky`: the basic atom is hindered. */
+  | { name: "base"; strength: Strength; bulky: boolean }
+  | { name: "nucleophile"; strength: Strength; hardness: Hardness }
+  | { name: "Brønsted acid"; strength: Strength }
+  | { name: "Lewis acid" }
+  /**
+   * `weak` reduces an iminium ion, `moderate` an aldehyde and a ketone,
+   * `strong` an ester and an amide too.
+   */
+  | { name: "hydride donor"; strength: Strength }
+  | { name: "oxidant"; kind: "mild" | "strong" | "epoxidation" | "dihydroxylation" | "ozonolysis" }
+  | { name: "reductant"; kind: "hydrogenation" | "dissolving metal" | "oxygen acceptor" }
+  | { name: "halogen source" }
+  | { name: "radical initiator" };
+
 /** The standard forms and the tautomers of a molecule. */
 export interface Standardised {
   /** The SMILES, trimmed. */
@@ -393,6 +439,17 @@ export interface Report {
     electrophiles: ReactiveSite[];
     /** The atoms of π systems that are too large to score. */
     unscored: number[];
+    /** The atoms that can lose a hydrogen, in atom order. */
+    acids: Acid[];
+    /** The atoms that can gain a hydrogen, in atom order. */
+    bases: Base[];
+    /**
+     * The groups that can leave from a saturated carbon, in order of the
+     * carbon and then of the bond.
+     */
+    leavingGroups: LeavingGroup[];
+    /** The environment of each carbon, in atom order. */
+    carbons: CarbonEnvironment[];
   };
   atoms: Atom[];
   bonds: Bond[];
@@ -542,6 +599,82 @@ export interface ReactiveSite {
   kind: string;
   /** From 0 to 1. */
   score: number;
+  hardness: Hardness;
+}
+
+/**
+ * An atom that can lose a hydrogen. The pKa is the aqueous value of one
+ * published compound of the class.
+ */
+export interface Acid {
+  atom: number;
+  /** `carboxylic acid`, `alcohol`, `α to ketone`. */
+  class: string;
+  pka: number;
+  /** The compound and the table that the pKa comes from. */
+  source: string;
+}
+
+/** An atom that can gain a hydrogen. */
+export interface Base {
+  atom: number;
+  /** `alkoxide`, `amine`, `ketone C=O`. */
+  class: string;
+  /** The pKa of the conjugate acid. A higher value means a stronger base. */
+  conjugateAcid: number;
+  /** The compound and the table that the pKa comes from. */
+  source: string;
+}
+
+/** A group that can leave from a saturated carbon. */
+export interface LeavingGroup {
+  /** The atom of the group that is bonded to the carbon. */
+  atom: number;
+  /** The saturated carbon that the group leaves from. */
+  carbon: number;
+  /** The bond that breaks. */
+  bond: number;
+  /** What the group becomes when it leaves: `bromide`, `water`, `sulfonate`. */
+  kind: string;
+  /** Whether the group leaves as written or only after it gains a hydrogen. */
+  activation: "as written" | "after protonation";
+  /**
+   * The pKa of the conjugate acid of the group after it leaves. A lower
+   * value means a better leaving group.
+   */
+  conjugateAcid: number;
+  /** The carbons next to `carbon` that have a hydrogen, in atom order. */
+  beta: {
+    atom: number;
+    hydrogens: number;
+    /** The substitution of the C=C that an elimination toward this carbon forms. */
+    alkene:
+      | "unsubstituted"
+      | "monosubstituted"
+      | "geminal"
+      | "cis"
+      | "trans"
+      | "vicinal"
+      | "trisubstituted"
+      | "tetrasubstituted";
+    /** Whether a hydrogen can be anti-periplanar to the leaving group. */
+    antiHydrogen: "present" | "absent" | "unknown";
+  }[];
+}
+
+/** The environment of a carbon. */
+export interface CarbonEnvironment {
+  atom: number;
+  class: "saturated" | "vinylic" | "aryl" | "alkynyl" | "heteroatom";
+  /** The number of carbon neighbours of a saturated carbon, or `null`. */
+  substitution: "methyl" | "primary" | "secondary" | "tertiary" | "quaternary" | null;
+  /**
+   * The groups next to a saturated carbon: `allylic`, `benzylic`,
+   * `propargylic`, `α to C=O`, `α to a heteroatom`.
+   */
+  adjacent: string[];
+  /** Whether a saturated carbon is a bridgehead of a bridged ring system. */
+  bridgehead: boolean;
 }
 
 export interface Atom {

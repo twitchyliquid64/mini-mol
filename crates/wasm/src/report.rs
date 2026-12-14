@@ -21,7 +21,9 @@ use mm_descriptors::{Descriptors, Value};
 use mm_draw::SvgStyle;
 use mm_layout::{Layout, WedgeStyle};
 use mm_parse::smiles::{self, Direction, Smiles};
-use mm_react::{Reactant, ReactiveSite, reactive_sites};
+use mm_react::{
+    LeavingGroup, Reactant, ReactiveSite, acidity, carbons, leaving_groups, reactive_sites,
+};
 
 use crate::Json;
 
@@ -682,8 +684,10 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
     }))
 }
 
-/// Returns the atoms that are likely to react as nucleophiles and as
-/// electrophiles.
+/// Returns the facts about the molecule that the rules of reactions use:
+/// the atoms that are likely to react as nucleophiles and as electrophiles,
+/// the acids and bases, the leaving groups and the environment of each
+/// carbon.
 fn reactivity(mol: &Molecule) -> Json {
     let reactant = Reactant::new(mol).expect("SMILES states or infers every hydrogen count");
     let found = reactive_sites(&reactant);
@@ -693,13 +697,78 @@ fn reactivity(mol: &Molecule) -> Json {
                 ("atom", site.atom.index().into()),
                 ("kind", site.kind.name().into()),
                 ("score", hundredths(site.score).into()),
+                ("hardness", site.hardness.name().into()),
             ])
         }))
     };
+    let acidity = acidity(&reactant);
+    let acids = acidity.acids().iter().map(|acid| {
+        Json::object([
+            ("atom", acid.atom().index().into()),
+            ("class", acid.class().name().into()),
+            ("pka", acid.pka().value().into()),
+            ("source", acid.source().into()),
+        ])
+    });
+    let bases = acidity.bases().iter().map(|base| {
+        Json::object([
+            ("atom", base.atom().index().into()),
+            ("class", base.class().name().into()),
+            ("conjugateAcid", base.conjugate_acid().value().into()),
+            ("source", base.source().into()),
+        ])
+    });
+    let carbons = carbons(&reactant);
+    let carbons = mol.atoms().filter_map(|atom| {
+        carbons[atom.id()].map(|carbon| {
+            let saturated = carbon.saturated();
+            Json::object([
+                ("atom", atom.id().index().into()),
+                ("class", carbon.name().into()),
+                (
+                    "substitution",
+                    saturated.map(|s| s.substitution.name()).into(),
+                ),
+                (
+                    "adjacent",
+                    Json::array(saturated.into_iter().flat_map(|s| s.adjacent.names())),
+                ),
+                ("bridgehead", saturated.is_some_and(|s| s.bridgehead).into()),
+            ])
+        })
+    });
     Json::object([
         ("nucleophiles", sites(&found.nucleophiles)),
         ("electrophiles", sites(&found.electrophiles)),
         ("unscored", ids(&found.unscored)),
+        ("acids", Json::array(acids)),
+        ("bases", Json::array(bases)),
+        (
+            "leavingGroups",
+            Json::array(leaving_groups(&reactant).iter().map(leaving_group)),
+        ),
+        ("carbons", Json::array(carbons)),
+    ])
+}
+
+/// Returns a leaving group with its β carbons.
+fn leaving_group(group: &LeavingGroup) -> Json {
+    let beta = group.beta.iter().map(|beta| {
+        Json::object([
+            ("atom", beta.atom.index().into()),
+            ("hydrogens", beta.hydrogens.get().into()),
+            ("alkene", beta.alkene.name().into()),
+            ("antiHydrogen", beta.anti_hydrogen.name().into()),
+        ])
+    });
+    Json::object([
+        ("atom", group.atom.index().into()),
+        ("carbon", group.carbon.index().into()),
+        ("bond", group.bond.index().into()),
+        ("kind", group.kind.name().into()),
+        ("activation", group.activation.name().into()),
+        ("conjugateAcid", group.conjugate_acid.value().into()),
+        ("beta", Json::array(beta)),
     ])
 }
 
@@ -1220,11 +1289,35 @@ mod tests {
             "CC(C)O",
             r#""groups":[{"kind":"secondary alcohol","atoms":[1,3]}]"#,
         );
+        has("CCBr", r#""partialCharge":-0.09"#);
+    }
+
+    #[test]
+    fn the_report_gives_the_reactivity() {
         has(
             "CCBr",
-            r#""reactivity":{"nucleophiles":[],"electrophiles":[{"atom":1,"kind":"leaving group","score":0.5}],"unscored":[]}"#,
+            r#""reactivity":{"nucleophiles":[],"electrophiles":[{"atom":1,"kind":"leaving group","score":0.5,"hardness":"soft"}],"unscored":[],"#,
         );
-        has("CCBr", r#""partialCharge":-0.09"#);
+        has(
+            "CCBr",
+            r#""leavingGroups":[{"atom":2,"carbon":1,"bond":1,"kind":"bromide","activation":"as written","conjugateAcid":-9,"beta":[{"atom":0,"hydrogens":3,"alkene":"unsubstituted","antiHydrogen":"present"}]}]"#,
+        );
+        has(
+            "CCBr",
+            r#""carbons":[{"atom":0,"class":"saturated","substitution":"primary","adjacent":[],"bridgehead":false},{"atom":1,"class":"saturated","substitution":"primary","adjacent":["α to a heteroatom"],"bridgehead":false}]"#,
+        );
+        has(
+            "CC(=O)O",
+            r#"{"atom":3,"class":"carboxylic acid","pka":4.76,"source":"#,
+        );
+        has(
+            "CC(=O)O",
+            r#""bases":[{"atom":2,"class":"carboxylic acid C=O","conjugateAcid":"#,
+        );
+        has(
+            "C=CC",
+            r#"{"atom":0,"class":"vinylic","substitution":null,"adjacent":[],"bridgehead":false}"#,
+        );
     }
 
     #[test]

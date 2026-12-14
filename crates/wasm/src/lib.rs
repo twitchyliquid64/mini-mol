@@ -1,7 +1,7 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has five functions and one type:
+//! The module has six functions and one type:
 //!
 //! - [`describe()`] parses a SMILES string, a Molfile, or a peptide, DNA
 //!   or RNA sequence after a prefix such as `peptide:`, and returns
@@ -17,6 +17,8 @@
 //!   the matches of the pattern in the molecule, as JSON.
 //! - [`standardise()`] parses a SMILES string and returns the standard
 //!   forms and the tautomers of the molecule, as JSON.
+//! - [`reagent()`] parses a SMILES string and returns the roles of the
+//!   molecule as a reagent, as JSON.
 //! - A [`Relaxation`] minimises the energy of a molecule from SMILES: the
 //!   Universal Force Field, with the electrostatic term of its
 //!   [`Electrostatics`]. It
@@ -31,7 +33,7 @@
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports twelve functions and its memory. Strings are passed as
+//! host. It exports thirteen functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
@@ -53,6 +55,8 @@
 //!   of [`find()`]. The caller frees both inputs.
 //! - `mm_standardise(ptr, len) -> ptr`: the same as `mm_describe`. Returns
 //!   the report of [`standardise()`].
+//! - `mm_reagent(ptr, len) -> ptr`: the same as `mm_describe`. Returns the
+//!   report of [`reagent()`].
 //! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
 //!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
 //!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2
@@ -76,6 +80,7 @@
 mod files;
 mod find;
 mod json;
+mod reagent;
 mod relax;
 mod report;
 mod sequence;
@@ -87,6 +92,7 @@ use std::cell::RefCell;
 pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
 pub use json::Json;
+pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
 pub use shape::shape;
@@ -205,6 +211,20 @@ pub unsafe extern "C" fn mm_standardise(ptr: *const u8, len: usize) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     leak(result(&standardise(&String::from_utf8_lossy(input))))
+}
+
+/// Calls [`reagent()`] on the SMILES in the `len` bytes at `ptr`. The
+/// result has the same layout as the result of [`mm_describe`]. Free the
+/// result with [`mm_free`].
+///
+/// # Safety
+///
+/// `ptr` must point to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_reagent(ptr: *const u8, len: usize) -> *mut u8 {
+    // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
+    let input = unsafe { std::slice::from_raw_parts(ptr, len) };
+    leak(result(&reagent(&String::from_utf8_lossy(input))))
 }
 
 /// Calls [`Relaxation::start`] on the SMILES in the `len` bytes at `ptr`,
@@ -562,6 +582,12 @@ mod tests {
     fn mm_standardise_returns_the_same_json_as_standardise() {
         let input = "[Na+].[O-]c1ccccn1";
         assert_eq!(call(mm_standardise, input), standardise(input).to_string());
+    }
+
+    #[test]
+    fn mm_reagent_returns_the_same_json_as_reagent() {
+        let input = "[Na+].[BH4-]";
+        assert_eq!(call(mm_reagent, input), reagent(input).to_string());
     }
 
     #[test]
