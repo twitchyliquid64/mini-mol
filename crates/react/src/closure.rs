@@ -168,6 +168,19 @@ impl fmt::Display for RingClosure {
 ///    strain makes the ring much less stable than the open chain, so the
 ///    adduct opens again. A carbanion is the exception: an unstabilised
 ///    carbanion and a C=O can give a cyclopropoxide.
+/// 3. **An ether oxygen or a thioether sulfur onto a trigonal or digonal
+///    carbon.** An oxygen or a sulfur with no charge, no hydrogen and two
+///    single bonds gives an oxonium or a sulfonium ion that cannot lose a
+///    proton, so the adduct of a C=O or a C=C opens again. Onto a
+///    tetrahedral carbon, the ion is the intermediate of neighbouring-group
+///    participation. The function lists it only if both neighbours of the
+///    atom are saturated carbons: the lone pairs of the oxygen of an
+///    ester, a phosphate or an aryl ether, and of furan or thiophene, are
+///    delocalised. An ether oxygen closes only a ring of 5 or 6 atoms. A
+///    neighbouring methoxy group assists the loss of a leaving group only
+///    through a ring of these sizes (Winstein *et al.*, *Tetrahedron*
+///    1958, **3**, 1). A thioether closes rings of all sizes, as in the
+///    episulfonium ion of a sulfur mustard.
 ///
 /// ```
 /// use mm_react::{BreakingBond, ElectrophileGeometry, Reactant, reactive_sites, ring_closures};
@@ -255,6 +268,7 @@ fn closure(
         size == 3
             && geometry == ElectrophileGeometry::Trig
             && nucleophile.kind != SiteKind::Carbanion,
+        is_onium_former(from) && !is_neighbouring_group(from, size, geometry),
     ];
     if rules.contains(&true) {
         return None;
@@ -267,6 +281,39 @@ fn closure(
         mode,
         favoured: mode.is_favoured(size),
     })
+}
+
+/// Returns `true` if the oxygen or sulfur `atom`, which
+/// [`is_onium_former`] accepts, can close a ring of `size` atoms onto an
+/// electrophile of `geometry` as a neighbouring group: the electrophile is
+/// tetrahedral, both neighbours of `atom` are saturated carbons, and an
+/// oxygen closes a ring of 5 or 6 atoms.
+fn is_neighbouring_group(atom: AtomRef<'_>, size: usize, geometry: ElectrophileGeometry) -> bool {
+    geometry == ElectrophileGeometry::Tet
+        && atom.neighbours().all(is_saturated_carbon)
+        && (atom.element == Element::Sulfur || (5..=6).contains(&size))
+}
+
+/// Returns `true` for an oxygen or a sulfur with no charge, no hydrogen and
+/// two single bonds: the oxygen of an ether or of an ester, a thioether,
+/// furan or thiophene. A bond from such an atom gives an oxonium or a
+/// sulfonium ion that cannot lose a proton.
+fn is_onium_former(atom: AtomRef<'_>) -> bool {
+    matches!(atom.element, Element::Oxygen | Element::Sulfur)
+        && atom.charge == 0
+        && atom.hydrogen_count() == 0
+        && atom.degree() == 2
+        && atom
+            .bonds()
+            .all(|(bond, _)| bond.order() == BondOrder::Single)
+}
+
+/// Returns `true` for a carbon with only single bonds.
+fn is_saturated_carbon(atom: AtomRef<'_>) -> bool {
+    atom.element == Element::Carbon
+        && atom
+            .bonds()
+            .all(|(bond, _)| bond.order() == BondOrder::Single)
 }
 
 /// Returns `true` if the nucleophile `atom` of `kind` and the electrophile

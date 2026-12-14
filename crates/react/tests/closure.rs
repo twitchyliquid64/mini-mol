@@ -204,3 +204,33 @@ fn no_three_membered_ring_forms_at_a_trigonal_carbon() {
 fn a_three_membered_ring_at_a_tetrahedral_carbon_is_listed() {
     assert_eq!(closure("OC(C)C(C)Cl", 0, 3), favoured("3-exo-tet"));
 }
+
+#[test]
+fn an_ether_oxygen_does_not_close_onto_a_trigonal_carbon() {
+    // The adduct would be an oxonium ion that cannot lose a proton.
+    assert!(!has("COCCCC(=O)OC", 1, 5));
+    // A thioether does not add to a C=O either.
+    assert!(!has("CSCCCC(=O)OC", 1, 5));
+}
+
+#[test]
+fn an_ether_oxygen_assists_a_leaving_group_through_five_and_six_membered_rings() {
+    // Winstein: 4- and 5-methoxyalkyl sulfonates, but not the 2- and
+    // 3-methoxyalkyl sulfonates.
+    assert_eq!(closure("COCCCCOS(C)(=O)=O", 1, 5), favoured("5-exo-tet"));
+    assert_eq!(closure("COCCCCCOS(C)(=O)=O", 1, 6), favoured("6-exo-tet"));
+    assert!(!has("COCCOS(C)(=O)=O", 1, 3));
+    assert!(!has("COCCCOS(C)(=O)=O", 1, 4));
+}
+
+#[test]
+fn a_thioether_closes_an_episulfonium_ion() {
+    // Sulfur mustard.
+    assert_eq!(closure("ClCCSCCCl", 3, 1), favoured("3-exo-tet"));
+}
+
+#[test]
+fn the_oxygen_of_an_ester_is_not_a_neighbouring_group() {
+    // The lone pairs of O1 are delocalised into the C=O.
+    assert!(!has("CC(=O)OCCCCCl", 3, 7));
+}
