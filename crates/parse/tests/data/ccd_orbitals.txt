@@ -1,6 +1,6 @@
 ## A: ADENOSINE-5'-MONOPHOSPHATE
   0 OP3  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
-  1 P    P    H0 steric 4 lone pairs 0: -
+  1 P    P    H0 steric 4 lone pairs 0: sp3 (σ, σ, σ, σ) expanded octet (π)
   2 OP1  O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
   3 OP2  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
   4 O5'  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
@@ -139,7 +139,7 @@
 
 ## C: CYTIDINE-5'-MONOPHOSPHATE
   0 OP3  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
-  1 P    P    H0 steric 4 lone pairs 0: -
+  1 P    P    H0 steric 4 lone pairs 0: sp3 (σ, σ, σ, σ) expanded octet (π)
   2 OP1  O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
   3 OP2  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
   4 O5'  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
@@ -197,7 +197,7 @@
 
 ## DT: THYMIDINE-5'-MONOPHOSPHATE
   0 OP3  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
-  1 P    P    H0 steric 4 lone pairs 0: -
+  1 P    P    H0 steric 4 lone pairs 0: sp3 (σ, σ, σ, σ) expanded octet (π)
   2 OP1  O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
   3 OP2  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
   4 O5'  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
@@ -237,7 +237,7 @@
 
 ## G: GUANOSINE-5'-MONOPHOSPHATE
   0 OP3  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
-  1 P    P    H0 steric 4 lone pairs 0: -
+  1 P    P    H0 steric 4 lone pairs 0: sp3 (σ, σ, σ, σ) expanded octet (π)
   2 OP1  O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
   3 OP2  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
   4 O5'  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
@@ -602,7 +602,7 @@
 
 ## U: URIDINE-5'-MONOPHOSPHATE
   0 OP3  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
-  1 P    P    H0 steric 4 lone pairs 0: -
+  1 P    P    H0 steric 4 lone pairs 0: sp3 (σ, σ, σ, σ) expanded octet (π)
   2 OP1  O    H0 steric 3 lone pairs 2: sp2 (σ, lone pair, lone pair) p (π)
   3 OP2  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)
   4 O5'  O    H0 steric 4 lone pairs 2: sp3 (σ, σ, lone pair, lone pair)

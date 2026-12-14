@@ -430,8 +430,9 @@ const DEVIATIONS: &[(&str, &str)] = &[
     ),
     (
         "sulfite",
-        "mm-core gives no hybridisation to a sulfur with more than eight valence electrons, so \
-         the sulfur is not a site. The database means the sulfur",
+        "the charges are on the oxygens, so the sulfur gets the value of a neutral sulfur with a \
+         double bond (12), as in a thioamide, minus the delocalisation of its lone pair into the \
+         S=O bond. The estimate of N is 2.5. The database means the sulfur",
     ),
     ("phenolate", PHENOLATE),
     ("4-nitrophenolate", PHENOLATE),
@@ -557,7 +558,7 @@ const OTHER_SITES: &[(&str, &str)] = &[
     ("1,3-dimethoxybenzene", STERIC),
     (
         "sulfite",
-        "mm-core gives no hybridisation to the sulfur, so only the oxygens are sites",
+        "the sulfur scores below the oxygens. See the deviation of sulfite",
     ),
     ("diethyl malonate anion", CARBANION_SITE),
     ("acetylacetonate", CARBANION_SITE),

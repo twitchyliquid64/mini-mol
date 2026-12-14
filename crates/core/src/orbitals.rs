@@ -14,6 +14,15 @@
 //! - An unpaired electron goes in a p orbital if one is free, as in the
 //!   methyl radical. Otherwise it goes in a hybrid orbital.
 //! - Each remaining orbital is empty, as the p orbital of a carbocation is.
+//!
+//! An atom of the third period or below can have an expanded octet, as the
+//! sulfur of `CS(=O)C` or `[O-]S([O-])=O` has. Such an atom can have more
+//! π bonds than p orbitals. The extra π bonds go in a separate list
+//! ([`ValenceOrbitals::expanded`]). Current bonding models describe such a
+//! bond as a σ bond with charge separation, S⁺–O⁻, plus donation from the
+//! lone pairs of the oxygen into the σ* orbitals of the sulfur. The
+//! d orbitals of the sulfur have a very small role. The s and p orbitals
+//! of the atom are the same as in the charge-separated form.
 
 use std::fmt;
 
@@ -94,11 +103,14 @@ impl fmt::Display for Occupant {
 ///
 /// [`Display`](fmt::Display) writes the hybrid orbitals and then the p
 /// orbitals: `sp2 (σ, σ, lone pair) p (π)` for the nitrogen of pyridine.
+/// It writes the π bonds of an expanded octet last:
+/// `sp3 (σ, σ, σ, lone pair) expanded octet (π)` for the sulfur of DMSO.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ValenceOrbitals {
     hybridisation: Hybridisation,
     hybrids: Vec<Occupant>,
     p: Vec<Occupant>,
+    expanded: Vec<Occupant>,
 }
 
 impl ValenceOrbitals {
@@ -125,10 +137,23 @@ impl ValenceOrbitals {
         &self.p
     }
 
-    /// Iterates over the occupants of every orbital: the hybrids and then
-    /// the p orbitals.
+    /// Returns the π bonds that the p orbitals cannot hold, because the
+    /// atom has an expanded octet. Each is an [`Occupant::Pi`]. The list is
+    /// empty for an atom with an octet or less, and always empty for an
+    /// atom of the first or second period. See the
+    /// [module docs](self).
+    pub fn expanded(&self) -> &[Occupant] {
+        &self.expanded
+    }
+
+    /// Iterates over every occupant: the hybrids, then the p orbitals, and
+    /// then the π bonds of an [expanded octet](Self::expanded).
     pub fn all(&self) -> impl Iterator<Item = Occupant> + '_ {
-        self.hybrids.iter().chain(&self.p).copied()
+        self.hybrids
+            .iter()
+            .chain(&self.p)
+            .chain(&self.expanded)
+            .copied()
     }
 
     /// Returns the number of electrons that the atom contributes to its
@@ -161,6 +186,9 @@ impl fmt::Display for ValenceOrbitals {
         if !self.p.is_empty() {
             write!(f, " p ({})", list(&self.p))?;
         }
+        if !self.expanded.is_empty() {
+            write!(f, " expanded octet ({})", list(&self.expanded))?;
+        }
         Ok(())
     }
 }
@@ -171,10 +199,12 @@ impl<'m> AtomRef<'m> {
     ///
     /// Returns `None` if [`hybridisation`](Self::hybridisation) returns
     /// `None`. Also returns `None` if the bonds as drawn need more orbitals
-    /// than the atom has. Examples are the S=O of DMSO or a sulfone, and a
-    /// nitro group drawn with two N=O bonds: these double bonds exceed an
-    /// octet. The charge-separated forms, `C[S+]([O-])C` and
-    /// `C[N+](=O)[O-]`, return a result.
+    /// than the atom has. An example is a nitro group drawn with two N=O
+    /// bonds: a nitrogen cannot expand its octet. The charge-separated
+    /// form, `C[N+](=O)[O-]`, returns a result. An atom of the third period
+    /// or below puts the π bonds that its p orbitals cannot hold in
+    /// [`ValenceOrbitals::expanded`], as the sulfur of DMSO, `CS(=O)C`,
+    /// does.
     ///
     /// # Examples
     ///
@@ -221,6 +251,12 @@ impl<'m> AtomRef<'m> {
             }
             p.extend((1..order).map(|_| Occupant::Pi(id)));
         }
+        // Only an atom of the third period or below can expand its octet.
+        let expanded = if self.element.period().number() >= 3 && p.len() > p_count {
+            p.split_off(p_count)
+        } else {
+            Vec::new()
+        };
         hybrids.extend((0..hydrogens).map(|_| Occupant::Hydrogen));
         for _ in 0..self.lone_pairs()? {
             if hybrids.len() < hybrid_count {
@@ -245,6 +281,7 @@ impl<'m> AtomRef<'m> {
             hybridisation,
             hybrids,
             p,
+            expanded,
         })
     }
 }
@@ -356,6 +393,81 @@ mod tests {
             [cation.electrons(), radical.electrons(), anion.electrons()],
             [3, 4, 5]
         );
+    }
+
+    /// Returns `[X]O3` with one X=O bond and the other two oxygens charged
+    /// as `charges`, and the id of the central atom. With sulfur and
+    /// charges of -1, this is sulfite, `[O-]S([O-])=O`.
+    fn trioxide(centre: Element, charges: [i8; 2]) -> (Molecule, crate::AtomId) {
+        let mut b = MoleculeBuilder::new();
+        let x = b.add_atom(centre);
+        let oxo = b.add_atom(Element::Oxygen);
+        b.add_bond(x, oxo, BondOrder::Double).unwrap();
+        for charge in charges {
+            let o = b.add_atom(Atom {
+                charge,
+                ..Atom::new(Element::Oxygen)
+            });
+            b.add_bond(x, o, BondOrder::Single).unwrap();
+        }
+        (b.build(Hydrogens::Infer).unwrap(), x)
+    }
+
+    #[test]
+    fn the_sulfur_of_sulfite_has_a_lone_pair_in_an_sp3_hybrid() {
+        // Sulfite, bisulfite and sulfurous acid.
+        for charges in [[-1, -1], [-1, 0], [0, 0]] {
+            let (mol, s) = trioxide(Element::Sulfur, charges);
+            let orbitals = mol.atom(s).valence_orbitals().unwrap();
+            assert_eq!(orbitals.hybridisation(), Hybridisation::Sp3);
+            assert_eq!(
+                orbitals.to_string(),
+                "sp3 (σ, σ, σ, lone pair) expanded octet (π)",
+                "{charges:?}"
+            );
+            assert_eq!(orbitals.electrons(), 6);
+        }
+    }
+
+    #[test]
+    fn the_selenium_of_selenite_has_a_lone_pair_in_an_sp3_hybrid() {
+        let (mol, se) = trioxide(Element::Selenium, [-1, -1]);
+        let orbitals = mol.atom(se).valence_orbitals().unwrap();
+        assert_eq!(orbitals.hybrids()[3], Occupant::LonePair);
+        assert_eq!(orbitals.expanded().len(), 1);
+    }
+
+    #[test]
+    fn an_expanded_octet_holds_the_pi_bonds_that_the_p_orbitals_cannot() {
+        let (mol, s) = trioxide(Element::Sulfur, [-1, -1]);
+        let oxo = mol
+            .atom(s)
+            .bonds()
+            .find(|(bond, _)| bond.order() == BondOrder::Double)
+            .unwrap()
+            .0
+            .id();
+        let orbitals = mol.atom(s).valence_orbitals().unwrap();
+        assert!(orbitals.p().is_empty());
+        assert_eq!(orbitals.expanded(), [Occupant::Pi(oxo)]);
+        assert_eq!(orbitals.count(Occupant::Pi(oxo)), 1);
+    }
+
+    #[test]
+    fn a_second_period_atom_cannot_expand_its_octet() {
+        // Nitromethane drawn with two N=O bonds. The nitrogen has two π
+        // bonds but only one p orbital.
+        let mut b = MoleculeBuilder::new();
+        let c = b.add_atom(Element::Carbon);
+        let n = b.add_atom(Element::Nitrogen);
+        b.add_bond(c, n, BondOrder::Single).unwrap();
+        for _ in 0..2 {
+            let o = b.add_atom(Element::Oxygen);
+            b.add_bond(n, o, BondOrder::Double).unwrap();
+        }
+        let mol = b.build(Hydrogens::Infer).unwrap();
+        assert_eq!(mol.atom(n).hybridisation(), Some(Hybridisation::Sp2));
+        assert_eq!(mol.atom(n).valence_orbitals(), None);
     }
 
     #[test]

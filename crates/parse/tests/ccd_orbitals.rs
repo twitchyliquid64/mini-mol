@@ -44,25 +44,6 @@ fn fixtures() -> Vec<Fixture> {
     fixtures
 }
 
-/// The reason that the phosphorus of a phosphate has no orbitals. The CCD
-/// gives it a P=O bond. Its four σ bonds use all four sp³ hybrids, so no p
-/// orbital is free for the π bond. The S=O bond of a sulfone has the same
-/// problem: the double bond exceeds the octet (see
-/// `an_expanded_octet_has_no_orbital_assignment` in `orbitals.rs`). With the
-/// form `[P+]-[O-]`, the atom has orbitals.
-const PHOSPHATE: &str = "a phosphate drawn with P=O";
-
-/// Every atom of the fixtures with no valence orbitals, by component and
-/// atom name, and why. Each one has a hybridisation (sp³, from its four σ
-/// bonds), so it is only the orbitals that are missing.
-const NO_ORBITALS: &[(&str, &str, &str)] = &[
-    ("A", "P", PHOSPHATE),
-    ("C", "P", PHOSPHATE),
-    ("DT", "P", PHOSPHATE),
-    ("G", "P", PHOSPHATE),
-    ("U", "P", PHOSPHATE),
-];
-
 #[test]
 fn every_atom_passes_the_orbital_checks() {
     let mut checked = 0;
@@ -83,20 +64,26 @@ fn every_atom_passes_the_orbital_checks() {
                 if atom.element == Element::Hydrogen {
                     assert_eq!(orbitals.to_string(), "s (σ)", "{label}");
                 }
+                // The CCD gives a phosphate a P=O bond. The four σ bonds
+                // use all four sp³ hybrids, so the π bond is part of an
+                // expanded octet.
+                if atom.element == Element::Phosphorus {
+                    assert_eq!(
+                        orbitals.to_string(),
+                        "sp3 (σ, σ, σ, σ) expanded octet (π)",
+                        "{label}"
+                    );
+                }
                 checked += 1;
             } else {
-                no_orbitals.push((component.id().to_owned(), name.to_owned()));
+                no_orbitals.push(label.clone());
             }
             if atom.hybridisation().is_none() {
                 no_hybridisation.push(label);
             }
         }
     }
-    let expected: Vec<_> = NO_ORBITALS
-        .iter()
-        .map(|&(id, name, _)| (id.to_owned(), name.to_owned()))
-        .collect();
-    assert_eq!(no_orbitals, expected, "atoms with no orbitals");
+    assert_eq!(no_orbitals, Vec::<String>::new(), "atoms with no orbitals");
     assert_eq!(no_hybridisation, Vec::<String>::new());
     assert!(checked > 550, "only {checked} atoms checked");
 }

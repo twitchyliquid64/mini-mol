@@ -432,6 +432,10 @@ impl Basis {
         let mut of_atom: AtomMap<Vec<(usize, Option<BondId>)>> = AtomMap::new(mol, Vec::new());
         for atom in mol.atoms() {
             let held: Vec<(u8, Option<BondId>)> = match atom.valence_orbitals() {
+                // An atom with an expanded octet, such as the sulfur of SO₂,
+                // gives no p orbital. None of its double bonds is a π bond
+                // (see above).
+                Some(valence) if !valence.expanded().is_empty() => Vec::new(),
                 Some(valence) => valence
                     .p()
                     .iter()

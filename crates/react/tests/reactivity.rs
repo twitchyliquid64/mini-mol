@@ -2,7 +2,7 @@
 //! their place in the SMILES, from 0.
 
 use mm_parse::smiles;
-use mm_react::{Reactant, ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
+use mm_react::{Hardness, Reactant, ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 
 use Role::{Electrophile, Nucleophile};
 
@@ -144,6 +144,18 @@ fn a_charge_makes_and_unmakes_a_nucleophile() {
         score("CC(=O)[O-]", 2, Nucleophile),
         score("CC(=O)[O-]", 3, Nucleophile)
     );
+}
+
+#[test]
+fn the_sulfur_of_sulfite_is_a_soft_nucleophile() {
+    // Sulfite and bisulfite react at the sulfur. A sulfinate also reacts
+    // at the sulfur when it is alkylated to a sulfone. The sulfur has one
+    // lone pair and an expanded octet.
+    for input in ["[O-]S([O-])=O", "OS([O-])=O", "CS(=O)[O-]"] {
+        let sulfur = site(input, 1, Nucleophile).unwrap_or_else(|| panic!("{input}: no site"));
+        assert_eq!(sulfur.kind, SiteKind::LonePair, "{input}");
+        assert_eq!(sulfur.hardness, Hardness::Soft, "{input}");
+    }
 }
 
 #[test]

@@ -73,6 +73,14 @@ fn the_invariants_hold_across_many_molecules() {
         "CS(=O)C",
         "CS(=O)(=O)C",
         "CN(=O)=O",
+        "[O-]S([O-])=O",
+        "OS([O-])=O",
+        "CS(=O)[O-]",
+        "[O-]S([O-])(=O)=S",
+        "CP(=O)(O)O",
+        "[O-][Se]([O-])=O",
+        "O=S=O",
+        "O=S(=O)=O",
         "FS(F)(F)(F)(F)F",
         "C=C[CH2+]",
         "[C-]#[O+]",
@@ -275,11 +283,25 @@ fn charge_separated_groups() {
 }
 
 #[test]
-fn an_expanded_octet_has_no_orbital_assignment() {
-    // DMSO and dimethyl sulfone drawn with S=O, and nitromethane drawn
-    // with two N=O, get no orbital assignment at the central atom.
-    assert_eq!(orbitals("CS(=O)C", 1), "none");
-    assert_eq!(orbitals("CS(=O)(=O)C", 1), "none");
+fn an_expanded_octet_holds_its_extra_pi_bonds_apart() {
+    // DMSO and dimethyl sulfone drawn with S=O. The sulfur has the s and p
+    // orbitals of the charge-separated form, and each S=O π bond is part
+    // of an expanded octet.
+    assert_eq!(
+        orbitals("CS(=O)C", 1),
+        "sp3 (σ, σ, σ, lone pair) expanded octet (π)"
+    );
+    assert_eq!(
+        orbitals("CS(=O)(=O)C", 1),
+        "sp3 (σ, σ, σ, σ) expanded octet (π, π)"
+    );
+    // Sulfur dioxide's sulfur is sp². One π bond is in its p orbital.
+    assert_eq!(
+        orbitals("O=S=O", 1),
+        "sp2 (σ, σ, lone pair) p (π) expanded octet (π)"
+    );
+    // A nitrogen cannot expand its octet. Nitromethane drawn with two N=O
+    // gets no orbital assignment at the nitrogen.
     assert_eq!(orbitals("CN(=O)=O", 1), "none");
     // Their oxygens are still ordinary carbonyl-like oxygens.
     assert_eq!(

@@ -192,6 +192,9 @@ fn which_atoms_are_in_a_system() {
     assert_eq!(atoms("CB(C)C"), [[(1, 0)]]);
     // The S=O bonds of a sulfone are not π bonds.
     assert!(atoms("CS(C)(=O)=O").is_empty());
+    // The sulfur of SO₂ is sp² and has a p orbital, but its S=O bonds are
+    // not π bonds either.
+    assert!(atoms("O=S=O").is_empty());
 }
 
 /// What it costs to make a bond at `atom`, by its place in `input`.
