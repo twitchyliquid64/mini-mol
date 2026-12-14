@@ -266,6 +266,44 @@ fn the_strongest_base_is_on_the_expected_atom() {
 }
 
 #[test]
+fn the_conjugate_acid_of_each_base_is_an_acid_with_the_same_pka() {
+    // A base and its conjugate acid. The strongest acid of the conjugate
+    // acid is on the atom of the base, and its pKa is the pKa of the
+    // conjugate acid of the base. Otherwise the direction of an acid–base
+    // reaction depends on which side is written.
+    let pairs = [
+        ("CC[O-]", "CCO"),
+        ("CC(=O)[O-]", "CC(=O)O"),
+        ("[O-]c1ccccc1", "Oc1ccccc1"),
+        ("CC[S-]", "CCS"),
+        ("[F-]", "F"),
+        ("[Cl-]", "Cl"),
+        ("CCN", "CC[NH3+]"),
+        ("Nc1ccccc1", "[NH3+]c1ccccc1"),
+        ("c1ccncc1", "c1cc[nH+]cc1"),
+        ("Cc1c[nH]cn1", "Cc1c[nH]c[nH+]1"),
+        ("NC(N)=N", "NC(N)=[NH2+]"),
+        ("CC(N)=N", "CC(N)=[NH2+]"),
+        ("CCP(CC)CC", "CC[PH+](CC)CC"),
+        ("CC#N", "CC#[NH+]"),
+        ("O", "[OH3+]"),
+        ("CO", "C[OH2+]"),
+        ("COC", "C[OH+]C"),
+        ("CC(N)=O", "CC(N)=[OH+]"),
+        ("CC(O)=O", "CC(O)=[OH+]"),
+        ("CC(OC)=O", "CC(OC)=[OH+]"),
+        ("CC(C)=O", "CC(C)=[OH+]"),
+        ("CSC", "C[SH+]C"),
+        ("[cH-]1cccc1", "C1C=CC=C1"),
+    ];
+    for (base, acid) in pairs {
+        let (_, _, conjugate_acid) = strongest_base(base);
+        let (_, _, pka) = strongest_acid(acid);
+        assert_eq!(pka, conjugate_acid, "{base} and {acid}");
+    }
+}
+
+#[test]
 fn an_isocyanide_and_carbon_monoxide_are_not_carbon_bases() {
     // Each carbon has a formal negative charge and a triple bond to a
     // positive atom. Neither is a cyanide ion or a carbanion.

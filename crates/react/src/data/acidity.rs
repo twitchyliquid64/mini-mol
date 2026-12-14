@@ -157,6 +157,26 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             -3.8,
             "protonated dimethyl ether (Evans)",
         ),
+        // The conjugate acids of the C=O bases. Each has the value of its
+        // base in the table of bases.
+        row(
+            ProtonatedAmide,
+            "[NX3][CX3]=[OX2H1+]",
+            -0.2,
+            "protonated N,N-dimethylacetamide (Reich)",
+        ),
+        row(
+            ProtonatedCarboxylicAcid,
+            "[OX2H1][CX3]=[OX2H1+]",
+            -7.8,
+            "protonated benzoic acid (Evans)",
+        ),
+        row(
+            ProtonatedEster,
+            "[#6][OX2][CX3]=[OX2H1+]",
+            -3.9,
+            "protonated methyl acetate (Reich)",
+        ),
         row(
             ProtonatedCarbonyl,
             "[#6]=[OX2H1+]",
@@ -167,6 +187,12 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
         row(Thiophenol, "c[SX2H1]", 6.5, "thiophenol (Reich)"),
         row(HydrogenSulfide, "[SX2H2]", 7.00, "hydrogen sulfide (Evans)"),
         row(Thiol, "[CX4][SX2H1]", 10.50, "ethanethiol (Williams)"),
+        row(
+            ProtonatedSulfide,
+            "[SX3H1+;$(S([#6])[#6])]",
+            -6.8,
+            "protonated alkyl methyl sulfides (Bonvicini)",
+        ),
         // Hydrogen halides and hydrogen cyanide.
         row(
             HydrogenFluoride,
@@ -199,7 +225,27 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             "hydrogen cyanide (Evans)",
         ),
         // Nitrogen acids.
+        // The conjugate acids of the guanidine and amidine bases. The site
+        // is the doubly bonded nitrogen, as in the table of bases.
+        row(
+            Guanidinium,
+            "[NX3+;!H0;$(N=[CX3]([NX3])[NX3])]",
+            13.71,
+            "guanidine (Williams)",
+        ),
+        row(
+            Amidinium,
+            "[NX3+;!H0;$(N=[CX3]([#6])[NX3])]",
+            12.52,
+            "acetamidine (Williams)",
+        ),
         row(Anilinium, "c[NX4+;!H0]", 4.6, "anilinium ion (Evans)"),
+        row(
+            Imidazolium,
+            "[nX3H1+;r5;$(n:c:[nX3])]",
+            6.95,
+            "imidazolium ion (Evans)",
+        ),
         row(Pyridinium, "[nX3H1+]", 5.21, "pyridinium ion (Evans)"),
         row(Ammonium, "[NX4+;!H0]", 10.6, "ethylammonium ion (Evans)"),
         row(
@@ -207,6 +253,18 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             "[NX3H1;$(N([CX3]=O)[CX3]=O)]",
             8.30,
             "phthalimide (Evans)",
+        ),
+        row(
+            ProtonatedNitrile,
+            "[#6]#[NX2H1+]",
+            -10.0,
+            "protonated benzonitrile (Evans)",
+        ),
+        row(
+            Phosphonium,
+            "[PX4+;!H0;!$(P~[!#6])]",
+            9.1,
+            "triethylphosphonium ion (Evans)",
         ),
         row(Amide, "[CX3](=O)[NX3;H1,H2]", 15.1, "acetamide (Evans)"),
         row(Pyrrole, "[nX3H1]", 15.0, "pyrrole (Reich)"),
@@ -336,6 +394,13 @@ pub(crate) const BASES: &[Row<BaseClass>] = {
             concat!("[#6;$([CX1-]#[#6]),$([CX2](", metal!(), ")#[#6])]"),
             24.0,
             "acetylene (Evans)",
+        ),
+        // The aromatic anion of cyclopentadiene.
+        row(
+            Cyclopentadienide,
+            "[c-;r5]",
+            15.0,
+            "cyclopentadiene (Evans)",
         ),
         // Other carbanions, and a carbon bonded to lithium or magnesium.
         // The carbon of an isocyanide or of carbon monoxide, C⁻≡N⁺ or

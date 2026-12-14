@@ -42,7 +42,13 @@ pub enum AcidClass {
     ProtonatedAlcohol,
     /// An ether with a hydrogen on its oxygen, R₂OH⁺.
     ProtonatedEther,
-    /// A C=O with a hydrogen on its oxygen, R₂C=OH⁺.
+    /// An amide with a hydrogen on the oxygen of its C=O.
+    ProtonatedAmide,
+    /// A carboxylic acid with a hydrogen on the oxygen of its C=O.
+    ProtonatedCarboxylicAcid,
+    /// An ester with a hydrogen on the oxygen of its C=O.
+    ProtonatedEster,
+    /// A ketone or an aldehyde with a hydrogen on its oxygen, R₂C=OH⁺.
     ProtonatedCarbonyl,
     /// The S–H of a thiophenol.
     Thiophenol,
@@ -50,6 +56,8 @@ pub enum AcidClass {
     HydrogenSulfide,
     /// The S–H of an alkanethiol.
     Thiol,
+    /// A sulfide with a hydrogen on its sulfur, R₂SH⁺.
+    ProtonatedSulfide,
     /// Hydrogen fluoride.
     HydrogenFluoride,
     /// Hydrogen chloride.
@@ -60,8 +68,14 @@ pub enum AcidClass {
     HydrogenIodide,
     /// Hydrogen cyanide.
     HydrogenCyanide,
+    /// An N–H of the doubly bonded nitrogen of a guanidinium ion.
+    Guanidinium,
+    /// An N–H of the doubly bonded nitrogen of an amidinium ion.
+    Amidinium,
     /// An N–H of an ammonium ion on an aromatic carbon, ArNH₃⁺.
     Anilinium,
+    /// The N–H of an imidazolium ion.
+    Imidazolium,
     /// The N–H of an aromatic nitrogen with a positive charge, as in the
     /// pyridinium ion.
     Pyridinium,
@@ -69,6 +83,10 @@ pub enum AcidClass {
     Ammonium,
     /// The N–H of an imide, (RCO)₂NH.
     Imide,
+    /// A nitrile with a hydrogen on its nitrogen, RC≡NH⁺.
+    ProtonatedNitrile,
+    /// The P–H of a phosphonium ion, R₃PH⁺.
+    Phosphonium,
     /// An N–H of an amide.
     Amide,
     /// The N–H of an aromatic ring, as in pyrrole.
@@ -129,19 +147,28 @@ impl AcidClass {
             AcidClass::Hydronium => "hydronium",
             AcidClass::ProtonatedAlcohol => "protonated alcohol",
             AcidClass::ProtonatedEther => "protonated ether",
+            AcidClass::ProtonatedAmide => "protonated amide",
+            AcidClass::ProtonatedCarboxylicAcid => "protonated carboxylic acid",
+            AcidClass::ProtonatedEster => "protonated ester",
             AcidClass::ProtonatedCarbonyl => "protonated carbonyl",
             AcidClass::Thiophenol => "thiophenol",
             AcidClass::HydrogenSulfide => "hydrogen sulfide",
             AcidClass::Thiol => "thiol",
+            AcidClass::ProtonatedSulfide => "protonated sulfide",
             AcidClass::HydrogenFluoride => "hydrogen fluoride",
             AcidClass::HydrogenChloride => "hydrogen chloride",
             AcidClass::HydrogenBromide => "hydrogen bromide",
             AcidClass::HydrogenIodide => "hydrogen iodide",
             AcidClass::HydrogenCyanide => "hydrogen cyanide",
+            AcidClass::Guanidinium => "guanidinium",
+            AcidClass::Amidinium => "amidinium",
             AcidClass::Anilinium => "anilinium",
+            AcidClass::Imidazolium => "imidazolium",
             AcidClass::Pyridinium => "pyridinium",
             AcidClass::Ammonium => "ammonium",
             AcidClass::Imide => "imide",
+            AcidClass::ProtonatedNitrile => "protonated nitrile",
+            AcidClass::Phosphonium => "phosphonium",
             AcidClass::Amide => "amide N–H",
             AcidClass::Pyrrole => "pyrrole N–H",
             AcidClass::Aniline => "aniline N–H",
@@ -196,6 +223,9 @@ pub enum BaseClass {
     /// The carbon of an acetylide: an alkyne carbon with a negative charge
     /// or with a bond to lithium, sodium, potassium or magnesium.
     Acetylide,
+    /// A carbon of the cyclopentadienyl anion or of another aromatic ring of
+    /// five atoms with a negative charge on a carbon.
+    Cyclopentadienide,
     /// A carbon with a negative charge, or with a bond to lithium or
     /// magnesium, as in butyllithium or a Grignard reagent.
     Carbanion,
@@ -262,6 +292,7 @@ impl BaseClass {
             BaseClass::Hydrosulfide => "hydrosulfide",
             BaseClass::Cyanide => "cyanide",
             BaseClass::Acetylide => "acetylide",
+            BaseClass::Cyclopentadienide => "cyclopentadienide",
             BaseClass::Carbanion => "carbanion",
             BaseClass::AmideIon => "amide ion",
             BaseClass::Fluoride => "fluoride",
