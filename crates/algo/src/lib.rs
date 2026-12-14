@@ -17,6 +17,9 @@
 //!   by Hückel's method. The crate `mm-react` uses these π systems to find
 //!   the atoms that are likely nucleophiles and electrophiles.
 //! - [`Pka`] is the pKa of an acid, for the crates that estimate one.
+//! - [`relation`] tells whether two molecules are identical, enantiomers,
+//!   diastereomers, constitutional isomers or unrelated. [`is_meso`] finds
+//!   a meso compound.
 //! - [`cip_labels`] gives the CIP labels (R/S, E/Z) of the stated
 //!   stereocentres and double bonds.
 //!
@@ -59,6 +62,7 @@ mod components;
 mod fragment;
 mod groups;
 mod huckel;
+mod isomers;
 mod neutral;
 mod numbering;
 mod oxidation;
@@ -71,6 +75,7 @@ pub use components::components;
 pub use fragment::fragment;
 pub use groups::{Degree, FunctionalGroup, GroupKind, functional_groups};
 pub use huckel::{Cost, Gives, PiAtom, PiSystem, PiSystems, pi_systems};
+pub use isomers::{Relation, is_meso, relation};
 pub use neutral::neutralise;
 pub use numbering::{RingNumbering, ring_numberings};
 pub use oxidation::oxidation_states;
