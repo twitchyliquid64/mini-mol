@@ -37,6 +37,17 @@ impl Carbon {
             Carbon::Vinylic | Carbon::Aryl | Carbon::Alkynyl | Carbon::Heteroatom => None,
         }
     }
+
+    /// Returns the name of the class, for example `vinylic`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Carbon::Saturated(_) => "saturated",
+            Carbon::Vinylic => "vinylic",
+            Carbon::Aryl => "aryl",
+            Carbon::Alkynyl => "alkynyl",
+            Carbon::Heteroatom => "heteroatom",
+        }
+    }
 }
 
 /// The environment of a carbon with single bonds only.
@@ -80,6 +91,17 @@ impl Substitution {
             3 => Some(Substitution::Tertiary),
             4 => Some(Substitution::Quaternary),
             _ => None,
+        }
+    }
+
+    /// Returns the name of the substitution, for example `secondary`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Substitution::Methyl => "methyl",
+            Substitution::Primary => "primary",
+            Substitution::Secondary => "secondary",
+            Substitution::Tertiary => "tertiary",
+            Substitution::Quaternary => "quaternary",
         }
     }
 }

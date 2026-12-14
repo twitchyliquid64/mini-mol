@@ -79,6 +79,15 @@ impl Strength {
             _ => None,
         }
     }
+
+    /// Returns the name of the strength, for example `moderate`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Strength::Weak => "weak",
+            Strength::Moderate => "moderate",
+            Strength::Strong => "strong",
+        }
+    }
 }
 
 /// The strength of a hydride donor, by the groups that it reduces.
@@ -95,6 +104,17 @@ pub enum HydrideStrength {
     /// Reduces an ester, a carboxylic acid and an amide: lithium aluminium
     /// hydride, DIBAL.
     Strong,
+}
+
+impl HydrideStrength {
+    /// Returns the name of the strength, for example `moderate`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            HydrideStrength::Weak => "weak",
+            HydrideStrength::Moderate => "moderate",
+            HydrideStrength::Strong => "strong",
+        }
+    }
 }
 
 /// The kind of an oxidant.
@@ -114,6 +134,19 @@ pub enum OxidantKind {
     Ozonolysis,
 }
 
+impl OxidantKind {
+    /// Returns the name of the kind, for example `epoxidation`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            OxidantKind::Mild => "mild",
+            OxidantKind::Strong => "strong",
+            OxidantKind::Epoxidation => "epoxidation",
+            OxidantKind::Dihydroxylation => "dihydroxylation",
+            OxidantKind::Ozonolysis => "ozonolysis",
+        }
+    }
+}
+
 /// The kind of a reductant that is not a hydride donor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReductantKind {
@@ -125,6 +158,17 @@ pub enum ReductantKind {
     /// Takes an oxygen atom, as in the work-up of an ozonide: dimethyl
     /// sulfide, triphenylphosphine.
     OxygenAcceptor,
+}
+
+impl ReductantKind {
+    /// Returns the name of the kind, for example `dissolving metal`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            ReductantKind::Hydrogenation => "hydrogenation",
+            ReductantKind::DissolvingMetal => "dissolving metal",
+            ReductantKind::OxygenAcceptor => "oxygen acceptor",
+        }
+    }
 }
 
 /// The role of a reagent in a reaction. A reagent can have several roles.
@@ -154,6 +198,24 @@ pub enum ReagentRole {
     /// Gives radicals when it is heated or irradiated: AIBN, benzoyl
     /// peroxide. The reagent itself has no unpaired electrons.
     RadicalInitiator,
+}
+
+impl ReagentRole {
+    /// Returns the name of the role without its details, for example
+    /// `hydride donor`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            ReagentRole::Base { .. } => "base",
+            ReagentRole::Nucleophile { .. } => "nucleophile",
+            ReagentRole::BronstedAcid { .. } => "Brønsted acid",
+            ReagentRole::LewisAcid => "Lewis acid",
+            ReagentRole::HydrideDonor(_) => "hydride donor",
+            ReagentRole::Oxidant(_) => "oxidant",
+            ReagentRole::Reductant(_) => "reductant",
+            ReagentRole::HalogenSource => "halogen source",
+            ReagentRole::RadicalInitiator => "radical initiator",
+        }
+    }
 }
 
 /// A reagent of the table of named reagents. The name of the variant is the

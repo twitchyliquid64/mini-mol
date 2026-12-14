@@ -77,6 +77,20 @@ impl AlkeneSubstitution {
             AlkeneSubstitution::Tetra => 4,
         }
     }
+
+    /// Returns the name of the substitution, for example `trisubstituted`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            AlkeneSubstitution::Unsubstituted => "unsubstituted",
+            AlkeneSubstitution::Mono => "monosubstituted",
+            AlkeneSubstitution::Geminal => "geminal",
+            AlkeneSubstitution::Cis => "cis",
+            AlkeneSubstitution::Trans => "trans",
+            AlkeneSubstitution::Tri => "trisubstituted",
+            AlkeneSubstitution::Tetra => "tetrasubstituted",
+            AlkeneSubstitution::Vicinal => "vicinal",
+        }
+    }
 }
 
 /// The effect on a C=C of the donor and acceptor groups conjugated with it.

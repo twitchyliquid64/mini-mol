@@ -153,6 +153,16 @@ pub enum Activation {
     AfterProtonation,
 }
 
+impl Activation {
+    /// Returns the name of the activation, for example `after protonation`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Activation::AsWritten => "as written",
+            Activation::AfterProtonation => "after protonation",
+        }
+    }
+}
+
 /// A carbon next to the carbon of a [`LeavingGroup`] that has at least one
 /// hydrogen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -182,6 +192,17 @@ pub enum AntiHydrogen {
     /// The stereo of the two carbons is not stated, so the answer is not
     /// known.
     Unknown,
+}
+
+impl AntiHydrogen {
+    /// Returns the name of the value, for example `unknown`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            AntiHydrogen::Present => "present",
+            AntiHydrogen::Absent => "absent",
+            AntiHydrogen::Unknown => "unknown",
+        }
+    }
 }
 
 /// Returns the groups of the molecule of `reactant` that can leave from a
