@@ -187,6 +187,11 @@ impl fmt::Display for RingClosure {
 ///    or a phosphate. The reaction moves the carbon from one atom of the
 ///    group to another, and no ring forms. Baldwin's rules give no result
 ///    for these sizes.
+/// 5. **Two fused rings of 3 or 4 atoms.** The nucleophile and the
+///    electrophile are in one ring of the molecule, and the new bond
+///    splits it into two rings of 3 or 4 atoms each, as a bond between C3
+///    and C6 of cyclohex-2-enone does (bicyclo\[2.2.0\]hexane). The strain
+///    of these bicyclic rings is too large.
 ///
 /// ```
 /// use mm_react::{BreakingBond, ElectrophileGeometry, Reactant, reactive_sites, ring_closures};
@@ -276,6 +281,7 @@ fn closure(
             && nucleophile.kind != SiteKind::Carbanion,
         is_onium_former(from) && !is_neighbouring_group(from, size, geometry),
         size <= 4 && electrophile.kind == SiteKind::LeavingGroup && bond == BreakingBond::Endo,
+        splits_ring(atom, nucleophile.atom, size),
     ];
     if rules.contains(&true) {
         return None;
@@ -334,6 +340,17 @@ fn conjugated(pi: &PiSystems, atom: AtomRef<'_>, kind: SiteKind, to: AtomRef<'_>
         systems(atom).collect()
     };
     systems(to).any(|system| near.iter().any(|other| std::ptr::eq(*other, system)))
+}
+
+/// Returns `true` if the new bond from `nucleophile` to `atom` splits a
+/// ring of the molecule into two rings of 3 or 4 atoms each. The first of
+/// these rings has `size` atoms.
+fn splits_ring(atom: AtomRef<'_>, nucleophile: AtomId, size: usize) -> bool {
+    size <= 4
+        && atom
+            .rings()
+            .filter(|ring| ring.contains(nucleophile))
+            .any(|ring| ring.len() + 2 - size <= 4)
 }
 
 /// Returns `true` if a shortest path from the nucleophile to `atom` has no

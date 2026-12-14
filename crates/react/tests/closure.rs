@@ -254,3 +254,16 @@ fn a_larger_endo_tet_closure_is_listed_as_disfavoured() {
         disfavoured("6-endo-tet")
     );
 }
+
+#[test]
+fn no_closure_across_a_ring_gives_two_fused_four_membered_rings() {
+    // Cyclohex-2-enone: C6 and C3 are 1,4 in the ring. The bond would
+    // give bicyclo[2.2.0]hexane.
+    assert!(!has("O=C1C=CCCC1", 6, 3));
+    // 4-Chloropiperidine: N0 and C3 are 1,4 in the ring.
+    assert!(!has("N1CCC(Cl)CC1", 0, 3));
+    // In 4-chloroazepane the second ring has 5 atoms: bicyclo[3.2.0].
+    assert_eq!(closure("N1CCC(Cl)CCC1", 0, 3), favoured("4-exo-tet"));
+    // 4-(2-Chloroethyl)piperidine closes quinuclidine.
+    assert_eq!(closure("N1CCC(CCCl)CC1", 0, 5), favoured("6-exo-tet"));
+}
