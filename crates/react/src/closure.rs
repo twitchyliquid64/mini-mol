@@ -129,7 +129,8 @@ impl fmt::Display for RingClosure {
 ///   atom of that bond, so that the bond is in the ring. It is exo if not.
 ///   For a carbon of a three-membered ring, the bond to the other carbon of
 ///   the ring counts, as in the usual names of epoxide openings (5-exo and
-///   6-endo).
+///   6-endo). This is also true for a leaving group that is in a
+///   three-membered ring with the carbon, as in an episulfonium ion.
 ///
 /// The list is in order of nucleophile, then of electrophile. Each pair of
 /// atoms is listed, also if two pairs are equivalent (see
@@ -243,20 +244,21 @@ fn breaking_bonds<'m>(
                 .filter(|to| to.element != Element::Carbon)
                 .collect(),
         )),
+        // A leaving group in a three-membered ring with the carbon, as in an
+        // episulfonium ion, opens the ring. Its closures have the names of
+        // the closures of an epoxide.
+        SiteKind::LeavingGroup if leaving.iter().any(|&id| in_three_ring(atom, id)) => Some((
+            ElectrophileGeometry::Tet,
+            three_ring_carbons(atom, |ring| leaving.iter().any(|id| ring.contains(id))),
+        )),
         SiteKind::LeavingGroup => Some((
             ElectrophileGeometry::Tet,
             leaving.iter().map(|&id| atom.molecule().atom(id)).collect(),
         )),
-        SiteKind::StrainedRing => {
-            let partners: Vec<AtomRef<'_>> = atom
-                .rings()
-                .filter(|ring| ring.len() == 3)
-                .flat_map(|ring| ring.atoms())
-                .map(|&id| atom.molecule().atom(id))
-                .filter(|to| *to != atom && to.element == Element::Carbon)
-                .collect();
-            Some((ElectrophileGeometry::Tet, partners))
-        }
+        SiteKind::StrainedRing => Some((
+            ElectrophileGeometry::Tet,
+            three_ring_carbons(atom, |_| true),
+        )),
         SiteKind::Carbonyl
         | SiteKind::Thiocarbonyl
         | SiteKind::Imine
@@ -276,6 +278,24 @@ fn breaking_bonds<'m>(
         }
         _ => None,
     }
+}
+
+/// Returns `true` if `atom` and the atom `other` are in one three-membered
+/// ring.
+fn in_three_ring(atom: AtomRef<'_>, other: AtomId) -> bool {
+    atom.rings()
+        .any(|ring| ring.len() == 3 && ring.atoms().contains(&other))
+}
+
+/// Returns the other carbons of the three-membered rings of `atom` that
+/// `keep` accepts. `keep` takes the atoms of the ring.
+fn three_ring_carbons<'m>(atom: AtomRef<'m>, keep: impl Fn(&[AtomId]) -> bool) -> Vec<AtomRef<'m>> {
+    atom.rings()
+        .filter(|ring| ring.len() == 3 && keep(ring.atoms()))
+        .flat_map(|ring| ring.atoms())
+        .map(|&id| atom.molecule().atom(id))
+        .filter(|to| *to != atom && to.element == Element::Carbon)
+        .collect()
 }
 
 /// Returns the number of bonds on the shortest path from `start` to each

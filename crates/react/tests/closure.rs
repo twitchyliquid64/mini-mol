@@ -133,3 +133,12 @@ fn baldwins_rules() {
     assert_eq!(rule(Exo, Dig), [5, 6, 7]);
     assert_eq!(rule(Endo, Dig), [3, 4, 5, 6, 7]);
 }
+
+#[test]
+fn an_episulfonium_ion_opens_as_an_epoxide_does() {
+    // The sulfur with its charge is the leaving group of both carbons of
+    // the ring. Attack at C5 puts the bond from C4 to C5 in the ring.
+    let input = "OCCCC1C[S+](C)1";
+    assert_eq!(closure(input, 0, 4), favoured("5-exo-tet"));
+    assert_eq!(closure(input, 0, 5), disfavoured("6-endo-tet"));
+}
