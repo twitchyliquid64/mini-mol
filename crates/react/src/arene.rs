@@ -37,6 +37,18 @@ impl RingEffect {
                 | RingEffect::WeaklyActivating
         )
     }
+
+    /// Returns the name of the effect, for example `weakly deactivating`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            RingEffect::StronglyActivating => "strongly activating",
+            RingEffect::ModeratelyActivating => "moderately activating",
+            RingEffect::WeaklyActivating => "weakly activating",
+            RingEffect::WeaklyDeactivating => "weakly deactivating",
+            RingEffect::ModeratelyDeactivating => "moderately deactivating",
+            RingEffect::StronglyDeactivating => "strongly deactivating",
+        }
+    }
 }
 
 /// The ring positions where a substituent directs an electrophile.
@@ -46,6 +58,16 @@ pub enum Directs {
     OrthoPara,
     /// The positions with one carbon between them and the substituent (3).
     Meta,
+}
+
+impl Directs {
+    /// Returns the name of the positions, for example `ortho, para`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Directs::OrthoPara => "ortho, para",
+            Directs::Meta => "meta",
+        }
+    }
 }
 
 /// A substituent on a carbon of an aromatic ring.

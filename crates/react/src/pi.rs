@@ -111,6 +111,17 @@ pub enum Polarity {
     ElectronRich,
 }
 
+impl Polarity {
+    /// Returns the name of the polarity, for example `electron-poor`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Polarity::ElectronPoor => "electron-poor",
+            Polarity::Neutral => "neutral",
+            Polarity::ElectronRich => "electron-rich",
+        }
+    }
+}
+
 /// One pair of C=C bonds joined by a single bond between carbons, as
 /// [`dienes`] gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -136,6 +147,17 @@ pub enum SCis {
     /// ring and the other outside that ring, as in 3-methylenecyclohexene,
     /// or a diene across two rings (a heteroannular diene).
     Impossible,
+}
+
+impl SCis {
+    /// Returns the name of the value, for example `locked s-cis`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            SCis::Locked => "locked s-cis",
+            SCis::Reachable => "can turn to s-cis",
+            SCis::Impossible => "held s-trans",
+        }
+    }
 }
 
 /// The largest ring in which a double bond is always cis. A ring of eight
