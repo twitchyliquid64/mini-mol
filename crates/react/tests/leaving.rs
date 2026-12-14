@@ -4,7 +4,7 @@
 use mm_parse::smiles;
 use mm_react::{
     Activation, AlkeneSubstitution, AntiHydrogen, LeavingGroup, LeavingGroupKind, Reactant,
-    leaving_groups,
+    acidity, leaving_groups,
 };
 
 fn groups(input: &str) -> Vec<LeavingGroup> {
@@ -119,6 +119,33 @@ fn the_conjugate_acid_orders_the_leaving_groups() {
     assert!(pka("COS(=O)(=O)C(F)(F)F") < pka("COS(=O)(=O)c1ccc(C)cc1"));
     assert!(pka("CBr") < pka("COS(=O)(=O)c1ccc(C)cc1"));
     assert!(pka("CO") < pka("CCN"));
+}
+
+#[test]
+fn the_conjugate_acid_agrees_with_acidity() {
+    // The substrate, and the species that leaves from it. The pKa of the
+    // conjugate acid of the leaving group is the pKa of the conjugate acid
+    // of the strongest base of that species.
+    let pairs = [
+        ("CI", "[I-]"),
+        ("CBr", "[Br-]"),
+        ("CCl", "[Cl-]"),
+        ("CF", "[F-]"),
+        ("COS(C)(=O)=O", "CS(=O)(=O)[O-]"),
+        ("C[OH2+]", "O"),
+        ("CO", "O"),
+        ("C[OH+]C", "CO"),
+        ("C[S+](C)C", "CSC"),
+        ("C[N+](C)(C)C", "CN(C)C"),
+    ];
+    for (substrate, species) in pairs {
+        let mol = smiles::parse(species).unwrap().into_molecule();
+        let base = acidity(&Reactant::new(&mol).unwrap())
+            .strongest_base()
+            .map(|base| base.conjugate_acid())
+            .unwrap_or_else(|| panic!("{species}: no base"));
+        assert_eq!(groups(substrate)[0].conjugate_acid, base, "{substrate}");
+    }
 }
 
 #[test]

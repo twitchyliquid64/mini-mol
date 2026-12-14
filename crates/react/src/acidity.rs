@@ -287,6 +287,16 @@ impl BaseClass {
             BaseClass::Sulfide => "sulfide",
         }
     }
+
+    /// Returns the pKa of the conjugate acid of the class, from the row of
+    /// the class in `data/acidity.rs`.
+    pub(crate) fn conjugate_acid(self) -> Pka {
+        BASES
+            .iter()
+            .find(|row| row.class == self)
+            .and_then(|row| Pka::new(row.pka))
+            .expect("the table has one row with a finite pKa for each class")
+    }
 }
 
 /// An atom that can lose a hydrogen.

@@ -15,7 +15,13 @@
 //!   Reference)", in the Bordwell pKa compilation at the same address
 //!   (`pka_data/ka-water.gif`).
 //! - **Williams**: R. Williams, "pKa Data Compiled by R. Williams", at the
-//!   same address (`pka_data/pka-compilation-williams.pdf`).
+//!   same address (`pka_data/pka-compilation-williams.pdf`), updated
+//!   4/7/2022. Its value for HI cites S. Brownstein and A. E. Stillman,
+//!   J. Phys. Chem. 1959, 63, 2061, the same source as its value for HBr.
+//! - **Bonvicini**: P. Bonvicini, A. Levi, V. Lucchini and G. Scorrano,
+//!   "The acid–base behaviour of sulphides", J. Chem. Soc., Perkin Trans. 2,
+//!   1972, 2267, doi:10.1039/P29720002267. The value comes from the
+//!   abstract, which gives a range. The full text was not read.
 //!
 //! A value is for a class, not for one molecule. Substituents can move the
 //! pKa of a real molecule by several units from the value of its class.
@@ -180,7 +186,12 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             -9.0,
             "hydrogen bromide (Evans)",
         ),
-        row(HydrogenIodide, "[IX1H1]", -10.3, "hydrogen iodide (Reich)"),
+        row(
+            HydrogenIodide,
+            "[IX1H1]",
+            -10.0,
+            "hydrogen iodide (Williams)",
+        ),
         row(
             HydrogenCyanide,
             "N#[CX2H1]",
@@ -335,7 +346,7 @@ pub(crate) const BASES: &[Row<BaseClass>] = {
         row(Fluoride, "[F-]", 3.17, "hydrogen fluoride (Evans)"),
         row(Chloride, "[Cl-]", -8.0, "hydrogen chloride (Evans)"),
         row(Bromide, "[Br-]", -9.0, "hydrogen bromide (Evans)"),
-        row(Iodide, "[I-]", -10.3, "hydrogen iodide (Reich)"),
+        row(Iodide, "[I-]", -10.0, "hydrogen iodide (Williams)"),
         // Nitrogen bases.
         row(
             Guanidine,
@@ -421,11 +432,18 @@ pub(crate) const BASES: &[Row<BaseClass>] = {
             "protonated dimethyl sulfoxide (Evans)",
         ),
         // Sulfur bases.
+        // Bonvicini et al. give two numbers for the conjugate acids of
+        // alkyl methyl sulfides: the pKBH+ from the Bunnett–Olsen equation
+        // (−6.7 to −6.9) and the −H0 at half protonation (−5.4 to −5.7).
+        // The value is the middle of the pKBH+ range. The Reich table gives
+        // −5.4 for (CH3)2SH+ with no reference. That number is the lowest
+        // −H0 at half protonation, which is not a pKa for a base that does
+        // not follow H0.
         row(
             Sulfide,
             "[SX2;+0;$(S([#6])[#6])]",
-            -5.4,
-            "protonated dimethyl sulfide (Reich)",
+            -6.8,
+            "protonated alkyl methyl sulfides (Bonvicini)",
         ),
     ]
 };

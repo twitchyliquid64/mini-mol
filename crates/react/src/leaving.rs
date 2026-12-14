@@ -7,7 +7,7 @@ use mm_core::{AtomId, AtomRef, BondId, BondOrder, Element, Geometry, Hybridisati
 
 use crate::pi::{in_small_ring, substituents};
 use crate::reactivity::{has_oxo, oxo_count};
-use crate::{AlkeneSubstitution, Carbon, Reactant, carbons};
+use crate::{AlkeneSubstitution, BaseClass, Carbon, Reactant, carbons};
 
 /// A group bonded to a saturated carbon that can leave with the electron
 /// pair of the bond, as [`leaving_groups`] gives it.
@@ -67,56 +67,39 @@ pub enum LeavingGroupKind {
 }
 
 impl LeavingGroupKind {
-    /// Returns the pKa of the conjugate acid of the group. The table and
-    /// its sources are in the source of this function.
+    /// Returns the pKa of the conjugate acid of the group.
+    ///
+    /// A kind that is also a base of [`acidity`](crate::acidity) gets the
+    /// value of that [`BaseClass`], so that the two tables cannot disagree.
+    /// The table and the sources of the other kinds are in the source of
+    /// this function.
     pub fn conjugate_acid(self) -> Pka {
-        // The pKa in water of the conjugate acid of each kind. Values below 0
-        // are extrapolated values, as the tables give them.
+        // The pKa in water of the conjugate acid of each kind that has no
+        // base class. Values below 0 are extrapolated values, as the table
+        // gives them.
         //
-        // Sources:
-        //
-        // - [Evans] D. H. Ripin and D. A. Evans, "pKa's of Inorganic and
-        //   Oxo-Acids" and "pKa's of Nitrogen Acids", ACS Organic Division,
-        //   updated 4/16/2024. The water column.
-        //   <https://organicchemistrydata.org/hansreich/resources/pka/pka_data/evans_pKa_table.pdf>
-        // - [Williams] R. Williams, "pKa Data Compiled by R. Williams", ACS
-        //   Organic Division, updated 4/7/2022. Its value for HI cites
-        //   S. Brownstein and A. E. Stillman, J. Phys. Chem. 1959, 63, 2061.
-        //   <https://organicchemistrydata.org/hansreich/resources/pka/pka_data/pka-compilation-williams.pdf>
-        // - [Scorrano] P. Bonvicini, A. Levi, V. Lucchini and G. Scorrano,
-        //   J. Chem. Soc., Perkin Trans. 2, 1972, 2267. The pKa of the
-        //   conjugate acids of alkyl methyl sulfides is −6.7 to −6.9 in
-        //   aqueous sulfuric acid.
-        //
-        // A kind with no row of its own uses the closest row of the table,
-        // as the comment on the kind states.
+        // Source: [Evans] D. H. Ripin and D. A. Evans, "pKa's of Inorganic
+        // and Oxo-Acids", ACS Organic Division, updated 4/16/2024. The water
+        // column.
+        // <https://organicchemistrydata.org/hansreich/resources/pka/pka_data/evans_pKa_table.pdf>
         let value = match self {
-            // HI [Williams].
-            LeavingGroupKind::Iodide => -10.0,
-            // HBr [Evans].
-            LeavingGroupKind::Bromide => -9.0,
-            // HCl [Evans].
-            LeavingGroupKind::Chloride => -8.0,
-            // HF [Evans].
-            LeavingGroupKind::Fluoride => 3.17,
+            LeavingGroupKind::Iodide => return BaseClass::Iodide.conjugate_acid(),
+            LeavingGroupKind::Bromide => return BaseClass::Bromide.conjugate_acid(),
+            LeavingGroupKind::Chloride => return BaseClass::Chloride.conjugate_acid(),
+            LeavingGroupKind::Fluoride => return BaseClass::Fluoride.conjugate_acid(),
+            // CH₃SO₃H. p-Toluenesulfonic acid has no row.
+            LeavingGroupKind::Sulfonate => return BaseClass::Sulfonate.conjugate_acid(),
+            LeavingGroupKind::Water => return BaseClass::Water.conjugate_acid(),
+            LeavingGroupKind::Alcohol => return BaseClass::Alcohol.conjugate_acid(),
+            LeavingGroupKind::Ether => return BaseClass::Ether.conjugate_acid(),
+            LeavingGroupKind::Sulfide => return BaseClass::Sulfide.conjugate_acid(),
+            LeavingGroupKind::Amine => return BaseClass::Amine.conjugate_acid(),
             // CF₃SO₃H [Evans].
             LeavingGroupKind::Triflate => -14.0,
-            // CH₃SO₃H [Evans]. p-Toluenesulfonic acid has no row.
-            LeavingGroupKind::Sulfonate => -2.6,
             // The first pKa of H₂SO₄ [Evans], for ROSO₃H.
             LeavingGroupKind::Sulfate => -3.0,
             // The first pKa of H₃PO₄ [Evans], for (RO)₂PO₂H.
             LeavingGroupKind::Phosphate => 2.12,
-            // H₃O⁺ [Evans]. The 2024 table gives 0.0, not the older −1.74.
-            LeavingGroupKind::Water => 0.0,
-            // CH₃OH₂⁺ [Evans].
-            LeavingGroupKind::Alcohol => -2.2,
-            // (CH₃)₂OH⁺ [Evans].
-            LeavingGroupKind::Ether => -3.8,
-            // R(CH₃)SH⁺ [Scorrano].
-            LeavingGroupKind::Sulfide => -6.8,
-            // EtNH₃⁺ [Evans]. Et₃NH⁺ is 10.75 and NH₄⁺ is 9.2.
-            LeavingGroupKind::Amine => 10.6,
         };
         Pka::new(value).expect("the table has finite values")
     }
