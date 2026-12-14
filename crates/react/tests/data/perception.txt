@@ -227,7 +227,7 @@ reagent: Brønsted acid (strong)
 leaving: none
 acid: N0 amine N–H 36
 base: N0 amine 10.6
-reagent: base (moderate); nucleophile (strong, hard)
+reagent: base (moderate); nucleophile (moderate, hard)
 ## dimethyl sulfide: CSC
 leaving: none
 acid: C0 alkane C–H 50
@@ -392,7 +392,7 @@ reagent: base (moderate); nucleophile (strong, hard); Brønsted acid (strong)
 leaving: C1–N0 amine, after protonation; C2–O3 water, after protonation; C4–O5 water, after protonation; C6–O7 water, after protonation
 acid: O3 alcohol 15.5
 base: N0 amine 10.6
-reagent: base (moderate, bulky); nucleophile (strong, hard)
+reagent: base (moderate, bulky); nucleophile (moderate, hard)
 ## histamine: NCCc1c[nH]cn1
 leaving: C1–N0 amine, after protonation
 acid: N5 pyrrole N–H 15

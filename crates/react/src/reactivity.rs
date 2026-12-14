@@ -9,6 +9,8 @@
 //! forming the new bond at that atom. This cost measures the stability of
 //! the intermediate that a chemist would draw.
 
+use std::collections::BTreeSet;
+
 use mm_algo::{Cost, Gives, PiAtom, PiSystem, PiSystems};
 use mm_core::{
     Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, Element, Hybridisation, Molecule, Occupant,
@@ -632,10 +634,13 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         Element::Nitrogen if anion => (SiteKind::LonePair, 20.0),
         Element::Nitrogen => match orbitals.hybridisation() {
             Hybridisation::Sp => (SiteKind::LonePair, 1.0),
-            Hybridisation::Sp2 if free => (SiteKind::LonePair, 12.0),
+            Hybridisation::Sp2 if free => (SiteKind::LonePair, pyridine(atom)),
+            Hybridisation::Sp3 if free && around.iter().all(|to| is(*to, Element::Carbon)) => {
+                (SiteKind::LonePair, amine(atom))
+            }
             _ => (SiteKind::LonePair, 14.0),
         },
-        Element::Phosphorus => (SiteKind::LonePair, 15.0),
+        Element::Phosphorus => (SiteKind::LonePair, phosphorus(atom)),
         // An N-oxide.
         Element::Oxygen if anion && beside_cation => (SiteKind::LonePair, 8.0),
         Element::Oxygen if anion => (SiteKind::LonePair, 17.0),
@@ -715,6 +720,110 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         scale -= if sulfur { 12.0 } else { 7.0 };
     }
     found.add(atom, kind, scale);
+}
+
+/// Returns the value on Mayr's scale of the lone pair of an amine
+/// nitrogen whose heavy neighbours are all carbon.
+///
+/// - Each of the first two carbons raises the value: ammonia 9.5, a
+///   primary amine 13.5, a secondary amine 17. A third carbon adds
+///   nothing, because it hinders the approach of the electrophile.
+/// - A nitrogen in a ring holds its substituents back: +1 in one ring, as
+///   in piperidine, and +3.5 in two or more rings, as in quinuclidine.
+/// - Each nitrogen, oxygen or halogen three bonds away withdraws electrons:
+///   −1.5, as for the oxygen of morpholine.
+fn amine(atom: AtomRef<'_>) -> f64 {
+    let carbons = atom.heavy_neighbours().count();
+    let substituted = match carbons {
+        0 => 9.5,
+        1 => 13.5,
+        _ => 17.0,
+    };
+    let tied_back = match atom.rings().count() {
+        0 => 0.0,
+        1 => 1.0,
+        _ => 3.5,
+    };
+    let withdrawing = at_distance(atom, 3)
+        .into_iter()
+        .filter(|to| {
+            to.charge == 0
+                && (is_halogen(*to) || matches!(to.element, Element::Nitrogen | Element::Oxygen))
+        })
+        .count();
+    substituted + tied_back - 1.5 * count_f64(withdrawing)
+}
+
+/// Returns the value on Mayr's scale of the lone pair of the nitrogen of a
+/// pyridine or of another aromatic or C=N nitrogen with a free pair.
+///
+/// - The value of pyridine is 12.
+/// - Each ring neighbour of the nitrogen with a substituent outside the
+///   ring hinders the approach of the electrophile: −1.5, as in
+///   2,6-lutidine.
+/// - An amino group on a ring carbon two or four bonds away, in position 2
+///   or 4, gives its pair to the ring and to the nitrogen: +3, as in
+///   4-(dimethylamino)pyridine.
+fn pyridine<'m>(atom: AtomRef<'m>) -> f64 {
+    let Some(ring) = atom.rings().find(|ring| ring.len() == 6) else {
+        return 12.0;
+    };
+    let outside = |carbon: AtomRef<'m>| {
+        carbon
+            .heavy_neighbours()
+            .filter(|to| !ring.contains(to.id()))
+            .collect::<Vec<_>>()
+    };
+    let ortho: Vec<AtomRef<'m>> = atom
+        .heavy_neighbours()
+        .filter(|to| ring.contains(to.id()))
+        .collect();
+    let hindered = ortho
+        .iter()
+        .filter(|carbon| !outside(**carbon).is_empty())
+        .count();
+    let para = at_distance(atom, 3)
+        .into_iter()
+        .filter(|to| ring.contains(to.id()));
+    let amino = ortho.iter().copied().chain(para).any(|carbon| {
+        outside(carbon).iter().any(|to| {
+            is(*to, Element::Nitrogen)
+                && to.charge == 0
+                && to.heavy_neighbours().all(|n| is(n, Element::Carbon))
+        })
+    });
+    12.0 - 1.5 * count_f64(hindered) + if amino { 3.0 } else { 0.0 }
+}
+
+/// Returns the value on Mayr's scale of the lone pair of a phosphorus.
+/// The value of a phosphine is 15. Each oxygen on the phosphorus withdraws
+/// electrons: −3, so that a phosphite is 6.
+fn phosphorus(atom: AtomRef<'_>) -> f64 {
+    let oxygens = atom
+        .heavy_neighbours()
+        .filter(|to| is(*to, Element::Oxygen))
+        .count();
+    15.0 - 3.0 * count_f64(oxygens)
+}
+
+/// Returns the atoms whose shortest path from `atom` has `distance` bonds.
+fn at_distance(atom: AtomRef<'_>, distance: usize) -> Vec<AtomRef<'_>> {
+    let mol = atom.molecule();
+    let start = (BTreeSet::from([atom.id()]), BTreeSet::from([atom.id()]));
+    let (_, shell) = (0..distance).fold(start, |(seen, shell), _| {
+        let next: BTreeSet<AtomId> = shell
+            .iter()
+            .flat_map(|&id| mol.atom(id).heavy_neighbours().map(|to| to.id()))
+            .filter(|id| !seen.contains(id))
+            .collect();
+        (seen.union(&next).copied().collect(), next)
+    });
+    shell.into_iter().map(|id| mol.atom(id)).collect()
+}
+
+/// Converts a small count to `f64`.
+fn count_f64(count: usize) -> f64 {
+    f64::from(u32::try_from(count).expect("a count of atoms fits in u32"))
 }
 
 /// Adds `atom` if it is a carbon that donates electrons from a π system.

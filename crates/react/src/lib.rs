@@ -98,10 +98,11 @@
 //!   bonded to them, radicals, or pericyclic reactions.
 //! - The method cannot score the carbons of a π system with more than 256
 //!   orbitals. Their atoms are in [`ReactiveSites::unscored`].
-//! - Every amine has one value, every pyridine another and every phosphine
-//!   a third. The score does not rank amines, or phosphines, against each
-//!   other: quinuclidine scores as triethylamine, and triphenyl phosphite
-//!   as tributylphosphine.
+//! - The value of an amine, a pyridine or a phosphorus lone pair comes from
+//!   a few rules: the number of carbons, a ring, withdrawing atoms three
+//!   bonds away, ortho substituents and amino donors on a pyridine, and
+//!   oxygens on a phosphorus. Other substituent effects are not included.
+//!   The score of an aniline is about 4 units too low.
 //! - The model has no inductive effect of a substituent on a π system.
 //!   2-Chloropropene scores above propene, and fumaronitrile and
 //!   ethenesulfonyl fluoride score far below their measured E.

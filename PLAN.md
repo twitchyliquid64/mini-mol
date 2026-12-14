@@ -283,9 +283,10 @@ These remain from the reactivity perception plan.
   methods. The order of the two bases does not change.
 - The IUPAC Digitized pKa Dataset has the licence CC BY-NC 4.0. It is
   not in the tests, because mini-mol has the licence Apache-2.0.
-- The scores still have one value for each kind of lone pair (ρ 0.19
-  for neutral lone pairs), no inductive effect, and poor values for
-  Michael acceptors (validation error 6.2) and aromatic cations.
+- The scores have no inductive effect on a π system, and poor values for
+  Michael acceptors (validation error 6.2) and aromatic cations. The
+  rules for amines, pyridines and phosphorus do not cover anilines, which
+  score about 4 units too low.
 - `anti_hydrogen` does not know rings that cannot flip, or norbornane.
 - `ring_closures` still lists many amide closures in peptides. An idea
   of an activated carbonyl is needed to separate them.

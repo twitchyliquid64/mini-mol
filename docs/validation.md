@@ -191,7 +191,10 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   Ed.* 2019, **58**, 17704). The carbon of a C≡C then lost its
   correction of +0.5 to the cost. The validation error of the Michael
   acceptors fell from 8.55 to 6.22, and of all 66 validation rows from
-  3.39 to 3.03.
+  3.39 to 3.03. Later on 2026-12-14, rules for amines, pyridines and
+  phosphorus lowered the error of the neutral lone pairs from 3.24 to
+  1.04 (fitting, ρ 0.19 to 0.93) and from 2.49 to 1.40 (validation), and
+  of all rows to 3.05 (fitting) and 2.86 (validation).
 - **Ring closures from the literature** (`d3b291e`).
   `closures_literature.rs`, `closures_noise.rs`. 64 literature
   cyclisations: 54 that must be listed and 10 that must not. Many

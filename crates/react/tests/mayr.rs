@@ -580,16 +580,6 @@ const DEVIATIONS: &[(&str, &str)] = &[
     ("thiophene", THIOPHENE),
     ("2-methylthiophene", THIOPHENE),
     (
-        "triphenyl phosphite",
-        "every phosphorus lone pair is 15 on the scale. The score does not see the electron \
-         withdrawal of the aryloxy groups",
-    ),
-    (
-        "quinuclidine",
-        "every amine is 14 on the scale. Quinuclidine is an unhindered tertiary amine and is \
-         6.5 units more nucleophilic",
-    ),
-    (
         "hydroxide",
         "water solvates hydroxide strongly. The value of an oxygen anion (17) fits an alkoxide in \
          its alcohol. The score ignores the solvent",
