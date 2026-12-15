@@ -15,6 +15,8 @@
 //!   molecules. It is also written as a reaction SMARTS.
 //!   [`Transform::run`] returns each outcome as a [`Reaction`]. The
 //!   [`transform`] module has the rules.
+//! - [`delete_substructure`] and [`replace_substructure`] edit a molecule
+//!   at the matches of a pattern.
 //! - A [`ReactionLibrary`] is a collection of reactions with an index
 //!   from each product to the reactions that make it.
 //!
@@ -30,6 +32,7 @@
 //! `docs/reactions.md` in the repository has the design and its decisions.
 
 mod centre;
+mod edit;
 mod library;
 mod map;
 mod reaction;
@@ -38,6 +41,7 @@ mod species;
 pub mod transform;
 
 pub use centre::{BondChange, BondType, ReactionCentre};
+pub use edit::{EditError, delete_substructure, replace_substructure};
 pub use library::ReactionLibrary;
 pub use map::MapNumber;
 pub use reaction::{MappedPair, ParseError, Reaction, ReactionAtom, ReactionError, Role};
