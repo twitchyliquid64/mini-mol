@@ -34,6 +34,14 @@ version = "0.0.1"
 [profile.dev.package.mm-qm]
 opt-level = 3
 
+# The property tests and the RDKit tests run each operation on thousands of
+# molecules. Without optimisation, they take about 7 times longer. Level 1
+# gives almost all of the speed and adds little compile time. The test
+# profile also builds the dependencies of the tests, so this does not change
+# `cargo build` or `cargo run`. Debug assertions and overflow checks stay on.
+[profile.test]
+opt-level = 1
+
 [profile.release]
 strip = true
 lto = true
