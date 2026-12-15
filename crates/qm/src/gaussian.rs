@@ -132,7 +132,10 @@ impl GaussianIntegrals {
     ///
     /// Returns [`NotComputed::NoBasis`] if `basis` does not cover the
     /// element of an atom.
-    pub fn new(system: &System, basis: &impl BasisSet) -> Result<GaussianIntegrals, NotComputed> {
+    pub fn new(
+        system: &System,
+        basis: &(impl BasisSet + ?Sized),
+    ) -> Result<GaussianIntegrals, NotComputed> {
         // The shells of each atom, or the identifier of an atom without
         // shells.
         let shells: Vec<Result<Vec<Shell>, AtomId>> = system

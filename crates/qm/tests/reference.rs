@@ -257,6 +257,82 @@ fn the_highest_occupied_orbital_of_water_is_a_p_orbital_of_the_oxygen() {
 }
 
 #[test]
+fn the_density_on_a_lattice_sums_to_the_number_of_electrons() {
+    use mm_qm::{Lattice, Volume};
+
+    let hydrogen = reference("[H][H]");
+    let found = hydrogen.solve_in(&BasisTable::pople_6_31g());
+    let atoms = hydrogen.positions.as_slice().iter().copied();
+    let lattice = Lattice::around(atoms, 4.0, 0.15).unwrap();
+    let volume = Volume::of(lattice, |point| found.density_at(point));
+    // The density is in electrons per cubic bohr.
+    let cell = (lattice.spacing() / BOHR).powi(3);
+    let electrons = volume.values().iter().sum::<f64>() * cell;
+    assert!((electrons - 2.0).abs() < 0.01, "{electrons}");
+}
+
+#[test]
+fn a_cube_file_contains_the_atoms_and_the_density() {
+    use mm_qm::{Lattice, write_cube};
+
+    let water = reference("O");
+    let found = water.solve();
+    let atoms = water.positions.as_slice().iter().copied();
+    let lattice = Lattice::around(atoms, 2.0, 0.6).unwrap();
+    let mut file = Vec::new();
+    write_cube(
+        &mut file,
+        "water\ndensity",
+        found.system(),
+        lattice,
+        |point| found.density_at(point),
+    )
+    .unwrap();
+    let text = String::from_utf8(file).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let numbers = |line: &str| -> Vec<f64> {
+        line.split_whitespace()
+            .map(|word| word.parse().unwrap())
+            .collect()
+    };
+
+    assert_eq!(lines[0], "water density");
+    // The third line is the number of atoms and the origin in bohr.
+    let origin: [f64; 3] = lattice.origin().into();
+    let header = numbers(lines[2]);
+    assert_eq!(header[0], 3.0);
+    for (ours, expected) in header[1..].iter().zip(origin) {
+        assert!((ours - expected / BOHR).abs() < 1e-6);
+    }
+    // The next three lines are the number of points and the step of each
+    // axis, in bohr.
+    let [nx, ny, nz] = lattice.counts();
+    assert_eq!(numbers(lines[3])[0], nx as f64);
+    assert!((numbers(lines[4])[2] - 0.6 / BOHR).abs() < 1e-6);
+    assert_eq!(numbers(lines[5])[..3], [nz as f64, 0.0, 0.0]);
+    // Each atom has its atomic number, its charge and its position in bohr.
+    let oxygen: [f64; 3] = water.positions.as_slice()[0].into();
+    let atom = numbers(lines[6]);
+    assert_eq!(atom[..2], [8.0, 8.0]);
+    assert!((atom[2] - oxygen[0] / BOHR).abs() < 1e-6);
+    assert_eq!(numbers(lines[8])[0], 1.0);
+
+    // Each row along z starts on a new line, with six values in a line.
+    let rows = &lines[9..];
+    assert_eq!(rows.len(), nx * ny * nz.div_ceil(6));
+    assert!(rows.iter().all(|line| numbers(line).len() <= 6));
+    let values: Vec<f64> = rows.iter().flat_map(|line| numbers(line)).collect();
+    assert_eq!(values.len(), lattice.len());
+    for (value, point) in values.iter().zip(lattice.points()) {
+        let density = found.density_at(point);
+        assert!(
+            (value - density).abs() <= 1e-5 * density,
+            "{value} {density}"
+        );
+    }
+}
+
+#[test]
 fn charges_sum_to_the_charge_of_the_molecule() {
     for (smiles, charge) in [("O", 0.0), ("[OH3+]", 1.0), ("CC(=O)[O-]", -1.0)] {
         let found = reference(smiles).solve();

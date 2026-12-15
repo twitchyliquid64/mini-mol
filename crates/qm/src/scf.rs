@@ -181,7 +181,7 @@ pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock
 /// cover.
 pub fn hartree_fock_in(
     all_atom: AllAtom<'_>,
-    basis: &impl BasisSet,
+    basis: &(impl BasisSet + ?Sized),
     limits: Limits,
 ) -> Result<HartreeFock, NotComputed> {
     let system = System::new(all_atom)?;
