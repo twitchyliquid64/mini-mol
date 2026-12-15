@@ -259,12 +259,14 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   counts.
 - **ECFP4 on PubChem** (2026-12-14, one-off). The first 10,000
   compounds of `Compound_000000001_000500000.sdf.gz`. 4 are not read by
-  mm-parse (lanthanides, technetium). 9,813 of the other 9,996 have
+  mm-parse (lanthanides, technetium). 9,836 of the other 9,996 have
   every bit equal to RDKit. 101 differ because RDKit keeps a hydrogen
-  atom that defines the stereo of an imine, 59 because of the
+  atom that defines the stereo of an imine, and 59 because of the
   aromaticity model (51 with more aromatic bonds in mini-mol, 8 with
-  more in RDKit), and 23 because mm-parse gives implicit hydrogens to a
-  metal atom.
+  more in RDKit). The first run found 23 more, where mm-parse gave
+  implicit hydrogens to a metal atom (Hg, Cd, Pb²⁺, Sn²⁺). The fix in
+  `mm-core` removed them. After the fix, the implicit hydrogen counts of
+  all 401,828 atoms agree with RDKit.
 - **Feature Morgan fingerprints** (2026-12-14). `morgan_rdkit.rs`: the
   feature invariant of each atom and the FCFP4 sparse counts of the 726
   molecules. They agree with RDKit for every molecule that is not in

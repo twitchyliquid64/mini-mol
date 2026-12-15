@@ -726,6 +726,15 @@ Fill this in as each phase ends.
   exocyclic C=C, and fused rings with quinone C=O (indanthrone,
   hypocrellin). The aromaticity class is below 1%, so by D4 the
   difference is documented and the default model stays.
+- After the plan (2026-12-14): the metal hydrogens are fixed in
+  `mm-core`. Zinc, cadmium and mercury have no normal valences, as in
+  RDKit. The valences of a charged atom are those of the element whose
+  atomic number is the atomic number of the atom minus its charge, so
+  Pb²⁺ (like mercury) and Sn²⁺ (like cadmium) have none. The implicit
+  hydrogen counts of all 401,828 atoms of the 9,996 compounds now agree
+  with RDKit, and 9,836 compounds (98.4%) have every ECFP4 bit equal.
+  The 160 others are the 101 imine and oxonium hydrogens and the 59 of
+  the aromaticity model.
 - Phase 3 (2026-12-14): the six feature definitions parse with no
   change to the SMARTS parser. `morgan_rdkit.rs` compares the feature
   invariant of each atom (against `rdMolDescriptors.GetFeatureInvariants`)

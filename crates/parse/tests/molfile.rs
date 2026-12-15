@@ -178,6 +178,32 @@ fn charged_atoms_get_hydrogens_from_their_valences() {
 }
 
 #[test]
+fn metals_get_no_implicit_hydrogens() {
+    // Zinc, cadmium and mercury have no normal valences, as in RDKit. The
+    // isoelectronic elements of Pb²⁺, Sn²⁺ and Ga⁺ are not main-group, so
+    // these ions also get no hydrogens.
+    for (symbol, code) in [
+        ("Zn", "0"),
+        ("Cd", "0"),
+        ("Hg", "0"),
+        ("Pb", "2"),
+        ("Sn", "2"),
+        ("Ga", "3"),
+    ] {
+        let rest = format!(" 0  {code}  0  0  0  0  0  0  0  0  0  0");
+        let alone = file(&[A(symbol, ZERO, &rest)], &[], &[]);
+        assert_eq!(read(&alone).atoms().next().unwrap().hydrogens, Some(0));
+        let bonded = file(
+            &[A(symbol, ZERO, &rest), A("C", [1.5, 0.0, 0.0], PLAIN)],
+            &["  1  2  1  0"],
+            &[],
+        );
+        let counts: Vec<_> = read(&bonded).atoms().map(|atom| atom.hydrogens).collect();
+        assert_eq!(counts, [Some(0), Some(3)], "{symbol} {code}");
+    }
+}
+
+#[test]
 fn aromatic_bonds_get_a_kekule_form() {
     let atoms: Vec<A<'_>> = (0..6)
         .map(|i| {

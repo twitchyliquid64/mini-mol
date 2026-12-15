@@ -170,11 +170,15 @@ pub(crate) fn spare_valence<'b>(atom: &Atom, bonds: impl Iterator<Item = &'b Bon
 
 /// Returns the valences of `atom`, adjusted for its charge.
 ///
-/// A charged main-group atom has the valences of the neutral main-group
-/// element of the same period with the same number of valence electrons.
-/// For example, N⁺ has the valences of carbon, O⁻ those of fluorine, and C⁻
-/// those of nitrogen. Returns an empty slice for a charged atom that is not
-/// main-group, or if no such element exists.
+/// A charged main-group atom has the valences of the isoelectronic
+/// neutral element: the element whose atomic number is the atomic number
+/// of the atom minus its charge. That element must be a main-group element
+/// of the same period. For example, N⁺ has the valences of carbon, O⁻ those
+/// of fluorine, and C⁻ those of nitrogen. Returns an empty slice for a
+/// charged atom that is not main-group, or if no such element exists.
+///
+/// The isoelectronic element of Pb²⁺ is mercury, which is not main-group,
+/// so Pb²⁺ has no valences. RDKit uses the same rule.
 pub(crate) fn valences(atom: &Atom) -> &'static [u8] {
     let element = atom.element;
     if atom.charge == 0 {
@@ -183,13 +187,13 @@ pub(crate) fn valences(atom: &Atom) -> &'static [u8] {
     if !element.group().is_main_group() {
         return &[];
     }
-    let electrons = i16::from(element.valence_electrons()) - i16::from(atom.charge);
+    let number = i16::from(element.atomic_number()) - i16::from(atom.charge);
     Element::ALL
         .iter()
         .find(|e| {
-            e.period() == element.period()
+            i16::from(e.atomic_number()) == number
+                && e.period() == element.period()
                 && e.group().is_main_group()
-                && i16::from(e.valence_electrons()) == electrons
         })
         .map_or(&[], |e| e.normal_valences())
 }
@@ -215,5 +219,17 @@ mod tests {
         assert_eq!(valences(&charged(Element::Sulfur, 1)), [3, 5]);
         assert_eq!(valences(&charged(Element::Hydrogen, 1)), [] as [u8; 0]);
         assert_eq!(valences(&charged(Element::Iron, 2)), [] as [u8; 0]);
+    }
+
+    #[test]
+    fn charged_atoms_next_to_the_d_block_have_no_valences() {
+        // The isoelectronic elements are mercury, cadmium, zinc and
+        // scandium. None of them is main-group.
+        assert_eq!(valences(&charged(Element::Lead, 2)), [] as [u8; 0]);
+        assert_eq!(valences(&charged(Element::Tin, 2)), [] as [u8; 0]);
+        assert_eq!(valences(&charged(Element::Gallium, 1)), [] as [u8; 0]);
+        assert_eq!(valences(&charged(Element::Potassium, -2)), [] as [u8; 0]);
+        // Pb⁴⁺ has no valence electrons, and Bi⁺ is isoelectronic with lead.
+        assert_eq!(valences(&charged(Element::Bismuth, 1)), [2, 4]);
     }
 }

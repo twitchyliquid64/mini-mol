@@ -129,10 +129,11 @@ macro_rules! elements {
             /// has a 5 for nitro groups written without charges. The other
             /// main-group elements have their textbook valences.
             ///
-            /// The transition metals of groups 3 through 11 return an empty
+            /// The transition metals of groups 3 through 12 return an empty
             /// slice. Their number of bonds depends on their ligands, so no
-            /// hydrogen count can be inferred from their bonds. Group 12
-            /// (zinc, cadmium, mercury) has a valence of 2.
+            /// hydrogen count can be inferred from their bonds. RDKit also
+            /// gives no default valence to these elements, zinc, cadmium
+            /// and mercury included.
             pub const fn normal_valences(self) -> &'static [u8] {
                 match self { $(Element::$variant => $normal_valences,)* }
             }
@@ -203,7 +204,7 @@ elements! {
     Cobalt     { number: 27, symbol: "Co", name: "cobalt",     period: 4, group: 9,  valence_electrons: 2, weight: 58.933,  electronegativity: Some(1.88), normal_valences: &[], van_der_waals_radius: 2.00, covalent_radius: 1.38, }
     Nickel     { number: 28, symbol: "Ni", name: "nickel",     period: 4, group: 10, valence_electrons: 2, weight: 58.693,  electronegativity: Some(1.91), normal_valences: &[], van_der_waals_radius: 1.97, covalent_radius: 1.24, }
     Copper     { number: 29, symbol: "Cu", name: "copper",     period: 4, group: 11, valence_electrons: 1, weight: 63.546,  electronegativity: Some(1.90), normal_valences: &[], van_der_waals_radius: 1.96, covalent_radius: 1.32, }
-    Zinc       { number: 30, symbol: "Zn", name: "zinc",       period: 4, group: 12, valence_electrons: 2, weight: 65.38,   electronegativity: Some(1.65), normal_valences: &[2], van_der_waals_radius: 2.01, covalent_radius: 1.22, }
+    Zinc       { number: 30, symbol: "Zn", name: "zinc",       period: 4, group: 12, valence_electrons: 2, weight: 65.38,   electronegativity: Some(1.65), normal_valences: &[]  , van_der_waals_radius: 2.01, covalent_radius: 1.22, }
     Gallium    { number: 31, symbol: "Ga", name: "gallium",    period: 4, group: 13, valence_electrons: 3, weight: 69.723,  electronegativity: Some(1.81), normal_valences: &[3], van_der_waals_radius: 1.87, covalent_radius: 1.22, }
     Germanium  { number: 32, symbol: "Ge", name: "germanium",  period: 4, group: 14, valence_electrons: 4, weight: 72.63,   electronegativity: Some(2.01), normal_valences: &[4], van_der_waals_radius: 2.11, covalent_radius: 1.20, }
     Arsenic    { number: 33, symbol: "As", name: "arsenic",    period: 4, group: 15, valence_electrons: 5, weight: 74.922,  electronegativity: Some(2.18), normal_valences: &[3, 5], van_der_waals_radius: 1.85, covalent_radius: 1.19, }
@@ -220,7 +221,7 @@ elements! {
     Rhodium    { number: 45, symbol: "Rh", name: "rhodium",    period: 5, group: 9,  valence_electrons: 1, weight: 102.906, electronegativity: Some(2.28), normal_valences: &[], van_der_waals_radius: 2.10, covalent_radius: 1.42, }
     Palladium  { number: 46, symbol: "Pd", name: "palladium",  period: 5, group: 10, valence_electrons: 0, weight: 106.42,  electronegativity: Some(2.20), normal_valences: &[], van_der_waals_radius: 2.10, covalent_radius: 1.39, }
     Silver     { number: 47, symbol: "Ag", name: "silver",     period: 5, group: 11, valence_electrons: 1, weight: 107.868, electronegativity: Some(1.93), normal_valences: &[], van_der_waals_radius: 2.11, covalent_radius: 1.45, }
-    Cadmium    { number: 48, symbol: "Cd", name: "cadmium",    period: 5, group: 12, valence_electrons: 2, weight: 112.414, electronegativity: Some(1.69), normal_valences: &[2], van_der_waals_radius: 2.18, covalent_radius: 1.44, }
+    Cadmium    { number: 48, symbol: "Cd", name: "cadmium",    period: 5, group: 12, valence_electrons: 2, weight: 112.414, electronegativity: Some(1.69), normal_valences: &[]  , van_der_waals_radius: 2.18, covalent_radius: 1.44, }
     Indium     { number: 49, symbol: "In", name: "indium",     period: 5, group: 13, valence_electrons: 3, weight: 114.818, electronegativity: Some(1.78), normal_valences: &[3], van_der_waals_radius: 1.93, covalent_radius: 1.42, }
     Tin        { number: 50, symbol: "Sn", name: "tin",        period: 5, group: 14, valence_electrons: 4, weight: 118.71,  electronegativity: Some(1.96), normal_valences: &[2, 4], van_der_waals_radius: 2.17, covalent_radius: 1.39, }
     Antimony   { number: 51, symbol: "Sb", name: "antimony",   period: 5, group: 15, valence_electrons: 5, weight: 121.76,  electronegativity: Some(2.05), normal_valences: &[3, 5], van_der_waals_radius: 2.06, covalent_radius: 1.39, }
@@ -237,7 +238,7 @@ elements! {
     Iridium    { number: 77, symbol: "Ir", name: "iridium",    period: 6, group: 9,  valence_electrons: 2, weight: 192.217, electronegativity: Some(2.20), normal_valences: &[], van_der_waals_radius: 2.13, covalent_radius: 1.41, }
     Platinum   { number: 78, symbol: "Pt", name: "platinum",   period: 6, group: 10, valence_electrons: 1, weight: 195.084, electronegativity: Some(2.20), normal_valences: &[], van_der_waals_radius: 2.13, covalent_radius: 1.36, }
     Gold       { number: 79, symbol: "Au", name: "gold",       period: 6, group: 11, valence_electrons: 1, weight: 196.967, electronegativity: Some(2.40), normal_valences: &[], van_der_waals_radius: 2.14, covalent_radius: 1.36, }
-    Mercury    { number: 80, symbol: "Hg", name: "mercury",    period: 6, group: 12, valence_electrons: 2, weight: 200.592, electronegativity: Some(1.90), normal_valences: &[2], van_der_waals_radius: 2.23, covalent_radius: 1.32, }
+    Mercury    { number: 80, symbol: "Hg", name: "mercury",    period: 6, group: 12, valence_electrons: 2, weight: 200.592, electronegativity: Some(1.90), normal_valences: &[]  , van_der_waals_radius: 2.23, covalent_radius: 1.32, }
     Thallium   { number: 81, symbol: "Tl", name: "thallium",   period: 6, group: 13, valence_electrons: 3, weight: 204.38,  electronegativity: Some(1.80), normal_valences: &[1, 3], van_der_waals_radius: 1.96, covalent_radius: 1.45, }
     Lead       { number: 82, symbol: "Pb", name: "lead",       period: 6, group: 14, valence_electrons: 4, weight: 207.2,   electronegativity: Some(1.80), normal_valences: &[2, 4], van_der_waals_radius: 2.02, covalent_radius: 1.46, }
     Bismuth    { number: 83, symbol: "Bi", name: "bismuth",    period: 6, group: 15, valence_electrons: 5, weight: 208.98,  electronegativity: Some(1.90), normal_valences: &[3, 5], van_der_waals_radius: 2.07, covalent_radius: 1.48, }
@@ -474,9 +475,7 @@ mod tests {
         for &element in Element::ALL {
             let main_group = element.group().is_main_group();
             let has_valences = !element.normal_valences().is_empty();
-            // Group 12 is in the d-block, but it always makes two bonds.
-            let expected = main_group || element.group() == 12;
-            assert_eq!(has_valences, expected, "{element:?}");
+            assert_eq!(has_valences, main_group, "{element:?}");
             assert!(element.normal_valences().is_sorted(), "{element:?}");
         }
     }

@@ -1630,6 +1630,8 @@ mod tests {
         // Organometallic carbons: methyl on magnesium and methyl on zinc.
         assert_eq!(inferred(&[Carbon, Magnesium], &[(0, 1, Single)]), Some(3));
         assert_eq!(inferred(&[Carbon, Zinc], &[(0, 1, Single)]), Some(3));
+        // Zinc has no normal valences, so its count is unknown.
+        assert_eq!(inferred(&[Zinc, Carbon], &[(0, 1, Single)]), None);
     }
 
     #[test]
