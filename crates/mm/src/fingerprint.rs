@@ -7,14 +7,14 @@ use clap::{Args, ValueEnum};
 use mm_core::{AtomId, Molecule};
 use mm_fingerprint::{
     AtomPairOptions, AtomPairs, BitFingerprint, BitInfo, CountFingerprint, Environment,
-    FingerprintError, Morgan, MorganOptions, PathOptions, Paths, Prepared, TorsionOptions,
-    Torsions, maccs,
+    FingerprintError, Generator, Kind, Morgan, MorganOptions, PathOptions, Paths, Prepared,
+    TorsionOptions, Torsions,
 };
 use mm_parse::smiles;
 
-/// A kind of fingerprint.
+/// A kind of fingerprint, as an argument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum Kind {
+pub enum KindArg {
     /// Morgan fingerprint (ECFP) with the atom invariants of RDKit
     Morgan,
     /// Morgan fingerprint with feature invariants (FCFP)
@@ -27,6 +27,19 @@ pub enum Kind {
     Maccs,
     /// RDKit's path fingerprint: all subgraphs of 1 to 7 bonds
     Paths,
+}
+
+impl From<KindArg> for Kind {
+    fn from(kind: KindArg) -> Kind {
+        match kind {
+            KindArg::Morgan => Kind::Morgan,
+            KindArg::FeatureMorgan => Kind::FeatureMorgan,
+            KindArg::AtomPairs => Kind::AtomPairs,
+            KindArg::Torsions => Kind::Torsions,
+            KindArg::Maccs => Kind::Maccs,
+            KindArg::Paths => Kind::Paths,
+        }
+    }
 }
 
 /// The options of the generators. An option that is not given has the
@@ -50,107 +63,49 @@ pub struct GeneratorArgs {
     max_path: Option<u32>,
 }
 
-/// A fingerprint generator of any kind.
-pub enum Generator {
-    Morgan(Morgan),
-    AtomPairs(AtomPairs),
-    Torsions(Torsions),
-    Maccs,
-    Paths(Paths),
-}
-
-impl Generator {
-    /// Returns the generator of `kind` with the options of `args`.
-    pub fn new(kind: Kind, args: &GeneratorArgs) -> Result<Generator, FingerprintError> {
-        let morgan = |options: MorganOptions| MorganOptions {
-            radius: args.radius.unwrap_or(options.radius),
-            size: args.size.unwrap_or(options.size),
-            chirality: args.chirality,
-            ..options
-        };
-        let defaults = MorganOptions::default();
-        Ok(match kind {
-            Kind::Morgan => Generator::Morgan(Morgan::new(morgan(defaults))?),
-            Kind::FeatureMorgan => {
-                let features = MorganOptions {
-                    radius: defaults.radius,
-                    ..MorganOptions::fcfp4()
-                };
-                Generator::Morgan(Morgan::new(morgan(features))?)
-            }
-            Kind::AtomPairs => {
-                let defaults = AtomPairOptions::default();
-                Generator::AtomPairs(AtomPairs::new(AtomPairOptions {
-                    size: args.size.unwrap_or(defaults.size),
-                    chirality: args.chirality,
-                    ..defaults
-                })?)
-            }
-            Kind::Torsions => {
-                let defaults = TorsionOptions::default();
-                Generator::Torsions(Torsions::new(TorsionOptions {
-                    size: args.size.unwrap_or(defaults.size),
-                    chirality: args.chirality,
-                    ..defaults
-                })?)
-            }
-            Kind::Maccs => Generator::Maccs,
-            Kind::Paths => {
-                let defaults = PathOptions::default();
-                Generator::Paths(Paths::new(PathOptions {
-                    size: args.size.unwrap_or(defaults.size),
-                    max_bonds: args.max_path.unwrap_or(defaults.max_bonds),
-                    ..defaults
-                })?)
-            }
-        })
-    }
-
-    /// Returns the number of bits of the bit fingerprints.
-    pub fn size(&self) -> u32 {
-        match self {
-            Generator::Morgan(g) => g.options().size,
-            Generator::AtomPairs(g) => g.options().size,
-            Generator::Torsions(g) => g.options().size,
-            Generator::Maccs => mm_fingerprint::MACCS_SIZE,
-            Generator::Paths(g) => g.options().size,
+/// Returns the generator of `kind` with the options of `args`.
+pub fn generator(kind: Kind, args: &GeneratorArgs) -> Result<Generator, FingerprintError> {
+    let morgan = |options: MorganOptions| MorganOptions {
+        radius: args.radius.unwrap_or(options.radius),
+        size: args.size.unwrap_or(options.size),
+        chirality: args.chirality,
+        ..options
+    };
+    Ok(match kind {
+        Kind::Morgan => Generator::Morgan(Morgan::new(morgan(MorganOptions::default()))?),
+        Kind::FeatureMorgan => {
+            let features = MorganOptions {
+                radius: MorganOptions::default().radius,
+                ..MorganOptions::fcfp4()
+            };
+            Generator::Morgan(Morgan::new(morgan(features))?)
         }
-    }
-
-    /// Returns the bit fingerprint of a molecule.
-    pub fn bits(&self, prepared: &Prepared) -> BitFingerprint {
-        match self {
-            Generator::Morgan(g) => g.bits(prepared),
-            Generator::AtomPairs(g) => g.bits(prepared),
-            Generator::Torsions(g) => g.bits(prepared),
-            Generator::Maccs => maccs(prepared),
-            Generator::Paths(g) => g.bits(prepared),
+        Kind::AtomPairs => {
+            let defaults = AtomPairOptions::default();
+            Generator::AtomPairs(AtomPairs::new(AtomPairOptions {
+                size: args.size.unwrap_or(defaults.size),
+                chirality: args.chirality,
+                ..defaults
+            })?)
         }
-    }
-
-    /// Returns the counts of the codes, not folded, or `None` for MACCS
-    /// keys, which have no codes.
-    pub fn sparse_counts(&self, prepared: &Prepared) -> Option<CountFingerprint> {
-        match self {
-            Generator::Morgan(g) => Some(g.sparse_counts(prepared)),
-            Generator::AtomPairs(g) => Some(g.sparse_counts(prepared)),
-            Generator::Torsions(g) => Some(g.sparse_counts(prepared)),
-            Generator::Maccs => None,
-            Generator::Paths(g) => Some(g.sparse_counts(prepared)),
+        Kind::Torsions => {
+            let defaults = TorsionOptions::default();
+            Generator::Torsions(Torsions::new(TorsionOptions {
+                size: args.size.unwrap_or(defaults.size),
+                chirality: args.chirality,
+                ..defaults
+            })?)
         }
-    }
-
-    /// Returns the bits and the environments of each bit, or `None` for
-    /// MACCS keys.
-    pub fn explain(&self, prepared: &Prepared) -> Option<(BitFingerprint, BitInfo)> {
-        match self {
-            Generator::Morgan(g) => Some(g.explain(prepared)),
-            Generator::AtomPairs(g) => Some(g.explain(prepared)),
-            Generator::Torsions(g) => Some(g.explain(prepared)),
-            Generator::Maccs => None,
-            Generator::Paths(g) => Some(g.explain(prepared)),
+        Kind::Maccs => Generator::Maccs,
+        Kind::Paths => {
+            let defaults = PathOptions::default();
+            Generator::Paths(Paths::new(PathOptions {
+                size: args.size.unwrap_or(defaults.size),
+                max_bonds: args.max_path.unwrap_or(defaults.max_bonds),
+                ..defaults
+            })?)
         }
-    }
+    })
 }
 
 #[derive(Args)]
@@ -158,8 +113,8 @@ pub struct FingerprintArgs {
     /// The SMILES. Quote it if it contains brackets or parentheses
     smiles: String,
     /// The kind of fingerprint
-    #[arg(value_enum, default_value_t = Kind::Morgan)]
-    kind: Kind,
+    #[arg(value_enum, default_value_t = KindArg::Morgan)]
+    kind: KindArg,
     #[command(flatten)]
     generator: GeneratorArgs,
     /// Print the bits in the hex form of the FPS format, as RDKit's
@@ -203,7 +158,7 @@ pub fn prepare(input: &str) -> Result<(Molecule, Prepared), String> {
 /// Returns the text that `mm fingerprint` prints.
 fn fingerprint(args: &FingerprintArgs) -> Result<String, String> {
     let (molecule, prepared) = prepare(&args.smiles)?;
-    let generator = Generator::new(args.kind, &args.generator).map_err(|e| e.to_string())?;
+    let generator = generator(args.kind.into(), &args.generator).map_err(|e| e.to_string())?;
     if args.hex {
         return Ok(format!("{}\n", generator.bits(&prepared).to_fps_hex()));
     }
@@ -331,7 +286,7 @@ fn json(
 mod tests {
     use super::*;
 
-    fn args(smiles: &str, kind: Kind) -> FingerprintArgs {
+    fn args(smiles: &str, kind: KindArg) -> FingerprintArgs {
         FingerprintArgs {
             smiles: smiles.to_owned(),
             kind,
@@ -349,7 +304,7 @@ mod tests {
         // fingerprint of CCO with the defaults of GetMorganGenerator.
         let text = fingerprint(&FingerprintArgs {
             hex: true,
-            ..args("CCO", Kind::Morgan)
+            ..args("CCO", KindArg::Morgan)
         })
         .unwrap();
         assert_eq!(text.len(), 513);
@@ -372,7 +327,7 @@ mod tests {
     fn explain_lists_the_atoms_of_each_bit() {
         let text = fingerprint(&FingerprintArgs {
             explain: true,
-            ..args("CCO", Kind::Morgan)
+            ..args("CCO", KindArg::Morgan)
         })
         .unwrap();
         assert!(text.contains("radius 0 at O#3: O#3\n"), "{text}");
@@ -383,12 +338,12 @@ mod tests {
     fn maccs_keys_have_no_counts() {
         let error = fingerprint(&FingerprintArgs {
             counts: true,
-            ..args("CCO", Kind::Maccs)
+            ..args("CCO", KindArg::Maccs)
         });
         assert_eq!(error, Err("MACCS keys have no counts".to_owned()));
         let json = fingerprint(&FingerprintArgs {
             json: true,
-            ..args("CCO", Kind::Maccs)
+            ..args("CCO", KindArg::Maccs)
         })
         .unwrap();
         assert!(json.starts_with("{\"size\":167,\"bits\":[82,"), "{json}");

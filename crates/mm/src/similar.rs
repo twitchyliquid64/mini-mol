@@ -6,10 +6,10 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
-use mm_fingerprint::{Library, Measure, Prepared, Reordering, Tversky, butina};
+use mm_fingerprint::{Generator, Library, Measure, Prepared, Reordering, Tversky, butina};
 use mm_parse::smiles;
 
-use crate::fingerprint::{Generator, GeneratorArgs, Kind, prepare};
+use crate::fingerprint::{GeneratorArgs, KindArg, generator, prepare};
 use crate::structures::{self, Format};
 
 /// A similarity measure.
@@ -28,8 +28,8 @@ pub enum MeasureName {
 #[derive(Args)]
 pub struct ComparisonArgs {
     /// The kind of fingerprint
-    #[arg(long, value_enum, default_value_t = Kind::Morgan)]
-    kind: Kind,
+    #[arg(long, value_enum, default_value_t = KindArg::Morgan)]
+    kind: KindArg,
     #[command(flatten)]
     generator: GeneratorArgs,
     /// The similarity measure
@@ -142,7 +142,7 @@ pub fn run_similar(args: SimilarArgs) -> ExitCode {
     let comparison = &args.comparison;
     let setup = || -> Result<(Generator, Measure, Prepared), String> {
         let generator =
-            Generator::new(comparison.kind, &comparison.generator).map_err(|e| e.to_string())?;
+            generator(comparison.kind.into(), &comparison.generator).map_err(|e| e.to_string())?;
         let (_, query) = prepare(&args.query)?;
         Ok((generator, comparison.measure()?, query))
     };
@@ -193,7 +193,7 @@ pub fn run_cluster(args: ClusterArgs) -> ExitCode {
     let comparison = &args.comparison;
     let setup = || -> Result<(Measure, Read), String> {
         let generator =
-            Generator::new(comparison.kind, &comparison.generator).map_err(|e| e.to_string())?;
+            generator(comparison.kind.into(), &comparison.generator).map_err(|e| e.to_string())?;
         Ok((comparison.measure()?, read(&args.file, &generator)?))
     };
     let (measure, read) = match setup() {
@@ -258,7 +258,7 @@ mod tests {
     /// Returns the fingerprints of molecules as records 1, 3 and 4 of a
     /// file, as if record 2 could not be used.
     fn read_of(smiles: [&str; 3]) -> Read {
-        let generator = Generator::new(Kind::Morgan, &GeneratorArgs::default()).unwrap();
+        let generator = Generator::new(mm_fingerprint::Kind::Morgan);
         let mut library = Library::new(generator.size()).unwrap();
         smiles.iter().for_each(|input| {
             library
@@ -290,7 +290,7 @@ mod tests {
         let args = ClusterArgs {
             file: "unused.smi".into(),
             comparison: ComparisonArgs {
-                kind: Kind::Morgan,
+                kind: KindArg::Morgan,
                 generator: GeneratorArgs::default(),
                 measure: MeasureName::Tanimoto,
                 alpha: 0.5,

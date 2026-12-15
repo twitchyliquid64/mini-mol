@@ -36,6 +36,7 @@ mod error;
 mod features;
 mod generator;
 mod hash;
+mod kind;
 mod maccs;
 mod morgan;
 mod pairs;
@@ -47,6 +48,7 @@ mod subgraphs;
 
 pub use error::FingerprintError;
 pub use features::FeatureDefinitions;
+pub use kind::{Generator, Kind};
 pub use maccs::{MACCS_SIZE, maccs};
 pub use mm_similarity::*;
 pub use morgan::{Invariants, Morgan, MorganOptions};
