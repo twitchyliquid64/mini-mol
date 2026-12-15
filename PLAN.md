@@ -182,8 +182,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: fingerprints and similarity
 
-Written on 2026-12-14. The first step of phase 0 (the sulfone rule) is
-done. No other step is started.
+Written on 2026-12-14. Phases 0 and 1 are done.
 
 ### Goal
 
@@ -670,6 +669,9 @@ SIMD code and no threads in this plan.
 ### What was checked
 
 Fill this in as each phase ends.
+
+- Phase 1 (2026-12-14): the 400 pairs of `similarity_rdkit.rs` agree
+  with RDKit within 1e-12. No `DIFFERENCES`.
 
 ---
 

@@ -236,3 +236,13 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   table is found from its SMILES, and each anion also with Na+, Li+ or
   K+. On 2026-12-14 six rows were added (three Grignard reagents,
   Dess–Martin periodinane, SOCl2, PBr3), so the table has 54 rows.
+
+## Fingerprints and similarity
+
+- **Similarity measures** (2026-12-14).
+  `crates/similarity/tests/similarity_rdkit.rs`. 200 random pairs of bit
+  vectors of sizes 64, 1024 and 2048, with empty and full vectors, and
+  200 pairs of count vectors, sparse and folded. Tanimoto, Dice and
+  Tversky (with random weights) agree with RDKit within 1e-12 for every
+  pair. The bit vectors are read from the FPS hex text of RDKit and
+  written back to the same text.

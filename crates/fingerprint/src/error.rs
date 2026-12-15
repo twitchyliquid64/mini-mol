@@ -4,7 +4,7 @@ use mm_similarity::SimilarityError;
 use thiserror::Error;
 
 /// An error of a fingerprint calculation.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Error)]
 pub enum FingerprintError {
     /// An error of the fingerprint types.
     #[error(transparent)]
