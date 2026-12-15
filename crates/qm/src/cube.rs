@@ -6,10 +6,9 @@
 
 use std::io::{self, Write};
 
-use mm_space::Point3;
+use mm_space::{Lattice, Point3, Samples, sample};
 
 use crate::BOHR;
-use crate::lattice::{Lattice, Samples, sample};
 use crate::system::System;
 
 /// The number of values in one line of a cube file.
@@ -132,8 +131,8 @@ impl<W: Write> Samples for CubeFile<W> {
 /// of the file.
 ///
 /// ```
-/// use mm_qm::{Lattice, Limits, hartree_fock, write_cube};
-/// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+/// use mm_qm::{Limits, hartree_fock, write_cube};
+/// use mm_space::{Conformer, Lattice, Point3, Positions, add_hydrogens};
 ///
 /// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();

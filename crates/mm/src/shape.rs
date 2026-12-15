@@ -10,9 +10,11 @@ use mm_core::{AtomId, AtomMap, Formula, UnknownHydrogens};
 use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
-use mm_qm::{BasisSet, BasisTable, DEBYE, Lattice, Sto3g, hartree_fock_in, write_cube};
+use mm_qm::{BasisSet, BasisTable, DEBYE, Sto3g, hartree_fock_in, write_cube};
 use mm_sim::{PointCharges, Potential, Uff};
-use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Vec3, WATER, add_hydrogens, clashes, surface};
+use mm_space::{
+    AllAtom, CLASH_TOLERANCE, Conformer, Lattice, Vec3, WATER, add_hydrogens, clashes, surface,
+};
 
 use crate::structures::{self, Format};
 

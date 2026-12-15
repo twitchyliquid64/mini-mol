@@ -61,8 +61,8 @@
 //!
 //! [`HartreeFock::density_at`] returns the electron density at a point and
 //! [`HartreeFock::orbital_at`] returns the value of one orbital. To
-//! calculate them on a [`Lattice`] of points, use [`sample`] or
-//! [`Volume::of`]. [`write_cube`] writes the values to a cube file, which
+//! calculate them on a [`Lattice`](mm_space::Lattice) of points, use
+//! [`sample`](mm_space::sample) or [`Volume::of`](mm_space::Volume::of). [`write_cube`] writes the values to a cube file, which
 //! molecule viewers display as a surface.
 //!
 //! # Parts that you can replace
@@ -73,8 +73,9 @@
 //! - [`Integrals`] and [`Repulsion`]: the integrals over the basis
 //!   functions. [`GaussianIntegrals`] is the implementation for Gaussian
 //!   functions. [`hartree_fock_with`] takes any implementation.
-//! - [`Samples`]: the destination of the values of a field on a lattice.
-//!   [`Volume`] keeps the values in memory and [`CubeFile`] writes them to
+//! - [`Samples`](mm_space::Samples): the destination of the values of a
+//!   field on a lattice. [`Volume`](mm_space::Volume) keeps the values in
+//!   memory and [`CubeFile`] writes them to
 //!   a file.
 //!
 //! # Accuracy
@@ -100,7 +101,6 @@ mod basis;
 mod cube;
 mod gaussian;
 mod integrals;
-mod lattice;
 mod matrix;
 mod mcmurchie_davidson;
 mod scf;
@@ -113,7 +113,6 @@ pub use basis::{
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};
 pub use integrals::{Integrals, Repulsion};
-pub use lattice::{Full, InvalidLattice, Lattice, Samples, Volume, sample};
 pub use matrix::Matrix;
 pub use scf::{HartreeFock, Limits, NotComputed, hartree_fock, hartree_fock_in, hartree_fock_with};
 pub use system::{Nucleus, System};

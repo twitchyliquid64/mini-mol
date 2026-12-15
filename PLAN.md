@@ -280,8 +280,10 @@ Steps 1 to 5 are done. Steps 6 to 9 are not started.
   disagree.
 - **The lattice type is `Lattice`, not `Grid`.** `mm_space::Grid` is
   the neighbour search grid.
-- **`Lattice`, `Volume` and `Samples` are in `mm-qm` for now.** Step 6
-  can move them to `mm-space` if the surface code goes there.
+- **`Lattice`, `Volume` and `Samples` are in `mm-space`.** They do not
+  depend on chemistry, and the surface code of step 6 uses them. They
+  were in `mm-qm` until step 6. `mm-qm` does not export them again:
+  each type has one path.
 
 ### What was checked
 

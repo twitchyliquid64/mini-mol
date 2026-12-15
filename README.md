@@ -669,8 +669,8 @@ assert!(Conformer::new(glycine.molecule(), &settled.positions).is_ok());
 Calculate the electron density and an orbital in a larger basis set, and write a cube file (`mm-qm`):
 
 ```rust
-use mm_qm::{BasisTable, Lattice, Limits, Volume, hartree_fock_in, write_cube};
-use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+use mm_qm::{BasisTable, Limits, hartree_fock_in, write_cube};
+use mm_space::{Conformer, Lattice, Point3, Positions, Volume, add_hydrogens};
 
 let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
 let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();

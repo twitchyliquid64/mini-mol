@@ -258,7 +258,7 @@ fn the_highest_occupied_orbital_of_water_is_a_p_orbital_of_the_oxygen() {
 
 #[test]
 fn the_density_on_a_lattice_sums_to_the_number_of_electrons() {
-    use mm_qm::{Lattice, Volume};
+    use mm_space::{Lattice, Volume};
 
     let hydrogen = reference("[H][H]");
     let found = hydrogen.solve_in(&BasisTable::pople_6_31g());
@@ -273,7 +273,8 @@ fn the_density_on_a_lattice_sums_to_the_number_of_electrons() {
 
 #[test]
 fn a_cube_file_contains_the_atoms_and_the_density() {
-    use mm_qm::{Lattice, write_cube};
+    use mm_qm::write_cube;
+    use mm_space::Lattice;
 
     let water = reference("O");
     let found = water.solve();

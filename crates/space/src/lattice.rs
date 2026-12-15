@@ -3,10 +3,10 @@
 //! A [`Lattice`] is a box of points with the same spacing along x, y and
 //! z. [`sample`] calculates a field, such as the electron density, at each
 //! point and writes the values to a destination. [`Samples`] is the
-//! interface of a destination. [`Volume`] is a destination in memory, and
-//! [`CubeFile`](crate::CubeFile) is a destination that writes a file.
+//! interface of a destination. [`Volume`] is a destination in memory.
+//! `mm_qm::CubeFile` is a destination that writes a file.
 
-use mm_space::{Point3, Vec3};
+use crate::{Point3, Vec3};
 use thiserror::Error;
 
 /// The reason that a [`Lattice`] is not valid.
@@ -37,8 +37,7 @@ pub enum InvalidLattice {
 /// index changes fastest. This is the order of a cube file.
 ///
 /// ```
-/// use mm_qm::Lattice;
-/// use mm_space::Point3;
+/// use mm_space::{Lattice, Point3};
 ///
 /// let lattice = Lattice::new(Point3::ORIGIN, 0.5, [2, 1, 3]).unwrap();
 /// let points: Vec<Point3> = lattice.points().collect();
@@ -223,8 +222,7 @@ pub trait Samples {
 /// values to `into`.
 ///
 /// ```
-/// use mm_qm::{Lattice, Volume, sample};
-/// use mm_space::Point3;
+/// use mm_space::{Lattice, Point3, Volume, sample};
 ///
 /// let lattice = Lattice::new(Point3::ORIGIN, 1.0, [3, 3, 3]).unwrap();
 /// let mut volume = Volume::new(lattice);

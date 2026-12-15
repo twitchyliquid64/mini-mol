@@ -22,6 +22,9 @@
 //!   that are too close together.
 //! - [`surface`] returns the van der Waals or solvent-accessible surface
 //!   of a molecule as dots.
+//! - A [`Lattice`] is a regular box of points. [`sample`] calculates a
+//!   field at each point and writes the values to a [`Samples`]
+//!   destination, such as a [`Volume`] in memory.
 //! - [`bond_length`] returns the typical length of a bond, from its
 //!   elements, its order and its aromaticity.
 //! - [`guess_bonds`] guesses the bonds, bond orders and charges of atoms
@@ -41,6 +44,7 @@ mod eigen;
 mod ensemble;
 mod grid;
 mod hydrogens;
+mod lattice;
 mod lengths;
 mod measure;
 mod point;
@@ -57,6 +61,7 @@ pub use conformer::{Conformer, ConformerError, Moved};
 pub use ensemble::{DifferentMolecule, Ensemble};
 pub use grid::{Grid, Near};
 pub use hydrogens::{AllAtom, HydrogensNotAtoms, WithHydrogens, add_hydrogens};
+pub use lattice::{Full, InvalidLattice, Lattice, Samples, Volume, sample};
 pub use lengths::bond_length;
 pub use measure::{angle, dihedral};
 pub use point::{Direction, Point3, Vec3};
