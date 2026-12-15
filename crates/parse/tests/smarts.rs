@@ -351,3 +351,50 @@ fn the_pointed_error_shows_the_position() {
     let e = parse(input).unwrap_err();
     assert_eq!(e.pointed(input), "branch not closed\n  CC(=O\n    ^");
 }
+
+fn reaction_error(smarts: &str) -> (usize, ErrorKind) {
+    let e = mm_parse::smarts::parse_reaction(smarts).expect_err(smarts);
+    (e.offset, e.kind)
+}
+
+#[test]
+fn a_pattern_is_not_a_reaction() {
+    assert_eq!(error("C>>C"), (1, ErrorKind::Syntax));
+}
+
+#[test]
+fn a_reaction_has_a_template_for_each_component() {
+    let reaction = mm_parse::smarts::parse_reaction("(C.C).N>O>CC").unwrap();
+    let sizes = |templates: &[Query]| templates.iter().map(Query::len).collect::<Vec<_>>();
+    assert_eq!(sizes(reaction.reactants()), [2, 1]);
+    assert_eq!(sizes(reaction.agents()), [1]);
+    assert_eq!(sizes(reaction.products()), [2]);
+}
+
+#[test]
+fn reaction_errors_point_at_the_problem() {
+    let cases = [
+        ("C", 1, ErrorKind::ReactionParts),
+        ("C>C", 3, ErrorKind::ReactionParts),
+        (
+            "C>>C>C",
+            4,
+            ErrorKind::Unsupported("a reaction with more than one step"),
+        ),
+        ("(C.C>>C", 1, ErrorKind::UnclosedGroup),
+        ("(C.C)C>>C", 5, ErrorKind::Syntax),
+        ("C..C>>C", 1, ErrorKind::MisplacedDot),
+        (".C>>C", 0, ErrorKind::MisplacedDot),
+        ("C>>C.", 4, ErrorKind::MisplacedDot),
+        ("()>>C", 1, ErrorKind::Empty),
+        ("C(.C)>>C", 1, ErrorKind::UnclosedBranch),
+        ("C1.C1>>C", 1, ErrorKind::UnclosedRing(1)),
+        ("C=>>C", 1, ErrorKind::MisplacedBond),
+        ("C>>[C:1", 7, ErrorKind::UnclosedBracket),
+    ];
+    for (smarts, offset, kind) in cases {
+        assert_eq!(reaction_error(smarts), (offset, kind), "{smarts}");
+    }
+    let (_, kind) = reaction_error("((C.C))>>C");
+    assert!(matches!(kind, ErrorKind::Unsupported(_)));
+}

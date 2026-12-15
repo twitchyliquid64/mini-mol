@@ -84,7 +84,9 @@ Other notes:
 - Substructure search is `mm-query`. A `Target::new(&mol)` needs known
   hydrogen counts. `mm_parse::smarts::parse` reads a pattern.
   `Query::atom_class` returns the `:n` class of a pattern atom.
-  Not read: `@?`, `Z`, component grouping. If a
+  Not read: `@?`, `Z`, component grouping outside a reaction.
+  `mm_parse::smarts::parse_reaction` reads a reaction SMARTS into a
+  `Query` for each reactant, agent and product template. If a
   piece of work needs a SMARTS feature that the parser rejects, add the feature
   to the parser and matcher in a separate commit, with a row in
   `crates/parse/tests/data/smarts_rdkit.py`. Do not rewrite the pattern
@@ -197,9 +199,12 @@ on the same machinery.
 
 Scope:
 
-1. Reaction SMARTS and reaction SMILES in `mm-parse`: the `>` parts,
-   atom maps, and component grouping `(C.C)`, which the SMARTS parser
-   rejects now.
+1. Reaction SMARTS and reaction SMILES in `mm-parse`. Reaction SMARTS
+   is done: `smarts::parse_reaction` reads the three parts, the atom
+   maps (as atom classes) and component grouping `(C.C)`, and
+   `tests/reaction_smarts_rdkit.rs` compares the templates with RDKit.
+   It does not check that the maps agree between the two sides. Reaction
+   SMILES is not done.
 2. A `Reaction` type: reactant templates as `Query`s, product
    templates, and the atom map between them.
 3. `Reaction::run(&[&Molecule])`: every way that the templates match,

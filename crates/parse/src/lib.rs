@@ -14,7 +14,8 @@
 //! - [`smiles`]: SMILES strings, such as `CCO` and `c1ccccc1`, parsed and
 //!   written.
 //! - [`smarts`]: SMARTS patterns, such as `[OX2H][CX4]`, parsed into
-//!   [`mm_query::Query`]s for substructure search.
+//!   [`mm_query::Query`]s for substructure search, and reaction SMARTS,
+//!   such as `[C:1]Cl>>[C:1]Br`, parsed into a query for each template.
 //! - [`xyz`]: XYZ files, elements and 3D positions with no bonds, read
 //!   and written.
 

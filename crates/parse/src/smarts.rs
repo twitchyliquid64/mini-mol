@@ -48,7 +48,12 @@
 //!   atom, because no molecule can contain the element. RDKit's own
 //!   pattern tables use such elements.
 //!
-//! Not supported, with an error: component grouping (`(C).(C)`), `@?`,
+//! [`parse_reaction`] reads a reaction SMARTS, `reactants>agents>products`,
+//! into a [`ReactionSmarts`]: a [`Query`] for each component of each part.
+//! A component group `(...)` makes one component from a pattern with dots,
+//! as in `(C.C)>>CC`.
+//!
+//! Not supported, with an error: component grouping outside a reaction, `@?`,
 //! chirality classes other than `@TH1` and `@TH2`, the quadruple bond `$`,
 //! ring numbers written as `%(nnn)`, the RDKit primitive `Z`, and a range
 //! on a primitive that is not in the list above, as `r{5-6}`.
@@ -57,6 +62,10 @@
 //! token at a time, as the SMILES reader does. An error holds the input
 //! that remains at the position of the problem. [`parse`] converts that
 //! position to a byte offset.
+
+mod reaction;
+
+pub use reaction::{ReactionSmarts, parse_reaction};
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -126,6 +135,10 @@ pub enum ErrorKind {
     UnclosedBranch,
     #[error("'$(' not closed")]
     UnclosedRecursion,
+    #[error("component group not closed")]
+    UnclosedGroup,
+    #[error("a reaction must have the form reactants>agents>products")]
+    ReactionParts,
     #[error("']' missing")]
     UnclosedBracket,
     #[error("ring {0} not closed")]
@@ -161,12 +174,18 @@ pub enum ErrorKind {
 /// Returns an [`struct@Error`] with the byte offset of the problem if the
 /// input is not valid SMARTS or uses a feature that is not supported.
 pub fn parse(input: &str) -> Result<Query, Error> {
+    complete(input, pattern(input, End::Input))
+}
+
+/// Converts the result of a parser that must read all of `input` to a
+/// result with a byte offset in the error.
+fn complete<'a, T>(input: &'a str, result: Parsed<'a, T>) -> Result<T, Error> {
     let error = |fail: Fail<'_>| Error {
         offset: input.len() - fail.at.len(),
         kind: fail.kind,
     };
-    match pattern(input, false) {
-        Ok(("", query)) => Ok(query),
+    match result {
+        Ok(("", parsed)) => Ok(parsed),
         Ok((rest, _)) => Err(error(Fail::syntax(rest))),
         Err(nom::Err::Error(fail) | nom::Err::Failure(fail)) => Err(error(fail)),
         // The parsers are all `complete` parsers, which never ask for more
@@ -220,21 +239,43 @@ fn committed<T>(result: Parsed<'_, T>) -> Parsed<'_, T> {
     })
 }
 
-/// Parses a pattern: atoms, bonds, branches, ring closures and dots. A
-/// `nested` pattern is the inside of `$(...)`. It ends at the `)` that
-/// closes no branch, and does not consume that `)`.
-fn pattern(input: &str, nested: bool) -> Parsed<'_, Query> {
+/// The place where a pattern ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// The pattern is the whole input.
+    Input,
+    /// The pattern is the inside of `$(...)`. It ends at the `)` that
+    /// closes no branch.
+    Recursion,
+    /// The pattern is the inside of a component group `(...)` in a
+    /// reaction. It ends at the `)` that closes no branch.
+    Group,
+    /// The pattern is one component of a reaction. It ends at a `.`, at a
+    /// `>` or at the end of the input.
+    Component,
+}
+
+/// Parses a pattern: atoms, bonds, branches, ring closures and dots. The
+/// pattern ends as `end` gives. The parser does not consume the character
+/// that ends the pattern.
+fn pattern(input: &str, end: End) -> Parsed<'_, Query> {
     let mut reader = Reader::default();
     let mut rest = input;
     loop {
-        match rest.chars().next() {
-            None if nested => return fail(input, ErrorKind::UnclosedRecursion),
-            None => break,
-            Some(')') if nested && reader.branches.is_empty() => break,
+        let closes = reader.branches.is_empty();
+        match (rest.chars().next(), end) {
+            (None, End::Input | End::Component) => break,
+            (Some(')'), End::Recursion | End::Group) if closes => break,
+            // A `.` ends the component also inside a branch. The reader
+            // then reports the branch that is not closed, as RDKit does.
+            (Some('.' | '>'), End::Component) => break,
             // This `]` closes the bracket of the outer atom, so the `)` of
             // the `$(` is missing.
-            Some(']') if nested => return fail(input, ErrorKind::UnclosedRecursion),
-            Some(_) => {}
+            (None | Some(']'), End::Recursion) => {
+                return fail(input, ErrorKind::UnclosedRecursion);
+            }
+            (None | Some('>'), End::Group) => return fail(input, ErrorKind::UnclosedGroup),
+            _ => {}
         }
         let (next, token) = token(rest)?;
         reader.read(token, rest).map_err(nom::Err::Failure)?;
@@ -719,7 +760,7 @@ fn no_atom() -> Expr<AtomPrimitive> {
 /// Parses a recursive pattern: `$(C=O)`.
 fn recursive(input: &str) -> Parsed<'_, Query> {
     let (rest, _) = tag("$(").parse(input)?;
-    let (rest, query) = committed(pattern(rest, true))?;
+    let (rest, query) = committed(pattern(rest, End::Recursion))?;
     let (rest, _) = char(')').parse(rest)?;
     Ok((rest, query))
 }
@@ -1003,9 +1044,12 @@ impl<'a> Reader<'a> {
             }
             Token::Open => {
                 // A branch with no atom before it is component grouping, as in
-                // `(C).(C)`. The reader does not support it.
+                // `(C).(C)`. Only a reaction can have component groups, and
+                // a group cannot contain a group.
                 let Some(root) = self.previous else {
-                    return fail(ErrorKind::Unsupported("component grouping"));
+                    return fail(ErrorKind::Unsupported(
+                        "component grouping, except around one component of a reaction",
+                    ));
                 };
                 if let Some(bond) = &self.pending {
                     return Err(misplaced_bond(bond.at));
