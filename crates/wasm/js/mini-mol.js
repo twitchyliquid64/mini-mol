@@ -24,6 +24,10 @@
 //
 //   mm.similarity("CCO", "CCN").kinds[0].tanimoto; // 0.333...: Morgan
 //
+//   const bromide = mm.transform("[C:1][OH]>>[C:1]Br", ["CCO"]);
+//   bromide.outcomes[0].products[0].smiles; // "CCBr"
+//   mm.reactionSearch("[C:1][OH]>>[C:1]Br", "[CH3:1]O.Br>>[CH3:1]Br.O").matches; // 1
+//
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
 //
@@ -358,6 +362,56 @@ export class MiniMol {
         : new SmilesError(found.input, found.error);
     }
     return found;
+  }
+
+  /**
+   * Runs a transform, written as a reaction SMARTS, on molecules. The
+   * rules are those of RDKit's `RunReactants`: an atom with a class such
+   * as `:1` on both sides is kept and changed, a reactant template atom
+   * with no class on the product side is removed, and a product template
+   * atom with no class on the reactant side is added.
+   *
+   * @param {string} pattern The reaction SMARTS: `[C:1][OH]>>[C:1]Br`.
+   * @param {string[]} reactants One SMILES for each reactant template, in
+   *   the order of the templates.
+   * @returns {import("./mini-mol.d.ts").Transformed}
+   * @throws {SmartsError} If `pattern` is not a reaction SMARTS.
+   * @throws {SmilesError} If a reactant is not SMILES.
+   * @throws {Error} If the pattern is not a valid transform, or if the
+   *   number of reactants is not the number of reactant templates.
+   */
+  transform(pattern, reactants) {
+    const report = this.#call("mm_transform", [pattern, reactants.join("\n")]);
+    if (!report.ok) throw MiniMol.#reactionError(report);
+    return report;
+  }
+
+  /**
+   * Finds a reaction SMARTS in a reaction SMILES. Each template of the
+   * pattern must match in one molecule of its role. If a class such as
+   * `:1` is on both sides of the pattern, the two atoms that it matches
+   * must have the same atom map in the reaction.
+   *
+   * @param {string} pattern The reaction SMARTS: `[C:1][OH]>>[C:1]Br`.
+   * @param {string} reaction The reaction SMILES:
+   *   `[CH3:1]O.Br>>[CH3:1]Br.O`.
+   * @returns {import("./mini-mol.d.ts").ReactionFound}
+   * @throws {SmartsError} If `pattern` is not a reaction SMARTS.
+   * @throws {SmilesError} If `reaction` is not a reaction SMILES.
+   * @throws {Error} If a class or an atom map occurs two times on one
+   *   side.
+   */
+  reactionSearch(pattern, reaction) {
+    const report = this.#call("mm_reaction_search", [pattern, reaction]);
+    if (!report.ok) throw MiniMol.#reactionError(report);
+    return report;
+  }
+
+  /** Returns the error for a report of a reaction function that failed. */
+  static #reactionError(report) {
+    if (report.in === "smarts") return new SmartsError(report.input, report.error);
+    if (report.in === "smiles") return new SmilesError(report.input, report.error);
+    return new Error(report.error.message);
   }
 
   /**

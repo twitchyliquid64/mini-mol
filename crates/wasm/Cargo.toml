@@ -23,6 +23,7 @@ mm-layout.workspace = true
 mm-parse.workspace = true
 mm-query.workspace = true
 mm-react.workspace = true
+mm-rxn.workspace = true
 mm-sim.workspace = true
 mm-space.workspace = true
 mm-standardise.workspace = true

@@ -1,7 +1,7 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has eight functions and one type:
+//! The module has ten functions and one type:
 //!
 //! - [`describe()`] parses a SMILES string, a Molfile, or a peptide, DNA
 //!   or RNA sequence after a prefix such as `peptide:`, and returns
@@ -23,6 +23,11 @@
 //!   and the atoms of the environments of each bit, as JSON.
 //! - [`similarity()`] parses two SMILES strings and returns their
 //!   similarity for each kind of fingerprint, as JSON.
+//! - [`transform()`] parses a reaction SMARTS and the SMILES of the
+//!   reactants, and returns the products of each outcome, as JSON.
+//! - [`reaction_search()`] parses a reaction SMARTS and a reaction SMILES
+//!   and returns the number of matches of the pattern in the reaction, as
+//!   JSON.
 //! - A [`Relaxation`] minimises the energy of a molecule from SMILES: the
 //!   Universal Force Field, with the electrostatic term of its
 //!   [`Electrostatics`]. It
@@ -95,6 +100,7 @@ mod json;
 mod reagent;
 mod relax;
 mod report;
+mod rxn;
 mod sequence;
 mod shape;
 mod standardise;
@@ -108,6 +114,7 @@ pub use json::Json;
 pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
+pub use rxn::{MAX_OUTCOMES, reaction_search, transform};
 pub use shape::shape;
 pub use standardise::{MAX_TAUTOMERS, standardise};
 
@@ -261,6 +268,68 @@ pub unsafe extern "C" fn mm_find(
         &String::from_utf8_lossy(input),
         flags & 1 != 0,
         flags & 2 != 0,
+    );
+    leak(result(&report))
+}
+
+/// Calls [`transform()`] with the reaction SMARTS in the `pattern_len`
+/// bytes at `pattern_ptr` and the reactants in the `len` bytes at `ptr`.
+/// The result has the same layout as the result of [`mm_describe`]. Free
+/// the result with [`mm_free`].
+///
+/// # Safety
+///
+/// `pattern_ptr` must point to `pattern_len` bytes that can be read, and
+/// `ptr` to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_transform(
+    pattern_ptr: *const u8,
+    pattern_len: usize,
+    ptr: *const u8,
+    len: usize,
+) -> *mut u8 {
+    // SAFETY: the caller guarantees `pattern_len` readable bytes at
+    // `pattern_ptr` and `len` readable bytes at `ptr`.
+    let (pattern, input) = unsafe {
+        (
+            std::slice::from_raw_parts(pattern_ptr, pattern_len),
+            std::slice::from_raw_parts(ptr, len),
+        )
+    };
+    let report = transform(
+        &String::from_utf8_lossy(pattern),
+        &String::from_utf8_lossy(input),
+    );
+    leak(result(&report))
+}
+
+/// Calls [`reaction_search()`] with the reaction SMARTS in the
+/// `pattern_len` bytes at `pattern_ptr` and the reaction SMILES in the
+/// `len` bytes at `ptr`. The result has the same layout as the result of
+/// [`mm_describe`]. Free the result with [`mm_free`].
+///
+/// # Safety
+///
+/// `pattern_ptr` must point to `pattern_len` bytes that can be read, and
+/// `ptr` to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_reaction_search(
+    pattern_ptr: *const u8,
+    pattern_len: usize,
+    ptr: *const u8,
+    len: usize,
+) -> *mut u8 {
+    // SAFETY: the caller guarantees `pattern_len` readable bytes at
+    // `pattern_ptr` and `len` readable bytes at `ptr`.
+    let (pattern, input) = unsafe {
+        (
+            std::slice::from_raw_parts(pattern_ptr, pattern_len),
+            std::slice::from_raw_parts(ptr, len),
+        )
+    };
+    let report = reaction_search(
+        &String::from_utf8_lossy(pattern),
+        &String::from_utf8_lossy(input),
     );
     leak(result(&report))
 }

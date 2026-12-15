@@ -21,6 +21,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-fingerprint` (`crates/fingerprint`) | Fingerprints with the bits of RDKit: Morgan (ECFP and FCFP), atom pairs, topological torsions, MACCS keys and the RDKit path fingerprint. |
 | `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
 | `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, acids and bases with a pKa, leaving groups, carbon environments, and the roles of a reagent. |
+| `mm-rxn` (`crates/rxn`) | Reactions: reaction SMILES with atom maps, search in reactions, transforms from reaction SMARTS with the rules of RDKit, and the search for a synthesis route. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
 | `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. |
@@ -928,6 +929,58 @@ assert_eq!(found.roles(), [ReagentRole::Base { strength: Strength::Strong, bulky
 assert_eq!(found.spectators().len(), 1);
 ```
 
+### Reactions
+
+`mm-rxn` has three types. A `Reaction` is a record of one reaction, read from a reaction SMILES. A `ReactionQuery` is a pattern to find in reactions, and a `Transform` is a rule that makes products from molecules. Both are read from a reaction SMARTS. `docs/reactions.md` has the design.
+
+Read a reaction, find its centre, and search in it (`mm-rxn`):
+
+```rust
+use mm_rxn::{MapNumber, Reaction, ReactionQuery, ReactionTarget};
+
+// The atom maps (:1, :2) say which reactant atom becomes which product atom.
+let reaction = Reaction::parse("[CH3:1][CH2:2]O.Br>>[CH3:1][CH2:2]Br.O").unwrap();
+assert_eq!(reaction.reactants().len(), 2);
+// The key is the same for every way to write the reaction.
+assert_eq!(reaction.key(), "Br.CCO>>CCBr.O");
+// The reaction changes the carbon with the atom map 2.
+assert_eq!(reaction.centre().atoms(), [MapNumber::new(2).unwrap()]);
+
+// The class :1 is on both sides of the pattern, so the alcohol carbon and
+// the bromide carbon must be the same atom of the reaction.
+let query = ReactionQuery::parse("[C:1][OH]>>[C:1]Br").unwrap();
+assert!(query.has_match(&ReactionTarget::new(&reaction)));
+let other = ReactionQuery::parse("[CH3:1]>>[C:1]Br").unwrap();
+assert!(!other.has_match(&ReactionTarget::new(&reaction)));
+```
+
+Run a transform, and find a route to a molecule (`mm-rxn`):
+
+```rust
+use mm_core::Molecule;
+use mm_parse::smiles;
+use mm_rxn::{RouteOptions, Stock, Transform, TransformSet, routes};
+
+let read = |input: &str| -> Molecule { smiles::parse(input).unwrap().into_molecule() };
+
+// An amide from an acid and an amine. The rules are those of RDKit.
+let amide = Transform::parse("[C:1](=[O:2])[OH].[NX3;H2,H1;!$(NC=O):3]>>[C:1](=[O:2])[N:3]").unwrap();
+let (acid, amine) = (read("CC(=O)O"), read("NCc1ccccc1"));
+let outcomes: Vec<_> = amide.run(&[&acid, &amine]).unwrap().collect();
+assert_eq!(outcomes.len(), 1);
+assert_eq!(outcomes[0].products()[0].canonical_smiles(), "CC(=O)NCc1ccccc1");
+// Each outcome is a reaction with atom maps, so it has a centre.
+assert_eq!(outcomes[0].centre().atoms().len(), 2);
+
+// The transform, reversed, finds how to make a molecule from a stock.
+let transforms = TransformSet::forward(&[amide]).unwrap();
+let stock = Stock::from_molecules(&[acid, amine]).unwrap();
+let target = read("CC(=O)NCc1ccccc1");
+let found = routes(&target, &transforms, &stock, RouteOptions::default()).unwrap();
+assert_eq!(found.len(), 1);
+assert_eq!(found[0].reactions().len(), 1);
+```
+
 ### Drawing
 
 `mm-layout` computes 2D coordinates and `mm-draw` draws them. `mm-draw` also draws a conformer in 3D.
@@ -1066,6 +1119,23 @@ $ mm match '[OX2H][CX4]' 'OCC(O)CO'
   O#1 C#2
   O#4 C#3
   O#6 C#5
+```
+
+```console
+$ mm rxn run '[C:1][OH]>>[C:1]Br' 'OCC(C)O'
+CC(O)CBr
+CC(Br)CO
+$ mm rxn match '[C:1][OH]>>[C:1]Br' '[CH3:1][CH2:2]O.Br>>[CH3:1][CH2:2]Br.O'
+1 match
+reaction: Br.[CH3:1][CH2:2]O>>[CH3:1][CH2:2]Br.O
+changed atoms: :2
+$ mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[NX3:3]>>[C:1](=[O:2])[N:3]'
+1 route
+
+route 1 (1 reactions)
+CCNC(C)=O  (made by CC(=O)O.CCN>>CCNC(C)=O)
+  CC(=O)O  (in stock)
+  CCN  (in stock)
 ```
 
 ```console
@@ -1221,6 +1291,13 @@ const ecfp = mm.fingerprint("CCO", "morgan");
 ecfp.bits;                // [80, 222, 294, 807, 1057, 1410]
 ecfp.info[0];             // { bit: 80, environments: [{ atoms: [1], bonds: [], centre: 1, radius: 0 }] }
 mm.similarity("CCO", "CCN").kinds[0]; // { kind: "morgan", tanimoto: 0.333..., dice: 0.5, tversky: 0.5 }
+
+// The products of a transform, and the matches of a reaction SMARTS in a
+// reaction SMILES.
+const bromide = mm.transform("[C:1][OH]>>[C:1]Br", ["CCO"]);
+bromide.outcomes[0].products[0];  // { smiles: "CCBr", svg: "<svg ..." }
+bromide.outcomes[0].reaction;     // "[CH3:1][CH2:2][OH:3]>>[CH3:1][CH2:2]Br"
+mm.reactionSearch("[C:1][OH]>>[C:1]Br", "[CH3:1]O.Br>>[CH3:1]Br.O").matches; // 1
 
 // A molecule with coordinates, from the text of a CCD file: the atom
 // positions, the bonds, and the field of the partial charges.

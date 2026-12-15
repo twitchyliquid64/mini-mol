@@ -30,6 +30,17 @@ export class MiniMol {
    */
   find(pattern: string, input: string, options?: { all?: boolean; stereo?: boolean }): Found;
   /**
+   * Runs the transform of the reaction SMARTS `pattern` on `reactants`,
+   * one SMILES for each reactant template, and returns each outcome.
+   */
+  transform(pattern: string, reactants: string[]): Transformed;
+  /**
+   * Returns the number of matches of the reaction SMARTS `pattern` in the
+   * reaction SMILES `reaction`, with the canonical form and the centre of
+   * the reaction.
+   */
+  reactionSearch(pattern: string, reaction: string): ReactionFound;
+  /**
    * Returns the standard forms and the tautomers of the molecule of
    * `input`, with the rules of RDKit.
    */
@@ -295,6 +306,34 @@ export interface Found {
    * Whether there are more than 1000 matches. Only the first 1000 are listed.
    */
   truncated: boolean;
+}
+
+/** The outcomes of a transform. */
+export interface Transformed {
+  /** Each outcome, in the order of the matches. At most 100. */
+  outcomes: {
+    /** The canonical SMILES and a drawing of each product. */
+    products: { smiles: string; svg: string }[];
+    /**
+     * The reaction SMILES of the outcome. Each atom that comes from a
+     * reactant has an atom map.
+     */
+    reaction: string;
+  }[];
+  /** Whether there are more than 100 outcomes. Only the first 100 are listed. */
+  truncated: boolean;
+}
+
+/** The matches of a reaction SMARTS in a reaction. */
+export interface ReactionFound {
+  /** The number of matches. */
+  matches: number;
+  /** The canonical reaction SMILES, with atom maps. */
+  canonical: string;
+  /** The canonical reaction SMILES without atom maps. */
+  key: string;
+  /** The atom maps of the atoms that the reaction changes. */
+  centre: number[];
 }
 
 /** The kinds of fingerprint, in the order of `KINDS`. */

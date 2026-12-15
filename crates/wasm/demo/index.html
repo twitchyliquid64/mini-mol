@@ -244,6 +244,17 @@
   #standard-tautomers svg { width: 100%; height: 130px; }
   #standard-tautomers figcaption { font-size: 12.5px; overflow-wrap: anywhere; }
   #standard-tautomers figcaption b { display: block; font-weight: 600; color: var(--muted); }
+  #rxn { margin-top: 0; }
+  #rxn-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-bottom: 10px; }
+  #rxn-pattern, #rxn-reactants { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  #rxn-pattern:focus, #rxn-reactants:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #rxn-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #rxn-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  #rxn-outcomes .outcome { margin: 0 0 14px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  #rxn-outcomes .products { display: flex; flex-wrap: wrap; gap: 12px; }
+  #rxn-outcomes figure { flex: 0 0 200px; margin: 0; }
+  #rxn-outcomes figure svg { width: 100%; height: 140px; }
+  #rxn-outcomes figcaption, #rxn-outcomes code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
   #reagent { margin-top: 0; }
   #reagent-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   #reagent-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
@@ -290,6 +301,7 @@
       <button type="button" role="tab" id="tab-standard" data-mode="standard" aria-controls="standard" aria-selected="false" tabindex="-1">standardise</button>
       <button type="button" role="tab" id="tab-reagent" data-mode="reagent" aria-controls="reagent" aria-selected="false" tabindex="-1">reagent</button>
       <button type="button" role="tab" id="tab-similar" data-mode="similar" aria-controls="similar" aria-selected="false" tabindex="-1">similarity</button>
+      <button type="button" role="tab" id="tab-rxn" data-mode="rxn" aria-controls="rxn" aria-selected="false" tabindex="-1">reactions</button>
     </nav>
   </header>
 
@@ -425,6 +437,21 @@
         <div id="reagent-spectators" class="chips"></div>
       </div>
     </div>
+  </section>
+
+  <section id="rxn" role="tabpanel" aria-labelledby="tab-rxn" hidden>
+    <h2>The products of a transform <small>a reaction SMARTS applied to molecules, with the rules of RDKit's RunReactants</small></h2>
+    <div id="rxn-bar">
+      <input id="rxn-pattern" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="A transform, as reaction SMARTS" placeholder="[C:1][OH]>>[C:1]Br">
+      <textarea id="rxn-reactants" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off"
+                aria-label="The reactants, one SMILES on each line" placeholder="CCO"></textarea>
+      <button class="chip" type="button" id="rxn-go">run</button>
+    </div>
+    <div id="rxn-examples"></div>
+    <div id="rxn-error" hidden></div>
+    <p id="rxn-count"></p>
+    <div id="rxn-outcomes"></div>
   </section>
 
   <section id="similar" role="tabpanel" aria-labelledby="tab-similar" hidden>
@@ -2281,11 +2308,78 @@ const similarPart = (() => {
   };
 })();
 
-// The page has six parts and shows one at a time. The address hash `#3d`
+const RXN_EXAMPLES = [
+  ["amide coupling", "[C:1](=[O:2])[OH].[NX3;H2,H1;!$(NC=O):3]>>[C:1](=[O:2])[N:3]", "CC(=O)O\nNCc1ccccc1"],
+  ["Suzuki coupling", "[c:1][B](O)O.[c:2][Br,I]>>[c:1][c:2]", "OB(O)c1ccccc1\nBrc1ccncc1"],
+  ["SN2 with inversion", "[C@:1]([*:2])([*:3])Br>>[C@@:1]([*:2])([*:3])O", "C[C@H](Br)CC"],
+  ["Diels-Alder", "[C:1]=[C:2][C:3]=[C:4].[C:5]=[C:6]>>[C:1]1[C:2]=[C:3][C:4][C:5][C:6]1", "C=CC(C)=C\nC=CC#N"],
+  ["ester hydrolysis", "[C:1](=[O:2])[O:3][C:4]>>[C:1](=[O:2])O.[O:3][C:4]", "CC(=O)Oc1ccccc1C(=O)O"],
+];
+
+// The seventh part of the page: the products of a transform.
+const rxnPart = (() => {
+  let shown = false;
+
+  function start(pattern, reactants) {
+    shown = true;
+    $("rxn-error").hidden = true;
+    let r;
+    try {
+      r = mm.transform(pattern, reactants.split("\n").map((line) => line.trim()).filter(Boolean));
+    } catch (e) {
+      $("rxn-error").textContent = e.pointed ?? e.message;
+      $("rxn-error").hidden = false;
+      $("rxn-count").textContent = "";
+      $("rxn-outcomes").replaceChildren();
+      return;
+    }
+    const count = r.truncated
+      ? `the first ${r.outcomes.length} outcomes`
+      : plural(r.outcomes.length, "outcome", "outcomes");
+    $("rxn-count").textContent = r.outcomes.length ? count : "no outcomes: the templates do not match the molecules";
+    $("rxn-outcomes").replaceChildren(...r.outcomes.map((outcome) => {
+      const products = outcome.products.map((product) => {
+        const figure = h("figure", null);
+        // The SVG comes from the module, which escapes all text that it draws.
+        figure.innerHTML = product.svg;
+        figure.append(h("figcaption", null, product.smiles));
+        return figure;
+      });
+      return h("div", { class: "outcome" },
+        h("div", { class: "products" }, ...products),
+        h("code", null, outcome.reaction));
+    }));
+  }
+
+  const run = () => start($("rxn-pattern").value, $("rxn-reactants").value);
+  $("rxn-go").addEventListener("click", run);
+  $("rxn-pattern").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") run();
+  });
+  const fillExample = ([, pattern, reactants]) => {
+    $("rxn-pattern").value = pattern;
+    $("rxn-reactants").value = reactants;
+    start(pattern, reactants);
+  };
+  $("rxn-examples").append(...RXN_EXAMPLES.map((example) => {
+    const button = h("button", { class: "chip", type: "button" }, example[0]);
+    button.addEventListener("click", () => fillExample(example));
+    return button;
+  }));
+
+  return {
+    /** Shows the outcomes of the first example, if no transform is shown yet. */
+    open() {
+      if (!shown) fillExample(RXN_EXAMPLES[0]);
+    },
+  };
+})();
+
+// The page has seven parts and shows one at a time. The address hash `#3d`
 // selects the second part, `#relax` the third, `#standardise` the fourth,
-// `#reagent` the fifth and `#similarity` the sixth. Any other hash is a
-// SMILES string for the first part.
-const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise", reagent: "#reagent", similar: "#similarity" };
+// `#reagent` the fifth, `#similarity` the sixth and `#reactions` the
+// seventh. Any other hash is a SMILES string for the first part.
+const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise", reagent: "#reagent", similar: "#similarity", rxn: "#reactions" };
 
 function mode(name) {
   $("flat").hidden = name !== "flat";
@@ -2294,10 +2388,12 @@ function mode(name) {
   $("standard").hidden = name !== "standard";
   $("reagent").hidden = name !== "reagent";
   $("similar").hidden = name !== "similar";
+  $("rxn").hidden = name !== "rxn";
   if (name === "relax") relax.open();
   if (name === "standard") standard.open();
   if (name === "reagent") reagentPart.open();
   if (name === "similar") similarPart.open();
+  if (name === "rxn") rxnPart.open();
   for (const tab of $("modes").children) {
     const selected = tab.dataset.mode === name;
     tab.setAttribute("aria-selected", selected);
