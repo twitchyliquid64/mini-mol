@@ -2,7 +2,7 @@
 
 This file records the guidance that applies to any large piece of work
 in mini-mol, the active plan, and the notes on work that is not started
-yet. There is no active plan.
+yet. The active plan is "Electron clouds (`mm-qm`)", below.
 
 The completed plans are in git history. Their decision records explain
 why the code is shaped as it is. Read the relevant part before you
@@ -183,6 +183,132 @@ README examples run as doctests of `mm-bio`.
   any one-off check.
 - Decisions that the code does not show are recorded in the plan,
   with the reason.
+
+---
+
+## Active plan: electron clouds (`mm-qm`)
+
+### Goal
+
+Calculate the electron density and the orbitals of any simple molecule,
+and display them as surfaces. `mm-qm` started as restricted
+Hartree–Fock in STO-3G with s and p functions only, in one piece. The
+plan makes its parts replaceable, adds d functions and higher, and adds
+the values on a lattice. The display is the last part.
+
+### Steps
+
+Steps 1 to 5 are done. Steps 6 to 9 are not started.
+
+1. Done (`edad5b3`). `BasisSet` trait and `Shell`. A shell has an
+   angular momentum and any number of primitives. `Sto3g` implements
+   the trait.
+2. Done (`acad34f`). Integrals for Cartesian Gaussians of any angular
+   momentum up to g (`HIGHEST_ANGULAR_MOMENTUM`). `BasisTable` reads a
+   table in the NWChem format. The crate includes 6-31G and 6-31G*.
+   `hartree_fock_in` takes a basis set.
+3. Done (`14f2393`). `Integrals` and `Repulsion` traits. The SCF
+   procedure uses only these traits. `GaussianIntegrals` and
+   `StoredRepulsion` implement them. `System` is the nuclei and the
+   number of electrons. `hartree_fock_with` takes a `System` and any
+   `Integrals`. The Fock matrix build uses the symmetry of the
+   two-electron integrals.
+4. Done (`8531c56`). `HartreeFock` keeps the orbital coefficients.
+   `density_at` and `orbital_at` return values at a point.
+5. Done (`219cdbd`, `a6e510d`). `Lattice`, the `Samples` trait for the
+   destination of the lattice values, `Volume` (in memory), `CubeFile`
+   and `write_cube`. `mm shape` has `--basis` and `--density`.
+6. A surface of constant value from a `Volume`: marching cubes to a
+   triangle mesh. This code does not depend on chemistry. Put it in
+   `mm-space` or in a small new crate, not in `mm-qm`. A surface
+   builder can implement `Samples`.
+7. The wasm exports and a WebGL view in the demo page. This is the
+   largest unknown. Make a separate plan for it when cube files from
+   step 5 look correct in an external viewer. The repository has no 3D
+   rendering now: `mm-draw` writes 2D SVG.
+8. The transform from Cartesian to spherical functions for each shell,
+   on top of the Cartesian integrals. Then a basis set with f
+   functions (cc-pVTZ, def2-TZVP), which is defined with spherical
+   functions only.
+9. Unrestricted Hartree–Fock, for radicals and for molecules such as
+   O₂. `NotComputed::OpenShell` is the error now. `Repulsion` returns
+   the Coulomb and exchange matrices separately for this step.
+
+### Decisions
+
+- **No trait for one basis function.** Integrals are over pairs and
+  quartets of functions, and the speed comes from data that a pair
+  shares (`Pair` in `mcmurchie_davidson.rs`). The seam is the whole set
+  of integrals (`Integrals`), so another function type or another
+  integral method is a new implementation of that trait.
+- **`Repulsion` returns J and K, not the integrals.** An implementation
+  can store the integrals, calculate them for each call, or fit the
+  density. Unrestricted Hartree–Fock and density functional methods
+  need J and K separately.
+- **No trait for the method.** Restricted Hartree–Fock is the only
+  method. Design that trait when step 9 gives a second method.
+- **Cartesian functions first.** 6-31G* is defined with six Cartesian d
+  functions, so it needs no transform. Each Cartesian function is
+  normalised separately. PySCF does not normalise them this way, but
+  the energy, the charges, the dipole and the density do not depend on
+  the normalisation of one function.
+- **`HartreeFock<I = GaussianIntegrals>`.** The default type keeps the
+  callers of `hartree_fock` unchanged.
+- **Basis set data is a file, not Rust.** The tables of 6-31G and
+  6-31G* are the NWChem-format files of the Basis Set Exchange, in
+  `crates/qm/src/basis/`. STO-3G is still the table in `basis.rs`.
+- **The reference script reads the same table files.** The tables of
+  PySCF differ from those of the Basis Set Exchange in the last
+  digits, which changes the energy by about 10⁻⁷ hartree.
+  `crates/qm/tests/data/hf_basis.py` gives PySCF the files that the
+  crate includes.
+- **The density is in atomic units** (electrons per cubic bohr), and
+  points are in ångströms, as in the other crates. Cube files and the
+  usual surface values (0.002) use atomic units.
+- **A `Samples` destination owns its lattice.** `sample` reads the
+  lattice from the destination, so the values and the lattice cannot
+  disagree.
+- **The lattice type is `Lattice`, not `Grid`.** `mm_space::Grid` is
+  the neighbour search grid.
+- **`Lattice`, `Volume` and `Samples` are in `mm-qm` for now.** Step 6
+  can move them to `mm-space` if the surface code goes there.
+
+### What was checked
+
+- Against PySCF 2.15.0, on the 23 molecules of
+  `crates/qm/tests/data/hf_reference.txt`: the energy within 10⁻⁷
+  hartree, orbital energies and Mulliken charges within 10⁻⁵, the
+  dipole within 10⁻⁴ D, the potential and the density at one point
+  within 10⁻⁶. All 23 pass in STO-3G and 6-31G. In 6-31G*, 21 are in
+  the test: acetate and methanethiol are left out because they take
+  most of the time. Both passed in a one-off run on 2026-12-14.
+- A cube file of water in 6-31G* from `mm shape --density`, read by
+  the cube reader of PySCF: the values agree with the density of PySCF
+  at the same points within 1 part in 10⁴, which is the precision of
+  the positions and values in the file.
+- The lattice sum of the density of H₂ gives 2 electrons within 0.01.
+- Not checked: f and g shells. The integral code accepts them, and the
+  Boys function is tested to the order that four g functions need. No
+  included basis set has f functions, so no result with them is
+  compared with PySCF. Check this in step 8.
+- The commits of steps 1 to 5 passed `cargo fmt`, clippy for the
+  workspace, and the tests of `mm-qm`, `mm` and the README examples.
+  The tests of the whole workspace were not run locally. CI runs them.
+
+### Known limits
+
+- The time is dominated by the two-electron integrals. Acetate in
+  6-31G* (66 functions) takes about 6 seconds. Each primitive quartet
+  is calculated separately, with no shared work between the functions
+  of one shell.
+- All two-electron integrals are stored: about N⁴/8 numbers for N
+  functions. 100 functions need about 100 MB.
+- `density_at` costs N² for each point. An evaluation from the
+  occupied orbitals costs less, if lattice sampling becomes slow.
+- The eigenvalue method is Jacobi (`matrix.rs`), which is slow above
+  about 200 functions.
+- There is no wasm export for the basis set, the density or the cube
+  file (step 7).
 
 ---
 

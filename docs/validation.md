@@ -127,6 +127,13 @@ version is given.
   energy within 10⁻⁷ hartree, orbital energies and Mulliken charges
   within 10⁻⁵, the dipole within 10⁻⁴ D. Benzene gives −227.8912
   hartree.
+- **Hartree–Fock in 6-31G and 6-31G\*** (2026-12-14, `a6e510d`).
+  `crates/qm/tests/reference.rs`. The same 23 molecules against PySCF
+  2.15.0 with Cartesian d functions and the same basis set tables: the
+  same limits as STO-3G, and the electron density at one point within
+  10⁻⁶ electrons per cubic bohr. The 6-31G* test has 21 of the 23
+  molecules. A cube file of the density of water agrees with PySCF at
+  each point within 1 part in 10⁴.
 
 ## Stereo labels and isomers (`mm-algo`)
 
