@@ -31,7 +31,7 @@
       --bad: #ff8a80;
     }
     /* The drawing is black on a transparent background. Invert it, then rotate the hue back. */
-    #diagram svg { filter: invert(1) hue-rotate(180deg); }
+    #diagram svg, .scheme svg { filter: invert(1) hue-rotate(180deg); }
   }
   * { box-sizing: border-box; }
   body {
@@ -270,10 +270,23 @@
   #rxn-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
   #rxn-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
   #rxn-outcomes .outcome { margin: 0 0 14px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
-  #rxn-outcomes .products { display: flex; flex-wrap: wrap; gap: 12px; }
-  #rxn-outcomes figure { flex: 0 0 200px; margin: 0; }
-  #rxn-outcomes figure svg { width: 100%; height: 140px; }
-  #rxn-outcomes figcaption, #rxn-outcomes code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
+  /* A scheme keeps its natural size, but never more than the width of the page. */
+  .scheme { overflow-x: auto; }
+  .scheme svg { display: block; max-width: 100%; height: auto; }
+  #rxn-outcomes .products { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  #rxn-outcomes code, #route-results code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
+  #route { margin-top: 28px; }
+  #route-bar { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin-bottom: 10px; max-width: 52em; }
+  #route-bar label { font-size: 13.5px; color: var(--muted); }
+  #route-bar input[type="text"], #route-bar textarea { padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  #route-bar input:focus, #route-bar textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #route-limits { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13.5px; }
+  #route-limits input { width: 4em; padding: 3px 6px; font: 14px var(--mono); }
+  #route-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #route-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  #route-results .route { margin: 0 0 14px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  #route-results .route h3 { margin-top: 0; }
+  #route-results .route .scheme + .scheme { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
   #reagent { margin-top: 0; }
   #reagent-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   #reagent-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
@@ -513,6 +526,28 @@
     <div id="rxn-error" hidden></div>
     <p id="rxn-count"></p>
     <div id="rxn-outcomes"></div>
+
+    <div id="route">
+      <h2>A route from one molecule to another <small>a retrosynthetic search with common reactions: amide coupling, Suzuki, Buchwald–Hartwig, reductive amination and others</small></h2>
+      <div id="route-bar">
+        <label for="route-target">make</label>
+        <input id="route-target" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the SMILES of the target">
+        <label for="route-start">from</label>
+        <input id="route-start" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the SMILES of a molecule that each route must use (optional)">
+        <label for="route-stock">with</label>
+        <textarea id="route-stock" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="other starting materials, one SMILES on each line"></textarea>
+        <span></span>
+        <div id="route-limits">
+          <label>at most <input id="route-depth" type="number" min="1" max="5" value="3"> steps from the target</label>
+          <label>molecules with at most <input id="route-small" type="number" min="0" max="20" value="6"> heavy atoms are available</label>
+          <button class="chip" type="button" id="route-go">find routes</button>
+        </div>
+      </div>
+      <div id="route-examples"></div>
+      <div id="route-error" hidden></div>
+      <p id="route-count"></p>
+      <div id="route-results"></div>
+    </div>
   </section>
 
   <section id="similar" role="tabpanel" aria-labelledby="tab-similar" hidden>
@@ -2588,15 +2623,12 @@ const rxnPart = (() => {
       : plural(r.outcomes.length, "outcome", "outcomes");
     $("rxn-count").textContent = r.outcomes.length ? count : "no outcomes: the templates do not match the molecules";
     $("rxn-outcomes").replaceChildren(...r.outcomes.map((outcome) => {
-      const products = outcome.products.map((product) => {
-        const figure = h("figure", null);
-        // The SVG comes from the module, which escapes all text that it draws.
-        figure.innerHTML = product.svg;
-        figure.append(h("figcaption", null, product.smiles));
-        return figure;
-      });
+      const scheme = h("div", { class: "scheme" });
+      // The SVG comes from the module, which escapes all text that it draws.
+      scheme.innerHTML = outcome.scheme;
       return h("div", { class: "outcome" },
-        h("div", { class: "products" }, ...products),
+        scheme,
+        h("div", { class: "products" }, ...outcome.products.map((product) => h("code", { class: "chip" }, product.smiles))),
         h("code", null, outcome.reaction));
     }));
   }
@@ -2621,6 +2653,85 @@ const rxnPart = (() => {
     /** Shows the outcomes of the first example, if no transform is shown yet. */
     open() {
       if (!shown) fillExample(RXN_EXAMPLES[0]);
+    },
+  };
+})();
+
+// [name, target, start, stock, small] for the route search. A molecule
+// with at most `small` heavy atoms is available.
+const ROUTE_EXAMPLES = [
+  ["biaryl amide from an aryl bromide", "O=C(NCc1ccccc1)c1ccc(-c2ccncc2)cc1", "OC(=O)c1ccc(Br)cc1", "OB(O)c1ccncc1\nNCc1ccccc1", 6],
+  ["aniline from a nitroarene", "CC(=O)Nc1ccc(N2CCOCC2)cc1", "O=[N+]([O-])c1ccc(Br)cc1", "", 6],
+  ["triazole by click chemistry", "O=C(NCc1cn(Cc2ccccc2)nn1)c1ccccc1", "[N-]=[N+]=NCc1ccccc1", "OC(=O)c1ccccc1", 6],
+  ["any route, with a branch", "CN(C)Cc1ccc(-c2ccc(OCc3ccccc3)cc2)cc1C(=O)NCc1ccccc1", "", "", 12],
+];
+
+// The second part of the reactions tab: synthesis routes.
+const routePart = (() => {
+  let shown = false;
+
+  function start(target, from, stock) {
+    shown = true;
+    $("route-error").hidden = true;
+    const depth = Number($("route-depth").value) || 3;
+    const small = Number($("route-small").value) || 0;
+    let r;
+    try {
+      r = mm.route(target, {
+        start: from.trim(),
+        stock: stock.split("\n").map((line) => line.trim()).filter(Boolean),
+        maxDepth: depth,
+        small,
+      });
+    } catch (e) {
+      $("route-error").textContent = (e.part ? `in the ${e.part}: ` : "") + (e.pointed ?? e.message);
+      $("route-error").hidden = false;
+      $("route-count").textContent = "";
+      $("route-results").replaceChildren();
+      return;
+    }
+    $("route-count").textContent = r.routes.length
+      ? `${plural(r.routes.length, "route", "routes")}, with the fewest steps first`
+      : `no routes of at most ${plural(depth, "step", "steps")}: add starting materials, allow more steps or allow larger molecules`;
+    $("route-results").replaceChildren(...r.routes.map((route, index) => {
+      const schemes = route.schemes.map((svg) => {
+        const scheme = h("div", { class: "scheme" });
+        // The SVG comes from the module, which escapes all text that it draws.
+        scheme.innerHTML = svg;
+        return scheme;
+      });
+      const names = route.reactions.map((reaction) => reaction.name ?? "a reaction").join(", then ");
+      return h("div", { class: "route" },
+        h("h3", null, `Route ${index + 1}: ${plural(route.reactions.length, "step", "steps")}, ${names}`),
+        ...schemes,
+        h("p", null, "Starting materials: ", ...route.starting.flatMap((smiles, i) => [i ? " " : "", h("code", null, smiles)])));
+    }));
+  }
+
+  const run = () => start($("route-target").value, $("route-start").value, $("route-stock").value);
+  $("route-go").addEventListener("click", run);
+  for (const id of ["route-target", "route-start"]) {
+    $(id).addEventListener("keydown", (event) => {
+      if (event.key === "Enter") run();
+    });
+  }
+  const fillExample = ([, target, from, stock, small]) => {
+    $("route-small").value = small;
+    $("route-target").value = target;
+    $("route-start").value = from;
+    $("route-stock").value = stock;
+    start(target, from, stock);
+  };
+  $("route-examples").append(...ROUTE_EXAMPLES.map((example) => {
+    const button = h("button", { class: "chip", type: "button" }, example[0]);
+    button.addEventListener("click", () => fillExample(example));
+    return button;
+  }));
+
+  return {
+    /** Shows the routes of the first example, if no route is shown yet. */
+    open() {
+      if (!shown) fillExample(ROUTE_EXAMPLES[0]);
     },
   };
 })();
@@ -2899,7 +3010,10 @@ function mode(name) {
   if (name === "standard") standard.open();
   if (name === "reagent") reagentPart.open();
   if (name === "similar") similarPart.open();
-  if (name === "rxn") rxnPart.open();
+  if (name === "rxn") {
+    rxnPart.open();
+    routePart.open();
+  }
   for (const tab of $("modes").children) {
     const selected = tab.dataset.mode === name;
     tab.setAttribute("aria-selected", selected);

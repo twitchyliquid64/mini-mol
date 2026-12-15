@@ -28,6 +28,9 @@
 //   bromide.outcomes[0].products[0].smiles; // "CCBr"
 //   mm.reactionSearch("[C:1][OH]>>[C:1]Br", "[CH3:1]O.Br>>[CH3:1]Br.O").matches; // 1
 //
+//   const found = mm.route("CC(=O)NCc1ccccc1", { start: "CC(=O)O", stock: ["NCc1ccccc1"] });
+//   found.routes[0].reactions[0].name; // "amide coupling"
+//
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
 //
@@ -541,6 +544,37 @@ export class MiniMol {
   reactionSearch(pattern, reaction) {
     const report = this.#call("mm_reaction_search", [pattern, reaction]);
     if (!report.ok) throw MiniMol.#reactionError(report);
+    return report;
+  }
+
+  /**
+   * Finds synthesis routes to a target molecule with a set of common
+   * reactions, such as amide coupling and Suzuki coupling, and draws each
+   * route as reaction schemes. The search works back from the target
+   * until each branch reaches a starting material.
+   *
+   * @param {string} target The SMILES of the target.
+   * @param {{ start?: string, stock?: string[], maxDepth?: number, small?: number }} [options]
+   *   `start`: the SMILES of a molecule that each route must start from.
+   *   `stock`: the SMILES of the other starting materials. `maxDepth`: the
+   *   largest number of steps from the target to a starting material, 3
+   *   if not given. `small`: a molecule with at most this many heavy
+   *   atoms is a starting material too, 6 if not given.
+   * @returns {import("./mini-mol.d.ts").Routes}
+   * @throws {SmilesError} If the target, the start or a molecule of the
+   *   stock is not SMILES. The error has a `part` member: `"target"`,
+   *   `"start"` or `"stock"`.
+   * @throws {Error} If there is no target.
+   */
+  route(target, { start = "", stock = [], maxDepth = 3, small = 6 } = {}) {
+    const report = this.#call("mm_route", [target, start, stock.join("\n")], maxDepth, small);
+    if (!report.ok) {
+      const error = report.error.pointed === undefined
+        ? new Error(report.error.message)
+        : new SmilesError(report.input, report.error);
+      error.part = report.in;
+      throw error;
+    }
     return report;
   }
 

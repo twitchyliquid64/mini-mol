@@ -36,8 +36,10 @@ fn smarts_error(pattern: &str, e: &mm_parse::smarts::Error) -> Json {
 ///
 /// The return value is a JSON object. If `ok` is `true`, `outcomes` lists
 /// each outcome: `products` has the canonical SMILES and a drawing of each
-/// product, and `reaction` is the reaction SMILES of the outcome, with an
-/// atom map on each atom that comes from a reactant. `truncated` is `true`
+/// product, `reaction` is the reaction SMILES of the outcome, with an
+/// atom map on each atom that comes from a reactant, and `scheme` is a
+/// drawing of the reaction, with the atoms and bonds that it changes
+/// highlighted. `truncated` is `true`
 /// if there are more than [`MAX_OUTCOMES`] outcomes and only the first are
 /// listed.
 ///
@@ -98,6 +100,7 @@ pub fn transform(pattern: &str, reactants: &str) -> Json {
             Json::object([
                 ("products", Json::Array(products.collect())),
                 ("reaction", outcome.to_canonical_smiles().into()),
+                ("scheme", crate::scheme::reaction_svg(&outcome).into()),
             ])
         })
         .collect();

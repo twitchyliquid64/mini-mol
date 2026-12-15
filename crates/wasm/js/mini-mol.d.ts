@@ -41,6 +41,14 @@ export class MiniMol {
    */
   reactionSearch(pattern: string, reaction: string): ReactionFound;
   /**
+   * Returns the synthesis routes to the molecule of `target` that a set
+   * of common reactions gives, with a drawing of each route.
+   */
+  route(
+    target: string,
+    options?: { start?: string; stock?: string[]; maxDepth?: number; small?: number },
+  ): Routes;
+  /**
    * Returns the standard forms and the tautomers of the molecule of
    * `input`, with the rules of RDKit.
    */
@@ -471,9 +479,37 @@ export interface Transformed {
      * reactant has an atom map.
      */
     reaction: string;
+    /**
+     * A drawing of the reaction: the reactants, an arrow and the products,
+     * with the atoms and bonds that the reaction changes highlighted.
+     */
+    scheme: string;
   }[];
   /** Whether there are more than 100 outcomes. Only the first 100 are listed. */
   truncated: boolean;
+}
+
+/** The synthesis routes to a target molecule. */
+export interface Routes {
+  /** The canonical SMILES of the target. */
+  target: string;
+  /** At most 10 routes, with the fewest steps first. */
+  routes: {
+    /** The largest number of steps from the target to a starting material. */
+    depth: number;
+    /**
+     * The reactions in the order in which they are done: the name of the
+     * reaction and its reaction SMILES.
+     */
+    reactions: { name: string | null; reaction: string }[];
+    /** The canonical SMILES of each starting material, in the order of the tree. */
+    starting: string[];
+    /**
+     * SVG drawings of the route. The last one ends at the target. Each
+     * drawing before it makes a reactant of a later drawing.
+     */
+    schemes: string[];
+  }[];
 }
 
 /** The matches of a reaction SMARTS in a reaction. */

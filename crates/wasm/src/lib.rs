@@ -1,7 +1,7 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has ten functions and two types:
+//! The module has eleven functions and two types:
 //!
 //! - [`describe()`] parses a SMILES string, a Molfile, or a peptide, DNA
 //!   or RNA sequence after a prefix such as `peptide:`, and returns
@@ -24,10 +24,14 @@
 //! - [`similarity()`] parses two SMILES strings and returns their
 //!   similarity for each kind of fingerprint, as JSON.
 //! - [`transform()`] parses a reaction SMARTS and the SMILES of the
-//!   reactants, and returns the products of each outcome, as JSON.
+//!   reactants, and returns the products of each outcome and a reaction
+//!   scheme of it, as JSON.
 //! - [`reaction_search()`] parses a reaction SMARTS and a reaction SMILES
 //!   and returns the number of matches of the pattern in the reaction, as
 //!   JSON.
+//! - [`route()`] parses the SMILES of a target molecule and of a stock of
+//!   starting materials, and returns the synthesis routes that the common
+//!   [`REACTIONS`] give, with reaction schemes, as JSON.
 //! - A [`Calculation`] runs Hartree–Fock on a small molecule from
 //!   SMILES and keeps the result. [`Calculation::surface`] returns the
 //!   triangles of the surface of the electron density or of one orbital,
@@ -47,7 +51,7 @@
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports eighteen functions and its memory. Strings are passed as
+//! host. It exports nineteen functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
@@ -78,6 +82,12 @@
 //! - `mm_similarity(first_ptr, first_len, ptr, len) -> ptr`: the same as
 //!   `mm_describe`, for two SMILES strings. Returns the report of
 //!   [`similarity()`]. The caller frees both inputs.
+//! - `mm_route(target_ptr, target_len, start_ptr, start_len, ptr, len,
+//!   max_depth, small) -> ptr`: the same as `mm_describe`, for the SMILES
+//!   of the target, of the molecule to start from and of the stock, with
+//!   the largest depth of a route and the number of heavy atoms of a small
+//!   molecule. Returns the report of [`route()`]. The caller frees all
+//!   three inputs.
 //! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
 //!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
 //!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2
@@ -118,7 +128,9 @@ mod orbitals;
 mod reagent;
 mod relax;
 mod report;
+mod route;
 mod rxn;
+mod scheme;
 mod sequence;
 mod shape;
 mod standardise;
@@ -134,6 +146,7 @@ pub use orbitals::{Basis, Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Shadin
 pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
+pub use route::{MAX_ROUTES, NamedReaction, REACTIONS, route};
 pub use rxn::{MAX_OUTCOMES, reaction_search, transform};
 pub use shape::shape;
 pub use standardise::{MAX_TAUTOMERS, standardise};
@@ -384,6 +397,46 @@ pub unsafe extern "C" fn mm_reagent(ptr: *const u8, len: usize) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     leak(result(&reagent(&String::from_utf8_lossy(input))))
+}
+
+/// Calls [`route()`] with the SMILES of the target in the `target_len`
+/// bytes at `target_ptr`, the SMILES of the molecule to start from in the
+/// `start_len` bytes at `start_ptr`, and the SMILES of the stock in the
+/// `len` bytes at `ptr`. The result has the same layout as the result of
+/// [`mm_describe`]. Free the result with [`mm_free`].
+///
+/// # Safety
+///
+/// Each pointer must point to the given number of bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_route(
+    target_ptr: *const u8,
+    target_len: usize,
+    start_ptr: *const u8,
+    start_len: usize,
+    ptr: *const u8,
+    len: usize,
+    max_depth: u32,
+    small: u32,
+) -> *mut u8 {
+    // SAFETY: the caller guarantees `target_len` readable bytes at
+    // `target_ptr`, `start_len` readable bytes at `start_ptr` and `len`
+    // readable bytes at `ptr`.
+    let (target, start, stock) = unsafe {
+        (
+            std::slice::from_raw_parts(target_ptr, target_len),
+            std::slice::from_raw_parts(start_ptr, start_len),
+            std::slice::from_raw_parts(ptr, len),
+        )
+    };
+    let report = route(
+        &String::from_utf8_lossy(target),
+        &String::from_utf8_lossy(start),
+        &String::from_utf8_lossy(stock),
+        max_depth as usize,
+        small as usize,
+    );
+    leak(result(&report))
 }
 
 /// Calls [`Relaxation::start`] on the SMILES in the `len` bytes at `ptr`,

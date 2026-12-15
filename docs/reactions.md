@@ -400,9 +400,22 @@ Each step is one or more commits and ends with tests that pass.
 - **Stereo.** A kept or inverted centre can have one neighbour replaced.
   The new neighbour takes the position of the old one. If more than one
   neighbour is replaced, the centre loses its chirality.
-- **The wasm module has no route search.** It has `transform` and
-  `reaction_search`. The CLI has all three (`mm rxn match`, `run`,
-  `route`).
+- **The wasm module searches routes with a fixed set of named
+  reactions.** `mm_wasm::route` uses `REACTIONS`: 13 common reactions
+  written in the retrosynthetic direction, each with its usual reagents
+  and conditions for the drawing. The stock is the molecules that the
+  caller gives and each molecule with at most a given number of heavy
+  atoms (`Stock::with_small_molecules`). If the caller gives a molecule
+  to start from, the search keeps more routes and lists only the routes
+  that use it. The CLI has `mm rxn match`, `run` and `route`.
+- **Schemes.** `mm_draw::scheme_svg` draws molecules, plus signs and
+  arrows with reagents above and conditions below. It does not depend on
+  `mm-rxn`: the caller converts a reaction or a route into a `Scheme`.
+  Each product (in a reaction) or reactant (in a route) is turned to the
+  orientation of the molecule it shares the most atom maps with
+  (`Layout::aligned_to`). A route is drawn as one main chain that
+  follows the deepest reactant. The other reactants are above the
+  arrows, and a reactant that the route makes has its own scheme.
 - **`delete_substructure` and `replace_substructure`** do not use
   `Transform`. They use `MoleculeBuilder::append` directly, which is
   simpler for an edit with no templates.
