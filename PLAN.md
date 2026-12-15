@@ -234,7 +234,7 @@ Steps 1 to 6 are done. Steps 7 to 9 are not started.
    tetrahedra. `Mesh::write_obj` writes the OBJ format. `mm shape` has
    `--surface` and `--level`.
 7. The wasm exports and a WebGL view in the demo page. The plan is
-   "Step 7: surfaces in the demo page", below. Not started.
+   "Step 7: surfaces in the demo page", below. Steps a to e are done.
 8. The transform from Cartesian to spherical functions for each shell,
    on top of the Cartesian integrals. Then a basis set with f
    functions (cc-pVTZ, def2-TZVP), which is defined with spherical
@@ -245,7 +245,11 @@ Steps 1 to 6 are done. Steps 7 to 9 are not started.
 
 ### Step 7: surfaces in the demo page
 
-This is a draft. Agree it with the user before work starts.
+The user agreed the plan on 2026-12-15, with the WebGL overlay (step d)
+first. Steps a to e are done (`63ae7d3`, `f0bf0ac`, and the commit that
+adds the tab). Step f waits for a decision after use: the overlay fault
+is visible in some views of an orbital, as expected. Step g is for
+later.
 
 #### Goal
 
@@ -356,9 +360,59 @@ g. **Later, not part of step 7:** colour the density surface by the
 
 #### Open questions
 
-- Step d or step f first: a WebGL overlay with a known fault, or the
-  whole view in WebGL with depth?
-- The value of `MAX_FUNCTIONS`, after the timings of step e.
+- Step f: is the overlay fault bad enough to draw the balls and sticks
+  in WebGL?
+- The value of `MAX_FUNCTIONS`. It is 100. The SCF time increases as
+  N⁴, so 100 functions take about 30 s (from benzene in 6-31G, 66
+  functions, 5.7 s). The page has a stop button, so 100 stays until
+  someone finds the wait too long.
+
+#### Changes to the plan
+
+- **The overlay draws only the nearest front face**, not the back faces
+  and then the front faces. A first pass writes the depth of the front
+  faces, and a second pass blends the colour of the faces at that
+  depth. The result needs no sorting and shows no inner faces. A lobe
+  behind another lobe shows only where the front lobe does not cover
+  it.
+- **`mm-qm` needed no change.** `GaussianIntegrals::new` does not
+  calculate the two-electron integrals, so `integrals.size()` counts the
+  functions before the expensive part.
+- **No time of the lattice and of the mesh separately in the browser.**
+  The module has no clock. The worker measures each call, and the native
+  numbers below separate the parts.
+- **`OrbitalsWorker` compiles the module once** and gives the compiled
+  module to each new worker, so a stop does not fetch the module again.
+
+#### What was checked in step 7
+
+- Native tests of `Calculation` (`crates/wasm/src/orbitals.rs`) and of
+  the exports through their handles (`crates/wasm/src/lib.rs`).
+- The wrapper `mini-mol.js` in Node 2026-12-15, with the release
+  module. The time of the SCF, then of the density surface and the two
+  HOMO surfaces at a spacing of 0.2 Å:
+
+  | molecule | basis | functions | SCF | density | HOMO |
+  |---|---|---|---|---|---|
+  | water | STO-3G | 7 | 0.01 s | 0.03 s | 0.04 s |
+  | water | 6-31G* | 19 | 0.03 s | 0.03 s | 0.05 s |
+  | ethene | STO-3G | 14 | 0.03 s | 0.04 s | 0.06 s |
+  | formaldehyde | 6-31G | 22 | 0.08 s | 0.05 s | 0.07 s |
+  | benzene | STO-3G | 36 | 1.46 s | 0.15 s | 0.19 s |
+  | benzene | 6-31G | 66 | 5.74 s | 0.33 s | 0.28 s |
+
+  The density of benzene has about 24 000 triangles. JSON was not a
+  significant part of the time, so the module has no binary result.
+- The module grew from 2.24 MB to 2.37 MB.
+- The tab in headless Chrome (Playwright, SwiftShader WebGL), light and
+  dark themes: the density of ethene; the HOMO of ethene is a π orbital
+  with a positive lobe on one side of the plane and a negative lobe on
+  the other; the HOMO and HOMO−1 of benzene have the same energy, and so
+  do the LUMO and LUMO+1; the LUMO of formaldehyde is the C=O π*
+  orbital with a node between C and O. Stop during benzene in 6-31G,
+  then a new calculation, works. The errors of a radical, of text that
+  is not SMILES, of too many functions and of iron show in the page.
+- Not checked: a browser with a real GPU, and Firefox and Safari.
 
 ### Decisions
 

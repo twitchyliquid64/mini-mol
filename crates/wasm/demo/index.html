@@ -230,6 +230,25 @@
   #relax-summary dd { font-variant-numeric: tabular-nums; }
   #relax-chart { width: 100%; height: 120px; display: block; margin-top: 12px; }
   #relax-chart-note { font-size: 12px; color: var(--muted); }
+  #orbitals-bar, #orbitals-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #orbitals-controls { gap: 6px 20px; }
+  #orbitals-controls .gap { flex: 1; }
+  #orbitals-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+  #orbitals-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #orbitals-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #orbitals-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  #orbitals-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 760px) { #orbitals-top { grid-template-columns: minmax(0, 1fr); } }
+  .layers { position: relative; }
+  .layers canvas.over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #orbitals-name { font-size: 18px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
+  #orbitals-summary dd { font-variant-numeric: tabular-nums; }
+  #orbitals-status { min-height: 1.5em; color: var(--muted); font-size: 13px; }
+  #orbitals-list { max-height: 260px; overflow-y: auto; margin-top: 10px; }
+  #orbitals-list tr { cursor: pointer; }
+  #orbitals-list tr:hover td { background: var(--accent-soft); }
+  #orbitals-list tr.on td { color: var(--accent); font-weight: 600; }
+  #orbitals-list tr.empty td:first-child::after { content: " ·"; color: var(--muted); }
   #standard { margin-top: 0; }
   #standard-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   #standard-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
@@ -298,6 +317,7 @@
       <button type="button" role="tab" id="tab-flat" data-mode="flat" aria-controls="flat" aria-selected="true">from SMILES</button>
       <button type="button" role="tab" id="tab-space" data-mode="space" aria-controls="space" aria-selected="false" tabindex="-1">in three dimensions</button>
       <button type="button" role="tab" id="tab-relax" data-mode="relax" aria-controls="relax" aria-selected="false" tabindex="-1">relax in 3D</button>
+      <button type="button" role="tab" id="tab-orbitals" data-mode="orbitals" aria-controls="orbitals" aria-selected="false" tabindex="-1">orbitals</button>
       <button type="button" role="tab" id="tab-standard" data-mode="standard" aria-controls="standard" aria-selected="false" tabindex="-1">standardise</button>
       <button type="button" role="tab" id="tab-reagent" data-mode="reagent" aria-controls="reagent" aria-selected="false" tabindex="-1">reagent</button>
       <button type="button" role="tab" id="tab-similar" data-mode="similar" aria-controls="similar" aria-selected="false" tabindex="-1">similarity</button>
@@ -397,6 +417,46 @@
     </div>
   </section>
 
+  <section id="orbitals" role="tabpanel" aria-labelledby="tab-orbitals" hidden>
+    <h2>Orbitals of a small molecule <small>restricted Hartree–Fock at a force field geometry, in a web worker</small></h2>
+    <div id="orbitals-bar">
+      <input id="orbitals-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="A molecule, as SMILES" placeholder="C=C ethene">
+      <label class="pace" for="orbitals-basis">basis
+        <select id="orbitals-basis">
+          <option value="sto-3g" selected>STO-3G</option>
+          <option value="6-31g">6-31G</option>
+          <option value="6-31g*">6-31G*</option>
+        </select></label>
+      <button class="chip" type="button" id="orbitals-go">calculate</button>
+      <button class="chip" type="button" id="orbitals-stop" disabled>stop</button>
+    </div>
+    <div id="orbitals-controls">
+      <label class="pace" for="orbitals-level">surface at
+        <input id="orbitals-level" type="range" min="0" max="6" step="1" value="2">
+        <output id="orbitals-level-label" for="orbitals-level"></output></label>
+      <span class="gap"></span>
+      <button class="chip on" type="button" id="orbitals-hydrogens" aria-pressed="true">hydrogens</button>
+      <button class="chip" type="button" id="orbitals-by-charge" aria-pressed="false">colour by charge</button>
+    </div>
+    <div id="orbitals-examples"></div>
+    <div id="orbitals-error" hidden></div>
+    <div id="orbitals-top">
+      <div>
+        <div class="layers">
+          <canvas id="orbitals-scene" class="scene" aria-label="The molecule as balls and sticks, with a surface"></canvas>
+          <canvas id="orbitals-surface" class="scene over" aria-hidden="true"></canvas>
+        </div>
+        <div class="hint">drag to turn · pinch or ⌘-scroll to zoom · blue is positive and red is negative</div>
+      </div>
+      <div>
+        <div id="orbitals-summary"></div>
+        <div id="orbitals-status" role="status"></div>
+        <div id="orbitals-list"></div>
+      </div>
+    </div>
+  </section>
+
   <section id="standard" role="tabpanel" aria-labelledby="tab-standard" hidden>
     <h2>Standardise a molecule <small>the standard form, the parents and the tautomers, with RDKit's rules</small></h2>
     <div id="standard-bar">
@@ -474,8 +534,9 @@
 </main>
 
 <script type="module">
-import { load as loadModule, MolfileError, RelaxError, ShapeError, SmartsError, SmilesError } from "../js/mini-mol.js";
+import { load as loadModule, MolfileError, OrbitalsError, RelaxError, ShapeError, SmartsError, SmilesError } from "../js/mini-mol.js";
 import { Relaxer } from "../js/relaxer.js";
+import { OrbitalsWorker, StoppedError } from "../js/orbitals.js";
 
 const EXAMPLES = [
   ["caffeine", "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine"],
@@ -1456,7 +1517,9 @@ const COMPONENTS = ["ATP", "HEM", "CFF", "GLC", "NAD", "CLR", "AIN"];
  * molecule and a pinch zooms it. A model is `{ atoms, bonds,
  * field }`: each atom has `index`, `symbol`, `x`, `y`, `z`, `radius` and
  * `colour`, and can have `chargeColour`; each bond has `a`, `b` and
- * `order`; `field` is null or has `probe` and `dots`. The centre of the
+ * `order`; `field` is null or has `probe` and `dots`. A model can have
+ * `room`: the distance in ångströms from the origin that the view must
+ * hold, for a surface that reaches beyond the atoms. The centre of the
  * atoms must be at the origin. `onPoint` receives the atom under the pointer, or
  * null.
  */
@@ -1474,6 +1537,8 @@ function scene(canvas, onPoint) {
   // The atoms of the last paint, nearest first, to find the atom under the
   // pointer.
   let balls = [];
+  // The function that `onPaint` gives, or null.
+  let painted = null;
 
   const BALL = 0.25, STICK = 0.1;
 
@@ -1503,10 +1568,13 @@ function scene(canvas, onPoint) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     balls = [];
-    if (!model) return;
+    if (!model) {
+      painted?.(null);
+      return;
+    }
 
     // The radius that holds the whole molecule in any rotation.
-    const furthest = Math.max(...model.atoms.map((a) => Math.hypot(a.x, a.y, a.z) + a.radius));
+    const furthest = Math.max(model.room ?? 0, ...model.atoms.map((a) => Math.hypot(a.x, a.y, a.z) + a.radius));
     reach = Math.max(furthest, reach * 0.97);
     const room = reach + (options.field ? model.field?.probe ?? 0 : 0);
     const scale = zoom * Math.min(width, height) / (2 * room + 0.5);
@@ -1589,6 +1657,7 @@ function scene(canvas, onPoint) {
       }
     }
     balls = parts.filter((part) => part.ball).map((part) => part.ball).reverse();
+    painted?.({ turn, scale, width, height, room });
   }
 
   function pointAt(event) {
@@ -1638,6 +1707,16 @@ function scene(canvas, onPoint) {
   return {
     paint,
     toggle,
+    /**
+     * Calls `then` after each paint with the view: `turn`, the rows of the
+     * rotation; `scale`, in pixels for each ångström; `width` and
+     * `height` of the canvas in CSS pixels; and `room`, the radius in
+     * ångströms that the view holds. Calls it with null when there is no
+     * model.
+     */
+    onPaint(then) {
+      painted = then;
+    },
     /** Shows a new molecule, with no rotation and at the first zoom. */
     show(next) {
       model = next;
@@ -1650,6 +1729,162 @@ function scene(canvas, onPoint) {
     update(next) {
       model = next;
       paint();
+    },
+  };
+}
+
+/**
+ * A WebGL canvas that draws translucent surfaces over a `scene`. The canvas
+ * must cover the canvas of the scene, with `pointer-events: none`. Give
+ * `paint` to the `onPaint` of the scene, so that both use one view.
+ *
+ * Each mesh is `{ positions, normals, triangles, colour }`, with typed
+ * arrays as `Calculation.surface` returns them and `colour` as [r, g, b]
+ * from 0 to 1. The canvas draws only the front face nearest to the
+ * viewer at each pixel. A depth pass finds that face first, so the result
+ * needs no sorting of the triangles. The atoms of the scene show through
+ * the surface, also where they are in front of it: the two canvases have
+ * no shared depth.
+ *
+ * Returns null if the browser has no WebGL.
+ */
+function surfaces(canvas) {
+  const gl = canvas.getContext("webgl2", { premultipliedAlpha: false }) ?? canvas.getContext("webgl", { premultipliedAlpha: false });
+  if (!gl) return null;
+  // WebGL 2 has 32-bit indices. WebGL 1 needs this extension for them.
+  const wide = gl instanceof WebGL2RenderingContext || gl.getExtension("OES_element_index_uint") !== null;
+  if (!wide) return null;
+
+  const VERTEX = `
+    attribute vec3 position;
+    attribute vec3 normal;
+    // The rows of the rotation. position * turn is the turned position.
+    uniform mat3 turn;
+    // x and y: the scale to clip space. z: the scale of the depth.
+    uniform vec3 toClip;
+    varying vec3 turnedNormal;
+    void main() {
+      vec3 p = position * turn;
+      turnedNormal = normal * turn;
+      // The viewer is on the +z side, and a smaller depth is nearer.
+      gl_Position = vec4(p.x * toClip.x, p.y * toClip.y, -p.z * toClip.z, 1.0);
+    }`;
+  const FRAGMENT = `
+    precision mediump float;
+    uniform vec3 colour;
+    varying vec3 turnedNormal;
+    void main() {
+      vec3 n = normalize(turnedNormal);
+      // A light from the upper left, in front of the molecule.
+      float diffuse = max(dot(n, normalize(vec3(-0.4, 0.5, 0.8))), 0.0);
+      // The edge of the surface, where it turns away from the viewer, is
+      // less transparent, so that the shape shows.
+      float edge = 1.0 - abs(n.z);
+      vec3 lit = colour * (0.7 + 0.45 * diffuse) + vec3(0.25) * pow(diffuse, 24.0);
+      gl_FragColor = vec4(lit, 0.42 + 0.45 * edge * edge);
+    }`;
+  const compiled = (type, source) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    return shader;
+  };
+  const program = gl.createProgram();
+  gl.attachShader(program, compiled(gl.VERTEX_SHADER, VERTEX));
+  gl.attachShader(program, compiled(gl.FRAGMENT_SHADER, FRAGMENT));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  const at = {
+    position: gl.getAttribLocation(program, "position"),
+    normal: gl.getAttribLocation(program, "normal"),
+    turn: gl.getUniformLocation(program, "turn"),
+    toClip: gl.getUniformLocation(program, "toClip"),
+    colour: gl.getUniformLocation(program, "colour"),
+  };
+
+  // The buffers of each mesh on the GPU.
+  let meshes = [];
+  let view = null;
+
+  function buffer(target, data) {
+    const b = gl.createBuffer();
+    gl.bindBuffer(target, b);
+    gl.bufferData(target, data, gl.STATIC_DRAW);
+    return b;
+  }
+
+  /** Draws each mesh once, with the colour mask and depth settings that are set. */
+  function drawAll() {
+    for (const mesh of meshes) {
+      gl.uniform3fv(at.colour, mesh.colour);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.positions);
+      gl.vertexAttribPointer(at.position, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normals);
+      gl.vertexAttribPointer(at.normal, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.triangles);
+      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+    }
+  }
+
+  function paint(next) {
+    view = next;
+    const ratio = window.devicePixelRatio || 1;
+    const { width, height } = canvas.getBoundingClientRect();
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!view || meshes.length === 0) return;
+
+    gl.useProgram(program);
+    gl.uniformMatrix3fv(at.turn, false, view.turn.flat());
+    // The depth range holds a surface out to twice the room of the view.
+    gl.uniform3f(at.toClip, (2 * view.scale) / view.width, (2 * view.scale) / view.height, 1 / (2 * view.room + 1));
+    gl.enableVertexAttribArray(at.position);
+    gl.enableVertexAttribArray(at.normal);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.enable(gl.DEPTH_TEST);
+
+    // First, the depth of the nearest front face at each pixel.
+    gl.colorMask(false, false, false, false);
+    gl.depthMask(true);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+    drawAll();
+    // Then the colour of only that face.
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(false);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    drawAll();
+    gl.depthMask(true);
+  }
+
+  return {
+    paint,
+    /** Replaces the meshes, and paints them in the latest view. */
+    show(next) {
+      for (const mesh of meshes) {
+        gl.deleteBuffer(mesh.positions);
+        gl.deleteBuffer(mesh.normals);
+        gl.deleteBuffer(mesh.triangles);
+      }
+      meshes = next
+        .filter((mesh) => mesh.triangles.length > 0)
+        .map((mesh) => ({
+          positions: buffer(gl.ARRAY_BUFFER, mesh.positions),
+          normals: buffer(gl.ARRAY_BUFFER, mesh.normals),
+          triangles: buffer(gl.ELEMENT_ARRAY_BUFFER, mesh.triangles),
+          count: mesh.triangles.length,
+          colour: mesh.colour,
+        }));
+      paint(view);
     },
   };
 }
@@ -2375,21 +2610,227 @@ const rxnPart = (() => {
   };
 })();
 
-// The page has seven parts and shows one at a time. The address hash `#3d`
-// selects the second part, `#relax` the third, `#standardise` the fourth,
-// `#reagent` the fifth, `#similarity` the sixth and `#reactions` the
-// seventh. Any other hash is a SMILES string for the first part.
-const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise", reagent: "#reagent", similar: "#similarity", rxn: "#reactions" };
+// The orbitals view: a Hartree–Fock calculation in a web worker, with the
+// surface of the density or of one orbital over the balls and sticks.
+const orbitalsPart = (() => {
+  const EXAMPLES = [
+    ["water", "O water", "sto-3g"],
+    ["formaldehyde", "C=O formaldehyde", "sto-3g"],
+    ["ethene", "C=C ethene", "sto-3g"],
+    ["formic acid", "OC=O formic acid", "6-31g"],
+    ["water in 6-31G*", "O water", "6-31g*"],
+    ["benzene", "c1ccccc1 benzene", "sto-3g"],
+  ];
+  // The colours of the surfaces, as [r, g, b] from 0 to 1.
+  const DENSITY = [0.45, 0.55, 0.72], POSITIVE = [0.15, 0.36, 0.86], NEGATIVE = [0.86, 0.2, 0.16];
+  // The positions of the level slider for the density, in electrons per
+  // cubic bohr, and for an orbital, in bohr^−3/2.
+  const LEVELS = {
+    density: [0.0005, 0.001, 0.002, 0.005, 0.01, 0.03, 0.1],
+    orbital: [0.01, 0.02, 0.035, 0.05, 0.07, 0.1, 0.15],
+  };
+  // The first position of the slider for each kind of field.
+  const FIRST = { density: 2, orbital: 3 };
+  const HARTREE_EV = 27.211386;
+
+  let worker = null;
+  let report = null;
+  // The field on show: "density" or the index of an orbital.
+  let field = "density";
+  // The number of the latest request for a surface. An older reply is
+  // not shown.
+  let wanted = 0;
+  let opened = false;
+
+  const view = scene($("orbitals-scene"), () => {});
+  const overlay = surfaces($("orbitals-surface"));
+  if (overlay) view.onPaint(overlay.paint);
+  view.toggle($("orbitals-hydrogens"), "hydrogens");
+  view.toggle($("orbitals-by-charge"), "byCharge");
+
+  const kind = () => (field === "density" ? "density" : "orbital");
+  const level = () => LEVELS[kind()][$("orbitals-level").value];
+  const levelText = () => (field === "density" ? `${level()} e/bohr³` : `±${level()} bohr^−3/2`);
+  $("orbitals-level-label").value = levelText();
+  $("orbitals-level").addEventListener("input", () => {
+    $("orbitals-level-label").value = levelText();
+    surface();
+  });
+
+  /** Returns the name of orbital `i`: HOMO, LUMO, HOMO−1, LUMO+2, or its number. */
+  function orbitalName(i) {
+    const homo = report.occupied - 1;
+    if (i === homo) return "HOMO";
+    if (i === homo + 1) return "LUMO";
+    if (i < homo && homo - i <= 3) return `HOMO−${homo - i}`;
+    if (i > homo + 1 && i - homo - 1 <= 3) return `LUMO+${i - homo - 1}`;
+    return `${i + 1}`;
+  }
+
+  function status(text) {
+    $("orbitals-status").textContent = text;
+  }
+
+  function fail(message) {
+    $("orbitals-error").textContent = message;
+    $("orbitals-error").hidden = false;
+  }
+
+  function summary(seconds) {
+    const r = report;
+    const rows = [
+      ["formula", formula(r.formula)],
+      ["basis", `${r.basis}, ${plural(r.functions, "function")}`],
+      ["energy", `${r.energy.toFixed(6)} hartree` + (r.converged ? "" : ", not converged")],
+      ["dipole", r.dipole === null ? "– (an ion)" : `${r.dipole.toFixed(2)} D`],
+      ["electrons", `${2 * r.occupied}, in ${plural(r.occupied, "occupied orbital")}`],
+      ["time", `${seconds.toFixed(2)} s for the force field and Hartree–Fock`],
+    ];
+    return [
+      h("p", { id: "orbitals-name" }, r.name ?? r.input),
+      h("dl", null, ...rows.flatMap(([term, value]) => [h("dt", null, term), h("dd", null, value)])),
+    ];
+  }
+
+  function list() {
+    const row = (value, name, energy, occupied) => {
+      const tr = h("tr", { class: [field === value ? "on" : "", occupied ? "" : "empty"].join(" ").trim() || null },
+        h("td", null, name),
+        h("td", { class: "num" }, energy === null ? "" : energy.toFixed(3)),
+        h("td", { class: "num" }, energy === null ? "" : (energy * HARTREE_EV).toFixed(2)));
+      tr.addEventListener("click", () => choose(value));
+      return tr;
+    };
+    // The highest orbitals first, as in an energy diagram.
+    const orbitals = report.orbitals.map((energy, i) => row(i, orbitalName(i), energy, i < report.occupied)).reverse();
+    $("orbitals-list").replaceChildren(
+      table(["surface", "hartree", "eV"], [row("density", "electron density", null, true), ...orbitals]),
+      h("p", { class: "hint" }, "Click a row to show its surface. A dot marks an empty orbital."));
+  }
+
+  function choose(value) {
+    const before = kind();
+    field = value;
+    if (kind() !== before) $("orbitals-level").value = FIRST[kind()];
+    $("orbitals-level-label").value = levelText();
+    list();
+    surface();
+  }
+
+  /** Asks the worker for the surface of the field on show, and shows it. */
+  async function surface() {
+    if (!report || !overlay) return;
+    const mine = ++wanted;
+    const name = field === "density" ? "the density" : `the ${orbitalName(field)}`;
+    status(`making the surface of ${name}…`);
+    try {
+      const { value, seconds } = await worker.surface(field, { level: level() });
+      if (mine !== wanted) return;
+      const room = value.meshes.reduce((most, mesh) => {
+        const p = mesh.positions;
+        for (let i = 0; i < p.length; i += 3) most = Math.max(most, Math.hypot(p[i], p[i + 1], p[i + 2]));
+        return most;
+      }, 0);
+      const colour = (mesh) => (value.field === "density" ? DENSITY : mesh.sign > 0 ? POSITIVE : NEGATIVE);
+      overlay.show(value.meshes.map((mesh) => ({ ...mesh, colour: colour(mesh) })));
+      view.update({ ...model(), room });
+      const triangles = value.meshes.reduce((sum, mesh) => sum + mesh.triangles.length / 3, 0);
+      status(`${name}: ${triangles.toLocaleString()} triangles from ${value.points.toLocaleString()} points, in ${seconds.toFixed(2)} s`);
+    } catch (e) {
+      if (e instanceof StoppedError || mine !== wanted) return;
+      status("");
+      fail(`No surface: ${e.message}`);
+    }
+  }
+
+  /** Returns the model of the scene for the report. */
+  const model = () => ({ atoms: report.atoms, bonds: report.bonds, field: null });
+
+  async function start(smiles, basis) {
+    if (!smiles.trim()) return;
+    worker ??= new OrbitalsWorker();
+    $("orbitals-error").hidden = true;
+    $("orbitals-stop").disabled = false;
+    $("orbitals-go").disabled = true;
+    wanted++;
+    status(`calculating in ${basis.toUpperCase()}…`);
+    try {
+      const { value, seconds } = await worker.start(smiles, { basis });
+      report = value;
+      field = "density";
+      $("orbitals-level").value = FIRST.density;
+      $("orbitals-level-label").value = levelText();
+      overlay?.show([]);
+      view.show(model());
+      $("orbitals-summary").replaceChildren(...summary(seconds));
+      list();
+      if (!overlay) fail("This browser has no WebGL, so the page cannot draw the surfaces.");
+      await surface();
+    } catch (e) {
+      if (e instanceof StoppedError) {
+        status("stopped");
+      } else {
+        status("");
+        if (e instanceof SmilesError) fail(e.pointed);
+        else if (e instanceof OrbitalsError) fail(`No calculation: ${e.message}`);
+        else {
+          fail(`mini-mol failed: ${e.message}`);
+          console.error(e);
+        }
+      }
+    } finally {
+      $("orbitals-stop").disabled = true;
+      $("orbitals-go").disabled = false;
+    }
+  }
+
+  const go = () => start($("orbitals-input").value, $("orbitals-basis").value);
+  $("orbitals-go").addEventListener("click", go);
+  $("orbitals-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") go();
+  });
+  $("orbitals-stop").addEventListener("click", () => worker?.stop());
+  $("orbitals-examples").append(...EXAMPLES.map(([label, smiles, basis]) => {
+    const button = h("button", { class: "chip", type: "button" }, label);
+    button.addEventListener("click", () => {
+      $("orbitals-input").value = smiles;
+      $("orbitals-basis").value = basis;
+      start(smiles, basis);
+    });
+    return button;
+  }));
+
+  return {
+    /** Calculates the first example when the tab opens the first time. */
+    open() {
+      if (opened) return;
+      opened = true;
+      const [, smiles, basis] = EXAMPLES[2];
+      $("orbitals-input").value = smiles;
+      $("orbitals-basis").value = basis;
+      start(smiles, basis);
+    },
+  };
+})();
+
+// The page has eight parts and shows one at a time. The address hash `#3d`
+// selects the second part, `#relax` the third, `#orbitals` the fourth,
+// `#standardise` the fifth, `#reagent` the sixth, `#similarity` the
+// seventh and `#reactions` the eighth. Any other hash is a SMILES string
+// for the first part.
+const HASHES = { space: "#3d", relax: "#relax", orbitals: "#orbitals", standard: "#standardise", reagent: "#reagent", similar: "#similarity", rxn: "#reactions" };
 
 function mode(name) {
   $("flat").hidden = name !== "flat";
   $("space").hidden = name !== "space";
   $("relax").hidden = name !== "relax";
+  $("orbitals").hidden = name !== "orbitals";
   $("standard").hidden = name !== "standard";
   $("reagent").hidden = name !== "reagent";
   $("similar").hidden = name !== "similar";
   $("rxn").hidden = name !== "rxn";
   if (name === "relax") relax.open();
+  if (name === "orbitals") orbitalsPart.open();
   if (name === "standard") standard.open();
   if (name === "reagent") reagentPart.open();
   if (name === "similar") similarPart.open();

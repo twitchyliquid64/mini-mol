@@ -1323,6 +1323,16 @@ const relaxation = mm.relax("C1CCCCC1 cyclohexane", { tolerance: 0.01, electrost
 while (relaxation.frame.state === "running") relaxation.step(100);
 relaxation.frame.energy;  // kcal/mol, for the chair conformation
 relaxation.free();
+
+// Hartree–Fock at a UFF geometry, and the surfaces of its orbitals as
+// triangles for WebGL. A molecule with more than 100 basis functions is
+// refused. An orbital gives two meshes: the positive and the negative lobe.
+const ethene = mm.orbitals("C=C ethene", { basis: "sto-3g" });
+ethene.energy;            // -77.07..., in hartree
+const pi = ethene.surface(ethene.occupied - 1, { level: 0.05 });
+pi.meshes[0];             // { sign: 1, positions: Float32Array, normals: Float32Array, triangles: Uint32Array }
+ethene.surface("density").meshes.length; // 1
+ethene.free();
 ```
 
 A minimisation can take seconds. On a page, run it in a web worker with `Relaxer` (`crates/wasm/js/relaxer.js`). `Relaxer` sends the positions of each frame to a callback:
@@ -1337,7 +1347,17 @@ const run = new Relaxer().relax("CC(C)Cc1ccc(cc1)C(C)C(=O)O", {
 const { frame, reason } = await run.done;    // reason: "converged", "maxSteps", "stopped", ...
 ```
 
-Build the module and serve the demo page. The page shows the properties of a molecule that you type, a 3D view that you can rotate, and the similarity of two molecules with the atoms of each Morgan bit:
+A calculation of orbitals can also take seconds. `OrbitalsWorker` (`crates/wasm/js/orbitals.js`) runs it in a web worker. A new `start` stops the work in progress:
+
+```js
+import { OrbitalsWorker } from "./crates/wasm/js/orbitals.js";
+
+const orbitals = new OrbitalsWorker();
+const { value: benzene, seconds } = await orbitals.start("c1ccccc1 benzene");
+const { value: homo } = await orbitals.surface(benzene.occupied - 1);
+```
+
+Build the module and serve the demo page. The page shows the properties of a molecule that you type, a 3D view that you can rotate, the orbitals of a small molecule as surfaces, and the similarity of two molecules with the atoms of each Morgan bit:
 
 ```console
 $ rustup target add wasm32-unknown-unknown
