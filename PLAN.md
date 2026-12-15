@@ -182,7 +182,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: fingerprints and similarity
 
-Written on 2026-12-14. Phases 0 and 1 are done.
+Written on 2026-12-14. Phases 0 to 2 are done.
 
 ### Goal
 
@@ -261,6 +261,11 @@ compounds of PubChem. Then decide, with Tom:
   map. This is a phase of its own, after phase 2. It does not replace
   `Aromaticity::default()` anywhere else.
 
+Result (2026-12-14): 59 of 9,996 PubChem compounds (0.59%) have a
+different ECFP4 bit because of the aromaticity model (see "What was
+checked"). This is below 1%, so the difference is documented, and no
+second perception is added.
+
 **D5. Chirality uses the legacy labels of RDKit.** RDKit 2026.09.3 has
 `GetUseLegacyStereoPerception() == True`. With `includeChirality`, the
 Morgan code then takes the R or S label from the legacy perception,
@@ -269,6 +274,15 @@ labeler. The two agree for most centres. Phase 2 measures the
 difference. If it is small, the cases go in `DIFFERENCES`. If it is
 not, stop and ask: the choices are to port the legacy ranking or to
 document that chirality bits follow true CIP labels.
+
+Result (2026-12-14): of the 199 molecules of the test set with stereo,
+8 differ (simvastatin, pravastatin, ethinylestradiol, finasteride,
+rifampicin, alpha-pinene, vitamin D3, a saxitoxin fragment). In each,
+the legacy perception of RDKit gives the wrong label to at least one
+centre, and `mm_algo::cip_labels` gives the labels of RDKit's new
+`CIPLabeler`. The difference is small, so the cases are in
+`DIFFERENCES`. The chirality bits follow the true CIP labels, and the
+legacy ranking is not ported.
 
 **D6. Hydrogens.** A fingerprint is calculated on the molecule after
 `Molecule::fold_hydrogens()`, as the descriptors are. RDKit reads
@@ -672,6 +686,33 @@ Fill this in as each phase ends.
 
 - Phase 1 (2026-12-14): the 400 pairs of `similarity_rdkit.rs` agree
   with RDKit within 1e-12. No `DIFFERENCES`.
+- Phase 2 (2026-12-14): `morgan_rdkit.rs` compares the sparse counts
+  of radius 0 to 3, the ECFP4 bits of sizes 2048 and 1024, the bits with
+  count simulation, the sparse counts with chirality (199 molecules with
+  stereo) and the bit information of 20 molecules. 705 of the 726
+  molecules agree in every column. The 21 in `DIFFERENCES`: 9 for the
+  aromaticity model (the 9 molecules above), 2 that RDKit's sanitisation
+  rewrites (perchlorate as `[Cl+3]` with four `[O-]`, and `CN(=O)=O` as
+  the charge-separated nitro group), and 8 for the legacy chirality
+  labels (D5). In addition, the order of the environments within one bit
+  of the bit information differs for 6 molecules: RDKit numbers the ring
+  closure bonds of a SMILES string last, and it sorts the environments
+  of one radius by their bonds. The test compares the environments of
+  each bit as a set.
+- Phase 2, one-off (2026-12-14, ECFP4, size 2048): the first 10,000
+  compounds of PubChem (`Compound_000000001_000500000.sdf.gz`, CID 1 to
+  10,442). mm-parse rejects 4 (Ce, Pr, Tc). Of the other 9,996, 9,813
+  (98.2%) have every bit equal. The 183 others: 101 (1.0%) because
+  RDKit's Molfile reader keeps a hydrogen atom that defines the stereo
+  of an imine (`[H]/N=C(\N)...`) or sits on an oxonium, 59 (0.59%)
+  because of the aromaticity model, and 23 (0.23%) because mm-parse
+  gives implicit hydrogens to a metal atom where RDKit gives none (a
+  one-bond Hg, Pb²⁺, Sn²⁺, Cd). Of the 59, mini-mol has more aromatic
+  bonds in 51 (flavins, acridine and xanthene dyes, azulenes,
+  porphyrins, a phosphazene). RDKit has more in 8: bilin pyrroles with
+  exocyclic C=C, and fused rings with quinone C=O (indanthrone,
+  hypocrellin). The aromaticity class is below 1%, so by D4 the
+  difference is documented and the default model stays.
 
 ---
 

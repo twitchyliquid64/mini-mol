@@ -246,3 +246,22 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   Tversky (with random weights) agree with RDKit within 1e-12 for every
   pair. The bit vectors are read from the FPS hex text of RDKit and
   written back to the same text.
+- **Morgan fingerprints** (2026-12-14).
+  `crates/fingerprint/tests/morgan_rdkit.rs`, 726 molecules: the sparse
+  counts of radius 0 to 3, the ECFP4 bits of sizes 2048 and 1024, the
+  bits with count simulation, the sparse counts with chirality, and the
+  bit information of 20 molecules. 705 molecules agree in every column.
+  The 21 others: 9 for the aromaticity model, 2 that RDKit's
+  sanitisation rewrites (perchlorate, pentavalent nitro), and 8 where
+  the legacy stereo perception of RDKit gives a wrong R or S label to a
+  centre. `properties.rs`: 10 orders of the atoms of each of 104
+  molecules, and the molecules with hydrogen atoms, give the same
+  counts.
+- **ECFP4 on PubChem** (2026-12-14, one-off). The first 10,000
+  compounds of `Compound_000000001_000500000.sdf.gz`. 4 are not read by
+  mm-parse (lanthanides, technetium). 9,813 of the other 9,996 have
+  every bit equal to RDKit. 101 differ because RDKit keeps a hydrogen
+  atom that defines the stereo of an imine, 59 because of the
+  aromaticity model (51 with more aromatic bonds in mini-mol, 8 with
+  more in RDKit), and 23 because mm-parse gives implicit hydrogens to a
+  metal atom.

@@ -5,8 +5,42 @@
 //! same molecule, where the aromaticity models of the two programs agree.
 //! The fingerprint types and the similarity functions are those of
 //! `mm-similarity`, which this crate exports again.
+//!
+//! The generators follow RDKit's `rdFingerprintGenerator`. Each kind of
+//! fingerprint makes a list of environments, each with a code. One shared
+//! function makes the result from the codes: it takes each code modulo the
+//! size, adds the extra bits of each feature, and applies the count
+//! simulation.
+//!
+//! - [`Prepared`] is a molecule that is ready for every generator.
+//! - Each generator ([`Morgan`]) is made from its options and checks them.
+//!   It then does not fail. It has `bits`, `counts` (folded),
+//!   `sparse_counts` (not folded) and `explain` (the bits with the
+//!   environments that set each bit, as [`BitInfo`]).
+//!
+//! ```
+//! use mm_fingerprint::{Morgan, MorganOptions, Prepared, tanimoto};
+//!
+//! let morgan = Morgan::new(MorganOptions::ecfp4())?;
+//! let fingerprint = |smiles: &str| -> Result<_, Box<dyn std::error::Error>> {
+//!     let molecule = mm_parse::smiles::parse(smiles)?.into_molecule();
+//!     Ok(morgan.bits(&Prepared::new(&molecule)?))
+//! };
+//! let similarity = tanimoto(&fingerprint("CCO")?, &fingerprint("CCN")?)?;
+//! assert!((similarity - 1.0 / 3.0).abs() < 1e-12);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 mod error;
+mod generator;
+mod hash;
+mod morgan;
+mod prepared;
+mod random;
+mod result;
 
 pub use error::FingerprintError;
 pub use mm_similarity::*;
+pub use morgan::{Invariants, Morgan, MorganOptions};
+pub use prepared::Prepared;
+pub use result::{BitInfo, CountBounds, Environment};
