@@ -30,51 +30,6 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
          uses these values, so it differs too.",
     ),
     (
-        "piroxicam",
-        &[
-            ("hbond_acceptors", "6"),
-            ("tpsa", "101.2900"),
-            ("tpsa_s_and_p", "101.2900"),
-            ("crippen_log_p", "2.4871"),
-            ("crippen_mr", "85.0198"),
-            ("aromatic_rings", "3"),
-            ("aromatic_heterocycles", "2"),
-            ("aliphatic_rings", "0"),
-            ("aliphatic_heterocycles", "0"),
-            ("qed", "0.7510"),
-            ("qed_max", "0.7859"),
-            ("qed_unweighted", "0.7160"),
-            ("qed_aromatic_rings", "3"),
-        ],
-        "In mini-mol, Hückel's rule gives the sulfone sulfur of the benzothiazine ring \
-         no π electrons, as an exocyclic C=O, and the ring has six. RDKit does \
-         not make a ring with a sulfone aromatic. The aromatic sulfur then \
-         matches the term `s` of the acceptor pattern. For TPSA, the ring \
-         nitrogen has two aromatic bonds and one single bond, not three single \
-         bonds. No TPSA rule applies to a sulfur with two aromatic bonds and \
-         two double bonds, and it contributes 0. The Crippen types of the ring \
-         atoms are aromatic. QED uses these values, so it differs too.",
-    ),
-    (
-        "meloxicam",
-        &[
-            ("hbond_acceptors", "7"),
-            ("tpsa", "101.2900"),
-            ("tpsa_s_and_p", "129.5300"),
-            ("crippen_log_p", "2.8570"),
-            ("crippen_mr", "87.6338"),
-            ("aromatic_rings", "3"),
-            ("aromatic_heterocycles", "2"),
-            ("aliphatic_rings", "0"),
-            ("aliphatic_heterocycles", "0"),
-            ("qed", "0.7391"),
-            ("qed_max", "0.7733"),
-            ("qed_unweighted", "0.7077"),
-            ("qed_aromatic_rings", "3"),
-        ],
-        "The reason is the same as for piroxicam.",
-    ),
-    (
         "hypophosphorous acid",
         &[("stereocentres", "0"), ("unspecified_stereocentres", "0")],
         "RDKit's FindPotentialStereo makes the phosphorus of O[PH2]=O a \

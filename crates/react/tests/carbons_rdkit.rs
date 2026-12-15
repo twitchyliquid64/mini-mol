@@ -17,18 +17,6 @@ const DATA: &str = include_str!("data/carbons_rdkit.tsv");
 /// and not allylic. The tests of mm-descriptors list the same rings.
 const DIFFERENCES: &[(&str, &str, &str)] = &[
     (
-        "piroxicam",
-        "2:A 12:A",
-        "Hückel's rule in mini-mol gives the sulfone sulfur of the \
-         benzothiazine ring no π electrons, and the ring has six. RDKit does \
-         not make a ring with a sulfone aromatic.",
-    ),
-    (
-        "meloxicam",
-        "2:A 12:A",
-        "The reason is the same as for piroxicam.",
-    ),
-    (
         "heme b",
         "0:S1b 1:A 2:A 3:S2b 29:A 30:S1b 31:A",
         "The reason is the same as for porphine.",

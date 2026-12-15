@@ -407,11 +407,14 @@ impl SkeletonSearch<'_> {
 ///
 /// - An atom with a double or triple bond to an atom of the same ring
 ///   system contributes 1.
-/// - An atom with a double or triple bond only to atoms outside the ring
-///   system, such as the carbon of a C=O, contributes 0. The outside atom
-///   draws the π electrons away from the ring. A carbon with a double bond
-///   to an outside carbon is the exception: it interrupts the loop, as in
-///   `C=C1NC=CN1`.
+/// - A carbon with a double bond only to an atom outside the ring system,
+///   as in a C=O, contributes 0. The outside atom draws the π electrons
+///   away from the ring. A carbon with a double bond to an outside carbon
+///   is the exception: it interrupts the loop, as in `C=C1NC=CN1`.
+/// - An atom of another element with a double or triple bond only to atoms
+///   outside the ring system interrupts the loop. Examples are the sulfur
+///   of a sulfone or a sulfoxide and the phosphorus of a P=O. Such an atom
+///   is not planar and has no p orbital for the ring.
 /// - An atom with only single bonds contributes its lone pair, 2, if it is
 ///   a neutral group 15 atom with three bonds (N, P), a neutral group 16
 ///   atom with two bonds (O, S), as in pyrrole, furan and thiophene, or a
@@ -974,7 +977,13 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huc
         return Err(Huckel::NotAromatic);
     }
     if multiple_out {
-        return Ok(0);
+        // Only a carbon has an empty p orbital here. An atom such as the
+        // sulfur of a sulfone has no p orbital for the ring.
+        return if atom.element == Element::Carbon {
+            Ok(0)
+        } else {
+            Err(Huckel::NotAromatic)
+        };
     }
     let hydrogens = atom.hydrogens.ok_or(Huckel::Unknown)?;
     let mut on_metal = false;

@@ -328,6 +328,14 @@ fn two_pyridone_counts_its_carbonyl_carbon_as_empty() {
 }
 
 #[test]
+fn ring_sulfone_sulfur_interrupts_the_loop() {
+    // 2H-1,2-thiazine 1,1-dioxide. N-H gives 2 and two C=C give 4, but the
+    // sulfur has no p orbital for the ring.
+    let sultam = molecule("S O O NH C C C C", "0=1 0=2 0-3 3-4 4=5 5-6 6=7 7-0");
+    assert_eq!(huckels(&sultam), [Huckel::NotAromatic]);
+}
+
+#[test]
 fn pi_electron_counts_of_single_rings() {
     for (name, atoms, bonds, count) in [
         ("benzene", "C C C C C C", kekule_cycle(6), 6),

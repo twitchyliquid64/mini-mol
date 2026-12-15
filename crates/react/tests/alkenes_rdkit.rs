@@ -18,13 +18,6 @@ const DATA: &str = include_str!("data/alkenes_rdkit.tsv");
 /// and not in RDKit is not an alkene in mini-mol.
 const ALKENE_DIFFERENCES: &[(&str, &str, &str)] = &[
     (
-        "piroxicam",
-        "",
-        "Hückel's rule in mini-mol makes the benzothiazine ring aromatic, \
-         because it gives the sulfone sulfur no π electrons. RDKit does not.",
-    ),
-    ("meloxicam", "", "The reason is the same as for piroxicam."),
-    (
         "heme b",
         "27-28:M 32-33:M",
         "Hückel's rule in mini-mol makes each of the four pyrrole rings of a \

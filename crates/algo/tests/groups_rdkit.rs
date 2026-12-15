@@ -89,9 +89,6 @@ const COUNTERS: &[(&str, Counter)] = &[
 const AROMATIC: &str = "RDKit finds the atom in an aromatic ring. The SMARTS has an \
      aliphatic atom (C, N or O) there. mini-mol finds the group in any ring.";
 
-const AROMATICITY_MODEL: &str = "mini-mol finds the ring of the 1,2-benzothiazine 1,1-dioxide \
-     aromatic, so the OH is a phenol. RDKit does not, so the OH is an enol.";
-
 const NEUTRALISED: &str = "functional_groups first removes each charge that a change in \
      hydrogen count can remove. The SMARTS does not match the charged form.";
 
@@ -145,10 +142,6 @@ const DIFFERENCES: &[(&str, &str, usize, &str)] = &[
     ("risperidone", "fr_amide", 1, AROMATIC),
     ("topiramate", "fr_ether", 6, SHARED_OXYGEN),
     ("indomethacin", "fr_amide", 1, AROMATIC),
-    ("piroxicam", "fr_Al_OH", 0, AROMATICITY_MODEL),
-    ("piroxicam", "fr_Ar_OH", 1, AROMATICITY_MODEL),
-    ("meloxicam", "fr_Al_OH", 0, AROMATICITY_MODEL),
-    ("meloxicam", "fr_Ar_OH", 1, AROMATICITY_MODEL),
     ("metamizole sodium", "fr_amide", 1, AROMATIC),
     ("furosemide", "fr_ether", 1, AROMATIC),
     ("spironolactone", "fr_sulfide", 0, THIOESTER),

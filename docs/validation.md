@@ -62,6 +62,24 @@ version is given.
   with no error or warning. 993 give the same canonical SMILES as
   RDKit. 5 differ by a C=N–H geometry and 2 by phenylmercury.
 
+## Aromaticity
+
+- **Aromatic bonds against RDKit** (2026-12-14, one-off). The matches
+  of `a:a` in `mm match` against `Bond.GetIsAromatic`, for the 726
+  molecules of the descriptor tests. 375 molecules have an aromatic
+  bond in one of the two programs. 11 differed, in 48 of 3,890 aromatic
+  bonds, and each different bond was aromatic only in mini-mol: azulene
+  (two forms), guaiazulene, porphine (two rows), heme b, borazine,
+  arsole, riboflavin, piroxicam and meloxicam. In piroxicam and
+  meloxicam, Hückel's rule counted the sulfone sulfur of the ring as an
+  empty p orbital. This was an error. Since the same day, an atom that
+  is not carbon and has a double bond only to atoms outside the ring
+  system interrupts the loop, and 9 molecules differ. The correction
+  removed the entries for the two molecules from the `DIFFERENCES` of
+  four tests: the descriptors (16 molecules to 14), `functional_groups`
+  (150 differences to 146), the carbons (6 molecules to 4) and the
+  alkenes.
+
 ## Descriptors and standardisation
 
 - **Descriptors** (2026-12-07, `2235d7d` and `3399aa5`).
