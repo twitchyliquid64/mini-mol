@@ -208,7 +208,7 @@ the values on a lattice. The display is the last part.
 
 ### Steps
 
-Steps 1 to 5 are done. Steps 6 to 9 are not started.
+Steps 1 to 6 are done. Steps 7 to 9 are not started.
 
 1. Done (`edad5b3`). `BasisSet` trait and `Shell`. A shell has an
    angular momentum and any number of primitives. `Sto3g` implements
@@ -228,13 +228,16 @@ Steps 1 to 5 are done. Steps 6 to 9 are not started.
 5. Done (`219cdbd`, `a6e510d`). `Lattice`, the `Samples` trait for the
    destination of the lattice values, `Volume` (in memory), `CubeFile`
    and `write_cube`. `mm shape` has `--basis` and `--density`.
-6. A surface of constant value from a `Volume`: marching cubes to a
-   triangle mesh. This code does not depend on chemistry. Put it in
-   `mm-space` or in a small new crate, not in `mm-qm`. A surface
-   builder can implement `Samples`.
+6. Done (`e729e9f`, `1549c14`, and the commit that adds `--surface`).
+   `Lattice`, `Volume` and `Samples` moved to `mm-space`.
+   `mm_space::isosurface` makes a `Mesh` from a `Volume` by marching
+   tetrahedra. `Mesh::write_obj` writes the OBJ format. `mm shape` has
+   `--surface` and `--level`.
 7. The wasm exports and a WebGL view in the demo page. This is the
-   largest unknown. Make a separate plan for it when cube files from
-   step 5 look correct in an external viewer. The repository has no 3D
+   largest unknown. Make a separate plan for it when the cube files of
+   step 5 and the OBJ files of step 6 look correct in an external
+   viewer. `Mesh` has what WebGL needs: positions, normals, and indexed
+   triangles that face out. The repository has no 3D
    rendering now: `mm-draw` writes 2D SVG.
 8. The transform from Cartesian to spherical functions for each shell,
    on top of the Cartesian integrals. Then a basis set with f
@@ -285,6 +288,27 @@ Steps 1 to 5 are done. Steps 6 to 9 are not started.
   were in `mm-qm` until step 6. `mm-qm` does not export them again:
   each type has one path.
 
+- **Marching tetrahedra, not marching cubes.** Each cube is six
+  tetrahedra on its main diagonal (the Freudenthal division). The field
+  is linear in a tetrahedron, so no case is ambiguous and the method
+  needs no table of cases. Adjacent cubes divide their shared faces the
+  same way, so the mesh has no holes. The cost is about twice as many
+  triangles as marching cubes.
+- **The winding of a triangle comes from the midpoints of its edges.**
+  A lattice value equal to the level puts a vertex on a point of the
+  lattice and can give a triangle with zero area. Its winding from its
+  own vertices is then arbitrary. The midpoints always make a triangle
+  with an area, on the same side of each corner.
+- **A point is inside if its value is larger than the level.** The
+  normals and the front of each triangle point to the lower values,
+  which is out of the density. For the negative lobe of an orbital,
+  make a volume of the negated orbital.
+- **`isosurface` takes a complete `Volume`, not a `Samples` stream.**
+  The normals use the values on both sides of a point, so a stream
+  needs three planes of the lattice in memory. A `Volume` of 100³
+  points is 8 MB, which is acceptable. Make a streaming builder if the
+  memory becomes a problem.
+
 ### What was checked
 
 - Against PySCF 2.15.0, on the 23 molecules of
@@ -299,6 +323,13 @@ Steps 1 to 5 are done. Steps 6 to 9 are not started.
   at the same points within 1 part in 10⁴, which is the precision of
   the positions and values in the file.
 - The lattice sum of the density of H₂ gives 2 electrons within 0.01.
+- The isosurface of a sphere, a torus, and the density of water at
+  0.002: each edge is in two triangles with opposite directions. The
+  Euler characteristic is 2 for the sphere and 0 for the torus. The
+  enclosed volume of the sphere agrees with 4πr³/3 within 1%, and the
+  normals agree with the radial direction. The surface of water in
+  6-31G* from `mm shape --surface` has 8248 triangles and encloses
+  21.3 Å³.
 - Not checked: f and g shells. The integral code accepts them, and the
   Boys function is tested to the order that four g functions need. No
   included basis set has f functions, so no result with them is
@@ -319,8 +350,8 @@ Steps 1 to 5 are done. Steps 6 to 9 are not started.
   occupied orbitals costs less, if lattice sampling becomes slow.
 - The eigenvalue method is Jacobi (`matrix.rs`), which is slow above
   about 200 functions.
-- There is no wasm export for the basis set, the density or the cube
-  file (step 7).
+- There is no wasm export for the basis set, the density, the cube
+  file or the mesh (step 7).
 
 ---
 

@@ -13,7 +13,8 @@ use mm_parse::molfile;
 use mm_qm::{BasisSet, BasisTable, DEBYE, Sto3g, hartree_fock_in, write_cube};
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{
-    AllAtom, CLASH_TOLERANCE, Conformer, Lattice, Vec3, WATER, add_hydrogens, clashes, surface,
+    AllAtom, CLASH_TOLERANCE, Conformer, Lattice, Vec3, Volume, WATER, add_hydrogens, clashes,
+    isosurface, surface,
 };
 
 use crate::structures::{self, Format};
@@ -60,6 +61,31 @@ struct Quantum<'a> {
     basis: Basis,
     /// The cube file for the electron density.
     density: Option<&'a Path>,
+    /// The surface of constant electron density.
+    surface: Option<Surface<'a>>,
+}
+
+/// A surface of constant electron density, for a file in the OBJ format.
+#[derive(Clone, Copy)]
+struct Surface<'a> {
+    /// The OBJ file.
+    path: &'a Path,
+    /// The electron density on the surface, in electrons per cubic bohr.
+    level: f64,
+}
+
+/// Returns the level of a surface from the text of an argument.
+///
+/// # Errors
+///
+/// Returns a message if the text is not a positive finite number.
+fn positive_level(text: &str) -> Result<f64, String> {
+    text.parse::<f64>()
+        .map_err(|e| e.to_string())
+        .and_then(|level| match level.is_finite() && level > 0.0 {
+            true => Ok(level),
+            false => Err(format!("{level} is not a positive number")),
+        })
 }
 
 /// The distance from the atoms to the faces of the lattice of a cube file,
@@ -104,6 +130,17 @@ pub struct ShapeArgs {
     /// file, in the cube format
     #[arg(long, value_name = "FILE", requires = "hartree_fock")]
     density: Option<PathBuf>,
+
+    /// Write the surface where the electron density of the Hartree–Fock
+    /// calculation has the value of --level to this file, in the
+    /// Wavefront OBJ format
+    #[arg(long, value_name = "FILE", requires = "hartree_fock")]
+    surface: Option<PathBuf>,
+
+    /// The electron density on the surface of --surface, in electrons per
+    /// cubic bohr. 0.002 gives a surface near the van der Waals surface
+    #[arg(long, default_value_t = 0.002, value_parser = positive_level, requires = "surface")]
+    level: f64,
 
     /// Write a ball-and-stick drawing of the molecule to this file, in SVG
     #[arg(short, long)]
@@ -196,6 +233,10 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
     let quantum = args.hartree_fock.then_some(Quantum {
         basis: args.basis,
         density: args.density.as_deref(),
+        surface: args.surface.as_deref().map(|path| Surface {
+            path,
+            level: args.level,
+        }),
     });
     out += &describe(&header, conformer, &name, quantum)?;
     if let Some(path) = &args.output {
@@ -251,7 +292,8 @@ fn draw(
 ///
 /// # Errors
 ///
-/// Returns a message if the cube file of `quantum` cannot be written.
+/// Returns a message if the cube file or the surface file of `quantum`
+/// cannot be written.
 fn describe(
     header: &str,
     conformer: Conformer<'_>,
@@ -417,27 +459,48 @@ fn describe(
                     extremes(&found.mulliken_charges()).unwrap_or_else(|| "none".to_owned()),
                     dipole(found.dipole())
                 );
+                if quantum.density.is_none() && quantum.surface.is_none() {
+                    return Ok(out);
+                }
+                let atoms = all_atom.as_slice().iter().copied();
+                let lattice = Lattice::around(atoms, CUBE_MARGIN, CUBE_SPACING)
+                    .map_err(|e| format!("cannot make the lattice for the density: {e}"))?;
+                let density = Volume::of(lattice, |point| found.density_at(point));
+                let [x, y, z] = lattice.counts();
                 if let Some(path) = quantum.density {
-                    let atoms = all_atom.as_slice().iter().copied();
-                    let lattice = Lattice::around(atoms, CUBE_MARGIN, CUBE_SPACING)
-                        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
                     let title = format!(
                         "{header}: electron density by Hartree-Fock in the {} basis",
                         basis.name()
                     );
+                    let mut values = density.values().iter().copied();
                     std::fs::File::create(path)
                         .map(std::io::BufWriter::new)
                         .and_then(|file| {
-                            write_cube(file, &title, found.system(), lattice, |point| {
-                                found.density_at(point)
+                            write_cube(file, &title, found.system(), lattice, |_| {
+                                values.next().expect(
+                                    "the volume has one value for each point of the lattice",
+                                )
                             })
                         })
                         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-                    let [x, y, z] = lattice.counts();
                     out += &format!(
                         "  density   written to {}, in electrons per cubic bohr at {x} × {y} × {z} \
                          points {CUBE_SPACING} Å apart\n",
                         path.display()
+                    );
+                }
+                if let Some(Surface { path, level }) = quantum.surface {
+                    let mesh = isosurface(&density, level)
+                        .map_err(|e| format!("cannot make the surface: {e}"))?;
+                    std::fs::File::create(path)
+                        .map(std::io::BufWriter::new)
+                        .and_then(|file| mesh.write_obj(file))
+                        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                    out += &format!(
+                        "  surface   written to {}, {} triangles where the density is {level} \
+                         electrons per cubic bohr\n",
+                        path.display(),
+                        mesh.triangles().len()
                     );
                 }
             }
@@ -458,6 +521,7 @@ mod tests {
         let quantum = quantum.then_some(Quantum {
             basis: Basis::Sto3g,
             density: None,
+            surface: None,
         });
         described_with(cif, quantum).unwrap()
     }
@@ -505,6 +569,8 @@ mod tests {
                 hartree_fock: false,
                 basis: Basis::Sto3g,
                 density: None,
+                surface: None,
+                level: 0.002,
                 output: None,
                 colour: Colour::Element,
                 no_hydrogens: false,
@@ -544,6 +610,7 @@ mod tests {
         let quantum = Quantum {
             basis: Basis::Pople631gStar,
             density: Some(&file),
+            surface: None,
         };
         let text = described_with(WATER_FILE, Some(quantum)).unwrap();
         assert!(
@@ -566,9 +633,46 @@ mod tests {
         let quantum = Quantum {
             basis: Basis::Sto3g,
             density: Some(&missing),
+            surface: None,
         };
         let error = described_with(WATER_FILE, Some(quantum)).unwrap_err();
         assert!(error.starts_with("cannot write "), "{error}");
+    }
+
+    #[test]
+    fn the_density_surface_goes_to_an_obj_file() {
+        let directory =
+            std::env::temp_dir().join(format!("mm-shape-surface-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let file = directory.join("water.obj");
+        let quantum = Quantum {
+            basis: Basis::Sto3g,
+            density: None,
+            surface: Some(Surface {
+                path: &file,
+                level: 0.002,
+            }),
+        };
+        let text = described_with(WATER_FILE, Some(quantum)).unwrap();
+        let obj = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_dir_all(&directory).unwrap();
+        assert!(text.contains("  surface   written to "), "{text}");
+        assert!(text.contains(" where the density is 0.002 electrons per cubic bohr\n"));
+        let triangles = obj.lines().filter(|line| line.starts_with("f ")).count();
+        assert!(
+            text.contains(&format!(", {triangles} triangles ")),
+            "{text}"
+        );
+        assert!(triangles > 100, "{triangles}");
+    }
+
+    #[test]
+    fn the_level_of_a_surface_is_a_positive_number() {
+        assert_eq!(positive_level("0.01"), Ok(0.01));
+        assert!(positive_level("0").is_err());
+        assert!(positive_level("-0.002").is_err());
+        assert!(positive_level("inf").is_err());
+        assert!(positive_level("dense").is_err());
     }
 
     #[test]

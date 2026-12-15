@@ -10,10 +10,10 @@ against RDKit, and Hartree–Fock energies against PySCF.
 |-------|------|
 | `mm-core` (`crates/core`) | Molecule representation: atoms, bonds, rings, stereochemistry, canonical ranking and symmetry classes. |
 | `mm-parse` (`crates/parse`) | Reads and writes SMILES, SMARTS, Molfile and SDF (V2000), XYZ, CIF and the PDB Chemical Component Dictionary (CCD). |
-| `mm-space` (`crates/space`) | 3D coordinates: conformers, geometry, superposition and RMSD, clashes, hydrogen placement, surfaces, and bond perception from positions. |
+| `mm-space` (`crates/space`) | 3D coordinates: conformers, geometry, superposition and RMSD, clashes, hydrogen placement, surfaces, isosurfaces of a field on a lattice, and bond perception from positions. |
 | `mm-structure` (`crates/structure`) | Reads PDB mmCIF files into one molecule with chains, residues and models. |
 | `mm-sim` (`crates/sim`) | Universal Force Field: energy, minimisation, molecular dynamics, partial charges and electrostatics. The minimiser, the integrator, the pair terms and the neighbour list are traits that you can replace. |
-| `mm-qm` (`crates/qm`) | Restricted Hartree–Fock in the STO-3G, 6-31G and 6-31G* basis sets for hydrogen to argon, or in a basis set from a table. The electron density and the orbitals on a lattice, and cube files. The basis set, the integrals and the destination of the lattice values are traits that you can replace. This crate is a demonstration. |
+| `mm-qm` (`crates/qm`) | Restricted Hartree–Fock in the STO-3G, 6-31G and 6-31G* basis sets for hydrogen to argon, or in a basis set from a table. The electron density and the orbitals on a lattice, cube files, and surfaces of constant density. The basis set, the integrals and the destination of the lattice values are traits that you can replace. This crate is a demonstration. |
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
@@ -666,11 +666,11 @@ let settled = minimise((&mut uff, &mut coulomb), glycine.positions(), Limits::de
 assert!(Conformer::new(glycine.molecule(), &settled.positions).is_ok());
 ```
 
-Calculate the electron density and an orbital in a larger basis set, and write a cube file (`mm-qm`):
+Calculate the electron density and an orbital in a larger basis set, make the surface of the density, and write a cube file (`mm-qm`, `mm-space`):
 
 ```rust
 use mm_qm::{BasisTable, Limits, hartree_fock_in, write_cube};
-use mm_space::{Conformer, Lattice, Point3, Positions, Volume, add_hydrogens};
+use mm_space::{Conformer, Lattice, Point3, Positions, Volume, add_hydrogens, isosurface};
 
 let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
 let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
@@ -695,6 +695,11 @@ let homo = found.occupied - 1;
 let orbital = Volume::of(lattice, |point| found.orbital_at(homo, point).unwrap());
 assert!(orbital.values().iter().any(|&value| value > 0.1));
 assert!(orbital.values().iter().any(|&value| value < -0.1));
+
+// The surface where the density is 0.002 electrons per cubic bohr, as
+// triangles. `Mesh::write_obj` writes it to a file in the OBJ format.
+let surface = isosurface(&density, 0.002).unwrap();
+assert!(surface.triangles().len() > 1000);
 
 // A cube file of the density. `std::fs::File` is the usual destination.
 let mut file = Vec::new();
@@ -1232,10 +1237,10 @@ Hartree–Fock in the STO-3G basis
 drawn to alanine.svg
 ```
 
-`--basis` selects a larger basis set. `--density` writes the electron density to a cube file, which molecule viewers draw as a surface:
+`--basis` selects a larger basis set. `--density` writes the electron density to a cube file, which molecule viewers draw as a surface. `--surface` writes that surface as triangles in the OBJ format, which most 3D viewers read. `--level` sets the density on the surface:
 
 ```console
-$ mm shape HOH.cif --hartree-fock --basis '6-31g*' --density water.cube
+$ mm shape HOH.cif --hartree-fock --basis '6-31g*' --density water.cube --surface water.obj
 HOH  WATER
 H2O, 3 atoms
 size      1.6 × 0.6 × 0.0 Å between the atoms furthest apart each way
@@ -1248,6 +1253,7 @@ Hartree–Fock in the 6-31G* basis
   orbitals  5 of 19 filled; the highest filled at -0.496 hartree and the lowest empty at +0.209
   charges   from -0.87 on O to +0.44 on H1, as Mulliken shares them; dipole 2.19 D
   density   written to water.cube, in electrons per cubic bohr at 34 × 31 × 39 points 0.2 Å apart
+  surface   written to water.obj, 8248 triangles where the density is 0.002 electrons per cubic bohr
 ```
 
 When the output is a terminal, `mm draw` draws text, with the bonds in braille characters. `--format` selects SVG or text:

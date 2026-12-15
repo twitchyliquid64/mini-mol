@@ -62,8 +62,10 @@
 //! [`HartreeFock::density_at`] returns the electron density at a point and
 //! [`HartreeFock::orbital_at`] returns the value of one orbital. To
 //! calculate them on a [`Lattice`](mm_space::Lattice) of points, use
-//! [`sample`](mm_space::sample) or [`Volume::of`](mm_space::Volume::of). [`write_cube`] writes the values to a cube file, which
-//! molecule viewers display as a surface.
+//! [`sample`](mm_space::sample) or [`Volume::of`](mm_space::Volume::of).
+//! [`write_cube`] writes the values to a cube file, which molecule viewers
+//! display as a surface. [`isosurface`](mm_space::isosurface) makes a
+//! triangle mesh of that surface.
 //!
 //! # Parts that you can replace
 //!

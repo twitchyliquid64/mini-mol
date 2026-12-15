@@ -272,6 +272,46 @@ fn the_density_on_a_lattice_sums_to_the_number_of_electrons() {
 }
 
 #[test]
+fn the_density_surface_of_water_is_closed() {
+    use std::collections::HashMap;
+
+    use mm_space::{Lattice, Volume, isosurface};
+
+    let water = reference("O");
+    let found = water.solve();
+    let atoms = water.positions.as_slice().iter().copied();
+    let lattice = Lattice::around(atoms, 3.0, 0.2).unwrap();
+    let volume = Volume::of(lattice, |point| found.density_at(point));
+    let mesh = isosurface(&volume, 0.002).unwrap();
+    // Each edge is in two triangles, which go along it in opposite
+    // directions.
+    let edges = mesh
+        .triangles()
+        .iter()
+        .flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)])
+        .fold(HashMap::new(), |mut counts, edge| {
+            *counts.entry(edge).or_insert(0) += 1;
+            counts
+        });
+    assert!(
+        edges
+            .iter()
+            .all(|(&(a, b), &count)| count == 1 && edges.get(&(b, a)) == Some(&1))
+    );
+    // The volume inside the surface, from the divergence theorem. It is
+    // positive because the triangles face out.
+    let enclosed: f64 = mesh
+        .triangles()
+        .iter()
+        .map(|triangle| {
+            let [a, b, c] = triangle.map(|v| mesh.vertices()[v] - Point3::ORIGIN);
+            a.dot(b.cross(c)) / 6.0
+        })
+        .sum();
+    assert!((15.0..30.0).contains(&enclosed), "{enclosed}");
+}
+
+#[test]
 fn a_cube_file_contains_the_atoms_and_the_density() {
     use mm_qm::write_cube;
     use mm_space::Lattice;
