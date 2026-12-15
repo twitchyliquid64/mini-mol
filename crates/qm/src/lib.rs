@@ -1,9 +1,10 @@
 //! A demonstration implementation of ab initio quantum chemistry.
 //!
-//! [`hartree_fock`] is the only entry point. It runs a restricted
-//! Hartree–Fock calculation in the STO-3G minimal basis set. The inputs are
-//! the positions of the nuclei and the number of electrons. The method uses
-//! no parameters fitted to molecules.
+//! [`hartree_fock`] runs a restricted Hartree–Fock calculation in the
+//! STO-3G minimal basis set. The inputs are the positions of the nuclei and
+//! the number of electrons. The method uses no parameters fitted to
+//! molecules. [`hartree_fock_in`] runs the same calculation in another
+//! basis set.
 //!
 //! The result is a [`HartreeFock`]. It contains the total energy and the
 //! orbital energies. Its methods return Mulliken charges, the dipole moment
@@ -43,11 +44,24 @@
 //! `mm-sim` uses. Internally, lengths are in bohr. [`BOHR`] is one bohr in
 //! ångströms.
 //!
+//! # Basis sets
+//!
+//! A [`BasisSet`] gives the [shells](Shell) of each element. The crate
+//! includes three basis sets:
+//!
+//! - [`Sto3g`]: STO-3G, the smallest and fastest.
+//! - [`BasisTable::pople_6_31g`]: 6-31G, with two functions for each
+//!   valence orbital.
+//! - [`BasisTable::pople_6_31g_star`]: 6-31G*, which adds d functions.
+//!
+//! [`BasisTable::parse`] reads any other basis set from text in the NWChem
+//! format. To define a basis set in code, implement [`BasisSet`].
+//!
 //! # Accuracy
 //!
 //! The energy agrees with other programs to about nine decimal places for
 //! the same method and basis set. It is not an accurate energy of the
-//! molecule: the basis set is small, and Hartree–Fock does not include
+//! molecule: the basis sets are small, and Hartree–Fock does not include
 //! electron correlation. Energy differences between conformations of one
 //! molecule are approximate. Charges and dipole moments are moderately
 //! accurate.
@@ -55,8 +69,10 @@
 //! # Limitations
 //!
 //! - Closed-shell molecules only: no unpaired electrons.
-//! - Elements from hydrogen to argon only.
-//! - The STO-3G basis set only, and no method beyond Hartree–Fock.
+//! - The included basis sets cover hydrogen to argon only.
+//! - Basis functions are Cartesian Gaussians with an angular momentum of at
+//!   most [`HIGHEST_ANGULAR_MOMENTUM`].
+//! - No method beyond Hartree–Fock.
 //! - No forces on the nuclei. Therefore `mm-sim` cannot minimise or
 //!   simulate with this energy.
 
@@ -66,8 +82,11 @@ mod matrix;
 mod mcmurchie_davidson;
 mod scf;
 
-pub use basis::{BasisSet, HIGHEST_ANGULAR_MOMENTUM, InvalidShell, Primitive, Shell, Sto3g};
-pub use scf::{HartreeFock, Limits, NotComputed, hartree_fock};
+pub use basis::{
+    BasisSet, BasisTable, HIGHEST_ANGULAR_MOMENTUM, InvalidShell, InvalidTable, Primitive, Shell,
+    Sto3g,
+};
+pub use scf::{HartreeFock, Limits, NotComputed, hartree_fock, hartree_fock_in};
 
 /// One bohr, the atomic unit of length, in ångströms.
 pub const BOHR: f64 = 0.529_177_210_544;

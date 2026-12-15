@@ -6,10 +6,14 @@
 //! the shells of its atoms.
 //!
 //! [`BasisSet`] is the interface of a basis set. [`Sto3g`] is the STO-3G
-//! minimal basis set.
+//! minimal basis set. [`BasisTable`] is a basis set that is read from text.
 
 use mm_core::Element;
 use thiserror::Error;
+
+mod table;
+
+pub use table::{BasisTable, InvalidTable};
 
 /// The highest angular momentum of a [`Shell`]: 4, a g shell.
 pub const HIGHEST_ANGULAR_MOMENTUM: u8 = 4;

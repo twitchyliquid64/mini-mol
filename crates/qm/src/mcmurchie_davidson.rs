@@ -17,12 +17,22 @@
 
 use std::f64::consts::PI;
 
+use crate::basis::HIGHEST_ANGULAR_MOMENTUM;
 use crate::gaussian::Function;
 
-/// The highest total power of x, y and z in two pairs of s and p functions:
-/// one from each of the four functions.
-const HIGHEST: usize = 4;
-const SIDE: usize = HIGHEST + 1;
+/// The highest power of one coordinate in a basis function.
+const POWERS: usize = HIGHEST_ANGULAR_MOMENTUM as usize;
+/// The highest power of one coordinate in the second derivative of a basis
+/// function. The kinetic energy integral needs this power.
+const DERIVED: usize = POWERS + 2;
+/// The number of Hermite orders along one axis in the product of a basis
+/// function and the second derivative of a basis function.
+const ORDERS: usize = POWERS + DERIVED + 1;
+
+/// The Hermite expansion coefficients along one axis, indexed by the power
+/// of the first function, the power of the second function and the Hermite
+/// order.
+type Hermite = [[[f64; ORDERS]; DERIVED + 1]; POWERS + 1];
 
 /// The product of one Gaussian primitive from each of two basis functions,
 /// expanded in Hermite Gaussians about a point between the two centres.
@@ -60,7 +70,7 @@ impl Pair {
                         pa.exponent,
                         pb.exponent,
                         a.centre[k] - b.centre[k],
-                    )
+                    )[a.powers[k]][b.powers[k]]
                 });
                 let weight = pa.weight * pb.weight;
                 let mut hermite = Vec::new();
@@ -181,7 +191,8 @@ pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
             for k in 0..3 {
                 let (i, j) = (a.powers[k], b.powers[k]);
                 let q = a.centre[k] - b.centre[k];
-                let s = |j: usize| hermite(i, j, ea, eb, q)[0] * width;
+                let table = hermite(i, j + 2, ea, eb, q);
+                let s = |j: usize| table[i][j][0] * width;
                 overlap[k] = s(j);
                 // The second derivative of x^j exp(-b x²) is a sum of three
                 // terms of the same form, with powers j-2, j and j+2.
@@ -206,34 +217,44 @@ pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
 /// Returns the Hermite expansion coefficients, along one axis, of the
 /// product of a Gaussian of exponent `a` times `x^i` and a Gaussian of
 /// exponent `b` times `x^j`. `q` is the first centre minus the second.
-/// Index `t` of the result is the coefficient of the Hermite Gaussian of
-/// order `t`, for `t` up to `i + j`.
 ///
-/// Supports `i` up to 1 and `j` up to 3. This is sufficient for s and p
-/// functions and their second derivatives.
-fn hermite(i: usize, j: usize, a: f64, b: f64, q: f64) -> [f64; 6] {
-    assert!(i <= 1 && j <= 3, "no more than p functions");
+/// The result contains the coefficients for each `i` up to `highest_i` and
+/// each `j` up to `highest_j`. Element `[i][j][t]` is the coefficient of
+/// the Hermite Gaussian of order `t`. It is zero for `t` above `i + j`.
+fn hermite(highest_i: usize, highest_j: usize, a: f64, b: f64, q: f64) -> Hermite {
+    assert!(
+        highest_i <= POWERS && highest_j <= DERIVED,
+        "a shell has an angular momentum of at most {POWERS}"
+    );
     let p = a + b;
     let half = 0.5 / p;
-    // The vectors from the centre of the product to each of the two
-    // centres.
-    let (to_a, to_b) = (-b * q / p, a * q / p);
-    let mut e = [[[0.0; 6]; 4]; 2];
+    // The vectors from each of the two centres to the centre of the
+    // product.
+    let (from_a, from_b) = (-b * q / p, a * q / p);
+    // One step of the recurrence: the coefficients for a power one higher
+    // on the centre at the distance `from`.
+    let raised = |lower: &[f64; ORDERS], from: f64, highest: usize| {
+        let mut higher = [0.0; ORDERS];
+        for t in 0..=highest {
+            let below = if t > 0 { lower[t - 1] } else { 0.0 };
+            let above = lower.get(t + 1).map_or(0.0, |e| (t + 1) as f64 * e);
+            higher[t] = half * below + from * lower[t] + above;
+        }
+        higher
+    };
+    let mut e: Hermite = [[[0.0; ORDERS]; DERIVED + 1]; POWERS + 1];
     e[0][0][0] = (-a * b / p * q * q).exp();
-    for jj in 1..=j {
-        for t in 0..=jj {
-            let below = if t > 0 { e[0][jj - 1][t - 1] } else { 0.0 };
-            e[0][jj][t] =
-                half * below + to_b * e[0][jj - 1][t] + (t + 1) as f64 * e[0][jj - 1][t + 1];
+    for j in 1..=highest_j {
+        e[0][j] = raised(&e[0][j - 1], from_b, j);
+    }
+    for i in 1..=highest_i {
+        let (lower, higher) = e.split_at_mut(i);
+        let pairs = higher[0].iter_mut().zip(&lower[i - 1]);
+        for (j, (higher, lower)) in pairs.enumerate().take(highest_j + 1) {
+            *higher = raised(lower, from_a, i + j);
         }
     }
-    if i == 1 {
-        for t in 0..=j + 1 {
-            let below = if t > 0 { e[0][j][t - 1] } else { 0.0 };
-            e[1][j][t] = half * below + to_a * e[0][j][t] + (t + 1) as f64 * e[0][j][t + 1];
-        }
-    }
-    e[i][j]
+    e
 }
 
 /// A table of the integrals of Hermite Gaussians divided by the distance
@@ -243,40 +264,50 @@ fn hermite(i: usize, j: usize, a: f64, b: f64, q: f64) -> [f64; 6] {
 /// The table is a reusable workspace. Create one table and
 /// [fill](Self::fill) it for each integral, so that the millions of
 /// integrals do not each allocate a table.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Coulomb {
+    /// The number of orders along one axis in the last call to
+    /// [`fill`](Self::fill): the highest order plus one.
+    side: usize,
     /// The integrals, indexed by the order of the Boys function and then
     /// by the orders along x, y and z.
-    table: [[f64; SIDE * SIDE * SIDE]; SIDE],
+    table: Vec<f64>,
+    /// The Boys function of each order.
+    boys: Vec<f64>,
 }
 
 impl Coulomb {
     pub(crate) fn new() -> Coulomb {
-        Coulomb {
-            table: [[0.0; SIDE * SIDE * SIDE]; SIDE],
-        }
+        Coulomb::default()
     }
 
-    fn index(order: [usize; 3]) -> usize {
-        (order[0] * SIDE + order[1]) * SIDE + order[2]
+    fn index(&self, order: [usize; 3]) -> usize {
+        (order[0] * self.side + order[1]) * self.side + order[2]
     }
 
     /// Returns the integral for the Hermite Gaussian of `order` along x, y
     /// and z, from the last call to [`fill`](Self::fill).
     fn at(&self, order: [usize; 3]) -> f64 {
-        self.table[0][Coulomb::index(order)]
+        self.table[self.index(order)]
     }
 
     /// Calculates the integrals for every order whose sum is at most
     /// `highest`, for a Gaussian of `exponent`. `from` is the vector from
     /// the point to the centre of the Gaussian.
     fn fill(&mut self, highest: usize, exponent: f64, from: [f64; 3]) {
-        assert!(highest <= HIGHEST, "no more than p functions");
+        let side = highest + 1;
+        // The number of elements for one order of the Boys function.
+        let block = side * side * side;
+        self.side = side;
+        if self.table.len() < side * block {
+            self.table.resize(side * block, 0.0);
+            self.boys.resize(side, 0.0);
+        }
         let squared: f64 = from.iter().map(|x| x * x).sum();
-        let boys = boys(highest, exponent * squared);
+        boys(exponent * squared, &mut self.boys[..side]);
         let mut scale = 1.0;
-        for (row, boys) in self.table.iter_mut().zip(boys).take(highest + 1) {
-            row[0] = scale * boys;
+        for n in 0..side {
+            self.table[n * block] = scale * self.boys[n];
             scale *= -2.0 * exponent;
         }
         for sum in 1..=highest {
@@ -297,17 +328,14 @@ impl Coulomb {
                     if twice {
                         two[axis] -= 1;
                     }
-                    let (here, one, two) = (
-                        Coulomb::index([t, u, v]),
-                        Coulomb::index(one),
-                        Coulomb::index(two),
-                    );
+                    let (here, one, two) =
+                        (self.index([t, u, v]), self.index(one), self.index(two));
                     for n in 0..=highest - sum {
-                        let mut value = from[axis] * self.table[n + 1][one];
+                        let mut value = from[axis] * self.table[(n + 1) * block + one];
                         if twice {
-                            value += (order - 1) as f64 * self.table[n + 1][two];
+                            value += (order - 1) as f64 * self.table[(n + 1) * block + two];
                         }
-                        self.table[n][here] = value;
+                        self.table[n * block + here] = value;
                     }
                 }
             }
@@ -315,10 +343,10 @@ impl Coulomb {
     }
 }
 
-/// Returns the Boys function of each order from 0 to `highest` at `x`: the
-/// integral from 0 to 1 of `t^(2n) exp(-x t²)`.
-fn boys(highest: usize, x: f64) -> [f64; SIDE] {
-    let mut f = [0.0; SIDE];
+/// Calculates the Boys function at `x` for each order from 0 to the last
+/// index of `f`: the integral from 0 to 1 of `t^(2n) exp(-x t²)`.
+fn boys(x: f64, f: &mut [f64]) {
+    let highest = f.len() - 1;
     let decay = (-x).exp();
     if x < 35.0 {
         // Calculate the highest order from a series of positive terms.
@@ -343,7 +371,6 @@ fn boys(highest: usize, x: f64) -> [f64; SIDE] {
             f[n + 1] = ((2 * n + 1) as f64 * f[n] - decay) / (2.0 * x);
         }
     }
-    f
 }
 
 #[cfg(test)]
@@ -368,7 +395,9 @@ mod tests {
     #[test]
     fn the_boys_function_is_its_integral() {
         for x in [0.0, 1e-9, 0.3, 2.0, 11.0, 34.9, 35.0, 60.0, 400.0] {
-            let f = boys(HIGHEST, x);
+            // Four g functions need the Boys function up to order 16.
+            let mut f = [0.0; 17];
+            boys(x, &mut f);
             for (n, &value) in f.iter().enumerate() {
                 let expected = boys_by_sum(n, x);
                 assert!(

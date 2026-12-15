@@ -3,7 +3,10 @@
 use std::time::Instant;
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
-use mm_qm::{BOHR, DEBYE, HartreeFock, Limits, NotComputed, hartree_fock};
+use mm_qm::{
+    BOHR, BasisSet, BasisTable, DEBYE, HartreeFock, Limits, NotComputed, Sto3g, hartree_fock,
+    hartree_fock_in,
+};
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 
 /// One molecule of `tests/data/hf_reference.txt`. Every hydrogen is an
@@ -35,17 +38,25 @@ impl Reference {
         hartree_fock(self.all_atom(), Limits::default()).unwrap()
     }
 
+    fn solve_in(&self, basis: &impl BasisSet) -> HartreeFock {
+        hartree_fock_in(self.all_atom(), basis, Limits::default()).unwrap()
+    }
+
     /// Returns the point at which PySCF calculated the potential.
     fn probe(&self) -> Point3 {
         self.positions.as_slice()[0] + Vec3::new(2.5, -1.5, 1.0) * BOHR
     }
 }
 
+/// Returns the reference values in the STO-3G basis set.
 fn references() -> Vec<Reference> {
-    let text = include_str!("data/hf_reference.txt");
+    references_in(include_str!("data/hf_reference.txt"))
+}
+
+fn references_in(text: &str) -> Vec<Reference> {
     let number = |text: &str| text.parse::<f64>().unwrap();
     let mut all = Vec::new();
-    let mut lines = text.lines();
+    let mut lines = text.lines().peekable();
     while let Some(header) = lines.next() {
         let fields: Vec<&str> = header.split_whitespace().collect();
         let [
@@ -79,6 +90,9 @@ fn references() -> Vec<Reference> {
             charges.push(number(mulliken));
         }
         let orbitals = lines.next().unwrap().strip_prefix("orbitals ").unwrap();
+        // The files for the other basis sets have one more line, which the
+        // tests of the electron density use.
+        lines.next_if(|line| line.starts_with("density "));
         all.push(Reference {
             smiles: smiles.to_owned(),
             molecule: builder.build(Hydrogens::AsStated).unwrap(),
@@ -101,14 +115,13 @@ fn reference(smiles: &str) -> Reference {
         .unwrap()
 }
 
-#[test]
-fn every_reference_molecule_matches_pyscf() {
-    let references = references();
-    assert_eq!(references.len(), 23);
-    for reference in &references {
+/// Asserts that the results for every molecule of `references` in `basis`
+/// agree with the results of PySCF.
+fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
+    for reference in references {
         let name = &reference.smiles;
         let start = Instant::now();
-        let found = reference.solve();
+        let found = reference.solve_in(basis);
         println!(
             "{name}: {} functions, {} rounds, {:?}",
             found.orbital_energies.len(),
@@ -164,6 +177,29 @@ fn every_reference_molecule_matches_pyscf() {
             reference.potential
         );
     }
+}
+
+#[test]
+fn every_reference_molecule_matches_pyscf() {
+    let references = references();
+    assert_eq!(references.len(), 23);
+    assert_matches_pyscf(&references, &Sto3g);
+}
+
+#[test]
+fn every_reference_molecule_matches_pyscf_in_6_31g() {
+    // 6-31G has contractions of one, three and six primitives.
+    let references = references_in(include_str!("data/hf_reference_6-31g.txt"));
+    assert_eq!(references.len(), 23);
+    assert_matches_pyscf(&references, &BasisTable::pople_6_31g());
+}
+
+#[test]
+fn every_reference_molecule_matches_pyscf_in_6_31g_star() {
+    // 6-31G* has d functions on each atom from lithium to argon.
+    let references = references_in(include_str!("data/hf_reference_6-31g_star.txt"));
+    assert_eq!(references.len(), 23);
+    assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star());
 }
 
 #[test]

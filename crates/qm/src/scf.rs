@@ -46,8 +46,8 @@ impl Default for Limits {
 /// The reason that [`hartree_fock`] cannot run for a molecule.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum NotComputed {
-    /// The molecule has atoms of elements that the basis set does not cover
-    /// (elements after argon).
+    /// The molecule has atoms of elements that the basis set does not
+    /// cover. STO-3G covers hydrogen to argon.
     #[error("there are no basis functions for {} of the atoms", atoms.len())]
     NoBasis {
         /// The atoms, in atom order.
@@ -161,7 +161,34 @@ pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock
 
 /// Calculates the energy and orbitals of a molecule with the restricted
 /// Hartree–Fock method in `basis`.
-fn hartree_fock_in(
+///
+/// This function is [`hartree_fock`] with a basis set other than STO-3G.
+/// A larger basis set gives a lower and more accurate energy, and takes
+/// more time: the time increases as the fourth power of the number of
+/// basis functions.
+///
+/// ```
+/// use mm_qm::{BasisTable, Limits, hartree_fock, hartree_fock_in};
+/// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+///
+/// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+/// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
+/// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
+///
+/// let basis = BasisTable::pople_6_31g_star();
+/// let found = hartree_fock_in(water.all_atom(), &basis, Limits::default()).unwrap();
+/// // The oxygen has fifteen basis functions and each hydrogen has two.
+/// assert_eq!(found.orbital_energies.len(), 19);
+/// let minimal = hartree_fock(water.all_atom(), Limits::default()).unwrap();
+/// assert!(found.energy < minimal.energy - 1.0);
+/// ```
+///
+/// # Errors
+///
+/// Returns [`NotComputed`] in the same cases as [`hartree_fock`]. The
+/// elements without basis functions are the elements that `basis` does not
+/// cover.
+pub fn hartree_fock_in(
     all_atom: AllAtom<'_>,
     basis: &impl BasisSet,
     limits: Limits,
