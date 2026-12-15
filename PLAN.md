@@ -25,6 +25,8 @@ Other notes:
 
 - `docs/extended-stereo.md`: allenes, atropisomers and coordination
   geometries.
+- `docs/reactions.md`: the plan for reactions, transforms and synthesis
+  routes.
 - `docs/validation.md`: each comparison with RDKit, other programs and
   published tables, with its date, commit and result.
 
@@ -319,54 +321,16 @@ record what is already known.
 
 ### Reactions and graph editing
 
-What it is: reaction SMARTS (`reactants>>products`) applied to
-molecules to give products, and the smaller editing operations built
-on the same machinery.
+The plan is `docs/reactions.md`: the `Reaction`, `ReactionQuery` and
+`Transform` types in a new crate `mm-rxn`, reaction SMILES, search in
+reactions, the application of a transform, and the search for a
+synthesis route. Reaction SMARTS is done (`smarts::parse_reaction`).
 
-Scope:
-
-1. Reaction SMARTS and reaction SMILES in `mm-parse`. Reaction SMARTS
-   is done: `smarts::parse_reaction` reads the three parts, the atom
-   maps (as atom classes) and component grouping `(C.C)`, and
-   `tests/reaction_smarts_rdkit.rs` compares the templates with RDKit.
-   It does not check that the maps agree between the two sides. Reaction
-   SMILES is not done.
-2. A `Reaction` type: reactant templates as `Query`s, product
-   templates, and the atom map between them.
-3. `Reaction::run(&[&Molecule])`: every way that the templates match,
-   each giving a product set. Mapped atoms keep the properties that
-   the product template does not state. Unmapped product atoms are
-   created. Unmapped reactant atoms are removed. Each product carries
-   the origin of each atom.
-4. Stereo at mapped centres: kept, inverted or created, as the
-   template states.
-5. The small operations: delete a substructure, replace a
-   substructure, replace a core and return the side chains.
-6. Then, on top: Murcko scaffolds, BRICS and RECAP fragmentation,
-   R-group decomposition, and the normalisation rules of
-   `mm-standardise` rewritten as reaction SMARTS.
-
-Reaction prediction is a separate subject. `mm-react` finds the facts
-that prediction needs. The rules that use
-those facts will make their products with the machinery of this
-section.
-
-What it needs: the graph edit primitive
-`MoleculeBuilder::append_with` is the foundation. Canonical SMILES
-removes duplicate products.
-
-Design points already known:
-
-- Atom maps are not part of a `Molecule`. `Smiles::atom_class` keeps
-  them beside the molecule. Keep that shape: an `AtomMap<Option<u32>>`
-  laid over a molecule, as `Locants` is.
-- A product template can state an atom that no `Molecule` can hold
-  until its hydrogens are fixed. Decide how hydrogen counts on product
-  atoms are derived (RDKit recalculates them) before the API is drawn.
-- Wildcard atoms and attachment points (`*`, `[*:1]`) are needed for
-  side chains and scaffolds with exit vectors. `Atom` has no wildcard.
-  This is a change to `mm-core`, or a separate type for a fragment
-  with open positions. Decide it there, not in passing.
+Not in that plan, and each needs its own: wildcard atoms and attachment
+points, and the work that needs them (Murcko scaffolds, BRICS and RECAP
+fragmentation, R-group decomposition); the normalisation rules of
+`mm-standardise` rewritten as transforms; reaction prediction, which
+uses the facts that `mm-react` finds.
 
 ### Open items of fingerprints and similarity
 
