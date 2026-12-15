@@ -340,9 +340,9 @@ fn route_json(
 ///
 /// The reagents of each step are above its arrow, and the solvent and the
 /// temperature are below it. If `draw_reagents` is `false`, each reagent
-/// is written as its name. If it is `true`, each reagent that has a
-/// [`Reagent::smiles`] is drawn as a structure, and the others are
-/// written as their names. The drawings are then larger.
+/// is written as its name. If it is `true`, each reagent with a known
+/// structure is drawn as a structure, and the others are written as
+/// their names. The drawings are then larger.
 ///
 /// If `ok` is `false`, `in` is `"target"`, `"start"` or `"stock"`, and
 /// `error` gives the reason that the SMILES could not be parsed and the
