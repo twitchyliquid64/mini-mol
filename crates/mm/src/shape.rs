@@ -2,7 +2,7 @@
 //! PDB Chemical Component Dictionary, a Molfile, an SDF record or an XYZ
 //! frame), reports properties of its 3D structure, and draws it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
@@ -10,7 +10,7 @@ use mm_core::{AtomId, AtomMap, Formula, UnknownHydrogens};
 use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
-use mm_qm::{DEBYE, hartree_fock};
+use mm_qm::{BasisSet, BasisTable, DEBYE, Lattice, Sto3g, hartree_fock_in, write_cube};
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{AllAtom, CLASH_TOLERANCE, Conformer, Vec3, WATER, add_hydrogens, clashes, surface};
 
@@ -25,6 +25,47 @@ enum Colour {
     /// positive
     Charge,
 }
+
+/// The basis set of a Hartree–Fock calculation.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Basis {
+    /// The smallest basis set and the fastest calculation
+    #[value(name = "sto-3g")]
+    Sto3g,
+    /// Two functions for each valence orbital. About four times slower
+    /// than sto-3g
+    #[value(name = "6-31g")]
+    Pople631g,
+    /// 6-31g with d functions on each atom except hydrogen and helium.
+    /// About thirty times slower than sto-3g
+    #[value(name = "6-31g*")]
+    Pople631gStar,
+}
+
+impl Basis {
+    fn basis_set(self) -> Box<dyn BasisSet> {
+        match self {
+            Basis::Sto3g => Box::new(Sto3g),
+            Basis::Pople631g => Box::new(BasisTable::pople_6_31g()),
+            Basis::Pople631gStar => Box::new(BasisTable::pople_6_31g_star()),
+        }
+    }
+}
+
+/// The settings of the Hartree–Fock calculation of a report.
+#[derive(Clone, Copy)]
+struct Quantum<'a> {
+    basis: Basis,
+    /// The cube file for the electron density.
+    density: Option<&'a Path>,
+}
+
+/// The distance from the atoms to the faces of the lattice of a cube file,
+/// in ångströms. The electron density at this distance is negligible.
+const CUBE_MARGIN: f64 = 3.0;
+/// The distance between the points of the lattice of a cube file, in
+/// ångströms.
+const CUBE_SPACING: f64 = 0.2;
 
 #[derive(Args)]
 pub struct ShapeArgs {
@@ -52,6 +93,15 @@ pub struct ShapeArgs {
     /// method. The calculation is slow for more than about thirty atoms
     #[arg(long)]
     hartree_fock: bool,
+
+    /// The basis set of the Hartree–Fock calculation
+    #[arg(long, value_enum, default_value = "sto-3g", requires = "hartree_fock")]
+    basis: Basis,
+
+    /// Write the electron density of the Hartree–Fock calculation to this
+    /// file, in the cube format
+    #[arg(long, value_name = "FILE", requires = "hartree_fock")]
+    density: Option<PathBuf>,
 
     /// Write a ball-and-stick drawing of the molecule to this file, in SVG
     #[arg(short, long)]
@@ -141,7 +191,11 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
     let conformer = Conformer::new(molecule, positions).map_err(|e| format!("{file}: {e}"))?;
     let name = |id: AtomId| names[id.index()].clone();
 
-    out += &describe(&header, conformer, &name, args.hartree_fock);
+    let quantum = args.hartree_fock.then_some(Quantum {
+        basis: args.basis,
+        density: args.density.as_deref(),
+    });
+    out += &describe(&header, conformer, &name, quantum)?;
     if let Some(path) = &args.output {
         let image =
             draw(conformer, args.colour, !args.no_hydrogens).map_err(|e| format!("{file}: {e}"))?;
@@ -190,13 +244,18 @@ fn draw(
 
 /// Returns the text report for the molecule with the coordinates of
 /// `conformer`. `header` is the first line, and `atom_name` names each
-/// atom of the molecule.
+/// atom of the molecule. If `quantum` is given, the report includes a
+/// Hartree–Fock calculation.
+///
+/// # Errors
+///
+/// Returns a message if the cube file of `quantum` cannot be written.
 fn describe(
     header: &str,
     conformer: Conformer<'_>,
     atom_name: &dyn Fn(AtomId) -> String,
-    quantum: bool,
-) -> String {
+    quantum: Option<Quantum<'_>>,
+) -> Result<String, String> {
     let molecule = conformer.molecule();
     let mut out = String::new();
     out += &format!("{header}\n");
@@ -254,7 +313,7 @@ fn describe(
             }
             Err(_) => {
                 out.push_str("energy    none: not every atom's hydrogens are known\n");
-                return out;
+                return Ok(out);
             }
         },
     };
@@ -324,9 +383,10 @@ fn describe(
         dipole(charges.dipole())
     );
 
-    if quantum {
-        out.push_str("Hartree–Fock in the STO-3G basis\n");
-        match hartree_fock(all_atom, mm_qm::Limits::default()) {
+    if let Some(quantum) = quantum {
+        let basis = quantum.basis.basis_set();
+        out += &format!("Hartree–Fock in the {} basis\n", basis.name());
+        match hartree_fock_in(all_atom, basis.as_ref(), mm_qm::Limits::default()) {
             Err(e) => {
                 out += &format!("  none: {e}\n");
             }
@@ -355,10 +415,33 @@ fn describe(
                     extremes(&found.mulliken_charges()).unwrap_or_else(|| "none".to_owned()),
                     dipole(found.dipole())
                 );
+                if let Some(path) = quantum.density {
+                    let atoms = all_atom.as_slice().iter().copied();
+                    let lattice = Lattice::around(atoms, CUBE_MARGIN, CUBE_SPACING)
+                        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                    let title = format!(
+                        "{header}: electron density by Hartree-Fock in the {} basis",
+                        basis.name()
+                    );
+                    std::fs::File::create(path)
+                        .map(std::io::BufWriter::new)
+                        .and_then(|file| {
+                            write_cube(file, &title, found.system(), lattice, |point| {
+                                found.density_at(point)
+                            })
+                        })
+                        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                    let [x, y, z] = lattice.counts();
+                    out += &format!(
+                        "  density   written to {}, in electrons per cubic bohr at {x} × {y} × {z} \
+                         points {CUBE_SPACING} Å apart\n",
+                        path.display()
+                    );
+                }
             }
         }
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -370,6 +453,14 @@ mod tests {
     const ALANINE: &str = include_str!("../../parse/tests/data/ALA.cif");
 
     fn described(cif: &str, quantum: bool) -> String {
+        let quantum = quantum.then_some(Quantum {
+            basis: Basis::Sto3g,
+            density: None,
+        });
+        described_with(cif, quantum).unwrap()
+    }
+
+    fn described_with(cif: &str, quantum: Option<Quantum<'_>>) -> Result<String, String> {
         let component = &ccd::parse(cif).unwrap()[0];
         let header = format!("{}  {}", component.id(), component.name().unwrap());
         let name = |id: AtomId| component.atom_name(id).to_owned();
@@ -410,6 +501,8 @@ mod tests {
                 model: false,
                 charge: 0,
                 hartree_fock: false,
+                basis: Basis::Sto3g,
+                density: None,
                 output: None,
                 colour: Colour::Element,
                 no_hydrogens: false,
@@ -439,6 +532,41 @@ mod tests {
              empty at +0.592\n  \
                charges   from -0.36 on O to +0.18 on H1, as Mulliken shares them; dipole 1.70 D\n"
         );
+    }
+
+    #[test]
+    fn the_density_goes_to_a_cube_file_in_the_given_basis() {
+        let directory = std::env::temp_dir().join(format!("mm-shape-cube-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let file = directory.join("water.cube");
+        let quantum = Quantum {
+            basis: Basis::Pople631gStar,
+            density: Some(&file),
+        };
+        let text = described_with(WATER_FILE, Some(quantum)).unwrap();
+        assert!(
+            text.contains("Hartree–Fock in the 6-31G* basis\n"),
+            "{text}"
+        );
+        assert!(text.contains("energy    -76.0"), "{text}");
+        assert!(text.contains("  density   written to "), "{text}");
+        let cube = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_dir_all(&directory).unwrap();
+        let mut lines = cube.lines();
+        assert_eq!(
+            lines.next(),
+            Some("HOH  WATER: electron density by Hartree-Fock in the 6-31G* basis")
+        );
+        // The third line starts with the number of atoms.
+        assert_eq!(lines.nth(1).unwrap().split_whitespace().next(), Some("3"));
+
+        let missing = directory.join("water.cube");
+        let quantum = Quantum {
+            basis: Basis::Sto3g,
+            density: Some(&missing),
+        };
+        let error = described_with(WATER_FILE, Some(quantum)).unwrap_err();
+        assert!(error.starts_with("cannot write "), "{error}");
     }
 
     #[test]

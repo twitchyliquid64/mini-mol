@@ -13,7 +13,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-space` (`crates/space`) | 3D coordinates: conformers, geometry, superposition and RMSD, clashes, hydrogen placement, surfaces, and bond perception from positions. |
 | `mm-structure` (`crates/structure`) | Reads PDB mmCIF files into one molecule with chains, residues and models. |
 | `mm-sim` (`crates/sim`) | Universal Force Field: energy, minimisation, molecular dynamics, partial charges and electrostatics. The minimiser, the integrator, the pair terms and the neighbour list are traits that you can replace. |
-| `mm-qm` (`crates/qm`) | Restricted Hartree–Fock in the STO-3G basis for hydrogen to argon. This crate is a demonstration. |
+| `mm-qm` (`crates/qm`) | Restricted Hartree–Fock in the STO-3G, 6-31G and 6-31G* basis sets for hydrogen to argon, or in a basis set from a table. The electron density and the orbitals on a lattice, and cube files. The basis set, the integrals and the destination of the lattice values are traits that you can replace. This crate is a demonstration. |
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
@@ -665,6 +665,42 @@ let settled = minimise((&mut uff, &mut coulomb), glycine.positions(), Limits::de
 assert!(Conformer::new(glycine.molecule(), &settled.positions).is_ok());
 ```
 
+Calculate the electron density and an orbital in a larger basis set, and write a cube file (`mm-qm`):
+
+```rust
+use mm_qm::{BasisTable, Lattice, Limits, Volume, hartree_fock_in, write_cube};
+use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+
+let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
+let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
+
+// 6-31G* has d functions on the oxygen. `BasisTable::parse` reads another
+// basis set from a table of the Basis Set Exchange.
+let basis = BasisTable::pople_6_31g_star();
+let found = hartree_fock_in(water.all_atom(), &basis, Limits::default()).unwrap();
+assert!((found.energy - -76.01).abs() < 0.01); // hartree
+assert_eq!(found.orbital_energies.len(), 19);
+
+// A lattice of points 0.25 Å apart, to 3 Å from the atoms.
+let atoms = water.positions().as_slice().iter().copied();
+let lattice = Lattice::around(atoms, 3.0, 0.25).unwrap();
+// The electron density at each point, in electrons per cubic bohr.
+let density = Volume::of(lattice, |point| found.density_at(point));
+assert_eq!(density.values().len(), lattice.len());
+// The highest occupied orbital. Its sign differs on the two sides of the
+// plane of the molecule.
+let homo = found.occupied - 1;
+let orbital = Volume::of(lattice, |point| found.orbital_at(homo, point).unwrap());
+assert!(orbital.values().iter().any(|&value| value > 0.1));
+assert!(orbital.values().iter().any(|&value| value < -0.1));
+
+// A cube file of the density. `std::fs::File` is the usual destination.
+let mut file = Vec::new();
+write_cube(&mut file, "water", found.system(), lattice, |point| found.density_at(point)).unwrap();
+assert!(file.starts_with(b"water\n"));
+```
+
 ### Biomolecules
 
 `mm-bio` recognises peptides, nucleic acids, sugars and lipids, and builds peptides and nucleic acids from a sequence. Its crate docs list what it recognises.
@@ -1124,6 +1160,24 @@ Hartree–Fock in the STO-3G basis
   orbitals  24 of 37 filled; the highest filled at -0.323 hartree and the lowest empty at +0.318
   charges   from -0.40 on N to +0.33 on C, as Mulliken shares them; dipole 1.98 D
 drawn to alanine.svg
+```
+
+`--basis` selects a larger basis set. `--density` writes the electron density to a cube file, which molecule viewers draw as a surface:
+
+```console
+$ mm shape HOH.cif --hartree-fock --basis '6-31g*' --density water.cube
+HOH  WATER
+H2O, 3 atoms
+size      1.6 × 0.6 × 0.0 Å between the atoms furthest apart each way
+surface   115 Å² that water can reach
+clashes   none
+energy    0.7 kcal/mol by UFF: bonds 0.6, angles 0.1, torsions 0.0, inversions 0.0, van der Waals 0.0
+charges   from -0.41 on O to +0.21 on H1, by Gasteiger's method; dipole 1.14 D
+Hartree–Fock in the 6-31G* basis
+  energy    -76.009894 hartree after 10 rounds
+  orbitals  5 of 19 filled; the highest filled at -0.496 hartree and the lowest empty at +0.209
+  charges   from -0.87 on O to +0.44 on H1, as Mulliken shares them; dipole 2.19 D
+  density   written to water.cube, in electrons per cubic bohr at 34 × 31 × 39 points 0.2 Å apart
 ```
 
 When the output is a terminal, `mm draw` draws text, with the bonds in braille characters. `--format` selects SVG or text:
