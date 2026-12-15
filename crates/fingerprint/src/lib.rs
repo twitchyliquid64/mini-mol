@@ -36,6 +36,7 @@ mod error;
 mod features;
 mod generator;
 mod hash;
+mod maccs;
 mod morgan;
 mod pairs;
 mod prepared;
@@ -44,6 +45,7 @@ mod result;
 
 pub use error::FingerprintError;
 pub use features::FeatureDefinitions;
+pub use maccs::{MACCS_SIZE, maccs};
 pub use mm_similarity::*;
 pub use morgan::{Invariants, Morgan, MorganOptions};
 pub use pairs::{AtomPairOptions, AtomPairs, TorsionOptions, Torsions, atom_codes};

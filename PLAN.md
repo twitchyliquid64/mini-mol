@@ -182,7 +182,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: fingerprints and similarity
 
-Written on 2026-12-14. Phases 0 to 4 are done.
+Written on 2026-12-14. Phases 0 to 5 are done.
 
 ### Goal
 
@@ -734,6 +734,14 @@ Fill this in as each phase ends.
   also labels the sulfoxide sulfur wrongly, gives R or S to
   pseudo-asymmetric centres (tropanes), and gives no label to
   myo-inositol.
+- Phase 5 (2026-12-14): the 136 SMARTS patterns of `MACCS.cpp` parse
+  with no change to the SMARTS parser. `maccs_rdkit.rs` compares the 167
+  bits of the 726 molecules with `MACCSkeys.GenMACCSKeys`. 715 agree.
+  The 11 others are the molecules with a different aromaticity or
+  sanitisation (azulenes, riboflavin, porphines, heme b, borazine,
+  arsole, perchlorate, pentavalent nitro), in 10 keys. Key 125 uses the
+  relevant cycles of mm-core and not RDKit's symmetrized SSSR. No
+  molecule of the test shows a difference from this.
 
 ---
 

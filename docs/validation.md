@@ -278,3 +278,7 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   sanitisation) and borazine and arsole (aromaticity). With chirality,
   14 of the 199 molecules with stereo differ because of the legacy
   stereo labels of RDKit.
+- **MACCS keys** (2026-12-14). `crates/fingerprint/tests/maccs_rdkit.rs`:
+  the 167 keys of the 726 molecules against `MACCSkeys.GenMACCSKeys`.
+  715 agree. Each of the 11 others is listed by key, with the
+  aromaticity or sanitisation difference that causes it.
