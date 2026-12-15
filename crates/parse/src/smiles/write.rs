@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, BondId, BondOrder, BondRef, BuildError, Element, Hydrogens,
-    Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens, Winding,
+    AromaticOrder, Atom, AtomId, AtomMap, BondId, BondOrder, BondRef, BuildError, Element,
+    Hydrogens, Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens, Winding,
 };
 
 /// Writes the canonical SMILES of `molecule`.
@@ -77,10 +77,44 @@ pub fn write_canonical(molecule: &Molecule) -> Result<String, UnknownHydrogens> 
 /// - **More than 99 rings open at the same time** are numbered from
 ///   `%(100)`, which [`parse`](super::parse) does not accept.
 pub fn write(molecule: &Molecule) -> String {
-    let graph = Graph::new(molecule);
-    let aromatic = written_aromatic(&graph);
-    let walk = Walk::new(&graph);
-    let mut marks = Marks::new(&graph, &aromatic, &walk);
+    write_graph(&Graph::new(molecule, None))
+}
+
+/// Writes `molecule` as SMILES, with an atom class for each atom that has
+/// one in `classes`, as in `[CH3:1]`.
+///
+/// The string is that of [`write()`], with one difference: an atom with a
+/// class is written in brackets, with its class after a colon. In a
+/// reaction SMILES, the class of an atom is its atom map.
+///
+/// ```
+/// use mm_core::AtomMap;
+/// use mm_parse::smiles;
+///
+/// let ethanol = smiles::parse("CCO")?.into_molecule();
+/// let classes: AtomMap<Option<u32>> = [None, Some(1), Some(2)].into_iter().collect();
+/// assert_eq!(smiles::write_with_classes(&ethanol, &classes), "C[CH2:1][OH:2]");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+///
+/// # Panics
+///
+/// Panics if `classes` does not have one value for each atom of
+/// `molecule`.
+pub fn write_with_classes(molecule: &Molecule, classes: &AtomMap<Option<u32>>) -> String {
+    assert_eq!(
+        classes.len(),
+        molecule.len(),
+        "the classes are for a different molecule"
+    );
+    write_graph(&Graph::new(molecule, Some(classes)))
+}
+
+/// Writes the molecule of `graph` as SMILES.
+fn write_graph(graph: &Graph<'_>) -> String {
+    let aromatic = written_aromatic(graph);
+    let walk = Walk::new(graph);
+    let mut marks = Marks::new(graph, &aromatic, &walk);
 
     let mut out = String::new();
     let mut digits = Digits::default();
@@ -109,15 +143,15 @@ pub fn write(molecule: &Molecule) -> String {
                 Step::Atom(atom) => atom,
             };
             if let Some(parent) = walk.parent[atom] {
-                out.push_str(bond_symbol(&graph, &aromatic, &mut marks, parent, atom));
+                out.push_str(bond_symbol(graph, &aromatic, &mut marks, parent, atom));
             }
-            write_atom(&mut out, &graph, &aromatic, &walk, atom);
+            write_atom(&mut out, graph, &aromatic, &walk, atom);
             for &ring in &walk.closes[atom] {
                 digits.write(&mut out, ring_digits[ring]);
             }
             for &ring in &walk.opens[atom] {
                 let (_, closer) = walk.rings[ring];
-                out.push_str(bond_symbol(&graph, &aromatic, &mut marks, atom, closer));
+                out.push_str(bond_symbol(graph, &aromatic, &mut marks, atom, closer));
                 ring_digits[ring] = digits.take();
                 digits.write(&mut out, ring_digits[ring]);
             }
@@ -142,6 +176,8 @@ pub fn write(molecule: &Molecule) -> String {
 /// The molecule with its atoms and bonds as indices.
 struct Graph<'m> {
     molecule: &'m Molecule,
+    /// The class to write for each atom, if the caller gave classes.
+    classes: Option<&'m AtomMap<Option<u32>>>,
     ids: Vec<AtomId>,
     /// For each atom, its neighbours and the bonds to them, in ascending
     /// order of neighbour index.
@@ -149,7 +185,7 @@ struct Graph<'m> {
 }
 
 impl<'m> Graph<'m> {
-    fn new(molecule: &'m Molecule) -> Graph<'m> {
+    fn new(molecule: &'m Molecule, classes: Option<&'m AtomMap<Option<u32>>>) -> Graph<'m> {
         let ids: Vec<AtomId> = molecule.atoms().map(|a| a.id()).collect();
         let mut neighbours = vec![Vec::new(); ids.len()];
         for (i, bond) in molecule.bonds().enumerate() {
@@ -162,9 +198,15 @@ impl<'m> Graph<'m> {
         }
         Graph {
             molecule,
+            classes,
             ids,
             neighbours,
         }
+    }
+
+    /// Returns the class to write for atom `i`.
+    fn class(&self, i: usize) -> Option<u32> {
+        self.classes.and_then(|classes| classes[self.ids[i]])
     }
 
     fn atom(&self, i: usize) -> Atom {
@@ -242,6 +284,7 @@ impl<'m> Graph<'m> {
         let plain = organic
             && atom.charge == 0
             && atom.isotope.is_none()
+            && self.class(i).is_none()
             && self.molecule.atom(self.ids[i]).stereo().is_none()
             && hydrogens_inferred
             && double_agrees;
@@ -533,6 +576,9 @@ fn write_atom(out: &mut String, graph: &Graph<'_>, aromatic: &Aromatic, walk: &W
         n => {
             let _ = write!(out, "{n:+}");
         }
+    }
+    if let Some(class) = graph.class(i) {
+        let _ = write!(out, ":{class}");
     }
     out.push(']');
 }

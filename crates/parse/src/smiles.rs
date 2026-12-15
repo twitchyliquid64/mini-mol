@@ -32,6 +32,10 @@
 //! [`write()`] does the reverse: it writes a [`Molecule`] as a SMILES
 //! string. [`write_canonical`] writes the canonical SMILES: one string for
 //! each molecule, independently of the order of its atoms.
+//! [`write_with_classes`] also writes atom classes.
+//!
+//! [`parse_reaction`] parses a reaction SMILES, `reactants>agents>products`,
+//! into a [`ReactionSmiles`].
 //!
 //! # Stereo
 //!
@@ -61,6 +65,7 @@
 //! explicit stack and not by recursion, so deeply nested branches cannot
 //! overflow the call stack.
 
+mod reaction;
 mod write;
 
 use std::collections::HashMap;
@@ -82,7 +87,8 @@ use nom::{
 };
 use thiserror::Error;
 
-pub use write::{write, write_canonical};
+pub use reaction::{ReactionSmiles, parse_reaction};
+pub use write::{write, write_canonical, write_with_classes};
 
 /// A molecule parsed from SMILES, with details of how the SMILES was written.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -218,6 +224,8 @@ impl Error {
 pub enum ErrorKind {
     #[error("not SMILES")]
     Syntax,
+    #[error("a reaction SMILES has exactly two '>'")]
+    ReactionParts,
     #[error("unknown element {0:?}")]
     UnknownElement(String),
     #[error("the wildcard atom * is not supported")]
