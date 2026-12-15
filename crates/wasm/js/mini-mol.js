@@ -18,6 +18,12 @@
 //   lialh4.known;                   // "lithium aluminium hydride"
 //   lialh4.roles[0];                // { name: "hydride donor", strength: "strong" }
 //
+//   const ecfp = mm.fingerprint("CCO", "morgan");
+//   ecfp.bits;                      // [80, 222, 294, 807, 1057, 1410]
+//   ecfp.info[0].environments[0];   // { atoms: [1], bonds: [], centre: 1, radius: 0 }
+//
+//   mm.similarity("CCO", "CCN").kinds[0].tanimoto; // 0.333...: Morgan
+//
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
 //
@@ -44,6 +50,12 @@ export const DEFAULT_TOLERANCE = 0.01;
 
 /** The default electrostatic term of a relaxation. */
 export const DEFAULT_ELECTROSTATICS = "screened";
+
+/**
+ * The kinds of fingerprint, in the order of their codes in
+ * `mm_fingerprint`.
+ */
+export const KINDS = ["morgan", "feature-morgan", "atom-pairs", "torsions", "maccs", "paths"];
 
 /** The codes of the electrostatic terms of `mm_relax_start`. */
 const ELECTROSTATICS = { none: 0, vacuum: 1, screened: 2 };
@@ -380,6 +392,56 @@ export class MiniMol {
     const report = this.#call("mm_reagent", input);
     if (!report.ok) {
       throw new SmilesError(report.input, report.error);
+    }
+    return report;
+  }
+
+  /**
+   * Calculates a fingerprint of the molecule of a SMILES string, with the
+   * default options of RDKit, and the atoms of the environments that set
+   * each bit. The bits are equal to those of RDKit, except where the
+   * aromaticity of Hückel's rule and RDKit's differ.
+   *
+   * @param {string} input The SMILES, as `mm` takes it: `CCO ethanol`.
+   * @param {import("./mini-mol.d.ts").Kind} [kind] The kind: `morgan` by
+   *   default.
+   * @returns {import("./mini-mol.d.ts").Fingerprint}
+   * @throws {SmilesError} If `input` is not SMILES.
+   * @throws {RangeError} If `kind` is not one of `KINDS`.
+   */
+  fingerprint(input, kind = "morgan") {
+    const code = KINDS.indexOf(kind);
+    if (code < 0) {
+      throw new RangeError(`${kind} is not a kind of fingerprint: use one of ${KINDS.join(", ")}`);
+    }
+    const report = this.#call("mm_fingerprint", input, code);
+    if (!report.ok) {
+      throw report.input === undefined
+        ? new Error(report.error)
+        : new SmilesError(report.input, report.error);
+    }
+    return report;
+  }
+
+  /**
+   * Calculates the similarity of two molecules for each kind of
+   * fingerprint, with the Tanimoto, Dice and Tversky measures. The Tversky
+   * weights are 1 and 0, so the Tversky similarity is the fraction of the
+   * bits of the first molecule that the second also has.
+   *
+   * @param {string} first The SMILES of the first molecule.
+   * @param {string} second The SMILES of the second molecule.
+   * @returns {import("./mini-mol.d.ts").Similarity}
+   * @throws {SmilesError} If `first` or `second` is not SMILES. Its `which`
+   *   is `"first"` or `"second"`.
+   */
+  similarity(first, second) {
+    const report = this.#call("mm_similarity", [first, second]);
+    if (!report.ok) {
+      if (report.input === undefined) throw new Error(report.error);
+      const error = new SmilesError(report.input, report.error);
+      error.which = report.in;
+      throw error;
     }
     return report;
   }

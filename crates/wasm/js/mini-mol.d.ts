@@ -41,6 +41,18 @@ export class MiniMol {
    */
   reagent(input: string): ReagentReport;
   /**
+   * Returns the fingerprint of `kind` (`morgan` by default) of the
+   * molecule of `input`, with the default options of RDKit, and the
+   * environments of each bit. Throws a RangeError if `kind` is not a
+   * `Kind`.
+   */
+  fingerprint(input: string, kind?: Kind): Fingerprint;
+  /**
+   * Returns the similarity of the molecules of `first` and `second` for
+   * each kind of fingerprint.
+   */
+  similarity(first: string, second: string): Similarity;
+  /**
    * Returns the 3D structure of the first component in `cif`, a CIF file
    * of the PDB Chemical Component Dictionary.
    */
@@ -285,6 +297,52 @@ export interface Found {
   truncated: boolean;
 }
 
+/** The kinds of fingerprint, in the order of `KINDS`. */
+export type Kind = "morgan" | "feature-morgan" | "atom-pairs" | "torsions" | "maccs" | "paths";
+
+/** The kinds of fingerprint. */
+export const KINDS: Kind[];
+
+/** A fingerprint of a molecule. */
+export interface Fingerprint {
+  kind: Kind;
+  /** The number of bits: 2048, or 167 for the MACCS keys. */
+  size: number;
+  /** The bits that are set, in increasing order. */
+  bits: number[];
+  /**
+   * Each bit that is set, with the environments that set it. `null` for
+   * the MACCS keys, which have no environments.
+   */
+  info: { bit: number; environments: Environment[] }[] | null;
+}
+
+/**
+ * An environment that sets a bit: its atoms and bonds. An atom pair has
+ * no bonds. A Morgan environment also has its central atom and its radius
+ * in bonds.
+ */
+export interface Environment {
+  atoms: number[];
+  bonds: number[];
+  centre?: number;
+  radius?: number;
+}
+
+/** The similarity of two molecules for each kind of fingerprint. */
+export interface Similarity {
+  kinds: {
+    kind: Kind;
+    tanimoto: number;
+    dice: number;
+    /**
+     * The Tversky similarity with the weights 1 and 0: the fraction of the
+     * bits of the first molecule that the second also has.
+     */
+    tversky: number;
+  }[];
+}
+
 /** The roles of a reagent. */
 export interface ReagentReport {
   /** The SMILES, trimmed. */
@@ -387,6 +445,11 @@ export class SmilesError extends Error {
    * the position of the error.
    */
   pointed: string;
+  /**
+   * For an error of `similarity`, the SMILES that could not be read:
+   * `"first"` or `"second"`.
+   */
+  which?: "first" | "second";
 }
 
 export interface Report {

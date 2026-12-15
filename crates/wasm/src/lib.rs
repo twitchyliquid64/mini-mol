@@ -1,7 +1,7 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has six functions and one type:
+//! The module has eight functions and one type:
 //!
 //! - [`describe()`] parses a SMILES string, a Molfile, or a peptide, DNA
 //!   or RNA sequence after a prefix such as `peptide:`, and returns
@@ -19,6 +19,10 @@
 //!   forms and the tautomers of the molecule, as JSON.
 //! - [`reagent()`] parses a SMILES string and returns the roles of the
 //!   molecule as a reagent, as JSON.
+//! - [`fingerprint()`] parses a SMILES string and returns a fingerprint
+//!   and the atoms of the environments of each bit, as JSON.
+//! - [`similarity()`] parses two SMILES strings and returns their
+//!   similarity for each kind of fingerprint, as JSON.
 //! - A [`Relaxation`] minimises the energy of a molecule from SMILES: the
 //!   Universal Force Field, with the electrostatic term of its
 //!   [`Electrostatics`]. It
@@ -33,7 +37,7 @@
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports thirteen functions and its memory. Strings are passed as
+//! host. It exports fifteen functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
@@ -57,6 +61,13 @@
 //!   the report of [`standardise()`].
 //! - `mm_reagent(ptr, len) -> ptr`: the same as `mm_describe`. Returns the
 //!   report of [`reagent()`].
+//! - `mm_fingerprint(ptr, len, kind) -> ptr`: the same as `mm_describe`,
+//!   with the code of a [`Kind`](mm_fingerprint::Kind): its index in
+//!   `Kind::ALL`, from 0 for `morgan` to 5 for `paths`. Returns the report
+//!   of [`fingerprint()`].
+//! - `mm_similarity(first_ptr, first_len, ptr, len) -> ptr`: the same as
+//!   `mm_describe`, for two SMILES strings. Returns the report of
+//!   [`similarity()`]. The caller frees both inputs.
 //! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
 //!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
 //!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2
@@ -79,6 +90,7 @@
 
 mod files;
 mod find;
+mod fingerprint;
 mod json;
 mod reagent;
 mod relax;
@@ -91,6 +103,7 @@ use std::cell::RefCell;
 
 pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
+pub use fingerprint::{fingerprint, similarity};
 pub use json::Json;
 pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
@@ -162,6 +175,59 @@ pub unsafe extern "C" fn mm_shape(ptr: *const u8, len: usize) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     leak(result(&shape(&String::from_utf8_lossy(input))))
+}
+
+/// Calls [`fingerprint()`] on the SMILES in the `len` bytes at `ptr`, with
+/// the kind whose index in `Kind::ALL` is `kind`. A code that is too large
+/// gives a report with `ok` false. The result has the same layout as the
+/// result of [`mm_describe`]. Free the result with [`mm_free`].
+///
+/// # Safety
+///
+/// `ptr` must point to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_fingerprint(ptr: *const u8, len: usize, kind: u32) -> *mut u8 {
+    // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
+    let input = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let report = match fingerprint::kind_of(kind) {
+        Some(kind) => fingerprint(&String::from_utf8_lossy(input), kind),
+        None => Json::object([
+            ("ok", false.into()),
+            ("error", format!("{kind} is not the code of a kind").into()),
+        ]),
+    };
+    leak(result(&report))
+}
+
+/// Calls [`similarity()`] with the SMILES in the `first_len` bytes at
+/// `first_ptr` and the SMILES in the `len` bytes at `ptr`. The result has
+/// the same layout as the result of [`mm_describe`]. Free the result with
+/// [`mm_free`].
+///
+/// # Safety
+///
+/// `first_ptr` must point to `first_len` bytes that can be read, and `ptr`
+/// to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_similarity(
+    first_ptr: *const u8,
+    first_len: usize,
+    ptr: *const u8,
+    len: usize,
+) -> *mut u8 {
+    // SAFETY: the caller guarantees `first_len` readable bytes at
+    // `first_ptr` and `len` readable bytes at `ptr`.
+    let (first, second) = unsafe {
+        (
+            std::slice::from_raw_parts(first_ptr, first_len),
+            std::slice::from_raw_parts(ptr, len),
+        )
+    };
+    let report = similarity(
+        &String::from_utf8_lossy(first),
+        &String::from_utf8_lossy(second),
+    );
+    leak(result(&report))
 }
 
 /// Calls [`find()`] with the SMARTS in the `pattern_len` bytes at

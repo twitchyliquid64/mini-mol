@@ -325,6 +325,7 @@ dependencies = [
  "mm-core",
  "mm-descriptors",
  "mm-draw",
+ "mm-fingerprint",
  "mm-layout",
  "mm-parse",
  "mm-query",

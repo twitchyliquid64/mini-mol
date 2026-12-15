@@ -254,6 +254,23 @@
   #reagent-drawing { flex: 0 0 220px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
   #reagent-drawing svg { width: 100%; height: 160px; }
   #reagent-facts { flex: 1 1 18em; }
+
+  #similar { margin-top: 0; }
+  #similar-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #similar-bar input { flex: 1 1 16em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+  #similar-bar input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #similar-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #similar-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  #similar-molecules { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; }
+  .similar-molecule { flex: 1 1 20em; min-width: 0; }
+  .similar-drawing { padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  .similar-drawing svg { width: 100%; height: 200px; }
+  .similar-drawing .halo { fill: var(--mark); opacity: 0; pointer-events: none; }
+  .similar-drawing .halo.on { opacity: 0.5; }
+  @media (prefers-color-scheme: dark) { .similar-drawing .halo { fill: #3d5bff; } .similar-drawing .halo.on { opacity: 0.6; } }
+  .similar-bits { margin-top: 8px; }
+  .similar-bits button.chip { font-variant-numeric: tabular-nums; }
+  .similar-bits button.chip.shared { border-style: dashed; }
   .warn { color: var(--bad); }
   .pace { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
   .pace input { width: 9em; accent-color: var(--accent); }
@@ -272,6 +289,7 @@
       <button type="button" role="tab" id="tab-relax" data-mode="relax" aria-controls="relax" aria-selected="false" tabindex="-1">relax in 3D</button>
       <button type="button" role="tab" id="tab-standard" data-mode="standard" aria-controls="standard" aria-selected="false" tabindex="-1">standardise</button>
       <button type="button" role="tab" id="tab-reagent" data-mode="reagent" aria-controls="reagent" aria-selected="false" tabindex="-1">reagent</button>
+      <button type="button" role="tab" id="tab-similar" data-mode="similar" aria-controls="similar" aria-selected="false" tabindex="-1">similarity</button>
     </nav>
   </header>
 
@@ -406,6 +424,24 @@
         <h3>Spectator ions</h3>
         <div id="reagent-spectators" class="chips"></div>
       </div>
+    </div>
+  </section>
+
+  <section id="similar" role="tabpanel" aria-labelledby="tab-similar" hidden>
+    <h2>The similarity of two molecules <small>the fingerprints of RDKit, with the Tanimoto, Dice and Tversky measures</small></h2>
+    <div id="similar-bar">
+      <input id="similar-first" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="The first molecule, as SMILES" placeholder="CC(=O)Oc1ccccc1C(=O)O">
+      <input id="similar-second" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="The second molecule, as SMILES" placeholder="OC(=O)c1ccccc1O">
+      <button class="chip" type="button" id="similar-go">compare</button>
+    </div>
+    <div id="similar-examples"></div>
+    <div id="similar-error" hidden></div>
+    <div id="similar-report" hidden>
+      <div id="similar-table"></div>
+      <p class="hint">Tversky has the weights 1 and 0: it is the fraction of the bits of the first molecule that the second also has. The bits are equal to those of RDKit with its default options, except where the aromaticity of Hückel's rule differs from RDKit's.</p>
+      <div id="similar-molecules"></div>
     </div>
   </section>
 </main>
@@ -2126,11 +2162,130 @@ const reagentPart = (() => {
   };
 })();
 
-// The page has five parts and shows one at a time. The address hash `#3d`
-// selects the second part, `#relax` the third, `#standardise` the fourth
-// and `#reagent` the fifth. Any other hash is a SMILES string for the
-// first part.
-const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise", reagent: "#reagent" };
+const SIMILAR_EXAMPLES = [
+  ["aspirin and salicylic acid", "CC(=O)Oc1ccccc1C(=O)O aspirin", "OC(=O)c1ccccc1O salicylic acid"],
+  ["paracetamol and phenacetin", "CC(=O)Nc1ccc(O)cc1 paracetamol", "CCOc1ccc(NC(C)=O)cc1 phenacetin"],
+  ["ibuprofen and naproxen", "CC(C)Cc1ccc(cc1)C(C)C(=O)O ibuprofen", "COc1ccc2cc(ccc2c1)C(C)C(=O)O naproxen"],
+  ["caffeine and theobromine", "Cn1cnc2c1c(=O)n(C)c(=O)n2C caffeine", "Cn1cnc2c1c(=O)[nH]c(=O)n2C theobromine"],
+];
+
+// The sixth part of the page: the similarity of two molecules, and the
+// Morgan bits of each with the atoms that set them.
+const similarPart = (() => {
+  let shown = false;
+
+  /** Draws the molecule of `report` in `holder`, with a halo behind each atom. Returns the halos. */
+  function drawWithHalos(holder, report) {
+    // The SVG comes from the module, which escapes every label that it draws.
+    holder.innerHTML = report.drawing.svg;
+    const svg = holder.querySelector("svg");
+    const under = document.createElementNS(SVG, "g");
+    const halos = report.atoms.map((atom) => {
+      const c = document.createElementNS(SVG, "circle");
+      c.setAttribute("cx", atom.x);
+      c.setAttribute("cy", atom.y);
+      c.setAttribute("r", report.drawing.bondLength * 0.3);
+      c.setAttribute("class", "halo");
+      return under.appendChild(c);
+    });
+    svg.prepend(under);
+    return halos;
+  }
+
+  /** Returns the drawing and the Morgan bits of one molecule. */
+  function molecule(input, fingerprint, other) {
+    const report = mm.describe(input);
+    const drawing = h("div", { class: "similar-drawing" });
+    const halos = drawWithHalos(drawing, report);
+    const note = h("p", { class: "hint" }, "Click a bit to mark the atoms of its environments. A dashed bit is set in both molecules.");
+    const shared = new Set(other.bits);
+    const buttons = fingerprint.info.map(({ bit, environments }) => {
+      const atoms = [...new Set(environments.flatMap((e) => e.atoms))];
+      const radii = [...new Set(environments.map((e) => e.radius))].sort((a, b) => a - b);
+      const button = h("button", {
+        class: shared.has(bit) ? "chip shared" : "chip",
+        type: "button",
+        title: `radius ${radii.join(", ")}: ${atoms.map((i) => report.atoms[i].label).join(" ")}`,
+      }, String(bit));
+      button.addEventListener("click", () => {
+        const on = !button.classList.contains("on");
+        for (const b of buttons) b.classList.remove("on");
+        for (const halo of halos) halo.classList.remove("on");
+        if (on) {
+          button.classList.add("on");
+          for (const i of atoms) halos[i].classList.add("on");
+        }
+      });
+      return button;
+    });
+    return h("div", { class: "similar-molecule" },
+      h("h3", null, report.name ?? report.smiles),
+      drawing,
+      h("div", { class: "similar-bits" },
+        h("p", null, `${plural(fingerprint.bits.length, "Morgan bit")} of 2048 (radius 3)`),
+        h("div", { class: "chips" }, buttons),
+        note));
+  }
+
+  function start(first, second) {
+    shown = true;
+    $("similar-error").hidden = true;
+    let similarity;
+    try {
+      similarity = mm.similarity(first, second);
+    } catch (e) {
+      if (!(e instanceof SmilesError)) throw e;
+      $("similar-error").textContent = `${e.which} molecule: ${e.pointed}`;
+      $("similar-error").hidden = false;
+      $("similar-report").hidden = true;
+      return;
+    }
+    const value = (x) => x.toFixed(3);
+    $("similar-table").replaceChildren(table(
+      ["fingerprint", "Tanimoto", "Dice", "Tversky"],
+      similarity.kinds.map((k) => h("tr", null,
+        h("td", null, k.kind), h("td", null, value(k.tanimoto)), h("td", null, value(k.dice)), h("td", null, value(k.tversky))))));
+    const a = mm.fingerprint(first, "morgan");
+    const b = mm.fingerprint(second, "morgan");
+    $("similar-molecules").replaceChildren(molecule(first, a, b), molecule(second, b, a));
+    $("similar-report").hidden = false;
+  }
+
+  const go = () => start($("similar-first").value, $("similar-second").value);
+  $("similar-go").addEventListener("click", go);
+  for (const id of ["similar-first", "similar-second"]) {
+    $(id).addEventListener("keydown", (event) => {
+      if (event.key === "Enter") go();
+    });
+  }
+  $("similar-examples").append(...SIMILAR_EXAMPLES.map(([name, first, second]) => {
+    const button = h("button", { class: "chip", type: "button" }, name);
+    button.addEventListener("click", () => {
+      $("similar-first").value = first;
+      $("similar-second").value = second;
+      start(first, second);
+    });
+    return button;
+  }));
+
+  return {
+    /** Compares the first example, if no pair is shown yet. */
+    open() {
+      if (!shown) {
+        const [, first, second] = SIMILAR_EXAMPLES[0];
+        $("similar-first").value = first;
+        $("similar-second").value = second;
+        start(first, second);
+      }
+    },
+  };
+})();
+
+// The page has six parts and shows one at a time. The address hash `#3d`
+// selects the second part, `#relax` the third, `#standardise` the fourth,
+// `#reagent` the fifth and `#similarity` the sixth. Any other hash is a
+// SMILES string for the first part.
+const HASHES = { space: "#3d", relax: "#relax", standard: "#standardise", reagent: "#reagent", similar: "#similarity" };
 
 function mode(name) {
   $("flat").hidden = name !== "flat";
@@ -2138,9 +2293,11 @@ function mode(name) {
   $("relax").hidden = name !== "relax";
   $("standard").hidden = name !== "standard";
   $("reagent").hidden = name !== "reagent";
+  $("similar").hidden = name !== "similar";
   if (name === "relax") relax.open();
   if (name === "standard") standard.open();
   if (name === "reagent") reagentPart.open();
+  if (name === "similar") similarPart.open();
   for (const tab of $("modes").children) {
     const selected = tab.dataset.mode === name;
     tab.setAttribute("aria-selected", selected);
