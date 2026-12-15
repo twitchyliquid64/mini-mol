@@ -68,6 +68,12 @@ impl Prepared {
         &self.molecule
     }
 
+    /// Returns a target for substructure search on
+    /// [`molecule`](Self::molecule).
+    pub(crate) fn target(&self) -> Target<'_> {
+        Target::new(&self.molecule).expect("the folded molecule has known hydrogen counts")
+    }
+
     /// Returns whether bond `id` of [`molecule`](Self::molecule) is
     /// aromatic.
     pub(crate) fn is_aromatic_bond(&self, id: BondId) -> bool {

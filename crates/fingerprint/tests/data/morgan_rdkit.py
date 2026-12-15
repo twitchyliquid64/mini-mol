@@ -24,7 +24,11 @@ molecule, with these columns:
   items, or "-" for a molecule with no stereo in its SMILES;
 - info: for the first 20 molecules with at least 8 atoms, the bit
   information of ECFP4 with size 2048, as items "bit:atom/radius,..."
-  separated by spaces, or "-".
+  separated by spaces, or "-";
+- features: the feature invariant of each atom, separated by commas, from
+  rdMolDescriptors.GetFeatureInvariants;
+- fcfp4: the sparse counts of FCFP4 (radius 2 with the feature invariants)
+  as "code:count" items.
 
 The test morgan_rdkit.rs compares mm-fingerprint with this file.
 """
@@ -34,6 +38,7 @@ from collections import defaultdict
 import rdkit
 from rdkit import Chem
 from rdkit.Chem import rdFingerprintGenerator as gen
+from rdkit.Chem import rdMolDescriptors
 
 HERE = pathlib.Path(__file__).resolve().parent
 SOURCE = HERE.parents[2] / "descriptors" / "tests" / "data" / "descriptors_rdkit.tsv"
@@ -94,6 +99,9 @@ for name, smiles in molecules():
     ecfp4 = gen.GetMorganGenerator(radius=2)
     small = gen.GetMorganGenerator(radius=2, fpSize=1024)
     simulated = gen.GetMorganGenerator(radius=2, countSimulation=True)
+    fcfp4 = gen.GetMorganGenerator(
+        radius=2, atomInvariantsGenerator=gen.GetMorganFeatureAtomInvGen()
+    )
     stereo = any(c in smiles for c in "@/\\")
     chiral = (
         counts(gen.GetMorganGenerator(radius=2, includeChirality=True).GetSparseCountFingerprint(mol))
@@ -113,5 +121,7 @@ for name, smiles in molecules():
         bits(simulated.GetFingerprint(mol)),
         chiral,
         explained,
+        ",".join(str(i) for i in rdMolDescriptors.GetFeatureInvariants(mol)),
+        counts(fcfp4.GetSparseCountFingerprint(mol)),
         sep="\t",
     )

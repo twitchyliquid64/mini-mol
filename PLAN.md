@@ -182,7 +182,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: fingerprints and similarity
 
-Written on 2026-12-14. Phases 0 to 2 are done.
+Written on 2026-12-14. Phases 0 to 3 are done.
 
 ### Goal
 
@@ -713,6 +713,14 @@ Fill this in as each phase ends.
   exocyclic C=C, and fused rings with quinone C=O (indanthrone,
   hypocrellin). The aromaticity class is below 1%, so by D4 the
   difference is documented and the default model stays.
+- Phase 3 (2026-12-14): the six feature definitions parse with no
+  change to the SMARTS parser. `morgan_rdkit.rs` compares the feature
+  invariant of each atom (against `rdMolDescriptors.GetFeatureInvariants`)
+  and the FCFP4 sparse counts. Every molecule that is not in
+  `DIFFERENCES` agrees. Of the molecules in the list, the invariants
+  differ for the five where RDKit does not make some atoms aromatic
+  (porphine twice, heme b, borazine, arsole) and for pentavalent nitro,
+  whose charged nitrogen matches `[#7;+]` in RDKit only.
 
 ---
 

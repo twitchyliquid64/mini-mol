@@ -31,7 +31,9 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod data;
 mod error;
+mod features;
 mod generator;
 mod hash;
 mod morgan;
@@ -40,6 +42,7 @@ mod random;
 mod result;
 
 pub use error::FingerprintError;
+pub use features::FeatureDefinitions;
 pub use mm_similarity::*;
 pub use morgan::{Invariants, Morgan, MorganOptions};
 pub use prepared::Prepared;

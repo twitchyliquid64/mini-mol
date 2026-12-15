@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use mm_algo::{CentreLabel, CipLabels, DoubleBondLabel, cip_labels};
 use mm_core::{AtomId, BondId, BondOrder, Element, Molecule};
 
+use crate::features::FeatureDefinitions;
 use crate::result::{Feature, Folding, Origin};
 use crate::{CountBounds, FingerprintError, Prepared, hash};
 
@@ -23,6 +24,9 @@ pub enum Invariants {
         /// is `true`.
         ring_membership: bool,
     },
+    /// The feature invariants of FCFP: bit `i` of the invariant is set if
+    /// the atom matches pattern `i` of the definitions.
+    Feature(FeatureDefinitions),
 }
 
 /// The options of a Morgan fingerprint.
@@ -87,6 +91,25 @@ impl MorganOptions {
     pub fn ecfp6() -> MorganOptions {
         MorganOptions::default()
     }
+
+    /// Returns the options of FCFP4: radius 2, 2048 bits, and the feature
+    /// invariants of RDKit.
+    pub fn fcfp4() -> MorganOptions {
+        MorganOptions {
+            radius: 2,
+            invariants: Invariants::Feature(FeatureDefinitions::default()),
+            ..MorganOptions::default()
+        }
+    }
+
+    /// Returns the options of FCFP6: radius 3, 2048 bits, and the feature
+    /// invariants of RDKit.
+    pub fn fcfp6() -> MorganOptions {
+        MorganOptions {
+            invariants: Invariants::Feature(FeatureDefinitions::default()),
+            ..MorganOptions::default()
+        }
+    }
 }
 
 /// A Morgan fingerprint generator.
@@ -140,6 +163,7 @@ impl Morgan {
             Invariants::Connectivity { ring_membership } => {
                 connectivity_invariants(prepared.molecule(), *ring_membership)
             }
+            Invariants::Feature(definitions) => definitions.invariants(prepared),
         }
     }
 

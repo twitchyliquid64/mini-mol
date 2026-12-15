@@ -265,3 +265,9 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   aromaticity model (51 with more aromatic bonds in mini-mol, 8 with
   more in RDKit), and 23 because mm-parse gives implicit hydrogens to a
   metal atom.
+- **Feature Morgan fingerprints** (2026-12-14). `morgan_rdkit.rs`: the
+  feature invariant of each atom and the FCFP4 sparse counts of the 726
+  molecules. They agree with RDKit for every molecule that is not in
+  `DIFFERENCES` for the Morgan columns. The invariants differ for the 5
+  molecules where RDKit does not make some atoms aromatic, and for
+  pentavalent nitro.

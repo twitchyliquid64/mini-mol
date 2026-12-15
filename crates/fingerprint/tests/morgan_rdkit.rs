@@ -21,6 +21,7 @@ const DIFFERENCES: &[(&str, &[&str], &str)] = &[
             "ecfp4_1024",
             "ecfp4_simulated",
             "info",
+            "fcfp4",
         ],
         "Hückel's rule here makes both rings of azulene aromatic, and so also the \
          bond between them. RDKit makes only the ten-atom perimeter aromatic. The \
@@ -28,39 +29,40 @@ const DIFFERENCES: &[(&str, &[&str], &str)] = &[
     ),
     (
         "azulene kekule",
-        ALL_RADII,
+        AROMATIC_BONDS,
         "The reason is the same as for azulene.",
     ),
     (
         "guaiazulene",
-        ALL_RADII,
+        AROMATIC_BONDS,
         "The reason is the same as for azulene.",
     ),
     (
         "porphine",
-        ALL_RADII,
+        AROMATIC_ATOMS,
         "Hückel's rule here makes the 16-atom macrocycle of porphine aromatic. RDKit \
-         makes 6 bonds of the macrocycle not aromatic.",
+         makes 6 bonds of the macrocycle not aromatic, and with them the four outer \
+         carbons of two pyrrole rings, so the feature `[a]` does not match them.",
     ),
     (
         "chlorophyll fragment porphine",
-        ALL_RADII,
+        AROMATIC_ATOMS,
         "The reason is the same as for porphine.",
     ),
     (
         "heme b",
-        ALL_RADII,
+        AROMATIC_ATOMS,
         "The reason is the same as for porphine.",
     ),
     (
         "borazine",
-        ALL_RADII,
+        AROMATIC_ATOMS,
         "Hückel's rule here makes the ring of borazine aromatic. RDKit does not, \
          because it has no aromatic boron with three bonds in a ring.",
     ),
     (
         "arsole",
-        ALL_RADII,
+        AROMATIC_ATOMS,
         "Hückel's rule here makes the ring of arsole aromatic. RDKit does not.",
     ),
     (
@@ -73,6 +75,7 @@ const DIFFERENCES: &[(&str, &[&str], &str)] = &[
             "ecfp4_1024",
             "ecfp4_simulated",
             "chiral",
+            "fcfp4",
         ],
         "Hückel's rule here makes one more bond of the isoalloxazine aromatic than \
          RDKit does.",
@@ -85,9 +88,20 @@ const DIFFERENCES: &[(&str, &[&str], &str)] = &[
     ),
     (
         "nitro pentavalent",
-        EVERY_RADIUS,
+        &[
+            "r0",
+            "r1",
+            "r2",
+            "r3",
+            "ecfp4_2048",
+            "ecfp4_1024",
+            "ecfp4_simulated",
+            "features",
+            "fcfp4",
+        ],
         "RDKit's sanitisation writes N(=O)=O as the charge-separated nitro group \
-         [N+](=O)[O-]. mini-mol keeps the five bonds of nitrogen.",
+         [N+](=O)[O-]. mini-mol keeps the five bonds of nitrogen. The charged \
+         nitrogen then matches the basic feature `[#7;+]` in RDKit only.",
     ),
     ("simvastatin", CHIRAL, LEGACY_LABELS),
     ("pravastatin", CHIRAL, LEGACY_LABELS),
@@ -99,15 +113,30 @@ const DIFFERENCES: &[(&str, &[&str], &str)] = &[
     ("saxitoxin fragment", CHIRAL, LEGACY_LABELS),
 ];
 
-/// The columns that differ when the aromaticity of some bonds differs: every
-/// radius from 1, and the bits.
-const ALL_RADII: &[&str] = &[
+/// The columns that differ when the aromaticity of some bonds differs:
+/// every radius from 1, the bits and FCFP4.
+const AROMATIC_BONDS: &[&str] = &[
     "r1",
     "r2",
     "r3",
     "ecfp4_2048",
     "ecfp4_1024",
     "ecfp4_simulated",
+    "fcfp4",
+];
+
+/// The columns that differ when the aromaticity of some atoms differs: the
+/// columns of [`AROMATIC_BONDS`] and the feature invariants, which test
+/// `[a]`.
+const AROMATIC_ATOMS: &[&str] = &[
+    "r1",
+    "r2",
+    "r3",
+    "ecfp4_2048",
+    "ecfp4_1024",
+    "ecfp4_simulated",
+    "features",
+    "fcfp4",
 ];
 
 /// The columns that differ when the invariants of radius 0 differ.
@@ -119,6 +148,7 @@ const EVERY_RADIUS: &[&str] = &[
     "ecfp4_2048",
     "ecfp4_1024",
     "ecfp4_simulated",
+    "fcfp4",
 ];
 
 /// The column of the sparse counts with chirality.
@@ -139,6 +169,8 @@ struct Row {
     ecfp4_simulated: &'static str,
     chiral: Option<&'static str>,
     info: Option<&'static str>,
+    features: &'static str,
+    fcfp4: &'static str,
 }
 
 fn rows() -> impl Iterator<Item = Row> {
@@ -156,9 +188,11 @@ fn rows() -> impl Iterator<Item = Row> {
                 ecfp4_simulated,
                 chiral,
                 info,
+                features,
+                fcfp4,
             ] = fields[..]
             else {
-                panic!("eight fields: {line}");
+                panic!("ten fields: {line}");
             };
             Row {
                 name,
@@ -176,6 +210,8 @@ fn rows() -> impl Iterator<Item = Row> {
                 ecfp4_simulated,
                 chiral: (chiral != "-").then_some(chiral),
                 info: (info != "-").then_some(info),
+                features,
+                fcfp4,
             }
         })
 }
@@ -288,6 +324,19 @@ fn differences(row: &Row) -> BTreeSet<&'static str> {
         && info_sets(&ecfp4.explain(&prepared).1) != expected_info(info)
     {
         found.insert("info");
+    }
+    let fcfp4 = generator(MorganOptions::fcfp4());
+    let invariants = fcfp4
+        .atom_invariants(&prepared)
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    if invariants != row.features {
+        found.insert("features");
+    }
+    if counts_text(&fcfp4.sparse_counts(&prepared)) != row.fcfp4 {
+        found.insert("fcfp4");
     }
     found
 }
