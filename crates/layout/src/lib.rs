@@ -160,6 +160,50 @@ impl<'m> Layout<'m> {
         }
     }
 
+    /// Returns a copy of this layout moved by the rigid motion that puts
+    /// each given atom nearest to its target point.
+    ///
+    /// The motion is a rotation and a translation, with a reflection if
+    /// the reflection gives a better fit. The fit minimises the sum of the
+    /// squared distances between each atom and its target. The shape of
+    /// the drawing does not change. The wedges are chosen again for the
+    /// new positions, so the drawing shows the same configurations.
+    ///
+    /// Use this to draw two related molecules in the same orientation,
+    /// such as a reactant and its product: the targets are the positions
+    /// of the corresponding atoms in the other layout.
+    ///
+    /// With no targets, the layout does not move. With one target, the
+    /// layout moves without a rotation. Targets for an atom more than one
+    /// time all count.
+    ///
+    /// ```
+    /// use mm_layout::{Point, layout};
+    ///
+    /// let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+    /// let drawn = layout(&ethanol);
+    /// let ids: Vec<_> = ethanol.atoms().map(|atom| atom.id()).collect();
+    /// // Turn the drawing so that the C–O bond is vertical.
+    /// let moved = drawn.aligned_to([(ids[1], Point::new(0.0, 0.0)), (ids[2], Point::new(0.0, 1.0))]);
+    /// let bond = moved.position(ids[2]) - moved.position(ids[1]);
+    /// assert!(bond.x.abs() < 1e-9 && bond.y > 0.0);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if an atom of `targets` does not belong to the molecule of
+    /// this layout.
+    pub fn aligned_to(&self, targets: impl IntoIterator<Item = (AtomId, Point)>) -> Layout<'m> {
+        let pairs: Vec<(Point, Point)> = targets
+            .into_iter()
+            .map(|(atom, target)| (self.position(atom), target))
+            .collect();
+        let Some(motion) = point::best_fit(&pairs) else {
+            return self.clone();
+        };
+        Layout::new(self.molecule, |atom| motion.apply(self.position(atom.id())))
+    }
+
     /// Returns the molecule of this layout.
     pub fn molecule(&self) -> &'m Molecule {
         self.molecule

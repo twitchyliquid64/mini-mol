@@ -82,13 +82,25 @@ mod bond;
 mod label;
 mod model;
 mod scene;
+mod scheme;
 mod svg;
 mod text;
 
+use mm_core::{AtomId, BondId};
 use mm_layout::Layout;
 use mm_space::Conformer;
 
 pub use model::{ModelStyle, Paint, Rgb};
+pub use scheme::{Item, Scheme, SchemeStyle, Step};
+
+/// The atoms and bonds of a molecule that get a coloured background in a
+/// drawing, for example the atoms that a reaction changes. The default
+/// highlights nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Highlight {
+    pub atoms: Vec<AtomId>,
+    pub bonds: Vec<BondId>,
+}
 
 /// The appearance of an SVG drawing. Lengths are in SVG user units, which
 /// are pixels at the natural size of the image.
@@ -167,6 +179,26 @@ pub fn svg(layout: &Layout<'_>) -> String {
 /// in the given `style`.
 pub fn svg_with(layout: &Layout<'_>, style: &SvgStyle) -> String {
     svg::svg(layout, style)
+}
+
+/// Draws a reaction scheme as an SVG document, in the default
+/// [`SchemeStyle`].
+///
+/// The items of each part of the scheme are drawn from left to right,
+/// with a plus sign between two items. The middles of the items are on
+/// one horizontal line, the axis of the row. A reaction arrow separates
+/// the parts. The items above an arrow are drawn smaller, and the lines of
+/// text below it are centred on it. Each molecule keeps the orientation of
+/// its layout. [`Layout::aligned_to`] turns a product to the orientation
+/// of its reactant.
+pub fn scheme_svg(scheme: &Scheme<'_>) -> String {
+    scheme_svg_with(scheme, &SchemeStyle::default())
+}
+
+/// Draws a reaction scheme as an SVG document, as [`scheme_svg()`] does,
+/// in the given `style`.
+pub fn scheme_svg_with(scheme: &Scheme<'_>, style: &SchemeStyle) -> String {
+    scheme::scheme_svg(scheme, style)
 }
 
 /// Draws the molecule of `layout` as text, with its atoms at the

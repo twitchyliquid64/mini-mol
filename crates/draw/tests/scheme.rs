@@ -1,0 +1,115 @@
+//! Checks the parts of a drawn reaction scheme: plus signs, arrows, the
+//! text above and below each arrow, rows and highlights.
+
+use mm_core::Molecule;
+use mm_draw::{Highlight, Item, Rgb, Scheme, SchemeStyle, Step, scheme_svg, scheme_svg_with};
+
+fn mol(smiles: &str) -> Molecule {
+    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+}
+
+fn count(haystack: &str, needle: &str) -> usize {
+    haystack.matches(needle).count()
+}
+
+#[test]
+fn two_reactants_are_joined_by_a_plus_sign_and_one_step_has_one_arrow() {
+    let (acid, amine, amide) = (mol("CC(=O)O"), mol("NCC"), mol("CC(=O)NCC"));
+    let scheme = Scheme {
+        start: vec![
+            Item::molecule(mm_layout::layout(&acid)),
+            Item::molecule(mm_layout::layout(&amine)),
+        ],
+        steps: vec![Step {
+            to: vec![Item::molecule(mm_layout::layout(&amide))],
+            ..Step::default()
+        }],
+    };
+    let image = scheme_svg(&scheme);
+    assert_eq!(count(&image, "<svg "), 1);
+    assert_eq!(count(&image, "<tspan>+</tspan>"), 1);
+    assert_eq!(count(&image, "<polygon points"), 1);
+    assert_eq!(count(&image, "<g transform="), 3);
+}
+
+#[test]
+fn the_digits_of_a_formula_are_subscripts_and_other_digits_are_not() {
+    let scheme = Scheme {
+        start: vec![Item::Text("A".to_owned())],
+        steps: vec![Step {
+            above: vec![Item::Text("Pd(PPh3)4".to_owned())],
+            below: vec!["K2CO3, 90 °C".to_owned()],
+            to: vec![Item::Text("B".to_owned())],
+        }],
+    };
+    let image = scheme_svg(&scheme);
+    // The 3 and the 4 of Pd(PPh3)4, and the 2 and the 3 of K2CO3.
+    assert_eq!(count(&image, r#"font-size="8.92">"#), 4, "{image}");
+    assert!(
+        image.contains(r#"<tspan dy="-2.81">, 90 °C</tspan>"#),
+        "{image}"
+    );
+}
+
+#[test]
+fn a_scheme_wider_than_the_largest_width_starts_each_row_with_an_arrow() {
+    let ethanol = mol("CCO");
+    let step = || Step {
+        to: vec![Item::molecule(mm_layout::layout(&ethanol))],
+        ..Step::default()
+    };
+    let scheme = Scheme {
+        start: vec![Item::molecule(mm_layout::layout(&ethanol))],
+        steps: vec![step(), step(), step()],
+    };
+    let one_row = scheme_svg(&scheme);
+    let narrow = scheme_svg_with(
+        &scheme,
+        &SchemeStyle {
+            max_width: Some(150.0),
+            ..SchemeStyle::default()
+        },
+    );
+    // An arrow is the only line with its own stroke width.
+    let arrows = |image: &str| {
+        image
+            .split("<line ")
+            .filter(|tag| tag[..tag.find('>').unwrap()].contains("stroke-width"))
+            .count()
+    };
+    assert_eq!(arrows(&one_row), 3);
+    assert_eq!(arrows(&narrow), 3);
+    // Each step is wider than 150, so each arrow begins a new row.
+    let at_left = narrow
+        .split("<line ")
+        .filter(|tag| tag.starts_with(r#"x1="0" "#))
+        .count();
+    assert_eq!(at_left, 3, "{narrow}");
+}
+
+#[test]
+fn a_highlighted_atom_and_bond_have_a_background_of_the_highlight_colour() {
+    let ethanol = mol("CCO");
+    let atoms: Vec<_> = ethanol.atoms().map(|atom| atom.id()).collect();
+    let bonds: Vec<_> = ethanol.bonds().map(|bond| bond.id()).collect();
+    let scheme = Scheme {
+        start: vec![Item::Molecule {
+            layout: mm_layout::layout(&ethanol),
+            highlight: Highlight {
+                atoms: vec![atoms[2]],
+                bonds: vec![bonds[1]],
+            },
+        }],
+        steps: Vec::new(),
+    };
+    let style = SchemeStyle {
+        highlight: Rgb(1, 2, 3),
+        ..SchemeStyle::default()
+    };
+    let image = scheme_svg_with(&scheme, &style);
+    assert!(
+        image.contains(r##"<g fill="#010203" stroke="#010203""##),
+        "{image}"
+    );
+    assert_eq!(count(&image, "<circle "), 1);
+}

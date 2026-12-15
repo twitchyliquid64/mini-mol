@@ -5,10 +5,10 @@ use std::fmt::Write as _;
 use mm_core::Element;
 use mm_layout::{Layout, Point};
 
-use crate::SvgStyle;
 use crate::bond::Shape;
 use crate::label::{Label, Level, Run, Stack};
 use crate::scene::{Pen, Placed, Rect, Scene};
+use crate::{Highlight, Rgb, SvgStyle};
 
 /// The width of a wedge at its wide end, as a fraction of the bond
 /// length.
@@ -17,6 +17,11 @@ const WEDGE_WIDTH: f64 = 0.18;
 /// The spacing between the hash lines of a hashed wedge, as a fraction
 /// of the bond length.
 const HASH_SPACING: f64 = 0.1;
+
+/// The width of the line under a highlighted bond, as a fraction of the
+/// bond length. The disc under a highlighted atom has a radius of three
+/// quarters of this width.
+const HIGHLIGHT_WIDTH: f64 = 0.36;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Anchor {
@@ -43,7 +48,24 @@ struct Type {
     colour: &'static str,
 }
 
-pub(crate) fn svg(layout: &Layout<'_>, style: &SvgStyle) -> String {
+/// A molecule drawn as SVG elements, without the document around them.
+#[derive(Debug, Clone)]
+pub(crate) struct Drawing {
+    /// The SVG elements, in image coordinates.
+    pub body: String,
+    /// The bounding rectangle of every atom and label, grown by the line
+    /// width. For a molecule with no atoms, it is the point at the origin.
+    pub extent: Rect,
+}
+
+/// Draws the molecule of `layout` as SVG elements. The atoms and bonds of
+/// `highlight` get a background of the colour `marker`.
+pub(crate) fn drawing(
+    layout: &Layout<'_>,
+    style: &SvgStyle,
+    highlight: &Highlight,
+    marker: Rgb,
+) -> Drawing {
     let pen = Pen {
         bond_length: style.bond_length,
         line_width: style.line_width,
@@ -52,15 +74,33 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &SvgStyle) -> String {
         hash_spacing: style.bond_length * HASH_SPACING,
     };
     let scene = Scene::new(layout, &pen, |label, at| typeset(label, at, style));
-
-    // The page holds all atoms and labels, plus the margin.
-    let page = scene
-        .extent
-        .unwrap_or(Rect::at(Point::default()))
-        .grown(style.padding + style.line_width);
-    let (width, height) = (page.right - page.left, page.bottom - page.top);
-
     let mut out = String::new();
+    write_highlight(&mut out, layout, style, highlight, marker);
+    write_scene(&mut out, &scene, style);
+    Drawing {
+        body: out,
+        extent: scene
+            .extent
+            .unwrap_or(Rect::at(Point::default()))
+            .grown(style.line_width),
+    }
+}
+
+pub(crate) fn svg(layout: &Layout<'_>, style: &SvgStyle) -> String {
+    let drawing = drawing(layout, style, &Highlight::default(), Rgb::WHITE);
+    // The page holds all atoms and labels, plus the margin.
+    let page = drawing.extent.grown(style.padding);
+    let mut out = String::new();
+    write_start(&mut out, page, style.background);
+    out.push_str(&drawing.body);
+    out.push_str("</svg>\n");
+    out
+}
+
+/// Writes the start tag of an SVG document that shows `page`, and a
+/// rectangle of the `background` colour, if there is one.
+pub(crate) fn write_start(out: &mut String, page: Rect, background: Option<Rgb>) {
+    let (width, height) = (page.right - page.left, page.bottom - page.top);
     let _ = writeln!(
         out,
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {} {}" width="{}" height="{}">"#,
@@ -71,7 +111,7 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &SvgStyle) -> String {
         num(width),
         num(height),
     );
-    if let Some(background) = style.background {
+    if let Some(background) = background {
         let _ = writeln!(
             out,
             r#"<rect x="{}" y="{}" width="{}" height="{}" fill="{}"/>"#,
@@ -82,6 +122,58 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &SvgStyle) -> String {
             background.css(),
         );
     }
+}
+
+/// Writes a wide line under each bond of `highlight` and a disc under
+/// each atom of `highlight`, in the colour `marker`.
+fn write_highlight(
+    out: &mut String,
+    layout: &Layout<'_>,
+    style: &SvgStyle,
+    highlight: &Highlight,
+    marker: Rgb,
+) {
+    if highlight.atoms.is_empty() && highlight.bonds.is_empty() {
+        return;
+    }
+    // Scale the points to the page and flip them, as `Scene::new` does.
+    let at = |atom| {
+        let p = layout.position(atom);
+        Point::new(p.x * style.bond_length, -p.y * style.bond_length)
+    };
+    let _ = writeln!(
+        out,
+        r#"<g fill="{0}" stroke="{0}" stroke-width="{1}" stroke-linecap="round">"#,
+        marker.css(),
+        num(style.bond_length * HIGHLIGHT_WIDTH),
+    );
+    for &bond in &highlight.bonds {
+        let (a, b) = layout.molecule().bond(bond).atoms();
+        let (from, to) = (at(a), at(b));
+        let _ = writeln!(
+            out,
+            r#"<line x1="{}" y1="{}" x2="{}" y2="{}"/>"#,
+            num(from.x),
+            num(from.y),
+            num(to.x),
+            num(to.y),
+        );
+    }
+    for &atom in &highlight.atoms {
+        let centre = at(atom);
+        let _ = writeln!(
+            out,
+            r#"<circle cx="{}" cy="{}" r="{}" stroke="none"/>"#,
+            num(centre.x),
+            num(centre.y),
+            num(style.bond_length * HIGHLIGHT_WIDTH * 0.75),
+        );
+    }
+    out.push_str("</g>\n");
+}
+
+/// Writes the bond lines, the wedges and the labels of `scene`.
+fn write_scene(out: &mut String, scene: &Scene<Type>, style: &SvgStyle) {
     if scene.shapes.iter().any(|s| matches!(s, Shape::Line(_))) {
         let _ = writeln!(
             out,
@@ -152,8 +244,6 @@ pub(crate) fn svg(layout: &Layout<'_>, style: &SvgStyle) -> String {
         }
         out.push_str("</g>\n");
     }
-    out.push_str("</svg>\n");
-    out
 }
 
 /// Returns the font size of `run`.
@@ -165,7 +255,12 @@ fn size(run: &Run, style: &SvgStyle) -> f64 {
 }
 
 fn width(run: &Run, style: &SvgStyle) -> f64 {
-    run.text.chars().map(char_width).sum::<f64>() * size(run, style)
+    text_width(&run.text, size(run, style))
+}
+
+/// Returns the approximate width of `text` at the font size `size`.
+pub(crate) fn text_width(text: &str, size: f64) -> f64 {
+    text.chars().map(char_width).sum::<f64>() * size
 }
 
 /// Returns the distance of the baseline of `run` below the baseline of

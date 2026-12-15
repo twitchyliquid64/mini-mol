@@ -691,3 +691,19 @@ fn trans_double_bonds_in_rings_are_drawn_trans() {
         assert!(quality.is_clean(), "{smiles}: {quality}");
     }
 }
+
+#[test]
+fn alignment_to_a_mirror_image_reflects_the_layout_and_keeps_the_configuration() {
+    let mol = mol("C[C@H](N)C(=O)O");
+    let drawn = layout(&mol);
+    let mirrored: Vec<_> = drawn
+        .iter()
+        .map(|(id, p)| (id, Point::new(3.0 - p.x, p.y + 2.0)))
+        .collect();
+    let aligned = drawn.aligned_to(mirrored.iter().copied());
+    for &(id, target) in &mirrored {
+        assert!(aligned.position(id).distance(target) < 1e-9);
+    }
+    let centre = &mol.stereocentres()[0];
+    assert_eq!(aligned.shown_winding(centre), Some(centre.winding()));
+}

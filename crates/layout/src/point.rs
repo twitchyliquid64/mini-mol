@@ -127,6 +127,45 @@ impl Transform {
     }
 }
 
+/// Returns the rigid motion that moves the first point of each pair
+/// nearest to its second point, in the least-squares sense. Returns `None`
+/// if `pairs` is empty.
+///
+/// The rotation that best fits two centred sets of points has the angle
+/// `atan2(Σ p × q, Σ p · q)`. The residual of that fit decreases as
+/// `hypot(Σ p · q, Σ p × q)` increases. The reflection is used only if it
+/// increases that value by more than a small tolerance. With one pair,
+/// both values are zero, so the motion is a translation.
+pub(crate) fn best_fit(pairs: &[(Point, Point)]) -> Option<Transform> {
+    if pairs.is_empty() {
+        return None;
+    }
+    let from = centroid(pairs.iter().map(|&(p, _)| p));
+    let to = centroid(pairs.iter().map(|&(_, q)| q));
+    let sums = |mirror: bool| {
+        pairs.iter().fold((0.0, 0.0), |(dot, cross), &(p, q)| {
+            let p = p - from;
+            let p = if mirror { p.mirrored() } else { p };
+            let q = q - to;
+            (dot + p.dot(q), cross + p.cross(q))
+        })
+    };
+    let (dot, cross) = sums(false);
+    let (mirror_dot, mirror_cross) = sums(true);
+    let mirror = mirror_dot.hypot(mirror_cross) > dot.hypot(cross) + 1e-6;
+    let (dot, cross) = if mirror {
+        (mirror_dot, mirror_cross)
+    } else {
+        (dot, cross)
+    };
+    Some(Transform {
+        from,
+        mirror,
+        turn: cross.atan2(dot),
+        to,
+    })
+}
+
 /// Replaces the position in `points` of each atom in `atoms` with the
 /// result of `to` for that position.
 pub(crate) fn move_atoms(
