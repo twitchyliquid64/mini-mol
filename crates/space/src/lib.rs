@@ -24,7 +24,8 @@
 //!   of a molecule as dots.
 //! - A [`Lattice`] is a regular box of points. [`sample`] calculates a
 //!   field at each point and writes the values to a [`Samples`]
-//!   destination, such as a [`Volume`] in memory.
+//!   destination, such as a [`Volume`] in memory. [`isosurface`] makes
+//!   a triangle [`Mesh`] of the surface where the field has one value.
 //! - [`bond_length`] returns the typical length of a bond, from its
 //!   elements, its order and its aromaticity.
 //! - [`guess_bonds`] guesses the bonds, bond orders and charges of atoms
@@ -44,6 +45,7 @@ mod eigen;
 mod ensemble;
 mod grid;
 mod hydrogens;
+mod isosurface;
 mod lattice;
 mod lengths;
 mod measure;
@@ -61,6 +63,7 @@ pub use conformer::{Conformer, ConformerError, Moved};
 pub use ensemble::{DifferentMolecule, Ensemble};
 pub use grid::{Grid, Near};
 pub use hydrogens::{AllAtom, HydrogensNotAtoms, WithHydrogens, add_hydrogens};
+pub use isosurface::{IsosurfaceError, Mesh, isosurface};
 pub use lattice::{Full, InvalidLattice, Lattice, Samples, Volume, sample};
 pub use lengths::bond_length;
 pub use measure::{angle, dihedral};
