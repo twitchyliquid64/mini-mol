@@ -17,6 +17,8 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
+| `mm-similarity` (`crates/similarity`) | Bit and count fingerprints, Tanimoto, Dice and Tversky similarity, search in a library, Butina clustering and MaxMin selection, as in RDKit. |
+| `mm-fingerprint` (`crates/fingerprint`) | Fingerprints with the bits of RDKit: Morgan (ECFP and FCFP), atom pairs, topological torsions, MACCS keys and the RDKit path fingerprint. |
 | `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
 | `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, acids and bases with a pKa, leaving groups, carbon environments, and the roles of a reagent. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
@@ -387,6 +389,35 @@ assert_eq!(found.sites().iter().filter(|s| s.is_charged()).count(), 1);
 // At pH 3, both nitrogens are protonated.
 let found = protonate(&piperazine, Ph::new(3.0).unwrap()).unwrap();
 assert_eq!(canonical(found.molecule()), "C1C[NH2+]CC[NH2+]1");
+```
+
+### Fingerprints and similarity
+
+`mm-fingerprint` calculates the fingerprints of RDKit's `rdFingerprintGenerator` with the same bits, except where the aromaticity differs (`docs/validation.md` lists the tests). `mm-similarity` compares them and searches many at once:
+
+```rust
+use mm_fingerprint::{Environment, Library, Measure, Morgan, MorganOptions, Prepared, tanimoto};
+
+let prepare = |s: &str| Prepared::new(&mm_parse::smiles::parse(s).unwrap().into_molecule()).unwrap();
+let ecfp4 = Morgan::new(MorganOptions::ecfp4()).unwrap();
+let aspirin = ecfp4.bits(&prepare("CC(=O)Oc1ccccc1C(=O)O"));
+let salicylic_acid = ecfp4.bits(&prepare("OC(=O)c1ccccc1O"));
+
+// The same similarity as RDKit's TanimotoSimilarity.
+assert_eq!(tanimoto(&aspirin, &salicylic_acid).unwrap(), 13.0 / 29.0);
+// The hex text of the FPS format, as RDKit's BitVectToFPSText.
+assert_eq!(aspirin.to_fps_hex().len(), 512);
+
+// The environments that set each bit.
+let (_, info) = ecfp4.explain(&prepare("CCO"));
+let Environment::Morgan { radius, .. } = &info.get(1410)[0] else { unreachable!() };
+assert_eq!(*radius, 1);
+
+// One query against many fingerprints: the best k, the most similar first.
+let paracetamol = ecfp4.bits(&prepare("CC(=O)Nc1ccc(O)cc1"));
+let library = Library::from_fingerprints(2048, [&aspirin, &salicylic_acid, &paracetamol]).unwrap();
+let best = library.best(&salicylic_acid, 2, Measure::Tanimoto).unwrap();
+assert_eq!((best[0].index, best[1].index), (1, 0));
 ```
 
 ### Three dimensions
@@ -1040,6 +1071,24 @@ $ mm protonate --sites 'NCC(=O)O glycine'
 ```
 
 ```console
+$ mm fingerprint 'CCO' morgan --radius 2 --explain
+80: radius 0 at C#2: C#2
+222: radius 1 at O#3: C#2 O#3
+294: radius 1 at C#1: C#1 C#2
+807: radius 0 at O#3: O#3
+1057: radius 0 at C#1: C#1
+1410: radius 1 at C#2: C#1 C#2 O#3
+```
+
+`mm similar` and `mm cluster` read a file of molecules (`.smi` or `.sdf`): the most similar to a query, the Butina clusters, or a diverse selection:
+
+```console
+$ mm similar 'CC(=O)Oc1ccccc1C(=O)O' drugs.smi --best 5
+$ mm cluster drugs.sdf --distance 0.6
+$ mm cluster drugs.sdf --pick 20
+```
+
+```console
 $ mm locate 'NCC(=O)N[C@@H](CO)C(=O)O' S2.OG 1.CA
 S2.OG     O#8
 1.CA      C#2
@@ -1112,6 +1161,13 @@ standard.standardised;    // "O=c1cccc[nH]1", the super parent
 standard.steps[4];        // { name: "largest_fragment", smiles: "[O-]c1ccccn1" }
 standard.tautomers.list;  // [{ smiles: ..., score: ..., svg: "<svg ..." }, ...]
 
+// A fingerprint with the environments of each bit, and the similarity of
+// two molecules for each kind of fingerprint.
+const ecfp = mm.fingerprint("CCO", "morgan");
+ecfp.bits;                // [80, 222, 294, 807, 1057, 1410]
+ecfp.info[0];             // { bit: 80, environments: [{ atoms: [1], bonds: [], centre: 1, radius: 0 }] }
+mm.similarity("CCO", "CCN").kinds[0]; // { kind: "morgan", tanimoto: 0.333..., dice: 0.5, tversky: 0.5 }
+
 // A molecule with coordinates, from the text of a CCD file: the atom
 // positions, the bonds, and the field of the partial charges.
 const atp = mm.shape(await (await fetch("https://files.rcsb.org/ligands/download/ATP.cif")).text());
@@ -1144,7 +1200,7 @@ const run = new Relaxer().relax("CC(C)Cc1ccc(cc1)C(C)C(=O)O", {
 const { frame, reason } = await run.done;    // reason: "converged", "maxSteps", "stopped", ...
 ```
 
-Build the module and serve the demo page. The page shows the properties of a molecule that you type, and a 3D view that you can rotate:
+Build the module and serve the demo page. The page shows the properties of a molecule that you type, a 3D view that you can rotate, and the similarity of two molecules with the atoms of each Morgan bit:
 
 ```console
 $ rustup target add wasm32-unknown-unknown

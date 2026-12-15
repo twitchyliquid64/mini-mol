@@ -182,7 +182,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: fingerprints and similarity
 
-Written on 2026-12-14. Phases 0 to 7 are done.
+Written on 2026-12-14. Phases 0 to 8 are done. The acceptance of the whole plan is met: see the last entry of "What was checked".
 
 ### Goal
 
@@ -321,6 +321,19 @@ The binary pickle of RDKit is not read.
 **D10. No new dependency.** Popcount is `u64::count_ones`. The Mersenne
 twister of phase 6 is written by hand, because RDKit uses parameters
 that no crate has.
+
+**D12. The molecule is not sanitised as RDKit sanitises it.** Added
+during phase 2, to be confirmed by Tom. RDKit's `MolFromSmiles` rewrites
+some groups before a generator sees them: `N(=O)=O` becomes the
+charge-separated nitro group, and the perchlorate ion becomes
+`[Cl+3]` with four `[O-]`. A generator of mini-mol uses the molecule as
+the caller gives it, as every other algorithm here does.
+`mm_standardise::cleanup` gives the same nitro group as RDKit, so a
+caller who wants the bits of RDKit for such input standardises first.
+The two molecules of the test set (pentavalent nitro, perchlorate) are
+in `DIFFERENCES` with this reason. The acceptance of the whole plan
+names only D4 and D5 as causes. This is a third cause, and the plan
+does not handle it in another way.
 
 ### What was checked before the plan
 
@@ -689,8 +702,8 @@ Fill this in as each phase ends.
 - Phase 2 (2026-12-14): `morgan_rdkit.rs` compares the sparse counts
   of radius 0 to 3, the ECFP4 bits of sizes 2048 and 1024, the bits with
   count simulation, the sparse counts with chirality (199 molecules with
-  stereo) and the bit information of 20 molecules. 705 of the 726
-  molecules agree in every column. The 21 in `DIFFERENCES`: 9 for the
+  stereo) and the bit information of 20 molecules. 707 of the 726
+  molecules agree in every column. The 19 in `DIFFERENCES`: 9 for the
   aromaticity model (the 9 molecules above), 2 that RDKit's sanitisation
   rewrites (perchlorate as `[Cl+3]` with four `[O-]`, and `CN(=O)=O` as
   the charge-separated nitro group), and 8 for the legacy chirality
@@ -767,6 +780,23 @@ Fill this in as each phase ends.
   Apple M5 Pro): one query against 1 million fingerprints of 2048 bits
   takes 6.8 ms for all similarities and 7.3 ms for the best 10. With no
   first pick, `max_min` picks item 0 first. RDKit picks a random item.
+- Phase 8 (2026-12-14): `mm fingerprint`, `mm similar` and
+  `mm cluster`. A unit test in `crates/mm/src/fingerprint.rs` checks that
+  `mm fingerprint "CCO" morgan --hex` prints the text of
+  `DataStructs.BitVectToFPSText` for the defaults of
+  `GetMorganGenerator`. The command was also run against the output of
+  RDKit by hand: equal. wasm: `mm_fingerprint` and `mm_similarity`,
+  with `fingerprint` and `similarity` in `mini-mol.js` and
+  `mini-mol.d.ts`, checked from Node. The dispatch over the six kinds is
+  `Kind` and `Generator` in `mm-fingerprint`, which the command and the
+  module share. The demo has a "similarity" tab (`#similarity`): the
+  table of the 6 kinds and 3 measures, and the Morgan bits of each
+  molecule. A click on a bit marks its atoms with the halos that the
+  page already draws behind the atoms, so `mm-draw` needs no change. A
+  headless Chrome run rendered the tab with the values of RDKit for
+  aspirin and salicylic acid. The click on a bit was not run in a
+  browser. The README has the two crates in the crate map, a Rust
+  example (a doctest), command-line and JavaScript examples.
 
 ---
 

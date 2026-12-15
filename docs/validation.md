@@ -250,8 +250,8 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   `crates/fingerprint/tests/morgan_rdkit.rs`, 726 molecules: the sparse
   counts of radius 0 to 3, the ECFP4 bits of sizes 2048 and 1024, the
   bits with count simulation, the sparse counts with chirality, and the
-  bit information of 20 molecules. 705 molecules agree in every column.
-  The 21 others: 9 for the aromaticity model, 2 that RDKit's
+  bit information of 20 molecules. 707 molecules agree in every column.
+  The 19 others: 9 for the aromaticity model, 2 that RDKit's
   sanitisation rewrites (perchlorate, pentavalent nitro), and 8 where
   the legacy stereo perception of RDKit gives a wrong R or S label to a
   centre. `properties.rs`: 10 orders of the atoms of each of 104
@@ -295,3 +295,7 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   300 molecules from RDKit. The best 10 for 20 queries, the Butina
   clusters at 3 thresholds with and without reordering, and 2 MaxMin
   selections of 30 are equal to RDKit's.
+- **`mm fingerprint --hex`** (2026-12-14). A unit test in
+  `crates/mm/src/fingerprint.rs`: `mm fingerprint "CCO" morgan --hex`
+  prints the text of `DataStructs.BitVectToFPSText` for the defaults of
+  `GetMorganGenerator`.
