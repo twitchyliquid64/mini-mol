@@ -69,4 +69,33 @@ pub enum SimilarityError {
     /// A text form is longer than the largest size.
     #[error("the text is longer than the largest fingerprint size")]
     TooLong,
+    /// A condensed matrix does not have one value for each pair of items.
+    #[error("a condensed matrix of {items} items has {expected} values, not {found}")]
+    MatrixLength {
+        /// The number of items.
+        items: usize,
+        /// The number of values that the items require.
+        expected: usize,
+        /// The number of values.
+        found: usize,
+    },
+    /// An item index is not less than the number of items.
+    #[error("item {index} is not less than the number of items {len}")]
+    ItemOutOfRange {
+        /// The index.
+        index: usize,
+        /// The number of items.
+        len: usize,
+    },
+    /// A selection asks for more items than there are.
+    #[error("cannot pick {pick} items from {len}")]
+    TooManyPicks {
+        /// The number of items to pick.
+        pick: usize,
+        /// The number of items.
+        len: usize,
+    },
+    /// A list of first picks has an item twice.
+    #[error("item {0} is twice in the first picks")]
+    DuplicatePick(usize),
 }

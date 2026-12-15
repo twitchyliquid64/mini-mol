@@ -290,3 +290,8 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   sanitisation. The unit test in `crates/fingerprint/src/random.rs`
   compares the random source of the extra bits with RDKit for 1,000
   seeds. All agree.
+- **Bulk similarity, Butina and MaxMin** (2026-12-14).
+  `crates/similarity/tests/bulk_rdkit.rs`, on the ECFP4 fingerprints of
+  300 molecules from RDKit. The best 10 for 20 queries, the Butina
+  clusters at 3 thresholds with and without reordering, and 2 MaxMin
+  selections of 30 are equal to RDKit's.

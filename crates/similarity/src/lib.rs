@@ -23,13 +23,17 @@
 //! ```
 
 mod bits;
+mod cluster;
 mod counts;
 mod error;
+mod library;
 mod measure;
 
 pub use bits::BitFingerprint;
+pub use cluster::{Cluster, CondensedMatrix, Reordering, butina, max_min};
 pub use counts::CountFingerprint;
 pub use error::SimilarityError;
+pub use library::{Hit, Library};
 pub use measure::{
     Measure, Tversky, count_dice, count_tanimoto, count_tversky, dice, tanimoto, tversky,
 };

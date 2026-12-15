@@ -182,7 +182,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: fingerprints and similarity
 
-Written on 2026-12-14. Phases 0 to 6 are done.
+Written on 2026-12-14. Phases 0 to 7 are done.
 
 ### Goal
 
@@ -757,6 +757,16 @@ Fill this in as each phase ends.
   sanitisation. Run time: 72 ms in a debug build for the slowest
   molecule (dodecahedrane, 26,144 subgraphs), and 2.3 s for the 726
   molecules with one generator. The maximum length stays at 7.
+- Phase 7 (2026-12-14): `crates/similarity/tests/bulk_rdkit.rs`, on
+  the ECFP4 fingerprints (FPS hex from RDKit) of the first 300
+  molecules. The best 10 for 20 queries (indices and similarities, with
+  no tolerance), the Butina clusters at the thresholds 0.2, 0.4 and 0.6
+  with and without reordering, and MaxMin picks of 30 from the first
+  picks 0 and 123: all equal to RDKit. Benchmark
+  (`cargo run --release -p mm-similarity --example library_search`,
+  Apple M5 Pro): one query against 1 million fingerprints of 2048 bits
+  takes 6.8 ms for all similarities and 7.3 ms for the best 10. With no
+  first pick, `max_min` picks item 0 first. RDKit picks a random item.
 
 ---
 
