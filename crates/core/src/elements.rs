@@ -13,6 +13,7 @@ use std::fmt;
 
 use crate::isotopes::isotopes;
 use crate::periodic::{Block, Group, Period};
+use crate::weights::standard_weight;
 
 /// Defines [`Element`] and its property methods from one table. All data for
 /// an element is then on one row, and is not divided between one `match` per
@@ -273,6 +274,24 @@ impl Element {
     /// carbon, 35 for chlorine.
     pub const fn most_common_isotope(self) -> u16 {
         isotopes(self).most_common
+    }
+
+    /// Returns the average atomic weight of the periodic table of RDKit, in
+    /// daltons.
+    ///
+    /// These are older IUPAC values. For 21 elements they differ from
+    /// [`Element::atomic_weight`], for example 32.067 for sulfur where
+    /// [`Element::atomic_weight`] gives 32.06. Use this value to agree with
+    /// RDKit, as the molecular weight descriptor and the mass difference of
+    /// the Morgan fingerprint do. See `crates/core/data/weights_rdkit.py`.
+    ///
+    /// ```
+    /// use mm_core::Element;
+    ///
+    /// assert_eq!(Element::Sulfur.standard_weight(), 32.067);
+    /// ```
+    pub const fn standard_weight(self) -> f64 {
+        standard_weight(self)
     }
 
     /// Returns the mass of the most abundant isotope, in daltons. An exact

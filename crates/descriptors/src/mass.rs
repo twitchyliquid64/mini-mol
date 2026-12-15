@@ -3,7 +3,6 @@
 use mm_core::{AtomRef, Element};
 
 use crate::Descriptors;
-use crate::data::weights;
 
 /// The mass of an electron, in daltons (CODATA 2018). RDKit subtracts it
 /// once for each unit of positive charge and adds it once for each unit of
@@ -19,7 +18,8 @@ impl Descriptors {
     /// the mass of that isotope. Each implicit hydrogen counts the average
     /// weight of hydrogen.
     ///
-    /// The atomic weights are those of RDKit, which are older IUPAC values.
+    /// The atomic weights are those of RDKit, which are older IUPAC values
+    /// ([`Element::standard_weight`]).
     /// [`Formula::weight`](mm_core::Formula::weight) uses
     /// [`Element::atomic_weight`] instead and ignores isotopes, so the two
     /// results can differ, for example by 0.007 for each sulfur atom.
@@ -30,9 +30,9 @@ impl Descriptors {
         self.molecule.atoms().try_fold(0.0, |sum, atom| {
             let mass = match atom.isotope {
                 Some(number) => atom.element.isotope_mass(number)?,
-                None => weights::atomic_weight(atom.element),
+                None => atom.element.standard_weight(),
             };
-            Some(sum + mass + implicit(atom) * weights::atomic_weight(Element::Hydrogen))
+            Some(sum + mass + implicit(atom) * Element::Hydrogen.standard_weight())
         })
     }
 

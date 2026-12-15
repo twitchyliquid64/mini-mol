@@ -25,6 +25,7 @@ pub mod possible;
 pub mod rings;
 pub mod stereo;
 mod view;
+mod weights;
 
 pub use atoms::Atom;
 pub use bonds::{AromaticOrder, Bond, BondEdit, BondId, BondOrder, TripleAromaticBond};
