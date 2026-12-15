@@ -1,0 +1,208 @@
+//! The search for a synthesis route, with a library of known reactions
+//! and with transforms.
+
+use mm_core::Molecule;
+use mm_parse::smiles;
+use mm_rxn::{
+    Reaction, ReactionLibrary, Route, RouteOptions, Stock, Transform, TransformSet,
+    TransformSetError, routes,
+};
+
+fn molecule(input: &str) -> Molecule {
+    smiles::parse(input).unwrap().into_molecule()
+}
+
+fn stock(molecules: &[&str]) -> Stock {
+    let molecules: Vec<Molecule> = molecules.iter().map(|m| molecule(m)).collect();
+    Stock::from_molecules(&molecules).unwrap()
+}
+
+fn library(reactions: &[&str]) -> ReactionLibrary {
+    reactions
+        .iter()
+        .map(|r| Reaction::parse(r).unwrap())
+        .collect()
+}
+
+fn keys(route: &Route) -> Vec<String> {
+    route.reactions().iter().map(|r| r.key()).collect()
+}
+
+/// Paracetamol from phenol: nitration, reduction, acetylation.
+const PARACETAMOL: &[&str] = &[
+    "Oc1ccccc1.O=N(=O)O>>Oc1ccc(cc1)N(=O)=O.O",
+    "Oc1ccc(cc1)N(=O)=O>[Pd]>Oc1ccc(N)cc1",
+    "Oc1ccc(N)cc1.CC(=O)OC(C)=O>>CC(=O)Nc1ccc(O)cc1.CC(=O)O",
+];
+
+#[test]
+fn a_molecule_of_the_stock_needs_no_reaction() {
+    let found = routes(
+        &molecule("CCO"),
+        &library(PARACETAMOL),
+        &stock(&["OCC"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(found, [Route::InStock(molecule("CCO"))]);
+}
+
+#[test]
+fn a_route_of_three_steps_is_found_in_a_library() {
+    let found = routes(
+        &molecule("CC(=O)Nc1ccc(O)cc1"),
+        &library(PARACETAMOL),
+        &stock(&["Oc1ccccc1", "O=N(=O)O", "CC(=O)OC(C)=O"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].depth(), 3);
+    let expected: Vec<String> = library(PARACETAMOL)
+        .reactions()
+        .iter()
+        .map(Reaction::key)
+        .collect();
+    assert_eq!(keys(&found[0]), expected);
+    assert_eq!(found[0].starting_molecules().len(), 3);
+}
+
+#[test]
+fn a_route_stops_at_the_first_molecule_of_the_stock() {
+    let found = routes(
+        &molecule("CC(=O)Nc1ccc(O)cc1"),
+        &library(PARACETAMOL),
+        &stock(&["Oc1ccc(N)cc1", "CC(=O)OC(C)=O", "Oc1ccccc1"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].depth(), 1);
+}
+
+#[test]
+fn no_route_is_found_if_a_reactant_cannot_be_made() {
+    let found = routes(
+        &molecule("CC(=O)Nc1ccc(O)cc1"),
+        &library(PARACETAMOL),
+        &stock(&["Oc1ccccc1", "O=N(=O)O"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert!(found.is_empty());
+}
+
+#[test]
+fn the_depth_limit_excludes_a_longer_route() {
+    let options = RouteOptions {
+        max_depth: 2,
+        ..RouteOptions::default()
+    };
+    let found = routes(
+        &molecule("CC(=O)Nc1ccc(O)cc1"),
+        &library(PARACETAMOL),
+        &stock(&["Oc1ccccc1", "O=N(=O)O", "CC(=O)OC(C)=O"]),
+        options,
+    )
+    .unwrap();
+    assert!(found.is_empty());
+}
+
+#[test]
+fn a_route_does_not_make_a_molecule_from_itself() {
+    let cycle = library(&["CC=O>>CCO", "CCO>>CC=O"]);
+    let found = routes(
+        &molecule("CCO"),
+        &cycle,
+        &stock(&["C"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert!(found.is_empty());
+}
+
+#[test]
+fn shorter_routes_come_first() {
+    let two_ways = library(&["CCBr.O>>CCO", "C=C.Br>>CCBr", "CC=O>>CCO"]);
+    let found = routes(
+        &molecule("CCO"),
+        &two_ways,
+        &stock(&["C=C", "Br", "O", "CC=O"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(found.iter().map(Route::depth).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(keys(&found[0]), ["CC=O>>CCO"]);
+}
+
+fn retro() -> TransformSet {
+    let forward = [
+        // Amide from an acid and an amine.
+        "[C:1](=[O:2])[OH].[NX3;!$(NC=O):3]>>[C:1](=[O:2])[N:3]",
+        // Ester from an acid and an alcohol.
+        "[C:1](=[O:2])[OH].[OH][CX4:3]>>[C:1](=[O:2])O[C:3]",
+    ]
+    .map(|smarts| Transform::parse(smarts).unwrap());
+    TransformSet::forward(&forward).unwrap()
+}
+
+#[test]
+fn a_route_of_two_steps_is_found_with_transforms() {
+    // An amide whose acid part is also an ester.
+    let found = routes(
+        &molecule("CCOC(=O)CCC(=O)NC"),
+        &retro(),
+        &stock(&["OC(=O)CCC(=O)O", "CCO", "CN"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert!(!found.is_empty());
+    assert!(found.iter().all(|route| route.depth() == 2));
+    let first = keys(&found[0]);
+    assert_eq!(first.len(), 2);
+    assert!(
+        first[1].ends_with(">>CCOC(=O)CCC(=O)NC") || first[1].ends_with(">>CCOC(=O)CCC(NC)=O"),
+        "{first:?}"
+    );
+}
+
+#[test]
+fn a_library_and_transforms_are_used_together() {
+    let known = library(&["C=C.O>>CCO"]);
+    let found = routes(
+        &molecule("CC(=O)OCC"),
+        &(&known, &retro()),
+        &stock(&["CC(=O)O", "C=C", "O"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(keys(&found[0]), ["C=C.O>>CCO", "CC(=O)O.CCO>>CCOC(C)=O"]);
+}
+
+#[test]
+fn a_route_is_written_as_a_tree() {
+    let found = routes(
+        &molecule("CC(=O)OCC"),
+        &retro(),
+        &stock(&["CC(=O)O", "CCO"]),
+        RouteOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        found[0].to_string(),
+        "CCOC(C)=O  (made by CC(=O)O.CCO>>CCOC(C)=O)\n  CC(=O)O  (in stock)\n  CCO  (in stock)\n"
+    );
+}
+
+#[test]
+fn a_retrosynthetic_transform_has_one_reactant_template() {
+    let forward = Transform::parse("[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]").unwrap();
+    assert_eq!(
+        TransformSet::retro([forward]).unwrap_err(),
+        TransformSetError::NotOneReactant {
+            position: 0,
+            reactants: 2
+        }
+    );
+}

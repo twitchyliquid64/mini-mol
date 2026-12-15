@@ -19,6 +19,9 @@
 //!   at the matches of a pattern.
 //! - A [`ReactionLibrary`] is a collection of reactions with an index
 //!   from each product to the reactions that make it.
+//! - [`routes`] finds the ways to make a molecule from the molecules of a
+//!   [`Stock`]. Each [`Route`] is a tree of reactions. The steps come from
+//!   a [`StepSource`]: a [`ReactionLibrary`] or a [`TransformSet`].
 //!
 //! ```
 //! use mm_rxn::Reaction;
@@ -36,6 +39,7 @@ mod edit;
 mod library;
 mod map;
 mod reaction;
+pub mod route;
 pub mod search;
 mod species;
 pub mod transform;
@@ -45,6 +49,7 @@ pub use edit::{EditError, delete_substructure, replace_substructure};
 pub use library::ReactionLibrary;
 pub use map::MapNumber;
 pub use reaction::{MappedPair, ParseError, Reaction, ReactionAtom, ReactionError, Role};
+pub use route::{Route, RouteOptions, StepSource, Stock, TransformSet, TransformSetError, routes};
 pub use search::{
     QueryParseError, ReactionMatch, ReactionMatches, ReactionQuery, ReactionQueryError,
     ReactionTarget, TemplateMatch,
