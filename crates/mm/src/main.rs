@@ -8,10 +8,12 @@ mod convert;
 mod descriptors;
 mod draw;
 mod find;
+mod fingerprint;
 mod locate;
 mod protonate;
 mod react;
 mod shape;
+mod similar;
 mod smiles;
 mod standardise;
 mod structures;
@@ -75,6 +77,32 @@ enum Command {
                       mm match 'c1ccccc1' 'c1ccc2ccccc2c1'"
     )]
     Match(find::MatchArgs),
+    /// Print the fingerprint of a SMILES string: Morgan, atom pairs, MACCS
+    #[command(
+        long_about = "Read a SMILES string and print its fingerprint: the bits that are set, one number for each bit, from 0. The kinds are those of RDKit's rdFingerprintGenerator and MACCS keys, and the bits are equal to those of RDKit with the same options: morgan (ECFP), feature-morgan (FCFP), atom-pairs, torsions, maccs and paths (the RDKit path fingerprint). An option that is not given has the default of RDKit, so morgan has radius 3 and 2048 bits.\n\n\
+                      The aromaticity comes from Hückel's rule, so a few molecules, such as azulene, have bits that differ from RDKit's. With --chirality, a stereocentre has the R or S label of the CIP rules.\n\n\
+                      With --hex, the bits are printed as the hex text of the FPS format (RDKit's BitVectToFPSText). With --counts, each code is printed with the number of environments that have it, not folded to the size. With --explain, each bit is printed with the atoms of the environments that set it. Atoms are shown as their element and their position in the order of the atoms in the SMILES, from 1.\n\n   \
+                      mm fingerprint 'CCO' morgan --hex\n   \
+                      mm fingerprint 'c1ccccc1O' morgan --radius 2 --explain\n   \
+                      mm fingerprint 'CC(=O)Oc1ccccc1C(=O)O' maccs"
+    )]
+    Fingerprint(fingerprint::FingerprintArgs),
+    /// Find the molecules of a file that are most similar to a query
+    #[command(
+        long_about = "Read a query SMILES string and a file of molecules (.smi, .sdf or .mol), and print the molecules of the file that are most similar to the query, the most similar first. Each line gives the similarity, the record number of the molecule in the file, from 1, and its title or SMILES.\n\n\
+                      The similarity compares the fingerprints of --kind (morgan by default, with the options of mm fingerprint) with --measure: Tanimoto (the default), Dice or Tversky. With --above, every molecule with at least that similarity is printed, in place of the best 10.\n\n   \
+                      mm similar 'CC(=O)Oc1ccccc1C(=O)O' drugs.smi\n   \
+                      mm similar 'c1ccccc1O' drugs.sdf --kind atom-pairs --above 0.5"
+    )]
+    Similar(similar::SimilarArgs),
+    /// Cluster the molecules of a file, or pick diverse molecules
+    #[command(
+        long_about = "Read a file of molecules (.smi, .sdf or .mol) and print the clusters of Butina's algorithm, as RDKit's Butina.ClusterData. The distance between two molecules is 1 minus the similarity of their fingerprints (--kind and --measure, as in mm similar). The molecule with the most neighbours within --distance is the centroid of the first cluster, and its neighbours join it. The next cluster starts at the molecule with the most neighbours that remains, and so on. The centroid is the first molecule of each cluster.\n\n\
+                      With --pick n, the command picks n diverse molecules in place of the clusters, as RDKit's MaxMinPicker: each next pick is the molecule that is furthest from the molecules already picked. --first gives the record number of the first pick (1 by default).\n\n   \
+                      mm cluster drugs.smi --distance 0.6\n   \
+                      mm cluster drugs.sdf --pick 20"
+    )]
+    Cluster(similar::ClusterArgs),
     /// Draw a SMILES string, as an SVG image or in the terminal
     #[command(
         long_about = "Read a SMILES string and draw the molecule as a skeletal formula: in SVG, or in text for a terminal, with the bonds as braille dots. The command calculates 2D coordinates for the drawing: rings are regular polygons and chains are zigzags. Double bonds are cis or trans as the SMILES specifies, and each tetrahedral centre with a specified chirality has a wedged or hashed bond. In text, a wedged bond is a line that becomes thicker, and a hashed bond is a dotted line.\n\n   \
@@ -144,6 +172,9 @@ fn main() -> ExitCode {
         Command::Locate(args) => locate::run(args),
         Command::React(args) => react::run(args),
         Command::Match(args) => find::run(args),
+        Command::Fingerprint(args) => fingerprint::run(args),
+        Command::Similar(args) => similar::run_similar(args),
+        Command::Cluster(args) => similar::run_cluster(args),
         Command::Draw(args) => draw::run(args),
         Command::Shape(args) => shape::run(args),
         Command::Convert(args) => convert::run(args),

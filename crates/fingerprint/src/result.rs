@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use mm_core::{AtomId, BondId};
+use mm_core::{AtomId, BondId, Molecule};
 use mm_similarity::{BitFingerprint, CountFingerprint};
 
 use crate::random::Twister;
@@ -92,6 +92,31 @@ pub enum Environment {
 }
 
 impl Environment {
+    /// Returns the atoms of the environment in `molecule`, the molecule of
+    /// the caller, in increasing order. The atoms of a path are the atoms
+    /// of its bonds.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a bond of a path is not in `molecule`, which is the case
+    /// only for an environment of a different molecule.
+    pub fn atoms(&self, molecule: &Molecule) -> Vec<AtomId> {
+        let mut atoms = match self {
+            Environment::Morgan { atoms, .. } | Environment::Torsion { atoms } => atoms.clone(),
+            Environment::AtomPair { first, second, .. } => vec![*first, *second],
+            Environment::Path { bonds } => bonds
+                .iter()
+                .flat_map(|&id| {
+                    let (a, b) = molecule.bond(id).atoms();
+                    [a, b]
+                })
+                .collect(),
+        };
+        atoms.sort_unstable();
+        atoms.dedup();
+        atoms
+    }
+
     /// Returns the environment of `origin` with the ids of the molecule of
     /// the caller.
     fn from_origin(origin: &Origin, prepared: &Prepared) -> Environment {
