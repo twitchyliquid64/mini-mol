@@ -201,6 +201,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-fingerprint"
+version = "0.0.1"
+dependencies = [
+ "mm-algo",
+ "mm-core",
+ "mm-parse",
+ "mm-query",
+ "mm-similarity",
+ "thiserror",
+]
+
+[[package]]
 name = "mm-layout"
 version = "0.0.1"
 dependencies = [
@@ -263,6 +275,13 @@ dependencies = [
  "mm-parse",
  "mm-space",
  "mm-structure",
+ "thiserror",
+]
+
+[[package]]
+name = "mm-similarity"
+version = "0.0.1"
+dependencies = [
  "thiserror",
 ]
 

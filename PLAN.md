@@ -108,9 +108,8 @@ Each crate and the workspace crates that it depends on:
 - `standardise`: `core`, `query`, `algo`, `parse`.
 - `bio`: `core`, `algo`, `parse`.
 - `react`: `core`, `algo`, `query`, `parse`.
-- `similarity` (planned): none.
-- `fingerprint` (planned): `core`, `query`, `algo`, `parse`,
-  `similarity`.
+- `similarity`: none.
+- `fingerprint`: `core`, `query`, `algo`, `parse`, `similarity`.
 - `mm`, `wasm`: most of the crates above.
 
 A new crate must not create a cycle. A dev-dependency on `mm-parse` is

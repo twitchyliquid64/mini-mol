@@ -1,0 +1,17 @@
+[package]
+name = "mm-fingerprint"
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+# Our crates
+mm-algo.workspace = true
+mm-core.workspace = true
+mm-parse.workspace = true
+mm-query.workspace = true
+mm-similarity.workspace = true

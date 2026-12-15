@@ -5,6 +5,7 @@ members = [
     "crates/core",
     "crates/descriptors",
     "crates/draw",
+    "crates/fingerprint",
     "crates/layout",
     "crates/mm",
     "crates/parse",
@@ -12,6 +13,7 @@ members = [
     "crates/react",
     "crates/query",
     "crates/sim",
+    "crates/similarity",
     "crates/space",
     "crates/standardise",
     "crates/structure",
@@ -50,12 +52,14 @@ mm-bio = { path = "crates/bio" }
 mm-core = { path = "crates/core" }
 mm-descriptors = { path = "crates/descriptors" }
 mm-draw = { path = "crates/draw" }
+mm-fingerprint = { path = "crates/fingerprint" }
 mm-layout = { path = "crates/layout" }
 mm-parse = { path = "crates/parse" }
 mm-qm = { path = "crates/qm" }
 mm-query = { path = "crates/query" }
 mm-react = { path = "crates/react" }
 mm-sim = { path = "crates/sim" }
+mm-similarity = { path = "crates/similarity" }
 mm-space = { path = "crates/space" }
 mm-standardise = { path = "crates/standardise" }
 mm-structure = { path = "crates/structure" }
