@@ -731,7 +731,7 @@ mod tests {
         );
         let orbital = unsafe { read(mm_qm_surface(handle, 4, 0.05, 0.4)) };
         assert!(orbital.contains(r#""orbital":4,"#), "{orbital}");
-        let bad = unsafe { read(mm_qm_surface(handle, -2, 0.05, 0.4)) };
+        let bad = unsafe { read(mm_qm_surface(handle, -3, 0.05, 0.4)) };
         assert!(bad.starts_with(r#"{"ok":false"#), "{bad}");
 
         mm_qm_free(handle);
