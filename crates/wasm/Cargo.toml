@@ -21,6 +21,7 @@ mm-draw.workspace = true
 mm-fingerprint.workspace = true
 mm-layout.workspace = true
 mm-parse.workspace = true
+mm-qm.workspace = true
 mm-query.workspace = true
 mm-react.workspace = true
 mm-rxn.workspace = true

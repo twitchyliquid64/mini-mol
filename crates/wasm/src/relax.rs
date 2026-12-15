@@ -19,7 +19,7 @@ use mm_sim::uff::Bonded;
 use mm_sim::{
     Coulomb, FixedPairs, LennardJones, Minimisation, NonBonded, PairTerm, PointCharges, Uff,
 };
-use mm_space::{Conformer, add_hydrogens};
+use mm_space::{Conformer, WithHydrogens, add_hydrogens};
 
 use crate::Json;
 use crate::report::smiles_error;
@@ -195,6 +195,69 @@ enum State {
     Diverged,
 }
 
+/// A molecule from SMILES, with every hydrogen as an atom and a first
+/// guess of the 3D positions.
+pub(crate) struct Guess {
+    /// The name after the SMILES, if the input has one.
+    pub name: Option<String>,
+    /// The number of atoms that the SMILES states. The atoms after them
+    /// are the hydrogens that [`guess`] adds.
+    pub stated: usize,
+    /// The molecule and the positions of its atoms.
+    pub with_hydrogens: WithHydrogens,
+}
+
+/// Parses `input`, a SMILES string with an optional name after it, and
+/// returns the molecule with a 3D guess of its positions from its layout.
+/// Each implicit hydrogen becomes an atom with a position.
+///
+/// # Errors
+///
+/// Returns a JSON object with `ok` set to `false`. If `input` is not
+/// SMILES, the object is the same as the error report of
+/// [`describe`](crate::describe). Otherwise, `error` has only a `message`.
+pub(crate) fn guess(input: &str) -> Result<Guess, Json> {
+    let input = input.trim();
+    let parsed = smiles::parse(input).map_err(|e| smiles_error(input, &e))?;
+    let molecule = parsed.molecule();
+    let guess = mm_layout::layout(molecule)
+        .to_3d_guess()
+        .map_err(|e| failed(input, format!("cannot make a 3D guess: {e}")))?;
+    let conformer = Conformer::new(molecule, &guess).expect("to_3d_guess checks the stereo");
+    let with_hydrogens = add_hydrogens(conformer)
+        .map_err(|e| failed(input, format!("cannot add hydrogens: {e}")))?;
+    Ok(Guess {
+        name: parsed.name().map(str::to_owned),
+        stated: molecule.len(),
+        with_hydrogens,
+    })
+}
+
+/// Returns the report of a failure for `input`: `ok` is `false`, and
+/// `error` has only a `message`.
+pub(crate) fn failed(input: &str, message: String) -> Json {
+    Json::object([
+        ("ok", false.into()),
+        ("input", input.into()),
+        ("error", Json::object([("message", message.into())])),
+    ])
+}
+
+/// Returns the bonds of `molecule` for the 3D view of the demo page:
+/// the indices `a` and `b` of the atoms, the `order` and whether the
+/// SMILES states the bond as `aromatic`.
+pub(crate) fn bonds(molecule: &Molecule) -> Json {
+    Json::array(molecule.bonds().map(|bond| {
+        let (a, b) = bond.atoms();
+        Json::object([
+            ("a", a.index().into()),
+            ("b", b.index().into()),
+            ("order", bond.order().valence().into()),
+            ("aromatic", bond.is_stated_aromatic().into()),
+        ])
+    }))
+}
+
 impl Relaxation {
     /// Parses `input`, a SMILES string with an optional title after it,
     /// and starts a relaxation of the molecule. The relaxation converges
@@ -223,21 +286,12 @@ impl Relaxation {
         electrostatics: Electrostatics,
     ) -> Result<(Relaxation, Json), Json> {
         let input = input.trim();
-        let parsed = smiles::parse(input).map_err(|e| smiles_error(input, &e))?;
-        let failed = |message: String| {
-            Json::object([
-                ("ok", false.into()),
-                ("input", input.into()),
-                ("error", Json::object([("message", message.into())])),
-            ])
-        };
-        let molecule = parsed.molecule();
-        let guess = mm_layout::layout(molecule)
-            .to_3d_guess()
-            .map_err(|e| failed(format!("cannot make a 3D guess: {e}")))?;
-        let conformer = Conformer::new(molecule, &guess).expect("to_3d_guess checks the stereo");
-        let with_hydrogens =
-            add_hydrogens(conformer).map_err(|e| failed(format!("cannot add hydrogens: {e}")))?;
+        let failed = |message: String| failed(input, message);
+        let Guess {
+            name,
+            stated,
+            with_hydrogens,
+        } = guess(input)?;
         let uff = Uff::assign(with_hydrogens.all_atom()).map_err(|e| failed(e.to_string()))?;
         let charges = PointCharges::gasteiger(with_hydrogens.all_atom());
         let coulomb = electrostatics.term(&charges);
@@ -255,31 +309,23 @@ impl Relaxation {
                 ("colour", Rgb::of(atom.element).css().into()),
                 ("type", uff.types()[id].into()),
                 ("charge", charges.charge(id).into()),
-                ("added", (id.index() >= molecule.len()).into()),
+                ("added", (id.index() >= stated).into()),
             ])
         }));
-        let bonds = Json::array(with_hydrogens.molecule().bonds().map(|bond| {
-            let (a, b) = bond.atoms();
-            Json::object([
-                ("a", a.index().into()),
-                ("b", b.index().into()),
-                ("order", bond.order().valence().into()),
-                ("aromatic", bond.is_stated_aromatic().into()),
-            ])
-        }));
+        let bonds = bonds(with_hydrogens.molecule());
         let (bonded, van_der_waals) = uff.into_parts();
         let (van_der_waals, pairs) = van_der_waals.into_parts();
         let non_bonded = (van_der_waals, coulomb).over(pairs);
         let relaxation = Relaxation {
             minimisation: Minimisation::new((bonded, non_bonded), &facing),
             molecule: with_hydrogens.into_parts().0,
-            title: parsed.name().unwrap_or("").to_owned(),
+            title: name.clone().unwrap_or_default(),
             tolerance,
         };
         let report = Json::object([
             ("ok", true.into()),
             ("input", input.into()),
-            ("name", parsed.name().into()),
+            ("name", name.into()),
             ("formula", relaxation.molecule.formula().to_string().into()),
             ("atoms", atoms),
             ("bonds", bonds),

@@ -1,0 +1,443 @@
+//! The electron density and the orbitals of a small molecule, for a web
+//! page to draw as surfaces: [`Calculation`].
+//!
+//! A calculation runs Hartree–Fock once. Each call of
+//! [`Calculation::surface`] then samples the density or one orbital on a
+//! lattice and makes the triangles of its surface. A new level or a new
+//! orbital does not run Hartree–Fock again.
+
+use mm_draw::Rgb;
+use mm_qm::{
+    BasisSet, BasisTable, DEBYE, GaussianIntegrals, HartreeFock, Integrals, Limits, Sto3g, System,
+    hartree_fock_with,
+};
+use mm_sim::{self as sim, Uff, minimise};
+use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
+
+use crate::Json;
+use crate::relax::{Guess, bonds, failed, guess};
+
+/// The largest number of basis functions of a calculation. The stored
+/// two-electron integrals of 100 functions need about 100 MB, and the
+/// calculation takes some seconds.
+pub const MAX_FUNCTIONS: usize = 100;
+
+/// The distance from the atoms to the faces of the lattice, in ångströms.
+/// The density and the orbitals at this distance are below the usual
+/// levels of a surface.
+const MARGIN: f64 = 3.5;
+
+/// The smallest spacing of the lattice, in ångströms. A smaller spacing
+/// gives too many points for a web page.
+pub const MIN_SPACING: f64 = 0.1;
+
+/// The magnitude of partial charge that gives an atom the most saturated
+/// charge colour.
+const FULL_CHARGE: f64 = 0.5;
+
+/// The number of decimal places of the coordinates and normals of a mesh in
+/// the JSON. 10⁻⁴ Å is much less than a pixel.
+const PLACES: f64 = 1e4;
+
+/// A basis set that a [`Calculation`] can use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Basis {
+    /// STO-3G, the smallest and fastest.
+    #[default]
+    Sto3g,
+    /// 6-31G.
+    Pople631g,
+    /// 6-31G*, which adds d functions to each atom except hydrogen and
+    /// helium.
+    Pople631gStar,
+}
+
+impl Basis {
+    /// Returns the basis set with the code `code`: 0 for STO-3G, 1 for
+    /// 6-31G and 2 for 6-31G*. Returns `None` for any other code.
+    pub fn from_code(code: u32) -> Option<Basis> {
+        match code {
+            0 => Some(Basis::Sto3g),
+            1 => Some(Basis::Pople631g),
+            2 => Some(Basis::Pople631gStar),
+            _ => None,
+        }
+    }
+
+    fn basis_set(self) -> Box<dyn BasisSet> {
+        match self {
+            Basis::Sto3g => Box::new(Sto3g),
+            Basis::Pople631g => Box::new(BasisTable::pople_6_31g()),
+            Basis::Pople631gStar => Box::new(BasisTable::pople_6_31g_star()),
+        }
+    }
+}
+
+/// The field of a surface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Field {
+    /// The electron density.
+    Density,
+    /// The orbital with this index, in the order of the orbital energies.
+    Orbital(usize),
+}
+
+impl Field {
+    /// Returns the field with the code `code`: −1 for the density, and the
+    /// index of an orbital for 0 or more. Returns `None` for any other
+    /// code.
+    pub fn from_code(code: i32) -> Option<Field> {
+        match code {
+            -1 => Some(Field::Density),
+            index => usize::try_from(index).ok().map(Field::Orbital),
+        }
+    }
+}
+
+/// A Hartree–Fock calculation of a molecule from SMILES. It keeps its
+/// result, so that [`surface`](Self::surface) can make surfaces of the
+/// density and of each orbital.
+#[derive(Debug, Clone)]
+pub struct Calculation {
+    found: HartreeFock,
+    /// The position of each atom, in the order of the atoms.
+    positions: Vec<Point3>,
+}
+
+impl Calculation {
+    /// Parses `input`, a SMILES string with an optional name after it, and
+    /// runs a restricted Hartree–Fock calculation in `basis`.
+    ///
+    /// The positions of the atoms come from a 3D guess, minimised with the
+    /// Universal Force Field. Hartree–Fock has no forces, so it does not
+    /// change the positions. The positions are rotated so that a view along
+    /// z shows the largest projection of the molecule.
+    ///
+    /// The return value is the calculation and a JSON object that
+    /// describes it: the atoms with their positions and Mulliken charges,
+    /// the bonds, the energy, the energy of each orbital, the number of
+    /// occupied orbitals, the number of basis functions, and the dipole.
+    /// `js/mini-mol.d.ts` declares the type of the object.
+    ///
+    /// # Errors
+    ///
+    /// Returns a JSON object with `ok` set to `false`. If `input` is not
+    /// SMILES, the object is the same as the error report of
+    /// [`describe`](crate::describe). Otherwise, `error` has only a
+    /// `message`. The reasons are:
+    ///
+    /// - the 3D guess or the force field fails;
+    /// - the basis set does not cover an element;
+    /// - the molecule has more than [`MAX_FUNCTIONS`] basis functions;
+    /// - the molecule has an odd number of electrons.
+    pub fn start(input: &str, basis: Basis) -> Result<(Calculation, Json), Json> {
+        let input = input.trim();
+        let failed = |message: String| failed(input, message);
+        let Guess {
+            name,
+            stated,
+            with_hydrogens,
+        } = guess(input)?;
+        let molecule = with_hydrogens.molecule();
+        let uff = Uff::assign(with_hydrogens.all_atom()).map_err(|e| failed(e.to_string()))?;
+        let settled = minimise(uff, with_hydrogens.positions(), sim::Limits::default())
+            .map_err(|e| failed(format!("the force field failed: {e}")))?;
+        let facing = settled
+            .positions
+            .moved(&settled.positions.broadside())
+            .map_err(|e| failed(e.to_string()))?;
+        let all_atom = with_hydrogens
+            .all_atom()
+            .with_positions(&facing)
+            .map_err(|e| failed(format!("the force field changed the stereo: {e}")))?;
+
+        let basis = basis.basis_set();
+        let system = System::new(all_atom).map_err(|e| failed(e.to_string()))?;
+        let integrals =
+            GaussianIntegrals::new(&system, basis.as_ref()).map_err(|e| failed(e.to_string()))?;
+        let functions = integrals.size();
+        if functions > MAX_FUNCTIONS {
+            return Err(failed(format!(
+                "the molecule has {functions} basis functions in {}, and the limit is \
+                 {MAX_FUNCTIONS}: try a smaller molecule or a smaller basis set",
+                basis.name()
+            )));
+        }
+        let found = hartree_fock_with(system, integrals, Limits::default())
+            .map_err(|e| failed(e.to_string()))?;
+
+        let charges = found.mulliken_charges();
+        let positions: Vec<Point3> = facing.as_slice().to_vec();
+        let atoms = Json::array(molecule.atoms().map(|atom| {
+            let id = atom.id();
+            let at = positions[id.index()];
+            let charge = charges[id];
+            Json::object([
+                ("index", id.index().into()),
+                ("symbol", atom.element.symbol().into()),
+                ("x", at.x.into()),
+                ("y", at.y.into()),
+                ("z", at.z.into()),
+                ("radius", atom.element.van_der_waals_radius().into()),
+                ("colour", Rgb::of(atom.element).css().into()),
+                ("charge", charge.into()),
+                (
+                    "chargeColour",
+                    Rgb::of_charge(charge, FULL_CHARGE).css().into(),
+                ),
+                ("added", (id.index() >= stated).into()),
+            ])
+        }));
+        let total: i32 = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();
+        // The dipole of an ion depends on the origin, so the report gives
+        // it only for a neutral molecule.
+        let dipole = match total {
+            0 => Json::from(found.dipole().length() * DEBYE),
+            _ => Json::Null,
+        };
+        let report = Json::object([
+            ("ok", true.into()),
+            ("input", input.into()),
+            ("name", name.into()),
+            ("formula", molecule.formula().to_string().into()),
+            ("charge", total.into()),
+            ("basis", basis.name().into()),
+            ("functions", functions.into()),
+            ("energy", found.energy.into()),
+            ("converged", found.converged.into()),
+            ("rounds", found.rounds.into()),
+            ("occupied", found.occupied.into()),
+            (
+                "orbitals",
+                Json::array(found.orbital_energies.iter().copied()),
+            ),
+            ("dipole", dipole),
+            ("atoms", atoms),
+            ("bonds", bonds(molecule)),
+        ]);
+        Ok((Calculation { found, positions }, report))
+    }
+
+    /// Returns the surfaces where `field` has the value `level`, as JSON.
+    ///
+    /// The values of the field are sampled on a lattice with a distance of
+    /// `spacing` Å between its points, to 3.5 Å from the atoms. The level
+    /// of the density is in electrons per cubic bohr; 0.002 gives the usual
+    /// surface of a molecule. The level of an orbital is in bohr^−3/2;
+    /// 0.05 is usual.
+    ///
+    /// The object has `meshes`: one for the density, and two for an
+    /// orbital. Each mesh has the `sign` of the values inside it (1 or −1),
+    /// and three flat arrays: `positions` (x, y and z of each vertex, in
+    /// ångströms), `normals` (a unit vector out of the surface at each
+    /// vertex) and `triangles` (three indices of vertices for each
+    /// triangle, counter-clockwise when you look at the outside). A mesh
+    /// can be empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message if:
+    ///
+    /// - the calculation has no orbital with the index of `field`;
+    /// - `level` is not a positive finite number;
+    /// - `spacing` is not a finite number of at least [`MIN_SPACING`].
+    pub fn surface(&self, field: Field, level: f64, spacing: f64) -> Result<Json, String> {
+        if !(level.is_finite() && level > 0.0) {
+            return Err(format!("the level {level} is not a positive number"));
+        }
+        if !(spacing.is_finite() && spacing >= MIN_SPACING) {
+            return Err(format!(
+                "the spacing {spacing} is not a number of at least {MIN_SPACING} Å"
+            ));
+        }
+        let orbitals = self.found.orbital_energies.len();
+        if let Field::Orbital(index) = field
+            && index >= orbitals
+        {
+            return Err(format!(
+                "there is no orbital {index}: the orbitals are 0 to {}",
+                orbitals - 1
+            ));
+        }
+        let lattice = Lattice::around(self.positions.iter().copied(), MARGIN, spacing)
+            .map_err(|e| e.to_string())?;
+        let meshes = match field {
+            Field::Density => {
+                let volume = Volume::of(lattice, |point| self.found.density_at(point));
+                vec![(1, isosurface(&volume, level).map_err(|e| e.to_string())?)]
+            }
+            Field::Orbital(index) => {
+                let value = |point| {
+                    self.found
+                        .orbital_at(index, point)
+                        .expect("the index is less than the number of orbitals")
+                };
+                let positive = Volume::of(lattice, value);
+                let negative = Volume::of(lattice, |point| -value(point));
+                vec![
+                    (1, isosurface(&positive, level).map_err(|e| e.to_string())?),
+                    (-1, isosurface(&negative, level).map_err(|e| e.to_string())?),
+                ]
+            }
+        };
+        let (kind, orbital) = match field {
+            Field::Density => ("density", Json::Null),
+            Field::Orbital(index) => ("orbital", index.into()),
+        };
+        Ok(Json::object([
+            ("ok", true.into()),
+            ("field", kind.into()),
+            ("orbital", orbital),
+            ("level", level.into()),
+            ("spacing", spacing.into()),
+            ("points", lattice.len().into()),
+            (
+                "meshes",
+                Json::array(
+                    meshes
+                        .into_iter()
+                        .map(|(sign, mesh)| mesh_json(sign, &mesh)),
+                ),
+            ),
+        ]))
+    }
+}
+
+/// Returns `mesh` as JSON, with `sign` the sign of the values inside it.
+fn mesh_json(sign: i32, mesh: &Mesh) -> Json {
+    let rounded = |x: f64| (x * PLACES).round() / PLACES;
+    let positions = mesh.vertices().iter().flat_map(|vertex| {
+        let [x, y, z]: [f64; 3] = (*vertex).into();
+        [x, y, z].map(rounded)
+    });
+    let normals = mesh.normals().iter().flat_map(|normal| {
+        let [x, y, z]: [f64; 3] = normal.vector().into();
+        [x, y, z].map(rounded)
+    });
+    let triangles = mesh.triangles().iter().flatten().copied();
+    Json::object([
+        ("sign", sign.into()),
+        ("positions", Json::array(positions)),
+        ("normals", Json::array(normals)),
+        ("triangles", Json::array(triangles)),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Returns the member `key` of the object `json`.
+    fn member<'a>(json: &'a Json, key: &str) -> &'a Json {
+        match json {
+            Json::Object(members) => {
+                &members
+                    .iter()
+                    .find(|(name, _)| *name == key)
+                    .unwrap_or_else(|| panic!("no member {key} in {json}"))
+                    .1
+            }
+            other => panic!("not an object: {other}"),
+        }
+    }
+
+    fn items(json: &Json) -> &[Json] {
+        match json {
+            Json::Array(items) => items,
+            other => panic!("not an array: {other}"),
+        }
+    }
+
+    fn message(report: &Json) -> String {
+        member(member(report, "error"), "message").to_string()
+    }
+
+    fn water() -> Calculation {
+        Calculation::start("O water", Basis::Sto3g).unwrap().0
+    }
+
+    #[test]
+    fn the_report_of_water_has_the_atoms_orbitals_and_energy() {
+        let (_, report) = Calculation::start("O water", Basis::Sto3g).unwrap();
+        assert_eq!(member(&report, "basis"), &Json::from("STO-3G"));
+        assert_eq!(member(&report, "functions"), &Json::from(7));
+        assert_eq!(member(&report, "occupied"), &Json::from(5));
+        assert_eq!(items(member(&report, "orbitals")).len(), 7);
+        let Json::Number(energy) = member(&report, "energy") else {
+            panic!("{report}")
+        };
+        // The UFF geometry differs a little from the reference geometry.
+        assert!((energy - -74.96).abs() < 0.05, "{energy}");
+        let atoms = items(member(&report, "atoms"));
+        assert_eq!(atoms.len(), 3);
+        let added: Vec<&Json> = atoms.iter().map(|atom| member(atom, "added")).collect();
+        assert_eq!(added, [&Json::from(false), &true.into(), &true.into()]);
+        assert_eq!(items(member(&report, "bonds")).len(), 2);
+        assert_eq!(member(&report, "name"), &Json::from("water"));
+    }
+
+    #[test]
+    fn a_molecule_with_too_many_basis_functions_is_refused() {
+        // Benzene in 6-31G* has 6 × 15 + 6 × 2 = 102 functions.
+        let report = Calculation::start("c1ccccc1", Basis::Pople631gStar).unwrap_err();
+        assert!(message(&report).contains("102 basis functions"), "{report}");
+        assert!(Calculation::start("c1ccccc1", Basis::Sto3g).is_ok());
+    }
+
+    #[test]
+    fn a_radical_and_text_that_is_not_smiles_are_refused() {
+        let radical = Calculation::start("[CH3]", Basis::Sto3g).unwrap_err();
+        assert_eq!(member(&radical, "ok"), &Json::from(false));
+        assert!(message(&radical).contains("paired"), "{radical}");
+        let text = Calculation::start("C(", Basis::Sto3g).unwrap_err();
+        assert!(text.to_string().contains(r#""offset":"#), "{text}");
+    }
+
+    #[test]
+    fn the_density_has_one_mesh_with_arrays_of_matching_sizes() {
+        let surface = water().surface(Field::Density, 0.002, 0.3).unwrap();
+        let meshes = items(member(&surface, "meshes"));
+        assert_eq!(meshes.len(), 1);
+        let mesh = &meshes[0];
+        assert_eq!(member(mesh, "sign"), &Json::from(1));
+        let [positions, normals, triangles] =
+            ["positions", "normals", "triangles"].map(|key| items(member(mesh, key)).len());
+        assert!(triangles > 0 && triangles % 3 == 0);
+        assert!(positions > 0 && positions % 3 == 0);
+        assert_eq!(positions, normals);
+    }
+
+    #[test]
+    fn the_homo_of_water_has_a_positive_and_a_negative_lobe() {
+        // The HOMO is the lone pair of the oxygen, perpendicular to the
+        // plane of the molecule.
+        let surface = water().surface(Field::Orbital(4), 0.05, 0.3).unwrap();
+        let meshes = items(member(&surface, "meshes"));
+        let signs: Vec<&Json> = meshes.iter().map(|mesh| member(mesh, "sign")).collect();
+        assert_eq!(signs, [&Json::from(1), &Json::from(-1)]);
+        assert!(
+            meshes
+                .iter()
+                .all(|mesh| !items(member(mesh, "triangles")).is_empty())
+        );
+    }
+
+    #[test]
+    fn surface_rejects_values_that_are_not_valid() {
+        let water = water();
+        let error = water.surface(Field::Orbital(7), 0.05, 0.3).unwrap_err();
+        assert!(error.contains("0 to 6"), "{error}");
+        assert!(water.surface(Field::Density, 0.0, 0.3).is_err());
+        assert!(water.surface(Field::Density, 0.002, 0.05).is_err());
+        assert!(water.surface(Field::Density, 0.002, f64::NAN).is_err());
+    }
+
+    #[test]
+    fn the_codes_of_the_basis_sets_and_the_fields() {
+        assert_eq!(Basis::from_code(2), Some(Basis::Pople631gStar));
+        assert_eq!(Basis::from_code(3), None);
+        assert_eq!(Field::from_code(-1), Some(Field::Density));
+        assert_eq!(Field::from_code(4), Some(Field::Orbital(4)));
+        assert_eq!(Field::from_code(-2), None);
+    }
+}
