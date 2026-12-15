@@ -130,9 +130,11 @@ export class Calculation implements OrbitalsReport {
   /**
    * Returns the surfaces where `field` (`"density"` or the index of an
    * orbital) has the value `level`, on a lattice with `spacing` Å between
-   * its points. Throws a RangeError if a value is not valid.
+   * its points. With `potential`, the surface of the density also has the
+   * electrostatic potential at each vertex. Throws a RangeError if a
+   * value is not valid, or if `potential` is true for an orbital.
    */
-  surface(field?: "density" | number, options?: { level?: number; spacing?: number }): Surface;
+  surface(field?: "density" | number, options?: { level?: number; spacing?: number; potential?: boolean }): Surface;
   /** Frees the calculation's memory. A second call does nothing. */
   free(): void;
   [Symbol.dispose](): void;
@@ -200,6 +202,11 @@ export interface Surface {
   spacing: number;
   /** The number of points of the lattice. */
   points: number;
+  /**
+   * The largest magnitude of the potential at a vertex, in kcal/mol, or
+   * null if the surface has no potential.
+   */
+  strongest: number | null;
   /** One mesh for the density. Two for an orbital: positive, then negative. */
   meshes: SurfaceMesh[];
 }
@@ -217,6 +224,11 @@ export interface SurfaceMesh {
   normals: Float32Array;
   /** Three indices of vertices for each triangle, counter-clockwise from the outside. */
   triangles: Uint32Array;
+  /**
+   * The electrostatic potential at each vertex, in kcal/mol for a unit
+   * positive charge, or null if it was not requested.
+   */
+  potential: Float32Array | null;
 }
 
 /**

@@ -246,10 +246,9 @@ Steps 1 to 6 are done. Steps 7 to 9 are not started.
 ### Step 7: surfaces in the demo page
 
 The user agreed the plan on 2026-12-15, with the WebGL overlay (step d)
-first. Steps a to e are done (`63ae7d3`, `f0bf0ac`, and the commit that
-adds the tab). Step f waits for a decision after use: the overlay fault
-is visible in some views of an orbital, as expected. Step g is for
-later.
+first. Steps a to e and g are done (`63ae7d3`, `f0bf0ac`, `e65abba`, and the
+commit that adds the potential). Step f waits for a decision after use:
+the overlay fault is visible in some views of an orbital, as expected.
 
 #### Goal
 
@@ -325,10 +324,11 @@ f. **If the fault of step d is bad: balls and sticks in WebGL.**
    Draw atoms as spheres and bonds as cylinders in the same WebGL
    canvas, with one depth buffer. Do this only if the orbitals look
    wrong in step e.
-g. **Later, not part of step 7:** colour the density surface by the
-   electrostatic potential at each vertex (`HartreeFock::potential_at`),
-   as the "field" button of the Space tab does with dots. `mm shape
-   --orbital` for the CLI.
+g. **Done: colour the density surface by the electrostatic
+   potential.** `Field::Density(Shading::Potential)` (code −2) adds the
+   potential at each vertex, and the tab has a "colour by potential"
+   button. The user decided on 2026-12-15 that the CLI needs no
+   `--orbital`.
 
 #### Decisions of the draft
 
@@ -381,6 +381,28 @@ g. **Later, not part of step 7:** colour the density surface by the
 - **No time of the lattice and of the mesh separately in the browser.**
   The module has no clock. The worker measures each call, and the native
   numbers below separate the parts.
+- **The potential is interpolated from a coarse lattice.** The exact
+  potential costs an integral over each pair of basis functions, for
+  each vertex: 2.1 s for the 11 876 vertices of benzene in STO-3G
+  (native, release). `Calculation` calculates it only at the corners of
+  the cubes of a lattice with a spacing of 0.3 Å that contain a vertex,
+  and interpolates. This takes 0.63 s. The error against the exact
+  values, with the same surfaces:
+
+  | molecule | basis | range | largest error | RMS error |
+  |---|---|---|---|---|
+  | water | STO-3G | ±48 | 1.5 | 0.55 |
+  | formic acid | 6-31G | ±90 | 3.0 | 0.56 |
+  | benzene | STO-3G | ±14 | 1.0 | 0.47 |
+  | acetate | STO-3G | ±201 | 1.8 | 0.50 |
+  | methylammonium | STO-3G | ±182 | 3.0 | 0.59 |
+
+  (kcal/mol). A spacing of 0.4 Å is twice as fast, but its largest
+  error for benzene is 2.1, 15% of the range.
+- **The colour scale of the potential is the 95th percentile of |V|**,
+  not the largest value, and the surface is more opaque (0.8) than the
+  other surfaces. With the largest value, one vertex at the tip of a
+  lone pair made the rest of the surface pale.
 - **`OrbitalsWorker` compiles the module once** and gives the compiled
   module to each new worker, so a stop does not fetch the module again.
 
@@ -412,6 +434,11 @@ g. **Later, not part of step 7:** colour the density surface by the
   orbital with a node between C and O. Stop during benzene in 6-31G,
   then a new calculation, works. The errors of a radical, of text that
   is not SMILES, of too many functions and of iron show in the page.
+- The potential in headless Chrome: water, formic acid and benzene show
+  red at the lone pairs of oxygen and over the π faces of benzene, and
+  blue at the hydrogens. Benzene in STO-3G takes 0.9 s for the surface
+  with the potential. With the potential on, an orbital still shows its
+  two lobes, and the plain density comes back when it is off.
 - Not checked: a browser with a real GPU, and Firefox and Safari.
 
 ### Decisions

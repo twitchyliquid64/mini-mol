@@ -243,22 +243,28 @@ export class Calculation {
    *
    * @param {"density" | number} field `"density"`, or the index of an
    *   orbital in `orbitals`.
-   * @param {{ level?: number, spacing?: number }} [options] `level`: the
-   *   value on the surface. The default is 0.002 electrons per cubic bohr
-   *   for the density, and 0.05 bohr^−3/2 for an orbital. `spacing`: the
-   *   distance between the points of the lattice, in ångströms, at least
-   *   0.1. The default is 0.2.
+   * @param {{ level?: number, spacing?: number, potential?: boolean }} [options]
+   *   `level`: the value on the surface. The default is 0.002 electrons
+   *   per cubic bohr for the density, and 0.05 bohr^−3/2 for an orbital.
+   *   `spacing`: the distance between the points of the lattice, in
+   *   ångströms, at least 0.1. The default is 0.2. `potential`: for the
+   *   density, also calculate the electrostatic potential at each vertex.
    * @returns {import("./mini-mol.d.ts").Surface}
    * @throws {RangeError} If there is no such orbital, the level is not
-   *   positive, or the spacing is less than 0.1.
+   *   positive, the spacing is less than 0.1, or `potential` is true for
+   *   an orbital.
    */
-  surface(field = "density", { level, spacing = DEFAULT_SPACING } = {}) {
+  surface(field = "density", { level, spacing = DEFAULT_SPACING, potential = false } = {}) {
     const density = field === "density";
     if (!density && !Number.isInteger(field)) {
       throw new RangeError(`the field must be "density" or the index of an orbital, not ${field}`);
     }
+    if (potential && !density) {
+      throw new RangeError("the potential is only for the surface of the density");
+    }
     level ??= density ? DENSITY_LEVEL : ORBITAL_LEVEL;
-    const report = this.#surface(this.#live(), density ? -1 : field, level, spacing);
+    const code = density ? (potential ? -2 : -1) : field;
+    const report = this.#surface(this.#live(), code, level, spacing);
     if (!report.ok) {
       throw new RangeError(report.error.message);
     }
@@ -270,6 +276,7 @@ export class Calculation {
         positions: new Float32Array(mesh.positions),
         normals: new Float32Array(mesh.normals),
         triangles: new Uint32Array(mesh.triangles),
+        potential: mesh.potential === null ? null : new Float32Array(mesh.potential),
       })),
     };
   }

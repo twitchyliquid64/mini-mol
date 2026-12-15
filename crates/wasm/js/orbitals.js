@@ -72,11 +72,12 @@ export class OrbitalsWorker {
    * `start` is for that calculation.
    *
    * @param {"density" | number} field
-   * @param {{ level?: number, spacing?: number }} [options]
+   * @param {{ level?: number, spacing?: number, potential?: boolean }} [options]
+   *   As `Calculation.surface` in mini-mol.js takes them.
    * @returns {Promise<{ value: import("./mini-mol.d.ts").Surface, seconds: number }>}
    */
-  surface(field, { level, spacing } = {}) {
-    return this.#send({ type: "surface", field, level, spacing });
+  surface(field, { level, spacing, potential = false } = {}) {
+    return this.#send({ type: "surface", field, level, spacing, potential });
   }
 
   /**

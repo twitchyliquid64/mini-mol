@@ -6,10 +6,12 @@
 //! lattice and makes the triangles of its surface. A new level or a new
 //! orbital does not run Hartree–Fock again.
 
+use std::collections::HashMap;
+
 use mm_draw::Rgb;
 use mm_qm::{
-    BasisSet, BasisTable, DEBYE, GaussianIntegrals, HartreeFock, Integrals, Limits, Sto3g, System,
-    hartree_fock_with,
+    BasisSet, BasisTable, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, Integrals, Limits, Sto3g,
+    System, hartree_fock_with,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -34,6 +36,10 @@ pub const MIN_SPACING: f64 = 0.1;
 /// The magnitude of partial charge that gives an atom the most saturated
 /// charge colour.
 const FULL_CHARGE: f64 = 0.5;
+
+/// The spacing of the lattice on which [`Calculation`] calculates the
+/// electrostatic potential for a surface, in ångströms.
+const POTENTIAL_SPACING: f64 = 0.3;
 
 /// The number of decimal places of the coordinates and normals of a mesh in
 /// the JSON. 10⁻⁴ Å is much less than a pixel.
@@ -73,22 +79,34 @@ impl Basis {
     }
 }
 
+/// The values that a surface of the density has at its vertices, in
+/// addition to the positions and the normals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shading {
+    /// No other values.
+    Plain,
+    /// The electrostatic potential at each vertex.
+    Potential,
+}
+
 /// The field of a surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
     /// The electron density.
-    Density,
+    Density(Shading),
     /// The orbital with this index, in the order of the orbital energies.
     Orbital(usize),
 }
 
 impl Field {
-    /// Returns the field with the code `code`: −1 for the density, and the
+    /// Returns the field with the code `code`: −1 for the density, −2 for
+    /// the density with the electrostatic potential at each vertex, and the
     /// index of an orbital for 0 or more. Returns `None` for any other
     /// code.
     pub fn from_code(code: i32) -> Option<Field> {
         match code {
-            -1 => Some(Field::Density),
+            -1 => Some(Field::Density(Shading::Plain)),
+            -2 => Some(Field::Density(Shading::Potential)),
             index => usize::try_from(index).ok().map(Field::Orbital),
         }
     }
@@ -234,6 +252,12 @@ impl Calculation {
     /// triangle, counter-clockwise when you look at the outside). A mesh
     /// can be empty.
     ///
+    /// For [`Shading::Potential`], the mesh of the density also has
+    /// `potential`: the electrostatic potential at each vertex, in
+    /// kcal/mol for a unit positive charge. The object then has
+    /// `strongest`, the largest magnitude of these values. Otherwise
+    /// `potential` and `strongest` are null.
+    ///
     /// # Errors
     ///
     /// Returns a message if:
@@ -262,9 +286,14 @@ impl Calculation {
         let lattice = Lattice::around(self.positions.iter().copied(), MARGIN, spacing)
             .map_err(|e| e.to_string())?;
         let meshes = match field {
-            Field::Density => {
+            Field::Density(shading) => {
                 let volume = Volume::of(lattice, |point| self.found.density_at(point));
-                vec![(1, isosurface(&volume, level).map_err(|e| e.to_string())?)]
+                let mesh = isosurface(&volume, level).map_err(|e| e.to_string())?;
+                let potential = match shading {
+                    Shading::Plain => None,
+                    Shading::Potential => Some(self.potentials(mesh.vertices())),
+                };
+                vec![(1, mesh, potential)]
             }
             Field::Orbital(index) => {
                 let value = |point| {
@@ -275,13 +304,27 @@ impl Calculation {
                 let positive = Volume::of(lattice, value);
                 let negative = Volume::of(lattice, |point| -value(point));
                 vec![
-                    (1, isosurface(&positive, level).map_err(|e| e.to_string())?),
-                    (-1, isosurface(&negative, level).map_err(|e| e.to_string())?),
+                    (
+                        1,
+                        isosurface(&positive, level).map_err(|e| e.to_string())?,
+                        None,
+                    ),
+                    (
+                        -1,
+                        isosurface(&negative, level).map_err(|e| e.to_string())?,
+                        None,
+                    ),
                 ]
             }
         };
+        let strongest = meshes
+            .iter()
+            .filter_map(|(_, _, potential)| potential.as_ref())
+            .flatten()
+            .map(|value| value.abs())
+            .reduce(f64::max);
         let (kind, orbital) = match field {
-            Field::Density => ("density", Json::Null),
+            Field::Density(_) => ("density", Json::Null),
             Field::Orbital(index) => ("orbital", index.into()),
         };
         Ok(Json::object([
@@ -291,20 +334,66 @@ impl Calculation {
             ("level", level.into()),
             ("spacing", spacing.into()),
             ("points", lattice.len().into()),
+            ("strongest", strongest.into()),
             (
                 "meshes",
                 Json::array(
-                    meshes
-                        .into_iter()
-                        .map(|(sign, mesh)| mesh_json(sign, &mesh)),
+                    meshes.iter().map(|(sign, mesh, potential)| {
+                        mesh_json(*sign, mesh, potential.as_deref())
+                    }),
                 ),
             ),
         ]))
     }
 }
 
-/// Returns `mesh` as JSON, with `sign` the sign of the values inside it.
-fn mesh_json(sign: i32, mesh: &Mesh) -> Json {
+impl Calculation {
+    /// Returns the electrostatic potential at each of `points`, in
+    /// kcal/mol for a unit positive charge.
+    ///
+    /// The exact potential costs an integral over each pair of basis
+    /// functions, which is too slow for each vertex of a surface. The
+    /// potential is smooth on the surface of the density, so this function
+    /// calculates it at the corners of the cubes of a coarse lattice that
+    /// contain the points, and interpolates linearly along each axis
+    /// (trilinear interpolation). Adjacent points share corners, so each
+    /// corner is calculated once.
+    fn potentials(&self, points: &[Point3]) -> Vec<f64> {
+        let mut corners: HashMap<[i64; 3], f64> = HashMap::new();
+        let mut at = |corner: [i64; 3]| {
+            *corners.entry(corner).or_insert_with(|| {
+                let [x, y, z] = corner.map(|i| i as f64 * POTENTIAL_SPACING);
+                self.found.potential_at(Point3::new(x, y, z)) * HARTREE
+            })
+        };
+        points
+            .iter()
+            .map(|&point| {
+                let scaled = <[f64; 3]>::from(point).map(|x| x / POTENTIAL_SPACING);
+                let low = scaled.map(|x| x.floor() as i64);
+                let fraction = [0, 1, 2].map(|k| scaled[k] - low[k] as f64);
+                (0..8)
+                    .map(|bits: usize| {
+                        let corner = [0, 1, 2].map(|k| low[k] + ((bits >> k) & 1) as i64);
+                        let weight: f64 = [0, 1, 2]
+                            .map(|k| match (bits >> k) & 1 {
+                                1 => fraction[k],
+                                _ => 1.0 - fraction[k],
+                            })
+                            .iter()
+                            .product();
+                        weight * at(corner)
+                    })
+                    .sum()
+            })
+            .collect()
+    }
+}
+
+/// Returns `mesh` as JSON, with `sign` the sign of the values inside it
+/// and `potential` the electrostatic potential at each vertex, if there is
+/// one.
+fn mesh_json(sign: i32, mesh: &Mesh, potential: Option<&[f64]>) -> Json {
     let rounded = |x: f64| (x * PLACES).round() / PLACES;
     let positions = mesh.vertices().iter().flat_map(|vertex| {
         let [x, y, z]: [f64; 3] = (*vertex).into();
@@ -320,6 +409,14 @@ fn mesh_json(sign: i32, mesh: &Mesh) -> Json {
         ("positions", Json::array(positions)),
         ("normals", Json::array(normals)),
         ("triangles", Json::array(triangles)),
+        (
+            "potential",
+            potential
+                .map(|values| {
+                    Json::array(values.iter().map(|value| (value * 100.0).round() / 100.0))
+                })
+                .unwrap_or(Json::Null),
+        ),
     ])
 }
 
@@ -395,7 +492,9 @@ mod tests {
 
     #[test]
     fn the_density_has_one_mesh_with_arrays_of_matching_sizes() {
-        let surface = water().surface(Field::Density, 0.002, 0.3).unwrap();
+        let surface = water()
+            .surface(Field::Density(Shading::Plain), 0.002, 0.3)
+            .unwrap();
         let meshes = items(member(&surface, "meshes"));
         assert_eq!(meshes.len(), 1);
         let mesh = &meshes[0];
@@ -405,6 +504,67 @@ mod tests {
         assert!(triangles > 0 && triangles % 3 == 0);
         assert!(positions > 0 && positions % 3 == 0);
         assert_eq!(positions, normals);
+    }
+
+    #[test]
+    fn the_potential_on_the_density_of_water_is_negative_at_the_oxygen() {
+        let water = water();
+        let surface = water
+            .surface(Field::Density(Shading::Potential), 0.002, 0.3)
+            .unwrap();
+        let mesh = &items(member(&surface, "meshes"))[0];
+        let number = |json: &Json| match json {
+            Json::Number(value) => *value,
+            other => panic!("not a number: {other}"),
+        };
+        let positions: Vec<f64> = items(member(mesh, "positions"))
+            .iter()
+            .map(number)
+            .collect();
+        let potential: Vec<f64> = items(member(mesh, "potential"))
+            .iter()
+            .map(number)
+            .collect();
+        assert_eq!(positions.len(), 3 * potential.len());
+        // The vertex nearest to each atom. The oxygen is the first atom.
+        let nearest = |atom: Point3| {
+            positions
+                .chunks(3)
+                .zip(&potential)
+                .min_by(|(a, _), (b, _)| {
+                    let distance = |p: &[f64]| atom.distance(Point3::new(p[0], p[1], p[2]));
+                    distance(a).total_cmp(&distance(b))
+                })
+                .map(|(_, &value)| value)
+                .unwrap()
+        };
+        assert!(nearest(water.positions[0]) < -10.0);
+        assert!(nearest(water.positions[1]) > 10.0);
+        let strongest = number(member(&surface, "strongest"));
+        let largest = potential.iter().map(|v| v.abs()).fold(0.0, f64::max);
+        assert!((strongest - largest).abs() < 0.01);
+
+        let plain = water
+            .surface(Field::Density(Shading::Plain), 0.002, 0.3)
+            .unwrap();
+        assert_eq!(member(&plain, "strongest"), &Json::Null);
+    }
+
+    #[test]
+    fn the_interpolated_potential_agrees_with_the_exact_potential() {
+        let water = water();
+        let lattice = Lattice::around(water.positions.iter().copied(), MARGIN, 0.2).unwrap();
+        let volume = Volume::of(lattice, |point| water.found.density_at(point));
+        let mesh = isosurface(&volume, 0.002).unwrap();
+        let interpolated = water.potentials(mesh.vertices());
+        let worst = mesh
+            .vertices()
+            .iter()
+            .zip(&interpolated)
+            .map(|(&vertex, value)| (water.found.potential_at(vertex) * HARTREE - value).abs())
+            .fold(0.0, f64::max);
+        // The potential on the surface is from about −48 to +38 kcal/mol.
+        assert!(worst < 2.0, "{worst}");
     }
 
     #[test]
@@ -427,17 +587,33 @@ mod tests {
         let water = water();
         let error = water.surface(Field::Orbital(7), 0.05, 0.3).unwrap_err();
         assert!(error.contains("0 to 6"), "{error}");
-        assert!(water.surface(Field::Density, 0.0, 0.3).is_err());
-        assert!(water.surface(Field::Density, 0.002, 0.05).is_err());
-        assert!(water.surface(Field::Density, 0.002, f64::NAN).is_err());
+        assert!(
+            water
+                .surface(Field::Density(Shading::Plain), 0.0, 0.3)
+                .is_err()
+        );
+        assert!(
+            water
+                .surface(Field::Density(Shading::Plain), 0.002, 0.05)
+                .is_err()
+        );
+        assert!(
+            water
+                .surface(Field::Density(Shading::Plain), 0.002, f64::NAN)
+                .is_err()
+        );
     }
 
     #[test]
     fn the_codes_of_the_basis_sets_and_the_fields() {
         assert_eq!(Basis::from_code(2), Some(Basis::Pople631gStar));
         assert_eq!(Basis::from_code(3), None);
-        assert_eq!(Field::from_code(-1), Some(Field::Density));
+        assert_eq!(Field::from_code(-1), Some(Field::Density(Shading::Plain)));
+        assert_eq!(
+            Field::from_code(-2),
+            Some(Field::Density(Shading::Potential))
+        );
         assert_eq!(Field::from_code(4), Some(Field::Orbital(4)));
-        assert_eq!(Field::from_code(-2), None);
+        assert_eq!(Field::from_code(-3), None);
     }
 }

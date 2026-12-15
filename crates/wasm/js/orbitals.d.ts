@@ -24,7 +24,7 @@ export class OrbitalsWorker {
    * Makes the surfaces of `field` for the latest calculation. Rejects
    * with a RangeError, as `Calculation.surface` throws it.
    */
-  surface(field: "density" | number, options?: { level?: number; spacing?: number }): Promise<Timed<Surface>>;
+  surface(field: "density" | number, options?: { level?: number; spacing?: number; potential?: boolean }): Promise<Timed<Surface>>;
   /** Stops the work in progress. Its promises reject with a StoppedError. */
   stop(): void;
   /** Stops the worker. The object cannot be used after this. */

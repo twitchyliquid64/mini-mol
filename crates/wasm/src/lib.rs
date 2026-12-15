@@ -99,7 +99,8 @@
 //!   6-31G*. Runs a [`Calculation`] and returns its report, with a
 //!   `handle` member for the other functions. The handle is never 0.
 //! - `mm_qm_surface(handle, field, level, spacing) -> ptr`: returns the
-//!   surfaces of the field with the code `field` (−1 for the density, the
+//!   surfaces of the field with the code `field` (−1 for the density, −2
+//!   for the density with the electrostatic potential at each vertex, the
 //!   index of an orbital for 0 or more) at `level`, on a lattice with
 //!   `spacing` Å between its points. `level` and `spacing` are `f64`. The
 //!   result has the same layout as the result of `mm_describe`.
@@ -129,7 +130,7 @@ pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
 pub use fingerprint::{fingerprint, similarity};
 pub use json::Json;
-pub use orbitals::{Basis, Calculation, Field, MAX_FUNCTIONS, MIN_SPACING};
+pub use orbitals::{Basis, Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Shading};
 pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;

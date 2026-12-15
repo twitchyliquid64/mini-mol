@@ -11,9 +11,10 @@
 //       wasm: the module, as `load` in mini-mol.js takes it. The worker
 //       loads the module once, on the first "start" message.
 //       basis: "sto-3g", "6-31g" or "6-31g*".
-//   { type: "surface", request, field, level, spacing }
+//   { type: "surface", request, field, level, spacing, potential }
 //       field: "density" or the index of an orbital. level and spacing
-//       can be undefined for the defaults of mini-mol.js.
+//       can be undefined for the defaults of mini-mol.js. potential: true
+//       for the electrostatic potential at each vertex of the density.
 // Messages from the worker, each with the `request` of its message:
 //   { request, ok: true, value, seconds }
 //       value: the report of the calculation for "start", or the surface
@@ -57,8 +58,10 @@ async function handle(data) {
         if (calculation === null) {
           throw new Error("there is no calculation: send a start message first");
         }
-        const surface = calculation.surface(data.field, { level: data.level, spacing: data.spacing });
-        const buffers = surface.meshes.flatMap((m) => [m.positions.buffer, m.normals.buffer, m.triangles.buffer]);
+        const surface = calculation.surface(data.field, { level: data.level, spacing: data.spacing, potential: data.potential });
+        const buffers = surface.meshes.flatMap((m) => [m.positions, m.normals, m.triangles, m.potential])
+          .filter((array) => array !== null)
+          .map((array) => array.buffer);
         self.postMessage({ request, ok: true, value: surface, seconds: since(begun) }, buffers);
         break;
       }

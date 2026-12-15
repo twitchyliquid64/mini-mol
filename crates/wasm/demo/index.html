@@ -437,6 +437,7 @@
         <output id="orbitals-level-label" for="orbitals-level"></output></label>
       <span class="gap"></span>
       <button class="chip on" type="button" id="orbitals-hydrogens" aria-pressed="true">hydrogens</button>
+      <button class="chip" type="button" id="orbitals-potential" aria-pressed="false">colour by potential</button>
       <button class="chip" type="button" id="orbitals-by-charge" aria-pressed="false">colour by charge</button>
     </div>
     <div id="orbitals-examples"></div>
@@ -1739,8 +1740,10 @@ function scene(canvas, onPoint) {
  * `paint` to the `onPaint` of the scene, so that both use one view.
  *
  * Each mesh is `{ positions, normals, triangles, colour }`, with typed
- * arrays as `Calculation.surface` returns them and `colour` as [r, g, b]
- * from 0 to 1. The canvas draws only the front face nearest to the
+ * arrays as `Calculation.surface` returns them. `colour` is [r, g, b]
+ * from 0 to 1 for the whole mesh, or a Float32Array with r, g and b for
+ * each vertex. A mesh can have `opacity`, from 0 to 1, at the parts that
+ * face the viewer. The default is 0.42. The canvas draws only the front face nearest to the
  * viewer at each pixel. A depth pass finds that face first, so the result
  * needs no sorting of the triangles. The atoms of the scene show through
  * the surface, also where they are in front of it: the two canvases have
@@ -1758,21 +1761,25 @@ function surfaces(canvas) {
   const VERTEX = `
     attribute vec3 position;
     attribute vec3 normal;
+    attribute vec3 tint;
     // The rows of the rotation. position * turn is the turned position.
     uniform mat3 turn;
     // x and y: the scale to clip space. z: the scale of the depth.
     uniform vec3 toClip;
     varying vec3 turnedNormal;
+    varying vec3 colour;
     void main() {
       vec3 p = position * turn;
       turnedNormal = normal * turn;
+      colour = tint;
       // The viewer is on the +z side, and a smaller depth is nearer.
       gl_Position = vec4(p.x * toClip.x, p.y * toClip.y, -p.z * toClip.z, 1.0);
     }`;
   const FRAGMENT = `
     precision mediump float;
-    uniform vec3 colour;
+    uniform float opacity;
     varying vec3 turnedNormal;
+    varying vec3 colour;
     void main() {
       vec3 n = normalize(turnedNormal);
       // A light from the upper left, in front of the molecule.
@@ -1781,7 +1788,7 @@ function surfaces(canvas) {
       // less transparent, so that the shape shows.
       float edge = 1.0 - abs(n.z);
       vec3 lit = colour * (0.7 + 0.45 * diffuse) + vec3(0.25) * pow(diffuse, 24.0);
-      gl_FragColor = vec4(lit, 0.42 + 0.45 * edge * edge);
+      gl_FragColor = vec4(lit, opacity + (0.87 - opacity) * edge * edge);
     }`;
   const compiled = (type, source) => {
     const shader = gl.createShader(type);
@@ -1798,9 +1805,10 @@ function surfaces(canvas) {
   const at = {
     position: gl.getAttribLocation(program, "position"),
     normal: gl.getAttribLocation(program, "normal"),
+    tint: gl.getAttribLocation(program, "tint"),
     turn: gl.getUniformLocation(program, "turn"),
     toClip: gl.getUniformLocation(program, "toClip"),
-    colour: gl.getUniformLocation(program, "colour"),
+    opacity: gl.getUniformLocation(program, "opacity"),
   };
 
   // The buffers of each mesh on the GPU.
@@ -1817,7 +1825,9 @@ function surfaces(canvas) {
   /** Draws each mesh once, with the colour mask and depth settings that are set. */
   function drawAll() {
     for (const mesh of meshes) {
-      gl.uniform3fv(at.colour, mesh.colour);
+      gl.uniform1f(at.opacity, mesh.opacity);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.tints);
+      gl.vertexAttribPointer(at.tint, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.positions);
       gl.vertexAttribPointer(at.position, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normals);
@@ -1846,6 +1856,7 @@ function surfaces(canvas) {
     gl.uniform3f(at.toClip, (2 * view.scale) / view.width, (2 * view.scale) / view.height, 1 / (2 * view.room + 1));
     gl.enableVertexAttribArray(at.position);
     gl.enableVertexAttribArray(at.normal);
+    gl.enableVertexAttribArray(at.tint);
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.enable(gl.DEPTH_TEST);
@@ -1874,6 +1885,7 @@ function surfaces(canvas) {
         gl.deleteBuffer(mesh.positions);
         gl.deleteBuffer(mesh.normals);
         gl.deleteBuffer(mesh.triangles);
+        gl.deleteBuffer(mesh.tints);
       }
       meshes = next
         .filter((mesh) => mesh.triangles.length > 0)
@@ -1882,7 +1894,10 @@ function surfaces(canvas) {
           normals: buffer(gl.ARRAY_BUFFER, mesh.normals),
           triangles: buffer(gl.ELEMENT_ARRAY_BUFFER, mesh.triangles),
           count: mesh.triangles.length,
-          colour: mesh.colour,
+          opacity: mesh.opacity ?? 0.42,
+          tints: buffer(gl.ARRAY_BUFFER, mesh.colour instanceof Float32Array
+            ? mesh.colour
+            : new Float32Array(mesh.positions.length).map((_, i) => mesh.colour[i % 3])),
         }));
       paint(view);
     },
@@ -2641,6 +2656,8 @@ const orbitalsPart = (() => {
   // not shown.
   let wanted = 0;
   let opened = false;
+  // Colour the density surface by the electrostatic potential.
+  let byPotential = false;
 
   const view = scene($("orbitals-scene"), () => {});
   const overlay = surfaces($("orbitals-surface"));
@@ -2656,6 +2673,39 @@ const orbitalsPart = (() => {
     $("orbitals-level-label").value = levelText();
     surface();
   });
+
+  $("orbitals-potential").addEventListener("click", () => {
+    byPotential = !byPotential;
+    $("orbitals-potential").classList.toggle("on", byPotential);
+    $("orbitals-potential").setAttribute("aria-pressed", byPotential);
+    if (field === "density") surface();
+  });
+
+  /**
+   * Returns the scale of the colours of `potential`: the magnitude that 95%
+   * of the values do not exceed. One extreme vertex, such as the tip of a
+   * lone pair, then does not make the rest of the surface pale.
+   */
+  function potentialScale(potential) {
+    const sorted = Float32Array.from(potential, Math.abs).sort();
+    return sorted[Math.floor(0.95 * (sorted.length - 1))] || 1;
+  }
+
+  /**
+   * Returns the colour of each vertex for `potential`: red for negative,
+   * white for zero, blue for positive, as in the field of the 3D tab. The
+   * colour is full at `strongest` each way and beyond.
+   */
+  function potentialColours(potential, strongest) {
+    const [red, white, blue] = [[0.84, 0.12, 0.12], [1, 1, 1], [0.12, 0.27, 0.84]];
+    const colours = new Float32Array(3 * potential.length);
+    potential.forEach((value, i) => {
+      const t = Math.max(-1, Math.min(1, value / (strongest || 1)));
+      const [from, weight] = t < 0 ? [red, -t] : [blue, t];
+      for (let k = 0; k < 3; k++) colours[3 * i + k] = white[k] + (from[k] - white[k]) * weight;
+    });
+    return colours;
+  }
 
   /** Returns the name of orbital `i`: HOMO, LUMO, HOMO−1, LUMO+2, or its number. */
   function orbitalName(i) {
@@ -2724,18 +2774,33 @@ const orbitalsPart = (() => {
     const name = field === "density" ? "the density" : `the ${orbitalName(field)}`;
     status(`making the surface of ${name}…`);
     try {
-      const { value, seconds } = await worker.surface(field, { level: level() });
+      const potential = byPotential && field === "density";
+      if (potential) status(`making the surface of ${name} and the potential on it…`);
+      const { value, seconds } = await worker.surface(field, { level: level(), potential });
       if (mine !== wanted) return;
       const room = value.meshes.reduce((most, mesh) => {
         const p = mesh.positions;
         for (let i = 0; i < p.length; i += 3) most = Math.max(most, Math.hypot(p[i], p[i + 1], p[i + 2]));
         return most;
       }, 0);
-      const colour = (mesh) => (value.field === "density" ? DENSITY : mesh.sign > 0 ? POSITIVE : NEGATIVE);
-      overlay.show(value.meshes.map((mesh) => ({ ...mesh, colour: colour(mesh) })));
+      const mapped = value.meshes.find((mesh) => mesh.potential);
+      const scale = mapped ? potentialScale(mapped.potential) : null;
+      const colour = (mesh) =>
+        mesh.potential ? potentialColours(mesh.potential, scale)
+        : value.field === "density" ? DENSITY : mesh.sign > 0 ? POSITIVE : NEGATIVE;
+      overlay.show(value.meshes.map((mesh) => ({ ...mesh, colour: colour(mesh), opacity: mesh.potential ? 0.8 : undefined })));
       view.update({ ...model(), room });
       const triangles = value.meshes.reduce((sum, mesh) => sum + mesh.triangles.length / 3, 0);
-      status(`${name}: ${triangles.toLocaleString()} triangles from ${value.points.toLocaleString()} points, in ${seconds.toFixed(2)} s`);
+      const made = `${name}: ${triangles.toLocaleString()} triangles from ${value.points.toLocaleString()} points, in ${seconds.toFixed(2)} s`;
+      const [low, high] = mapped ? [Math.min(...mapped.potential), Math.max(...mapped.potential)] : [0, 0];
+      const signedNumber = (n) => (n < 0 ? "−" : "+") + Math.abs(n).toFixed(0);
+      if (scale === null) {
+        status(made);
+      } else {
+        $("orbitals-status").replaceChildren(made, h("br"), "potential ",
+          `−${scale.toFixed(0)}`, h("span", { class: "scale" }),
+          `+${scale.toFixed(0)} kcal/mol for a unit of positive charge; the values are from ${signedNumber(low)} to ${signedNumber(high)}`);
+      }
     } catch (e) {
       if (e instanceof StoppedError || mine !== wanted) return;
       status("");

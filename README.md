@@ -1332,6 +1332,8 @@ ethene.energy;            // -77.07..., in hartree
 const pi = ethene.surface(ethene.occupied - 1, { level: 0.05 });
 pi.meshes[0];             // { sign: 1, positions: Float32Array, normals: Float32Array, triangles: Uint32Array }
 ethene.surface("density").meshes.length; // 1
+// The electrostatic potential at each vertex of the density, in kcal/mol.
+ethene.surface("density", { potential: true }).meshes[0].potential; // Float32Array
 ethene.free();
 ```
 
