@@ -142,6 +142,7 @@ dependencies = [
  "mm-qm",
  "mm-query",
  "mm-react",
+ "mm-rxn",
  "mm-sim",
  "mm-space",
  "mm-standardise",

@@ -160,10 +160,8 @@ fn a_route_of_two_steps_is_found_with_transforms() {
     assert!(found.iter().all(|route| route.depth() == 2));
     let first = keys(&found[0]);
     assert_eq!(first.len(), 2);
-    assert!(
-        first[1].ends_with(">>CCOC(=O)CCC(=O)NC") || first[1].ends_with(">>CCOC(=O)CCC(NC)=O"),
-        "{first:?}"
-    );
+    let target = smiles::write_canonical(&molecule("CCOC(=O)CCC(=O)NC")).unwrap();
+    assert!(first[1].ends_with(&format!(">>{target}")), "{first:?}");
 }
 
 #[test]

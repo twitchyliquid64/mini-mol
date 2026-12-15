@@ -1,0 +1,309 @@
+//! `mm rxn`: search in a reaction, run a transform on molecules, and find
+//! a synthesis route.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Args, Subcommand};
+use mm_core::Molecule;
+use mm_parse::smiles;
+use mm_rxn::{
+    ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget,
+    RouteOptions, Stock, Transform, TransformParseError, TransformSet, routes,
+};
+
+#[derive(Args)]
+pub struct RxnArgs {
+    #[command(subcommand)]
+    command: RxnCommand,
+}
+
+#[derive(Subcommand)]
+enum RxnCommand {
+    /// Find a reaction SMARTS in a reaction SMILES
+    #[command(
+        name = "match",
+        long_about = "Read a reaction SMARTS and a reaction SMILES, and print the number of places where the pattern occurs in the reaction, with the canonical reaction SMILES and the atoms that the reaction changes.\n\nEach template of the pattern must match in one molecule of its role: a reactant template in a reactant, a product template in a product. If a class such as :1 is on both sides of the pattern, the two atoms that it matches must have the same atom map in the reaction, so the pattern follows an atom through the reaction. A class on one side only is ignored.\n\n   \
+                      mm rxn match '[C:1][OH]>>[C:1]Br' '[CH3:1][CH2:2]O.Br>>[CH3:1][CH2:2]Br.O'\n   \
+                      mm rxn match '>>C(=O)N' 'CC(=O)O.NC>>CC(=O)NC.O'"
+    )]
+    Match(MatchArgs),
+    /// Run a transform, written as a reaction SMARTS, on molecules
+    #[command(
+        long_about = "Read a reaction SMARTS and one SMILES for each of its reactant templates, and print the products of each way that the templates match the molecules. Each line is one outcome, with a dot between its products.\n\nThe rules are those of RDKit's RunReactants. An atom with a class such as :1 on both sides is kept, and gets what the product template states. A reactant template atom with no class on the product side is removed, and a product template atom with no class on the reactant side is added. The hydrogen counts of the changed atoms are calculated again. A chirality mark on both sides keeps or inverts a centre.\n\nWith --mapped, each outcome is printed as a reaction SMILES with an atom map on each atom that comes from a reactant.\n\n   \
+                      mm rxn run '[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]' 'CC(=O)O' 'NCC'\n   \
+                      mm rxn run --mapped '[C:1][OH]>>[C:1]Br' 'OCC(C)O'"
+    )]
+    Run(RunArgs),
+    /// Find the routes that make a molecule from the molecules of a stock
+    #[command(
+        long_about = "Read the SMILES of a target molecule and print the routes that make it from the molecules of a stock. A route is a tree: each line is a molecule, with the reaction that makes it, and the lines below it with a larger indent are the reactants of that reaction.\n\nThe steps come from one or both of two sources. With --reactions, a file of reaction SMILES, one on each line: a step is a reaction of the file that has the molecule as a product. With --transform, a reaction SMARTS: a step is the transform applied in reverse to the molecule. Give --retro if the transforms are written with the product on the left. The stock is a file of SMILES, one on each line.\n\nThe routes with the fewest steps between the target and the stock come first.\n\n   \
+                      mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]'\n   \
+                      mm rxn route 'CC(=O)Nc1ccc(O)cc1' --stock stock.smi --reactions known.rsmi"
+    )]
+    Route(RouteArgs),
+}
+
+#[derive(Args)]
+struct MatchArgs {
+    /// The reaction SMARTS. Quote it
+    smarts: String,
+    /// The reaction SMILES, optionally followed by a title. Quote it
+    #[arg(required = true, num_args = 1..)]
+    reaction: Vec<String>,
+}
+
+#[derive(Args)]
+struct RunArgs {
+    /// The transform, as a reaction SMARTS. Quote it
+    smarts: String,
+    /// One SMILES for each reactant template, in the order of the templates
+    #[arg(required = true, num_args = 1..)]
+    reactants: Vec<String>,
+    /// Print each outcome as a reaction SMILES with atom maps
+    #[arg(long)]
+    mapped: bool,
+}
+
+#[derive(Args)]
+struct RouteArgs {
+    /// The SMILES of the molecule to make. Quote it
+    target: String,
+    /// A file with the SMILES of one stock molecule on each line
+    #[arg(long)]
+    stock: PathBuf,
+    /// A file with one reaction SMILES on each line
+    #[arg(long)]
+    reactions: Option<PathBuf>,
+    /// A transform, as a reaction SMARTS. Can be given more than once
+    #[arg(long = "transform")]
+    transforms: Vec<String>,
+    /// The transforms are written with the product on the left
+    #[arg(long)]
+    retro: bool,
+    /// The largest number of steps between the target and the stock
+    #[arg(long, default_value_t = RouteOptions::default().max_depth)]
+    depth: usize,
+    /// The largest number of routes to print
+    #[arg(long, default_value_t = RouteOptions::default().max_routes)]
+    routes: usize,
+}
+
+pub fn run(args: RxnArgs) -> ExitCode {
+    let result = match args.command {
+        RxnCommand::Match(args) => found(&args.smarts, &args.reaction.join(" ")),
+        RxnCommand::Run(args) => outcomes(&args.smarts, &args.reactants, args.mapped),
+        RxnCommand::Route(args) => route(&args),
+    };
+    match result {
+        Ok(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn molecule(input: &str) -> Result<Molecule, String> {
+    smiles::parse(input)
+        .map(smiles::Smiles::into_molecule)
+        .map_err(|e| e.pointed(input))
+}
+
+fn reaction(input: &str) -> Result<Reaction, String> {
+    Reaction::parse(input).map_err(|error| match error {
+        ParseError::Smiles(e) => e.pointed(input),
+        ParseError::Reaction(e) => e.to_string(),
+    })
+}
+
+fn transform(input: &str) -> Result<Transform, String> {
+    Transform::parse(input).map_err(|error| match error {
+        TransformParseError::Smarts(e) => e.pointed(input),
+        TransformParseError::Transform(e) => e.to_string(),
+    })
+}
+
+/// Returns the number of matches of the reaction SMARTS `pattern` in the
+/// reaction SMILES `input`, the canonical reaction SMILES, and the atom
+/// maps of the reaction centre.
+fn found(pattern: &str, input: &str) -> Result<String, String> {
+    let query = ReactionQuery::parse(pattern).map_err(|error| match error {
+        QueryParseError::Smarts(e) => e.pointed(pattern),
+        QueryParseError::Query(e) => e.to_string(),
+    })?;
+    let reaction = reaction(input)?;
+    let count = query.matches(&ReactionTarget::new(&reaction)).count();
+    let header = match count {
+        0 => "no matches".to_owned(),
+        1 => "1 match".to_owned(),
+        n => format!("{n} matches"),
+    };
+    let centre: Vec<String> = reaction
+        .centre()
+        .atoms()
+        .iter()
+        .map(|map| format!(":{map}"))
+        .collect();
+    let centre = if centre.is_empty() {
+        "none".to_owned()
+    } else {
+        centre.join(" ")
+    };
+    Ok(format!(
+        "{header}\nreaction: {}\nchanged atoms: {centre}\n",
+        reaction.to_canonical_smiles()
+    ))
+}
+
+/// Returns one line for each outcome of the transform `pattern` on
+/// `reactants`.
+fn outcomes(pattern: &str, reactants: &[String], mapped: bool) -> Result<String, String> {
+    let transform = transform(pattern)?;
+    let molecules = reactants
+        .iter()
+        .map(|input| molecule(input))
+        .collect::<Result<Vec<Molecule>, String>>()?;
+    let refs: Vec<&Molecule> = molecules.iter().collect();
+    let lines: Vec<String> = transform
+        .run(&refs)
+        .map_err(|e| e.to_string())?
+        .map(|outcome| {
+            if mapped {
+                outcome.to_canonical_smiles()
+            } else {
+                let products: Vec<String> = outcome
+                    .products()
+                    .iter()
+                    .map(|product| product.canonical_smiles())
+                    .collect();
+                products.join(".")
+            }
+        })
+        .collect();
+    Ok(match lines.len() {
+        0 => "no outcomes\n".to_owned(),
+        _ => lines.join("\n") + "\n",
+    })
+}
+
+/// Reads the lines of the file at `path` that are not empty.
+fn lines(path: &PathBuf) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Returns the routes to the target of `args`, each as a tree.
+fn route(args: &RouteArgs) -> Result<String, String> {
+    let target = molecule(&args.target)?;
+    let stock_molecules = lines(&args.stock)?
+        .iter()
+        .map(|line| molecule(line))
+        .collect::<Result<Vec<Molecule>, String>>()?;
+    let stock = Stock::from_molecules(&stock_molecules).map_err(|e| e.to_string())?;
+    let library: ReactionLibrary = match &args.reactions {
+        Some(path) => lines(path)?
+            .iter()
+            .map(|line| reaction(line))
+            .collect::<Result<ReactionLibrary, String>>()?,
+        None => ReactionLibrary::new(),
+    };
+    let transforms = args
+        .transforms
+        .iter()
+        .map(|pattern| transform(pattern))
+        .collect::<Result<Vec<Transform>, String>>()?;
+    let transforms = if args.retro {
+        TransformSet::retro(transforms)
+    } else {
+        TransformSet::forward(&transforms)
+    }
+    .map_err(|e| e.to_string())?;
+    let options = RouteOptions {
+        max_depth: args.depth,
+        max_routes: args.routes,
+    };
+    let found =
+        routes(&target, &(&library, &transforms), &stock, options).map_err(|e| e.to_string())?;
+    Ok(describe_routes(&found))
+}
+
+/// Returns the number of routes, and then each route as a tree.
+fn describe_routes(found: &[mm_rxn::Route]) -> String {
+    let header = match found.len() {
+        0 => "no routes".to_owned(),
+        1 => "1 route".to_owned(),
+        n => format!("{n} routes"),
+    };
+    let trees = found.iter().enumerate().map(|(index, route)| {
+        let steps = route.reactions().len();
+        format!("\nroute {} ({steps} reactions)\n{route}", index + 1)
+    });
+    std::iter::once(header + "\n").chain(trees).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_match_gives_the_count_and_the_changed_atoms() {
+        let text = found(
+            "[C:1][OH]>>[C:1]Br",
+            "[CH3:1][CH2:2]O.Br>>[CH3:1][CH2:2]Br.O",
+        )
+        .unwrap();
+        assert_eq!(
+            text,
+            "1 match\nreaction: Br.[CH3:1][CH2:2]O>>[CH3:1][CH2:2]Br.O\nchanged atoms: :2\n"
+        );
+        let text = found("[C:1]N>>[C:1]Br", "CCO.Br>>CCBr.O").unwrap();
+        assert!(text.starts_with("no matches\n"), "{text}");
+        assert!(text.ends_with("changed atoms: none\n"), "{text}");
+    }
+
+    #[test]
+    fn an_error_points_to_its_position() {
+        let error = found("[C:1>>C", "C>>C").unwrap_err();
+        assert!(error.contains('^'), "{error}");
+        let error = found("C>>C", "C>C").unwrap_err();
+        assert!(error.contains("exactly two '>'"), "{error}");
+    }
+
+    #[test]
+    fn a_run_gives_one_line_for_each_outcome() {
+        let reactants = ["OCC(C)O".to_owned()];
+        let text = outcomes("[C:1][OH]>>[C:1]Br", &reactants, false).unwrap();
+        assert_eq!(text.lines().count(), 2);
+        let text = outcomes("[C:1][OH]>>[C:1]Br", &["CCO".to_owned()], true).unwrap();
+        assert_eq!(text, "[CH3:1][CH2:2][OH:3]>>[CH3:1][CH2:2]Br\n");
+        let text = outcomes("[C:1][OH]>>[C:1]Br", &["CCN".to_owned()], false).unwrap();
+        assert_eq!(text, "no outcomes\n");
+        assert!(outcomes("[C:1][OH]>>[C:1]Br", &[], false).is_err());
+    }
+
+    #[test]
+    fn the_routes_are_numbered_trees() {
+        let amide = transform("[C:1](=[O:2])[OH].[NX3:3]>>[C:1](=[O:2])[N:3]").unwrap();
+        let transforms = TransformSet::forward(&[amide]).unwrap();
+        let stock =
+            Stock::from_molecules(&[molecule("CC(=O)O").unwrap(), molecule("NCC").unwrap()])
+                .unwrap();
+        let target = molecule("CC(=O)NCC").unwrap();
+        let found = routes(&target, &transforms, &stock, RouteOptions::default()).unwrap();
+        assert_eq!(
+            describe_routes(&found),
+            "1 route\n\nroute 1 (1 reactions)\n\
+             CCNC(C)=O  (made by CC(=O)O.CCN>>CCNC(C)=O)\n  CC(=O)O  (in stock)\n  CCN  (in stock)\n"
+        );
+        assert_eq!(describe_routes(&[]), "no routes\n");
+    }
+}
