@@ -83,11 +83,11 @@
 //!   `mm_describe`, for two SMILES strings. Returns the report of
 //!   [`similarity()`]. The caller frees both inputs.
 //! - `mm_route(target_ptr, target_len, start_ptr, start_len, ptr, len,
-//!   max_depth, small) -> ptr`: the same as `mm_describe`, for the SMILES
-//!   of the target, of the molecule to start from and of the stock, with
-//!   the largest depth of a route and the number of heavy atoms of a small
-//!   molecule. Returns the report of [`route()`]. The caller frees all
-//!   three inputs.
+//!   max_depth, small, flags) -> ptr`: the same as `mm_describe`, for the
+//!   SMILES of the target, of the molecule to start from and of the stock,
+//!   with the largest depth of a route and the number of heavy atoms of a
+//!   small molecule. Bit 0 of `flags` draws the reagents as structures.
+//!   Returns the report of [`route()`]. The caller frees all three inputs.
 //! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
 //!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
 //!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2
@@ -402,12 +402,16 @@ pub unsafe extern "C" fn mm_reagent(ptr: *const u8, len: usize) -> *mut u8 {
 /// Calls [`route()`] with the SMILES of the target in the `target_len`
 /// bytes at `target_ptr`, the SMILES of the molecule to start from in the
 /// `start_len` bytes at `start_ptr`, and the SMILES of the stock in the
-/// `len` bytes at `ptr`. The result has the same layout as the result of
+/// `len` bytes at `ptr`. Bit 0 of `flags` draws the reagents as
+/// structures. The result has the same layout as the result of
 /// [`mm_describe`]. Free the result with [`mm_free`].
 ///
 /// # Safety
 ///
 /// Each pointer must point to the given number of bytes that can be read.
+// The C interface passes each string as a pointer and a length, so the
+// function has more arguments than the lint allows.
+#[allow(clippy::too_many_arguments)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mm_route(
     target_ptr: *const u8,
@@ -418,6 +422,7 @@ pub unsafe extern "C" fn mm_route(
     len: usize,
     max_depth: u32,
     small: u32,
+    flags: u32,
 ) -> *mut u8 {
     // SAFETY: the caller guarantees `target_len` readable bytes at
     // `target_ptr`, `start_len` readable bytes at `start_ptr` and `len`
@@ -435,6 +440,7 @@ pub unsafe extern "C" fn mm_route(
         &String::from_utf8_lossy(stock),
         max_depth as usize,
         small as usize,
+        flags & 1 != 0,
     );
     leak(result(&report))
 }

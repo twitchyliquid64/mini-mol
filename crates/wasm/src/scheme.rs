@@ -110,10 +110,10 @@ pub(crate) fn reaction_svg(reaction: &Reaction) -> String {
     mm_draw::scheme_svg_with(&scheme, &style(None))
 }
 
-/// The text of the arrow of one step of a route.
-pub(crate) struct Label {
-    /// The reagents, written above the arrow.
-    pub reagents: String,
+/// The items around the arrow of one step of a route.
+pub(crate) struct Label<'a> {
+    /// The reagents, above the arrow, as names or as drawings.
+    pub above: Vec<Item<'a>>,
     /// The conditions, written below the arrow.
     pub conditions: String,
 }
@@ -141,7 +141,7 @@ struct Chain<'a> {
 fn chain<'a>(
     route: &'a Route,
     drawn: Layout<'a>,
-    label: &impl Fn(&Reaction) -> Label,
+    label: &impl Fn(&Reaction) -> Label<'a>,
 ) -> Chain<'a> {
     let Route::Made { by, from, .. } = route else {
         return Chain {
@@ -197,15 +197,12 @@ fn chain<'a>(
     }
     branches.extend(main_branches);
     let Label {
-        reagents,
+        above: reagents,
         conditions,
     } = label(by);
     let highlight = product.map_or_else(Highlight::default, |product| highlight(product, &centre));
     steps.push(Step {
-        above: above
-            .into_iter()
-            .chain((!reagents.is_empty()).then_some(Item::Text(reagents)))
-            .collect(),
+        above: above.into_iter().chain(reagents).collect(),
         below: (!conditions.is_empty())
             .then_some(conditions)
             .into_iter()
@@ -225,7 +222,10 @@ fn chain<'a>(
 /// Draws `route` as reaction schemes: first one scheme for each branch
 /// that makes a reactant, then the scheme of the main chain, which ends at
 /// the target. `label` gives the text of the arrow of a reaction.
-pub(crate) fn route_svgs(route: &Route, label: &impl Fn(&Reaction) -> Label) -> Vec<String> {
+pub(crate) fn route_svgs<'a>(
+    route: &'a Route,
+    label: &impl Fn(&Reaction) -> Label<'a>,
+) -> Vec<String> {
     let Chain {
         start,
         steps,

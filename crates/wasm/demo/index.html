@@ -281,7 +281,7 @@
   #route-bar input[type="text"], #route-bar textarea { padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   #route-bar input:focus, #route-bar textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   #route-limits { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13.5px; }
-  #route-limits input { width: 4em; padding: 3px 6px; font: 14px var(--mono); }
+  #route-limits input[type="number"] { width: 4em; padding: 3px 6px; font: 14px var(--mono); }
   #route-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
   #route-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
   #route-results .route { margin: 0 0 14px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
@@ -540,6 +540,7 @@
         <div id="route-limits">
           <label>at most <input id="route-depth" type="number" min="1" max="5" value="3"> steps from the target</label>
           <label>molecules with at most <input id="route-small" type="number" min="0" max="20" value="6"> heavy atoms are available</label>
+          <label><input id="route-draw" type="checkbox"> draw the reagents</label>
           <button class="chip" type="button" id="route-go">find routes</button>
         </div>
       </div>
@@ -2682,6 +2683,7 @@ const routePart = (() => {
         stock: stock.split("\n").map((line) => line.trim()).filter(Boolean),
         maxDepth: depth,
         small,
+        drawReagents: $("route-draw").checked,
       });
     } catch (e) {
       $("route-error").textContent = (e.part ? `in the ${e.part}: ` : "") + (e.pointed ?? e.message);
@@ -2710,6 +2712,9 @@ const routePart = (() => {
 
   const run = () => start($("route-target").value, $("route-start").value, $("route-stock").value);
   $("route-go").addEventListener("click", run);
+  $("route-draw").addEventListener("change", () => {
+    if (shown) run();
+  });
   for (const id of ["route-target", "route-start"]) {
     $(id).addEventListener("keydown", (event) => {
       if (event.key === "Enter") run();

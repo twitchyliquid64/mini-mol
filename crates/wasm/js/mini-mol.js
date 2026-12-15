@@ -554,20 +554,24 @@ export class MiniMol {
    * until each branch reaches a starting material.
    *
    * @param {string} target The SMILES of the target.
-   * @param {{ start?: string, stock?: string[], maxDepth?: number, small?: number }} [options]
+   * @param {{ start?: string, stock?: string[], maxDepth?: number, small?: number, drawReagents?: boolean }} [options]
    *   `start`: the SMILES of a molecule that each route must start from.
    *   `stock`: the SMILES of the other starting materials. `maxDepth`: the
    *   largest number of steps from the target to a starting material, 3
    *   if not given. `small`: a molecule with at most this many heavy
-   *   atoms is a starting material too, 6 if not given.
+   *   atoms is a starting material too, 6 if not given. `drawReagents`:
+   *   draw each reagent as a structure above the arrow, if it has one,
+   *   and not as its name. Large catalysts such as Pd(PPh3)4 are always
+   *   names.
    * @returns {import("./mini-mol.d.ts").Routes}
    * @throws {SmilesError} If the target, the start or a molecule of the
    *   stock is not SMILES. The error has a `part` member: `"target"`,
    *   `"start"` or `"stock"`.
    * @throws {Error} If there is no target.
    */
-  route(target, { start = "", stock = [], maxDepth = 3, small = 6 } = {}) {
-    const report = this.#call("mm_route", [target, start, stock.join("\n")], maxDepth, small);
+  route(target, { start = "", stock = [], maxDepth = 3, small = 6, drawReagents = false } = {}) {
+    const flags = drawReagents ? 1 : 0;
+    const report = this.#call("mm_route", [target, start, stock.join("\n")], maxDepth, small, flags);
     if (!report.ok) {
       const error = report.error.pointed === undefined
         ? new Error(report.error.message)

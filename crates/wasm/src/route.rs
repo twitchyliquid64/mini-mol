@@ -10,7 +10,35 @@ use mm_rxn::{Reaction, Route, RouteOptions, StepSource, Stock, Transform};
 
 use crate::Json;
 use crate::report::smiles_error;
+use mm_draw::Item;
+
 use crate::scheme::{self, Label};
+
+/// A reagent of a [`NamedReaction`]: its name, and its SMILES if it can
+/// be drawn.
+#[derive(Debug, Clone, Copy)]
+pub struct Reagent {
+    pub name: &'static str,
+    /// The SMILES, or `None` for a reagent that is a large complex or a
+    /// material, such as Pd(PPh3)4 or Pd/C. Such a reagent is always
+    /// written as its name.
+    pub smiles: Option<&'static str>,
+}
+
+impl Reagent {
+    /// Returns a reagent with a SMILES.
+    const fn drawn(name: &'static str, smiles: &'static str) -> Reagent {
+        Reagent {
+            name,
+            smiles: Some(smiles),
+        }
+    }
+
+    /// Returns a reagent that is always written as its name.
+    const fn named(name: &'static str) -> Reagent {
+        Reagent { name, smiles: None }
+    }
+}
 
 /// A common reaction, written as a transform in the retrosynthetic
 /// direction, with the usual reagents and conditions.
@@ -20,8 +48,8 @@ pub struct NamedReaction {
     /// The reaction SMARTS: the product template, then the reactant
     /// templates.
     pub retro: &'static str,
-    /// The reagents, written above the arrow.
-    pub reagents: &'static str,
+    /// The reagents, above the arrow.
+    pub reagents: &'static [Reagent],
     /// The solvent and the temperature, written below the arrow.
     pub conditions: &'static str,
 }
@@ -35,79 +63,108 @@ pub const REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "amide coupling",
         retro: "[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]",
-        reagents: "HATU, DIPEA",
+        reagents: &[
+            Reagent::drawn("HATU", "CN(C)C(=[N+](C)C)On1nnc2cccnc21.F[P-](F)(F)(F)(F)F"),
+            Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C"),
+        ],
         conditions: "DMF, rt",
     },
     NamedReaction {
         name: "Steglich esterification",
         retro: "[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]",
-        reagents: "EDC, DMAP",
+        reagents: &[
+            Reagent::drawn("EDC", "CCN=C=NCCCN(C)C"),
+            Reagent::drawn("DMAP", "CN(C)c1ccncc1"),
+        ],
         conditions: "CH2Cl2, rt",
     },
     NamedReaction {
         name: "sulfonamide formation",
         retro: "[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]",
-        reagents: "Et3N",
+        reagents: &[Reagent::drawn("Et3N", "CCN(CC)CC")],
         conditions: "CH2Cl2, 0 °C",
     },
     NamedReaction {
         name: "Suzuki coupling",
         retro: "[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br",
-        reagents: "Pd(PPh3)4, K2CO3",
+        reagents: &[
+            Reagent::named("Pd(PPh3)4"),
+            Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O"),
+        ],
         conditions: "dioxane/H2O, 90 °C",
     },
     NamedReaction {
         name: "Sonogashira coupling",
         retro: "[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]",
-        reagents: "Pd(PPh3)2Cl2, CuI, Et3N",
+        reagents: &[
+            Reagent::named("Pd(PPh3)2Cl2"),
+            Reagent::drawn("CuI", "[Cu+].[I-]"),
+            Reagent::drawn("Et3N", "CCN(CC)CC"),
+        ],
         conditions: "THF, rt",
     },
     NamedReaction {
         name: "Buchwald–Hartwig amination",
         retro: "[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]",
-        reagents: "Pd2(dba)3, XPhos, NaOtBu",
+        reagents: &[
+            Reagent::named("Pd2(dba)3"),
+            Reagent::drawn(
+                "XPhos",
+                "CC(C)c1cc(C(C)C)c(-c2ccccc2P(C2CCCCC2)C2CCCCC2)c(C(C)C)c1",
+            ),
+            Reagent::drawn("NaOtBu", "CC(C)(C)[O-].[Na+]"),
+        ],
         conditions: "toluene, 100 °C",
     },
     NamedReaction {
         name: "reductive amination",
         retro: "[N;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):1]!@[CX4;H1,H2:2][#6:3]>>[N:1].[C:2](=O)[#6:3]",
-        reagents: "NaBH(OAc)3",
+        reagents: &[Reagent::drawn(
+            "NaBH(OAc)3",
+            "CC(=O)O[BH-](OC(C)=O)OC(C)=O.[Na+]",
+        )],
         conditions: "DCE, rt",
     },
     NamedReaction {
         name: "Williamson ether synthesis",
         retro: "[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br",
-        reagents: "K2CO3",
+        reagents: &[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")],
         conditions: "DMF, 60 °C",
     },
     NamedReaction {
         name: "CuAAC click reaction",
         retro: "[#6:6][n:1]1[cH:2][c:3]([#6:7])[n:4][n:5]1>>[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]",
-        reagents: "CuSO4, sodium ascorbate",
+        reagents: &[
+            Reagent::drawn("CuSO4", "[Cu+2].[O-]S([O-])(=O)=O"),
+            Reagent::drawn(
+                "sodium ascorbate",
+                "OC[C@H](O)[C@H]1OC(=O)C(O)=C1[O-].[Na+]",
+            ),
+        ],
         conditions: "tBuOH/H2O, rt",
     },
     NamedReaction {
         name: "ester hydrolysis",
         retro: "[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C",
-        reagents: "LiOH",
+        reagents: &[Reagent::drawn("LiOH", "[Li+].[OH-]")],
         conditions: "THF/H2O, rt",
     },
     NamedReaction {
         name: "Boc deprotection",
         retro: "[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C",
-        reagents: "TFA",
+        reagents: &[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")],
         conditions: "CH2Cl2, rt",
     },
     NamedReaction {
         name: "carbonyl reduction",
         retro: "[#6:3][CX4;H1,H2;!$(C[!#6;!#1;!$([OH])]):1][OH:2]>>[#6:3][C:1]=[O:2]",
-        reagents: "NaBH4",
+        reagents: &[Reagent::drawn("NaBH4", "[BH4-].[Na+]")],
         conditions: "MeOH, 0 °C",
     },
     NamedReaction {
         name: "nitro reduction",
         retro: "[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]",
-        reagents: "H2, Pd/C",
+        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::named("Pd/C")],
         conditions: "EtOH, rt",
     },
 ];
@@ -198,16 +255,47 @@ fn key(molecule: &Molecule) -> String {
     smiles::write_canonical(molecule).expect("SMILES states or infers every hydrogen count")
 }
 
-/// Returns the report of one route.
-fn route_json(route: &Route, steps: &NamedSteps) -> Json {
+/// Returns the molecule of each reagent of the [`REACTIONS`] that has a
+/// SMILES, by the name of the reagent.
+fn reagent_molecules() -> HashMap<&'static str, Molecule> {
+    REACTIONS
+        .iter()
+        .flat_map(|named| named.reagents)
+        .filter_map(|reagent| {
+            let smiles = reagent.smiles?;
+            let molecule = smiles::parse(smiles)
+                .expect("the SMILES of each reagent is valid")
+                .into_molecule();
+            Some((reagent.name, molecule))
+        })
+        .collect()
+}
+
+/// Returns the report of one route. If `drawn` is given, each reagent
+/// that has a molecule in `drawn` is drawn above the arrow. Each other
+/// reagent is written as its name.
+fn route_json(
+    route: &Route,
+    steps: &NamedSteps,
+    drawn: Option<&HashMap<&'static str, Molecule>>,
+) -> Json {
     let label = |reaction: &Reaction| {
         steps.name_of(reaction).map_or(
             Label {
-                reagents: String::new(),
+                above: Vec::new(),
                 conditions: String::new(),
             },
             |named| Label {
-                reagents: named.reagents.to_owned(),
+                above: named
+                    .reagents
+                    .iter()
+                    .map(|reagent| {
+                        drawn.and_then(|drawn| drawn.get(reagent.name)).map_or_else(
+                            || Item::Text(reagent.name.to_owned()),
+                            |molecule| Item::molecule(mm_layout::layout(molecule)),
+                        )
+                    })
+                    .collect(),
                 conditions: named.conditions.to_owned(),
             },
         )
@@ -250,15 +338,28 @@ fn route_json(route: &Route, steps: &NamedSteps) -> Json {
 /// route. The last scheme ends at the target. Each scheme before it makes
 /// a reactant of a later scheme.
 ///
+/// The reagents of each step are above its arrow, and the solvent and the
+/// temperature are below it. If `draw_reagents` is `false`, each reagent
+/// is written as its name. If it is `true`, each reagent that has a
+/// [`Reagent::smiles`] is drawn as a structure, and the others are
+/// written as their names. The drawings are then larger.
+///
 /// If `ok` is `false`, `in` is `"target"`, `"start"` or `"stock"`, and
 /// `error` gives the reason that the SMILES could not be parsed and the
 /// position of the error.
 ///
 /// ```
-/// let found = mm_wasm::route("CC(=O)NCc1ccccc1", "CC(=O)O", "NCc1ccccc1", 3, 0).to_string();
-/// assert!(found.contains(r#""name":"amide coupling""#));
+/// let found = mm_wasm::route("CC(=O)NCc1ccccc1", "CC(=O)O", "NCc1ccccc1", 3, 0, false);
+/// assert!(found.to_string().contains(r#""name":"amide coupling""#));
 /// ```
-pub fn route(target: &str, start: &str, stock: &str, max_depth: usize, small: usize) -> Json {
+pub fn route(
+    target: &str,
+    start: &str,
+    stock: &str,
+    max_depth: usize,
+    small: usize,
+    draw_reagents: bool,
+) -> Json {
     let parsed = molecules(target, "target").and_then(|target| {
         let start = molecules(start, "start")?;
         let stock = molecules(stock, "stock")?;
@@ -283,6 +384,7 @@ pub fn route(target: &str, start: &str, stock: &str, max_depth: usize, small: us
         .expect("SMILES states or infers every hydrogen count")
         .with_small_molecules(small);
     let steps = NamedSteps::new();
+    let drawn = draw_reagents.then(reagent_molecules);
     let options = RouteOptions {
         max_depth,
         max_routes: if start.is_empty() {
@@ -305,7 +407,7 @@ pub fn route(target: &str, start: &str, stock: &str, max_depth: usize, small: us
         .iter()
         .filter(|route| uses_start(route))
         .take(MAX_ROUTES)
-        .map(|route| route_json(route, &steps));
+        .map(|route| route_json(route, &steps, drawn.as_ref()));
     Json::object([
         ("ok", true.into()),
         ("target", key(&target).into()),
@@ -399,6 +501,7 @@ mod tests {
             "OB(O)c1ccncc1\nNCc1ccccc1",
             3,
             0,
+            false,
         )
         .to_string();
         assert!(report.starts_with(r#"{"ok":true,"#), "{report}");
@@ -409,14 +512,39 @@ mod tests {
     }
 
     #[test]
+    fn the_reagents_are_names_or_drawings() {
+        let target = "CC(=O)NCc1ccccc1";
+        let (start, stock) = ("CC(=O)O", "NCc1ccccc1");
+        let written = route(target, start, stock, 1, 0, false).to_string();
+        let drawn = route(target, start, stock, 1, 0, true).to_string();
+        assert!(written.contains(">HATU, DIPEA</tspan>"), "{written}");
+        assert!(!drawn.contains("HATU"), "{drawn}");
+        // The hexafluorophosphate of HATU has six fluorine labels.
+        assert_eq!(drawn.matches(">F</text>").count(), 6, "{drawn}");
+        assert!(drawn.contains("DMF"), "{drawn}");
+    }
+
+    #[test]
+    fn each_reagent_with_a_smiles_is_a_molecule() {
+        let molecules = reagent_molecules();
+        let with_smiles = REACTIONS
+            .iter()
+            .flat_map(|named| named.reagents)
+            .filter(|reagent| reagent.smiles.is_some());
+        for reagent in with_smiles {
+            assert!(molecules.contains_key(reagent.name), "{}", reagent.name);
+        }
+    }
+
+    #[test]
     fn a_route_that_does_not_use_the_given_molecule_is_not_listed() {
-        let report = route("CC(=O)NCc1ccccc1", "CCO", "", 2, 8).to_string();
+        let report = route("CC(=O)NCc1ccccc1", "CCO", "", 2, 8, false).to_string();
         assert!(report.ends_with(r#""routes":[]}"#), "{report}");
     }
 
     #[test]
     fn a_bad_line_of_the_stock_is_an_error_of_the_stock() {
-        let report = route("CCO", "", "CC\nC(", 2, 0).to_string();
+        let report = route("CCO", "", "CC\nC(", 2, 0, false).to_string();
         assert!(report.contains(r#""in":"stock""#), "{report}");
     }
 }

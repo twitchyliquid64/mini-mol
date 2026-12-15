@@ -46,7 +46,14 @@ export class MiniMol {
    */
   route(
     target: string,
-    options?: { start?: string; stock?: string[]; maxDepth?: number; small?: number },
+    options?: {
+      start?: string;
+      stock?: string[];
+      maxDepth?: number;
+      small?: number;
+      /** Draw each reagent as a structure, if it has one, and not as its name. */
+      drawReagents?: boolean;
+    },
   ): Routes;
   /**
    * Returns the standard forms and the tautomers of the molecule of
