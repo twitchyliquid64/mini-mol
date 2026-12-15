@@ -282,3 +282,11 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   the 167 keys of the 726 molecules against `MACCSkeys.GenMACCSKeys`.
   715 agree. Each of the 11 others is listed by key, with the
   aromaticity or sanitisation difference that causes it.
+- **RDKit path fingerprint** (2026-12-14).
+  `crates/fingerprint/tests/paths_rdkit.rs`, 726 molecules: the sparse
+  counts with 1 bit for each feature, and the bits of size 2048 (FPS
+  hex) with the defaults, with linear paths and with no bond order. 715
+  agree. The others are the molecules with a different aromaticity or
+  sanitisation. The unit test in `crates/fingerprint/src/random.rs`
+  compares the random source of the extra bits with RDKit for 1,000
+  seeds. All agree.

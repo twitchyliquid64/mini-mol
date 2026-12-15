@@ -4,14 +4,15 @@
 //! The port follows `AtomPairGenerator.cpp`,
 //! `TopologicalTorsionGenerator.cpp` and `getAtomCode` in
 //! `FingerprintUtil.cpp` of RDKit 2026.09.3. The paths of the torsions
-//! follow `findAllPathsOfLengthsMtoN` in `Subgraphs.cpp`.
+//! come from [`atom_paths`].
 
 use std::collections::{HashSet, VecDeque};
 
 use mm_algo::{CentreLabel, cip_labels};
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Hybridisation, Molecule};
+use mm_core::{AtomId, AtomRef, BondOrder, Hybridisation, Molecule};
 
 use crate::result::{Feature, Folding, Origin};
+use crate::subgraphs::{Hydrogens, atom_paths};
 use crate::{CountBounds, FingerprintError, Prepared, hash};
 
 /// The number of bits of the branch count in an atom code.
@@ -302,7 +303,8 @@ impl Torsions {
             .map(|code| code.wrapping_sub(2))
             .collect();
         let shift = CODE_SIZE + if chirality { CHIRAL_BITS } else { 0 };
-        paths(prepared.molecule(), self.options.atoms as usize)
+        let atoms = self.options.atoms as usize;
+        atom_paths(prepared.molecule(), atoms, atoms, Hydrogens::Excluded)
             .into_iter()
             .filter_map(|path| {
                 let last = path.len() - 1;
@@ -358,57 +360,6 @@ fn canonical_direction(codes: &[u32]) -> Vec<u32> {
     } else {
         codes.to_vec()
     }
-}
-
-/// Returns the paths of `length` atoms, as RDKit's
-/// `findAllPathsOfLengthsMtoN` with no bonds, no hydrogens and every path:
-/// each path is a list of atoms. A path of `length` atoms can end at its
-/// first atom, and so close a ring of `length - 1` atoms. Of the paths
-/// with the same bonds, only the first in the order of RDKit is kept.
-fn paths(molecule: &Molecule, length: usize) -> Vec<Vec<AtomId>> {
-    let heavy = |atom: AtomRef<'_>| atom.element != Element::Hydrogen;
-    let mut paths: Vec<Vec<AtomId>> = molecule.atoms().map(|atom| vec![atom.id()]).collect();
-    (1..length).for_each(|_| {
-        paths = paths
-            .iter()
-            .flat_map(|path| {
-                let end = molecule.atom(*path.last().expect("a path has an atom"));
-                let mut next: Vec<AtomRef<'_>> = end
-                    .neighbours()
-                    .filter(|n| heavy(end) && heavy(*n))
-                    .collect();
-                next.sort_unstable_by_key(|n| n.id());
-                next.into_iter().filter_map(move |n| {
-                    let closes = path.len() + 1 == length
-                        && length > 3
-                        && path.len() >= 2
-                        && path[path.len() - 2] != n.id();
-                    (!path.contains(&n.id()) || closes).then(|| {
-                        let mut longer = path.clone();
-                        longer.push(n.id());
-                        longer
-                    })
-                })
-            })
-            .collect();
-    });
-    let mut seen = HashSet::new();
-    paths
-        .into_iter()
-        .filter(|path| {
-            let mut bonds: Vec<_> = path
-                .windows(2)
-                .map(|pair| {
-                    molecule
-                        .bond_between(pair[0], pair[1])
-                        .expect("consecutive atoms of a path are bonded")
-                        .id()
-                })
-                .collect();
-            bonds.sort_unstable();
-            seen.insert(bonds)
-        })
-        .collect()
 }
 
 #[cfg(test)]

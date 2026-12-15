@@ -51,6 +51,15 @@ pub enum FingerprintError {
     /// its code to fit in 64 bits.
     #[error("a torsion of {0} atoms is not valid: the range is 2 to 7")]
     TorsionAtoms(u32),
+    /// The path lengths of a path fingerprint are not valid: the smallest
+    /// is 0, or larger than the largest.
+    #[error("the path lengths {min} to {max} are not valid: the smallest length is 1")]
+    PathLengths {
+        /// The smallest number of bonds.
+        min: u32,
+        /// The largest number of bonds.
+        max: u32,
+    },
     /// An error of the fingerprint types.
     #[error(transparent)]
     Similarity(#[from] SimilarityError),

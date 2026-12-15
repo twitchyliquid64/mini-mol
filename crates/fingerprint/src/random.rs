@@ -95,3 +95,31 @@ impl Twister {
         self.next_u32() >> 1
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The seeds and first values of RDKit's random source, from
+    /// `tests/data/twister_rdkit.py`.
+    const TABLE: &str = include_str!("../tests/data/twister_rdkit.tsv");
+
+    #[test]
+    fn the_first_value_agrees_with_rdkit_for_1000_seeds() {
+        let pairs: Vec<(u64, u32)> = TABLE
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .map(|line| {
+                let (code, value) = line.split_once('\t').unwrap();
+                (code.parse().unwrap(), value.parse().unwrap())
+            })
+            .collect();
+        assert_eq!(pairs.len(), 1000);
+        // RDKit seeds the twister with the code converted to 32 bits.
+        let wrong: Vec<_> = pairs
+            .iter()
+            .filter(|&&(code, value)| Twister::new(code as u32).next_uniform() != value)
+            .collect();
+        assert!(wrong.is_empty(), "{} seeds differ: {wrong:?}", wrong.len());
+    }
+}

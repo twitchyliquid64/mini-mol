@@ -182,7 +182,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: fingerprints and similarity
 
-Written on 2026-12-14. Phases 0 to 5 are done.
+Written on 2026-12-14. Phases 0 to 6 are done.
 
 ### Goal
 
@@ -742,6 +742,21 @@ Fill this in as each phase ends.
   arsole, perchlorate, pentavalent nitro), in 10 keys. Key 125 uses the
   relevant cycles of mm-core and not RDKit's symmetrized SSSR. No
   molecule of the test shows a difference from this.
+- Phase 6 (2026-12-14): the spike passed. `src/random.rs` compares the
+  first value of the twister with RDKit for 1,000 seeds (514 of them
+  above 2^31). `tests/data/twister_rdkit.py` gets the values from a path
+  fingerprint of size 2^31 with 2 bits for each feature. All agree, so
+  the path fingerprint keeps RDKit's default of 2 bits for each feature.
+  The subgraph search is a direct port of `recurseWalkRange`. The path
+  search of the torsions is now shared, with RDKit's rule that a ring
+  closure is allowed only in the step to the largest length.
+  `paths_rdkit.rs` compares 4 columns for the 726 molecules: the sparse
+  counts with 1 bit for each feature, and the bits (as FPS hex) of the
+  defaults, of linear paths and of no bond order. 715 agree. The 11
+  others are the molecules with a different aromaticity or
+  sanitisation. Run time: 72 ms in a debug build for the slowest
+  molecule (dodecahedrane, 26,144 subgraphs), and 2.3 s for the 726
+  molecules with one generator. The maximum length stays at 7.
 
 ---
 

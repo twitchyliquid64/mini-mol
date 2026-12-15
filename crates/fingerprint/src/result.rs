@@ -44,6 +44,8 @@ pub(crate) enum Origin {
     },
     /// A path of atoms, as a topological torsion.
     Torsion { atoms: Vec<AtomId> },
+    /// The bonds of a path or of a branched subgraph.
+    Path { bonds: Vec<BondId> },
 }
 
 /// An environment of the bit information, with the atoms and bonds of the
@@ -80,6 +82,12 @@ pub enum Environment {
     Torsion {
         /// The atoms of the path.
         atoms: Vec<AtomId>,
+    },
+    /// The bonds of a path or of a branched subgraph of the RDKit path
+    /// fingerprint.
+    Path {
+        /// The bonds, in increasing order.
+        bonds: Vec<BondId>,
     },
 }
 
@@ -128,6 +136,9 @@ impl Environment {
             },
             Origin::Torsion { atoms } => Environment::Torsion {
                 atoms: atoms.iter().map(|&id| atom(id)).collect(),
+            },
+            Origin::Path { bonds } => Environment::Path {
+                bonds: sorted_bonds(bonds),
             },
         }
     }

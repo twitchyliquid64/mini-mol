@@ -39,9 +39,11 @@ mod hash;
 mod maccs;
 mod morgan;
 mod pairs;
+mod paths;
 mod prepared;
 mod random;
 mod result;
+mod subgraphs;
 
 pub use error::FingerprintError;
 pub use features::FeatureDefinitions;
@@ -49,5 +51,6 @@ pub use maccs::{MACCS_SIZE, maccs};
 pub use mm_similarity::*;
 pub use morgan::{Invariants, Morgan, MorganOptions};
 pub use pairs::{AtomPairOptions, AtomPairs, TorsionOptions, Torsions, atom_codes};
+pub use paths::{PathOptions, Paths};
 pub use prepared::Prepared;
 pub use result::{BitInfo, CountBounds, Environment};
