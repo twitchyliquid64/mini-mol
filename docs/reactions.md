@@ -2,11 +2,13 @@
 
 This note is the plan for reactions in mini-mol. It covers the types, the
 text formats, search in reactions, the application of a transform to
-molecules, and the search for a synthesis route. It replaces the notes
-under "Reactions and graph editing" in `PLAN.md`.
+molecules, and the search for a synthesis route.
 
-Status: design agreed in outline, no code yet. `smarts::parse_reaction`
-(commit `74e914f`) is the only part that exists.
+Status: steps 1 to 7 are done (December 2026). The code is in
+`crates/rxn` (`mm-rxn`), with the text formats in `crates/parse`. The
+sections "Changes to the plan", "What was checked" and "Open items" at
+the end record how the work differs from the design below. Where the
+design and the code differ, the code and its docs are correct.
 
 ## Terms
 
@@ -228,10 +230,11 @@ needs that index.
 pub struct Transform { .. }          // reactant queries and a compiled edit for each product
 
 impl Transform {
-    pub fn new(smarts: &ReactionSmarts) -> Result<Transform, TransformError>;
+    pub fn new(reactants: Vec<Query>, products: Vec<Query>) -> Result<Transform, TransformError>;
+    pub fn parse(smarts: &str) -> Result<Transform, TransformParseError>;
     pub fn reactant_count(&self) -> usize;
     /// Every way that the reactant templates match the molecules, each as a reaction.
-    pub fn run<'a>(&'a self, reactants: &'a [&'a Molecule]) -> Result<Outcomes<'a>, RunError>;
+    pub fn run<'a>(&'a self, reactants: &[&'a Molecule]) -> Result<Outcomes<'a>, RunError>;
     /// The transform with its two sides exchanged, if that is also a valid transform.
     pub fn reversed(&self) -> Result<Transform, TransformError>;
 }
@@ -327,7 +330,7 @@ pub enum Route {
 pub struct RouteOptions { pub max_depth: usize, pub max_routes: usize }
 
 pub fn routes(target: &Molecule, source: &impl StepSource, stock: &Stock, options: RouteOptions)
-    -> impl Iterator<Item = Route>;
+    -> Result<Vec<Route>, UnknownHydrogens>;
 ```
 
 The search space is an AND-OR graph. A molecule is solved if it is in
@@ -335,11 +338,11 @@ the stock or if one of its steps is solved (OR). A step is solved if
 every reactant is solved (AND). Agents do not need a route.
 
 The first algorithm is a depth-first search with iterative deepening, so
-the routes with the fewest steps come first. A table from canonical
-SMILES to the result for that molecule at that depth prevents repeated
-work, and a molecule that is already on the current path is not expanded
-again. This is enough for a library of known reactions and for a small
-transform set.
+the routes with the smallest depth come first. A table from canonical
+SMILES to the steps of that molecule prevents repeated calls of the step
+source, and a molecule that is already on the current path is not
+expanded again. This is enough for a library of known reactions and for
+a small transform set.
 
 Later, not in this plan: a cost for each step and a best-first search, a
 policy that orders the transforms, and a filter that rejects a step that
@@ -371,14 +374,97 @@ Each step is one or more commits and ends with tests that pass.
    the wasm exports, a tab in the demo page, the crate map and an
    example in `README.md`.
 
-## Open questions
+## Changes to the plan
 
-- D10 is a choice between two rules. Step 4 settles it with data.
-- The order of `Outcomes` and of `routes` must be deterministic. The
-  order of the matcher gives that for one transform. State the order in
-  the docs when it is known.
-- RDKit ignores agents in a reaction SMARTS for a transform. This plan
-  does the same in `Transform`, and uses agent templates only in search.
+- **Search has no comparison with RDKit.** `HasReactionSubstructMatch`
+  of RDKit does not use the atom maps, so it cannot check rule 3. The
+  rules are tested by hand in `crates/rxn/tests/search.rs`.
+- **Reaction SMILES has no comparison with RDKit.** The parts are read
+  with the SMILES parser, which has its own comparison. The tests in
+  `crates/parse/tests/reaction_smiles.rs` and
+  `crates/rxn/tests/reaction.rs` are written by hand.
+- **A reaction match is a map, not an atom set.** The template matches
+  use `Uniqueness::Mapping`, because rule 3 depends on which template
+  atom matches which atom. A symmetric template therefore gives more
+  than one `ReactionMatch` on the same atoms. `Transform::run` uses the
+  same option, as RDKit does, and removes equal outcomes.
+- **`routes` returns a `Vec`, not an iterator.** `RouteOptions::max_routes`
+  limits the result, and also the number of routes that the search keeps
+  for each molecule.
+- **The map numbers of an outcome** are the positions of the atoms in
+  the input molecules, counted from 1 through all the molecules. They
+  are not the classes of the transform.
+- **An unwritten bond in a product template** (`[C:1][O:2]`) makes an
+  existing bond single, as RDKit does. An aromatic bond stays aromatic
+  unless the template states that one of its atoms is aliphatic.
+- **Stereo.** A kept or inverted centre can have one neighbour replaced.
+  The new neighbour takes the position of the old one. If more than one
+  neighbour is replaced, the centre loses its chirality.
+- **The wasm module has no route search.** It has `transform` and
+  `reaction_search`. The CLI has all three (`mm rxn match`, `run`,
+  `route`).
+- **`delete_substructure` and `replace_substructure`** do not use
+  `Transform`. They use `MoleculeBuilder::append` directly, which is
+  simpler for an edit with no templates.
+
+## What was checked
+
+All on 2026-12-14, with RDKit 2026.09.3.
+
+- **Transforms against RDKit.** `crates/rxn/tests/transform_rdkit.rs`
+  compares the products of `Transform::run` with `RunReactants` for 79
+  cases: substitutions, two reactants, more than one product template,
+  rings and component groups, charges and hydrogen counts, too many
+  bonds, tetrahedral stereo and double bond stereo. 73 agree. The 6
+  differences are in the `DIFFERENCES` list of the test, each with its
+  reason:
+  - 1: mm-rxn infers the hydrogen count again when a charge changes
+    (D10). RDKit keeps the count of a bracket atom, and its result is
+    then not valid.
+  - 1: RDKit's sanitisation changes a pentavalent nitro group back to
+    the charged form.
+  - 2: a new centre that is the first atom of its template and has
+    three neighbours. mm-parse puts the unwritten neighbour first, as
+    SMILES does. RDKit puts it last.
+  - 1: a hydrogen that replaces a removed atom takes its position.
+    RDKit keeps the chirality mark, which inverts the centre.
+  - 1: a neighbour of a double bond is replaced. mm-rxn keeps the
+    geometry. RDKit removes it.
+- **D10 is settled.** The 13 cases for charges and hydrogen counts agree
+  with RDKit, except the 2 above. The alternative rule was not needed.
+- **The JavaScript API** was called in Node with the built module:
+  `transform`, `reactionSearch` and the three kinds of error.
+- **The demo page** was loaded in headless Chrome at `#reactions`. The
+  first example gave one outcome with its drawing. The layout of the tab
+  was not examined by eye.
+- **The tests of the whole workspace were not run.** Each commit passed
+  `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings` for the
+  whole workspace or the changed crates, and the tests of the changed
+  crates (`mm-rxn`, the new tests of `mm-parse`, `mm` and `mm-wasm`, and
+  the README doc tests in `mm-bio`). Run `cargo test --workspace` before
+  the branch goes to `main`.
+
+## Open items
+
+- The canonical form of a species makes a plain explicit hydrogen
+  implicit, so `to_canonical_smiles` does not write the atom map of such
+  a hydrogen.
+- The order of `Outcomes` follows the order of the matcher, with the
+  first template varying slowest. The order of the matcher is not
+  specified, so the order of the outcomes can change with the matcher.
+- A product template can make an aromatic ring only from bonds written
+  with `:` or between lowercase atoms. This has one test (the reduction
+  of a ring) and no test that makes a new aromatic ring.
+- `Transform::reversed` fails for a transform whose reactant side has a
+  removed atom that does not state one element (`[F,Cl,Br]`). Such a
+  transform must be written a second time in the retrosynthetic
+  direction.
+- `routes` does not score a route. A cost for each step, a best-first
+  search and a filter from `mm-react` are later work.
 - A large `ReactionLibrary` needs a screen before the exhaustive search.
   Measure on a real set (for example the USPTO reactions) before a
   design is chosen.
+- RDKit ignores agents in a reaction SMARTS for a transform. `Transform`
+  does the same. Agent templates are used only in search.
+- CXSMILES fragment groups, canonical numbering of atom maps, RXN and
+  RDF files, wildcard atoms and attachment points (D11) are not done.

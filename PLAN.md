@@ -25,8 +25,9 @@ Other notes:
 
 - `docs/extended-stereo.md`: allenes, atropisomers and coordination
   geometries.
-- `docs/reactions.md`: the plan for reactions, transforms and synthesis
-  routes.
+- `docs/reactions.md`: reactions, transforms and synthesis routes
+  (`mm-rxn`): the design, its decisions, the changes to the plan and
+  what was checked.
 - `docs/validation.md`: each comparison with RDKit, other programs and
   published tables, with its date, commit and result.
 
@@ -93,6 +94,12 @@ Other notes:
   to the parser and matcher in a separate commit, with a row in
   `crates/parse/tests/data/smarts_rdkit.py`. Do not rewrite the pattern
   to avoid it.
+- Reactions are `mm-rxn`. A `Reaction` has `Species` in three roles,
+  each a molecule with an `AtomMap<Option<MapNumber>>` beside it.
+  `Transform::run` applies a reaction SMARTS to molecules with the rules
+  of RDKit and returns each outcome as a `Reaction`. Read the module
+  docs of `transform` before you change how hydrogens or stereo are
+  handled.
 - 3D: `mm_space::Positions` is a point for each atom. A `Conformer` is
   a molecule and positions that agree with its stated stereo.
   `mm_space::perceive_stereo(mol, positions, centres, bonds)` reads
@@ -116,6 +123,7 @@ Each crate and the workspace crates that it depends on:
 - `standardise`: `core`, `query`, `algo`, `parse`.
 - `bio`: `core`, `algo`, `parse`.
 - `react`: `core`, `algo`, `query`, `parse`.
+- `rxn`: `core`, `algo`, `query`, `parse`.
 - `similarity`: none.
 - `fingerprint`: `core`, `query`, `algo`, `parse`, `similarity`.
 - `mm`, `wasm`: most of the crates above.
@@ -321,16 +329,20 @@ record what is already known.
 
 ### Reactions and graph editing
 
-The plan is `docs/reactions.md`: the `Reaction`, `ReactionQuery` and
-`Transform` types in a new crate `mm-rxn`, reaction SMILES, search in
-reactions, the application of a transform, and the search for a
-synthesis route. Reaction SMARTS is done (`smarts::parse_reaction`).
+`docs/reactions.md` is the plan, and it is done: the `Reaction`,
+`ReactionQuery` and `Transform` types in `mm-rxn`, reaction SMILES,
+search in reactions, the application of a transform, the small edit
+operations, and the search for a synthesis route. Its last three
+sections list the changes to the plan, what was checked, and the open
+items.
 
-Not in that plan, and each needs its own: wildcard atoms and attachment
+Not done, and each needs its own plan: wildcard atoms and attachment
 points, and the work that needs them (Murcko scaffolds, BRICS and RECAP
-fragmentation, R-group decomposition); the normalisation rules of
-`mm-standardise` rewritten as transforms; reaction prediction, which
-uses the facts that `mm-react` finds.
+fragmentation, R-group decomposition, replace a core and return the side
+chains); the normalisation rules of `mm-standardise` rewritten as
+transforms; a cost for the steps of a route; reaction prediction, which
+uses the facts that `mm-react` finds and makes its products with
+`Transform`.
 
 ### Open items of fingerprints and similarity
 

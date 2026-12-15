@@ -308,3 +308,12 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   `crates/mm/src/fingerprint.rs`: `mm fingerprint "CCO" morgan --hex`
   prints the text of `DataStructs.BitVectToFPSText` for the defaults of
   `GetMorganGenerator`.
+## Reactions (`mm-rxn`)
+
+- **Transforms** (2026-12-14). `crates/rxn/tests/transform_rdkit.rs`:
+  the products of `Transform::run` against `RunReactants` for 79 cases
+  of reaction SMARTS and reactants. 73 agree. The 6 others are listed
+  with their reasons: the hydrogen count of an atom whose charge
+  changes, the sanitisation of a nitro group, and four cases of stereo
+  where RDKit puts an implicit hydrogen last or removes a geometry.
+  `docs/reactions.md` has the details.
