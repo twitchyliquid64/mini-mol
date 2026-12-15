@@ -1,0 +1,316 @@
+//! Transforms: the checks when one is made, and the products of a run.
+//! `transform_rdkit.rs` compares the products with RDKit.
+
+use mm_core::Molecule;
+use mm_parse::smiles;
+use mm_rxn::{MapNumber, Role, RunError, Transform, TransformError, TransformParseError};
+
+fn transform(smarts: &str) -> Transform {
+    Transform::parse(smarts).unwrap_or_else(|e| panic!("{smarts}: {e}"))
+}
+
+fn molecule(input: &str) -> Molecule {
+    smiles::parse(input).unwrap().into_molecule()
+}
+
+/// Returns the canonical SMILES of the products of each outcome.
+fn run(smarts: &str, reactants: &[&str]) -> Vec<String> {
+    let transform = transform(smarts);
+    let molecules: Vec<Molecule> = reactants.iter().map(|r| molecule(r)).collect();
+    let refs: Vec<&Molecule> = molecules.iter().collect();
+    transform
+        .run(&refs)
+        .unwrap()
+        .map(|outcome| {
+            let products: Vec<String> = outcome
+                .products()
+                .iter()
+                .map(|p| p.canonical_smiles())
+                .collect();
+            products.join(".")
+        })
+        .collect()
+}
+
+fn canonical(input: &str) -> String {
+    smiles::write_canonical(&molecule(input)).unwrap()
+}
+
+fn error(smarts: &str) -> TransformError {
+    match Transform::parse(smarts) {
+        Err(TransformParseError::Transform(error)) => error,
+        other => panic!("{smarts}: {other:?}"),
+    }
+}
+
+#[test]
+fn an_unmapped_reactant_atom_is_removed_and_a_product_atom_is_added() {
+    assert_eq!(run("[C:1][OH]>>[C:1]Br", &["CCO"]), [canonical("CCBr")]);
+}
+
+#[test]
+fn two_molecules_are_joined() {
+    assert_eq!(
+        run(
+            "[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]",
+            &["CC(=O)O", "NCC"]
+        ),
+        [canonical("CC(=O)NCC")]
+    );
+}
+
+#[test]
+fn each_product_template_gives_a_product() {
+    assert_eq!(
+        run(
+            "[C:1](=[O:2])[O:3][C:4]>>[C:1](=[O:2])O.[O:3][C:4]",
+            &["CC(=O)OCC"]
+        ),
+        [format!("{}.{}", canonical("CC(=O)O"), canonical("OCC"))]
+    );
+}
+
+#[test]
+fn the_hydrogen_counts_follow_the_new_bonds() {
+    assert_eq!(
+        run("[C:1]=[O:2]>>[C:1][O:2]", &["CC(C)=O"]),
+        [canonical("CC(C)O")]
+    );
+    assert_eq!(
+        run("[C:1][OH:2]>>[C:1]=[O:2]", &["CC(C)O"]),
+        [canonical("CC(C)=O")]
+    );
+    assert_eq!(
+        run("[N:1]>>[N+:1]C", &["CN(C)C"]),
+        [canonical("C[N+](C)(C)C")]
+    );
+}
+
+#[test]
+fn a_stated_hydrogen_count_is_used() {
+    assert_eq!(
+        run("[C:1][O-:2]>>[C:1][OH0-:2]", &["C[O-]"]),
+        [canonical("C[O-]")]
+    );
+    assert_eq!(run("[O:1]>>[OH3+:1]", &["O"]), [canonical("[OH3+]")]);
+}
+
+#[test]
+fn a_charge_changes_only_if_the_product_template_states_it() {
+    assert_eq!(run("[N+:1]>>[N:1]", &["C[NH3+]"]), [canonical("C[NH3+]")]);
+    assert_eq!(run("[N+:1]>>[N+0:1]", &["C[NH3+]"]), [canonical("CN")]);
+    assert_eq!(
+        run("[O:1][H]>>[O-:1]", &["C(=O)O[H]"]),
+        [canonical("C(=O)[O-]")]
+    );
+}
+
+#[test]
+fn atoms_outside_the_templates_stay() {
+    assert_eq!(
+        run("[c:1][Br]>>[c:1]C#N", &["Brc1ccc(OC)cc1"]),
+        [canonical("N#Cc1ccc(OC)cc1")]
+    );
+}
+
+#[test]
+fn a_part_with_no_product_template_atom_is_discarded() {
+    // The ethyl group of the ether leaves with the oxygen.
+    assert_eq!(
+        run("[c:1]O>>[c:1]Br", &["c1ccccc1OCC"]),
+        [canonical("Brc1ccccc1")]
+    );
+}
+
+#[test]
+fn two_aromatic_atoms_are_joined_by_a_single_bond() {
+    assert_eq!(
+        run(
+            "[c:1][B](O)O.[c:2][Br,I]>>[c:1][c:2]",
+            &["OB(O)c1ccccc1", "Brc1ccncc1"]
+        ),
+        [canonical("c1ccccc1-c1ccncc1")]
+    );
+}
+
+#[test]
+fn a_component_group_closes_a_ring() {
+    assert_eq!(
+        run("([N;H2:1].[C:2]Br)>>[N:1][C:2]", &["NCCCCBr"]),
+        [canonical("C1CCCN1")]
+    );
+    assert!(run("[N;H2:1].[C:2]Br>>[N:1][C:2]", &["NCCCCBr", "CC"]).is_empty());
+}
+
+#[test]
+fn a_ring_is_made_from_two_molecules() {
+    assert_eq!(
+        run(
+            "[C:1]=[C:2][C:3]=[C:4].[C:5]=[C:6]>>[C:1]1[C:2]=[C:3][C:4][C:5][C:6]1",
+            &["C=CC=C", "C=C"]
+        ),
+        [canonical("C1CC=CCC1")]
+    );
+}
+
+#[test]
+fn each_distinct_outcome_is_returned_one_time() {
+    // The two hydroxyl groups of the diol give the same product.
+    assert_eq!(run("[C:1][OH]>>[C:1]Br", &["OCCO"]), [canonical("OCCBr")]);
+    // The two groups of this diol give different products.
+    assert_eq!(
+        run("[C:1][OH]>>[C:1]Br", &["OCC(C)O"]),
+        [canonical("BrCC(C)O"), canonical("OCC(C)Br")]
+    );
+}
+
+#[test]
+fn a_match_that_gives_too_many_bonds_gives_no_outcome() {
+    assert!(run("[C:1]>>[C:1]=O", &["CC(C)(C)C"]).len() < 5);
+    assert!(run("[CX4;H0:1]>>[C:1]C", &["CC(C)(C)C"]).is_empty());
+}
+
+#[test]
+fn no_match_gives_no_outcome() {
+    assert!(run("[C:1][OH]>>[C:1]Br", &["CCN"]).is_empty());
+}
+
+#[test]
+fn a_centre_keeps_its_chirality_if_the_templates_state_none() {
+    // The centre is not in the template.
+    assert_eq!(
+        run("[C:1][OH]>>[C:1]Br", &["OC[C@H](C)F"]),
+        [canonical("BrC[C@H](C)F")]
+    );
+    // The centre is in the template and one neighbour is replaced.
+    assert_eq!(
+        run("[C:1][OH]>>[C:1]S", &["C[C@H](O)F"]),
+        [canonical("C[C@H](S)F")]
+    );
+    assert_eq!(
+        run("[C:1][OH]>>[C:1]S", &["C[C@@H](O)F"]),
+        [canonical("C[C@@H](S)F")]
+    );
+}
+
+#[test]
+fn a_centre_is_inverted_if_the_templates_have_opposite_chirality() {
+    let sn2 = "[C@:1]([*:2])([*:3])Br>>[C@@:1]([*:2])([*:3])O";
+    let a = run(sn2, &["C[C@H](Br)F"]);
+    let b = run(sn2, &["C[C@@H](Br)F"]);
+    assert_eq!(a, [canonical("C[C@@H](O)F")]);
+    assert_eq!(b, [canonical("C[C@H](O)F")]);
+}
+
+#[test]
+fn a_centre_is_kept_if_the_templates_have_the_same_chirality() {
+    let retention = "[C@:1]([*:2])([*:3])Br>>[C@:1]([*:2])([*:3])O";
+    assert_eq!(run(retention, &["C[C@H](Br)F"]), [canonical("C[C@H](O)F")]);
+    // The same chirality, with the neighbours written in another order.
+    let reordered = "[C@:1]([*:2])([*:3])Br>>[C@@:1]([*:3])([*:2])O";
+    assert_eq!(run(reordered, &["C[C@H](Br)F"]), [canonical("C[C@H](O)F")]);
+}
+
+#[test]
+fn a_centre_loses_its_chirality_if_only_the_reactant_template_states_one() {
+    assert_eq!(
+        run(
+            "[C@:1]([*:2])([*:3])Br>>[C:1]([*:2])([*:3])O",
+            &["C[C@H](Br)F"]
+        ),
+        [canonical("CC(O)F")]
+    );
+}
+
+#[test]
+fn a_centre_gets_the_chirality_of_the_product_template() {
+    let made = run(
+        "[C:1](=[O:2])([C:3])[F:4]>>[C@:1]([OH:2])([C:3])([F:4])",
+        &["CC(=O)F"],
+    );
+    assert_eq!(made, [canonical("[C@H](O)(C)F")]);
+}
+
+#[test]
+fn a_double_bond_keeps_its_geometry() {
+    assert_eq!(
+        run("[C:1][OH]>>[C:1]Br", &["OC/C=C/C"]),
+        [canonical("BrC/C=C/C")]
+    );
+    assert_eq!(
+        run("[C:1]=[C:2][Cl]>>[C:1]=[C:2]Br", &["C/C=C/Cl"]),
+        [canonical("C/C=C/Br")]
+    );
+}
+
+#[test]
+fn a_double_bond_gets_the_geometry_of_the_product_template() {
+    assert_eq!(
+        run(
+            "[C:1][C:2]#[C:3][C:4]>>[C:1]/[C:2]=[C:3]\\[C:4]",
+            &["CC#CCC"]
+        ),
+        [canonical("C/C=C\\CC")]
+    );
+}
+
+#[test]
+fn an_outcome_is_a_reaction_with_atom_maps() {
+    let transform = transform("[C:1][OH]>>[C:1]Br");
+    let ethanol = molecule("CCO");
+    let outcome = transform.run(&[&ethanol]).unwrap().next().unwrap();
+    assert_eq!(
+        outcome.to_smiles(),
+        "[CH3:1][CH2:2][OH:3]>>[CH3:1][CH2:2]Br"
+    );
+    let centre = outcome.centre();
+    assert_eq!(centre.atoms(), [MapNumber::new(2).unwrap()]);
+}
+
+#[test]
+fn the_number_of_molecules_is_the_number_of_reactant_templates() {
+    let transform = transform("[C:1][OH].[N:2]>>[C:1][N:2]");
+    let ethanol = molecule("CCO");
+    assert_eq!(
+        transform.run(&[&ethanol]).unwrap_err(),
+        RunError::WrongReactantCount {
+            expected: 2,
+            found: 1
+        }
+    );
+}
+
+#[test]
+fn a_transform_is_checked_when_it_is_made() {
+    assert_eq!(
+        error("[C:1][C:1]>>[C:1]"),
+        TransformError::DuplicateClass(Role::Reactant, MapNumber::new(1).unwrap())
+    );
+    assert_eq!(
+        error("[C:1]>>[C:1][*]"),
+        TransformError::NoElement {
+            template: 0,
+            atom: 1
+        }
+    );
+    assert_eq!(
+        error("[C:1]>>[C:1]~O"),
+        TransformError::NoOrder { template: 0 }
+    );
+    // A bond that the reactant template has can stay as it is.
+    assert!(Transform::parse("[C:1]~[O:2]>>[C:1]~[O:2]").is_ok());
+}
+
+#[test]
+fn a_transform_is_reversed_if_its_reactant_side_can_be_built() {
+    let forward = transform("[C:1](=[O:2])O.[N:3]>>[C:1](=[O:2])[N:3]");
+    let retro = forward.reversed().unwrap();
+    let amide = molecule("CC(=O)NCC");
+    let outcomes: Vec<String> = retro
+        .run(&[&amide])
+        .unwrap()
+        .map(|o| o.reversed().key())
+        .collect();
+    assert_eq!(outcomes, ["CC(=O)O.CCN>>CCNC(C)=O"]);
+    assert!(transform("[C:1][F,Cl]>>[C:1]O").reversed().is_err());
+}

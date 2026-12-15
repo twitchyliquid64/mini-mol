@@ -11,6 +11,10 @@
 //!   [`ReactionTarget`] is a reaction prepared for search, and
 //!   [`ReactionQuery::matches`] returns each [`ReactionMatch`]. The
 //!   [`search`] module has the rules of a match.
+//! - A [`Transform`] is a rule that makes products from reactant
+//!   molecules. It is also written as a reaction SMARTS.
+//!   [`Transform::run`] returns each outcome as a [`Reaction`]. The
+//!   [`transform`] module has the rules.
 //! - A [`ReactionLibrary`] is a collection of reactions with an index
 //!   from each product to the reactions that make it.
 //!
@@ -31,6 +35,7 @@ mod map;
 mod reaction;
 pub mod search;
 mod species;
+pub mod transform;
 
 pub use centre::{BondChange, BondType, ReactionCentre};
 pub use library::ReactionLibrary;
@@ -41,3 +46,4 @@ pub use search::{
     ReactionTarget, TemplateMatch,
 };
 pub use species::{Species, SpeciesError};
+pub use transform::{Outcomes, RunError, Transform, TransformError, TransformParseError};

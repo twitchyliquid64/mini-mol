@@ -1,0 +1,1081 @@
+//! Transforms: rules that make products from reactant molecules. See
+//! [`Transform`].
+//!
+//! A transform is written as a reaction SMARTS. The reactant templates
+//! are patterns to find in the input molecules. The product templates
+//! state the result. An atom with a class (`[C:1]`) on both sides is a
+//! *mapped* atom: the transform keeps it and changes it as the product
+//! template states. The rules are those of RDKit:
+//!
+//! - A reactant template atom whose class is not on a product template
+//!   atom is removed.
+//! - A product template atom whose class is not on a reactant template
+//!   atom is a new atom.
+//! - A mapped atom keeps each property that the product template does not
+//!   state. `[N+:1]>>[N:1]` does not change the charge, and `[N+:1]>>[N+0:1]`
+//!   removes it.
+//! - A bond between two mapped atoms that the reactant template has and the
+//!   product template does not have is removed. A bond that the product
+//!   template has and the molecule does not have is added.
+//! - Atoms that no template matches are not changed. They stay bonded to
+//!   their neighbours.
+//! - The products are the connected components of the result that have a
+//!   product template atom. The other components are discarded.
+//!
+//! # Hydrogen counts
+//!
+//! A product template atom that states a hydrogen count gets that count.
+//! For any other atom, if the transform changes its bonds, its charge or
+//! its element, the count is inferred again from the new bonds
+//! ([`Hydrogens::Infer`]). An atom that the transform does not change
+//! keeps its count.
+//!
+//! # Stereo
+//!
+//! The chirality of a mapped atom follows the two templates:
+//!
+//! | Reactant template | Product template | Result |
+//! |---|---|---|
+//! | no chirality | no chirality | kept |
+//! | chirality | the same chirality | kept |
+//! | chirality | the opposite chirality | inverted |
+//! | chirality | no chirality | removed |
+//! | no chirality | chirality | set as the product template states |
+//!
+//! A kept or inverted centre can have one neighbour replaced. The new
+//! neighbour takes the position of the old one. If more than one
+//! neighbour is replaced, the centre loses its chirality. The same table
+//! applies to the geometry of a double bond, except that a geometry in the
+//! product template is always set as stated.
+//!
+//! The chirality in a reactant template is not a condition of the match.
+
+use std::collections::HashSet;
+
+use mm_algo::{components, fragment};
+use mm_core::{
+    AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, Element, Geometry,
+    Hydrogens, Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens, Winding,
+};
+use mm_parse::smarts::{self, ReactionSmarts};
+use mm_query::{
+    AtomPrimitive, BondPrimitive, Expr, Match, MatchOptions, Query, QueryAtomId, QueryNeighbour,
+    Target, Uniqueness,
+};
+use thiserror::Error;
+
+use crate::search::{classes, duplicate};
+use crate::{MapNumber, Reaction, Role, Species};
+
+/// The reason that a [`Transform`] could not be made.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum TransformError {
+    #[error("two {0} template atoms have the class {1}")]
+    DuplicateClass(Role, MapNumber),
+    /// A new atom needs one element. `[C,N]` and `[*]` do not state one.
+    #[error(
+        "atom {atom} of product template {template} is a new atom and does not state one element"
+    )]
+    NoElement { template: usize, atom: usize },
+    /// A new bond needs one order. `~` and `-,=` do not state one.
+    #[error("a bond of product template {template} is a new bond and does not state one order")]
+    NoOrder { template: usize },
+}
+
+/// The reason that a reaction SMARTS did not give a [`Transform`].
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum TransformParseError {
+    #[error(transparent)]
+    Smarts(#[from] smarts::Error),
+    #[error(transparent)]
+    Transform(#[from] TransformError),
+}
+
+/// The reason that a [`Transform`] could not run on the given molecules.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum RunError {
+    #[error("the transform has {expected} reactant templates, but {found} molecules were given")]
+    WrongReactantCount { expected: usize, found: usize },
+    #[error(transparent)]
+    UnknownHydrogens(#[from] UnknownHydrogens),
+}
+
+/// Where a product atom comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    /// The atom that this atom of this reactant template matches.
+    Mapped {
+        template: usize,
+        atom: QueryAtomId,
+    },
+    New(Element),
+}
+
+/// What a product template atom states. `None` means not stated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Stated {
+    element: Option<Element>,
+    aromatic: bool,
+    aliphatic: bool,
+    charge: Option<i8>,
+    hydrogens: Option<u8>,
+    isotope: Option<u16>,
+}
+
+impl Stated {
+    /// Reads the primitives that `expr` requires: `expr` itself, or the
+    /// operands of its conjunctions. A primitive under a negation or a
+    /// disjunction states nothing.
+    fn of(expr: &Expr<AtomPrimitive>) -> Stated {
+        let mut stated = Stated::default();
+        let mut stack = vec![expr];
+        while let Some(expr) = stack.pop() {
+            match expr {
+                Expr::And(operands) => stack.extend(operands),
+                Expr::Primitive(AtomPrimitive::Element(element)) => stated.element = Some(*element),
+                Expr::Primitive(AtomPrimitive::Aromatic) => stated.aromatic = true,
+                Expr::Primitive(AtomPrimitive::Aliphatic) => stated.aliphatic = true,
+                Expr::Primitive(AtomPrimitive::Charge(charge)) => stated.charge = Some(*charge),
+                Expr::Primitive(AtomPrimitive::TotalHydrogens(count)) => {
+                    stated.hydrogens = Some(*count);
+                }
+                Expr::Primitive(AtomPrimitive::Isotope(isotope)) => stated.isotope = Some(*isotope),
+                _ => {}
+            }
+        }
+        stated
+    }
+}
+
+/// One atom of the product templates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ProductAtom {
+    origin: Origin,
+    stated: Stated,
+}
+
+/// What a product template states about a bond.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BondRule {
+    Order(BondOrder),
+    Aromatic,
+    /// No bond symbol: a single bond, or an aromatic bond between two
+    /// aromatic atoms. An aromatic bond of the molecule does not change,
+    /// unless the product template states that one of its atoms is
+    /// aliphatic.
+    Unwritten,
+    /// An expression with no single order, on a bond that the reactant
+    /// template also has. The bond does not change.
+    Keep,
+}
+
+impl BondRule {
+    fn of(expr: &Expr<BondPrimitive>) -> BondRule {
+        match expr {
+            Expr::Primitive(BondPrimitive::Single) => BondRule::Order(BondOrder::Single),
+            Expr::Primitive(BondPrimitive::Double) => BondRule::Order(BondOrder::Double),
+            Expr::Primitive(BondPrimitive::Triple) => BondRule::Order(BondOrder::Triple),
+            Expr::Primitive(BondPrimitive::Aromatic) => BondRule::Aromatic,
+            other if *other == BondPrimitive::unwritten() => BondRule::Unwritten,
+            _ => BondRule::Keep,
+        }
+    }
+}
+
+/// What the templates state about the chirality of a product atom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CentreRule {
+    /// The centre keeps its chirality, or gets the opposite chirality.
+    Carry {
+        invert: bool,
+    },
+    Remove,
+    /// The chirality of the product template: the product atom of each
+    /// neighbour, or `None` for the neighbour that the template does not
+    /// have, and the winding.
+    Set([Option<usize>; 4], Winding),
+}
+
+/// What the templates state about the geometry of the double bond between
+/// two product atoms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DoubleBondRule {
+    Remove,
+    /// The product atoms beside the first and the second atom of the bond,
+    /// and their geometry.
+    Set((usize, usize), Geometry),
+}
+
+/// A rule that makes products from reactant molecules.
+///
+/// See the [module documentation](self) for the rules. A transform is
+/// checked when it is made, so [`run`](Self::run) cannot fail because of
+/// the transform.
+///
+/// ```
+/// use mm_parse::smiles;
+/// use mm_rxn::Transform;
+///
+/// let amide = Transform::parse("[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]")?;
+/// let acid = smiles::parse("CC(=O)O")?.into_molecule();
+/// let amine = smiles::parse("NCC")?.into_molecule();
+/// let outcomes: Vec<_> = amide.run(&[&acid, &amine])?.collect();
+/// assert_eq!(outcomes.len(), 1);
+/// assert_eq!(outcomes[0].products()[0].canonical_smiles(), "CCNC(C)=O");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transform {
+    reactants: Vec<Query>,
+    products: Vec<Query>,
+    atoms: Vec<ProductAtom>,
+    /// Each bond of the product templates: its two product atoms and its
+    /// rule.
+    bonds: Vec<(usize, usize, BondRule)>,
+    /// For each reactant template and each of its atoms: the product atom
+    /// that it becomes, or `None` if the transform removes it.
+    fates: Vec<Vec<Option<usize>>>,
+    /// The reactant template bonds that the transform removes: the
+    /// template, and the two atoms of the bond. Both atoms are mapped.
+    broken: Vec<(usize, QueryAtomId, QueryAtomId)>,
+    centres: Vec<(usize, CentreRule)>,
+    double_bonds: Vec<((usize, usize), DoubleBondRule)>,
+}
+
+impl Transform {
+    /// Makes a transform from the reactant templates and the product
+    /// templates.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`TransformError`] if a class occurs two times on one
+    /// side, if a new atom does not state one element, or if a new bond
+    /// does not state one order.
+    pub fn new(reactants: Vec<Query>, products: Vec<Query>) -> Result<Transform, TransformError> {
+        if let Some(class) = duplicate(&classes(&reactants)) {
+            return Err(TransformError::DuplicateClass(Role::Reactant, class));
+        }
+        if let Some(class) = duplicate(&classes(&products)) {
+            return Err(TransformError::DuplicateClass(Role::Product, class));
+        }
+        let class_of =
+            |query: &Query, atom: QueryAtomId| query.atom_class(atom).and_then(MapNumber::new);
+        // The reactant template atom of each class.
+        let mapped = |class: MapNumber| {
+            reactants.iter().enumerate().find_map(|(template, query)| {
+                query
+                    .atoms()
+                    .find(|&atom| class_of(query, atom) == Some(class))
+                    .map(|atom| Origin::Mapped { template, atom })
+            })
+        };
+
+        // The product atoms, numbered through all product templates.
+        let offsets: Vec<usize> = products
+            .iter()
+            .scan(0, |next, query| {
+                let offset = *next;
+                *next += query.len();
+                Some(offset)
+            })
+            .collect();
+        let atoms = products
+            .iter()
+            .enumerate()
+            .flat_map(|(template, query)| query.atoms().map(move |atom| (template, query, atom)))
+            .map(|(template, query, atom)| {
+                let stated = Stated::of(query.atom_expr(atom));
+                let origin = match class_of(query, atom).and_then(mapped) {
+                    Some(origin) => origin,
+                    None => Origin::New(stated.element.ok_or(TransformError::NoElement {
+                        template,
+                        atom: atom.index(),
+                    })?),
+                };
+                Ok(ProductAtom { origin, stated })
+            })
+            .collect::<Result<Vec<ProductAtom>, TransformError>>()?;
+
+        let fates: Vec<Vec<Option<usize>>> = reactants
+            .iter()
+            .enumerate()
+            .map(|(template, query)| {
+                query
+                    .atoms()
+                    .map(|atom| {
+                        let origin = Origin::Mapped { template, atom };
+                        atoms.iter().position(|product| product.origin == origin)
+                    })
+                    .collect()
+            })
+            .collect();
+        // Returns the reactant template bond between two product atoms.
+        let reactant_bond = |a: usize, b: usize| match (atoms[a].origin, atoms[b].origin) {
+            (
+                Origin::Mapped { template, atom: x },
+                Origin::Mapped {
+                    template: other,
+                    atom: y,
+                },
+            ) if template == other => {
+                let query = &reactants[template];
+                query
+                    .bonds()
+                    .find(|&bond| [(x, y), (y, x)].contains(&query.bond_atoms(bond)))
+                    .map(|bond| (template, bond))
+            }
+            _ => None,
+        };
+
+        let bonds = products
+            .iter()
+            .zip(&offsets)
+            .enumerate()
+            .flat_map(|(template, (query, &offset))| {
+                query
+                    .bonds()
+                    .map(move |bond| (template, query, offset, bond))
+            })
+            .map(|(template, query, offset, bond)| {
+                let (x, y) = query.bond_atoms(bond);
+                let (a, b) = (offset + x.index(), offset + y.index());
+                let rule = BondRule::of(query.bond_expr(bond));
+                if rule == BondRule::Keep && reactant_bond(a, b).is_none() {
+                    return Err(TransformError::NoOrder { template });
+                }
+                Ok((a, b, rule))
+            })
+            .collect::<Result<Vec<_>, TransformError>>()?;
+        let has_product_bond = |a: usize, b: usize| {
+            bonds
+                .iter()
+                .any(|&(x, y, _)| (x, y) == (a, b) || (x, y) == (b, a))
+        };
+
+        let broken = reactants
+            .iter()
+            .zip(&fates)
+            .enumerate()
+            .flat_map(|(template, (query, fates))| {
+                query.bonds().filter_map(move |bond| {
+                    let (x, y) = query.bond_atoms(bond);
+                    Some((template, x, y, fates[x.index()]?, fates[y.index()]?))
+                })
+            })
+            .filter(|&(_, _, _, a, b)| !has_product_bond(a, b))
+            .map(|(template, x, y, _, _)| (template, x, y))
+            .collect();
+
+        // The chirality of each product atom.
+        let mut centres = Vec::new();
+        for (query, &offset) in products.iter().zip(&offsets) {
+            for atom in query.atoms() {
+                let product = offset + atom.index();
+                let after = query.centres().iter().find(|c| c.centre() == atom);
+                let before = match atoms[product].origin {
+                    Origin::Mapped { template, atom } => reactants[template]
+                        .centres()
+                        .iter()
+                        .find(|c| c.centre() == atom)
+                        .map(|centre| (template, centre)),
+                    Origin::New(_) => None,
+                };
+                let set = |centre: &mm_query::QueryCentre| {
+                    let neighbours = centre.neighbours().map(|n| match n {
+                        QueryNeighbour::Atom(id) => Some(offset + id.index()),
+                        QueryNeighbour::Other => None,
+                    });
+                    CentreRule::Set(neighbours, centre.winding())
+                };
+                let rule = match (before, after) {
+                    (None, None) => continue,
+                    (Some(_), None) => CentreRule::Remove,
+                    (None, Some(after)) => set(after),
+                    (Some((template, before)), Some(after)) => {
+                        let old = before.neighbours().map(|n| match n {
+                            QueryNeighbour::Atom(id) => {
+                                fates[template][id.index()].map_or(Label::Replaced, Label::Mapped)
+                            }
+                            QueryNeighbour::Other => Label::Other,
+                        });
+                        let new = after.neighbours().map(|n| match n {
+                            QueryNeighbour::Atom(id) => match atoms[offset + id.index()].origin {
+                                Origin::Mapped { .. } => Label::Mapped(offset + id.index()),
+                                Origin::New(_) => Label::Replaced,
+                            },
+                            QueryNeighbour::Other => Label::Other,
+                        });
+                        match relative_parity(old, new) {
+                            Some(odd) => CentreRule::Carry {
+                                invert: (before.winding() == after.winding()) == odd,
+                            },
+                            None => set(after),
+                        }
+                    }
+                };
+                centres.push((product, rule));
+            }
+        }
+
+        // The geometry of each double bond of the product templates, and
+        // each geometry that only the reactant templates have.
+        let mut double_bonds: Vec<((usize, usize), DoubleBondRule)> = products
+            .iter()
+            .zip(&offsets)
+            .flat_map(|(query, &offset)| {
+                query.double_bonds().iter().map(move |stereo| {
+                    let (x, y) = query.bond_atoms(stereo.bond());
+                    let (beside_x, beside_y) = stereo.references();
+                    let at = |atom: QueryAtomId| offset + atom.index();
+                    (
+                        (at(x), at(y)),
+                        DoubleBondRule::Set((at(beside_x), at(beside_y)), stereo.geometry()),
+                    )
+                })
+            })
+            .collect();
+        let removed: Vec<_> = reactants
+            .iter()
+            .zip(&fates)
+            .flat_map(|(query, fates)| {
+                query.double_bonds().iter().filter_map(move |stereo| {
+                    let (x, y) = query.bond_atoms(stereo.bond());
+                    Some((fates[x.index()]?, fates[y.index()]?))
+                })
+            })
+            .filter(|&(a, b)| {
+                !double_bonds
+                    .iter()
+                    .any(|&(ends, _)| ends == (a, b) || ends == (b, a))
+            })
+            .map(|ends| (ends, DoubleBondRule::Remove))
+            .collect();
+        double_bonds.extend(removed);
+
+        Ok(Transform {
+            reactants,
+            products,
+            atoms,
+            bonds,
+            fates,
+            broken,
+            centres,
+            double_bonds,
+        })
+    }
+
+    /// Parses a reaction SMARTS and makes a transform from it. The agent
+    /// templates are ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`TransformParseError`] if the input is not a valid
+    /// reaction SMARTS, or if [`Transform::new`] refuses its templates.
+    pub fn parse(input: &str) -> Result<Transform, TransformParseError> {
+        Ok(Transform::try_from(&smarts::parse_reaction(input)?)?)
+    }
+
+    /// Returns the reactant templates.
+    pub fn reactants(&self) -> &[Query] {
+        &self.reactants
+    }
+
+    /// Returns the product templates.
+    pub fn products(&self) -> &[Query] {
+        &self.products
+    }
+
+    /// Returns the transform with its two sides exchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`TransformError`] if the reactant templates are not
+    /// valid product templates: an atom that this transform removes does
+    /// not state one element, or a bond to such an atom does not state one
+    /// order.
+    pub fn reversed(&self) -> Result<Transform, TransformError> {
+        Transform::new(self.products.clone(), self.reactants.clone())
+    }
+
+    /// Runs the transform on `reactants`: one molecule for each reactant
+    /// template, in the order of the templates.
+    ///
+    /// Returns each outcome as a [`Reaction`]. Its reactants are the given
+    /// molecules, and its products are the molecules that the transform
+    /// makes. Each atom of a reactant has an atom map, and a product atom
+    /// that comes from a reactant has the atom map of that atom. A new
+    /// atom has no atom map.
+    ///
+    /// There is one outcome for each way that the templates match the
+    /// molecules, in the order of the matches, with the first template
+    /// varying slowest. An outcome whose products have the same canonical
+    /// SMILES as those of an earlier outcome is omitted. A match that gives
+    /// an atom more bonds than its element allows, or an aromatic ring
+    /// with no Kekulé form, gives no outcome.
+    ///
+    /// For a reaction inside one molecule, write the reactant side as one
+    /// template with a component group, as in `([N:1].[C:2]Br)>>[N:1][C:2]`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunError`] if the number of molecules is not the number
+    /// of reactant templates, or if the hydrogen count of an atom is not
+    /// known.
+    pub fn run<'a>(&'a self, reactants: &[&'a Molecule]) -> Result<Outcomes<'a>, RunError> {
+        if reactants.len() != self.reactants.len() {
+            return Err(RunError::WrongReactantCount {
+                expected: self.reactants.len(),
+                found: reactants.len(),
+            });
+        }
+        let targets = reactants
+            .iter()
+            .map(|molecule| Target::new(molecule))
+            .collect::<Result<Vec<_>, _>>()?;
+        let options = MatchOptions {
+            uniqueness: Uniqueness::Mapping,
+            ..MatchOptions::default()
+        };
+        let matches: Vec<Vec<Match>> = self
+            .reactants
+            .iter()
+            .zip(&targets)
+            .map(|(query, target)| query.matches(target, options).collect())
+            .collect();
+        let exhausted = matches.iter().any(Vec::is_empty);
+        Ok(Outcomes {
+            transform: self,
+            targets,
+            position: vec![0; matches.len()],
+            matches,
+            exhausted,
+            seen: HashSet::new(),
+        })
+    }
+
+    /// Returns the outcome for one match of each reactant template, or
+    /// `None` if the result is not a valid set of molecules.
+    fn apply(&self, targets: &[Target<'_>], found: &[&Match]) -> Option<Reaction> {
+        let molecules: Vec<&Molecule> = targets.iter().map(Target::molecule).collect();
+        // The input atom of each product atom that is not new.
+        let place = |product: usize| match self.atoms[product].origin {
+            Origin::Mapped { template, atom } => Some((template, found[template][atom])),
+            Origin::New(_) => None,
+        };
+
+        // For each input atom: the product atom that it becomes.
+        let mut becomes: Vec<AtomMap<Option<usize>>> =
+            molecules.iter().map(|m| AtomMap::new(m, None)).collect();
+        let mut removed: Vec<AtomMap<bool>> =
+            molecules.iter().map(|m| AtomMap::new(m, false)).collect();
+        // The atoms that a reactant template matches.
+        let mut matched: Vec<AtomMap<bool>> = removed.clone();
+        for (template, fates) in self.fates.iter().enumerate() {
+            for (&atom, &fate) in found[template].atoms().iter().zip(fates) {
+                matched[template][atom] = true;
+                becomes[template][atom] = fate;
+                removed[template][atom] = fate.is_none();
+            }
+        }
+
+        // The edit of each input bond, and the atoms whose bonds, charge
+        // or element change.
+        let mut edits: Vec<BondMap<BondEdit>> = molecules
+            .iter()
+            .map(|m| BondMap::new(m, BondEdit::Keep))
+            .collect();
+        let mut changed: Vec<AtomMap<bool>> = removed.clone();
+        for (index, molecule) in molecules.iter().enumerate() {
+            for bond in molecule.bonds() {
+                let (a, b) = bond.atoms();
+                if removed[index][a] != removed[index][b] {
+                    changed[index][a] = true;
+                    changed[index][b] = true;
+                }
+            }
+        }
+        for (index, molecule) in molecules.iter().enumerate() {
+            for (id, &product) in becomes[index].iter() {
+                let (Some(product), atom) = (product, molecule.atom(id)) else {
+                    continue;
+                };
+                let stated = self.atoms[product].stated;
+                changed[index][id] |= stated.element.is_some_and(|e| e != atom.element)
+                    || stated.charge.is_some_and(|c| c != atom.charge);
+            }
+        }
+        for &(template, x, y) in &self.broken {
+            let (a, b) = (found[template][x], found[template][y]);
+            let bond = molecules[template]
+                .bond_between(a, b)
+                .expect("the template has this bond, so the match has it");
+            edits[template][bond.id()] = BondEdit::Remove;
+            changed[template][a] = true;
+            changed[template][b] = true;
+        }
+        // The product template bonds that the input molecules do not have.
+        let mut added = Vec::new();
+        for &(a, b, rule) in &self.bonds {
+            let existing = match (place(a), place(b)) {
+                (Some((i, x)), Some((j, y))) if i == j => {
+                    molecules[i].bond_between(x, y).map(|bond| (i, bond))
+                }
+                _ => None,
+            };
+            let Some((index, bond)) = existing else {
+                for (index, atom) in [place(a), place(b)].into_iter().flatten() {
+                    changed[index][atom] = true;
+                }
+                added.push((a, b, rule));
+                continue;
+            };
+            let (x, y) = bond.atoms();
+            // An aromatic bond stays aromatic unless the product template
+            // states an order, or states that one of its atoms is aliphatic.
+            let aromatic = targets[index].is_aromatic_bond(x, y)
+                && !(rule == BondRule::Unwritten
+                    && (self.atoms[a].stated.aliphatic || self.atoms[b].stated.aliphatic));
+            let edit = match rule {
+                BondRule::Order(order) if order != bond.order() => BondEdit::Order(order),
+                BondRule::Aromatic if !aromatic => BondEdit::Aromatic(AromaticOrder::Open),
+                BondRule::Unwritten if !aromatic && bond.order() != BondOrder::Single => {
+                    BondEdit::Order(BondOrder::Single)
+                }
+                _ => BondEdit::Keep,
+            };
+            if edit != BondEdit::Keep {
+                edits[index][bond.id()] = edit;
+                changed[index][x] = true;
+                changed[index][y] = true;
+            }
+        }
+
+        // The first build: the atoms and the bonds, with the stereo of the
+        // atoms that no template matches and that do not change.
+        let touched = |index: usize, atom: AtomId| matched[index][atom] || changed[index][atom];
+        let mut builder = MoleculeBuilder::new();
+        let copies: Vec<AtomMap<Option<AtomId>>> = molecules
+            .iter()
+            .enumerate()
+            .map(|(index, molecule)| {
+                let plain = molecule.without_stereo(
+                    |atom| touched(index, atom),
+                    |bond| {
+                        let (a, b) = molecule.bond(bond).atoms();
+                        touched(index, a) || touched(index, b)
+                    },
+                );
+                builder.append_with(
+                    &plain,
+                    |atom| {
+                        let id = atom.id();
+                        if removed[index][id] {
+                            return None;
+                        }
+                        let mut copy = *atom;
+                        let stated = becomes[index][id].map(|at| self.atoms[at].stated);
+                        if let Some(stated) = stated {
+                            copy.element = stated.element.unwrap_or(copy.element);
+                            copy.charge = stated.charge.unwrap_or(copy.charge);
+                            copy.isotope = stated.isotope.or(copy.isotope);
+                        }
+                        if changed[index][id] {
+                            copy.hydrogens = None;
+                        }
+                        if let Some(count) = stated.and_then(|stated| stated.hydrogens) {
+                            copy.hydrogens = Some(count);
+                        }
+                        Some(copy)
+                    },
+                    |bond| edits[index][bond.id()],
+                )
+            })
+            .collect();
+        let created: Vec<Option<AtomId>> = self
+            .atoms
+            .iter()
+            .map(|product| match product.origin {
+                Origin::Mapped { .. } => None,
+                Origin::New(element) => Some(builder.add_atom(Atom {
+                    charge: product.stated.charge.unwrap_or(0),
+                    isotope: product.stated.isotope,
+                    hydrogens: product.stated.hydrogens,
+                    ..Atom::new(element)
+                })),
+            })
+            .collect();
+        // The atom of the result for each product atom.
+        let result_atom = |product: usize| {
+            created[product]
+                .or_else(|| place(product).and_then(|(index, atom)| copies[index][atom]))
+        };
+        for &(a, b, rule) in &added {
+            let (x, y) = (result_atom(a)?, result_atom(b)?);
+            let aromatic = match rule {
+                BondRule::Aromatic => true,
+                BondRule::Unwritten => {
+                    self.atoms[a].stated.aromatic && self.atoms[b].stated.aromatic
+                }
+                BondRule::Order(_) | BondRule::Keep => false,
+            };
+            let order = match rule {
+                BondRule::Order(order) => order,
+                _ => BondOrder::Single,
+            };
+            if aromatic {
+                builder.add_aromatic_bond(x, y, AromaticOrder::Open).ok()?;
+            } else {
+                builder.add_bond(x, y, order).ok()?;
+            }
+        }
+        let first = builder.build(Hydrogens::Infer).ok()?;
+        first.check_hydrogens().ok()?;
+        let too_many_bonds = |atom: AtomId| {
+            let atom = first.atom(atom);
+            let valences = atom.valences();
+            let used = atom.bond_sum() + atom.hydrogens.unwrap_or(0);
+            valences.iter().max().is_some_and(|&most| used > most)
+        };
+        let any_invalid = copies.iter().zip(&changed).any(|(copy, changed)| {
+            copy.iter()
+                .any(|(old, new)| changed[old] && new.is_some_and(too_many_bonds))
+        });
+        if any_invalid {
+            return None;
+        }
+
+        // The second build: the stereo of the atoms that the first build
+        // left without stereo.
+        let mut builder = MoleculeBuilder::new();
+        let same = builder.append(&first, |atom| Some(*atom));
+        debug_assert!(same.iter().all(|(old, new)| *new == Some(old)));
+        let rule_of = |product: Option<usize>| {
+            self.centres
+                .iter()
+                .find(|&&(at, _)| Some(at) == product)
+                .map(|&(_, rule)| rule)
+        };
+        for (index, molecule) in molecules.iter().enumerate() {
+            for centre in molecule.stereocentres() {
+                let old = centre.centre();
+                let Some(new) = copies[index][old].filter(|_| touched(index, old)) else {
+                    continue;
+                };
+                let invert = match rule_of(becomes[index][old]) {
+                    None => false,
+                    Some(CentreRule::Carry { invert }) => invert,
+                    Some(CentreRule::Remove | CentreRule::Set(..)) => continue,
+                };
+                let kept = centre.neighbours().map(|n| match n {
+                    Neighbour::Atom(id) => copies[index][id].map(Neighbour::Atom),
+                    other => Some(other),
+                });
+                if let Some(neighbours) = replace_one(&first, new, kept) {
+                    let winding = if invert {
+                        centre.winding().reversed()
+                    } else {
+                        centre.winding()
+                    };
+                    // The centre keeps no chirality if its new neighbours
+                    // cannot have one. This is not an error of the outcome.
+                    let _ = builder.set_tetrahedral(new, neighbours, winding);
+                }
+            }
+        }
+        for &(product, rule) in &self.centres {
+            if let (CentreRule::Set(neighbours, winding), Some(centre)) =
+                (rule, result_atom(product))
+            {
+                let stated = neighbours.map(|n| n.and_then(result_atom).map(Neighbour::Atom));
+                if let Some(neighbours) = replace_one(&first, centre, stated) {
+                    // As above: a centre that cannot have a chirality gets
+                    // none.
+                    let _ = builder.set_tetrahedral(centre, neighbours, winding);
+                }
+            }
+        }
+
+        let ruled: Vec<(AtomId, AtomId)> = self
+            .double_bonds
+            .iter()
+            .filter_map(|&((a, b), _)| Some((result_atom(a)?, result_atom(b)?)))
+            .collect();
+        for (index, molecule) in molecules.iter().enumerate() {
+            let copy = &copies[index];
+            for bond in molecule.bonds() {
+                let (Some(stereo), (a, b)) = (bond.stereo(), bond.atoms()) else {
+                    continue;
+                };
+                if !(touched(index, a) || touched(index, b)) {
+                    continue;
+                }
+                let (Some(x), Some(y)) = (copy[a], copy[b]) else {
+                    continue;
+                };
+                if ruled.contains(&(x, y)) || ruled.contains(&(y, x)) {
+                    continue;
+                }
+                let (beside_a, beside_b) = stereo.references();
+                let ends = (
+                    carried_reference(molecule, &first, copy, (a, b), beside_a),
+                    carried_reference(molecule, &first, copy, (b, a), beside_b),
+                );
+                if let (Some((beside_x, flip_x)), Some((beside_y, flip_y))) = ends {
+                    let geometry = if flip_x == flip_y {
+                        stereo.geometry()
+                    } else {
+                        stereo.geometry().reversed()
+                    };
+                    // The bond keeps no geometry if it is no longer a
+                    // double bond with one or two neighbours at each end.
+                    let _ = builder.set_bond_stereo((x, beside_x), (y, beside_y), geometry);
+                }
+            }
+        }
+        for &((a, b), rule) in &self.double_bonds {
+            if let DoubleBondRule::Set((beside_a, beside_b), geometry) = rule {
+                let atoms = [a, beside_a, b, beside_b].map(result_atom);
+                if let [Some(x), Some(beside_x), Some(y), Some(beside_y)] = atoms {
+                    // As above: a bond that cannot have a geometry gets
+                    // none.
+                    let _ = builder.set_bond_stereo((x, beside_x), (y, beside_y), geometry);
+                }
+            }
+        }
+        let result = builder.build(Hydrogens::AsStated).ok()?;
+
+        // The atom map of each input atom: the atoms of all the molecules
+        // are numbered from 1.
+        let offsets: Vec<u32> = molecules
+            .iter()
+            .scan(0, |next, molecule| {
+                let offset = *next;
+                *next += molecule.len() as u32;
+                Some(offset)
+            })
+            .collect();
+        let number =
+            |index: usize, atom: AtomId| MapNumber::new(offsets[index] + atom.index() as u32 + 1);
+        let mut maps: AtomMap<Option<MapNumber>> = AtomMap::new(&result, None);
+        for (index, copy) in copies.iter().enumerate() {
+            for (old, new) in copy.iter() {
+                if let Some(new) = *new {
+                    maps[new] = number(index, old);
+                }
+            }
+        }
+        let reactants = molecules
+            .iter()
+            .enumerate()
+            .map(|(index, &molecule)| {
+                let maps = molecule
+                    .atoms()
+                    .map(|atom| number(index, atom.id()))
+                    .collect();
+                Species::new(molecule.clone(), maps).ok()
+            })
+            .collect::<Option<Vec<Species>>>()?;
+
+        // The products: the components that have a product template atom,
+        // in the order of their first product template atoms.
+        let template_atoms: Vec<AtomId> = (0..self.atoms.len()).filter_map(result_atom).collect();
+        let mut parts: Vec<(usize, Vec<AtomId>)> = components(&result)
+            .into_iter()
+            .filter_map(|atoms| {
+                let first = template_atoms
+                    .iter()
+                    .position(|atom| atoms.contains(atom))?;
+                Some((first, atoms))
+            })
+            .collect();
+        parts.sort_unstable_by_key(|&(first, _)| first);
+        let products = parts
+            .iter()
+            .map(|(_, atoms)| {
+                let maps = atoms.iter().map(|&atom| maps[atom]).collect();
+                Species::new(fragment(&result, atoms), maps).ok()
+            })
+            .collect::<Option<Vec<Species>>>()?;
+        Reaction::new(reactants, Vec::new(), products).ok()
+    }
+}
+
+impl TryFrom<&ReactionSmarts> for Transform {
+    type Error = TransformError;
+
+    fn try_from(parsed: &ReactionSmarts) -> Result<Transform, TransformError> {
+        Transform::new(parsed.reactants().to_vec(), parsed.products().to_vec())
+    }
+}
+
+/// A neighbour of a centre of a template, in a form that the two sides of
+/// a transform have in common.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Label {
+    /// A mapped atom: its product atom.
+    Mapped(usize),
+    /// An atom that the transform removes, or a new atom. If each side
+    /// has one, the new atom replaces the removed atom.
+    Replaced,
+    /// The neighbour that the template does not have as an atom.
+    Other,
+}
+
+/// Compares the neighbours of a centre in the reactant template (`old`)
+/// and in the product template (`new`).
+///
+/// Returns `Some(true)` if the order of `new` is an odd permutation of the
+/// order of `old`, and `Some(false)` if it is an even permutation. Returns
+/// `None` if the two sides do not have the same neighbours, or if a side
+/// has the same label two times.
+fn relative_parity(old: [Label; 4], new: [Label; 4]) -> Option<bool> {
+    let positions = new
+        .iter()
+        .map(|neighbour| old.iter().position(|other| other == neighbour))
+        .collect::<Option<Vec<usize>>>()?;
+    let distinct = (0..4).all(|position| positions.contains(&position));
+    distinct.then(|| {
+        let inversions = positions
+            .iter()
+            .enumerate()
+            .flat_map(|(i, a)| positions[i + 1..].iter().map(move |b| (a, b)))
+            .filter(|(a, b)| a > b)
+            .count();
+        inversions % 2 == 1
+    })
+}
+
+/// Completes the four neighbours of `centre` in `molecule`.
+///
+/// `known` has the neighbours in the order that the winding refers to. A
+/// `None` is a neighbour that the centre does not have any more, or that
+/// is not stated. A neighbour of `known` that the centre does not have is
+/// also treated as `None`. Returns the neighbours with each `None`
+/// replaced, if exactly one neighbour of `centre` is not in `known` for
+/// each `None`, and at most one is replaced. Returns `None` otherwise.
+fn replace_one(
+    molecule: &Molecule,
+    centre: AtomId,
+    known: [Option<Neighbour>; 4],
+) -> Option<[Neighbour; 4]> {
+    let atom = molecule.atom(centre);
+    let mut actual: Vec<Neighbour> = atom.neighbours().map(|n| Neighbour::Atom(n.id())).collect();
+    match (actual.len(), atom.hydrogens) {
+        (4, Some(0)) => {}
+        (3, Some(1)) => actual.push(Neighbour::Hydrogen),
+        (3, Some(0)) => actual.push(Neighbour::LonePair),
+        _ => return None,
+    }
+    let known = known.map(|n| n.filter(|n| actual.contains(n)));
+    let mut free = actual.iter().filter(|n| !known.contains(&Some(**n)));
+    let missing = known.iter().filter(|n| n.is_none()).count();
+    let replacement = free.next().copied();
+    if missing > 1 || free.next().is_some() || (missing == 1) != replacement.is_some() {
+        return None;
+    }
+    let neighbours = known.map(|n| n.or(replacement));
+    neighbours
+        .iter()
+        .all(Option::is_some)
+        .then(|| neighbours.map(|n| n.expect("each neighbour is known")))
+}
+
+/// Finds the reference neighbour of one end of a double bond in the
+/// result.
+///
+/// `ends` is the end and the other end of the bond in `source`, and
+/// `beside` is the reference neighbour of the end. `result` is the changed
+/// molecule and `copy` maps the atoms of `source` to it. Returns the
+/// reference neighbour in `result`, and `true` if it is on the opposite
+/// side from `beside`. Returns `None` if the end has no neighbour whose
+/// side is known.
+fn carried_reference(
+    source: &Molecule,
+    result: &Molecule,
+    copy: &AtomMap<Option<AtomId>>,
+    (end, other): (AtomId, AtomId),
+    beside: AtomId,
+) -> Option<(AtomId, bool)> {
+    let (new_end, new_other) = (copy[end]?, copy[other]?);
+    let bonded = |atom: AtomId| result.bond_between(new_end, atom).is_some();
+    if let Some(same) = copy[beside].filter(|&atom| bonded(atom)) {
+        return Some((same, false));
+    }
+    // The other substituent of the end is on the opposite side.
+    let opposite = source
+        .atom(end)
+        .neighbours()
+        .map(|n| n.id())
+        .filter(|&n| n != other && n != beside)
+        .find_map(|n| copy[n].filter(|&atom| bonded(atom)));
+    if let Some(opposite) = opposite {
+        return Some((opposite, true));
+    }
+    // One new neighbour replaces the reference neighbour.
+    let mut new = result
+        .atom(new_end)
+        .neighbours()
+        .map(|n| n.id())
+        .filter(|&n| n != new_other);
+    match (new.next(), new.next()) {
+        (Some(only), None) => Some((only, false)),
+        _ => None,
+    }
+}
+
+/// The iterator that [`Transform::run`] returns: each outcome as a
+/// [`Reaction`].
+#[derive(Debug)]
+pub struct Outcomes<'a> {
+    transform: &'a Transform,
+    targets: Vec<Target<'a>>,
+    /// Every match of each reactant template.
+    matches: Vec<Vec<Match>>,
+    /// The match of each template for the next outcome.
+    position: Vec<usize>,
+    exhausted: bool,
+    /// The product SMILES of the outcomes that were returned.
+    seen: HashSet<String>,
+}
+
+impl Outcomes<'_> {
+    /// Moves to the next set of matches. The last template varies fastest.
+    fn advance(&mut self) {
+        for (position, matches) in self.position.iter_mut().zip(&self.matches).rev() {
+            *position += 1;
+            if *position < matches.len() {
+                return;
+            }
+            *position = 0;
+        }
+        self.exhausted = true;
+    }
+}
+
+impl Iterator for Outcomes<'_> {
+    type Item = Reaction;
+
+    fn next(&mut self) -> Option<Reaction> {
+        while !self.exhausted {
+            let found: Vec<&Match> = self
+                .matches
+                .iter()
+                .zip(&self.position)
+                .map(|(matches, &position)| &matches[position])
+                .collect();
+            let outcome = self.transform.apply(&self.targets, &found);
+            self.advance();
+            if let Some(outcome) = outcome {
+                let key: Vec<String> = outcome
+                    .products()
+                    .iter()
+                    .map(Species::canonical_smiles)
+                    .collect();
+                if self.seen.insert(key.join(".")) {
+                    return Some(outcome);
+                }
+            }
+        }
+        None
+    }
+}

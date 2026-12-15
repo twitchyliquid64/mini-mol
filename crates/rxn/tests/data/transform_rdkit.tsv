@@ -1,0 +1,80 @@
+# RDKit 2026.09.3
+[C:1][OH]>>[C:1]Br	CCO	CCBr
+[C:1][OH]>>[C:1]Br	OCCO	OCCBr
+[C:1][OH]>>[C:1]Br	OCC(C)O	CC(Br)CO CC(O)CBr
+[C:1][OH]>>[C:1]Br	CCN	-
+[#6:1][Cl]>>[#6:1][Br]	ClCCc1ccc(Cl)cc1	ClCCc1ccc(Br)cc1 Clc1ccc(CCBr)cc1
+[*:1][Cl]>>[*:1][Br]	ClCC[Si](C)(C)Cl	C[Si](C)(Br)CCCl C[Si](C)(Cl)CCBr
+[C:1]=[O:2]>>[C:1][O:2]	CC(C)=O	CC(C)O
+[C:1]=[O:2]>>[C:1][OH:2]	O=CC1CCCCC1=O	O=C1CCCCC1CO O=CC1CCCCC1O
+[CX4;H1,H2:1][OH:2]>>[C:1]=[O:2]	CC(O)CCO	CC(=O)CCO CC(O)CC=O
+[C:1]=[C:2]>>[C:1][C:2]	C=CC(C)=CC	C=CC(C)CC CC=C(C)CC
+[C:1]=[C:2]>>[C:1]1[C:2]O1	CC=C(C)C	CC1OC1(C)C
+[C:1]#[N:2]>>[C:1][N:2]	CC#N	CCN
+[c:1][Br]>>[c:1]C#N	Brc1ccc(OC)cc1	COc1ccc(C#N)cc1
+[c:1][N+:2](=O)[O-]>>[c:1][NH2+0:2]	O=[N+]([O-])c1ccccc1	Nc1ccccc1
+[c:1]O>>[c:1]Br	c1ccccc1OCC	Brc1ccccc1
+[C:1](=[O:2])[OH].[NX3;H2,H1;!$(NC=O):3]>>[C:1](=[O:2])[N:3]	CC(=O)O NCC	CCNC(C)=O
+[C:1](=[O:2])[OH].[NX3;H2,H1;!$(NC=O):3]>>[C:1](=[O:2])[N:3]	OC(=O)CCC(=O)O CNCCN	CN(CCN)C(=O)CCC(=O)O CNCCNC(=O)CCC(=O)O
+[C:1](=[O:2])[OH].[OH][C:3]>>[C:1](=[O:2])O[C:3]	OC(=O)c1ccccc1 OCC	CCOC(=O)c1ccccc1
+[c:1][B](O)O.[c:2][Br,I]>>[c:1][c:2]	OB(O)c1ccccc1 Brc1ccncc1	c1ccc(-c2ccncc2)cc1
+[c:1][B](O)O.[c:2][Br,I]>>[c:1]-[c:2]	OB(O)c1ccc(F)cc1 Ic1cccs1	Fc1ccc(-c2cccs2)cc1
+[C:1]=[O].[N;H2:2]>>[C:1]=[N:2]	CC(C)=O NCc1ccccc1	CC(C)=NCc1ccccc1
+[CX4:1][Br].[O;H1:2][c:3]>>[C:1][O:2][c:3]	BrCC Oc1ccccc1	CCOc1ccccc1
+[C:1]=[O:2].[Mg][C:3]>>[C:1]([O:2])[C:3]	CC=O C[Mg]Br	CC(C)O
+[C:1]1[O:2][C:3]1.[N;!H0:4]>>[N:4][C:1][C:3][O:2]	C1OC1C NCC	CCNC(C)CO CCNCC(C)O
+[C:1]=[C:2][C:3]=[C:4].[C:5]=[C:6]>>[C:1]1[C:2]=[C:3][C:4][C:5][C:6]1	C=CC=C C=C	C1=CCCCC1
+[C:1]=[C:2][C:3]=[C:4].[C:5]=[C:6]>>[C:1]1[C:2]=[C:3][C:4][C:5][C:6]1	C=CC(C)=C C=CC#N	CC1=CCC(C#N)CC1 CC1=CCCC(C#N)C1
+[C:1](=[O:2])[O:3][C:4]>>[C:1](=[O:2])O.[O:3][C:4]	CC(=O)OCC	CC(=O)O.CCO
+[C:1](=[O:2])[N:3]>>[C:1](=[O:2])O.[N:3]	CC(=O)NC1CCCCC1	CC(=O)O.NC1CCCCC1
+[C:1][C:2](=[O:3])[N:4][C:5]>>[C:1][C:2](=[O:3])O.[C:5][N:4]	CCC(=O)NC	CCC(=O)O.CN
+([N;H2:1].[C:2]Br)>>[N:1][C:2]	NCCCCBr	C1CCNC1
+([C:1](=[O:2])[OH].[OH][C:3])>>[C:1](=[O:2])O[C:3]	OC(=O)CCCCO	O=C1CCCCO1
+[C:1]1[O:2][C:3]1>>[C:1]([O:2])[C:3]O	C1OC1C	CC(O)CO
+[C:1]1[C:2][C:3][C:4][C:5][C:6]1>>[C:1]=[C:6].[C:2][C:3][C:4][C:5]	C1CCCCC1	C=C.CCCC
+[c:1]1[c:2][c:3][c:4][c:5][c:6]1>>[C:1]1[C:2][C:3][C:4][C:5][C:6]1	c1ccccc1C	CC1CCCCC1
+[N:1]>>[N+:1]C	CN(C)C	C[N+](C)(C)C
+[NX3:1]>>[N+:1]C	CNC	C[NH+](C)C
+[N+:1]>>[N:1]	C[NH3+]	C[NH3+]
+[N+:1]>>[N+0:1]	C[NH3+]	-
+[C:1](=[O:2])[OH:3]>>[C:1](=[O:2])[O-:3]	CC(=O)O	CC(=O)[O-]
+[C:1](=[O:2])[O-:3]>>[C:1](=[O:2])[OH+0:3]	CC(=O)[O-]	CC(=O)O
+[O:1]>>[OH3+:1]	O	[OH3+]
+[N+:1](=[O:2])[O-:3]>>[N+0:1](=[O:2])=[O-0:3]	C[N+](=O)[O-]	C[N+](=O)[O-]
+[n:1]>>[n+:1]C	c1ccncc1	C[n+]1ccccc1
+[nH:1]>>[nH0:1]C	c1cc[nH]c1	Cn1cccc1
+[S:1]>>[S:1]=O	CSC	CS(C)=O
+[S:1]>>[S:1](=O)=O	CSC	CS(C)(=O)=O
+[P:1]>>[P:1]=O	CP(C)C	CP(C)(C)=O
+[CX4;H0:1]>>[C:1]C	CC(C)(C)C	-
+[C:1]>>[C:1]=O	CC(C)C	CC(C)C=O
+[C:1][OH]>>[C:1]Br	OC[C@H](C)F	C[C@H](F)CBr
+[C:1][OH]>>[C:1]S	C[C@H](O)F	C[C@@H](F)S
+[C:1][OH]>>[C:1]S	C[C@@H](O)F	C[C@H](F)S
+[C:1][OH]>>[C:1]S	C[C@](O)(F)Cl	C[C@@](F)(S)Cl
+[C@:1]([*:2])([*:3])Br>>[C@@:1]([*:2])([*:3])O	C[C@H](Br)F	C[C@@H](O)F
+[C@:1]([*:2])([*:3])Br>>[C@@:1]([*:2])([*:3])O	C[C@@H](Br)F	C[C@H](O)F
+[C@:1]([*:2])([*:3])Br>>[C@:1]([*:2])([*:3])O	C[C@H](Br)F	C[C@H](O)F
+[C@:1]([*:2])([*:3])Br>>[C@@:1]([*:3])([*:2])O	C[C@H](Br)F	C[C@H](O)F
+[C@:1]([*:2])([*:3])Br>>[C:1]([*:2])([*:3])O	C[C@H](Br)F	CC(O)F
+[C@:1]([F:2])([Cl:3])[Br:4]>>[C@@:1]([F:2])([Cl:3])[Br:4]	C[C@](F)(Cl)Br	C[C@@](F)(Cl)Br
+[C@:1]([F:2])([Cl:3])[Br:4]>>[C@@:1]([F:2])([Cl:3])[Br:4]	C[C@@](F)(Cl)Br	C[C@](F)(Cl)Br
+[C:1](=[O:2])([C:3])[F:4]>>[C@:1]([OH:2])([C:3])([F:4])	CC(=O)F	C[C@@H](O)F
+[C:1](=[O:2])([C:3])[F:4]>>[C@@:1]([OH:2])([C:3])([F:4])	CC(=O)F	C[C@H](O)F
+[C:1][C:2](=[O:3])[O:4]>>[C:1][C:2](=[O:3])N	C[C@H](N)C(=O)O	C[C@H](N)C(N)=O
+[C:1]=[O:2]>>[C:1][O:2]	C[C@H](F)C(C)=O	CC(O)[C@H](C)F
+[C:1][Cl]>>[C:1]	C[C@](F)(Cl)CC	CC[C@H](C)F
+[C:1](=[O:2])([C:3])[F:4]>>[C@:1]([OH:2])([C:3])([F:4])Cl	CC(=O)F	C[C@@](O)(F)Cl
+[C:1](=[O:2])([C:3])[F:4]>>[C@@:1]([OH:2])([C:3])([F:4])Cl	CC(=O)F	C[C@](O)(F)Cl
+[C:1](=[O:2])([C:3])[F:4]>>[C@H:1]([OH:2])([C:3])([F:4])	CC(=O)F	C[C@H](O)F
+[C:3][C:1](=[O:2])[F:4]>>[C:3][C@:1]([OH:2])([F:4])	CC(=O)F	C[C@H](O)F
+[C:1][OH]>>[C:1]Br	OC/C=C/C	C/C=C/CBr
+[C:1][OH]>>[C:1]Br	OC/C=C\C	C/C=C\CBr
+[C:1]=[C:2][Cl]>>[C:1]=[C:2]Br	C/C=C/Cl	CC=CBr
+[C:1]=[C:2][Cl]>>[C:1]=[C:2]Br	C/C=C(/F)Cl	C/C=C(/F)Br
+[C:1][C:2]#[C:3][C:4]>>[C:1]/[C:2]=[C:3]\[C:4]	CC#CCC	C/C=C\CC
+[C:1][C:2]#[C:3][C:4]>>[C:1]/[C:2]=[C:3]/[C:4]	CC#CCC	C/C=C/CC
+[C:1]/[C:2]=[C:3]/[C:4]>>[C:1]/[C:2]=[C:3]\[C:4]	C/C=C/CC	C/C=C\CC
+[C:1]/[C:2]=[C:3]/[C:4]>>[C:1][C:2]=[C:3][C:4]	C/C=C/CC	CC=CCC
+[C:1]=[C:2]>>[C:1][C:2]	C/C=C/CC	CCCCC
+[C:1]=[O:2].[C:3][P]>>[C:1]=[C:3]	CC=O CCP	CC=CC
