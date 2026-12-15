@@ -1,8 +1,15 @@
-//! Gaussian basis functions.
+//! Gaussian basis functions and the integrals over them.
 
 use std::f64::consts::PI;
 
-use crate::basis::Shell;
+use mm_core::AtomId;
+
+use crate::NotComputed;
+use crate::basis::{BasisSet, Shell};
+use crate::integrals::{Integrals, Repulsion};
+use crate::matrix::Matrix;
+use crate::mcmurchie_davidson::{Coulomb, Pair, kinetic};
+use crate::system::System;
 
 /// One Gaussian of a basis function: `weight * exp(-exponent * r²)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,6 +100,232 @@ pub(crate) fn functions(
             gaussians,
         }
     })
+}
+
+/// Returns the index of the pair `(i, j)`, with `j <= i`, in a list of all
+/// such pairs.
+fn triangle(i: usize, j: usize) -> usize {
+    let (i, j) = if i >= j { (i, j) } else { (j, i) };
+    i * (i + 1) / 2 + j
+}
+
+/// The integrals over the Gaussian basis functions of a molecule in one
+/// basis set, by the McMurchie–Davidson scheme.
+///
+/// The basis functions are in atom order. The functions of one atom are in
+/// the order of the shells of its element. The functions of one shell are
+/// Cartesian Gaussians, in descending order of the power of x and then of
+/// the power of y: x, y, z for a p shell, and xx, xy, xz, yy, yz, zz for a
+/// d shell. Each function is normalised.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GaussianIntegrals {
+    functions: Vec<Function>,
+    /// The product of each pair of basis functions `(i, j)` with `j <= i`,
+    /// indexed by [`triangle`].
+    pairs: Vec<Pair>,
+}
+
+impl GaussianIntegrals {
+    /// Creates the basis functions of `system` in `basis`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotComputed::NoBasis`] if `basis` does not cover the
+    /// element of an atom.
+    pub fn new(system: &System, basis: &impl BasisSet) -> Result<GaussianIntegrals, NotComputed> {
+        // The shells of each atom, or the identifier of an atom without
+        // shells.
+        let shells: Vec<Result<Vec<Shell>, AtomId>> = system
+            .elements()
+            .iter()
+            .zip(system.atom_ids())
+            .map(|(&element, &id)| basis.shells(element).ok_or(id))
+            .collect();
+        let no_basis: Vec<AtomId> = shells
+            .iter()
+            .filter_map(|shells| shells.as_ref().err().copied())
+            .collect();
+        if !no_basis.is_empty() {
+            return Err(NotComputed::NoBasis { atoms: no_basis });
+        }
+        let functions: Vec<Function> = shells
+            .iter()
+            .flatten()
+            .zip(system.nuclei())
+            .enumerate()
+            .flat_map(|(index, (shells, nucleus))| {
+                shells
+                    .iter()
+                    .flat_map(move |shell| functions(shell, index, nucleus.at))
+            })
+            .collect();
+        let pairs = functions
+            .iter()
+            .enumerate()
+            .flat_map(|(i, a)| functions[..=i].iter().map(move |b| Pair::new(a, b)))
+            .collect();
+        Ok(GaussianIntegrals { functions, pairs })
+    }
+
+    /// Returns a symmetric matrix with `value` of each pair of functions.
+    fn symmetric(&self, mut value: impl FnMut(&Pair) -> f64) -> Matrix {
+        let mut matrix = Matrix::zeros(self.functions.len());
+        for i in 0..self.functions.len() {
+            for j in 0..=i {
+                let value = value(&self.pairs[triangle(i, j)]);
+                matrix[(i, j)] = value;
+                matrix[(j, i)] = value;
+            }
+        }
+        matrix
+    }
+}
+
+impl Integrals for GaussianIntegrals {
+    type Repulsion = StoredRepulsion;
+
+    fn size(&self) -> usize {
+        self.functions.len()
+    }
+
+    fn atom_of(&self, function: usize) -> usize {
+        self.functions[function].atom
+    }
+
+    fn overlap(&self) -> Matrix {
+        self.symmetric(Pair::overlap)
+    }
+
+    fn kinetic(&self) -> Matrix {
+        Matrix::from_fn(self.functions.len(), |i, j| {
+            kinetic(&self.functions[i.max(j)], &self.functions[i.min(j)])
+        })
+    }
+
+    fn potential_at(&self, point: [f64; 3]) -> Matrix {
+        let mut coulomb = Coulomb::new();
+        self.symmetric(|pair| pair.potential_at(point, &mut coulomb))
+    }
+
+    fn moments(&self) -> [Matrix; 3] {
+        let moments: Vec<[f64; 3]> = self.pairs.iter().map(Pair::moment).collect();
+        [0, 1, 2]
+            .map(|axis| Matrix::from_fn(self.functions.len(), |i, j| moments[triangle(i, j)][axis]))
+    }
+
+    /// Calculates and stores every two-electron integral. The number of
+    /// integrals is about one eighth of the fourth power of the number of
+    /// functions.
+    fn repulsion(&self) -> StoredRepulsion {
+        let mut coulomb = Coulomb::new();
+        // The Schwarz inequality: |(ij|kl)| is at most the square root of
+        // (ij|ij)(kl|kl). Most integrals between distant pairs can be skipped.
+        let bound: Vec<f64> = self
+            .pairs
+            .iter()
+            .map(|pair| pair.repulsion(pair, &mut coulomb).abs().sqrt())
+            .collect();
+        let values = self
+            .pairs
+            .iter()
+            .enumerate()
+            .flat_map(|(p, first)| {
+                self.pairs[..=p]
+                    .iter()
+                    .enumerate()
+                    .map(move |(q, second)| (p, first, q, second))
+            })
+            .map(|(p, first, q, second)| {
+                if bound[p] * bound[q] > 1e-12 {
+                    first.repulsion(second, &mut coulomb)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let side = self.functions.len();
+        StoredRepulsion {
+            side,
+            pairs: (0..side)
+                .flat_map(|i| (0..=i).map(move |j| (i, j)))
+                .collect(),
+            values,
+        }
+    }
+
+    fn values_at(&self, point: [f64; 3], values: &mut [f64]) {
+        for (value, function) in values.iter_mut().zip(&self.functions) {
+            let from = [0, 1, 2].map(|k| point[k] - function.centre[k]);
+            let squared: f64 = from.iter().map(|x| x * x).sum();
+            let radial: f64 = function
+                .gaussians
+                .iter()
+                .map(|gaussian| gaussian.weight * (-gaussian.exponent * squared).exp())
+                .sum();
+            let angular: f64 = from
+                .iter()
+                .zip(function.powers)
+                .map(|(x, power)| x.powi(power as i32))
+                .product();
+            *value = radial * angular;
+        }
+    }
+}
+
+/// Every two-electron integral of a [`GaussianIntegrals`], in memory.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredRepulsion {
+    /// The number of basis functions.
+    side: usize,
+    /// The two functions `(i, j)` of each pair, with `j <= i`, in the order
+    /// of [`triangle`].
+    pairs: Vec<(usize, usize)>,
+    /// The integral `(ij|kl)` for every two pairs, where pair `kl` is not
+    /// after pair `ij`. The index is [`triangle`] of the indices of the two
+    /// pairs.
+    values: Vec<f64>,
+}
+
+impl Repulsion for StoredRepulsion {
+    fn coulomb_exchange(&self, density: &Matrix) -> (Matrix, Matrix) {
+        let mut coulomb = Matrix::zeros(self.side);
+        let mut exchange = Matrix::zeros(self.side);
+        let quartets = self
+            .pairs
+            .iter()
+            .enumerate()
+            .flat_map(|(p, first)| self.pairs[..=p].iter().map(move |second| (first, second)));
+        for ((&(a, b), &(c, d)), &value) in quartets.zip(&self.values) {
+            if value == 0.0 {
+                continue;
+            }
+            // The integral has the same value for eight orders of its four
+            // functions: (ab|cd) = (ba|cd) = (ab|dc) = (cd|ab), and their
+            // combinations. The loop below adds the integral for all eight
+            // orders. If two of the orders are the same integral, the loop
+            // adds it twice, so halve the value for each such case.
+            let same = [a == b, c == d, (a, b) == (c, d)];
+            let value = same
+                .iter()
+                .filter(|&&same| same)
+                .fold(value, |value, _| 0.5 * value);
+            let orders = [
+                (a, b, c, d),
+                (b, a, c, d),
+                (a, b, d, c),
+                (b, a, d, c),
+                (c, d, a, b),
+                (d, c, a, b),
+                (c, d, b, a),
+                (d, c, b, a),
+            ];
+            for (a, b, c, d) in orders {
+                coulomb[(a, b)] += density[(c, d)] * value;
+                exchange[(a, c)] += density[(b, d)] * value;
+            }
+        }
+        (coulomb, exchange)
+    }
 }
 
 #[cfg(test)]

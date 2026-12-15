@@ -4,15 +4,16 @@
 //! the nuclei and of the electrons in the occupied orbitals. The procedure
 //! iterates until the orbitals and the field agree.
 
-use mm_core::{AtomId, AtomMap, Element};
+use mm_core::{AtomId, AtomMap};
 use mm_space::{AllAtom, Point3, Vec3};
 use thiserror::Error;
 
 use crate::BOHR;
-use crate::basis::{BasisSet, Shell, Sto3g};
-use crate::gaussian::{self, Function};
+use crate::basis::{BasisSet, Sto3g};
+use crate::gaussian::GaussianIntegrals;
+use crate::integrals::{Integrals, Repulsion};
 use crate::matrix::{Matrix, solve};
-use crate::mcmurchie_davidson::{Coulomb, Pair, kinetic};
+use crate::system::{System, distance};
 
 /// Convergence limits for the SCF iteration.
 ///
@@ -67,17 +68,14 @@ pub enum NotComputed {
     Coincident { a: AtomId, b: AtomId },
 }
 
-/// A nucleus: its charge and its position in bohr.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Nucleus {
-    charge: f64,
-    at: [f64; 3],
-}
-
 /// The result of [`hartree_fock`]: the energy and orbitals of a molecule
 /// with its nuclei at fixed positions.
+///
+/// `I` is the type of the integrals over the basis functions. It is
+/// [`GaussianIntegrals`] unless the result is from [`hartree_fock_with`]
+/// and other integrals.
 #[derive(Debug, Clone, PartialEq)]
-pub struct HartreeFock {
+pub struct HartreeFock<I = GaussianIntegrals> {
     /// The total energy, in hartree: the electronic energy plus the nuclear
     /// repulsion energy. The zero of energy is all nuclei and electrons at
     /// rest and infinitely far apart.
@@ -96,22 +94,12 @@ pub struct HartreeFock {
     /// `true` if the iteration reached the [`Limits`]. `false` if it
     /// stopped at the maximum number of iterations.
     pub converged: bool,
-    nuclei: Vec<Nucleus>,
-    functions: Vec<Function>,
-    /// The product of each pair of basis functions `(i, j)` with `j <= i`,
-    /// indexed by [`triangle`].
-    pairs: Vec<Pair>,
+    system: System,
+    integrals: I,
     overlap: Matrix,
     /// The density matrix: the number of electrons in each product of two
     /// basis functions.
     density: Matrix,
-}
-
-/// Returns the index of the pair `(i, j)`, with `j <= i`, in a list of all
-/// such pairs.
-fn triangle(i: usize, j: usize) -> usize {
-    let (i, j) = if i >= j { (i, j) } else { (j, i) };
-    i * (i + 1) / 2 + j
 }
 
 /// Calculates the energy and orbitals of a molecule with the restricted
@@ -193,60 +181,30 @@ pub fn hartree_fock_in(
     basis: &impl BasisSet,
     limits: Limits,
 ) -> Result<HartreeFock, NotComputed> {
-    let molecule = all_atom.molecule();
-    // The shells of each atom, or the identifier of an atom without shells.
-    let shells: Vec<Result<Vec<Shell>, AtomId>> = molecule
-        .atoms()
-        .map(|atom| basis.shells(atom.element).ok_or(atom.id()))
-        .collect();
-    let no_basis: Vec<AtomId> = shells
-        .iter()
-        .filter_map(|shells| shells.as_ref().err().copied())
-        .collect();
-    if !no_basis.is_empty() {
-        return Err(NotComputed::NoBasis { atoms: no_basis });
-    }
-    let shells: Vec<Vec<Shell>> = shells.into_iter().flatten().collect();
-    let ids: Vec<AtomId> = molecule.atoms().map(|atom| atom.id()).collect();
-    let elements: Vec<Element> = molecule.atoms().map(|atom| atom.element).collect();
-    let nuclei: Vec<Nucleus> = molecule
-        .atoms()
-        .map(|atom| {
-            let at: [f64; 3] = all_atom.position(atom.id()).into();
-            Nucleus {
-                charge: f64::from(atom.element.atomic_number()),
-                at: at.map(|x| x / BOHR),
-            }
-        })
-        .collect();
-    for (i, a) in nuclei.iter().enumerate() {
-        for (j, b) in nuclei.iter().enumerate().skip(i + 1) {
-            if distance(a.at, b.at) < 1e-3 {
-                return Err(NotComputed::Coincident {
-                    a: ids[i],
-                    b: ids[j],
-                });
-            }
-        }
-    }
+    let system = System::new(all_atom)?;
+    let integrals = GaussianIntegrals::new(&system, basis)?;
+    hartree_fock_with(system, integrals, limits)
+}
 
-    let functions: Vec<Function> = shells
-        .iter()
-        .zip(&nuclei)
-        .enumerate()
-        .flat_map(|(index, (shells, nucleus))| {
-            shells
-                .iter()
-                .flat_map(move |shell| gaussian::functions(shell, index, nucleus.at))
-        })
-        .collect();
-    let protons: i64 = elements
-        .iter()
-        .map(|element| i64::from(element.atomic_number()))
-        .sum();
-    let charge: i64 = molecule.atoms().map(|atom| i64::from(atom.charge)).sum();
-    let electrons = protons - charge;
-    let orbitals = functions.len();
+/// Calculates the energy and orbitals of `system` with the restricted
+/// Hartree–Fock method and the basis functions of `integrals`.
+///
+/// [`hartree_fock`] and [`hartree_fock_in`] call this function with
+/// [`GaussianIntegrals`]. Call it directly to use another implementation of
+/// [`Integrals`], for example other basis functions or another method to
+/// calculate the integrals.
+///
+/// # Errors
+///
+/// Returns [`NotComputed`] if the number of electrons is odd, negative, or
+/// more than the orbitals can hold.
+pub fn hartree_fock_with<I: Integrals>(
+    system: System,
+    integrals: I,
+    limits: Limits,
+) -> Result<HartreeFock<I>, NotComputed> {
+    let electrons = system.electrons();
+    let orbitals = integrals.size();
     let fits = u32::try_from(electrons)
         .ok()
         .filter(|&electrons| electrons as usize <= 2 * orbitals);
@@ -260,37 +218,11 @@ pub fn hartree_fock_in(
         return Err(NotComputed::OpenShell { electrons });
     }
     Ok(solve_field(
-        nuclei,
-        functions,
+        system,
+        integrals,
         electrons as usize / 2,
         limits,
     ))
-}
-
-fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt()
-}
-
-/// Calculates the two-electron repulsion integrals `(ij|kl)` for every two
-/// pairs of functions, where pair `kl` is not after pair `ij`. Each
-/// integral is stored at [`triangle`] of the indices of the two pairs.
-fn repulsions(pairs: &[Pair]) -> Vec<f64> {
-    let mut coulomb = Coulomb::new();
-    // The Schwarz inequality: |(ij|kl)| is at most the square root of
-    // (ij|ij)(kl|kl). Most integrals between distant pairs can be skipped.
-    let bound: Vec<f64> = pairs
-        .iter()
-        .map(|pair| pair.repulsion(pair, &mut coulomb).abs().sqrt())
-        .collect();
-    let mut all = vec![0.0; triangle(pairs.len(), 0)];
-    for (p, first) in pairs.iter().enumerate() {
-        for (q, second) in pairs.iter().enumerate().take(p + 1) {
-            if bound[p] * bound[q] > 1e-12 {
-                all[triangle(p, q)] = first.repulsion(second, &mut coulomb);
-            }
-        }
-    }
-    all
 }
 
 /// Diagonalises `fock` and returns the orbital energies in ascending order
@@ -316,42 +248,25 @@ fn density(orbitals: &Matrix, occupied: usize) -> Matrix {
     })
 }
 
-fn solve_field(
-    nuclei: Vec<Nucleus>,
-    functions: Vec<Function>,
+fn solve_field<I: Integrals>(
+    system: System,
+    integrals: I,
     occupied: usize,
     limits: Limits,
-) -> HartreeFock {
-    let side = functions.len();
-    let mut pairs = Vec::with_capacity(triangle(side, 0));
-    for i in 0..side {
-        for j in 0..=i {
-            pairs.push(Pair::new(&functions[i], &functions[j]));
-        }
-    }
-    let mut coulomb = Coulomb::new();
-    let overlap = Matrix::from_fn(side, |i, j| pairs[triangle(i, j)].overlap());
+) -> HartreeFock<I> {
+    let side = integrals.size();
+    let overlap = integrals.overlap();
     // The core Hamiltonian: the kinetic energy of one electron and its
     // attraction to the nuclei.
-    let core = Matrix::from_fn(side, |i, j| {
-        let (i, j) = (i.max(j), i.min(j));
-        let pull: f64 = nuclei
-            .iter()
-            .map(|nucleus| {
-                nucleus.charge * pairs[triangle(i, j)].potential_at(nucleus.at, &mut coulomb)
-            })
-            .sum();
-        kinetic(&functions[i], &functions[j]) - pull
-    });
-    let repulsions = repulsions(&pairs);
-    let repulsion = |i, j, k, l| repulsions[triangle(triangle(i, j), triangle(k, l))];
-
-    let mut nuclear_repulsion = 0.0;
-    for (i, a) in nuclei.iter().enumerate() {
-        for b in &nuclei[i + 1..] {
-            nuclear_repulsion += a.charge * b.charge / distance(a.at, b.at);
-        }
-    }
+    let core = system
+        .nuclei()
+        .iter()
+        .fold(integrals.kinetic(), |core, nucleus| {
+            let pull = integrals.potential_at(nucleus.at);
+            Matrix::from_fn(side, |i, j| core[(i, j)] - nucleus.charge * pull[(i, j)])
+        });
+    let repulsion = integrals.repulsion();
+    let nuclear_repulsion = system.nuclear_repulsion();
 
     // The overlap matrix to the power of minus a half.
     let (values, vectors) = overlap.eigen();
@@ -361,15 +276,13 @@ fn solve_field(
             .sum()
     });
 
+    // The Fock matrix: the core Hamiltonian, the Coulomb repulsion of the
+    // electron density, and the exchange between electrons of the same
+    // spin, which are half of the electrons.
     let fock_of = |density: &Matrix| {
+        let (coulomb, exchange) = repulsion.coulomb_exchange(density);
         Matrix::from_fn(side, |i, j| {
-            let mut sum = core[(i, j)];
-            for k in 0..side {
-                for l in 0..side {
-                    sum += density[(k, l)] * (repulsion(i, j, k, l) - 0.5 * repulsion(i, k, j, l));
-                }
-            }
-            sum
+            core[(i, j)] + coulomb[(i, j)] - 0.5 * exchange[(i, j)]
         })
     };
 
@@ -411,9 +324,8 @@ fn solve_field(
         occupied,
         rounds,
         converged,
-        nuclei,
-        functions,
-        pairs,
+        system,
+        integrals,
         overlap,
         density: density_now,
     }
@@ -448,7 +360,7 @@ fn mix(history: &[(Matrix, Matrix)]) -> Option<Matrix> {
     }))
 }
 
-impl HartreeFock {
+impl<I: Integrals> HartreeFock<I> {
     /// Returns the energy of the highest occupied orbital (HOMO), in
     /// hartree, or `None` if there are no electrons. The negative of this
     /// energy approximates the ionisation energy.
@@ -475,9 +387,10 @@ impl HartreeFock {
     /// same molecule.
     pub fn mulliken_charges(&self) -> AtomMap<f64> {
         let held = self.density.times(&self.overlap);
-        let mut charges: Vec<f64> = self.nuclei.iter().map(|nucleus| nucleus.charge).collect();
-        for (i, function) in self.functions.iter().enumerate() {
-            charges[function.atom] -= held[(i, i)];
+        let nuclei = self.system.nuclei();
+        let mut charges: Vec<f64> = nuclei.iter().map(|nucleus| nucleus.charge).collect();
+        for i in 0..self.integrals.size() {
+            charges[self.integrals.atom_of(i)] -= held[(i, i)];
         }
         charges.into_iter().collect()
     }
@@ -492,10 +405,11 @@ impl HartreeFock {
     /// ion. To use a different reference point, call
     /// [`dipole_about`](Self::dipole_about).
     pub fn dipole(&self) -> Vec3 {
+        let nuclei = self.system.nuclei();
         let mut middle = [0.0; 3];
-        for nucleus in &self.nuclei {
+        for nucleus in nuclei {
             for (middle, at) in middle.iter_mut().zip(nucleus.at) {
-                *middle += at * BOHR / self.nuclei.len() as f64;
+                *middle += at * BOHR / nuclei.len() as f64;
             }
         }
         self.dipole_about(Point3::from(middle))
@@ -508,24 +422,20 @@ impl HartreeFock {
         // A change of origin changes the dipole by the total charge times
         // the displacement.
         let electrons: f64 = 2.0 * self.occupied as f64;
-        let charge = self.nuclei.iter().map(|n| n.charge).sum::<f64>() - electrons;
+        let protons: f64 = self.system.nuclei().iter().map(|n| n.charge).sum();
+        let charge = protons - electrons;
         from_origin - (centre - Point3::ORIGIN) * charge
     }
 
     fn dipole_about_origin(&self) -> Vec3 {
         let mut dipole = [0.0; 3];
-        for nucleus in &self.nuclei {
+        for nucleus in self.system.nuclei() {
             for (dipole, at) in dipole.iter_mut().zip(nucleus.at) {
                 *dipole += nucleus.charge * at;
             }
         }
-        for i in 0..self.functions.len() {
-            for j in 0..self.functions.len() {
-                let moment = self.pairs[triangle(i, j)].moment();
-                for (dipole, moment) in dipole.iter_mut().zip(moment) {
-                    *dipole -= self.density[(i, j)] * moment;
-                }
-            }
+        for (dipole, moment) in dipole.iter_mut().zip(self.integrals.moments()) {
+            *dipole -= self.density.dot(&moment);
         }
         Vec3::from(dipole.map(|x| x * BOHR))
     }
@@ -540,22 +450,12 @@ impl HartreeFock {
         let point: [f64; 3] = point.into();
         let point = point.map(|x| x / BOHR);
         let nuclei: f64 = self
-            .nuclei
+            .system
+            .nuclei()
             .iter()
             .map(|nucleus| nucleus.charge / distance(nucleus.at, point))
             .sum();
-        let mut coulomb = Coulomb::new();
-        let mut electrons = 0.0;
-        for i in 0..self.functions.len() {
-            for j in 0..=i {
-                // A pair of two different functions counts twice, for (i, j)
-                // and (j, i).
-                let twice = if i == j { 1.0 } else { 2.0 };
-                electrons += twice
-                    * self.density[(i, j)]
-                    * self.pairs[triangle(i, j)].potential_at(point, &mut coulomb);
-            }
-        }
+        let electrons = self.density.dot(&self.integrals.potential_at(point));
         nuclei - electrons
     }
 }

@@ -78,15 +78,21 @@
 
 mod basis;
 mod gaussian;
+mod integrals;
 mod matrix;
 mod mcmurchie_davidson;
 mod scf;
+mod system;
 
 pub use basis::{
     BasisSet, BasisTable, HIGHEST_ANGULAR_MOMENTUM, InvalidShell, InvalidTable, Primitive, Shell,
     Sto3g,
 };
-pub use scf::{HartreeFock, Limits, NotComputed, hartree_fock, hartree_fock_in};
+pub use gaussian::{GaussianIntegrals, StoredRepulsion};
+pub use integrals::{Integrals, Repulsion};
+pub use matrix::Matrix;
+pub use scf::{HartreeFock, Limits, NotComputed, hartree_fock, hartree_fock_in, hartree_fock_with};
+pub use system::{Nucleus, System};
 
 /// One bohr, the atomic unit of length, in ångströms.
 pub const BOHR: f64 = 0.529_177_210_544;

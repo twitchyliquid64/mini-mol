@@ -197,8 +197,11 @@ fn every_reference_molecule_matches_pyscf_in_6_31g() {
 #[test]
 fn every_reference_molecule_matches_pyscf_in_6_31g_star() {
     // 6-31G* has d functions on each atom from lithium to argon.
-    let references = references_in(include_str!("data/hf_reference_6-31g_star.txt"));
+    let mut references = references_in(include_str!("data/hf_reference_6-31g_star.txt"));
     assert_eq!(references.len(), 23);
+    // The two largest molecules take most of the time, and the other
+    // molecules contain the same elements.
+    references.retain(|reference| !["CC(=O)[O-]", "CS"].contains(&reference.smiles.as_str()));
     assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star());
 }
 

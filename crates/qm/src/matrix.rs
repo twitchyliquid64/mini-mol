@@ -3,22 +3,32 @@
 use std::ops::{Index, IndexMut};
 
 /// A square matrix of `f64`, indexed by `(row, column)`.
+///
+/// ```
+/// use mm_qm::Matrix;
+///
+/// let mut matrix = Matrix::from_fn(2, |row, column| (10 * row + column) as f64);
+/// matrix[(0, 0)] = 5.0;
+/// assert_eq!((matrix[(0, 0)], matrix[(1, 0)], matrix.side()), (5.0, 10.0, 2));
+/// ```
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Matrix {
+pub struct Matrix {
     side: usize,
     values: Vec<f64>,
 }
 
 impl Matrix {
     /// Returns a matrix of zeros with `side` rows and `side` columns.
-    pub(crate) fn zeros(side: usize) -> Matrix {
+    pub fn zeros(side: usize) -> Matrix {
         Matrix {
             side,
             values: vec![0.0; side * side],
         }
     }
 
-    pub(crate) fn from_fn(side: usize, mut value: impl FnMut(usize, usize) -> f64) -> Matrix {
+    /// Returns a matrix with `side` rows and `side` columns. Each element
+    /// is `value` of its row and its column.
+    pub fn from_fn(side: usize, mut value: impl FnMut(usize, usize) -> f64) -> Matrix {
         let mut matrix = Matrix::zeros(side);
         for row in 0..side {
             for column in 0..side {
@@ -28,7 +38,8 @@ impl Matrix {
         matrix
     }
 
-    pub(crate) fn side(&self) -> usize {
+    /// Returns the number of rows, which is also the number of columns.
+    pub fn side(&self) -> usize {
         self.side
     }
 
