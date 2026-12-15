@@ -1,0 +1,77 @@
+// A web worker that runs Hartree–Fock calculations with mini-mol and makes
+// their surfaces, so that the page that asks for them continues to
+// respond. Start it as a module worker. orbitals.js starts it and sends it
+// messages. Use `OrbitalsWorker` instead of this file directly.
+//
+// The worker keeps one calculation. A "start" message frees the previous
+// one. The worker handles its messages one at a time, in order.
+//
+// Messages to the worker:
+//   { type: "start", request, smiles, basis, wasm }
+//       wasm: the module, as `load` in mini-mol.js takes it. The worker
+//       loads the module once, on the first "start" message.
+//       basis: "sto-3g", "6-31g" or "6-31g*".
+//   { type: "surface", request, field, level, spacing }
+//       field: "density" or the index of an orbital. level and spacing
+//       can be undefined for the defaults of mini-mol.js.
+// Messages from the worker, each with the `request` of its message:
+//   { request, ok: true, value, seconds }
+//       value: the report of the calculation for "start", or the surface
+//       for "surface". The arrays of the meshes of a surface are
+//       transferred, not copied. seconds: the time of the work.
+//   { request, ok: false, error }
+//       error: `name`, `message`, and for a SmilesError also `input`,
+//       `offset`, `column` and `pointed`.
+
+import { load } from "./mini-mol.js";
+
+/** The module, loaded on the first "start" message. */
+let mm = null;
+
+/** The current calculation, or null. */
+let calculation = null;
+
+/** The end of the work of the previous messages. */
+let queue = Promise.resolve();
+
+self.addEventListener("message", ({ data }) => {
+  queue = queue.then(() => handle(data));
+});
+
+async function handle(data) {
+  const { request } = data;
+  try {
+    const begun = performance.now();
+    switch (data.type) {
+      case "start": {
+        mm ??= await load(data.wasm);
+        calculation?.free();
+        calculation = null;
+        calculation = mm.orbitals(data.smiles, { basis: data.basis });
+        // The spread copies the public members of the report, not the
+        // methods.
+        self.postMessage({ request, ok: true, value: { ...calculation }, seconds: since(begun) });
+        break;
+      }
+      case "surface": {
+        if (calculation === null) {
+          throw new Error("there is no calculation: send a start message first");
+        }
+        const surface = calculation.surface(data.field, { level: data.level, spacing: data.spacing });
+        const buffers = surface.meshes.flatMap((m) => [m.positions.buffer, m.normals.buffer, m.triangles.buffer]);
+        self.postMessage({ request, ok: true, value: surface, seconds: since(begun) }, buffers);
+        break;
+      }
+      default:
+        throw new Error(`the message type ${data.type} is not known`);
+    }
+  } catch (e) {
+    const { name, message, input, offset, column, pointed } = e;
+    self.postMessage({ request, ok: false, error: { name, message, input, offset, column, pointed } });
+  }
+}
+
+/** Returns the seconds since `begun`, a time from `performance.now()`. */
+function since(begun) {
+  return (performance.now() - begun) / 1000;
+}

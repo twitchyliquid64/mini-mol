@@ -1,0 +1,38 @@
+// The types of orbitals.js. mini-mol.d.ts declares the report and the
+// surfaces.
+
+import type { BasisSet, OrbitalsReport, Surface } from "./mini-mol.d.ts";
+
+/** The error of a request that stops because the worker was terminated. */
+export class StoppedError extends Error {}
+
+export class OrbitalsWorker {
+  /**
+   * Compiles the module. `wasm` is the URL of the module, or the compiled
+   * module. The default is `mini_mol.wasm` in the directory of
+   * orbitals.js. The worker starts on the first request.
+   */
+  constructor(options?: { wasm?: string | URL | WebAssembly.Module });
+  /**
+   * Runs a Hartree–Fock calculation of the molecule of `smiles` in
+   * `options.basis` (`"sto-3g"` by default). Stops the work in progress.
+   * Rejects with a SmilesError, an OrbitalsError or a RangeError, as
+   * `MiniMol.orbitals` throws them.
+   */
+  start(smiles: string, options?: { basis?: BasisSet }): Promise<Timed<OrbitalsReport>>;
+  /**
+   * Makes the surfaces of `field` for the latest calculation. Rejects
+   * with a RangeError, as `Calculation.surface` throws it.
+   */
+  surface(field: "density" | number, options?: { level?: number; spacing?: number }): Promise<Timed<Surface>>;
+  /** Stops the work in progress. Its promises reject with a StoppedError. */
+  stop(): void;
+  /** Stops the worker. The object cannot be used after this. */
+  terminate(): void;
+}
+
+/** A result of the worker, and the time of the work in the worker. */
+export interface Timed<T> {
+  value: T;
+  seconds: number;
+}

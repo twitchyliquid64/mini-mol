@@ -77,6 +77,146 @@ export class MiniMol {
    * default). Throws a RangeError if it is not an `Electrostatics`.
    */
   relax(input: string, options?: { tolerance?: number; electrostatics?: Electrostatics }): Relaxation;
+  /**
+   * Runs a restricted Hartree–Fock calculation of the molecule of
+   * `input` in `basis` (`"sto-3g"` by default). The positions come from
+   * a 3D guess minimised by the Universal Force Field. Throws a
+   * RangeError if `basis` is not a `BasisSet`, and an `OrbitalsError` if
+   * the calculation cannot run.
+   */
+  orbitals(input: string, options?: { basis?: BasisSet }): Calculation;
+}
+
+/** A basis set of a Hartree–Fock calculation, from the smallest. */
+export type BasisSet = "sto-3g" | "6-31g" | "6-31g*";
+
+/** The names of the basis sets, from the smallest. */
+export const BASIS_SETS: BasisSet[];
+
+/** The default level of a surface of the density, in electrons per cubic bohr. */
+export const DENSITY_LEVEL: 0.002;
+
+/** The default level of a surface of an orbital, in bohr^−3/2. */
+export const ORBITAL_LEVEL: 0.05;
+
+/** The default distance between the points of the lattice of a surface, in ångströms. */
+export const DEFAULT_SPACING: 0.2;
+
+/** The error when a valid SMILES string gives no calculation of orbitals. */
+export class OrbitalsError extends Error {
+  /** The SMILES, trimmed. */
+  input: string;
+}
+
+/**
+ * A Hartree–Fock calculation. Call `free` at the end: the calculation
+ * holds memory in the module until then.
+ */
+export class Calculation implements OrbitalsReport {
+  input: string;
+  name: string | null;
+  formula: string;
+  charge: number;
+  basis: string;
+  functions: number;
+  energy: number;
+  converged: boolean;
+  rounds: number;
+  occupied: number;
+  orbitals: number[];
+  dipole: number | null;
+  atoms: OrbitalAtom[];
+  bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
+  /**
+   * Returns the surfaces where `field` (`"density"` or the index of an
+   * orbital) has the value `level`, on a lattice with `spacing` Å between
+   * its points. Throws a RangeError if a value is not valid.
+   */
+  surface(field?: "density" | number, options?: { level?: number; spacing?: number }): Surface;
+  /** Frees the calculation's memory. A second call does nothing. */
+  free(): void;
+  [Symbol.dispose](): void;
+}
+
+/**
+ * A molecule after a Hartree–Fock calculation, with every hydrogen as an
+ * atom. Lengths are in ångströms and energies in hartree.
+ */
+export interface OrbitalsReport {
+  /** The SMILES, trimmed. */
+  input: string;
+  /** The title after the SMILES, if there was one. */
+  name: string | null;
+  /** The formula, with every hydrogen. */
+  formula: string;
+  /** The total charge of the molecule. */
+  charge: number;
+  /** The name of the basis set: `STO-3G`. */
+  basis: string;
+  /** The number of basis functions, which is also the number of orbitals. */
+  functions: number;
+  /** The total energy. */
+  energy: number;
+  /** `false` if the SCF stopped before it converged. */
+  converged: boolean;
+  /** The number of rounds of the SCF. */
+  rounds: number;
+  /** The number of occupied orbitals. The HOMO is `occupied - 1`. */
+  occupied: number;
+  /** The energy of each orbital, from the lowest. */
+  orbitals: number[];
+  /** The dipole moment in debye, or null for an ion. */
+  dipole: number | null;
+  atoms: OrbitalAtom[];
+  bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
+}
+
+/** An atom of a Hartree–Fock calculation. */
+export interface OrbitalAtom {
+  index: number;
+  symbol: string;
+  x: number;
+  y: number;
+  z: number;
+  /** The van der Waals radius, in ångströms. */
+  radius: number;
+  /** The CSS colour of the element. */
+  colour: string;
+  /** The Mulliken charge, in elementary charges. */
+  charge: number;
+  /** The CSS colour of the Mulliken charge: red for negative, blue for positive. */
+  chargeColour: string;
+  /** `true` for a hydrogen that the SMILES does not state as an atom. */
+  added: boolean;
+}
+
+/** The surfaces of a field at one level. */
+export interface Surface {
+  field: "density" | "orbital";
+  /** The index of the orbital, or null for the density. */
+  orbital: number | null;
+  level: number;
+  /** The distance between the points of the lattice, in ångströms. */
+  spacing: number;
+  /** The number of points of the lattice. */
+  points: number;
+  /** One mesh for the density. Two for an orbital: positive, then negative. */
+  meshes: SurfaceMesh[];
+}
+
+/**
+ * A triangle mesh. A mesh can have no triangles. The normals and the
+ * front of each triangle point out of the surface.
+ */
+export interface SurfaceMesh {
+  /** The sign of the values inside the surface. */
+  sign: 1 | -1;
+  /** x, y and z of each vertex, in ångströms. */
+  positions: Float32Array;
+  /** A unit vector at each vertex, out of the surface. */
+  normals: Float32Array;
+  /** Three indices of vertices for each triangle, counter-clockwise from the outside. */
+  triangles: Uint32Array;
 }
 
 /**

@@ -1,7 +1,7 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has ten functions and one type:
+//! The module has ten functions and two types:
 //!
 //! - [`describe()`] parses a SMILES string, a Molfile, or a peptide, DNA
 //!   or RNA sequence after a prefix such as `peptide:`, and returns
@@ -28,6 +28,11 @@
 //! - [`reaction_search()`] parses a reaction SMARTS and a reaction SMILES
 //!   and returns the number of matches of the pattern in the reaction, as
 //!   JSON.
+//! - A [`Calculation`] runs Hartree–Fock on a small molecule from
+//!   SMILES and keeps the result. [`Calculation::surface`] returns the
+//!   triangles of the surface of the electron density or of one orbital,
+//!   for a web page to draw. A calculation can take seconds, so a page
+//!   runs it in a web worker (`js/orbitals-worker.js`).
 //! - A [`Relaxation`] minimises the energy of a molecule from SMILES: the
 //!   Universal Force Field, with the electrostatic term of its
 //!   [`Electrostatics`]. It
@@ -42,7 +47,7 @@
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports fifteen functions and its memory. Strings are passed as
+//! host. It exports eighteen functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
@@ -89,6 +94,17 @@
 //!   record for the format 0, an XYZ frame for 1.
 //! - `mm_relax_free(handle)`: ends the relaxation and frees its memory.
 //!   A handle that is not in use is ignored.
+//! - `mm_qm_start(ptr, len, basis) -> ptr`: the same as `mm_describe`,
+//!   with the code of a [`Basis`]: 0 for STO-3G, 1 for 6-31G and 2 for
+//!   6-31G*. Runs a [`Calculation`] and returns its report, with a
+//!   `handle` member for the other functions. The handle is never 0.
+//! - `mm_qm_surface(handle, field, level, spacing) -> ptr`: returns the
+//!   surfaces of the field with the code `field` (−1 for the density, the
+//!   index of an orbital for 0 or more) at `level`, on a lattice with
+//!   `spacing` Å between its points. `level` and `spacing` are `f64`. The
+//!   result has the same layout as the result of `mm_describe`.
+//! - `mm_qm_free(handle)`: ends the calculation and frees its memory. A
+//!   handle that is not in use is ignored.
 //!
 //! To build the module, run `crates/wasm/build.sh`. The script puts the
 //! module in the same directory as the JavaScript.
@@ -107,6 +123,7 @@ mod shape;
 mod standardise;
 
 use std::cell::RefCell;
+use std::thread::LocalKey;
 
 pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
@@ -125,6 +142,10 @@ thread_local! {
     /// plus one. A freed relaxation leaves `None` in its slot. The next
     /// relaxation that starts uses the first such slot.
     static RELAXATIONS: RefCell<Vec<Option<Relaxation>>> = const { RefCell::new(Vec::new()) };
+
+    /// The calculations of orbitals in use, with handles as for
+    /// `RELAXATIONS`.
+    static CALCULATIONS: RefCell<Vec<Option<Calculation>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The size in bytes of the length prefix of a result.
@@ -402,7 +423,7 @@ pub unsafe extern "C" fn mm_relax_start(
         });
     let report = match started {
         Ok((relaxation, mut report)) => {
-            report.push("handle", store(relaxation));
+            report.push("handle", store(&RELAXATIONS, relaxation));
             report
         }
         Err(error) => error,
@@ -519,28 +540,92 @@ pub extern "C" fn mm_relax_free(handle: u32) {
     });
 }
 
-/// Stores `relaxation` in the first free slot and returns its handle.
-fn store(relaxation: Relaxation) -> u32 {
-    RELAXATIONS.with_borrow_mut(|relaxations| {
-        let index = match relaxations.iter().position(Option::is_none) {
+/// Calls [`Calculation::start`] on the SMILES in the `len` bytes at
+/// `ptr`, in the basis set with the code `basis`
+/// ([`Basis::from_code`]). If the calculation succeeds, the report has a
+/// `handle` member for [`mm_qm_surface`] and [`mm_qm_free`]. If `basis`
+/// is not a code, `ok` is `false` and `error` has a `message`. The result
+/// has the same layout as the result of [`mm_describe`]. Free the result
+/// with [`mm_free`].
+///
+/// # Safety
+///
+/// `ptr` must point to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_qm_start(ptr: *const u8, len: usize, basis: u32) -> *mut u8 {
+    // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
+    let input = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let input = String::from_utf8_lossy(input);
+    let report = Basis::from_code(basis)
+        .ok_or_else(|| {
+            failure(
+                Some(input.trim()),
+                "the basis set must be 0 (STO-3G), 1 (6-31G) or 2 (6-31G*)",
+            )
+        })
+        .and_then(|basis| Calculation::start(&input, basis))
+        .map(|(calculation, mut report)| {
+            report.push("handle", store(&CALCULATIONS, calculation));
+            report
+        });
+    leak(result(&report.unwrap_or_else(|error| error)))
+}
+
+/// Calls [`Calculation::surface`] on the calculation with handle
+/// `handle`, for the field with the code `field` ([`Field::from_code`]),
+/// the level `level` and the spacing `spacing` Å. The report is the JSON
+/// of `Calculation::surface`, or `ok` is `false` with an `error` if no
+/// calculation has the handle or a value is not valid. The result has the
+/// same layout as the result of [`mm_describe`]. Free the result with
+/// [`mm_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn mm_qm_surface(handle: u32, field: i32, level: f64, spacing: f64) -> *mut u8 {
+    let surface = CALCULATIONS.with_borrow_mut(|calculations| {
+        let calculation = slot(calculations, handle)
+            .and_then(|slot| slot.as_ref())
+            .ok_or_else(|| format!("no calculation has the handle {handle}"))?;
+        let field =
+            Field::from_code(field).ok_or_else(|| format!("{field} is not the code of a field"))?;
+        calculation.surface(field, level, spacing)
+    });
+    let report = surface.unwrap_or_else(|message| failure(None, &message));
+    leak(result(&report))
+}
+
+/// Ends the calculation with handle `handle` and frees its memory. Does
+/// nothing if no calculation has the handle.
+#[unsafe(no_mangle)]
+pub extern "C" fn mm_qm_free(handle: u32) {
+    CALCULATIONS.with_borrow_mut(|calculations| {
+        if let Some(slot) = slot(calculations, handle) {
+            *slot = None;
+        }
+    });
+}
+
+/// Stores `item` in the first free slot of `table` and returns its
+/// handle: the index of the slot plus one.
+fn store<T>(table: &'static LocalKey<RefCell<Vec<Option<T>>>>, item: T) -> u32 {
+    table.with_borrow_mut(|items| {
+        let index = match items.iter().position(Option::is_none) {
             Some(free) => {
-                relaxations[free] = Some(relaxation);
+                items[free] = Some(item);
                 free
             }
             None => {
-                relaxations.push(Some(relaxation));
-                relaxations.len() - 1
+                items.push(Some(item));
+                items.len() - 1
             }
         };
-        u32::try_from(index + 1).expect("fewer than 4 billion relaxations")
+        u32::try_from(index + 1).expect("fewer than 4 billion items")
     })
 }
 
-/// Returns the slot of the relaxation with handle `handle`, or `None` if
-/// the handle is 0 or past the end.
-fn slot(relaxations: &mut [Option<Relaxation>], handle: u32) -> Option<&mut Option<Relaxation>> {
+/// Returns the slot with handle `handle`, or `None` if the handle is 0 or
+/// past the end.
+fn slot<T>(items: &mut [Option<T>], handle: u32) -> Option<&mut Option<T>> {
     let index = usize::try_from(handle).ok()?.checked_sub(1)?;
-    relaxations.get_mut(index)
+    items.get_mut(index)
 }
 
 /// Encodes `report` in the layout that [`mm_describe`] and the other
@@ -626,6 +711,33 @@ mod tests {
         let gone = unsafe { read(mm_relax_step(handle, 1)) };
         assert!(gone.starts_with(r#"{"ok":false"#), "{gone}");
         assert!(unsafe { read(mm_relax_step(0, 1)) }.starts_with(r#"{"ok":false"#));
+    }
+
+    #[test]
+    fn a_calculation_makes_surfaces_through_its_handle_until_it_is_freed() {
+        let input = "O";
+        let start = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 0)) };
+        let handle: u32 = start
+            .rsplit_once(r#""handle":"#)
+            .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())
+            .unwrap_or_else(|| panic!("{start}"));
+        assert_ne!(handle, 0);
+
+        let density = unsafe { read(mm_qm_surface(handle, -1, 0.002, 0.4)) };
+        assert!(
+            density.starts_with(r#"{"ok":true,"field":"density","#),
+            "{density}"
+        );
+        let orbital = unsafe { read(mm_qm_surface(handle, 4, 0.05, 0.4)) };
+        assert!(orbital.contains(r#""orbital":4,"#), "{orbital}");
+        let bad = unsafe { read(mm_qm_surface(handle, -2, 0.05, 0.4)) };
+        assert!(bad.starts_with(r#"{"ok":false"#), "{bad}");
+
+        mm_qm_free(handle);
+        let gone = unsafe { read(mm_qm_surface(handle, -1, 0.002, 0.4)) };
+        assert!(gone.contains("no calculation has the handle"), "{gone}");
+        let basis = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 3)) };
+        assert!(basis.contains("the basis set must be"), "{basis}");
     }
 
     #[test]

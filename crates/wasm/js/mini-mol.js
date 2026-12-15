@@ -40,6 +40,15 @@
 // A relaxation can take seconds. On a web page, run it in a worker with
 // `Relaxer` from relaxer.js, so that the page does not stop responding.
 //
+//   const water = mm.orbitals("O water", { basis: "6-31g*" });
+//   water.energy;                   // -76.0..., in hartree
+//   const homo = water.surface(water.occupied - 1, { level: 0.05 });
+//   homo.meshes[0].triangles;       // a Uint32Array: three vertices each
+//   water.free();
+//
+// A calculation of orbitals can also take seconds. On a web page, run it
+// in a worker with `OrbitalsWorker` from orbitals.js.
+//
 // mini-mol.d.ts declares the type of each report. This file runs in a
 // browser and in Node. In Node, give `load` the bytes of the module.
 
@@ -63,6 +72,24 @@ export const KINDS = ["morgan", "feature-morgan", "atom-pairs", "torsions", "mac
 
 /** The codes of the electrostatic terms of `mm_relax_start`. */
 const ELECTROSTATICS = { none: 0, vacuum: 1, screened: 2 };
+
+/** The codes of the basis sets of `mm_qm_start`. */
+const BASES = { "sto-3g": 0, "6-31g": 1, "6-31g*": 2 };
+
+/** The names of the basis sets that `MiniMol.orbitals` accepts. */
+export const BASIS_SETS = Object.keys(BASES);
+
+/**
+ * The default level of the surface of the density, in electrons per
+ * cubic bohr. It gives a surface near the van der Waals surface.
+ */
+export const DENSITY_LEVEL = 0.002;
+
+/** The default level of the surface of an orbital, in bohr^−3/2. */
+export const ORBITAL_LEVEL = 0.05;
+
+/** The default distance between the points of the lattice of a surface, in ångströms. */
+export const DEFAULT_SPACING = 0.2;
 
 /** The codes of the file formats of `mm_relax_export`. */
 const EXPORTS = { sdf: 0, xyz: 1 };
@@ -163,6 +190,109 @@ export function relaxError(report) {
   return "offset" in report.error
     ? new SmilesError(report.input, report.error)
     : new RelaxError(report.input, report.error.message);
+}
+
+/** The error when a valid SMILES string gives no calculation of orbitals. */
+export class OrbitalsError extends Error {
+  /**
+   * @param {string} input The SMILES of the molecule, trimmed.
+   * @param {string} message
+   */
+  constructor(input, message) {
+    super(message);
+    this.name = "OrbitalsError";
+    /** The SMILES of the molecule, trimmed. */
+    this.input = input;
+  }
+}
+
+/**
+ * Makes the error for a report of `mm_qm_start` that has `ok` false: a
+ * `SmilesError` if the input is not SMILES, otherwise an `OrbitalsError`.
+ */
+export function orbitalsError(report) {
+  return "offset" in report.error
+    ? new SmilesError(report.input, report.error)
+    : new OrbitalsError(report.input ?? "", report.error.message);
+}
+
+/**
+ * A Hartree–Fock calculation of a molecule. Make one with
+ * `MiniMol.orbitals`. `surface` returns the surface of the density or of
+ * one orbital. Call `free` at the end: the calculation holds memory in
+ * the module until then.
+ */
+export class Calculation {
+  #surface;
+  #free;
+  #handle;
+
+  /** @internal Use `MiniMol.orbitals`. */
+  constructor(report, { surface, free }) {
+    this.#handle = report.handle;
+    this.#surface = surface;
+    this.#free = free;
+    const { ok, handle, ...rest } = report;
+    Object.assign(this, rest);
+  }
+
+  /**
+   * Returns the surfaces where `field` has the value `level`. The density
+   * gives one mesh. An orbital gives two: the positive lobe, then the
+   * negative lobe.
+   *
+   * @param {"density" | number} field `"density"`, or the index of an
+   *   orbital in `orbitals`.
+   * @param {{ level?: number, spacing?: number }} [options] `level`: the
+   *   value on the surface. The default is 0.002 electrons per cubic bohr
+   *   for the density, and 0.05 bohr^−3/2 for an orbital. `spacing`: the
+   *   distance between the points of the lattice, in ångströms, at least
+   *   0.1. The default is 0.2.
+   * @returns {import("./mini-mol.d.ts").Surface}
+   * @throws {RangeError} If there is no such orbital, the level is not
+   *   positive, or the spacing is less than 0.1.
+   */
+  surface(field = "density", { level, spacing = DEFAULT_SPACING } = {}) {
+    const density = field === "density";
+    if (!density && !Number.isInteger(field)) {
+      throw new RangeError(`the field must be "density" or the index of an orbital, not ${field}`);
+    }
+    level ??= density ? DENSITY_LEVEL : ORBITAL_LEVEL;
+    const report = this.#surface(this.#live(), density ? -1 : field, level, spacing);
+    if (!report.ok) {
+      throw new RangeError(report.error.message);
+    }
+    const { ok, meshes, ...rest } = report;
+    return {
+      ...rest,
+      meshes: meshes.map((mesh) => ({
+        sign: mesh.sign,
+        positions: new Float32Array(mesh.positions),
+        normals: new Float32Array(mesh.normals),
+        triangles: new Uint32Array(mesh.triangles),
+      })),
+    };
+  }
+
+  /** Frees the calculation's memory. A second call does nothing. */
+  free() {
+    if (this.#handle !== null) {
+      this.#free(this.#handle);
+      this.#handle = null;
+    }
+  }
+
+  /** Returns the handle, or throws if the calculation is freed. */
+  #live() {
+    if (this.#handle === null) {
+      throw new Error("the calculation is freed");
+    }
+    return this.#handle;
+  }
+
+  [Symbol.dispose]() {
+    this.free();
+  }
 }
 
 /**
@@ -558,6 +688,39 @@ export class MiniMol {
       setTolerance: (handle, value) => this.#read(mm_relax_set_tolerance(handle, value)),
       export: (handle, format) => this.#read(mm_relax_export(handle, format)),
       free: (handle) => mm_relax_free(handle),
+    });
+  }
+
+  /**
+   * Reads a SMILES string, with or without a title after it, and runs a
+   * restricted Hartree–Fock calculation of the molecule. The positions of
+   * the atoms come from a guess made from the 2D drawing, minimised by
+   * the Universal Force Field, with every hydrogen added as an atom.
+   *
+   * @param {string} input The SMILES: `C=C ethene`.
+   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" }} [options]
+   *   `basis`: the basis set. The default is `"sto-3g"`, the smallest
+   *   and fastest.
+   * @returns {Calculation}
+   * @throws {SmilesError} If `input` is not SMILES.
+   * @throws {RangeError} If `basis` is not one of the three names.
+   * @throws {OrbitalsError} If there is no 3D guess, the molecule has an
+   *   odd number of electrons or an element that the basis set does not
+   *   cover, or the molecule has more than 100 basis functions.
+   */
+  orbitals(input, { basis = "sto-3g" } = {}) {
+    const code = BASES[basis];
+    if (code === undefined) {
+      throw new RangeError(`the basis set must be "sto-3g", "6-31g" or "6-31g*", not ${basis}`);
+    }
+    const report = this.#call("mm_qm_start", input, code);
+    if (!report.ok) {
+      throw orbitalsError(report);
+    }
+    const { mm_qm_surface, mm_qm_free } = this.#exports;
+    return new Calculation(report, {
+      surface: (handle, field, level, spacing) => this.#read(mm_qm_surface(handle, field, level, spacing)),
+      free: (handle) => mm_qm_free(handle),
     });
   }
 
