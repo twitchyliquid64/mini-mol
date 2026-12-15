@@ -233,12 +233,8 @@ Steps 1 to 6 are done. Steps 7 to 9 are not started.
    `mm_space::isosurface` makes a `Mesh` from a `Volume` by marching
    tetrahedra. `Mesh::write_obj` writes the OBJ format. `mm shape` has
    `--surface` and `--level`.
-7. The wasm exports and a WebGL view in the demo page. This is the
-   largest unknown. Make a separate plan for it when the cube files of
-   step 5 and the OBJ files of step 6 look correct in an external
-   viewer. `Mesh` has what WebGL needs: positions, normals, and indexed
-   triangles that face out. The repository has no 3D
-   rendering now: `mm-draw` writes 2D SVG.
+7. The wasm exports and a WebGL view in the demo page. The plan is
+   "Step 7: surfaces in the demo page", below. Not started.
 8. The transform from Cartesian to spherical functions for each shell,
    on top of the Cartesian integrals. Then a basis set with f
    functions (cc-pVTZ, def2-TZVP), which is defined with spherical
@@ -246,6 +242,123 @@ Steps 1 to 6 are done. Steps 7 to 9 are not started.
 9. Unrestricted Hartree–Fock, for radicals and for molecules such as
    O₂. `NotComputed::OpenShell` is the error now. `Repulsion` returns
    the Coulomb and exchange matrices separately for this step.
+
+### Step 7: surfaces in the demo page
+
+This is a draft. Agree it with the user before work starts.
+
+#### Goal
+
+A new tab of the demo page, "orbitals". The user gives a small
+molecule as SMILES and selects a basis set. The page shows the
+molecule as balls and sticks, with the surface of the electron density
+or the two lobes of one orbital. The user can turn and zoom the view,
+select any orbital from a list with its energy, and change the level of
+the surface.
+
+#### Facts that shape the plan
+
+- The 3D view of the page (`scene()` in `demo/index.html`) is a 2D
+  canvas. It paints balls and sticks from back to front. It has no
+  depth buffer and no WebGL. The page uses no library.
+- The module has no `wasm-bindgen`. Each export takes UTF-8 bytes and
+  returns JSON (`crates/wasm/src/lib.rs`). A `Relaxation` keeps state
+  between calls with a handle, and runs in a worker
+  (`js/relax-worker.js`).
+- The Space tab shows components of the CCD. Most of them are too large
+  for Hartree–Fock in a browser: AMP has about 140 functions in STO-3G,
+  so the stored integrals need about 400 MB.
+- `Relaxation::start` already makes 3D coordinates from SMILES: a 3D
+  guess from the layout, hydrogens, then UFF.
+- Hartree–Fock has no forces, so it cannot optimise a geometry.
+
+#### Steps
+
+a. **A calculation with a handle, in Rust.** A new module
+   `crates/wasm/src/orbitals.rs`, with a dependency on `mm-qm`. A
+   `Calculation` starts from SMILES and a basis set. It makes the
+   geometry as a relaxation does and minimises it with UFF to
+   convergence. Put the shared part of `Relaxation::start` in one
+   function. It then runs Hartree–Fock and keeps the `HartreeFock`. The
+   first report has the atoms, the bonds, the energy, the orbital
+   energies, the number of occupied orbitals, the Mulliken charges, the
+   dipole and the number of basis functions. A molecule with more than
+   `MAX_FUNCTIONS` basis functions is refused before the SCF starts
+   (100 functions need about 100 MB). `mm-qm` needs a count of the
+   functions of a basis set for a system, if it does not have one.
+b. **Surfaces on request.** `Calculation::surface(field, level,
+   spacing)` samples the density or one orbital on a lattice around the
+   atoms and returns the meshes as JSON with flat arrays: `positions`,
+   `normals` and `triangles`. An orbital gives two meshes: the positive
+   lobe, and the negative lobe from the negated volume. A new level or
+   a new orbital does not run the SCF again. Native tests check the
+   JSON, the size limit, and that the HOMO of water has two lobes.
+c. **The exports and the JavaScript.** `mm_qm_start(ptr, len, basis)`,
+   `mm_qm_surface(handle, field, level, spacing)` and
+   `mm_qm_free(handle)`, with wrappers in `mini-mol.js` and types in
+   `mini-mol.d.ts`. A worker `js/orbitals-worker.js` runs the
+   calculation, because the SCF and the lattice take seconds. It sends
+   the arrays of the meshes as transferable `Float32Array` and
+   `Uint32Array`. A call into the module cannot stop part way, so the
+   page stops a calculation in progress by terminating the worker and
+   starting a new one.
+d. **A WebGL surface over the balls and sticks.** A WebGL canvas
+   on top of the 2D canvas of `scene()`, with the same rotation, scale
+   and zoom. `scene()` gives its rotation and scale to the overlay. The
+   surface is translucent, with diffuse light and a brighter edge. The
+   overlay draws the back faces first and then the front faces, so
+   that the blending is approximately correct without sorting.
+   The known fault: the surface always covers the atoms, also where
+   it is behind them. A density surface contains all the atoms, so the
+   fault does not show. The lobes of an orbital can look wrong.
+e. **The tab.** SMILES input with examples (water, formaldehyde,
+   ethene, formic acid, benzene), the basis set, the list of orbitals
+   with their energies and HOMO and LUMO marked, "density" as the
+   first item, and a level slider. A change of the slider asks the
+   worker for a new surface only. A summary shows the energy, the
+   dipole and the time of each part.
+f. **If the fault of step d is bad: balls and sticks in WebGL.**
+   Draw atoms as spheres and bonds as cylinders in the same WebGL
+   canvas, with one depth buffer. Do this only if the orbitals look
+   wrong in step e.
+g. **Later, not part of step 7:** colour the density surface by the
+   electrostatic potential at each vertex (`HartreeFock::potential_at`),
+   as the "field" button of the Space tab does with dots. `mm shape
+   --orbital` for the CLI.
+
+#### Decisions of the draft
+
+- **A new tab with SMILES, not the Space tab.** Most CCD components are
+  too large. Small molecules from SMILES are fast and show the orbitals
+  that a chemist knows (the π orbitals of ethene and benzene).
+- **The geometry comes from UFF.** Hartree–Fock has no forces. A UFF
+  geometry is sufficient for a picture.
+- **The limit is a number of basis functions**, not of atoms, because
+  the memory and the time depend on the functions.
+- **The mesh is made in Rust**, with `mm_space::isosurface`. The page
+  only draws it.
+- **JSON with flat arrays first.** The density of water in 6-31G* has
+  about 4000 vertices and 8000 triangles: about 50 000 numbers.
+  Measure the time to make, send and parse the JSON. Add a binary
+  result only if that time is a significant part of the total.
+- **WebGL 1 or 2 with no library**, as the rest of the page has no
+  library.
+
+#### Acceptance
+
+- Native tests of steps a and b pass.
+- In a browser: water, ethene and benzene in STO-3G, and water in
+  6-31G*, show the density and every orbital. The HOMO of ethene is a π
+  orbital with one lobe above and one below the plane of the molecule.
+- The plan records, for each of those molecules, the time of the SCF,
+  of the lattice, of the mesh and of the transfer, and the change in
+  the size of the module.
+
+#### Open questions
+
+- Step d or step f first: a WebGL overlay with a known fault, or the
+  whole view in WebGL with depth?
+- The value of `MAX_FUNCTIONS`, after the timings of step e.
 
 ### Decisions
 
@@ -329,7 +442,8 @@ Steps 1 to 6 are done. Steps 7 to 9 are not started.
   enclosed volume of the sphere agrees with 4πr³/3 within 1%, and the
   normals agree with the radial direction. The surface of water in
   6-31G* from `mm shape --surface` has 8248 triangles and encloses
-  21.3 Å³.
+  21.3 Å³. On 2026-12-15 the user opened that OBJ file in a viewer. The
+  shape was as expected: the oxygen with a bump for each hydrogen.
 - Not checked: f and g shells. The integral code accepts them, and the
   Boys function is tested to the order that four g functions need. No
   included basis set has f functions, so no result with them is
