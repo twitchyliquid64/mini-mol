@@ -271,3 +271,10 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   `DIFFERENCES` for the Morgan columns. The invariants differ for the 5
   molecules where RDKit does not make some atoms aromatic, and for
   pentavalent nitro.
+- **Atom pairs and topological torsions** (2026-12-14).
+  `crates/fingerprint/tests/pairs_rdkit.rs`, 726 molecules: the atom
+  codes, and the sparse counts, folded counts and bits of both kinds.
+  722 agree. The others are perchlorate and pentavalent nitro (RDKit's
+  sanitisation) and borazine and arsole (aromaticity). With chirality,
+  14 of the 199 molecules with stereo differ because of the legacy
+  stereo labels of RDKit.

@@ -36,6 +36,14 @@ pub(crate) enum Origin {
         radius: u32,
         bonds: Vec<BondId>,
     },
+    /// An atom pair and the topological distance between the two atoms.
+    AtomPair {
+        first: AtomId,
+        second: AtomId,
+        distance: u32,
+    },
+    /// A path of atoms, as a topological torsion.
+    Torsion { atoms: Vec<AtomId> },
 }
 
 /// An environment of the bit information, with the atoms and bonds of the
@@ -58,6 +66,20 @@ pub enum Environment {
         atoms: Vec<AtomId>,
         /// The bonds of the environment, in increasing order.
         bonds: Vec<BondId>,
+    },
+    /// An atom pair and the topological distance between the two atoms.
+    AtomPair {
+        /// The first atom.
+        first: AtomId,
+        /// The second atom.
+        second: AtomId,
+        /// The number of bonds of the shortest path between the atoms.
+        distance: u32,
+    },
+    /// The atoms of a topological torsion, in the order of the path.
+    Torsion {
+        /// The atoms of the path.
+        atoms: Vec<AtomId>,
     },
 }
 
@@ -95,6 +117,18 @@ impl Environment {
                     bonds: sorted_bonds(bonds),
                 }
             }
+            Origin::AtomPair {
+                first,
+                second,
+                distance,
+            } => Environment::AtomPair {
+                first: atom(*first),
+                second: atom(*second),
+                distance: *distance,
+            },
+            Origin::Torsion { atoms } => Environment::Torsion {
+                atoms: atoms.iter().map(|&id| atom(id)).collect(),
+            },
         }
     }
 }

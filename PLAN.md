@@ -182,7 +182,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: fingerprints and similarity
 
-Written on 2026-12-14. Phases 0 to 3 are done.
+Written on 2026-12-14. Phases 0 to 4 are done.
 
 ### Goal
 
@@ -721,6 +721,19 @@ Fill this in as each phase ends.
   differ for the five where RDKit does not make some atoms aromatic
   (porphine twice, heme b, borazine, arsole) and for pentavalent nitro,
   whose charged nitrogen matches `[#7;+]` in RDKit only.
+- Phase 4 (2026-12-14): `pairs_rdkit.rs`. The atom codes of
+  `GetAtomPairAtomCode`, and the sparse counts, folded counts and bits of
+  both kinds, agree for 722 of the 726 molecules. The π electron count
+  of RDKit (excess bond order, 0 for sp³, 1 for aromatic) agrees with
+  `AtomRef::hybridisation` of mm-core on every atom of these molecules,
+  sulfones and phosphates included. The 4 others: perchlorate and
+  pentavalent nitro (sanitisation) and borazine and arsole (aromaticity).
+  With chirality, 14 of the 199 molecules with stereo differ, all
+  because of the legacy labels (D5). An atom code uses the label of
+  every centre, so this is more than for Morgan: the legacy perception
+  also labels the sulfoxide sulfur wrongly, gives R or S to
+  pseudo-asymmetric centres (tropanes), and gives no label to
+  myo-inositol.
 
 ---
 
