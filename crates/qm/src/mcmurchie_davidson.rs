@@ -17,7 +17,7 @@
 
 use std::f64::consts::PI;
 
-use crate::basis::Function;
+use crate::gaussian::Function;
 
 /// The highest total power of x, y and z in two pairs of s and p functions:
 /// one from each of the four functions.
@@ -48,8 +48,8 @@ pub(crate) struct Pair {
 impl Pair {
     pub(crate) fn new(a: &Function, b: &Function) -> Pair {
         let mut products = Vec::with_capacity(9);
-        for pa in &a.primitives {
-            for pb in &b.primitives {
+        for pa in &a.gaussians {
+            for pb in &b.gaussians {
                 let exponent = pa.exponent + pb.exponent;
                 let centre = [0, 1, 2]
                     .map(|k| (pa.exponent * a.centre[k] + pb.exponent * b.centre[k]) / exponent);
@@ -170,8 +170,8 @@ impl Pair {
 /// integral of `a` times −½∇² of `b`.
 pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
     let mut sum = 0.0;
-    for pa in &a.primitives {
-        for pb in &b.primitives {
+    for pa in &a.gaussians {
+        for pb in &b.gaussians {
             let (ea, eb) = (pa.exponent, pb.exponent);
             let width = (PI / (ea + eb)).sqrt();
             // For each axis, the overlap and the kinetic integral of the
@@ -351,7 +351,7 @@ mod tests {
     use mm_core::Element;
 
     use super::*;
-    use crate::basis::add_functions;
+    use crate::basis::{BasisSet, Sto3g};
 
     /// Returns the Boys function, calculated by Simpson's rule.
     fn boys_by_sum(n: usize, x: f64) -> f64 {
@@ -380,9 +380,11 @@ mod tests {
     }
 
     fn functions(element: Element, centre: [f64; 3]) -> Vec<Function> {
-        let mut functions = Vec::new();
-        add_functions(element, 0, centre, &mut functions);
-        functions
+        let shells = Sto3g.shells(element).unwrap();
+        shells
+            .iter()
+            .flat_map(|shell| crate::gaussian::functions(shell, 0, centre))
+            .collect()
     }
 
     #[test]

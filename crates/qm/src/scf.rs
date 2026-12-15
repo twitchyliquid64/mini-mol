@@ -9,9 +9,10 @@ use mm_space::{AllAtom, Point3, Vec3};
 use thiserror::Error;
 
 use crate::BOHR;
-use crate::basis::{self, Function};
-use crate::integrals::{Coulomb, Pair, kinetic};
+use crate::basis::{BasisSet, Shell, Sto3g};
+use crate::gaussian::{self, Function};
 use crate::matrix::{Matrix, solve};
+use crate::mcmurchie_davidson::{Coulomb, Pair, kinetic};
 
 /// Convergence limits for the SCF iteration.
 ///
@@ -155,15 +156,30 @@ fn triangle(i: usize, j: usize) -> usize {
 ///   hold;
 /// - two nuclei are at the same position.
 pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock, NotComputed> {
+    hartree_fock_in(all_atom, &Sto3g, limits)
+}
+
+/// Calculates the energy and orbitals of a molecule with the restricted
+/// Hartree–Fock method in `basis`.
+fn hartree_fock_in(
+    all_atom: AllAtom<'_>,
+    basis: &impl BasisSet,
+    limits: Limits,
+) -> Result<HartreeFock, NotComputed> {
     let molecule = all_atom.molecule();
-    let no_basis: Vec<AtomId> = molecule
+    // The shells of each atom, or the identifier of an atom without shells.
+    let shells: Vec<Result<Vec<Shell>, AtomId>> = molecule
         .atoms()
-        .filter(|atom| !basis::covers(atom.element))
-        .map(|atom| atom.id())
+        .map(|atom| basis.shells(atom.element).ok_or(atom.id()))
+        .collect();
+    let no_basis: Vec<AtomId> = shells
+        .iter()
+        .filter_map(|shells| shells.as_ref().err().copied())
         .collect();
     if !no_basis.is_empty() {
         return Err(NotComputed::NoBasis { atoms: no_basis });
     }
+    let shells: Vec<Vec<Shell>> = shells.into_iter().flatten().collect();
     let ids: Vec<AtomId> = molecule.atoms().map(|atom| atom.id()).collect();
     let elements: Vec<Element> = molecule.atoms().map(|atom| atom.element).collect();
     let nuclei: Vec<Nucleus> = molecule
@@ -187,10 +203,16 @@ pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock
         }
     }
 
-    let mut functions = Vec::new();
-    for (index, (element, nucleus)) in elements.iter().zip(&nuclei).enumerate() {
-        basis::add_functions(*element, index, nucleus.at, &mut functions);
-    }
+    let functions: Vec<Function> = shells
+        .iter()
+        .zip(&nuclei)
+        .enumerate()
+        .flat_map(|(index, (shells, nucleus))| {
+            shells
+                .iter()
+                .flat_map(move |shell| gaussian::functions(shell, index, nucleus.at))
+        })
+        .collect();
     let protons: i64 = elements
         .iter()
         .map(|element| i64::from(element.atomic_number()))

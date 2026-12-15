@@ -61,10 +61,12 @@
 //!   simulate with this energy.
 
 mod basis;
-mod integrals;
+mod gaussian;
 mod matrix;
+mod mcmurchie_davidson;
 mod scf;
 
+pub use basis::{BasisSet, HIGHEST_ANGULAR_MOMENTUM, InvalidShell, Primitive, Shell, Sto3g};
 pub use scf::{HartreeFock, Limits, NotComputed, hartree_fock};
 
 /// One bohr, the atomic unit of length, in ångströms.
