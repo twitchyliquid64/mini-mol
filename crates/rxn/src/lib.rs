@@ -5,6 +5,14 @@
 //!   a [`Species`]: a molecule and the atom map ([`MapNumber`]) of each
 //!   atom. `mm_parse::smiles::parse_reaction` reads a reaction SMILES, and
 //!   [`Reaction::parse`] makes a reaction from one.
+//! - A [`ReactionQuery`] is a pattern to find in reactions.
+//!   `mm_parse::smarts::parse_reaction` reads a reaction SMARTS, and
+//!   [`ReactionQuery::parse`] makes a query from one. A
+//!   [`ReactionTarget`] is a reaction prepared for search, and
+//!   [`ReactionQuery::matches`] returns each [`ReactionMatch`]. The
+//!   [`search`] module has the rules of a match.
+//! - A [`ReactionLibrary`] is a collection of reactions with an index
+//!   from each product to the reactions that make it.
 //!
 //! ```
 //! use mm_rxn::Reaction;
@@ -18,11 +26,18 @@
 //! `docs/reactions.md` in the repository has the design and its decisions.
 
 mod centre;
+mod library;
 mod map;
 mod reaction;
+pub mod search;
 mod species;
 
 pub use centre::{BondChange, BondType, ReactionCentre};
+pub use library::ReactionLibrary;
 pub use map::MapNumber;
 pub use reaction::{MappedPair, ParseError, Reaction, ReactionAtom, ReactionError, Role};
+pub use search::{
+    QueryParseError, ReactionMatch, ReactionMatches, ReactionQuery, ReactionQueryError,
+    ReactionTarget, TemplateMatch,
+};
 pub use species::{Species, SpeciesError};
