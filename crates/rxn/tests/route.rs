@@ -204,3 +204,17 @@ fn a_retrosynthetic_transform_has_one_reactant_template() {
         }
     );
 }
+
+#[test]
+fn a_small_molecule_is_in_a_stock_with_small_molecules() {
+    let target = molecule("CC(=O)Nc1ccc(O)cc1");
+    let source = library(PARACETAMOL);
+    let without = stock(&["Oc1ccccc1"]);
+    let found = routes(&target, &source, &without, RouteOptions::default()).unwrap();
+    assert!(found.is_empty());
+    // Nitric acid has 4 heavy atoms and acetic anhydride has 7.
+    let with = without.with_small_molecules(7);
+    let found = routes(&target, &source, &with, RouteOptions::default()).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].depth(), 3);
+}

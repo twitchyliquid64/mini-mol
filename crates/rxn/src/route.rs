@@ -15,7 +15,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use mm_core::{Molecule, UnknownHydrogens};
+use mm_core::{Element, Molecule, UnknownHydrogens};
 use mm_parse::smiles;
 use thiserror::Error;
 
@@ -148,10 +148,14 @@ impl StepSource for TransformSet {
 /// The molecules that a route can start from.
 ///
 /// A molecule is identified by its canonical SMILES, so the order of its
-/// atoms does not matter.
+/// atoms does not matter. A stock can also include each small molecule
+/// ([`Stock::with_small_molecules`]).
 #[derive(Debug, Clone, Default)]
 pub struct Stock {
     keys: HashSet<String>,
+    /// The largest number of heavy atoms of a molecule that is in the
+    /// stock without its canonical SMILES, if there is such a limit.
+    small: Option<usize>,
 }
 
 impl Stock {
@@ -173,7 +177,40 @@ impl Stock {
             .into_iter()
             .map(smiles::write_canonical)
             .collect::<Result<HashSet<String>, UnknownHydrogens>>()?;
-        Ok(Stock { keys })
+        Ok(Stock { keys, small: None })
+    }
+
+    /// Returns the stock with each molecule that has at most
+    /// `heavy_atoms` atoms other than hydrogen added. Use this to treat
+    /// simple reagents, such as methanol or ammonia, as available.
+    ///
+    /// ```
+    /// use mm_parse::smiles;
+    /// use mm_rxn::Stock;
+    ///
+    /// let stock = Stock::new().with_small_molecules(2);
+    /// assert!(stock.contains(&smiles::parse("CO")?.into_molecule()));
+    /// assert!(!stock.contains(&smiles::parse("CCO")?.into_molecule()));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_small_molecules(self, heavy_atoms: usize) -> Stock {
+        Stock {
+            small: Some(heavy_atoms),
+            ..self
+        }
+    }
+
+    /// Returns `true` if the stock has the molecule with the canonical
+    /// SMILES `key`.
+    fn has(&self, key: &str, molecule: &Molecule) -> bool {
+        self.keys.contains(key)
+            || self.small.is_some_and(|limit| {
+                molecule
+                    .atoms()
+                    .filter(|atom| atom.element != Element::Hydrogen)
+                    .count()
+                    <= limit
+            })
     }
 
     /// Adds `molecule`. Returns `false` if the stock already has it.
@@ -189,15 +226,17 @@ impl Stock {
     /// Returns `true` if the stock has `molecule`. A molecule with an
     /// unknown hydrogen count is not in a stock.
     pub fn contains(&self, molecule: &Molecule) -> bool {
-        smiles::write_canonical(molecule).is_ok_and(|key| self.keys.contains(&key))
+        smiles::write_canonical(molecule).is_ok_and(|key| self.has(&key, molecule))
     }
 
-    /// Returns the number of molecules.
+    /// Returns the number of molecules that were added by their SMILES.
+    /// The small molecules of [`Stock::with_small_molecules`] do not
+    /// count.
     pub fn len(&self) -> usize {
         self.keys.len()
     }
 
-    /// Returns `true` if the stock has no molecules.
+    /// Returns `true` if no molecules were added by their SMILES.
     pub fn is_empty(&self) -> bool {
         self.keys.is_empty()
     }
@@ -325,7 +364,7 @@ impl<S: StepSource> Search<'_, S> {
     /// `molecule`. A route does not make a molecule from itself.
     fn solve(&self, molecule: &Molecule, depth: usize, path: &mut Vec<String>) -> Vec<Route> {
         let name = key(molecule);
-        if self.stock.keys.contains(&name) {
+        if self.stock.has(&name, molecule) {
             return vec![Route::InStock(molecule.clone())];
         }
         if depth == 0 || path.contains(&name) {
