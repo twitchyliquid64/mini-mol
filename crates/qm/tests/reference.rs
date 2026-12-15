@@ -27,6 +27,9 @@ struct Reference {
     potential: f64,
     charges: Vec<f64>,
     orbital_energies: Vec<f64>,
+    /// The electron density at [`probe`](Reference::probe), in electrons
+    /// per cubic bohr.
+    density: f64,
 }
 
 impl Reference {
@@ -56,7 +59,7 @@ fn references() -> Vec<Reference> {
 fn references_in(text: &str) -> Vec<Reference> {
     let number = |text: &str| text.parse::<f64>().unwrap();
     let mut all = Vec::new();
-    let mut lines = text.lines().peekable();
+    let mut lines = text.lines();
     while let Some(header) = lines.next() {
         let fields: Vec<&str> = header.split_whitespace().collect();
         let [
@@ -90,9 +93,7 @@ fn references_in(text: &str) -> Vec<Reference> {
             charges.push(number(mulliken));
         }
         let orbitals = lines.next().unwrap().strip_prefix("orbitals ").unwrap();
-        // The files for the other basis sets have one more line, which the
-        // tests of the electron density use.
-        lines.next_if(|line| line.starts_with("density "));
+        let density = lines.next().unwrap().strip_prefix("density ").unwrap();
         all.push(Reference {
             smiles: smiles.to_owned(),
             molecule: builder.build(Hydrogens::AsStated).unwrap(),
@@ -103,6 +104,7 @@ fn references_in(text: &str) -> Vec<Reference> {
             potential: number(potential),
             charges,
             orbital_energies: orbitals.split_whitespace().map(number).collect(),
+            density: number(density),
         });
     }
     all
@@ -176,6 +178,15 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
             "{name}: {potential} and not {}",
             reference.potential
         );
+        // An error in the orbitals changes the density in the first order
+        // and the energy in the second order. Therefore the density agrees
+        // to fewer decimal places than the energy.
+        let density = found.density_at(reference.probe());
+        assert!(
+            close(density, reference.density, 1e-6),
+            "{name}: {density} and not {}",
+            reference.density
+        );
     }
 }
 
@@ -203,6 +214,46 @@ fn every_reference_molecule_matches_pyscf_in_6_31g_star() {
     // molecules contain the same elements.
     references.retain(|reference| !["CC(=O)[O-]", "CS"].contains(&reference.smiles.as_str()));
     assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star());
+}
+
+#[test]
+fn the_density_is_two_electrons_in_each_occupied_orbital() {
+    let formaldehyde = reference("C=O");
+    let found = formaldehyde.solve_in(&BasisTable::pople_6_31g_star());
+    let carbon = formaldehyde.positions.as_slice()[0];
+    for step in [Vec3::new(0.3, 0.2, -0.4), Vec3::new(-1.0, 0.7, 1.5)] {
+        let point = carbon + step;
+        let orbitals: f64 = (0..found.occupied)
+            .map(|orbital| 2.0 * found.orbital_at(orbital, point).unwrap().powi(2))
+            .sum();
+        let density = found.density_at(point);
+        assert!(
+            (density - orbitals).abs() < 1e-6 * density,
+            "{density} and not {orbitals}"
+        );
+    }
+    let count = found.orbital_energies.len();
+    assert!(found.orbital_at(count - 1, carbon).is_some());
+    assert_eq!(found.orbital_at(count, carbon), None);
+}
+
+#[test]
+fn the_highest_occupied_orbital_of_water_is_a_p_orbital_of_the_oxygen() {
+    // This orbital changes sign across the plane of the molecule, and it
+    // is zero in that plane.
+    let water = reference("O");
+    let found = water.solve();
+    let [oxygen, first, second] = water.positions.as_slice() else {
+        panic!("water has three atoms")
+    };
+    let normal = (*first - *oxygen).cross(*second - *oxygen);
+    let normal = normal * (1.0 / normal.length());
+    let homo = found.occupied - 1;
+    let above = found.orbital_at(homo, *oxygen + normal * 0.5).unwrap();
+    let below = found.orbital_at(homo, *oxygen - normal * 0.5).unwrap();
+    assert!(above.abs() > 0.1 && (above + below).abs() < 1e-6);
+    let in_plane = *oxygen + (*first - *oxygen) * 0.5;
+    assert!(found.orbital_at(homo, in_plane).unwrap().abs() < 1e-6);
 }
 
 #[test]

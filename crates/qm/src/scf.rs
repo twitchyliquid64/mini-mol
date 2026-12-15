@@ -100,6 +100,9 @@ pub struct HartreeFock<I = GaussianIntegrals> {
     /// The density matrix: the number of electrons in each product of two
     /// basis functions.
     density: Matrix,
+    /// The orbital coefficients. Column `k` is orbital `k`, as the
+    /// coefficient of each basis function.
+    coefficients: Matrix,
 }
 
 /// Calculates the energy and orbitals of a molecule with the restricted
@@ -315,7 +318,7 @@ fn solve_field<I: Integrals>(
         let mixed = mix(&history).unwrap_or(fock);
         density_now = density(&orbitals(&mixed, &to_orthogonal).1, occupied);
     };
-    let (orbital_energies, _) = orbitals(&fock, &to_orthogonal);
+    let (orbital_energies, coefficients) = orbitals(&fock, &to_orthogonal);
 
     HartreeFock {
         energy: energy + nuclear_repulsion,
@@ -328,6 +331,7 @@ fn solve_field<I: Integrals>(
         integrals,
         overlap,
         density: density_now,
+        coefficients,
     }
 }
 
@@ -373,6 +377,74 @@ impl<I: Integrals> HartreeFock<I> {
     /// hartree, or `None` if every orbital is occupied.
     pub fn lumo(&self) -> Option<f64> {
         self.orbital_energies.get(self.occupied).copied()
+    }
+
+    /// Returns the nuclei and the number of electrons of the calculation.
+    pub fn system(&self) -> &System {
+        &self.system
+    }
+
+    /// Returns the integrals over the basis functions of the calculation.
+    pub fn integrals(&self) -> &I {
+        &self.integrals
+    }
+
+    /// Returns the value of each basis function at `point`, a point in
+    /// ångströms.
+    fn functions_at(&self, point: Point3) -> Vec<f64> {
+        let point: [f64; 3] = point.into();
+        let mut values = vec![0.0; self.integrals.size()];
+        self.integrals
+            .values_at(point.map(|x| x / BOHR), &mut values);
+        values
+    }
+
+    /// Returns the electron density at `point`, in electrons per cubic
+    /// bohr. `point` is in ångströms.
+    ///
+    /// The density is the number of electrons in a small volume at the
+    /// point, divided by that volume. Its integral over all space is the
+    /// number of electrons. A surface of constant density shows the size
+    /// and shape of the molecule: a density of 0.002 is approximately the
+    /// van der Waals surface.
+    pub fn density_at(&self, point: Point3) -> f64 {
+        let values = self.functions_at(point);
+        values
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let row: f64 = values
+                    .iter()
+                    .enumerate()
+                    .map(|(j, b)| self.density[(i, j)] * b)
+                    .sum();
+                a * row
+            })
+            .sum()
+    }
+
+    /// Returns the value of orbital `orbital` at `point`, in bohr to the
+    /// power −3/2, or `None` if there is no such orbital. `point` is in
+    /// ångströms.
+    ///
+    /// The orbitals are in ascending order of energy, as in
+    /// [`orbital_energies`](Self::orbital_energies). Orbital
+    /// `occupied - 1` is the highest occupied orbital. The square of the
+    /// value is the density of one electron in the orbital. The sign of an
+    /// orbital is arbitrary: the calculation can return the orbital or its
+    /// negative. The relative signs of the regions of one orbital are not
+    /// arbitrary.
+    ///
+    /// If two or more orbitals have the same energy, each of them is an
+    /// arbitrary combination of the orbitals of that energy.
+    pub fn orbital_at(&self, orbital: usize, point: Point3) -> Option<f64> {
+        (orbital < self.coefficients.side()).then(|| {
+            self.functions_at(point)
+                .iter()
+                .enumerate()
+                .map(|(i, value)| self.coefficients[(i, orbital)] * value)
+                .sum()
+        })
     }
 
     /// Returns the Mulliken charge of each atom, in units of the elementary

@@ -14,13 +14,18 @@ energies. Energies and the potential are in hartree, places in
 
 `hf_reference_6-31g.txt` and `hf_reference_6-31g_star.txt` contain the
 same molecules at the same positions, with the results of PySCF in the
-6-31G and 6-31G* basis sets. Each molecule has one more line: the electron
+6-31G and 6-31G* basis sets.
+
+Each molecule in the three files has a `density` line: the electron
 density at the same point as the potential, in electrons per cubic bohr.
-`hf_basis.py` made these files with PySCF 2.15.0. It reads the positions
-from `hf_reference.txt` and the basis set from the table in `src/basis`,
-so that PySCF and the crate use the same exponents and coefficients:
+
+`hf_basis.py` calculates the values of a file with PySCF 2.15.0. It reads
+the positions from `hf_reference.txt`. For 6-31G and 6-31G* it reads the
+basis set from the table in `src/basis`, so that PySCF and the crate use
+the same exponents and coefficients:
 
 ```sh
+python hf_basis.py hf_reference.txt sto-3g hf_reference.txt
 python hf_basis.py hf_reference.txt ../../src/basis/6-31g_star.nw hf_reference_6-31g_star.txt
 ```
 
