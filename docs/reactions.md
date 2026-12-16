@@ -401,9 +401,10 @@ Each step is one or more commits and ends with tests that pass.
   The new neighbour takes the position of the old one. If more than one
   neighbour is replaced, the centre loses its chirality.
 - **The wasm module searches routes with a fixed set of named
-  reactions.** `mm_wasm::route` uses `REACTIONS`: 13 common reactions
-  written in the retrosynthetic direction, each with its usual reagents
-  and conditions for the drawing. The stock is the molecules that the
+  reactions.** `mm_wasm::route` uses the retrosynthetic transforms of
+  `mm_predict::NAMED_REACTIONS`: 13 common reactions, each with a
+  forward and a retrosynthetic transform, its usual reagents and
+  conditions for the drawing. The stock is the molecules that the
   caller gives and each molecule with at most a given number of heavy
   atoms (`Stock::with_small_molecules`). If the caller gives a molecule
   to start from, the search keeps more routes and lists only the routes

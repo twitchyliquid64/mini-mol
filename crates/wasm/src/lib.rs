@@ -31,7 +31,7 @@
 //!   JSON.
 //! - [`route()`] parses the SMILES of a target molecule and of a stock of
 //!   starting materials, and returns the synthesis routes that the common
-//!   [`REACTIONS`] give, with reaction schemes, as JSON.
+//!   [`mm_predict::NAMED_REACTIONS`] give, with reaction schemes, as JSON.
 //! - A [`Calculation`] runs Hartree–Fock on a small molecule from
 //!   SMILES and keeps the result. [`Calculation::surface`] returns the
 //!   triangles of the surface of the electron density or of one orbital,
@@ -152,7 +152,7 @@ pub use orbitals::{
 pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
-pub use route::{MAX_ROUTES, NamedReaction, REACTIONS, route};
+pub use route::{MAX_ROUTES, route};
 pub use rxn::{MAX_OUTCOMES, reaction_search, transform};
 pub use shape::shape;
 pub use standardise::{MAX_TAUTOMERS, standardise};

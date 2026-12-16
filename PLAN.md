@@ -204,7 +204,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. Steps 1 to 4 are done.
+Status: design agreed on 2026-12-15. Steps 1 to 5 are done.
 
 ### Goal
 
@@ -439,6 +439,26 @@ Each step is one or more commits.
   `HydrideDonor(at least)`).** The amide coupling needs no reagent:
   `mm_react::reagent` has no role for a coupling reagent.
 - **Step 4: two rules that give one reaction keep the higher score.**
+- **Step 5: `Sites::Nucleophile { nucleophile }`** replaces
+  `AcylSubstitution`. The amide coupling, the Steglich esterification,
+  the sulfonamide formation, the reductive amination and the Williamson
+  ether synthesis use it. `Sites::Unscored` gives no terms. The
+  metal-catalysed couplings, the click reaction, the hydrolysis, the Boc
+  deprotection and the two reductions use it until step 6.
+- **Step 5: `Need` has `Base`, `BronstedAcid` (each with the least
+  strength), `HydrideDonor` (the least strength) and `Reductant`.** A
+  rule needs a reagent if the reaction does not occur without it: the
+  reductions, the hydrolysis, the deprotection, the Williamson ether
+  synthesis (a base) and the Buchwald–Hartwig amination (a strong base).
+  A coupling reagent and a palladium catalyst have no role, so the
+  couplings need none.
+- **Step 5: the forward template of the click reaction is in Kekulé
+  form.** With aromatic atoms in the product template, the transform
+  gives no outcome.
+- **Step 5: the forward ester hydrolysis is for methyl esters only,** as
+  the retrosynthetic template. An unmapped atom that a template deletes
+  takes no other atom with it, so a longer alkyl group needs its own
+  template.
 
 ### Validation
 

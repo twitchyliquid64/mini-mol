@@ -96,7 +96,8 @@ pub(crate) fn terms(
     perceived: &Perceived,
 ) -> Vec<Term> {
     match sites {
-        Sites::AcylSubstitution { nucleophile } => {
+        Sites::Unscored => Vec::new(),
+        Sites::Nucleophile { nucleophile } => {
             let found = outcome
                 .atom_of(nucleophile)
                 .expect("Rule::new checks that a template atom has the class");

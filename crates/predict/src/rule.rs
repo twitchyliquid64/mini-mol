@@ -1,7 +1,7 @@
 //! The [`Rule`] type: a forward transform, the reagents that it needs and
 //! the template atoms that its score uses.
 
-use mm_react::{HydrideStrength, ReagentRole};
+use mm_react::{HydrideStrength, ReagentRole, ReductantKind, Strength};
 use mm_rxn::Transform;
 use thiserror::Error;
 
@@ -85,20 +85,25 @@ impl Rule {
 /// own score.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sites {
-    /// A nucleophile replaces the leaving group of an acyl carbon, as in an
-    /// amide coupling. The score uses the strength of the nucleophile and
-    /// the steric hindrance at it.
-    AcylSubstitution {
+    /// A nucleophile atom forms the new bond, as in an amide coupling or a
+    /// reductive amination. The score uses the strength of the nucleophile
+    /// and the steric hindrance at it.
+    Nucleophile {
         /// The class of the nucleophile atom.
         nucleophile: u32,
     },
+    /// The score has no terms, so each outcome of the rule has the score
+    /// 0. A metal-catalysed coupling, a reduction or a deprotection has
+    /// no model of its rate yet.
+    Unscored,
 }
 
 impl Sites {
     /// Returns the classes that the variant names.
     pub fn classes(self) -> impl Iterator<Item = u32> {
         match self {
-            Sites::AcylSubstitution { nucleophile } => [nucleophile].into_iter(),
+            Sites::Nucleophile { nucleophile } => Some(nucleophile).into_iter(),
+            Sites::Unscored => None.into_iter(),
         }
     }
 }
@@ -128,18 +133,26 @@ impl Requirements {
 /// A reagent role that a rule needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need {
-    /// A base of any strength.
-    Base,
+    /// A base of at least this strength.
+    Base(Strength),
+    /// A Brønsted acid of at least this strength.
+    BronstedAcid(Strength),
     /// A hydride donor of at least this strength.
     HydrideDonor(HydrideStrength),
+    /// A reductant of this kind that is not a hydride donor.
+    Reductant(ReductantKind),
 }
 
 impl Need {
     /// Returns `true` if `role` meets the need.
     pub fn met_by(self, role: ReagentRole) -> bool {
         match (self, role) {
-            (Need::Base, ReagentRole::Base { .. }) => true,
+            (Need::Base(least), ReagentRole::Base { strength, .. })
+            | (Need::BronstedAcid(least), ReagentRole::BronstedAcid { strength }) => {
+                strength >= least
+            }
             (Need::HydrideDonor(least), ReagentRole::HydrideDonor(strength)) => strength >= least,
+            (Need::Reductant(kind), ReagentRole::Reductant(given)) => kind == given,
             _ => false,
         }
     }
@@ -153,7 +166,7 @@ mod tests {
     #[test]
     fn a_rule_must_name_classes_of_its_templates() {
         let forward = Transform::parse("[C:1](=O)[OH].[N:3]>>[C:1](=O)[N:3]").unwrap();
-        let sites = Sites::AcylSubstitution { nucleophile: 7 };
+        let sites = Sites::Nucleophile { nucleophile: 7 };
         assert_eq!(
             Rule::new("test", forward, Requirements::none(), sites).unwrap_err(),
             RuleError::UnknownClass(7)
@@ -179,7 +192,7 @@ mod tests {
         };
         assert!(
             Requirements {
-                reagents: vec![Need::Base]
+                reagents: vec![Need::Base(Strength::Moderate)]
             }
             .met_by(&[base])
         );

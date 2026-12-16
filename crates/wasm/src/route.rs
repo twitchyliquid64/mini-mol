@@ -1,11 +1,13 @@
-//! Synthesis routes for JavaScript: [`route`], with a set of common
-//! reactions ([`REACTIONS`]).
+//! Synthesis routes for JavaScript: [`route`], with the retrosynthetic
+//! transforms of the named reactions of `mm-predict`
+//! ([`NAMED_REACTIONS`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use mm_core::{CheckedMolecule, Molecule};
 use mm_parse::smiles;
+use mm_predict::{NAMED_REACTIONS, NamedReaction};
 use mm_rxn::{Reaction, Route, RouteOptions, StepSource, Stock, Transform};
 
 use crate::Json;
@@ -13,161 +15,6 @@ use crate::report::smiles_error;
 use mm_draw::Item;
 
 use crate::scheme::{self, Label};
-
-/// A reagent of a [`NamedReaction`]: its name, and its SMILES if it can
-/// be drawn.
-#[derive(Debug, Clone, Copy)]
-pub struct Reagent {
-    pub name: &'static str,
-    /// The SMILES, or `None` for a reagent that is a large complex or a
-    /// material, such as Pd(PPh3)4 or Pd/C. Such a reagent is always
-    /// written as its name.
-    pub smiles: Option<&'static str>,
-}
-
-impl Reagent {
-    /// Returns a reagent with a SMILES.
-    const fn drawn(name: &'static str, smiles: &'static str) -> Reagent {
-        Reagent {
-            name,
-            smiles: Some(smiles),
-        }
-    }
-
-    /// Returns a reagent that is always written as its name.
-    const fn named(name: &'static str) -> Reagent {
-        Reagent { name, smiles: None }
-    }
-}
-
-/// A common reaction, written as a transform in the retrosynthetic
-/// direction, with the usual reagents and conditions.
-#[derive(Debug, Clone, Copy)]
-pub struct NamedReaction {
-    pub name: &'static str,
-    /// The reaction SMARTS: the product template, then the reactant
-    /// templates.
-    pub retro: &'static str,
-    /// The reagents, above the arrow.
-    pub reagents: &'static [Reagent],
-    /// The solvent and the temperature, written below the arrow.
-    pub conditions: &'static str,
-}
-
-/// The reactions that [`route`] uses.
-///
-/// Each template is limited to the bonds that the reaction usually makes.
-/// For example, an amide coupling does not break a ring bond, and a
-/// reductive amination does not break the bond from an amide nitrogen.
-pub const REACTIONS: &[NamedReaction] = &[
-    NamedReaction {
-        name: "amide coupling",
-        retro: "[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]",
-        reagents: &[
-            Reagent::drawn("HATU", "CN(C)C(=[N+](C)C)On1nnc2cccnc21.F[P-](F)(F)(F)(F)F"),
-            Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C"),
-        ],
-        conditions: "DMF, rt",
-    },
-    NamedReaction {
-        name: "Steglich esterification",
-        retro: "[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]",
-        reagents: &[
-            Reagent::drawn("EDC", "CCN=C=NCCCN(C)C"),
-            Reagent::drawn("DMAP", "CN(C)c1ccncc1"),
-        ],
-        conditions: "CH2Cl2, rt",
-    },
-    NamedReaction {
-        name: "sulfonamide formation",
-        retro: "[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]",
-        reagents: &[Reagent::drawn("Et3N", "CCN(CC)CC")],
-        conditions: "CH2Cl2, 0 °C",
-    },
-    NamedReaction {
-        name: "Suzuki coupling",
-        retro: "[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br",
-        reagents: &[
-            Reagent::named("Pd(PPh3)4"),
-            Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O"),
-        ],
-        conditions: "dioxane/H2O, 90 °C",
-    },
-    NamedReaction {
-        name: "Sonogashira coupling",
-        retro: "[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]",
-        reagents: &[
-            Reagent::named("Pd(PPh3)2Cl2"),
-            Reagent::drawn("CuI", "[Cu+].[I-]"),
-            Reagent::drawn("Et3N", "CCN(CC)CC"),
-        ],
-        conditions: "THF, rt",
-    },
-    NamedReaction {
-        name: "Buchwald–Hartwig amination",
-        retro: "[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]",
-        reagents: &[
-            Reagent::named("Pd2(dba)3"),
-            Reagent::drawn(
-                "XPhos",
-                "CC(C)c1cc(C(C)C)c(-c2ccccc2P(C2CCCCC2)C2CCCCC2)c(C(C)C)c1",
-            ),
-            Reagent::drawn("NaOtBu", "CC(C)(C)[O-].[Na+]"),
-        ],
-        conditions: "toluene, 100 °C",
-    },
-    NamedReaction {
-        name: "reductive amination",
-        retro: "[N;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):1]!@[CX4;H1,H2:2][#6:3]>>[N:1].[C:2](=O)[#6:3]",
-        reagents: &[Reagent::drawn(
-            "NaBH(OAc)3",
-            "CC(=O)O[BH-](OC(C)=O)OC(C)=O.[Na+]",
-        )],
-        conditions: "DCE, rt",
-    },
-    NamedReaction {
-        name: "Williamson ether synthesis",
-        retro: "[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br",
-        reagents: &[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")],
-        conditions: "DMF, 60 °C",
-    },
-    NamedReaction {
-        name: "CuAAC click reaction",
-        retro: "[#6:6][n:1]1[cH:2][c:3]([#6:7])[n:4][n:5]1>>[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]",
-        reagents: &[
-            Reagent::drawn("CuSO4", "[Cu+2].[O-]S([O-])(=O)=O"),
-            Reagent::drawn(
-                "sodium ascorbate",
-                "OC[C@H](O)[C@H]1OC(=O)C(O)=C1[O-].[Na+]",
-            ),
-        ],
-        conditions: "tBuOH/H2O, rt",
-    },
-    NamedReaction {
-        name: "ester hydrolysis",
-        retro: "[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C",
-        reagents: &[Reagent::drawn("LiOH", "[Li+].[OH-]")],
-        conditions: "THF/H2O, rt",
-    },
-    NamedReaction {
-        name: "Boc deprotection",
-        retro: "[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C",
-        reagents: &[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")],
-        conditions: "CH2Cl2, rt",
-    },
-    NamedReaction {
-        name: "carbonyl reduction",
-        retro: "[#6:3][CX4;H1,H2;!$(C[!#6;!#1;!$([OH])]):1][OH:2]>>[#6:3][C:1]=[O:2]",
-        reagents: &[Reagent::drawn("NaBH4", "[BH4-].[Na+]")],
-        conditions: "MeOH, 0 °C",
-    },
-    NamedReaction {
-        name: "nitro reduction",
-        retro: "[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]",
-        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::named("Pd/C")],
-        conditions: "EtOH, rt",
-    },
-];
 
 /// The largest number of routes that [`route`] returns.
 pub const MAX_ROUTES: usize = 10;
@@ -186,13 +33,9 @@ struct NamedSteps {
 
 impl NamedSteps {
     fn new() -> NamedSteps {
-        let transforms = REACTIONS
+        let transforms = NAMED_REACTIONS
             .iter()
-            .map(|named| {
-                let transform = Transform::parse(named.retro)
-                    .expect("each named reaction is a valid transform");
-                (named, transform)
-            })
+            .map(|named| (named, named.retro_transform()))
             .collect();
         NamedSteps {
             transforms,
@@ -253,10 +96,10 @@ fn key(molecule: &CheckedMolecule) -> String {
     smiles::write_canonical(molecule)
 }
 
-/// Returns the molecule of each reagent of the [`REACTIONS`] that has a
+/// Returns the molecule of each reagent of the [`NAMED_REACTIONS`] that has a
 /// SMILES, by the name of the reagent.
 fn reagent_molecules() -> HashMap<&'static str, Molecule> {
-    REACTIONS
+    NAMED_REACTIONS
         .iter()
         .flat_map(|named| named.reagents)
         .filter_map(|reagent| {
@@ -319,7 +162,7 @@ fn route_json(
 }
 
 /// Finds the routes that make the molecule of the SMILES `target` with
-/// the [`REACTIONS`], and draws each route as reaction schemes.
+/// the [`NAMED_REACTIONS`], and draws each route as reaction schemes.
 ///
 /// The stock of starting materials has the molecules of `stock`, one
 /// SMILES on each line, the molecule of `start`, and each molecule with at
@@ -414,81 +257,6 @@ pub fn route(
 mod tests {
     use super::*;
 
-    /// Returns the canonical reactants of each step that `name` gives for
-    /// the molecule of `product`.
-    fn disconnect(name: &str, product: &str) -> Vec<String> {
-        let named = REACTIONS.iter().find(|named| named.name == name).unwrap();
-        let transform = Transform::parse(named.retro).unwrap();
-        let product = smiles::molecule(product).unwrap();
-        transform
-            .run(&[&product])
-            .unwrap()
-            .map(mm_rxn::Outcome::into_reaction)
-            .map(|outcome| {
-                let mut keys: Vec<String> = outcome
-                    .products()
-                    .iter()
-                    .map(|species| key(species.molecule()))
-                    .collect();
-                keys.sort();
-                keys.join(".")
-            })
-            .collect()
-    }
-
-    #[test]
-    fn each_named_reaction_gives_the_usual_reactants() {
-        let cases = [
-            ("amide coupling", "CC(=O)NCc1ccccc1", "CC(=O)O.NCc1ccccc1"),
-            ("Steglich esterification", "CC(=O)OCC", "CC(=O)O.CCO"),
-            (
-                "sulfonamide formation",
-                "Cc1ccc(S(=O)(=O)NC)cc1",
-                "CN.Cc1ccc(S(=O)(=O)Cl)cc1",
-            ),
-            (
-                "Suzuki coupling",
-                "c1ccc(-c2ccncc2)cc1",
-                "Brc1ccccc1.OB(O)c1ccncc1",
-            ),
-            ("Sonogashira coupling", "C(#Cc1ccccc1)C", "C#CC.Ic1ccccc1"),
-            (
-                "Buchwald–Hartwig amination",
-                "c1ccc(N2CCOCC2)cc1",
-                "Brc1ccccc1.C1COCCN1",
-            ),
-            ("reductive amination", "CN(C)Cc1ccccc1", "CNC.O=Cc1ccccc1"),
-            (
-                "Williamson ether synthesis",
-                "c1ccccc1OCC",
-                "CCBr.Oc1ccccc1",
-            ),
-            (
-                "CuAAC click reaction",
-                "Cn1cc(-c2ccccc2)nn1",
-                "C#Cc1ccccc1.CN=[N+]=[N-]",
-            ),
-            ("ester hydrolysis", "CC(=O)O", "COC(C)=O"),
-            ("Boc deprotection", "NCc1ccccc1", "CC(C)(C)OC(=O)NCc1ccccc1"),
-            ("carbonyl reduction", "CC(O)c1ccccc1", "CC(=O)c1ccccc1"),
-            ("nitro reduction", "Nc1ccccc1", "O=[N+]([O-])c1ccccc1"),
-        ];
-        assert_eq!(cases.len(), REACTIONS.len());
-        for (name, product, reactants) in cases {
-            let expected: Vec<String> = reactants
-                .split('.')
-                .map(|part| key(&smiles::molecule(part).unwrap()))
-                .collect();
-            let mut expected = expected;
-            expected.sort();
-            let found = disconnect(name, product);
-            assert!(
-                found.contains(&expected.join(".")),
-                "{name} on {product}: {found:?}"
-            );
-        }
-    }
-
     #[test]
     fn a_route_from_a_given_molecule_has_the_names_and_the_schemes_of_its_steps() {
         let report = route(
@@ -518,18 +286,6 @@ mod tests {
         // The hexafluorophosphate of HATU has six fluorine labels.
         assert_eq!(drawn.matches(">F</text>").count(), 6, "{drawn}");
         assert!(drawn.contains("DMF"), "{drawn}");
-    }
-
-    #[test]
-    fn each_reagent_with_a_smiles_is_a_molecule() {
-        let molecules = reagent_molecules();
-        let with_smiles = REACTIONS
-            .iter()
-            .flat_map(|named| named.reagents)
-            .filter(|reagent| reagent.smiles.is_some());
-        for reagent in with_smiles {
-            assert!(molecules.contains_key(reagent.name), "{}", reagent.name);
-        }
     }
 
     #[test]

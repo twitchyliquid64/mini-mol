@@ -22,16 +22,25 @@
 //!   to the nucleophile. It separates the two nitrogens of
 //!   1,2-diaminopropane, which have the same site score.
 //!
-//! The rules are:
+//! A rule with [`Sites::Unscored`] has no terms, so its outcomes have the
+//! score 0.
 //!
-//! - [`amide_coupling`]: a carboxylic acid and an amine give an amide.
+//! # The named reactions
+//!
+//! [`NAMED_REACTIONS`] is a table of 13 common reactions. Each has a
+//! forward transform, written by hand, for prediction, and a
+//! retrosynthetic transform for routes. It also has the reagent roles that
+//! the forward rule needs, the usual reagents and the conditions.
+//! [`RuleSet::standard`] has the forward rule of each.
 
+mod named;
 mod predict;
 mod rule;
 mod rules;
 mod score;
 
+pub use named::{NAMED_REACTIONS, NamedReaction, Reagent};
 pub use predict::{Flask, PredictOptions, Prediction, predict};
 pub use rule::{Need, Requirements, Rule, RuleError, Sites};
-pub use rules::{RuleSet, amide_coupling};
+pub use rules::RuleSet;
 pub use score::{Factor, Term};
