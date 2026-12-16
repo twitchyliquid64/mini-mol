@@ -176,7 +176,6 @@ dependencies = [
  "mm-sim",
  "mm-space",
  "mm-standardise",
- "mm-structure",
  "thiserror",
 ]
 
@@ -298,11 +297,11 @@ name = "mm-sim"
 version = "0.0.1"
 dependencies = [
  "mm-algo",
+ "mm-bio",
  "mm-core",
  "mm-layout",
  "mm-parse",
  "mm-space",
- "mm-structure",
  "thiserror",
 ]
 
@@ -331,16 +330,6 @@ dependencies = [
  "mm-parse",
  "mm-query",
  "mm-rxn",
- "thiserror",
-]
-
-[[package]]
-name = "mm-structure"
-version = "0.0.1"
-dependencies = [
- "mm-core",
- "mm-parse",
- "mm-space",
  "thiserror",
 ]
 

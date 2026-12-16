@@ -3,6 +3,7 @@
 mod common;
 
 use common::{Reference, references};
+use mm_bio::structure::{Library, Structure};
 use mm_core::Element;
 use mm_sim::{
     Contacts, Langevin, Limits, Minimisation, Potential, Simulation, SteepestDescent, Uff,
@@ -11,7 +12,6 @@ use mm_sim::{
 use mm_space::{
     AllAtom, CLASH_TOLERANCE, Conformer, Point3, Positions, Vec3, add_hydrogens, clashes,
 };
-use mm_structure::{Library, Structure};
 
 fn reference(smiles: &str) -> Reference {
     references()
@@ -334,7 +334,7 @@ fn crambin_from_its_file_to_a_lower_energy() {
             library.extend(mm_parse::ccd::parse(&text).unwrap());
         }
     }
-    let file = std::fs::read_to_string(format!("{data}structure/tests/data/1CRN.cif")).unwrap();
+    let file = std::fs::read_to_string(format!("{data}bio/tests/data/1CRN.cif")).unwrap();
     let crambin = Structure::parse(&file, &library).unwrap();
 
     // The file has no hydrogens. Add them.

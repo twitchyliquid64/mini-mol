@@ -5,8 +5,8 @@ use mm_core::{AtomId, AtomMap, Molecule};
 use mm_parse::mmcif;
 use mm_space::{Conformer, Ensemble, Positions, StereoMismatch};
 
-use crate::Library;
-use crate::read::{self, Error};
+use super::Library;
+use super::read::{self, Error};
 
 /// The contents of a structure file, as one molecule.
 ///

@@ -1,15 +1,16 @@
-//! Tests that relate the residues of a structure file (`mm-structure`) to
-//! the residues that this crate recognises in its molecule.
+//! Tests that relate the residues of a structure file
+//! ([`mm_bio::structure`]) to the residues that this crate recognises in
+//! its molecule.
 
-use std::path::Path;
+mod common;
 
+use common::{fixture, library};
 use mm_bio::sequence::AminoSequence;
+use mm_bio::structure::Structure;
 use mm_bio::{AminoAcid, RecogniseError, peptides};
-use mm_parse::ccd;
-use mm_structure::{Library, Structure};
 
-/// Returns crambin (PDB entry 1CRN), read with the components that the
-/// tests of `mm-parse` and `mm-structure` use.
+/// Returns crambin (PDB entry 1CRN), read with the components of the
+/// shared test library.
 fn crambin() -> Structure {
     crambin_from(|_| true)
 }
@@ -17,18 +18,9 @@ fn crambin() -> Structure {
 /// Returns crambin read from the lines of its file for which `keep`
 /// returns true.
 fn crambin_from(keep: impl Fn(&str) -> bool) -> Structure {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let directories = ["parse/tests/data", "structure/tests/data/components"];
-    let library: Library = directories
-        .iter()
-        .flat_map(|directory| std::fs::read_dir(crates.join(directory)).unwrap())
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "cif"))
-        .flat_map(|path| ccd::parse(&std::fs::read_to_string(path).unwrap()).unwrap())
-        .collect();
-    let file = std::fs::read_to_string(crates.join("structure/tests/data/1CRN.cif")).unwrap();
+    let file = fixture("1CRN.cif");
     let kept: Vec<&str> = file.lines().filter(|line| keep(line)).collect();
-    Structure::parse(&kept.join("\n"), &library).unwrap()
+    Structure::parse(&kept.join("\n"), &library()).unwrap()
 }
 
 #[test]

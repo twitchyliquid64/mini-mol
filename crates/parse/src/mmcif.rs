@@ -8,7 +8,7 @@
 //! parser validates the text: a coordinate must be a finite number and a
 //! sequence number must be an integer. It does no chemistry. `_atom_site`
 //! has no bonds, and the molecule that the atoms form depends on their
-//! components. The `mm-structure` crate combines the two.
+//! components. The `mm_bio::structure` module combines the two.
 //!
 //! The mmCIF dictionary has two names for each item: the one that the PDB
 //! assigns (`label_`) and the one that the authors gave (`auth_`). The

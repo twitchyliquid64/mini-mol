@@ -14,7 +14,7 @@ use mm_parse::ccd::{self, Component};
 /// only the components that the file uses.
 ///
 /// ```
-/// use mm_structure::Library;
+/// use mm_bio::structure::Library;
 ///
 /// let water = "data_HOH\n_chem_comp.id HOH\nloop_\n_chem_comp_atom.atom_id\n\
 ///     _chem_comp_atom.type_symbol\n_chem_comp_atom.charge\nO O 0\nH1 H 0\nH2 H 0\n\

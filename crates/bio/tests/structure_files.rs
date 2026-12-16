@@ -4,10 +4,10 @@
 mod common;
 
 use common::{fixture, library};
+use mm_bio::structure::{Alternates, Gap, Residue, Structure};
 use mm_core::{AtomId, Element};
 use mm_parse::mmcif::{self, AtomSite, Connection, ConnectionKind, Partner, ResidueKey};
 use mm_space::{CLASH_TOLERANCE, Disagreement, Point3, clashes};
-use mm_structure::{Alternates, Gap, Residue, Structure};
 
 fn read(name: &str) -> Structure {
     Structure::parse(&fixture(name), &library()).unwrap()

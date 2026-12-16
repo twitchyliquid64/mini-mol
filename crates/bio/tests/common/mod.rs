@@ -1,13 +1,15 @@
 //! Helpers that the tests of this crate share: the paths of the fixtures,
 //! the library of components, and small mmCIF files.
 
+// Each test file uses only some of these helpers. The others are dead code in
+// that test binary.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 
+use mm_bio::structure::Library;
 use mm_parse::ccd::{self, Component, CoordinateSet};
 use mm_space::Point3;
-use mm_structure::Library;
 
 /// Returns the directory of the fixtures of this crate.
 pub fn data() -> PathBuf {

@@ -13,6 +13,7 @@ thiserror.workspace = true
 mm-algo.workspace = true
 mm-core.workspace = true
 mm-parse.workspace = true
+mm-space.workspace = true
 
 [dev-dependencies]
 # For the README's examples, which run as this crate's doctests.
@@ -26,6 +27,4 @@ mm-query.workspace = true
 mm-react.workspace = true
 mm-rxn.workspace = true
 mm-sim.workspace = true
-mm-space.workspace = true
 mm-standardise.workspace = true
-mm-structure.workspace = true

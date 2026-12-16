@@ -11,7 +11,6 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-core` (`crates/core`) | Molecule representation: atoms, bonds, rings, stereochemistry, canonical ranking and symmetry classes. |
 | `mm-parse` (`crates/parse`) | Reads and writes SMILES, SMARTS, Molfile and SDF (V2000), XYZ, CIF and the PDB Chemical Component Dictionary (CCD). |
 | `mm-space` (`crates/space`) | 3D coordinates: conformers, geometry, superposition and RMSD, clashes, hydrogen placement, surfaces, isosurfaces of a field on a lattice, and bond perception from positions. |
-| `mm-structure` (`crates/structure`) | Reads PDB mmCIF files into one molecule with chains, residues and models. |
 | `mm-sim` (`crates/sim`) | Universal Force Field: energy, minimisation, molecular dynamics, partial charges and electrostatics. The minimiser, the integrator, the pair terms and the neighbour list are traits that you can replace. |
 | `mm-qm` (`crates/qm`) | Restricted and unrestricted Hartree–Fock, and the MP2 correlation energy. The included basis sets are STO-3G, 6-31G, 6-31G*, cc-pVDZ, def2-TZVP and cc-pVTZ, for hydrogen to argon. Other basis sets come from a table. The electron density, the spin density and the orbitals on a lattice, cube files, and surfaces of constant density. The basis set, the integrals and the destination of the lattice values are traits that you can replace. This crate is a demonstration. |
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
@@ -25,7 +24,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-predict` (`crates/predict`) | Reaction prediction: forward rules of common named reactions, a score for each site from the reactivity of `mm-react` on one scale for all rules, the share of each product, and a step cost for the route search. Checked on a sample of USPTO reactions. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
-| `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. |
+| `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. Reads PDB mmCIF files into one molecule with chains, residues and models. |
 | `mm` (`crates/mm`) | Command-line tool. |
 | `mm-wasm` (`crates/wasm`) | WebAssembly module, JavaScript API and demo page. |
 
@@ -424,7 +423,7 @@ assert_eq!((best[0].index, best[1].index), (1, 0));
 
 ### Three dimensions
 
-A molecule holds no coordinates. `mm-space` stores them separately, and `mm-structure` reads whole structures from the PDB.
+A molecule holds no coordinates. `mm-space` stores them separately, and `mm_bio::structure` reads whole structures from the PDB.
 
 Give a molecule 3D coordinates. A `Conformer` must agree with the stereochemistry of its molecule. `Conformer::new` refuses the coordinates of the mirror image. A rigid motion keeps a conformer valid (`mm-space`):
 
@@ -482,11 +481,11 @@ let l_alanine = mm_parse::smiles::molecule("C[C@H](N)C(=O)O").unwrap();
 assert!(alanine.molecule().is_same_molecule(&l_alanine));
 ```
 
-Read a structure from the PDB. The file gives atom positions but no bonds. The bonds come from the CCD definitions of the residues (`mm-structure`):
+Read a structure from the PDB. The file gives atom positions but no bonds. The bonds come from the CCD definitions of the residues (`mm-bio`):
 
 ```rust,no_run
 use mm_space::{CLASH_TOLERANCE, clashes};
-use mm_structure::{Library, Structure};
+use mm_bio::structure::{Library, Structure};
 
 // The Chemical Component Dictionary, or only the components that the file uses.
 let library = Library::parse(&std::fs::read_to_string("components.cif").unwrap()).unwrap();

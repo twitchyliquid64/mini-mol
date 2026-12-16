@@ -3,13 +3,13 @@
 mod common;
 
 use common::{Reference, references};
+use mm_bio::structure::{Library, Structure};
 use mm_core::Element;
 use mm_sim::{
     Coulomb, Cutoff, Exclusions, FixedPairs, InvalidCutoff, LennardJones, Limits, Neighbours,
     PairTerm, PointCharges, Potential, Simulation, Uff, VerletList, minimise,
 };
 use mm_space::{AllAtom, Conformer, Point3, Vec3, add_hydrogens};
-use mm_structure::{Library, Structure};
 
 fn reference(smiles: &str) -> Reference {
     references()
@@ -244,7 +244,7 @@ fn crambin_minimises_with_a_list_that_updates() {
             library.extend(mm_parse::ccd::parse(&text).unwrap());
         }
     }
-    let file = std::fs::read_to_string(format!("{data}structure/tests/data/1CRN.cif")).unwrap();
+    let file = std::fs::read_to_string(format!("{data}bio/tests/data/1CRN.cif")).unwrap();
     let crambin = Structure::parse(&file, &library).unwrap();
     let with_hydrogens = add_hydrogens(crambin.conformer()).unwrap();
     let all = with_hydrogens.all_atom();

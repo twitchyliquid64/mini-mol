@@ -58,9 +58,11 @@
 //!
 //! # Structure files
 //!
-//! A structure read by `mm-structure` has its own chains and residues,
-//! which come from the names in the file. This crate does not use them.
-//! There are two ways to relate the two:
+//! The [`structure`] module reads mmCIF files from the PDB into one
+//! molecule, with the coordinates of each model. A
+//! [`Structure`](structure::Structure) has its own chains and residues,
+//! which come from the names in the file. The recognition functions do
+//! not use them. There are two ways to relate the two:
 //!
 //! - **By name.** [`AminoAcid::from_code`] gives the amino acid of a
 //!   residue from the id of its component (`ALA`). Collect the results
@@ -145,6 +147,7 @@ mod lipid;
 mod named;
 mod nucleic;
 pub mod sequence;
+pub mod structure;
 mod sugar;
 
 pub use amino::{

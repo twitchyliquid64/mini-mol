@@ -23,7 +23,7 @@
 //!
 //! ```no_run
 //! use mm_space::{CLASH_TOLERANCE, clashes};
-//! use mm_structure::{Library, Structure};
+//! use mm_bio::structure::{Library, Structure};
 //!
 //! let components = std::fs::read_to_string("components.cif").unwrap();
 //! let library = Library::parse(&components).unwrap();
@@ -82,13 +82,14 @@
 //!
 //! Functions that need every hydrogen count return
 //! [`UnknownHydrogens`](mm_core::UnknownHydrogens) for such a molecule.
-//! These include the recognition functions of `mm-bio`, which put it in
-//! `mm_bio::RecogniseError::UnknownHydrogens`. To get the
-//! sequence of a chain that is not completely modelled, use the component
-//! of each residue ([`Residue::component`]) with
-//! `mm_bio::AminoAcid::from_code`. The [`Chain`] and [`Residue`] of this
-//! crate are tables of the names in the file. They are not the types of
-//! the same names in `mm-bio`, which are recognised from the atoms.
+//! These include the recognition functions of this crate, which put it in
+//! [`RecogniseError::UnknownHydrogens`](crate::RecogniseError::UnknownHydrogens).
+//! To get the sequence of a chain that is not completely modelled, use the
+//! component of each residue ([`Residue::component`]) with
+//! [`AminoAcid::from_code`](crate::AminoAcid::from_code). The [`Chain`]
+//! and [`Residue`] of this module are tables of the names in the file.
+//! They are not [`crate::Chain`] and [`crate::Residue`], which are
+//! recognised from the atoms.
 //!
 //! # Stereochemistry
 //!
@@ -104,11 +105,11 @@
 
 mod library;
 mod read;
-mod structure;
+mod types;
 
 pub use library::Library;
 pub use read::Error;
-pub use structure::{
+pub use types::{
     Alternates, Chain, ChainId, Gap, MissingAtoms, Occupancy, Residue, ResidueId, Site, Structure,
     Unread,
 };

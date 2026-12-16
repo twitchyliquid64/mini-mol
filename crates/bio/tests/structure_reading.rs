@@ -4,11 +4,11 @@
 mod common;
 
 use common::{ATOM_SITE, alone, library, row};
+use mm_bio::structure::{Alternates, Error, Library, Structure};
 use mm_core::{Geometry, Matching, StereoMatching};
 use mm_parse::ccd::{Component, CoordinateSet};
 use mm_parse::mmcif;
 use mm_space::{Disagreement, Point3};
-use mm_structure::{Alternates, Error, Library, Structure};
 
 fn mirrored(at: Point3) -> Point3 {
     Point3::new(-at.x, at.y, at.z)

@@ -5,8 +5,8 @@
 //! - [`ccd`]: the PDB Chemical Component Dictionary, parsed from CIF into
 //!   [`mm_core::Molecule`]s.
 //! - [`mmcif`]: mmCIF structure files, parsed into atom rows and the
-//!   connections that the file records. The `mm-structure` crate builds
-//!   molecules from them.
+//!   connections that the file records. The `mm_bio::structure` module
+//!   builds molecules from them.
 //! - [`molfile`]: MDL Molfiles (V2000), read and written, with 2D or
 //!   3D coordinates.
 //! - [`sdf`]: SDF files, a sequence of Molfiles with data fields, read

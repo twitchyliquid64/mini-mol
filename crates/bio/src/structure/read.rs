@@ -27,8 +27,8 @@ use mm_parse::mmcif::{self, AtomSite, ConnectionKind, ResidueKey};
 use mm_space::{Disagreement, Ensemble, Positions, StereoMismatch, shown_geometry, shown_winding};
 use thiserror::Error;
 
-use crate::Library;
-use crate::structure::{
+use super::Library;
+use super::types::{
     Alternates, Chain, ChainId, Gap, MissingAtoms, Occupancy, Residue, ResidueId, Site, Structure,
     Unread,
 };
