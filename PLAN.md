@@ -2,9 +2,9 @@
 
 This file records the guidance that applies to any large piece of work
 in mini-mol, the active plan, and the notes on work that is not started
-yet. The active plans are "Reaction prediction (`mm-predict`)" and
-"Wildcard atoms and attachment points", below. The `mm-qm` plans after
-them are done.
+yet. The active plan is "Wildcard atoms and attachment points", below.
+The plan "Reaction prediction (`mm-predict`)" and the `mm-qm` plans are
+done.
 
 The completed plans are in git history. Their decision records explain
 why the code is shaped as it is. Read the relevant part before you
@@ -62,14 +62,17 @@ Other notes:
   that is still valid. `Molecule::with_atoms(f)` does this for a change
   to the atoms only. `Molecule::fold_hydrogens()` converts plain
   hydrogen atoms to hydrogen counts.
-- An `Atom` has `element`, `charge: i8`, `isotope: Option<u16>` and
-  `hydrogens: Option<u8>` (the implicit hydrogen count; `None` means
-  unknown). A `CheckedMolecule` is a molecule in which each count is
-  known. It dereferences to `Molecule`. `Molecule::checked` makes one,
-  and `Molecule::as_checked` makes a `&CheckedMolecule` with no copy.
-  `mm_parse::smiles::molecule` returns one. There is no radical count, no wildcard atom and no atom
-  property bag. Data for each atom that is not part of the graph goes in
-  an `AtomMap<T>` beside the molecule, as `Locants` and `Positions` do.
+- An `Atom` has `kind: AtomKind` (an element or a wildcard),
+  `charge: i8`, `isotope: Option<u16>` and `hydrogens: Option<u8>` (the
+  implicit hydrogen count; `None` means unknown). `Atom::element()`
+  returns `None` for a wildcard. No reader makes a wildcard yet (see
+  "Wildcard atoms and attachment points"). A `CheckedMolecule` is a
+  molecule in which each count is known. It dereferences to `Molecule`.
+  `Molecule::checked` makes one, and `Molecule::as_checked` makes a
+  `&CheckedMolecule` with no copy. `mm_parse::smiles::molecule` returns
+  one. There is no radical count and no atom property bag. Data for
+  each atom that is not part of the graph goes in an `AtomMap<T>`
+  beside the molecule, as `Locants` and `Positions` do.
 - `BondOrder` is `Single`, `Double` or `Triple`. An aromatic ring is
   stored in a Kekulé form with `Bond::is_aromatic` set if the source
   marked it. `MoleculeBuilder::add_aromatic_bond(a, b,
@@ -455,6 +458,10 @@ Each step is one or more commits.
 - **Step 5: the forward template of the click reaction is in Kekulé
   form.** With aromatic atoms in the product template, the transform
   gives no outcome.
+- **Step 5: the forward ester hydrolysis is for methyl esters only,** as
+  the retrosynthetic template. An unmapped atom that a template deletes
+  takes no other atom with it, so a longer alkyl group needs its own
+  template.
 - **Step 6: the textbook rules are in `NAMED_REACTIONS`** with
   `retro: None`, so the route search does not use them. They are HBr
   addition, hydroboration–oxidation, aromatic bromination and nitration,
@@ -601,10 +608,6 @@ Each step is one or more commits.
   - The README has the crate in the crate map, a Rust example, the CLI
     output and the JavaScript call. `mm-bio` has `mm-predict` as a dev
     dependency for the README doctests.
-- **Step 5: the forward ester hydrolysis is for methyl esters only,** as
-  the retrosynthetic template. An unmapped atom that a template deletes
-  takes no other atom with it, so a longer alkyl group needs its own
-  template.
 
 ### Validation
 
@@ -804,7 +807,8 @@ and its step 1 goes before step 4 of that plan, because it changes
 
 1. **`AtomKind`** (B1). One mechanical commit with no change of
    behaviour: no code makes a wildcard yet. Each crate of the last row
-   of B4 gets its error.
+   of B4 refuses a wildcard at its boundary, except `react` (see
+   "Changes to the plan").
 2. **SMILES** read and write, the canonical form, hydrogen counts and
    the aromaticity rule. A comparison with RDKit for canonical SMILES
    with wildcards.
@@ -881,15 +885,15 @@ on wildcards. It is not a step of this plan.
 ## Done plan: MP2 and faster integrals (`mm-qm`)
 
 The user asked for this on 2026-12-15, after step 9 of the electron
-clouds plan, below. MP2 first, then the speed.
+clouds plan, below. The work did MP2 first, then the speed.
 
 ### Goal
 
 1. **MP2.** The correlation energy of second-order Møller–Plesset
    perturbation theory, for the restricted and the unrestricted
-   method, with all electrons or with a frozen core. Also the
-   same-spin and opposite-spin parts, so that a caller can calculate
-   SCS-MP2. In the CLI and the demo.
+   method, with all electrons or with a frozen core. The result also
+   gives the same-spin and opposite-spin parts, so that a caller can
+   calculate SCS-MP2. The CLI and the demo offer MP2.
 2. **Speed.** Less time for the two-electron integrals of the basis
    sets with general contractions (cc-pVDZ, cc-pVTZ, def2-TZVP), and
    for the eigenvalues of large matrices. The results must not change.
@@ -1008,6 +1012,10 @@ changes below each removed the largest part.
   half. The eigenvalues take less than 1%.
 - A test of the eigenvalues for sizes 0, 1, 2, 6 and 40, a matrix with
   four equal eigenvalues, and a diagonal matrix.
+- A later review found that the QL method looped forever for a matrix
+  with a NaN, because a NaN never satisfies the convergence test. The
+  method now stops after 60 iterations for one eigenvalue, and the SCF
+  then stops because its energy is not finite. A test covers this case.
 
 ---
 
@@ -1334,7 +1342,7 @@ The user asked for step 9 on 2026-12-15.
 - **The multiplicity selects the method.** `System::with_multiplicity`
   sets it. The default is the lowest for the number of electrons: a
   singlet for an even number and a doublet for an odd number. A singlet
-  uses the restricted method, and every other multiplicity the
+  uses the restricted method, and every other multiplicity uses the
   unrestricted method. There is no restricted open-shell method (ROHF)
   and no unrestricted singlet.
 - **One SCF loop for both methods.** A `Channel` is a set of orbitals

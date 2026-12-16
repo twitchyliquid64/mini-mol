@@ -327,14 +327,23 @@ pub struct Stock { .. }
 /// A tree: a molecule is in the stock, or a reaction makes it and each
 /// reactant of that reaction has its own route.
 pub enum Route {
-    InStock(Molecule),
-    Made { product: Molecule, by: Reaction, from: Vec<Route> },
+    InStock(CheckedMolecule),
+    Made { product: CheckedMolecule, by: Reaction, cost: Cost, from: Vec<Route> },
 }
 
 pub struct RouteOptions { pub max_depth: usize, pub max_routes: usize }
 
-pub fn routes(target: &Molecule, source: &impl StepSource, stock: &Stock, options: RouteOptions)
-    -> Result<Vec<Route>, UnknownHydrogens>;
+/// A model of the cost of one step. `None` means that the step is not
+/// feasible. A cost is at least 1.
+pub trait StepCost {
+    fn cost(&self, step: &Reaction) -> Option<Cost>;
+}
+
+pub fn routes(target: &CheckedMolecule, source: &impl StepSource, stock: &Stock,
+    options: RouteOptions) -> Vec<Route>;
+
+pub fn routes_with_cost(target: &CheckedMolecule, source: &impl StepSource,
+    cost: &impl StepCost, stock: &Stock, options: RouteOptions) -> Vec<Route>;
 ```
 
 The search space is an AND-OR graph. A molecule is solved if it is in
@@ -348,16 +357,18 @@ source, and a molecule that is already on the current path is not
 expanded again. This is enough for a library of known reactions and for
 a small transform set.
 
-After this plan, `routes_with_cost` added a cost for each step
-(`StepCost`). `routes` uses `UnitCost`, where each step costs 1, so the
-routes with the smallest depth come first as before.
+After this plan, `routes_with_cost` gives each step a cost
+(`StepCost`) and returns the cheapest routes first. `routes` uses
+`UnitCost`, where each step costs 1, so the routes with the smallest
+depth come first as before.
 `mm_predict::PredictedCost` gives a step the cost `1 − ln(share)`, from
 the share of its product in a prediction. It rejects a step that no
 forward rule makes. The route search of `mm-wasm` uses it with the named
 reactions. The command `mm rxn route` uses `UnitCost`, because its
 transforms come from the user and have no forward rule.
 
-Later: a best-first search, and a policy that orders the transforms.
+A best-first search and a policy that orders the transforms are later
+work.
 
 ## Steps
 
@@ -497,9 +508,10 @@ All on 2026-12-14, with RDKit 2026.09.3.
   removed atom that does not state one element (`[F,Cl,Br]`). Such a
   transform must be written a second time in the retrosynthetic
   direction.
-- The route search is a depth-first search with iterative deepening,
-  also with a cost for each step. A best-first search and a policy that
-  orders the transforms are later work.
+- The route search is a depth-first search with iterative deepening.
+  `routes_with_cost` orders the routes by the sum of the costs of their
+  steps. A best-first search and a policy that orders the transforms are
+  later work.
 - A large `ReactionLibrary` needs a screen before the exhaustive search.
   Measure on a real set before a design is chosen. The USPTO sample of
   `mm-predict` (`crates/predict/tests/data/uspto.tsv`, 607 reactions)

@@ -13,7 +13,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-space` (`crates/space`) | 3D coordinates: conformers, geometry, superposition and RMSD, clashes, hydrogen placement, surfaces, isosurfaces of a field on a lattice, and bond perception from positions. |
 | `mm-structure` (`crates/structure`) | Reads PDB mmCIF files into one molecule with chains, residues and models. |
 | `mm-sim` (`crates/sim`) | Universal Force Field: energy, minimisation, molecular dynamics, partial charges and electrostatics. The minimiser, the integrator, the pair terms and the neighbour list are traits that you can replace. |
-| `mm-qm` (`crates/qm`) | Restricted Hartree–Fock in the STO-3G, 6-31G and 6-31G* basis sets for hydrogen to argon, or in a basis set from a table. The electron density and the orbitals on a lattice, cube files, and surfaces of constant density. The basis set, the integrals and the destination of the lattice values are traits that you can replace. This crate is a demonstration. |
+| `mm-qm` (`crates/qm`) | Restricted and unrestricted Hartree–Fock, and the MP2 correlation energy. The included basis sets are STO-3G, 6-31G, 6-31G*, cc-pVDZ, def2-TZVP and cc-pVTZ, for hydrogen to argon. Other basis sets come from a table. The electron density, the spin density and the orbitals on a lattice, cube files, and surfaces of constant density. The basis set, the integrals and the destination of the lattice values are traits that you can replace. This crate is a demonstration. |
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
@@ -999,28 +999,23 @@ let read = |input: &str| smiles::molecule(input).unwrap();
 // An acid and a diamine. The primary amine on the CH2 is less hindered
 // than the one on the CH, so it reacts faster.
 let (diamine, acid) = (read("NCC(C)N"), read("CC(=O)O"));
-let flask = Flask {
-    molecules: &[&diamine, &acid],
-    reagents: &[],
-    conditions: Default::default(),
-};
+let molecules = [&diamine, &acid];
+let flask = Flask::new(&molecules, &[]);
 let found = predict(&flask, &RuleSet::standard(), PredictOptions::default());
 assert_eq!(found.len(), 2);
 assert_eq!(found[0].rule, "amide coupling");
 assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CC(=O)NCC(C)N");
 assert!(found[0].share > 0.8);
-// Each term of the score has a reason. The second site is more hindered.
+// Each term of the score names its factor. The amine on the CH gets a
+// negative term for steric hindrance.
 assert!(found[1].terms.iter().any(|term| term.factor.name() == "steric hindrance" && term.value < -0.5));
 
 // A rule runs only if the reagents have the roles that it needs. NaBH4
 // reduces the ketone. It does not reduce the ester.
 let keto_ester = read("CCOC(=O)CCC(C)=O");
 let borohydride = read("[BH4-].[Na+]");
-let flask = Flask {
-    molecules: &[&keto_ester],
-    reagents: &[&borohydride],
-    conditions: Default::default(),
-};
+let (molecules, reagents) = ([&keto_ester], [&borohydride]);
+let flask = Flask::new(&molecules, &reagents);
 let found = predict(&flask, &RuleSet::standard(), PredictOptions::default());
 assert_eq!(found.len(), 1);
 assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CCOC(=O)CCC(C)O");
@@ -1302,6 +1297,8 @@ Hartree–Fock in the 6-31G* basis
   surface   written to water.obj, 8248 triangles where the density is 0.002 electrons per cubic bohr
 ```
 
+`--multiplicity` sets the spin multiplicity, for example 3 for triplet O₂. The default is the lowest for the number of electrons. Every multiplicity other than a singlet uses unrestricted Hartree–Fock, and the report then also gives ⟨S²⟩ and the spin populations. `--mp2` adds a line with the MP2 energy and its same-spin and opposite-spin parts. `--mp2` and `--mp2 frozen` leave out the core electrons, and `--mp2 all` correlates all electrons.
+
 When the output is a terminal, `mm draw` draws text, with the bonds in braille characters. `--format` selects SVG or text:
 
 ```console
@@ -1358,6 +1355,12 @@ predicted.predictions[0].rule;   // "amide coupling"
 predicted.predictions[0].share;  // 0.858...
 predicted.predictions[0].terms;  // [{ factor: "nucleophile", value: -0.90... }, { factor: "steric hindrance", value: 0 }]
 
+// The synthesis routes to a target with common named reactions, the
+// cheapest first. A step costs 1 − ln(share) of its product.
+const found = mm.route("CC(=O)NCc1ccccc1", { start: "CC(=O)O", stock: ["NCc1ccccc1"] });
+found.routes[0].reactions[0].name; // "amide coupling"
+found.routes[0].cost;              // 1
+
 // A molecule with coordinates, from the text of a CCD file: the atom
 // positions, the bonds, and the field of the partial charges.
 const atp = mm.shape(await (await fetch("https://files.rcsb.org/ligands/download/ATP.cif")).text());
@@ -1377,9 +1380,10 @@ while (relaxation.frame.state === "running") relaxation.step(100);
 relaxation.frame.energy;  // kcal/mol, for the chair conformation
 relaxation.free();
 
-// Hartree–Fock at a UFF geometry, and the surfaces of its orbitals as
-// triangles for WebGL. A molecule with more than 100 basis functions is
-// refused. An orbital gives two meshes: the positive and the negative lobe.
+// Run Hartree–Fock at a UFF geometry, and make the surfaces of its orbitals
+// as triangles for WebGL. A molecule with more than 100 Cartesian basis
+// functions is refused. An orbital gives two meshes: the positive and the
+// negative lobe.
 const ethene = mm.orbitals("C=C ethene", { basis: "sto-3g" });
 ethene.energy;            // -77.07..., in hartree
 const pi = ethene.surface(ethene.occupied - 1, { level: 0.05 });
