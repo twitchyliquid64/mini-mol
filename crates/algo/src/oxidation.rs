@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use mm_core::{AtomMap, AtomRef, Element, Molecule, UnknownHydrogens};
+use mm_core::{AtomMap, AtomRef, CheckedMolecule, Element};
 
 /// Returns the formal oxidation state of each atom of `mol`.
 ///
@@ -44,18 +44,12 @@ use mm_core::{AtomMap, AtomRef, Element, Molecule, UnknownHydrogens};
 /// use mm_algo::oxidation_states;
 ///
 /// let mol = mm_parse::smiles::molecule("CC(=O)O").unwrap();
-/// let states = oxidation_states(&mol).unwrap();
+/// let states = oxidation_states(&mol);
 /// let values: Vec<i8> = states.iter().map(|(_, state)| *state).collect();
 /// assert_eq!(values, [-3, 3, -2, -2]);
 /// ```
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]).
-pub fn oxidation_states(mol: &Molecule) -> Result<AtomMap<i8>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
-    Ok(mol.atoms().map(oxidation_state).collect())
+pub fn oxidation_states(mol: &CheckedMolecule) -> AtomMap<i8> {
+    mol.atoms().map(oxidation_state).collect()
 }
 
 /// Returns the oxidation state of `atom`, whose hydrogen count is known.

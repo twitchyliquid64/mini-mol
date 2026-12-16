@@ -108,8 +108,7 @@ fn describe(parsed: &Smiles) -> String {
     }
     // The ring systems that have a standard numbering. Each atom shows its
     // locant and its position in the SMILES.
-    let numberings =
-        mm_algo::ring_numberings(mol).expect("SMILES states or infers every hydrogen count");
+    let numberings = mm_algo::ring_numberings(mol);
     for (i, numbering) in numberings.iter().enumerate() {
         let atoms: Vec<String> = numbering
             .locants
@@ -178,7 +177,7 @@ fn stereo(parsed: &Smiles, name: &dyn Fn(AtomId) -> String, out: &mut String) {
     .collect();
     out.push_str(&format!("{:<10}{}\n", "stereo", summary.join(", ")));
 
-    let labels = mm_algo::cip_labels(mol).expect("the SMILES reader knows every hydrogen count");
+    let labels = mm_algo::cip_labels(mol);
     // The CIP label in brackets, or nothing if the rules give none.
     let tag = |label: Option<String>| label.map(|l| format!("({l}) ")).unwrap_or_default();
     let mut rows: Vec<(String, String)> = Vec::new();

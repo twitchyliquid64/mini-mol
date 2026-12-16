@@ -335,7 +335,7 @@ fn draw(
     let paint = match colour {
         Colour::Element => Paint::Element,
         Colour::Charge => {
-            let charges = mm_algo::partial_charges(molecule)?;
+            let charges = mm_algo::partial_charges(molecule.as_checked()?);
             Paint::Each(
                 charges
                     .values()

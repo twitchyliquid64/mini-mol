@@ -73,7 +73,7 @@ fn block(title: &str, lines: Vec<String>) -> String {
 fn describe(mol: &CheckedMolecule) -> String {
     let reactant = Reactant::new(mol);
     let sites = reactive_sites(&reactant);
-    let charges = partial_charges(mol).expect("SMILES states or infers every hydrogen count");
+    let charges = partial_charges(mol);
     let site_blocks = [Role::Nucleophile, Role::Electrophile].map(|role| {
         let mut found: Vec<&ReactiveSite> = sites.of(role).iter().collect();
         // The sort is stable. Sites with equal scores keep their order.

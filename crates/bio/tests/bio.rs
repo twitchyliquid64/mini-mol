@@ -1145,7 +1145,7 @@ fn side_chains_fit_their_residues() {
     assert_eq!(found.len(), 20);
     for residue in &found {
         let acid = residue.amino_acid().unwrap();
-        let cut = mm_algo::fragment(&mol, &residue.side_chain);
+        let cut = mol.fragment(&residue.side_chain);
         let matching = mm_core::Matching {
             stereo: mm_core::StereoMatching::Ignored,
         };

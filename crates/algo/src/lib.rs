@@ -5,8 +5,8 @@
 //! changes a molecule returns a new one.
 //!
 //! - [`neutralise`] removes the charges that a hydrogen accounts for.
-//! - [`fragment`] cuts a set of atoms out of a molecule. [`components`]
-//!   returns the connected components.
+//! - [`components`] returns the connected components. To cut a set of
+//!   atoms out of a molecule, use [`Molecule::fragment`](mm_core::Molecule::fragment).
 //! - [`functional_groups`] finds the functional groups of a molecule, and
 //!   [`compound_class`] names the molecule by them.
 //! - [`oxidation_states`] gives the formal oxidation state of each atom.
@@ -59,7 +59,6 @@ mod charges;
 mod cip;
 mod class;
 mod components;
-mod fragment;
 mod groups;
 mod huckel;
 mod isomers;
@@ -72,7 +71,6 @@ pub use charges::partial_charges;
 pub use cip::{CentreLabel, CipLabels, DoubleBondLabel, cip_labels};
 pub use class::compound_class;
 pub use components::components;
-pub use fragment::fragment;
 pub use groups::{Degree, FunctionalGroup, GroupKind, functional_groups};
 pub use huckel::{Cost, Gives, PiAtom, PiSystem, PiSystems, pi_systems};
 pub use isomers::{Relation, is_meso, relation};

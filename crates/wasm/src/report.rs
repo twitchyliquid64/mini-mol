@@ -159,7 +159,7 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         ..SvgStyle::default()
     };
     let class = mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count");
-    let numberings = ring_numberings(mol).expect("SMILES states or infers every hydrogen count");
+    let numberings = ring_numberings(mol);
     let named = Named::new(mol, &class, &numberings);
     let formula = mol.formula();
     let parts = parts(mol);
@@ -389,9 +389,9 @@ fn atoms(
     named: &Named,
 ) -> Json {
     let mol = parsed.molecule();
-    let charges = partial_charges(mol).expect("SMILES states or infers every hydrogen count");
-    let oxidation = oxidation_states(mol).expect("SMILES states or infers every hydrogen count");
-    let labels = cip_labels(mol).expect("SMILES states or infers every hydrogen count");
+    let charges = partial_charges(mol);
+    let oxidation = oxidation_states(mol);
+    let labels = cip_labels(mol);
     let ranking = mol.canonical_ranking();
     Json::array(mol.atoms().map(|atom| {
         let id = atom.id();
@@ -466,7 +466,7 @@ fn atoms(
 
 fn bonds(parsed: &Smiles, layout: &Layout<'_>) -> Json {
     let mol = parsed.molecule();
-    let labels = cip_labels(mol).expect("SMILES states or infers every hydrogen count");
+    let labels = cip_labels(mol);
     Json::array(mol.bonds().map(|bond| {
         let (a, b) = bond.atoms();
         let stereo = bond.stereo().map(|stereo| {
@@ -632,12 +632,7 @@ fn stereo(parsed: &Smiles) -> Json {
         ("centres", Json::array(centres)),
         ("doubleBonds", Json::array(double_bonds)),
         ("marksNotInterpreted", (unused_atoms + unused_bonds).into()),
-        (
-            "meso",
-            is_meso(mol)
-                .expect("SMILES states or infers every hydrogen count")
-                .into(),
-        ),
+        ("meso", is_meso(mol).into()),
     ])
 }
 
@@ -881,24 +876,19 @@ fn hundredths(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
-fn groups(mol: &Molecule) -> Json {
-    Json::array(
-        functional_groups(mol)
-            .expect("SMILES states or infers every hydrogen count")
-            .iter()
-            .map(|group| {
-                Json::object([
-                    ("kind", group.kind.name().into()),
-                    ("atoms", ids(&group.atoms)),
-                ])
-            }),
-    )
+fn groups(mol: &CheckedMolecule) -> Json {
+    Json::array(functional_groups(mol).iter().map(|group| {
+        Json::object([
+            ("kind", group.kind.name().into()),
+            ("atoms", ids(&group.atoms)),
+        ])
+    }))
 }
 
 /// Returns the classification of the molecule. `kind` is one of a fixed set
 /// of strings for code to match on. `summary` is a description for a
 /// person. The other members depend on the kind.
-fn classification(mol: &Molecule, class: &Classification) -> Json {
+fn classification(mol: &CheckedMolecule, class: &Classification) -> Json {
     let of = |kind: &str, summary: String| {
         Json::object([("kind", kind.into()), ("summary", summary.into())])
     };
@@ -974,10 +964,7 @@ fn classification(mol: &Molecule, class: &Classification) -> Json {
             out
         }
         Classification::Other => {
-            let class = compound_class(
-                mol,
-                &functional_groups(mol).expect("SMILES states or infers every hydrogen count"),
-            );
+            let class = compound_class(mol, &functional_groups(mol));
             let mut out = of("other", class.unwrap_or("other").to_owned());
             // The class from the functional groups (for example alcohol).
             out.push("class", class);

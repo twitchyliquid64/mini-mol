@@ -1,7 +1,7 @@
 //! Finds the functional groups of a molecule: [`functional_groups`].
 
 use mm_core::{
-    Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, BondRef, Element, Molecule, UnknownHydrogens,
+    Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, BondRef, CheckedMolecule, Element, Molecule,
 };
 
 use crate::neutralise;
@@ -205,14 +205,10 @@ pub struct FunctionalGroup {
 /// - An organometallic group is one carbon and one metal. A carbon with
 ///   bonds to two metals gives two groups.
 ///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]). The hydrogen count
+/// The molecule must be a [`CheckedMolecule`], because the hydrogen count
 /// distinguishes an alcohol from an ether.
-pub fn functional_groups(mol: &Molecule) -> Result<Vec<FunctionalGroup>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
-    Ok(groups_of(mol))
+pub fn functional_groups(mol: &CheckedMolecule) -> Vec<FunctionalGroup> {
+    groups_of(mol)
 }
 
 /// Implements [`functional_groups`] for a molecule whose hydrogen counts

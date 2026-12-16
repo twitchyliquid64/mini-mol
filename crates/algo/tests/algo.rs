@@ -1,6 +1,6 @@
 //! `neutralise` and `fragment`, on molecules read from SMILES.
 
-use mm_algo::{fragment, neutralise};
+use mm_algo::neutralise;
 use mm_core::{AtomId, Molecule};
 use mm_parse::smiles;
 
@@ -77,34 +77,34 @@ fn a_fragment_is_the_atoms_and_the_bonds_between_them() {
     // The ring of toluene. It has no hydrogen where the methyl was.
     let toluene = read("Cc1ccccc1");
     let ids: Vec<AtomId> = toluene.atoms().map(|a| a.id()).collect();
-    let ring = fragment(&toluene, &ids[1..]);
+    let ring = toluene.fragment(&ids[1..]);
     assert_eq!(ring.formula().to_string(), "C6H5");
     assert_eq!(ring.rings().len(), 1);
     assert!(ring.is_same_molecule(&read("[c]1ccccc1")));
     assert!(!ring.is_same_molecule(&read("c1ccccc1")));
 
     // The atoms can be in any order, and an atom can occur more than once.
-    let methyl = fragment(&toluene, &[ids[0], ids[0]]);
+    let methyl = toluene.fragment(&[ids[0], ids[0]]);
     assert!(methyl.is_same_molecule(&read("[CH3]")));
-    assert!(fragment(&toluene, &[]).is_empty());
+    assert!(toluene.fragment(&[]).is_empty());
     let all: Vec<AtomId> = ids.iter().rev().copied().collect();
-    assert_eq!(fragment(&toluene, &all), toluene);
+    assert_eq!(toluene.fragment(&all), toluene);
 }
 
 #[test]
 fn a_fragment_keeps_only_the_stereo_whose_atoms_it_contains() {
     let mol = read("C/C=C/[C@@H](O)Cl");
     let ids: Vec<AtomId> = mol.atoms().map(|a| a.id()).collect();
-    assert_eq!(fragment(&mol, &ids), mol);
+    assert_eq!(mol.fragment(&ids), mol);
 
     // Without the chlorine, the stereocentre is lost but the double bond
     // keeps its stereo.
-    let cut = fragment(&mol, &ids[..5]);
+    let cut = mol.fragment(&ids[..5]);
     assert!(cut.stereocentres().is_empty());
     assert!(cut.bonds().any(|b| b.stereo().is_some()));
     // Without the methyl, the double bond has no reference atom for its
     // stereo.
-    let cut = fragment(&mol, &ids[1..]);
+    let cut = mol.fragment(&ids[1..]);
     assert_eq!(cut.stereocentres().len(), 1);
     assert!(cut.bonds().all(|b| b.stereo().is_none()));
 }
@@ -242,7 +242,7 @@ fn fragments_of_every_sort() {
         ];
         picks.extend(ids.iter().map(|&id| vec![id]));
         for pick in picks {
-            let cut = fragment(&mol, &pick);
+            let cut = mol.fragment(&pick);
             assert_eq!(cut.len(), pick.len(), "{input}");
             // Each atom is unchanged and keeps its order.
             for (new, &old) in cut.atoms().zip(&pick) {
@@ -264,7 +264,7 @@ fn fragments_of_every_sort() {
             assert!(cut.stereocentres().len() <= mol.stereocentres().len());
             // A fragment of all atoms of a fragment is that fragment.
             let all: Vec<AtomId> = cut.atoms().map(|a| a.id()).collect();
-            assert_eq!(fragment(&cut, &all), cut, "{input}");
+            assert_eq!(cut.fragment(&all), cut, "{input}");
         }
     }
 }
@@ -275,43 +275,21 @@ fn fragments_of_rings() {
     // each lose one bond.
     let naphthalene = read("c1ccc2ccccc2c1");
     let ring = naphthalene.rings()[0].atoms().to_vec();
-    let cut = fragment(&naphthalene, &ring);
+    let cut = naphthalene.fragment(&ring);
     assert_eq!(cut.formula().to_string(), "C6H4");
     assert_eq!(cut.rings().len(), 1);
     assert!(cut.bonds().all(|b| b.is_stated_aromatic()));
     // An opened ring is a chain. Its bonds keep their original orders.
     let benzene = read("c1ccccc1");
     let ids: Vec<AtomId> = benzene.atoms().map(|a| a.id()).collect();
-    let chain = fragment(&benzene, &ids[..5]);
+    let chain = benzene.fragment(&ids[..5]);
     assert!(chain.rings().is_empty());
     assert_eq!(chain.bonds().len(), 4);
     // Atoms that are not bonded to each other give a disconnected fragment.
-    let pieces = fragment(&benzene, &[ids[0], ids[2], ids[4]]);
+    let pieces = benzene.fragment(&[ids[0], ids[2], ids[4]]);
     assert_eq!(pieces.len(), 3);
     assert_eq!(pieces.bonds().len(), 0);
     assert!(pieces.is_same_molecule(&read("[CH].[CH].[CH]")));
-}
-
-#[test]
-fn unknown_hydrogen_counts_are_an_error() {
-    use mm_algo::{functional_groups, pi_systems};
-    use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
-
-    // C–O can be methanol, half of dimethyl ether or a methoxide. The
-    // hydrogen counts decide which.
-    let mut b = MoleculeBuilder::new();
-    let carbon = b.add_atom(Element::Carbon);
-    let oxygen = b.add_atom(Element::Oxygen);
-    b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
-    let skeleton = b.clone().build(Hydrogens::AsStated).unwrap();
-    let unknown = [carbon, oxygen];
-    assert_eq!(functional_groups(&skeleton).unwrap_err().atoms(), unknown);
-    assert_eq!(pi_systems(&skeleton).unwrap_err().atoms(), unknown);
-
-    let methanol = b.build(Hydrogens::Infer).unwrap();
-    assert_eq!(methanol, read("CO"));
-    assert_eq!(functional_groups(&methanol).unwrap().len(), 1);
-    assert!(pi_systems(&methanol).unwrap().is_empty());
 }
 
 #[test]

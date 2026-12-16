@@ -10,7 +10,7 @@ use mm_bio::sequence::NucleicKind;
 use mm_bio::{
     CCap, Chirality, Classification, End, FattyAcid, Lipid, NCap, Residue, Saccharide, SideChain,
 };
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
 #[derive(Args)]
@@ -36,7 +36,7 @@ pub fn run(args: ClassifyArgs) -> ExitCode {
 }
 
 /// Returns the classification of the molecule, one fact per line.
-fn describe(mol: &Molecule) -> String {
+fn describe(mol: &CheckedMolecule) -> String {
     let mut out = String::new();
     let mut line = |label: &str, value: String| {
         out += &format!("{label:<10}{value}\n");
@@ -116,8 +116,7 @@ fn describe(mol: &Molecule) -> String {
         }
         Classification::Lipid(Lipid::Steroid(_)) => line("kind", "steroid".to_owned()),
         Classification::Other => {
-            let groups =
-                functional_groups(mol).expect("SMILES states or infers every hydrogen count");
+            let groups = functional_groups(mol);
             line(
                 "kind",
                 compound_class(mol, &groups).unwrap_or("other").to_owned(),

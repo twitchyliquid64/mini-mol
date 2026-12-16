@@ -168,9 +168,8 @@ const DIFFERENCES: &[(&str, &str, &str)] = &[
 fn states(input: &str) -> String {
     let molecule = smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
+        .into_checked();
     oxidation_states(&molecule)
-        .unwrap()
         .iter()
         .map(|(_, state)| state.to_string())
         .collect::<Vec<_>>()

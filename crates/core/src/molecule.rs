@@ -34,7 +34,10 @@ use thiserror::Error;
 use crate::kekule::{self, KekuleError};
 use crate::rings::{Aromaticity, Ring, RingId, RingSystem, RingSystemId, Rings, is_metal};
 use crate::stereo::{BondStereo, Geometry, Neighbour, StereoError, Tetrahedral, Winding};
-use crate::{AromaticOrder, Atom, AtomMap, Bond, BondEdit, BondId, BondOrder, Element, Formula};
+use crate::{
+    AromaticOrder, Atom, AtomMap, Bond, BondEdit, BondId, BondOrder, CheckedMolecule, Element,
+    Formula,
+};
 
 /// The identifier of one atom of a [`Molecule`].
 ///
@@ -82,6 +85,19 @@ pub enum BuildError {
     /// after its configuration was set.
     #[error(transparent)]
     Stereo(#[from] StereoError),
+}
+
+/// The reason [`MoleculeBuilder::build_checked`] could not build a checked
+/// molecule.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum BuildCheckedError {
+    /// The builder could not build a molecule.
+    #[error(transparent)]
+    Build(#[from] BuildError),
+    /// The implicit hydrogen count of an atom is not known after the
+    /// build.
+    #[error(transparent)]
+    UnknownHydrogens(#[from] UnknownHydrogens),
 }
 
 /// Returns the implicit hydrogen count of a charged atom with the bond
@@ -772,6 +788,19 @@ impl MoleculeBuilder {
             Hydrogens::AsStated => molecule,
         })
     }
+
+    /// Builds the molecule as [`build`](Self::build) does, and checks that
+    /// the implicit hydrogen count of each atom is known.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BuildCheckedError::Build`] for the errors of
+    /// [`build`](Self::build). Returns
+    /// [`BuildCheckedError::UnknownHydrogens`] if the hydrogen count of an
+    /// atom is not known after the build.
+    pub fn build_checked(self, hydrogens: Hydrogens) -> Result<CheckedMolecule, BuildCheckedError> {
+        Ok(self.build(hydrogens)?.checked()?)
+    }
 }
 
 /// A molecule: atoms joined by bonds. A [`MoleculeBuilder`] builds it, and
@@ -1009,6 +1038,46 @@ impl Molecule {
     /// ```
     pub fn with_atoms(&self, atom: impl FnMut(AtomRef<'_>) -> Option<Atom>) -> Molecule {
         self.copy_atoms(atom).0
+    }
+
+    /// Returns the molecule made of `atoms` and the bonds of this molecule
+    /// between them.
+    ///
+    /// The atoms are in the order they have in this molecule, regardless of
+    /// their order in `atoms`. Each atom is copied unchanged, including its
+    /// hydrogen count. An atom that had a bond to a removed atom therefore
+    /// has one bond fewer: the cut is not capped with a hydrogen. As a
+    /// result, two fragments cut in the same way can be compared with
+    /// [`is_same_molecule`](Self::is_same_molecule).
+    ///
+    /// A tetrahedral centre or a double-bond configuration is kept only if
+    /// every atom that defines it is in `atoms`.
+    ///
+    /// ```
+    /// use mm_core::{BondOrder, Element, Hydrogens, MoleculeBuilder};
+    ///
+    /// let mut b = MoleculeBuilder::new();
+    /// let carbon = b.add_atom(Element::Carbon);
+    /// let oxygen = b.add_atom(Element::Oxygen);
+    /// b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+    /// let methanol = b.build(Hydrogens::Infer).unwrap();
+    ///
+    /// let hydroxyl = methanol.fragment(&[oxygen]);
+    /// assert_eq!(hydroxyl.formula().to_string(), "HO");
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if an id is out of range. This occurs when the id comes from
+    /// a different molecule.
+    pub fn fragment(&self, atoms: &[AtomId]) -> Molecule {
+        let keep = atoms
+            .iter()
+            .fold(AtomMap::new(self, false), |mut keep, &id| {
+                keep[id] = true;
+                keep
+            });
+        self.with_atoms(|atom| keep[atom.id()].then_some(*atom))
     }
 
     /// Returns the copy that [`with_atoms`](Self::with_atoms) describes,

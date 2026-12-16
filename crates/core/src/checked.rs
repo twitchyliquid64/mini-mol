@@ -87,6 +87,31 @@ impl CheckedMolecule {
         self.0
     }
 
+    /// Returns the implicit hydrogen count of `atom`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `atom` is out of range. This occurs when the id comes from
+    /// a different molecule.
+    pub fn hydrogens(&self, atom: AtomId) -> u8 {
+        self.0
+            .atom(atom)
+            .hydrogens
+            .expect("a checked molecule has a known hydrogen count for each atom")
+    }
+
+    /// Returns the molecule made of `atoms` and the bonds between them. See
+    /// [`Molecule::fragment`]. Each atom keeps its hydrogen count, so the
+    /// fragment is also checked.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an id is out of range. This occurs when the id comes from
+    /// a different molecule.
+    pub fn fragment(&self, atoms: &[AtomId]) -> CheckedMolecule {
+        CheckedMolecule(self.0.fragment(atoms))
+    }
+
     /// Returns a copy of the molecule without some of its stereo
     /// configurations. See [`Molecule::without_stereo`]. The hydrogen
     /// counts do not change, so the copy is also checked.

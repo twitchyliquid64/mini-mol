@@ -1,16 +1,14 @@
 //! `oxidation_states`, on molecules read from SMILES.
 
 use mm_algo::oxidation_states;
-use mm_core::{Hydrogens, MoleculeBuilder};
 use mm_parse::smiles;
 
 /// The oxidation state of each atom of `input`, in order of atom id.
 fn states(input: &str) -> Vec<i8> {
     let mol = smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
+        .into_checked();
     oxidation_states(&mol)
-        .unwrap()
         .iter()
         .map(|(_, state)| *state)
         .collect()
@@ -87,7 +85,7 @@ fn the_states_of_a_neutral_molecule_add_up_to_zero() {
         "NC(N)=O",
     ] {
         let with_hydrogens: i32 = states(input).iter().map(|&s| i32::from(s)).sum();
-        let mol = smiles::parse(input).unwrap().into_molecule();
+        let mol = smiles::parse(input).unwrap().into_checked();
         let hydrogens: i32 = mol
             .atoms()
             .map(|atom| i32::from(atom.hydrogens.unwrap()))
@@ -95,12 +93,4 @@ fn the_states_of_a_neutral_molecule_add_up_to_zero() {
         // Each implicit hydrogen is +1, and is not in the map.
         assert_eq!(with_hydrogens + hydrogens, 0, "{input}");
     }
-}
-
-#[test]
-fn an_unknown_hydrogen_count_is_an_error() {
-    let mut b = MoleculeBuilder::new();
-    b.add_atom(mm_core::Element::Carbon);
-    let mol = b.build(Hydrogens::AsStated).unwrap();
-    assert!(oxidation_states(&mol).is_err());
 }

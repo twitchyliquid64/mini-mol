@@ -67,8 +67,7 @@ pub(crate) fn pi_electrons(prepared: &Prepared, atom: AtomRef<'_>) -> u32 {
 /// element type, and with chirality the R or S label.
 pub fn atom_codes(prepared: &Prepared, chirality: bool) -> Vec<u32> {
     let molecule = prepared.molecule();
-    let labels = chirality
-        .then(|| cip_labels(molecule).expect("the prepared molecule has known hydrogen counts"));
+    let labels = chirality.then(|| cip_labels(molecule));
     molecule
         .atoms()
         .map(|atom| {

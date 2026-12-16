@@ -1,7 +1,6 @@
 //! Names a part of a molecule by comparison with the same part cut from
 //! reference molecules.
 
-use mm_algo::fragment;
 use mm_core::{AtomId, Matching, Molecule, StereoMatching};
 
 /// A table of named parts. Each entry has a name, a part cut from a
@@ -51,7 +50,7 @@ impl<T: Copy, L: Copy> Named<T, L> {
         self.parts.push(Part {
             name,
             count,
-            mol: fragment(mol, atoms),
+            mol: mol.fragment(atoms),
             labels,
         });
     }
@@ -70,7 +69,7 @@ impl<T: Copy, L: Copy> Named<T, L> {
         mol: &Molecule,
         atoms: &[AtomId],
     ) -> Option<(T, Vec<(L, AtomId)>)> {
-        let part = fragment(mol, atoms);
+        let part = mol.fragment(atoms);
         let atoms = in_order(atoms);
         let matching = Matching {
             stereo: StereoMatching::Ignored,

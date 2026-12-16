@@ -18,7 +18,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
 | `mm-similarity` (`crates/similarity`) | Bit and count fingerprints, Tanimoto, Dice and Tversky similarity, search in a library, Butina clustering and MaxMin selection, as in RDKit. |
 | `mm-fingerprint` (`crates/fingerprint`) | Fingerprints with the bits of RDKit: Morgan (ECFP and FCFP), atom pairs, topological torsions, MACCS keys and the RDKit path fingerprint. |
-| `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
+| `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, components, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
 | `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, acids and bases with a pKa, leaving groups, carbon environments, and the roles of a reagent. |
 | `mm-rxn` (`crates/rxn`) | Reactions: reaction SMILES with atom maps, search in reactions, transforms from reaction SMARTS with the rules of RDKit, and the search for a synthesis route. |
 | `mm-predict` (`crates/predict`) | Reaction prediction: forward rules of common named reactions, a score for each site from the reactivity of `mm-react` on one scale for all rules, the share of each product, and a step cost for the route search. Checked on a sample of USPTO reactions. |
@@ -158,10 +158,10 @@ let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 let alanine = read("N[C@@H](C)C(=O)O");
 let centre = alanine.stereocentres()[0].centre();
-assert_eq!(cip_labels(&alanine).unwrap().centre(centre), Some(CentreLabel::S));
+assert_eq!(cip_labels(&alanine).centre(centre), Some(CentreLabel::S));
 
 let fumaric = read("OC(=O)/C=C/C(=O)O");
-let (_, label) = cip_labels(&fumaric).unwrap().bonds().next().unwrap();
+let (_, label) = cip_labels(&fumaric).bonds().next().unwrap();
 assert_eq!(label, DoubleBondLabel::E);
 ```
 
@@ -188,10 +188,10 @@ let methyl = toluene.atoms().next().unwrap().id();
 assert_eq!(map[methyl].unwrap().index(), 4);
 ```
 
-Remove charges, cut out a fragment, and compare molecules without stereochemistry (`mm-algo`):
+Remove charges (`mm-algo`), cut out a fragment, and compare molecules without stereochemistry (`mm-core`):
 
 ```rust
-use mm_algo::{fragment, neutralise};
+use mm_algo::neutralise;
 use mm_core::{Matching, StereoMatching};
 
 let read = |s| mm_parse::smiles::molecule(s).unwrap();
@@ -201,7 +201,7 @@ let alanine = neutralise(&zwitterion);
 assert!(alanine.is_same_molecule(&read("N[C@@H](C)C(=O)O")));
 
 // The methyl group is atom 2. The cut leaves it with one hydrogen fewer.
-let methyl = fragment(&alanine, &[alanine.atoms().nth(2).unwrap().id()]);
+let methyl = alanine.fragment(&[alanine.atoms().nth(2).unwrap().id()]);
 assert!(methyl.is_same_molecule(&read("[CH3]")));
 
 let either_hand = Matching { stereo: StereoMatching::Ignored };
@@ -219,7 +219,7 @@ let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // Caffeine is 1,3,7-trimethylpurine-2,6-dione. The numbering does not depend on the SMILES.
 let caffeine = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
-let purine = &ring_numberings(&caffeine).unwrap()[0];
+let purine = &ring_numberings(&caffeine)[0];
 assert_eq!(purine.parent, "purine");
 let n7 = purine.locants.atom("7").unwrap();
 assert!(caffeine.atom(n7).is(Element::Nitrogen));
@@ -856,7 +856,7 @@ assert_eq!(oleic.shorthand(), "18:1 (9Z)");
 // Isopropanol is not a biomolecule, but it has a functional group.
 let isopropanol = read("CC(C)O");
 assert_eq!(classify(&isopropanol).unwrap(), Classification::Other);
-let groups = functional_groups(&isopropanol).unwrap();
+let groups = functional_groups(&isopropanol);
 assert_eq!(groups[0].kind, GroupKind::Alcohol(Degree::Secondary));
 ```
 
@@ -884,12 +884,12 @@ assert_eq!(sites.strongest(Role::Nucleophile).unwrap().atom.index(), 3);
 assert_eq!((sites.nucleophiles.len(), sites.electrophiles.len()), (2, 1));
 
 // The scores use the Gasteiger partial charges, which come from the σ bonds,
-let charges = partial_charges(&acrylamide).unwrap();
+let charges = partial_charges(&acrylamide);
 assert!(charges.values()[2] > 0.2 && charges.values()[3] < -0.2);
 
 // and Hückel's method for the π electrons. It gives the cost to the π system
 // of a new bond at each atom. A lower cost means a more reactive atom.
-let pi = pi_systems(&acrylamide).unwrap();
+let pi = pi_systems(&acrylamide);
 let ids: Vec<_> = acrylamide.atoms().map(|atom| atom.id()).collect();
 let taking = |atom: usize| pi.nucleophile_cost(ids[atom]).energy().unwrap();
 assert!(taking(0) < taking(2) && taking(2) < taking(1));
@@ -899,7 +899,7 @@ assert!(pi.pair_delocalisation(ids[4]).energy().unwrap() > 0.5);
 
 // The localisation energy of benzene is 2.536 β, the value that Wheland gives.
 let benzene = read("c1ccccc1");
-let ring = &pi_systems(&benzene).unwrap()[0];
+let ring = &pi_systems(&benzene)[0];
 assert_eq!((ring.electrons, ring.homo.map(f64::round)), (6, Some(1.0)));
 assert_eq!(ring.atoms[0].electrophile_cost().energy().map(|cost| (cost * 1e3).round()), Some(2536.0));
 ```
@@ -1060,7 +1060,7 @@ let image: String = mm_draw::model(conformer);
 assert_eq!(image.matches("<circle").count(), 9);
 
 // Coloured by charge: red where negative, blue where positive.
-let charges = mm_algo::partial_charges(ethanol.molecule()).unwrap();
+let charges = mm_algo::partial_charges(shape.molecule());
 let colours = charges.values().iter().map(|&q| Rgb::of_charge(q, 0.5)).collect();
 let style = ModelStyle { paint: Paint::Each(colours), ..ModelStyle::default() };
 let by_charge = mm_draw::model_with(conformer, &style);

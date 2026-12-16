@@ -67,8 +67,7 @@ impl<'a> PointCharges<'a> {
     /// charge but no position. When every hydrogen is explicit, the
     /// partial charges sum to the formal charge of the molecule.
     pub fn gasteiger(all_atom: AllAtom<'a>) -> PointCharges<'a> {
-        let charges = partial_charges(all_atom.molecule())
-            .expect("an all-atom molecule has a known count of zero on every atom");
+        let charges = partial_charges(all_atom.molecule());
         PointCharges::new(all_atom, charges)
     }
 

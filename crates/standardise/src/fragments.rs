@@ -4,7 +4,7 @@
 use std::ops::ControlFlow;
 use std::sync::LazyLock;
 
-use mm_algo::{components, fragment};
+use mm_algo::components;
 use mm_core::{AtomId, Element, Molecule, UnknownHydrogens};
 use mm_parse::{smarts, smiles};
 use mm_query::{Query, Target};
@@ -51,7 +51,7 @@ pub fn remove_fragments(molecule: &Molecule) -> Result<Molecule, UnknownHydrogen
     let parts: Vec<(Vec<AtomId>, Molecule)> = components(&folded)
         .into_iter()
         .map(|atoms| {
-            let part = fragment(&folded, &atoms);
+            let part = folded.fragment(&atoms);
             (atoms, part)
         })
         .collect();
@@ -67,7 +67,7 @@ pub fn remove_fragments(molecule: &Molecule) -> Result<Molecule, UnknownHydrogen
             }
         });
     let atoms: Vec<AtomId> = kept.into_iter().flat_map(|(atoms, _)| atoms).collect();
-    Ok(fragment(&folded, &atoms))
+    Ok(folded.fragment(&atoms))
 }
 
 /// Returns whether the molecule `part` is the fragment of `pattern`: it has
@@ -130,14 +130,12 @@ pub fn largest_fragment(
     molecule: &Molecule,
     options: StandardiseOptions,
 ) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_molecule();
+    let folded = molecule.fold_hydrogens()?.into_checked();
     let largest = components(&folded)
         .into_iter()
         .map(|atoms| {
             let size = Size::of(&folded, &atoms, options);
-            let part = fragment(&folded, &atoms)
-                .checked()
-                .expect("a fragment keeps the hydrogen counts");
+            let part = folded.fragment(&atoms);
             let name = smiles::write_canonical(&part);
             (size, name, atoms)
         })
@@ -147,8 +145,8 @@ pub fn largest_fragment(
             size.cmp(other).then_with(|| other_name.cmp(name))
         });
     Ok(match largest {
-        Some((_, _, atoms)) => fragment(&folded, &atoms),
-        None => folded,
+        Some((_, _, atoms)) => folded.fragment(&atoms).into_molecule(),
+        None => folded.into_molecule(),
     })
 }
 

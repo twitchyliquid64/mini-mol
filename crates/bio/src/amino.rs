@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use mm_algo::{fragment, neutralise};
+use mm_algo::neutralise;
 use mm_core::{
     AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, Winding,
 };
@@ -272,7 +272,7 @@ impl AminoAcid {
     /// stereochemistry.
     pub fn side_chain(self) -> Molecule {
         let (mol, side) = reference_side(self.smiles());
-        fragment(&mol, &side.atoms)
+        mol.fragment(&side.atoms)
     }
 }
 

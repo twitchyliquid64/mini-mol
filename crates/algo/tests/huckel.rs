@@ -2,17 +2,17 @@
 //! hydrocarbon, this method is the simple Hückel method.
 
 use mm_algo::{Cost, Gives, PiSystem, PiSystems, pi_systems};
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 fn systems(input: &str) -> PiSystems {
-    pi_systems(&read(input)).unwrap()
+    pi_systems(&read(input))
 }
 
 /// The one π system of `input`.
@@ -201,7 +201,7 @@ fn which_atoms_are_in_a_system() {
 fn cost(input: &str, atom: usize, of: fn(&PiSystems, mm_core::AtomId) -> Cost) -> f64 {
     let mol = read(input);
     let id = mol.atoms().nth(atom).unwrap().id();
-    of(&pi_systems(&mol).unwrap(), id)
+    of(&pi_systems(&mol), id)
         .energy()
         .unwrap_or_else(|| panic!("{input}: atom {atom} has none"))
 }
@@ -209,7 +209,7 @@ fn cost(input: &str, atom: usize, of: fn(&PiSystems, mm_core::AtomId) -> Cost) -
 #[test]
 fn pi_systems_give_the_costs_of_one_atom() {
     let mol = read("CC(=O)N(C)C#C");
-    let pi = pi_systems(&mol).unwrap();
+    let pi = pi_systems(&mol);
     let ids: Vec<_> = mol.atoms().map(|atom| atom.id()).collect();
     // A methyl is not in a system, and it has no costs.
     assert!(!pi.contains(ids[0]));
@@ -241,7 +241,7 @@ fn pi_systems_give_the_costs_of_one_atom() {
     // An empty orbital has no electrons to give.
     let borane = read("CB(C)C");
     let boron = borane.atoms().nth(1).unwrap().id();
-    let pi = pi_systems(&borane).unwrap();
+    let pi = pi_systems(&borane);
     assert_eq!(pi.electrophile_cost(boron), Cost::NotPossible);
     assert_eq!(pi.nucleophile_cost(boron), Cost::Energy(0.0));
 }
@@ -437,7 +437,7 @@ fn the_electrons_an_atom_contributes_decide_which_costs_it_has() {
 /// because the two are the same localisation energy.
 fn costs(input: &str) -> Vec<(Option<f64>, Option<f64>)> {
     let mol = read(input);
-    let pi = pi_systems(&mol).unwrap();
+    let pi = pi_systems(&mol);
     mol.atoms()
         .map(|atom| {
             let giving = pi

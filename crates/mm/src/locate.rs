@@ -9,7 +9,7 @@ use clap::Args;
 use mm_algo::{RingNumbering, ring_numberings};
 use mm_bio::{AminoAcid, AminoAtom, Chain, Classification, Nucleobase, Nucleotide};
 use mm_bio::{NucleotideAtom, Residue, Unit};
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, CheckedMolecule};
 use mm_parse::smiles;
 
 #[derive(Args)]
@@ -27,7 +27,7 @@ pub struct LocateArgs {
 
 pub fn run(args: LocateArgs) -> ExitCode {
     let mol = match smiles::parse(&args.smiles) {
-        Ok(parsed) => parsed.into_molecule(),
+        Ok(parsed) => parsed.into_checked(),
         Err(e) => {
             eprintln!("error: {}", e.pointed(&args.smiles));
             return ExitCode::FAILURE;
@@ -188,7 +188,7 @@ impl<U: Lettered> Named for Chain<U> {
 }
 
 /// Returns `mol` as a chain, if it is a peptide or a nucleic acid.
-fn chain(mol: &Molecule) -> Option<Box<dyn Named>> {
+fn chain(mol: &CheckedMolecule) -> Option<Box<dyn Named>> {
     match mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count") {
         Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
             Some(Box::new(Chain::lone(residue)))
@@ -202,7 +202,7 @@ fn chain(mol: &Molecule) -> Option<Box<dyn Named>> {
 /// The ring systems of a molecule that have a fixed numbering, each with a
 /// name that identifies it.
 struct Rings<'m> {
-    mol: &'m Molecule,
+    mol: &'m CheckedMolecule,
     /// Each numbering with its name. The name is the name of the parent
     /// ring. If two ring systems have the same parent, the name also has an
     /// ordinal, as in `pyridine(2)`.
@@ -210,8 +210,8 @@ struct Rings<'m> {
 }
 
 impl<'m> Rings<'m> {
-    fn of(mol: &'m Molecule) -> Rings<'m> {
-        let found = ring_numberings(mol).expect("SMILES states or infers every hydrogen count");
+    fn of(mol: &'m CheckedMolecule) -> Rings<'m> {
+        let found = ring_numberings(mol);
         let numbered = found
             .iter()
             .enumerate()
@@ -293,7 +293,7 @@ impl<'m> Rings<'m> {
 
 /// Returns each locant with the atom it identifies, one per line. If there
 /// are no locants, returns every named atom.
-fn located(mol: &Molecule, locants: &[String]) -> Result<String, String> {
+fn located(mol: &CheckedMolecule, locants: &[String]) -> Result<String, String> {
     let chain = chain(mol);
     let rings = Rings::of(mol);
     if chain.is_none() && rings.numbered.is_empty() {
@@ -346,7 +346,7 @@ mod tests {
     use super::*;
 
     fn find(input: &str, locants: &[&str]) -> Result<String, String> {
-        let mol = smiles::parse(input).unwrap().into_molecule();
+        let mol = smiles::parse(input).unwrap().into_checked();
         let locants: Vec<String> = locants.iter().map(|&l| l.to_owned()).collect();
         located(&mol, &locants)
     }
@@ -457,7 +457,7 @@ mod ring_tests {
     use super::*;
 
     fn find(input: &str, locants: &[&str]) -> Result<String, String> {
-        let mol = smiles::parse(input).unwrap().into_molecule();
+        let mol = smiles::parse(input).unwrap().into_checked();
         let locants: Vec<String> = locants.iter().map(|&l| l.to_owned()).collect();
         located(&mol, &locants)
     }

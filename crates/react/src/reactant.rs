@@ -51,17 +51,13 @@ impl<'m> Reactant<'m> {
     /// Returns the π systems of the molecule, by Hückel's method
     /// ([`mm_algo::pi_systems`]).
     pub fn pi_systems(&self) -> &PiSystems {
-        self.pi_systems.get_or_init(|| {
-            pi_systems(self.molecule).expect("a checked molecule has known hydrogen counts")
-        })
+        self.pi_systems.get_or_init(|| pi_systems(self.molecule))
     }
 
     /// Returns the functional groups of the molecule
     /// ([`mm_algo::functional_groups`]).
     pub fn groups(&self) -> &[FunctionalGroup] {
-        self.groups.get_or_init(|| {
-            functional_groups(self.molecule).expect("a checked molecule has known hydrogen counts")
-        })
+        self.groups.get_or_init(|| functional_groups(self.molecule))
     }
 
     /// Returns the canonical ranking of the molecule without its stereo

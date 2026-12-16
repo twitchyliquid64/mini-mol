@@ -1,25 +1,25 @@
 //! `ring_numberings`, on molecules read from SMILES.
 
 use mm_algo::{RingNumbering, ring_numberings};
-use mm_core::{BondOrder, Element, Molecule};
+use mm_core::{BondOrder, CheckedMolecule, Element};
 use mm_parse::smiles;
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 /// The one numbering of `mol`.
-fn only(mol: &Molecule) -> RingNumbering {
-    let mut found = ring_numberings(mol).unwrap();
+fn only(mol: &CheckedMolecule) -> RingNumbering {
+    let mut found = ring_numberings(mol);
     assert_eq!(found.len(), 1);
     found.remove(0)
 }
 
 /// Returns the locant of each ring atom that has a substituent, with the
 /// elements of the substituent atoms bonded to it.
-fn substituents(mol: &Molecule, numbering: &RingNumbering) -> Vec<(String, String)> {
+fn substituents(mol: &CheckedMolecule, numbering: &RingNumbering) -> Vec<(String, String)> {
     numbering
         .locants
         .iter()
@@ -109,7 +109,7 @@ fn rings_with_no_numbering_of_their_own_have_none() {
     // Benzene, naphthalene and cyclohexane get their numbers from their
     // substituents. The last ring is not in the table.
     for input in ["c1ccccc1", "c1ccc2ccccc2c1", "C1CCCCC1", "CCO", "C1CCSSC1"] {
-        assert_eq!(ring_numberings(&read(input)).unwrap(), [], "{input}");
+        assert_eq!(ring_numberings(&read(input)), [], "{input}");
     }
 }
 
@@ -117,7 +117,7 @@ fn rings_with_no_numbering_of_their_own_have_none() {
 fn each_ring_system_is_numbered_on_its_own() {
     // Nicotine: a pyridine and a pyrrolidine, joined by a single bond.
     let mol = read("CN1CCCC1c1cccnc1");
-    let found = ring_numberings(&mol).unwrap();
+    let found = ring_numberings(&mol);
     let parents: Vec<&str> = found.iter().map(|n| n.parent).collect();
     assert_eq!(parents, ["pyrrole", "pyridine"]);
     let systems: Vec<_> = found.iter().map(|n| n.system.index()).collect();

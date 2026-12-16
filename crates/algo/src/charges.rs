@@ -1,7 +1,7 @@
 //! Gasteiger partial charges, calculated from electronegativity only:
 //! [`partial_charges`].
 
-use mm_core::{AtomMap, AtomRef, BondOrder, Element, Hybridisation, Molecule, UnknownHydrogens};
+use mm_core::{AtomMap, AtomRef, BondOrder, CheckedMolecule, Element, Hybridisation, Molecule};
 
 /// The number of charge-transfer iterations. Each iteration transfers half
 /// as much as the previous one, so the charges converge to four decimal
@@ -43,24 +43,21 @@ const ROUNDS: i32 = 12;
 /// RDKit to four decimal places for molecules where both assign the same
 /// hybridisation to every atom.
 ///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is
-/// unknown. The charge of an atom depends on its hydrogens.
+/// The molecule must be a [`CheckedMolecule`], because the charge of an
+/// atom depends on its hydrogens.
 ///
 /// ```
 /// use mm_algo::partial_charges;
 ///
 /// let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
-/// let charges = partial_charges(&ethanol).unwrap();
+/// let charges = partial_charges(&ethanol);
 /// let [methyl, methylene, oxygen] = charges.values() else { panic!() };
 /// assert!(*oxygen < -0.3);
 /// assert!(methylene > methyl);
 /// ```
-pub fn partial_charges(mol: &Molecule) -> Result<AtomMap<f64>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
+pub fn partial_charges(mol: &CheckedMolecule) -> AtomMap<f64> {
     let start: AtomMap<f64> = mol.atoms().map(|atom| f64::from(atom.charge)).collect();
-    Ok(partial_charges_from(mol, start))
+    partial_charges_from(mol, start)
 }
 
 /// Calculates the partial charges of `mol` as [`partial_charges`] does, but

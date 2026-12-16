@@ -7,8 +7,8 @@ use mm_parse::smiles;
 fn class(input: &str) -> Option<&'static str> {
     let mol = smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    compound_class(&mol, &functional_groups(&mol).unwrap())
+        .into_checked();
+    compound_class(&mol, &functional_groups(&mol))
 }
 
 #[test]

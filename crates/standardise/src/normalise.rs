@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use mm_algo::{components, fragment};
+use mm_algo::components;
 use mm_core::{CheckedMolecule, Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens};
 use mm_parse::smiles;
 use mm_rxn::{Species, Transform};
@@ -101,9 +101,7 @@ pub fn normalise(
     let folded = molecule.fold_hydrogens()?.into_checked();
     let mut builder = MoleculeBuilder::new();
     for atoms in components(&folded) {
-        let component = fragment(&folded, &atoms)
-            .checked()
-            .expect("a fragment keeps the known hydrogen counts of its atoms");
+        let component = folded.fragment(&atoms);
         builder.append(&normalise_component(component, options), |atom| Some(*atom));
     }
     Ok(builder

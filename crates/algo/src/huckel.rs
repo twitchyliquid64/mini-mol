@@ -35,7 +35,7 @@
 //!   react with a nucleophile.
 
 use mm_core::{
-    AtomId, AtomMap, AtomRef, BondId, BondOrder, Element, Hybridisation, Molecule, UnknownHydrogens,
+    AtomId, AtomMap, AtomRef, BondId, BondOrder, CheckedMolecule, Element, Hybridisation, Molecule,
 };
 
 use crate::charges::{is_nitro_past_octet, partial_charges_from};
@@ -341,10 +341,7 @@ impl<'a> IntoIterator for &'a PiSystems {
 /// a sulfone and the P=O of a phosphate are not π bonds like a C=O. A
 /// nitro group gives the same result in either of its written forms.
 ///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]). The hydrogen count
+/// The molecule must be a [`CheckedMolecule`], because the hydrogen count
 /// distinguishes a lone pair from a C–H bond.
 ///
 /// ```
@@ -353,16 +350,15 @@ impl<'a> IntoIterator for &'a PiSystems {
 /// // Acrolein, C=C–C=O. A nucleophile adds to the carbonyl carbon or to
 /// // the terminal carbon of the C=C bond, but not to the central carbon.
 /// let acrolein = mm_parse::smiles::molecule("C=CC=O").unwrap();
-/// let pi = pi_systems(&acrolein).unwrap();
+/// let pi = pi_systems(&acrolein);
 /// assert_eq!((pi.len(), pi[0].electrons), (1, 4));
 /// let ids: Vec<_> = acrolein.atoms().map(|atom| atom.id()).collect();
 /// let cost = |atom: usize| pi.nucleophile_cost(ids[atom]).energy().unwrap();
 /// let (far, between, carbonyl) = (cost(0), cost(1), cost(2));
 /// assert!(far < between && carbonyl < between);
 /// ```
-pub fn pi_systems(mol: &Molecule) -> Result<PiSystems, UnknownHydrogens> {
-    mol.check_hydrogens()?;
-    Ok(systems_of(mol))
+pub fn pi_systems(mol: &CheckedMolecule) -> PiSystems {
+    systems_of(mol)
 }
 
 /// Implements [`pi_systems`] for a molecule whose hydrogen counts are

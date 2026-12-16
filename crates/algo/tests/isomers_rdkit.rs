@@ -3,7 +3,7 @@
 //! made by `tests/data/isomers_rdkit.py`).
 
 use mm_algo::{Relation, is_meso, relation};
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
 const DATA: &str = include_str!("data/isomers_rdkit.tsv");
@@ -13,10 +13,10 @@ const DATA: &str = include_str!("data/isomers_rdkit.tsv");
 /// mini-mol, and the reason.
 const DIFFERENCES: &[(&str, &str, &str, &str)] = &[];
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 /// Returns the name of `relation` in the format of the data file.
@@ -52,14 +52,14 @@ fn lines() -> impl Iterator<Item = Line> {
                     a,
                     b,
                     rdkit,
-                    mine: name(relation(&read(a), &read(b)).unwrap()).to_string(),
+                    mine: name(relation(&read(a), &read(b))).to_string(),
                 },
                 ["meso", family, a, rdkit] => Line {
                     family,
                     a,
                     b: "",
                     rdkit,
-                    mine: is_meso(&read(a)).unwrap().to_string(),
+                    mine: is_meso(&read(a)).to_string(),
                 },
                 _ => panic!("not a pair or a meso line: {line}"),
             }

@@ -7,14 +7,13 @@ use mm_parse::smiles;
 fn centre(input: &str, position: usize) -> Option<CentreLabel> {
     let molecule = smiles::molecule(input).unwrap();
     let atom = molecule.atoms().nth(position).unwrap().id();
-    cip_labels(&molecule).unwrap().centre(atom)
+    cip_labels(&molecule).centre(atom)
 }
 
 /// Returns the label of each stereo double bond of `input`.
 fn double_bonds(input: &str) -> Vec<DoubleBondLabel> {
     let molecule = smiles::molecule(input).unwrap();
     cip_labels(&molecule)
-        .unwrap()
         .bonds()
         .map(|(_, label)| label)
         .collect()

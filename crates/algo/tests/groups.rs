@@ -1,22 +1,21 @@
 //! `functional_groups`, on molecules read from SMILES.
 
 use mm_algo::{Degree, GroupKind, functional_groups};
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
 use Degree::*;
 use GroupKind::*;
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 /// The kinds of the groups of `input`, sorted.
 fn kinds(input: &str) -> Vec<GroupKind> {
     let mut kinds: Vec<GroupKind> = functional_groups(&read(input))
-        .unwrap()
         .iter()
         .map(|group| group.kind)
         .collect();
@@ -138,7 +137,7 @@ fn acyl_groups() {
 
 #[test]
 fn an_anhydride_is_not_also_an_ester() {
-    let groups = functional_groups(&read("CC(=O)OC(C)=O")).unwrap();
+    let groups = functional_groups(&read("CC(=O)OC(C)=O"));
     assert_eq!(groups.len(), 1);
     // The two C=O carbons, their oxygens, then the oxygen between them.
     let atoms: Vec<usize> = groups[0].atoms.iter().map(|id| id.index()).collect();
@@ -178,7 +177,7 @@ fn an_enamine_is_not_also_an_amine() {
     assert_eq!(kinds("C1CCC(=CC1)N1CCCC1"), [Alkene, Enamine]);
     // The C=C of aniline is in an aromatic ring.
     assert_eq!(kinds("CNc1ccccc1"), [Arene, Amine(Secondary)]);
-    let groups = functional_groups(&read("C=CN(C)C")).unwrap();
+    let groups = functional_groups(&read("C=CN(C)C"));
     let enamine = groups.iter().find(|group| group.kind == Enamine).unwrap();
     let atoms: Vec<usize> = enamine.atoms.iter().map(|id| id.index()).collect();
     assert_eq!(atoms, [1, 0, 2]);
@@ -213,7 +212,7 @@ fn sulfur_oxygen_groups() {
 
 #[test]
 fn sulfonate_ester_atoms() {
-    let groups = functional_groups(&read("CS(=O)(=O)OC")).unwrap();
+    let groups = functional_groups(&read("CS(=O)(=O)OC"));
     let atoms: Vec<usize> = groups[0].atoms.iter().map(|id| id.index()).collect();
     // The carbon on the sulfur, the carbon on the oxygen, the sulfur, the
     // two S=O oxygens, then the oxygen between the sulfur and the carbon.
@@ -272,7 +271,7 @@ fn structures_with_no_known_group_give_no_groups() {
     }
     // The ring is a group, but the nitrogen in it is not.
     let pyridine = read("c1ccncc1");
-    let groups = functional_groups(&pyridine).unwrap();
+    let groups = functional_groups(&pyridine);
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].kind, Arene);
 }
@@ -281,7 +280,6 @@ fn structures_with_no_known_group_give_no_groups() {
 fn atoms_are_the_carbons_then_the_rest() {
     let index = |input: &str| -> Vec<Vec<usize>> {
         functional_groups(&read(input))
-            .unwrap()
             .iter()
             .map(|group| group.atoms.iter().map(|id| id.index()).collect())
             .collect()

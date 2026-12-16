@@ -290,8 +290,8 @@ fn group_counts_agree_with_rdkit() {
             let (name, input) = (fields[0], fields[1]);
             let molecule = smiles::parse(input)
                 .unwrap_or_else(|e| panic!("{input}: {e}"))
-                .into_molecule();
-            let groups = functional_groups(&molecule).unwrap();
+                .into_checked();
+            let groups = functional_groups(&molecule);
             COUNTERS
                 .iter()
                 .zip(&fields[2..])

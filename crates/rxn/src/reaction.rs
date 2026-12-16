@@ -1,6 +1,6 @@
 //! A reaction: [`Reaction`].
 
-use mm_algo::{components, fragment};
+use mm_algo::components;
 use mm_core::{AtomId, AtomMap};
 use mm_parse::smiles::{self, ReactionSmiles, Smiles};
 use thiserror::Error;
@@ -302,9 +302,7 @@ fn species_of(part: &Smiles, role: Role) -> Result<Vec<Species>, ReactionError> 
                 .iter()
                 .map(|&atom| part.atom_class(atom).and_then(MapNumber::new))
                 .collect();
-            let part = fragment(molecule, atoms)
-                .checked()
-                .expect("a fragment keeps the hydrogen counts of the SMILES");
+            let part = molecule.fragment(atoms);
             Species::new(part, maps).map_err(|error| match error {
                 SpeciesError::DuplicateMap(map) => ReactionError::DuplicateMap(role, map),
                 SpeciesError::WrongAtomCount { .. } => {

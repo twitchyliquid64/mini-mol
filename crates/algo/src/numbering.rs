@@ -15,7 +15,7 @@
 //! substituents and their seniority determine which atom is 1. That is a
 //! nomenclature task.
 
-use mm_core::{AtomId, Element, Locants, Molecule, RingSystem, RingSystemId, UnknownHydrogens};
+use mm_core::{AtomId, CheckedMolecule, Element, Locants, Molecule, RingSystem, RingSystemId};
 
 /// A ring system that has a standard numbering.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,15 +151,10 @@ impl Parent {
 /// function does not. 3-ethyl-5-methylpyridine can therefore get its two
 /// locants in the opposite order.
 ///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is
-/// unknown. The direction of a numbering depends on which ring atoms have
-/// a hydrogen.
-pub fn ring_numberings(mol: &Molecule) -> Result<Vec<RingNumbering>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
-    let numberings = mol
-        .ring_systems()
+/// The molecule must be a [`CheckedMolecule`], because the direction of a
+/// numbering depends on which ring atoms have a hydrogen.
+pub fn ring_numberings(mol: &CheckedMolecule) -> Vec<RingNumbering> {
+    mol.ring_systems()
         .iter()
         .filter_map(|system| {
             let (parent, atoms) = PARENTS.iter().find_map(|parent| {
@@ -174,8 +169,7 @@ pub fn ring_numberings(mol: &Molecule) -> Result<Vec<RingNumbering>, UnknownHydr
                     .expect("a parent's locants and a mapping's atoms are each distinct"),
             })
         })
-        .collect();
-    Ok(numberings)
+        .collect()
 }
 
 /// Returns the atoms of `system` in the numbering order of `parent`, or

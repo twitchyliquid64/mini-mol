@@ -2,7 +2,7 @@
 //! labeler (`tests/data/cip_rdkit.tsv`, made by `tests/data/cip_rdkit.py`).
 
 use mm_algo::cip_labels;
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
 const DATA: &str = include_str!("data/cip_rdkit.tsv");
@@ -37,8 +37,8 @@ const DIFFERENCES: &[(&str, &str, &str)] = &[
 /// Returns the labels of `molecule` in the format of the data file: the
 /// position of each atom from 1 and its descriptor, sorted. A double bond
 /// gives a label for each of its atoms.
-fn labels(molecule: &Molecule) -> String {
-    let found = cip_labels(molecule).unwrap();
+fn labels(molecule: &CheckedMolecule) -> String {
+    let found = cip_labels(molecule);
     let centres = found
         .centres()
         .map(|(atom, label)| (atom.index() + 1, label.to_string()));
@@ -70,7 +70,7 @@ fn cases() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
 fn labels_agree_with_rdkit() {
     let found: Vec<(&str, &str, String, &str)> = cases()
         .map(|(name, input, rdkit)| {
-            let molecule = smiles::parse(input).unwrap().into_molecule();
+            let molecule = smiles::parse(input).unwrap().into_checked();
             (name, input, labels(&molecule), rdkit)
         })
         .filter(|(_, _, mine, rdkit)| mine != rdkit)

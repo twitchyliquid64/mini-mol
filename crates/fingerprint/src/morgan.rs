@@ -172,9 +172,7 @@ impl Morgan {
     fn features(&self, prepared: &Prepared, _hashed: bool) -> Vec<Feature> {
         let molecule = prepared.molecule();
         let options = &self.options;
-        let labels = options.chirality.then(|| {
-            cip_labels(molecule).expect("the prepared molecule has known hydrogen counts")
-        });
+        let labels = options.chirality.then(|| cip_labels(molecule));
         let invariants = self.atom_invariants(prepared);
         let bond_invariants: Vec<u32> = molecule
             .bonds()

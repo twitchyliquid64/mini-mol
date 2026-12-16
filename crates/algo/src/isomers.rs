@@ -1,7 +1,7 @@
 //! Finds how two molecules are related as isomers: [`relation`] and
 //! [`is_meso`].
 
-use mm_core::{AtomKind, Hydrogens, Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens};
+use mm_core::{AtomKind, CheckedMolecule, Hydrogens, Molecule, MoleculeBuilder, Neighbour};
 
 /// The relation between two molecules, as [`relation`] finds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -55,34 +55,29 @@ pub enum Relation {
 /// ```
 /// use mm_algo::{Relation, relation};
 ///
-/// let read = |smiles| mm_parse::smiles::parse(smiles).unwrap().into_molecule();
+/// let read = |smiles| mm_parse::smiles::molecule(smiles).unwrap();
 /// let l_alanine = read("N[C@@H](C)C(=O)O");
 /// let d_alanine = read("N[C@H](C)C(=O)O");
-/// assert_eq!(relation(&l_alanine, &d_alanine), Ok(Relation::Enantiomers));
-/// assert_eq!(relation(&read("CCCC"), &read("CC(C)C")), Ok(Relation::ConstitutionalIsomers));
+/// assert_eq!(relation(&l_alanine, &d_alanine), Relation::Enantiomers);
+/// assert_eq!(relation(&read("CCCC"), &read("CC(C)C")), Relation::ConstitutionalIsomers);
 /// ```
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom of either
-/// molecule is unknown ([`Molecule::check_hydrogens`]).
-pub fn relation(a: &Molecule, b: &Molecule) -> Result<Relation, UnknownHydrogens> {
-    let a = &effective(a)?;
-    let b = &effective(b)?;
+pub fn relation(a: &CheckedMolecule, b: &CheckedMolecule) -> Relation {
+    let a = &effective(a);
+    let b = &effective(b);
     if a.formula() != b.formula() || isotopes(a) != isotopes(b) {
-        return Ok(Relation::Unrelated);
+        return Relation::Unrelated;
     }
     if a.is_same_molecule(b) {
-        return Ok(Relation::Identical);
+        return Relation::Identical;
     }
     let flat = |mol: &Molecule| mol.without_stereo(|_| true, |_| true);
-    Ok(if !flat(a).is_same_molecule(&flat(b)) {
+    if !flat(a).is_same_molecule(&flat(b)) {
         Relation::ConstitutionalIsomers
     } else if mirror(a).is_same_molecule(b) {
         Relation::Enantiomers
     } else {
         Relation::Diastereomers
-    })
+    }
 }
 
 /// Returns whether `mol` is a meso compound: a molecule with stated
@@ -93,24 +88,19 @@ pub fn relation(a: &Molecule, b: &Molecule) -> Result<Relation, UnknownHydrogens
 /// stated centre is not meso. Meso-tartaric acid is meso. The two other
 /// stereoisomers of tartaric acid, and tartaric acid with no stated
 /// centre, are not.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is
-/// unknown ([`Molecule::check_hydrogens`]).
-pub fn is_meso(mol: &Molecule) -> Result<bool, UnknownHydrogens> {
-    let mol = effective(mol)?;
-    Ok(!mol.stereocentres().is_empty() && mirror(&mol).is_same_molecule(&mol))
+pub fn is_meso(mol: &CheckedMolecule) -> bool {
+    let mol = effective(mol);
+    !mol.stereocentres().is_empty() && mirror(&mol).is_same_molecule(&mol)
 }
 
 /// Returns `mol` without the stated configurations that give no
 /// stereoisomer.
-fn effective(mol: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let kept = mol.effective_stereo()?;
-    Ok(mol.without_stereo(
+fn effective(mol: &CheckedMolecule) -> CheckedMolecule {
+    let kept = mol.effective_stereo();
+    mol.without_stereo(
         |centre| !kept.centres().contains(&centre),
         |bond| !kept.bonds().contains(&bond),
-    ))
+    )
 }
 
 /// Returns the isotopes of the atoms of `mol` that state one, sorted.

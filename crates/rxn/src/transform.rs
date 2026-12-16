@@ -66,7 +66,7 @@
 
 use std::collections::HashSet;
 
-use mm_algo::{components, fragment};
+use mm_algo::components;
 use mm_core::{
     AromaticOrder, Atom, AtomId, AtomKind, AtomMap, BondEdit, BondMap, BondOrder, BondRef,
     CheckedMolecule, Element, Geometry, Hydrogens, Molecule, MoleculeBuilder, Neighbour,
@@ -1026,9 +1026,7 @@ impl Transform {
             .iter()
             .map(|(_, atoms)| {
                 let maps = atoms.iter().map(|&atom| maps[atom]).collect();
-                let part = fragment(&result, atoms)
-                    .checked()
-                    .expect("a fragment keeps the hydrogen counts");
+                let part = result.fragment(atoms);
                 Species::new(part, maps).ok()
             })
             .collect::<Option<Vec<Species>>>()?;

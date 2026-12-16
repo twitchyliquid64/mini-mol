@@ -1,19 +1,19 @@
 //! `relation` and `is_meso`, on molecules read from SMILES.
 
 use mm_algo::{CentreLabel, Relation, cip_labels, is_meso, relation};
-use mm_core::{Hydrogens, Molecule, MoleculeBuilder};
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
 use Relation::*;
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 fn related(a: &str, b: &str) -> Relation {
-    relation(&read(a), &read(b)).unwrap()
+    relation(&read(a), &read(b))
 }
 
 /// (2R,3R)-tartaric acid, written in two atom orders.
@@ -29,7 +29,7 @@ const MESO_AGAIN: &str = "O[C@H](C(=O)O)[C@@H](O)C(=O)O";
 fn the_tartaric_acids_have_the_expected_labels() {
     let labels = |input: &str| -> Vec<CentreLabel> {
         let mol = read(input);
-        let labels = cip_labels(&mol).unwrap();
+        let labels = cip_labels(&mol);
         mol.atoms()
             .filter_map(|atom| labels.centre(atom.id()))
             .collect()
@@ -53,12 +53,12 @@ fn tartaric_acids() {
 
 #[test]
 fn meso_tartaric_acid_is_meso() {
-    assert!(is_meso(&read(MESO)).unwrap());
-    assert!(is_meso(&read(MESO_AGAIN)).unwrap());
-    assert!(!is_meso(&read(RR)).unwrap());
-    assert!(!is_meso(&read(SS)).unwrap());
+    assert!(is_meso(&read(MESO)));
+    assert!(is_meso(&read(MESO_AGAIN)));
+    assert!(!is_meso(&read(RR)));
+    assert!(!is_meso(&read(SS)));
     // With no stated centre, the molecule is not meso.
-    assert!(!is_meso(&read("OC(=O)C(O)C(O)C(=O)O")).unwrap());
+    assert!(!is_meso(&read("OC(=O)C(O)C(O)C(=O)O")));
 }
 
 #[test]
@@ -66,15 +66,15 @@ fn cis_1_2_dimethylcyclohexane_is_meso_and_trans_is_not() {
     // The cis isomer is (1R,2S). The trans isomer is (1S,2S).
     let cis = "C[C@H]1CCCC[C@H]1C";
     let trans = "C[C@H]1CCCC[C@@H]1C";
-    assert!(is_meso(&read(cis)).unwrap());
-    assert!(!is_meso(&read(trans)).unwrap());
+    assert!(is_meso(&read(cis)));
+    assert!(!is_meso(&read(trans)));
     assert_eq!(related(cis, trans), Diastereomers);
 }
 
 #[test]
 fn a_centre_that_gives_no_stereoisomer_is_not_meso() {
     // The two methyl groups make both configurations the same molecule.
-    assert!(!is_meso(&read("C[C@H](C)O")).unwrap());
+    assert!(!is_meso(&read("C[C@H](C)O")));
     assert_eq!(related("C[C@H](C)O", "CC(C)O"), Identical);
     assert_eq!(related("C[C@H](C)O", "C[C@@H](C)O"), Identical);
 }
@@ -130,14 +130,4 @@ fn a_different_formula_charge_or_isotope_is_unrelated() {
 fn the_kekule_form_and_explicit_hydrogens_do_not_matter() {
     assert_eq!(related("c1ccccc1O", "OC1=CC=CC=C1"), Identical);
     assert_eq!(related("[H]C([H])([H])O", "CO"), Identical);
-}
-
-#[test]
-fn an_unknown_hydrogen_count_is_an_error() {
-    let mut b = MoleculeBuilder::new();
-    b.add_atom(mm_core::Element::Carbon);
-    let unknown = b.build(Hydrogens::AsStated).unwrap();
-    assert!(relation(&unknown, &read("C")).is_err());
-    assert!(relation(&read("C"), &unknown).is_err());
-    assert!(is_meso(&unknown).is_err());
 }

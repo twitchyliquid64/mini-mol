@@ -9,7 +9,7 @@ use mm_core::{AtomId, AtomMap, Molecule};
 /// order of their first atoms. A salt such as `[Na+].[Cl-]` has two
 /// components. An empty molecule has none.
 ///
-/// [`fragment`](crate::fragment) makes a molecule from a component.
+/// [`Molecule::fragment`] makes a molecule from a component.
 pub fn components(mol: &Molecule) -> Vec<Vec<AtomId>> {
     let mut seen = AtomMap::new(mol, false);
     mol.atoms()

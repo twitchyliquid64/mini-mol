@@ -18,8 +18,8 @@ use std::f64::consts::PI;
 use std::ops::{Deref, Range};
 
 use mm_core::{
-    Atom, AtomId, AtomRef, BondOrder, Element, Hybridisation, Hydrogens, Molecule, MoleculeBuilder,
-    Neighbour, UnknownHydrogens,
+    Atom, AtomId, AtomRef, BondOrder, CheckedMolecule, Element, Hybridisation, Hydrogens, Molecule,
+    MoleculeBuilder, Neighbour, UnknownHydrogens,
 };
 use thiserror::Error;
 
@@ -48,7 +48,12 @@ use crate::{Conformer, ConformerError, Grid, Point3, Positions, Vec3};
 /// assert_eq!(all.molecule().len(), 3);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct AllAtom<'a>(Conformer<'a>);
+pub struct AllAtom<'a> {
+    conformer: Conformer<'a>,
+    /// The molecule of the conformer. Every count is zero, so it is
+    /// checked.
+    molecule: &'a CheckedMolecule,
+}
 
 /// The error for a conformer that is not all-atom. The listed atoms have
 /// implicit hydrogens or an unknown hydrogen count.
@@ -74,8 +79,20 @@ impl<'a> AllAtom<'a> {
             .map(|atom| atom.id())
             .collect();
         match atoms.is_empty() {
-            true => Ok(AllAtom(conformer)),
+            true => Ok(AllAtom::checked(conformer)),
             false => Err(HydrogensNotAtoms { atoms }),
+        }
+    }
+
+    /// Wraps `conformer`, whose atoms each have a hydrogen count of zero.
+    fn checked(conformer: Conformer<'a>) -> AllAtom<'a> {
+        let molecule = conformer
+            .molecule()
+            .as_checked()
+            .expect("every atom has a hydrogen count of zero");
+        AllAtom {
+            conformer,
+            molecule,
         }
     }
 
@@ -107,12 +124,23 @@ impl<'a> AllAtom<'a> {
     /// assert_eq!(all_atom.position(water.molecule().atoms().next().unwrap().id()).z, 0.1);
     /// ```
     pub fn with_positions(&self, positions: &'a Positions) -> Result<AllAtom<'a>, ConformerError> {
-        self.0.with_positions(positions).map(AllAtom)
+        self.conformer
+            .with_positions(positions)
+            .map(|conformer| AllAtom {
+                conformer,
+                molecule: self.molecule,
+            })
     }
 
     /// Returns the conformer.
     pub fn conformer(&self) -> Conformer<'a> {
-        self.0
+        self.conformer
+    }
+
+    /// Returns the molecule. Every atom has a hydrogen count of zero, so
+    /// the molecule is checked.
+    pub fn molecule(&self) -> &'a CheckedMolecule {
+        self.molecule
     }
 }
 
@@ -120,7 +148,7 @@ impl<'a> Deref for AllAtom<'a> {
     type Target = Conformer<'a>;
 
     fn deref(&self) -> &Conformer<'a> {
-        &self.0
+        &self.conformer
     }
 }
 
@@ -156,7 +184,7 @@ impl WithHydrogens {
     pub fn all_atom(&self) -> AllAtom<'_> {
         let conformer = Conformer::new(&self.molecule, &self.positions)
             .expect("hydrogens were placed to show the stereo stated");
-        AllAtom(conformer)
+        AllAtom::checked(conformer)
     }
 }
 

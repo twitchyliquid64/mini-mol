@@ -24,8 +24,8 @@ use crate::{FunctionalGroup, GroupKind};
 /// use mm_algo::{compound_class, functional_groups};
 ///
 /// let class = |smiles| {
-///     let mol = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
-///     compound_class(&mol, &functional_groups(&mol).unwrap())
+///     let mol = mm_parse::smiles::molecule(smiles).unwrap();
+///     compound_class(&mol, &functional_groups(&mol))
 /// };
 /// assert_eq!(class("OCC(O)CO"), Some("triol"));
 /// assert_eq!(class("Cc1ccccc1"), Some("aromatic hydrocarbon"));

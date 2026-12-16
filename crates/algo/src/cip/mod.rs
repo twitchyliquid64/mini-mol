@@ -17,8 +17,7 @@ mod rules;
 use std::fmt;
 
 use mm_core::{
-    AtomId, AtomMap, BondId, BondMap, Geometry, Molecule, Neighbour, Tetrahedral, UnknownHydrogens,
-    Winding,
+    AtomId, AtomMap, BondId, BondMap, CheckedMolecule, Geometry, Neighbour, Tetrahedral, Winding,
 };
 
 use digraph::{Digraph, Kind, NodeId, ORIGIN, Prepared};
@@ -450,13 +449,7 @@ fn label_one(
 /// IUPAC recommendations with the corrections of Hanson et al. (2018).
 /// A configuration that needs a very large search, as can happen in large
 /// cage molecules, gets no label.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn cip_labels(molecule: &Molecule) -> Result<CipLabels, UnknownHydrogens> {
-    molecule.check_hydrogens()?;
+pub fn cip_labels(molecule: &CheckedMolecule) -> CipLabels {
     let prepared = Prepared::new(molecule);
     let centres = molecule
         .stereocentres()
@@ -504,5 +497,5 @@ pub fn cip_labels(molecule: &Molecule) -> Result<CipLabels, UnknownHydrogens> {
             }
         }
     }
-    Ok(labels)
+    labels
 }
