@@ -329,7 +329,7 @@ Calculate the descriptors of a molecule, with the definitions and values of RDKi
 use mm_descriptors::{Descriptors, QedWeights};
 
 let aspirin = mm_parse::smiles::molecule("CC(=O)Oc1ccccc1C(=O)O").unwrap();
-let d = Descriptors::new(&aspirin).unwrap();
+let d = Descriptors::new(&aspirin);
 
 assert!((d.molecular_weight().unwrap() - 180.159).abs() < 1e-3);
 assert_eq!((d.hbond_donors(), d.hbond_acceptors(), d.rotatable_bonds()), (1, 3, 2));
@@ -354,16 +354,16 @@ let canonical = |m: &mm_core::Molecule| smiles::write_canonical(m.as_checked().u
 // The standard form: metals disconnected, functional groups normalised,
 // and the strongest acid ionised first.
 let nitro = smiles::molecule("CN(=O)=O").unwrap();
-assert_eq!(canonical(&cleanup(&nitro, options).unwrap()), "C[N+]([O-])=O");
+assert_eq!(canonical(&cleanup(&nitro, options)), "C[N+]([O-])=O");
 
 // The super parent: the largest fragment, with no charge, no isotope and
 // no stereochemistry, as its canonical tautomer.
 let salt = smiles::molecule("[Na+].[O-]c1ccccn1").unwrap();
-assert_eq!(canonical(&super_parent(&salt, options).unwrap()), "O=c1cccc[nH]1");
+assert_eq!(canonical(&super_parent(&salt, options)), "O=c1cccc[nH]1");
 
 // Every tautomer, with its score. The canonical tautomer has the highest.
 let pyridinol = smiles::molecule("Oc1ccccn1").unwrap();
-let found = tautomers(&pyridinol, options).unwrap();
+let found = tautomers(&pyridinol, options);
 assert_eq!(found.molecules().len(), 3);
 assert_eq!(canonical(found.canonical()), "O=c1cccc[nH]1");
 ```
@@ -378,17 +378,17 @@ let canonical = |m: &mm_core::Molecule| smiles::write_canonical(m.as_checked().u
 
 // Lysine at pH 7.4: two ammonium groups and a carboxylate.
 let lysine = smiles::molecule("NCCCC[C@H](N)C(=O)O").unwrap();
-let found = protonate(&lysine, Ph::PHYSIOLOGICAL).unwrap();
+let found = protonate(&lysine, Ph::PHYSIOLOGICAL);
 assert_eq!(canonical(found.molecule()), "[NH3+]CCCC[C@H]([NH3+])C([O-])=O");
 
 // The first nitrogen of piperazine shifts the pKa of the second below 7.4.
 let piperazine = smiles::molecule("C1CNCCN1").unwrap();
-let found = protonate(&piperazine, Ph::PHYSIOLOGICAL).unwrap();
+let found = protonate(&piperazine, Ph::PHYSIOLOGICAL);
 assert_eq!(canonical(found.molecule()), "C1C[NH2+]CCN1");
 assert_eq!(found.sites().iter().filter(|s| s.is_charged()).count(), 1);
 
 // At pH 3, both nitrogens are protonated.
-let found = protonate(&piperazine, Ph::new(3.0).unwrap()).unwrap();
+let found = protonate(&piperazine, Ph::new(3.0).unwrap());
 assert_eq!(canonical(found.molecule()), "C1C[NH2+]CC[NH2+]1");
 ```
 

@@ -4,7 +4,7 @@
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
-use mm_core::{Molecule, UnknownHydrogens};
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_standardise::{
     StandardiseOptions, TautomerSearch, Tautomers, canonical_tautomer, cleanup, disconnect_metals,
@@ -48,10 +48,7 @@ pub struct TautomersArgs {
 }
 
 /// One operation of a sequence: its name and its function.
-type Step = (
-    &'static str,
-    fn(&Molecule) -> Result<Molecule, UnknownHydrogens>,
-);
+type Step = (&'static str, fn(&CheckedMolecule) -> CheckedMolecule);
 
 /// The operations of [`cleanup`], in order.
 const CLEANUP: [Step; 3] = [
@@ -89,22 +86,20 @@ fn steps(parent: Option<Parent>) -> Vec<Step> {
 /// Returns the name and the canonical SMILES of the molecule after each
 /// operation that gives `parent`. The first entry is the input. For the
 /// super parent, the last entry is the super parent of the input.
-fn stages(molecule: &Molecule, parent: Option<Parent>) -> Vec<(&'static str, String)> {
-    let known = "the SMILES reader knows every hydrogen count";
-    let name = |m: &Molecule| smiles::write_canonical(m.as_checked().expect(known));
-    let after: Vec<(&str, Molecule)> = steps(parent)
+fn stages(molecule: &CheckedMolecule, parent: Option<Parent>) -> Vec<(&'static str, String)> {
+    let name = smiles::write_canonical;
+    let after = steps(parent)
         .into_iter()
         .scan(molecule.clone(), |current, (step, operation)| {
-            *current = operation(current).expect(known);
-            Some((step, current.clone()))
-        })
-        .collect();
+            *current = operation(current);
+            Some((step, name(current)))
+        });
     let last = (parent == Some(Parent::Super)).then(|| {
-        let result = super_parent(molecule, StandardiseOptions::default()).expect(known);
+        let result = super_parent(molecule, StandardiseOptions::default());
         ("super_parent", name(&result))
     });
     std::iter::once(("input", name(molecule)))
-        .chain(after.iter().map(|(step, m)| (*step, name(m))))
+        .chain(after)
         .chain(last)
         .collect()
 }
@@ -123,14 +118,13 @@ fn table(stages: &[(&str, String)]) -> String {
 /// canonical SMILES. The canonical tautomer is first. The other tautomers
 /// follow, highest score first.
 fn tautomer_table(found: &Tautomers) -> String {
-    let known = "the SMILES reader knows every hydrogen count";
     let canonical = found.canonical();
     let mut rows: Vec<(bool, i32, String)> = found
         .molecules()
         .iter()
         .zip(found.scores())
         .map(|(tautomer, &score)| {
-            let name = smiles::write_canonical(tautomer.as_checked().expect(known));
+            let name = smiles::write_canonical(tautomer);
             (std::ptr::eq(tautomer, canonical), score, name)
         })
         .collect();
@@ -147,10 +141,10 @@ fn tautomer_table(found: &Tautomers) -> String {
 
 /// Reads the SMILES of the arguments. Prints the error and returns `None`
 /// if it is not valid.
-fn read(words: &[String]) -> Option<Molecule> {
+fn read(words: &[String]) -> Option<CheckedMolecule> {
     let input = words.join(" ");
     smiles::parse(&input)
-        .map(|parsed| parsed.into_molecule())
+        .map(|parsed| parsed.into_checked())
         .map_err(|e| eprintln!("error: {}", e.pointed(&input)))
         .ok()
 }
@@ -173,8 +167,7 @@ pub fn run_tautomers(args: TautomersArgs) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let options = StandardiseOptions::default();
-    let found =
-        tautomers(&molecule, options).expect("the SMILES reader knows every hydrogen count");
+    let found = tautomers(&molecule, options);
     print!("{}", tautomer_table(&found));
     let limit = match found.search() {
         TautomerSearch::Complete => return ExitCode::SUCCESS,
@@ -236,8 +229,7 @@ mod tests {
     #[test]
     fn the_canonical_tautomer_is_first() {
         let options = StandardiseOptions::default();
-        let table =
-            tautomer_table(&tautomers(&smiles::molecule("Oc1ccccn1").unwrap(), options).unwrap());
+        let table = tautomer_table(&tautomers(&smiles::molecule("Oc1ccccn1").unwrap(), options));
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines[0], "102  O=c1cccc[nH]1");
         assert_eq!(lines.len(), 3);

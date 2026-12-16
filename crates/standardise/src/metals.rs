@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use mm_core::{
-    Atom, AtomId, AtomMap, AtomRef, BondEdit, BondMap, Element, Hydrogens, Molecule,
-    MoleculeBuilder, UnknownHydrogens,
+    Atom, AtomId, AtomMap, AtomRef, BondEdit, BondMap, CheckedMolecule, Element, Hydrogens,
+    MoleculeBuilder,
 };
 use mm_parse::smarts;
 use mm_query::{MatchOptions, Query, Target};
@@ -106,17 +106,12 @@ fn is_over_valent(atom: AtomRef<'_>) -> bool {
 ///
 /// If a non-metal was bonded to two metals and gives charge to only one,
 /// that metal is selected in canonical order
-/// ([`Molecule::canonical_ranking`]). RDKit uses the order of the atoms.
+/// ([`CheckedMolecule::canonical_ranking`]). RDKit uses the order of the atoms.
 ///
 /// The atoms stay in the same order. Plain hydrogen atoms become hydrogen
 /// counts. A centre that loses a bond loses its configuration.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn disconnect_metals(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_checked();
+pub fn disconnect_metals(molecule: &CheckedMolecule) -> CheckedMolecule {
+    let folded = molecule.fold_hydrogens().into_checked();
     let target = Target::new(&folded);
 
     let mut removed: BondMap<bool> = BondMap::new(&folded, false);
@@ -138,7 +133,7 @@ pub fn disconnect_metals(molecule: &Molecule) -> Result<Molecule, UnknownHydroge
         }
     }
     if cuts.is_empty() {
-        return Ok(folded.into_molecule());
+        return folded;
     }
 
     // The order of the atoms matters only if an atom must select one of
@@ -203,9 +198,9 @@ pub fn disconnect_metals(molecule: &Molecule) -> Result<Molecule, UnknownHydroge
             false => BondEdit::Keep,
         },
     );
-    Ok(builder
-        .build(Hydrogens::AsStated)
-        .expect("a copy of a valid molecule with fewer bonds"))
+    builder
+        .build_checked(Hydrogens::AsStated)
+        .expect("a copy of a valid checked molecule with fewer bonds and new counts")
 }
 
 /// The charges that follow from the removal of bonds from one non-metal

@@ -254,6 +254,9 @@ impl CheckedMolecule {
             .iter()
             .map(|index| index.map(|atom| AtomId(best.rank[atom])))
             .collect();
+        let molecule = molecule
+            .checked()
+            .expect("the canonical form has the known counts of a checked molecule");
         Canonical { molecule, map }
     }
 }
@@ -262,18 +265,26 @@ impl CheckedMolecule {
 /// [`Molecule::canonical_form`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Canonical {
-    molecule: Molecule,
+    molecule: CheckedMolecule,
     map: AtomMap<Option<AtomId>>,
 }
 
 impl Canonical {
-    /// Returns the molecule in canonical order.
-    pub fn molecule(&self) -> &Molecule {
+    /// Returns the molecule in canonical order. Every atom has a known
+    /// hydrogen count.
+    pub fn molecule(&self) -> &CheckedMolecule {
         &self.molecule
     }
 
-    /// Returns the molecule in canonical order, and discards the map.
+    /// Returns the molecule in canonical order, and discards the map and
+    /// the check of the hydrogen counts.
     pub fn into_molecule(self) -> Molecule {
+        self.molecule.into_molecule()
+    }
+
+    /// Returns the molecule in canonical order with its check of the
+    /// hydrogen counts, and discards the map.
+    pub fn into_checked(self) -> CheckedMolecule {
         self.molecule
     }
 

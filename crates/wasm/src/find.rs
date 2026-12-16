@@ -46,18 +46,14 @@ pub fn find(pattern: &str, input: &str, all: bool, stereo: bool) -> Json {
         }
     };
     let molecule = match smiles::parse(input) {
-        Ok(parsed) => parsed.into_molecule(),
+        Ok(parsed) => parsed.into_checked(),
         Err(e) => {
             let mut report = smiles_error(input, &e);
             report.push("part", "smiles");
             return report;
         }
     };
-    let target = Target::new(
-        molecule
-            .as_checked()
-            .expect("the SMILES parser sets every hydrogen count"),
-    );
+    let target = Target::new(&molecule);
     let options = MatchOptions {
         uniqueness: if all {
             Uniqueness::Mapping

@@ -21,15 +21,13 @@ pub struct DescriptorsArgs {
 pub fn run(args: DescriptorsArgs) -> ExitCode {
     let input = args.smiles.join(" ");
     let molecule = match smiles::parse(&input) {
-        Ok(parsed) => parsed.into_molecule(),
+        Ok(parsed) => parsed.into_checked(),
         Err(e) => {
             eprintln!("error: {}", e.pointed(&input));
             return ExitCode::FAILURE;
         }
     };
-    let entries = Descriptors::new(&molecule)
-        .expect("the SMILES reader knows every hydrogen count")
-        .entries();
+    let entries = Descriptors::new(&molecule).entries();
     if args.json {
         println!("{}", json(&entries));
     } else {
@@ -71,8 +69,8 @@ mod tests {
     use super::*;
 
     fn entries(input: &str) -> Vec<Entry> {
-        let molecule = smiles::parse(input).unwrap().into_molecule();
-        Descriptors::new(&molecule).unwrap().entries()
+        let molecule = smiles::parse(input).unwrap().into_checked();
+        Descriptors::new(&molecule).entries()
     }
 
     #[test]

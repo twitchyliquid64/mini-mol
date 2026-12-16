@@ -1,6 +1,6 @@
 //! The sequences of operations: [`cleanup`] and the parents.
 
-use mm_core::{Atom, Molecule, UnknownHydrogens};
+use mm_core::{Atom, CheckedMolecule};
 
 use crate::{
     StandardiseOptions, canonical_tautomer, disconnect_metals, largest_fragment, normalise,
@@ -31,17 +31,9 @@ use crate::{
 /// The operation is not idempotent for every input, and `Cleanup` of RDKit
 /// is not either. [`reionise`] can move a hydrogen between two carbon acids
 /// each time it is applied.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn cleanup(
-    molecule: &Molecule,
-    options: StandardiseOptions,
-) -> Result<Molecule, UnknownHydrogens> {
-    let disconnected = disconnect_metals(molecule)?;
-    let normalised = normalise(&disconnected, options)?;
+pub fn cleanup(molecule: &CheckedMolecule, options: StandardiseOptions) -> CheckedMolecule {
+    let disconnected = disconnect_metals(molecule);
+    let normalised = normalise(&disconnected, options);
     reionise(&normalised)
 }
 
@@ -49,16 +41,8 @@ pub fn cleanup(
 /// standard form. This is the `FragmentParent` of RDKit.
 ///
 /// The steps are [`cleanup`], then [`largest_fragment`].
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn fragment_parent(
-    molecule: &Molecule,
-    options: StandardiseOptions,
-) -> Result<Molecule, UnknownHydrogens> {
-    largest_fragment(&cleanup(molecule, options)?, options)
+pub fn fragment_parent(molecule: &CheckedMolecule, options: StandardiseOptions) -> CheckedMolecule {
+    largest_fragment(&cleanup(molecule, options), options)
 }
 
 /// Returns the charge parent of `molecule`: its fragment parent with the
@@ -66,16 +50,8 @@ pub fn fragment_parent(
 ///
 /// The steps are [`fragment_parent`], then [`uncharge`], then [`cleanup`]
 /// again.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn charge_parent(
-    molecule: &Molecule,
-    options: StandardiseOptions,
-) -> Result<Molecule, UnknownHydrogens> {
-    let uncharged = uncharge(&fragment_parent(molecule, options)?)?;
+pub fn charge_parent(molecule: &CheckedMolecule, options: StandardiseOptions) -> CheckedMolecule {
+    let uncharged = uncharge(&fragment_parent(molecule, options));
     cleanup(&uncharged, options)
 }
 
@@ -84,16 +60,8 @@ pub fn charge_parent(
 ///
 /// The steps are [`cleanup`], then [`canonical_tautomer`], then
 /// [`cleanup`] again.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn tautomer_parent(
-    molecule: &Molecule,
-    options: StandardiseOptions,
-) -> Result<Molecule, UnknownHydrogens> {
-    let tautomer = canonical_tautomer(&cleanup(molecule, options)?, options)?;
+pub fn tautomer_parent(molecule: &CheckedMolecule, options: StandardiseOptions) -> CheckedMolecule {
+    let tautomer = canonical_tautomer(&cleanup(molecule, options), options);
     cleanup(&tautomer, options)
 }
 
@@ -111,18 +79,10 @@ pub fn tautomer_parent(
 /// 4. [`canonical_tautomer`].
 /// 5. [`cleanup`], two times, as in RDKit.
 ///
-/// With [`Molecule::is_same_molecule`] or a canonical SMILES, the result
+/// With [`is_same_molecule`](mm_core::Molecule::is_same_molecule) or a canonical SMILES, the result
 /// is a key that finds the same compound in different sources.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn super_parent(
-    molecule: &Molecule,
-    options: StandardiseOptions,
-) -> Result<Molecule, UnknownHydrogens> {
-    let parent = charge_parent(molecule, options)?;
+pub fn super_parent(molecule: &CheckedMolecule, options: StandardiseOptions) -> CheckedMolecule {
+    let parent = charge_parent(molecule, options);
     let plain = parent
         .with_atoms(|atom| {
             Some(Atom {
@@ -130,9 +90,11 @@ pub fn super_parent(
                 ..*atom
             })
         })
-        .without_stereo(|_| true, |_| true);
+        .without_stereo(|_| true, |_| true)
+        .checked()
+        .expect("the removal of isotopes keeps the hydrogen counts");
     // RDKit applies the cleanup two times: one time in its tautomer parent
     // and one time as the last step of the super parent.
-    let tautomer = cleanup(&canonical_tautomer(&plain, options)?, options)?;
+    let tautomer = cleanup(&canonical_tautomer(&plain, options), options);
     cleanup(&tautomer, options)
 }

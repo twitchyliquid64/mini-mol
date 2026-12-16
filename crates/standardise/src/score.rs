@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-use mm_core::{AtomId, BondOrder, CheckedMolecule, Element, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, BondOrder, CheckedMolecule, Element, Molecule};
 use mm_parse::smarts;
 use mm_query::{MatchOptions, Query, Target};
 
@@ -48,18 +48,7 @@ static COMPILED: LazyLock<Vec<(Query, i32)>> = LazyLock::new(|| {
 /// gets no score, as in RDKit. The rings are the relevant cycles
 /// ([`Molecule::rings`]), and RDKit uses its smallest set of smallest
 /// rings. The two sets differ only in cages.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn tautomer_score(molecule: &Molecule) -> Result<i32, UnknownHydrogens> {
-    Ok(checked_tautomer_score(molecule.as_checked()?))
-}
-
-/// Returns the [`tautomer_score`] of a molecule whose hydrogen counts are
-/// known.
-pub(crate) fn checked_tautomer_score(molecule: &CheckedMolecule) -> i32 {
+pub fn tautomer_score(molecule: &CheckedMolecule) -> i32 {
     let folded = molecule.fold_hydrogens().into_checked();
     let target = Target::new(&folded);
     rings(&target) + substructures(&target) + hetero_hydrogens(&folded)
@@ -136,7 +125,7 @@ mod tests {
     use super::*;
 
     fn score(input: &str) -> i32 {
-        tautomer_score(&smiles::parse(input).unwrap().into_molecule()).unwrap()
+        tautomer_score(&smiles::molecule(input).unwrap())
     }
 
     #[test]

@@ -21,7 +21,7 @@ pub fn run(args: SmilesArgs) -> ExitCode {
     let input = args.smiles.join(" ");
     match smiles::parse(&input) {
         Ok(parsed) if args.canonical => {
-            println!("{}", canonical(parsed.molecule()));
+            println!("{}", smiles::write_canonical(parsed.molecule()));
             ExitCode::SUCCESS
         }
         Ok(parsed) => {
@@ -33,14 +33,6 @@ pub fn run(args: SmilesArgs) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-/// Returns the canonical SMILES of `mol`.
-fn canonical(mol: &Molecule) -> String {
-    smiles::write_canonical(
-        mol.as_checked()
-            .expect("the SMILES reader knows every hydrogen count"),
-    )
 }
 
 /// Returns a description of the molecule, one fact per line.
@@ -55,7 +47,7 @@ fn describe(parsed: &Smiles) -> String {
     if let Some(name) = parsed.name() {
         line("name", name.to_owned());
     }
-    line("canonical", canonical(mol));
+    line("canonical", smiles::write_canonical(mol));
     line("formula", formula.to_string());
     line("weight", format!("{:.2} g/mol", formula.weight()));
     if formula.charge() != 0 {

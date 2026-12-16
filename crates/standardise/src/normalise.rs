@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use mm_algo::components;
-use mm_core::{CheckedMolecule, Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens};
+use mm_core::{CheckedMolecule, Hydrogens, MoleculeBuilder};
 use mm_parse::smiles;
 use mm_rxn::{Species, Transform};
 
@@ -89,24 +89,16 @@ const MAX_APPLICATIONS: usize = 20;
 /// are in the order of their first atoms. Plain hydrogen atoms become
 /// hydrogen counts. A centre or a double bond keeps its configuration
 /// unless a rule changes its bonds, as [`Transform::run`] describes.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn normalise(
-    molecule: &Molecule,
-    options: StandardiseOptions,
-) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_checked();
+pub fn normalise(molecule: &CheckedMolecule, options: StandardiseOptions) -> CheckedMolecule {
+    let folded = molecule.fold_hydrogens().into_checked();
     let mut builder = MoleculeBuilder::new();
     for atoms in components(&folded) {
         let component = folded.fragment(&atoms);
         builder.append(&normalise_component(component, options), |atom| Some(*atom));
     }
-    Ok(builder
-        .build(Hydrogens::AsStated)
-        .expect("each component is a valid molecule"))
+    builder
+        .build_checked(Hydrogens::AsStated)
+        .expect("each component is a valid checked molecule")
 }
 
 /// Applies the rules to one connected component, as [`normalise`]

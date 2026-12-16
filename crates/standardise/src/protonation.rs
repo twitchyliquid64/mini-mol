@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::LazyLock;
 
 use mm_algo::Pka;
-use mm_core::{AtomId, AtomMap, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, AtomMap, CheckedMolecule, Molecule};
 use mm_query::{MatchOptions, Query, Target, Uniqueness};
 
 use crate::charges::{moved, pattern};
@@ -161,18 +161,18 @@ impl SiteState {
 /// and the state of each ionisable site.
 #[derive(Debug, Clone)]
 pub struct Protonation {
-    molecule: Molecule,
+    molecule: CheckedMolecule,
     sites: Vec<SiteState>,
 }
 
 impl Protonation {
     /// Returns the molecule in its main protonation state.
-    pub fn molecule(&self) -> &Molecule {
+    pub fn molecule(&self) -> &CheckedMolecule {
         &self.molecule
     }
 
     /// Returns the molecule in its main protonation state.
-    pub fn into_molecule(self) -> Molecule {
+    pub fn into_molecule(self) -> CheckedMolecule {
         self.molecule
     }
 
@@ -211,20 +211,22 @@ static GROUPS: LazyLock<Vec<Group>> = LazyLock::new(|| {
 /// The sites are in the order of their atoms. Each [`AtomId`] refers to the
 /// molecule after its plain hydrogen atoms become hydrogen counts, which is
 /// the input molecule if it has no plain hydrogen atoms.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn ionisable_sites(molecule: &Molecule) -> Result<Vec<IonisableSite>, UnknownHydrogens> {
-    let neutral = mm_algo::neutralise(&molecule.fold_hydrogens()?.into_molecule());
-    Ok(sites_of(&neutral))
+pub fn ionisable_sites(molecule: &CheckedMolecule) -> Vec<IonisableSite> {
+    sites_of(&neutral(molecule))
+}
+
+/// Returns the neutral form ([`mm_algo::neutralise`]) of `molecule` after
+/// its plain hydrogen atoms become hydrogen counts.
+fn neutral(molecule: &CheckedMolecule) -> CheckedMolecule {
+    mm_algo::neutralise(molecule.fold_hydrogens().molecule())
+        .checked()
+        .expect("neutralise changes only known counts, to other known counts")
 }
 
 /// Returns the ionisable sites of `neutral`, a molecule in its neutral form
 /// with known hydrogen counts.
-fn sites_of(neutral: &Molecule) -> Vec<IonisableSite> {
-    let target = Target::new(neutral.as_checked().expect("the hydrogen counts are known"));
+fn sites_of(neutral: &CheckedMolecule) -> Vec<IonisableSite> {
+    let target = Target::new(neutral);
     let mut found: Vec<(AtomId, usize)> = GROUPS
         .iter()
         .enumerate()
@@ -305,13 +307,8 @@ fn sites_of(neutral: &Molecule) -> Vec<IonisableSite> {
 ///
 /// The atoms stay in the same order. Plain hydrogen atoms become hydrogen
 /// counts.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn protonate(molecule: &Molecule, ph: Ph) -> Result<Protonation, UnknownHydrogens> {
-    let neutral = mm_algo::neutralise(&molecule.fold_hydrogens()?.into_molecule());
+pub fn protonate(molecule: &CheckedMolecule, ph: Ph) -> Protonation {
+    let neutral = neutral(molecule);
     let sites = sites_of(&neutral);
     let titration = Titration::new(&neutral, &sites);
     let charged = titration.run(ph);
@@ -337,10 +334,10 @@ pub fn protonate(molecule: &Molecule, ph: Ph) -> Result<Protonation, UnknownHydr
             charged,
         })
         .collect();
-    Ok(Protonation {
+    Protonation {
         molecule,
         sites: states,
-    })
+    }
 }
 
 /// The sites of a molecule, and the number of bonds between each pair of
@@ -357,7 +354,7 @@ struct Titration<'s> {
 }
 
 impl<'s> Titration<'s> {
-    fn new(molecule: &Molecule, sites: &'s [IonisableSite]) -> Titration<'s> {
+    fn new(molecule: &CheckedMolecule, sites: &'s [IonisableSite]) -> Titration<'s> {
         let bonds = sites
             .iter()
             .map(|site| {
@@ -366,9 +363,7 @@ impl<'s> Titration<'s> {
             })
             .collect();
         let ranks = if sites.len() > 1 {
-            let ranking = molecule
-                .canonical_ranking()
-                .expect("the hydrogen counts are known");
+            let ranking = molecule.canonical_ranking();
             sites.iter().map(|site| ranking.rank(site.atom)).collect()
         } else {
             vec![0; sites.len()]

@@ -11,7 +11,7 @@ use mm_standardise::{StandardiseOptions, TautomerSearch, canonical_tautomer, tau
 
 /// Returns the canonical SMILES of each tautomer of `input`.
 fn found(input: &str) -> BTreeSet<String> {
-    let result = tautomers(&parse(input), StandardiseOptions::default()).unwrap();
+    let result = tautomers(&parse(input), StandardiseOptions::default());
     assert_eq!(result.search(), TautomerSearch::Complete, "{input}");
     result
         .molecules()
@@ -100,10 +100,10 @@ fn every_tautomer_has_the_same_canonical_tautomer() {
     let options = StandardiseOptions::default();
     let mut failures = Vec::new();
     for (input, _) in tautomer_rows() {
-        let all = tautomers(&parse(input), options).unwrap();
+        let all = tautomers(&parse(input), options);
         let expected = smiles::write_canonical(all.canonical().as_checked().unwrap());
         for tautomer in all.molecules() {
-            let got = canonical_tautomer(tautomer, options).unwrap();
+            let got = canonical_tautomer(tautomer, options);
             let got = smiles::write_canonical(got.as_checked().unwrap());
             if got != expected {
                 failures.push(format!(

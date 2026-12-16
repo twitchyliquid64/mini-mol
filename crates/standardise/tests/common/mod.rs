@@ -4,7 +4,7 @@
 // Each test binary that includes this uses only some of it.
 #![allow(dead_code)]
 
-use mm_core::{Molecule, UnknownHydrogens};
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_standardise::{
     FragmentChoice, StandardiseOptions, canonical_tautomer, charge_parent, cleanup,
@@ -49,7 +49,7 @@ fn all_rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)
 }
 
 /// Applies the operation with the name `operation` to `molecule`.
-pub fn apply(operation: &str, molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
+pub fn apply(operation: &str, molecule: &CheckedMolecule) -> CheckedMolecule {
     let options = StandardiseOptions::default();
     match operation {
         "remove_fragments" => remove_fragments(molecule),
@@ -75,8 +75,8 @@ pub fn apply(operation: &str, molecule: &Molecule) -> Result<Molecule, UnknownHy
     }
 }
 
-pub fn parse(input: &str) -> Molecule {
+pub fn parse(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|error| panic!("{input}: {error}"))
-        .into_molecule()
+        .into_checked()
 }

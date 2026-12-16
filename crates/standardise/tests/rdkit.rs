@@ -287,8 +287,8 @@ fn every_operation_agrees_with_rdkit() {
     let mut count = 0;
     for (operation, input, expected) in rows() {
         count += 1;
-        let got = apply(operation, &parse(input)).unwrap();
-        let name = smiles::write_canonical(got.as_checked().unwrap());
+        let got = apply(operation, &parse(input));
+        let name = smiles::write_canonical(&got);
         let known = DIFFERENCES
             .iter()
             .position(|&(op, from, _, _)| (op, from) == (operation, input));

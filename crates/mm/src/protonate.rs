@@ -4,7 +4,6 @@
 use std::process::ExitCode;
 
 use clap::Args;
-use mm_core::Molecule;
 use mm_parse::smiles;
 use mm_standardise::{IonisableKind, Ph, Protonation, protonate};
 
@@ -33,14 +32,13 @@ fn parse_ph(text: &str) -> Result<Ph, String> {
 pub fn run(args: ProtonateArgs) -> ExitCode {
     let input = args.smiles.join(" ");
     let molecule = match smiles::parse(&input) {
-        Ok(parsed) => parsed.into_molecule(),
+        Ok(parsed) => parsed.into_checked(),
         Err(e) => {
             eprintln!("error: {}", e.pointed(&input));
             return ExitCode::FAILURE;
         }
     };
-    let found =
-        protonate(&molecule, args.ph).expect("the SMILES reader knows every hydrogen count");
+    let found = protonate(&molecule, args.ph);
     print!("{}", describe(&found, args.sites));
     ExitCode::SUCCESS
 }
@@ -50,12 +48,8 @@ pub fn run(args: ProtonateArgs) -> ExitCode {
 /// atom, the kind of the site, the pKa with the shifts from the other
 /// charges, the charged fraction at the pH, and the group.
 fn describe(found: &Protonation, sites: bool) -> String {
-    let molecule: &Molecule = found.molecule();
-    let name = smiles::write_canonical(
-        molecule
-            .as_checked()
-            .expect("the result has known hydrogen counts"),
-    );
+    let molecule = found.molecule();
+    let name = smiles::write_canonical(molecule);
     let rows = found.sites().iter().filter(|_| sites).map(|state| {
         let site = state.site();
         let atom = molecule.atom(site.atom());
@@ -84,8 +78,8 @@ mod tests {
     use super::*;
 
     fn described(input: &str, ph: f64, sites: bool) -> String {
-        let molecule = smiles::parse(input).unwrap().into_molecule();
-        describe(&protonate(&molecule, Ph::new(ph).unwrap()).unwrap(), sites)
+        let molecule = smiles::molecule(input).unwrap();
+        describe(&protonate(&molecule, Ph::new(ph).unwrap()), sites)
     }
 
     #[test]

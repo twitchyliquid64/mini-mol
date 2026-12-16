@@ -61,7 +61,7 @@ impl Descriptors {
     /// use mm_descriptors::{Descriptors, Value};
     ///
     /// let ethanol = mm_parse::smiles::molecule("CCO")?;
-    /// let entries = Descriptors::new(&ethanol)?.entries();
+    /// let entries = Descriptors::new(&ethanol).entries();
     /// let donors = entries.iter().find(|e| e.name == "hbond_donors").unwrap();
     /// assert_eq!(donors.value, Value::Integer(1));
     /// # Ok::<(), Box<dyn std::error::Error>>(())

@@ -173,14 +173,7 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         ("input", input.into()),
         ("name", parsed.name().into()),
         ("smiles", smiles::write(mol).into()),
-        (
-            "canonical",
-            smiles::write_canonical(
-                mol.as_checked()
-                    .expect("SMILES states or infers every hydrogen count"),
-            )
-            .into(),
-        ),
+        ("canonical", smiles::write_canonical(mol).into()),
         (
             "formula",
             Json::object([
@@ -237,8 +230,8 @@ fn report(input: &str, parsed: &Smiles) -> Json {
 /// Returns every descriptor of `mol` as one object, with the names that
 /// [`Descriptors::entries`] gives them, in the same order. An unknown value
 /// is `null`.
-fn descriptors(mol: &Molecule) -> Json {
-    let descriptors = Descriptors::new(mol).expect("SMILES states or infers every hydrogen count");
+fn descriptors(mol: &CheckedMolecule) -> Json {
+    let descriptors = Descriptors::new(mol);
     let members = descriptors.entries().into_iter().map(|entry| {
         let value = match entry.value {
             Value::Integer(n) => Json::Int(n),

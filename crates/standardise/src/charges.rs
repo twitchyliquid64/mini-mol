@@ -5,8 +5,8 @@ use std::cell::LazyCell;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use mm_core::{Atom, AtomId, AtomMap, Element, Molecule};
-use mm_core::{CanonicalRanking, UnknownHydrogens};
+use mm_core::CanonicalRanking;
+use mm_core::{Atom, AtomId, AtomMap, CheckedMolecule, Element, Molecule};
 use mm_parse::smarts;
 use mm_query::{MatchOptions, Query, Target};
 
@@ -133,13 +133,8 @@ fn changed(atom: Atom, charge: i8, hydrogens: i8) -> Atom {
 ///
 /// The atoms stay in the same order. Plain hydrogen atoms become hydrogen
 /// counts.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_checked();
+pub fn uncharge(molecule: &CheckedMolecule) -> CheckedMolecule {
+    let folded = molecule.fold_hydrogens().into_checked();
     let target = Target::new(&folded);
     // Each pattern is one atom, so each match is one atom. A wildcard is
     // never a site: it keeps its charge and its hydrogen count.
@@ -241,7 +236,10 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
             }
         }
     }
-    Ok(folded.with_atoms(|atom| Some(atoms[atom.id()])))
+    folded
+        .with_atoms(|atom| Some(atoms[atom.id()]))
+        .checked()
+        .expect("a changed count is a known count plus or minus one")
 }
 
 /// Returns `molecule` with its hydrogens moved so that the strongest acids
@@ -271,13 +269,8 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
 ///
 /// The atoms stay in the same order. Plain hydrogen atoms become hydrogen
 /// counts.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn reionise(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_molecule();
+pub fn reionise(molecule: &CheckedMolecule) -> CheckedMolecule {
+    let folded = molecule.fold_hydrogens().into_checked();
     let start = total_charge(&folded);
     let mut current = corrected(&folded);
 
@@ -304,44 +297,46 @@ pub fn reionise(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
         }
         current = moved(&current, [(acid, -1), (base, 1)]);
     }
-    Ok(current)
+    current
 }
 
 /// Returns `molecule` with the charge corrections made.
-fn corrected(molecule: &Molecule) -> Molecule {
-    let target = Target::new(
-        molecule
-            .as_checked()
-            .expect("the hydrogen counts are known"),
-    );
+fn corrected(molecule: &CheckedMolecule) -> CheckedMolecule {
+    let target = Target::new(molecule);
     let mut atoms: AtomMap<Atom> = molecule.atoms().map(|atom| *atom).collect();
     for (pattern, charge) in CORRECTIONS.iter() {
         for found in pattern.matches(&target, MatchOptions::default()) {
             atoms[found.atoms()[0]].charge = *charge;
         }
     }
-    molecule.with_atoms(|atom| Some(atoms[atom.id()]))
+    molecule
+        .with_atoms(|atom| Some(atoms[atom.id()]))
+        .checked()
+        .expect("a correction changes only charges")
 }
 
 /// Returns `molecule` after each atom of `moves` gains (`1`) or loses
 /// (`-1`) one hydrogen as H⁺. The charge of the atom changes by the same
 /// number.
 pub(crate) fn moved(
-    molecule: &Molecule,
+    molecule: &CheckedMolecule,
     moves: impl IntoIterator<Item = (AtomId, i8)>,
-) -> Molecule {
+) -> CheckedMolecule {
     let mut atoms: AtomMap<Atom> = molecule.atoms().map(|atom| *atom).collect();
     for (id, by) in moves {
         atoms[id] = changed(atoms[id], by, by);
     }
-    molecule.with_atoms(|atom| Some(atoms[atom.id()]))
+    molecule
+        .with_atoms(|atom| Some(atoms[atom.id()]))
+        .checked()
+        .expect("a changed count is a known count plus or minus one")
 }
 
 /// Finds the strongest acid of `molecule` that has its hydrogen.
 ///
 /// Returns the position of the acid in [`ACIDS`] and the atom with the
 /// hydrogen, or `None` if no acid pattern matches.
-fn strongest_protonated(molecule: &Molecule) -> Option<(usize, AtomId)> {
+fn strongest_protonated(molecule: &CheckedMolecule) -> Option<(usize, AtomId)> {
     let site = Site::new(molecule);
     ACIDS
         .iter()
@@ -353,7 +348,7 @@ fn strongest_protonated(molecule: &Molecule) -> Option<(usize, AtomId)> {
 ///
 /// Returns the position of the acid in [`ACIDS`] and the negative atom, or
 /// `None` if no base pattern matches.
-fn weakest_ionised(molecule: &Molecule) -> Option<(usize, AtomId)> {
+fn weakest_ionised(molecule: &CheckedMolecule) -> Option<(usize, AtomId)> {
     let site = Site::new(molecule);
     ACIDS
         .iter()
@@ -369,18 +364,10 @@ struct Site<'m> {
 }
 
 impl<'m> Site<'m> {
-    fn new(molecule: &'m Molecule) -> Site<'m> {
+    fn new(molecule: &'m CheckedMolecule) -> Site<'m> {
         Site {
-            target: Target::new(
-                molecule
-                    .as_checked()
-                    .expect("the hydrogen counts are known"),
-            ),
-            ranking: LazyCell::new(Box::new(|| {
-                molecule
-                    .canonical_ranking()
-                    .expect("the hydrogen counts are known")
-            })),
+            target: Target::new(molecule),
+            ranking: LazyCell::new(Box::new(|| molecule.canonical_ranking())),
         }
     }
 

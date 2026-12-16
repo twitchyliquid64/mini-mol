@@ -3,7 +3,7 @@
 use std::process::ExitCode;
 
 use clap::Args;
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::{smarts, smiles};
 use mm_query::{Match, MatchOptions, Query, Stereo, Target, Uniqueness};
 
@@ -36,7 +36,7 @@ pub fn run(args: MatchArgs) -> ExitCode {
     };
     let input = args.smiles.join(" ");
     let molecule = match smiles::parse(&input) {
-        Ok(parsed) => parsed.into_molecule(),
+        Ok(parsed) => parsed.into_checked(),
         Err(e) => {
             eprintln!("error: {}", e.pointed(&input));
             return ExitCode::FAILURE;
@@ -61,12 +61,8 @@ pub fn run(args: MatchArgs) -> ExitCode {
 
 /// Returns the number of matches, and then each match on its own line: the
 /// molecule atom of each pattern atom, in the order of the pattern.
-fn describe(query: &Query, molecule: &Molecule, options: MatchOptions) -> String {
-    let target = Target::new(
-        molecule
-            .as_checked()
-            .expect("the SMILES parser sets every hydrogen count"),
-    );
+fn describe(query: &Query, molecule: &CheckedMolecule, options: MatchOptions) -> String {
+    let target = Target::new(molecule);
     let matches: Vec<Match> = query.matches(&target, options).collect();
     let header = match matches.len() {
         0 => "no matches".to_owned(),

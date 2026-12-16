@@ -5,7 +5,7 @@ use std::ops::ControlFlow;
 use std::sync::LazyLock;
 
 use mm_algo::components;
-use mm_core::{AtomId, Element, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, CheckedMolecule, Element, Molecule};
 use mm_parse::{smarts, smiles};
 use mm_query::{Query, Target};
 
@@ -41,14 +41,9 @@ static PATTERNS: LazyLock<Vec<Query>> = LazyLock::new(|| {
 ///
 /// The kept atoms stay in the same order. Plain hydrogen atoms become
 /// hydrogen counts.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn remove_fragments(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_molecule();
-    let parts: Vec<(Vec<AtomId>, Molecule)> = components(&folded)
+pub fn remove_fragments(molecule: &CheckedMolecule) -> CheckedMolecule {
+    let folded = molecule.fold_hydrogens().into_checked();
+    let parts: Vec<(Vec<AtomId>, CheckedMolecule)> = components(&folded)
         .into_iter()
         .map(|atoms| {
             let part = folded.fragment(&atoms);
@@ -67,17 +62,15 @@ pub fn remove_fragments(molecule: &Molecule) -> Result<Molecule, UnknownHydrogen
             }
         });
     let atoms: Vec<AtomId> = kept.into_iter().flat_map(|(atoms, _)| atoms).collect();
-    Ok(folded.fragment(&atoms))
+    folded.fragment(&atoms)
 }
 
 /// Returns whether the molecule `part` is the fragment of `pattern`: it has
 /// the same number of atoms and bonds, and the pattern matches it.
-fn is_fragment(part: &Molecule, pattern: &Query) -> bool {
+fn is_fragment(part: &CheckedMolecule, pattern: &Query) -> bool {
     part.len() == pattern.len()
         && part.bonds().len() == pattern.bonds().len()
-        && pattern.has_match(&Target::new(
-            part.as_checked().expect("the hydrogen counts are known"),
-        ))
+        && pattern.has_match(&Target::new(part))
 }
 
 /// Which atoms [`largest_fragment`] counts for the size of a component.
@@ -121,16 +114,11 @@ pub enum FragmentChoice {
 /// The canonical SMILES of mini-mol is not that of RDKit. For two
 /// components with the same atoms and different bonds, such as two
 /// isomers, the two toolkits can select different components.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
 pub fn largest_fragment(
-    molecule: &Molecule,
+    molecule: &CheckedMolecule,
     options: StandardiseOptions,
-) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_checked();
+) -> CheckedMolecule {
+    let folded = molecule.fold_hydrogens().into_checked();
     let largest = components(&folded)
         .into_iter()
         .map(|atoms| {
@@ -144,10 +132,10 @@ pub fn largest_fragment(
         .max_by(|(size, name, _), (other, other_name, _)| {
             size.cmp(other).then_with(|| other_name.cmp(name))
         });
-    Ok(match largest {
-        Some((_, _, atoms)) => folded.fragment(&atoms).into_molecule(),
-        None => folded.into_molecule(),
-    })
+    match largest {
+        Some((_, _, atoms)) => folded.fragment(&atoms),
+        None => folded,
+    }
 }
 
 /// The size of a component. The derived order compares the fields in the

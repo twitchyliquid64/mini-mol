@@ -14,7 +14,7 @@
 //! use mm_descriptors::Descriptors;
 //!
 //! let aspirin = mm_parse::smiles::molecule("CC(=O)Oc1ccccc1C(=O)O")?;
-//! let d = Descriptors::new(&aspirin)?;
+//! let d = Descriptors::new(&aspirin);
 //! assert_eq!(d.heavy_atoms(), 13);
 //! assert!((d.molecular_weight().unwrap() - 180.159).abs() < 1e-3);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -48,7 +48,7 @@ mod tpsa;
 
 use std::sync::OnceLock;
 
-use mm_core::{AtomId, AtomMap, AtomRef, BondMap, CheckedMolecule, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, AtomMap, AtomRef, BondMap, CheckedMolecule};
 use mm_query::Target;
 
 pub use crippen::Contribution;
@@ -76,15 +76,11 @@ pub struct Descriptors {
 }
 
 impl Descriptors {
-    /// Prepares `molecule` for the calculation of its descriptors.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
-    /// atom is not known. Every descriptor needs the counts.
-    /// [`Molecule::infer_hydrogens`] makes them known.
-    pub fn new(molecule: &Molecule) -> Result<Descriptors, UnknownHydrogens> {
-        let (folded_molecule, folded) = molecule.fold_hydrogens()?.into_parts();
+    /// Prepares `molecule` for the calculation of its descriptors. Every
+    /// descriptor needs the hydrogen counts, so the molecule is a
+    /// [`CheckedMolecule`].
+    pub fn new(molecule: &CheckedMolecule) -> Descriptors {
+        let (folded_molecule, folded) = molecule.fold_hydrogens().into_parts();
         let target = Target::new(&folded_molecule);
         let aromatic_bonds = folded_molecule
             .bonds()
@@ -93,13 +89,13 @@ impl Descriptors {
                 target.is_aromatic_bond(a.id(), b.id())
             })
             .collect();
-        Ok(Descriptors {
+        Descriptors {
             molecule: folded_molecule,
             folded,
             aromatic_bonds,
             crippen: OnceLock::new(),
             qed: OnceLock::new(),
-        })
+        }
     }
 
     /// Returns the molecule that the descriptors describe: the input in

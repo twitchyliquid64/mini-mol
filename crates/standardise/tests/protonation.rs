@@ -9,7 +9,7 @@ use mm_standardise::{IonisableKind, Ph, ionisable_sites, protonate};
 /// Asserts that `input` at pH `ph` gives the molecule `expected`.
 #[track_caller]
 fn assert_state(input: &str, ph: f64, expected: &str) {
-    let found = protonate(&parse(input), Ph::new(ph).unwrap()).unwrap();
+    let found = protonate(&parse(input), Ph::new(ph).unwrap());
     assert!(
         found.molecule().is_same_molecule(&parse(expected)),
         "{input} at pH {ph}: expected {expected}, found {}",
@@ -114,15 +114,15 @@ fn plain_hydrogen_atoms_become_hydrogen_counts() {
 fn a_protonation_state_is_its_own_result() {
     let ph = Ph::PHYSIOLOGICAL;
     for input in ["NCCCC[C@H](N)C(=O)O", "C1CNCCN1", "COP(=O)(O)O", "CNC(=N)N"] {
-        let once = protonate(&parse(input), ph).unwrap().into_molecule();
-        let twice = protonate(&once, ph).unwrap().into_molecule();
+        let once = protonate(&parse(input), ph).into_molecule();
+        let twice = protonate(&once, ph).into_molecule();
         assert!(once.is_same_molecule(&twice), "{input}");
     }
 }
 
 #[test]
 fn each_site_has_its_group_and_pka() {
-    let sites = ionisable_sites(&parse("NCC(=O)O")).unwrap();
+    let sites = ionisable_sites(&parse("NCC(=O)O"));
     let found: Vec<(usize, IonisableKind, &str, f64)> = sites
         .iter()
         .map(|site| {
@@ -141,7 +141,7 @@ fn each_site_has_its_group_and_pka() {
 
 #[test]
 fn a_charge_shifts_the_pka_of_a_near_site_of_the_same_kind() {
-    let found = protonate(&parse("C1CNCCN1"), Ph::PHYSIOLOGICAL).unwrap();
+    let found = protonate(&parse("C1CNCCN1"), Ph::PHYSIOLOGICAL);
     let mut states: Vec<(bool, f64)> = found
         .sites()
         .iter()
@@ -155,10 +155,10 @@ fn a_charge_shifts_the_pka_of_a_near_site_of_the_same_kind() {
 
 #[test]
 fn the_charged_fraction_is_one_half_at_the_pka() {
-    let found = protonate(&parse("CC(=O)O"), Ph::new(4.6).unwrap()).unwrap();
+    let found = protonate(&parse("CC(=O)O"), Ph::new(4.6).unwrap());
     let fraction = found.sites()[0].charged_fraction();
     assert!((fraction - 0.5).abs() < 1e-12, "{fraction}");
-    let found = protonate(&parse("CC(=O)O"), Ph::new(6.6).unwrap()).unwrap();
+    let found = protonate(&parse("CC(=O)O"), Ph::new(6.6).unwrap());
     let fraction = found.sites()[0].charged_fraction();
     assert!((fraction - 0.99).abs() < 1e-3, "{fraction}");
 }

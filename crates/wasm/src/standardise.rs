@@ -1,6 +1,6 @@
 //! Standardisation and tautomers for JavaScript: [`standardise`].
 
-use mm_core::{CheckedMolecule, Molecule, UnknownHydrogens};
+use mm_core::CheckedMolecule;
 use mm_draw::SvgStyle;
 use mm_parse::smiles;
 use mm_standardise::{
@@ -17,13 +17,8 @@ pub const MAX_TAUTOMERS: usize = 50;
 
 /// The reason that no operation fails: the SMILES parser gives every atom
 /// a hydrogen count.
-const KNOWN: &str = "the SMILES parser sets every hydrogen count";
-
 /// One operation of a sequence: its name and its function.
-type Step = (
-    &'static str,
-    fn(&Molecule) -> Result<Molecule, UnknownHydrogens>,
-);
+type Step = (&'static str, fn(&CheckedMolecule) -> CheckedMolecule);
 
 /// The operations before the last operation of the super parent, in
 /// order. Each operation takes the result of the operation before it.
@@ -66,20 +61,20 @@ const STEPS: [Step; 6] = [
 pub fn standardise(input: &str) -> Json {
     let input = input.trim();
     let molecule = match smiles::parse(input) {
-        Ok(parsed) => parsed.into_molecule(),
+        Ok(parsed) => parsed.into_checked(),
         Err(e) => return smiles_error(input, &e),
     };
     let options = StandardiseOptions::default();
-    let name = |m: &Molecule| smiles::write_canonical(m.as_checked().expect(KNOWN));
+    let name = smiles::write_canonical;
     let step = |step: &str, smiles: String| {
         Json::object([("name", step.into()), ("smiles", smiles.into())])
     };
 
-    let parent = name(&super_parent(&molecule, options).expect(KNOWN));
+    let parent = name(&super_parent(&molecule, options));
     let after = STEPS
         .into_iter()
         .scan(molecule.clone(), |current, (label, operation)| {
-            *current = operation(current).expect(KNOWN);
+            *current = operation(current);
             Some(step(label, name(current)))
         });
     let steps: Vec<Json> = std::iter::once(step("input", name(&molecule)))
@@ -97,8 +92,8 @@ pub fn standardise(input: &str) -> Json {
 }
 
 /// Returns the `tautomers` member of the report for `molecule`.
-fn tautomer_list(molecule: &Molecule, options: StandardiseOptions) -> Json {
-    let found = tautomers(molecule, options).expect(KNOWN);
+fn tautomer_list(molecule: &CheckedMolecule, options: StandardiseOptions) -> Json {
+    let found = tautomers(molecule, options);
     let canonical = found.canonical();
     let mut rows: Vec<(bool, i32, String, &CheckedMolecule)> = found
         .molecules()

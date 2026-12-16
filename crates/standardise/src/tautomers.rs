@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock};
 
 use mm_core::{
     AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, CheckedMolecule, Hydrogens,
-    Molecule, MoleculeBuilder, RingSystemId, UnknownHydrogens,
+    Molecule, MoleculeBuilder, RingSystemId,
 };
 use mm_parse::{smarts, smiles};
 use mm_query::{
@@ -15,7 +15,7 @@ use mm_query::{
 
 use crate::StandardiseOptions;
 use crate::data::tautomers::{TRANSFORMS, Transform};
-use crate::score::checked_tautomer_score;
+use crate::score::tautomer_score;
 
 /// The transforms of [`TRANSFORMS`], in the same order.
 static COMPILED: LazyLock<Vec<Compiled>> =
@@ -438,16 +438,8 @@ impl Search {
 ///   transform can therefore apply in one toolkit and not in the other.
 ///
 /// Plain hydrogen atoms become hydrogen counts.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
-pub fn tautomers(
-    molecule: &Molecule,
-    options: StandardiseOptions,
-) -> Result<Tautomers, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_checked();
+pub fn tautomers(molecule: &CheckedMolecule, options: StandardiseOptions) -> Tautomers {
+    let folded = molecule.fold_hydrogens().into_checked();
     let start = folded.without_stereo(|_| true, |_| true);
     let name = smiles::write_canonical(&start);
     let mut search = Search {
@@ -490,7 +482,7 @@ pub fn tautomers(
         .into_iter()
         .map(|(_, molecule)| molecule)
         .collect();
-    let scores: Vec<i32> = molecules.iter().map(checked_tautomer_score).collect();
+    let scores: Vec<i32> = molecules.iter().map(tautomer_score).collect();
     // Select the tautomer with the highest score. If two scores are equal,
     // select the tautomer with more stereo configurations. The tautomers
     // are in the order of their SMILES, and `rev` makes `max_by_key` return
@@ -503,12 +495,12 @@ pub fn tautomers(
         .rev()
         .max_by_key(|&(_, key)| key)
         .map_or(0, |(index, _)| index);
-    Ok(Tautomers {
+    Tautomers {
         molecules,
         scores,
         canonical,
         search: ended,
-    })
+    }
 }
 
 /// Returns the number of stereo configurations of `molecule`: the centres
@@ -539,21 +531,16 @@ fn stereo_count(molecule: &Molecule) -> usize {
 /// canonical tautomer of `molecule`. Some transforms of RDKit have no
 /// reverse, so two tautomers of one molecule can have different sets of
 /// tautomers.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
 pub fn canonical_tautomer(
-    molecule: &Molecule,
+    molecule: &CheckedMolecule,
     options: StandardiseOptions,
-) -> Result<Molecule, UnknownHydrogens> {
+) -> CheckedMolecule {
     let Tautomers {
         mut molecules,
         canonical,
         ..
-    } = tautomers(molecule, options)?;
-    Ok(molecules.swap_remove(canonical).into_molecule())
+    } = tautomers(molecule, options);
+    molecules.swap_remove(canonical)
 }
 
 /// Returns `tautomer` with the stereo configurations of `source` that are
@@ -567,10 +554,8 @@ fn with_stereo_of(source: &CheckedMolecule, tautomer: &CheckedMolecule) -> Check
         |bond| BondEdit::Order(tautomer.bond(bond.id()).order()),
     );
     builder
-        .build(Hydrogens::AsStated)
-        .expect("the atoms and the bonds are those of a valid molecule")
-        .checked()
-        .expect("the atoms are those of a checked molecule")
+        .build_checked(Hydrogens::AsStated)
+        .expect("the atoms and the bonds are those of a valid checked molecule")
 }
 
 #[cfg(test)]
@@ -578,8 +563,8 @@ mod tests {
     use super::*;
 
     fn found(input: &str, options: StandardiseOptions) -> Tautomers {
-        let molecule = smiles::parse(input).unwrap().into_molecule();
-        tautomers(&molecule, options).unwrap()
+        let molecule = smiles::molecule(input).unwrap();
+        tautomers(&molecule, options)
     }
 
     fn names(input: &str) -> Vec<String> {

@@ -320,8 +320,8 @@ fn descriptors_agree_with_rdkit() {
         let (name, smiles) = (fields[0], fields[1]);
         let molecule = mm_parse::smiles::parse(smiles)
             .unwrap_or_else(|e| panic!("{name}: {}", e.pointed(smiles)))
-            .into_molecule();
-        let d = Descriptors::new(&molecule).unwrap_or_else(|e| panic!("{name}: {e}"));
+            .into_checked();
+        let d = Descriptors::new(&molecule);
         for (&column, &text) in header.iter().zip(&fields).skip(2) {
             let expected = Value::parse(text);
             let actual = calculate(&d, column);

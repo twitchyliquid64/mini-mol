@@ -431,7 +431,6 @@ fn the_values_agree_with_ionisable_sites() {
     for (input, atom) in cases {
         let mol = smiles::molecule(input).unwrap();
         let theirs = mm_standardise::ionisable_sites(&mol)
-            .unwrap()
             .into_iter()
             .find(|site| site.atom().index() == atom)
             .unwrap_or_else(|| panic!("{input}: no ionisable site at {atom}"));
