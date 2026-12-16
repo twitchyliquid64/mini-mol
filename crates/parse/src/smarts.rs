@@ -1241,11 +1241,14 @@ impl<'a> Reader<'a> {
             Ok(found)
         };
         for &(a, b) in &self.doubles {
-            let (Some((beside_a, a_above)), Some((beside_b, b_above))) =
-                (marked(a, b)?, marked(b, a)?)
-            else {
-                continue;
-            };
+            // A bond with no marked neighbour at one end has no stereo,
+            // and the marks at its other end are not checked, as in the
+            // SMILES reader.
+            let ((beside_a, a_above), (beside_b, b_above)) =
+                match (marked(a, b).transpose(), marked(b, a).transpose()) {
+                    (Some(a_end), Some(b_end)) => (a_end?, b_end?),
+                    _ => continue,
+                };
             let geometry = if a_above == b_above {
                 Geometry::Cis
             } else {

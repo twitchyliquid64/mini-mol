@@ -323,6 +323,13 @@ fn conflicting_directions_are_refused() {
 }
 
 #[test]
+fn marks_that_belong_to_another_double_bond_are_not_a_conflict() {
+    // The two marks on the carbon of the C=O belong to the two C=C. The
+    // oxygen has no marked neighbour, so the C=O has no stereo.
+    assert!(parse("O=C(/C=C/C)/C=C/C").is_ok());
+}
+
+#[test]
 fn unsupported_features_are_named() {
     for (smarts, offset) in [
         ("(C.C)", 0),

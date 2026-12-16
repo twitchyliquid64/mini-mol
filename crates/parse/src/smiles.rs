@@ -59,7 +59,9 @@
 //! gets a [`BondStereo`](mm_core::BondStereo). A double bond with a mark at
 //! one end only gets none. A mark on a ring-closure digit is relative to the
 //! atom that the digit is written on. Marks that put both neighbours of one
-//! end on the same side are rejected.
+//! end on the same side are rejected if the other end has a marked
+//! neighbour. If it has none, the marks can belong to another double bond,
+//! as at the C=O of `O=C(/C=C/C)/C=C/C`.
 //!
 //! The parser reads the structure (branches, ring closures, `.`) with an
 //! explicit stack and not by recursion, so deeply nested branches cannot
@@ -842,11 +844,15 @@ impl Reader {
             if !matches!(link, Link::Order(BondOrder::Double)) {
                 continue;
             }
-            let (Some((beside_a, a_above)), Some((beside_b, b_above))) =
-                (marked(a, b)?, marked(b, a)?)
-            else {
-                continue;
-            };
+            // A bond with no marked neighbour at one end has no stereo.
+            // The marks at its other end can then belong to another double
+            // bond, as at the C=O of dibenzylideneacetone, so they are not
+            // checked.
+            let ((beside_a, a_above), (beside_b, b_above)) =
+                match (marked(a, b).transpose(), marked(b, a).transpose()) {
+                    (Some(a_end), Some(b_end)) => (a_end?, b_end?),
+                    _ => continue,
+                };
             let geometry = if a_above == b_above {
                 Geometry::Cis
             } else {

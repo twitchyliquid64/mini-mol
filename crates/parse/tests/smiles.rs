@@ -377,6 +377,15 @@ fn errors() {
     assert_eq!(kind("F/C(\\Cl)=C/F"), ErrorKind::ConflictingDirections);
     assert_eq!(at("F/C(\\Cl)=C/F"), 2);
     assert!(smiles::parse("F/C(/Cl)=C/F").is_ok());
+    // The two marks on the carbon of the C=O belong to the two C=C, and the
+    // oxygen has no marked neighbour. This is dibenzylideneacetone.
+    assert_eq!(
+        read("O=C(/C=C/c1ccccc1)/C=C/c1ccccc1")
+            .bonds()
+            .filter(|bond| bond.stereo().is_some())
+            .count(),
+        2
+    );
     assert_eq!(kind("C[C"), ErrorKind::Syntax);
     assert_eq!(at("CC[C+x]"), 5);
     assert_eq!(kind("CQ"), ErrorKind::Syntax);
