@@ -114,9 +114,10 @@ pub enum Sites {
         beta: u32,
     },
     /// An electrophile adds to a C=C, as a proton in the addition of HBr
-    /// or the boron in a hydroboration. The term is the strength of the π
-    /// carbon that bonds to the electrophile. It puts the electrophile on
-    /// the less substituted carbon (Markovnikov's rule).
+    /// or the boron in a hydroboration. The terms are the strength of the π
+    /// carbon that bonds to the electrophile, and the number of its
+    /// substituents. Both put the electrophile on the less substituted
+    /// carbon (Markovnikov's rule).
     Addition {
         /// The class of the carbon that bonds to the electrophile.
         carbon: u32,
@@ -129,6 +130,13 @@ pub enum Sites {
         /// The class of the aromatic carbon.
         carbon: u32,
     },
+    /// A palladium catalyst couples the aromatic carbon of an aryl halide.
+    /// The term is the halogen: the oxidative addition of an aryl iodide is
+    /// faster than that of an aryl bromide.
+    CrossCoupling {
+        /// The class of the aromatic carbon that has the halogen.
+        carbon: u32,
+    },
     /// A hydride adds to the carbon of a C=O. The term is the strength of
     /// the carbon as an electrophile.
     Reduction {
@@ -136,8 +144,8 @@ pub enum Sites {
         carbon: u32,
     },
     /// The score has no terms, so each outcome of the rule has the score
-    /// 0. A metal-catalysed coupling or a deprotection has no model of
-    /// its rate yet.
+    /// 0. A click reaction or a deprotection has no model of its rate
+    /// yet.
     Unscored,
 }
 
@@ -153,6 +161,7 @@ impl Sites {
             Sites::Elimination { base, carbon, beta } => vec![base, carbon, beta],
             Sites::Addition { carbon }
             | Sites::AromaticSubstitution { carbon }
+            | Sites::CrossCoupling { carbon }
             | Sites::Reduction { carbon } => vec![carbon],
             Sites::Unscored => Vec::new(),
         }
@@ -188,6 +197,8 @@ pub enum Need {
     Base(Strength),
     /// A Brønsted acid of at least this strength.
     BronstedAcid(Strength),
+    /// A nucleophile of at least this strength.
+    Nucleophile(Strength),
     /// A hydride donor of at least this strength.
     HydrideDonor(HydrideStrength),
     /// A reductant of this kind that is not a hydride donor.
@@ -200,6 +211,9 @@ impl Need {
         match (self, role) {
             (Need::Base(least), ReagentRole::Base { strength, .. })
             | (Need::BronstedAcid(least), ReagentRole::BronstedAcid { strength }) => {
+                strength >= least
+            }
+            (Need::Nucleophile(least), ReagentRole::Nucleophile { strength, .. }) => {
                 strength >= least
             }
             (Need::HydrideDonor(least), ReagentRole::HydrideDonor(strength)) => strength >= least,

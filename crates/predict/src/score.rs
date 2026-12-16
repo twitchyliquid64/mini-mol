@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::fmt;
 
-use mm_core::{AtomId, AtomMap, CheckedMolecule, Element};
+use mm_core::{AtomId, AtomMap, BondOrder, CheckedMolecule, Element};
 use mm_react::{
     AlkeneSubstitution, AntiHydrogen, Carbon, Directs, LeavingGroup, Reactant, ReactiveSites,
     ReagentRole, RingEffect, Substituent, Substitution, carbons, leaving_groups, reactive_sites,
@@ -57,6 +57,11 @@ pub enum Factor {
     AlkeneSubstitution,
     /// Whether a β hydrogen can be anti-periplanar to the leaving group.
     AntiPeriplanar,
+    /// The number of substituents of the π carbon that bonds to the
+    /// electrophile in an addition.
+    PiSubstitution,
+    /// The halogen of the aryl halide in a cross-coupling.
+    Halogen,
 }
 
 impl Factor {
@@ -72,6 +77,8 @@ impl Factor {
             Factor::LeavingGroup => "leaving group",
             Factor::AlkeneSubstitution => "alkene substitution",
             Factor::AntiPeriplanar => "anti-periplanar hydrogen",
+            Factor::PiSubstitution => "π-carbon substitution",
+            Factor::Halogen => "halogen",
         }
     }
 }
@@ -108,6 +115,11 @@ const BULKY_NUCLEOPHILE: f64 = -2.0;
 
 /// The steric term of an aromatic position for each ortho substituent.
 const ORTHO_SUBSTITUENT: f64 = -1.0;
+
+/// The term of an addition for each substituent of the π carbon that bonds
+/// to the electrophile. It orders the two carbons of an alkene that
+/// [`mm_react::reactive_sites`] gives the same π-site score.
+const PI_SUBSTITUENT: f64 = -1.0;
 
 /// The term of an E2 elimination in which no β hydrogen can be
 /// anti-periplanar to the leaving group.
@@ -249,10 +261,24 @@ pub(crate) fn terms(
         }
         Sites::Addition { carbon } => {
             let found = at(carbon);
-            vec![term(
-                Factor::PiSite,
-                nucleophile_term(&perceived.facts(found).sites, found.atom),
-            )]
+            let molecule = molecules[found.molecule];
+            vec![
+                term(
+                    Factor::PiSite,
+                    nucleophile_term(&perceived.facts(found).sites, found.atom),
+                ),
+                term(
+                    Factor::PiSubstitution,
+                    PI_SUBSTITUENT * f64::from(substituents_of_pi_carbon(molecule, found.atom)),
+                ),
+            ]
+        }
+        Sites::CrossCoupling { carbon } => {
+            let found = at(carbon);
+            halogen_term(molecules[found.molecule], found.atom)
+                .map(|value| term(Factor::Halogen, value))
+                .into_iter()
+                .collect()
         }
         Sites::AromaticSubstitution { carbon } => {
             let found = at(carbon);
@@ -365,6 +391,34 @@ fn leaving_term(groups: &[LeavingGroup], carbon: AtomId) -> Option<f64> {
         .iter()
         .find(|group| group.carbon == carbon)
         .map(|group| -0.3 * group.conjugate_acid.value())
+}
+
+/// Returns the number of heavy atoms bonded to the π carbon `carbon` by a
+/// single bond. The other carbon of the C=C is not a substituent.
+fn substituents_of_pi_carbon(molecule: &CheckedMolecule, carbon: AtomId) -> u32 {
+    let count = molecule
+        .atom(carbon)
+        .bonds()
+        .filter(|(bond, to)| bond.order() == BondOrder::Single && !to.is(Element::Hydrogen))
+        .count();
+    u32::try_from(count).expect("an atom has few neighbours")
+}
+
+/// Returns the halogen term of the aromatic `carbon` of a cross-coupling:
+/// 1 for iodine, 0 for bromine and −1 for chlorine, or `None` if the
+/// carbon has no such halogen. The values give the order of the rates of
+/// the oxidative addition to palladium(0), ArI > ArBr > ArCl. They are
+/// not fitted.
+fn halogen_term(molecule: &CheckedMolecule, carbon: AtomId) -> Option<f64> {
+    molecule
+        .atom(carbon)
+        .neighbours()
+        .find_map(|to| match to.element() {
+            Some(Element::Iodine) => Some(1.0),
+            Some(Element::Bromine) => Some(0.0),
+            Some(Element::Chlorine) => Some(-1.0),
+            _ => None,
+        })
 }
 
 /// Returns the term of the substitution of the alkene that an elimination

@@ -148,7 +148,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         forward: "[c:1]B(O)O.[c:2][Br,I]>>[c:1]-[c:2]",
         retro: Some("[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br"),
         needs: &[],
-        sites: Sites::Unscored,
+        sites: Sites::CrossCoupling { carbon: 2 },
         reagents: &[
             Reagent::named("Pd(PPh3)4"),
             Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O"),
@@ -160,7 +160,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         forward: "[c:1][I,Br].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3]",
         retro: Some("[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]"),
         needs: &[],
-        sites: Sites::Unscored,
+        sites: Sites::CrossCoupling { carbon: 1 },
         reagents: &[
             Reagent::named("Pd(PPh3)2Cl2"),
             Reagent::drawn("CuI", "[Cu+].[I-]"),
@@ -172,8 +172,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "Buchwald–Hartwig amination",
         forward: concat!("[c:1][Br,I].", amine!(2), ">>[c:1]-[N:2]"),
         retro: Some("[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]"),
-        needs: &[Need::Base(Strength::Strong)],
-        sites: Sites::Unscored,
+        needs: &[Need::Base(Strength::Moderate)],
+        sites: Sites::CrossCoupling { carbon: 1 },
         reagents: &[
             Reagent::named("Pd2(dba)3"),
             Reagent::drawn(
@@ -232,7 +232,10 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "ester hydrolysis",
         forward: "[#6:4][C:1](=[O:2])[O:3][CH3]>>[#6:4][C:1](=[O:2])[O:3]",
         retro: Some("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C"),
-        needs: &[Need::Base(Strength::Strong)],
+        needs: &[
+            Need::Base(Strength::Strong),
+            Need::Nucleophile(Strength::Strong),
+        ],
         sites: Sites::Unscored,
         reagents: &[Reagent::drawn("LiOH", "[Li+].[OH-]")],
         conditions: "THF/H2O, rt",

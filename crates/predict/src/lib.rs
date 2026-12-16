@@ -25,11 +25,14 @@
 //! The [`Sites`] of a rule select its terms. Each [`Factor`] states how
 //! its term is calculated. The other terms are:
 //!
-//! - a π-site term for an addition to a C=C. It puts the electrophile on
-//!   the carbon with the higher π-site score, which is the less
-//!   substituted carbon (Markovnikov's rule). In a hydroboration the
-//!   electrophile is the boron, so the same term gives the
-//!   anti-Markovnikov product;
+//! - a π-site term and a substitution term for an addition to a C=C. Both
+//!   put the electrophile on the less substituted carbon (Markovnikov's
+//!   rule). The substitution term orders the two carbons when
+//!   [`mm_react::reactive_sites`] gives them the same score. In a
+//!   hydroboration the electrophile is the boron, so the same terms give
+//!   the anti-Markovnikov product;
+//! - for a palladium-catalysed cross-coupling, the halogen of the aryl
+//!   halide: an aryl iodide reacts before an aryl bromide;
 //! - for an electrophilic aromatic substitution, the directing effects of
 //!   the substituents of [`mm_react::substituents`], a steric term for
 //!   each ortho substituent, and the π-site score with a small weight;
@@ -40,7 +43,8 @@
 //!
 //! A rule with [`Sites::Unscored`] has no terms, so its outcomes have the
 //! score 0. The values of the terms give the textbook order of the cases
-//! in `tests/data/cases.tsv`. They are not fitted.
+//! in `tests/data/cases.tsv`. They are not fitted. `tests/uspto.rs`
+//! measures them on a sample of reactions from patents.
 //!
 //! # The named reactions
 //!

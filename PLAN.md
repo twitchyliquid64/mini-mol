@@ -204,7 +204,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. Steps 1 to 7 are done.
+Status: design agreed on 2026-12-15. Steps 1 to 8 are done.
 
 ### Goal
 
@@ -492,6 +492,70 @@ Each step is one or more commits.
   reaction whose forward rule makes the products of the step, with its
   usual reagents, and keeps the largest share. The wasm route search
   still uses `UnitCost`; step 9 changes it.
+- **Step 8: the sample has 607 rows, not about 500.** The script takes
+  at most 30 for each rule from 600,000 shuffled reactions. 20 rules
+  reach 30, HBr addition has 7 and E2 elimination has none: a patent
+  rarely makes an alkene with an alkoxide and an alkyl halide.
+- **Step 8: the script selects a row with RDKit.** It runs each forward
+  template with `RunReactants` on the mapped reactants, and keeps the row
+  if one outcome is the recorded product, with no stereo. The script has
+  a copy of the forward templates. `uspto.rs` checks that the copy is
+  equal to `NAMED_REACTIONS`. The selection does not use mini-mol, so a
+  fault of `Transform` shows as a miss and is not removed from the
+  sample.
+- **Step 8: the mapped reactants are the flask, the rest are reagents.**
+  A reactant is mapped if one of its map numbers is in the product. A
+  CXSMILES fragment group (`f:`) is one molecule, so a salt is one
+  reagent. A reagent group with no charged fragment is a solution (TFA
+  in CH₂Cl₂), and each fragment is a separate reagent.
+- **Step 8: the reagents and the rank are measured separately** (the
+  open question on the USPTO reagents). Patents often omit a reagent
+  (the H₂ of a hydrogenation, the base of an alkylation), or write one
+  that `mm_react::reagent` does not recognise (borane as `B` or `B#B`,
+  Pd(OH)₂, SnCl₂, Fe). The test counts the rows whose recorded reagents
+  meet the requirements of the rule (468 of 607). For the rank, the test
+  adds the usual reagents of the rule if the recorded ones do not meet
+  them. The test fails if the count of recognised rows, of rank 1 or of
+  rank 3 or less decreases, or if the rows with no rank 1 differ from
+  `MISSES`.
+- **Step 8: products are compared with no stereo.** The rules do not
+  predict stereoselectivity (an open question), and patents record
+  products with stereo that the reactants do not state, or with a
+  centre inverted (a Mitsunobu reaction recorded as an esterification).
+- **Step 8: the adjustment.** It was made once, after the first run,
+  and the 33 hand cases still pass. The first run (after the reagent
+  fixes below) had 549 rows of rank 1. Each change and the rows it
+  fixed:
+  - The ester hydrolysis needs a strong nucleophile as well as a strong
+    base (`Need::Nucleophile`). Before, the base role of LiAlH₄ enabled
+    the hydrolysis. An unscored rule has the score 0, which is more than
+    the score of most reductions, so the hydrolysis came first in 9 ester
+    and acid reductions.
+  - `Sites::CrossCoupling` for the Suzuki, Sonogashira and
+    Buchwald–Hartwig couplings: the term of the halogen is 1 for
+    iodine, 0 for bromine and −1 for chlorine, from the order of the
+    oxidative addition. It fixed the two rows of a bromo-iodoarene.
+  - A substitution term for an addition: −1 for each heavy atom bonded
+    by a single bond to the carbon that bonds to the electrophile. The
+    π-site score gives the two carbons of some alkenes (allyl amines,
+    1,1-dialkyl alkenes) the same value. It fixed 4 hydroborations and
+    broke 1 (an N-allyl group that gives the secondary alcohol).
+  - The Buchwald–Hartwig amination needs a moderate base, not a strong
+    one. 22 of the 30 rows use Cs₂CO₃, K₃PO₄ or K₂CO₃. This changed only
+    the count of recognised rows (455 to 468).
+- **Step 8: fixes outside `mm-predict` that the sample found.**
+  - `mm-parse` refused the SMILES of dibenzylideneacetone, which RDKit
+    writes as `O=C(/C=C/c1ccccc1)/C=C/c1ccccc1`. The two marks on the
+    carbon of the C=O belong to the two C=C, but the reader checked them
+    as marks of the C=O. A double bond with no marked neighbour at one
+    end is now not checked (the SMILES and the SMARTS readers).
+  - `mm-react` did not recognise LiAlH₄ as `[H-].[H-].[H-].[H-].[Li+].[Al+3]`
+    or DIBAL as `[H-].CC(C)C[Al+]CC(C)C`. The hydride ions of a reagent
+    with one boron or aluminium cation now form one complex.
+  - `Transform` kept the tetrahedral stereo of a carbon that lost its
+    hydrogen to a new double bond, with a lone pair as the fourth
+    neighbour. Only an element of group 15 or 16 now gets a lone pair,
+    as in the SMILES reader.
 - **Step 5: the forward ester hydrolysis is for methyl esters only,** as
   the retrosynthetic template. An unmapped atom that a template deletes
   takes no other atom with it, so a longer alkyl group needs its own
@@ -510,14 +574,81 @@ Each step is one or more commits.
   decreases. A list holds the known misses with their reasons.
 - A parameter is changed only if the hand cases still pass.
 
+### What was checked
+
+- The 33 hand cases of `tests/data/cases.tsv` (2026-12-16).
+- The USPTO sample (2026-12-16): 607 reactions of the patent grants of
+  Lowe, RDKit 2026.09.3 for the selection. The source file
+  (`1976_Sep2016_USPTOgrants_smiles.rsmi`, 1,808,937 reactions) is not
+  committed. The counts after the adjustment:
+
+  | rule | rows | rank 1 | reagents recognised |
+  |---|---|---|---|
+  | amide coupling | 30 | 30 | 30 |
+  | Steglich esterification | 30 | 30 | 30 |
+  | sulfonamide formation | 30 | 26 | 30 |
+  | Suzuki coupling | 30 | 30 | 30 |
+  | Sonogashira coupling | 30 | 29 | 30 |
+  | Buchwald–Hartwig amination | 30 | 26 | 21 |
+  | reductive amination | 30 | 30 | 19 |
+  | Williamson ether synthesis | 30 | 30 | 25 |
+  | CuAAC click reaction | 30 | 27 | 30 |
+  | ester hydrolysis | 30 | 29 | 27 |
+  | Boc deprotection | 30 | 30 | 28 |
+  | carbonyl reduction | 30 | 30 | 22 |
+  | nitro reduction | 30 | 30 | 5 |
+  | ester reduction | 30 | 25 | 10 |
+  | amide reduction | 30 | 28 | 9 |
+  | carboxylic acid reduction | 30 | 29 | 7 |
+  | addition of HBr | 7 | 4 | 7 |
+  | hydroboration–oxidation | 30 | 28 | 30 |
+  | aromatic bromination | 30 | 21 | 30 |
+  | aromatic nitration | 30 | 20 | 18 |
+  | SN2 substitution | 30 | 29 | 30 |
+  | all | 607 | 561 | 468 |
+
+  Top-3: 607. Before the adjustment, 549 rows had rank 1. Before the
+  reagent fixes, and with no usual reagents added, 391 rows had rank 1
+  and 429 had rank 3 or less.
+- What the 46 misses show, with the reasons in `MISSES`:
+  - Aromatic substitution (19). The directing model has no values for
+    the positions of heteroaromatic rings (benzothiophene, thiophene,
+    indole, pyridine N-oxide, fused azines), and does not choose
+    between two rings of one molecule. Four rows have two positions with
+    nearly equal shares.
+  - Rules with no score (11). A coupling reagent and a palladium
+    catalyst have no reagent role, so an acid and an amine give an amide
+    with no coupling reagent (4), and an aryl iodide couples with no
+    palladium (3). A hydroxide among the reagents enables the ester
+    hydrolysis, which has the score 0 (3). Two methyl esters of one
+    molecule tie (1).
+  - Chemoselectivity of the reductions (5). The patents reduce one
+    group and keep another (an ester and a lactam, an amide and an acid)
+    with a reagent that the test replaces with LiAlH₄, or with a
+    reagent that has no rule (a mixed anhydride and NaBH₄).
+  - The halogen term does not order two positions of one halogen (3),
+    and does not score the amine (1).
+  - The anti-Markovnikov addition of HBr (3). One row has a peroxide;
+    no rule describes the radical addition.
+  - Hydroboration (2): an N-allyl group and a vinyl thiazole give the
+    secondary alcohol.
+  - A sulfonamide of a primary amine where the model prefers the
+    secondary amine of the same molecule (1).
+  - Azide as the base of an E2 (1): the base term uses the nucleophile
+    score, not the basicity.
+- The reagents that are not recognised: H₂ is missing in most
+  hydrogenations (the catalyst alone is recorded), borane has no hydride
+  role, and SnCl₂, Fe and Zn have no reductant role.
+
 ### Open questions
 
 - The name of `CheckedMolecule`.
-- The weights of the terms of A9. The first values come from the
-  ranges of Mayr's scales. Step 8 can show that they need a fit.
-- How a reagent in the USPTO data (often a name or a mixture) maps to
-  `Requirements`. If many rows have no usable reagent, the test runs
-  each rule that the recorded product selects.
+- The weights of the terms of A9 are not fitted. The USPTO sample
+  shows that the order of the rules is the larger problem: an unscored
+  rule has the score 0, and a scored rule has a score on its own scale.
+- Roles for coupling reagents and palladium catalysts, so that the
+  couplings need them; a hydride role for borane; the hydrogenation
+  catalyst as a reductant when the patent omits H₂.
 - Protecting groups. A12 makes a step with a competing site costly, but
   no rule proposes a protection.
 - Stereoselectivity (facial selectivity, E against Z) is not in this

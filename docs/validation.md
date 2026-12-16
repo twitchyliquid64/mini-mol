@@ -336,3 +336,19 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   changes, the sanitisation of a nitro group, and four cases of stereo
   where RDKit puts an implicit hydrogen last or removes a geometry.
   `docs/reactions.md` has the details.
+
+## Reaction prediction (`mm-predict`)
+
+- **Hand cases** (2026-12-16). `crates/predict/tests/cases.rs`: the
+  first prediction of 33 textbook flasks has the expected rule and
+  product.
+- **USPTO** (2026-12-16). `crates/predict/tests/uspto.rs`: 607
+  reactions from the patent grants of Lowe (1976 to 2016, CC0), at most
+  30 for each forward rule, selected by
+  `crates/predict/tests/data/uspto_sample.py`. The recorded reagents meet
+  the requirements of the rule in 468 rows. With the usual reagents of
+  the rule added where they do not, the first prediction has the
+  recorded product in 561 rows (92.4%), and one of the first three in
+  607 (100%). The 46 other rows are listed with their reasons. The
+  "Validation" section of the prediction plan in `PLAN.md` has the
+  details.

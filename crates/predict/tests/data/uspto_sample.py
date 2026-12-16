@@ -1,0 +1,238 @@
+"""Selects a sample of reactions from the USPTO set of Lowe that the
+forward rules of mm-predict cover, and writes them as tab-separated
+values.
+
+The source is "Chemical reactions from US patents (1976-Sep2016)" by
+Daniel Lowe, CC0 (https://doi.org/10.6084/m9.figshare.5104873), the file
+1976_Sep2016_USPTOgrants_smiles.7z. Extract it and run from the
+repository root:
+
+    uv run --with rdkit python -I crates/predict/tests/data/uspto_sample.py \
+        path/to/1976_Sep2016_USPTOgrants_smiles.rsmi \
+        > crates/predict/tests/data/uspto.tsv
+
+The script shuffles the reactions with a fixed seed. It keeps a reaction
+if it has one product, and if the forward template of a rule, run with
+RDKit on the mapped reactants, gives that product (stereo is ignored for
+this test). It keeps at most PER_RULE reactions for each rule, and the
+first rule in the table that gives the product names the row.
+
+A reactant is mapped if one of its atoms has a map number that is in the
+product. The mapped reactants are the molecules of the flask. The other
+reactants and the agents are the reagents. Fragments that the CXSMILES
+group with "f:" are one molecule, so that a salt such as NaBH4 is one
+reagent. A reagent group with no charged fragment is a solution, such as
+TFA in dichloromethane, and each of its fragments is a separate reagent.
+
+The columns are: the identifier (the patent number and the line number
+in the source file), the rule, the molecules, separated by spaces, the
+reagents, separated by spaces, or "-", and the product. The SMILES have
+no atom maps. The test uspto.rs reads this file.
+"""
+import itertools
+import random
+import sys
+
+import rdkit
+from rdkit import Chem, RDLogger
+from rdkit.Chem import AllChem
+
+RDLogger.DisableLog("rdApp.*")
+
+SEED = 20261216
+PER_RULE = 30
+# The number of reactions that the script tries before it stops.
+LIMIT = 600_000
+
+# The forward templates of NAMED_REACTIONS in crates/predict/src/named.rs,
+# in the same order. The test uspto.rs checks that each line is equal to
+# the table.
+RULES = [
+    ("amide coupling", r"[CX3:1](=[O:2])[OX2H1].[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):3]>>[C:1](=[O:2])[N:3]"),
+    ("Steglich esterification", r"[CX3:1](=[O:2])[OX2H1].[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3]"),
+    ("sulfonamide formation", r"[#6:5][S:1](=[O:2])(=[O:3])Cl.[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):4]>>[#6:5][S:1](=[O:2])(=[O:3])[N:4]"),
+    ("Suzuki coupling", r"[c:1]B(O)O.[c:2][Br,I]>>[c:1]-[c:2]"),
+    ("Sonogashira coupling", r"[c:1][I,Br].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3]"),
+    ("Buchwald–Hartwig amination", r"[c:1][Br,I].[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):2]>>[c:1]-[N:2]"),
+    ("reductive amination", r"[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):1].[CX3;!$(C[!#6;!#1]):2](=O)[#6:3]>>[N:1][C:2][#6:3]"),
+    ("Williamson ether synthesis", r"[c:1][OX2H1:2].[CH2;!$(C=*):3][Br,I]>>[c:1][O:2][C:3]"),
+    ("CuAAC click reaction", r"[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]>>[#6:6][N+0:1]1[CH:2]=[C:3]([#6:7])[N+0:4]=[N+0:5]1"),
+    ("ester hydrolysis", r"[#6:4][C:1](=[O:2])[O:3][CH3]>>[#6:4][C:1](=[O:2])[O:3]"),
+    ("Boc deprotection", r"[N;!a:1]C(=O)OC([CH3])([CH3])[CH3]>>[N:1]"),
+    ("carbonyl reduction", r"[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2]>>[#6:3][C:1][O:2]"),
+    ("nitro reduction", r"[c:1][N+:2](=O)[O-]>>[c:1][N+0:2]"),
+    ("ester reduction", r"[#6:3][C:1](=[O:2])!@[O:4][#6:5]>>[#6:3][C:1][O:2].[O:4][#6:5]"),
+    ("amide reduction", r"[#6:3][C:1](=O)[NX3:2]>>[#6:3][C:1][N:2]"),
+    ("carboxylic acid reduction", r"[#6:3][C:1](=[O:2])[OX2H1]>>[#6:3][C:1][O:2]"),
+    ("addition of HBr", r"[C:1]=[C:2].[BrH1:3]>>[C:1]-[C:2]-[Br:3]"),
+    ("hydroboration–oxidation", r"[C:1]=[C:2].[BH3]>>[C:1]-[C:2]-[OH]"),
+    ("aromatic bromination", r"[cH:1].[Br:2][Br]>>[c:1]-[Br:2]"),
+    ("aromatic nitration", r"[cH:1].[OX2H1][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4]"),
+    ("SN2 substitution", r"[CX4:1][Cl,Br,I].[O-,S-,N-,C-:2]>>[C:1]-[+0:2]"),
+    ("E2 elimination", r"[CX4;!H0:3][CX4:1][Cl,Br,I].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]>>[C:3]=[C:1].[+0:2]"),
+]
+
+
+def fragment_groups(extension):
+    """Returns the groups of fragment indices of a CXSMILES extension such
+    as "|f:2.3,5.6|"."""
+    groups = []
+    for part in extension.strip("|").split(","):
+        if part.startswith("f:"):
+            part = part[2:]
+        if part and all(index.isdigit() for index in part.split(".")):
+            groups.append([int(index) for index in part.split(".")])
+    return groups
+
+
+def split_reaction(line):
+    """Returns the reactants, agents and products of a reaction SMILES,
+    each a list of SMILES with the grouped fragments joined."""
+    text, _, extension = line.partition(" ")
+    sections = text.split(">")
+    if len(sections) != 3:
+        return None
+    pieces = [[s for s in section.split(".") if s] for section in sections]
+    flat = [(role, s) for role, section in enumerate(pieces) for s in section]
+    groups = fragment_groups(extension) if extension.startswith("|") else []
+    grouped = {index for group in groups for index in group}
+    molecules = [[], [], []]
+    for group in groups:
+        if any(index >= len(flat) for index in group):
+            return None
+        roles = {flat[index][0] for index in group}
+        if len(roles) != 1:
+            return None
+        molecules[roles.pop()].append(".".join(flat[index][1] for index in group))
+    for index, (role, smiles) in enumerate(flat):
+        if index not in grouped:
+            molecules[role].append(smiles)
+    return molecules
+
+
+def map_numbers(mol):
+    return {atom.GetAtomMapNum() for atom in mol.GetAtoms()} - {0}
+
+
+def plain(mol, isomeric=True):
+    """Returns the canonical SMILES of a copy of `mol` with no atom maps."""
+    copy = Chem.Mol(mol)
+    for atom in copy.GetAtoms():
+        atom.SetAtomMapNum(0)
+    return Chem.MolToSmiles(copy, isomericSmiles=isomeric)
+
+
+def solution_parts(mol):
+    """Returns the fragments of a reagent if each fragment is neutral, and
+    otherwise the reagent. A group of neutral fragments is a solution, such
+    as TFA in dichloromethane. A group with charges is a salt."""
+    parts = Chem.GetMolFrags(mol, asMols=True, sanitizeFrags=False)
+    if len(parts) > 1 and all(Chem.GetFormalCharge(part) == 0 for part in parts):
+        return list(parts)
+    return [mol]
+
+
+def products_of(reaction, molecules):
+    """Returns the canonical SMILES, with no stereo, of each product of
+    each outcome of `reaction` on each assignment of distinct molecules to
+    its reactant templates."""
+    count = reaction.GetNumReactantTemplates()
+    found = set()
+    for chosen in itertools.permutations(molecules, count):
+        for outcome in reaction.RunReactants(chosen, 1000):
+            for product in outcome:
+                try:
+                    Chem.SanitizeMol(product)
+                    found.add(plain(product, isomeric=False))
+                except Exception:
+                    # A product that RDKit cannot sanitise is not a valid
+                    # molecule. It cannot be the recorded product.
+                    continue
+    return found
+
+
+def select(line, reactions, full):
+    """Returns the row for one line of the source file, or None."""
+    parts = split_reaction(line)
+    if parts is None:
+        return None
+    reactants, agents, products = parts
+    if len(products) != 1 or "." in products[0]:
+        return None
+    product = Chem.MolFromSmiles(products[0])
+    if product is None or product.GetNumAtoms() > 60:
+        return None
+    wanted = map_numbers(product)
+    molecules, reagents = [], []
+    for smiles in reactants + agents:
+        mol = Chem.MolFromSmiles(smiles)
+        if mol is None:
+            return None
+        if map_numbers(mol) & wanted:
+            molecules.append(mol)
+        else:
+            reagents.extend(solution_parts(mol))
+    if not 1 <= len(molecules) <= 3:
+        return None
+    target = plain(product, isomeric=False)
+    stripped = [Chem.MolFromSmiles(plain(mol)) for mol in molecules]
+    if any(mol is None for mol in stripped):
+        return None
+    for name, reaction in reactions:
+        if name in full:
+            continue
+        if reaction.GetNumReactantTemplates() > len(stripped):
+            continue
+        if target in products_of(reaction, stripped):
+            return (
+                name,
+                " ".join(plain(mol) for mol in molecules),
+                " ".join(plain(mol) for mol in reagents) or "-",
+                plain(product),
+            )
+    return None
+
+
+def main():
+    path = sys.argv[1]
+    with open(path, encoding="utf-8") as source:
+        next(source)
+        lines = [
+            (number, line.rstrip("\n").split("\t"))
+            for number, line in enumerate(source, start=2)
+        ]
+    random.Random(SEED).shuffle(lines)
+    reactions = []
+    for name, smarts in RULES:
+        reaction = AllChem.ReactionFromSmarts(smarts)
+        reaction.Initialize()
+        reactions.append((name, reaction))
+    counts = {name: 0 for name, _ in RULES}
+    full = set()
+    seen = set()
+    rows = []
+    for tried, (number, fields) in enumerate(lines[:LIMIT]):
+        if len(full) == len(RULES):
+            break
+        if tried % 20000 == 0:
+            print(f"{tried} tried, {len(rows)} kept", file=sys.stderr)
+        row = select(fields[0], reactions, full)
+        if row is None or row[1:] in seen:
+            continue
+        seen.add(row[1:])
+        name = row[0]
+        counts[name] += 1
+        if counts[name] == PER_RULE:
+            full.add(name)
+        rows.append((f"{fields[1]}:{number}", *row))
+
+    print(f"# RDKit {rdkit.__version__}; seed {SEED}; at most {PER_RULE} for each rule")
+    order = {name: index for index, (name, _) in enumerate(RULES)}
+    for row in sorted(rows, key=lambda row: (order[row[1]], row[0])):
+        print("\t".join(row))
+    for name, count in counts.items():
+        print(f"{name}: {count}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
