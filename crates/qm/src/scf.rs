@@ -185,13 +185,15 @@ pub struct HartreeFock<I = GaussianIntegrals> {
 ///
 /// # Cost
 ///
-/// The time increases as the fourth power of the number of basis functions.
-/// The only reduction is that pairs of functions too far apart to overlap
-/// are skipped. In a release build, water takes a negligible time, benzene
-/// or an amino acid takes about one second, and a nucleotide takes one to
-/// two minutes. Larger molecules are not practical. Each iteration of the
-/// unrestricted method costs more than an iteration of the restricted
-/// method, but the integrals take most of the time.
+/// The time and the memory increase as the fourth power of the number of
+/// basis functions, because the calculation keeps every two-electron
+/// integral. The only reduction is that pairs of shells too far apart to
+/// overlap are skipped. In a release build in STO-3G, water takes a
+/// negligible time, alanine about 0.3 seconds, phenylalanine about 2
+/// seconds and a nucleotide about 13 seconds. Larger molecules are not
+/// practical. The integrals and the iterations each take about half of the
+/// time. Each iteration of the unrestricted method costs more than an
+/// iteration of the restricted method.
 ///
 /// # Convergence
 ///

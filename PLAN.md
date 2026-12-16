@@ -196,7 +196,7 @@ README examples run as doctests of `mm-bio`.
 
 ---
 
-## Active plan: MP2 and faster integrals (`mm-qm`)
+## Done plan: MP2 and faster integrals (`mm-qm`)
 
 The user asked for this on 2026-12-15, after step 9 of the electron
 clouds plan, below. MP2 first, then the speed.
@@ -255,6 +255,77 @@ clouds plan, below. MP2 first, then the speed.
   The integrals take most of the time, so MP2 adds little.
 - The demo page in headless Chromium: triplet O₂ with MP2 (frozen
   core) shows the MP2 row. The page has no errors.
+
+### Speed design
+
+A profile of formaldehyde in cc-pVTZ showed the parts of the time. The
+changes below each removed the largest part.
+
+- **Integrals over whole shells** (`quartets.rs`). The table of Hermite
+  Coulomb integrals of a quartet of primitives does not depend on the
+  powers of x, y and z. It is now calculated once for each quartet of
+  primitives and used for every function of the four shells. Before, it
+  was calculated again for each quartet of functions: 81 times for a
+  quartet of p shells.
+- **Blocks for general contractions.** Shells of one atom with the same
+  angular momentum and the same exponents are one `Block` with several
+  contractions. Their primitive integrals are calculated once. In
+  cc-pVTZ, the two contracted s shells of carbon share 10 primitives.
+  Shells that use only some of the primitives (the parser drops a
+  coefficient of zero) stay separate blocks.
+- **The two-step McMurchie–Davidson contraction.** For each pair of
+  components of the second pair, the sum over its Hermite terms comes
+  first, for every Hermite order of the first pair. Then each pair of
+  components of the first pair takes the sum over its own terms. The
+  index of a sum of two orders in the Coulomb table is the sum of their
+  indices, so the indices are calculated once for each quartet of
+  blocks.
+- **The Schwarz bound for each block pair**, not for each function pair.
+  It skips fewer integrals, so the results do not change.
+- **The Fock build as vector operations.** For fixed functions a, b
+  and c, the stored integrals over the fourth function are consecutive.
+  The six terms of each integral (two Coulomb, four exchange) become
+  dot products and sums of scaled rows. The old loop made 16 updates for
+  each integral.
+- **Householder and QL for the eigenvalues** (`matrix.rs`), in place of
+  Jacobi. The method is that of EISPACK `tred2` and `tql2`.
+- `the_integrals_of_whole_shells_equal_the_integrals_of_each_function`
+  compares the new integrals with the old integral of each function
+  quartet (kept for the test), in cc-pVTZ and def2-TZVP. The energies of
+  the CLI did not change in the six decimal places that it prints.
+
+### What was checked for the speed
+
+- The CPU time of `mm shape --hartree-fock` in a release build, before
+  and after. The energies are equal to 6 decimal places:
+
+  | molecule | basis | before | after |
+  |---|---|---|---|
+  | water | cc-pVTZ | 3.52 s | 0.15 s |
+  | formaldehyde | cc-pVTZ | 26.1 s | 0.83 s |
+  | ethene | def2-TZVP | 12.3 s | 0.59 s |
+  | ethene | cc-pVDZ | 1.90 s | 0.14 s |
+  | methanethiol | 6-31G* | 1.13 s | 0.13 s |
+  | HCl | cc-pVTZ | 8.65 s | 0.14 s |
+
+  In STO-3G, alanine takes 0.27 s, phenylalanine 2.4 s, and the
+  nucleotides A and DT 13 s.
+- The wrapper `mini-mol.js` in Node, with the release module. The SCF
+  time against the table of step 8: water in cc-pVTZ 0.19 s (4.76 s),
+  ethene in cc-pVDZ 0.17 s (2.80 s), ethene in def2-TZVP 0.76 s
+  (16.1 s), formaldehyde in cc-pVTZ 1.16 s (33.2 s), benzene in STO-3G
+  0.33 s (1.48 s).
+- The reference tests now have all 23 molecules in cc-pVDZ, 21 in
+  def2-TZVP and 17 in cc-pVTZ (before: 10, 8 and 5), all 11 open-shell
+  molecules in cc-pVDZ (before: 9) and all 34 MP2 molecules in cc-pVDZ
+  (before: 14). The larger set showed that the orbital energies need a
+  residual of 10⁻⁸ to agree with PySCF within 10⁻⁵, as the unrestricted
+  tests found before. The tests of `reference.rs` now use it.
+- A profile after the changes: in formaldehyde in cc-pVTZ, the
+  iterations take about half of the time and the integrals the other
+  half. The eigenvalues take less than 1%.
+- A test of the eigenvalues for sizes 0, 1, 2, 6 and 40, a matrix with
+  four equal eigenvalues, and a diagonal matrix.
 
 ---
 
@@ -738,25 +809,19 @@ The user asked for step 9 on 2026-12-15.
 
 ### Known limits
 
-- The time is dominated by the two-electron integrals. Acetate in
-  6-31G* (66 functions) takes about 6 seconds. Each primitive quartet
-  is calculated separately, with no shared work between the functions
-  of one shell.
-- General contractions are calculated as separate shells. In cc-pVDZ,
-  cc-pVTZ and def2-TZVP, several shells of one atom share up to 12
-  primitives, and the time increases as the fourth power of the number
-  of primitives. Chlorine in cc-pVTZ (48 functions) takes 12 s and
-  formaldehyde (88 functions) takes 33 s in the browser module. To
-  share the primitive pairs between the shells of one contraction is
-  the largest possible gain in speed for these basis sets.
+- The integrals and the iterations of the SCF take about equal time.
+  Each iteration reads every stored integral. The unrestricted method
+  reads them once for each spin. An incremental Fock build, or one pass
+  for both spins, are the next gains.
+- A shell that uses only some of the primitives of a general
+  contraction is a separate block, so its primitive integrals are
+  calculated again.
 - A spherical basis set costs the time and memory of its Cartesian
   form (step 8).
 - All two-electron integrals are stored: about N⁴/8 numbers for N
   functions. 100 functions need about 100 MB.
 - `density_at` costs N² for each point. An evaluation from the
   occupied orbitals costs less, if lattice sampling becomes slow.
-- The eigenvalue method is Jacobi (`matrix.rs`), which is slow above
-  about 200 functions.
 
 ---
 

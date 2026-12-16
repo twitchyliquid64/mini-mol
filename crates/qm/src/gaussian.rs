@@ -9,6 +9,7 @@ use crate::basis::{BasisSet, Form, Shell};
 use crate::integrals::{Integrals, OrbitalIntegrals, Repulsion};
 use crate::matrix::Matrix;
 use crate::mcmurchie_davidson::{Coulomb, Pair, kinetic};
+use crate::quartets::{Block, BlockPair, Workspace, blocks, quartet, scatter};
 use crate::spherical::{Transform, coefficients};
 use crate::system::System;
 
@@ -175,12 +176,15 @@ fn triangle(i: usize, j: usize) -> usize {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GaussianIntegrals {
     /// The Cartesian functions.
-    functions: Vec<Function>,
+    pub(crate) functions: Vec<Function>,
     /// The product of each pair of Cartesian functions `(i, j)` with
     /// `j <= i`, indexed by [`triangle`].
     pairs: Vec<Pair>,
     /// The transform from the Cartesian functions to the basis functions.
     transform: Transform,
+    /// The Cartesian functions in blocks of shells that share their
+    /// primitives, for the two-electron integrals.
+    blocks: Vec<Block>,
 }
 
 impl GaussianIntegrals {
@@ -226,10 +230,12 @@ impl GaussianIntegrals {
             .flat_map(|(i, a)| functions[..=i].iter().map(move |b| Pair::new(a, b)))
             .collect();
         let transform = transform(shells.iter().flatten(), basis.form(), functions.len());
+        let blocks = blocks(&functions);
         Ok(GaussianIntegrals {
             functions,
             pairs,
             transform,
+            blocks,
         })
     }
 
@@ -298,33 +304,44 @@ impl Integrals for GaussianIntegrals {
     /// functions. The number of integrals is about one eighth of the fourth
     /// power of [`cartesian_size`](GaussianIntegrals::cartesian_size).
     fn repulsion(&self) -> StoredRepulsion {
-        let mut coulomb = Coulomb::new();
-        // The Schwarz inequality: |(ij|kl)| is at most the square root of
-        // (ij|ij)(kl|kl). Most integrals between distant pairs can be skipped.
-        let bound: Vec<f64> = self
-            .pairs
-            .iter()
-            .map(|pair| pair.repulsion(pair, &mut coulomb).abs().sqrt())
+        let blocks = &self.blocks;
+        let pairs: Vec<BlockPair> = (0..blocks.len())
+            .flat_map(|a| (0..=a).map(move |b| (a, b)))
+            .map(|(a, b)| BlockPair::new(blocks, a, b))
             .collect();
-        let values = self
-            .pairs
+        let mut work = Workspace::default();
+        let mut out = Vec::new();
+        // The Schwarz inequality: |(ij|kl)| is at most the square root of
+        // (ij|ij)(kl|kl). The bound of a block pair is the largest of its
+        // function pairs. Most integrals between distant pairs can be
+        // skipped.
+        let bounds: Vec<f64> = pairs
             .iter()
-            .enumerate()
-            .flat_map(|(p, first)| {
-                self.pairs[..=p]
-                    .iter()
-                    .enumerate()
-                    .map(move |(q, second)| (p, first, q, second))
-            })
-            .map(|(p, first, q, second)| {
-                if bound[p] * bound[q] > 1e-12 {
-                    first.repulsion(second, &mut coulomb)
-                } else {
-                    0.0
-                }
+            .map(|pair| {
+                quartet(pair, pair, &mut work, &mut out);
+                let mut largest = 0.0_f64;
+                scatter(blocks, pair, pair, &out, |i, j, k, l, value| {
+                    if (i, j) == (k, l) {
+                        largest = largest.max(value.abs());
+                    }
+                });
+                largest.sqrt()
             })
             .collect();
         let side = self.functions.len();
+        let count = side * (side + 1) / 2;
+        let mut values = vec![0.0; count * (count + 1) / 2];
+        for (p, one) in pairs.iter().enumerate() {
+            for (q, two) in pairs[..=p].iter().enumerate() {
+                if bounds[p] * bounds[q] <= 1e-12 {
+                    continue;
+                }
+                quartet(one, two, &mut work, &mut out);
+                scatter(blocks, one, two, &out, |i, j, k, l, value| {
+                    values[triangle(triangle(i, j), triangle(k, l))] = value;
+                });
+            }
+        }
         StoredRepulsion {
             side,
             pairs: (0..side)
@@ -389,45 +406,90 @@ pub struct StoredRepulsion {
     transform: Transform,
 }
 
+#[cfg(test)]
+impl StoredRepulsion {
+    /// Returns the four functions of each stored integral, in the order of
+    /// the values.
+    pub(crate) fn quartets(&self) -> impl Iterator<Item = (&(usize, usize), &(usize, usize))> {
+        self.pairs
+            .iter()
+            .enumerate()
+            .flat_map(|(p, first)| self.pairs[..=p].iter().map(move |second| (first, second)))
+    }
+
+    /// Returns the stored integral of index `index`.
+    pub(crate) fn value(&self, index: usize) -> f64 {
+        self.values[index]
+    }
+}
+
 impl Repulsion for StoredRepulsion {
     fn coulomb_exchange(&self, density: &Matrix) -> (Matrix, Matrix) {
         let density = self.transform.to_cartesian(density);
-        let mut coulomb = Matrix::zeros(self.side);
-        let mut exchange = Matrix::zeros(self.side);
-        let quartets = self
-            .pairs
-            .iter()
-            .enumerate()
-            .flat_map(|(p, first)| self.pairs[..=p].iter().map(move |second| (first, second)));
-        for ((&(a, b), &(c, d)), &value) in quartets.zip(&self.values) {
-            if value == 0.0 {
-                continue;
+        let side = self.side;
+        let d = density.values();
+        // Half of each matrix: the loop adds each term to one of the two
+        // symmetric elements, and the sum with the transpose at the end
+        // adds it to the other.
+        let mut coulomb = vec![0.0; side * side];
+        let mut exchange = vec![0.0; side * side];
+        let mut weighted = vec![0.0; side];
+        let mut rows = self.values.iter().as_slice();
+        let dot = |x: &[f64], y: &[f64]| -> f64 { x.iter().zip(y).map(|(x, y)| x * y).sum() };
+        let add = |to: &mut [f64], scale: f64, x: &[f64]| {
+            for (to, x) in to.iter_mut().zip(x) {
+                *to += scale * x;
             }
-            // The integral has the same value for eight orders of its four
-            // functions: (ab|cd) = (ba|cd) = (ab|dc) = (cd|ab), and their
-            // combinations. The loop below adds the integral for all eight
-            // orders. If two of the orders are the same integral, the loop
-            // adds it twice, so halve the value for each such case.
-            let same = [a == b, c == d, (a, b) == (c, d)];
-            let value = same
-                .iter()
-                .filter(|&&same| same)
-                .fold(value, |value, _| 0.5 * value);
-            let orders = [
-                (a, b, c, d),
-                (b, a, c, d),
-                (a, b, d, c),
-                (b, a, d, c),
-                (c, d, a, b),
-                (d, c, a, b),
-                (c, d, b, a),
-                (d, c, b, a),
-            ];
-            for (a, b, c, d) in orders {
-                coulomb[(a, b)] += density[(c, d)] * value;
-                exchange[(a, c)] += density[(b, d)] * value;
+        };
+        for (p, &(a, b)) in self.pairs.iter().enumerate() {
+            // The integrals (ab|ce) for each pair (c, e) up to (a, b): every
+            // e up to c for each c before a, then every e up to b for c = a.
+            let (row, rest) = rows.split_at(p + 1);
+            rows = rest;
+            let density_ab = d[a * side + b];
+            let mut coulomb_ab = 0.0;
+            let mut start = 0;
+            for c in 0..=a {
+                let count = if c < a { c + 1 } else { b + 1 };
+                let integrals = &row[start..start + count];
+                start += count;
+                if integrals.iter().all(|&value| value == 0.0) {
+                    continue;
+                }
+                // The integral has the same value for eight orders of its
+                // four functions: (ab|ce) = (ba|ce) = (ab|ec) = (ce|ab), and
+                // their combinations. The terms below are those of all eight
+                // orders. If two of the orders are the same integral, the
+                // terms count it twice, so halve the value for each such
+                // case: a = b, c = e, and (a, b) = (c, e).
+                let w = &mut weighted[..count];
+                let half = if a == b { 0.5 } else { 1.0 };
+                for (w, &value) in w.iter_mut().zip(integrals) {
+                    *w = half * value;
+                }
+                if count == c + 1 {
+                    w[c] *= 0.5;
+                }
+                if c == a {
+                    w[b] *= 0.5;
+                }
+                let w = &weighted[..count];
+                let row_of = |i: usize| i * side..i * side + count;
+                coulomb_ab += dot(&d[row_of(c)], w);
+                add(&mut coulomb[row_of(c)], density_ab, w);
+                exchange[a * side + c] += dot(&d[row_of(b)], w);
+                exchange[b * side + c] += dot(&d[row_of(a)], w);
+                add(&mut exchange[row_of(a)], d[b * side + c], w);
+                add(&mut exchange[row_of(b)], d[a * side + c], w);
             }
+            coulomb[a * side + b] += coulomb_ab;
         }
+        // Each order of the Coulomb term appears twice in the eight orders.
+        let coulomb = Matrix::from_fn(side, |i, j| {
+            2.0 * (coulomb[i * side + j] + coulomb[j * side + i])
+        });
+        let exchange =
+            Matrix::from_fn(side, |i, j| exchange[i * side + j] + exchange[j * side + i]);
         (
             self.transform.to_basis(coulomb),
             self.transform.to_basis(exchange),

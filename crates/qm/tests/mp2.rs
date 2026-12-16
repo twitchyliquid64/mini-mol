@@ -147,18 +147,9 @@ fn every_reference_matches_pyscf_in_6_31g_star() {
 }
 
 #[test]
-fn small_references_match_pyscf_in_cc_pvdz() {
-    // Spherical functions. The molecules with more than three heavy atoms
-    // or with second-row atoms other than chlorine are slow, and the other
-    // basis sets test them.
-    let keep = [
-        "[H][H]", "O", "[OH-]", "N", "C", "F", "[Ne]", "C=O", "Cl", "[CH3]", "[CH2]", "O=O",
-        "[O]O", "[NH3+]",
-    ];
-    let references: Vec<Reference> = references_in(include_str!("data/mp2_reference_cc-pvdz.txt"))
-        .into_iter()
-        .filter(|reference| keep.contains(&reference.smiles.as_str()))
-        .collect();
-    assert_eq!(references.len(), keep.len());
+fn every_reference_matches_pyscf_in_cc_pvdz() {
+    // Spherical functions.
+    let references = references_in(include_str!("data/mp2_reference_cc-pvdz.txt"));
+    assert_eq!(references.len(), 34);
     assert_matches_pyscf(&references, &BasisTable::cc_pvdz());
 }

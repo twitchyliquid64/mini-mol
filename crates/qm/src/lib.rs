@@ -131,11 +131,6 @@
 //! - The integrals over spherical functions are calculated over the
 //!   Cartesian functions and then transformed. A spherical basis set
 //!   therefore takes the time and memory of its Cartesian form.
-//! - Each shell is a separate contraction. In the tables of cc-pVDZ,
-//!   cc-pVTZ and def2-TZVP, several shells of one atom share their
-//!   primitives, and the integrals are calculated again for each shell.
-//!   These basis sets are therefore slower than their number of functions
-//!   suggests.
 //! - The only correlation method is MP2. Its time increases as the fifth
 //!   power of the size of the molecule.
 //! - No forces on the nuclei. Therefore `mm-sim` cannot minimise or
@@ -148,6 +143,7 @@ mod integrals;
 mod matrix;
 mod mcmurchie_davidson;
 mod mp2;
+mod quartets;
 mod scf;
 mod spherical;
 mod system;

@@ -216,12 +216,9 @@ fn every_open_shell_reference_matches_pyscf_in_6_31g_star() {
 
 #[test]
 fn every_open_shell_reference_matches_pyscf_in_cc_pvdz() {
-    // Spherical functions and the unrestricted method together. SiH₃ and
-    // PH₂ take half of the time, and the other basis sets test silicon and
-    // phosphorus.
-    let mut references = references_in(include_str!("data/uhf_reference_cc-pvdz.txt"));
+    // Spherical functions and the unrestricted method together.
+    let references = references_in(include_str!("data/uhf_reference_cc-pvdz.txt"));
     assert_eq!(references.len(), 11);
-    references.retain(|reference| !["[SiH3]", "[PH2]"].contains(&reference.smiles.as_str()));
     assert_matches_pyscf(&references, &BasisTable::cc_pvdz());
 }
 

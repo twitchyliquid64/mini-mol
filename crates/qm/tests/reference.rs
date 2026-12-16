@@ -43,7 +43,14 @@ impl Reference {
     }
 
     fn solve_in(&self, basis: &impl BasisSet) -> HartreeFock {
-        hartree_fock_in(self.all_atom(), basis, Limits::default()).unwrap()
+        // The orbital energies need a smaller residual than the default to
+        // agree with PySCF within 10⁻⁵ in the larger basis sets. The energy
+        // agrees with the default limits.
+        let limits = Limits {
+            residual: 1e-8,
+            ..Limits::default()
+        };
+        hartree_fock_in(self.all_atom(), basis, limits).unwrap()
     }
 
     /// Returns the point at which PySCF calculated the potential.
@@ -218,55 +225,41 @@ fn every_reference_molecule_matches_pyscf_in_6_31g_star() {
     assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star());
 }
 
-/// Returns the molecules of `text` whose SMILES are in `smiles`.
-fn some_references(text: &str, smiles: &[&str]) -> Vec<Reference> {
-    let references: Vec<Reference> = references_in(text)
-        .into_iter()
-        .filter(|reference| smiles.contains(&reference.smiles.as_str()))
-        .collect();
-    assert_eq!(references.len(), smiles.len());
-    references
-}
-
-/// Small molecules with s, p and d shells and higher on each atom. The
-/// tables of cc-pVDZ, cc-pVTZ and def2-TZVP have contractions with many
-/// primitives, and the time increases as the fourth power of the number
-/// of primitives. Therefore the tests of these basis sets use only these
-/// molecules.
-const SMALL: [&str; 8] = [
-    "[H][H]",
-    "[HH+][He]",
-    "[Li][H]",
-    "O",
-    "[OH-]",
-    "F",
-    "[Ne]",
-    "Cl",
-];
-
 #[test]
-fn small_molecules_match_pyscf_in_cc_pvdz() {
+fn every_reference_matches_pyscf_in_cc_pvdz() {
     // cc-pVDZ has spherical d functions and p functions on hydrogen.
-    let mut smiles = SMALL.to_vec();
-    smiles.extend(["C=O", "C#N"]);
-    let references = some_references(include_str!("data/hf_reference_cc-pvdz.txt"), &smiles);
+    let references = references_in(include_str!("data/hf_reference_cc-pvdz.txt"));
+    assert_eq!(references.len(), 23);
     assert_matches_pyscf(&references, &BasisTable::cc_pvdz());
 }
 
+/// Returns the references of `text` without the molecules of `omitted`.
+fn references_without(text: &str, omitted: &[&str]) -> Vec<Reference> {
+    let all = references_in(text);
+    let count = all.len();
+    let kept: Vec<Reference> = all
+        .into_iter()
+        .filter(|reference| !omitted.contains(&reference.smiles.as_str()))
+        .collect();
+    assert_eq!(kept.len(), count - omitted.len());
+    kept
+}
+
 #[test]
-fn small_molecules_match_pyscf_in_cc_pvtz() {
-    // cc-pVTZ has spherical f functions and general contractions. Its
-    // tables have the most primitives, so the test omits chlorine, lithium
-    // hydride and hydroxide: chlorine alone takes about 12 seconds.
-    let smiles = ["[H][H]", "[HH+][He]", "O", "F", "[Ne]"];
-    let references = some_references(include_str!("data/hf_reference_cc-pvtz.txt"), &smiles);
+fn most_references_match_pyscf_in_cc_pvtz() {
+    // cc-pVTZ has spherical f functions and general contractions. The
+    // omitted molecules take 21 of the 28 seconds of all 23 molecules.
+    let omitted = ["C=O", "C=C", "CO", "[Na+].[Cl-]", "CS", "CC(=O)[O-]"];
+    let references = references_without(include_str!("data/hf_reference_cc-pvtz.txt"), &omitted);
     assert_matches_pyscf(&references, &BasisTable::cc_pvtz());
 }
 
 #[test]
-fn small_molecules_match_pyscf_in_def2_tzvp() {
-    // def2-TZVP has spherical f functions.
-    let references = some_references(include_str!("data/hf_reference_def2-tzvp.txt"), &SMALL);
+fn most_references_match_pyscf_in_def2_tzvp() {
+    // def2-TZVP has spherical f functions. The omitted molecules take 7 of
+    // the 11 seconds of all 23 molecules.
+    let omitted = ["CS", "CC(=O)[O-]"];
+    let references = references_without(include_str!("data/hf_reference_def2-tzvp.txt"), &omitted);
     assert_matches_pyscf(&references, &BasisTable::def2_tzvp());
 }
 

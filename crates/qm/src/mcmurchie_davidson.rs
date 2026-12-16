@@ -148,7 +148,9 @@ impl Pair {
 
     /// Returns the two-electron integral `(ab|cd)`: the repulsion energy
     /// between a unit charge with the distribution of this product and a
-    /// unit charge with the distribution of `other`.
+    /// unit charge with the distribution of `other`. The tests compare the
+    /// integrals over whole shells (`quartets.rs`) with this integral.
+    #[cfg(test)]
     pub(crate) fn repulsion(&self, other: &Pair, coulomb: &mut Coulomb) -> f64 {
         let order = self.order + other.order;
         let mut sum = 0.0;
@@ -221,7 +223,7 @@ pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
 /// The result contains the coefficients for each `i` up to `highest_i` and
 /// each `j` up to `highest_j`. Element `[i][j][t]` is the coefficient of
 /// the Hermite Gaussian of order `t`. It is zero for `t` above `i + j`.
-fn hermite(highest_i: usize, highest_j: usize, a: f64, b: f64, q: f64) -> Hermite {
+pub(crate) fn hermite(highest_i: usize, highest_j: usize, a: f64, b: f64, q: f64) -> Hermite {
     assert!(
         highest_i <= POWERS && highest_j <= DERIVED,
         "a shell has an angular momentum of at most {POWERS}"
@@ -285,16 +287,23 @@ impl Coulomb {
         (order[0] * self.side + order[1]) * self.side + order[2]
     }
 
+    /// Returns the integrals from the last call to [`fill`](Self::fill),
+    /// indexed by `(t × side + u) × side + v` for the orders `t`, `u` and
+    /// `v` along x, y and z, where `side` is the highest order plus one.
+    pub(crate) fn values(&self) -> &[f64] {
+        &self.table[..self.side * self.side * self.side]
+    }
+
     /// Returns the integral for the Hermite Gaussian of `order` along x, y
     /// and z, from the last call to [`fill`](Self::fill).
-    fn at(&self, order: [usize; 3]) -> f64 {
+    pub(crate) fn at(&self, order: [usize; 3]) -> f64 {
         self.table[self.index(order)]
     }
 
     /// Calculates the integrals for every order whose sum is at most
     /// `highest`, for a Gaussian of `exponent`. `from` is the vector from
     /// the point to the centre of the Gaussian.
-    fn fill(&mut self, highest: usize, exponent: f64, from: [f64; 3]) {
+    pub(crate) fn fill(&mut self, highest: usize, exponent: f64, from: [f64; 3]) {
         let side = highest + 1;
         // The number of elements for one order of the Boys function.
         let block = side * side * side;

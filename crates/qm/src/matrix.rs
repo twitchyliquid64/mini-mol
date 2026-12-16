@@ -81,56 +81,185 @@ impl Matrix {
     /// Returns the eigenvalues of a symmetric matrix in ascending order,
     /// and a matrix whose column `k` is the eigenvector of eigenvalue `k`.
     ///
-    /// Uses the Jacobi method. Each rotation of two axes makes one
-    /// off-diagonal element zero. The rotations repeat until all
-    /// off-diagonal elements are negligible. This is slower than a linear
-    /// algebra library, and accurate to rounding error.
+    /// Householder reflections first make the matrix tridiagonal. The
+    /// implicit QL method with shifts then finds the eigenvalues of the
+    /// tridiagonal matrix. The time increases as the cube of the side. The
+    /// result is accurate to rounding error. The method is that of the
+    /// EISPACK routines `tred2` and `tql2`.
     pub(crate) fn eigen(&self) -> (Vec<f64>, Matrix) {
         let side = self.side;
-        let mut a = self.clone();
-        let mut vectors = Matrix::from_fn(side, |row, column| f64::from(row == column));
-        for _sweep in 0..100 {
-            let off: f64 = (0..side)
-                .flat_map(|row| (0..row).map(move |column| (row, column)))
-                .map(|at| a[at] * a[at])
-                .sum();
-            let scale: f64 = (0..side).map(|i| a[(i, i)] * a[(i, i)]).sum();
-            if off <= 1e-30 * scale.max(f64::MIN_POSITIVE) {
-                break;
+        if side == 0 {
+            return (Vec::new(), Matrix::zeros(0));
+        }
+        let mut vectors = self.clone();
+        let (diagonal, off) = tridiagonal(&mut vectors);
+        let values = ql(diagonal, off, &mut vectors);
+        // Sort the eigenvalues, and the columns with them.
+        let mut order: Vec<usize> = (0..side).collect();
+        order.sort_by(|&i, &j| values[i].total_cmp(&values[j]));
+        let sorted = Matrix::from_fn(side, |row, column| vectors[(row, order[column])]);
+        (order.iter().map(|&i| values[i]).collect(), sorted)
+    }
+}
+
+// The two functions below follow the published algorithms, which use
+// indices into the rows and columns throughout.
+
+/// Reduces the symmetric matrix `v` to a tridiagonal matrix by Householder
+/// reflections. Returns the diagonal and the off-diagonal elements of the
+/// tridiagonal matrix: element `i` of the second vector is the element
+/// between rows `i - 1` and `i`, and element 0 is zero. Replaces `v` with
+/// the orthogonal matrix of the reflections.
+#[allow(clippy::needless_range_loop)] // The algorithm uses indices into rows and columns.
+fn tridiagonal(v: &mut Matrix) -> (Vec<f64>, Vec<f64>) {
+    let n = v.side;
+    let mut d: Vec<f64> = (0..n).map(|j| v[(n - 1, j)]).collect();
+    let mut e = vec![0.0; n];
+    for i in (1..n).rev() {
+        let scale: f64 = d[..i].iter().map(|x| x.abs()).sum();
+        let mut h = 0.0;
+        if scale == 0.0 {
+            e[i] = d[i - 1];
+            for j in 0..i {
+                d[j] = v[(i - 1, j)];
+                v[(i, j)] = 0.0;
+                v[(j, i)] = 0.0;
             }
-            for p in 0..side {
-                for q in p + 1..side {
-                    if a[(p, q)] == 0.0 {
-                        continue;
-                    }
-                    let theta = (a[(q, q)] - a[(p, p)]) / (2.0 * a[(p, q)]);
-                    let t = theta.signum() / (theta.abs() + theta.hypot(1.0));
-                    let c = 1.0 / t.hypot(1.0);
-                    let s = t * c;
-                    for k in 0..side {
-                        let (kp, kq) = (a[(k, p)], a[(k, q)]);
-                        a[(k, p)] = c * kp - s * kq;
-                        a[(k, q)] = s * kp + c * kq;
-                    }
-                    for k in 0..side {
-                        let (pk, qk) = (a[(p, k)], a[(q, k)]);
-                        a[(p, k)] = c * pk - s * qk;
-                        a[(q, k)] = s * pk + c * qk;
-                    }
-                    for k in 0..side {
-                        let (kp, kq) = (vectors[(k, p)], vectors[(k, q)]);
-                        vectors[(k, p)] = c * kp - s * kq;
-                        vectors[(k, q)] = s * kp + c * kq;
-                    }
+        } else {
+            for k in 0..i {
+                d[k] /= scale;
+                h += d[k] * d[k];
+            }
+            let f = d[i - 1];
+            let g = if f > 0.0 { -h.sqrt() } else { h.sqrt() };
+            e[i] = scale * g;
+            h -= f * g;
+            d[i - 1] = f - g;
+            e[..i].fill(0.0);
+            for j in 0..i {
+                let f = d[j];
+                v[(j, i)] = f;
+                let mut g = e[j] + v[(j, j)] * f;
+                for k in j + 1..i {
+                    g += v[(k, j)] * d[k];
+                    e[k] += v[(k, j)] * f;
+                }
+                e[j] = g;
+            }
+            let mut f = 0.0;
+            for j in 0..i {
+                e[j] /= h;
+                f += e[j] * d[j];
+            }
+            let hh = f / (h + h);
+            for j in 0..i {
+                e[j] -= hh * d[j];
+            }
+            for j in 0..i {
+                let (f, g) = (d[j], e[j]);
+                for k in j..i {
+                    v[(k, j)] -= f * e[k] + g * d[k];
+                }
+                d[j] = v[(i - 1, j)];
+                v[(i, j)] = 0.0;
+            }
+        }
+        d[i] = h;
+    }
+    // Accumulate the reflections.
+    for i in 0..n - 1 {
+        v[(n - 1, i)] = v[(i, i)];
+        v[(i, i)] = 1.0;
+        let h = d[i + 1];
+        if h != 0.0 {
+            for k in 0..=i {
+                d[k] = v[(k, i + 1)] / h;
+            }
+            for j in 0..=i {
+                let g: f64 = (0..=i).map(|k| v[(k, i + 1)] * v[(k, j)]).sum();
+                for k in 0..=i {
+                    v[(k, j)] -= g * d[k];
                 }
             }
         }
-        let mut order: Vec<usize> = (0..side).collect();
-        order.sort_by(|&i, &j| a[(i, i)].total_cmp(&a[(j, j)]));
-        let values = order.iter().map(|&i| a[(i, i)]).collect();
-        let sorted = Matrix::from_fn(side, |row, column| vectors[(row, order[column])]);
-        (values, sorted)
+        for k in 0..=i {
+            v[(k, i + 1)] = 0.0;
+        }
     }
+    for j in 0..n {
+        d[j] = v[(n - 1, j)];
+        v[(n - 1, j)] = 0.0;
+    }
+    v[(n - 1, n - 1)] = 1.0;
+    e[0] = 0.0;
+    (d, e)
+}
+
+/// Returns the eigenvalues of the symmetric tridiagonal matrix with the
+/// diagonal `d` and the off-diagonal elements `e`, as [`tridiagonal`]
+/// returns them, by the implicit QL method. Multiplies `v` by the
+/// rotations, so that the columns of `v` become the eigenvectors. The
+/// eigenvalues are not sorted.
+#[allow(clippy::needless_range_loop)] // The algorithm uses indices into rows and columns.
+fn ql(mut d: Vec<f64>, mut e: Vec<f64>, v: &mut Matrix) -> Vec<f64> {
+    let n = d.len();
+    e.rotate_left(1);
+    e[n - 1] = 0.0;
+    let mut shift = 0.0;
+    let mut largest = 0.0_f64;
+    for l in 0..n {
+        largest = largest.max(d[l].abs() + e[l].abs());
+        // The first negligible off-diagonal element at or after l.
+        let m = (l..n)
+            .find(|&m| e[m].abs() <= f64::EPSILON * largest)
+            .expect("the last off-diagonal element is zero");
+        if m > l {
+            loop {
+                let g = d[l];
+                let mut p = (d[l + 1] - g) / (2.0 * e[l]);
+                let r = p.hypot(1.0).copysign(p);
+                d[l] = e[l] / (p + r);
+                d[l + 1] = e[l] * (p + r);
+                let dl1 = d[l + 1];
+                let h = g - d[l];
+                for x in &mut d[l + 2..] {
+                    *x -= h;
+                }
+                shift += h;
+                p = d[m];
+                let (mut c, mut c2, mut c3) = (1.0, 1.0, 1.0);
+                let el1 = e[l + 1];
+                let (mut s, mut s2) = (0.0, 0.0);
+                for i in (l..m).rev() {
+                    c3 = c2;
+                    c2 = c;
+                    s2 = s;
+                    let g = c * e[i];
+                    let h = c * p;
+                    let r = p.hypot(e[i]);
+                    e[i + 1] = s * r;
+                    s = e[i] / r;
+                    c = p / r;
+                    p = c * d[i] - s * g;
+                    d[i + 1] = h + s * (c * g + s * d[i]);
+                    for k in 0..n {
+                        let h = v[(k, i + 1)];
+                        v[(k, i + 1)] = s * v[(k, i)] + c * h;
+                        v[(k, i)] = c * v[(k, i)] - s * h;
+                    }
+                }
+                p = -s * s2 * c3 * el1 * e[l] / dl1;
+                e[l] = s * p;
+                d[l] = c * p;
+                if e[l].abs() <= f64::EPSILON * largest {
+                    break;
+                }
+            }
+        }
+        d[l] += shift;
+        e[l] = 0.0;
+    }
+    d
 }
 
 impl Index<(usize, usize)> for Matrix {
@@ -182,13 +311,10 @@ pub(crate) fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn eigenvectors_rebuild_the_matrix() {
-        let side = 6;
-        let m = Matrix::from_fn(side, |row, column| {
-            let (lo, hi) = (row.min(column) as f64, row.max(column) as f64);
-            (lo * 1.7 - hi * 0.6).sin() + if row == column { 2.0 } else { 0.0 }
-        });
+    /// Asserts that the eigenvalues of `m` are in ascending order, that
+    /// the eigenvectors are orthonormal, and that they rebuild `m`.
+    fn assert_eigen(m: &Matrix) {
+        let side = m.side();
         let (values, vectors) = m.eigen();
         assert!(values.windows(2).all(|pair| pair[0] <= pair[1]));
         let diagonal = Matrix::from_fn(side, |row, column| match row == column {
@@ -204,6 +330,34 @@ mod tests {
                 assert!((identity[(row, column)] - expected).abs() < 1e-12);
             }
         }
+    }
+
+    #[test]
+    fn eigenvectors_rebuild_the_matrix() {
+        for side in [1, 2, 6, 40] {
+            assert_eigen(&Matrix::from_fn(side, |row, column| {
+                let (lo, hi) = (row.min(column) as f64, row.max(column) as f64);
+                (lo * 1.7 - hi * 0.6).sin() + if row == column { 2.0 } else { 0.0 }
+            }));
+        }
+    }
+
+    #[test]
+    fn degenerate_and_diagonal_matrices_have_orthonormal_eigenvectors() {
+        // All off-diagonal elements are 1: one eigenvalue is 5 and four
+        // are 0.
+        let ones = Matrix::from_fn(5, |_, _| 1.0);
+        assert_eigen(&ones);
+        let (values, _) = ones.eigen();
+        assert!(values[..4].iter().all(|v| v.abs() < 1e-12));
+        assert!((values[4] - 5.0).abs() < 1e-12);
+        let diagonal = Matrix::from_fn(4, |row, column| match row == column {
+            true => [3.0, -1.0, 2.0, -1.0][row],
+            false => 0.0,
+        });
+        assert_eigen(&diagonal);
+        assert_eq!(diagonal.eigen().0, [-1.0, -1.0, 2.0, 3.0]);
+        assert_eq!(Matrix::zeros(0).eigen().0, Vec::<f64>::new());
     }
 
     #[test]
