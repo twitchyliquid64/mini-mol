@@ -176,7 +176,7 @@ impl Descriptors {
     /// Returns the number of atoms that can be tetrahedral stereocentres,
     /// with or without a specified configuration, as RDKit's
     /// `CalcNumAtomStereoCenters`. The atoms are those of
-    /// [`Molecule::possible_stereo`](mm_core::Molecule::possible_stereo).
+    /// [`CheckedMolecule::possible_stereo`](mm_core::CheckedMolecule::possible_stereo).
     pub fn stereocentres(&self) -> usize {
         self.possible_centres().count()
     }

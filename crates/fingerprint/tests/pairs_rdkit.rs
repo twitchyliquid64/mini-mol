@@ -104,8 +104,8 @@ fn counts_text(fp: &CountFingerprint) -> String {
 /// Returns the value of each column that mm-fingerprint calculates for
 /// `smiles`.
 fn calculate(smiles: &str) -> [String; 9] {
-    let molecule = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
-    let prepared = Prepared::new(&molecule).unwrap();
+    let molecule = mm_parse::smiles::parse(smiles).unwrap().into_checked();
+    let prepared = Prepared::new(&molecule);
     let pairs = AtomPairs::new(AtomPairOptions::default()).unwrap();
     let torsions = Torsions::new(TorsionOptions::default()).unwrap();
     let pairs_chiral = AtomPairs::new(AtomPairOptions {

@@ -4,7 +4,7 @@
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, CheckedMolecule, Molecule};
 use mm_fingerprint::{
     AtomPairOptions, AtomPairs, BitFingerprint, BitInfo, CountFingerprint, Environment,
     FingerprintError, Generator, Kind, Morgan, MorganOptions, PathOptions, Paths, Prepared,
@@ -147,11 +147,11 @@ pub fn run(args: FingerprintArgs) -> ExitCode {
 }
 
 /// Parses a SMILES string and prepares its molecule.
-pub fn prepare(input: &str) -> Result<(Molecule, Prepared), String> {
+pub fn prepare(input: &str) -> Result<(CheckedMolecule, Prepared), String> {
     let molecule = smiles::parse(input)
         .map_err(|e| e.pointed(input))?
-        .into_molecule();
-    let prepared = Prepared::new(&molecule).map_err(|e| e.to_string())?;
+        .into_checked();
+    let prepared = Prepared::new(&molecule);
     Ok((molecule, prepared))
 }
 

@@ -1,7 +1,7 @@
 //! Stereochemistry from the coordinates and the wedge bonds of a Molfile.
 //!
 //! The reader looks for stereo only at the possible stereocentres and
-//! double bonds of the molecule ([`Molecule::possible_stereo`]). In 2D and
+//! double bonds of the molecule ([`CheckedMolecule::possible_stereo`]). In 2D and
 //! 3D, it does not read a double bond whose stereo field is 3 (a crossed
 //! bond), or a double bond with a wavy bond (stereo field 4) at one of its
 //! ends. It does not read a centre at the narrow end of a wavy bond.
@@ -22,7 +22,7 @@
 //!
 //! Then the reader keeps a configuration only if it gives a different
 //! stereoisomer when combined with the other configurations that the reader
-//! found ([`Molecule::effective_stereo`]). For example, the two bridgeheads of
+//! found ([`CheckedMolecule::effective_stereo`]). For example, the two bridgeheads of
 //! quinuclidine have a configuration in the coordinates, but no
 //! stereoisomer. RDKit removes the same configurations.
 
@@ -47,8 +47,9 @@ pub(super) struct Read {
 pub(super) fn read(molecule: Molecule, points: &[[f64; 3]], bonds: &[(usize, BondLine)]) -> Read {
     let lines: Vec<BondLine> = bonds.iter().map(|&(_, line)| line).collect();
     let possible = molecule
-        .possible_stereo()
-        .expect("the reader gives every atom a hydrogen count");
+        .as_checked()
+        .expect("the reader gives every atom a hydrogen count")
+        .possible_stereo();
     let (centres, double_bonds) = readable(&molecule, &possible, &lines);
     let space = points.iter().any(|point| point[2] != 0.0);
     let flat = points
@@ -117,12 +118,13 @@ fn readable(
 }
 
 /// Returns `stated` with only the configurations that
-/// [`Molecule::effective_stereo`] keeps. `base` is the same molecule with
+/// [`CheckedMolecule::effective_stereo`](mm_core::CheckedMolecule::effective_stereo) keeps. `base` is the same molecule with
 /// no stereo.
 fn effective(base: &Molecule, stated: Molecule) -> Molecule {
     let kept = stated
-        .effective_stereo()
-        .expect("the reader gives every atom a hydrogen count");
+        .as_checked()
+        .expect("the reader gives every atom a hydrogen count")
+        .effective_stereo();
     let stated_bonds = stated
         .bonds()
         .filter(|bond| bond.stereo().is_some())

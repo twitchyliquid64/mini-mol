@@ -58,7 +58,7 @@ impl Default for PathOptions {
 ///
 /// let molecule = mm_parse::smiles::molecule("CCO").unwrap();
 /// let paths = Paths::new(PathOptions::default()).unwrap();
-/// let bits = paths.bits(&Prepared::new(&molecule).unwrap());
+/// let bits = paths.bits(&Prepared::new(&molecule));
 /// // RDKit gives the same bits.
 /// assert_eq!(bits.to_bit_list(), "562,1183,1308,1339,1728,1772");
 /// ```
@@ -194,7 +194,7 @@ mod tests {
     use super::*;
 
     fn prepared(smiles: &str) -> Prepared {
-        Prepared::new(&mm_parse::smiles::parse(smiles).unwrap().into_molecule()).unwrap()
+        Prepared::new(&mm_parse::smiles::parse(smiles).unwrap().into_checked())
     }
 
     #[test]

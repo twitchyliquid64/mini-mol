@@ -23,8 +23,8 @@
 //!
 //! let morgan = Morgan::new(MorganOptions::ecfp4())?;
 //! let fingerprint = |smiles: &str| -> Result<_, Box<dyn std::error::Error>> {
-//!     let molecule = mm_parse::smiles::parse(smiles)?.into_molecule();
-//!     Ok(morgan.bits(&Prepared::new(&molecule)?))
+//!     let molecule = mm_parse::smiles::molecule(smiles)?;
+//!     Ok(morgan.bits(&Prepared::new(&molecule)))
 //! };
 //! let similarity = tanimoto(&fingerprint("CCO")?, &fingerprint("CCN")?)?;
 //! assert!((similarity - 1.0 / 3.0).abs() < 1e-12);

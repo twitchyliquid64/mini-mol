@@ -118,7 +118,7 @@ impl MorganOptions {
 /// use mm_fingerprint::{Morgan, MorganOptions, Prepared};
 ///
 /// let ethanol = mm_parse::smiles::molecule("CCO")?;
-/// let prepared = Prepared::new(&ethanol)?;
+/// let prepared = Prepared::new(&ethanol);
 /// let morgan = Morgan::new(MorganOptions::ecfp4())?;
 /// // RDKit sets the same 6 bits.
 /// assert_eq!(

@@ -399,7 +399,7 @@ assert_eq!(canonical(found.molecule()), "C1C[NH2+]CC[NH2+]1");
 ```rust
 use mm_fingerprint::{Environment, Library, Measure, Morgan, MorganOptions, Prepared, tanimoto};
 
-let prepare = |s: &str| Prepared::new(&mm_parse::smiles::molecule(s).unwrap()).unwrap();
+let prepare = |s: &str| Prepared::new(&mm_parse::smiles::molecule(s).unwrap());
 let ecfp4 = Morgan::new(MorganOptions::ecfp4()).unwrap();
 let aspirin = ecfp4.bits(&prepare("CC(=O)Oc1ccccc1C(=O)O"));
 let salicylic_acid = ecfp4.bits(&prepare("OC(=O)c1ccccc1O"));

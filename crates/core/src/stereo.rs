@@ -14,7 +14,7 @@
 //! an atom is a true stereocentre. For example, the two methyl groups of
 //! `C[C@H](C)O` make its two configurations the same molecule, but the atom
 //! keeps the configuration it was written with.
-//! [`Molecule::possible_stereo`](crate::Molecule::possible_stereo) uses the
+//! [`CheckedMolecule::possible_stereo`](crate::CheckedMolecule::possible_stereo) uses the
 //! symmetry classes of the atoms to find the atoms and double bonds that
 //! can have a configuration. `mm_algo::cip_labels` gives the R/S and E/Z
 //! labels.

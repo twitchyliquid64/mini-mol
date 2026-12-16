@@ -1,6 +1,6 @@
 //! A molecule that is ready for every generator.
 
-use mm_core::{AtomId, AtomMap, BondId, BondMap, CheckedMolecule, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, AtomMap, BondId, BondMap, CheckedMolecule};
 use mm_query::Target;
 
 /// A molecule that is ready for every generator: the molecule with its
@@ -28,13 +28,8 @@ pub struct Prepared {
 
 impl Prepared {
     /// Prepares `molecule` for the generators.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
-    /// atom is not known.
-    pub fn new(molecule: &Molecule) -> Result<Prepared, UnknownHydrogens> {
-        let (folded, map) = molecule.fold_hydrogens()?.into_parts();
+    pub fn new(molecule: &CheckedMolecule) -> Prepared {
+        let (folded, map) = molecule.fold_hydrogens().into_parts();
         let target = Target::new(&folded);
         let aromatic_bonds = BondMap::from_fn(&folded, |id| {
             let (a, b) = folded.bond(id).atoms();
@@ -54,12 +49,12 @@ impl Prepared {
                 .expect("each bond of the folded molecule is a bond of the source")
                 .id()
         });
-        Ok(Prepared {
+        Prepared {
             molecule: folded,
             aromatic_bonds,
             source_atoms,
             source_bonds,
-        })
+        }
     }
 
     /// Returns the molecule without plain hydrogen atoms, on which the

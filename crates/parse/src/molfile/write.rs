@@ -139,10 +139,11 @@ struct Marks {
 /// Returns the possible stereo double bonds of `molecule` with no stated
 /// geometry. A molecule with an unknown hydrogen count has none.
 fn unstated_bonds(molecule: &Molecule) -> Vec<BondId> {
-    molecule.possible_stereo().map_or_else(
+    molecule.as_checked().map_or_else(
         |_| Vec::new(),
-        |possible| {
-            possible
+        |checked| {
+            checked
+                .possible_stereo()
                 .bonds()
                 .iter()
                 .copied()
@@ -155,10 +156,11 @@ fn unstated_bonds(molecule: &Molecule) -> Vec<BondId> {
 /// Returns the possible stereocentres of `molecule` with no stated
 /// configuration. A molecule with an unknown hydrogen count has none.
 fn unstated_centres(molecule: &Molecule) -> Vec<AtomId> {
-    molecule.possible_stereo().map_or_else(
+    molecule.as_checked().map_or_else(
         |_| Vec::new(),
-        |possible| {
-            possible
+        |checked| {
+            checked
+                .possible_stereo()
                 .centres()
                 .iter()
                 .copied()
@@ -171,7 +173,9 @@ fn unstated_centres(molecule: &Molecule) -> Vec<AtomId> {
 /// Returns a single bond from `centre` that can carry a wavy bond: a bond
 /// whose other atom is not an end of a possible stereo double bond.
 fn wavy_bond(molecule: &Molecule, centre: AtomId) -> Option<BondId> {
-    let possible = molecule.possible_stereo().ok()?;
+    // A molecule with an unknown hydrogen count has no possible stereo, so
+    // the error gives no wavy bond.
+    let possible = molecule.as_checked().ok()?.possible_stereo();
     let at_double_bond = |atom: AtomId| {
         possible.bonds().iter().any(|&id| {
             let (a, b) = molecule.bond(id).atoms();

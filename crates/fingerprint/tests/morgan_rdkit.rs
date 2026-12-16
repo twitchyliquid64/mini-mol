@@ -281,8 +281,8 @@ fn expected_info(text: &str) -> BTreeMap<u32, BTreeSet<String>> {
 fn differences(row: &Row) -> BTreeSet<&'static str> {
     let molecule = mm_parse::smiles::parse(row.smiles)
         .unwrap_or_else(|e| panic!("{}: {e}", row.name))
-        .into_molecule();
-    let prepared = Prepared::new(&molecule).unwrap();
+        .into_checked();
+    let prepared = Prepared::new(&molecule);
     let mut found = BTreeSet::new();
     for (radius, column) in [(0, "r0"), (1, "r1"), (2, "r2"), (3, "r3")] {
         let morgan = generator(MorganOptions {

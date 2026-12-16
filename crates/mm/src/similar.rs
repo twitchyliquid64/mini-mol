@@ -82,7 +82,7 @@ fn read(path: &Path, generator: &Generator) -> Result<Read, String> {
             title => title.to_owned(),
         };
         let label = format!("#{} {title}", index + 1);
-        match Prepared::new(&entry.molecule) {
+        match entry.molecule.as_checked().map(Prepared::new) {
             Ok(prepared) => {
                 library
                     .push(&generator.bits(&prepared))

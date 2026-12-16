@@ -2,13 +2,15 @@
 //! result does not depend on the order of the atoms in the SMILES string,
 //! or on whether the hydrogens are atoms or counts.
 
-use mm_core::{Atom, AtomId, Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour};
+use mm_core::{
+    Atom, AtomId, CheckedMolecule, Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour,
+};
 use mm_fingerprint::{CountFingerprint, Morgan, MorganOptions, Prepared};
 
 const TABLE: &str = include_str!("data/morgan_rdkit.tsv");
 
 /// Returns every seventh molecule of the table: 104 molecules.
-fn molecules() -> impl Iterator<Item = (&'static str, Molecule)> {
+fn molecules() -> impl Iterator<Item = (&'static str, CheckedMolecule)> {
     TABLE
         .lines()
         .filter(|line| !line.starts_with('#'))
@@ -19,7 +21,7 @@ fn molecules() -> impl Iterator<Item = (&'static str, Molecule)> {
             let smiles = fields.next().unwrap();
             (
                 name,
-                mm_parse::smiles::parse(smiles).unwrap().into_molecule(),
+                mm_parse::smiles::parse(smiles).unwrap().into_checked(),
             )
         })
 }
@@ -88,7 +90,7 @@ fn shuffled(molecule: &Molecule, random: &mut Lcg) -> Molecule {
 
 /// Returns `molecule` with each implicit hydrogen as a hydrogen atom, and
 /// with no stereo.
-fn with_hydrogen_atoms(molecule: &Molecule) -> Molecule {
+fn with_hydrogen_atoms(molecule: &Molecule) -> CheckedMolecule {
     let mut b = MoleculeBuilder::new();
     let new: Vec<AtomId> = molecule
         .atoms()
@@ -114,11 +116,11 @@ fn with_hydrogen_atoms(molecule: &Molecule) -> Molecule {
                 .unwrap();
         });
     });
-    b.build(Hydrogens::AsStated).unwrap()
+    b.build_checked(Hydrogens::AsStated).unwrap()
 }
 
-fn counts(morgan: &Morgan, molecule: &Molecule) -> CountFingerprint {
-    morgan.sparse_counts(&Prepared::new(molecule).unwrap())
+fn counts(morgan: &Morgan, molecule: &CheckedMolecule) -> CountFingerprint {
+    morgan.sparse_counts(&Prepared::new(molecule))
 }
 
 #[test]
@@ -133,7 +135,7 @@ fn the_order_of_the_atoms_does_not_change_the_counts() {
     for (name, molecule) in molecules() {
         for _ in 0..10 {
             let smiles = mm_parse::smiles::write(&shuffled(&molecule, &mut random));
-            let copy = mm_parse::smiles::parse(&smiles).unwrap().into_molecule();
+            let copy = mm_parse::smiles::parse(&smiles).unwrap().into_checked();
             for morgan in [&plain, &chiral] {
                 assert_eq!(
                     counts(morgan, &copy),
@@ -161,8 +163,8 @@ fn hydrogen_atoms_give_the_counts_of_hydrogen_counts() {
 fn the_bit_information_names_the_atoms_of_the_caller() {
     // Water with hydrogen atoms: the oxygen is atom 1 of the caller and
     // atom 0 of the prepared molecule.
-    let water = mm_parse::smiles::parse("[H]O[H]").unwrap().into_molecule();
-    let prepared = Prepared::new(&water).unwrap();
+    let water = mm_parse::smiles::parse("[H]O[H]").unwrap().into_checked();
+    let prepared = Prepared::new(&water);
     let (_, info) = Morgan::new(MorganOptions::default())
         .unwrap()
         .explain(&prepared);

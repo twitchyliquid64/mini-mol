@@ -100,8 +100,8 @@ fn maccs_keys_agree_with_rdkit() {
         let [name, smiles, expected] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("three fields: {line}");
         };
-        let molecule = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
-        let found = keys(&maccs(&Prepared::new(&molecule).unwrap()).to_bit_list());
+        let molecule = mm_parse::smiles::parse(smiles).unwrap().into_checked();
+        let found = keys(&maccs(&Prepared::new(&molecule)).to_bit_list());
         let expected = keys(expected);
         let differ: BTreeSet<u32> = found.symmetric_difference(&expected).copied().collect();
         let allowed = listed.remove(name).unwrap_or_default();

@@ -1,15 +1,15 @@
 //! Converts explicit hydrogen atoms to hydrogen counts:
-//! [`Molecule::fold_hydrogens`].
+//! [`CheckedMolecule::fold_hydrogens`].
 
-use crate::{Atom, AtomId, AtomMap, CheckedMolecule, Molecule, UnknownHydrogens};
+use crate::{Atom, AtomId, AtomMap, CheckedMolecule, Molecule};
 
-impl Molecule {
+impl CheckedMolecule {
     /// Returns a copy of the molecule in which each plain hydrogen atom
     /// ([`AtomRef::is_plain_hydrogen`](crate::AtomRef::is_plain_hydrogen))
     /// is an implicit hydrogen of its neighbour.
     ///
     /// The other atoms stay in the same order. Stereo is kept as
-    /// [`with_atoms`](Self::with_atoms) keeps it. A hydrogen atom that is
+    /// [`with_atoms`](Molecule::with_atoms) keeps it. A hydrogen atom that is
     /// not plain, such as deuterium or H⁺, stays an atom.
     ///
     /// A molecule with hydrogen atoms and the same molecule with hydrogen
@@ -24,27 +24,14 @@ impl Molecule {
     /// let hydrogen = b.add_atom(Element::Hydrogen);
     /// let oxygen = b.add_atom(Element::Oxygen);
     /// b.add_bond(hydrogen, oxygen, BondOrder::Single).unwrap();
-    /// let water = b.build(Hydrogens::Infer).unwrap();
+    /// let water = b.build_checked(Hydrogens::Infer).unwrap();
     ///
-    /// let folded = water.fold_hydrogens().unwrap();
+    /// let folded = water.fold_hydrogens();
     /// assert_eq!(folded.molecule().len(), 1);
     /// assert_eq!(folded.map()[hydrogen], None);
     /// let copy = folded.map()[oxygen].unwrap();
     /// assert_eq!(folded.molecule().atom(copy).hydrogens, Some(2));
     /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
-    /// atom is not known.
-    pub fn fold_hydrogens(&self) -> Result<Folded, UnknownHydrogens> {
-        Ok(self.as_checked()?.fold_hydrogens())
-    }
-}
-
-impl CheckedMolecule {
-    /// Converts the plain hydrogen atoms to hydrogen counts. See
-    /// [`Molecule::fold_hydrogens`].
     pub fn fold_hydrogens(&self) -> Folded {
         let (molecule, map) = self.copy_atoms(|atom| {
             let plain = atom
@@ -68,7 +55,7 @@ impl CheckedMolecule {
 }
 
 /// A molecule with its plain hydrogen atoms converted to hydrogen counts,
-/// from [`Molecule::fold_hydrogens`].
+/// from [`CheckedMolecule::fold_hydrogens`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folded {
     molecule: CheckedMolecule,
@@ -118,10 +105,10 @@ mod tests {
         let carbon = b.add_atom(Element::Carbon);
         let oxygen = b.add_atom(Element::Oxygen);
         b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
-        let methanol = b.build(Hydrogens::Infer).unwrap();
+        let methanol = b.build_checked(Hydrogens::Infer).unwrap();
 
-        let folded = methanol.fold_hydrogens().unwrap();
-        assert_eq!(folded.molecule().as_molecule(), &methanol);
+        let folded = methanol.fold_hydrogens();
+        assert_eq!(folded.molecule(), &methanol);
         assert_eq!(folded.map()[oxygen], Some(oxygen));
     }
 
@@ -134,19 +121,9 @@ mod tests {
         });
         let oxygen = b.add_atom(Element::Oxygen);
         b.add_bond(deuterium, oxygen, BondOrder::Single).unwrap();
-        let heavy_water = b.build(Hydrogens::Infer).unwrap();
+        let heavy_water = b.build_checked(Hydrogens::Infer).unwrap();
 
-        let folded = heavy_water.fold_hydrogens().unwrap().into_molecule();
+        let folded = heavy_water.fold_hydrogens().into_molecule();
         assert_eq!(folded.len(), 2);
-    }
-
-    #[test]
-    fn an_unknown_hydrogen_count_is_an_error() {
-        let mut b = MoleculeBuilder::new();
-        let carbon = b.add_atom(Element::Carbon);
-        let skeleton = b.build(Hydrogens::AsStated).unwrap();
-
-        let unknown = skeleton.fold_hydrogens().unwrap_err();
-        assert_eq!(unknown.atoms(), [carbon]);
     }
 }

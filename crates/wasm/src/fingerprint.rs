@@ -17,12 +17,11 @@ pub fn kind_of(code: u32) -> Option<Kind> {
 
 /// Parses `input` as SMILES and prepares the molecule, or returns the
 /// error report.
-fn prepared(input: &str) -> Result<(mm_core::Molecule, Prepared), Json> {
+fn prepared(input: &str) -> Result<(mm_core::CheckedMolecule, Prepared), Json> {
     let molecule = smiles::parse(input)
         .map_err(|e| smiles_error(input, &e))?
-        .into_molecule();
-    let prepared = Prepared::new(&molecule)
-        .map_err(|e| Json::object([("ok", false.into()), ("error", e.to_string().into())]))?;
+        .into_checked();
+    let prepared = Prepared::new(&molecule);
     Ok((molecule, prepared))
 }
 

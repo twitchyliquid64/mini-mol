@@ -100,8 +100,8 @@ fn generator(options: PathOptions) -> Paths {
 /// Returns the value of each column that mm-fingerprint calculates for
 /// `smiles`.
 fn calculate(smiles: &str) -> [String; 4] {
-    let molecule = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
-    let prepared = Prepared::new(&molecule).unwrap();
+    let molecule = mm_parse::smiles::parse(smiles).unwrap().into_checked();
+    let prepared = Prepared::new(&molecule);
     let sparse = generator(PathOptions {
         bits_per_feature: 1,
         ..PathOptions::default()

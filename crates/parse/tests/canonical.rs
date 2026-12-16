@@ -1,4 +1,4 @@
-//! The canonical order of atoms (`Molecule::canonical_ranking`) and the
+//! The canonical order of atoms (`CheckedMolecule::canonical_ranking`) and the
 //! canonical SMILES (`smiles::write_canonical`).
 
 mod common;
@@ -81,7 +81,7 @@ type ByRank = (
 );
 
 fn by_rank(mol: &Molecule) -> ByRank {
-    let ranking = mol.canonical_ranking().unwrap();
+    let ranking = mol.as_checked().unwrap().canonical_ranking();
     let atoms = ranking
         .order()
         .map(|id| {
@@ -285,7 +285,7 @@ fn atoms_of_one_class_are_exchanged_by_an_automorphism() {
         let mol = read(input);
         let ranking = mol.canonical_ranking();
         let reversed = renumbered(&mol, |i| mol.len() - 1 - i);
-        let other = reversed.canonical_ranking().unwrap();
+        let other = reversed.as_checked().unwrap().canonical_ranking();
         let map = mol.map_onto(&reversed).unwrap();
         for (atom, to) in map.iter() {
             if let Some(to) = to {
@@ -422,7 +422,7 @@ const STEREO_DIFFERENCES: &[(&str, &str, &str, &str)] = &[
 
 /// Formats possible stereo as the TSV does.
 fn stereo_fields(mol: &Molecule) -> (String, String) {
-    let stereo = mol.possible_stereo().unwrap();
+    let stereo = mol.as_checked().unwrap().possible_stereo();
     let atoms: Vec<String> = stereo.centres().iter().map(|a| a.to_string()).collect();
     let mut bonds: Vec<(usize, usize)> = stereo
         .bonds()
@@ -533,7 +533,7 @@ fn possible_stereo() {
 }
 
 /// The number of stated centres and double bonds that
-/// `Molecule::effective_stereo` keeps.
+/// `CheckedMolecule::effective_stereo` keeps.
 fn effective(input: &str) -> (usize, usize) {
     let stereo = read(input).effective_stereo();
     (stereo.centres().len(), stereo.bonds().len())

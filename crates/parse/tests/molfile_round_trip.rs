@@ -60,7 +60,7 @@ fn read(text: &str) -> Molecule {
 /// Returns `molecule` with only the stereo that gives stereoisomers. A
 /// reader keeps only that stereo.
 fn effective(molecule: &Molecule) -> Molecule {
-    let kept = molecule.effective_stereo().unwrap();
+    let kept = molecule.as_checked().unwrap().effective_stereo();
     // An append to an empty builder keeps the id of every atom.
     let mut builder = MoleculeBuilder::new();
     builder.append(&strip(molecule), |atom| Some(*atom));

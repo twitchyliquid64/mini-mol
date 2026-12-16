@@ -124,7 +124,7 @@ fn changed(atom: Atom, charge: i8, hydrogens: i8) -> Atom {
 /// it gives `C[N+](C)(C)CC(=O)O` for betaine.
 ///
 /// The canonical order here is that of
-/// [`Molecule::canonical_ranking`], which is not that of RDKit. If only
+/// [`CheckedMolecule::canonical_ranking`], which is not that of RDKit. If only
 /// some of the negative atoms of one group can get a hydrogen, the two
 /// toolkits can select different atoms. If only some of the positive
 /// atoms can lose their charge, this function also takes them in
@@ -262,7 +262,7 @@ pub fn uncharge(molecule: &CheckedMolecule) -> CheckedMolecule {
 /// acids. The operation does not calculate a pKa.
 ///
 /// If an acid occurs more than once, the atom with the lowest canonical
-/// rank ([`Molecule::canonical_ranking`]) is used. The result therefore
+/// rank ([`CheckedMolecule::canonical_ranking`]) is used. The result therefore
 /// does not depend on the order of the atoms. RDKit uses the first
 /// occurrence that its search finds, which depends on the order of the
 /// atoms.

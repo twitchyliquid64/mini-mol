@@ -42,7 +42,7 @@ pub enum Relation {
 /// 5. Otherwise the result is [`Relation::Diastereomers`].
 ///
 /// Before the comparison, the function removes each stated configuration
-/// that gives no stereoisomer ([`Molecule::effective_stereo`]). The centre
+/// that gives no stereoisomer ([`CheckedMolecule::effective_stereo`]). The centre
 /// of `C[C@H](C)O` is an example. That molecule is therefore identical to
 /// `CC(C)O`.
 ///

@@ -1,5 +1,5 @@
 //! The canonical order of the atoms of a molecule: see
-//! [`Molecule::canonical_ranking`].
+//! [`CheckedMolecule::canonical_ranking`].
 //!
 //! The order is found by individualisation and refinement with an exact
 //! search, on the normalised form that [`Molecule::is_same_molecule`] also
@@ -35,19 +35,18 @@
 
 use crate::Winding;
 use crate::kekule;
-use crate::molecule::UnknownHydrogens;
 use crate::view::{Across, Kind, Label, Link, View};
 use crate::{AromaticOrder, Aromaticity, Atom, AtomId, AtomMap, BondId, BondOrder, Geometry};
 use crate::{
     CheckedMolecule, Hydrogens, Molecule, MoleculeBuilder, Neighbour, StereoMatching, Tetrahedral,
 };
 
-impl Molecule {
+impl CheckedMolecule {
     /// Calculates the canonical order of the atoms of this molecule.
     ///
     /// The order is the same for every atom order of the same molecule. Two
     /// molecules that are the same by
-    /// [`is_same_molecule`](Self::is_same_molecule) therefore get the same
+    /// [`is_same_molecule`](Molecule::is_same_molecule) therefore get the same
     /// order, up to the symmetry of the molecule. A plain explicit hydrogen
     /// atom ([`AtomRef::is_plain_hydrogen`](crate::AtomRef::is_plain_hydrogen))
     /// is ranked after every other atom, in the order of the rank of its
@@ -57,26 +56,13 @@ impl Molecule {
     /// molecule with many equivalent atoms that carry a configuration that
     /// the symmetry makes meaningless, as in `C[C@H](C)O`, the number of
     /// orders to compare doubles with each such atom.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
-    /// atom is not known.
-    pub fn canonical_ranking(&self) -> Result<CanonicalRanking, UnknownHydrogens> {
-        Ok(self.as_checked()?.canonical_ranking())
-    }
-}
-
-impl CheckedMolecule {
-    /// Calculates the canonical order of the atoms of this molecule. See
-    /// [`Molecule::canonical_ranking`].
     pub fn canonical_ranking(&self) -> CanonicalRanking {
         ranking(self, StereoMatching::Exact)
     }
 }
 
 /// The canonical order of the atoms of a molecule and their symmetry
-/// classes, from [`Molecule::canonical_ranking`].
+/// classes, from [`CheckedMolecule::canonical_ranking`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalRanking {
     rank: AtomMap<u32>,
@@ -189,11 +175,11 @@ pub(crate) fn ranking_of(mol: &Molecule, view: &View) -> CanonicalRanking {
     }
 }
 
-impl Molecule {
+impl CheckedMolecule {
     /// Returns the same molecule with its atoms in canonical order.
     ///
     /// Two molecules that are the same by
-    /// [`is_same_molecule`](Self::is_same_molecule) get equal canonical
+    /// [`is_same_molecule`](Molecule::is_same_molecule) get equal canonical
     /// forms (`==`), and two molecules that are not the same get different
     /// ones. The canonical form is built from the normalised molecule that
     /// the comparison uses:
@@ -209,19 +195,6 @@ impl Molecule {
     ///   flagged aromatic ([`Bond::is_stated_aromatic`](crate::Bond::is_stated_aromatic)),
     ///   except a ring that holds an end of a double bond with a
     ///   configuration. The flags of the source are not kept.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
-    /// atom is not known.
-    pub fn canonical_form(&self) -> Result<Canonical, UnknownHydrogens> {
-        Ok(self.as_checked()?.canonical_form())
-    }
-}
-
-impl CheckedMolecule {
-    /// Returns this molecule in canonical order. See
-    /// [`Molecule::canonical_form`].
     pub fn canonical_form(&self) -> Canonical {
         let view = View::new(self, StereoMatching::Exact);
         let graph = Graph::new(&view);
@@ -262,7 +235,7 @@ impl CheckedMolecule {
 }
 
 /// A molecule with its atoms in canonical order, from
-/// [`Molecule::canonical_form`].
+/// [`CheckedMolecule::canonical_form`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Canonical {
     molecule: CheckedMolecule,
@@ -874,7 +847,7 @@ impl Orbits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
+    use crate::{BondOrder, Element, Hydrogens, MoleculeBuilder};
 
     /// A chain of carbons with the bond orders `orders`, built in the order
     /// of `atoms` (a permutation of the chain positions).
@@ -893,7 +866,7 @@ mod tests {
 
     /// Returns the canonical positions of the chain positions of `chain`.
     fn ranked(mol: &Molecule, atoms: &[usize]) -> Vec<u32> {
-        let ranking = mol.canonical_ranking().unwrap();
+        let ranking = mol.as_checked().unwrap().canonical_ranking();
         let mut by_position = vec![0; atoms.len()];
         for (id, &position) in atoms.iter().enumerate() {
             by_position[position] = ranking.rank(AtomId(id as u32));
@@ -921,17 +894,9 @@ mod tests {
         let h = b.add_atom(Element::Hydrogen);
         let o = b.add_atom(Element::Oxygen);
         b.add_bond(h, o, BondOrder::Single).unwrap();
-        let water = b.build(Hydrogens::Infer).unwrap();
-        let ranking = water.canonical_ranking().unwrap();
+        let water = b.build_checked(Hydrogens::Infer).unwrap();
+        let ranking = water.canonical_ranking();
         assert_eq!((ranking.rank(o), ranking.rank(h)), (0, 1));
         assert_eq!(ranking.order().collect::<Vec<_>>(), [o, h]);
-    }
-
-    #[test]
-    fn unknown_hydrogens_are_an_error() {
-        let mut b = MoleculeBuilder::new();
-        b.add_atom(Atom::new(Element::Carbon));
-        let mol = b.build(Hydrogens::AsStated).unwrap();
-        assert!(mol.canonical_ranking().is_err());
     }
 }

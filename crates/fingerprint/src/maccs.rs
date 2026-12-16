@@ -44,7 +44,7 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
 /// use mm_fingerprint::{Prepared, maccs};
 ///
 /// let molecule = mm_parse::smiles::molecule("CCO").unwrap();
-/// let keys = maccs(&Prepared::new(&molecule).unwrap());
+/// let keys = maccs(&Prepared::new(&molecule));
 /// // RDKit gives the same keys.
 /// assert_eq!(keys.to_bit_list(), "82,109,114,139,153,155,157,160,164");
 /// ```

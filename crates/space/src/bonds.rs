@@ -103,9 +103,9 @@ pub enum GuessError {
 ///    charge of +1 (the nitrogen of a nitro group, N⁺ with O⁻).
 /// 5. **Stereo.** The configuration of each possible stereocentre and
 ///    double bond comes from the positions
-///    ([`Molecule::possible_stereo`], [`perceive_stereo`]). Only the
+///    ([`CheckedMolecule::possible_stereo`](mm_core::CheckedMolecule::possible_stereo), [`perceive_stereo`]). Only the
 ///    configurations that give a stereoisomer are kept
-///    ([`Molecule::effective_stereo`]).
+///    ([`CheckedMolecule::effective_stereo`](mm_core::CheckedMolecule::effective_stereo)).
 ///
 /// # Errors
 ///
@@ -151,12 +151,10 @@ pub fn guess_bonds(
             .expect("each pair of atoms is bonded once");
     }
     let molecule = builder
-        .build(Hydrogens::AsStated)
-        .expect("no aromatic bonds and no stereo");
+        .build_checked(Hydrogens::AsStated)
+        .expect("no aromatic bonds and no stereo, and every atom has a hydrogen count");
 
-    let possible = molecule
-        .possible_stereo()
-        .expect("every atom has a hydrogen count");
+    let possible = molecule.possible_stereo();
     let read = |centres: &[AtomId], bonds: &[mm_core::BondId]| {
         perceive_stereo(
             &molecule,
@@ -169,8 +167,9 @@ pub fn guess_bonds(
     };
     let stated = read(possible.centres(), possible.bonds());
     let kept = stated
-        .effective_stereo()
-        .expect("every atom has a hydrogen count");
+        .as_checked()
+        .expect("the perception of stereo keeps the hydrogen counts")
+        .effective_stereo();
     let molecule = read(kept.centres(), kept.bonds());
     Ok(Guessed {
         molecule,

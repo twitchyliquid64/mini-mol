@@ -1,11 +1,11 @@
 //! The atoms and double bonds that can have a stereo configuration: see
-//! [`Molecule::possible_stereo`].
+//! [`CheckedMolecule::possible_stereo`].
 
 use crate::canon::{ranking, ranking_of};
-use crate::molecule::{AtomRef, BondRef, UnknownHydrogens};
+use crate::molecule::{AtomRef, BondRef};
 use crate::view::View;
 use crate::{
-    AtomId, AtomMap, BondId, BondMap, BondOrder, CheckedMolecule, Element, Molecule, RingSystem,
+    AtomId, AtomMap, BondId, BondMap, BondOrder, CheckedMolecule, Element, RingSystem,
     RingSystemId, StereoMatching,
 };
 
@@ -14,7 +14,7 @@ use crate::{
 /// same limit.
 const SMALLEST_RING_WITH_TRANS: usize = 8;
 
-impl Molecule {
+impl CheckedMolecule {
     /// Returns the atoms and double bonds that can have a stereo
     /// configuration, whether or not the molecule states one.
     ///
@@ -64,13 +64,8 @@ impl Molecule {
     /// candidate can lose the only possible centre or double bond behind
     /// its tied neighbours. The method therefore applies the rules again
     /// until it removes no candidate.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
-    /// atom is not known.
-    pub fn possible_stereo(&self) -> Result<PossibleStereo, UnknownHydrogens> {
-        Ok(self.as_checked()?.possible_stereo())
+    pub fn possible_stereo(&self) -> PossibleStereo {
+        self.find_stereo(Mode::Possible)
     }
 
     /// Returns the stated centres and double bonds whose configuration
@@ -96,25 +91,6 @@ impl Molecule {
     /// centre and double bond, as a reader of 3D coordinates does. It removes the
     /// configurations that RDKit removes when it assigns stereo from
     /// coordinates.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
-    /// atom is not known.
-    pub fn effective_stereo(&self) -> Result<PossibleStereo, UnknownHydrogens> {
-        Ok(self.as_checked()?.effective_stereo())
-    }
-}
-
-impl CheckedMolecule {
-    /// Returns the atoms and double bonds that can have a configuration.
-    /// See [`Molecule::possible_stereo`].
-    pub fn possible_stereo(&self) -> PossibleStereo {
-        self.find_stereo(Mode::Possible)
-    }
-
-    /// Returns the stated centres and double bonds whose configuration
-    /// gives a different stereoisomer. See [`Molecule::effective_stereo`].
     pub fn effective_stereo(&self) -> PossibleStereo {
         self.find_stereo(Mode::Effective)
     }
@@ -406,9 +382,9 @@ struct Behind {
 /// The question that [`Molecule::find_stereo`] answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
-    /// [`Molecule::possible_stereo`].
+    /// [`CheckedMolecule::possible_stereo`].
     Possible,
-    /// [`Molecule::effective_stereo`].
+    /// [`CheckedMolecule::effective_stereo`].
     Effective,
 }
 
@@ -477,7 +453,7 @@ fn is_bridgehead(atom: AtomRef<'_>) -> bool {
 }
 
 /// The atoms and double bonds that can have a stereo configuration, from
-/// [`Molecule::possible_stereo`].
+/// [`CheckedMolecule::possible_stereo`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PossibleStereo {
     centres: Vec<AtomId>,

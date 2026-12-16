@@ -164,7 +164,7 @@ impl UnknownHydrogens {
 /// unknown. The formula counts an unknown count as zero.
 /// [`Molecule::is_same_molecule`] matches an unknown count only with another
 /// unknown count. The functions that need the counts, such as
-/// [`Molecule::canonical_ranking`], [`Molecule::possible_stereo`] and the
+/// [`CheckedMolecule::canonical_ranking`], [`CheckedMolecule::possible_stereo`] and the
 /// substructure search, return an [`UnknownHydrogens`] error.
 ///
 /// ```

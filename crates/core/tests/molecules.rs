@@ -300,16 +300,13 @@ fn an_unknown_hydrogen_count_adds_no_hydrogens_to_the_formula() {
 }
 
 #[test]
-fn functions_that_need_hydrogen_counts_refuse_unknown_counts() {
+fn a_molecule_with_unknown_counts_cannot_be_checked() {
     let skeleton = methanol_skeleton();
     assert!(skeleton.check_hydrogens().is_err());
-    assert!(skeleton.possible_stereo().is_err());
-    assert!(skeleton.effective_stereo().is_err());
-    assert!(skeleton.canonical_ranking().is_err());
-    assert!(skeleton.canonical_form().is_err());
+    assert!(skeleton.as_checked().is_err());
     let methanol = skeleton.infer_hydrogens();
     assert!(methanol.check_hydrogens().is_ok());
-    assert!(methanol.canonical_ranking().is_ok());
+    assert!(methanol.as_checked().is_ok());
 }
 
 #[test]

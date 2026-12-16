@@ -98,8 +98,8 @@ mod tests {
     use super::*;
 
     fn invariants(definitions: &FeatureDefinitions, smiles: &str) -> Vec<u32> {
-        let molecule = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
-        definitions.invariants(&Prepared::new(&molecule).unwrap())
+        let molecule = mm_parse::smiles::parse(smiles).unwrap().into_checked();
+        definitions.invariants(&Prepared::new(&molecule))
     }
 
     #[test]

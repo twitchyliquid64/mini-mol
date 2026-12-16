@@ -216,23 +216,4 @@ mod tests {
         assert_eq!(Molecule::from(checked.clone()), methanol);
         assert_eq!(checked.into_molecule(), methanol);
     }
-
-    #[test]
-    fn a_checked_molecule_gives_the_results_of_the_molecule() {
-        let mut b = MoleculeBuilder::new();
-        let carbon = b.add_atom(Element::Carbon);
-        let oxygen = b.add_atom(Element::Oxygen);
-        b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
-        let methanol = b.build(Hydrogens::Infer).unwrap();
-
-        let checked = methanol.as_checked().unwrap();
-        assert_eq!(
-            checked.canonical_ranking(),
-            methanol.canonical_ranking().unwrap()
-        );
-        assert_eq!(
-            checked.possible_stereo(),
-            methanol.possible_stereo().unwrap()
-        );
-    }
 }

@@ -1,6 +1,6 @@
 """Writes random SMILES and the possible stereo of a set of molecules, as
 tab-separated values, for the tests of the canonical SMILES and of
-Molecule::possible_stereo.
+CheckedMolecule::possible_stereo.
 
 Run from the repository root:
 
