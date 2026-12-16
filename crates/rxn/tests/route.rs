@@ -4,8 +4,8 @@
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_rxn::{
-    Reaction, ReactionLibrary, Route, RouteOptions, Stock, Transform, TransformSet,
-    TransformSetError, routes,
+    Cost, Reaction, ReactionLibrary, Route, RouteOptions, StepCost, Stock, Transform, TransformSet,
+    TransformSetError, routes, routes_with_cost,
 };
 
 fn stock(molecules: &[&str]) -> Stock {
@@ -206,4 +206,87 @@ fn a_small_molecule_is_in_a_stock_with_small_molecules() {
     let found = routes(&target, &source, &with, RouteOptions::default());
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].depth(), 3);
+}
+
+/// Two ways to make ethyl acetate: one step from the acid, and two steps
+/// from the acid chloride through the anhydride.
+const ESTER: &[&str] = &[
+    "CC(=O)O.OCC>>CC(=O)OCC",
+    "CC(=O)Cl.CC(=O)O>>CC(=O)OC(C)=O",
+    "CC(=O)OC(C)=O.OCC>>CC(=O)OCC.CC(=O)O",
+];
+
+/// A cost model that gives the step with the reaction key `expensive` the
+/// cost 5, the step with the key `forbidden` no cost, and each other step
+/// the cost 1.
+struct Costs {
+    expensive: String,
+    forbidden: String,
+}
+
+impl StepCost for Costs {
+    fn cost(&self, step: &Reaction) -> Option<Cost> {
+        let key = step.key();
+        if key == self.forbidden {
+            None
+        } else if key == self.expensive {
+            Cost::of_step(5.0)
+        } else {
+            Some(Cost::ONE)
+        }
+    }
+}
+
+fn key_of(reaction: &str) -> String {
+    Reaction::parse(reaction).unwrap().key()
+}
+
+#[test]
+fn the_routes_are_in_order_of_cost() {
+    let target = smiles::molecule("CC(=O)OCC").unwrap();
+    let source = library(ESTER);
+    let available = stock(&["CC(=O)O", "OCC", "CC(=O)Cl"]);
+    let unit = routes(&target, &source, &available, RouteOptions::default());
+    assert_eq!(unit.iter().map(Route::depth).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(unit[0].cost(), Cost::ONE);
+    assert_eq!(unit[1].cost().value(), 2.0);
+
+    let costs = Costs {
+        expensive: key_of(ESTER[0]),
+        forbidden: String::new(),
+    };
+    let found = routes_with_cost(
+        &target,
+        &source,
+        &costs,
+        &available,
+        RouteOptions::default(),
+    );
+    assert_eq!(found.iter().map(Route::depth).collect::<Vec<_>>(), [2, 1]);
+    assert_eq!(found[1].cost().value(), 5.0);
+}
+
+#[test]
+fn a_step_that_is_not_feasible_is_not_used() {
+    let target = smiles::molecule("CC(=O)OCC").unwrap();
+    let costs = Costs {
+        expensive: String::new(),
+        forbidden: key_of(ESTER[0]),
+    };
+    let found = routes_with_cost(
+        &target,
+        &library(ESTER),
+        &costs,
+        &stock(&["CC(=O)O", "OCC", "CC(=O)Cl"]),
+        RouteOptions::default(),
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].depth(), 2);
+}
+
+#[test]
+fn a_step_cost_is_at_least_one() {
+    assert_eq!(Cost::of_step(0.5), None);
+    assert_eq!(Cost::of_step(f64::NAN), None);
+    assert_eq!(Cost::of_step(1.0), Some(Cost::ONE));
 }

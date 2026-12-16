@@ -11,9 +11,17 @@
 //! in the [`Stock`], or if one of its steps has a route. A step has a
 //! route if each of its reactants has a route. The agents of a step need
 //! no route.
+//!
+//! A [`StepCost`] gives the [`Cost`] of each step, or says that the step is
+//! not feasible. The cost of a route is the sum of the costs of its steps.
+//! [`UnitCost`] gives each step the cost 1.
 
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::iter::Sum;
+use std::ops::Add;
 
 use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
@@ -39,6 +47,89 @@ impl<A: StepSource, B: StepSource> StepSource for (A, B) {
         let mut steps = self.0.steps(product);
         steps.extend(self.1.steps(product));
         steps
+    }
+}
+
+/// The cost of a step or of a route: a finite number that is at least 1
+/// for a step. A route of depth `d` therefore costs at least `d`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cost(f64);
+
+impl Cost {
+    /// The cost of a step that has no cost model.
+    pub const ONE: Cost = Cost(1.0);
+
+    /// The cost of a route with no steps.
+    pub const ZERO: Cost = Cost(0.0);
+
+    /// Returns the cost of a step with `value`, or `None` if `value` is not
+    /// finite or is less than 1.
+    pub fn of_step(value: f64) -> Option<Cost> {
+        (value.is_finite() && value >= 1.0).then_some(Cost(value))
+    }
+
+    /// Returns the value of the cost.
+    pub const fn value(self) -> f64 {
+        self.0
+    }
+}
+
+/// A cost is always finite, so equality is an equivalence relation.
+impl Eq for Cost {}
+
+impl PartialOrd for Cost {
+    fn partial_cmp(&self, other: &Cost) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Cost {
+    fn cmp(&self, other: &Cost) -> Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl Add for Cost {
+    type Output = Cost;
+
+    fn add(self, other: Cost) -> Cost {
+        Cost(self.0 + other.0)
+    }
+}
+
+impl Sum for Cost {
+    fn sum<I: Iterator<Item = Cost>>(costs: I) -> Cost {
+        costs.fold(Cost::ZERO, Add::add)
+    }
+}
+
+impl fmt::Display for Cost {
+    /// Writes the value with two decimal places.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:.2}", self.0)
+    }
+}
+
+/// A model of the cost of one step of a route.
+pub trait StepCost {
+    /// Returns the cost of `step`, or `None` if the step is not feasible.
+    /// [`routes_with_cost`] does not use a step that is not feasible.
+    fn cost(&self, step: &Reaction) -> Option<Cost>;
+}
+
+impl<C: StepCost + ?Sized> StepCost for &C {
+    fn cost(&self, step: &Reaction) -> Option<Cost> {
+        (**self).cost(step)
+    }
+}
+
+/// The cost model that gives each step the cost [`Cost::ONE`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UnitCost;
+
+impl StepCost for UnitCost {
+    fn cost(&self, _: &Reaction) -> Option<Cost> {
+        Some(Cost::ONE)
     }
 }
 
@@ -236,6 +327,8 @@ pub enum Route {
     Made {
         product: CheckedMolecule,
         by: Reaction,
+        /// The cost of the step `by`.
+        cost: Cost,
         /// The route of each reactant of `by`, in the order of the
         /// reactants.
         from: Vec<Route>,
@@ -263,6 +356,15 @@ impl Route {
                 .flat_map(Route::reactions)
                 .chain(std::iter::once(by))
                 .collect(),
+        }
+    }
+
+    /// Returns the cost of the route: the sum of the costs of its steps. A
+    /// molecule of the stock has the cost 0.
+    pub fn cost(&self) -> Cost {
+        match self {
+            Route::InStock(_) => Cost::ZERO,
+            Route::Made { cost, from, .. } => *cost + from.iter().map(Route::cost).sum(),
         }
     }
 
@@ -328,18 +430,21 @@ impl Default for RouteOptions {
 }
 
 /// The state of one search.
-struct Search<'a, S> {
+struct Search<'a, S, C> {
     source: &'a S,
+    cost: &'a C,
     stock: &'a Stock,
     limit: usize,
-    /// The steps of each molecule that was expanded, by canonical SMILES.
-    steps: RefCell<HashMap<String, Vec<Reaction>>>,
+    /// The feasible steps of each molecule that was expanded, with their
+    /// costs, by canonical SMILES.
+    steps: RefCell<HashMap<String, Vec<(Reaction, Cost)>>>,
 }
 
-impl<S: StepSource> Search<'_, S> {
-    /// Returns the routes to `molecule` with a depth of at most `depth`,
-    /// up to the limit. `path` has the molecules between the target and
-    /// `molecule`. A route does not make a molecule from itself.
+impl<S: StepSource, C: StepCost> Search<'_, S, C> {
+    /// Returns the cheapest routes to `molecule` with a depth of at most
+    /// `depth`, up to the limit, in order of cost. `path` has the molecules
+    /// between the target and `molecule`. A route does not make a molecule
+    /// from itself.
     fn solve(
         &self,
         molecule: &CheckedMolecule,
@@ -357,14 +462,18 @@ impl<S: StepSource> Search<'_, S> {
             .steps
             .borrow_mut()
             .entry(name.clone())
-            .or_insert_with(|| self.source.steps(molecule))
+            .or_insert_with(|| {
+                self.source
+                    .steps(molecule)
+                    .into_iter()
+                    .filter(|step| !step.reactants().is_empty())
+                    .filter_map(|step| self.cost.cost(&step).map(|cost| (step, cost)))
+                    .collect()
+            })
             .clone();
         path.push(name);
         let mut routes = Vec::new();
-        for step in steps
-            .into_iter()
-            .filter(|step| !step.reactants().is_empty())
-        {
+        for (step, cost) in steps {
             // Every combination of one route for each reactant.
             let combinations = step.reactants().iter().try_fold(
                 vec![Vec::new()],
@@ -385,26 +494,24 @@ impl<S: StepSource> Search<'_, S> {
             routes.extend(combinations.into_iter().flatten().map(|from| Route::Made {
                 product: molecule.clone(),
                 by: step.clone(),
+                cost,
                 from,
             }));
-            if routes.len() >= self.limit {
-                break;
-            }
         }
         path.pop();
+        // The sort is stable, so routes of equal cost stay in the order of
+        // the steps of the source.
+        routes.sort_by_key(Route::cost);
         routes.truncate(self.limit);
         routes
     }
 }
 
 /// Returns the routes that make `target` from the molecules of `stock`,
-/// with the steps that `source` gives.
+/// with the steps that `source` gives, each with the cost 1.
 ///
-/// The search is a depth-first search that is repeated with a larger
-/// depth limit, from 0 to `options.max_depth`. The routes are therefore in
-/// ascending order of [`Route::depth`]. Routes with the same depth are in
-/// the order of the steps of the source. Each route is returned one time.
-/// A route does not make a molecule from itself.
+/// This is [`routes_with_cost`] with [`UnitCost`]. The routes are in
+/// ascending order of their number of steps.
 ///
 /// The result is empty if no route with the allowed depth exists. If
 /// `target` is in the stock, the only route is [`Route::InStock`].
@@ -432,8 +539,36 @@ pub fn routes<S: StepSource>(
     stock: &Stock,
     options: RouteOptions,
 ) -> Vec<Route> {
+    routes_with_cost(target, source, &UnitCost, stock, options)
+}
+
+/// Returns the cheapest routes that make `target` from the molecules of
+/// `stock`, with the steps that `source` gives and the costs that `cost`
+/// gives, in ascending order of [`Route::cost`].
+///
+/// A step that `cost` finds not feasible is not used. Routes of equal cost
+/// are in ascending order of depth, then in the order of the steps of the
+/// source. Each route is returned one time. A route does not make a
+/// molecule from itself.
+///
+/// The search is a depth-first search that is repeated with a larger depth
+/// limit, from 0 to `options.max_depth`. At each molecule it keeps the
+/// cheapest `options.max_routes` routes. Each step costs at least 1, so a
+/// route of depth `d` costs at least `d`. The search stops when it has
+/// `options.max_routes` routes that cost no more than the next depth.
+///
+/// The result is empty if no route with the allowed depth exists. If
+/// `target` is in the stock, the only route is [`Route::InStock`].
+pub fn routes_with_cost<S: StepSource, C: StepCost>(
+    target: &CheckedMolecule,
+    source: &S,
+    cost: &C,
+    stock: &Stock,
+    options: RouteOptions,
+) -> Vec<Route> {
     let search = Search {
         source,
+        cost,
         stock,
         limit: options.max_routes,
         steps: RefCell::new(HashMap::new()),
@@ -446,10 +581,13 @@ pub fn routes<S: StepSource>(
             .filter(|route| route.depth() == depth && !found.contains(route))
             .collect();
         found.extend(deeper);
-        if found.len() >= options.max_routes {
+        found.sort_by_key(Route::cost);
+        found.truncate(options.max_routes);
+        // A deeper route costs at least `depth + 1`.
+        let bound = Cost(depth as f64 + 1.0);
+        if found.len() == options.max_routes && found.iter().all(|route| route.cost() <= bound) {
             break;
         }
     }
-    found.truncate(options.max_routes);
     found
 }

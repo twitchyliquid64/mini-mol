@@ -11,8 +11,7 @@ thiserror.workspace = true
 
 # Our crates
 mm-core.workspace = true
+mm-parse.workspace = true
 mm-react.workspace = true
 mm-rxn.workspace = true
 
-[dev-dependencies]
-mm-parse.workspace = true

@@ -51,7 +51,10 @@ pub use edit::{EditError, delete_substructure, replace_substructure};
 pub use library::ReactionLibrary;
 pub use map::MapNumber;
 pub use reaction::{MappedPair, ParseError, Reaction, ReactionAtom, ReactionError, Role};
-pub use route::{Route, RouteOptions, StepSource, Stock, TransformSet, TransformSetError, routes};
+pub use route::{
+    Cost, Route, RouteOptions, StepCost, StepSource, Stock, TransformSet, TransformSetError,
+    UnitCost, routes, routes_with_cost,
+};
 pub use search::{
     QueryParseError, ReactionMatch, ReactionMatches, ReactionQuery, ReactionQueryError,
     ReactionTarget, TemplateMatch,

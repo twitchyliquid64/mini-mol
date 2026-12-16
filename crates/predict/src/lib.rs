@@ -54,12 +54,14 @@
 //! [`mm_react::reagent`] is a molecule of the flask, not a reagent: HBr,
 //! BH₃, Br₂, HNO₃, and the nucleophile or base of an SN2 or E2 reaction.
 
+mod cost;
 mod named;
 mod predict;
 mod rule;
 mod rules;
 mod score;
 
+pub use cost::PredictedCost;
 pub use named::{NAMED_REACTIONS, NamedReaction, Reagent};
 pub use predict::{Flask, PredictOptions, Prediction, predict};
 pub use rule::{Need, Requirements, Rule, RuleError, Sites};

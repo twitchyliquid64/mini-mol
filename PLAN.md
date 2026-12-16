@@ -129,7 +129,7 @@ Each crate and the workspace crates that it depends on:
 - `bio`: `core`, `algo`, `parse`.
 - `react`: `core`, `algo`, `query`, `parse`.
 - `rxn`: `core`, `algo`, `query`, `parse`.
-- `predict`: `core`, `react`, `rxn`.
+- `predict`: `core`, `parse`, `react`, `rxn`.
 - `similarity`: none.
 - `fingerprint`: `core`, `query`, `algo`, `parse`, `similarity`.
 - `mm`, `wasm`: most of the crates above.
@@ -204,7 +204,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. Steps 1 to 6 are done.
+Status: design agreed on 2026-12-15. Steps 1 to 7 are done.
 
 ### Goal
 
@@ -478,6 +478,20 @@ Each step is one or more commits.
   hand cases have no case that needs a statistical factor.
 - **Step 6: the hand cases** are `crates/predict/tests/data/cases.tsv`:
   33 rows. Each has a reason; none has a page reference yet.
+- **Step 7: `routes` keeps its signature** and uses `UnitCost`.
+  `routes_with_cost` takes a `StepCost`. With `UnitCost`, the routes are
+  in order of their number of steps, not of their depth.
+- **Step 7: the search is iterative deepening, not best-first.** At each
+  molecule it keeps the cheapest routes. A step costs at least 1
+  (`Cost::of_step` refuses less), so a route of depth `d` costs at least
+  `d`, and the search stops when it has enough routes that cost no more
+  than the next depth. `Route::Made` has the field `cost`, and
+  `Route::cost` is the sum.
+- **Step 7: `PredictedCost` uses the reagents of the named reactions.**
+  `StepCost` gets only the reaction, so the model tries each named
+  reaction whose forward rule makes the products of the step, with its
+  usual reagents, and keeps the largest share. The wasm route search
+  still uses `UnitCost`; step 9 changes it.
 - **Step 5: the forward ester hydrolysis is for methyl esters only,** as
   the retrosynthetic template. An unmapped atom that a template deletes
   takes no other atom with it, so a longer alkyl group needs its own
