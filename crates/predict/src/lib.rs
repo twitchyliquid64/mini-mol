@@ -22,16 +22,37 @@
 //!   to the nucleophile. It separates the two nitrogens of
 //!   1,2-diaminopropane, which have the same site score.
 //!
+//! The [`Sites`] of a rule select its terms. Each [`Factor`] states how
+//! its term is calculated. The other terms are:
+//!
+//! - a π-site term for an addition to a C=C. It puts the electrophile on
+//!   the carbon with the higher π-site score, which is the less
+//!   substituted carbon (Markovnikov's rule). In a hydroboration the
+//!   electrophile is the boron, so the same term gives the
+//!   anti-Markovnikov product;
+//! - for an electrophilic aromatic substitution, the directing effects of
+//!   the substituents of [`mm_react::substituents`], a steric term for
+//!   each ortho substituent, and the π-site score with a small weight;
+//! - for SN2 and E2, the steric hindrance at the carbon, the leaving group,
+//!   the substitution of the alkene (Zaitsev's rule, or Hofmann's rule for
+//!   a bulky base) and whether a β hydrogen can be anti-periplanar;
+//! - for a reduction, the electrophile score of the carbon of the C=O.
+//!
 //! A rule with [`Sites::Unscored`] has no terms, so its outcomes have the
-//! score 0.
+//! score 0. The values of the terms give the textbook order of the cases
+//! in `tests/data/cases.tsv`. They are not fitted.
 //!
 //! # The named reactions
 //!
-//! [`NAMED_REACTIONS`] is a table of 13 common reactions. Each has a
-//! forward transform, written by hand, for prediction, and a
-//! retrosynthetic transform for routes. It also has the reagent roles that
-//! the forward rule needs, the usual reagents and the conditions.
+//! [`NAMED_REACTIONS`] is a table of common reactions. Each has a forward
+//! transform, written by hand, for prediction. 13 of them also have a
+//! retrosynthetic transform for routes. Each has the reagent roles that
+//! its forward rule needs, the usual reagents and the conditions.
 //! [`RuleSet::standard`] has the forward rule of each.
+//!
+//! A reagent that the reaction consumes and that has no specific role in
+//! [`mm_react::reagent`] is a molecule of the flask, not a reagent: HBr,
+//! BH₃, Br₂, HNO₃, and the nucleophile or base of an SN2 or E2 reaction.
 
 mod named;
 mod predict;

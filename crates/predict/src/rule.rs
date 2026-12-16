@@ -49,6 +49,7 @@ impl Rule {
         };
         sites
             .classes()
+            .into_iter()
             .find(|&class| !has_class(class))
             .map_or(Ok(()), |class| Err(RuleError::UnknownClass(class)))?;
         Ok(Rule {
@@ -82,28 +83,78 @@ impl Rule {
 
 /// The template atoms that the score of a rule uses, as classes of the
 /// reactant templates. Each variant is one kind of reaction and has its
-/// own score.
+/// own terms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sites {
     /// A nucleophile atom forms the new bond, as in an amide coupling or a
-    /// reductive amination. The score uses the strength of the nucleophile
+    /// reductive amination. The terms are the strength of the nucleophile
     /// and the steric hindrance at it.
     Nucleophile {
         /// The class of the nucleophile atom.
         nucleophile: u32,
     },
+    /// A nucleophile replaces the leaving group of a saturated carbon
+    /// (SN2). The terms are the strength of the nucleophile, the steric
+    /// hindrance at the carbon and the leaving group.
+    Substitution {
+        /// The class of the nucleophile atom.
+        nucleophile: u32,
+        /// The class of the carbon that has the leaving group.
+        carbon: u32,
+    },
+    /// A base removes a hydrogen of a β carbon and the leaving group
+    /// leaves (E2). The terms are the strength of the base, the
+    /// substitution of the alkene, the geometry and the leaving group.
+    Elimination {
+        /// The class of the basic atom.
+        base: u32,
+        /// The class of the carbon that has the leaving group.
+        carbon: u32,
+        /// The class of the β carbon that loses the hydrogen.
+        beta: u32,
+    },
+    /// An electrophile adds to a C=C, as a proton in the addition of HBr
+    /// or the boron in a hydroboration. The term is the strength of the π
+    /// carbon that bonds to the electrophile. It puts the electrophile on
+    /// the less substituted carbon (Markovnikov's rule).
+    Addition {
+        /// The class of the carbon that bonds to the electrophile.
+        carbon: u32,
+    },
+    /// An electrophile replaces the hydrogen of an aromatic carbon. The
+    /// terms are the directing effects of the substituents of the ring,
+    /// the steric hindrance of the ortho substituents and the π-site
+    /// score of the carbon.
+    AromaticSubstitution {
+        /// The class of the aromatic carbon.
+        carbon: u32,
+    },
+    /// A hydride adds to the carbon of a C=O. The term is the strength of
+    /// the carbon as an electrophile.
+    Reduction {
+        /// The class of the carbon of the C=O.
+        carbon: u32,
+    },
     /// The score has no terms, so each outcome of the rule has the score
-    /// 0. A metal-catalysed coupling, a reduction or a deprotection has
-    /// no model of its rate yet.
+    /// 0. A metal-catalysed coupling or a deprotection has no model of
+    /// its rate yet.
     Unscored,
 }
 
 impl Sites {
     /// Returns the classes that the variant names.
-    pub fn classes(self) -> impl Iterator<Item = u32> {
+    pub fn classes(self) -> Vec<u32> {
         match self {
-            Sites::Nucleophile { nucleophile } => Some(nucleophile).into_iter(),
-            Sites::Unscored => None.into_iter(),
+            Sites::Nucleophile { nucleophile } => vec![nucleophile],
+            Sites::Substitution {
+                nucleophile,
+                carbon,
+            } => vec![nucleophile, carbon],
+            Sites::Elimination { base, carbon, beta } => vec![base, carbon, beta],
+            Sites::Addition { carbon }
+            | Sites::AromaticSubstitution { carbon }
+            | Sites::Reduction { carbon } => vec![carbon],
+            Sites::Unscored => Vec::new(),
         }
     }
 }

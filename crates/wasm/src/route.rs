@@ -35,7 +35,7 @@ impl NamedSteps {
     fn new() -> NamedSteps {
         let transforms = NAMED_REACTIONS
             .iter()
-            .map(|named| (named, named.retro_transform()))
+            .filter_map(|named| Some((named, named.retro_transform()?)))
             .collect();
         NamedSteps {
             transforms,

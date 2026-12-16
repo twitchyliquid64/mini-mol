@@ -51,8 +51,9 @@ pub struct NamedReaction {
     /// The reaction SMARTS in the retrosynthetic direction: the product
     /// template, then the reactant templates. Each template is limited to
     /// the bonds that the reaction usually makes. For example, an amide
-    /// disconnection does not break a ring bond.
-    pub retro: &'static str,
+    /// disconnection does not break a ring bond. `None` for a reaction
+    /// that the route search does not use.
+    pub retro: Option<&'static str>,
     /// The reagent roles that the forward rule needs.
     pub needs: &'static [Need],
     /// The template atoms of `forward` that the score uses.
@@ -75,9 +76,12 @@ impl NamedReaction {
             .expect("the sites of each named reaction are classes of its templates")
     }
 
-    /// Returns the retrosynthetic transform.
-    pub fn retro_transform(&self) -> Transform {
-        Transform::parse(self.retro).expect("each retrosynthetic template is valid reaction SMARTS")
+    /// Returns the retrosynthetic transform, or `None` if the reaction has
+    /// none.
+    pub fn retro_transform(&self) -> Option<Transform> {
+        self.retro.map(|retro| {
+            Transform::parse(retro).expect("each retrosynthetic template is valid reaction SMARTS")
+        })
     }
 }
 
@@ -96,12 +100,14 @@ macro_rules! amine {
 }
 
 /// The common reactions. [`RuleSet::standard`](crate::RuleSet::standard)
-/// has the forward rule of each.
+/// has the forward rule of each. The first 13 are the reactions of the
+/// route search. The others are textbook reactions with no
+/// retrosynthetic transform.
 pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "amide coupling",
         forward: concat!("[CX3:1](=[O:2])[OX2H1].", amine!(3), ">>[C:1](=[O:2])[N:3]"),
-        retro: "[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]",
+        retro: Some("[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]"),
         needs: &[],
         sites: Sites::Nucleophile { nucleophile: 3 },
         reagents: &[
@@ -113,7 +119,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "Steglich esterification",
         forward: "[CX3:1](=[O:2])[OX2H1].[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3]",
-        retro: "[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]",
+        retro: Some("[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]"),
         needs: &[],
         sites: Sites::Nucleophile { nucleophile: 3 },
         reagents: &[
@@ -129,7 +135,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             amine!(4),
             ">>[#6:5][S:1](=[O:2])(=[O:3])[N:4]"
         ),
-        retro: "[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]",
+        retro: Some(
+            "[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]",
+        ),
         needs: &[],
         sites: Sites::Nucleophile { nucleophile: 4 },
         reagents: &[Reagent::drawn("Et3N", "CCN(CC)CC")],
@@ -138,7 +146,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "Suzuki coupling",
         forward: "[c:1]B(O)O.[c:2][Br,I]>>[c:1]-[c:2]",
-        retro: "[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br",
+        retro: Some("[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br"),
         needs: &[],
         sites: Sites::Unscored,
         reagents: &[
@@ -150,7 +158,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "Sonogashira coupling",
         forward: "[c:1][I,Br].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3]",
-        retro: "[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]",
+        retro: Some("[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]"),
         needs: &[],
         sites: Sites::Unscored,
         reagents: &[
@@ -163,7 +171,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "Buchwald–Hartwig amination",
         forward: concat!("[c:1][Br,I].", amine!(2), ">>[c:1]-[N:2]"),
-        retro: "[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]",
+        retro: Some("[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]"),
         needs: &[Need::Base(Strength::Strong)],
         sites: Sites::Unscored,
         reagents: &[
@@ -182,7 +190,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             amine!(1),
             ".[CX3;!$(C[!#6;!#1]):2](=O)[#6:3]>>[N:1][C:2][#6:3]"
         ),
-        retro: "[N;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):1]!@[CX4;H1,H2:2][#6:3]>>[N:1].[C:2](=O)[#6:3]",
+        retro: Some(
+            "[N;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):1]!@[CX4;H1,H2:2][#6:3]>>[N:1].[C:2](=O)[#6:3]",
+        ),
         needs: &[Need::HydrideDonor(HydrideStrength::Weak)],
         sites: Sites::Nucleophile { nucleophile: 1 },
         reagents: &[Reagent::drawn(
@@ -194,7 +204,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "Williamson ether synthesis",
         forward: "[c:1][OX2H1:2].[CH2;!$(C=*):3][Br,I]>>[c:1][O:2][C:3]",
-        retro: "[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br",
+        retro: Some("[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br"),
         needs: &[Need::Base(Strength::Moderate)],
         sites: Sites::Nucleophile { nucleophile: 2 },
         reagents: &[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")],
@@ -204,7 +214,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "CuAAC click reaction",
         forward: "[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]\
                   >>[#6:6][N+0:1]1[CH:2]=[C:3]([#6:7])[N+0:4]=[N+0:5]1",
-        retro: "[#6:6][n:1]1[cH:2][c:3]([#6:7])[n:4][n:5]1>>[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]",
+        retro: Some(
+            "[#6:6][n:1]1[cH:2][c:3]([#6:7])[n:4][n:5]1>>[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]",
+        ),
         needs: &[],
         sites: Sites::Unscored,
         reagents: &[
@@ -219,7 +231,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "ester hydrolysis",
         forward: "[#6:4][C:1](=[O:2])[O:3][CH3]>>[#6:4][C:1](=[O:2])[O:3]",
-        retro: "[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C",
+        retro: Some("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C"),
         needs: &[Need::Base(Strength::Strong)],
         sites: Sites::Unscored,
         reagents: &[Reagent::drawn("LiOH", "[Li+].[OH-]")],
@@ -228,7 +240,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "Boc deprotection",
         forward: "[N;!a:1]C(=O)OC([CH3])([CH3])[CH3]>>[N:1]",
-        retro: "[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C",
+        retro: Some(
+            "[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C",
+        ),
         needs: &[Need::BronstedAcid(Strength::Strong)],
         sites: Sites::Unscored,
         reagents: &[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")],
@@ -237,19 +251,111 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "carbonyl reduction",
         forward: "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2]>>[#6:3][C:1][O:2]",
-        retro: "[#6:3][CX4;H1,H2;!$(C[!#6;!#1;!$([OH])]):1][OH:2]>>[#6:3][C:1]=[O:2]",
+        retro: Some("[#6:3][CX4;H1,H2;!$(C[!#6;!#1;!$([OH])]):1][OH:2]>>[#6:3][C:1]=[O:2]"),
         needs: &[Need::HydrideDonor(HydrideStrength::Moderate)],
-        sites: Sites::Unscored,
+        sites: Sites::Reduction { carbon: 1 },
         reagents: &[Reagent::drawn("NaBH4", "[BH4-].[Na+]")],
         conditions: "MeOH, 0 °C",
     },
     NamedReaction {
         name: "nitro reduction",
         forward: "[c:1][N+:2](=O)[O-]>>[c:1][N+0:2]",
-        retro: "[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]",
+        retro: Some("[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]"),
         needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
         sites: Sites::Unscored,
         reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::named("Pd/C")],
         conditions: "EtOH, rt",
+    },
+    NamedReaction {
+        name: "ester reduction",
+        forward: "[#6:3][C:1](=[O:2])!@[O:4][#6:5]>>[#6:3][C:1][O:2].[O:4][#6:5]",
+        retro: None,
+        needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
+        sites: Sites::Reduction { carbon: 1 },
+        reagents: &[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")],
+        conditions: "THF, 0 °C",
+    },
+    NamedReaction {
+        name: "amide reduction",
+        forward: "[#6:3][C:1](=O)[NX3:2]>>[#6:3][C:1][N:2]",
+        retro: None,
+        needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
+        sites: Sites::Reduction { carbon: 1 },
+        reagents: &[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")],
+        conditions: "THF, reflux",
+    },
+    NamedReaction {
+        name: "carboxylic acid reduction",
+        forward: "[#6:3][C:1](=[O:2])[OX2H1]>>[#6:3][C:1][O:2]",
+        retro: None,
+        needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
+        sites: Sites::Reduction { carbon: 1 },
+        reagents: &[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")],
+        conditions: "THF, reflux",
+    },
+    NamedReaction {
+        name: "addition of HBr",
+        forward: "[C:1]=[C:2].[BrH1:3]>>[C:1]-[C:2]-[Br:3]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Addition { carbon: 1 },
+        reagents: &[],
+        conditions: "CH2Cl2, 0 °C",
+    },
+    NamedReaction {
+        name: "hydroboration–oxidation",
+        forward: "[C:1]=[C:2].[BH3]>>[C:1]-[C:2]-[OH]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Addition { carbon: 2 },
+        reagents: &[
+            Reagent::drawn("H2O2", "OO"),
+            Reagent::drawn("NaOH", "[Na+].[OH-]"),
+        ],
+        conditions: "THF, then H2O2/NaOH",
+    },
+    NamedReaction {
+        name: "aromatic bromination",
+        forward: "[cH:1].[Br:2][Br]>>[c:1]-[Br:2]",
+        retro: None,
+        needs: &[],
+        sites: Sites::AromaticSubstitution { carbon: 1 },
+        reagents: &[Reagent::drawn("FeBr3", "Br[Fe](Br)Br")],
+        conditions: "CH2Cl2, rt",
+    },
+    NamedReaction {
+        name: "aromatic nitration",
+        forward: "[cH:1].[OX2H1][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4]",
+        retro: None,
+        needs: &[Need::BronstedAcid(Strength::Strong)],
+        sites: Sites::AromaticSubstitution { carbon: 1 },
+        reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
+        conditions: "0 °C",
+    },
+    NamedReaction {
+        name: "SN2 substitution",
+        forward: "[CX4:1][Cl,Br,I].[O-,S-,N-,C-:2]>>[C:1]-[+0:2]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Substitution {
+            nucleophile: 2,
+            carbon: 1,
+        },
+        reagents: &[],
+        conditions: "DMF, rt",
+    },
+    NamedReaction {
+        name: "E2 elimination",
+        forward: "[CX4;!H0:3][CX4:1][Cl,Br,I].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]\
+                  >>[C:3]=[C:1].[+0:2]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Elimination {
+            base: 2,
+            carbon: 1,
+            beta: 3,
+        },
+        reagents: &[],
+        conditions: "EtOH, reflux",
     },
 ];

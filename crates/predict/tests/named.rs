@@ -1,12 +1,13 @@
 //! Tests of the table of named reactions: each retrosynthetic transform
-//! and its forward rule give each other's molecules back.
+//! and its forward rule give each other's molecules back. The textbook
+//! reactions with no retrosynthetic transform are in `cases.rs`.
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{Flask, NAMED_REACTIONS, NamedReaction, PredictOptions, RuleSet, predict};
 
-/// Each named reaction, an example product, and the usual reactants of
-/// that product.
+/// Each named reaction with a retrosynthetic transform, an example
+/// product, and the usual reactants of that product.
 const CASES: &[(&str, &str, &str)] = &[
     ("amide coupling", "CC(=O)NCc1ccccc1", "CC(=O)O.NCc1ccccc1"),
     ("Steglich esterification", "CC(=O)OCC", "CC(=O)O.CCO"),
@@ -66,8 +67,12 @@ fn key<'a>(molecules: impl IntoIterator<Item = &'a CheckedMolecule>) -> String {
 
 #[test]
 fn each_named_reaction_has_a_case() {
-    assert_eq!(CASES.len(), NAMED_REACTIONS.len());
-    for named in NAMED_REACTIONS {
+    let routed: Vec<&NamedReaction> = NAMED_REACTIONS
+        .iter()
+        .filter(|named| named.retro.is_some())
+        .collect();
+    assert_eq!(CASES.len(), routed.len());
+    for named in routed {
         assert!(
             CASES.iter().any(|case| case.0 == named.name),
             "{}",
@@ -82,6 +87,7 @@ fn each_retrosynthetic_transform_gives_the_usual_reactants() {
         let product = smiles::molecule(product).unwrap();
         let found: Vec<String> = named(name)
             .retro_transform()
+            .unwrap()
             .run(&[&product])
             .unwrap()
             .map(|outcome| key(outcome.reaction().products().iter().map(|s| s.molecule())))

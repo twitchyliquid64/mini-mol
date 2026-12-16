@@ -1,11 +1,16 @@
 //! The score of an outcome: a sum of named terms, each an estimate of a
 //! part of the log₁₀ of a relative rate.
 
+use std::collections::VecDeque;
 use std::fmt;
 
 use mm_core::{AtomId, AtomMap, CheckedMolecule, Element};
-use mm_react::{Carbon, Reactant, ReactiveSites, Substitution, carbons, reactive_sites};
-use mm_rxn::Outcome;
+use mm_react::{
+    AlkeneSubstitution, AntiHydrogen, Carbon, Directs, LeavingGroup, Reactant, ReactiveSites,
+    ReagentRole, RingEffect, Substituent, Substitution, carbons, leaving_groups, reactive_sites,
+    reagent, substituents,
+};
+use mm_rxn::{MatchedAtom, Outcome};
 
 use crate::rule::Sites;
 
@@ -33,9 +38,25 @@ pub enum Factor {
     /// The strength of the nucleophile site, from the score of
     /// [`mm_react::reactive_sites`].
     Nucleophile,
-    /// The steric hindrance at the nucleophile site, from the substitution
-    /// of the saturated carbons bonded to it.
+    /// The strength of the electrophile site, from the score of
+    /// [`mm_react::reactive_sites`].
+    Electrophile,
+    /// The strength of a basic atom as a base in an elimination.
+    Base,
+    /// The steric hindrance at the site.
     StericHindrance,
+    /// The strength of a π carbon as a nucleophile, from the score of
+    /// [`mm_react::reactive_sites`].
+    PiSite,
+    /// The effects of the substituents of an aromatic ring on the position
+    /// of an electrophilic aromatic substitution.
+    Directing,
+    /// The leaving group, from the pKa of its conjugate acid.
+    LeavingGroup,
+    /// The substitution of the alkene that an elimination forms.
+    AlkeneSubstitution,
+    /// Whether a β hydrogen can be anti-periplanar to the leaving group.
+    AntiPeriplanar,
 }
 
 impl Factor {
@@ -43,7 +64,14 @@ impl Factor {
     pub const fn name(self) -> &'static str {
         match self {
             Factor::Nucleophile => "nucleophile",
+            Factor::Electrophile => "electrophile",
+            Factor::Base => "base",
             Factor::StericHindrance => "steric hindrance",
+            Factor::PiSite => "π site",
+            Factor::Directing => "directing effects",
+            Factor::LeavingGroup => "leaving group",
+            Factor::AlkeneSubstitution => "alkene substitution",
+            Factor::AntiPeriplanar => "anti-periplanar hydrogen",
         }
     }
 }
@@ -55,10 +83,35 @@ const N_LEAST: f64 = -8.0;
 /// The range of Mayr's N that the nucleophile score from 0 to 1 covers.
 const N_SPAN: f64 = 30.0;
 
+/// The lowest value of Mayr's E that an electrophile score of 0 stands
+/// for. [`mm_react::reactive_sites`] uses the same scale.
+const E_LEAST: f64 = -32.0;
+
+/// The range of Mayr's E that the electrophile score from 0 to 1 covers.
+const E_SPAN: f64 = 40.0;
+
 /// The nucleophile-specific sensitivity `s` of Mayr's equation
 /// `log k = s (N + E)`. A typical value for an amine is 0.6. It converts a
-/// difference of N into a difference of log₁₀ of the rate.
+/// difference of N or of E into a difference of log₁₀ of the rate.
 const SENSITIVITY: f64 = 0.6;
+
+/// The term that sets an E2 elimination against an SN2 substitution with
+/// the same base and substrate. With it, ethoxide gives mostly the SN2
+/// product of a primary bromide (about 9:1) and mostly the E2 product of a
+/// secondary bromide.
+const E2_OFFSET: f64 = -1.0;
+
+/// The steric term of an SN2 substitution for a bulky nucleophile, such
+/// as tert-butoxide. With it, such a base gives mostly the E2 product of a
+/// primary bromide.
+const BULKY_NUCLEOPHILE: f64 = -2.0;
+
+/// The steric term of an aromatic position for each ortho substituent.
+const ORTHO_SUBSTITUENT: f64 = -1.0;
+
+/// The term of an E2 elimination in which no β hydrogen can be
+/// anti-periplanar to the leaving group.
+const NO_ANTI_HYDROGEN: f64 = -6.0;
 
 /// The facts of the molecules of a flask that the scores use. Each is
 /// found once for each molecule.
@@ -69,6 +122,10 @@ pub(crate) struct Perceived {
 struct Facts {
     sites: ReactiveSites,
     carbons: AtomMap<Option<Carbon>>,
+    leaving: Vec<LeavingGroup>,
+    substituents: Vec<Substituent>,
+    /// Whether the molecule is a bulky base ([`ReagentRole::Base`]).
+    bulky: bool,
 }
 
 impl Perceived {
@@ -77,13 +134,24 @@ impl Perceived {
             .iter()
             .map(|&molecule| {
                 let reactant = Reactant::new(molecule);
+                let bulky = reagent(molecule)
+                    .roles()
+                    .iter()
+                    .any(|role| matches!(role, ReagentRole::Base { bulky: true, .. }));
                 Facts {
                     sites: reactive_sites(&reactant),
                     carbons: carbons(&reactant),
+                    leaving: leaving_groups(&reactant),
+                    substituents: substituents(&reactant),
+                    bulky,
                 }
             })
             .collect();
         Perceived { molecules }
+    }
+
+    fn facts(&self, found: MatchedAtom) -> &Facts {
+        &self.molecules[found.molecule]
     }
 }
 
@@ -95,24 +163,128 @@ pub(crate) fn terms(
     molecules: &[&CheckedMolecule],
     perceived: &Perceived,
 ) -> Vec<Term> {
+    let at = |class: u32| {
+        outcome
+            .atom_of(class)
+            .expect("Rule::new checks that a template atom has the class")
+    };
+    let term = |factor, value| Term { factor, value };
     match sites {
         Sites::Unscored => Vec::new(),
         Sites::Nucleophile { nucleophile } => {
-            let found = outcome
-                .atom_of(nucleophile)
-                .expect("Rule::new checks that a template atom has the class");
-            let facts = &perceived.molecules[found.molecule];
+            let found = at(nucleophile);
+            let facts = perceived.facts(found);
             let molecule = molecules[found.molecule];
             vec![
-                Term {
-                    factor: Factor::Nucleophile,
-                    value: nucleophile_term(&facts.sites, found.atom),
-                },
-                Term {
-                    factor: Factor::StericHindrance,
-                    value: steric_term(molecule, &facts.carbons, found.atom),
-                },
+                term(
+                    Factor::Nucleophile,
+                    nucleophile_term(&facts.sites, found.atom),
+                ),
+                term(
+                    Factor::StericHindrance,
+                    nucleophile_steric_term(molecule, &facts.carbons, found.atom),
+                ),
             ]
+        }
+        Sites::Substitution {
+            nucleophile,
+            carbon,
+        } => {
+            let (nucleophile, carbon) = (at(nucleophile), at(carbon));
+            let attacking = perceived.facts(nucleophile);
+            let substrate = perceived.facts(carbon);
+            let bulky = if attacking.bulky {
+                BULKY_NUCLEOPHILE
+            } else {
+                0.0
+            };
+            [
+                Some(term(
+                    Factor::Nucleophile,
+                    nucleophile_term(&attacking.sites, nucleophile.atom),
+                )),
+                Some(term(
+                    Factor::StericHindrance,
+                    substitution_steric_term(&substrate.carbons, carbon.atom) + bulky,
+                )),
+                leaving_term(&substrate.leaving, carbon.atom)
+                    .map(|value| term(Factor::LeavingGroup, value)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
+        }
+        Sites::Elimination { base, carbon, beta } => {
+            let (base, carbon, beta) = (at(base), at(carbon), at(beta));
+            let basic = perceived.facts(base);
+            let substrate = perceived.facts(carbon);
+            let found = substrate
+                .leaving
+                .iter()
+                .find(|group| group.carbon == carbon.atom)
+                .and_then(|group| group.beta.iter().find(|b| b.atom == beta.atom));
+            let alkene = found.map(|found| {
+                let zaitsev = alkene_term(found.alkene);
+                term(
+                    Factor::AlkeneSubstitution,
+                    if basic.bulky { -zaitsev } else { zaitsev },
+                )
+            });
+            let anti = found
+                .filter(|found| found.anti_hydrogen == AntiHydrogen::Absent)
+                .map(|_| term(Factor::AntiPeriplanar, NO_ANTI_HYDROGEN));
+            [
+                Some(term(
+                    Factor::Base,
+                    nucleophile_term(&basic.sites, base.atom) + E2_OFFSET,
+                )),
+                alkene,
+                anti,
+                leaving_term(&substrate.leaving, carbon.atom)
+                    .map(|value| term(Factor::LeavingGroup, value)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
+        }
+        Sites::Addition { carbon } => {
+            let found = at(carbon);
+            vec![term(
+                Factor::PiSite,
+                nucleophile_term(&perceived.facts(found).sites, found.atom),
+            )]
+        }
+        Sites::AromaticSubstitution { carbon } => {
+            let found = at(carbon);
+            let facts = perceived.facts(found);
+            let molecule = molecules[found.molecule];
+            let score = facts
+                .sites
+                .nucleophiles
+                .iter()
+                .find(|site| site.atom == found.atom)
+                .map_or(0.0, |site| site.score);
+            vec![
+                term(
+                    Factor::Directing,
+                    directing_term(molecule, &facts.substituents, found.atom),
+                ),
+                term(
+                    Factor::StericHindrance,
+                    ortho_term(molecule, &facts.substituents, found.atom),
+                ),
+                // The π-site score only orders the positions that the
+                // directing effects put in the same class, so its weight is
+                // small: the score itself, from 0 to 1.
+                term(Factor::PiSite, score),
+            ]
+        }
+        Sites::Reduction { carbon } => {
+            let found = at(carbon);
+            vec![term(
+                Factor::Electrophile,
+                electrophile_term(&perceived.facts(found).sites, found.atom),
+            )]
         }
     }
 }
@@ -129,6 +301,18 @@ fn nucleophile_term(sites: &ReactiveSites, atom: AtomId) -> f64 {
     SENSITIVITY * (N_LEAST + N_SPAN * score)
 }
 
+/// Returns the electrophile term of `atom`: the estimate of Mayr's E that
+/// its score gives, times [`SENSITIVITY`]. An atom that is not a listed
+/// electrophile gets the lowest value of the scale.
+fn electrophile_term(sites: &ReactiveSites, atom: AtomId) -> f64 {
+    let score = sites
+        .electrophiles
+        .iter()
+        .find(|site| site.atom == atom)
+        .map_or(0.0, |site| site.score);
+    SENSITIVITY * (E_LEAST + E_SPAN * score)
+}
+
 /// Returns the steric term of the nucleophile `atom`: the sum, over the
 /// saturated carbons bonded to it, of a change of N for the substitution
 /// of the carbon, times [`SENSITIVITY`].
@@ -136,10 +320,13 @@ fn nucleophile_term(sites: &ReactiveSites, atom: AtomId) -> f64 {
 /// The changes of N come from the measured values for the amines in water
 /// (Brotzel, Chu and Mayr, *J. Org. Chem.* 2007, **72**, 3679):
 /// methylamine 13.9, propylamine 13.3, isopropylamine 12.0 and
-/// tert-butylamine 10.5. Propylamine is the reference.
-/// The score of [`mm_react::reactive_sites`] does not include this
-/// effect.
-fn steric_term(molecule: &CheckedMolecule, carbons: &AtomMap<Option<Carbon>>, atom: AtomId) -> f64 {
+/// tert-butylamine 10.5. Propylamine is the reference. The score of
+/// [`mm_react::reactive_sites`] does not include this effect.
+fn nucleophile_steric_term(
+    molecule: &CheckedMolecule,
+    carbons: &AtomMap<Option<Carbon>>,
+    atom: AtomId,
+) -> f64 {
     let change = molecule
         .atom(atom)
         .neighbours()
@@ -153,4 +340,117 @@ fn steric_term(molecule: &CheckedMolecule, carbons: &AtomMap<Option<Carbon>>, at
         })
         .sum::<f64>();
     SENSITIVITY * change
+}
+
+/// Returns the steric term of an SN2 substitution at the saturated
+/// `carbon`. The values are the log₁₀ of the textbook relative rates of
+/// the SN2 reactions of the alkyl bromides: methyl 30, ethyl 1, isopropyl
+/// 0.025 and tert-butyl about 10⁻⁶.
+fn substitution_steric_term(carbons: &AtomMap<Option<Carbon>>, carbon: AtomId) -> f64 {
+    carbons[carbon]
+        .and_then(Carbon::saturated)
+        .map_or(0.0, |saturated| match saturated.substitution {
+            Substitution::Methyl => 1.5,
+            Substitution::Primary => 0.0,
+            Substitution::Secondary => -1.6,
+            Substitution::Tertiary | Substitution::Quaternary => -6.0,
+        })
+}
+
+/// Returns the leaving-group term of the group on `carbon`: −0.3 times
+/// the pKa of its conjugate acid, or `None` if
+/// [`mm_react::leaving_groups`] finds no leaving group on `carbon`.
+fn leaving_term(groups: &[LeavingGroup], carbon: AtomId) -> Option<f64> {
+    groups
+        .iter()
+        .find(|group| group.carbon == carbon)
+        .map(|group| -0.3 * group.conjugate_acid.value())
+}
+
+/// Returns the term of the substitution of the alkene that an elimination
+/// forms, for a base that is not bulky (Zaitsev's rule). A bulky base gets
+/// the negative value (Hofmann's rule).
+fn alkene_term(substitution: AlkeneSubstitution) -> f64 {
+    match substitution {
+        AlkeneSubstitution::Unsubstituted | AlkeneSubstitution::Mono => 0.0,
+        AlkeneSubstitution::Geminal
+        | AlkeneSubstitution::Cis
+        | AlkeneSubstitution::Trans
+        | AlkeneSubstitution::Vicinal => 0.5,
+        AlkeneSubstitution::Tri => 1.0,
+        AlkeneSubstitution::Tetra => 1.5,
+    }
+}
+
+/// Returns the directing term of the aromatic `carbon`: the sum of the
+/// terms of the substituents that are ortho, meta or para to it.
+///
+/// A substituent with the strength `a` ([`effect_value`]) gives `a` at a
+/// position that it directs to, and `min(a, 0) − 2` at the other
+/// positions. An activating ortho, para director therefore favours its
+/// ortho and para positions. A meta director deactivates its ortho and
+/// para positions more than its meta positions.
+fn directing_term(molecule: &CheckedMolecule, substituents: &[Substituent], carbon: AtomId) -> f64 {
+    let distance = distances(molecule, carbon, 3);
+    substituents
+        .iter()
+        .filter_map(|substituent| {
+            let directed = match (substituent.directs, distance[substituent.ring_atom]?) {
+                (Directs::OrthoPara, 1 | 3) | (Directs::Meta, 2) => true,
+                (Directs::OrthoPara, 2) | (Directs::Meta, 1 | 3) => false,
+                _ => return None,
+            };
+            let value = effect_value(substituent.effect);
+            Some(if directed {
+                value
+            } else {
+                value.min(0.0) - 2.0
+            })
+        })
+        .sum()
+}
+
+/// Returns the strength of a ring effect, in units of log₁₀ of a relative
+/// rate. The values give the textbook order. They are not fitted.
+fn effect_value(effect: RingEffect) -> f64 {
+    match effect {
+        RingEffect::StronglyActivating => 6.0,
+        RingEffect::ModeratelyActivating => 4.0,
+        RingEffect::WeaklyActivating => 2.0,
+        RingEffect::WeaklyDeactivating => -1.0,
+        RingEffect::ModeratelyDeactivating => -3.0,
+        RingEffect::StronglyDeactivating => -6.0,
+    }
+}
+
+/// Returns the steric term of the aromatic `carbon`:
+/// [`ORTHO_SUBSTITUENT`] for each substituent on a ring atom bonded to
+/// it.
+fn ortho_term(molecule: &CheckedMolecule, substituents: &[Substituent], carbon: AtomId) -> f64 {
+    let ortho = molecule
+        .atom(carbon)
+        .neighbours()
+        .filter(|to| substituents.iter().any(|s| s.ring_atom == to.id()))
+        .count();
+    ORTHO_SUBSTITUENT * f64::from(u32::try_from(ortho).expect("an atom has few neighbours"))
+}
+
+/// Returns the number of bonds from `start` to each atom that is at most
+/// `limit` bonds away, and `None` for the other atoms.
+fn distances(molecule: &CheckedMolecule, start: AtomId, limit: u8) -> AtomMap<Option<u8>> {
+    let mut distance = AtomMap::new(molecule, None);
+    distance[start] = Some(0);
+    let mut queue = VecDeque::from([(start, 0u8)]);
+    while let Some((atom, depth)) = queue.pop_front() {
+        if depth == limit {
+            continue;
+        }
+        for to in molecule.atom(atom).neighbours() {
+            if distance[to.id()].is_none() {
+                distance[to.id()] = Some(depth + 1);
+                queue.push_back((to.id(), depth + 1));
+            }
+        }
+    }
+    distance
 }

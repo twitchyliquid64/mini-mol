@@ -204,7 +204,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. Steps 1 to 5 are done.
+Status: design agreed on 2026-12-15. Steps 1 to 6 are done.
 
 ### Goal
 
@@ -455,6 +455,29 @@ Each step is one or more commits.
 - **Step 5: the forward template of the click reaction is in Kekulé
   form.** With aromatic atoms in the product template, the transform
   gives no outcome.
+- **Step 6: the textbook rules are in `NAMED_REACTIONS`** with
+  `retro: None`, so the route search does not use them. They are HBr
+  addition, hydroboration–oxidation, aromatic bromination and nitration,
+  SN2, E2, and the reductions of an ester, an amide and an acid by a
+  strong hydride donor.
+- **Step 6: a consumed reagent with no specific role is a molecule of the
+  flask.** `mm_react::reagent` gives BH₃ and FeBr₃ the same role (Lewis
+  acid), and HNO₃ none. So HBr, BH₃, Br₂, HNO₃ and the nucleophile or
+  base of SN2 and E2 are reactant templates. The nitration needs a strong
+  Brønsted acid as a reagent.
+- **Step 6: no polarity term for an addition.** The π-site score already
+  orders the two carbons. The sign of the term is not reversed for a
+  hydroboration: the boron is the electrophile, and it bonds to the
+  carbon that the template class names.
+- **Step 6: the E2 base term is the N of the basic atom, minus 1.** The
+  offset sets E2 against SN2. It and the steric values give the textbook
+  results for primary, secondary and tertiary bromides with ethoxide and
+  tert-butoxide.
+- **Step 6: equivalent sites count once.** `run_unordered` omits equal
+  reactions, so the two ortho positions of toluene are one outcome. The
+  hand cases have no case that needs a statistical factor.
+- **Step 6: the hand cases** are `crates/predict/tests/data/cases.tsv`:
+  33 rows. Each has a reason; none has a page reference yet.
 - **Step 5: the forward ester hydrolysis is for methyl esters only,** as
   the retrosynthetic template. An unmapped atom that a template deletes
   takes no other atom with it, so a longer alkyl group needs its own
