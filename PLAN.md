@@ -203,7 +203,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. Step 1 is done.
+Status: design agreed on 2026-12-15. Steps 1 and 2 are done.
 
 ### Goal
 
@@ -410,6 +410,13 @@ Each step is one or more commits.
   have no `UnknownHydrogens` variant. `Stock::from_molecules`,
   `Stock::add`, `routes`, `ReactionLibrary::making`, `reagent` and
   `Reactant::new` return no `Result`.
+- **Step 2: helpers that add the input to the panic message stay.** 18
+  test files had a helper that only unwrapped the result of the SMILES
+  reader. Each call is now `smiles::molecule(..).unwrap()`. A helper that
+  writes the input in its panic message (`unwrap_or_else(|e| panic!(..))`)
+  stays, because a table-driven test needs the input to show which row
+  failed. Such helpers in `bio`, `algo`, `parse` and `standardise` still
+  return a `Molecule`.
 
 ### Validation
 

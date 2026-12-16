@@ -191,13 +191,8 @@ impl Search<'_> {
 
 #[cfg(test)]
 mod tests {
-    use mm_core::CheckedMolecule;
 
     use super::*;
-
-    fn molecule(smiles: &str) -> CheckedMolecule {
-        mm_parse::smiles::molecule(smiles).unwrap()
-    }
 
     fn sizes(found: &[Vec<BondId>]) -> Vec<usize> {
         found.iter().map(Vec::len).collect()
@@ -207,11 +202,15 @@ mod tests {
     fn each_connected_set_of_bonds_occurs_once() {
         // Isobutane: 3 single bonds, 3 pairs, and the whole molecule.
         assert_eq!(
-            sizes(&subgraphs(&molecule("CC(C)C"), 1, 3)),
+            sizes(&subgraphs(
+                &mm_parse::smiles::molecule("CC(C)C").unwrap(),
+                1,
+                3
+            )),
             [1, 1, 1, 2, 2, 2, 3]
         );
         // Cyclobutane: 4 bonds, 4 paths of 2, 4 paths of 3, and the ring.
-        let ring = subgraphs(&molecule("C1CCC1"), 1, 4);
+        let ring = subgraphs(&mm_parse::smiles::molecule("C1CCC1").unwrap(), 1, 4);
         assert_eq!(ring.len(), 13);
         let sets: HashSet<Vec<BondId>> = ring
             .into_iter()
@@ -226,7 +225,12 @@ mod tests {
     #[test]
     fn a_linear_path_does_not_branch() {
         // Isobutane has no linear path of 3 bonds.
-        let found = bond_paths(&molecule("CC(C)C"), 1, 3, Hydrogens::Included);
+        let found = bond_paths(
+            &mm_parse::smiles::molecule("CC(C)C").unwrap(),
+            1,
+            3,
+            Hydrogens::Included,
+        );
         assert_eq!(sizes(&found), [1, 1, 1, 2, 2, 2]);
     }
 
@@ -234,7 +238,7 @@ mod tests {
     fn only_the_largest_paths_close_a_ring() {
         // A path of 3 bonds round cyclopropane closes the ring only when 3
         // is the largest length.
-        let cyclopropane = molecule("C1CC1");
+        let cyclopropane = mm_parse::smiles::molecule("C1CC1").unwrap();
         assert_eq!(
             bond_paths(&cyclopropane, 3, 3, Hydrogens::Included).len(),
             1

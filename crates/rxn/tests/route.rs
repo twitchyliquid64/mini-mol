@@ -8,12 +8,11 @@ use mm_rxn::{
     TransformSetError, routes,
 };
 
-fn molecule(input: &str) -> CheckedMolecule {
-    smiles::molecule(input).unwrap()
-}
-
 fn stock(molecules: &[&str]) -> Stock {
-    let molecules: Vec<CheckedMolecule> = molecules.iter().map(|m| molecule(m)).collect();
+    let molecules: Vec<CheckedMolecule> = molecules
+        .iter()
+        .map(|m| smiles::molecule(m).unwrap())
+        .collect();
     Stock::from_molecules(&molecules)
 }
 
@@ -38,18 +37,18 @@ const PARACETAMOL: &[&str] = &[
 #[test]
 fn a_molecule_of_the_stock_needs_no_reaction() {
     let found = routes(
-        &molecule("CCO"),
+        &smiles::molecule("CCO").unwrap(),
         &library(PARACETAMOL),
         &stock(&["OCC"]),
         RouteOptions::default(),
     );
-    assert_eq!(found, [Route::InStock(molecule("CCO"))]);
+    assert_eq!(found, [Route::InStock(smiles::molecule("CCO").unwrap())]);
 }
 
 #[test]
 fn a_route_of_three_steps_is_found_in_a_library() {
     let found = routes(
-        &molecule("CC(=O)Nc1ccc(O)cc1"),
+        &smiles::molecule("CC(=O)Nc1ccc(O)cc1").unwrap(),
         &library(PARACETAMOL),
         &stock(&["Oc1ccccc1", "O=N(=O)O", "CC(=O)OC(C)=O"]),
         RouteOptions::default(),
@@ -68,7 +67,7 @@ fn a_route_of_three_steps_is_found_in_a_library() {
 #[test]
 fn a_route_stops_at_the_first_molecule_of_the_stock() {
     let found = routes(
-        &molecule("CC(=O)Nc1ccc(O)cc1"),
+        &smiles::molecule("CC(=O)Nc1ccc(O)cc1").unwrap(),
         &library(PARACETAMOL),
         &stock(&["Oc1ccc(N)cc1", "CC(=O)OC(C)=O", "Oc1ccccc1"]),
         RouteOptions::default(),
@@ -80,7 +79,7 @@ fn a_route_stops_at_the_first_molecule_of_the_stock() {
 #[test]
 fn no_route_is_found_if_a_reactant_cannot_be_made() {
     let found = routes(
-        &molecule("CC(=O)Nc1ccc(O)cc1"),
+        &smiles::molecule("CC(=O)Nc1ccc(O)cc1").unwrap(),
         &library(PARACETAMOL),
         &stock(&["Oc1ccccc1", "O=N(=O)O"]),
         RouteOptions::default(),
@@ -95,7 +94,7 @@ fn the_depth_limit_excludes_a_longer_route() {
         ..RouteOptions::default()
     };
     let found = routes(
-        &molecule("CC(=O)Nc1ccc(O)cc1"),
+        &smiles::molecule("CC(=O)Nc1ccc(O)cc1").unwrap(),
         &library(PARACETAMOL),
         &stock(&["Oc1ccccc1", "O=N(=O)O", "CC(=O)OC(C)=O"]),
         options,
@@ -107,7 +106,7 @@ fn the_depth_limit_excludes_a_longer_route() {
 fn a_route_does_not_make_a_molecule_from_itself() {
     let cycle = library(&["CC=O>>CCO", "CCO>>CC=O"]);
     let found = routes(
-        &molecule("CCO"),
+        &smiles::molecule("CCO").unwrap(),
         &cycle,
         &stock(&["C"]),
         RouteOptions::default(),
@@ -119,7 +118,7 @@ fn a_route_does_not_make_a_molecule_from_itself() {
 fn shorter_routes_come_first() {
     let two_ways = library(&["CCBr.O>>CCO", "C=C.Br>>CCBr", "CC=O>>CCO"]);
     let found = routes(
-        &molecule("CCO"),
+        &smiles::molecule("CCO").unwrap(),
         &two_ways,
         &stock(&["C=C", "Br", "O", "CC=O"]),
         RouteOptions::default(),
@@ -143,7 +142,7 @@ fn retro() -> TransformSet {
 fn a_route_of_two_steps_is_found_with_transforms() {
     // An amide whose acid part is also an ester.
     let found = routes(
-        &molecule("CCOC(=O)CCC(=O)NC"),
+        &smiles::molecule("CCOC(=O)CCC(=O)NC").unwrap(),
         &retro(),
         &stock(&["OC(=O)CCC(=O)O", "CCO", "CN"]),
         RouteOptions::default(),
@@ -152,7 +151,7 @@ fn a_route_of_two_steps_is_found_with_transforms() {
     assert!(found.iter().all(|route| route.depth() == 2));
     let first = keys(&found[0]);
     assert_eq!(first.len(), 2);
-    let target = smiles::write_canonical(&molecule("CCOC(=O)CCC(=O)NC"));
+    let target = smiles::write_canonical(&smiles::molecule("CCOC(=O)CCC(=O)NC").unwrap());
     assert!(first[1].ends_with(&format!(">>{target}")), "{first:?}");
 }
 
@@ -160,7 +159,7 @@ fn a_route_of_two_steps_is_found_with_transforms() {
 fn a_library_and_transforms_are_used_together() {
     let known = library(&["C=C.O>>CCO"]);
     let found = routes(
-        &molecule("CC(=O)OCC"),
+        &smiles::molecule("CC(=O)OCC").unwrap(),
         &(&known, &retro()),
         &stock(&["CC(=O)O", "C=C", "O"]),
         RouteOptions::default(),
@@ -172,7 +171,7 @@ fn a_library_and_transforms_are_used_together() {
 #[test]
 fn a_route_is_written_as_a_tree() {
     let found = routes(
-        &molecule("CC(=O)OCC"),
+        &smiles::molecule("CC(=O)OCC").unwrap(),
         &retro(),
         &stock(&["CC(=O)O", "CCO"]),
         RouteOptions::default(),
@@ -197,7 +196,7 @@ fn a_retrosynthetic_transform_has_one_reactant_template() {
 
 #[test]
 fn a_small_molecule_is_in_a_stock_with_small_molecules() {
-    let target = molecule("CC(=O)Nc1ccc(O)cc1");
+    let target = smiles::molecule("CC(=O)Nc1ccc(O)cc1").unwrap();
     let source = library(PARACETAMOL);
     let without = stock(&["Oc1ccccc1"]);
     let found = routes(&target, &source, &without, RouteOptions::default());

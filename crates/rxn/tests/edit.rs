@@ -1,28 +1,26 @@
 //! The small edits: delete a substructure and replace a substructure.
 
-use mm_core::CheckedMolecule;
 use mm_parse::{smarts, smiles};
 use mm_rxn::{EditError, delete_substructure, replace_substructure};
 
-fn molecule(input: &str) -> CheckedMolecule {
-    smiles::molecule(input).unwrap()
-}
-
 fn canonical(input: &str) -> String {
-    smiles::write_canonical(&molecule(input))
+    smiles::write_canonical(&smiles::molecule(input).unwrap())
 }
 
 fn delete(input: &str, pattern: &str) -> String {
-    let result = delete_substructure(&molecule(input), &smarts::parse(pattern).unwrap());
+    let result = delete_substructure(
+        &smiles::molecule(input).unwrap(),
+        &smarts::parse(pattern).unwrap(),
+    );
     smiles::write_canonical(result.as_checked().unwrap())
 }
 
 /// Replaces `pattern` in `input` with `with`, joined at its first atom.
 fn replace(input: &str, pattern: &str, with: &str) -> Vec<String> {
-    let replacement = molecule(with);
+    let replacement = smiles::molecule(with).unwrap();
     let first = replacement.atoms().next().unwrap().id();
     replace_substructure(
-        &molecule(input),
+        &smiles::molecule(input).unwrap(),
         &smarts::parse(pattern).unwrap(),
         &replacement,
         first,
@@ -86,8 +84,13 @@ fn a_connection_centre_loses_its_chirality() {
 
 #[test]
 fn the_connection_atom_is_an_atom_of_the_replacement() {
-    let ethanol = molecule("CCO");
+    let ethanol = smiles::molecule("CCO").unwrap();
     let far = ethanol.atoms().last().unwrap().id();
-    let result = replace_substructure(&ethanol, &smarts::parse("O").unwrap(), &molecule("N"), far);
+    let result = replace_substructure(
+        &ethanol,
+        &smarts::parse("O").unwrap(),
+        &smiles::molecule("N").unwrap(),
+        far,
+    );
     assert_eq!(result, Err(EditError::UnknownConnection(far)));
 }

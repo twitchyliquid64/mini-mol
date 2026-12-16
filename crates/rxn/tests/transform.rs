@@ -9,14 +9,13 @@ fn transform(smarts: &str) -> Transform {
     Transform::parse(smarts).unwrap_or_else(|e| panic!("{smarts}: {e}"))
 }
 
-fn molecule(input: &str) -> CheckedMolecule {
-    smiles::molecule(input).unwrap()
-}
-
 /// Returns the canonical SMILES of the products of each outcome.
 fn run(smarts: &str, reactants: &[&str]) -> Vec<String> {
     let transform = transform(smarts);
-    let molecules: Vec<CheckedMolecule> = reactants.iter().map(|r| molecule(r)).collect();
+    let molecules: Vec<CheckedMolecule> = reactants
+        .iter()
+        .map(|r| smiles::molecule(r).unwrap())
+        .collect();
     let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
     transform
         .run(&refs)
@@ -33,7 +32,7 @@ fn run(smarts: &str, reactants: &[&str]) -> Vec<String> {
 }
 
 fn canonical(input: &str) -> String {
-    smiles::write_canonical(&molecule(input))
+    smiles::write_canonical(&smiles::molecule(input).unwrap())
 }
 
 fn error(smarts: &str) -> TransformError {
@@ -257,7 +256,7 @@ fn a_double_bond_gets_the_geometry_of_the_product_template() {
 #[test]
 fn an_outcome_is_a_reaction_with_atom_maps() {
     let transform = transform("[C:1][OH]>>[C:1]Br");
-    let ethanol = molecule("CCO");
+    let ethanol = smiles::molecule("CCO").unwrap();
     let outcome = transform.run(&[&ethanol]).unwrap().next().unwrap();
     assert_eq!(
         outcome.to_smiles(),
@@ -270,7 +269,7 @@ fn an_outcome_is_a_reaction_with_atom_maps() {
 #[test]
 fn the_number_of_molecules_is_the_number_of_reactant_templates() {
     let transform = transform("[C:1][OH].[N:2]>>[C:1][N:2]");
-    let ethanol = molecule("CCO");
+    let ethanol = smiles::molecule("CCO").unwrap();
     assert_eq!(
         transform.run(&[&ethanol]).unwrap_err(),
         RunError::WrongReactantCount {
@@ -305,7 +304,7 @@ fn a_transform_is_checked_when_it_is_made() {
 fn a_transform_is_reversed_if_its_reactant_side_can_be_built() {
     let forward = transform("[C:1](=[O:2])O.[N:3]>>[C:1](=[O:2])[N:3]");
     let retro = forward.reversed().unwrap();
-    let amide = molecule("CC(=O)NCC");
+    let amide = smiles::molecule("CC(=O)NCC").unwrap();
     let outcomes: Vec<String> = retro
         .run(&[&amide])
         .unwrap()

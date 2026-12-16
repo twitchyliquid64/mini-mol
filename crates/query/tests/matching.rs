@@ -2,15 +2,11 @@
 
 use std::num::NonZeroUsize;
 
-use mm_core::{Aromaticity, CheckedMolecule, Element, Geometry, MoleculeBuilder, Winding};
+use mm_core::{Aromaticity, Element, Geometry, MoleculeBuilder, Winding};
 use mm_query::{
     AtomPrimitive as A, BondPrimitive as B, Expr, MatchOptions, Query, QueryBuilder, QueryError,
     QueryNeighbour, Stereo, Target, Uniqueness,
 };
-
-fn mol(smiles: &str) -> CheckedMolecule {
-    mm_parse::smiles::molecule(smiles).unwrap()
-}
 
 fn element(e: Element) -> Expr<A> {
     A::Element(e).into()
@@ -44,13 +40,13 @@ fn count(query: &Query, smiles: &str) -> usize {
 }
 
 fn count_with(query: &Query, smiles: &str, options: MatchOptions) -> usize {
-    let molecule = mol(smiles);
+    let molecule = mm_parse::smiles::molecule(smiles).unwrap();
     let target = Target::new(&molecule);
     query.matches(&target, options).count()
 }
 
 fn query_of(smiles: &str) -> Query {
-    Query::from_molecule(&mol(smiles))
+    Query::from_molecule(&mm_parse::smiles::molecule(smiles).unwrap())
 }
 
 const C: Element = Element::Carbon;
@@ -144,7 +140,7 @@ fn aromaticity_is_perceived_whatever_the_input_says() {
 #[test]
 fn the_target_rule_decides_a_ring_written_aromatic_that_fails_huckels_rule() {
     // Cyclooctatetraene has 8 π electrons.
-    let molecule = mol("c1ccccccc1");
+    let molecule = mm_parse::smiles::molecule("c1ccccccc1").unwrap();
     let aromatic = atom(A::Aromatic);
     let count_by = |rule| {
         let target = Target::with_aromaticity(&molecule, rule);
@@ -245,7 +241,7 @@ fn a_query_larger_than_the_target_has_no_match() {
 #[test]
 fn a_match_maps_query_atoms_and_bonds() {
     let q = query_of("C=O");
-    let molecule = mol("CC(=O)O");
+    let molecule = mm_parse::smiles::molecule("CC(=O)O").unwrap();
     let target = Target::new(&molecule);
     let found = q.first_match(&target).unwrap();
     let atoms: Vec<usize> = found.atoms().iter().map(|a| a.index()).collect();
@@ -276,7 +272,7 @@ fn a_molecule_matches_itself() {
         "F/C=C/F",
         "C12C3C4C1C5C2C3C45",
     ] {
-        let molecule = mol(smiles);
+        let molecule = mm_parse::smiles::molecule(smiles).unwrap();
         let target = Target::new(&molecule);
         let q = Query::from_molecule(&molecule);
         let checked = MatchOptions {
@@ -407,10 +403,10 @@ fn a_molecule_query_keeps_the_stereo_of_a_left_out_hydrogen_atom() {
 
 #[test]
 fn a_target_finds_its_aromatic_atoms() {
-    let pyridine = mol("c1ccncc1");
+    let pyridine = mm_parse::smiles::molecule("c1ccncc1").unwrap();
     let target = Target::new(&pyridine);
     assert!(pyridine.atoms().all(|a| target.is_aromatic_atom(a.id())));
-    let toluene = mol("Cc1ccccc1");
+    let toluene = mm_parse::smiles::molecule("Cc1ccccc1").unwrap();
     let target = Target::new(&toluene);
     let aromatic: Vec<bool> = toluene
         .atoms()
@@ -422,7 +418,7 @@ fn a_target_finds_its_aromatic_atoms() {
 #[test]
 fn the_target_rule_decides_which_atoms_are_aromatic() {
     // Cyclooctatetraene written aromatic fails Hückel's rule.
-    let molecule = mol("c1ccccccc1");
+    let molecule = mm_parse::smiles::molecule("c1ccccccc1").unwrap();
     let first = molecule.atoms().next().unwrap().id();
     let huckel = Target::with_aromaticity(&molecule, Aromaticity::Huckel);
     assert!(!huckel.is_aromatic_atom(first));

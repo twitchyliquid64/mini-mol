@@ -1,23 +1,18 @@
 //! Tests of the CIP labels on textbook molecules.
 
 use mm_algo::{CentreLabel, DoubleBondLabel, cip_labels};
-use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-
-fn parse(input: &str) -> CheckedMolecule {
-    smiles::molecule(input).unwrap()
-}
 
 /// Returns the label of the atom at `position` (from 0) in `input`.
 fn centre(input: &str, position: usize) -> Option<CentreLabel> {
-    let molecule = parse(input);
+    let molecule = smiles::molecule(input).unwrap();
     let atom = molecule.atoms().nth(position).unwrap().id();
     cip_labels(&molecule).unwrap().centre(atom)
 }
 
 /// Returns the label of each stereo double bond of `input`.
 fn double_bonds(input: &str) -> Vec<DoubleBondLabel> {
-    let molecule = parse(input);
+    let molecule = smiles::molecule(input).unwrap();
     cip_labels(&molecule)
         .unwrap()
         .bonds()

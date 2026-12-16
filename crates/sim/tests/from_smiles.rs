@@ -1,13 +1,9 @@
 //! Tests that minimise molecules from SMILES, starting from the 3D guess
 //! of their layout.
 
-use mm_core::{CheckedMolecule, Molecule};
+use mm_core::Molecule;
 use mm_sim::{Limits, Uff, minimise};
 use mm_space::{Conformer, Positions, add_hydrogens};
-
-fn mol(smiles: &str) -> CheckedMolecule {
-    mm_parse::smiles::molecule(smiles).unwrap()
-}
 
 /// Returns the minimised positions of `molecule` with all its hydrogens,
 /// from the 3D guess of its layout.
@@ -22,7 +18,7 @@ fn relaxed(molecule: &Molecule) -> (Molecule, Positions) {
 
 #[test]
 fn cyclohexane_from_its_layout_becomes_a_chair() {
-    let (molecule, positions) = relaxed(&mol("C1CCCCC1"));
+    let (molecule, positions) = relaxed(&mm_parse::smiles::molecule("C1CCCCC1").unwrap());
     let settled = Conformer::new(&molecule, &positions).unwrap();
     let ring: Vec<_> = molecule.atoms().take(6).map(|atom| atom.id()).collect();
     let turns: Vec<f64> = (0..6)
@@ -45,7 +41,7 @@ fn a_centre_from_its_layout_keeps_its_configuration_when_minimised() {
         "C[C@@H](N)C(=O)O",
         "OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O",
     ] {
-        let (molecule, positions) = relaxed(&mol(smiles));
+        let (molecule, positions) = relaxed(&mm_parse::smiles::molecule(smiles).unwrap());
         assert!(Conformer::new(&molecule, &positions).is_ok(), "{smiles}");
     }
 }
@@ -58,7 +54,7 @@ fn a_kekule_form_minimises_to_the_same_ring_as_the_aromatic_form() {
         ("C1=CNC=C1", "c1c[nH]cc1"),
     ] {
         let lengths = |smiles: &str| -> Vec<f64> {
-            let (molecule, positions) = relaxed(&mol(smiles));
+            let (molecule, positions) = relaxed(&mm_parse::smiles::molecule(smiles).unwrap());
             let settled = Conformer::new(&molecule, &positions).unwrap();
             let ring = &molecule.rings()[0];
             let bonds = ring.bonds().iter().map(|&id| molecule.bond(id).atoms());

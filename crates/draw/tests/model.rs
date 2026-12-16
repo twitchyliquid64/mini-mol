@@ -1,13 +1,9 @@
 //! Checks the content of a ball-and-stick drawing: one ball for each atom,
 //! sticks for each bond, and the nearest parts drawn last.
 
-use mm_core::{AtomMap, CheckedMolecule, Molecule};
+use mm_core::{AtomMap, Molecule};
 use mm_draw::{ModelStyle, Paint, Rgb, model, model_with};
 use mm_space::{Angle, Conformer, Direction, Point3, Positions, Rigid};
-
-fn read(smiles: &str) -> CheckedMolecule {
-    mm_parse::smiles::molecule(smiles).unwrap()
-}
 
 fn place(points: &[[f64; 3]]) -> Positions {
     Positions::from_points(points.iter().copied().map(Point3::from)).unwrap()
@@ -21,14 +17,19 @@ fn count(haystack: &str, needle: &str) -> usize {
 /// page.
 fn water() -> (Molecule, Positions) {
     let points = [[0.76, 0.59, 0.0], [0.0, 0.0, 0.0], [-0.76, 0.59, 0.0]];
-    (read("[H]O[H]").into_molecule(), place(&points))
+    (
+        mm_parse::smiles::molecule("[H]O[H]")
+            .unwrap()
+            .into_molecule(),
+        place(&points),
+    )
 }
 
 /// Returns the two carbons of ethene, with implicit hydrogens, on the x
 /// axis.
 fn ethene() -> (Molecule, Positions) {
     (
-        read("C=C").into_molecule(),
+        mm_parse::smiles::molecule("C=C").unwrap().into_molecule(),
         place(&[[-0.67, 0.0, 0.0], [0.67, 0.0, 0.0]]),
     )
 }
@@ -81,7 +82,7 @@ fn a_double_bond_is_two_sticks_and_a_triple_three() {
         });
     assert!(high > 1.0 && (low + high).abs() < 1e-9, "{heights:?}");
 
-    let ethyne = read("C#C");
+    let ethyne = mm_parse::smiles::molecule("C#C").unwrap();
     let image = model(Conformer::new(&ethyne, &positions).unwrap());
     assert_eq!(count(&image, "<line"), 3 * 2 * 2);
 }
@@ -89,7 +90,7 @@ fn a_double_bond_is_two_sticks_and_a_triple_three() {
 #[test]
 fn nearer_atoms_are_drawn_after_farther_atoms() {
     // First a fluorine in front of a chlorine, then behind it.
-    let salt = read("FCl");
+    let salt = mm_parse::smiles::molecule("FCl").unwrap();
     let centres = |image: &str| -> Vec<String> {
         image
             .split("<circle")

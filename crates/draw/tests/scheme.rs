@@ -1,12 +1,7 @@
 //! Checks the parts of a drawn reaction scheme: plus signs, arrows, the
 //! text above and below each arrow, rows and highlights.
 
-use mm_core::CheckedMolecule;
 use mm_draw::{Highlight, Item, Rgb, Scheme, SchemeStyle, Step, scheme_svg, scheme_svg_with};
-
-fn mol(smiles: &str) -> CheckedMolecule {
-    mm_parse::smiles::molecule(smiles).unwrap()
-}
 
 fn count(haystack: &str, needle: &str) -> usize {
     haystack.matches(needle).count()
@@ -14,7 +9,11 @@ fn count(haystack: &str, needle: &str) -> usize {
 
 #[test]
 fn two_reactants_are_joined_by_a_plus_sign_and_one_step_has_one_arrow() {
-    let (acid, amine, amide) = (mol("CC(=O)O"), mol("NCC"), mol("CC(=O)NCC"));
+    let (acid, amine, amide) = (
+        mm_parse::smiles::molecule("CC(=O)O").unwrap(),
+        mm_parse::smiles::molecule("NCC").unwrap(),
+        mm_parse::smiles::molecule("CC(=O)NCC").unwrap(),
+    );
     let scheme = Scheme {
         start: vec![
             Item::molecule(mm_layout::layout(&acid)),
@@ -53,7 +52,7 @@ fn the_digits_of_a_formula_are_subscripts_and_other_digits_are_not() {
 
 #[test]
 fn a_scheme_wider_than_the_largest_width_starts_each_row_with_an_arrow() {
-    let ethanol = mol("CCO");
+    let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
     let step = || Step {
         to: vec![Item::molecule(mm_layout::layout(&ethanol))],
         ..Step::default()
@@ -89,7 +88,7 @@ fn a_scheme_wider_than_the_largest_width_starts_each_row_with_an_arrow() {
 
 #[test]
 fn a_highlighted_atom_and_bond_have_a_background_of_the_highlight_colour() {
-    let ethanol = mol("CCO");
+    let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
     let atoms: Vec<_> = ethanol.atoms().map(|atom| atom.id()).collect();
     let bonds: Vec<_> = ethanol.bonds().map(|bond| bond.id()).collect();
     let scheme = Scheme {

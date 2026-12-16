@@ -1,7 +1,7 @@
 //! The Molfile reader on hand-written files: each refused feature, each
 //! error, and the rules for charges, isotopes and hydrogens.
 
-use mm_core::{BondOrder, CheckedMolecule, Element, Molecule, StereoMatching};
+use mm_core::{BondOrder, Element, Molecule, StereoMatching};
 use mm_parse::molfile::{self, Coordinates, ErrorKind};
 use mm_parse::smiles;
 
@@ -38,10 +38,6 @@ fn read(text: &str) -> Molecule {
         .into_molecule()
 }
 
-fn smiles(text: &str) -> CheckedMolecule {
-    smiles::molecule(text).unwrap()
-}
-
 fn error(text: &str) -> (usize, ErrorKind) {
     let e = molfile::parse(text).unwrap_err();
     (e.line, e.kind)
@@ -61,7 +57,10 @@ fn ethanol_with_inferred_hydrogens() {
     let read = molfile::parse(&text).unwrap();
     assert_eq!(read.title(), "title");
     assert_eq!(read.comment(), "comment");
-    assert!(read.molecule().is_same_molecule(&smiles("CCO")));
+    assert!(
+        read.molecule()
+            .is_same_molecule(&smiles::molecule("CCO").unwrap())
+    );
     assert!(matches!(read.coordinates(), Coordinates::Flat(_)));
     assert!(read.layout().is_some());
     assert!(read.conformer().is_none());
@@ -115,7 +114,7 @@ fn crlf_charges_isotopes_and_a_skipped_sgroup() {
     let read = molfile::parse(&text).unwrap();
     assert!(
         read.molecule()
-            .is_same_molecule(&smiles("[13CH3]C(=O)[O-].[NH4+]"))
+            .is_same_molecule(&smiles::molecule("[13CH3]C(=O)[O-].[NH4+]").unwrap())
     );
     assert_eq!(read.skipped(), ["STY", "SAL"]);
     assert_eq!(read.title(), "title");
@@ -131,7 +130,7 @@ fn the_atom_block_gives_charges_and_isotopes_without_property_lines() {
         &["  1  2  1  0"],
         &[],
     );
-    assert!(read(&text).is_same_molecule(&smiles("[13CH3][O-]")));
+    assert!(read(&text).is_same_molecule(&smiles::molecule("[13CH3][O-]").unwrap()));
 }
 
 #[test]
@@ -171,7 +170,7 @@ fn charged_atoms_get_hydrogens_from_their_valences() {
         let rest = format!(" 0  {code}  0  0  0  0  0  0  0  0  0  0");
         let text = file(&[A(symbol, ZERO, &rest)], &[], &[]);
         assert!(
-            read(&text).is_same_molecule(&smiles(expected)),
+            read(&text).is_same_molecule(&smiles::molecule(expected).unwrap()),
             "{symbol} {code}: {expected}"
         );
     }
@@ -216,7 +215,7 @@ fn aromatic_bonds_get_a_kekule_form() {
         .collect();
     let bonds: Vec<&str> = bonds.iter().map(String::as_str).collect();
     let benzene = read(&file(&atoms, &bonds, &[]));
-    assert!(benzene.is_same_molecule(&smiles("c1ccccc1")));
+    assert!(benzene.is_same_molecule(&smiles::molecule("c1ccccc1").unwrap()));
     assert_eq!(
         benzene
             .bonds()
@@ -263,7 +262,7 @@ fn deuterium_and_tritium_symbols() {
         &[],
     );
     assert!(read(&text).is_same_molecule_with(
-        &smiles("[2H]C[3H]"),
+        &smiles::molecule("[2H]C[3H]").unwrap(),
         mm_core::Matching {
             stereo: StereoMatching::Ignored
         }
@@ -315,7 +314,10 @@ fn a_counts_line_without_a_version_is_v2000() {
     let methane = file(&[A("C", ZERO, PLAIN)], &[], &[]);
     for counts in ["  1  0  0  0  0  0  0  0  0  0999", "  1  0"] {
         let text = methane.replace("  1  0  0  0  0  0  0  0  0  0999 V2000", counts);
-        assert!(read(&text).is_same_molecule(&smiles("C")), "{counts:?}");
+        assert!(
+            read(&text).is_same_molecule(&smiles::molecule("C").unwrap()),
+            "{counts:?}"
+        );
     }
 }
 
@@ -500,8 +502,8 @@ fn a_wedge_gives_the_configuration_of_its_narrow_end() {
     let down = read(&alanine(6));
     // With N at the top, the methyl at lower left and the carboxyl at lower
     // right, a methyl towards the viewer gives D-alanine.
-    assert!(up.is_same_molecule(&smiles("N[C@H](C)C(=O)O")));
-    assert!(down.is_same_molecule(&smiles("N[C@@H](C)C(=O)O")));
+    assert!(up.is_same_molecule(&smiles::molecule("N[C@H](C)C(=O)O").unwrap()));
+    assert!(down.is_same_molecule(&smiles::molecule("N[C@@H](C)C(=O)O").unwrap()));
 }
 
 #[test]
@@ -564,7 +566,7 @@ fn butene(mark: u8, wavy: u8) -> String {
 
 #[test]
 fn double_bonds_get_their_geometry_from_2d_coordinates() {
-    assert!(read(&butene(0, 0)).is_same_molecule(&smiles("C/C=C\\C")));
+    assert!(read(&butene(0, 0)).is_same_molecule(&smiles::molecule("C/C=C\\C").unwrap()));
     for unknown in [butene(3, 0), butene(0, 4)] {
         let read = molfile::parse(&unknown).unwrap();
         assert!(read.molecule().bonds().all(|bond| bond.stereo().is_none()));

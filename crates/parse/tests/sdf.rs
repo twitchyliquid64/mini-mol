@@ -1,18 +1,13 @@
 //! The SDF reader and writer.
 
-use mm_core::CheckedMolecule;
 use mm_parse::molfile::{self, Header};
 use mm_parse::{sdf, smiles};
 
 const RDKIT: &str = include_str!("data/molfile_rdkit.sdf");
 
-fn smiles(text: &str) -> CheckedMolecule {
-    smiles::molecule(text).unwrap()
-}
-
 /// A record for `input`, with no coordinates, and its data fields.
 fn record(input: &str, data: &[(&str, &str)]) -> String {
-    let molecule = smiles(input);
+    let molecule = smiles::molecule(input).unwrap();
     let text = molfile::write(
         &molecule,
         Header {
@@ -49,7 +44,12 @@ fn a_broken_record_does_not_stop_the_reader() {
     assert_eq!(read.len(), 3);
     let ethanol = read[0].as_ref().unwrap();
     assert_eq!(ethanol.field("name"), Some("ethanol"));
-    assert!(ethanol.molfile.molecule().is_same_molecule(&smiles("CCO")));
+    assert!(
+        ethanol
+            .molfile
+            .molecule()
+            .is_same_molecule(&smiles::molecule("CCO").unwrap())
+    );
     let error = read[1].as_ref().unwrap_err();
     assert_eq!(error.record, 2);
     // The bond line of the second record, counted in the whole file.
@@ -81,7 +81,7 @@ fn data_fields_keep_their_order_and_their_lines() {
 
 #[test]
 fn field_headers_with_other_text_and_crlf() {
-    let molecule = molfile::write(&smiles("N"), Header::default()).unwrap();
+    let molecule = molfile::write(&smiles::molecule("N").unwrap(), Header::default()).unwrap();
     let text = format!("{molecule}>  <ID> (1)\r\n42\r\n\r\n$$$$\r\n").replace('\n', "\r\n");
     let text = text.replace("\r\r\n", "\r\n");
     let only = sdf::parse(&text).unwrap().remove(0);
@@ -116,7 +116,7 @@ fn records_written_and_read_again() {
 /// The SDF text of the Molfile of `N`, then `fields` as written, then
 /// `$$$$`.
 fn with_fields(fields: &str) -> String {
-    let molecule = molfile::write(&smiles("N"), Header::default()).unwrap();
+    let molecule = molfile::write(&smiles::molecule("N").unwrap(), Header::default()).unwrap();
     format!("{molecule}{fields}$$$$\n")
 }
 

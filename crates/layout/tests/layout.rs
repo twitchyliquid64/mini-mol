@@ -2,12 +2,8 @@
 //! length, no two atoms are too close, and each specified cis or trans
 //! geometry is drawn correctly.
 
-use mm_core::{CheckedMolecule, Geometry, Molecule};
+use mm_core::{Geometry, Molecule};
 use mm_layout::{Layout, Point, layout};
-
-fn mol(smiles: &str) -> CheckedMolecule {
-    mm_parse::smiles::molecule(smiles).unwrap()
-}
 
 /// Molecules with no bridged rings, which should lay out cleanly.
 const PLAIN: &[&str] = &[
@@ -60,7 +56,7 @@ fn closest_pair(layout: &Layout) -> f64 {
 #[test]
 fn every_bond_is_one_long() {
     for smiles in PLAIN {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         for length in bond_lengths(&mol, &layout) {
             assert!(
@@ -74,7 +70,7 @@ fn every_bond_is_one_long() {
 #[test]
 fn no_two_atoms_are_close() {
     for smiles in PLAIN {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         let closest = closest_pair(&layout);
         assert!(closest > 0.7, "{smiles}: two atoms {closest} apart");
@@ -90,7 +86,7 @@ fn every_point_is_a_number() {
         "[Na+].[Cl-]",
         "O",
     ]) {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         assert!(
             layout
@@ -103,7 +99,7 @@ fn every_point_is_a_number() {
 
 #[test]
 fn rings_are_regular_polygons() {
-    let mol = mol("c1ccc2ccccc2c1");
+    let mol = mm_parse::smiles::molecule("c1ccc2ccccc2c1").unwrap();
     let layout = layout(&mol);
     for ring in mol.rings() {
         let centre = ring
@@ -119,7 +115,7 @@ fn rings_are_regular_polygons() {
 
 #[test]
 fn a_triple_bond_is_straight() {
-    let mol = mol("CC#CC");
+    let mol = mm_parse::smiles::molecule("CC#CC").unwrap();
     let layout = layout(&mol);
     let p: Vec<Point> = layout.iter().map(|(_, p)| p).collect();
     assert!((p[0].distance(p[3]) - 3.0).abs() < 1e-6);
@@ -143,7 +139,7 @@ fn cis_and_trans_are_drawn_as_stated() {
         (r"OC(=O)/C=C\C(=O)O", 1, 3, 4, 5, Geometry::Cis),
         ("F/C(Cl)=C(/Br)I", 0, 1, 3, 4, Geometry::Trans),
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         assert_eq!(drawn(&layout, &mol, x, a, b, y), geometry, "{smiles}");
     }
@@ -151,7 +147,7 @@ fn cis_and_trans_are_drawn_as_stated() {
 
 #[test]
 fn every_double_bond_of_retinol_is_drawn_as_stated() {
-    let mol = mol("CC1=C(C(CCC1)(C)C)/C=C/C(=C/C=C/C(=C/CO)/C)/C");
+    let mol = mm_parse::smiles::molecule("CC1=C(C(CCC1)(C)C)/C=C/C(=C/C=C/C(=C/CO)/C)/C").unwrap();
     let layout = layout(&mol);
     let mut checked = 0;
     for (i, bond) in mol.bonds().enumerate() {
@@ -176,7 +172,7 @@ fn every_double_bond_of_retinol_is_drawn_as_stated() {
 
 #[test]
 fn parts_are_set_side_by_side() {
-    let mol = mol("CCO.c1ccccc1.[Na+]");
+    let mol = mm_parse::smiles::molecule("CCO.c1ccccc1.[Na+]").unwrap();
     let layout = layout(&mol);
     let parts = [0..3, 3..9, 9..10];
     let span = |range: std::ops::Range<usize>| {
@@ -199,7 +195,7 @@ fn parts_are_set_side_by_side() {
 
 #[test]
 fn a_chain_lies_along_the_page() {
-    let mol = mol("CCCCCCCC");
+    let mol = mm_parse::smiles::molecule("CCCCCCCC").unwrap();
     let layout = layout(&mol);
     let (low, high) = layout.bounds().unwrap();
     assert!(high.x - low.x > 5.0 * (high.y - low.y));
@@ -222,7 +218,7 @@ fn bridged_systems_keep_their_atoms_apart() {
         ("C12C3C4C1C5C2C3C45", 0.6..1.4),
         ("C1CC2CC1C2C", 0.4..1.8),
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         assert!(closest_pair(&layout) > 0.35, "{smiles}");
         for length in bond_lengths(&mol, &layout) {
@@ -233,7 +229,7 @@ fn bridged_systems_keep_their_atoms_apart() {
 
 #[test]
 fn bicyclooctane_is_drawn_without_crossings() {
-    let mol = mol("C1CC2CCC1CC2");
+    let mol = mm_parse::smiles::molecule("C1CC2CCC1CC2").unwrap();
     let layout = layout(&mol);
     let lines: Vec<_> = mol.bonds().map(|b| b.atoms()).collect();
     for (i, &(a, b)) in lines.iter().enumerate() {
@@ -254,7 +250,10 @@ fn bicyclooctane_is_drawn_without_crossings() {
 #[test]
 fn the_same_molecule_gets_the_same_layout() {
     let smiles = "CC12CCC3C(CCC4=CC(=O)CCC34C)C1CCC2O";
-    assert_eq!(layout(&mol(smiles)), layout(&mol(smiles)));
+    assert_eq!(
+        layout(&mm_parse::smiles::molecule(smiles).unwrap()),
+        layout(&mm_parse::smiles::molecule(smiles).unwrap())
+    );
 }
 
 #[test]
@@ -282,7 +281,7 @@ fn cis_and_trans_are_kept_at_a_ring() {
         r"c1ccccc1/C=C\c1ccccc1",
         r"CC1=CC=CC=C1/C=C\C1=CC=CC(C)=C1",
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         for bond in mol.bonds().filter(|b| b.stereo().is_some()) {
             let (a, b) = bond.atoms();
@@ -301,7 +300,7 @@ fn cis_and_trans_are_kept_at_a_ring() {
 
 #[test]
 fn the_layout_has_one_point_per_atom_in_atom_order() {
-    let mol = mol("CC(=O)O");
+    let mol = mm_parse::smiles::molecule("CC(=O)O").unwrap();
     let layout = layout(&mol);
     assert!(layout.fits(&mol));
     let ids: Vec<_> = layout.iter().map(|(atom, _)| atom).collect();
@@ -314,7 +313,7 @@ fn the_layout_has_one_point_per_atom_in_atom_order() {
 
 #[test]
 fn a_layout_can_come_from_elsewhere() {
-    let mol = mol("CCO");
+    let mol = mm_parse::smiles::molecule("CCO").unwrap();
     // The coordinates can come from a file. Here, x is the atom index and
     // y is the atomic number.
     let layout = Layout::new(&mol, |atom| {
@@ -325,12 +324,12 @@ fn a_layout_can_come_from_elsewhere() {
     });
     let oxygen = mol.atoms().nth(2).unwrap().id();
     assert_eq!(layout.position(oxygen), Point::new(2.0, 8.0));
-    assert!(!layout.fits(&self::mol("CCCC")));
+    assert!(!layout.fits(&mm_parse::smiles::molecule("CCCC").unwrap()));
 }
 
 #[test]
 fn layout_coordinates_can_be_stored_apart_and_reattached() {
-    let ethanol = mol("CCO");
+    let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
     let drawn = layout(&ethanol);
     assert!(std::ptr::eq(drawn.molecule(), ethanol.as_molecule()));
     // The coordinates do not hold the molecule. You can store them anywhere.
@@ -341,11 +340,11 @@ fn layout_coordinates_can_be_stored_apart_and_reattached() {
     // For the same molecule or an equal one, they give the same layout.
     let again = coordinates.clone().for_molecule(&ethanol).unwrap();
     assert_eq!(again, drawn);
-    let other = mol("CCO");
+    let other = mm_parse::smiles::molecule("CCO").unwrap();
     assert_eq!(coordinates.clone().for_molecule(&other).unwrap(), drawn);
 
     // For a molecule that they do not fit, they return an error.
-    let butane = mol("CCCC");
+    let butane = mm_parse::smiles::molecule("CCCC").unwrap();
     let refused = coordinates.for_molecule(&butane).unwrap_err();
     assert_eq!((refused.coordinates, refused.molecule), ((3, 2), (4, 3)));
     assert_eq!(
@@ -373,7 +372,7 @@ const STEREO: &[&str] = &[
 #[test]
 fn every_stated_centre_is_shown() {
     for smiles in STEREO {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         for centre in mol.stereocentres() {
             assert_eq!(
@@ -389,7 +388,7 @@ fn every_stated_centre_is_shown() {
 #[test]
 fn a_wedge_is_narrow_at_its_centre_and_one_to_a_bond() {
     for smiles in STEREO {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         assert_eq!(layout.wedges().len(), mol.stereocentres().len(), "{smiles}");
         for (bond, wedge) in layout.wedges() {
@@ -413,8 +412,8 @@ fn a_wedge_is_narrow_at_its_centre_and_one_to_a_bond() {
 fn mirror_images_are_drawn_as_mirror_images() {
     // Each molecule is turned so that its stereocentre has a solid wedge.
     // Thus the two drawings are mirror images of each other.
-    let l = mol("N[C@@H](C)C(=O)O");
-    let d = mol("N[C@H](C)C(=O)O");
+    let l = mm_parse::smiles::molecule("N[C@@H](C)C(=O)O").unwrap();
+    let d = mm_parse::smiles::molecule("N[C@H](C)C(=O)O").unwrap();
     let (layout_l, layout_d) = (layout(&l), layout(&d));
     let points = |layout: &Layout| layout.iter().map(|(_, p)| p).collect::<Vec<_>>();
     let (p, q) = (points(&layout_l), points(&layout_d));
@@ -435,7 +434,7 @@ fn mirror_images_are_drawn_as_mirror_images() {
 #[test]
 fn solid_wedges_outnumber_hashed_ones() {
     for smiles in STEREO {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         let solid = layout
             .wedges()
@@ -448,7 +447,10 @@ fn solid_wedges_outnumber_hashed_ones() {
 #[test]
 fn rings_come_first_reading_left_to_right() {
     // Cholesterol: the rings are on the left and the tail is on the right.
-    let mol = mol("CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C");
+    let mol = mm_parse::smiles::molecule(
+        "CC(C)CCC[C@@H](C)[C@H]1CC[C@H]2[C@@H]3CC=C4C[C@@H](O)CC[C@]4(C)[C@H]3CC[C@]12C",
+    )
+    .unwrap();
     let layout = layout(&mol);
     let mean = |ring: bool| {
         let xs: Vec<f64> = layout
@@ -465,7 +467,9 @@ fn rings_come_first_reading_left_to_right() {
 fn steroid_angular_methyls_have_solid_wedges_and_point_up() {
     // Testosterone's two angular methyls are β. They have solid wedges and
     // point up.
-    let mol = mol("C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@@H]2O");
+    let mol =
+        mm_parse::smiles::molecule("C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@@H]2O")
+            .unwrap();
     let layout = layout(&mol);
     let mut methyls = 0;
     for (bond, wedge) in layout.wedges() {
@@ -483,7 +487,7 @@ fn steroid_angular_methyls_have_solid_wedges_and_point_up() {
 fn coordinates_from_elsewhere_get_wedges_too() {
     // F[C@](Cl)(Br)I with Cl, Br and I anticlockwise around the carbon and
     // the fluorine below it. The fluorine must come towards the viewer.
-    let mol = mol("F[C@](Cl)(Br)I");
+    let mol = mm_parse::smiles::molecule("F[C@](Cl)(Br)I").unwrap();
     let angles = [270.0f64, 0.0, 0.0, 90.0, 180.0];
     let layout = Layout::new(&mol, |atom| match atom.id().index() {
         1 => Point::default(),
@@ -501,7 +505,7 @@ fn coordinates_from_elsewhere_get_wedges_too() {
 #[test]
 fn a_centre_drawn_flat_gets_no_wedge() {
     // All neighbours are on one line, so no wedge can show the chirality.
-    let mol = mol("F[C@](Cl)(Br)I");
+    let mol = mm_parse::smiles::molecule("F[C@](Cl)(Br)I").unwrap();
     let layout = Layout::new(&mol, |atom| Point::new(atom.id().index() as f64, 0.0));
     assert_eq!(layout.wedges().len(), 0);
     assert_eq!(layout.shown_winding(&mol.stereocentres()[0]), None);
@@ -514,7 +518,7 @@ fn crowded_molecules_are_untangled() {
         "CC(C)c1c(C(=O)Nc2ccccc2)c(-c2ccccc2)c(-c2ccc(F)cc2)n1CC[C@@H](O)C[C@@H](O)CC(=O)O",
         "NCCCC[C@H](N[C@@H](CCc1ccccc1)C(=O)O)C(=O)N1CCC[C@H]1C(=O)O",
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let quality = mm_layout::Quality::of(&layout(&mol));
         assert!(quality.is_clean(), "{smiles}: {quality}");
     }
@@ -534,7 +538,7 @@ fn cages_are_drawn_without_crossings() {
         "COC(=O)[C@H]1[C@@H](OC(=O)c2ccccc2)C[C@@H]2CC[C@H]1N2C",
         "CN1[C@@H]2CC[C@H]1C[C@@H](C2)OC(=O)C(CO)c1ccccc1",
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.crossings, 0, "{smiles}: {quality}");
         assert_eq!(quality.atoms_on_bonds, 0, "{smiles}: {quality}");
@@ -551,7 +555,7 @@ fn cubane_is_drawn_as_a_cube() {
         "OC(=O)C12C3C4C1C5C2C3C45",
         "OC(=O)C12C3C4C1C5C4C3C25C(=O)O",
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let quality = mm_layout::Quality::of(&layout(&mol));
         let cube = mm_layout::Quality {
             crossings: 2,
@@ -568,15 +572,15 @@ fn an_atom_is_not_hidden_between_two_bonds_in_a_line() {
     // line. Then the bridge looks like a bond between the bridgeheads.
     // Adamantane's back bridges must bend enough to show their atoms.
     for smiles in ["C1CC2CC1C2", "C12CC(C1)C2", "C1C2CC3CC1CC(C2)C3", "CCCCCC"] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.hidden_atoms, 0, "{smiles}: {quality}");
     }
     // An alkyne's carbons have their bonds in a line, but they do not count
     // as hidden. A carbon in a chain drawn straight by hand counts as hidden.
-    let butyne = mol("CC#CC");
+    let butyne = mm_parse::smiles::molecule("CC#CC").unwrap();
     assert_eq!(mm_layout::Quality::of(&layout(&butyne)).hidden_atoms, 0);
-    let propane = mol("CCC");
+    let propane = mm_parse::smiles::molecule("CCC").unwrap();
     let straight = Layout::new(&propane, |atom| Point::new(atom.id().index() as f64, 0.0));
     assert_eq!(mm_layout::Quality::of(&straight).hidden_atoms, 1);
 }
@@ -589,7 +593,7 @@ fn untangling_keeps_cis_and_trans() {
         "CC/C(=C(\\c1ccccc1)/c1ccc(OCCN(C)C)cc1)/c1ccccc1",
         "CC2=C(\\C=C\\C(C)=C\\C=C\\C(C)=C\\C=C\\C=C(C)\\C=C\\C=C(C)\\C=C\\C1=C(C)CCCC1(C)C)C(C)(C)CCC2",
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.wrong_geometry, 0, "{smiles}");
     }
@@ -605,7 +609,7 @@ fn adamantane_is_drawn_as_in_textbooks() {
         "NC12CC3CC(CC(C3)C1)C2",
         "CC12CC3CC(C)(C1)CC(N)(C3)C2",
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.crossings, 1, "{smiles}: {quality}");
         assert_eq!(quality.close_atoms, 0, "{smiles}: {quality}");
@@ -619,7 +623,7 @@ fn a_cage_double_bond_is_drawn_in_front() {
     // Norbornene's double bond is on the front bridge, at full length. It is
     // not on the back bridge, which is drawn short.
     for smiles in ["C1=CC2CC1CC2", "C1CC2C=CC1C2", "CC1(C)C2CC=C1C2"] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let layout = layout(&mol);
         for bond in mol.bonds() {
             if bond.order() == mm_core::BondOrder::Double {
@@ -640,7 +644,7 @@ fn a_morphinan_crosses_only_once() {
         "COc1ccc2C[C@H]3N(C)CC[C@@]45[C@@H](Oc1c24)C(=O)CC[C@@]35O",
         "COc1ccc2c(c1)[C@@]13CCCC[C@@H]3[C@H](C2)N(C)CC1",
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let quality = mm_layout::Quality::of(&layout(&mol));
         assert_eq!(quality.crossings, 1, "{smiles}: {quality}");
         assert_eq!(quality.close_atoms, 0, "{smiles}: {quality}");
@@ -653,7 +657,8 @@ fn a_morphinan_crosses_only_once() {
 fn a_steroid_is_drawn_with_ring_a_bottom_left_and_ring_d_top_right() {
     // The textbook orientation: ring A at the bottom left, ring D at the top
     // right, and rings A and B side by side.
-    let mol = mol("C[C@]12CC[C@H]3[C@@H](CCc4cc(O)ccc34)[C@@H]1CC[C@@H]2O");
+    let mol = mm_parse::smiles::molecule("C[C@]12CC[C@H]3[C@@H](CCc4cc(O)ccc34)[C@@H]1CC[C@@H]2O")
+        .unwrap();
     let layout = layout(&mol);
     let middle = |ring: &mm_core::Ring| {
         ring.atoms()
@@ -686,7 +691,7 @@ fn trans_double_bonds_in_rings_are_drawn_trans() {
         "O=C1CCCCC/C=C/CCCCC1",
         "C1CCCCCC/C=C/CCCCCC/C=C/C1",
     ] {
-        let mol = mol(smiles);
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
         let quality = mm_layout::Quality::of(&layout(&mol));
         assert!(quality.is_clean(), "{smiles}: {quality}");
     }
@@ -694,7 +699,7 @@ fn trans_double_bonds_in_rings_are_drawn_trans() {
 
 #[test]
 fn alignment_to_a_mirror_image_reflects_the_layout_and_keeps_the_configuration() {
-    let mol = mol("C[C@H](N)C(=O)O");
+    let mol = mm_parse::smiles::molecule("C[C@H](N)C(=O)O").unwrap();
     let drawn = layout(&mol);
     let mirrored: Vec<_> = drawn
         .iter()

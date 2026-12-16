@@ -1,13 +1,9 @@
 //! `mm_space::guess_bonds` on minimised molecules: the guess from the
 //! elements and positions alone gives the molecule back.
 
-use mm_core::{CheckedMolecule, Molecule};
+use mm_core::Molecule;
 use mm_sim::{Limits, Uff, minimise};
 use mm_space::{Conformer, Positions, add_hydrogens, guess_bonds};
-
-fn mol(smiles: &str) -> CheckedMolecule {
-    mm_parse::smiles::molecule(smiles).unwrap()
-}
 
 /// Returns the minimised positions of `molecule` with all its hydrogens,
 /// from the 3D guess of its layout.
@@ -59,7 +55,7 @@ const MOLECULES: &[&str] = &[
 #[test]
 fn minimised_molecules_from_their_positions() {
     for &smiles in MOLECULES {
-        let (molecule, positions) = relaxed(&mol(smiles));
+        let (molecule, positions) = relaxed(&mm_parse::smiles::molecule(smiles).unwrap());
         let elements: Vec<_> = molecule.atoms().map(|atom| atom.element).collect();
         let points: Vec<_> = positions.iter().map(|(_, point)| point).collect();
         let charge = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();

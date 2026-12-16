@@ -2,15 +2,11 @@
 //! stereochemistry, it is not flat, its chain bonds have their typical
 //! lengths, it has no atoms close together, and a cage has its 3D shape.
 
-use mm_core::{AtomId, CheckedMolecule, Molecule, Neighbour};
+use mm_core::{AtomId, Molecule, Neighbour};
 use mm_layout::layout;
 use mm_space::{Conformer, bond_length, chirality_volume, dihedral};
 
 const BENCHMARK: &str = include_str!("data/benchmark.smi");
-
-fn mol(smiles: &str) -> CheckedMolecule {
-    mm_parse::smiles::molecule(smiles).unwrap()
-}
 
 #[test]
 fn every_benchmark_molecule_gets_a_guess_with_its_stereochemistry() {
@@ -20,7 +16,7 @@ fn every_benchmark_molecule_gets_a_guess_with_its_stereochemistry() {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .filter_map(|line| {
             let (smiles, name) = line.split_once(' ').expect("a SMILES and a name");
-            let molecule = mol(smiles);
+            let molecule = mm_parse::smiles::molecule(smiles).unwrap();
             let guess = layout(&molecule).to_3d_guess();
             let error = match guess {
                 Ok(positions) => Conformer::new(&molecule, &positions).err()?.to_string(),
@@ -35,7 +31,7 @@ fn every_benchmark_molecule_gets_a_guess_with_its_stereochemistry() {
 #[test]
 fn a_guess_keeps_the_configuration_of_each_enantiomer() {
     for smiles in ["C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O", "F[C@](Cl)(Br)I"] {
-        let molecule = mol(smiles);
+        let molecule = mm_parse::smiles::molecule(smiles).unwrap();
         let positions = layout(&molecule).to_3d_guess().unwrap();
         assert!(Conformer::new(&molecule, &positions).is_ok(), "{smiles}");
     }
@@ -43,7 +39,7 @@ fn a_guess_keeps_the_configuration_of_each_enantiomer() {
 
 #[test]
 fn a_bond_on_a_chain_gets_its_typical_length() {
-    let molecule = mol("CCCCO");
+    let molecule = mm_parse::smiles::molecule("CCCCO").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     for bond in molecule.bonds() {
         let (a, b) = bond.atoms();
@@ -55,7 +51,7 @@ fn a_bond_on_a_chain_gets_its_typical_length() {
 #[test]
 fn a_ring_gets_the_mean_typical_length_of_its_bonds() {
     for (smiles, typical) in [("c1ccccc1", 1.39), ("C1CCCCC1", 1.53)] {
-        let molecule = mol(smiles);
+        let molecule = mm_parse::smiles::molecule(smiles).unwrap();
         let positions = layout(&molecule).to_3d_guess().unwrap();
         let lengths: Vec<f64> = molecule
             .bonds()
@@ -71,7 +67,7 @@ fn a_ring_gets_the_mean_typical_length_of_its_bonds() {
 
 #[test]
 fn atoms_that_a_cage_drawing_puts_close_together_are_apart_in_the_guess() {
-    let molecule = mol("C1C2CC3CC1CC(C2)C3");
+    let molecule = mm_parse::smiles::molecule("C1C2CC3CC1CC(C2)C3").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     let apart = |a: AtomId, b: AtomId| {
         let first = molecule.atom(a);
@@ -107,7 +103,7 @@ fn sorted_distances(molecule: &Molecule) -> Vec<f64> {
 
 #[test]
 fn a_cubane_guess_is_a_cube() {
-    let distances = sorted_distances(&mol("C12C3C4C1C5C2C3C45"));
+    let distances = sorted_distances(&mm_parse::smiles::molecule("C12C3C4C1C5C2C3C45").unwrap());
     let edge = 1.53;
     let expected = [
         (12, edge),
@@ -126,7 +122,7 @@ fn a_cubane_guess_is_a_cube() {
 fn a_bicyclooctane_guess_has_its_bridgeheads_apart() {
     // In bicyclo[2.2.2]octane, the two bridgeheads are 2.6 Å apart. A flat
     // drawing puts the atoms of the back bridge between them.
-    let molecule = mol("C1CC2CCC1CC2");
+    let molecule = mm_parse::smiles::molecule("C1CC2CCC1CC2").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     let bridgeheads: Vec<AtomId> = molecule
         .atoms()
@@ -147,7 +143,7 @@ fn a_bicyclooctane_guess_has_its_bridgeheads_apart() {
 fn a_bicyclopentane_guess_has_its_bridgeheads_across_the_cage() {
     // In bicyclo[1.1.1]pentane, the two bridgeheads are about 1.85 Å
     // apart, but they are not bonded.
-    let molecule = mol("C1C2CC1C2");
+    let molecule = mm_parse::smiles::molecule("C1C2CC1C2").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     let bridgeheads: Vec<AtomId> = molecule
         .atoms()
@@ -163,7 +159,7 @@ fn a_bicyclopentane_guess_has_its_bridgeheads_across_the_cage() {
 #[test]
 fn a_cyclohexane_guess_is_a_chair() {
     // The torsion angles of a chair are near 55°, with alternate signs.
-    let molecule = mol("C1CCCCC1");
+    let molecule = mm_parse::smiles::molecule("C1CCCCC1").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     let ring: Vec<_> = molecule
         .atoms()
@@ -186,7 +182,7 @@ fn a_cyclohexane_guess_is_a_chair() {
 #[test]
 fn a_substituent_of_a_cage_points_away_from_the_cage() {
     // Amantadine: the nitrogen is on a bridgehead of adamantane.
-    let molecule = mol("NC12CC3CC(CC(C3)C1)C2");
+    let molecule = mm_parse::smiles::molecule("NC12CC3CC(CC(C3)C1)C2").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     let nitrogen = molecule.atoms().next().unwrap();
     let bridgehead = nitrogen.neighbours().next().unwrap();
@@ -204,7 +200,7 @@ fn a_substituent_of_a_cage_points_away_from_the_cage() {
 
 #[test]
 fn a_spiro_atom_is_not_flat_in_the_guess() {
-    let molecule = mol("C1CCC2(C1)CCCC2");
+    let molecule = mm_parse::smiles::molecule("C1CCC2(C1)CCCC2").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     let spiro = molecule.atoms().find(|atom| atom.degree() == 4).unwrap();
     let neighbours: Vec<Neighbour> = spiro
@@ -217,7 +213,7 @@ fn a_spiro_atom_is_not_flat_in_the_guess() {
 
 #[test]
 fn a_stereocentre_in_a_guess_is_far_from_flat() {
-    let molecule = mol("OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O");
+    let molecule = mm_parse::smiles::molecule("OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     for centre in molecule.stereocentres() {
         let volume = chirality_volume(&positions, centre.centre(), centre.neighbours()).unwrap();
@@ -227,7 +223,7 @@ fn a_stereocentre_in_a_guess_is_far_from_flat() {
 
 #[test]
 fn a_guess_of_a_ring_is_not_flat() {
-    let molecule = mol("C1CCCCC1");
+    let molecule = mm_parse::smiles::molecule("C1CCCCC1").unwrap();
     let positions = layout(&molecule).to_3d_guess().unwrap();
     let (low, high) = positions.bounds().unwrap();
     assert!(high.z - low.z > 0.05);
@@ -235,7 +231,7 @@ fn a_guess_of_a_ring_is_not_flat() {
 
 #[test]
 fn a_guess_is_the_same_every_time() {
-    let molecule = mol("OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O");
+    let molecule = mm_parse::smiles::molecule("OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O").unwrap();
     let first = layout(&molecule).to_3d_guess().unwrap();
     let second = layout(&molecule).to_3d_guess().unwrap();
     assert_eq!(first, second);
@@ -245,7 +241,7 @@ fn a_guess_is_the_same_every_time() {
 fn a_centre_drawn_flat_gives_no_guess() {
     // All atoms are on one line, so every guess keeps them in one plane.
     // No guess can show the chirality of the centre.
-    let molecule = mol("F[C@](Cl)(Br)I");
+    let molecule = mm_parse::smiles::molecule("F[C@](Cl)(Br)I").unwrap();
     let flat = mm_layout::Layout::new(&molecule, |atom| {
         mm_layout::Point::new(atom.id().index() as f64, 0.0)
     });

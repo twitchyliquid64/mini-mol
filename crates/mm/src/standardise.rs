@@ -187,21 +187,19 @@ pub fn run_tautomers(args: TautomersArgs) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use mm_core::CheckedMolecule;
 
     use super::*;
 
-    fn parse(input: &str) -> CheckedMolecule {
-        smiles::molecule(input).unwrap()
-    }
-
     fn last(input: &str, parent: Option<Parent>) -> String {
-        stages(&parse(input), parent).pop().unwrap().1
+        stages(&smiles::molecule(input).unwrap(), parent)
+            .pop()
+            .unwrap()
+            .1
     }
 
     #[test]
     fn the_standard_form_has_the_steps_of_the_cleanup() {
-        let stages = stages(&parse("CC(=O)O[Na]"), None);
+        let stages = stages(&smiles::molecule("CC(=O)O[Na]").unwrap(), None);
         let names: Vec<&str> = stages.iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
@@ -229,7 +227,7 @@ mod tests {
 
     #[test]
     fn the_table_has_a_name_and_a_smiles_on_each_line() {
-        let table = table(&stages(&parse("CC(=O)O[Na]"), None));
+        let table = table(&stages(&smiles::molecule("CC(=O)O[Na]").unwrap(), None));
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines[0], "input              CC(=O)O[Na]");
         assert_eq!(lines.len(), 4);
@@ -238,7 +236,8 @@ mod tests {
     #[test]
     fn the_canonical_tautomer_is_first() {
         let options = StandardiseOptions::default();
-        let table = tautomer_table(&tautomers(&parse("Oc1ccccn1"), options).unwrap());
+        let table =
+            tautomer_table(&tautomers(&smiles::molecule("Oc1ccccn1").unwrap(), options).unwrap());
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines[0], "102  O=c1cccc[nH]1");
         assert_eq!(lines.len(), 3);

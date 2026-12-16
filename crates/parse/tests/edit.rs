@@ -5,14 +5,9 @@
 //! atoms of each molecule have the order of the SMILES string.
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, BondEdit, BondOrder, BondRef, CheckedMolecule, Hydrogens,
-    Molecule, MoleculeBuilder,
+    AromaticOrder, Atom, AtomId, BondEdit, BondOrder, BondRef, Hydrogens, Molecule, MoleculeBuilder,
 };
 use mm_parse::smiles;
-
-fn parse(input: &str) -> CheckedMolecule {
-    smiles::molecule(input).unwrap()
-}
 
 /// Returns the indices of the two atoms of `bond`, lowest first.
 fn ends(bond: BondRef<'_>) -> (usize, usize) {
@@ -48,7 +43,7 @@ fn with(atom: Atom, charge: i8, hydrogens: u8) -> Option<Atom> {
 #[track_caller]
 fn assert_same(got: &Molecule, expected: &str) {
     assert!(
-        got.is_same_molecule(&parse(expected)),
+        got.is_same_molecule(&smiles::molecule(expected).unwrap()),
         "got {}, expected {expected}",
         smiles::write(got)
     );
@@ -56,14 +51,14 @@ fn assert_same(got: &Molecule, expected: &str) {
 
 #[test]
 fn keep_copies_each_bond_as_append_does() {
-    let mol = parse("C[C@H](F)C/C=C/c1ccccc1");
+    let mol = smiles::molecule("C[C@H](F)C/C=C/c1ccccc1").unwrap();
     let copy = edited(&mol, |_, atom| Some(atom), |_, _| BondEdit::Keep);
     assert_eq!(&copy, mol.as_molecule());
 }
 
 #[test]
 fn a_removed_bond_is_not_in_the_copy() {
-    let mol = parse("CCO");
+    let mol = smiles::molecule("CCO").unwrap();
     let copy = edited(
         &mol,
         |_, atom| Some(atom),
@@ -79,7 +74,7 @@ fn a_removed_bond_is_not_in_the_copy() {
 
 #[test]
 fn a_changed_order_is_not_marked_as_aromatic() {
-    let mol = parse("c1ccccc1");
+    let mol = smiles::molecule("c1ccccc1").unwrap();
     let copy = edited(
         &mol,
         |_, atom| Some(atom),
@@ -94,7 +89,7 @@ fn open_bonds_get_their_orders_from_the_build() {
     // 2-Hydroxypyridine to 2-pyridone. The hydrogen moves from the oxygen
     // to the nitrogen, and the C-O bond becomes double. The ring bonds are
     // open, so the build finds the Kekulé form of the pyridone.
-    let mol = parse("Oc1ccccn1");
+    let mol = smiles::molecule("Oc1ccccn1").unwrap();
     let copy = edited(
         &mol,
         |i, atom| match i {
@@ -112,7 +107,7 @@ fn open_bonds_get_their_orders_from_the_build() {
 
 #[test]
 fn a_double_bond_that_becomes_single_loses_its_configuration() {
-    let mol = parse("F/C=C/F");
+    let mol = smiles::molecule("F/C=C/F").unwrap();
     let copy = edited(
         &mol,
         |_, atom| Some(atom),
@@ -128,7 +123,7 @@ fn a_double_bond_that_becomes_single_loses_its_configuration() {
 #[test]
 fn a_double_bond_keeps_its_configuration_when_other_bonds_change() {
     // The acid becomes the carboxylate drawn with two single bonds.
-    let mol = parse("C/C=C/C(=O)O");
+    let mol = smiles::molecule("C/C=C/C(=O)O").unwrap();
     let copy = edited(
         &mol,
         |i, atom| match i {
@@ -146,7 +141,7 @@ fn a_double_bond_keeps_its_configuration_when_other_bonds_change() {
 
 #[test]
 fn a_double_bond_loses_its_configuration_when_an_end_gets_a_second_double_bond() {
-    let mol = parse("F/C=C/CC");
+    let mol = smiles::molecule("F/C=C/CC").unwrap();
     let copy = edited(
         &mol,
         |i, atom| match i {
@@ -164,7 +159,7 @@ fn a_double_bond_loses_its_configuration_when_an_end_gets_a_second_double_bond()
 
 #[test]
 fn a_double_bond_loses_its_configuration_when_a_reference_bond_is_removed() {
-    let mol = parse("F/C=C/F");
+    let mol = smiles::molecule("F/C=C/F").unwrap();
     let copy = edited(
         &mol,
         |_, atom| Some(atom),
@@ -179,7 +174,7 @@ fn a_double_bond_loses_its_configuration_when_a_reference_bond_is_removed() {
 #[test]
 fn a_centre_that_gets_a_double_bond_loses_its_chirality() {
     // The charge-separated sulfoxide becomes the form with a double bond.
-    let mol = parse("C[S@+]([O-])CC");
+    let mol = smiles::molecule("C[S@+]([O-])CC").unwrap();
     assert_eq!(mol.stereocentres().len(), 1);
     let copy = edited(
         &mol,
@@ -197,7 +192,7 @@ fn a_centre_that_gets_a_double_bond_loses_its_chirality() {
 
 #[test]
 fn a_centre_whose_double_bond_becomes_single_keeps_its_chirality() {
-    let mol = parse("C[S@](=O)CC");
+    let mol = smiles::molecule("C[S@](=O)CC").unwrap();
     let copy = edited(
         &mol,
         |i, atom| match i {
@@ -211,12 +206,12 @@ fn a_centre_whose_double_bond_becomes_single_keeps_its_chirality() {
         },
     );
     assert_same(&copy, "C[S@+]([O-])CC");
-    assert!(!copy.is_same_molecule(&parse("C[S@@+]([O-])CC")));
+    assert!(!copy.is_same_molecule(&smiles::molecule("C[S@@+]([O-])CC").unwrap()));
 }
 
 #[test]
 fn a_centre_keeps_its_chirality_when_another_atom_changes() {
-    let mol = parse("C[C@H](N)C(=O)O");
+    let mol = smiles::molecule("C[C@H](N)C(=O)O").unwrap();
     let copy = edited(
         &mol,
         |i, atom| match i {
@@ -231,7 +226,7 @@ fn a_centre_keeps_its_chirality_when_another_atom_changes() {
 
 #[test]
 fn a_centre_that_loses_a_bond_loses_its_chirality() {
-    let mol = parse("C[C@](F)(Cl)[Na]");
+    let mol = smiles::molecule("C[C@](F)(Cl)[Na]").unwrap();
     let copy = edited(
         &mol,
         |i, atom| match i {
@@ -250,7 +245,7 @@ fn a_centre_that_loses_a_bond_loses_its_chirality() {
 
 #[test]
 fn a_hydrogen_atom_whose_bond_is_removed_can_go_into_the_count_of_a_centre() {
-    let mol = parse("[H][C@](F)(Cl)Br");
+    let mol = smiles::molecule("[H][C@](F)(Cl)Br").unwrap();
     let copy = edited(
         &mol,
         |i, atom| match i {
@@ -271,7 +266,7 @@ fn an_open_bond_at_a_centre_with_no_spare_valence_keeps_the_chirality() {
     // Every bond between two atoms with a double bond is open. The sulfur
     // has a bond order sum of 4, so the build cannot give it a second
     // double bond.
-    let mol = parse("C[S@](=O)c1ccccc1");
+    let mol = smiles::molecule("C[S@](=O)c1ccccc1").unwrap();
     let copy = edited(
         &mol,
         |_, atom| Some(atom),
@@ -287,7 +282,7 @@ fn an_open_bond_at_a_centre_with_no_spare_valence_keeps_the_chirality() {
 fn an_open_bond_at_a_centre_with_spare_valence_removes_the_chirality() {
     // The copy of the sulfur is neutral, with a bond order sum of 3. Its
     // next valence is 4, so the open bond can become a double bond.
-    let mol = parse("C[S@+]([O-])c1ccccc1");
+    let mol = smiles::molecule("C[S@+]([O-])c1ccccc1").unwrap();
     let copy = edited(
         &mol,
         |i, atom| match i {
@@ -304,7 +299,7 @@ fn an_open_bond_at_a_centre_with_spare_valence_removes_the_chirality() {
 
 #[test]
 fn without_stereo_removes_only_the_selected_configurations() {
-    let mol = parse("C[C@H](F)C/C=C/[C@H](Cl)Br");
+    let mol = smiles::molecule("C[C@H](F)C/C=C/[C@H](Cl)Br").unwrap();
     let centre = mol.stereocentres()[0].centre();
     let double = mol.bonds().find(|bond| bond.stereo().is_some()).unwrap();
 

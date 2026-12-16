@@ -2,15 +2,11 @@
 //! its coordinates disagree with the stereochemistry of its molecule.
 //! Stereochemistry read from coordinates agrees with the coordinates.
 
-use mm_core::{AtomId, BondOrder, CheckedMolecule, Element, Molecule};
+use mm_core::{AtomId, BondOrder, Element, Molecule};
 use mm_space::{
     Angle, Conformer, ConformerError, Direction, Disagreement, Point3, Positions, Rigid, Vec3,
     perceive_stereo,
 };
-
-fn read(smiles: &str) -> CheckedMolecule {
-    mm_parse::smiles::molecule(smiles).unwrap()
-}
 
 /// Returns positions with each atom of `molecule` at the position given
 /// for its element. Atoms of other elements, such as carbon, are at the
@@ -62,9 +58,9 @@ fn stereo_error(molecule: &Molecule, positions: &Positions) -> mm_space::StereoM
 
 #[test]
 fn a_conformer_has_the_chirality_its_molecule_specifies() {
-    let left = read("F[C@](Cl)(Br)I");
-    let right = read("F[C@@](Cl)(Br)I");
-    let unstated = read("FC(Cl)(Br)I");
+    let left = mm_parse::smiles::molecule("F[C@](Cl)(Br)I").unwrap();
+    let right = mm_parse::smiles::molecule("F[C@@](Cl)(Br)I").unwrap();
+    let unstated = mm_parse::smiles::molecule("FC(Cl)(Br)I").unwrap();
     let positions = by_element(&left, &HALOGENS);
     let carbon = centres(&left)[0];
 
@@ -90,8 +86,11 @@ fn the_same_centre_however_it_is_written() {
     // gives the same configuration, and the same coordinates agree.
     let positions_of = |molecule: &Molecule| by_element(molecule, &HALOGENS);
     for same in ["Cl[C@@](F)(Br)I", "I[C@](F)(Br)Cl", "[C@](F)(Cl)(Br)I"] {
-        let molecule = read(same);
-        assert!(molecule.is_same_molecule(&read("F[C@](Cl)(Br)I")), "{same}");
+        let molecule = mm_parse::smiles::molecule(same).unwrap();
+        assert!(
+            molecule.is_same_molecule(&mm_parse::smiles::molecule("F[C@](Cl)(Br)I").unwrap()),
+            "{same}"
+        );
         assert!(
             Conformer::new(&molecule, &positions_of(&molecule)).is_ok(),
             "{same}"
@@ -101,7 +100,7 @@ fn the_same_centre_however_it_is_written() {
 
 #[test]
 fn moving_a_conformer_keeps_its_chirality() {
-    let molecule = read("F[C@](Cl)(Br)I");
+    let molecule = mm_parse::smiles::molecule("F[C@](Cl)(Br)I").unwrap();
     let positions = by_element(&molecule, &HALOGENS);
     let axis = Vec3::new(0.3, -1.0, 2.0).direction().unwrap();
     let motion = Rigid::rotation(axis, Angle::from_degrees(123.0))
@@ -127,7 +126,7 @@ fn moving_a_conformer_keeps_its_chirality() {
 
 #[test]
 fn stereo_is_read_from_coordinates() {
-    let unstated = read("FC(Cl)(Br)I");
+    let unstated = mm_parse::smiles::molecule("FC(Cl)(Br)I").unwrap();
     let positions = by_element(&unstated, &HALOGENS);
     let read_from = |positions: &Positions| {
         let perceived = perceive_stereo(&unstated, positions, centres(&unstated), []).unwrap();
@@ -140,8 +139,14 @@ fn stereo_is_read_from_coordinates() {
         assert!(Conformer::new(&perceived.molecule, positions).is_ok());
         perceived.molecule
     };
-    assert!(read_from(&positions).is_same_molecule(&read("F[C@](Cl)(Br)I")));
-    assert!(read_from(&mirrored(&positions)).is_same_molecule(&read("F[C@@](Cl)(Br)I")));
+    assert!(
+        read_from(&positions)
+            .is_same_molecule(&mm_parse::smiles::molecule("F[C@](Cl)(Br)I").unwrap())
+    );
+    assert!(
+        read_from(&mirrored(&positions))
+            .is_same_molecule(&mm_parse::smiles::molecule("F[C@@](Cl)(Br)I").unwrap())
+    );
 
     // With no requested centres, no stereochemistry is recorded.
     let asked_nothing = perceive_stereo(&unstated, &positions, [], []).unwrap();
@@ -152,18 +157,24 @@ fn stereo_is_read_from_coordinates() {
 fn an_implicit_hydrogen_is_taken_to_be_opposite_the_other_neighbours() {
     // Use the same positions without the iodine. An implicit hydrogen is at
     // the corner of the iodine.
-    let stated = read("F[C@H](Cl)Br");
-    let unstated = read("FC(Cl)Br");
+    let stated = mm_parse::smiles::molecule("F[C@H](Cl)Br").unwrap();
+    let unstated = mm_parse::smiles::molecule("FC(Cl)Br").unwrap();
     let positions = by_element(&unstated, &HALOGENS);
     assert!(Conformer::new(&stated, &positions).is_ok());
-    assert!(Conformer::new(&read("F[C@@H](Cl)Br"), &positions).is_err());
+    assert!(
+        Conformer::new(
+            &mm_parse::smiles::molecule("F[C@@H](Cl)Br").unwrap(),
+            &positions
+        )
+        .is_err()
+    );
 
     let perceived = perceive_stereo(&unstated, &positions, centres(&unstated), []).unwrap();
     assert!(perceived.molecule.is_same_molecule(&stated));
 
     // A lone pair is also opposite, as on the sulfur of a sulfoxide.
-    let sulfoxide = read("C[S@](=O)CC");
-    let unstated = read("CS(=O)CC");
+    let sulfoxide = mm_parse::smiles::molecule("C[S@](=O)CC").unwrap();
+    let unstated = mm_parse::smiles::molecule("CS(=O)CC").unwrap();
     let sulfur = unstated
         .atoms()
         .find(|a| a.element == Element::Sulfur)
@@ -195,7 +206,7 @@ fn a_flat_centre_has_no_chirality() {
         (Element::Bromine, [-1.0, 0.0, 0.0]),
         (Element::Iodine, [0.0, -1.0, 0.02]),
     ];
-    let stated = read("F[C@](Cl)(Br)I");
+    let stated = mm_parse::smiles::molecule("F[C@](Cl)(Br)I").unwrap();
     let positions = by_element(&stated, &flat);
     let carbon = centres(&stated)[0];
     assert_eq!(
@@ -209,7 +220,7 @@ fn a_flat_centre_has_no_chirality() {
     assert_eq!(&perceived.molecule, stated.as_molecule());
 
     // If three atoms are coplanar with the centre, no position is left.
-    let unstated = read("FC(Cl)Br");
+    let unstated = mm_parse::smiles::molecule("FC(Cl)Br").unwrap();
     let trigonal = [
         (Element::Fluorine, [1.0, 0.0, 0.0]),
         (Element::Chlorine, [-0.5, 0.866, 0.0]),
@@ -226,7 +237,7 @@ fn a_flat_centre_has_no_chirality() {
 fn atoms_that_cannot_be_stereocentres_get_no_configuration() {
     // A methyl carbon has three implicit hydrogens, and an alkene carbon
     // has too few neighbours. Neither gets a configuration.
-    let propene = read("CC=C");
+    let propene = mm_parse::smiles::molecule("CC=C").unwrap();
     let positions = Positions::from_points(
         [[0.0, 0.0, 0.0], [1.5, 0.0, 0.0], [2.2, 1.1, 0.0]].map(Point3::from),
     )
@@ -256,8 +267,8 @@ fn butene(trans: bool) -> Positions {
 
 #[test]
 fn a_conformer_has_the_double_bonds_its_molecule_states() {
-    let trans = read("C/C=C/C");
-    let cis = read(r"C/C=C\C");
+    let trans = mm_parse::smiles::molecule("C/C=C/C").unwrap();
+    let cis = mm_parse::smiles::molecule(r"C/C=C\C").unwrap();
     let double = trans
         .bonds()
         .find(|b| b.order() == BondOrder::Double)
@@ -270,7 +281,7 @@ fn a_conformer_has_the_double_bonds_its_molecule_states() {
     assert_eq!(mismatch.bonds, [(double, Disagreement::Opposite)]);
     assert!(mismatch.centres.is_empty());
 
-    let unstated = read("CC=CC");
+    let unstated = mm_parse::smiles::molecule("CC=CC").unwrap();
     for (positions, stated) in [(butene(true), &trans), (butene(false), &cis)] {
         let perceived = perceive_stereo(&unstated, &positions, [], [double]).unwrap();
         assert!(perceived.unclear_bonds.is_empty());
@@ -281,7 +292,7 @@ fn a_conformer_has_the_double_bonds_its_molecule_states() {
 
 #[test]
 fn a_twisted_double_bond_is_neither_cis_nor_trans() {
-    let trans = read("C/C=C/C");
+    let trans = mm_parse::smiles::molecule("C/C=C/C").unwrap();
     let twisted = Positions::from_points(
         [
             [-0.7, 1.2, 0.0],
@@ -296,7 +307,7 @@ fn a_twisted_double_bond_is_neither_cis_nor_trans() {
     assert_eq!(mismatch.bonds.len(), 1);
     assert_eq!(mismatch.bonds[0].1, Disagreement::NotShown);
 
-    let unstated = read("CC=CC");
+    let unstated = mm_parse::smiles::molecule("CC=CC").unwrap();
     let bonds: Vec<_> = unstated.bonds().map(|b| b.id()).collect();
     let perceived = perceive_stereo(&unstated, &twisted, [], bonds.clone()).unwrap();
     // The double bond is twisted, and the others are single.
@@ -306,7 +317,7 @@ fn a_twisted_double_bond_is_neither_cis_nor_trans() {
 
 #[test]
 fn positions_must_be_for_the_molecule() {
-    let ethane = read("CC");
+    let ethane = mm_parse::smiles::molecule("CC").unwrap();
     let one = Positions::from_points([Point3::ORIGIN]).unwrap();
     let err = Conformer::new(&ethane, &one).unwrap_err();
     assert_eq!(
