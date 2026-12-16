@@ -233,7 +233,8 @@ impl<'m> AtomRef<'m> {
             Hybridisation::Sp3 => (4, 0),
         };
         let hydrogens = self.hydrogens?;
-        let left = i16::from(self.element.valence_electrons())
+        let element = self.element()?;
+        let left = i16::from(element.valence_electrons())
             - i16::from(self.charge)
             - i16::from(self.bond_sum())
             - i16::from(hydrogens);
@@ -243,7 +244,7 @@ impl<'m> AtomRef<'m> {
         let mut p = Vec::with_capacity(p_count);
         for (bond, other) in self.bonds() {
             let (id, order) = (bond.id(), bond.order().valence());
-            if odd && order == 1 && is_metal(other.element) {
+            if odd && order == 1 && is_metal(&other) {
                 hybrids.push(Occupant::Dative(id));
                 odd = false;
             } else {
@@ -252,7 +253,7 @@ impl<'m> AtomRef<'m> {
             p.extend((1..order).map(|_| Occupant::Pi(id)));
         }
         // Only an atom of the third period or below can expand its octet.
-        let expanded = if self.element.period().number() >= 3 && p.len() > p_count {
+        let expanded = if element.period().number() >= 3 && p.len() > p_count {
             p.split_off(p_count)
         } else {
             Vec::new()

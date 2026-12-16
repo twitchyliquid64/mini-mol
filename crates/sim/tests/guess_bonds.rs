@@ -56,7 +56,10 @@ const MOLECULES: &[&str] = &[
 fn minimised_molecules_from_their_positions() {
     for &smiles in MOLECULES {
         let (molecule, positions) = relaxed(&mm_parse::smiles::molecule(smiles).unwrap());
-        let elements: Vec<_> = molecule.atoms().map(|atom| atom.element).collect();
+        let elements: Vec<_> = molecule
+            .atoms()
+            .map(|atom| atom.element().unwrap())
+            .collect();
         let points: Vec<_> = positions.iter().map(|(_, point)| point).collect();
         let charge = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();
         let guessed =

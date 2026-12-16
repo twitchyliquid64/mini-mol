@@ -130,9 +130,7 @@ pub fn substituents(reactant: &Reactant) -> Vec<Substituent> {
     reactant
         .molecule()
         .atoms()
-        .filter(|ring_atom| {
-            ring_atom.element == Element::Carbon && ring_atom.in_aromatic_ring(rule)
-        })
+        .filter(|ring_atom| ring_atom.is(Element::Carbon) && ring_atom.in_aromatic_ring(rule))
         .flat_map(|ring_atom| {
             ring_atom
                 .bonds()
@@ -202,21 +200,21 @@ impl Group {
 
 fn is_halogen(atom: AtomRef<'_>) -> bool {
     matches!(
-        atom.element,
-        Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine
+        atom.element(),
+        Some(Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine)
     )
 }
 
 /// Returns `true` if `atom` has a bond of `order` to an atom of `element`.
 fn has_bond(atom: AtomRef<'_>, order: BondOrder, element: Element) -> bool {
     atom.bonds()
-        .any(|(bond, to)| bond.order() == order && to.element == element)
+        .any(|(bond, to)| bond.order() == order && to.is(element))
 }
 
 /// Returns `true` if `atom` has a terminal oxygen with a negative charge.
 fn has_oxide(atom: AtomRef<'_>) -> bool {
     atom.neighbours()
-        .any(|to| to.element == Element::Oxygen && to.degree() == 1 && to.charge < 0)
+        .any(|to| to.is(Element::Oxygen) && to.degree() == 1 && to.charge < 0)
 }
 
 /// Returns the number of terminal oxygens on `atom` that have a double
@@ -224,7 +222,7 @@ fn has_oxide(atom: AtomRef<'_>) -> bool {
 fn terminal_oxygens(atom: AtomRef<'_>) -> usize {
     atom.bonds()
         .filter(|(bond, to)| {
-            to.element == Element::Oxygen
+            to.is(Element::Oxygen)
                 && to.degree() == 1
                 && to.hydrogen_count() == 0
                 && (bond.order() == BondOrder::Double || to.charge < 0)
@@ -234,7 +232,7 @@ fn terminal_oxygens(atom: AtomRef<'_>) -> usize {
 
 /// Returns `true` if `atom` is a carbon with a double bond to oxygen.
 fn is_acyl(atom: AtomRef<'_>) -> bool {
-    atom.element == Element::Carbon && has_bond(atom, BondOrder::Double, Element::Oxygen)
+    atom.is(Element::Carbon) && has_bond(atom, BondOrder::Double, Element::Oxygen)
 }
 
 /// Returns the group that starts at `atom`, which is bonded to the
@@ -244,55 +242,59 @@ fn group(atom: AtomRef<'_>, ring_atom: AtomRef<'_>) -> Option<Group> {
         .bonds()
         .all(|(bond, _)| bond.order() == BondOrder::Single);
     let others = || atom.heavy_neighbours().filter(move |to| *to != ring_atom);
-    match atom.element {
-        Element::Nitrogen if terminal_oxygens(atom) == 2 => Some(Group::Nitro),
-        Element::Nitrogen
+    match atom.element() {
+        Some(Element::Nitrogen) if terminal_oxygens(atom) == 2 => Some(Group::Nitro),
+        Some(Element::Nitrogen)
             if atom.charge > 0
                 && single
                 && atom.heavy_neighbours().count() + atom.hydrogen_count() == 4 =>
         {
             Some(Group::Ammonium)
         }
-        Element::Nitrogen if atom.charge == 0 && single => {
+        Some(Element::Nitrogen) if atom.charge == 0 && single => {
             if others().any(is_acyl) {
                 Some(Group::AmideNitrogen)
-            } else if others().all(|to| to.element == Element::Carbon) {
+            } else if others().all(|to| to.is(Element::Carbon)) {
                 Some(Group::Amine)
             } else {
                 None
             }
         }
-        Element::Oxygen if atom.charge < 0 && atom.degree() == 1 => Some(Group::Hydroxy),
-        Element::Oxygen if atom.charge == 0 && atom.hydrogen_count() == 1 => Some(Group::Hydroxy),
-        Element::Oxygen if atom.charge == 0 => match others().next() {
+        Some(Element::Oxygen) if atom.charge < 0 && atom.degree() == 1 => Some(Group::Hydroxy),
+        Some(Element::Oxygen) if atom.charge == 0 && atom.hydrogen_count() == 1 => {
+            Some(Group::Hydroxy)
+        }
+        Some(Element::Oxygen) if atom.charge == 0 => match others().next() {
             Some(to) if is_acyl(to) => Some(Group::EsterOxygen),
-            Some(to) if to.element == Element::Carbon => Some(Group::Ether),
+            Some(to) if to.is(Element::Carbon) => Some(Group::Ether),
             _ => None,
         },
-        Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine => {
+        Some(Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine) => {
             Some(Group::Halogen)
         }
-        Element::Carbon if atom.charge != 0 => None,
-        Element::Carbon if atom.in_aromatic_ring(Aromaticity::default()) => Some(Group::Aryl),
+        Some(Element::Carbon) if atom.charge != 0 => None,
+        Some(Element::Carbon) if atom.in_aromatic_ring(Aromaticity::default()) => Some(Group::Aryl),
         // A carboxylate is not in the table.
-        Element::Carbon if is_acyl(atom) && !has_oxide(atom) => Some(Group::Carbonyl),
-        Element::Carbon if has_bond(atom, BondOrder::Triple, Element::Nitrogen) => {
+        Some(Element::Carbon) if is_acyl(atom) && !has_oxide(atom) => Some(Group::Carbonyl),
+        Some(Element::Carbon) if has_bond(atom, BondOrder::Triple, Element::Nitrogen) => {
             Some(Group::Nitrile)
         }
-        Element::Carbon if has_bond(atom, BondOrder::Double, Element::Carbon) => {
+        Some(Element::Carbon) if has_bond(atom, BondOrder::Double, Element::Carbon) => {
             Some(Group::Alkenyl)
         }
-        Element::Carbon if single && others().filter(|to| is_halogen(*to)).count() == 3 => {
+        Some(Element::Carbon) if single && others().filter(|to| is_halogen(*to)).count() == 3 => {
             Some(Group::Trihalomethyl)
         }
-        Element::Carbon
+        Some(Element::Carbon)
             if atom.hybridisation() == Some(Hybridisation::Sp3)
-                && others().all(|to| to.element == Element::Carbon) =>
+                && others().all(|to| to.is(Element::Carbon)) =>
         {
             Some(Group::Alkyl)
         }
         // A sulfonate anion is not in the table.
-        Element::Sulfur if terminal_oxygens(atom) >= 2 && !has_oxide(atom) => Some(Group::Sulfonyl),
+        Some(Element::Sulfur) if terminal_oxygens(atom) >= 2 && !has_oxide(atom) => {
+            Some(Group::Sulfonyl)
+        }
         _ => None,
     }
 }

@@ -1,12 +1,12 @@
 //! Classifies a molecule by kind: [`classify`].
 
-use mm_core::{Element, Molecule, UnknownHydrogens};
+use mm_core::{AtomRef, Element, Molecule};
 
 use crate::amino::find_peptides;
 use crate::lipid::find_lipid;
 use crate::nucleic::find_nucleic_acids;
 use crate::sugar::find_saccharides;
-use crate::{Chain, End, Lipid, NucleicAcid, Peptide, Residue, Saccharide};
+use crate::{Chain, End, Lipid, NucleicAcid, Peptide, RecogniseError, Residue, Saccharide};
 
 /// The kind of a molecule, from the kinds that this crate recognises.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,10 +54,11 @@ pub enum Classification {
 ///
 /// # Errors
 ///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]).
-pub fn classify(mol: &Molecule) -> Result<Classification, UnknownHydrogens> {
-    mol.check_hydrogens()?;
+/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
+///   of any atom is unknown ([`Molecule::check_hydrogens`]).
+/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn classify(mol: &Molecule) -> Result<Classification, RecogniseError> {
+    crate::check(mol)?;
     Ok(find_classification(mol))
 }
 
@@ -86,8 +87,10 @@ pub(crate) fn find_classification(mol: &Molecule) -> Classification {
     if let Some(found) = lone.take_if(|found| known(found)) {
         return found;
     }
-    let is_heavy = |element| element != Element::Hydrogen;
-    let heavy_atoms = mol.atoms().filter(|atom| is_heavy(atom.element)).count();
+    let heavy_atoms = mol
+        .atoms()
+        .filter(|atom| !atom.is(Element::Hydrogen))
+        .count();
     let mut sugars = find_saccharides(mol);
     if let (Some(sugar), true) = (sugars.pop(), sugars.is_empty())
         && sugar.atoms().len() == heavy_atoms
@@ -103,12 +106,12 @@ pub(crate) fn find_classification(mol: &Molecule) -> Classification {
 /// Returns the classification of `mol` if `residue`, its only residue, is
 /// the whole molecule.
 fn lone_residue(mol: &Molecule, residue: &Residue) -> Option<Classification> {
-    let is_heavy = |element| element != Element::Hydrogen;
-    let heavy_atoms = mol.atoms().filter(|atom| is_heavy(atom.element)).count();
+    let is_heavy = |atom: AtomRef<'_>| !atom.is(Element::Hydrogen);
+    let heavy_atoms = mol.atoms().filter(|&atom| is_heavy(atom)).count();
     let side_chain = residue
         .side_chain
         .iter()
-        .filter(|&&id| is_heavy(mol.atom(id).element))
+        .filter(|&&id| is_heavy(mol.atom(id)))
         .count();
     // The backbone is N, CA, C and O, plus the OH of a free acid and the
     // methyl of an N-methyl residue.

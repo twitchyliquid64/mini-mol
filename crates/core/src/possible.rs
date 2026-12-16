@@ -273,9 +273,13 @@ impl CheckedMolecule {
         match (heavy(atom).len(), hydrogens(atom)) {
             (4, 0) | (3, 1) => true,
             (3, 0) => {
-                let group = atom.element.group().number();
+                // A wildcard has no lone pair, so it holds no centre here.
+                let Some(element) = atom.element() else {
+                    return false;
+                };
+                let group = element.group().number();
                 let lone_pair = atom.lone_pairs() == Some(1);
-                match atom.element {
+                match element {
                     _ if !lone_pair || !matches!(group, 15 | 16) => false,
                     Element::Oxygen => false,
                     Element::Nitrogen => self.nitrogen_can_hold_centre(atom),

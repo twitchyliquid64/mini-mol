@@ -356,17 +356,18 @@ fn typeset(label: &Label, at: Point, style: &SvgStyle) -> Placed<Type> {
 }
 
 /// Returns the conventional colour of the more common elements, darkened
-/// for legibility on a white background. Other elements are black.
-fn colour(element: Element) -> &'static str {
+/// for legibility on a white background. Other elements are black. A
+/// wildcard (`None`) is black.
+fn colour(element: Option<Element>) -> &'static str {
     match element {
-        Element::Nitrogen => "#2233cc",
-        Element::Oxygen => "#cc2222",
-        Element::Sulfur => "#aa7700",
-        Element::Phosphorus => "#cc6600",
-        Element::Fluorine | Element::Chlorine => "#1a8c1a",
-        Element::Bromine => "#992222",
-        Element::Iodine => "#6611aa",
-        Element::Boron => "#b3664d",
+        Some(Element::Nitrogen) => "#2233cc",
+        Some(Element::Oxygen) => "#cc2222",
+        Some(Element::Sulfur) => "#aa7700",
+        Some(Element::Phosphorus) => "#cc6600",
+        Some(Element::Fluorine | Element::Chlorine) => "#1a8c1a",
+        Some(Element::Bromine) => "#992222",
+        Some(Element::Iodine) => "#6611aa",
+        Some(Element::Boron) => "#b3664d",
         _ => "#000000",
     }
 }

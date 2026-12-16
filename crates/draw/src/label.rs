@@ -35,7 +35,8 @@ pub(crate) enum Stack {
 /// centred on the atom, and the text around the symbol.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Label {
-    pub element: Element,
+    /// The element of the atom, or `None` for a wildcard.
+    pub element: Option<Element>,
     pub symbol: Run,
     /// The text before the symbol on the same line, in reading order:
     /// the hydrogens, if they are on the left, and then a specified
@@ -68,11 +69,7 @@ enum Side {
 /// `bonds` holds the directions of the bonds of the atom, as unit vectors
 /// in image coordinates (y increases downwards).
 pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
-    if atom.element == Element::Carbon
-        && atom.charge == 0
-        && atom.isotope.is_none()
-        && !bonds.is_empty()
-    {
+    if atom.is(Element::Carbon) && atom.charge == 0 && atom.isotope.is_none() && !bonds.is_empty() {
         return None;
     }
 
@@ -101,13 +98,13 @@ pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
     }
 
     let mut label = Label {
-        element: atom.element,
-        symbol: run(atom.element.symbol().to_owned(), Level::Normal),
+        element: atom.element(),
+        symbol: run(atom.symbol().to_owned(), Level::Normal),
         before: Vec::new(),
         after: Vec::new(),
         apart: None,
     };
-    match hydrogen_side(atom.element, bonds) {
+    match hydrogen_side(atom.element(), bonds) {
         Side::Left => label.before = hydrogens,
         Side::Right => label.after = hydrogens,
         Side::Above if !hydrogens.is_empty() => label.apart = Some((Stack::Above, hydrogens)),
@@ -126,18 +123,20 @@ pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
 /// sides that is furthest in angle from every bond. For an atom with no
 /// bonds, the side follows the usual formula of the hydride: left for
 /// H2O and HCl, right for NH3 and CH4.
-fn hydrogen_side(element: Element, bonds: &[Point]) -> Side {
+fn hydrogen_side(element: Option<Element>, bonds: &[Point]) -> Side {
     if bonds.is_empty() {
         // A hydride with no bonds is written in the usual order: H2O and
         // HCl, but NH3 and CH4.
         return match element {
-            Element::Oxygen
-            | Element::Sulfur
-            | Element::Selenium
-            | Element::Fluorine
-            | Element::Chlorine
-            | Element::Bromine
-            | Element::Iodine => Side::Left,
+            Some(
+                Element::Oxygen
+                | Element::Sulfur
+                | Element::Selenium
+                | Element::Fluorine
+                | Element::Chlorine
+                | Element::Bromine
+                | Element::Iodine,
+            ) => Side::Left,
             _ => Side::Right,
         };
     }
@@ -178,14 +177,14 @@ mod tests {
         let left = Point::new(-1.0, 0.0);
         let up_left = Point::unit(210f64.to_radians());
         let up_right = Point::unit(330f64.to_radians());
-        assert_eq!(hydrogen_side(Element::Oxygen, &[left]), Side::Right);
-        assert_eq!(hydrogen_side(Element::Oxygen, &[right]), Side::Left);
+        assert_eq!(hydrogen_side(Some(Element::Oxygen), &[left]), Side::Right);
+        assert_eq!(hydrogen_side(Some(Element::Oxygen), &[right]), Side::Left);
         // The nitrogen at the bottom of a pyrrole has bonds up on each side.
         assert_eq!(
-            hydrogen_side(Element::Nitrogen, &[up_left, up_right]),
+            hydrogen_side(Some(Element::Nitrogen), &[up_left, up_right]),
             Side::Below
         );
-        assert_eq!(hydrogen_side(Element::Oxygen, &[]), Side::Left);
-        assert_eq!(hydrogen_side(Element::Nitrogen, &[]), Side::Right);
+        assert_eq!(hydrogen_side(Some(Element::Oxygen), &[]), Side::Left);
+        assert_eq!(hydrogen_side(Some(Element::Nitrogen), &[]), Side::Right);
     }
 }

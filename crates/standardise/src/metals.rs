@@ -50,13 +50,17 @@ impl Cut {
 /// no dative bonds.
 fn is_over_valent(atom: AtomRef<'_>) -> bool {
     use Element::{Fluorine, Helium, Hydrogen, Neon};
-    if matches!(atom.element, Hydrogen | Helium | Fluorine | Neon) {
+    // A wildcard has no valences, so it is never over-valent.
+    let Some(element) = atom.element() else {
+        return false;
+    };
+    if matches!(element, Hydrogen | Helium | Fluorine | Neon) {
         return false;
     }
     // A charged atom has the valences of the element with the same number
     // of electrons.
     let highest = match atom.charge {
-        0 => valences(atom.element).last().map(|&v| i32::from(v)),
+        0 => valences(element).last().map(|&v| i32::from(v)),
         _ => atom.valences().last().map(|&v| i32::from(v)),
     };
     let valence = i32::from(atom.bond_sum()) + i32::from(atom.hydrogens.unwrap_or(0));
@@ -184,7 +188,12 @@ pub fn disconnect_metals(molecule: &Molecule) -> Result<Molecule, UnknownHydroge
     }
     for (&metal, &excess) in &excess {
         let atom = &mut atoms[metal];
-        if let Some(charge) = metal_charge(atom.element, i32::from(atom.charge), excess) {
+        if let Some(charge) = metal_charge(
+            atom.element()
+                .expect("a metal pattern matches only elements"),
+            i32::from(atom.charge),
+            excess,
+        ) {
             atom.charge = i8::try_from(charge).unwrap_or(i8::MAX);
         }
     }
@@ -222,6 +231,9 @@ struct Charges {
 /// difference between the valence of the atom and the lowest of its normal
 /// valences that is not smaller.
 fn charges_after(atom: AtomRef<'_>, cut: &Cut) -> Charges {
+    let element = atom
+        .element()
+        .expect("a metal pattern matches only elements, so the non-metal is not a wildcard");
     let hydrogens = i32::from(atom.hydrogens.unwrap_or(0));
     let order = cut.order();
     let before = i32::from(atom.bond_sum()) + hydrogens - i32::from(cut.dative.is_some());
@@ -233,7 +245,7 @@ fn charges_after(atom: AtomRef<'_>, cut: &Cut) -> Charges {
         .map_or(0, |v| v - before);
     let filled = before + unpaired - order;
 
-    let allowed = valences(atom.element);
+    let allowed = valences(element);
     // The lowest allowed valence that is not smaller than the valence after
     // the cut. The difference is the charge.
     let fits = allowed
@@ -262,7 +274,7 @@ fn charges_after(atom: AtomRef<'_>, cut: &Cut) -> Charges {
     }
     // A carbon with a triple bond keeps the electrons of a dative bond, as
     // in `[C-]#[O+]`. The metal then gets no charge.
-    let dative = charge == -1 && atom.element == Element::Carbon && after == degree + 2;
+    let dative = charge == -1 && element == Element::Carbon && after == degree + 2;
     // An atom with no removed bond order had only a dative bond.
     let from_metals = if dative || order == 0 { 0 } else { charge } + kept_unpaired;
 
@@ -273,7 +285,7 @@ fn charges_after(atom: AtomRef<'_>, cut: &Cut) -> Charges {
     let left = before - order;
     let after_cut = Atom {
         charge: i8::try_from(charge).unwrap_or(i8::MIN),
-        ..Atom::new(atom.element)
+        ..Atom::new(element)
     };
     let added = after_cut
         .valences()

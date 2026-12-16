@@ -61,13 +61,13 @@ fn every_atom_passes_the_orbital_checks() {
             if check_atom(mol, atom) {
                 let orbitals = atom.valence_orbitals().unwrap();
                 assert_eq!(orbitals.count(Occupant::Hydrogen), 0, "{label}");
-                if atom.element == Element::Hydrogen {
+                if atom.is(Element::Hydrogen) {
                     assert_eq!(orbitals.to_string(), "s (σ)", "{label}");
                 }
                 // The CCD gives a phosphate a P=O bond. The four σ bonds
                 // use all four sp³ hybrids, so the π bond is part of an
                 // expanded octet.
-                if atom.element == Element::Phosphorus {
+                if atom.is(Element::Phosphorus) {
                     assert_eq!(
                         orbitals.to_string(),
                         "sp3 (σ, σ, σ, σ) expanded octet (π)",

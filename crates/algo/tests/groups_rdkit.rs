@@ -16,7 +16,7 @@ fn oxygens(mol: &Molecule, group: &FunctionalGroup, hydrogens: usize) -> usize {
     group.atoms[1..]
         .iter()
         .map(|&id| mol.atom(id))
-        .filter(|atom| atom.element == Element::Oxygen && atom.hydrogen_count() == hydrogens)
+        .filter(|atom| atom.is(Element::Oxygen) && atom.hydrogen_count() == hydrogens)
         .count()
 }
 

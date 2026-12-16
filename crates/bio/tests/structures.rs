@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use mm_bio::sequence::AminoSequence;
-use mm_bio::{AminoAcid, peptides};
+use mm_bio::{AminoAcid, RecogniseError, peptides};
 use mm_parse::ccd;
 use mm_structure::{Library, Structure};
 
@@ -68,7 +68,10 @@ fn a_truncated_side_chain_stops_recognition_but_not_the_component_codes() {
     let beta = truncated.atom(arginine.id(), "CB").unwrap();
 
     // The β carbon has lost a neighbour, so its hydrogen count is unknown.
-    let unknown = peptides(truncated.molecule()).unwrap_err();
+    let RecogniseError::UnknownHydrogens(unknown) = peptides(truncated.molecule()).unwrap_err()
+    else {
+        panic!("the only fault of the molecule is the unknown hydrogen count");
+    };
     assert_eq!(unknown.atoms(), [beta]);
 
     // The file still names the component of the residue.

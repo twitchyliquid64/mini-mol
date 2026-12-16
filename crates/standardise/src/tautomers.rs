@@ -678,7 +678,7 @@ mod tests {
         assert_eq!(all.molecules().len(), 3);
         for tautomer in all.molecules() {
             let first = tautomer.atoms().next().unwrap();
-            assert_eq!(first.element, mm_core::Element::Oxygen);
+            assert!(first.is(mm_core::Element::Oxygen));
         }
     }
 }

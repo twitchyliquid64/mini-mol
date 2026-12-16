@@ -302,11 +302,12 @@ impl Relaxation {
 
         let atoms = Json::array(with_hydrogens.molecule().atoms().map(|atom| {
             let id = atom.id();
+            let element = atom.element().expect("a conformer has no wildcard atom");
             Json::object([
                 ("index", id.index().into()),
-                ("symbol", atom.element.symbol().into()),
-                ("radius", atom.element.van_der_waals_radius().into()),
-                ("colour", Rgb::of(atom.element).css().into()),
+                ("symbol", atom.symbol().into()),
+                ("radius", element.van_der_waals_radius().into()),
+                ("colour", Rgb::of(element).css().into()),
                 ("type", uff.types()[id].into()),
                 ("charge", charges.charge(id).into()),
                 ("added", (id.index() >= stated).into()),

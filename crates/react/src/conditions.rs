@@ -87,7 +87,7 @@ pub fn solvent_class(molecule: &Molecule) -> Option<SolventClass> {
             molecule
                 .atoms()
                 .any(|atom| {
-                    matches!(atom.element, Element::Oxygen | Element::Nitrogen)
+                    matches!(atom.element(), Some(Element::Oxygen | Element::Nitrogen))
                         && atom.hydrogen_count() > 0
                 })
                 .then_some(SolventClass::Protic)

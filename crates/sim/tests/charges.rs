@@ -156,7 +156,7 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
     let hydrogens: Vec<_> = peroxide
         .molecule
         .atoms()
-        .filter(|atom| atom.element == mm_core::Element::Hydrogen)
+        .filter(|atom| atom.is(mm_core::Element::Hydrogen))
         .map(|atom| atom.id())
         .collect();
     let [a, b] = hydrogens[..] else { panic!() };

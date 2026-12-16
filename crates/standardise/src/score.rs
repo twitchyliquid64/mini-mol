@@ -81,7 +81,7 @@ fn rings(target: &Target<'_>) -> i32 {
             let all_carbon = ring
                 .atoms()
                 .iter()
-                .all(|&atom| molecule.atom(atom).element == Element::Carbon);
+                .all(|&atom| molecule.atom(atom).is(Element::Carbon));
             AROMATIC_RING + if all_carbon { CARBON_RING } else { 0 }
         })
         .sum()
@@ -91,7 +91,7 @@ fn rings(target: &Target<'_>) -> i32 {
 /// carbon atom. An example is the ring carbon of `C=C1C=CC=C1`.
 fn has_double_bond_to_outside_carbon(molecule: &Molecule, atom: AtomId) -> bool {
     molecule.atom(atom).bonds().any(|(bond, other)| {
-        bond.order() == BondOrder::Double && !bond.is_in_ring() && other.element == Element::Carbon
+        bond.order() == BondOrder::Double && !bond.is_in_ring() && other.is(Element::Carbon)
     })
 }
 
@@ -113,7 +113,12 @@ fn hetero_hydrogens(molecule: &Molecule) -> i32 {
     use Element::{Phosphorus, Selenium, Sulfur, Tellurium};
     molecule
         .atoms()
-        .filter(|atom| matches!(atom.element, Phosphorus | Sulfur | Selenium | Tellurium))
+        .filter(|atom| {
+            matches!(
+                atom.element(),
+                Some(Phosphorus | Sulfur | Selenium | Tellurium)
+            )
+        })
         .map(|atom| HETERO_HYDROGEN * i32::from(atom.hydrogens.unwrap_or(0)))
         .sum()
 }

@@ -103,7 +103,7 @@ pub(crate) fn of(reaction: &Reaction) -> ReactionCentre {
             .map(|(bond, other)| {
                 let neighbour = match species.map(other.id()) {
                     Some(map) if on_both_sides(map) => Neighbour::Mapped(map),
-                    _ => Neighbour::Other(other.element.atomic_number(), other.charge),
+                    _ => Neighbour::Other(other.atomic_number(), other.charge),
                 };
                 (neighbour, BondType::of(bond))
             })

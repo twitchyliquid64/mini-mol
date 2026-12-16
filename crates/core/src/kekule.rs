@@ -180,7 +180,9 @@ pub(crate) fn spare_valence<'b>(atom: &Atom, bonds: impl Iterator<Item = &'b Bon
 /// The isoelectronic element of Pb²⁺ is mercury, which is not main-group,
 /// so Pb²⁺ has no valences. RDKit uses the same rule.
 pub(crate) fn valences(atom: &Atom) -> &'static [u8] {
-    let element = atom.element;
+    let Some(element) = atom.element() else {
+        return &[];
+    };
     if atom.charge == 0 {
         return element.normal_valences();
     }

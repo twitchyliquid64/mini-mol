@@ -88,7 +88,7 @@ fn write_molecule(
             "{:>3} {}{:<4} H{} steric {} lone pairs {}: {}",
             atom.id().index(),
             name(atom.id()),
-            format!("{}{charge}", atom.element.symbol()),
+            format!("{}{charge}", atom.symbol()),
             or_none(atom.hydrogens),
             or_none(atom.steric_number()),
             or_none(atom.lone_pairs()),

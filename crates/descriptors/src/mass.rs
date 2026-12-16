@@ -17,6 +17,8 @@ impl Descriptors {
     /// with an isotope ([`Atom::isotope`](mm_core::Atom::isotope)) counts
     /// the mass of that isotope. Each implicit hydrogen counts the average
     /// weight of hydrogen.
+    /// A wildcard atom counts 0, also with an isotope. The isotope of a
+    /// wildcard is a label, not a mass.
     ///
     /// The atomic weights are those of RDKit, which are older IUPAC values
     /// ([`Element::standard_weight`]).
@@ -28,9 +30,10 @@ impl Descriptors {
     /// ([`Element::isotope_mass`]).
     pub fn molecular_weight(&self) -> Option<f64> {
         self.molecule.atoms().try_fold(0.0, |sum, atom| {
-            let mass = match atom.isotope {
-                Some(number) => atom.element.isotope_mass(number)?,
-                None => atom.element.standard_weight(),
+            let mass = match (atom.element(), atom.isotope) {
+                (None, _) => 0.0,
+                (Some(element), Some(number)) => element.isotope_mass(number)?,
+                (Some(element), None) => element.standard_weight(),
             };
             Some(sum + mass + implicit(atom) * Element::Hydrogen.standard_weight())
         })
@@ -45,13 +48,15 @@ impl Descriptors {
     /// counts the mass of ¹H. The mass of one electron is subtracted for
     /// each unit of positive formal charge, and added for each unit of
     /// negative charge.
+    /// A wildcard atom counts 0, also with an isotope.
     ///
     /// Returns `None` if an atom has an isotope with no known mass.
     pub fn exact_mass(&self) -> Option<f64> {
         self.molecule.atoms().try_fold(0.0, |sum, atom| {
-            let mass = match atom.isotope {
-                Some(number) => atom.element.isotope_mass(number)?,
-                None => atom.element.monoisotopic_mass(),
+            let mass = match (atom.element(), atom.isotope) {
+                (None, _) => 0.0,
+                (Some(element), Some(number)) => element.isotope_mass(number)?,
+                (Some(element), None) => element.monoisotopic_mass(),
             };
             let electrons = f64::from(atom.charge) * ELECTRON_MASS;
             let hydrogens = implicit(atom) * Element::Hydrogen.monoisotopic_mass();

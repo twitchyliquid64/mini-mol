@@ -196,7 +196,7 @@ impl Stock {
             || self.small.is_some_and(|limit| {
                 molecule
                     .atoms()
-                    .filter(|atom| atom.element != Element::Hydrogen)
+                    .filter(|atom| !atom.is(Element::Hydrogen))
                     .count()
                     <= limit
             })

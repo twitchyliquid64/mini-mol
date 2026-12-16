@@ -8,13 +8,13 @@
 //! the normalisation.
 
 use crate::molecule::{AtomRef, BondRef};
-use crate::{AtomId, AtomMap, BondOrder, Element, Geometry, Molecule, Neighbour, StereoMatching};
+use crate::{AtomId, AtomKind, AtomMap, BondOrder, Geometry, Molecule, Neighbour, StereoMatching};
 use crate::{Winding, stereo::Tetrahedral};
 
 /// The properties of an atom that are compared, without its bonds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct Label {
-    pub(crate) element: Element,
+    pub(crate) kind: AtomKind,
     pub(crate) charge: i8,
     pub(crate) isotope: Option<u16>,
     /// The implicit hydrogen count of the atom plus the number of its
@@ -144,7 +144,7 @@ impl View {
                     .count()
                     .min(usize::from(u8::MAX)) as u8;
                 Some(Label {
-                    element: atom.element,
+                    kind: atom.kind,
                     charge: atom.charge,
                     isotope: atom.isotope,
                     hydrogens: atom.hydrogens.map(|h| h.saturating_add(hydrogen_atoms)),

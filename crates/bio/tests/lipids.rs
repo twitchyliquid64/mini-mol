@@ -198,9 +198,10 @@ fn phospholipids_by_head_group() {
         };
         assert_eq!((found.head, found.name()), (expected, name), "{input}");
         assert_eq!(found.chains.len(), 2);
-        assert_eq!(
-            read(&input).atom(found.phosphorus).element,
-            mm_core::Element::Phosphorus
+        assert!(
+            read(&input)
+                .atom(found.phosphorus)
+                .is(mm_core::Element::Phosphorus)
         );
     }
     // This lipid has one chain, and its other oxygen is free.

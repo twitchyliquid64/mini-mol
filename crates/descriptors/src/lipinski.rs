@@ -43,7 +43,7 @@ impl Descriptors {
     pub fn lipinski_donors(&self) -> usize {
         self.molecule
             .atoms()
-            .filter(|atom| matches!(atom.element, Element::Nitrogen | Element::Oxygen))
+            .filter(|atom| matches!(atom.element(), Some(Element::Nitrogen | Element::Oxygen)))
             .map(|atom| atom.hydrogen_count())
             .sum()
     }
@@ -54,7 +54,7 @@ impl Descriptors {
     pub fn lipinski_acceptors(&self) -> usize {
         self.molecule
             .atoms()
-            .filter(|atom| matches!(atom.element, Element::Nitrogen | Element::Oxygen))
+            .filter(|atom| matches!(atom.element(), Some(Element::Nitrogen | Element::Oxygen)))
             .count()
     }
 

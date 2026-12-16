@@ -60,7 +60,7 @@ fn neutralising_keeps_ids_and_stereo() {
     let made = neutralise(&mol);
     assert!(made.is_same_molecule(&read("N[C@@H](C)C(=O)O")));
     for (old, new) in mol.atoms().zip(made.atoms()) {
-        assert_eq!(old.element, new.element);
+        assert_eq!(old.element().unwrap(), new.element().unwrap());
         assert_eq!(old.degree(), new.degree());
     }
     assert_eq!(mol.bonds().len(), made.bonds().len());
@@ -191,7 +191,10 @@ fn neutralising_changes_only_charges_and_hydrogens() {
         assert_eq!(made.bonds().len(), mol.bonds().len(), "{input}");
         assert_eq!(made.stereocentres().len(), mol.stereocentres().len());
         for (old, new) in mol.atoms().zip(made.atoms()) {
-            assert_eq!((old.element, old.isotope), (new.element, new.isotope));
+            assert_eq!(
+                (old.element().unwrap(), old.isotope),
+                (new.element().unwrap(), new.isotope)
+            );
             assert_eq!(old.degree(), new.degree());
             // A charge can only be removed. Each unit of charge removes or
             // adds one hydrogen.
@@ -244,7 +247,10 @@ fn fragments_of_every_sort() {
             // Each atom is unchanged and keeps its order.
             for (new, &old) in cut.atoms().zip(&pick) {
                 let old = mol.atom(old);
-                assert_eq!((new.element, new.charge), (old.element, old.charge));
+                assert_eq!(
+                    (new.element().unwrap(), new.charge),
+                    (old.element().unwrap(), old.charge)
+                );
                 assert_eq!((new.isotope, new.hydrogens), (old.isotope, old.hydrogens));
                 assert!(new.degree() <= old.degree());
             }

@@ -82,7 +82,8 @@
 //!
 //! Functions that need every hydrogen count return
 //! [`UnknownHydrogens`](mm_core::UnknownHydrogens) for such a molecule.
-//! These include the recognition functions of `mm-bio`. To get the
+//! These include the recognition functions of `mm-bio`, which put it in
+//! `mm_bio::RecogniseError::UnknownHydrogens`. To get the
 //! sequence of a chain that is not completely modelled, use the component
 //! of each residue ([`Residue::component`]) with
 //! `mm_bio::AminoAcid::from_code`. The [`Chain`] and [`Residue`] of this

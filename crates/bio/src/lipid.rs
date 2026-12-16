@@ -4,8 +4,9 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Geometry, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Geometry, Molecule};
 
+use crate::RecogniseError;
 use crate::named::{Named, reference};
 
 /// A double bond of a fatty acid's chain.
@@ -210,10 +211,11 @@ pub enum Lipid {
 ///
 /// # Errors
 ///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]).
-pub fn lipid(mol: &Molecule) -> Result<Option<Lipid>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
+/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
+///   of any atom is unknown ([`Molecule::check_hydrogens`]).
+/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn lipid(mol: &Molecule) -> Result<Option<Lipid>, RecogniseError> {
+    crate::check(mol)?;
     Ok(find_lipid(mol))
 }
 
@@ -222,7 +224,7 @@ pub(crate) fn find_lipid(mol: &Molecule) -> Option<Lipid> {
     let mol = &neutralise(mol);
     let heavy_atoms = mol
         .atoms()
-        .filter(|atom| atom.element != Element::Hydrogen)
+        .filter(|atom| !atom.is(Element::Hydrogen))
         .count();
     let free = mol.atoms().find_map(|c| {
         let (chain, oxygen) = acyl(c)?;
@@ -243,7 +245,7 @@ pub(crate) fn find_lipid(mol: &Molecule) -> Option<Lipid> {
 }
 
 fn is(atom: AtomRef<'_>, element: Element) -> bool {
-    atom.element == element
+    atom.is(element)
 }
 
 /// Returns the fatty acid whose acid carbon is `c`, and the oxygen single
@@ -457,7 +459,7 @@ fn steroid(mol: &Molecule) -> Option<Steroid> {
         let carbons = system
             .atoms()
             .iter()
-            .all(|&id| mol.atom(id).element == Element::Carbon);
+            .all(|&id| mol.atom(id).is(Element::Carbon));
         let mut sizes: Vec<usize> = rings.iter().map(|ring| ring.len()).collect();
         sizes.sort();
         if system.atoms().len() != 17 || !carbons || sizes != [5, 6, 6, 6] {

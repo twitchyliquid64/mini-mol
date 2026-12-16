@@ -112,7 +112,10 @@ impl Descriptors {
         }
         let mut contributions = AtomMap::new(&self.molecule, Contribution::default());
         for (atom, atom_type) in types.iter() {
-            let Some(atom_type) = atom_type else {
+            // A wildcard has no atom type. A hydrogen on a wildcard also
+            // contributes nothing.
+            let Some(atom_type) = atom_type.filter(|_| !all_atom.atom(parents[atom]).is_wildcard())
+            else {
                 continue;
             };
             let to = &mut contributions[parents[atom]];

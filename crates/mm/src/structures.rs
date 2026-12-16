@@ -76,11 +76,7 @@ impl Entry {
     pub fn atom_name(&self, atom: mm_core::AtomId) -> String {
         match &self.names {
             Some(names) => names[atom.index()].clone(),
-            None => format!(
-                "{}{}",
-                self.molecule.atom(atom).element.symbol(),
-                atom.index() + 1
-            ),
+            None => format!("{}{}", self.molecule.atom(atom).symbol(), atom.index() + 1),
         }
     }
 }

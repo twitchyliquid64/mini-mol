@@ -121,14 +121,13 @@ fn water_is_h2o_either_way() {
 #[test]
 fn water_oxygen_is_bonded_to_both_hydrogens() {
     let mol = water_explicit();
-    let oxygen = mol.atoms().find(|a| a.element == Element::Oxygen).unwrap();
+    let oxygen = mol.atoms().find(|a| a.is(Element::Oxygen)).unwrap();
     assert_eq!(oxygen.degree(), 2);
     assert_eq!(oxygen.bond_sum(), 2);
     assert!(
         oxygen
             .bonds()
-            .all(|(bond, atom)| atom.element == Element::Hydrogen
-                && bond.order() == BondOrder::Single)
+            .all(|(bond, atom)| atom.is(Element::Hydrogen) && bond.order() == BondOrder::Single)
     );
 }
 
@@ -156,9 +155,9 @@ fn glycine_hydrogens_fill_each_atom_to_a_normal_valence() {
     for atom in mol.atoms() {
         let total = atom.bond_sum() + atom.hydrogens.unwrap();
         assert!(
-            atom.element.normal_valences().contains(&total),
+            atom.element().unwrap().normal_valences().contains(&total),
             "{:?} has valence {total}",
-            atom.element
+            atom.element().unwrap()
         );
     }
 }
@@ -170,7 +169,7 @@ fn glycine_hydrogens_are_inferred_from_the_skeleton() {
     let (expected, _) = glycine();
     let mut b = MoleculeBuilder::new();
     for atom in expected.atoms() {
-        b.add_atom(atom.element);
+        b.add_atom(atom.element().unwrap());
     }
     for bond in expected.bonds() {
         let (x, y) = bond.atoms();
@@ -184,7 +183,7 @@ fn glycine_hydrogens_are_inferred_from_the_skeleton() {
 #[test]
 fn water_with_explicit_hydrogen_atoms_gets_no_more() {
     let mol = water_explicit().infer_hydrogens();
-    let oxygen = mol.atoms().find(|a| a.element == Element::Oxygen).unwrap();
+    let oxygen = mol.atoms().find(|a| a.is(Element::Oxygen)).unwrap();
     assert_eq!(oxygen.hydrogens, Some(0));
     // Each hydrogen atom has one bond, so it gets no implicit hydrogens.
     assert!(mol.atoms().all(|a| a.hydrogens == Some(0)));
@@ -213,7 +212,7 @@ fn glycine_backbone_bonds() {
     let alpha_neighbours: Vec<_> = mol
         .atom(g.alpha_c)
         .neighbours()
-        .map(|atom| atom.element)
+        .map(|atom| atom.element().unwrap())
         .collect();
     assert_eq!(alpha_neighbours, [Element::Nitrogen, Element::Carbon]);
 }
@@ -318,4 +317,31 @@ fn an_unknown_hydrogen_count_matches_only_an_unknown_count() {
     let skeleton = methanol_skeleton();
     assert!(skeleton.is_same_molecule(&methanol_skeleton()));
     assert!(!skeleton.is_same_molecule(&methanol_skeleton().infer_hydrogens()));
+}
+
+#[test]
+fn a_wildcard_gets_no_inferred_hydrogens() {
+    let mut b = MoleculeBuilder::new();
+    let star = b.add_atom(Atom {
+        hydrogens: None,
+        ..Atom::wildcard()
+    });
+    let carbon = b.add_atom(Element::Carbon);
+    b.add_bond(star, carbon, BondOrder::Single).unwrap();
+    let molecule = b.build(Hydrogens::Infer).unwrap();
+    assert_eq!(molecule.atom(star).hydrogens, Some(0));
+    assert_eq!(molecule.atom(carbon).hydrogens, Some(3));
+    assert_eq!(molecule.atom(star).lone_pairs(), None);
+    assert_eq!(molecule.atom(star).hybridisation(), None);
+}
+
+#[test]
+fn a_formula_does_not_count_a_wildcard() {
+    let mut b = MoleculeBuilder::new();
+    let star = b.add_atom(Atom::wildcard());
+    let oxygen = b.add_atom(Element::Oxygen);
+    b.add_bond(star, oxygen, BondOrder::Single).unwrap();
+    let molecule = b.build(Hydrogens::Infer).unwrap();
+    assert_eq!(molecule.formula().to_string(), "HO*");
+    assert_eq!(molecule.formula().wildcards(), 1);
 }

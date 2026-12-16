@@ -1,11 +1,10 @@
 //! Sugars: monosaccharides in open-chain or ring form, and the
 //! saccharides that glycosidic bonds form from them.
 
-use mm_core::{
-    AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Ring, UnknownHydrogens, Winding,
-};
+use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Ring, Winding};
 
 use crate::Chirality;
+use crate::RecogniseError;
 
 /// The sugars that this crate has names for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -299,10 +298,11 @@ impl Saccharide {
 ///
 /// # Errors
 ///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]).
-pub fn saccharides(mol: &Molecule) -> Result<Vec<Saccharide>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
+/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
+///   of any atom is unknown ([`Molecule::check_hydrogens`]).
+/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn saccharides(mol: &Molecule) -> Result<Vec<Saccharide>, RecogniseError> {
+    crate::check(mol)?;
     Ok(find_saccharides(mol))
 }
 
@@ -380,7 +380,7 @@ struct Found {
 }
 
 fn is_carbon(atom: &AtomRef<'_>) -> bool {
-    atom.element == Element::Carbon
+    atom.is(Element::Carbon)
 }
 
 /// Returns the carbons from `start` to the end of the chain, in the
@@ -411,7 +411,7 @@ fn cyclic(mol: &Molecule, ring: &Ring) -> Option<Found> {
     let atoms = ring.atoms();
     let size = atoms.len();
     let alone = atoms.iter().all(|&id| mol.atom(id).rings().count() == 1);
-    let is = |id: AtomId, element| mol.atom(id).element == element;
+    let is = |id: AtomId, element| mol.atom(id).is(element);
     let carbons = atoms.iter().filter(|&&id| is(id, Element::Carbon)).count();
     if !matches!(size, 5 | 6) || carbons != size - 1 || !alone {
         return None;
@@ -422,7 +422,7 @@ fn cyclic(mol: &Molecule, ring: &Ring) -> Option<Found> {
     let off = |id: AtomId, element: Element| {
         mol.atom(id)
             .heavy_neighbours()
-            .filter(move |to| to.element == element && !ring.contains(to.id()))
+            .filter(move |to| to.is(element) && !ring.contains(to.id()))
     };
 
     // Try both directions from the ring oxygen. The anomeric carbon is first.
@@ -461,7 +461,7 @@ fn open(c: AtomRef<'_>) -> Option<Found> {
     let mol = c.molecule();
     let double = c
         .bonds()
-        .any(|(bond, to)| to.element == Element::Oxygen && bond.order() == BondOrder::Double);
+        .any(|(bond, to)| to.is(Element::Oxygen) && bond.order() == BondOrder::Double);
     if !is_carbon(&c) || !double || c.is_in_ring() {
         return None;
     }
@@ -497,7 +497,7 @@ fn monosaccharide(mol: &Molecule, found: Found) -> Option<Monosaccharide> {
         let c = mol.atom(id);
         let in_chain = usize::from(i > 0) + usize::from(i + 1 < n);
         let on: Vec<AtomRef<'_>> = c.heavy_neighbours().filter(|to| !is_carbon(to)).collect();
-        let all_oxygen = on.iter().all(|to| to.element == Element::Oxygen);
+        let all_oxygen = on.iter().all(|to| to.is(Element::Oxygen));
         if c.heavy_neighbours().count() != in_chain + on.len() || !all_oxygen {
             return None;
         }

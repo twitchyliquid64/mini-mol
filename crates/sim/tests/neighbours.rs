@@ -39,7 +39,7 @@ fn bonded_atoms_and_atoms_with_a_common_neighbour_are_excluded() {
     let hydrogens: Vec<usize> = peroxide
         .molecule
         .atoms()
-        .filter(|atom| atom.element == Element::Hydrogen)
+        .filter(|atom| atom.is(Element::Hydrogen))
         .map(|atom| atom.id().index())
         .collect();
     let [a, b] = hydrogens[..] else { panic!() };

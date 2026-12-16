@@ -297,8 +297,8 @@ fn each_water_is_a_residue_of_one_oxygen_with_two_hydrogens() {
         };
         let oxygen = duplex.molecule().atom(*oxygen);
         assert_eq!(
-            (oxygen.element, oxygen.hydrogens),
-            (Element::Oxygen, Some(2))
+            (oxygen.element(), oxygen.hydrogens),
+            (Some(Element::Oxygen), Some(2))
         );
         assert_eq!(oxygen.degree(), 0);
     }
@@ -533,8 +533,8 @@ fn a_metal_coordination_of_the_file_is_not_a_bond() {
         .molecule()
         .atom(structure.atom(zinc, "ZN").unwrap());
     assert_eq!(
-        (zinc.element, zinc.charge, zinc.degree()),
-        (Element::Zinc, 2, 0)
+        (zinc.element(), zinc.charge, zinc.degree()),
+        (Some(Element::Zinc), 2, 0)
     );
     // The sulfur has only its bonds to CB and to the sulfur of cysteine 40.
     let sulfur = atom(&structure, "A", 3, "SG");

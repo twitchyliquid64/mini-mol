@@ -165,30 +165,34 @@ impl Part {
 
 pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
     let molecule = conformer.molecule();
-    let shown = |element: Element| -> bool { style.hydrogens || element != Element::Hydrogen };
-    let radius = |element: Element| element.van_der_waals_radius() * style.ball;
+    // `Conformer::new` refuses a molecule with a wildcard, so each atom has
+    // an element.
+    let element =
+        |atom: mm_core::AtomRef<'_>| atom.element().expect("a conformer has no wildcard atom");
+    let shown = |atom: mm_core::AtomRef<'_>| style.hydrogens || !atom.is(Element::Hydrogen);
+    let radius = |atom: mm_core::AtomRef<'_>| element(atom).van_der_waals_radius() * style.ball;
     let colour = |atom: mm_core::AtomRef<'_>| match &style.paint {
-        Paint::Element => Rgb::of(atom.element),
+        Paint::Element => Rgb::of(element(atom)),
         Paint::Each(colours) => colours[atom.id()],
     };
 
     let mut parts = Vec::new();
-    for atom in molecule.atoms().filter(|atom| shown(atom.element)) {
+    for atom in molecule.atoms().filter(|atom| shown(*atom)) {
         parts.push(Part::Ball {
             at: conformer.position(atom.id()),
-            radius: radius(atom.element),
+            radius: radius(atom),
             colour: colour(atom),
         });
     }
     for bond in molecule.bonds() {
         let (a, b) = bond.ends();
-        if style.stick <= 0.0 || !shown(a.element) || !shown(b.element) {
+        if style.stick <= 0.0 || !shown(a) || !shown(b) {
             continue;
         }
         let (from, to) = (conformer.position(a.id()), conformer.position(b.id()));
         let step = to - from;
         let length = step.length();
-        let (clear_a, clear_b) = (radius(a.element), radius(b.element));
+        let (clear_a, clear_b) = (radius(a), radius(b));
         if length <= clear_a + clear_b {
             // The balls touch or overlap, so no part of the stick is
             // visible.

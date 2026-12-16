@@ -71,7 +71,7 @@ impl<'m> Target<'m> {
                 let implicit = atom.hydrogens.expect("a checked molecule has known counts");
                 let hydrogen_atoms = atom
                     .neighbours()
-                    .filter(|n| n.element == Element::Hydrogen)
+                    .filter(|n| n.is(Element::Hydrogen))
                     .count();
                 AtomFacts {
                     aromatic: atom.bonds().any(|(bond, _)| aromatic_bonds[bond.id()]),
@@ -84,7 +84,10 @@ impl<'m> Target<'m> {
                     ring_bonds: saturate(atom.bonds().filter(|(b, _)| b.is_in_ring()).count()),
                     hetero_neighbours: saturate(
                         atom.neighbours()
-                            .filter(|n| !matches!(n.element, Element::Carbon | Element::Hydrogen))
+                            // A wildcard counts as a heteroatom, as in RDKit.
+                            .filter(|n| {
+                                !matches!(n.element(), Some(Element::Carbon | Element::Hydrogen))
+                            })
                             .count(),
                     ),
                     hybridisation: atom.hybridisation(),
@@ -128,7 +131,7 @@ impl<'m> Target<'m> {
         let facts = &self.atoms[id];
         Some(match primitive {
             AtomPrimitive::Any => true,
-            AtomPrimitive::Element(element) => atom.element == *element,
+            AtomPrimitive::Element(element) => atom.is(*element),
             AtomPrimitive::Aromatic => facts.aromatic,
             AtomPrimitive::Aliphatic => !facts.aromatic,
             AtomPrimitive::TotalHydrogens(n) => facts.total_hydrogens == *n,

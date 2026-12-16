@@ -28,7 +28,7 @@ fn substituents(mol: &Molecule, numbering: &RingNumbering) -> Vec<(String, Strin
                 .atom(atom)
                 .neighbours()
                 .filter(|n| numbering.locants.label(n.id()).is_none())
-                .map(|n| n.element.symbol())
+                .map(|n| n.symbol())
                 .collect();
             off.sort_unstable();
             (!off.is_empty()).then(|| (label.to_owned(), off.concat()))
@@ -60,7 +60,7 @@ fn caffeine_is_numbered_as_purine() {
     );
     for (label, element) in [("1", Element::Nitrogen), ("8", Element::Carbon)] {
         let atom = numbering.locants.atom(label).unwrap();
-        assert_eq!(mol.atom(atom).element, element);
+        assert_eq!(mol.atom(atom).element().unwrap(), element);
     }
     // A different SMILES of the same molecule gives the same result.
     let again = read("O=c1n(C)c(=O)c2n(C)cnc2n1C");
@@ -178,7 +178,7 @@ fn a_fused_ring_is_numbered_around_its_fusion_atoms() {
         assert_eq!(indole.atom(atom).degree(), 3, "{label}");
     }
     let n1 = numbering.locants.atom("1").unwrap();
-    assert_eq!(indole.atom(n1).element, Element::Nitrogen);
+    assert_eq!(indole.atom(n1).element().unwrap(), Element::Nitrogen);
 }
 
 #[test]

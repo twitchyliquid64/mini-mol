@@ -181,18 +181,18 @@ impl Hardness {
     /// the charge and the kind. The classes follow the tables of Pearson.
     fn of(atom: AtomRef<'_>, kind: SiteKind) -> Hardness {
         match kind {
-            SiteKind::LonePair | SiteKind::ConjugatedLonePair => match atom.element {
-                Element::Oxygen | Element::Fluorine | Element::Chlorine => Hardness::Hard,
+            SiteKind::LonePair | SiteKind::ConjugatedLonePair => match atom.element() {
+                Some(Element::Oxygen | Element::Fluorine | Element::Chlorine) => Hardness::Hard,
                 // An amine or an amide ion is hard. Pyridine and aniline
                 // are borderline.
-                Element::Nitrogen
+                Some(Element::Nitrogen)
                     if kind == SiteKind::LonePair
                         && (atom.charge < 0
                             || atom.hybridisation() == Some(Hybridisation::Sp3)) =>
                 {
                     Hardness::Hard
                 }
-                Element::Nitrogen | Element::Bromine => Hardness::Borderline,
+                Some(Element::Nitrogen | Element::Bromine) => Hardness::Borderline,
                 _ => Hardness::Soft,
             },
             // A carbanion, a π bond and an aromatic ring are soft. The
@@ -204,9 +204,9 @@ impl Hardness {
             | SiteKind::AlphaCarbon => Hardness::Soft,
             // A borane with a hydrogen (BH₃) is soft. A boron with a halogen
             // or an oxygen (BF₃) is hard. A carbocation is borderline.
-            SiteKind::EmptyOrbital => match atom.element {
-                Element::Boron if atom.hydrogen_count() > 0 => Hardness::Soft,
-                Element::Boron => Hardness::Hard,
+            SiteKind::EmptyOrbital => match atom.element() {
+                Some(Element::Boron) if atom.hydrogen_count() > 0 => Hardness::Soft,
+                Some(Element::Boron) => Hardness::Hard,
                 _ => Hardness::Borderline,
             },
             SiteKind::Carbonyl | SiteKind::Imine | SiteKind::Sulfonyl => Hardness::Hard,
@@ -549,13 +549,13 @@ fn carries_anion(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
     atom.charge < 0
         || (atom.charge == 0
             && matches!(
-                atom.element,
-                Element::Nitrogen | Element::Oxygen | Element::Sulfur
+                atom.element(),
+                Some(Element::Nitrogen | Element::Oxygen | Element::Sulfur)
             )
             && pi_bonded
             && in_anion(pi, atom))
         || has_oxo_anion(atom)
-        || (matches!(atom.element, Element::Sulfur | Element::Selenium)
+        || (matches!(atom.element(), Some(Element::Sulfur | Element::Selenium))
             && atom.degree() == 1
             && atom
                 .bonds()
@@ -563,7 +563,7 @@ fn carries_anion(pi: &PiSystems, atom: AtomRef<'_>) -> bool {
 }
 
 fn is(atom: AtomRef<'_>, element: Element) -> bool {
-    atom.element == element
+    atom.is(element)
 }
 
 /// Returns `true` for a sulfur or phosphorus with a terminal oxygen,
@@ -575,7 +575,7 @@ pub(crate) fn has_oxo(atom: AtomRef<'_>) -> bool {
 /// Returns the number of terminal oxygens of a sulfur or phosphorus, as
 /// [`has_oxo`] defines them.
 pub(crate) fn oxo_count(atom: AtomRef<'_>) -> usize {
-    if !matches!(atom.element, Element::Sulfur | Element::Phosphorus) {
+    if !matches!(atom.element(), Some(Element::Sulfur | Element::Phosphorus)) {
         return 0;
     }
     atom.bonds()
@@ -589,8 +589,8 @@ pub(crate) fn oxo_count(atom: AtomRef<'_>) -> usize {
 
 fn is_halogen(atom: AtomRef<'_>) -> bool {
     matches!(
-        atom.element,
-        Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine
+        atom.element(),
+        Some(Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine)
     )
 }
 
@@ -623,16 +623,16 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
                     > 1
         });
     // A neutral sulfur with two oxo groups, as in SO₂, is an electrophile.
-    let dioxo = matches!(atom.element, Element::Sulfur | Element::Selenium)
+    let dioxo = matches!(atom.element(), Some(Element::Sulfur | Element::Selenium))
         && oxo_count(atom) >= 2
         && !anion;
     if oxo || nitro || dioxo {
         return;
     }
-    let (kind, mut scale) = match atom.element {
-        Element::Carbon => (SiteKind::Carbanion, 30.0),
-        Element::Nitrogen if anion => (SiteKind::LonePair, 20.0),
-        Element::Nitrogen => match orbitals.hybridisation() {
+    let (kind, mut scale) = match atom.element() {
+        Some(Element::Carbon) => (SiteKind::Carbanion, 30.0),
+        Some(Element::Nitrogen) if anion => (SiteKind::LonePair, 20.0),
+        Some(Element::Nitrogen) => match orbitals.hybridisation() {
             Hybridisation::Sp => (SiteKind::LonePair, 1.0),
             Hybridisation::Sp2 if free => (SiteKind::LonePair, pyridine(atom)),
             Hybridisation::Sp3 if free && around.iter().all(|to| is(*to, Element::Carbon)) => {
@@ -640,26 +640,26 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
             }
             _ => (SiteKind::LonePair, 14.0),
         },
-        Element::Phosphorus => (SiteKind::LonePair, phosphorus(atom)),
+        Some(Element::Phosphorus) => (SiteKind::LonePair, phosphorus(atom)),
         // An N-oxide.
-        Element::Oxygen if anion && beside_cation => (SiteKind::LonePair, 8.0),
-        Element::Oxygen if anion => (SiteKind::LonePair, 17.0),
+        Some(Element::Oxygen) if anion && beside_cation => (SiteKind::LonePair, 8.0),
+        Some(Element::Oxygen) if anion => (SiteKind::LonePair, 17.0),
         // The oxygen of a C=O. It is more nucleophilic when the carbon has
         // a donor, as in an amide.
-        Element::Oxygen if around.len() == 1 && atom.hydrogen_count() == 0 => {
+        Some(Element::Oxygen) if around.len() == 1 && atom.hydrogen_count() == 0 => {
             let cost = pi.electrophile_cost(atom.id()).energy().unwrap_or(1.1);
             (SiteKind::LonePair, 2.0 + 12.0 * (1.1 - cost))
         }
-        Element::Oxygen if atom.hydrogen_count() > 0 => (SiteKind::LonePair, 6.0),
-        Element::Oxygen => (SiteKind::LonePair, 4.0),
-        Element::Sulfur | Element::Selenium if anion => (SiteKind::LonePair, 22.0),
-        Element::Sulfur | Element::Selenium => {
+        Some(Element::Oxygen) if atom.hydrogen_count() > 0 => (SiteKind::LonePair, 6.0),
+        Some(Element::Oxygen) => (SiteKind::LonePair, 4.0),
+        Some(Element::Sulfur | Element::Selenium) if anion => (SiteKind::LonePair, 22.0),
+        Some(Element::Sulfur | Element::Selenium) => {
             let double = atom
                 .bonds()
                 .any(|(bond, _)| bond.order() != BondOrder::Single);
             let disulfide = around
                 .iter()
-                .any(|to| matches!(to.element, Element::Sulfur | Element::Selenium));
+                .any(|to| matches!(to.element(), Some(Element::Sulfur | Element::Selenium)));
             let scale = match () {
                 // A thioamide or a thiourea.
                 () if double => 12.0,
@@ -670,10 +670,10 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
             (SiteKind::LonePair, scale)
         }
         // A halide ion. A halogen on carbon holds its pairs too tightly.
-        Element::Iodine if atom.degree() == 0 => (SiteKind::LonePair, 14.0),
-        Element::Bromine if atom.degree() == 0 => (SiteKind::LonePair, 12.0),
-        Element::Chlorine if atom.degree() == 0 => (SiteKind::LonePair, 10.0),
-        Element::Fluorine if atom.degree() == 0 => (SiteKind::LonePair, 5.0),
+        Some(Element::Iodine) if atom.degree() == 0 => (SiteKind::LonePair, 14.0),
+        Some(Element::Bromine) if atom.degree() == 0 => (SiteKind::LonePair, 12.0),
+        Some(Element::Chlorine) if atom.degree() == 0 => (SiteKind::LonePair, 10.0),
+        Some(Element::Fluorine) if atom.degree() == 0 => (SiteKind::LonePair, 5.0),
         _ => return,
     };
     // The terminal atom of an isocyanate or an isothiocyanate holds its
@@ -748,7 +748,8 @@ fn amine(atom: AtomRef<'_>) -> f64 {
         .into_iter()
         .filter(|to| {
             to.charge == 0
-                && (is_halogen(*to) || matches!(to.element, Element::Nitrogen | Element::Oxygen))
+                && (is_halogen(*to)
+                    || matches!(to.element(), Some(Element::Nitrogen | Element::Oxygen)))
         })
         .count();
     substituted + tied_back - 1.5 * count_f64(withdrawing)
@@ -884,7 +885,7 @@ fn pi_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
 /// Adds `atom` if it is a carbon or boron that accepts electrons into a
 /// π system or an empty orbital.
 fn pi_acceptor(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
-    if !matches!(atom.element, Element::Carbon | Element::Boron) {
+    if !matches!(atom.element(), Some(Element::Carbon | Element::Boron)) {
         return;
     }
     // An anion does not accept a pair.
@@ -1037,9 +1038,9 @@ fn saturated(atom: AtomRef<'_>, leaving: Option<f64>, found: &mut Found) {
         if oxo_count(atom) >= 2 {
             let halide = around
                 .iter()
-                .filter_map(|to| match to.element {
-                    Element::Chlorine | Element::Bromine => Some(-4.0),
-                    Element::Fluorine => Some(-14.0),
+                .filter_map(|to| match to.element() {
+                    Some(Element::Chlorine | Element::Bromine) => Some(-4.0),
+                    Some(Element::Fluorine) => Some(-14.0),
                     _ => None,
                 })
                 .reduce(f64::max);
@@ -1090,12 +1091,12 @@ fn saturated(atom: AtomRef<'_>, leaving: Option<f64>, found: &mut Found) {
         .flat_map(|ring| ring.atoms())
         .filter_map(|&id| {
             let other = atom.molecule().atom(id);
-            Some(match other.element {
-                Element::Oxygen if other.charge > 0 => -2.0,
-                Element::Nitrogen if other.charge > 0 => -6.0,
-                Element::Oxygen => -16.0,
-                Element::Sulfur => -18.0,
-                Element::Nitrogen => -24.0,
+            Some(match other.element() {
+                Some(Element::Oxygen) if other.charge > 0 => -2.0,
+                Some(Element::Nitrogen) if other.charge > 0 => -6.0,
+                Some(Element::Oxygen) => -16.0,
+                Some(Element::Sulfur) => -18.0,
+                Some(Element::Nitrogen) => -24.0,
                 _ => return None,
             })
         })
@@ -1195,10 +1196,10 @@ fn alpha_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
                 to.bonds()
                     .any(|(bond, x)| bond.order() == BondOrder::Single && is(x, element))
             };
-            match to.element {
+            match to.element() {
                 // An aldehyde or a ketone. An ester stabilises less. An
                 // amide or an acid does not stabilise the anion.
-                Element::Carbon if double(Element::Oxygen) => {
+                Some(Element::Carbon) if double(Element::Oxygen) => {
                     if single(Element::Nitrogen) {
                         0.0
                     } else if single(Element::Oxygen) {
@@ -1216,14 +1217,14 @@ fn alpha_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
                         1.0
                     }
                 }
-                Element::Carbon
+                Some(Element::Carbon)
                     if to.bonds().any(|(bond, x)| {
                         bond.order() == BondOrder::Triple && is(x, Element::Nitrogen)
                     }) =>
                 {
                     0.6
                 }
-                Element::Nitrogen
+                Some(Element::Nitrogen)
                     if to
                         .neighbours()
                         .filter(|o| is(*o, Element::Oxygen) && o.degree() == 1)
@@ -1232,7 +1233,7 @@ fn alpha_carbon(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
                 {
                     1.4
                 }
-                Element::Sulfur if oxo_count(to) >= 2 => 0.6,
+                Some(Element::Sulfur) if oxo_count(to) >= 2 => 0.6,
                 _ => 0.0,
             }
         })

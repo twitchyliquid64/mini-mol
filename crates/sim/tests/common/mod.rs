@@ -39,7 +39,7 @@ pub fn references() -> Vec<Reference> {
                 panic!("not an atom")
             };
             ids.push(builder.add_atom(Atom {
-                element: Element::from_symbol(symbol).unwrap(),
+                kind: Element::from_symbol(symbol).unwrap().into(),
                 charge: charge.parse().unwrap(),
                 isotope: None,
                 hydrogens: Some(0),

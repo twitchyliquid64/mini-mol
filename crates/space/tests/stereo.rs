@@ -15,7 +15,7 @@ fn by_element(molecule: &Molecule, places: &[(Element, [f64; 3])]) -> Positions 
     Positions::new(molecule, |atom| {
         places
             .iter()
-            .find(|(element, _)| *element == atom.element)
+            .find(|(element, _)| *element == atom.element().unwrap())
             .map_or(Point3::ORIGIN, |&(_, place)| place.into())
     })
     .unwrap()
@@ -44,7 +44,7 @@ fn mirrored(positions: &Positions) -> Positions {
 fn centres(molecule: &Molecule) -> Vec<AtomId> {
     molecule
         .atoms()
-        .filter(|atom| atom.element == Element::Carbon)
+        .filter(|atom| atom.is(Element::Carbon))
         .map(|atom| atom.id())
         .collect()
 }
@@ -177,7 +177,7 @@ fn an_implicit_hydrogen_is_taken_to_be_opposite_the_other_neighbours() {
     let unstated = mm_parse::smiles::molecule("CS(=O)CC").unwrap();
     let sulfur = unstated
         .atoms()
-        .find(|a| a.element == Element::Sulfur)
+        .find(|a| a.is(Element::Sulfur))
         .unwrap()
         .id();
     let places = [

@@ -15,7 +15,7 @@
 //! assert_eq!(built.molecule.formula().to_string(), "C5H10N2O4");
 //!
 //! let oxygen = built.chain.atom(2, AminoAtom::OG).unwrap();
-//! assert_eq!(built.molecule.atom(oxygen).element, Element::Oxygen);
+//! assert!(built.molecule.atom(oxygen).is(Element::Oxygen));
 //! ```
 //!
 //! The input types prevent most invalid requests. A peptide is a slice of

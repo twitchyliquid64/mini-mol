@@ -15,7 +15,7 @@
 //! - If you have only the file, `mm_space::guess_bonds` guesses the bonds
 //!   from the distances between the atoms.
 
-use mm_core::{AtomId, Element, Molecule};
+use mm_core::{AtomId, AtomKind, Element, Molecule};
 use mm_space::{Conformer, Point3, Positions};
 use nom::{
     IResult, Parser,
@@ -68,7 +68,7 @@ pub enum Mismatch {
     Element {
         atom: AtomId,
         frame: Element,
-        molecule: Element,
+        molecule: AtomKind,
     },
 }
 
@@ -106,12 +106,12 @@ impl Xyz {
         let differs = molecule
             .atoms()
             .zip(&self.elements)
-            .find(|(atom, element)| atom.element != **element);
+            .find(|(atom, element)| !atom.is(**element));
         if let Some((atom, &frame)) = differs {
             return Err(Mismatch::Element {
                 atom: atom.id(),
                 frame,
-                molecule: atom.element,
+                molecule: atom.kind,
             });
         }
         Ok(Positions::from_points(self.points.iter().copied())
@@ -307,7 +307,7 @@ pub fn write(conformer: Conformer<'_>, comment: &str) -> String {
             let point = conformer.positions().position(atom.id());
             format!(
                 "{:<2} {:12.6} {:12.6} {:12.6}\n",
-                atom.element.symbol(),
+                atom.symbol(),
                 point.x,
                 point.y,
                 point.z

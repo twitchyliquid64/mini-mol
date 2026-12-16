@@ -23,6 +23,9 @@ use crate::{Angle, Rigid, angle, dihedral};
 ///   tetrahedral centre has the specified configuration, and each double
 ///   bond has the specified cis or trans geometry.
 ///
+/// The molecule must also have **no wildcard atom**. Every atom of a
+/// conformer has an element.
+///
 /// For example, a conformer of L-alanine cannot have the coordinates of
 /// D-alanine, because `new` rejects them. If the molecule specifies no
 /// stereochemistry, `new` makes no stereochemistry check. To record on a
@@ -60,6 +63,11 @@ pub enum ConformerError {
     NotForThisMolecule(#[from] NotForThisMolecule),
     #[error(transparent)]
     Stereo(#[from] StereoMismatch),
+    /// The molecule has a wildcard atom. A wildcard has no element, so it
+    /// has no radius and no bond lengths. The value is the id of the
+    /// first wildcard atom.
+    #[error("atom {0} is a wildcard atom, and a conformer cannot have a wildcard atom")]
+    Wildcard(AtomId),
 }
 
 impl<'a> Conformer<'a> {
@@ -69,6 +77,8 @@ impl<'a> Conformer<'a> {
     ///
     /// - Returns [`ConformerError::NotForThisMolecule`] if the number of
     ///   positions is not equal to the number of atoms.
+    /// - Returns [`ConformerError::Wildcard`] if `molecule` has a wildcard
+    ///   atom. The error gives the id of the first wildcard atom.
     /// - Returns [`ConformerError::Stereo`] if the coordinates do not
     ///   agree with the stereochemistry that `molecule` specifies. The
     ///   error lists each centre and double bond that disagrees.
@@ -82,6 +92,9 @@ impl<'a> Conformer<'a> {
                 molecule: molecule.len(),
             }
             .into());
+        }
+        if let Some(wildcard) = molecule.atoms().find(|atom| atom.is_wildcard()) {
+            return Err(ConformerError::Wildcard(wildcard.id()));
         }
         stereo::check(molecule, positions)?;
         Ok(Conformer {

@@ -942,7 +942,7 @@ fn build(
             }
             .or(atom.symbol_isotope);
             Ok(builder.add_atom(Atom {
-                element: atom.element,
+                kind: atom.element.into(),
                 charge,
                 isotope,
                 hydrogens: None,

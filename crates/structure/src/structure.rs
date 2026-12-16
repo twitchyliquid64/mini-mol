@@ -119,7 +119,7 @@ impl Structure {
     /// Returns the molecule with the coordinates of the first model.
     pub fn conformer(&self) -> Conformer<'_> {
         Conformer::new(&self.molecule, self.models.first())
-            .expect("the molecule's stereo was read from these positions")
+            .expect("the stereo was read from these positions, and no CCD atom is a wildcard")
     }
 
     /// Returns the molecule with the coordinates of the model at index
@@ -139,6 +139,11 @@ impl Structure {
             mm_space::ConformerError::Stereo(mismatch) => mismatch,
             mm_space::ConformerError::NotForThisMolecule(e) => {
                 unreachable!("each model has a position for each atom: {e}")
+            }
+            mm_space::ConformerError::Wildcard(atom) => {
+                unreachable!(
+                    "each atom comes from a CCD component, which has no wildcard: atom {atom}"
+                )
             }
         })
     }

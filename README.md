@@ -76,10 +76,10 @@ use mm_core::{AtomMap, BondOrder, Element, Huckel};
 let mol = mm_parse::smiles::molecule("Oc1ccccc1").unwrap(); // phenol
 
 for atom in mol.atoms() {
-    let bonded: Vec<_> = atom.neighbours().map(|to| to.element.symbol()).collect();
-    println!("{} {} H{:?} -> {bonded:?}", atom.id(), atom.element.symbol(), atom.hydrogens);
+    let bonded: Vec<_> = atom.neighbours().map(|to| to.symbol()).collect();
+    println!("{} {} H{:?} -> {bonded:?}", atom.id(), atom.symbol(), atom.hydrogens);
 }
-let oxygen = mol.atoms().find(|a| a.element == Element::Oxygen).unwrap();
+let oxygen = mol.atoms().find(|a| a.is(Element::Oxygen)).unwrap();
 assert_eq!((oxygen.degree(), oxygen.hydrogens, oxygen.is_in_ring()), (1, Some(1), false));
 
 // An aromatic ring has single and double bonds with an aromatic flag.
@@ -97,7 +97,7 @@ assert_eq!(system.rings(), [ring.id()]);
 
 // Each bond of an atom comes with the atom at the other end.
 let (bond, carbon) = oxygen.bonds().next().unwrap();
-assert_eq!((bond.order(), carbon.element), (BondOrder::Single, Element::Carbon));
+assert_eq!((bond.order(), carbon.element()), (BondOrder::Single, Some(Element::Carbon)));
 assert!(!bond.is_in_ring() && carbon.is_in_ring());
 
 // An `AtomMap` holds one value for each atom. The atom id is the index.
@@ -222,14 +222,14 @@ let caffeine = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
 let purine = &ring_numberings(&caffeine).unwrap()[0];
 assert_eq!(purine.parent, "purine");
 let n7 = purine.locants.atom("7").unwrap();
-assert_eq!(caffeine.atom(n7).element, Element::Nitrogen);
+assert!(caffeine.atom(n7).is(Element::Nitrogen));
 assert_eq!(purine.locants.label(n7), Some("7"));
 
 // Gly-Ser: the side chain oxygen of the serine.
 let gly_ser = read("NCC(=O)N[C@@H](CO)C(=O)O");
 let names = peptides(&gly_ser).unwrap()[0].locants();
 let og = names.atom("2.OG").unwrap();
-assert_eq!(gly_ser.atom(og).element, Element::Oxygen);
+assert!(gly_ser.atom(og).is(Element::Oxygen));
 ```
 
 ### File formats
@@ -434,11 +434,11 @@ use mm_space::{Angle, Conformer, Direction, Point3, Positions, Rigid, perceive_s
 let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // A carbon at the origin, and four halogens at the corners of a tetrahedron.
-let place = |mirror: f64| move |atom: mm_core::AtomRef<'_>| match atom.element {
-    Fluorine => Point3::new(mirror, 1.0, 1.0),
-    Chlorine => Point3::new(mirror, -1.0, -1.0),
-    Bromine => Point3::new(-mirror, 1.0, -1.0),
-    Iodine => Point3::new(-mirror, -1.0, 1.0),
+let place = |mirror: f64| move |atom: mm_core::AtomRef<'_>| match atom.element() {
+    Some(Fluorine) => Point3::new(mirror, 1.0, 1.0),
+    Some(Chlorine) => Point3::new(mirror, -1.0, -1.0),
+    Some(Bromine) => Point3::new(-mirror, 1.0, -1.0),
+    Some(Iodine) => Point3::new(-mirror, -1.0, 1.0),
     _ => Point3::ORIGIN,
 };
 let molecule = read("F[C@](Cl)(Br)I");
@@ -803,7 +803,7 @@ let read = |s| mm_parse::smiles::molecule(s).unwrap();
 let mol = read("NCC(=O)N[C@@H](CO)C(=O)O");
 let peptide = &peptides(&mol).unwrap()[0];
 let oxygen = peptide.atom(2, AminoAtom::OG).unwrap();
-assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
+assert!(mol.atom(oxygen).is(Element::Oxygen));
 assert_eq!(peptide.units[1].atom_name(oxygen), Some(AminoAtom::OG));
 assert_eq!(peptide.atom(1, AminoAtom::CB), None); // glycine has no CB
 

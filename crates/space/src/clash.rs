@@ -79,7 +79,8 @@ pub struct Clash {
 /// ```
 pub fn clashes(conformer: Conformer<'_>, tolerance: f64) -> Vec<Clash> {
     let molecule = conformer.molecule();
-    let radius = |atom: AtomRef<'_>| atom.element.van_der_waals_radius();
+    let element = |atom: AtomRef<'_>| atom.element().expect("a conformer has no wildcard atom");
+    let radius = |atom: AtomRef<'_>| element(atom).van_der_waals_radius();
     let Some(largest) = molecule.atoms().map(radius).reduce(f64::max) else {
         return Vec::new();
     };
@@ -93,7 +94,7 @@ pub fn clashes(conformer: Conformer<'_>, tolerance: f64) -> Vec<Clash> {
         .into_iter()
         .filter_map(|(a, b, distance)| {
             let (first, second) = (molecule.atom(a), molecule.atom(b));
-            if first.element.is_metal() || second.element.is_metal() {
+            if element(first).is_metal() || element(second).is_metal() {
                 return None;
             }
             let mut allowed = radius(first) + radius(second);
@@ -141,13 +142,15 @@ impl Part {
 
 fn part(atom: AtomRef<'_>) -> Option<Part> {
     use Element::{Chlorine, Fluorine, Hydrogen, Nitrogen, Oxygen, Sulfur};
-    match atom.element {
-        Hydrogen => atom
+    match atom.element() {
+        Some(Hydrogen) => atom
             .neighbours()
-            .any(|to| matches!(to.element, Nitrogen | Oxygen | Sulfur | Fluorine))
+            .any(|to| matches!(to.element(), Some(Nitrogen | Oxygen | Sulfur | Fluorine)))
             .then_some(Part::Hydrogen),
-        Nitrogen | Oxygen | Sulfur | Fluorine if atom.hydrogens != Some(0) => Some(Part::Either),
-        Nitrogen | Oxygen | Sulfur | Fluorine | Chlorine => Some(Part::Acceptor),
+        Some(Nitrogen | Oxygen | Sulfur | Fluorine) if atom.hydrogens != Some(0) => {
+            Some(Part::Either)
+        }
+        Some(Nitrogen | Oxygen | Sulfur | Fluorine | Chlorine) => Some(Part::Acceptor),
         _ => None,
     }
 }

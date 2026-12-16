@@ -252,7 +252,7 @@ fn a_hydrogen_bond_without_its_hydrogen() {
     let clash = found(&ethers, &places, CLASH_TOLERANCE);
     assert_eq!(clash.len(), 1);
     let oxygens = |molecule: &Molecule, (a, b): (AtomId, AtomId)| {
-        [a, b].map(|id| molecule.atom(id).element) == [Element::Oxygen; 2]
+        [a, b].map(|id| molecule.atom(id).element().unwrap()) == [Element::Oxygen; 2]
     };
     assert!(oxygens(&ethers, clash[0].atoms));
 }

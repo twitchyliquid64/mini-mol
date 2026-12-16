@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, AtomMap, BondId, BondOrder, BondRef, BuildError, CheckedMolecule,
-    Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour, Winding,
+    AromaticOrder, Atom, AtomId, AtomKind, AtomMap, BondId, BondOrder, BondRef, BuildError,
+    CheckedMolecule, Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 
 /// Writes the canonical SMILES of `molecule`.
@@ -233,9 +233,7 @@ impl<'m> Graph<'m> {
         let atom = self.atom(i);
         atom.hydrogens.unwrap_or_else(|| {
             if atom.charge == 0 {
-                atom.element
-                    .implicit_hydrogens(self.bond_sum(i))
-                    .unwrap_or(0)
+                inferred_hydrogens(&atom, self.bond_sum(i)).unwrap_or(0)
             } else {
                 0
             }
@@ -249,30 +247,36 @@ impl<'m> Graph<'m> {
         let atom = self.atom(i);
         let organic = if lowercase {
             matches!(
-                atom.element,
-                Element::Boron
-                    | Element::Carbon
-                    | Element::Nitrogen
-                    | Element::Oxygen
-                    | Element::Phosphorus
-                    | Element::Sulfur
+                atom.kind,
+                AtomKind::Wildcard
+                    | AtomKind::Element(
+                        Element::Boron
+                            | Element::Carbon
+                            | Element::Nitrogen
+                            | Element::Oxygen
+                            | Element::Phosphorus
+                            | Element::Sulfur
+                    )
             )
         } else {
             matches!(
-                atom.element,
-                Element::Boron
-                    | Element::Carbon
-                    | Element::Nitrogen
-                    | Element::Oxygen
-                    | Element::Phosphorus
-                    | Element::Sulfur
-                    | Element::Fluorine
-                    | Element::Chlorine
-                    | Element::Bromine
-                    | Element::Iodine
+                atom.kind,
+                AtomKind::Wildcard
+                    | AtomKind::Element(
+                        Element::Boron
+                            | Element::Carbon
+                            | Element::Nitrogen
+                            | Element::Oxygen
+                            | Element::Phosphorus
+                            | Element::Sulfur
+                            | Element::Fluorine
+                            | Element::Chlorine
+                            | Element::Bromine
+                            | Element::Iodine
+                    )
             )
         };
-        let inferred = atom.element.implicit_hydrogens(self.bond_sum(i));
+        let inferred = inferred_hydrogens(&atom, self.bond_sum(i));
         let hydrogens_inferred = atom.hydrogens.is_none() || atom.hydrogens == inferred;
         // A lowercase atom without brackets gets a double bond in its ring
         // before a hydrogen. So pyrrole's nitrogen must be `[nH]`.
@@ -286,6 +290,14 @@ impl<'m> Graph<'m> {
             && double_agrees;
         !plain
     }
+}
+
+/// Returns the implicit hydrogen count that a reader infers for a neutral
+/// atom without brackets, or `None` if it infers no count. A wildcard
+/// without brackets has no hydrogens.
+fn inferred_hydrogens(atom: &Atom, bond_sum: u8) -> Option<u8> {
+    atom.element()
+        .map_or(Some(0), |element| element.implicit_hydrogens(bond_sum))
 }
 
 /// The bonds that are written as aromatic, between lowercase atoms.
@@ -356,15 +368,18 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
         let (id, (a, b)) = (bond.id(), bond.atoms());
         let has_form = |id: AtomId| {
             matches!(
-                molecule.atom(id).element,
-                Element::Boron
-                    | Element::Carbon
-                    | Element::Nitrogen
-                    | Element::Oxygen
-                    | Element::Phosphorus
-                    | Element::Sulfur
-                    | Element::Selenium
-                    | Element::Arsenic
+                molecule.atom(id).kind,
+                AtomKind::Wildcard
+                    | AtomKind::Element(
+                        Element::Boron
+                            | Element::Carbon
+                            | Element::Nitrogen
+                            | Element::Oxygen
+                            | Element::Phosphorus
+                            | Element::Sulfur
+                            | Element::Selenium
+                            | Element::Arsenic
+                    )
             )
         };
         if !(has_form(a) && has_form(b) && molecule.ring_system_of(id).is_some()) {
@@ -534,7 +549,7 @@ impl Digits {
 
 fn write_atom(out: &mut String, graph: &Graph<'_>, aromatic: &Aromatic, walk: &Walk, i: usize) {
     let atom = graph.atom(i);
-    let symbol = atom.element.symbol();
+    let symbol = atom.symbol();
     let lowercase = aromatic.atoms[i];
     let write_symbol = |out: &mut String| {
         if lowercase {
@@ -588,7 +603,10 @@ fn chirality(graph: &Graph<'_>, walk: &Walk, i: usize, hydrogens: u8) -> Option<
         .written_neighbours(i)
         .map(|n| Neighbour::Atom(graph.ids[n]))
         .collect();
-    let has_lone_pair = matches!(graph.atom(i).element.group().number(), 15 | 16);
+    let has_lone_pair = graph
+        .atom(i)
+        .element()
+        .is_some_and(|element| matches!(element.group().number(), 15 | 16));
     let unwritten = match (order.len(), hydrogens) {
         (4, 0) => None,
         (3, 1) => Some(Neighbour::Hydrogen),

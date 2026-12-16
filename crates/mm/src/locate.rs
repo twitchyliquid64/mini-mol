@@ -234,7 +234,7 @@ impl<'m> Rings<'m> {
     fn atoms(&self) -> impl Iterator<Item = (String, AtomId)> + '_ {
         self.numbered.iter().flat_map(move |(name, numbering)| {
             numbering.locants.iter().map(move |(label, id)| {
-                let symbol = self.mol.atom(id).element.symbol();
+                let symbol = self.mol.atom(id).symbol();
                 (format!("{name}.{symbol}{label}"), id)
             })
         })
@@ -280,7 +280,7 @@ impl<'m> Rings<'m> {
                 ));
             }
         };
-        let element = self.mol.atom(id).element.symbol();
+        let element = self.mol.atom(id).symbol();
         if symbol.is_empty() || symbol.eq_ignore_ascii_case(element) {
             Ok(id)
         } else {
@@ -335,7 +335,7 @@ fn located(mol: &Molecule, locants: &[String]) -> Result<String, String> {
     let width = width.max(10);
     let mut out = String::new();
     for (locant, id) in found {
-        let symbol = mol.atom(id).element.symbol();
+        let symbol = mol.atom(id).symbol();
         out += &format!("{locant:<width$}{symbol}#{}\n", id.index() + 1);
     }
     Ok(out)

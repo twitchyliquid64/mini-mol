@@ -133,7 +133,7 @@ pub fn guess_bonds(
         .zip(&states)
         .map(|(&element, state)| {
             builder.add_atom(Atom {
-                element,
+                kind: element.into(),
                 charge: state.charge,
                 isotope: None,
                 hydrogens: Some(0),

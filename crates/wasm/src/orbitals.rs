@@ -290,16 +290,17 @@ impl Calculation {
         let positions: Vec<Point3> = facing.as_slice().to_vec();
         let atoms = Json::array(molecule.atoms().map(|atom| {
             let id = atom.id();
+            let element = atom.element().expect("a conformer has no wildcard atom");
             let at = positions[id.index()];
             let charge = charges[id];
             Json::object([
                 ("index", id.index().into()),
-                ("symbol", atom.element.symbol().into()),
+                ("symbol", atom.symbol().into()),
                 ("x", at.x.into()),
                 ("y", at.y.into()),
                 ("z", at.z.into()),
-                ("radius", atom.element.van_der_waals_radius().into()),
-                ("colour", Rgb::of(atom.element).css().into()),
+                ("radius", element.van_der_waals_radius().into()),
+                ("colour", Rgb::of(element).css().into()),
                 ("charge", charge.into()),
                 (
                     "chargeColour",

@@ -114,12 +114,12 @@ fn seed(molecule: &Molecule) -> AtomMap<Kind> {
             .sum();
         let counts = hydrogens + bonds;
         let carbon = matches!(
-            atom.element,
-            Element::Carbon | Element::Silicon | Element::Germanium
+            atom.element(),
+            Some(Element::Carbon | Element::Silicon | Element::Germanium)
         );
         let nitrogen = matches!(
-            atom.element,
-            Element::Nitrogen | Element::Phosphorus | Element::Arsenic
+            atom.element(),
+            Some(Element::Nitrogen | Element::Phosphorus | Element::Arsenic)
         );
         match (atom.charge, counts) {
             (0, 0x0102) if carbon => Kind::CarbonDouble,
@@ -127,7 +127,7 @@ fn seed(molecule: &Molecule) -> AtomMap<Kind> {
             (0, 0x0101) if nitrogen => Kind::NitrogenDouble,
             (-1, 0x0002) if nitrogen => Kind::NitrogenAnion,
             (1, 0x0102) if nitrogen => Kind::NitrogenCation,
-            (1, 0x0101) if atom.element == Element::Oxygen => Kind::OxygenCation,
+            (1, 0x0101) if atom.is(Element::Oxygen) => Kind::OxygenCation,
             _ => Kind::Other,
         }
     })
@@ -205,7 +205,7 @@ fn parts(molecule: &Molecule, kinds: &AtomMap<Kind>) -> (AtomMap<usize>, usize) 
 /// The hydrogen counts of `molecule` must be known.
 pub(super) fn fractions(molecule: &Molecule) -> AtomMap<Fraction> {
     let mut fractions = AtomMap::from_fn(molecule, |id| {
-        Fraction::whole(molecule.atom(id).element.atomic_number())
+        Fraction::whole(molecule.atom(id).atomic_number())
     });
     let mut kinds = seed(molecule);
     if kinds
@@ -234,7 +234,7 @@ pub(super) fn fractions(molecule: &Molecule) -> AtomMap<Fraction> {
             .neighbours()
             .filter(|neighbour| parts[neighbour.id()] == part)
             .fold((0, 0), |(sum, n), neighbour| {
-                (sum + i32::from(neighbour.element.atomic_number()), n + 1)
+                (sum + i32::from(neighbour.atomic_number()), n + 1)
             });
         fractions[id] = Fraction {
             numerator,
@@ -260,7 +260,7 @@ pub(super) fn fractions(molecule: &Molecule) -> AtomMap<Fraction> {
             .filter(|(bond, neighbour)| order(bond.order()) > 1 && parts[neighbour.id()] == part)
             .map(|(bond, neighbour)| {
                 let extra = i32::try_from(order(bond.order()) - 1).expect("a bond order is small");
-                extra * i32::from(neighbour.element.atomic_number())
+                extra * i32::from(neighbour.atomic_number())
             })
             .sum::<i32>();
     }

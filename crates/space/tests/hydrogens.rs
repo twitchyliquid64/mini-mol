@@ -75,9 +75,9 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
         let kept = builder.append(full, |atom| {
             let hydrogens = atom
                 .neighbours()
-                .filter(|n| n.element == Element::Hydrogen)
+                .filter(|n| n.is(Element::Hydrogen))
                 .count() as u8;
-            (atom.element != Element::Hydrogen).then_some(mm_core::Atom {
+            (!atom.is(Element::Hydrogen)).then_some(mm_core::Atom {
                 hydrogens: Some(hydrogens),
                 ..*atom
             })
@@ -106,7 +106,10 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
         // The original atoms keep their positions and their ids.
         for atom in heavy.atoms() {
             assert_eq!(all.position(atom.id()), conformer.position(atom.id()));
-            assert_eq!(all.molecule().atom(atom.id()).element, atom.element);
+            assert_eq!(
+                all.molecule().atom(atom.id()).element().unwrap(),
+                atom.element().unwrap()
+            );
         }
         // If the bonds of its parent fix the position of a hydrogen, the
         // hydrogen is within 0.2 Å of a component hydrogen on that atom.
@@ -128,7 +131,7 @@ fn hydrogens_put_back_on_a_component_are_near_where_it_had_them() {
                 .unwrap();
             let nearest = old_parent
                 .neighbours()
-                .filter(|n| n.element == Element::Hydrogen)
+                .filter(|n| n.is(Element::Hydrogen))
                 .map(|n| ideal.position(n.id()).distance(all.position(hydrogen.id())))
                 .fold(f64::INFINITY, f64::min);
             let name = component.atom_name(old_parent.id());

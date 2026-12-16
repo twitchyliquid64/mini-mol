@@ -99,13 +99,16 @@ impl System {
     pub fn new(all_atom: AllAtom<'_>) -> Result<System, NotComputed> {
         let molecule = all_atom.molecule();
         let ids: Vec<AtomId> = molecule.atoms().map(|atom| atom.id()).collect();
-        let elements: Vec<Element> = molecule.atoms().map(|atom| atom.element).collect();
+        let elements: Vec<Element> = molecule
+            .atoms()
+            .map(|atom| atom.element().expect("a conformer has no wildcard atom"))
+            .collect();
         let nuclei: Vec<Nucleus> = molecule
             .atoms()
             .map(|atom| {
                 let at: [f64; 3] = all_atom.position(atom.id()).into();
                 Nucleus {
-                    charge: f64::from(atom.element.atomic_number()),
+                    charge: f64::from(atom.atomic_number()),
                     at: at.map(|x| x / BOHR),
                 }
             })

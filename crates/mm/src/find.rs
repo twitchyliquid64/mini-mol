@@ -77,7 +77,7 @@ fn describe(query: &Query, molecule: &Molecule, options: MatchOptions) -> String
         let atoms: Vec<String> = found
             .atoms()
             .iter()
-            .map(|&id| format!("{}#{}", molecule.atom(id).element.symbol(), id.index() + 1))
+            .map(|&id| format!("{}#{}", molecule.atom(id).symbol(), id.index() + 1))
             .collect();
         format!("  {}\n", atoms.join(" "))
     });

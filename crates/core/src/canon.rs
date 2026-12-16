@@ -377,7 +377,7 @@ fn assemble(graph: &Graph, best: &Leaf, orders: &[BondOrder], aromatic: &[BondId
         .map(|label| {
             let label = label.expect("the ranks are a permutation");
             b.add_atom(Atom {
-                element: label.element,
+                kind: label.kind,
                 charge: label.charge,
                 isotope: label.isotope,
                 hydrogens: label.hydrogens,

@@ -22,7 +22,7 @@ fn counts(mol: &Molecule) -> BTreeMap<String, u32> {
     let mut counts = BTreeMap::new();
     for atom in mol.atoms() {
         *counts
-            .entry(atom.element.symbol().to_ascii_uppercase())
+            .entry(atom.symbol().to_ascii_uppercase())
             .or_default() += 1;
     }
     counts
@@ -72,7 +72,7 @@ fn glycine() {
     // Find the carboxyl carbon by its PDB name. It has a double bond to O and
     // a single bond to OXT.
     let c = mol.atom(gly.atom("C").unwrap());
-    assert_eq!(c.element, Element::Carbon);
+    assert_eq!(c.element().unwrap(), Element::Carbon);
     let mut neighbours: Vec<_> = c
         .bonds()
         .map(|(bond, atom)| (gly.atom_name(atom.id()), bond.order()))
@@ -88,9 +88,12 @@ fn glycine() {
     );
 
     // Every heavy atom has a normal valence when its hydrogen atoms count.
-    for atom in mol.atoms().filter(|a| a.element != Element::Hydrogen) {
+    for atom in mol.atoms().filter(|a| !a.is(Element::Hydrogen)) {
         assert!(
-            atom.element.normal_valences().contains(&atom.bond_sum()),
+            atom.element()
+                .unwrap()
+                .normal_valences()
+                .contains(&atom.bond_sum()),
             "{}",
             gly.atom_name(atom.id())
         );
@@ -103,7 +106,7 @@ fn water() {
     let hoh = component(HOH);
     let o = hoh.molecule().atom(hoh.atom("O").unwrap());
     assert_eq!(o.degree(), 2);
-    assert!(o.neighbours().all(|a| a.element == Element::Hydrogen));
+    assert!(o.neighbours().all(|a| a.is(Element::Hydrogen)));
 }
 
 #[test]
@@ -116,7 +119,7 @@ fn chloride_is_one_charged_atom_with_no_bonds() {
     assert_eq!(mol.len(), 1);
     assert_eq!(mol.bonds().len(), 0);
     let atom = mol.atom(cl.atom("CL").unwrap());
-    assert_eq!(atom.element, Element::Chlorine);
+    assert_eq!(atom.element().unwrap(), Element::Chlorine);
     assert_eq!(atom.charge, -1);
 }
 
@@ -124,10 +127,7 @@ fn chloride_is_one_charged_atom_with_no_bonds() {
 fn benzene_is_a_kekule_ring() {
     let bnz = component(BNZ);
     let mol = bnz.molecule();
-    let carbons: Vec<_> = mol
-        .atoms()
-        .filter(|a| a.element == Element::Carbon)
-        .collect();
+    let carbons: Vec<_> = mol.atoms().filter(|a| a.is(Element::Carbon)).collect();
     assert_eq!(carbons.len(), 6);
     for c in &carbons {
         // Two ring neighbours and a hydrogen. One of the ring bonds is double.
@@ -172,7 +172,7 @@ fn arom_bonds_get_a_kekule_form() {
     assert_eq!(doubles, 3);
     assert!(
         mol.atoms()
-            .all(|a| a.bond_sum() == 4 || a.element == Element::Hydrogen)
+            .all(|a| a.bond_sum() == 4 || a.is(Element::Hydrogen))
     );
 }
 

@@ -4,10 +4,10 @@ use std::sync::OnceLock;
 
 use mm_algo::{fragment, neutralise};
 use mm_core::{
-    AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, UnknownHydrogens,
-    Winding,
+    AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, Winding,
 };
 
+use crate::RecogniseError;
 use crate::atoms::AminoAtom;
 use crate::chain::{Chain, Unit, chains, names};
 use crate::named::{Named, reference};
@@ -924,10 +924,11 @@ impl Chain<Residue> {
 ///
 /// # Errors
 ///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]).
-pub fn residues(mol: &Molecule) -> Result<Vec<Residue>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
+/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
+///   of any atom is unknown ([`Molecule::check_hydrogens`]).
+/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn residues(mol: &Molecule) -> Result<Vec<Residue>, RecogniseError> {
+    crate::check(mol)?;
     Ok(find_residues(mol))
 }
 
@@ -995,10 +996,11 @@ pub(crate) fn find_residues(mol: &Molecule) -> Vec<Residue> {
 ///
 /// # Errors
 ///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]).
-pub fn peptides(mol: &Molecule) -> Result<Vec<Peptide>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
+/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
+///   of any atom is unknown ([`Molecule::check_hydrogens`]).
+/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn peptides(mol: &Molecule) -> Result<Vec<Peptide>, RecogniseError> {
+    crate::check(mol)?;
     Ok(find_peptides(mol))
 }
 
@@ -1041,12 +1043,10 @@ fn units(mol: &Molecule) -> Vec<Backbone> {
             let sp3 = ca
                 .bonds()
                 .all(|(bond, _)| bond.order() == BondOrder::Single);
-            if ca.element != Element::Carbon || !sp3 {
+            if !ca.is(Element::Carbon) || !sp3 {
                 return None;
             }
-            let n = ca
-                .heavy_neighbours()
-                .find(|to| to.element == Element::Nitrogen)?;
+            let n = ca.heavy_neighbours().find(|to| to.is(Element::Nitrogen))?;
             let (c, o) = ca
                 .heavy_neighbours()
                 .find_map(|c| Some((c, carbonyl_oxygen(c, ca)?)))?;
@@ -1063,7 +1063,7 @@ fn units(mol: &Molecule) -> Vec<Backbone> {
 /// Returns the oxygen double bonded to `c`, if `c` is the carbonyl carbon
 /// of a residue whose α carbon is `ca`.
 fn carbonyl_oxygen<'m>(c: AtomRef<'m>, ca: AtomRef<'m>) -> Option<AtomRef<'m>> {
-    if c.element != Element::Carbon || c.hydrogen_count() != 0 {
+    if !c.is(Element::Carbon) || c.hydrogen_count() != 0 {
         return None;
     }
     let mut oxygen = None;
@@ -1073,13 +1073,13 @@ fn carbonyl_oxygen<'m>(c: AtomRef<'m>, ca: AtomRef<'m>) -> Option<AtomRef<'m>> {
             continue;
         }
         match bond.order() {
-            BondOrder::Double if to.element == Element::Oxygen && oxygen.is_none() => {
+            BondOrder::Double if to.is(Element::Oxygen) && oxygen.is_none() => {
                 oxygen = Some(to);
             }
             BondOrder::Single
                 if matches!(
-                    to.element,
-                    Element::Oxygen | Element::Nitrogen | Element::Sulfur
+                    to.element(),
+                    Some(Element::Oxygen | Element::Nitrogen | Element::Sulfur)
                 ) =>
             {
                 others += 1;
@@ -1118,8 +1118,8 @@ impl Side {
             atoms.push(id);
             let atom = mol.atom(id);
             for to in atom.neighbours() {
-                let bridge = atom.element == Element::Sulfur
-                    && to.element == Element::Sulfur
+                let bridge = atom.is(Element::Sulfur)
+                    && to.is(Element::Sulfur)
                     && to.heavy_neighbours().count() > 1;
                 if !seen[to.id()] && !backbone[to.id()] && !bridge {
                     seen[to.id()] = true;
@@ -1251,7 +1251,7 @@ fn as_stated(kind: SideChain, stated: &Molecule, side: &[AtomId]) -> SideChain {
     let with_hydrogen = side
         .iter()
         .map(|&id| stated.atom(id))
-        .filter(|atom| atom.element == Element::Nitrogen && atom.hydrogen_count() > 0)
+        .filter(|atom| atom.is(Element::Nitrogen) && atom.hydrogen_count() > 0)
         .count();
     SideChain::Variant(match with_hydrogen {
         2 => Variant::HisProtonated,
@@ -1378,7 +1378,7 @@ fn chirality(mol: &Molecule, unit: &Backbone, roots: &[AtomId]) -> Chirality {
     };
     let hydrogen = ca
         .neighbours()
-        .find(|to| to.element == Element::Hydrogen)
+        .find(|to| to.is(Element::Hydrogen))
         .map_or(Neighbour::Hydrogen, |to| Neighbour::Atom(to.id()));
     let order = [hydrogen, unit.c.into(), root.into(), unit.n.into()];
     match stated.winding_of(order) {
@@ -1399,7 +1399,7 @@ fn n_end(
 ) -> (End<NCap>, bool) {
     let n = mol.atom(unit.n);
     let is_methyl = |atom: AtomRef<'_>| {
-        atom.element == Element::Carbon
+        atom.is(Element::Carbon)
             && atom.hydrogen_count() == 3
             && atom.heavy_neighbours().count() == 1
     };
@@ -1432,9 +1432,7 @@ fn c_end(
     match others.next() {
         None => End::Open,
         // An oxygen with no other heavy neighbour is the acid OH.
-        Some(to) if to.element == Element::Oxygen && to.heavy_neighbours().count() == 1 => {
-            End::Free
-        }
+        Some(to) if to.is(Element::Oxygen) && to.heavy_neighbours().count() == 1 => End::Free,
         Some(to) if units.iter().any(|other| other.n == to.id()) => End::Peptide,
         Some(to) => capped(mol, to.id(), unit.c, backbone, &caps().1),
     }

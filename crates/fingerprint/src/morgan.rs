@@ -360,22 +360,22 @@ pub(crate) fn connectivity_invariants(molecule: &Molecule, ring_membership: bool
             let hydrogens = atom.hydrogens.unwrap_or(0);
             let explicit_hydrogens = atom
                 .neighbours()
-                .filter(|n| n.element == Element::Hydrogen)
+                .filter(|n| n.is(Element::Hydrogen))
                 .count();
-            let mass = atom
-                .isotope
-                .map_or(atom.element.standard_weight(), |number| {
-                    atom.element
-                        .isotope_mass(number)
-                        .unwrap_or(f64::from(number))
-                });
             // RDKit converts the difference to an integer, which truncates
-            // towards zero.
-            let delta_mass = (mass - atom.element.standard_weight()) as i32;
+            // towards zero. A wildcard has the mass 0 and the difference 0.
+            // Its isotope is a label, not a mass.
+            let delta_mass = atom.element().map_or(0, |element| {
+                let weight = element.standard_weight();
+                let mass = atom.isotope.map_or(weight, |number| {
+                    element.isotope_mass(number).unwrap_or(f64::from(number))
+                });
+                (mass - weight) as i32
+            });
             let ring = (ring_membership && atom.is_in_ring()).then_some(1);
             hash::sequence(
                 [
-                    u32::from(atom.element.atomic_number()),
+                    u32::from(atom.atomic_number()),
                     atom.degree() as u32 + u32::from(hydrogens),
                     u32::from(hydrogens) + explicit_hydrogens as u32,
                     i32::from(atom.charge) as u32,

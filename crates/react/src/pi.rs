@@ -290,9 +290,7 @@ pub fn dienes(reactant: &Reactant) -> Vec<Diene> {
         .bonds()
         .filter(|bond| {
             let (b, c) = bond.ends();
-            bond.order() == BondOrder::Single
-                && b.element == Element::Carbon
-                && c.element == Element::Carbon
+            bond.order() == BondOrder::Single && b.is(Element::Carbon) && c.is(Element::Carbon)
         })
         .flat_map(|single| {
             let (b, c) = single.ends();
@@ -310,8 +308,8 @@ pub fn dienes(reactant: &Reactant) -> Vec<Diene> {
 fn is_alkene(bond: BondRef<'_>) -> bool {
     let (a, b) = bond.ends();
     bond.order() == BondOrder::Double
-        && a.element == Element::Carbon
-        && b.element == Element::Carbon
+        && a.is(Element::Carbon)
+        && b.is(Element::Carbon)
         && !bond.in_aromatic_ring(Aromaticity::default())
 }
 

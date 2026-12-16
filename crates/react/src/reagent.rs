@@ -502,21 +502,26 @@ static KNOWN: LazyLock<Vec<(KnownReagent, Molecule, &'static [ReagentRole])>> =
 
 /// Returns `true` for a metal of group 1 or group 2.
 fn is_ionic_metal(atom: AtomRef<'_>) -> bool {
-    atom.element.is_metal() && matches!(atom.element.group().number(), 1 | 2)
+    atom.element()
+        .is_some_and(|element| element.is_metal() && matches!(element.group().number(), 1 | 2))
 }
 
 /// Returns `true` if the bond from `metal` to `other` is ionic.
 fn is_ionic(metal: AtomRef<'_>, other: AtomRef<'_>) -> bool {
     is_ionic_metal(metal)
-        && match other.element {
-            Element::Nitrogen
-            | Element::Oxygen
-            | Element::Sulfur
-            | Element::Fluorine
-            | Element::Chlorine
-            | Element::Bromine
-            | Element::Iodine => true,
-            Element::Carbon => !matches!(metal.element, Element::Lithium | Element::Magnesium),
+        && match other.element() {
+            Some(
+                Element::Nitrogen
+                | Element::Oxygen
+                | Element::Sulfur
+                | Element::Fluorine
+                | Element::Chlorine
+                | Element::Bromine
+                | Element::Iodine,
+            ) => true,
+            Some(Element::Carbon) => {
+                !matches!(metal.element(), Some(Element::Lithium | Element::Magnesium))
+            }
             _ => false,
         }
 }
@@ -569,7 +574,7 @@ fn ionised(molecule: &Molecule) -> Molecule {
     let count: i8 = molecule.atoms().map(hydrides).sum();
     (0..count).for_each(|_| {
         b.add_atom(Atom {
-            element: Element::Hydrogen,
+            kind: Element::Hydrogen.into(),
             charge: -1,
             isotope: None,
             hydrogens: Some(0),
@@ -593,8 +598,7 @@ fn hydrides(atom: AtomRef<'_>) -> i8 {
 fn spectators(ions: &Molecule) -> AtomMap<bool> {
     let mut spectator = AtomMap::new(ions, false);
     let grignard = ions.atoms().any(|atom| {
-        atom.element == Element::Magnesium
-            && atom.neighbours().any(|to| to.element == Element::Carbon)
+        atom.is(Element::Magnesium) && atom.neighbours().any(|to| to.is(Element::Carbon))
     });
     components(ions)
         .into_iter()
@@ -605,10 +609,10 @@ fn spectators(ions: &Molecule) -> AtomMap<bool> {
                 .sum();
             let quaternary = |id: AtomId| {
                 let atom = ions.atom(id);
-                atom.element == Element::Nitrogen
+                atom.is(Element::Nitrogen)
                     && atom.charge == 1
                     && atom.degree() == 4
-                    && atom.neighbours().all(|to| to.element == Element::Carbon)
+                    && atom.neighbours().all(|to| to.is(Element::Carbon))
             };
             match atoms.as_slice() {
                 [only] if charge < 0 => grignard && is_halogen(ions.atom(*only)),
@@ -624,8 +628,8 @@ fn spectators(ions: &Molecule) -> AtomMap<bool> {
 /// Returns `true` for a fluorine, chlorine, bromine or iodine atom.
 fn is_halogen(atom: AtomRef<'_>) -> bool {
     matches!(
-        atom.element,
-        Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine
+        atom.element(),
+        Some(Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine)
     )
 }
 
@@ -649,7 +653,7 @@ fn derived_roles(molecule: &CheckedMolecule) -> Vec<ReagentRole> {
                 && molecule
                     .atom(base.atom())
                     .neighbours()
-                    .any(|to| matches!(to.element, Element::Lithium | Element::Magnesium))
+                    .any(|to| matches!(to.element(), Some(Element::Lithium | Element::Magnesium)))
         })
         .map(|_| ReagentRole::Nucleophile {
             strength: Strength::Strong,
@@ -681,11 +685,11 @@ fn is_bulky(atom: AtomRef<'_>) -> bool {
     // other than `atom`.
     let branches: Vec<usize> = atom
         .heavy_neighbours()
-        .filter(|to| to.element == Element::Carbon)
+        .filter(|to| to.is(Element::Carbon))
         .map(|carbon| {
             carbon
                 .heavy_neighbours()
-                .filter(|to| *to != atom && to.element == Element::Carbon)
+                .filter(|to| *to != atom && to.is(Element::Carbon))
                 .count()
         })
         .collect();

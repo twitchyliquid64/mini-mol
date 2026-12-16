@@ -251,12 +251,12 @@ enum Class {
 
 /// Returns the class of `atom`, or `None` if it is not carbon.
 fn class(atom: AtomRef<'_>) -> Option<Class> {
-    if atom.element != Element::Carbon {
+    if !atom.is(Element::Carbon) {
         return None;
     }
     let has = |order: BondOrder, carbon: bool| {
         atom.bonds()
-            .any(|(bond, to)| bond.order() == order && (to.element == Element::Carbon) == carbon)
+            .any(|(bond, to)| bond.order() == order && (to.is(Element::Carbon)) == carbon)
     };
     Some(match () {
         () if atom
@@ -276,7 +276,7 @@ fn class(atom: AtomRef<'_>) -> Option<Class> {
 fn saturated(atom: AtomRef<'_>, classes: &AtomMap<Option<Class>>, bridgehead: bool) -> Saturated {
     let carbons = atom
         .neighbours()
-        .filter(|to| to.element == Element::Carbon)
+        .filter(|to| to.is(Element::Carbon))
         .count();
     let adjacent = atom
         .neighbours()
@@ -290,7 +290,7 @@ fn saturated(atom: AtomRef<'_>, classes: &AtomMap<Option<Class>>, bridgehead: bo
                 Adjacent::CARBONYL
             }
             Some(_) => Adjacent::NONE,
-            None if to.element != Element::Hydrogen && to.lone_pairs().is_some_and(|n| n > 0) => {
+            None if !to.is(Element::Hydrogen) && to.lone_pairs().is_some_and(|n| n > 0) => {
                 Adjacent::HETEROATOM
             }
             None => Adjacent::NONE,
@@ -307,12 +307,12 @@ fn saturated(atom: AtomRef<'_>, classes: &AtomMap<Option<Class>>, bridgehead: bo
 
 fn has_triple_to_carbon(atom: AtomRef<'_>) -> bool {
     atom.bonds()
-        .any(|(bond, to)| bond.order() == BondOrder::Triple && to.element == Element::Carbon)
+        .any(|(bond, to)| bond.order() == BondOrder::Triple && to.is(Element::Carbon))
 }
 
 fn has_double_to_oxygen(atom: AtomRef<'_>) -> bool {
     atom.bonds()
-        .any(|(bond, to)| bond.order() == BondOrder::Double && to.element == Element::Oxygen)
+        .any(|(bond, to)| bond.order() == BondOrder::Double && to.is(Element::Oxygen))
 }
 
 /// Returns the bridgeheads of `mol`: the ends of each path of two or more

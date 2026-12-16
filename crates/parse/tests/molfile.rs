@@ -463,7 +463,10 @@ fn a_kekule_failure_names_the_atom_line() {
 #[test]
 fn a_file_without_m_end_ends_at_the_input() {
     let text = file(&[A("O", ZERO, PLAIN)], &[], &[]).replace("M  END\n", "");
-    assert_eq!(read(&text).atoms().next().unwrap().element, Element::Oxygen);
+    assert_eq!(
+        read(&text).atoms().next().unwrap().element().unwrap(),
+        Element::Oxygen
+    );
 }
 
 /// A 2D file of alanine with the centre (atom 2) at the origin and its

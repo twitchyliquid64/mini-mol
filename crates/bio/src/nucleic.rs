@@ -3,10 +3,9 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{
-    AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Ring, UnknownHydrogens,
-};
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Ring};
 
+use crate::RecogniseError;
 use crate::atoms::NucleotideAtom;
 use crate::chain::{Chain, Unit, chains, names};
 use crate::named::{Named, reference};
@@ -206,10 +205,11 @@ impl Chain<Nucleotide> {
 ///
 /// # Errors
 ///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of any atom is
-/// unknown ([`Molecule::check_hydrogens`]).
-pub fn nucleic_acids(mol: &Molecule) -> Result<Vec<NucleicAcid>, UnknownHydrogens> {
-    mol.check_hydrogens()?;
+/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
+///   of any atom is unknown ([`Molecule::check_hydrogens`]).
+/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn nucleic_acids(mol: &Molecule) -> Result<Vec<NucleicAcid>, RecogniseError> {
+    crate::check(mol)?;
     Ok(find_nucleic_acids(mol))
 }
 
@@ -225,7 +225,7 @@ pub(crate) fn find_nucleic_acids(mol: &Molecule) -> Vec<NucleicAcid> {
             let phosphorus = mol
                 .atom(unit.o3?)
                 .heavy_neighbours()
-                .find(|p| p.element == Element::Phosphorus)?;
+                .find(|p| p.is(Element::Phosphorus))?;
             phosphorus.heavy_neighbours().find_map(|o| {
                 units
                     .iter()
@@ -308,14 +308,14 @@ fn phosphate_names(mol: &Molecule, unit: &Placed) -> Vec<(NucleotideAtom, AtomId
     let phosphorus = unit.o5.and_then(|o5| {
         mol.atom(o5)
             .heavy_neighbours()
-            .find(|p| p.element == Element::Phosphorus)
+            .find(|p| p.is(Element::Phosphorus))
     });
     let Some(phosphorus) = phosphorus else {
         return Vec::new();
     };
     let mut oxygens: Vec<(bool, AtomId)> = phosphorus
         .bonds()
-        .filter(|(_, to)| to.element == Element::Oxygen && to.heavy_neighbours().count() == 1)
+        .filter(|(_, to)| to.is(Element::Oxygen) && to.heavy_neighbours().count() == 1)
         .map(|(bond, to)| (bond.order() != BondOrder::Double, to.id()))
         .collect();
     oxygens.sort();
@@ -340,7 +340,7 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
         .bonds()
         .iter()
         .all(|&bond| mol.bond(bond).order() == BondOrder::Single);
-    let is = |id: AtomId, element| mol.atom(id).element == element;
+    let is = |id: AtomId, element| mol.atom(id).is(element);
     let oxygens = atoms.iter().filter(|&&id| is(id, Element::Oxygen)).count();
     let carbons = atoms.iter().filter(|&&id| is(id, Element::Carbon)).count();
     if atoms.len() != 5 || !single || oxygens != 1 || carbons != 4 {
@@ -352,7 +352,7 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
     let on = |id: AtomId, element: Element| -> Option<AtomRef<'_>> {
         mol.atom(id)
             .heavy_neighbours()
-            .find(|to| to.element == element && !ring.contains(to.id()))
+            .find(|to| to.is(element) && !ring.contains(to.id()))
     };
 
     // Try both directions round the ring from the oxygen. 1′ is the carbon
@@ -374,7 +374,7 @@ fn unit(mol: &Molecule, ring: &Ring) -> Option<Placed> {
             o3: on(c3, Element::Oxygen).map(|o| o.id()),
             o5: c5
                 .heavy_neighbours()
-                .find(|to| to.element == Element::Oxygen)
+                .find(|to| to.is(Element::Oxygen))
                 .map(|o| o.id()),
             sugar: if o2.is_some() {
                 Sugar::Ribose

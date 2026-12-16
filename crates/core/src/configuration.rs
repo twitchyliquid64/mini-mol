@@ -405,7 +405,9 @@ impl Atom {
     /// assert_eq!(ion.unpaired_electrons(), 4);
     /// ```
     pub fn electron_configuration(&self) -> Option<Configuration> {
-        self.element.electron_configuration().ionised(self.charge)
+        self.element()?
+            .electron_configuration()
+            .ionised(self.charge)
     }
 }
 

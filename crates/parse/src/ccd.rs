@@ -175,6 +175,9 @@ impl Component {
             mm_space::ConformerError::NotForThisMolecule(e) => {
                 unreachable!("read with a position for each atom: {e}")
             }
+            mm_space::ConformerError::Wildcard(atom) => {
+                unreachable!("the reader makes each atom from an element: atom {atom}")
+            }
         })
     }
 
@@ -324,7 +327,7 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         };
 
         let atom = builder.add_atom(Atom {
-            element,
+            kind: element.into(),
             charge,
             isotope,
             hydrogens: Some(0),

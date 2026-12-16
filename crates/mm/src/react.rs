@@ -48,7 +48,7 @@ pub fn run(args: ReactArgs) -> ExitCode {
 /// Returns the element symbol and the one-based position of an atom, for
 /// example `C#2`.
 fn label(mol: &Molecule, id: AtomId) -> String {
-    format!("{}#{}", mol.atom(id).element.symbol(), id.index() + 1)
+    format!("{}#{}", mol.atom(id).symbol(), id.index() + 1)
 }
 
 /// Returns `title` and then one line for each item, or `title` and `none`

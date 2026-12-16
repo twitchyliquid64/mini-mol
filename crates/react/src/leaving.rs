@@ -304,16 +304,16 @@ fn classify(
     use Activation::{AfterProtonation, AsWritten};
     let others = || group.heavy_neighbours().filter(move |to| *to != carbon);
     let halide = group.degree() == 1;
-    Some(match group.element {
-        Element::Iodine if halide => (LeavingGroupKind::Iodide, AsWritten),
-        Element::Bromine if halide => (LeavingGroupKind::Bromide, AsWritten),
-        Element::Chlorine if halide => (LeavingGroupKind::Chloride, AsWritten),
+    Some(match group.element() {
+        Some(Element::Iodine) if halide => (LeavingGroupKind::Iodide, AsWritten),
+        Some(Element::Bromine) if halide => (LeavingGroupKind::Bromide, AsWritten),
+        Some(Element::Chlorine) if halide => (LeavingGroupKind::Chloride, AsWritten),
         // A fluorine of a CF₂ or CF₃ group does not leave. Each extra
         // fluorine makes the C–F bonds shorter and stronger.
-        Element::Fluorine if halide && fluorines(carbon) == 1 => {
+        Some(Element::Fluorine) if halide && fluorines(carbon) == 1 => {
             (LeavingGroupKind::Fluoride, AsWritten)
         }
-        Element::Oxygen if group.charge > 0 => {
+        Some(Element::Oxygen) if group.charge > 0 => {
             let kind = match group.hydrogen_count() {
                 0 => LeavingGroupKind::Ether,
                 1 => LeavingGroupKind::Alcohol,
@@ -321,12 +321,11 @@ fn classify(
             };
             (kind, AsWritten)
         }
-        Element::Oxygen => {
-            if let Some(sulfur) =
-                others().find(|to| to.element == Element::Sulfur && oxo_count(*to) >= 2)
+        Some(Element::Oxygen) => {
+            if let Some(sulfur) = others().find(|to| to.is(Element::Sulfur) && oxo_count(*to) >= 2)
             {
                 (sulfonyl_kind(sulfur, group), AsWritten)
-            } else if others().any(|to| to.element == Element::Phosphorus && has_oxo(to)) {
+            } else if others().any(|to| to.is(Element::Phosphorus) && has_oxo(to)) {
                 (LeavingGroupKind::Phosphate, AsWritten)
             } else if group.charge < 0 {
                 return None;
@@ -343,29 +342,27 @@ fn classify(
         }
         // A sulfonium ion has three carbon neighbours. A sulfoxide written
         // as S⁺–O⁻ is not a sulfonium ion.
-        Element::Sulfur
+        Some(Element::Sulfur)
             if group.charge > 0
                 && group.degree() == 3
-                && group.neighbours().all(|to| to.element == Element::Carbon) =>
+                && group.neighbours().all(|to| to.is(Element::Carbon)) =>
         {
             (LeavingGroupKind::Sulfide, AsWritten)
         }
         // An ammonium ion with only carbon neighbours: a tetraalkylammonium
         // ion, or an amine with a hydrogen on its nitrogen. An amine oxide
         // is not an ammonium ion.
-        Element::Nitrogen
+        Some(Element::Nitrogen)
             if group.charge > 0
                 && group.heavy_neighbours().count() + group.hydrogen_count() == 4
-                && group
-                    .heavy_neighbours()
-                    .all(|to| to.element == Element::Carbon) =>
+                && group.heavy_neighbours().all(|to| to.is(Element::Carbon)) =>
         {
             (LeavingGroupKind::Amine, AsWritten)
         }
         // A nitrogen in an aromatic ring, as in an N-alkyl imidazole or a
         // nucleoside, is not an amine. Its bonds are single in some Kekulé
         // forms, so test the ring.
-        Element::Nitrogen
+        Some(Element::Nitrogen)
             if group.charge == 0
                 && !group.in_aromatic_ring(Aromaticity::default())
                 && group
@@ -383,7 +380,7 @@ fn classify(
 fn fluorines(carbon: AtomRef<'_>) -> usize {
     carbon
         .neighbours()
-        .filter(|to| to.element == Element::Fluorine)
+        .filter(|to| to.is(Element::Fluorine))
         .count()
 }
 
@@ -391,18 +388,13 @@ fn fluorines(carbon: AtomRef<'_>) -> usize {
 /// triflate, a sulfate or another sulfonate.
 fn sulfonyl_kind(sulfur: AtomRef<'_>, oxygen: AtomRef<'_>) -> LeavingGroupKind {
     let trifluoromethyl = sulfur.neighbours().any(|to| {
-        to.element == Element::Carbon
-            && to
-                .neighbours()
-                .filter(|f| f.element == Element::Fluorine)
-                .count()
-                == 3
+        to.is(Element::Carbon) && to.neighbours().filter(|f| f.is(Element::Fluorine)).count() == 3
     });
     // A second oxygen with a single bond, which is not an oxo group written
     // as S⁺–O⁻.
     let sulfate = sulfur.bonds().any(|(bond, to)| {
         to != oxygen
-            && to.element == Element::Oxygen
+            && to.is(Element::Oxygen)
             && bond.order() == BondOrder::Single
             && !(to.charge < 0 && sulfur.charge > 0)
     });
@@ -468,7 +460,7 @@ fn anti_hydrogen<'m>(
         Some(Neighbour::Hydrogen)
     } else {
         beta.neighbours()
-            .find(|to| to.element == Element::Hydrogen)
+            .find(|to| to.is(Element::Hydrogen))
             .map(|to| Neighbour::Atom(to.id()))
     };
     // The face of the ring that `substituent` of `atom` is on, as a winding.

@@ -44,9 +44,11 @@
 //!
 //! Hydrogens can be explicit or implicit, but every hydrogen count must
 //! be known. If any count is unknown, each function that recognises
-//! something returns [`UnknownHydrogens`](mm_core::UnknownHydrogens). To
-//! give a hand-made molecule its counts, build it with
-//! [`Hydrogens::Infer`](mm_core::Hydrogens::Infer).
+//! something returns [`RecogniseError::UnknownHydrogens`]. To give a
+//! hand-made molecule its counts, build it with
+//! [`Hydrogens::Infer`](mm_core::Hydrogens::Infer). These functions also
+//! refuse a molecule with a wildcard atom
+//! ([`RecogniseError::Wildcard`]).
 //!
 //! The reference molecules distinguish tautomers. They include both
 //! tautomers of the imidazole ring of histidine and of the guanidine
@@ -69,8 +71,8 @@
 //! - **By the atoms.** [`peptides`] and [`nucleic_acids`] accept the
 //!   molecule of the structure, as for any other molecule. If a residue
 //!   lacks atoms, the atom at the break has an unknown hydrogen count, and
-//!   the functions return
-//!   [`UnknownHydrogens`](mm_core::UnknownHydrogens) with that atom.
+//!   the functions return [`RecogniseError::UnknownHydrogens`] with that
+//!   atom.
 //!
 //! # What the crate recognises
 //!
@@ -131,6 +133,8 @@
 //! - The crate does not recognise branched or hydroxy fatty acids, ether
 //!   lipids, sphingolipids, waxes or cardiolipin.
 
+use mm_core::{AtomId, Molecule, UnknownHydrogens};
+
 mod amino;
 mod atoms;
 pub mod build;
@@ -155,6 +159,33 @@ pub use nucleic::{NucleicAcid, Nucleobase, Nucleotide, Sugar, nucleic_acids};
 pub use sugar::{
     Anomer, Carbonyl, Glycosidic, Monosaccharide, RingForm, Saccharide, SugarName, saccharides,
 };
+
+/// The reason that a recognition function ([`classify`], [`residues`],
+/// [`peptides`], [`nucleic_acids`], [`saccharides`] or [`lipid`]) cannot
+/// examine a molecule.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RecogniseError {
+    /// The hydrogen count of one or more atoms is not known
+    /// ([`Molecule::check_hydrogens`]).
+    #[error(transparent)]
+    UnknownHydrogens(#[from] UnknownHydrogens),
+    /// The molecule has a wildcard atom. A wildcard has no element, so the
+    /// functions cannot compare it with the atoms of a residue, a sugar or
+    /// a lipid. The value is the id of the first wildcard atom.
+    #[error("atom {0} is a wildcard atom, and recognition needs an element for each atom")]
+    Wildcard(AtomId),
+}
+
+/// Returns an error if `mol` has an unknown hydrogen count or a wildcard
+/// atom. Each recognition function calls this function first.
+pub(crate) fn check(mol: &Molecule) -> Result<(), RecogniseError> {
+    mol.check_hydrogens()?;
+    mol.atoms()
+        .find(|atom| atom.is_wildcard())
+        .map_or(Ok(()), |wildcard| {
+            Err(RecogniseError::Wildcard(wildcard.id()))
+        })
+}
 
 /// Runs the README's examples as tests. They run here because this crate
 /// has every other crate of the workspace as a dev-dependency.

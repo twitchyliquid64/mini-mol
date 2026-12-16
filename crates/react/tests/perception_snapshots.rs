@@ -153,7 +153,7 @@ fn snapshot_path() -> PathBuf {
 
 /// Returns an atom as its element and its place in the SMILES.
 fn atom(mol: &Molecule, id: AtomId) -> String {
-    format!("{}{}", mol.atom(id).element, id.index())
+    format!("{}{}", mol.atom(id).symbol(), id.index())
 }
 
 fn strength(strength: Strength) -> &'static str {

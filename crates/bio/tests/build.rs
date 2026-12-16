@@ -115,7 +115,7 @@ fn built_atoms_are_found_by_name() {
     let built = peptide("GS", PeptideOptions::default());
     let (mol, chain) = (&built.molecule, &built.chain);
     let oxygen = chain.atom(2, AminoAtom::OG).unwrap();
-    assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
+    assert!(mol.atom(oxygen).is(Element::Oxygen));
     assert_eq!(mol.atom(oxygen).hydrogens, Some(1));
     // Check the peptide bond and the ends.
     let (c, n) = (chain.atom(1, AminoAtom::C), chain.atom(2, AminoAtom::N));
@@ -307,7 +307,7 @@ fn strand_atoms_are_found_by_name() {
     use NucleotideAtom::{O3Prime, O5Prime, OP1, OP2, OP3, P};
     assert_eq!(chain.atom(1, P), None);
     let p = chain.atom(2, P).unwrap();
-    assert_eq!(mol.atom(p).element, Element::Phosphorus);
+    assert!(mol.atom(p).is(Element::Phosphorus));
     for (position, oxygen) in [(1, O3Prime), (2, O5Prime)] {
         let oxygen = chain.atom(position, oxygen).unwrap();
         assert!(mol.bond_between(p, oxygen).is_some());

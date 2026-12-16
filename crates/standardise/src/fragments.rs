@@ -176,11 +176,11 @@ impl Size {
         };
         Size {
             organic: options.fragment_choice == FragmentChoice::PreferOrganic
-                && atoms().any(|atom| atom.element == Element::Carbon),
+                && atoms().any(|atom| atom.is(Element::Carbon)),
             atoms: atoms().map(|atom| 1 + usize::from(hydrogens(atom))).sum(),
             weight: atoms()
                 .map(|atom| {
-                    1000 * i64::from(atom.element.atomic_number())
+                    1000 * i64::from(atom.atomic_number())
                         + 10 * i64::from(atom.isotope.unwrap_or(0))
                         - i64::from(atom.charge)
                         + 10 * i64::from(hydrogens(atom))

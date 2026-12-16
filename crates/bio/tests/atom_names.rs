@@ -13,9 +13,7 @@ fn read(input: &str) -> Molecule {
 }
 
 fn heavy_atoms(mol: &Molecule) -> usize {
-    mol.atoms()
-        .filter(|a| a.element != Element::Hydrogen)
-        .count()
+    mol.atoms().filter(|a| !a.is(Element::Hydrogen)).count()
 }
 
 fn bonded(mol: &Molecule, a: Option<AtomId>, b: Option<AtomId>) -> bool {
@@ -52,7 +50,7 @@ fn check_names(mol: &Molecule, residue: &Residue, input: &str) {
         assert_eq!(residue.atom(name), Some(id));
         assert_eq!(residue.atom_name(id), Some(name));
         // A name starts with its element.
-        let symbol = mol.atom(id).element.symbol();
+        let symbol = mol.atom(id).symbol();
         assert!(name.name().starts_with(symbol), "{input}: {name}");
         // The next letter gives the distance of the atom from the α carbon.
         let side_chain =
@@ -90,7 +88,7 @@ fn every_atom_of_the_twenty_has_its_name() {
 fn names_of_particular_atoms() {
     use AminoAtom::*;
     let one = |input: &str| (read(input), residues(&read(input)).unwrap().remove(0));
-    let element = |mol: &Molecule, id: Option<AtomId>| mol.atom(id.unwrap()).element;
+    let element = |mol: &Molecule, id: Option<AtomId>| mol.atom(id.unwrap()).element().unwrap();
     let order = |mol: &Molecule, a: Option<AtomId>, b: Option<AtomId>| {
         mol.bond_between(a.unwrap(), b.unwrap()).unwrap().order()
     };
@@ -238,10 +236,7 @@ fn variants_keep_the_names_of_their_amino_acid() {
     // The atoms that a variant adds have no name.
     let mol = read("N[C@@H](COP(=O)(O)O)C(=O)O");
     let sep = &residues(&mol).unwrap()[0];
-    let phosphorus = mol
-        .atoms()
-        .find(|a| a.element == Element::Phosphorus)
-        .unwrap();
+    let phosphorus = mol.atoms().find(|a| a.is(Element::Phosphorus)).unwrap();
     assert_eq!(sep.atom_name(phosphorus.id()), None);
     assert_eq!(sep.names().len(), heavy_atoms(&mol) - 4);
     // The side chain of an unknown residue has no names, but its backbone
@@ -273,7 +268,7 @@ fn atoms_by_position_in_a_peptide() {
     let peptide = &peptides(&mol).unwrap()[0];
     assert_eq!(peptide.sequence(), "GSA");
     let oxygen = peptide.atom(2, OG).unwrap();
-    assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
+    assert!(mol.atom(oxygen).is(Element::Oxygen));
     assert_eq!(mol.atom(oxygen).hydrogens, Some(1));
     assert_eq!(peptide.unit(2).unwrap().amino_acid(), Some(AminoAcid::Ser));
     // Each peptide bond joins the C of one residue to the N of the next.
@@ -380,7 +375,7 @@ fn every_atom_of_a_strand_has_its_name() {
                 seen.push(id);
                 assert_eq!(nucleotide.atom(name), Some(id));
                 assert_eq!(nucleotide.atom_name(id), Some(name));
-                let symbol = mol.atom(id).element.symbol();
+                let symbol = mol.atom(id).symbol();
                 assert!(name.name().starts_with(symbol), "{sequence}: {name}");
             }
             // Check the bonds along the backbone and round the sugar.
@@ -594,9 +589,9 @@ fn phosphates_that_are_not_plain() {
     let found = &nucleic_acids(&mol).unwrap()[0];
     assert_eq!(found.units.len(), 2);
     let oxygen = found.atom(2, OP1).unwrap();
-    assert_eq!(mol.atom(oxygen).element, Element::Oxygen);
+    assert!(mol.atom(oxygen).is(Element::Oxygen));
     assert_eq!(found.atom(2, OP2), None);
-    let sulfur = mol.atoms().find(|a| a.element == Element::Sulfur).unwrap();
+    let sulfur = mol.atoms().find(|a| a.is(Element::Sulfur)).unwrap();
     assert!(
         found
             .units
@@ -611,10 +606,7 @@ fn phosphates_that_are_not_plain() {
     // so it has no name.
     let mol = read(&format!("{da}P(=O)(O)O"));
     let found = &nucleic_acids(&mol).unwrap()[0];
-    let phosphorus = mol
-        .atoms()
-        .find(|a| a.element == Element::Phosphorus)
-        .unwrap();
+    let phosphorus = mol.atoms().find(|a| a.is(Element::Phosphorus)).unwrap();
     assert_eq!(found.units[0].atom_name(phosphorus.id()), None);
     assert!(bonded(&mol, found.atom(1, O3Prime), Some(phosphorus.id())));
 

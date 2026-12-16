@@ -43,9 +43,9 @@ pub fn compound_class(mol: &Molecule, groups: &[FunctionalGroup]) -> Option<&'st
         holding.any(|group| !carbon_only(group.kind))
     };
     let known = mol.atoms().all(|atom| {
-        matches!(atom.element, Element::Carbon | Element::Hydrogen) || in_group(atom.id())
+        matches!(atom.element(), Some(Element::Carbon | Element::Hydrogen)) || in_group(atom.id())
     });
-    if !known || !mol.atoms().any(|atom| atom.element == Element::Carbon) {
+    if !known || !mol.atoms().any(|atom| atom.is(Element::Carbon)) {
         return None;
     }
     let has = |kind| groups.iter().any(|group| group.kind == kind);

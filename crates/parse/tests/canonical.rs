@@ -87,7 +87,7 @@ fn by_rank(mol: &Molecule) -> ByRank {
         .map(|id| {
             let atom = mol.atom(id);
             (
-                atom.element,
+                atom.element().unwrap(),
                 atom.charge,
                 atom.isotope,
                 atom.hydrogen_count(),
@@ -226,7 +226,7 @@ fn the_canonical_form_maps_each_atom() {
     assert_eq!(map[hydrogen], None);
     for atom in mol.atoms().skip(1) {
         let to = form.molecule().atom(map[atom.id()].unwrap());
-        assert_eq!(to.element, atom.element);
+        assert_eq!(to.element().unwrap(), atom.element().unwrap());
     }
 }
 
@@ -237,7 +237,7 @@ fn plain_hydrogens_rank_after_the_other_atoms() {
     let last: Vec<Element> = ranking
         .order()
         .skip(3)
-        .map(|id| mol.atom(id).element)
+        .map(|id| mol.atom(id).element().unwrap())
         .collect();
     assert_eq!(last, [Element::Hydrogen; 3]);
 }
@@ -491,7 +491,7 @@ fn possible(input: &str) -> (Vec<Element>, usize) {
     let centres = stereo
         .centres()
         .iter()
-        .map(|&a| mol.atom(a).element)
+        .map(|&a| mol.atom(a).element().unwrap())
         .collect();
     (centres, stereo.bonds().len())
 }

@@ -533,7 +533,7 @@ fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
     let mut rows = Vec::with_capacity(molecule.len());
     let mut without = Vec::new();
     for atom in molecule.atoms() {
-        let symbol = atom.element.symbol();
+        let symbol = atom.symbol();
         let by_shape = || {
             let suffix = match atom.hybridisation()? {
                 Hybridisation::Sp => "1",
@@ -545,10 +545,12 @@ fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
             // Boron has no type for a conjugated or linear atom. Use B_2.
             row(&format!("{symbol}_{suffix}")).or_else(|| row(&format!("{symbol}_2")))
         };
-        let found = match atom.element {
-            Element::Hydrogen => row("H_"),
-            Element::Carbon | Element::Nitrogen | Element::Oxygen | Element::Boron => by_shape(),
-            Element::Sulfur => match atom.hybridisation() {
+        let found = match atom.element() {
+            Some(Element::Hydrogen) => row("H_"),
+            Some(Element::Carbon | Element::Nitrogen | Element::Oxygen | Element::Boron) => {
+                by_shape()
+            }
+            Some(Element::Sulfur) => match atom.hybridisation() {
                 Some(Hybridisation::Sp2) if conjugated(atom) => row("S_R"),
                 Some(Hybridisation::Sp2) => row("S_2"),
                 _ => match atom.bond_sum() {
@@ -557,14 +559,17 @@ fn types(all_atom: AllAtom<'_>) -> Result<Vec<&'static Row>, Unparameterised> {
                     _ => row("S_3+6"),
                 },
             },
-            Element::Phosphorus => match atom.bond_sum() {
+            Some(Element::Phosphorus) => match atom.bond_sum() {
                 0..=3 => row("P_3+3"),
                 _ => row("P_3+5"),
             },
             // For any other element, use its first type. Most of these
             // elements have only one type. A metal can have one type for
             // each coordination geometry.
-            element => ROWS.iter().find(|row| element_of(row) == Some(element)),
+            Some(element) => ROWS.iter().find(|row| element_of(row) == Some(element)),
+            // A wildcard atom has no type. An all-atom conformer has no
+            // wildcard atom, so this arm does not occur.
+            None => None,
         };
         match found {
             Some(row) => rows.push(row),
@@ -597,12 +602,12 @@ fn order(bond: BondRef<'_>) -> f64 {
     }
     let (a, b) = bond.ends();
     let amide = |carbon: AtomRef<'_>, nitrogen: AtomRef<'_>| {
-        carbon.element == Element::Carbon
-            && nitrogen.element == Element::Nitrogen
+        carbon.is(Element::Carbon)
+            && nitrogen.is(Element::Nitrogen)
             && is_flat(nitrogen)
-            && carbon.bonds().any(|(bond, other)| {
-                bond.order() == BondOrder::Double && other.element == Element::Oxygen
-            })
+            && carbon
+                .bonds()
+                .any(|(bond, other)| bond.order() == BondOrder::Double && other.is(Element::Oxygen))
     };
     if bond.order() == BondOrder::Single && (amide(a, b) || amide(b, a)) {
         return AMIDE;
@@ -767,25 +772,25 @@ fn assign(
             continue;
         }
         let flat = matches!(
-            centre.element,
-            Element::Carbon | Element::Nitrogen | Element::Oxygen
+            centre.element(),
+            Some(Element::Carbon | Element::Nitrogen | Element::Oxygen)
         );
         let (k, c0, c1, c2) = if flat {
             if shape(of(centre)) != Shape::Trigonal {
                 continue;
             }
-            let carbonyl = centre.element == Element::Carbon
+            let carbonyl = centre.is(Element::Carbon)
                 && centre
                     .neighbours()
-                    .any(|n| n.element == Element::Oxygen && shape(of(n)) == Shape::Trigonal);
+                    .any(|n| n.is(Element::Oxygen) && shape(of(n)) == Shape::Trigonal);
             (if carbonyl { 50.0 } else { 6.0 }, 1.0, -1.0, 0.0)
         } else {
             // The equilibrium inversion angle, in degrees.
-            let out: f64 = match centre.element {
-                Element::Phosphorus => 84.4339,
-                Element::Arsenic => 86.9735,
-                Element::Antimony => 87.7047,
-                Element::Bismuth => 90.0,
+            let out: f64 = match centre.element() {
+                Some(Element::Phosphorus) => 84.4339,
+                Some(Element::Arsenic) => 86.9735,
+                Some(Element::Antimony) => 87.7047,
+                Some(Element::Bismuth) => 90.0,
                 _ => continue,
             };
             let out = out.to_radians();

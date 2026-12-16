@@ -4,10 +4,7 @@
 use std::collections::VecDeque;
 
 use mm_core::{AtomId, AtomMap, BondRef, Molecule, RingSystemMap};
-use mm_space::{
-    Conformer, ConformerError, Grid, Point3, Positions, StereoMismatch, Vec3, bond_length,
-    chirality_volume,
-};
+use mm_space::{Grid, Point3, Positions, StereoMismatch, Vec3, bond_length, chirality_volume};
 
 use crate::shapes::{self, Fit};
 use crate::{Layout, Point};
@@ -669,13 +666,9 @@ fn assess(molecule: &Molecule, flat: &AtomMap<Point>, depth: &AtomMap<f64>) -> A
         })
         .map(|centre| centre.centre())
         .collect();
-    let result = match Conformer::new(molecule, &positions) {
-        Ok(_) => Ok(positions),
-        Err(ConformerError::Stereo(mismatch)) => Err(mismatch),
-        Err(ConformerError::NotForThisMolecule(_)) => {
-            unreachable!("the layout has one position for each atom")
-        }
-    };
+    // The layout has one position for each atom. Only the stereochemistry
+    // is checked, so a molecule with a wildcard also gets a result.
+    let result = mm_space::stereo::check(molecule, &positions).map(|()| positions);
     Assessment {
         result,
         flat_centres,

@@ -29,7 +29,7 @@ pub(crate) fn atom_paths(
     hydrogens: Hydrogens,
 ) -> Vec<Vec<AtomId>> {
     let usable =
-        |atom: AtomRef<'_>| hydrogens == Hydrogens::Included || atom.element != Element::Hydrogen;
+        |atom: AtomRef<'_>| hydrogens == Hydrogens::Included || !atom.is(Element::Hydrogen);
     let mut paths: Vec<Vec<AtomId>> = molecule.atoms().map(|atom| vec![atom.id()]).collect();
     let mut found = Vec::new();
     for length in 1..=max_atoms {

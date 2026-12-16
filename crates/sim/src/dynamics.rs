@@ -43,7 +43,10 @@ impl<P: Potential> Dynamics<P> {
             .atoms()
             .map(|atom| match atom.isotope {
                 Some(mass_number) => f64::from(mass_number),
-                None => atom.element.atomic_weight(),
+                None => atom
+                    .element()
+                    .expect("an all-atom conformer has no wildcard atom")
+                    .atomic_weight(),
             })
             .collect();
         Dynamics {

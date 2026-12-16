@@ -317,10 +317,7 @@ fn a_layout_can_come_from_elsewhere() {
     // The coordinates can come from a file. Here, x is the atom index and
     // y is the atomic number.
     let layout = Layout::new(&mol, |atom| {
-        Point::new(
-            atom.id().index() as f64,
-            f64::from(atom.element.atomic_number()),
-        )
+        Point::new(atom.id().index() as f64, f64::from(atom.atomic_number()))
     });
     let oxygen = mol.atoms().nth(2).unwrap().id();
     assert_eq!(layout.position(oxygen), Point::new(2.0, 8.0));
@@ -474,7 +471,9 @@ fn steroid_angular_methyls_have_solid_wedges_and_point_up() {
     let mut methyls = 0;
     for (bond, wedge) in layout.wedges() {
         let wide = mol.bond(bond).other(wedge.narrow).unwrap();
-        if mol.atom(wide).degree() == 1 && mol.atom(wide).element == mm_core::Element::Carbon {
+        if mol.atom(wide).degree() == 1
+            && mol.atom(wide).element().unwrap() == mm_core::Element::Carbon
+        {
             assert_eq!(wedge.style, mm_layout::WedgeStyle::Solid);
             assert!(layout.position(wide).y > layout.position(wedge.narrow).y);
             methyls += 1;

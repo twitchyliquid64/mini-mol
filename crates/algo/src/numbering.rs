@@ -191,14 +191,11 @@ fn numbered(mol: &Molecule, system: &RingSystem, parent: &Parent) -> Option<Vec<
     let substituted = |atom: AtomId| {
         mol.atom(atom)
             .neighbours()
-            .any(|n| !in_system(n.id()) && n.element != Element::Hydrogen)
+            .any(|n| !in_system(n.id()) && !n.is(Element::Hydrogen))
     };
     let has_hydrogen = |atom: AtomId| {
         mol.atom(atom).hydrogens.is_some_and(|count| count > 0)
-            || mol
-                .atom(atom)
-                .neighbours()
-                .any(|n| n.element == Element::Hydrogen)
+            || mol.atom(atom).neighbours().any(|n| n.is(Element::Hydrogen))
     };
 
     system
@@ -209,7 +206,7 @@ fn numbered(mol: &Molecule, system: &RingSystem, parent: &Parent) -> Option<Vec<
             order
                 .iter()
                 .zip(&atoms)
-                .all(|(&atom, &(element, _))| mol.atom(atom).element == element)
+                .all(|(&atom, &(element, _))| mol.atom(atom).is(element))
         })
         // `min_by_key` takes the first best order. Thus ties always give
         // the same result.
@@ -218,8 +215,7 @@ fn numbered(mol: &Molecule, system: &RingSystem, parent: &Parent) -> Option<Vec<
                 (0..order.len()).filter(|&i| wanted(order[i])).collect()
             };
             let hetero = |atom: AtomId| {
-                mol.atom(atom).element != Element::Carbon
-                    && (has_hydrogen(atom) || substituted(atom))
+                !mol.atom(atom).is(Element::Carbon) && (has_hydrogen(atom) || substituted(atom))
             };
             (places(&hetero), places(&substituted))
         })

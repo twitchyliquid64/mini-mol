@@ -122,7 +122,7 @@ fn side_chains_on_their_own() {
         assert_eq!(
             side_chain
                 .atoms()
-                .filter(|a| a.element != mm_core::Element::Hydrogen)
+                .filter(|a| !a.is(mm_core::Element::Hydrogen))
                 .count()
                 + 5,
             whole.len(),
@@ -268,7 +268,7 @@ fn elamipretide() {
     assert_eq!(dmt.kind, Some(SideChain::Noncanonical(Noncanonical::Dmt)));
     assert_eq!(dmt.kind.unwrap().parent(), Some(AminoAcid::Tyr));
     let oh = dmt.atom(mm_bio::AminoAtom::OH).unwrap();
-    assert_eq!(mol.atom(oh).element, mm_core::Element::Oxygen);
+    assert!(mol.atom(oh).is(mm_core::Element::Oxygen));
     assert_eq!(found.units[3].c_end, End::Capped(CCap::Amide));
 }
 
@@ -1170,7 +1170,7 @@ fn side_chains_fit_their_residues() {
 
 #[test]
 fn nothing_is_recognised_where_hydrogens_are_not_known() {
-    use mm_bio::{lipid, saccharides};
+    use mm_bio::{RecogniseError, lipid, saccharides};
     use mm_core::{Hydrogens, MoleculeBuilder};
 
     // This molecule has the heavy atoms of glycine, with unspecified hydrogen
@@ -1185,16 +1185,50 @@ fn nothing_is_recognised_where_hydrogens_are_not_known() {
     });
     let skeleton = b.clone().build(Hydrogens::AsStated).unwrap();
     let every: Vec<_> = skeleton.atoms().map(|atom| atom.id()).collect();
-    assert_eq!(classify(&skeleton).unwrap_err().atoms(), every);
-    assert_eq!(residues(&skeleton).unwrap_err().atoms(), every);
-    assert_eq!(peptides(&skeleton).unwrap_err().atoms(), every);
-    assert_eq!(nucleic_acids(&skeleton).unwrap_err().atoms(), every);
-    assert_eq!(saccharides(&skeleton).unwrap_err().atoms(), every);
-    assert_eq!(lipid(&skeleton).unwrap_err().atoms(), every);
+    let unknown = |error: RecogniseError| match error {
+        RecogniseError::UnknownHydrogens(unknown) => unknown.atoms().to_vec(),
+        other => panic!("expected unknown hydrogens, got {other}"),
+    };
+    assert_eq!(unknown(classify(&skeleton).unwrap_err()), every);
+    assert_eq!(unknown(residues(&skeleton).unwrap_err()), every);
+    assert_eq!(unknown(peptides(&skeleton).unwrap_err()), every);
+    assert_eq!(unknown(nucleic_acids(&skeleton).unwrap_err()), every);
+    assert_eq!(unknown(saccharides(&skeleton).unwrap_err()), every);
+    assert_eq!(unknown(lipid(&skeleton).unwrap_err()), every);
 
     let inferred = b.build(Hydrogens::Infer).unwrap();
     assert!(matches!(
         classify(&inferred).unwrap(),
         Classification::AminoAcid(_)
     ));
+}
+
+#[test]
+fn nothing_is_recognised_in_a_molecule_with_a_wildcard() {
+    use mm_bio::{RecogniseError, lipid, saccharides};
+    use mm_core::{AtomKind, Hydrogens, MoleculeBuilder};
+
+    // This molecule is glycine with a wildcard atom in place of the
+    // hydroxyl oxygen.
+    let glycine = read("NCC(=O)O");
+    let hydroxyl = glycine.atoms().last().unwrap().id();
+    let mut b = MoleculeBuilder::new();
+    b.append(&glycine, |atom| {
+        Some(match atom.id() == hydroxyl {
+            true => mm_core::Atom {
+                kind: AtomKind::Wildcard,
+                hydrogens: Some(0),
+                ..*atom
+            },
+            false => *atom,
+        })
+    });
+    let with_wildcard = b.build(Hydrogens::AsStated).unwrap();
+    let error = RecogniseError::Wildcard(hydroxyl);
+    assert_eq!(classify(&with_wildcard).unwrap_err(), error);
+    assert_eq!(residues(&with_wildcard).unwrap_err(), error);
+    assert_eq!(peptides(&with_wildcard).unwrap_err(), error);
+    assert_eq!(nucleic_acids(&with_wildcard).unwrap_err(), error);
+    assert_eq!(saccharides(&with_wildcard).unwrap_err(), error);
+    assert_eq!(lipid(&with_wildcard).unwrap_err(), error);
 }

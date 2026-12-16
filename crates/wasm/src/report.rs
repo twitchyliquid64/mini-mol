@@ -114,7 +114,7 @@ fn ids<'a>(atoms: impl IntoIterator<Item = &'a AtomId>) -> Json {
 /// Returns a label for an atom: its element symbol and its one-based
 /// position in the SMILES, in the format that `mm` prints.
 fn label(mol: &Molecule, id: AtomId) -> String {
-    format!("{}#{}", mol.atom(id).element.symbol(), id.index() + 1)
+    format!("{}#{}", mol.atom(id).symbol(), id.index() + 1)
 }
 
 fn report(input: &str, parsed: &Smiles) -> Json {
@@ -286,7 +286,7 @@ impl Named {
                 numbering.parent.to_owned()
             };
             let entries = numbering.locants.iter().map(|(locant, id)| {
-                let symbol = mol.atom(id).element.symbol();
+                let symbol = mol.atom(id).symbol();
                 (locant.to_owned(), format!("{name}.{symbol}{locant}"), id)
             });
             numberings.push(Numbering {
@@ -363,7 +363,7 @@ fn atoms(
     let ranking = mol.canonical_ranking();
     Json::array(mol.atoms().map(|atom| {
         let id = atom.id();
-        let element = atom.element;
+        let element = atom.element();
         // The position in the layout. The `x` and `y` members below scale
         // it by the bond length and invert y, so y increases downwards.
         let at = layout.position(id);
@@ -375,11 +375,17 @@ fn atoms(
         Json::object([
             ("index", id.index().into()),
             ("label", label(mol, id).into()),
-            ("symbol", element.symbol().into()),
-            ("element", element.name().into()),
-            ("atomicNumber", element.atomic_number().into()),
-            ("atomicWeight", element.atomic_weight().into()),
-            ("electronegativity", element.electronegativity().into()),
+            ("symbol", atom.symbol().into()),
+            ("element", element.map(mm_core::Element::name).into()),
+            ("atomicNumber", atom.atomic_number().into()),
+            (
+                "atomicWeight",
+                element.map(mm_core::Element::atomic_weight).into(),
+            ),
+            (
+                "electronegativity",
+                element.and_then(mm_core::Element::electronegativity).into(),
+            ),
             ("charge", atom.charge.into()),
             ("partialCharge", hundredths(charges[id]).into()),
             ("oxidationState", oxidation[id].into()),

@@ -202,7 +202,7 @@ fn fingerprint(args: &FingerprintArgs) -> Result<String, String> {
 
 /// Returns an atom as its element and its number from 1, as `C#2`.
 fn atom_label(molecule: &Molecule, id: AtomId) -> String {
-    format!("{}#{}", molecule.atom(id).element.symbol(), id.index() + 1)
+    format!("{}#{}", molecule.atom(id).symbol(), id.index() + 1)
 }
 
 /// Returns a line of text for an environment.

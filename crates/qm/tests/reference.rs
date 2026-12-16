@@ -92,7 +92,7 @@ fn references_in(text: &str) -> Vec<Reference> {
                 panic!("not an atom")
             };
             builder.add_atom(Atom {
-                element: Element::from_symbol(symbol).unwrap(),
+                kind: Element::from_symbol(symbol).unwrap().into(),
                 charge: charge.parse().unwrap(),
                 isotope: None,
                 hydrogens: Some(0),
@@ -517,7 +517,7 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
         let mut builder = MoleculeBuilder::new();
         for &(element, charge) in atoms {
             builder.add_atom(Atom {
-                element,
+                kind: element.into(),
                 charge,
                 isotope: None,
                 hydrogens: Some(0),

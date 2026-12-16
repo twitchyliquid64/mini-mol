@@ -132,7 +132,7 @@ fn map_onto_maps_each_atom_to_its_match() {
     let elements: Vec<_> = map
         .values()
         .iter()
-        .map(|to| other.atom(to.unwrap()).element)
+        .map(|to| other.atom(to.unwrap()).element().unwrap())
         .collect();
     assert_eq!(
         elements,

@@ -267,7 +267,7 @@ pub(crate) fn read(
                 if draft.placed[neighbour.id()].is_some() {
                     continue;
                 }
-                if neighbour.element == Element::Hydrogen {
+                if neighbour.is(Element::Hydrogen) {
                     hydrogens += 1;
                 } else if draft.component.leaves(neighbour.id()) {
                     left += bond.order().valence();
@@ -494,7 +494,7 @@ pub(crate) fn read(
         let component = draft.component.molecule();
         let names: Vec<String> = component
             .atoms()
-            .filter(|atom| atom.element != Element::Hydrogen)
+            .filter(|atom| !atom.is(Element::Hydrogen))
             .filter(|atom| draft.placed[atom.id()].is_none())
             .filter(|atom| {
                 !draft.component.leaves(atom.id())
@@ -692,7 +692,7 @@ fn centre_in_model<'x>(
         };
         *neighbour = match draft.placed[old] {
             Some(new) => Neighbour::Atom(ids[new]),
-            None if counted && component.atom(old).element == Element::Hydrogen => {
+            None if counted && component.atom(old).is(Element::Hydrogen) => {
                 counted = false;
                 Neighbour::Hydrogen
             }

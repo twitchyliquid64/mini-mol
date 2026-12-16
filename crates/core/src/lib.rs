@@ -28,7 +28,7 @@ pub mod stereo;
 mod view;
 mod weights;
 
-pub use atoms::Atom;
+pub use atoms::{Atom, AtomKind};
 pub use bonds::{AromaticOrder, Bond, BondEdit, BondId, BondOrder, TripleAromaticBond};
 pub use canon::{Canonical, CanonicalRanking};
 pub use checked::CheckedMolecule;

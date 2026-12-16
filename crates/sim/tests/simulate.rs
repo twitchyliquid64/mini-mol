@@ -122,7 +122,7 @@ fn heating_gives_the_centre_of_mass_no_velocity() {
     let masses: Vec<f64> = ethanol
         .molecule
         .atoms()
-        .map(|atom| atom.element.atomic_weight())
+        .map(|atom| atom.element().unwrap().atomic_weight())
         .collect();
     let centre = |positions: &Positions| {
         let total: f64 = masses.iter().sum();

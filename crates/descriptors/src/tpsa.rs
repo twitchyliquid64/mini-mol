@@ -70,15 +70,17 @@ impl Descriptors {
 
     fn tpsa_contribution(&self, atom: AtomRef<'_>, polar: PolarAtoms) -> f64 {
         let e = self.environment(atom);
-        match (atom.element, polar) {
-            (Element::Nitrogen, _) => nitrogen(e).unwrap_or_else(|| {
+        match (atom.element(), polar) {
+            (Some(Element::Nitrogen), _) => nitrogen(e).unwrap_or_else(|| {
                 (30.5 - e.neighbours as f64 * 8.2 + e.hydrogens as f64 * 1.5).max(0.0)
             }),
-            (Element::Oxygen, _) => oxygen(e).unwrap_or_else(|| {
+            (Some(Element::Oxygen), _) => oxygen(e).unwrap_or_else(|| {
                 (28.5 - e.neighbours as f64 * 8.6 + e.hydrogens as f64 * 1.5).max(0.0)
             }),
-            (Element::Phosphorus, PolarAtoms::WithPhosphorusSulfur) => phosphorus(e).unwrap_or(0.0),
-            (Element::Sulfur, PolarAtoms::WithPhosphorusSulfur) => sulfur(e).unwrap_or(0.0),
+            (Some(Element::Phosphorus), PolarAtoms::WithPhosphorusSulfur) => {
+                phosphorus(e).unwrap_or(0.0)
+            }
+            (Some(Element::Sulfur), PolarAtoms::WithPhosphorusSulfur) => sulfur(e).unwrap_or(0.0),
             _ => 0.0,
         }
     }

@@ -52,7 +52,7 @@ pub fn maccs(prepared: &Prepared) -> BitFingerprint {
     let molecule = prepared.molecule();
     let target = prepared.target();
     let elements = molecule.atoms().flat_map(|atom| {
-        let number = atom.element.atomic_number();
+        let number = atom.atomic_number();
         maccs::ELEMENTS
             .iter()
             .filter(move |(_, numbers)| numbers.contains(&number))

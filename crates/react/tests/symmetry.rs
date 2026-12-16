@@ -15,7 +15,7 @@ fn distinct_carbons(input: &str) -> Vec<usize> {
     let reactant = Reactant::new(&mol);
     let carbons = mol
         .atoms()
-        .filter(|atom| atom.element == Element::Carbon)
+        .filter(|atom| atom.is(Element::Carbon))
         .map(|atom| atom.id());
     distinct(&reactant, carbons, |&atom| atom)
         .map(AtomId::index)

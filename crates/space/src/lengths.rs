@@ -38,6 +38,10 @@ const SP_SHORTENING: f64 = 0.05;
 /// the bond is conjugated. For a pair that is not in the table, the length
 /// is the sum of the covalent radii, decreased for a multiple bond.
 ///
+/// A wildcard atom has no element. It gets the lengths of an sp3 carbon:
+/// a bond to a wildcard is never shorter because of conjugation at the
+/// wildcard.
+///
 /// ```
 /// use mm_space::bond_length;
 ///
@@ -59,12 +63,22 @@ pub fn bond_length(bond: BondRef<'_>) -> f64 {
             BondOrder::Triple => Kind::Triple,
         }
     };
-    let base =
-        table(a.element, b.element, kind).unwrap_or_else(|| from_radii(a.element, b.element, kind));
+    let (x, y) = (length_element(a), length_element(b));
+    let base = table(x, y, kind).unwrap_or_else(|| from_radii(x, y, kind));
     match kind {
         Kind::Single => base - conjugation(a) - conjugation(b),
         Kind::Double | Kind::Triple | Kind::Aromatic => base,
     }
+}
+
+/// Returns the element that sets the length of a bond to `atom`.
+///
+/// A wildcard atom has no element, so it gets the bond lengths of carbon.
+/// A wildcard usually marks the attachment point of a carbon substituent.
+/// The 2D layout calls [`bond_length`] for a molecule with a wildcard, so
+/// the function must return a length for it.
+fn length_element(atom: AtomRef<'_>) -> Element {
+    atom.element().unwrap_or(Element::Carbon)
 }
 
 /// Returns the typical length in ångströms of a single bond from an atom
@@ -78,8 +92,8 @@ pub(crate) fn length_to_hydrogen(element: Element) -> f64 {
 /// when it is a conjugated carbon, nitrogen or oxygen atom.
 fn conjugation(atom: AtomRef<'_>) -> f64 {
     let conjugable = matches!(
-        atom.element,
-        Element::Carbon | Element::Nitrogen | Element::Oxygen
+        atom.element(),
+        Some(Element::Carbon | Element::Nitrogen | Element::Oxygen)
     );
     match (conjugable, atom.hybridisation()) {
         (true, Some(Hybridisation::Sp2)) => SP2_SHORTENING,

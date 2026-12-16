@@ -95,7 +95,9 @@ fn charged_hydrogens(atom: &Atom, bond_sum: u8) -> Option<u8> {
     if valences.is_empty() {
         // A main-group cation with no valence electrons left cannot bond
         // to a hydrogen. Any other atom here has no known valences.
-        let element = atom.element;
+        let Some(element) = atom.element() else {
+            return Some(0);
+        };
         let bare = element.group().is_main_group()
             && i16::from(atom.charge) >= i16::from(element.valence_electrons());
         return bare.then_some(0);
@@ -693,7 +695,7 @@ impl MoleculeBuilder {
             let neighbours = old.map(|n| match n {
                 Neighbour::Atom(old) => match id(old).filter(|&to| joined(self, at, to)) {
                     Some(to) => Neighbour::Atom(to),
-                    None if counted && molecule.atoms[old.index()].element == Element::Hydrogen => {
+                    None if counted && molecule.atoms[old.index()].is(Element::Hydrogen) => {
                         counted = false;
                         Neighbour::Hydrogen
                     }
@@ -828,17 +830,22 @@ impl Molecule {
             }
             let this = self.atom(AtomId(i as u32));
             let bond_sum = this.bond_sum();
+            // A wildcard has no valences, so it gets no hydrogens.
+            let Some(element) = atom.element() else {
+                self.atoms[i].hydrogens = Some(0);
+                continue;
+            };
             if atom.charge != 0 {
                 self.atoms[i].hydrogens = charged_hydrogens(&atom, bond_sum);
                 continue;
             }
-            let lowest = atom.element.normal_valences().first().copied();
+            let lowest = element.normal_valences().first().copied();
             let lent_to_metal = lowest.is_some_and(|lowest| bond_sum > lowest)
-                && this.neighbours().any(|other| is_metal(other.element));
+                && this.neighbours().any(|other| is_metal(&other));
             self.atoms[i].hydrogens = if lent_to_metal {
                 Some(0)
             } else {
-                atom.element.implicit_hydrogens(bond_sum)
+                element.implicit_hydrogens(bond_sum)
             };
         }
         let mut rings = std::mem::take(&mut self.rings);
@@ -1135,7 +1142,7 @@ impl Molecule {
 /// A handle to one atom of a [`Molecule`]: the atom id and a reference to
 /// the molecule.
 ///
-/// It dereferences to the [`Atom`], so `atom.element` and `atom.charge`
+/// It dereferences to the [`Atom`], so `atom.kind` and `atom.charge`
 /// read the fields of the atom directly.
 #[derive(Debug, Clone, Copy)]
 pub struct AtomRef<'m> {
@@ -1161,8 +1168,7 @@ impl<'m> AtomRef<'m> {
 
     /// Iterates over the neighbours that are not hydrogen atoms.
     pub fn heavy_neighbours(self) -> impl Iterator<Item = AtomRef<'m>> {
-        self.neighbours()
-            .filter(|to| to.element != Element::Hydrogen)
+        self.neighbours().filter(|to| !to.is(Element::Hydrogen))
     }
 
     /// Iterates over the bonds of this atom, each with the atom at its
@@ -1192,7 +1198,7 @@ impl<'m> AtomRef<'m> {
     pub fn hydrogen_count(self) -> usize {
         let atoms = self
             .neighbours()
-            .filter(|to| to.element == Element::Hydrogen)
+            .filter(|to| to.is(Element::Hydrogen))
             .count();
         usize::from(self.hydrogens.unwrap_or(0)) + atoms
     }
@@ -1249,7 +1255,7 @@ impl<'m> AtomRef<'m> {
     /// a single bond to an atom that is not hydrogen. Deuterium, H⁺, the
     /// atoms of H₂ and a bridging hydrogen are not plain hydrogen atoms.
     pub fn is_plain_hydrogen(self) -> bool {
-        let plain = self.element == Element::Hydrogen
+        let plain = self.is(Element::Hydrogen)
             && self.charge == 0
             && self.isotope.is_none()
             && self.hydrogens.unwrap_or(0) == 0;
@@ -1258,7 +1264,7 @@ impl<'m> AtomRef<'m> {
             && matches!(
                 (bonds.next(), bonds.next()),
                 (Some((bond, to)), None)
-                    if bond.order() == BondOrder::Single && to.element != Element::Hydrogen
+                    if bond.order() == BondOrder::Single && !to.is(Element::Hydrogen)
             )
     }
 
@@ -1418,7 +1424,7 @@ mod tests {
         let mut seen: Vec<_> = mol
             .atom(carboxyl)
             .bonds()
-            .map(|(bond, atom)| (atom.element, bond.order()))
+            .map(|(bond, atom)| (atom.element().unwrap(), bond.order()))
             .collect();
         seen.sort();
         assert_eq!(
@@ -1438,7 +1444,7 @@ mod tests {
     fn atom_refs_deref_to_the_atom() {
         let (mol, [_, _, carbonyl_o, _]) = acetic_acid();
         let o = mol.atom(carbonyl_o);
-        assert_eq!(o.element, Element::Oxygen);
+        assert!(o.is(Element::Oxygen));
         assert_eq!(o.hydrogens, None);
     }
 

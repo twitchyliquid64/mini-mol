@@ -14,7 +14,7 @@
 //! details follow `Digraph.cpp` and `Node.cpp` in the CIP labeler of RDKit,
 //! because the labels must agree with those of RDKit.
 
-use mm_core::{AtomId, AtomMap, BondId, BondOrder, Element, Molecule};
+use mm_core::{AtomId, AtomKind, AtomMap, BondId, BondOrder, Element, Molecule};
 
 use super::mancude::{self, Fraction};
 use super::{Descriptor, Fail};
@@ -146,9 +146,9 @@ impl<'p> Digraph<'p> {
             kind: Kind::Atom,
             parent: None,
             distance: 1,
-            atomic_number: Fraction::whole(atom.element.atomic_number()),
+            atomic_number: Fraction::whole(atom.atomic_number()),
             mass_number: atom.isotope.unwrap_or(0),
-            mass: atom_mass(atom.element, atom.isotope),
+            mass: atom_mass(atom.kind, atom.isotope),
             aux: Descriptor::None,
             edges: Vec::new(),
             expanded: false,
@@ -324,9 +324,9 @@ impl<'p> Digraph<'p> {
             kind: Kind::Atom,
             parent: Some(beg),
             distance: self.nodes[beg].distance + 1,
-            atomic_number: Fraction::whole(data.element.atomic_number()),
+            atomic_number: Fraction::whole(data.atomic_number()),
             mass_number: data.isotope.unwrap_or(0),
-            mass: atom_mass(data.element, data.isotope),
+            mass: atom_mass(data.kind, data.isotope),
             aux: Descriptor::None,
             edges: Vec::new(),
             expanded: false,
@@ -345,8 +345,8 @@ impl<'p> Digraph<'p> {
         kind: Kind,
     ) -> Result<(), Fail> {
         let parent = &self.nodes[beg];
-        let element = atom.map_or(Element::Hydrogen, |a| {
-            self.prepared.molecule.atom(a).element
+        let atomic_number = atom.map_or(Element::Hydrogen.atomic_number(), |a| {
+            self.prepared.molecule.atom(a).atomic_number()
         });
         let duplicate = matches!(kind, Kind::RingDuplicate | Kind::BondDuplicate);
         let distance = match atom {
@@ -362,7 +362,7 @@ impl<'p> Digraph<'p> {
             kind,
             parent: None,
             distance,
-            atomic_number: averaged.unwrap_or(Fraction::whole(element.atomic_number())),
+            atomic_number: averaged.unwrap_or(Fraction::whole(atomic_number)),
             mass_number: 0,
             mass: if duplicate {
                 0.0
@@ -438,10 +438,13 @@ impl<'p> Digraph<'p> {
 
 /// Returns the atomic mass of an atom for rule 2: the mass of its isotope,
 /// or the standard atomic weight of its element if no isotope is specified.
-fn atom_mass(element: Element, isotope: Option<u16>) -> f64 {
-    match isotope {
-        None => element.atomic_weight(),
-        Some(mass_number) => element
+/// A wildcard has the mass 0, so it has the lowest priority. Its isotope is
+/// a label, not a mass.
+fn atom_mass(kind: AtomKind, isotope: Option<u16>) -> f64 {
+    match (kind.element(), isotope) {
+        (None, _) => 0.0,
+        (Some(element), None) => element.atomic_weight(),
+        (Some(element), Some(mass_number)) => element
             .isotope_mass(mass_number)
             .unwrap_or(f64::from(mass_number)),
     }

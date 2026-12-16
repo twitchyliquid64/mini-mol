@@ -235,9 +235,16 @@ fn count(n: usize, what: &str) -> String {
 }
 
 /// Checks `positions` against every tetrahedral centre and double-bond
-/// geometry that `molecule` specifies. `positions` must be for
-/// `molecule`.
-pub(crate) fn check(molecule: &Molecule, positions: &Positions) -> Result<(), StereoMismatch> {
+/// geometry that `molecule` specifies. `positions` must have one position
+/// for each atom of `molecule`. [`Conformer::new`](crate::Conformer::new)
+/// makes this check. Use this function to check positions of a molecule
+/// that cannot be a conformer, for example a molecule with a wildcard.
+///
+/// # Errors
+///
+/// Returns [`StereoMismatch`] with each centre and double bond that
+/// disagrees.
+pub fn check(molecule: &Molecule, positions: &Positions) -> Result<(), StereoMismatch> {
     let centres: Vec<_> = molecule
         .stereocentres()
         .iter()

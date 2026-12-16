@@ -1,7 +1,7 @@
 //! Finds how two molecules are related as isomers: [`relation`] and
 //! [`is_meso`].
 
-use mm_core::{Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens};
+use mm_core::{AtomKind, Hydrogens, Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens};
 
 /// The relation between two molecules, as [`relation`] finds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -114,10 +114,10 @@ fn effective(mol: &Molecule) -> Result<Molecule, UnknownHydrogens> {
 }
 
 /// Returns the isotopes of the atoms of `mol` that state one, sorted.
-fn isotopes(mol: &Molecule) -> Vec<(Element, u16)> {
+fn isotopes(mol: &Molecule) -> Vec<(AtomKind, u16)> {
     let mut isotopes: Vec<_> = mol
         .atoms()
-        .filter_map(|atom| atom.isotope.map(|isotope| (atom.element, isotope)))
+        .filter_map(|atom| atom.isotope.map(|isotope| (atom.kind, isotope)))
         .collect();
     isotopes.sort();
     isotopes

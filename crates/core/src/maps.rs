@@ -268,7 +268,7 @@ mod tests {
         assert_eq!(orders.len(), 2);
         assert_eq!(orders[double], BondOrder::Double);
 
-        let symbols: AtomMap<&str> = mol.atoms().map(|a| a.element.symbol()).collect();
+        let symbols: AtomMap<&str> = mol.atoms().map(|a| a.symbol()).collect();
         assert_eq!(symbols[n], "N");
         assert_eq!(symbols.get(n), Some(&"N"));
     }

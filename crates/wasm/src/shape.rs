@@ -84,6 +84,7 @@ fn read(input: &str) -> Result<Json, String> {
     let named = component.molecule().len();
     let atoms = Json::array(molecule.atoms().map(|atom| {
         let id = atom.id();
+        let element = atom.element().expect("a conformer has no wildcard atom");
         let at = conformer.position(id);
         Json::object([
             ("index", id.index().into()),
@@ -94,12 +95,12 @@ fn read(input: &str) -> Result<Json, String> {
                     false => Json::Null,
                 },
             ),
-            ("symbol", atom.element.symbol().into()),
+            ("symbol", atom.symbol().into()),
             ("x", at.x.into()),
             ("y", at.y.into()),
             ("z", at.z.into()),
-            ("radius", atom.element.van_der_waals_radius().into()),
-            ("colour", Rgb::of(atom.element).css().into()),
+            ("radius", element.van_der_waals_radius().into()),
+            ("colour", Rgb::of(element).css().into()),
             ("formalCharge", i32::from(atom.charge).into()),
             ("charge", charges.as_ref().map(|c| c.charge(id)).into()),
             (

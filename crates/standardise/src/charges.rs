@@ -70,10 +70,11 @@ static CORRECTIONS: LazyLock<Vec<(Query, i8)>> = LazyLock::new(|| {
         .collect()
 });
 
-/// Returns whether `element` is an early element, as RDKit defines it
-/// ([`EARLY_ATOMS`]).
-fn is_early(element: Element) -> bool {
-    EARLY_ATOMS.contains(&element.atomic_number())
+/// Returns whether the element of `atom` is an early element, as RDKit
+/// defines it ([`EARLY_ATOMS`]). A wildcard has the atomic number 0, so it
+/// is not an early element.
+fn is_early(atom: Atom) -> bool {
+    EARLY_ATOMS.contains(&atom.atomic_number())
 }
 
 /// Returns the sum of the charges of the atoms of `molecule`.
@@ -140,11 +141,13 @@ fn changed(atom: Atom, charge: i8, hydrogens: i8) -> Atom {
 pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
     let folded = molecule.fold_hydrogens()?.into_molecule();
     let target = Target::new(folded.as_checked().expect("the hydrogen counts are known"));
-    // Each pattern is one atom, so each match is one atom.
+    // Each pattern is one atom, so each match is one atom. A wildcard is
+    // never a site: it keeps its charge and its hydrogen count.
     let found = |pattern: &Query| {
         let mut atoms: Vec<AtomId> = pattern
             .matches(&target, MatchOptions::default())
             .map(|found| found.atoms()[0])
+            .filter(|&id| !folded.atom(id).is_wildcard())
             .collect();
         atoms.sort_unstable();
         atoms
@@ -162,9 +165,16 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
     // The positive charge that cannot be removed. A positive atom with a
     // hydrogen can always lose the hydrogen or, for carbon and the early
     // elements, gain one.
+    // The charge of a positive wildcard also cannot be removed.
     let fixed: i32 = found(&SITES.positive_without_hydrogen)
         .iter()
-        .map(|&id| i32::from(folded.atom(id).charge))
+        .map(|&id| folded.atom(id))
+        .chain(
+            folded
+                .atoms()
+                .filter(|atom| atom.is_wildcard() && atom.charge > 0),
+        )
+        .map(|atom| i32::from(atom.charge))
         .sum();
     // The order matters only if some negative atoms keep their charge.
     if fixed > 0 {
@@ -200,7 +210,7 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
     if surplus != 0 {
         for &id in &removable {
             let atom = atoms[id];
-            let early = is_early(atom.element);
+            let early = is_early(atom);
             if early && atom.hydrogens == Some(0) {
                 continue;
             }
@@ -226,7 +236,7 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
         for &id in &positive {
             while atoms[id].charge > 0 && net > 0 {
                 let atom = atoms[id];
-                let gains = atom.element == Element::Carbon || is_early(atom.element);
+                let gains = atom.is(Element::Carbon) || is_early(atom);
                 if !gains && atom.hydrogens == Some(0) {
                     break;
                 }

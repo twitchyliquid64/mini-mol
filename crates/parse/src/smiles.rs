@@ -786,7 +786,9 @@ impl Reader {
                 .iter()
                 .map(|n| Neighbour::Atom(n.expect("every ring is closed")))
                 .collect();
-            let has_lone_pair = matches!(atom.element.group().number(), 15 | 16);
+            let has_lone_pair = atom
+                .element()
+                .is_some_and(|element| matches!(element.group().number(), 15 | 16));
             let unwritten = match (neighbours.len(), atom.hydrogens) {
                 (4, Some(0)) => None,
                 (3, Some(1)) => Some(Neighbour::Hydrogen),

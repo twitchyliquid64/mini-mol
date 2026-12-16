@@ -90,7 +90,7 @@ fn references_in(text: &str) -> Vec<Reference> {
                 panic!("not an atom")
             };
             builder.add_atom(Atom {
-                element: Element::from_symbol(symbol).unwrap(),
+                kind: Element::from_symbol(symbol).unwrap().into(),
                 charge: charge.parse().unwrap(),
                 isotope: None,
                 hydrogens: Some(0),
@@ -227,7 +227,7 @@ fn every_open_shell_reference_matches_pyscf_in_cc_pvdz() {
 fn atom(element: Element, charge: i8) -> HartreeFock {
     let mut builder = MoleculeBuilder::new();
     builder.add_atom(Atom {
-        element,
+        kind: element.into(),
         charge,
         isotope: None,
         hydrogens: Some(0),

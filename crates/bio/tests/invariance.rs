@@ -138,7 +138,7 @@ struct Facts {
 }
 
 fn facts(mol: &Molecule, residue: &Residue) -> Facts {
-    let heavy = |id: &&AtomId| mol.atom(**id).element != Element::Hydrogen;
+    let heavy = |id: &&AtomId| !mol.atom(**id).is(Element::Hydrogen);
     Facts {
         amino_acid: residue.amino_acid(),
         variant: residue.variant(),
@@ -378,15 +378,15 @@ fn the_finders_agree_with_each_other() {
         backbone.dedup();
         assert_eq!(backbone.len(), 3 * found.len(), "{input}");
         for residue in &found {
-            assert_eq!(mol.atom(residue.nitrogen).element, Element::Nitrogen);
-            assert_eq!(mol.atom(residue.alpha).element, Element::Carbon);
-            assert_eq!(mol.atom(residue.carbonyl).element, Element::Carbon);
+            assert!(mol.atom(residue.nitrogen).is(Element::Nitrogen));
+            assert!(mol.atom(residue.alpha).is(Element::Carbon));
+            assert!(mol.atom(residue.carbonyl).is(Element::Carbon));
             assert!(mol.bond_between(residue.nitrogen, residue.alpha).is_some());
             assert!(mol.bond_between(residue.alpha, residue.carbonyl).is_some());
             assert!(residue.side_chain.iter().all(|id| !backbone.contains(id)));
             assert!(residue.side_chain.is_sorted());
             for (name, id) in residue.names().iter() {
-                assert!(name.name().starts_with(mol.atom(id).element.symbol()));
+                assert!(name.name().starts_with(mol.atom(id).symbol()));
                 let in_residue = residue.side_chain.contains(&id) || backbone.contains(&id);
                 assert!(in_residue || mol.bond_between(id, residue.carbonyl).is_some());
             }
@@ -411,7 +411,7 @@ fn the_finders_agree_with_each_other() {
         // anomeric carbon.
         for run in nucleic_acids(&mol).unwrap() {
             for nucleotide in &run.units {
-                assert_eq!(mol.atom(nucleotide.anomeric).element, Element::Carbon);
+                assert!(mol.atom(nucleotide.anomeric).is(Element::Carbon));
                 assert!(
                     nucleotide
                         .base_atoms

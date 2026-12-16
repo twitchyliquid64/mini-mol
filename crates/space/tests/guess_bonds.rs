@@ -42,7 +42,10 @@ fn input(
     molecule: &Molecule,
     at: impl Fn(mm_core::AtomId) -> Point3,
 ) -> (Vec<Element>, Vec<Point3>, i32) {
-    let elements = molecule.atoms().map(|atom| atom.element).collect();
+    let elements = molecule
+        .atoms()
+        .map(|atom| atom.element().unwrap())
+        .collect();
     let points = molecule.atoms().map(|atom| at(atom.id())).collect();
     let charge = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();
     (elements, points, charge)

@@ -91,11 +91,12 @@ impl<'m> AtomRef<'m> {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn lone_pairs(self) -> Option<u8> {
-        if is_metal(self.element) || matches!(self.element.block(), Block::D | Block::F) {
+        let element = self.element()?;
+        if element.is_metal() || matches!(element.block(), Block::D | Block::F) {
             return None;
         }
         let bonded = i16::from(self.bond_sum()) + i16::from(self.hydrogens?);
-        let left = i16::from(self.element.valence_electrons()) - i16::from(self.charge) - bonded;
+        let left = i16::from(element.valence_electrons()) - i16::from(self.charge) - bonded;
         u8::try_from(left / 2).ok().filter(|_| left >= 0)
     }
 
@@ -207,14 +208,14 @@ impl<'m> AtomRef<'m> {
             return Some(true);
         }
         let second_period = matches!(
-            self.element,
-            Element::Carbon | Element::Nitrogen | Element::Oxygen
+            self.element(),
+            Some(Element::Carbon | Element::Nitrogen | Element::Oxygen)
         );
         Some(
             second_period
-                && self.neighbours().any(|other| {
-                    !is_metal(other.element) && matches!(other.steric_number(), Some(2 | 3))
-                }),
+                && self
+                    .neighbours()
+                    .any(|other| !is_metal(&other) && matches!(other.steric_number(), Some(2 | 3))),
         )
     }
 }

@@ -38,7 +38,8 @@ const LABEL_ROOM: f64 = 4.0;
 /// contains the origin of the scene.
 #[derive(Debug, Clone)]
 struct Type {
-    element: Element,
+    /// The element of the atom, or `None` for a wildcard.
+    element: Option<Element>,
     cells: Vec<(i64, i64, char)>,
 }
 
@@ -205,15 +206,16 @@ fn small(digit: char, zero: char) -> char {
 ///
 /// Most of the codes are bright colours, which are legible on both dark
 /// and light backgrounds. `None` means the default text colour of the
-/// terminal.
-fn colour(element: Element) -> Option<u8> {
+/// terminal. A wildcard (an `element` of `None`) also has the default
+/// text colour.
+fn colour(element: Option<Element>) -> Option<u8> {
     match element {
-        Element::Nitrogen => Some(94),
-        Element::Oxygen => Some(91),
-        Element::Sulfur | Element::Phosphorus | Element::Boron => Some(93),
-        Element::Fluorine | Element::Chlorine => Some(92),
-        Element::Bromine => Some(31),
-        Element::Iodine => Some(95),
+        Some(Element::Nitrogen) => Some(94),
+        Some(Element::Oxygen) => Some(91),
+        Some(Element::Sulfur | Element::Phosphorus | Element::Boron) => Some(93),
+        Some(Element::Fluorine | Element::Chlorine) => Some(92),
+        Some(Element::Bromine) => Some(31),
+        Some(Element::Iodine) => Some(95),
         _ => None,
     }
 }

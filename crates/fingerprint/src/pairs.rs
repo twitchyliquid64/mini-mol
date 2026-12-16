@@ -74,7 +74,7 @@ pub fn atom_codes(prepared: &Prepared, chirality: bool) -> Vec<u32> {
         .map(|atom| {
             let branches = atom.degree() as u32 % MAX_BRANCHES;
             let pi = pi_electrons(prepared, atom) % MAX_PI;
-            let number = atom.element.atomic_number();
+            let number = atom.atomic_number();
             let index = TYPES
                 .iter()
                 .position(|&t| t >= number)

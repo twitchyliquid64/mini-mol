@@ -35,7 +35,8 @@ const ROUNDS: i32 = 12;
 ///
 /// The elements with parameters are H, B, C, N, O, F, Si, P, S, Cl, Br and
 /// I. An atom of any other element keeps its formal charge and takes no
-/// part in the transfers.
+/// part in the transfers. A wildcard atom also keeps its formal charge and
+/// takes no part in the transfers.
 ///
 /// The parameters, the twelve iterations and the division between oxygens
 /// are those of RDKit's `ComputeGasteigerCharges`. The charges agree with
@@ -156,9 +157,11 @@ fn transfer(a: Params, charge_a: f64, b: Params, charge_b: f64) -> f64 {
 }
 
 /// Returns the Gasteiger parameters for `atom`, selected by its element
-/// and hybridisation, or `None` if the element has no parameters.
+/// and hybridisation, or `None` if the element has no parameters. A
+/// wildcard has no element, so it has no parameters.
 fn parameters(atom: AtomRef<'_>) -> Option<Params> {
     use Hybridisation::{Sp, Sp2, Sp3};
+    let element = atom.element()?;
     // An atom with an expanded octet, such as the sulfur of a sulfone, has
     // no hybridisation. Treat it as sp³. Treat the nitrogen of a nitro
     // group with two N=O bonds as sp².
@@ -167,7 +170,7 @@ fn parameters(atom: AtomRef<'_>) -> Option<Params> {
         None if is_nitro_past_octet(atom) => Sp2,
         None => Sp3,
     };
-    Some(match (atom.element, hybridisation) {
+    Some(match (element, hybridisation) {
         (Element::Hydrogen, _) => HYDROGEN,
         (Element::Carbon, Sp) => params(10.39, 9.45, 0.73),
         (Element::Carbon, Sp2) => params(8.79, 9.32, 1.51),
@@ -198,14 +201,12 @@ fn parameters(atom: AtomRef<'_>) -> Option<Params> {
 /// +1 on the nitrogen and −0.5 on each oxygen.
 fn share_between_oxygens(mol: &Molecule, charge: &mut AtomMap<f64>) {
     for centre in mol.atoms() {
-        if !matches!(centre.element, Element::Carbon | Element::Nitrogen) {
+        if !matches!(centre.element(), Some(Element::Carbon | Element::Nitrogen)) {
             continue;
         }
         let ends: Vec<AtomRef<'_>> = centre
             .neighbours()
-            .filter(|to| {
-                to.element == Element::Oxygen && to.degree() == 1 && to.hydrogens == Some(0)
-            })
+            .filter(|to| to.is(Element::Oxygen) && to.degree() == 1 && to.hydrogens == Some(0))
             .collect();
         if ends.len() < 2 {
             continue;
@@ -227,11 +228,11 @@ fn share_between_oxygens(mol: &Molecule, charge: &mut AtomMap<f64>) {
 /// Returns `true` for an uncharged nitrogen with two N=O double bonds.
 /// This form has one bond more than nitrogen has valence orbitals for.
 pub(crate) fn is_nitro_past_octet(atom: AtomRef<'_>) -> bool {
-    atom.element == Element::Nitrogen
+    atom.is(Element::Nitrogen)
         && atom.charge == 0
         && atom
             .bonds()
-            .filter(|(bond, to)| bond.order() == BondOrder::Double && to.element == Element::Oxygen)
+            .filter(|(bond, to)| bond.order() == BondOrder::Double && to.is(Element::Oxygen))
             .count()
             == 2
 }

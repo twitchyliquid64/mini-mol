@@ -10,11 +10,13 @@ use crate::{Element, Molecule};
 ///
 /// [`Display`](fmt::Display) writes the formula in Hill order: carbon, then
 /// hydrogen, then the other elements alphabetically. If there is no carbon,
-/// all elements are in alphabetical order. Examples are `C8H10N4O2` and
-/// `ClNa`. The output does not include the charge; see [`Formula::charge`].
+/// all elements are in alphabetical order. Wildcard atoms come last, as
+/// `*`, as in RDKit. Examples are `C8H10N4O2`, `ClNa` and `C2H5*`. The
+/// output does not include the charge; see [`Formula::charge`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Formula {
     counts: BTreeMap<Element, u32>,
+    wildcards: u32,
     charge: i32,
 }
 
@@ -24,7 +26,10 @@ impl Formula {
     pub fn of(molecule: &Molecule) -> Formula {
         let mut formula = Formula::default();
         for atom in molecule.atoms() {
-            *formula.counts.entry(atom.element).or_default() += 1;
+            match atom.element() {
+                Some(element) => *formula.counts.entry(element).or_default() += 1,
+                None => formula.wildcards += 1,
+            }
             if let Some(h) = atom.hydrogens.filter(|&h| h > 0) {
                 *formula.counts.entry(Element::Hydrogen).or_default() += u32::from(h);
             }
@@ -44,13 +49,18 @@ impl Formula {
         self.counts.iter().map(|(&element, &n)| (element, n))
     }
 
+    /// Returns the number of wildcard atoms.
+    pub fn wildcards(&self) -> u32 {
+        self.wildcards
+    }
+
     /// Returns the total formal charge.
     pub fn charge(&self) -> i32 {
         self.charge
     }
 
     /// Returns the molecular weight in g/mol, calculated from standard
-    /// atomic weights.
+    /// atomic weights. A wildcard atom has the weight 0, as in RDKit.
     pub fn weight(&self) -> f64 {
         self.iter()
             .map(|(element, n)| element.atomic_weight() * f64::from(n))
@@ -73,7 +83,11 @@ impl fmt::Display for Formula {
                 write!(f, "{n}")?;
             }
         }
-        Ok(())
+        match self.wildcards {
+            0 => Ok(()),
+            1 => f.write_str("*"),
+            n => write!(f, "*{n}"),
+        }
     }
 }
 

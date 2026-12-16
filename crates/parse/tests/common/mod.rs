@@ -25,11 +25,16 @@ pub fn check_atom(mol: &Molecule, atom: AtomRef<'_>) -> bool {
     let Some(orbitals) = atom.valence_orbitals() else {
         return false;
     };
-    let name = format!("{:?} {} in {:?}", atom.element, atom.id(), mol.formula());
+    let name = format!(
+        "{:?} {} in {:?}",
+        atom.element().unwrap(),
+        atom.id(),
+        mol.formula()
+    );
     // The orbitals hold all of the atom's valence electrons.
     assert_eq!(
         i16::from(orbitals.electrons()),
-        i16::from(atom.element.valence_electrons()) - i16::from(atom.charge),
+        i16::from(atom.element().unwrap().valence_electrons()) - i16::from(atom.charge),
         "{name}: {orbitals}"
     );
     // Count the hybrids and p orbitals for each hybridisation.
@@ -195,19 +200,19 @@ pub fn check_aromatic_rings_follow_huckels_rule(mol: &Molecule, label: &str) {
 pub fn check_ion_shells(mol: &Molecule, label: &str) -> usize {
     let mut checked = 0;
     for atom in mol.atoms() {
-        if !matches!(atom.element.block(), Block::S | Block::P) {
+        if !matches!(atom.element().unwrap().block(), Block::S | Block::P) {
             continue;
         }
         let Some(orbitals) = atom.valence_orbitals() else {
             continue;
         };
         let ion = atom.electron_configuration().unwrap();
-        let shell = atom.element.period().number();
+        let shell = atom.element().unwrap().period().number();
         assert_eq!(
             ion.shell_electrons(shell),
             orbitals.electrons(),
             "{label}: {:?} {} is {ion} but holds {orbitals}",
-            atom.element,
+            atom.element().unwrap(),
             atom.charge
         );
         checked += 1;

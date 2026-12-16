@@ -16,7 +16,10 @@ fn mirrored(at: Point3) -> Point3 {
 
 fn is_hydrogen(component: &Component, name: &str) -> bool {
     let atom = component.atom(name).unwrap();
-    component.molecule().atom(atom).element == mm_core::Element::Hydrogen
+    component
+        .molecule()
+        .atom(atom)
+        .is(mm_core::Element::Hydrogen)
 }
 
 /// The components of the fixtures that have ideal coordinates and more
@@ -74,7 +77,7 @@ fn a_component_without_its_hydrogens_has_the_same_atoms_and_stereo() {
                     .molecule()
                     .atom(centre.centre())
                     .neighbours()
-                    .filter(|n| n.element == mm_core::Element::Hydrogen)
+                    .filter(|n| n.is(mm_core::Element::Hydrogen))
                     .count();
                 hydrogens <= 1
             })

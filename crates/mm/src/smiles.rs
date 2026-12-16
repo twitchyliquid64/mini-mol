@@ -75,7 +75,7 @@ fn describe(parsed: &Smiles) -> String {
         line("parts", parts.to_string());
     }
     let mut out = head;
-    let name = |id: AtomId| format!("{}#{}", mol.atom(id).element.symbol(), id.index() + 1);
+    let name = |id: AtomId| format!("{}#{}", mol.atom(id).symbol(), id.index() + 1);
     stereo(parsed, &name, &mut out);
 
     let systems = mol.ring_systems().len();
@@ -115,7 +115,7 @@ fn describe(parsed: &Smiles) -> String {
             .locants
             .iter()
             .map(|(label, id)| {
-                let symbol = mol.atom(id).element.symbol();
+                let symbol = mol.atom(id).symbol();
                 format!("{symbol}{label} is #{}", id.index() + 1)
             })
             .collect();

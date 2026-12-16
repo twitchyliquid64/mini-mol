@@ -265,7 +265,7 @@ fn block(
             },
             _ => 0,
         };
-        let symbol = atom.element.symbol();
+        let symbol = atom.symbol();
         line(format_args!(
             "{x:10.4}{y:10.4}{z:10.4} {symbol:<3} 0{charge:3}  0  0  0{valence:3}  0  0  0  0  0  0"
         ));

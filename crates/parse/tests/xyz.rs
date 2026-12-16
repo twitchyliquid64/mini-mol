@@ -86,7 +86,7 @@ fn positions_for_a_molecule_that_does_not_fit() {
         frame.positions_for(&reversed),
         Err(Mismatch::Element {
             frame: Element::Carbon,
-            molecule: Element::Oxygen,
+            molecule: mm_core::AtomKind::Element(Element::Oxygen),
             ..
         })
     ));

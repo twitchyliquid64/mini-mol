@@ -501,13 +501,15 @@ impl Basis {
         // hybrid orbitals. One pair still overlaps an adjacent π system.
         for atom in mol.atoms() {
             let donor = matches!(
-                atom.element,
-                Element::Sulfur
-                    | Element::Selenium
-                    | Element::Fluorine
-                    | Element::Chlorine
-                    | Element::Bromine
-                    | Element::Iodine
+                atom.element(),
+                Some(
+                    Element::Sulfur
+                        | Element::Selenium
+                        | Element::Fluorine
+                        | Element::Chlorine
+                        | Element::Bromine
+                        | Element::Iodine
+                )
             ) && of_atom[atom.id()].is_empty()
                 && atom.hybridisation() == Some(Hybridisation::Sp3)
                 && atom.lone_pairs().is_some_and(|pairs| pairs > 0);
@@ -538,14 +540,14 @@ impl Basis {
         let charges = partial_charges_from(mol, start.clone());
         for orbital in &mut orbitals {
             let atom = mol.atom(orbital.atom);
-            if atom.element == Element::Carbon && start[orbital.atom] == 0.0 {
+            if atom.is(Element::Carbon) && start[orbital.atom] == 0.0 {
                 orbital.induced = INDUCTION * charges[orbital.atom].max(0.0);
             }
         }
 
         // Add one group orbital for each alkyl group on each carbon. Thus a
         // CH₂ between two systems does not join them into one system.
-        for atom in mol.atoms().filter(|atom| atom.element == Element::Carbon) {
+        for atom in mol.atoms().filter(|atom| atom.is(Element::Carbon)) {
             let Some(&(carbon, _)) = of_atom[atom.id()].first() else {
                 continue;
             };
@@ -756,9 +758,9 @@ fn filled_energy(energies: &[f64], electrons: u32) -> Option<f64> {
 /// terminal oxygen, written as S=O or as S⁺–O⁻: a sulfone, a sulfoxide, a
 /// sulfonate, a phosphonate.
 fn is_past_octet_acceptor(atom: AtomRef<'_>) -> bool {
-    matches!(atom.element, Element::Sulfur | Element::Phosphorus)
+    matches!(atom.element(), Some(Element::Sulfur | Element::Phosphorus))
         && atom.bonds().any(|(bond, to)| {
-            to.element == Element::Oxygen
+            to.is(Element::Oxygen)
                 && to.degree() == 1
                 && (bond.order() == BondOrder::Double || (to.charge < 0 && atom.charge > 0))
         })
@@ -768,24 +770,24 @@ fn is_past_octet_acceptor(atom: AtomRef<'_>) -> bool {
 /// written forms.
 fn is_nitro(atom: AtomRef<'_>) -> bool {
     is_nitro_past_octet(atom)
-        || (atom.element == Element::Nitrogen
+        || (atom.is(Element::Nitrogen)
             && atom.charge > 0
             && atom
                 .neighbours()
-                .any(|to| to.element == Element::Oxygen && to.degree() == 1))
+                .any(|to| to.is(Element::Oxygen) && to.degree() == 1))
 }
 
 /// Returns `true` if `atom` is the oxygen with the higher id of the two
 /// oxygens of a nitrogen written with two N=O bonds, and `bond` is its
 /// bond to that nitrogen.
 fn is_second_nitro_oxygen(atom: AtomRef<'_>, bond: BondId) -> bool {
-    atom.element == Element::Oxygen
+    atom.is(Element::Oxygen)
         && atom.bonds().any(|(to_nitrogen, nitrogen)| {
             to_nitrogen.id() == bond
                 && is_nitro_past_octet(nitrogen)
                 && nitrogen.bonds().any(|(other, oxygen)| {
                     other.order() == BondOrder::Double
-                        && oxygen.element == Element::Oxygen
+                        && oxygen.is(Element::Oxygen)
                         && oxygen.id() < atom.id()
                 })
         })
@@ -795,13 +797,13 @@ fn is_second_nitro_oxygen(atom: AtomRef<'_>, bond: BondId) -> bool {
 /// and silicons only. The C–Si bond of an allylsilane donates electrons to
 /// the π system, as a C–C bond does (the β-silicon effect).
 fn is_alkyl(atom: AtomRef<'_>) -> bool {
-    atom.element == Element::Carbon
+    atom.is(Element::Carbon)
         && atom.charge == 0
         && atom.hybridisation() == Some(Hybridisation::Sp3)
         && atom.neighbours().all(|to| {
             matches!(
-                to.element,
-                Element::Carbon | Element::Hydrogen | Element::Silicon
+                to.element(),
+                Some(Element::Carbon | Element::Hydrogen | Element::Silicon)
             )
         })
 }
@@ -820,28 +822,29 @@ fn is_alkyl(atom: AtomRef<'_>) -> bool {
 fn parameters(atom: AtomRef<'_>, electrons: u8, in_pi_bond: bool) -> (f64, f64) {
     let cation = atom.charge > 0;
     let pair = electrons == 2 && !in_pi_bond && atom.charge >= 0;
-    match atom.element {
-        Element::Carbon => (0.0, 1.0),
-        Element::Boron => (-0.5, 0.7),
+    match atom.element() {
+        Some(Element::Carbon) => (0.0, 1.0),
+        Some(Element::Boron) => (-0.5, 0.7),
         // The nitrogen of a nitro group.
-        Element::Nitrogen if is_nitro(atom) => (2.0, 1.0),
+        Some(Element::Nitrogen) if is_nitro(atom) => (2.0, 1.0),
         // An iminium ion is a carbocation next to the lone pair of an
         // amine, drawn in a different way. It gets the same parameters.
-        Element::Nitrogen if pair || cation => (0.9, 1.0),
-        Element::Nitrogen => (0.5, 1.0),
-        Element::Oxygen if pair || cation => (1.5, 1.0),
-        Element::Oxygen => (1.0, 1.0),
-        Element::Fluorine => (3.0, 0.7),
-        Element::Chlorine => (2.0, 0.5),
-        Element::Bromine => (1.5, 0.4),
-        Element::Iodine => (1.3, 0.35),
-        Element::Sulfur | Element::Selenium if pair || cation => (1.3, 0.75),
-        Element::Sulfur | Element::Selenium => (0.5, 0.8),
-        Element::Phosphorus if pair || cation => (0.75, 0.75),
-        Element::Phosphorus => (0.2, 0.8),
-        // Use the difference in electronegativity from carbon.
+        Some(Element::Nitrogen) if pair || cation => (0.9, 1.0),
+        Some(Element::Nitrogen) => (0.5, 1.0),
+        Some(Element::Oxygen) if pair || cation => (1.5, 1.0),
+        Some(Element::Oxygen) => (1.0, 1.0),
+        Some(Element::Fluorine) => (3.0, 0.7),
+        Some(Element::Chlorine) => (2.0, 0.5),
+        Some(Element::Bromine) => (1.5, 0.4),
+        Some(Element::Iodine) => (1.3, 0.35),
+        Some(Element::Sulfur | Element::Selenium) if pair || cation => (1.3, 0.75),
+        Some(Element::Sulfur | Element::Selenium) => (0.5, 0.8),
+        Some(Element::Phosphorus) if pair || cation => (0.75, 0.75),
+        Some(Element::Phosphorus) => (0.2, 0.8),
+        // Use the difference in electronegativity from carbon. An element
+        // with no electronegativity and a wildcard get the value of carbon.
         other => {
-            let pull = other.electronegativity().unwrap_or(2.55) - 2.55;
+            let pull = other.and_then(Element::electronegativity).unwrap_or(2.55) - 2.55;
             if pair { (pull + 1.0, 0.6) } else { (pull, 0.8) }
         }
     }

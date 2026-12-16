@@ -69,8 +69,8 @@ fn neutral_hydrogens(atom: AtomRef<'_>) -> Option<u8> {
         hydrogens.checked_sub(by)?
     };
     let valence = atom.bond_sum().checked_add(neutral)?;
-    atom.element
-        .normal_valences()
-        .contains(&valence)
+    // A wildcard has no normal valences, so it keeps its charge.
+    atom.element()
+        .is_some_and(|element| element.normal_valences().contains(&valence))
         .then_some(neutral)
 }

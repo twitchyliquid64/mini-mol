@@ -963,8 +963,7 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huc
                 multiple_in = true;
             } else {
                 multiple_out = true;
-                carbon_to_carbon_out |=
-                    atom.element == Element::Carbon && other.element == Element::Carbon;
+                carbon_to_carbon_out |= atom.is(Element::Carbon) && other.is(Element::Carbon);
             }
         }
     }
@@ -979,7 +978,7 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huc
     if multiple_out {
         // Only a carbon has an empty p orbital here. An atom such as the
         // sulfur of a sulfone has no p orbital for the ring.
-        return if atom.element == Element::Carbon {
+        return if atom.is(Element::Carbon) {
             Ok(0)
         } else {
             Err(Huckel::NotAromatic)
@@ -989,13 +988,17 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huc
     let mut on_metal = false;
     let mut total = hydrogens;
     for (bond, other) in atom.bonds() {
-        if is_metal(other.element) {
+        if is_metal(&other) {
             on_metal = true;
         } else {
             total = total.saturating_add(bond.order().valence());
         }
     }
-    match (atom.element.group().number(), atom.charge, total) {
+    // A ring with a wildcard is not aromatic.
+    let Some(element) = atom.element() else {
+        return Err(Huckel::NotAromatic);
+    };
+    match (element.group().number(), atom.charge, total) {
         (15, 0, 3) | (16, 0, 2) | (14, -1, 3) | (15, -1, 2) => Ok(2),
         // A neutral N bound to a metal. The CCD often draws heme N like this.
         (15, 0, 2) if on_metal => Ok(2),
@@ -1004,10 +1007,11 @@ fn pi_electrons(atom: AtomRef<'_>, in_system: &AtomMap<bool>) -> Result<u32, Huc
     }
 }
 
-/// Returns whether `element` is a metal ([`Element::is_metal`]): the s- and
-/// d-blocks without hydrogen and helium, and the p-block metals. A bond
-/// from a ring atom to a metal is treated as a dative bond from a lone pair
-/// and is not counted in the valence of the ring atom.
-pub(crate) fn is_metal(element: Element) -> bool {
-    element.is_metal()
+/// Returns whether `atom` is an atom of a metal ([`Element::is_metal`]):
+/// the s- and d-blocks without hydrogen and helium, and the p-block
+/// metals. A wildcard is not a metal. A bond from a ring atom to a metal
+/// is treated as a dative bond from a lone pair and is not counted in the
+/// valence of the ring atom.
+pub(crate) fn is_metal(atom: &crate::Atom) -> bool {
+    atom.element().is_some_and(Element::is_metal)
 }

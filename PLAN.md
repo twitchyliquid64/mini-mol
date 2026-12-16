@@ -455,7 +455,7 @@ Each step is one or more commits.
 
 ## Active plan: wildcard atoms and attachment points
 
-Status: design agreed on 2026-12-15. No code yet. This is decision D11
+Status: design agreed on 2026-12-15. Step 1 is done. This is decision D11
 of `docs/reactions.md`. It starts after step 3 of the prediction plan,
 and its step 1 goes before step 4 of that plan, because it changes
 `Atom` for every crate.
@@ -563,6 +563,33 @@ and its step 1 goes before step 4 of that plan, because it changes
 10. **Surfaces**: `mm fragment`, wasm exports, a demo tab, the crate
     map and a README example. Update D8 and D11 of `docs/reactions.md`
     and "The model that everything builds on" above.
+
+### Changes to the plan
+
+- **Step 1: `AtomKind::Wildcard` is the first variant.** The derived
+  order then sorts a wildcard before each element, as atomic number 0
+  does in the canonical ranking.
+- **Step 1: `Formula` counts wildcards** (`Formula::wildcards`) and
+  writes them last as `*`, as RDKit does (`C2H5*`). The weight of a
+  wildcard is 0.
+- **Step 1: `react` gives no error.** `Reactant::new` no longer returns
+  a `Result` (the `CheckedMolecule` change of the prediction plan). A
+  wildcard goes to the arm for "no role" or "other atom" at each site,
+  so it is never a reactive site or a role.
+- **Step 1: the errors at the boundary.** `ConformerError::Wildcard`
+  in `space`; `qm`, `sim` and the 3D views in `wasm` take a conformer and
+  rely on it. `mm_bio::RecogniseError` (`UnknownHydrogens` or
+  `Wildcard`) is the new error of the six recognition functions. The
+  callers in `mm` and `wasm` still `expect` it. They need an error
+  message before step 2 reads `*`.
+- **Step 1: `mm_space::stereo::check` is public.** The 3D guess of
+  `layout` checks only the stereochemistry, so a molecule with a
+  wildcard still gets a layout.
+- **Step 1, for later steps:** the label `R1` in `draw` is step 4. The
+  Morgan hash of a labelled wildcard (`[1*]`) uses a mass difference of
+  0; compare with RDKit in step 4. The CIP rule 2 uses the isotope label
+  of a wildcard; compare with RDKit. `descriptors` counts a wildcard as
+  neither a heavy atom nor a heteroatom.
 
 ### Hypervalent halogens
 

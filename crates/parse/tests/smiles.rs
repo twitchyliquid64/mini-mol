@@ -150,7 +150,7 @@ fn chirality_of(input: &str) -> Winding {
         panic!("{input}: {} centres", mol.stereocentres().len());
     };
     let key = |n: &Neighbour| match *n {
-        Neighbour::Atom(id) => (mol.atom(id).element.atomic_number(), mol.atom(id).degree()),
+        Neighbour::Atom(id) => (mol.atom(id).atomic_number(), mol.atom(id).degree()),
         Neighbour::Hydrogen => (1, 0),
         Neighbour::LonePair => (0, 0),
     };
@@ -261,8 +261,8 @@ fn geometries(input: &str) -> Vec<(&'static str, &'static str, Geometry)> {
             let stereo = bond.stereo()?;
             let (a, b) = stereo.references();
             Some((
-                mol.atom(a).element.symbol(),
-                mol.atom(b).element.symbol(),
+                mol.atom(a).symbol(),
+                mol.atom(b).symbol(),
                 stereo.geometry(),
             ))
         })
@@ -314,7 +314,12 @@ fn double_bond_geometry_answers_for_either_neighbour() {
         "F/C=C(Br)/Cl",
     ] {
         let mol = read(input);
-        let find = |element| mol.atoms().find(|a| a.element == element).unwrap().id();
+        let find = |element| {
+            mol.atoms()
+                .find(|a| a.element().unwrap() == element)
+                .unwrap()
+                .id()
+        };
         let (cl, br, f) = (
             find(Element::Chlorine),
             find(Element::Bromine),
@@ -406,11 +411,11 @@ fn agrees_with_the_ccd() {
         // Convert the CCD's hydrogen atoms to counts, as in SMILES.
         let mut ccd_formula: BTreeMap<Element, u32> = BTreeMap::new();
         for atom in from_ccd.atoms() {
-            *ccd_formula.entry(atom.element).or_default() += 1;
+            *ccd_formula.entry(atom.element().unwrap()).or_default() += 1;
         }
         let mut smiles_formula: BTreeMap<Element, u32> = BTreeMap::new();
         for atom in from_smiles.atoms() {
-            *smiles_formula.entry(atom.element).or_default() += 1;
+            *smiles_formula.entry(atom.element().unwrap()).or_default() += 1;
             *smiles_formula.entry(Element::Hydrogen).or_default() +=
                 u32::from(atom.hydrogens.unwrap());
         }
@@ -454,7 +459,7 @@ fn a_plain_hydrogen_atom_is_neutral_and_bonded_once_to_a_heavy_atom() {
     let plain = |smiles: &str| -> Vec<bool> {
         let mol = read(smiles);
         mol.atoms()
-            .filter(|a| a.element == Element::Hydrogen)
+            .filter(|a| a.is(Element::Hydrogen))
             .map(|a| a.is_plain_hydrogen())
             .collect()
     };

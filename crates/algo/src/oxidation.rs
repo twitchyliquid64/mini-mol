@@ -27,7 +27,9 @@ use mm_core::{AtomMap, AtomRef, Element, Molecule, UnknownHydrogens};
 ///
 /// An element with no Pauling electronegativity (helium, neon, argon,
 /// krypton) is treated as an element with the same electronegativity as
-/// its bonded atom. Its bonds add nothing.
+/// its bonded atom. Its bonds add nothing. A wildcard atom is treated in
+/// the same way: its bonds add nothing to it or to its bonded atom, so its
+/// oxidation state is its formal charge.
 ///
 /// The result uses the bond orders as the molecule stores them. In a ring
 /// of alternating single and double bonds, the value of an atom bonded to
@@ -59,10 +61,11 @@ pub fn oxidation_states(mol: &Molecule) -> Result<AtomMap<i8>, UnknownHydrogens>
 /// Returns the oxidation state of `atom`, whose hydrogen count is known.
 fn oxidation_state(atom: AtomRef<'_>) -> i8 {
     // The change in the oxidation state of `atom` for each electron pair
-    // that it shares with an atom of element `other`.
-    let share = |other: Element| -> i32 {
-        let own = atom.element.electronegativity();
-        match own.zip(other.electronegativity()) {
+    // that it shares with an atom of element `other`. A wildcard has no
+    // electronegativity, so its bonds add nothing.
+    let share = |other: Option<Element>| -> i32 {
+        let own = atom.element().and_then(Element::electronegativity);
+        match own.zip(other.and_then(Element::electronegativity)) {
             Some((own, other)) => match other.partial_cmp(&own) {
                 Some(Ordering::Greater) => 1,
                 Some(Ordering::Less) => -1,
@@ -73,9 +76,9 @@ fn oxidation_state(atom: AtomRef<'_>) -> i8 {
     };
     let bonds: i32 = atom
         .bonds()
-        .map(|(bond, to)| share(to.element) * i32::from(bond.order().valence()))
+        .map(|(bond, to)| share(to.element()) * i32::from(bond.order().valence()))
         .sum();
-    let hydrogens = share(Element::Hydrogen)
+    let hydrogens = share(Some(Element::Hydrogen))
         * i32::from(
             atom.hydrogens
                 .expect("oxidation_states checks the hydrogen counts"),

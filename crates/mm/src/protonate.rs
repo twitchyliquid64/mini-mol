@@ -59,7 +59,7 @@ fn describe(found: &Protonation, sites: bool) -> String {
     let rows = found.sites().iter().filter(|_| sites).map(|state| {
         let site = state.site();
         let atom = molecule.atom(site.atom());
-        let label = format!("{}#{}", atom.element.symbol(), site.atom().index() + 1);
+        let label = format!("{}#{}", atom.symbol(), site.atom().index() + 1);
         let charge = if state.is_charged() {
             match site.kind() {
                 IonisableKind::Acid => "-",

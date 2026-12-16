@@ -2,7 +2,7 @@
 
 use mm_core::{AtomId, BondOrder, Element, Ring};
 
-use crate::{Descriptors, is_hydrogen};
+use crate::Descriptors;
 
 /// The kind of ring, by its atoms, that a ring count includes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,11 +30,14 @@ enum Bonds {
 
 impl Descriptors {
     /// Returns the number of atoms that are not carbon or hydrogen, as
-    /// RDKit's `CalcNumHeteroatoms`.
+    /// RDKit's `CalcNumHeteroatoms`. A wildcard is not a heteroatom.
     pub fn heteroatoms(&self) -> usize {
         self.molecule
             .atoms()
-            .filter(|&atom| atom.element != Element::Carbon && !is_hydrogen(atom))
+            .filter(|atom| {
+                atom.element()
+                    .is_some_and(|element| !matches!(element, Element::Carbon | Element::Hydrogen))
+            })
             .count()
     }
 
@@ -46,7 +49,7 @@ impl Descriptors {
         let (sp3, carbons) = self
             .molecule
             .atoms()
-            .filter(|atom| atom.element == Element::Carbon)
+            .filter(|atom| atom.is(Element::Carbon))
             .fold((0_u32, 0_u32), |(sp3, carbons), atom| {
                 let four = atom.degree() + usize::from(atom.hydrogens.unwrap_or(0)) == 4;
                 (sp3 + u32::from(four), carbons + 1)
@@ -161,11 +164,12 @@ impl Descriptors {
         let mut elements = ring
             .atoms()
             .iter()
-            .map(|&id| self.molecule.atom(id).element);
+            .map(|&id| self.molecule.atom(id).element());
         match kind {
             Atoms::Any => true,
-            Atoms::Hetero => elements.any(|element| element != Element::Carbon),
-            Atoms::Carbon => elements.all(|element| element == Element::Carbon),
+            // A wildcard is neither a heteroatom nor a carbon atom.
+            Atoms::Hetero => elements.any(|element| element.is_some_and(|e| e != Element::Carbon)),
+            Atoms::Carbon => elements.all(|element| element == Some(Element::Carbon)),
         }
     }
 

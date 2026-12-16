@@ -116,11 +116,14 @@ impl Descriptors {
     }
 
     /// Returns the number of atoms that are not hydrogen, as RDKit's
-    /// `HeavyAtomCount`.
+    /// `HeavyAtomCount`. A wildcard is not a heavy atom.
     pub fn heavy_atoms(&self) -> usize {
         self.molecule
             .atoms()
-            .filter(|&atom| !is_hydrogen(atom))
+            .filter(|atom| {
+                atom.element()
+                    .is_some_and(|element| element != mm_core::Element::Hydrogen)
+            })
             .count()
     }
 
@@ -135,5 +138,5 @@ impl Descriptors {
 
 /// Returns whether `atom` is a hydrogen atom of any kind.
 fn is_hydrogen(atom: AtomRef<'_>) -> bool {
-    atom.element == mm_core::Element::Hydrogen
+    atom.is(mm_core::Element::Hydrogen)
 }

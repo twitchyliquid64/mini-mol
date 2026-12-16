@@ -54,8 +54,9 @@ use std::collections::HashSet;
 
 use mm_algo::{components, fragment};
 use mm_core::{
-    AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, BondRef, CheckedMolecule,
-    Element, Geometry, Hydrogens, Molecule, MoleculeBuilder, Neighbour, RingSystemId, Winding,
+    AromaticOrder, Atom, AtomId, AtomKind, AtomMap, BondEdit, BondMap, BondOrder, BondRef,
+    CheckedMolecule, Element, Geometry, Hydrogens, Molecule, MoleculeBuilder, Neighbour,
+    RingSystemId, Winding,
 };
 use mm_parse::smarts::{self, ReactionSmarts};
 use mm_query::{
@@ -672,7 +673,7 @@ impl Transform {
                     continue;
                 };
                 let stated = self.atoms[product].stated;
-                changed[index][id] |= stated.element.is_some_and(|e| e != atom.element)
+                changed[index][id] |= stated.element.is_some_and(|e| !atom.is(e))
                     || stated.charge.is_some_and(|c| c != atom.charge);
             }
         }
@@ -784,7 +785,7 @@ impl Transform {
                         let mut copy = *atom;
                         let stated = becomes[index][id].map(|at| self.atoms[at].stated);
                         if let Some(stated) = stated {
-                            copy.element = stated.element.unwrap_or(copy.element);
+                            copy.kind = stated.element.map_or(copy.kind, AtomKind::from);
                             copy.charge = stated.charge.unwrap_or(copy.charge);
                             copy.isotope = stated.isotope.or(copy.isotope);
                         }

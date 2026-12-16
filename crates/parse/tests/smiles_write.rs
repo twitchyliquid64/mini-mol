@@ -39,12 +39,12 @@ struct Signature {
 }
 
 fn signature(mol: &Molecule) -> Signature {
-    let element = |id: AtomId| mol.atom(id).element.atomic_number();
+    let element = |id: AtomId| mol.atom(id).atomic_number();
     let mut atoms: Vec<_> = mol
         .atoms()
         .map(|a| {
             (
-                a.element.atomic_number(),
+                a.atomic_number(),
                 a.charge,
                 a.isotope,
                 a.hydrogens,

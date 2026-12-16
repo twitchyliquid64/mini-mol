@@ -319,7 +319,7 @@ fn closure(
 fn is_neighbouring_group(atom: AtomRef<'_>, size: usize, geometry: ElectrophileGeometry) -> bool {
     geometry == ElectrophileGeometry::Tet
         && atom.neighbours().all(is_saturated_carbon)
-        && (atom.element == Element::Sulfur || (5..=6).contains(&size))
+        && (atom.is(Element::Sulfur) || (5..=6).contains(&size))
 }
 
 /// Returns `true` for an oxygen or a sulfur with no charge, no hydrogen and
@@ -327,7 +327,7 @@ fn is_neighbouring_group(atom: AtomRef<'_>, size: usize, geometry: ElectrophileG
 /// furan or thiophene. A bond from such an atom gives an oxonium or a
 /// sulfonium ion that cannot lose a proton.
 fn is_onium_former(atom: AtomRef<'_>) -> bool {
-    matches!(atom.element, Element::Oxygen | Element::Sulfur)
+    matches!(atom.element(), Some(Element::Oxygen | Element::Sulfur))
         && atom.charge == 0
         && atom.hydrogen_count() == 0
         && atom.degree() == 2
@@ -358,15 +358,19 @@ enum Acyl {
 fn acyl(atom: AtomRef<'_>) -> Option<Acyl> {
     let oxo = atom
         .bonds()
-        .any(|(bond, to)| bond.order() == BondOrder::Double && to.element == Element::Oxygen);
-    if atom.element != Element::Carbon || !oxo {
+        .any(|(bond, to)| bond.order() == BondOrder::Double && to.is(Element::Oxygen));
+    if !atom.is(Element::Carbon) || !oxo {
         return None;
     }
     let groups: Vec<AtomRef<'_>> = atom
         .bonds()
         .filter(|(bond, _)| bond.order() == BondOrder::Single)
         .map(|(_, to)| to)
-        .filter(|to| to.element != Element::Carbon && to.element != Element::Hydrogen)
+        // A wildcard is not a heteroatom. It has no effect on the kind of the
+        // acyl carbon.
+        .filter(
+            |to| matches!(to.element(), Some(e) if e != Element::Carbon && e != Element::Hydrogen),
+        )
         .collect();
     let kinds: Vec<Acyl> = groups.iter().map(|to| acyl_group(atom, *to)).collect();
     [Acyl::Activated, Acyl::Amide, Acyl::Ester, Acyl::Acid]
@@ -379,22 +383,22 @@ fn acyl(atom: AtomRef<'_>) -> Option<Acyl> {
 fn acyl_group(carbon: AtomRef<'_>, group: AtomRef<'_>) -> Acyl {
     let others = || group.heavy_neighbours().filter(move |to| *to != carbon);
     let aromatic = |to: AtomRef<'_>| to.in_aromatic_ring(Aromaticity::default());
-    match group.element {
+    match group.element() {
         // An acyl azole. A lactam in an aromatic ring, as in uracil, is an
         // amide.
-        Element::Nitrogen if aromatic(group) && !aromatic(carbon) => Acyl::Activated,
-        Element::Nitrogen => Acyl::Amide,
-        Element::Oxygen if group.charge < 0 || group.hydrogen_count() > 0 => Acyl::Acid,
-        Element::Oxygen
+        Some(Element::Nitrogen) if aromatic(group) && !aromatic(carbon) => Acyl::Activated,
+        Some(Element::Nitrogen) => Acyl::Amide,
+        Some(Element::Oxygen) if group.charge < 0 || group.hydrogen_count() > 0 => Acyl::Acid,
+        Some(Element::Oxygen)
             if others().any(|to| {
                 aromatic(to)
-                    || matches!(to.element, Element::Nitrogen | Element::Oxygen)
+                    || matches!(to.element(), Some(Element::Nitrogen | Element::Oxygen))
                     || is_oxo_centre(to)
             }) =>
         {
             Acyl::Activated
         }
-        Element::Oxygen => Acyl::Ester,
+        Some(Element::Oxygen) => Acyl::Ester,
         _ => Acyl::Activated,
     }
 }
@@ -403,7 +407,7 @@ fn acyl_group(carbon: AtomRef<'_>, group: AtomRef<'_>) -> Acyl {
 /// of a C=O, or a sulfur or a phosphorus with an oxo group.
 fn is_oxo_centre(atom: AtomRef<'_>) -> bool {
     atom.bonds()
-        .any(|(bond, to)| bond.order() == BondOrder::Double && to.element == Element::Oxygen)
+        .any(|(bond, to)| bond.order() == BondOrder::Double && to.is(Element::Oxygen))
 }
 
 /// Returns `true` for a nucleophile that closes a ring only onto an
@@ -411,11 +415,11 @@ fn is_oxo_centre(atom: AtomRef<'_>) -> bool {
 /// oxygen of an amide.
 fn is_weak_nucleophile(atom: AtomRef<'_>, kind: SiteKind) -> bool {
     let amide = |to: AtomRef<'_>| acyl(to) == Some(Acyl::Amide);
-    let of_amide = match atom.element {
-        Element::Oxygen => atom
+    let of_amide = match atom.element() {
+        Some(Element::Oxygen) => atom
             .bonds()
             .any(|(bond, to)| bond.order() == BondOrder::Double && amide(to)),
-        Element::Nitrogen => atom.charge == 0 && atom.neighbours().any(amide),
+        Some(Element::Nitrogen) => atom.charge == 0 && atom.neighbours().any(amide),
         _ => false,
     };
     kind == SiteKind::AromaticCarbon || of_amide
@@ -423,7 +427,7 @@ fn is_weak_nucleophile(atom: AtomRef<'_>, kind: SiteKind) -> bool {
 
 /// Returns `true` for a carbon with only single bonds.
 fn is_saturated_carbon(atom: AtomRef<'_>) -> bool {
-    atom.element == Element::Carbon
+    atom.is(Element::Carbon)
         && atom
             .bonds()
             .all(|(bond, _)| bond.order() == BondOrder::Single)
@@ -484,16 +488,16 @@ fn breaking_bonds<'m>(
     kind: SiteKind,
     leaving: &[AtomId],
 ) -> Option<(ElectrophileGeometry, Vec<AtomRef<'m>>)> {
-    if atom.element != Element::Carbon {
+    if !atom.is(Element::Carbon) {
         return None;
     }
     match kind {
         // An alkyl diazonium ion has no `LeavingGroup`. Its nitrogen is the
-        // neighbour that is not carbon.
+        // neighbour that is not carbon. A wildcard is not a leaving group.
         SiteKind::LeavingGroup if leaving.is_empty() => Some((
             ElectrophileGeometry::Tet,
             atom.heavy_neighbours()
-                .filter(|to| to.element != Element::Carbon)
+                .filter(|to| to.element().is_some_and(|e| e != Element::Carbon))
                 .collect(),
         )),
         // A leaving group in a three-membered ring with the carbon, as in an
@@ -546,7 +550,7 @@ fn three_ring_carbons<'m>(atom: AtomRef<'m>, keep: impl Fn(&[AtomId]) -> bool) -
         .filter(|ring| ring.len() == 3 && keep(ring.atoms()))
         .flat_map(|ring| ring.atoms())
         .map(|&id| atom.molecule().atom(id))
-        .filter(|to| *to != atom && to.element == Element::Carbon)
+        .filter(|to| *to != atom && to.is(Element::Carbon))
         .collect()
 }
 

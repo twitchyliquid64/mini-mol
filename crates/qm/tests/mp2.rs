@@ -59,7 +59,7 @@ fn references_in(text: &str) -> Vec<Reference> {
                 panic!("not an atom")
             };
             builder.add_atom(Atom {
-                element: Element::from_symbol(symbol).unwrap(),
+                kind: Element::from_symbol(symbol).unwrap().into(),
                 charge: charge.parse().unwrap(),
                 isotope: None,
                 hydrogens: Some(0),

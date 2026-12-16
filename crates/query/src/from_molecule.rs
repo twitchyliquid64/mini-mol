@@ -114,7 +114,11 @@ impl Query {
 }
 
 fn atom_expr(atom: AtomRef<'_>) -> Expr<AtomPrimitive> {
-    let element = Some(AtomPrimitive::Element(atom.element));
+    // A wildcard of the molecule matches any atom.
+    let element = Some(
+        atom.element()
+            .map_or(AtomPrimitive::Any, AtomPrimitive::Element),
+    );
     let charge = (atom.charge != 0).then_some(AtomPrimitive::Charge(atom.charge));
     let isotope = atom.isotope.map(AtomPrimitive::Isotope);
     let tests: Vec<Expr<AtomPrimitive>> = [element, charge, isotope]

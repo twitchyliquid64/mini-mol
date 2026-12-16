@@ -271,7 +271,7 @@ impl Found {
 }
 
 fn is(atom: AtomRef<'_>, element: Element) -> bool {
-    atom.element == element
+    atom.is(element)
 }
 
 fn single_bonds_only(atom: AtomRef<'_>) -> bool {
@@ -375,8 +375,8 @@ fn carbonyl(c: AtomRef<'_>, found: &mut Found) {
 
 fn is_halogen(atom: AtomRef<'_>) -> bool {
     matches!(
-        atom.element,
-        Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine
+        atom.element(),
+        Some(Element::Fluorine | Element::Chlorine | Element::Bromine | Element::Iodine)
     )
 }
 
@@ -449,9 +449,9 @@ fn phosphate_or_nitro(atom: AtomRef<'_>, found: &mut Found) {
         .map(|o| o.id())
         .collect();
     let others = atom.heavy_neighbours().count() - oxygens.len();
-    let kind = match atom.element {
-        Element::Phosphorus if oxygens.len() == 4 && others == 0 => GroupKind::Phosphate,
-        Element::Nitrogen
+    let kind = match atom.element() {
+        Some(Element::Phosphorus) if oxygens.len() == 4 && others == 0 => GroupKind::Phosphate,
+        Some(Element::Nitrogen)
             if oxygens.len() == 2
                 && others == 1
                 && atom.heavy_neighbours().all(|to| {
@@ -672,7 +672,11 @@ fn organometallic(mol: &Molecule, found: &mut Found) {
     for bond in mol.bonds() {
         let (a, b) = bond.ends();
         let pair = match (a, b) {
-            (c, m) | (m, c) if is(c, Element::Carbon) && m.element.is_metal() => [c.id(), m.id()],
+            (c, m) | (m, c)
+                if is(c, Element::Carbon) && m.element().is_some_and(Element::is_metal) =>
+            {
+                [c.id(), m.id()]
+            }
             _ => continue,
         };
         found.add(GroupKind::Organometallic, pair.to_vec());
@@ -695,8 +699,8 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
         2 => Degree::Secondary,
         _ => Degree::Tertiary,
     };
-    let kind = match atom.element {
-        Element::Oxygen if plain && carbons == 1 && atom.hydrogen_count() == 1 => {
+    let kind = match atom.element() {
+        Some(Element::Oxygen) if plain && carbons == 1 && atom.hydrogen_count() == 1 => {
             let c = around[0];
             let beside = c
                 .heavy_neighbours()
@@ -714,14 +718,14 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
                 })
             }
         }
-        Element::Oxygen if plain && carbons == 2 => {
+        Some(Element::Oxygen) if plain && carbons == 2 => {
             let ring = atom.molecule().bond_between(around[0].id(), around[1].id());
             match ring {
                 Some(_) => GroupKind::Epoxide,
                 None => GroupKind::Ether,
             }
         }
-        Element::Nitrogen if plain && !atom.in_aromatic_ring(Aromaticity::default()) => {
+        Some(Element::Nitrogen) if plain && !atom.in_aromatic_ring(Aromaticity::default()) => {
             // An enamine lists the two carbons of the C=C, then the
             // nitrogen.
             if let Some((alpha, beta)) = around.iter().find_map(|c| vinyl(*c)) {
@@ -730,7 +734,7 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
             }
             GroupKind::Amine(degree)
         }
-        Element::Nitrogen
+        Some(Element::Nitrogen)
             if around.len() == 1
                 && atom.bonds().all(|(bond, to)| {
                     is(to, Element::Carbon) && bond.order() == BondOrder::Triple
@@ -738,13 +742,15 @@ fn lone(atom: AtomRef<'_>, found: &mut Found) {
         {
             GroupKind::Nitrile
         }
-        Element::Sulfur if plain && carbons == 1 && atom.hydrogen_count() == 1 => GroupKind::Thiol,
-        Element::Sulfur
+        Some(Element::Sulfur) if plain && carbons == 1 && atom.hydrogen_count() == 1 => {
+            GroupKind::Thiol
+        }
+        Some(Element::Sulfur)
             if plain && carbons == 2 && !atom.in_aromatic_ring(Aromaticity::default()) =>
         {
             GroupKind::Sulfide
         }
-        Element::Sulfur if single_bonds_only(atom) && carbons == 1 && around.len() == 2 => {
+        Some(Element::Sulfur) if single_bonds_only(atom) && carbons == 1 && around.len() == 2 => {
             // C–S–S–C. The code records the group at its first sulfur.
             let Some(other) = around.iter().find(|to| {
                 is(**to, Element::Sulfur)

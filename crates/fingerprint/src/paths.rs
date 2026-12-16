@@ -118,7 +118,7 @@ impl Paths {
                 let aromatic = atom
                     .bonds()
                     .any(|(bond, _)| prepared.is_aromatic_bond(bond.id()));
-                (u32::from(atom.element.atomic_number()) % 128) << 1 | u32::from(aromatic)
+                (u32::from(atom.atomic_number()) % 128) << 1 | u32::from(aromatic)
             })
             .collect();
         found

@@ -44,7 +44,7 @@ pub fn reagent(input: &str) -> Json {
             ("atom", id.index().into()),
             (
                 "label",
-                format!("{}#{}", mol.atom(id).element.symbol(), id.index() + 1).into(),
+                format!("{}#{}", mol.atom(id).symbol(), id.index() + 1).into(),
             ),
         ])
     });
