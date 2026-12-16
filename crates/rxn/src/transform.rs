@@ -54,8 +54,8 @@ use std::collections::HashSet;
 
 use mm_algo::{components, fragment};
 use mm_core::{
-    AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, Element, Geometry,
-    Hydrogens, Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens, Winding,
+    AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, BondRef, Element, Geometry,
+    Hydrogens, Molecule, MoleculeBuilder, Neighbour, RingSystemId, UnknownHydrogens, Winding,
 };
 use mm_parse::smarts::{self, ReactionSmarts};
 use mm_query::{
@@ -613,6 +613,10 @@ impl Transform {
             changed[template][a] = true;
             changed[template][b] = true;
         }
+        // The input bonds that a product template gives an order, or makes
+        // aliphatic.
+        let mut ruled: Vec<BondMap<bool>> =
+            molecules.iter().map(|m| BondMap::new(m, false)).collect();
         // The product template bonds that the input molecules do not have.
         let mut added = Vec::new();
         for &(a, b, rule) in &self.bonds {
@@ -643,10 +647,43 @@ impl Transform {
                 }
                 _ => BondEdit::Keep,
             };
+            ruled[index][bond.id()] =
+                !(aromatic && matches!(rule, BondRule::Aromatic | BondRule::Unwritten));
             if edit != BondEdit::Keep {
                 edits[index][bond.id()] = edit;
                 changed[index][x] = true;
                 changed[index][y] = true;
+            }
+        }
+
+        // An aromatic ring system with a changed atom gets a new Kekulé
+        // form. The stored form can have its double bonds in the wrong
+        // places for the changed atoms, for example if an exocyclic double
+        // bond becomes single. A bond that a product template gives an order,
+        // or makes aliphatic, keeps that order.
+        for (index, target) in targets.iter().enumerate() {
+            let molecule = target.molecule();
+            let aromatic_system = |bond: &BondRef<'_>| {
+                let (a, b) = bond.atoms();
+                bond.ring_system()
+                    .filter(|_| target.is_aromatic_bond(a, b))
+                    .map(|system| system.id())
+            };
+            let systems: HashSet<RingSystemId> = molecule
+                .bonds()
+                .filter(|bond| {
+                    let (a, b) = bond.atoms();
+                    changed[index][a] || changed[index][b]
+                })
+                .filter_map(|bond| aromatic_system(&bond))
+                .collect();
+            for bond in molecule.bonds() {
+                let open = edits[index][bond.id()] == BondEdit::Keep
+                    && !ruled[index][bond.id()]
+                    && aromatic_system(&bond).is_some_and(|system| systems.contains(&system));
+                if open {
+                    edits[index][bond.id()] = BondEdit::Aromatic(AromaticOrder::Open);
+                }
             }
         }
 

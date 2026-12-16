@@ -314,3 +314,24 @@ fn a_transform_is_reversed_if_its_reactant_side_can_be_built() {
     assert_eq!(outcomes, ["CC(=O)O.CCN>>CCNC(C)=O"]);
     assert!(transform("[C:1][F,Cl]>>[C:1]O").reversed().is_err());
 }
+
+#[test]
+fn a_changed_aromatic_ring_gets_a_new_kekule_form() {
+    // The exocyclic bond becomes double, so the double bonds of the ring
+    // move. The ring is then a pyridone and not aromatic.
+    assert_eq!(
+        run(
+            "[N,O,P,S;-1:1]-[a+0:2]:[n,o,p,s;+1:3]>>[*-0:1]=[*:2]:[*+0:3]",
+            &["[O-]c1cccc[n+]1C"]
+        ),
+        [canonical("CN1C=CC=CC1=O")]
+    );
+    // The exocyclic bond becomes single, so the ring becomes aromatic.
+    assert_eq!(
+        run(
+            "[n,o,p,s;-1:1]:[a:2]=[N,O,P,S;+1:3]>>[*-0:1]:[*:2]-[*+0:3]",
+            &["[n-]1c(=[N+](C)C)cccc1"]
+        ),
+        [canonical("CN(C)c1ccccn1")]
+    );
+}

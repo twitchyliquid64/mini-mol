@@ -147,6 +147,11 @@ impl Reaction {
         &self.products
     }
 
+    /// Returns the products, and drops the reactants and the agents.
+    pub fn into_products(self) -> Vec<Species> {
+        self.products
+    }
+
     /// Returns the species that have the role `role`.
     pub fn species(&self, role: Role) -> &[Species] {
         match role {
