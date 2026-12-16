@@ -603,6 +603,18 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
         }
     );
 
+    // Two oxygens 0.01 Å apart have almost the same basis functions in
+    // 6-31G.
+    let oxygens = build(&[(Element::Oxygen, 0), (Element::Oxygen, 0)]);
+    let close = Positions::new(&oxygens, |atom| {
+        Point3::new(atom.id().index() as f64 * 0.01, 0.0, 0.0)
+    })
+    .unwrap();
+    let conformer = Conformer::new(&oxygens, &close).unwrap();
+    let basis = BasisTable::pople_6_31g();
+    let found = hartree_fock_in(AllAtom::new(conformer).unwrap(), &basis, Limits::default());
+    assert_eq!(found.unwrap_err(), NotComputed::DependentBasis);
+
     // A proton has no electrons, so its energy is zero.
     let proton = build(&[(Element::Hydrogen, 1)]);
     let found = solve(&proton, &line(&proton)).unwrap();

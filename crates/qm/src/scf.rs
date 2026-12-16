@@ -73,7 +73,18 @@ pub enum NotComputed {
     /// infinite.
     #[error("atoms {a} and {b} are in the same place")]
     Coincident { a: AtomId, b: AtomId },
+    /// The basis functions are almost linearly dependent: the smallest
+    /// eigenvalue of the overlap matrix is below [`MIN_OVERLAP_EIGENVALUE`].
+    /// This occurs when two nuclei are very close together. The
+    /// transformation to an orthogonal basis is then not accurate, and the
+    /// energy is wrong or not finite.
+    #[error("the basis functions are almost linearly dependent")]
+    DependentBasis,
 }
+
+/// The smallest eigenvalue of the overlap matrix that the calculation
+/// accepts. A smaller eigenvalue gives [`NotComputed::DependentBasis`].
+pub const MIN_OVERLAP_EIGENVALUE: f64 = 1e-8;
 
 /// One of the two spin states of an electron.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -215,7 +226,8 @@ pub struct HartreeFock<I = GaussianIntegrals> {
 /// - an atom is of an element after argon;
 /// - the number of electrons is negative, or more than the orbitals can
 ///   hold;
-/// - two nuclei are at the same position.
+/// - two nuclei are at the same position;
+/// - the basis functions are almost linearly dependent.
 pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock, NotComputed> {
     hartree_fock_in(all_atom, &Sto3g, limits)
 }
@@ -301,7 +313,8 @@ pub fn hartree_fock_in(
 /// # Errors
 ///
 /// Returns [`NotComputed`] if the number of electrons is negative, cannot
-/// have the multiplicity, or is more than the orbitals can hold.
+/// have the multiplicity, or is more than the orbitals can hold, or if the
+/// basis functions are almost linearly dependent.
 pub fn hartree_fock_with<I: Integrals>(
     system: System,
     integrals: I,
@@ -319,7 +332,8 @@ pub fn hartree_fock_with<I: Integrals>(
 /// # Errors
 ///
 /// Returns [`NotComputed`] if the number of electrons is negative, cannot
-/// have the multiplicity, or is more than the orbitals can hold.
+/// have the multiplicity, or is more than the orbitals can hold, or if the
+/// basis functions are almost linearly dependent.
 pub fn hartree_fock_with_repulsion<I: Integrals>(
     system: System,
     integrals: I,
@@ -353,11 +367,11 @@ pub fn hartree_fock_with_repulsion<I: Integrals>(
         });
     }
     let channels = if multiplicity == Multiplicity::SINGLET {
-        vec![Channel::paired(alpha)]
+        Channels::Restricted([Channel::paired(alpha)])
     } else {
-        vec![Channel::spin(alpha), Channel::spin(beta)]
+        Channels::Unrestricted([Channel::spin(alpha), Channel::spin(beta)])
     };
-    Ok(solve_field(system, integrals, repulsion, channels, limits))
+    solve_field(system, integrals, repulsion, &channels, limits)
 }
 
 /// The limits of the iterations that make the start of the unrestricted
@@ -381,6 +395,25 @@ struct Channel {
     /// equally. It is also the fraction of the electrons of the channel
     /// that have one spin.
     exchange: f64,
+}
+
+/// The channels of a calculation. The restricted method has one channel
+/// and the unrestricted method has two.
+enum Channels {
+    /// The channel of the electrons of both spins.
+    Restricted([Channel; 1]),
+    /// The channels of the alpha and the beta electrons, in this order.
+    Unrestricted([Channel; 2]),
+}
+
+impl Channels {
+    /// Returns all channels, in order.
+    fn all(&self) -> &[Channel] {
+        match self {
+            Channels::Restricted(channels) => channels,
+            Channels::Unrestricted(channels) => channels,
+        }
+    }
 }
 
 impl Channel {
@@ -529,8 +562,8 @@ impl<R: Repulsion> Field<'_, R> {
             .sum::<f64>()
     }
 
-    /// Returns the start of the unrestricted method, with `alpha` and
-    /// `beta` as the electrons of the two spins, and the number of
+    /// Returns the start of the unrestricted method, with `channels` as the
+    /// electrons of the alpha and the beta spin, and the number of
     /// iterations that the start used.
     ///
     /// From the field of the nuclei alone, the unrestricted method often
@@ -548,12 +581,8 @@ impl<R: Repulsion> Field<'_, R> {
     /// candidate before the iteration does not select the right one: for
     /// HO₂ in STO-3G, the candidate with the higher energy at the start
     /// converges to the lower state.
-    fn unrestricted_start(
-        &self,
-        alpha: &Channel,
-        beta: &Channel,
-        channels: &[Channel],
-    ) -> (Vec<Matrix>, usize) {
+    fn unrestricted_start(&self, channels: &[Channel; 2]) -> (Vec<Matrix>, usize) {
+        let [alpha, beta] = channels;
         let (paired, singly) = (beta.occupied(), alpha.occupied());
         let averaged = [Channel::averaged(paired, singly - paired)];
         let first = self.iterate(
@@ -639,13 +668,19 @@ impl<R: Repulsion> Field<'_, R> {
     }
 }
 
+/// Runs the SCF iteration for `channels` and returns the result.
+///
+/// # Errors
+///
+/// Returns [`NotComputed::DependentBasis`] if the smallest eigenvalue of the
+/// overlap matrix is below [`MIN_OVERLAP_EIGENVALUE`] or is NaN.
 fn solve_field<I: Integrals>(
     system: System,
     integrals: I,
     repulsion: &I::Repulsion,
-    channels: Vec<Channel>,
+    channels: &Channels,
     limits: Limits,
-) -> HartreeFock<I> {
+) -> Result<HartreeFock<I>, NotComputed> {
     let side = integrals.size();
     let overlap = integrals.overlap();
     let core = system
@@ -656,6 +691,13 @@ fn solve_field<I: Integrals>(
             Matrix::from_fn(side, |i, j| core[(i, j)] - nucleus.charge * pull[(i, j)])
         });
     let (values, vectors) = overlap.eigen();
+    // The eigenvalues are in ascending order, so the first is the smallest.
+    if values
+        .first()
+        .is_some_and(|&smallest| smallest.is_nan() || smallest < MIN_OVERLAP_EIGENVALUE)
+    {
+        return Err(NotComputed::DependentBasis);
+    }
     let to_orthogonal = Matrix::from_fn(side, |i, j| {
         (0..side)
             .map(|k| vectors[(i, k)] * vectors[(j, k)] / values[k].sqrt())
@@ -670,41 +712,37 @@ fn solve_field<I: Integrals>(
     };
     let nuclear_repulsion = system.nuclear_repulsion();
 
-    let (start, earlier) = match &channels[..] {
-        [alpha, beta] => field.unrestricted_start(alpha, beta, &channels),
+    let (start, earlier) = match channels {
         // The restricted method starts from the field of the nuclei alone.
-        _ => {
-            let cores = vec![field.core.clone(); channels.len()];
-            (field.densities(&channels, &cores), 0)
+        Channels::Restricted(both) => (field.densities(both, std::slice::from_ref(&field.core)), 0),
+        Channels::Unrestricted(both) => field.unrestricted_start(both),
+    };
+    let last = field.iterate(channels.all(), start, limits);
+
+    // Returns the orbitals of the channel with index `k`.
+    let orbitals_of = |k: usize, channel: &Channel| {
+        let (energies, coefficients) = orbitals(&last.focks[k], &field.to_orthogonal);
+        let density = &last.densities[k];
+        Orbitals {
+            energies,
+            occupied: channel.occupied(),
+            coefficients,
+            density: Matrix::from_fn(side, |i, j| channel.exchange * density[(i, j)]),
         }
     };
-    let last = field.iterate(&channels, start, limits);
-
-    let mut sets =
-        last.focks
-            .iter()
-            .zip(&last.densities)
-            .zip(&channels)
-            .map(|((fock, density), channel)| {
-                let (energies, coefficients) = orbitals(fock, &field.to_orthogonal);
-                Orbitals {
-                    energies,
-                    occupied: channel.occupied(),
-                    coefficients,
-                    density: Matrix::from_fn(side, |i, j| channel.exchange * density[(i, j)]),
-                }
-            });
-    let first = sets.next().expect("there is at least one channel");
-    let occupation = match sets.next() {
-        None => Occupation::Restricted(first),
-        Some(beta) => Occupation::Unrestricted { alpha: first, beta },
+    let occupation = match channels {
+        Channels::Restricted([both]) => Occupation::Restricted(orbitals_of(0, both)),
+        Channels::Unrestricted([alpha, beta]) => Occupation::Unrestricted {
+            alpha: orbitals_of(0, alpha),
+            beta: orbitals_of(1, beta),
+        },
     };
     let density = match &occupation {
         Occupation::Restricted(both) => Matrix::from_fn(side, |i, j| 2.0 * both.density[(i, j)]),
         Occupation::Unrestricted { alpha, beta } => sum([&alpha.density, &beta.density], side),
     };
 
-    HartreeFock {
+    Ok(HartreeFock {
         energy: last.energy + nuclear_repulsion,
         nuclear_repulsion,
         rounds: earlier + last.rounds,
@@ -714,7 +752,7 @@ fn solve_field<I: Integrals>(
         overlap: field.overlap,
         density,
         occupation,
-    }
+    })
 }
 
 /// Returns the linear combination of the sets of Fock matrices in

@@ -11,8 +11,10 @@
 use mm_core::Element;
 use thiserror::Error;
 
+mod included;
 mod table;
 
+pub use included::IncludedBasis;
 pub use table::{BasisTable, InvalidTable};
 
 /// The highest angular momentum of a [`Shell`]: 4, a g shell.

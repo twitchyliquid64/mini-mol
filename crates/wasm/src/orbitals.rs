@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use mm_draw::Rgb;
 use mm_qm::{
-    BasisSet, BasisTable, Core, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, Integrals, Limits,
-    Method, Multiplicity, Spin, Sto3g, System, hartree_fock_with_repulsion,
+    Core, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, IncludedBasis, Integrals, Limits, Method,
+    Multiplicity, Spin, System, hartree_fock_with_repulsion,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -47,53 +47,14 @@ const POTENTIAL_SPACING: f64 = 0.3;
 /// the JSON. 10⁻⁴ Å is much less than a pixel.
 const PLACES: f64 = 1e4;
 
-/// A basis set that a [`Calculation`] can use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Basis {
-    /// STO-3G, the smallest and fastest.
-    #[default]
-    Sto3g,
-    /// 6-31G.
-    Pople631g,
-    /// 6-31G*, which adds d functions to each atom except hydrogen and
-    /// helium.
-    Pople631gStar,
-    /// cc-pVDZ, with spherical d functions, and p functions on hydrogen.
-    CcPvdz,
-    /// def2-TZVP, with three functions for each valence orbital and
-    /// spherical d and f functions.
-    Def2Tzvp,
-    /// cc-pVTZ, with three functions for each valence orbital and
-    /// spherical d and f functions. Hydrogen has d functions.
-    CcPvtz,
-}
-
-impl Basis {
-    /// Returns the basis set with the code `code`: 0 for STO-3G, 1 for
-    /// 6-31G, 2 for 6-31G*, 3 for cc-pVDZ, 4 for def2-TZVP and 5 for
-    /// cc-pVTZ. Returns `None` for any other code.
-    pub fn from_code(code: u32) -> Option<Basis> {
-        match code {
-            0 => Some(Basis::Sto3g),
-            1 => Some(Basis::Pople631g),
-            2 => Some(Basis::Pople631gStar),
-            3 => Some(Basis::CcPvdz),
-            4 => Some(Basis::Def2Tzvp),
-            5 => Some(Basis::CcPvtz),
-            _ => None,
-        }
-    }
-
-    fn basis_set(self) -> Box<dyn BasisSet> {
-        match self {
-            Basis::Sto3g => Box::new(Sto3g),
-            Basis::Pople631g => Box::new(BasisTable::pople_6_31g()),
-            Basis::Pople631gStar => Box::new(BasisTable::pople_6_31g_star()),
-            Basis::CcPvdz => Box::new(BasisTable::cc_pvdz()),
-            Basis::Def2Tzvp => Box::new(BasisTable::def2_tzvp()),
-            Basis::CcPvtz => Box::new(BasisTable::cc_pvtz()),
-        }
-    }
+/// Returns the basis set with the code `code`: the index of the basis set
+/// in [`IncludedBasis::ALL`]. The codes are 0 for STO-3G, 1 for 6-31G, 2
+/// for 6-31G*, 3 for cc-pVDZ, 4 for def2-TZVP and 5 for cc-pVTZ. Returns
+/// `None` for any other code.
+pub fn basis_from_code(code: u32) -> Option<IncludedBasis> {
+    usize::try_from(code)
+        .ok()
+        .and_then(|code| IncludedBasis::ALL.get(code).copied())
 }
 
 /// The values that a surface of the density has at its vertices, in
@@ -147,7 +108,7 @@ impl Field {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
     /// The basis set.
-    pub basis: Basis,
+    pub basis: IncludedBasis,
     /// The spin multiplicity, or `None` for the lowest.
     pub multiplicity: Option<Multiplicity>,
     /// The electrons of the MP2 calculation, or `None` for no MP2.
@@ -159,7 +120,7 @@ impl Default for Options {
     /// calculation.
     fn default() -> Options {
         Options {
-            basis: Basis::Sto3g,
+            basis: IncludedBasis::Sto3g,
             multiplicity: None,
             mp2: None,
         }
@@ -630,7 +591,7 @@ mod tests {
         let report = Calculation::start(
             "c1ccccc1",
             Options {
-                basis: Basis::Pople631gStar,
+                basis: IncludedBasis::Pople631gStar,
                 ..Options::default()
             },
         )
@@ -642,7 +603,7 @@ mod tests {
         let report = Calculation::start(
             "CC",
             Options {
-                basis: Basis::Def2Tzvp,
+                basis: IncludedBasis::Def2Tzvp,
                 ..Options::default()
             },
         )
@@ -775,9 +736,9 @@ mod tests {
 
     #[test]
     fn the_codes_of_the_basis_sets_and_the_fields() {
-        assert_eq!(Basis::from_code(2), Some(Basis::Pople631gStar));
-        assert_eq!(Basis::from_code(5), Some(Basis::CcPvtz));
-        assert_eq!(Basis::from_code(6), None);
+        assert_eq!(basis_from_code(2), Some(IncludedBasis::Pople631gStar));
+        assert_eq!(basis_from_code(5), Some(IncludedBasis::CcPvtz));
+        assert_eq!(basis_from_code(6), None);
         assert_eq!(
             Field::from_code(-1, 0),
             Some(Field::Density(Shading::Plain))
@@ -876,7 +837,7 @@ mod tests {
         let (_, triplet) = Calculation::start(
             "O=O oxygen",
             Options {
-                basis: Basis::Sto3g,
+                basis: IncludedBasis::Sto3g,
                 multiplicity: Multiplicity::new(3),
                 ..Options::default()
             },
@@ -888,7 +849,7 @@ mod tests {
         let wrong = Calculation::start(
             "[CH3]",
             Options {
-                basis: Basis::Sto3g,
+                basis: IncludedBasis::Sto3g,
                 multiplicity: Multiplicity::new(1),
                 ..Options::default()
             },

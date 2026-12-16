@@ -5,14 +5,15 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use clap::builder::{PossibleValue, PossibleValuesParser, TypedValueParser};
 use clap::{Args, ValueEnum};
 use mm_core::{AtomId, AtomMap, Formula, UnknownHydrogens};
 use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
 use mm_qm::{
-    BasisSet, BasisTable, Core, DEBYE, GaussianIntegrals, Integrals, Method, Multiplicity, Spin,
-    Sto3g, System, hartree_fock_with_repulsion, write_cube,
+    Core, DEBYE, GaussianIntegrals, IncludedBasis, Integrals, Method, Multiplicity, Spin, System,
+    hartree_fock_with_repulsion, write_cube,
 };
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{
@@ -50,44 +51,38 @@ impl From<Correlated> for Core {
     }
 }
 
-/// The basis set of a Hartree–Fock calculation.
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
-enum Basis {
-    /// The smallest basis set. Its calculation is the fastest
-    #[value(name = "sto-3g")]
-    Sto3g,
-    /// Two functions for each valence orbital. The calculation is about
-    /// four times slower than with sto-3g
-    #[value(name = "6-31g")]
-    Pople631g,
-    /// 6-31g with d functions on each atom except hydrogen and helium. The
-    /// calculation is about thirty times slower than with sto-3g
-    #[value(name = "6-31g*")]
-    Pople631gStar,
-    /// Two functions for each valence orbital, with spherical d functions,
-    /// and p functions on hydrogen
-    #[value(name = "cc-pvdz")]
-    CcPvdz,
-    /// Three functions for each valence orbital, with spherical d and f
-    /// functions
-    #[value(name = "def2-tzvp")]
-    Def2Tzvp,
-    /// Three functions for each valence orbital, with spherical d and f
-    /// functions, and d functions on hydrogen. This basis set is the
-    /// largest, and its calculation is the slowest
-    #[value(name = "cc-pvtz")]
-    CcPvtz,
+/// Returns the parser of the `--basis` argument. The value is the
+/// [`key`](IncludedBasis::key) of a basis set.
+fn basis_parser() -> impl TypedValueParser<Value = IncludedBasis> {
+    PossibleValuesParser::new(
+        IncludedBasis::ALL.map(|basis| PossibleValue::new(basis.key()).help(basis_help(basis))),
+    )
+    .map(|key| IncludedBasis::from_key(&key).expect("the parser accepts only the keys"))
 }
 
-impl Basis {
-    fn basis_set(self) -> Box<dyn BasisSet> {
-        match self {
-            Basis::Sto3g => Box::new(Sto3g),
-            Basis::Pople631g => Box::new(BasisTable::pople_6_31g()),
-            Basis::Pople631gStar => Box::new(BasisTable::pople_6_31g_star()),
-            Basis::CcPvdz => Box::new(BasisTable::cc_pvdz()),
-            Basis::Def2Tzvp => Box::new(BasisTable::def2_tzvp()),
-            Basis::CcPvtz => Box::new(BasisTable::cc_pvtz()),
+/// Returns the help text of a basis set for the `--basis` argument.
+fn basis_help(basis: IncludedBasis) -> &'static str {
+    match basis {
+        IncludedBasis::Sto3g => "The smallest basis set. Its calculation is the fastest",
+        IncludedBasis::Pople631g => {
+            "Two functions for each valence orbital. The calculation is about four times \
+             slower than with sto-3g"
+        }
+        IncludedBasis::Pople631gStar => {
+            "6-31g with d functions on each atom except hydrogen and helium. The calculation \
+             is about thirty times slower than with sto-3g"
+        }
+        IncludedBasis::CcPvdz => {
+            "Two functions for each valence orbital, with spherical d functions, and p \
+             functions on hydrogen"
+        }
+        IncludedBasis::Def2Tzvp => {
+            "Three functions for each valence orbital, with spherical d and f functions"
+        }
+        IncludedBasis::CcPvtz => {
+            "Three functions for each valence orbital, with spherical d and f functions, and d \
+             functions on hydrogen. This basis set is the largest, and its calculation is the \
+             slowest"
         }
     }
 }
@@ -95,7 +90,7 @@ impl Basis {
 /// The settings of the Hartree–Fock calculation of a report.
 #[derive(Clone, Copy)]
 struct Quantum<'a> {
-    basis: Basis,
+    basis: IncludedBasis,
     /// The spin multiplicity, or `None` for the lowest.
     multiplicity: Option<Multiplicity>,
     /// The electrons of the MP2 calculation, or `None` for no MP2.
@@ -176,8 +171,8 @@ pub struct ShapeArgs {
     hartree_fock: bool,
 
     /// The basis set of the Hartree–Fock calculation
-    #[arg(long, value_enum, default_value = "sto-3g", requires = "hartree_fock")]
-    basis: Basis,
+    #[arg(long, value_parser = basis_parser(), default_value = "sto-3g", requires = "hartree_fock")]
+    basis: IncludedBasis,
 
     /// The spin multiplicity of the Hartree–Fock calculation: 1 for a
     /// singlet, 2 for a doublet, 3 for a triplet. The default is the lowest
@@ -640,7 +635,7 @@ mod tests {
 
     fn described(cif: &str, quantum: bool) -> String {
         let quantum = quantum.then_some(Quantum {
-            basis: Basis::Sto3g,
+            basis: IncludedBasis::Sto3g,
             multiplicity: None,
             mp2: None,
             density: None,
@@ -690,7 +685,7 @@ mod tests {
                 model: false,
                 charge: 0,
                 hartree_fock: false,
-                basis: Basis::Sto3g,
+                basis: IncludedBasis::Sto3g,
                 multiplicity: None,
                 mp2: None,
                 density: None,
@@ -733,7 +728,7 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let file = directory.join("water.cube");
         let quantum = Quantum {
-            basis: Basis::Pople631gStar,
+            basis: IncludedBasis::Pople631gStar,
             multiplicity: None,
             mp2: None,
             density: Some(&file),
@@ -758,7 +753,7 @@ mod tests {
 
         let missing = directory.join("water.cube");
         let quantum = Quantum {
-            basis: Basis::Sto3g,
+            basis: IncludedBasis::Sto3g,
             multiplicity: None,
             mp2: None,
             density: Some(&missing),
@@ -771,7 +766,7 @@ mod tests {
     #[test]
     fn mp2_adds_a_line_with_the_correlation_energy() {
         let quantum = Quantum {
-            basis: Basis::Sto3g,
+            basis: IncludedBasis::Sto3g,
             multiplicity: None,
             mp2: Some(Correlated::Frozen),
             density: None,
@@ -810,7 +805,7 @@ mod tests {
             model: false,
             charge: 0,
             hartree_fock: true,
-            basis: Basis::Sto3g,
+            basis: IncludedBasis::Sto3g,
             multiplicity: Multiplicity::new(multiplicity),
             mp2: None,
             density: None,
@@ -844,7 +839,7 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let file = directory.join("water.obj");
         let quantum = Quantum {
-            basis: Basis::Sto3g,
+            basis: IncludedBasis::Sto3g,
             multiplicity: None,
             mp2: None,
             density: None,
@@ -889,7 +884,7 @@ mod tests {
         // hydrogen 2 s and 1 p shells: 3 + 6 + 5 + 2 × (2 + 3) = 24
         // spherical functions.
         let quantum = Quantum {
-            basis: Basis::CcPvdz,
+            basis: IncludedBasis::CcPvdz,
             multiplicity: None,
             mp2: None,
             density: None,

@@ -72,6 +72,9 @@
 //! - [`BasisTable::cc_pvtz`]: cc-pVTZ, with three functions for each
 //!   valence orbital, and d and f functions. Hydrogen has d functions.
 //!
+//! [`IncludedBasis`] names each of these basis sets, to select one by
+//! name.
+//!
 //! [`BasisTable::parse`] reads any other basis set from text in the NWChem
 //! format. To define a basis set in code, implement [`BasisSet`].
 //!
@@ -149,8 +152,8 @@ mod spherical;
 mod system;
 
 pub use basis::{
-    BasisSet, BasisTable, Form, HIGHEST_ANGULAR_MOMENTUM, InvalidShell, InvalidTable, Primitive,
-    Shell, Sto3g,
+    BasisSet, BasisTable, Form, HIGHEST_ANGULAR_MOMENTUM, IncludedBasis, InvalidShell,
+    InvalidTable, Primitive, Shell, Sto3g,
 };
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};
@@ -158,8 +161,8 @@ pub use integrals::{Integrals, OrbitalIntegrals, Repulsion};
 pub use matrix::Matrix;
 pub use mp2::{Core, Mp2};
 pub use scf::{
-    HartreeFock, Limits, Method, NotComputed, Orbitals, Spin, hartree_fock, hartree_fock_in,
-    hartree_fock_with, hartree_fock_with_repulsion,
+    HartreeFock, Limits, MIN_OVERLAP_EIGENVALUE, Method, NotComputed, Orbitals, Spin, hartree_fock,
+    hartree_fock_in, hartree_fock_with, hartree_fock_with_repulsion,
 };
 pub use system::{Multiplicity, Nucleus, System};
 
