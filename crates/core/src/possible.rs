@@ -277,10 +277,9 @@ impl CheckedMolecule {
                 let Some(element) = atom.element() else {
                     return false;
                 };
-                let group = element.group().number();
                 let lone_pair = atom.lone_pairs() == Some(1);
                 match element {
-                    _ if !lone_pair || !matches!(group, 15 | 16) => false,
+                    _ if !lone_pair || !element.can_have_lone_pair_centre() => false,
                     Element::Oxygen => false,
                     Element::Nitrogen => self.nitrogen_can_hold_centre(atom),
                     _ => true,

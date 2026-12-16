@@ -1108,7 +1108,7 @@ fn replace_one(
         (3, Some(0))
             if atom
                 .element()
-                .is_some_and(|element| matches!(element.group().number(), 15 | 16)) =>
+                .is_some_and(Element::can_have_lone_pair_centre) =>
         {
             actual.push(Neighbour::LonePair)
         }

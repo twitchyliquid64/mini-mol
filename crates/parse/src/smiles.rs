@@ -790,7 +790,7 @@ impl Reader {
                 .collect();
             let has_lone_pair = atom
                 .element()
-                .is_some_and(|element| matches!(element.group().number(), 15 | 16));
+                .is_some_and(Element::can_have_lone_pair_centre);
             let unwritten = match (neighbours.len(), atom.hydrogens) {
                 (4, Some(0)) => None,
                 (3, Some(1)) => Some(Neighbour::Hydrogen),

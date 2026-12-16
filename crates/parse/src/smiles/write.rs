@@ -606,7 +606,7 @@ fn chirality(graph: &Graph<'_>, walk: &Walk, i: usize, hydrogens: u8) -> Option<
     let has_lone_pair = graph
         .atom(i)
         .element()
-        .is_some_and(|element| matches!(element.group().number(), 15 | 16));
+        .is_some_and(Element::can_have_lone_pair_centre);
     let unwritten = match (order.len(), hydrogens) {
         (4, 0) => None,
         (3, 1) => Some(Neighbour::Hydrogen),

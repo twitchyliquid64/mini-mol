@@ -271,6 +271,16 @@ impl Element {
         }
     }
 
+    /// Returns whether an atom of the element can be a tetrahedral centre
+    /// with a lone pair as its fourth neighbour. This is true for the
+    /// elements of group 15 (nitrogen group) and group 16 (oxygen group).
+    ///
+    /// The element alone does not decide whether an atom is a centre. The
+    /// atom must also have three neighbours, no hydrogen and a lone pair.
+    pub const fn can_have_lone_pair_centre(self) -> bool {
+        matches!(self.group().number(), 15 | 16)
+    }
+
     /// Returns the mass number of the most abundant isotope: 12 for
     /// carbon, 35 for chlorine.
     pub const fn most_common_isotope(self) -> u16 {
