@@ -3,13 +3,21 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use mm_core::{Molecule, UnknownHydrogens};
+use mm_algo::{components, fragment};
+use mm_core::{Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens};
 use mm_parse::smiles;
-use mm_query::{MatchOptions, Target, Uniqueness};
+use mm_rxn::{Species, Transform};
 
 use crate::StandardiseOptions;
 use crate::data::normalisations::NORMALISATIONS;
-use crate::rules::{Compiled, Order, Rule};
+
+/// One rule of [`normalise`]: a name and a reaction SMARTS with one
+/// reactant template and one product template.
+#[derive(Debug)]
+pub(crate) struct Rule {
+    pub(crate) name: &'static str,
+    pub(crate) reaction: &'static str,
+}
 
 /// A neutral nitrogen with the valence 5 and a double bond to a neutral
 /// oxygen gets the form with separate charges: `CN(C)(C)=O` gives
@@ -22,17 +30,20 @@ use crate::rules::{Compiled, Order, Rule};
 const PENTAVALENT_NITROGEN: Rule = Rule {
     name: "Pentavalent nitrogen oxide",
     reaction: "[#7;v5;+0:1]=[O;+0:2]>>[#7+:1]-[O-:2]",
-    charges: &[(1, 1), (2, -1)],
-    hydrogens: &[],
-    bonds: &[(1, 2, Order::Single)],
 };
 
 /// [`PENTAVALENT_NITROGEN`], then the rules of [`NORMALISATIONS`] in the
 /// same order.
-static RULES: LazyLock<Vec<Compiled>> = LazyLock::new(|| {
+///
+/// A rule that is not a valid transform is a broken invariant: the rules
+/// are constant, and a test reads each one.
+static RULES: LazyLock<Vec<Transform>> = LazyLock::new(|| {
     std::iter::once(&PENTAVALENT_NITROGEN)
         .chain(NORMALISATIONS)
-        .map(Compiled::new)
+        .map(|rule| {
+            Transform::parse(rule.reaction)
+                .unwrap_or_else(|error| panic!("the rule {} is not valid: {error}", rule.name))
+        })
         .collect()
 });
 
@@ -57,9 +68,10 @@ const MAX_APPLICATIONS: usize = 20;
 /// - A negative and a positive atom at the two ends of a conjugated path
 ///   become neutral: `C[N-]C=[N+](C)C` gives `CN=CN(C)C`.
 ///
-/// The rules are tested in the order of RDKit's list. The first rule that
+/// Each connected component is normalised separately, as RDKit does. The
+/// rules are tested in the order of RDKit's list. The first rule that
 /// matches is applied at every match. Then the search starts again from
-/// the first rule, until no rule changes the molecule or the search has
+/// the first rule, until no rule changes the component or the search has
 /// started [`StandardiseOptions::max_restarts`] times.
 ///
 /// If a rule matches in more than one way and the results are different
@@ -73,11 +85,10 @@ const MAX_APPLICATIONS: usize = 20;
 /// Hückel's rule for aromaticity, and RDKit uses a different model. A rule
 /// can therefore apply to a ring in one toolkit and not in the other.
 ///
-/// The atoms stay in the same order. Plain hydrogen atoms become hydrogen
-/// counts. A centre or a double bond keeps its configuration unless a
-/// rule changes its bonds, as
-/// [`MoleculeBuilder::append_with`](mm_core::MoleculeBuilder::append_with)
-/// describes.
+/// The atoms of each component stay in the same order, and the components
+/// are in the order of their first atoms. Plain hydrogen atoms become
+/// hydrogen counts. A centre or a double bond keeps its configuration
+/// unless a rule changes its bonds, as [`Transform::run`] describes.
 ///
 /// # Errors
 ///
@@ -87,7 +98,21 @@ pub fn normalise(
     molecule: &Molecule,
     options: StandardiseOptions,
 ) -> Result<Molecule, UnknownHydrogens> {
-    let mut current = molecule.fold_hydrogens()?.into_molecule();
+    let folded = molecule.fold_hydrogens()?.into_molecule();
+    let mut builder = MoleculeBuilder::new();
+    for atoms in components(&folded) {
+        let part = normalise_component(fragment(&folded, &atoms), options);
+        builder.append(&part, |atom| Some(*atom));
+    }
+    Ok(builder
+        .build(Hydrogens::AsStated)
+        .expect("each component is a valid molecule"))
+}
+
+/// Applies the rules to one connected component, as [`normalise`]
+/// describes.
+fn normalise_component(component: Molecule, options: StandardiseOptions) -> Molecule {
+    let mut current = component;
     // The results of earlier rules. A result that occurs again is not
     // used, so two rules that reverse each other cannot repeat without end.
     let mut seen: HashSet<String> = HashSet::new();
@@ -101,7 +126,7 @@ pub fn normalise(
             None => break,
         }
     }
-    Ok(current)
+    current
 }
 
 /// Applies `rule` to `molecule` at one match at a time, until the rule no
@@ -109,7 +134,7 @@ pub fn normalise(
 ///
 /// Returns the result and its canonical SMILES, or `None` if the rule does
 /// not apply to `molecule`.
-fn apply_at_every_match(molecule: &Molecule, rule: &Compiled) -> Option<(String, Molecule)> {
+fn apply_at_every_match(molecule: &Molecule, rule: &Transform) -> Option<(String, Molecule)> {
     std::iter::successors(apply_once(molecule, rule), |(_, product)| {
         apply_once(product, rule)
     })
@@ -120,18 +145,20 @@ fn apply_at_every_match(molecule: &Molecule, rule: &Compiled) -> Option<(String,
 /// Applies `rule` to `molecule` at each match separately. Returns the
 /// result whose canonical SMILES sorts first, with that SMILES. Returns
 /// `None` if the rule applies at no match.
-fn apply_once(molecule: &Molecule, rule: &Compiled) -> Option<(String, Molecule)> {
-    let target = Target::new(molecule).expect("the hydrogen counts are known");
-    // Two maps to the same atoms can give different results, so every map
-    // is tried.
-    let options = MatchOptions {
-        uniqueness: Uniqueness::Mapping,
-        ..MatchOptions::default()
-    };
-    rule.query
-        .matches(&target, options)
-        .filter_map(|found| rule.apply(&target, &found))
-        .map(|product| {
+///
+/// [`Transform::run`] tries every map of the pattern, because two maps to
+/// the same atoms can give different results. The product keeps the atom
+/// order of `molecule`.
+fn apply_once(molecule: &Molecule, rule: &Transform) -> Option<(String, Molecule)> {
+    rule.run(&[molecule])
+        .expect("the rule has one reactant template, and the hydrogen counts are known")
+        .map(|outcome| {
+            let product = outcome
+                .into_products()
+                .into_iter()
+                .next()
+                .map(Species::into_molecule)
+                .expect("the rule has one product template");
             let name = smiles::write_canonical(&product).expect("the hydrogen counts are known");
             (name, product)
         })
@@ -145,5 +172,10 @@ mod tests {
     #[test]
     fn every_rule_is_valid() {
         assert_eq!(RULES.len(), NORMALISATIONS.len() + 1);
+        assert!(
+            RULES
+                .iter()
+                .all(|rule| rule.reactants().len() == 1 && rule.products().len() == 1)
+        );
     }
 }

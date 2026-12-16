@@ -33,7 +33,6 @@ mod metals;
 mod normalise;
 mod pipeline;
 mod protonation;
-mod rules;
 mod score;
 mod tautomers;
 

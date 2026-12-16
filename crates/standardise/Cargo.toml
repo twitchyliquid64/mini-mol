@@ -14,3 +14,4 @@ mm-algo.workspace = true
 mm-core.workspace = true
 mm-parse.workspace = true
 mm-query.workspace = true
+mm-rxn.workspace = true

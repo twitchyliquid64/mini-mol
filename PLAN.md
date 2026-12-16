@@ -842,10 +842,18 @@ items.
 Not done, and each needs its own plan: wildcard atoms and attachment
 points, and the work that needs them (Murcko scaffolds, BRICS and RECAP
 fragmentation, R-group decomposition, replace a core and return the side
-chains); the normalisation rules of `mm-standardise` rewritten as
-transforms; a cost for the steps of a route; reaction prediction, which
+chains); a cost for the steps of a route; reaction prediction, which
 uses the facts that `mm-react` finds and makes its products with
 `Transform`.
+
+The normalisation rules of `mm-standardise` are now transforms
+(2026-12-15). `normalise` reads RDKit's reaction SMARTS with
+`Transform::parse` and runs them on each connected component. The
+hand-written tables of changes and `rules.rs` are gone. The work found
+two gaps in `Transform`, now fixed or recorded in `docs/reactions.md`:
+an aromatic ring system with a changed atom gets a new Kekulé form, and
+a neutral iodine with five bonds is refused (one row of the RDKit
+comparison).
 
 ### Open items of fingerprints and similarity
 

@@ -416,6 +416,19 @@ Each step is one or more commits and ends with tests that pass.
   (`Layout::aligned_to`). A route is drawn as one main chain that
   follows the deepest reactant. The other reactants are above the
   arrows, and a reactant that the route makes has its own scheme.
+- **A changed aromatic ring gets a new Kekulé form.** If a transform
+  changes an atom of an aromatic ring system (a bond, a charge, a
+  removed neighbour), the aromatic bonds of that system get a new Kekulé
+  form, except the bonds that the product template gives an order or
+  makes aliphatic. Before this change, an exocyclic double bond that
+  became single left its ring atom with no double bond, and the ring
+  lost its aromaticity. `normalise` of `mm-standardise` found this when
+  its rules became transforms (2026-12-15).
+- **Normalisation in `mm-standardise` uses `Transform`.** Two of RDKit's
+  rules state `H0` in the product, because of D10. A neutral iodine with
+  five bonds has too many bonds for the valence table of `mm-core`, so
+  the rule `Charge normalization` does not apply to periodate. RDKit
+  applies it. The RDKit comparison of `mm-standardise` lists this.
 - **`delete_substructure` and `replace_substructure`** do not use
   `Transform`. They use `MoleculeBuilder::append` directly, which is
   simpler for an edit with no templates.

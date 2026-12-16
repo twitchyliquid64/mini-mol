@@ -24,10 +24,10 @@ const ONE_OF_TWO_ACIDS: &str = "The ketone has two alpha carbons, and one of the
      input atoms. mini-mol selects the atom in canonical order.";
 
 /// The reason for a difference in the oxygens of a halogen.
-const HALOGEN: &str = "RDKit applies the clean-up of its reader to the acid or its anion, and \
-     gives each double bond between the iodine and an oxygen separate \
-     charges (`halogenCleanup` in `MolOps.cpp`). mini-mol does not have \
-     this change.";
+const HYPERVALENT_IODINE: &str = "The rule `Charge normalization` gives a neutral iodine with five \
+     bonds. RDKit allows the valences 1, 3 and 5 for iodine. In mini-mol, \
+     the only normal valence of iodine is 1, so `Transform` gives no \
+     product with too many bonds, and the rule does not apply.";
 
 /// The reason for a difference in the canonical tautomer of adenine.
 const FUSED_RINGS: &str = "The tautomer with the hydrogen on N3 has 10 π electrons in its two \
@@ -177,8 +177,36 @@ const DIFFERENCES: &[(&str, &str, &str, &str)] = &[
         "CNC(C)=[NH2+]",
         FIRST_MATCH,
     ),
-    ("tautomer_parent", "O=[I-](=O)=O", "[O-]I(=O)=O", HALOGEN),
-    ("super_parent", "O=[I-](=O)=O", "O=I(=O)O", HALOGEN),
+    (
+        "normalise",
+        "O=[I-](=O)=O",
+        "O=[I-](=O)=O",
+        HYPERVALENT_IODINE,
+    ),
+    (
+        "cleanup",
+        "O=[I-](=O)=O",
+        "O=[I-](=O)=O",
+        HYPERVALENT_IODINE,
+    ),
+    (
+        "fragment_parent",
+        "O=[I-](=O)=O",
+        "O=[I-](=O)=O",
+        HYPERVALENT_IODINE,
+    ),
+    (
+        "tautomer_parent",
+        "O=[I-](=O)=O",
+        "O=[I-](=O)=O",
+        HYPERVALENT_IODINE,
+    ),
+    (
+        "super_parent",
+        "O=[I-](=O)=O",
+        "O=[IH](=O)=O",
+        HYPERVALENT_IODINE,
+    ),
     (
         "super_parent",
         "C[B-](C)(C)CC([NH3+])C[NH3+]",
@@ -222,7 +250,12 @@ const DIFFERENCES: &[(&str, &str, &str, &str)] = &[
         "C=C([CH-]C(=O)CCCCCCCCCCCCCCCCC)C([O-])=O",
         ONE_OF_TWO_ACIDS,
     ),
-    ("charge_parent", "O=[I-](=O)=O", "O=I(=O)O", HALOGEN),
+    (
+        "charge_parent",
+        "O=[I-](=O)=O",
+        "O=[IH](=O)=O",
+        HYPERVALENT_IODINE,
+    ),
     (
         "charge_parent",
         "C[B-](C)(C)CC([NH3+])C[NH3+]",
