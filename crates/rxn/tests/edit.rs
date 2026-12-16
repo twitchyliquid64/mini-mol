@@ -1,20 +1,20 @@
 //! The small edits: delete a substructure and replace a substructure.
 
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::{smarts, smiles};
 use mm_rxn::{EditError, delete_substructure, replace_substructure};
 
-fn molecule(input: &str) -> Molecule {
-    smiles::parse(input).unwrap().into_molecule()
+fn molecule(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap()
 }
 
 fn canonical(input: &str) -> String {
-    smiles::write_canonical(&molecule(input)).unwrap()
+    smiles::write_canonical(&molecule(input))
 }
 
 fn delete(input: &str, pattern: &str) -> String {
-    let result = delete_substructure(&molecule(input), &smarts::parse(pattern).unwrap()).unwrap();
-    smiles::write_canonical(&result).unwrap()
+    let result = delete_substructure(&molecule(input), &smarts::parse(pattern).unwrap());
+    smiles::write_canonical(result.as_checked().unwrap())
 }
 
 /// Replaces `pattern` in `input` with `with`, joined at its first atom.
@@ -29,7 +29,7 @@ fn replace(input: &str, pattern: &str, with: &str) -> Vec<String> {
     )
     .unwrap()
     .iter()
-    .map(|result| smiles::write_canonical(result).unwrap())
+    .map(|result| smiles::write_canonical(result.as_checked().unwrap()))
     .collect()
 }
 

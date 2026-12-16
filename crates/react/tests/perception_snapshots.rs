@@ -185,10 +185,8 @@ fn role(role: &ReagentRole) -> String {
 /// Returns the output for one molecule, below a line with its name and
 /// SMILES.
 fn perceive(name: &str, input: &str) -> String {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    let reactant = Reactant::new(&mol).unwrap();
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    let reactant = Reactant::new(&mol);
     let leaving: Vec<String> = leaving_groups(&reactant)
         .iter()
         .map(|group| {
@@ -227,7 +225,7 @@ fn perceive(name: &str, input: &str) -> String {
             )
         },
     );
-    let found = reagent(&mol).unwrap();
+    let found = reagent(&mol);
     let mut roles: Vec<String> = found.roles().iter().map(role).collect();
     if let Some(known) = found.known() {
         roles.insert(0, format!("known as {}", known.name()));

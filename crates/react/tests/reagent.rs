@@ -10,15 +10,13 @@ use ReagentRole::{Base, BronstedAcid, Nucleophile};
 use Strength::{Moderate, Strong, Weak};
 
 fn of(input: &str) -> Reagent {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    reagent(&mol).unwrap()
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    reagent(&mol)
 }
 
 /// The sum of the formal charges of `input`.
 fn charge(input: &str) -> i32 {
-    let mol = smiles::parse(input).unwrap().into_molecule();
+    let mol = smiles::molecule(input).unwrap();
     mol.atoms().map(|atom| i32::from(atom.charge)).sum()
 }
 
@@ -209,7 +207,7 @@ fn the_default_conditions_state_nothing() {
 
 #[test]
 fn the_class_of_a_solvent() {
-    let class = |input: &str| solvent_class(&smiles::parse(input).unwrap().into_molecule());
+    let class = |input: &str| solvent_class(&smiles::molecule(input).unwrap());
     assert_eq!(class("O"), Some(SolventClass::Protic));
     assert_eq!(class("CS(C)=O"), Some(SolventClass::PolarAprotic));
     assert_eq!(class("CN(C)C=O"), Some(SolventClass::PolarAprotic));

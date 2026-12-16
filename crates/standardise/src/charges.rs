@@ -139,7 +139,7 @@ fn changed(atom: Atom, charge: i8, hydrogens: i8) -> Atom {
 /// is not known.
 pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
     let folded = molecule.fold_hydrogens()?.into_molecule();
-    let target = Target::new(&folded).expect("the hydrogen counts are known");
+    let target = Target::new(folded.as_checked().expect("the hydrogen counts are known"));
     // Each pattern is one atom, so each match is one atom.
     let found = |pattern: &Query| {
         let mut atoms: Vec<AtomId> = pattern
@@ -303,7 +303,11 @@ pub fn reionise(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
 
 /// Returns `molecule` with the charge corrections made.
 fn corrected(molecule: &Molecule) -> Molecule {
-    let target = Target::new(molecule).expect("the hydrogen counts are known");
+    let target = Target::new(
+        molecule
+            .as_checked()
+            .expect("the hydrogen counts are known"),
+    );
     let mut atoms: AtomMap<Atom> = molecule.atoms().map(|atom| *atom).collect();
     for (pattern, charge) in CORRECTIONS.iter() {
         for found in pattern.matches(&target, MatchOptions::default()) {
@@ -361,7 +365,11 @@ struct Site<'m> {
 impl<'m> Site<'m> {
     fn new(molecule: &'m Molecule) -> Site<'m> {
         Site {
-            target: Target::new(molecule).expect("the hydrogen counts are known"),
+            target: Target::new(
+                molecule
+                    .as_checked()
+                    .expect("the hydrogen counts are known"),
+            ),
             ranking: LazyCell::new(Box::new(|| {
                 molecule
                     .canonical_ranking()

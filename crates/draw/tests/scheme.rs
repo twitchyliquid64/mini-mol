@@ -1,11 +1,11 @@
 //! Checks the parts of a drawn reaction scheme: plus signs, arrows, the
 //! text above and below each arrow, rows and highlights.
 
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_draw::{Highlight, Item, Rgb, Scheme, SchemeStyle, Step, scheme_svg, scheme_svg_with};
 
-fn mol(smiles: &str) -> Molecule {
-    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+fn mol(smiles: &str) -> CheckedMolecule {
+    mm_parse::smiles::molecule(smiles).unwrap()
 }
 
 fn count(haystack: &str, needle: &str) -> usize {

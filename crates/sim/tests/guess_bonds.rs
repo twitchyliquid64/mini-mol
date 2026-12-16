@@ -1,12 +1,12 @@
 //! `mm_space::guess_bonds` on minimised molecules: the guess from the
 //! elements and positions alone gives the molecule back.
 
-use mm_core::Molecule;
+use mm_core::{CheckedMolecule, Molecule};
 use mm_sim::{Limits, Uff, minimise};
 use mm_space::{Conformer, Positions, add_hydrogens, guess_bonds};
 
-fn mol(smiles: &str) -> Molecule {
-    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+fn mol(smiles: &str) -> CheckedMolecule {
+    mm_parse::smiles::molecule(smiles).unwrap()
 }
 
 /// Returns the minimised positions of `molecule` with all its hydrogens,

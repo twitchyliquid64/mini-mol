@@ -9,10 +9,8 @@ use mm_parse::smiles;
 use mm_react::{AcidClass, Acidity, BaseClass, Reactant, acidity};
 
 fn of(input: &str) -> Acidity {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    acidity(&Reactant::new(&mol).unwrap())
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    acidity(&Reactant::new(&mol))
 }
 
 /// The strongest acid of `input`: its atom, its class and its pKa.
@@ -431,7 +429,7 @@ fn the_values_agree_with_ionisable_sites() {
         ("NC(N)=N", 3),
     ];
     for (input, atom) in cases {
-        let mol = smiles::parse(input).unwrap().into_molecule();
+        let mol = smiles::molecule(input).unwrap();
         let theirs = mm_standardise::ionisable_sites(&mol)
             .unwrap()
             .into_iter()

@@ -2,14 +2,14 @@
 //! its coordinates disagree with the stereochemistry of its molecule.
 //! Stereochemistry read from coordinates agrees with the coordinates.
 
-use mm_core::{AtomId, BondOrder, Element, Molecule};
+use mm_core::{AtomId, BondOrder, CheckedMolecule, Element, Molecule};
 use mm_space::{
     Angle, Conformer, ConformerError, Direction, Disagreement, Point3, Positions, Rigid, Vec3,
     perceive_stereo,
 };
 
-fn read(smiles: &str) -> Molecule {
-    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+fn read(smiles: &str) -> CheckedMolecule {
+    mm_parse::smiles::molecule(smiles).unwrap()
 }
 
 /// Returns positions with each atom of `molecule` at the position given
@@ -145,7 +145,7 @@ fn stereo_is_read_from_coordinates() {
 
     // With no requested centres, no stereochemistry is recorded.
     let asked_nothing = perceive_stereo(&unstated, &positions, [], []).unwrap();
-    assert_eq!(asked_nothing.molecule, unstated);
+    assert_eq!(&asked_nothing.molecule, unstated.as_molecule());
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn a_flat_centre_has_no_chirality() {
     // Perception keeps the stated configuration and lists the centre.
     let perceived = perceive_stereo(&stated, &positions, [carbon], []).unwrap();
     assert_eq!(perceived.unclear_centres, [carbon]);
-    assert_eq!(perceived.molecule, stated);
+    assert_eq!(&perceived.molecule, stated.as_molecule());
 
     // If three atoms are coplanar with the centre, no position is left.
     let unstated = read("FC(Cl)Br");
@@ -234,7 +234,7 @@ fn atoms_that_cannot_be_stereocentres_get_no_configuration() {
     let all: Vec<AtomId> = propene.atoms().map(|a| a.id()).collect();
     let perceived = perceive_stereo(&propene, &positions, all.clone(), []).unwrap();
     assert_eq!(perceived.unclear_centres, all);
-    assert_eq!(perceived.molecule, propene);
+    assert_eq!(&perceived.molecule, propene.as_molecule());
 }
 
 /// Returns positions for planar but-2-ene. If `trans` is true, the last
@@ -301,7 +301,7 @@ fn a_twisted_double_bond_is_neither_cis_nor_trans() {
     let perceived = perceive_stereo(&unstated, &twisted, [], bonds.clone()).unwrap();
     // The double bond is twisted, and the others are single.
     assert_eq!(perceived.unclear_bonds, bonds);
-    assert_eq!(perceived.molecule, unstated);
+    assert_eq!(&perceived.molecule, unstated.as_molecule());
 }
 
 #[test]

@@ -73,9 +73,9 @@ pub struct Conditions {
 /// ```
 /// use mm_react::{SolventClass, solvent_class};
 ///
-/// let dmso = mm_parse::smiles::parse("CS(C)=O").unwrap().into_molecule();
+/// let dmso = mm_parse::smiles::molecule("CS(C)=O").unwrap();
 /// assert_eq!(solvent_class(&dmso), Some(SolventClass::PolarAprotic));
-/// let butanol = mm_parse::smiles::parse("CCCCO").unwrap().into_molecule();
+/// let butanol = mm_parse::smiles::molecule("CCCCO").unwrap();
 /// assert_eq!(solvent_class(&butanol), Some(SolventClass::Protic));
 /// ```
 pub fn solvent_class(molecule: &Molecule) -> Option<SolventClass> {

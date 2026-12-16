@@ -41,11 +41,11 @@ const SP_SHORTENING: f64 = 0.05;
 /// ```
 /// use mm_space::bond_length;
 ///
-/// let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+/// let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
 /// let lengths: Vec<f64> = ethanol.bonds().map(bond_length).collect();
 /// assert_eq!(lengths, [1.53, 1.43]);
 ///
-/// let benzene = mm_parse::smiles::parse("C1=CC=CC=C1").unwrap().into_molecule();
+/// let benzene = mm_parse::smiles::molecule("C1=CC=CC=C1").unwrap();
 /// assert!(benzene.bonds().all(|bond| bond_length(bond) == 1.39));
 /// ```
 pub fn bond_length(bond: BondRef<'_>) -> f64 {

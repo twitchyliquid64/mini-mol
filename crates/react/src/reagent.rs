@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 
 use mm_algo::{Pka, components};
 use mm_core::{
-    Atom, AtomId, AtomMap, AtomRef, BondEdit, BondRef, Element, Hydrogens, Molecule,
-    MoleculeBuilder, UnknownHydrogens,
+    Atom, AtomId, AtomMap, AtomRef, BondEdit, BondRef, CheckedMolecule, Element, Hydrogens,
+    Molecule, MoleculeBuilder,
 };
 use mm_parse::smiles;
 
@@ -440,37 +440,33 @@ impl Reagent {
 /// other carbon neighbours, or if two neighbours are carbons with two or
 /// more other carbon neighbours each.
 ///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is
-/// unknown.
-///
 /// ```
 /// use mm_react::{KnownReagent, ReagentRole, Strength, reagent};
 ///
-/// let lialh4 = mm_parse::smiles::parse("[Li+].[AlH4-]").unwrap().into_molecule();
-/// let found = reagent(&lialh4).unwrap();
+/// let lialh4 = mm_parse::smiles::molecule("[Li+].[AlH4-]").unwrap();
+/// let found = reagent(&lialh4);
 /// assert_eq!(found.known(), Some(KnownReagent::LithiumAluminiumHydride));
 /// assert_eq!(found.spectators().len(), 1);
 ///
 /// // Triethylamine is not in the table.
-/// let et3n = mm_parse::smiles::parse("CCN(CC)CC").unwrap().into_molecule();
-/// let found = reagent(&et3n).unwrap();
+/// let et3n = mm_parse::smiles::molecule("CCN(CC)CC").unwrap();
+/// let found = reagent(&et3n);
 /// assert_eq!(found.known(), None);
 /// assert!(found.roles().contains(&ReagentRole::Base {
 ///     strength: Strength::Moderate,
 ///     bulky: false,
 /// }));
 /// ```
-pub fn reagent(molecule: &Molecule) -> Result<Reagent, UnknownHydrogens> {
-    molecule.check_hydrogens()?;
+pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
     let ions = ionised(molecule);
     let spectator = spectators(&ions);
     let mut b = MoleculeBuilder::new();
     b.append(&ions, |atom| (!spectator[atom.id()]).then_some(*atom));
     let rest = b
         .build(Hydrogens::AsStated)
-        .expect("a copy of whole components of a valid molecule is valid");
+        .expect("a copy of whole components of a valid molecule is valid")
+        .checked()
+        .expect("the ions and their copies keep or set each hydrogen count");
     let known = KNOWN
         .iter()
         .find(|(_, row, _)| row.is_same_molecule(&rest))
@@ -479,7 +475,7 @@ pub fn reagent(molecule: &Molecule) -> Result<Reagent, UnknownHydrogens> {
         Some((_, roles)) => roles.to_vec(),
         None => derived_roles(&rest),
     };
-    Ok(Reagent {
+    Reagent {
         known: known.map(|(known, _)| known),
         roles,
         spectators: molecule
@@ -487,7 +483,7 @@ pub fn reagent(molecule: &Molecule) -> Result<Reagent, UnknownHydrogens> {
             .map(|atom| atom.id())
             .filter(|&id| spectator[id])
             .collect(),
-    })
+    }
 }
 
 /// The rows of the table of named reagents, with each SMILES read.
@@ -634,8 +630,8 @@ fn is_halogen(atom: AtomRef<'_>) -> bool {
 }
 
 /// Returns the roles of a reagent that is not in the table.
-fn derived_roles(molecule: &Molecule) -> Vec<ReagentRole> {
-    let reactant = Reactant::new(molecule).expect("the hydrogen counts are known");
+fn derived_roles(molecule: &CheckedMolecule) -> Vec<ReagentRole> {
+    let reactant = Reactant::new(molecule);
     let found = acidity(&reactant);
     let base = found.strongest_base().and_then(|base| {
         Strength::of_base(base.conjugate_acid()).map(|strength| ReagentRole::Base {

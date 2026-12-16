@@ -2,14 +2,14 @@
 
 use std::num::NonZeroUsize;
 
-use mm_core::{Aromaticity, Element, Geometry, Molecule, MoleculeBuilder, Winding};
+use mm_core::{Aromaticity, CheckedMolecule, Element, Geometry, MoleculeBuilder, Winding};
 use mm_query::{
     AtomPrimitive as A, BondPrimitive as B, Expr, MatchOptions, Query, QueryBuilder, QueryError,
     QueryNeighbour, Stereo, Target, Uniqueness,
 };
 
-fn mol(smiles: &str) -> Molecule {
-    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+fn mol(smiles: &str) -> CheckedMolecule {
+    mm_parse::smiles::molecule(smiles).unwrap()
 }
 
 fn element(e: Element) -> Expr<A> {
@@ -45,7 +45,7 @@ fn count(query: &Query, smiles: &str) -> usize {
 
 fn count_with(query: &Query, smiles: &str, options: MatchOptions) -> usize {
     let molecule = mol(smiles);
-    let target = Target::new(&molecule).unwrap();
+    let target = Target::new(&molecule);
     query.matches(&target, options).count()
 }
 
@@ -147,7 +147,7 @@ fn the_target_rule_decides_a_ring_written_aromatic_that_fails_huckels_rule() {
     let molecule = mol("c1ccccccc1");
     let aromatic = atom(A::Aromatic);
     let count_by = |rule| {
-        let target = Target::with_aromaticity(&molecule, rule).unwrap();
+        let target = Target::with_aromaticity(&molecule, rule);
         aromatic.matches(&target, MatchOptions::default()).count()
     };
     assert_eq!(count_by(Aromaticity::Huckel), 0);
@@ -246,7 +246,7 @@ fn a_query_larger_than_the_target_has_no_match() {
 fn a_match_maps_query_atoms_and_bonds() {
     let q = query_of("C=O");
     let molecule = mol("CC(=O)O");
-    let target = Target::new(&molecule).unwrap();
+    let target = Target::new(&molecule);
     let found = q.first_match(&target).unwrap();
     let atoms: Vec<usize> = found.atoms().iter().map(|a| a.index()).collect();
     assert_eq!(atoms, [1, 2]);
@@ -277,7 +277,7 @@ fn a_molecule_matches_itself() {
         "C12C3C4C1C5C2C3C45",
     ] {
         let molecule = mol(smiles);
-        let target = Target::new(&molecule).unwrap();
+        let target = Target::new(&molecule);
         let q = Query::from_molecule(&molecule);
         let checked = MatchOptions {
             stereo: Stereo::Checked,
@@ -384,8 +384,9 @@ fn a_target_needs_known_hydrogens() {
     let mut b = MoleculeBuilder::new();
     b.add_atom(Element::Carbon);
     let molecule = b.build(mm_core::Hydrogens::AsStated).unwrap();
-    assert!(Target::new(&molecule).is_err());
-    assert!(Target::new(&molecule.infer_hydrogens()).is_ok());
+    // `Target::new` takes a checked molecule, and the check fails.
+    assert!(molecule.as_checked().is_err());
+    assert!(molecule.infer_hydrogens().as_checked().is_ok());
 }
 
 #[test]
@@ -407,10 +408,10 @@ fn a_molecule_query_keeps_the_stereo_of_a_left_out_hydrogen_atom() {
 #[test]
 fn a_target_finds_its_aromatic_atoms() {
     let pyridine = mol("c1ccncc1");
-    let target = Target::new(&pyridine).unwrap();
+    let target = Target::new(&pyridine);
     assert!(pyridine.atoms().all(|a| target.is_aromatic_atom(a.id())));
     let toluene = mol("Cc1ccccc1");
-    let target = Target::new(&toluene).unwrap();
+    let target = Target::new(&toluene);
     let aromatic: Vec<bool> = toluene
         .atoms()
         .map(|a| target.is_aromatic_atom(a.id()))
@@ -423,9 +424,9 @@ fn the_target_rule_decides_which_atoms_are_aromatic() {
     // Cyclooctatetraene written aromatic fails Hückel's rule.
     let molecule = mol("c1ccccccc1");
     let first = molecule.atoms().next().unwrap().id();
-    let huckel = Target::with_aromaticity(&molecule, Aromaticity::Huckel).unwrap();
+    let huckel = Target::with_aromaticity(&molecule, Aromaticity::Huckel);
     assert!(!huckel.is_aromatic_atom(first));
-    let stated = Target::with_aromaticity(&molecule, Aromaticity::StatedOrHuckel).unwrap();
+    let stated = Target::with_aromaticity(&molecule, Aromaticity::StatedOrHuckel);
     assert!(stated.is_aromatic_atom(first));
 }
 

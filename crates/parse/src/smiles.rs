@@ -72,7 +72,8 @@ use std::collections::HashMap;
 
 use mm_core::{
     AromaticOrder, Atom, AtomId, AtomMap, BondError, BondId, BondMap, BondOrder, BuildError,
-    Element, Geometry, Hydrogens, KekuleError, Molecule, MoleculeBuilder, Neighbour, Winding,
+    CheckedMolecule, Element, Geometry, Hydrogens, KekuleError, Molecule, MoleculeBuilder,
+    Neighbour, Winding,
 };
 use nom::{
     IResult, Parser,
@@ -93,7 +94,7 @@ pub use write::{write, write_canonical, write_with_classes};
 /// A molecule parsed from SMILES, with details of how the SMILES was written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Smiles {
-    molecule: Molecule,
+    molecule: CheckedMolecule,
     name: Option<String>,
     atoms: AtomMap<Written>,
     directions: BondMap<Option<Direction>>,
@@ -109,11 +110,19 @@ struct Written {
 }
 
 impl Smiles {
-    pub fn molecule(&self) -> &Molecule {
+    /// Returns the molecule. Every atom has a known hydrogen count.
+    pub fn molecule(&self) -> &CheckedMolecule {
         &self.molecule
     }
 
+    /// Returns the molecule and discards the details of the notation.
     pub fn into_molecule(self) -> Molecule {
+        self.molecule.into_molecule()
+    }
+
+    /// Returns the molecule, with its check of the hydrogen counts, and
+    /// discards the details of the notation.
+    pub fn into_checked(self) -> CheckedMolecule {
         self.molecule
     }
 
@@ -258,6 +267,26 @@ pub enum ErrorKind {
     Bond(#[from] BondError),
     #[error(transparent)]
     Kekule(#[from] KekuleError),
+}
+
+/// Parses one SMILES string and returns the molecule only. See [`parse`].
+///
+/// # Errors
+///
+/// Returns an [`struct@Error`] in the same cases as [`parse`].
+///
+/// # Examples
+///
+/// ```
+/// use mm_parse::smiles;
+///
+/// let ethanol = smiles::molecule("OCC")?;
+/// assert_eq!(ethanol.len(), 3);
+/// assert_eq!(smiles::write_canonical(&ethanol), "CCO");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn molecule(input: &str) -> Result<CheckedMolecule, Error> {
+    parse(input).map(Smiles::into_checked)
 }
 
 /// Parses one SMILES string. The text after the first whitespace is its
@@ -699,7 +728,11 @@ impl Reader {
         self.double_bond_geometries(&mut builder)?;
 
         let molecule = match builder.build(Hydrogens::Infer) {
-            Ok(molecule) => molecule,
+            // An organic subset atom gets an inferred count, and a bracket
+            // atom states its count. Every count is therefore known.
+            Ok(molecule) => molecule
+                .checked()
+                .expect("SMILES gives a hydrogen count for each atom"),
             Err(BuildError::Kekule(e)) => {
                 return Err(Error {
                     offset: self.atoms[e.atom.index()].offset,

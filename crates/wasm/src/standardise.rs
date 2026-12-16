@@ -70,7 +70,7 @@ pub fn standardise(input: &str) -> Json {
         Err(e) => return smiles_error(input, &e),
     };
     let options = StandardiseOptions::default();
-    let name = |m: &Molecule| smiles::write_canonical(m).expect(KNOWN);
+    let name = |m: &Molecule| smiles::write_canonical(m.as_checked().expect(KNOWN));
     let step = |step: &str, smiles: String| {
         Json::object([("name", step.into()), ("smiles", smiles.into())])
     };
@@ -105,7 +105,7 @@ fn tautomer_list(molecule: &Molecule, options: StandardiseOptions) -> Json {
         .iter()
         .zip(found.scores())
         .map(|(tautomer, &score)| {
-            let smiles = smiles::write_canonical(tautomer).expect(KNOWN);
+            let smiles = smiles::write_canonical(tautomer.as_checked().expect(KNOWN));
             (std::ptr::eq(tautomer, canonical), score, smiles, tautomer)
         })
         .collect();

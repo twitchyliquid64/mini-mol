@@ -4,8 +4,8 @@
 use std::collections::HashSet;
 
 use mm_core::{
-    Atom, AtomId, AtomMap, AtomRef, BondError, BuildError, Hydrogens, Molecule, MoleculeBuilder,
-    UnknownHydrogens,
+    Atom, AtomId, AtomMap, AtomRef, BondError, BuildError, CheckedMolecule, Hydrogens, Molecule,
+    MoleculeBuilder,
 };
 use mm_parse::smiles;
 use mm_query::{MatchOptions, Query, Target};
@@ -14,8 +14,6 @@ use thiserror::Error;
 /// The reason that an edit could not be made.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum EditError {
-    #[error(transparent)]
-    UnknownHydrogens(#[from] UnknownHydrogens),
     #[error("atom {0} is not an atom of the replacement")]
     UnknownConnection(AtomId),
 }
@@ -23,7 +21,9 @@ pub enum EditError {
 /// Returns `molecule` without the atoms of every match of `query`.
 ///
 /// An atom that loses a bond gets its hydrogen count inferred again, so
-/// the cut is closed with hydrogens. The result can have more than one
+/// the cut is closed with hydrogens. An atom with no normal valences, such
+/// as a transition metal, gets an unknown count, so the result is a
+/// [`Molecule`] and not a [`CheckedMolecule`]. The result can have more than one
 /// connected component. A tetrahedral centre or a double bond that loses a
 /// neighbour loses its configuration. If the query has no match, the
 /// result is a copy of `molecule`.
@@ -32,22 +32,14 @@ pub enum EditError {
 /// use mm_parse::{smarts, smiles};
 /// use mm_rxn::delete_substructure;
 ///
-/// let molecule = smiles::parse("CC(=O)Oc1ccccc1C(=O)O")?.into_molecule();
+/// let molecule = smiles::molecule("CC(=O)Oc1ccccc1C(=O)O")?;
 /// let acid = smarts::parse("C(=O)[OH]")?;
-/// let result = delete_substructure(&molecule, &acid)?;
-/// assert_eq!(smiles::write_canonical(&result)?, "CC(=O)Oc1ccccc1");
+/// let result = delete_substructure(&molecule, &acid).checked()?;
+/// assert_eq!(smiles::write_canonical(&result), "CC(=O)Oc1ccccc1");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom of
-/// `molecule` is not known.
-pub fn delete_substructure(
-    molecule: &Molecule,
-    query: &Query,
-) -> Result<Molecule, UnknownHydrogens> {
-    let target = Target::new(molecule)?;
+pub fn delete_substructure(molecule: &CheckedMolecule, query: &Query) -> Molecule {
+    let target = Target::new(molecule);
     let mut removed = AtomMap::new(molecule, false);
     for found in query.matches(&target, MatchOptions::default()) {
         for &atom in found.atoms() {
@@ -56,7 +48,7 @@ pub fn delete_substructure(
     }
     let mut builder = MoleculeBuilder::new();
     builder.append(molecule, |atom| without(&removed, atom));
-    Ok(build(builder))
+    build(builder)
 }
 
 /// Returns the copy of `atom` for a molecule without the `removed` atoms:
@@ -102,29 +94,27 @@ fn build(builder: MoleculeBuilder) -> Molecule {
 /// use mm_parse::{smarts, smiles};
 /// use mm_rxn::replace_substructure;
 ///
-/// let molecule = smiles::parse("CCOC(=O)c1ccccc1")?.into_molecule();
+/// let molecule = smiles::molecule("CCOC(=O)c1ccccc1")?;
 /// let ethoxy = smarts::parse("[OX2][CH2][CH3]")?;
-/// let amine = smiles::parse("NC")?;
-/// let nitrogen = amine.molecule().atoms().next().unwrap().id();
-/// let results = replace_substructure(&molecule, &ethoxy, amine.molecule(), nitrogen)?;
+/// let amine = smiles::molecule("NC")?;
+/// let nitrogen = amine.atoms().next().unwrap().id();
+/// let results = replace_substructure(&molecule, &ethoxy, &amine, nitrogen)?;
 /// assert_eq!(results.len(), 1);
-/// assert_eq!(smiles::write_canonical(&results[0])?, "CNC(=O)c1ccccc1");
+/// assert_eq!(smiles::write_canonical(results[0].as_checked()?), "CNC(=O)c1ccccc1");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// # Errors
 ///
-/// Returns an [`EditError`] if the hydrogen count of an atom of `molecule`
-/// or of `replacement` is not known, or if `connection` is not an atom of
-/// `replacement`.
+/// Returns [`EditError::UnknownConnection`] if `connection` is not an atom
+/// of `replacement`.
 pub fn replace_substructure(
-    molecule: &Molecule,
+    molecule: &CheckedMolecule,
     query: &Query,
-    replacement: &Molecule,
+    replacement: &CheckedMolecule,
     connection: AtomId,
 ) -> Result<Vec<Molecule>, EditError> {
-    let target = Target::new(molecule)?;
-    replacement.check_hydrogens()?;
+    let target = Target::new(molecule);
     if connection.index() >= replacement.len() {
         return Err(EditError::UnknownConnection(connection));
     }
@@ -179,10 +169,11 @@ pub fn replace_substructure(
             }
         })
         .filter(|result| {
-            let key = smiles::write_canonical(result);
             // A result with an unknown hydrogen count has an atom with no
             // normal valences. It is kept and is not compared.
-            key.map_or(true, |key| seen.insert(key))
+            result
+                .as_checked()
+                .map_or(true, |result| seen.insert(smiles::write_canonical(result)))
         })
         .collect())
 }

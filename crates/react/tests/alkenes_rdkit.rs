@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_react::{AlkeneSubstitution, Reactant, SCis, alkenes, dienes, leaving_groups};
 
@@ -96,10 +96,8 @@ fn cases() -> impl Iterator<Item = Case> {
         })
 }
 
-fn molecule(input: &str) -> Molecule {
-    smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+fn molecule(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"))
 }
 
 /// Returns the code of `substitution` in the format of the data file.
@@ -158,7 +156,10 @@ fn check(listed: &[(&str, &str, &str)], found: &[(&str, &str, String, String)]) 
 
 /// Checks the differences against `listed`. For each molecule, `mine`
 /// returns the value of mini-mol and the value of RDKit.
-fn compare(listed: &[(&str, &str, &str)], mine: impl Fn(&Case, &Molecule) -> (String, String)) {
+fn compare(
+    listed: &[(&str, &str, &str)],
+    mine: impl Fn(&Case, &CheckedMolecule) -> (String, String),
+) {
     let found: Vec<(&str, &str, String, String)> = cases()
         .filter_map(|case| {
             let mol = molecule(case.smiles);
@@ -172,7 +173,7 @@ fn compare(listed: &[(&str, &str, &str)], mine: impl Fn(&Case, &Molecule) -> (St
 #[test]
 fn alkene_substitution_agrees_with_rdkit() {
     compare(ALKENE_DIFFERENCES, |case, mol| {
-        let found = alkenes(&Reactant::new(mol).unwrap());
+        let found = alkenes(&Reactant::new(mol));
         let ours = joined(found.iter().map(|alkene| {
             let (a, b) = mol.bond(alkene.bond).atoms();
             let (a, b) = (a.index().min(b.index()), a.index().max(b.index()));
@@ -185,7 +186,7 @@ fn alkene_substitution_agrees_with_rdkit() {
 #[test]
 fn beta_carbons_agree_with_rdkit() {
     compare(BETA_DIFFERENCES, |case, mol| {
-        let found = leaving_groups(&Reactant::new(mol).unwrap());
+        let found = leaving_groups(&Reactant::new(mol));
         let ours = joined(found.iter().flat_map(|group| {
             let (carbon, atom) = (group.carbon.index(), group.atom.index());
             group.beta.iter().map(move |beta| {
@@ -219,7 +220,7 @@ fn beta_carbons_agree_with_rdkit() {
 #[test]
 fn dienes_agree_with_rdkit() {
     compare(DIENE_DIFFERENCES, |case, mol| {
-        let found = dienes(&Reactant::new(mol).unwrap());
+        let found = dienes(&Reactant::new(mol));
         let ours = joined(found.iter().map(|diene| {
             let [a, b, c, d] = diene.atoms.map(|atom| atom.index());
             let [a, b, c, d] = if b < c { [a, b, c, d] } else { [d, c, b, a] };

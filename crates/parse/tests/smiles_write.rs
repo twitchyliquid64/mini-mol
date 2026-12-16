@@ -315,7 +315,8 @@ fn the_canonical_smiles_needs_every_hydrogen_count() {
     let o = b.add_atom(Element::Oxygen);
     b.add_bond(c, o, BondOrder::Single).unwrap();
     let molecule = b.build(Hydrogens::AsStated).unwrap();
-    let error = smiles::write_canonical(&molecule).unwrap_err();
+    // `write_canonical` takes a checked molecule, and the check fails.
+    let error = molecule.as_checked().unwrap_err();
     assert_eq!(error.atoms(), [c, o]);
 }
 

@@ -1,11 +1,11 @@
 //! Tests for steric clashes, and for close contacts that are not clashes.
 
-use mm_core::{AtomId, Element, Molecule};
+use mm_core::{AtomId, CheckedMolecule, Element, Molecule};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_space::{CLASH_TOLERANCE, Clash, Conformer, Point3, Positions, clashes};
 
-fn read(smiles: &str) -> Molecule {
-    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+fn read(smiles: &str) -> CheckedMolecule {
+    mm_parse::smiles::molecule(smiles).unwrap()
 }
 
 fn found(molecule: &Molecule, places: &[[f64; 3]], tolerance: f64) -> Vec<Clash> {
@@ -189,7 +189,7 @@ fn waters(distance: f64) -> (Molecule, Vec<[f64; 3]>) {
         [0.96 + distance, 0.0, 0.0],
         [1.5 + distance, 0.0, -0.93],
     ];
-    (molecule, places)
+    (molecule.into_molecule(), places)
 }
 
 #[test]

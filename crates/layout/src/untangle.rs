@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn a_flip_mirrors_in_the_bond() {
-        let mol = mm_parse::smiles::parse("CCC").unwrap().into_molecule();
+        let mol = mm_parse::smiles::molecule("CCC").unwrap();
         let ids: Vec<AtomId> = mol.atoms().map(|a| a.id()).collect();
         let points: AtomMap<Point> = AtomMap::from(vec![
             Point::new(0.0, 0.0),

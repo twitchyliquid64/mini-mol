@@ -41,7 +41,7 @@ use mm_core::{AtomMap, AtomRef, Element, Molecule, UnknownHydrogens};
 /// ```
 /// use mm_algo::oxidation_states;
 ///
-/// let mol = mm_parse::smiles::parse("CC(=O)O").unwrap().into_molecule();
+/// let mol = mm_parse::smiles::molecule("CC(=O)O").unwrap();
 /// let states = oxidation_states(&mol).unwrap();
 /// let values: Vec<i8> = states.iter().map(|(_, state)| *state).collect();
 /// assert_eq!(values, [-3, 3, -2, -2]);

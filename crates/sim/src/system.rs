@@ -26,7 +26,7 @@ use crate::Potential;
 /// use mm_sim::{System, Uff};
 /// use mm_space::{Conformer, Point3, Positions, Vec3, add_hydrogens};
 ///
-/// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+/// let water = mm_parse::smiles::molecule("O").unwrap();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 /// let uff = Uff::assign(water.all_atom()).unwrap();

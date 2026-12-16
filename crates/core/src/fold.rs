@@ -1,7 +1,7 @@
 //! Converts explicit hydrogen atoms to hydrogen counts:
 //! [`Molecule::fold_hydrogens`].
 
-use crate::{Atom, AtomId, AtomMap, Molecule, UnknownHydrogens};
+use crate::{Atom, AtomId, AtomMap, CheckedMolecule, Molecule, UnknownHydrogens};
 
 impl Molecule {
     /// Returns a copy of the molecule in which each plain hydrogen atom
@@ -38,7 +38,14 @@ impl Molecule {
     /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
     /// atom is not known.
     pub fn fold_hydrogens(&self) -> Result<Folded, UnknownHydrogens> {
-        self.check_hydrogens()?;
+        Ok(self.as_checked()?.fold_hydrogens())
+    }
+}
+
+impl CheckedMolecule {
+    /// Converts the plain hydrogen atoms to hydrogen counts. See
+    /// [`Molecule::fold_hydrogens`].
+    pub fn fold_hydrogens(&self) -> Folded {
         let (molecule, map) = self.copy_atoms(|atom| {
             let plain = atom
                 .neighbours()
@@ -53,7 +60,10 @@ impl Molecule {
                 ..*atom
             })
         });
-        Ok(Folded { molecule, map })
+        let molecule = molecule
+            .checked()
+            .expect("each count is the sum of a known count and the hydrogen atoms");
+        Folded { molecule, map }
     }
 }
 
@@ -61,19 +71,26 @@ impl Molecule {
 /// from [`Molecule::fold_hydrogens`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folded {
-    molecule: Molecule,
+    molecule: CheckedMolecule,
     map: AtomMap<Option<AtomId>>,
 }
 
 impl Folded {
-    /// Returns the molecule without plain hydrogen atoms.
-    pub fn molecule(&self) -> &Molecule {
+    /// Returns the molecule without plain hydrogen atoms. Every atom has
+    /// a known hydrogen count.
+    pub fn molecule(&self) -> &CheckedMolecule {
         &self.molecule
     }
 
     /// Returns the molecule without plain hydrogen atoms, and discards the
     /// map.
     pub fn into_molecule(self) -> Molecule {
+        self.molecule.into_molecule()
+    }
+
+    /// Returns the molecule without plain hydrogen atoms, with its check of
+    /// the hydrogen counts, and discards the map.
+    pub fn into_checked(self) -> CheckedMolecule {
         self.molecule
     }
 
@@ -86,7 +103,7 @@ impl Folded {
 
     /// Returns the molecule without plain hydrogen atoms, and the
     /// [`map`](Self::map).
-    pub fn into_parts(self) -> (Molecule, AtomMap<Option<AtomId>>) {
+    pub fn into_parts(self) -> (CheckedMolecule, AtomMap<Option<AtomId>>) {
         (self.molecule, self.map)
     }
 }
@@ -104,7 +121,7 @@ mod tests {
         let methanol = b.build(Hydrogens::Infer).unwrap();
 
         let folded = methanol.fold_hydrogens().unwrap();
-        assert_eq!(folded.molecule(), &methanol);
+        assert_eq!(folded.molecule().as_molecule(), &methanol);
         assert_eq!(folded.map()[oxygen], Some(oxygen));
     }
 

@@ -41,7 +41,7 @@ use crate::{Angle, Rigid, angle, dihedral};
 /// use mm_core::Molecule;
 /// use mm_space::{Conformer, Point3, Positions};
 ///
-/// let water: Molecule = mm_parse::smiles::parse("O").unwrap().into_molecule();
+/// let water: Molecule = mm_parse::smiles::molecule("O").unwrap().into_molecule();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let conformer = Conformer::new(&water, &positions).unwrap();
 /// assert_eq!(conformer.molecule().len(), 1);
@@ -133,7 +133,7 @@ impl<'a> Conformer<'a> {
     /// ```
     /// use mm_space::{Angle, Conformer, Direction, Point3, Positions, Rigid};
     ///
-    /// let alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule();
+    /// let alanine = mm_parse::smiles::molecule("C[C@H](N)C(=O)O").unwrap();
     /// let points = [
     ///     [-0.7, 1.3, 0.5], [0.0, 0.0, 0.0], [-0.9, -1.1, -0.3],
     ///     [1.3, -0.2, 0.7], [1.4, -0.9, 1.7], [2.3, 0.5, 0.2],

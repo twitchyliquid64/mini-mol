@@ -257,9 +257,7 @@ impl<'r> ReactionTarget<'r> {
             reaction
                 .species(role)
                 .iter()
-                .map(|species| {
-                    Target::new(species.molecule()).expect("a species has known hydrogen counts")
-                })
+                .map(|species| Target::new(species.molecule()))
                 .collect()
         };
         ReactionTarget {

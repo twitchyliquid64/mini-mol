@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use mm_core::{Molecule, UnknownHydrogens};
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
 use crate::{Reaction, ReactionQuery, ReactionTarget};
@@ -60,20 +60,12 @@ impl ReactionLibrary {
 
     /// Returns the reactions that have `molecule` as a product, with their
     /// positions, in the order in which they were added.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the hydrogen count of an atom of
-    /// `molecule` is not known.
-    pub fn making(
-        &self,
-        molecule: &Molecule,
-    ) -> Result<impl Iterator<Item = (usize, &Reaction)>, UnknownHydrogens> {
-        let key = smiles::write_canonical(molecule)?;
+    pub fn making(&self, molecule: &CheckedMolecule) -> impl Iterator<Item = (usize, &Reaction)> {
+        let key = smiles::write_canonical(molecule);
         let positions = self.by_product.get(&key).map_or(&[][..], Vec::as_slice);
-        Ok(positions
+        positions
             .iter()
-            .map(|&position| (position, &self.reactions[position])))
+            .map(|&position| (position, &self.reactions[position]))
     }
 
     /// Returns the reactions in which `query` occurs, with their

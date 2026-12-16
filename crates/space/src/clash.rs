@@ -70,7 +70,7 @@ pub struct Clash {
 /// use mm_space::{CLASH_TOLERANCE, Conformer, Point3, Positions, clashes};
 ///
 /// // Two argon atoms 2 Å apart, where their radii sum to 3.76.
-/// let argons = mm_parse::smiles::parse("[Ar].[Ar]").unwrap().into_molecule();
+/// let argons = mm_parse::smiles::molecule("[Ar].[Ar]").unwrap();
 /// let positions = Positions::from_points([Point3::ORIGIN, Point3::new(2.0, 0.0, 0.0)]).unwrap();
 /// let found = clashes(Conformer::new(&argons, &positions).unwrap(), CLASH_TOLERANCE);
 /// assert_eq!(found.len(), 1);

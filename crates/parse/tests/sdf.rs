@@ -1,13 +1,13 @@
 //! The SDF reader and writer.
 
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::molfile::{self, Header};
 use mm_parse::{sdf, smiles};
 
 const RDKIT: &str = include_str!("data/molfile_rdkit.sdf");
 
-fn smiles(text: &str) -> Molecule {
-    smiles::parse(text).unwrap().into_molecule()
+fn smiles(text: &str) -> CheckedMolecule {
+    smiles::molecule(text).unwrap()
 }
 
 /// A record for `input`, with no coordinates, and its data fields.

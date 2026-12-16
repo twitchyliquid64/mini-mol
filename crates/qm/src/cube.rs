@@ -134,7 +134,7 @@ impl<W: Write> Samples for CubeFile<W> {
 /// use mm_qm::{Limits, hartree_fock, write_cube};
 /// use mm_space::{Conformer, Lattice, Point3, Positions, add_hydrogens};
 ///
-/// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+/// let water = mm_parse::smiles::molecule("O").unwrap();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 /// let found = hartree_fock(water.all_atom(), Limits::default()).unwrap();

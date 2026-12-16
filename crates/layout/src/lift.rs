@@ -150,7 +150,7 @@ impl Layout<'_> {
     /// ```
     /// use mm_space::Conformer;
     ///
-    /// let alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule();
+    /// let alanine = mm_parse::smiles::molecule("C[C@H](N)C(=O)O").unwrap();
     /// let positions = mm_layout::layout(&alanine).to_3d_guess().unwrap();
     /// assert!(Conformer::new(&alanine, &positions).is_ok());
     /// ```

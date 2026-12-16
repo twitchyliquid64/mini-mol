@@ -8,7 +8,10 @@
 
 use std::sync::LazyLock;
 
-use mm_core::{Atom, AtomId, AtomMap, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder};
+use mm_core::{
+    Atom, AtomId, AtomMap, BondOrder, CheckedMolecule, Element, Hydrogens, Molecule,
+    MoleculeBuilder,
+};
 use mm_query::{MatchOptions, Query, Target, Uniqueness};
 
 use crate::Descriptors;
@@ -92,7 +95,7 @@ impl Descriptors {
     /// the contributions of its hydrogens.
     fn crippen_of_folded(&self) -> AtomMap<Contribution> {
         let (all_atom, parents) = with_hydrogen_atoms(&self.molecule);
-        let target = Target::new(&all_atom).expect("every hydrogen count is zero");
+        let target = Target::new(&all_atom);
         let options = MatchOptions {
             uniqueness: Uniqueness::Mapping,
             ..MatchOptions::default()
@@ -126,7 +129,7 @@ impl Descriptors {
 ///
 /// The copy has the atoms of `molecule` first, with the same ids. It has
 /// no stereo, because the atom types do not test stereo.
-fn with_hydrogen_atoms(molecule: &Molecule) -> (Molecule, AtomMap<AtomId>) {
+fn with_hydrogen_atoms(molecule: &Molecule) -> (CheckedMolecule, AtomMap<AtomId>) {
     let mut builder = MoleculeBuilder::new();
     let copies: Vec<AtomId> = molecule
         .atoms()
@@ -159,6 +162,8 @@ fn with_hydrogen_atoms(molecule: &Molecule) -> (Molecule, AtomMap<AtomId>) {
     }
     let all_atom = builder
         .build(Hydrogens::AsStated)
-        .expect("a copy with no stereo and no open aromatic bonds");
+        .expect("a copy with no stereo and no open aromatic bonds")
+        .checked()
+        .expect("every hydrogen count is zero");
     (all_atom, parents.into())
 }

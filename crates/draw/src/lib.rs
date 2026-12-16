@@ -7,7 +7,7 @@
 //! accepts coordinates from another source.
 //!
 //! ```
-//! let caffeine = mm_parse::smiles::parse("Cn1cnc2c1c(=O)n(C)c(=O)n2C").unwrap().into_molecule();
+//! let caffeine = mm_parse::smiles::molecule("Cn1cnc2c1c(=O)n(C)c(=O)n2C").unwrap();
 //! let image = mm_draw::svg(&mm_layout::layout(&caffeine));
 //! assert!(image.starts_with("<svg"));
 //! ```
@@ -31,7 +31,7 @@
 //! Bonds are braille dots, and labels are ordinary characters.
 //!
 //! ```
-//! let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+//! let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
 //! let drawing = mm_draw::text(&mm_layout::layout(&ethanol));
 //! assert!(drawing.contains("HO"));
 //! ```
@@ -48,7 +48,7 @@
 //! ```
 //! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 //!
-//! let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+//! let water = mm_parse::smiles::molecule("O").unwrap();
 //! let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 //! let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 //!
@@ -66,7 +66,7 @@
 //! use mm_layout::{Layout, Point};
 //! use mm_space::{Point3, Positions};
 //!
-//! let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+//! let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
 //! let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
 //! let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 //!

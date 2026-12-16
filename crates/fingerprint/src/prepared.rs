@@ -1,6 +1,6 @@
 //! A molecule that is ready for every generator.
 
-use mm_core::{AtomId, AtomMap, BondId, BondMap, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, AtomMap, BondId, BondMap, CheckedMolecule, Molecule, UnknownHydrogens};
 use mm_query::Target;
 
 /// A molecule that is ready for every generator: the molecule with its
@@ -20,7 +20,7 @@ use mm_query::Target;
 /// two models agree.
 #[derive(Debug, Clone)]
 pub struct Prepared {
-    molecule: Molecule,
+    molecule: CheckedMolecule,
     aromatic_bonds: BondMap<bool>,
     source_atoms: AtomMap<AtomId>,
     source_bonds: BondMap<BondId>,
@@ -35,7 +35,7 @@ impl Prepared {
     /// atom is not known.
     pub fn new(molecule: &Molecule) -> Result<Prepared, UnknownHydrogens> {
         let (folded, map) = molecule.fold_hydrogens()?.into_parts();
-        let target = Target::new(&folded)?;
+        let target = Target::new(&folded);
         let aromatic_bonds = BondMap::from_fn(&folded, |id| {
             let (a, b) = folded.bond(id).atoms();
             target.is_aromatic_bond(a, b)
@@ -64,14 +64,14 @@ impl Prepared {
 
     /// Returns the molecule without plain hydrogen atoms, on which the
     /// generators work.
-    pub fn molecule(&self) -> &Molecule {
+    pub fn molecule(&self) -> &CheckedMolecule {
         &self.molecule
     }
 
     /// Returns a target for substructure search on
     /// [`molecule`](Self::molecule).
     pub(crate) fn target(&self) -> Target<'_> {
-        Target::new(&self.molecule).expect("the folded molecule has known hydrogen counts")
+        Target::new(&self.molecule)
     }
 
     /// Returns whether bond `id` of [`molecule`](Self::molecule) is

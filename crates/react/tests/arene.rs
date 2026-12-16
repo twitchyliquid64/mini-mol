@@ -1,7 +1,7 @@
 //! `substituents`, on molecules read from SMILES. Atoms are given by their
 //! place in the SMILES, from 0.
 
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, CheckedMolecule};
 use mm_parse::smiles;
 use mm_react::{
     Directs, Reactant, RingEffect, SiteKind, Substituent, reactive_sites, substituents,
@@ -10,16 +10,14 @@ use mm_react::{
 use Directs::{Meta, OrthoPara};
 use RingEffect::*;
 
-fn molecule(input: &str) -> Molecule {
-    smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+fn molecule(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"))
 }
 
 /// The substituents of `input`, as `(ring atom, atom, effect, directs)`.
 fn found(input: &str) -> Vec<(usize, usize, RingEffect, Directs)> {
     let mol = molecule(input);
-    substituents(&Reactant::new(&mol).unwrap())
+    substituents(&Reactant::new(&mol))
         .into_iter()
         .map(|s: Substituent| (s.ring_atom.index(), s.atom.index(), s.effect, s.directs))
         .collect()
@@ -104,7 +102,7 @@ const DIFFERENCES: &[(&str, Property)] = &[
 fn huckel(group: &str) -> (bool, Directs) {
     let input = format!("c1ccccc1{group}");
     let mol = molecule(&input);
-    let reactant = Reactant::new(&mol).unwrap();
+    let reactant = Reactant::new(&mol);
     let ids: Vec<AtomId> = mol.atoms().map(|atom| atom.id()).collect();
     let cost = |atoms: &[usize]| {
         atoms
@@ -122,7 +120,7 @@ fn huckel(group: &str) -> (bool, Directs) {
     let directs = if ortho_para < meta { OrthoPara } else { Meta };
 
     let benzene = molecule("c1ccccc1");
-    let benzene = Reactant::new(&benzene).unwrap();
+    let benzene = Reactant::new(&benzene);
     let plain = benzene
         .pi_systems()
         .electrophile_cost(benzene.molecule().atoms().next().unwrap().id())

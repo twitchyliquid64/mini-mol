@@ -135,7 +135,7 @@ impl<A: PairTerm, B: PairTerm> PairTerm for (A, B) {
 /// use mm_sim::{Coulomb, Exclusions, FixedPairs, PairTerm, PointCharges, Potential};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
-/// let water = mm_parse::smiles::parse("O.O").unwrap().into_molecule();
+/// let water = mm_parse::smiles::molecule("O.O").unwrap();
 /// let points = [[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]];
 /// let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 /// let waters = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();

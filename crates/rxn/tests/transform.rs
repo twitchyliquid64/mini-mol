@@ -1,7 +1,7 @@
 //! Transforms: the checks when one is made, and the products of a run.
 //! `transform_rdkit.rs` compares the products with RDKit.
 
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_rxn::{MapNumber, Role, RunError, Transform, TransformError, TransformParseError};
 
@@ -9,15 +9,15 @@ fn transform(smarts: &str) -> Transform {
     Transform::parse(smarts).unwrap_or_else(|e| panic!("{smarts}: {e}"))
 }
 
-fn molecule(input: &str) -> Molecule {
-    smiles::parse(input).unwrap().into_molecule()
+fn molecule(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap()
 }
 
 /// Returns the canonical SMILES of the products of each outcome.
 fn run(smarts: &str, reactants: &[&str]) -> Vec<String> {
     let transform = transform(smarts);
-    let molecules: Vec<Molecule> = reactants.iter().map(|r| molecule(r)).collect();
-    let refs: Vec<&Molecule> = molecules.iter().collect();
+    let molecules: Vec<CheckedMolecule> = reactants.iter().map(|r| molecule(r)).collect();
+    let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
     transform
         .run(&refs)
         .unwrap()
@@ -33,7 +33,7 @@ fn run(smarts: &str, reactants: &[&str]) -> Vec<String> {
 }
 
 fn canonical(input: &str) -> String {
-    smiles::write_canonical(&molecule(input)).unwrap()
+    smiles::write_canonical(&molecule(input))
 }
 
 fn error(smarts: &str) -> TransformError {

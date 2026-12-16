@@ -38,7 +38,7 @@ pub fn reagent(input: &str) -> Json {
         Err(e) => return smiles_error(input, &e),
     };
     let mol = parsed.molecule();
-    let found = mm_react::reagent(mol).expect("SMILES states or infers every hydrogen count");
+    let found = mm_react::reagent(mol);
     let spectators = found.spectators().iter().map(|&id| {
         Json::object([
             ("atom", id.index().into()),

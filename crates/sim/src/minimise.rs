@@ -70,7 +70,7 @@ pub struct Minimised {
 ///     }
 /// }
 ///
-/// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+/// let water = mm_parse::smiles::molecule("O").unwrap();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 /// let uff = Uff::assign(water.all_atom()).unwrap();
@@ -172,7 +172,7 @@ pub fn minimise_with<M: Minimiser, P: Potential>(
 /// use mm_sim::{Minimisation, SteepestDescent, Uff};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
-/// let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+/// let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
 /// let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
 /// let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 /// let ethanol = add_hydrogens(Conformer::new(&ethanol, &positions).unwrap()).unwrap();

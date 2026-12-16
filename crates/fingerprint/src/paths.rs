@@ -56,7 +56,7 @@ impl Default for PathOptions {
 /// ```
 /// use mm_fingerprint::{PathOptions, Paths, Prepared};
 ///
-/// let molecule = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+/// let molecule = mm_parse::smiles::molecule("CCO").unwrap();
 /// let paths = Paths::new(PathOptions::default()).unwrap();
 /// let bits = paths.bits(&Prepared::new(&molecule).unwrap());
 /// // RDKit gives the same bits.

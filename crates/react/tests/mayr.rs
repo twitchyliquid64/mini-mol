@@ -312,10 +312,8 @@ const TOLERANCE: f64 = 5.0;
 impl Species {
     /// Calls `f` with the reactant of the species and its reactive sites.
     fn with_sites<T>(&self, f: impl FnOnce(&Reactant, &ReactiveSites) -> T) -> T {
-        let mol = smiles::parse(self.smiles)
-            .unwrap_or_else(|e| panic!("{}: {e}", self.name))
-            .into_molecule();
-        let reactant = Reactant::new(&mol).unwrap();
+        let mol = smiles::molecule(self.smiles).unwrap_or_else(|e| panic!("{}: {e}", self.name));
+        let reactant = Reactant::new(&mol);
         f(&reactant, &reactive_sites(&reactant))
     }
 

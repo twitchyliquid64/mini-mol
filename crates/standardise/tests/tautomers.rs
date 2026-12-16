@@ -16,7 +16,7 @@ fn found(input: &str) -> BTreeSet<String> {
     result
         .molecules()
         .iter()
-        .map(|tautomer| smiles::write_canonical(tautomer).unwrap())
+        .map(|tautomer| smiles::write_canonical(tautomer.as_checked().unwrap()))
         .collect()
 }
 
@@ -62,7 +62,7 @@ fn the_tautomers_agree_with_rdkit() {
             .collect();
         let rdkit: BTreeSet<String> = expected
             .iter()
-            .map(|tautomer| smiles::write_canonical(&parse(tautomer)).unwrap())
+            .map(|tautomer| smiles::write_canonical(&smiles::molecule(tautomer).unwrap()))
             .collect();
         if let Some(agrees) = additional.iter().find(|&tautomer| rdkit.contains(tautomer)) {
             failures.push(format!(
@@ -101,14 +101,14 @@ fn every_tautomer_has_the_same_canonical_tautomer() {
     let mut failures = Vec::new();
     for (input, _) in tautomer_rows() {
         let all = tautomers(&parse(input), options).unwrap();
-        let expected = smiles::write_canonical(all.canonical()).unwrap();
+        let expected = smiles::write_canonical(all.canonical().as_checked().unwrap());
         for tautomer in all.molecules() {
             let got = canonical_tautomer(tautomer, options).unwrap();
-            let got = smiles::write_canonical(&got).unwrap();
+            let got = smiles::write_canonical(got.as_checked().unwrap());
             if got != expected {
                 failures.push(format!(
                     "{input}: {expected}, but {got} from {}",
-                    smiles::write_canonical(tautomer).unwrap()
+                    smiles::write_canonical(tautomer.as_checked().unwrap())
                 ));
             }
         }

@@ -302,10 +302,13 @@ fn species_of(part: &Smiles, role: Role) -> Result<Vec<Species>, ReactionError> 
                 .iter()
                 .map(|&atom| part.atom_class(atom).and_then(MapNumber::new))
                 .collect();
-            Species::new(fragment(molecule, atoms), maps).map_err(|error| match error {
+            let part = fragment(molecule, atoms)
+                .checked()
+                .expect("a fragment keeps the hydrogen counts of the SMILES");
+            Species::new(part, maps).map_err(|error| match error {
                 SpeciesError::DuplicateMap(map) => ReactionError::DuplicateMap(role, map),
-                SpeciesError::UnknownHydrogens(_) | SpeciesError::WrongAtomCount { .. } => {
-                    unreachable!("the SMILES parser gives every atom a hydrogen count")
+                SpeciesError::WrongAtomCount { .. } => {
+                    unreachable!("the maps are made from the atoms of the fragment")
                 }
             })
         })

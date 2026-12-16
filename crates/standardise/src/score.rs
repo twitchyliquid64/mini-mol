@@ -55,7 +55,7 @@ static COMPILED: LazyLock<Vec<(Query, i32)>> = LazyLock::new(|| {
 /// is not known.
 pub fn tautomer_score(molecule: &Molecule) -> Result<i32, UnknownHydrogens> {
     let folded = molecule.fold_hydrogens()?.into_molecule();
-    let target = Target::new(&folded).expect("the hydrogen counts are known");
+    let target = Target::new(folded.as_checked().expect("the hydrogen counts are known"));
     Ok(rings(&target) + substructures(&target) + hetero_hydrogens(&folded))
 }
 

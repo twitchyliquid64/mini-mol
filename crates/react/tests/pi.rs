@@ -5,17 +5,13 @@ use mm_parse::smiles;
 use mm_react::{Alkene, AlkeneSubstitution, Diene, Polarity, Reactant, SCis, alkenes, dienes};
 
 fn alkenes_of(input: &str) -> Vec<Alkene> {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    alkenes(&Reactant::new(&mol).unwrap())
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    alkenes(&Reactant::new(&mol))
 }
 
 fn dienes_of(input: &str) -> Vec<Diene> {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    dienes(&Reactant::new(&mol).unwrap())
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    dienes(&Reactant::new(&mol))
 }
 
 /// The one alkene of `input`.

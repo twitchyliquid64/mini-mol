@@ -51,10 +51,8 @@ fn rows() -> Vec<Row> {
 /// The effect and the direction of the first substituent of the SMILES of
 /// `row`, or `None` if the group is not in the table of `substituents`.
 fn table(row: &Row) -> Option<(RingEffect, Directs)> {
-    let mol = smiles::parse(row.smiles)
-        .unwrap_or_else(|e| panic!("{}: {e}", row.smiles))
-        .into_molecule();
-    substituents(&Reactant::new(&mol).unwrap())
+    let mol = smiles::molecule(row.smiles).unwrap_or_else(|e| panic!("{}: {e}", row.smiles));
+    substituents(&Reactant::new(&mol))
         .first()
         .map(|found| (found.effect, found.directs))
 }

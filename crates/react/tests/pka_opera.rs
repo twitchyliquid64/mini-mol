@@ -207,10 +207,8 @@ fn rows() -> impl Iterator<Item = Row> {
 
 /// Returns the class and the pKa of the strongest acid or base of `row`.
 fn model(row: &Row) -> (&'static str, f64) {
-    let mol = smiles::parse(row.smiles)
-        .unwrap_or_else(|e| panic!("{}: {e}", row.smiles))
-        .into_molecule();
-    let found = acidity(&Reactant::new(&mol).unwrap());
+    let mol = smiles::molecule(row.smiles).unwrap_or_else(|e| panic!("{}: {e}", row.smiles));
+    let found = acidity(&Reactant::new(&mol));
     if row.is_acid {
         let acid = found
             .strongest_acid()

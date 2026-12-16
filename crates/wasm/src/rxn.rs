@@ -1,6 +1,6 @@
 //! Reactions for JavaScript: [`transform`] and [`reaction_search`].
 
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_draw::SvgStyle;
 use mm_parse::smiles;
 use mm_rxn::{
@@ -61,22 +61,20 @@ pub fn transform(pattern: &str, reactants: &str) -> Json {
         }
     };
     let lines = reactants.lines().map(str::trim).filter(|l| !l.is_empty());
-    let parsed: Result<Vec<Molecule>, Json> = lines
+    let parsed: Result<Vec<CheckedMolecule>, Json> = lines
         .map(|line| {
-            smiles::parse(line)
-                .map(smiles::Smiles::into_molecule)
-                .map_err(|e| {
-                    let mut report = smiles_error(line, &e);
-                    report.push("in", "smiles");
-                    report
-                })
+            smiles::molecule(line).map_err(|e| {
+                let mut report = smiles_error(line, &e);
+                report.push("in", "smiles");
+                report
+            })
         })
         .collect();
     let molecules = match parsed {
         Ok(molecules) => molecules,
         Err(report) => return report,
     };
-    let refs: Vec<&Molecule> = molecules.iter().collect();
+    let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
     let outcomes = match transform.run(&refs) {
         Ok(outcomes) => outcomes,
         Err(e) => return plain_error(pattern, e.to_string(), "transform"),

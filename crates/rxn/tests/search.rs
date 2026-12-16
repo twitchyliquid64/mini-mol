@@ -134,11 +134,11 @@ fn library() -> ReactionLibrary {
 #[test]
 fn the_library_finds_the_reactions_that_make_a_molecule() {
     let library = library();
-    let water = smiles::parse("O").unwrap().into_molecule();
-    let positions: Vec<usize> = library.making(&water).unwrap().map(|(p, _)| p).collect();
+    let water = smiles::molecule("O").unwrap();
+    let positions: Vec<usize> = library.making(&water).map(|(p, _)| p).collect();
     assert_eq!(positions, [0, 1]);
-    let ethanol = smiles::parse("OCC").unwrap().into_molecule();
-    let positions: Vec<usize> = library.making(&ethanol).unwrap().map(|(p, _)| p).collect();
+    let ethanol = smiles::molecule("OCC").unwrap();
+    let positions: Vec<usize> = library.making(&ethanol).map(|(p, _)| p).collect();
     assert_eq!(positions, [2]);
 }
 

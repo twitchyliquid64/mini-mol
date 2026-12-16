@@ -8,10 +8,8 @@ use mm_react::{
 };
 
 fn groups(input: &str) -> Vec<LeavingGroup> {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    leaving_groups(&Reactant::new(&mol).unwrap())
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    leaving_groups(&Reactant::new(&mol))
 }
 
 /// The one leaving group of `input`.
@@ -40,7 +38,7 @@ fn a_leaving_group_names_its_bond_and_atoms() {
     assert_eq!(found.atom.index(), 2);
     assert_eq!(found.kind, LeavingGroupKind::Bromide);
     assert_eq!(found.activation, Activation::AsWritten);
-    let mol = smiles::parse("CCBr").unwrap().into_molecule();
+    let mol = smiles::molecule("CCBr").unwrap();
     let (a, b) = mol.bond(found.bond).atoms();
     assert_eq!((a.index(), b.index()), (1, 2));
 }
@@ -207,8 +205,8 @@ fn the_conjugate_acid_agrees_with_acidity() {
         ("C[N+](C)(C)C", "CN(C)C"),
     ];
     for (substrate, species) in pairs {
-        let mol = smiles::parse(species).unwrap().into_molecule();
-        let base = acidity(&Reactant::new(&mol).unwrap())
+        let mol = smiles::molecule(species).unwrap();
+        let base = acidity(&Reactant::new(&mol))
             .strongest_base()
             .map(|base| base.conjugate_acid())
             .unwrap_or_else(|| panic!("{species}: no base"));
@@ -338,10 +336,8 @@ fn a_ring_double_bond_from_elimination_is_cis() {
 fn beta_carbons_are_in_order_of_atom() {
     // In this norbornyl chloride, the bonds of the carbon with the chlorine
     // are not stored in the order of their atoms.
-    let mol = mm_parse::smiles::parse("C1CC2CCC1C2Cl")
-        .unwrap()
-        .into_molecule();
-    let reactant = mm_react::Reactant::new(&mol).unwrap();
+    let mol = mm_parse::smiles::molecule("C1CC2CCC1C2Cl").unwrap();
+    let reactant = mm_react::Reactant::new(&mol);
     let found = mm_react::leaving_groups(&reactant);
     let atoms: Vec<usize> = found[0].beta.iter().map(|beta| beta.atom.index()).collect();
     assert_eq!(atoms, [2, 5]);

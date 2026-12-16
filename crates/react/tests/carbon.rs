@@ -6,10 +6,8 @@ use mm_react::{Adjacent, Carbon, Reactant, Saturated, Substitution, carbons};
 
 /// The environment of each atom of `input`.
 fn environments(input: &str) -> Vec<Option<Carbon>> {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    carbons(&Reactant::new(&mol).unwrap()).into_values()
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    carbons(&Reactant::new(&mol)).into_values()
 }
 
 /// The environment of the saturated carbon `atom` of `input`.

@@ -5,8 +5,8 @@ use crate::canon::{ranking, ranking_of};
 use crate::molecule::{AtomRef, BondRef, UnknownHydrogens};
 use crate::view::View;
 use crate::{
-    AtomId, AtomMap, BondId, BondMap, BondOrder, Element, Molecule, RingSystem, RingSystemId,
-    StereoMatching,
+    AtomId, AtomMap, BondId, BondMap, BondOrder, CheckedMolecule, Element, Molecule, RingSystem,
+    RingSystemId, StereoMatching,
 };
 
 /// The smallest ring in which a double bond can have a configuration. A
@@ -70,7 +70,7 @@ impl Molecule {
     /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
     /// atom is not known.
     pub fn possible_stereo(&self) -> Result<PossibleStereo, UnknownHydrogens> {
-        self.find_stereo(Mode::Possible)
+        Ok(self.as_checked()?.possible_stereo())
     }
 
     /// Returns the stated centres and double bonds whose configuration
@@ -102,11 +102,24 @@ impl Molecule {
     /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
     /// atom is not known.
     pub fn effective_stereo(&self) -> Result<PossibleStereo, UnknownHydrogens> {
+        Ok(self.as_checked()?.effective_stereo())
+    }
+}
+
+impl CheckedMolecule {
+    /// Returns the atoms and double bonds that can have a configuration.
+    /// See [`Molecule::possible_stereo`].
+    pub fn possible_stereo(&self) -> PossibleStereo {
+        self.find_stereo(Mode::Possible)
+    }
+
+    /// Returns the stated centres and double bonds whose configuration
+    /// gives a different stereoisomer. See [`Molecule::effective_stereo`].
+    pub fn effective_stereo(&self) -> PossibleStereo {
         self.find_stereo(Mode::Effective)
     }
 
-    fn find_stereo(&self, mode: Mode) -> Result<PossibleStereo, UnknownHydrogens> {
-        self.check_hydrogens()?;
+    fn find_stereo(&self, mode: Mode) -> PossibleStereo {
         let classes = ranking(self, StereoMatching::Ignored);
         let counted: AtomMap<bool> = self.atoms().map(AtomRef::is_plain_hydrogen).collect();
         let heavy = |atom: AtomRef<'_>| -> Vec<AtomId> {
@@ -242,10 +255,10 @@ impl Molecule {
                 break;
             }
         }
-        Ok(PossibleStereo {
+        PossibleStereo {
             centres: centres.into_iter().map(|centre| centre.id).collect(),
             bonds: bonds.into_iter().map(|bond| bond.id).collect(),
-        })
+        }
     }
 
     /// Returns whether `atom` has the neighbours, hydrogens and lone pair

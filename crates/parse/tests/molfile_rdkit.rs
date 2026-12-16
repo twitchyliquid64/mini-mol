@@ -135,8 +135,9 @@ fn check(record: &Record<'_>) -> Vec<String> {
         "2d" | "3d" => {
             let rdkit = from_smiles(record.rdkit);
             if !same(molecule, &rdkit, StereoMatching::Exact) {
-                let written = smiles::write_canonical(molecule)
-                    .map_or_else(|e| e.to_string(), |s| s.to_string());
+                let written = molecule
+                    .as_checked()
+                    .map_or_else(|e| e.to_string(), smiles::write_canonical);
                 problems.push(format!("read as {written}, RDKit {}", record.rdkit));
             }
             if !same(molecule, &source, StereoMatching::WhereStated) {

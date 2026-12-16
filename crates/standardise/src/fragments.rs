@@ -75,7 +75,9 @@ pub fn remove_fragments(molecule: &Molecule) -> Result<Molecule, UnknownHydrogen
 fn is_fragment(part: &Molecule, pattern: &Query) -> bool {
     part.len() == pattern.len()
         && part.bonds().len() == pattern.bonds().len()
-        && pattern.has_match(&Target::new(part).expect("the hydrogen counts are known"))
+        && pattern.has_match(&Target::new(
+            part.as_checked().expect("the hydrogen counts are known"),
+        ))
 }
 
 /// Which atoms [`largest_fragment`] counts for the size of a component.
@@ -133,8 +135,10 @@ pub fn largest_fragment(
         .into_iter()
         .map(|atoms| {
             let size = Size::of(&folded, &atoms, options);
-            let name = smiles::write_canonical(&fragment(&folded, &atoms))
-                .expect("the hydrogen counts are known");
+            let part = fragment(&folded, &atoms)
+                .checked()
+                .expect("a fragment keeps the hydrogen counts");
+            let name = smiles::write_canonical(&part);
             (size, name, atoms)
         })
         // If two sizes are equal, the component whose canonical SMILES

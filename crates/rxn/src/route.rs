@@ -15,7 +15,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use mm_core::{Element, Molecule, UnknownHydrogens};
+use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
 use thiserror::Error;
 
@@ -23,20 +23,19 @@ use crate::{Reaction, ReactionLibrary, Transform, TransformError};
 
 /// A source of the reactions that make a molecule in one step.
 pub trait StepSource {
-    /// Returns the reactions that have `product` as a product. The
-    /// hydrogen count of each atom of `product` is known.
-    fn steps(&self, product: &Molecule) -> Vec<Reaction>;
+    /// Returns the reactions that have `product` as a product.
+    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction>;
 }
 
 impl<S: StepSource + ?Sized> StepSource for &S {
-    fn steps(&self, product: &Molecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
         (**self).steps(product)
     }
 }
 
 /// The steps of the first source, then the steps of the second source.
 impl<A: StepSource, B: StepSource> StepSource for (A, B) {
-    fn steps(&self, product: &Molecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
         let mut steps = self.0.steps(product);
         steps.extend(self.1.steps(product));
         steps
@@ -45,10 +44,10 @@ impl<A: StepSource, B: StepSource> StepSource for (A, B) {
 
 /// The known reactions that have the molecule as a product.
 impl StepSource for ReactionLibrary {
-    fn steps(&self, product: &Molecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
         self.making(product)
-            .map(|found| found.map(|(_, reaction)| reaction.clone()).collect())
-            .unwrap_or_default()
+            .map(|(_, reaction)| reaction.clone())
+            .collect()
     }
 }
 
@@ -131,13 +130,13 @@ impl TransformSet {
 
 /// Each outcome of each transform on the molecule, as a forward reaction.
 impl StepSource for TransformSet {
-    fn steps(&self, product: &Molecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
         self.transforms
             .iter()
             .flat_map(|transform| {
                 transform
                     .run(&[product])
-                    .expect("the transform has one reactant template and the counts are known")
+                    .expect("the transform has one reactant template")
                     .map(Reaction::reversed)
                     .collect::<Vec<Reaction>>()
             })
@@ -165,19 +164,9 @@ impl Stock {
     }
 
     /// Makes a stock from molecules.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the hydrogen count of an atom of a
-    /// molecule is not known.
-    pub fn from_molecules<'a>(
-        molecules: impl IntoIterator<Item = &'a Molecule>,
-    ) -> Result<Stock, UnknownHydrogens> {
-        let keys = molecules
-            .into_iter()
-            .map(smiles::write_canonical)
-            .collect::<Result<HashSet<String>, UnknownHydrogens>>()?;
-        Ok(Stock { keys, small: None })
+    pub fn from_molecules<'a>(molecules: impl IntoIterator<Item = &'a CheckedMolecule>) -> Stock {
+        let keys = molecules.into_iter().map(smiles::write_canonical).collect();
+        Stock { keys, small: None }
     }
 
     /// Returns the stock with each molecule that has at most
@@ -189,8 +178,8 @@ impl Stock {
     /// use mm_rxn::Stock;
     ///
     /// let stock = Stock::new().with_small_molecules(2);
-    /// assert!(stock.contains(&smiles::parse("CO")?.into_molecule()));
-    /// assert!(!stock.contains(&smiles::parse("CCO")?.into_molecule()));
+    /// assert!(stock.contains(&smiles::molecule("CO")?));
+    /// assert!(!stock.contains(&smiles::molecule("CCO")?));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn with_small_molecules(self, heavy_atoms: usize) -> Stock {
@@ -202,7 +191,7 @@ impl Stock {
 
     /// Returns `true` if the stock has the molecule with the canonical
     /// SMILES `key`.
-    fn has(&self, key: &str, molecule: &Molecule) -> bool {
+    fn has(&self, key: &str, molecule: &CheckedMolecule) -> bool {
         self.keys.contains(key)
             || self.small.is_some_and(|limit| {
                 molecule
@@ -214,19 +203,13 @@ impl Stock {
     }
 
     /// Adds `molecule`. Returns `false` if the stock already has it.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is not
-    /// known.
-    pub fn add(&mut self, molecule: &Molecule) -> Result<bool, UnknownHydrogens> {
-        Ok(self.keys.insert(smiles::write_canonical(molecule)?))
+    pub fn add(&mut self, molecule: &CheckedMolecule) -> bool {
+        self.keys.insert(smiles::write_canonical(molecule))
     }
 
-    /// Returns `true` if the stock has `molecule`. A molecule with an
-    /// unknown hydrogen count is not in a stock.
-    pub fn contains(&self, molecule: &Molecule) -> bool {
-        smiles::write_canonical(molecule).is_ok_and(|key| self.has(&key, molecule))
+    /// Returns `true` if the stock has `molecule`.
+    pub fn contains(&self, molecule: &CheckedMolecule) -> bool {
+        self.has(&smiles::write_canonical(molecule), molecule)
     }
 
     /// Returns the number of molecules that were added by their SMILES.
@@ -247,11 +230,11 @@ impl Stock {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
     /// The molecule is in the stock.
-    InStock(Molecule),
+    InStock(CheckedMolecule),
     /// A reaction makes the molecule, and each reactant of the reaction
     /// has its own route.
     Made {
-        product: Molecule,
+        product: CheckedMolecule,
         by: Reaction,
         /// The route of each reactant of `by`, in the order of the
         /// reactants.
@@ -261,7 +244,7 @@ pub enum Route {
 
 impl Route {
     /// Returns the molecule that the route makes.
-    pub fn product(&self) -> &Molecule {
+    pub fn product(&self) -> &CheckedMolecule {
         match self {
             Route::InStock(molecule)
             | Route::Made {
@@ -295,7 +278,7 @@ impl Route {
     /// Returns the molecules of the stock that the route starts from, in
     /// the order of the tree. A molecule that the route uses two times is
     /// listed two times.
-    pub fn starting_molecules(&self) -> Vec<&Molecule> {
+    pub fn starting_molecules(&self) -> Vec<&CheckedMolecule> {
         match self {
             Route::InStock(molecule) => vec![molecule],
             Route::Made { from, .. } => from.iter().flat_map(Route::starting_molecules).collect(),
@@ -305,7 +288,7 @@ impl Route {
     /// Writes the route as lines of text. Each level of the tree is
     /// indented by two more spaces.
     fn write(&self, f: &mut std::fmt::Formatter<'_>, indent: usize) -> std::fmt::Result {
-        let name = key(self.product());
+        let name = smiles::write_canonical(self.product());
         match self {
             Route::InStock(_) => writeln!(f, "{:indent$}{name}  (in stock)", ""),
             Route::Made { by, from, .. } => {
@@ -344,11 +327,6 @@ impl Default for RouteOptions {
     }
 }
 
-/// Returns the canonical SMILES of a molecule with known hydrogen counts.
-fn key(molecule: &Molecule) -> String {
-    smiles::write_canonical(molecule).expect("the hydrogen counts were checked")
-}
-
 /// The state of one search.
 struct Search<'a, S> {
     source: &'a S,
@@ -362,8 +340,13 @@ impl<S: StepSource> Search<'_, S> {
     /// Returns the routes to `molecule` with a depth of at most `depth`,
     /// up to the limit. `path` has the molecules between the target and
     /// `molecule`. A route does not make a molecule from itself.
-    fn solve(&self, molecule: &Molecule, depth: usize, path: &mut Vec<String>) -> Vec<Route> {
-        let name = key(molecule);
+    fn solve(
+        &self,
+        molecule: &CheckedMolecule,
+        depth: usize,
+        path: &mut Vec<String>,
+    ) -> Vec<Route> {
+        let name = smiles::write_canonical(molecule);
         if self.stock.has(&name, molecule) {
             return vec![Route::InStock(molecule.clone())];
         }
@@ -432,28 +415,23 @@ impl<S: StepSource> Search<'_, S> {
 ///
 /// let amide = Transform::parse("[C:1](=[O:2])[NX3:3]>>[C:1](=[O:2])O.[N:3]")?;
 /// let transforms = TransformSet::retro([amide])?;
-/// let acid = smiles::parse("CC(=O)O")?.into_molecule();
-/// let amine = smiles::parse("NCC")?.into_molecule();
-/// let stock = Stock::from_molecules([&acid, &amine])?;
+/// let acid = smiles::molecule("CC(=O)O")?;
+/// let amine = smiles::molecule("NCC")?;
+/// let stock = Stock::from_molecules([&acid, &amine]);
 ///
-/// let target = smiles::parse("CC(=O)NCC")?.into_molecule();
-/// let found = routes(&target, &transforms, &stock, RouteOptions::default())?;
+/// let target = smiles::molecule("CC(=O)NCC")?;
+/// let found = routes(&target, &transforms, &stock, RouteOptions::default());
 /// assert_eq!(found.len(), 1);
 /// assert_eq!(found[0].reactions()[0].key(), "CC(=O)O.CCN>>CCNC(C)=O");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the hydrogen count of an atom of
-/// `target` is not known.
 pub fn routes<S: StepSource>(
-    target: &Molecule,
+    target: &CheckedMolecule,
     source: &S,
     stock: &Stock,
     options: RouteOptions,
-) -> Result<Vec<Route>, UnknownHydrogens> {
-    target.check_hydrogens()?;
+) -> Vec<Route> {
     let search = Search {
         source,
         stock,
@@ -473,5 +451,5 @@ pub fn routes<S: StepSource>(
         }
     }
     found.truncate(options.max_routes);
-    Ok(found)
+    found
 }

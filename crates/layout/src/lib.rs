@@ -180,7 +180,7 @@ impl<'m> Layout<'m> {
     /// ```
     /// use mm_layout::{Point, layout};
     ///
-    /// let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+    /// let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
     /// let drawn = layout(&ethanol);
     /// let ids: Vec<_> = ethanol.atoms().map(|atom| atom.id()).collect();
     /// // Turn the drawing so that the C–O bond is vertical.

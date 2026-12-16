@@ -1,11 +1,11 @@
 //! Tests of the CIP labels on textbook molecules.
 
 use mm_algo::{CentreLabel, DoubleBondLabel, cip_labels};
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
-fn parse(input: &str) -> Molecule {
-    smiles::parse(input).unwrap().into_molecule()
+fn parse(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap()
 }
 
 /// Returns the label of the atom at `position` (from 0) in `input`.

@@ -204,10 +204,8 @@ fn a_symbol_outside_the_organic_subset_is_the_element_only() {
     assert_eq!(first_atom("[B]"), aliphatic(Element::Boron));
     assert_eq!(first_atom("[Se]"), p(A::Element(Element::Selenium)));
     assert_eq!(first_atom("[se]"), aromatic(Element::Selenium));
-    let selenophene = mm_parse::smiles::parse("c1cc[se]c1")
-        .unwrap()
-        .into_molecule();
-    let target = mm_query::Target::new(&selenophene).unwrap();
+    let selenophene = mm_parse::smiles::molecule("c1cc[se]c1").unwrap();
+    let target = mm_query::Target::new(&selenophene);
     assert!(parse("[Se]").unwrap().has_match(&target));
     assert!(!parse("[Se;A]").unwrap().has_match(&target));
 }
@@ -269,8 +267,8 @@ fn unsupported_elements_match_no_atom() {
     let either = first_atom("[Fe,Ho]");
     assert_eq!(either, Expr::Or(vec![p(A::Element(Element::Iron)), none]));
 
-    let molecule = mm_parse::smiles::parse("[Fe]C").unwrap().into_molecule();
-    let target = mm_query::Target::new(&molecule).unwrap();
+    let molecule = mm_parse::smiles::molecule("[Fe]C").unwrap();
+    let target = mm_query::Target::new(&molecule);
     assert!(!parse("[#43]").unwrap().has_match(&target));
     assert!(parse("[Fe,Ho]").unwrap().has_match(&target));
 }

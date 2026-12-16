@@ -14,7 +14,7 @@
 //! electrophile cost of the two carbons, in units of β (see `alkenes`).
 
 use mm_algo::{Cost, PiSystems};
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, CheckedMolecule};
 use mm_parse::smiles;
 use mm_react::{Polarity, Reactant, alkenes};
 
@@ -75,10 +75,8 @@ fn rows() -> Vec<Row> {
         .collect()
 }
 
-fn molecule(input: &str) -> Molecule {
-    smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+fn molecule(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"))
 }
 
 /// The polarity value and the class of one C=C.
@@ -91,7 +89,7 @@ struct Found {
 /// Returns the polarity value and the class of each alkene of `input`.
 fn found_in(input: &str) -> Vec<((AtomId, AtomId), Found)> {
     let mol = molecule(input);
-    let reactant = Reactant::new(&mol).unwrap();
+    let reactant = Reactant::new(&mol);
     let pi = reactant.pi_systems();
     alkenes(&reactant)
         .into_iter()

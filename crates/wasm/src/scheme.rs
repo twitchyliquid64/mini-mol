@@ -59,13 +59,10 @@ fn targets(
 /// else its drawing.
 fn agent(species: &Species) -> Item<'_> {
     let molecule = species.molecule();
-    mm_react::reagent(molecule)
-        .ok()
-        .and_then(|found| found.known())
-        .map_or_else(
-            || Item::molecule(mm_layout::layout(molecule)),
-            |known| Item::Text(known.name().to_owned()),
-        )
+    mm_react::reagent(molecule).known().map_or_else(
+        || Item::molecule(mm_layout::layout(molecule)),
+        |known| Item::Text(known.name().to_owned()),
+    )
 }
 
 /// Draws `reaction` as a scheme of one step. The agents are above the

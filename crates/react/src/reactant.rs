@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use mm_algo::{FunctionalGroup, PiSystems, functional_groups, pi_systems};
-use mm_core::{CanonicalRanking, Molecule, UnknownHydrogens};
+use mm_core::{CanonicalRanking, CheckedMolecule};
 use mm_query::Target;
 
 /// A molecule with known hydrogen counts, prepared for perception.
@@ -20,7 +20,7 @@ use mm_query::Target;
 /// reactant.
 #[derive(Debug)]
 pub struct Reactant<'m> {
-    molecule: &'m Molecule,
+    molecule: &'m CheckedMolecule,
     pi_systems: OnceLock<PiSystems>,
     groups: OnceLock<Vec<FunctionalGroup>>,
     symmetry: OnceLock<CanonicalRanking>,
@@ -30,25 +30,21 @@ pub struct Reactant<'m> {
 impl<'m> Reactant<'m> {
     /// Prepares `molecule` for perception.
     ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is
-    /// unknown ([`Molecule::check_hydrogens`]). The hydrogen count
+    /// The molecule is a [`CheckedMolecule`], because the hydrogen count
     /// distinguishes the oxygen of an alcohol from the oxygen of an
     /// alkoxide.
-    pub fn new(molecule: &'m Molecule) -> Result<Self, UnknownHydrogens> {
-        molecule.check_hydrogens()?;
-        Ok(Reactant {
+    pub fn new(molecule: &'m CheckedMolecule) -> Self {
+        Reactant {
             molecule,
             pi_systems: OnceLock::new(),
             groups: OnceLock::new(),
             symmetry: OnceLock::new(),
             target: OnceLock::new(),
-        })
+        }
     }
 
     /// Returns the molecule.
-    pub fn molecule(&self) -> &'m Molecule {
+    pub fn molecule(&self) -> &'m CheckedMolecule {
         self.molecule
     }
 
@@ -56,7 +52,7 @@ impl<'m> Reactant<'m> {
     /// ([`mm_algo::pi_systems`]).
     pub fn pi_systems(&self) -> &PiSystems {
         self.pi_systems.get_or_init(|| {
-            pi_systems(self.molecule).expect("Reactant::new checks the hydrogen counts")
+            pi_systems(self.molecule).expect("a checked molecule has known hydrogen counts")
         })
     }
 
@@ -64,7 +60,7 @@ impl<'m> Reactant<'m> {
     /// ([`mm_algo::functional_groups`]).
     pub fn groups(&self) -> &[FunctionalGroup] {
         self.groups.get_or_init(|| {
-            functional_groups(self.molecule).expect("Reactant::new checks the hydrogen counts")
+            functional_groups(self.molecule).expect("a checked molecule has known hydrogen counts")
         })
     }
 
@@ -83,15 +79,13 @@ impl<'m> Reactant<'m> {
             self.molecule
                 .without_stereo(|_| true, |_| true)
                 .canonical_ranking()
-                .expect("Reactant::new checks the hydrogen counts")
+                .expect("a copy without stereo keeps the hydrogen counts")
         })
     }
 
     /// Returns the target for substructure search with the SMARTS tables of
     /// this crate.
     pub(crate) fn target(&self) -> &Target<'m> {
-        self.target.get_or_init(|| {
-            Target::new(self.molecule).expect("Reactant::new checks the hydrogen counts")
-        })
+        self.target.get_or_init(|| Target::new(self.molecule))
     }
 }

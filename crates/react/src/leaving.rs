@@ -241,8 +241,8 @@ impl AntiHydrogen {
 /// use mm_react::{Activation, LeavingGroupKind, Reactant, leaving_groups};
 ///
 /// // Ethanol. The OH leaves as water after it gains a hydrogen.
-/// let mol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
-/// let found = leaving_groups(&Reactant::new(&mol).unwrap());
+/// let mol = mm_parse::smiles::molecule("CCO").unwrap();
+/// let found = leaving_groups(&Reactant::new(&mol));
 /// assert_eq!(found.len(), 1);
 /// assert_eq!(found[0].kind, LeavingGroupKind::Water);
 /// assert_eq!(found[0].activation, Activation::AfterProtonation);

@@ -25,10 +25,8 @@ use Role::{Electrophile, Nucleophile};
 /// The hardness of the site of `role` at `atom`, or `None` if
 /// `reactive_sites` does not list the atom in that role.
 fn hardness(input: &str, atom: usize, role: Role) -> Option<Hardness> {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    reactive_sites(&Reactant::new(&mol).unwrap())
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    reactive_sites(&Reactant::new(&mol))
         .of(role)
         .iter()
         .find(|site| site.atom.index() == atom)

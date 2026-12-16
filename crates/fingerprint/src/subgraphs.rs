@@ -191,10 +191,12 @@ impl Search<'_> {
 
 #[cfg(test)]
 mod tests {
+    use mm_core::CheckedMolecule;
+
     use super::*;
 
-    fn molecule(smiles: &str) -> Molecule {
-        mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+    fn molecule(smiles: &str) -> CheckedMolecule {
+        mm_parse::smiles::molecule(smiles).unwrap()
     }
 
     fn sizes(found: &[Vec<BondId>]) -> Vec<usize> {

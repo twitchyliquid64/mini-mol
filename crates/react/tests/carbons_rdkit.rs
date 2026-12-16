@@ -125,10 +125,8 @@ fn text(set: &BTreeSet<usize>) -> String {
 
 /// Returns the environment of each atom of `input`.
 fn environments(input: &str) -> Vec<Option<Carbon>> {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    carbons(&Reactant::new(&mol).unwrap_or_else(|e| panic!("{input}: {e}"))).into_values()
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    carbons(&Reactant::new(&mol)).into_values()
 }
 
 /// Checks the differences in `found` against `listed`. Each item of `found`

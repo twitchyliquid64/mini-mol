@@ -40,7 +40,7 @@
 //! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 //!
 //! // Ethanol, with positions for its three heavy atoms.
-//! let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+//! let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
 //! let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
 //! let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 //! let conformer = Conformer::new(&ethanol, &positions).unwrap();

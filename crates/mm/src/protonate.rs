@@ -51,7 +51,11 @@ pub fn run(args: ProtonateArgs) -> ExitCode {
 /// charges, the charged fraction at the pH, and the group.
 fn describe(found: &Protonation, sites: bool) -> String {
     let molecule: &Molecule = found.molecule();
-    let name = smiles::write_canonical(molecule).expect("the result has known hydrogen counts");
+    let name = smiles::write_canonical(
+        molecule
+            .as_checked()
+            .expect("the result has known hydrogen counts"),
+    );
     let rows = found.sites().iter().filter(|_| sites).map(|state| {
         let site = state.site();
         let atom = molecule.atom(site.atom());

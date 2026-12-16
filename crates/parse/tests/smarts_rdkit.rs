@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_query::{MatchOptions, Stereo, Target};
 
 mod common;
@@ -59,17 +59,15 @@ fn cases() -> impl Iterator<Item = Case<'static>> {
 
 #[test]
 fn counts_agree_with_rdkit() {
-    let mut molecules: HashMap<&str, Molecule> = HashMap::new();
+    let mut molecules: HashMap<&str, CheckedMolecule> = HashMap::new();
     let mut found = Vec::new();
     for case in cases() {
         let query = mm_parse::smarts::parse(case.smarts)
             .unwrap_or_else(|e| panic!("{}: {}", case.smarts, e.pointed(case.smarts)));
-        let molecule = molecules.entry(case.smiles).or_insert_with(|| {
-            mm_parse::smiles::parse(case.smiles)
-                .unwrap()
-                .into_molecule()
-        });
-        let target = Target::new(molecule).unwrap();
+        let molecule = molecules
+            .entry(case.smiles)
+            .or_insert_with(|| mm_parse::smiles::molecule(case.smiles).unwrap());
+        let target = Target::new(molecule);
         let options = MatchOptions {
             stereo: if case.stereo {
                 Stereo::Checked
@@ -123,11 +121,13 @@ fn counts_do_not_depend_on_the_order_of_the_target_atoms() {
     molecules.sort_unstable();
     molecules.dedup();
     for smiles in molecules {
-        let molecule = mm_parse::smiles::parse(smiles).unwrap().into_molecule();
+        let molecule = mm_parse::smiles::molecule(smiles).unwrap();
         let n = molecule.len();
-        let reversed = renumbered(&molecule, |i| n - 1 - i);
-        let rotated = renumbered(&molecule, |i| (i + n / 2) % n);
-        let targets = [&molecule, &reversed, &rotated].map(|m| Target::new(m).unwrap());
+        let reversed = renumbered(&molecule, |i| n - 1 - i).checked().unwrap();
+        let rotated = renumbered(&molecule, |i| (i + n / 2) % n)
+            .checked()
+            .unwrap();
+        let targets = [&molecule, &reversed, &rotated].map(Target::new);
         for (pattern, query) in patterns.iter().zip(&queries) {
             for stereo in [Stereo::Ignored, Stereo::Checked] {
                 let options = MatchOptions {

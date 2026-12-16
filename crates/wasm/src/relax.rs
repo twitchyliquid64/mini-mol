@@ -544,7 +544,7 @@ mod tests {
         let sdf = relaxation.export(Export::Sdf).unwrap();
         let record = mm_parse::sdf::parse(&sdf).unwrap().remove(0);
         assert_eq!(record.molfile.title(), "alanine");
-        let alanine = smiles::parse("N[C@@H](C)C(=O)O").unwrap().into_molecule();
+        let alanine = smiles::molecule("N[C@@H](C)C(=O)O").unwrap();
         assert!(record.molfile.molecule().is_same_molecule(&alanine));
         let xyz = relaxation.export(Export::Xyz).unwrap();
         assert!(xyz.starts_with("13\nalanine\n"), "{xyz}");

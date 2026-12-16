@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn a_molfile_is_read_as_its_smiles() {
         let text = mm_parse::molfile::write(
-            &smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule(),
+            &smiles::molecule("C[C@H](N)C(=O)O").unwrap(),
             Header {
                 title: "alanine",
                 comment: "",

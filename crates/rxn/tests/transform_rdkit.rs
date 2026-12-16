@@ -2,7 +2,7 @@
 //! `RunReactants`, from `data/transform_rdkit.tsv`.
 //! `data/transform_rdkit.py` makes the file.
 
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_rxn::Transform;
 
@@ -63,18 +63,18 @@ const DIFFERENCES: &[(&str, &str, &str, &str)] = &[
 /// more than one molecule.
 fn canonical(input: &str) -> String {
     let molecule = smiles::parse(input).unwrap_or_else(|e| panic!("{input}: {e}"));
-    smiles::write_canonical(molecule.molecule()).unwrap()
+    smiles::write_canonical(molecule.molecule())
 }
 
 /// Returns the outcomes of mm-rxn in the format of the table, with each
 /// outcome in the canonical SMILES of mini-mol.
 fn run(smarts: &str, reactants: &str) -> String {
     let transform = Transform::parse(smarts).unwrap_or_else(|e| panic!("{smarts}: {e}"));
-    let molecules: Vec<Molecule> = reactants
+    let molecules: Vec<CheckedMolecule> = reactants
         .split(' ')
-        .map(|r| smiles::parse(r).unwrap().into_molecule())
+        .map(|r| smiles::molecule(r).unwrap())
         .collect();
-    let refs: Vec<&Molecule> = molecules.iter().collect();
+    let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
     let mut outcomes: Vec<String> = transform
         .run(&refs)
         .unwrap()

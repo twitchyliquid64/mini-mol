@@ -1,12 +1,12 @@
 //! Checks the content of a ball-and-stick drawing: one ball for each atom,
 //! sticks for each bond, and the nearest parts drawn last.
 
-use mm_core::{AtomMap, Molecule};
+use mm_core::{AtomMap, CheckedMolecule, Molecule};
 use mm_draw::{ModelStyle, Paint, Rgb, model, model_with};
 use mm_space::{Angle, Conformer, Direction, Point3, Positions, Rigid};
 
-fn read(smiles: &str) -> Molecule {
-    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+fn read(smiles: &str) -> CheckedMolecule {
+    mm_parse::smiles::molecule(smiles).unwrap()
 }
 
 fn place(points: &[[f64; 3]]) -> Positions {
@@ -21,13 +21,16 @@ fn count(haystack: &str, needle: &str) -> usize {
 /// page.
 fn water() -> (Molecule, Positions) {
     let points = [[0.76, 0.59, 0.0], [0.0, 0.0, 0.0], [-0.76, 0.59, 0.0]];
-    (read("[H]O[H]"), place(&points))
+    (read("[H]O[H]").into_molecule(), place(&points))
 }
 
 /// Returns the two carbons of ethene, with implicit hydrogens, on the x
 /// axis.
 fn ethene() -> (Molecule, Positions) {
-    (read("C=C"), place(&[[-0.67, 0.0, 0.0], [0.67, 0.0, 0.0]]))
+    (
+        read("C=C").into_molecule(),
+        place(&[[-0.67, 0.0, 0.0], [0.67, 0.0, 0.0]]),
+    )
 }
 
 #[test]

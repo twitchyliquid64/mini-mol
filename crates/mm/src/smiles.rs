@@ -37,7 +37,10 @@ pub fn run(args: SmilesArgs) -> ExitCode {
 
 /// Returns the canonical SMILES of `mol`.
 fn canonical(mol: &Molecule) -> String {
-    smiles::write_canonical(mol).expect("the SMILES reader knows every hydrogen count")
+    smiles::write_canonical(
+        mol.as_checked()
+            .expect("the SMILES reader knows every hydrogen count"),
+    )
 }
 
 /// Returns a description of the molecule, one fact per line.

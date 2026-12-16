@@ -11,10 +11,8 @@ use BreakingBond::{Endo, Exo};
 use ElectrophileGeometry::{Dig, Tet, Trig};
 
 fn closures(input: &str) -> Vec<RingClosure> {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    let reactant = Reactant::new(&mol).unwrap();
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    let reactant = Reactant::new(&mol);
     ring_closures(&reactant, &reactive_sites(&reactant))
 }
 

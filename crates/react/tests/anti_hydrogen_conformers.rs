@@ -156,10 +156,8 @@ const DIFFERENCES: &[(&str, &str, &str)] = &[
 /// Returns the β carbons of `input` in the format of the data file. Only
 /// the leaving groups in `groups` are kept: each item is "c-x-".
 fn mine(input: &str, groups: &BTreeSet<&str>) -> String {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    let mut items: Vec<String> = leaving_groups(&Reactant::new(&mol).unwrap())
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    let mut items: Vec<String> = leaving_groups(&Reactant::new(&mol))
         .iter()
         .filter(|group| {
             let prefix = format!("{}-{}-", group.carbon.index(), group.atom.index());

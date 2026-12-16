@@ -73,7 +73,7 @@ use crate::potential::UNDEFINED;
 /// use mm_sim::{Cutoff, Exclusions, Limits, Uff, VerletList, minimise};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
-/// let decane = mm_parse::smiles::parse("CCCCCCCCCC").unwrap().into_molecule();
+/// let decane = mm_parse::smiles::molecule("CCCCCCCCCC").unwrap();
 /// let guess = mm_layout::layout(&decane).to_3d_guess().unwrap();
 /// let decane = add_hydrogens(Conformer::new(&decane, &guess).unwrap()).unwrap();
 ///

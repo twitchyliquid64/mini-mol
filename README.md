@@ -73,7 +73,7 @@ Iterate over the atoms, bonds and rings:
 ```rust
 use mm_core::{AtomMap, BondOrder, Element, Huckel};
 
-let mol = mm_parse::smiles::parse("Oc1ccccc1").unwrap().into_molecule(); // phenol
+let mol = mm_parse::smiles::molecule("Oc1ccccc1").unwrap(); // phenol
 
 for atom in mol.atoms() {
     let bonded: Vec<_> = atom.neighbours().map(|to| to.element.symbol()).collect();
@@ -113,7 +113,7 @@ The molecule stores stereochemistry relative to its own atoms, not to the order 
 ```rust
 use mm_core::{Geometry, Winding};
 
-let mol = mm_parse::smiles::parse("C/C=C/[C@@H](O)Cl").unwrap().into_molecule();
+let mol = mm_parse::smiles::molecule("C/C=C/[C@@H](O)Cl").unwrap();
 
 // Viewed from the first neighbour, the other three neighbours of the centre are clockwise.
 let centre = mol.stereocentres()[0];
@@ -131,20 +131,20 @@ stereocentres and double bonds that can have a configuration:
 ```rust
 use mm_parse::smiles;
 
-let a = smiles::parse("OC(C)CC").unwrap().into_molecule();
-let b = smiles::parse("CCC(C)O").unwrap().into_molecule();
-assert_eq!(smiles::write_canonical(&a).unwrap(), smiles::write_canonical(&b).unwrap());
+let a = smiles::molecule("OC(C)CC").unwrap();
+let b = smiles::molecule("CCC(C)O").unwrap();
+assert_eq!(smiles::write_canonical(&a), smiles::write_canonical(&b));
 
 // Isopropanol: the two methyl carbons have the same class.
-let ipa = smiles::parse("CC(C)O").unwrap().into_molecule();
-let ranking = ipa.canonical_ranking().unwrap();
+let ipa = smiles::molecule("CC(C)O").unwrap();
+let ranking = ipa.canonical_ranking();
 let ids: Vec<_> = ipa.atoms().map(|a| a.id()).collect();
 let [methyl, centre, other] = [0, 1, 2].map(|i| ranking.class(ids[i]));
 assert_eq!(methyl, other);
 assert_ne!(methyl, centre);
 
 // Butan-2-ol has one stereocentre that the SMILES does not specify.
-let possible = a.possible_stereo().unwrap();
+let possible = a.possible_stereo();
 assert_eq!(possible.centres().len(), 1);
 assert!(possible.bonds().is_empty());
 ```
@@ -154,7 +154,7 @@ Label stereocentres R/S and double bonds E/Z by the Cahn–Ingold–Prelog rules
 ```rust
 use mm_algo::{CentreLabel, DoubleBondLabel, cip_labels};
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 let alanine = read("N[C@@H](C)C(=O)O");
 let centre = alanine.stereocentres()[0].centre();
@@ -168,7 +168,7 @@ assert_eq!(label, DoubleBondLabel::E);
 Check whether two molecules are the same, independent of how each one is written:
 
 ```rust
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // Atom order, Kekulé form, and explicit or implicit hydrogens do not change the result.
 let toluene = read("Cc1ccccc1");
@@ -194,7 +194,7 @@ Remove charges, cut out a fragment, and compare molecules without stereochemistr
 use mm_algo::{fragment, neutralise};
 use mm_core::{Matching, StereoMatching};
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 let zwitterion = read("[NH3+][C@@H](C)C(=O)[O-]");
 let alanine = neutralise(&zwitterion);
@@ -215,7 +215,7 @@ use mm_algo::ring_numberings;
 use mm_bio::peptides;
 use mm_core::Element;
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // Caffeine is 1,3,7-trimethylpurine-2,6-dione. The numbering does not depend on the SMILES.
 let caffeine = read("Cn1cnc2c1c(=O)n(C)c(=O)n2C");
@@ -252,7 +252,7 @@ Write a molecule as a Molfile, and read it back. The layout gives 2D coordinates
 ```rust
 use mm_parse::molfile::{self, Header};
 
-let alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule();
+let alanine = mm_parse::smiles::molecule("C[C@H](N)C(=O)O").unwrap();
 let layout = mm_layout::layout(&alanine);
 let header = Header { title: "L-alanine", ..Header::default() };
 let text = molfile::write_flat(&layout, header).unwrap();
@@ -277,7 +277,7 @@ H   0.000  -0.757  -0.467
 let frame = &mm_parse::xyz::parse(xyz).unwrap()[0];
 assert_eq!(frame.comment(), "water");
 let guessed = mm_space::guess_bonds(frame.elements(), frame.points(), 0).unwrap();
-let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+let water = mm_parse::smiles::molecule("O").unwrap();
 assert!(guessed.molecule().is_same_molecule(&water));
 ```
 
@@ -290,9 +290,9 @@ Find a pattern in a molecule. A pattern comes from SMARTS, from a molecule, or f
 ```rust
 use mm_query::{MatchOptions, Query, Stereo, Target, Uniqueness};
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 let aspirin = read("CC(=O)Oc1ccccc1C(=O)O");
-let target = Target::new(&aspirin).unwrap();
+let target = Target::new(&aspirin);
 
 // A carboxylic acid: a carbon with =O and an OH. Each match gives the
 // molecule's atom for each atom of the pattern, in the pattern's order.
@@ -317,7 +317,7 @@ assert_eq!(benzene.matches(&target, every).count(), 12);
 // D-alanine.
 let l_alanine = mm_parse::smarts::parse("N[C@@H](C)C(=O)O").unwrap();
 let d_alanine = read("N[C@H](C)C(=O)O");
-let target = Target::new(&d_alanine).unwrap();
+let target = Target::new(&d_alanine);
 let checked = MatchOptions { stereo: Stereo::Checked, ..MatchOptions::default() };
 assert!(l_alanine.has_match(&target));
 assert_eq!(l_alanine.matches(&target, checked).count(), 0);
@@ -328,7 +328,7 @@ Calculate the descriptors of a molecule, with the definitions and values of RDKi
 ```rust
 use mm_descriptors::{Descriptors, QedWeights};
 
-let aspirin = mm_parse::smiles::parse("CC(=O)Oc1ccccc1C(=O)O").unwrap().into_molecule();
+let aspirin = mm_parse::smiles::molecule("CC(=O)Oc1ccccc1C(=O)O").unwrap();
 let d = Descriptors::new(&aspirin).unwrap();
 
 assert!((d.molecular_weight().unwrap() - 180.159).abs() < 1e-3);
@@ -349,20 +349,20 @@ use mm_parse::smiles;
 use mm_standardise::{StandardiseOptions, cleanup, super_parent, tautomers};
 
 let options = StandardiseOptions::default();
-let canonical = |m: &mm_core::Molecule| smiles::write_canonical(m).unwrap();
+let canonical = |m: &mm_core::Molecule| smiles::write_canonical(m.as_checked().unwrap());
 
 // The standard form: metals disconnected, functional groups normalised,
 // and the strongest acid ionised first.
-let nitro = smiles::parse("CN(=O)=O").unwrap().into_molecule();
+let nitro = smiles::molecule("CN(=O)=O").unwrap();
 assert_eq!(canonical(&cleanup(&nitro, options).unwrap()), "C[N+]([O-])=O");
 
 // The super parent: the largest fragment, with no charge, no isotope and
 // no stereochemistry, as its canonical tautomer.
-let salt = smiles::parse("[Na+].[O-]c1ccccn1").unwrap().into_molecule();
+let salt = smiles::molecule("[Na+].[O-]c1ccccn1").unwrap();
 assert_eq!(canonical(&super_parent(&salt, options).unwrap()), "O=c1cccc[nH]1");
 
 // Every tautomer, with its score. The canonical tautomer has the highest.
-let pyridinol = smiles::parse("Oc1ccccn1").unwrap().into_molecule();
+let pyridinol = smiles::molecule("Oc1ccccn1").unwrap();
 let found = tautomers(&pyridinol, options).unwrap();
 assert_eq!(found.molecules().len(), 3);
 assert_eq!(canonical(found.canonical()), "O=c1cccc[nH]1");
@@ -374,15 +374,15 @@ Give the main protonation state of a molecule in water at a given pH (`mm-standa
 use mm_parse::smiles;
 use mm_standardise::{Ph, protonate};
 
-let canonical = |m: &mm_core::Molecule| smiles::write_canonical(m).unwrap();
+let canonical = |m: &mm_core::Molecule| smiles::write_canonical(m.as_checked().unwrap());
 
 // Lysine at pH 7.4: two ammonium groups and a carboxylate.
-let lysine = smiles::parse("NCCCC[C@H](N)C(=O)O").unwrap().into_molecule();
+let lysine = smiles::molecule("NCCCC[C@H](N)C(=O)O").unwrap();
 let found = protonate(&lysine, Ph::PHYSIOLOGICAL).unwrap();
 assert_eq!(canonical(found.molecule()), "[NH3+]CCCC[C@H]([NH3+])C([O-])=O");
 
 // The first nitrogen of piperazine shifts the pKa of the second below 7.4.
-let piperazine = smiles::parse("C1CNCCN1").unwrap().into_molecule();
+let piperazine = smiles::molecule("C1CNCCN1").unwrap();
 let found = protonate(&piperazine, Ph::PHYSIOLOGICAL).unwrap();
 assert_eq!(canonical(found.molecule()), "C1C[NH2+]CCN1");
 assert_eq!(found.sites().iter().filter(|s| s.is_charged()).count(), 1);
@@ -399,7 +399,7 @@ assert_eq!(canonical(found.molecule()), "C1C[NH2+]CC[NH2+]1");
 ```rust
 use mm_fingerprint::{Environment, Library, Measure, Morgan, MorganOptions, Prepared, tanimoto};
 
-let prepare = |s: &str| Prepared::new(&mm_parse::smiles::parse(s).unwrap().into_molecule()).unwrap();
+let prepare = |s: &str| Prepared::new(&mm_parse::smiles::molecule(s).unwrap()).unwrap();
 let ecfp4 = Morgan::new(MorganOptions::ecfp4()).unwrap();
 let aspirin = ecfp4.bits(&prepare("CC(=O)Oc1ccccc1C(=O)O"));
 let salicylic_acid = ecfp4.bits(&prepare("OC(=O)c1ccccc1O"));
@@ -431,7 +431,7 @@ Give a molecule 3D coordinates. A `Conformer` must agree with the stereochemistr
 use mm_core::Element::{Bromine, Chlorine, Fluorine, Iodine};
 use mm_space::{Angle, Conformer, Direction, Point3, Positions, Rigid, perceive_stereo};
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // A carbon at the origin, and four halogens at the corners of a tetrahedron.
 let place = |mirror: f64| move |atom: mm_core::AtomRef<'_>| match atom.element {
@@ -477,7 +477,7 @@ println!("{:.2} Å", ideal.distance(ca, c));
 println!("{:.1}°", ideal.angle(n, ca, c).unwrap().degrees());
 
 // The CCD marks CA as a stereocentre. The coordinates give its configuration.
-let l_alanine = mm_parse::smiles::parse("C[C@H](N)C(=O)O").unwrap().into_molecule();
+let l_alanine = mm_parse::smiles::molecule("C[C@H](N)C(=O)O").unwrap();
 assert!(alanine.molecule().is_same_molecule(&l_alanine));
 ```
 
@@ -516,7 +516,7 @@ use mm_space::{Angle, CLASH_TOLERANCE, Conformer, Direction, Grid, Point3, Posit
 
 // Two water molecules with explicit hydrogens and a hydrogen bond of 1.9 Å.
 // A hydrogen bond is not a clash.
-let waters = mm_parse::smiles::parse("[H]O[H].[H]O[H]").unwrap().into_molecule();
+let waters = mm_parse::smiles::molecule("[H]O[H].[H]O[H]").unwrap();
 let place = |second: f64| {
     let points = [
         [0.96, 0.0, 0.0], [0.0, 0.0, 0.0], [-0.24, 0.93, 0.0],
@@ -555,7 +555,7 @@ use mm_sim::{Limits, Potential, Simulation, Uff, minimise};
 use mm_space::{AllAtom, Conformer, Point3, Positions, add_hydrogens};
 
 // The three heavy atoms of ethanol. SMILES gives hydrogen counts but no hydrogen positions.
-let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
 let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
 let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 let conformer = Conformer::new(&ethanol, &positions).unwrap();
@@ -596,7 +596,7 @@ use mm_sim::{
 };
 use mm_space::{Conformer, add_hydrogens};
 
-let decane = mm_parse::smiles::parse("CCCCCCCCCC").unwrap().into_molecule();
+let decane = mm_parse::smiles::molecule("CCCCCCCCCC").unwrap();
 let guess = mm_layout::layout(&decane).to_3d_guess().unwrap();
 let decane = add_hydrogens(Conformer::new(&decane, &guess).unwrap()).unwrap();
 
@@ -625,7 +625,7 @@ use mm_sim::{Contacts, Coulomb, Limits, PairTerm, PointCharges, Potential, Uff, 
 use mm_space::{Conformer, Point3, Positions, Vec3, add_hydrogens};
 
 // Water: an oxygen at the origin. `add_hydrogens` places the two hydrogens.
-let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+let water = mm_parse::smiles::molecule("O").unwrap();
 let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 
@@ -655,7 +655,7 @@ let mulliken = PointCharges::new(water.all_atom(), found.mulliken_charges());
 assert!(mulliken.charge(oxygen) < -0.3);
 
 // The Coulomb energy of the charges is a potential. Add it to the force field.
-let glycine = mm_parse::smiles::parse("[NH3+]CC(=O)[O-]").unwrap().into_molecule();
+let glycine = mm_parse::smiles::molecule("[NH3+]CC(=O)[O-]").unwrap();
 let points = [[-1.9, 0.3, 0.0], [-0.6, -0.5, 0.0], [0.6, 0.4, 0.0], [0.5, 1.6, 0.0], [1.7, -0.2, 0.0]];
 let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
@@ -674,7 +674,7 @@ Calculate the electron density and an orbital in a larger basis set, make the su
 use mm_qm::{BasisTable, Limits, Spin, hartree_fock_in, write_cube};
 use mm_space::{Conformer, Lattice, Point3, Positions, Volume, add_hydrogens, isosurface};
 
-let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+let water = mm_parse::smiles::molecule("O").unwrap();
 let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 
@@ -718,7 +718,7 @@ Classify a molecule and get its sequence (`mm-bio`):
 ```rust
 use mm_bio::{Classification, classify, sequence::CodonTable};
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // Gly-Ala-Val, written from each end.
 for gly_ala_val in [
@@ -777,7 +777,7 @@ Inspect each residue: its variant, its ends and its side chain (`mm-bio`):
 ```rust
 use mm_bio::{AminoAcid, CCap, End, NCap, SideChain, Variant, residues};
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // Acetyl-phosphoserine amide, with the phosphate charged.
 let found = residues(&read("CC(=O)N[C@@H](COP(=O)([O-])[O-])C(=O)N")).unwrap();
@@ -797,7 +797,7 @@ Find atoms by their PDB names and by their position in a chain (`mm-bio`):
 use mm_bio::{AminoAtom, NucleotideAtom, Unit, nucleic_acids, peptides};
 use mm_core::Element;
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // Gly-Ser: the side chain oxygen of residue 2.
 let mol = read("NCC(=O)N[C@@H](CO)C(=O)O");
@@ -822,7 +822,7 @@ use mm_bio::{nucleic_acids, sequence::NucleicKind};
 // Two deoxyadenosines joined by a phosphate.
 let da = "OCC1OC(n2cnc3c(N)ncnc23)CC1O";
 let strand = format!("{da}P(=O)(O){da}");
-let mol = mm_parse::smiles::parse(&strand).unwrap().into_molecule();
+let mol = mm_parse::smiles::molecule(&strand).unwrap();
 let found = &nucleic_acids(&mol).unwrap()[0];
 assert_eq!(found.kind(), NucleicKind::Dna);
 assert_eq!(found.sequence().to_string(), "AA");
@@ -834,7 +834,7 @@ Classify a sugar and a fatty acid, and find the functional groups of another mol
 use mm_algo::{Degree, GroupKind, functional_groups};
 use mm_bio::{Classification, Lipid, classify};
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // Sucrose: glucose and fructose joined at their anomeric carbons.
 let sucrose =
@@ -870,12 +870,12 @@ Find the atoms where a molecule is likely to react (`mm-react`, `mm-algo`):
 use mm_algo::{Cost, partial_charges, pi_systems};
 use mm_react::{Reactant, Role, SiteKind, reactive_sites};
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // Acrylamide, C=C–C(=O)–N. A thiol adds at the far carbon of the double
 // bond. The oxygen, not the nitrogen, is the strongest nucleophile.
 let acrylamide = read("C=CC(=O)N");
-let sites = reactive_sites(&Reactant::new(&acrylamide).unwrap());
+let sites = reactive_sites(&Reactant::new(&acrylamide));
 let electrophile = sites.strongest(Role::Electrophile).unwrap();
 assert_eq!((electrophile.atom.index(), electrophile.kind), (0, SiteKind::ConjugateAcceptor));
 assert_eq!(sites.strongest(Role::Nucleophile).unwrap().atom.index(), 3);
@@ -912,11 +912,11 @@ use mm_react::{
     Strength, acidity, leaving_groups, reagent,
 };
 
-let read = |s| mm_parse::smiles::parse(s).unwrap().into_molecule();
+let read = |s| mm_parse::smiles::molecule(s).unwrap();
 
 // 3-Bromobutanoic acid. The strongest acid is the O–H of the carboxylic acid.
 let acid = read("CC(Br)CC(=O)O");
-let reactant = Reactant::new(&acid).unwrap();
+let reactant = Reactant::new(&acid);
 let strongest = *acidity(&reactant).strongest_acid().unwrap();
 assert_eq!((strongest.atom().index(), strongest.class()), (6, AcidClass::CarboxylicAcid));
 assert!((strongest.pka().value() - 4.8).abs() < 0.1);
@@ -930,7 +930,7 @@ assert_eq!(alkenes, [AlkeneSubstitution::Mono, AlkeneSubstitution::Vicinal]);
 
 // Potassium tert-butoxide is a strong, bulky base. The potassium ion is a
 // spectator.
-let found = reagent(&read("CC(C)(C)[O-].[K+]")).unwrap();
+let found = reagent(&read("CC(C)(C)[O-].[K+]"));
 assert_eq!(found.known(), Some(KnownReagent::PotassiumTertButoxide));
 assert_eq!(found.roles(), [ReagentRole::Base { strength: Strength::Strong, bulky: true }]);
 assert_eq!(found.spectators().len(), 1);
@@ -964,11 +964,10 @@ assert!(!other.has_match(&ReactionTarget::new(&reaction)));
 Run a transform, and find a route to a molecule (`mm-rxn`):
 
 ```rust
-use mm_core::Molecule;
 use mm_parse::smiles;
 use mm_rxn::{RouteOptions, Stock, Transform, TransformSet, routes};
 
-let read = |input: &str| -> Molecule { smiles::parse(input).unwrap().into_molecule() };
+let read = |input: &str| smiles::molecule(input).unwrap();
 
 // An amide from an acid and an amine. The rules are those of RDKit.
 let amide = Transform::parse("[C:1](=[O:2])[OH].[NX3;H2,H1;!$(NC=O):3]>>[C:1](=[O:2])[N:3]").unwrap();
@@ -981,9 +980,9 @@ assert_eq!(outcomes[0].centre().atoms().len(), 2);
 
 // The transform, reversed, finds how to make a molecule from a stock.
 let transforms = TransformSet::forward(&[amide]).unwrap();
-let stock = Stock::from_molecules(&[acid, amine]).unwrap();
+let stock = Stock::from_molecules(&[acid, amine]);
 let target = read("CC(=O)NCc1ccccc1");
-let found = routes(&target, &transforms, &stock, RouteOptions::default()).unwrap();
+let found = routes(&target, &transforms, &stock, RouteOptions::default());
 assert_eq!(found.len(), 1);
 assert_eq!(found[0].reactions().len(), 1);
 ```
@@ -995,7 +994,7 @@ assert_eq!(found[0].reactions().len(), 1);
 Draw a molecule: calculate a 2D layout, then draw the layout. A layout is the molecule with a 2D point for each atom. A layout from other coordinates draws in the same way:
 
 ```rust
-let mol = mm_parse::smiles::parse("CC(=O)Oc1ccccc1C(=O)O").unwrap().into_molecule(); // aspirin
+let mol = mm_parse::smiles::molecule("CC(=O)Oc1ccccc1C(=O)O").unwrap(); // aspirin
 let layout = mm_layout::layout(&mol);
 let image: String = mm_draw::svg(&layout);
 assert!(image.starts_with("<svg"));
@@ -1014,7 +1013,7 @@ Draw a conformer in 3D as balls and sticks. The view is along the z axis, so rot
 use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_space::{Conformer, Point3, Positions, WATER, add_hydrogens, surface};
 
-let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
 let points = [[-1.27, 0.25, 0.0], [0.0, -0.57, 0.0], [1.14, 0.29, 0.0]];
 let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 let ethanol = add_hydrogens(Conformer::new(&ethanol, &positions).unwrap()).unwrap();

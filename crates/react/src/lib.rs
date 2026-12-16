@@ -5,9 +5,9 @@
 //! and bonds. This crate does not contain the rules of reactions, their
 //! mechanisms or their products.
 //!
-//! Each perception function takes a [`Reactant`]: a molecule with known
-//! hydrogen counts. [`Reactant::new`] is the one place that checks the
-//! hydrogen counts, so no perception function returns a `Result`.
+//! Each perception function takes a [`Reactant`], which is made from a
+//! [`CheckedMolecule`](mm_core::CheckedMolecule): a molecule with known
+//! hydrogen counts. No perception function returns a `Result`.
 //!
 //! - [`reactive_sites`] finds the atoms that are likely nucleophiles and
 //!   electrophiles.

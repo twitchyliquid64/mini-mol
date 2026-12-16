@@ -8,6 +8,7 @@
 pub mod atoms;
 pub mod bonds;
 pub mod canon;
+pub mod checked;
 pub mod configuration;
 pub mod elements;
 pub mod fold;
@@ -30,6 +31,7 @@ mod weights;
 pub use atoms::Atom;
 pub use bonds::{AromaticOrder, Bond, BondEdit, BondId, BondOrder, TripleAromaticBond};
 pub use canon::{Canonical, CanonicalRanking};
+pub use checked::CheckedMolecule;
 pub use configuration::{Configuration, Orbital, Subshell};
 pub use elements::Element;
 pub use fold::Folded;

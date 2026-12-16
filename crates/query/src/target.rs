@@ -1,8 +1,8 @@
 //! [`Target`]: a molecule prepared for matching.
 
 use mm_core::{
-    Aromaticity, AtomId, AtomMap, BondMap, BondOrder, Element, Hybridisation, Molecule,
-    UnknownHydrogens,
+    Aromaticity, AtomId, AtomMap, BondMap, BondOrder, CheckedMolecule, Element, Hybridisation,
+    Molecule,
 };
 
 use crate::{AtomPrimitive, BondPrimitive};
@@ -26,7 +26,7 @@ use crate::{AtomPrimitive, BondPrimitive};
 /// different results for some rings, for example the rings of azulene.
 #[derive(Debug, Clone)]
 pub struct Target<'m> {
-    molecule: &'m Molecule,
+    molecule: &'m CheckedMolecule,
     atoms: AtomMap<AtomFacts>,
     aromatic_bonds: BondMap<bool>,
 }
@@ -48,12 +48,10 @@ struct AtomFacts {
 impl<'m> Target<'m> {
     /// Prepares `molecule` for matching.
     ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if an atom has an unknown implicit
-    /// hydrogen count. The hydrogen counts and Hückel's rule need the
-    /// counts. [`Molecule::infer_hydrogens`] makes them known.
-    pub fn new(molecule: &'m Molecule) -> Result<Target<'m>, UnknownHydrogens> {
+    /// The hydrogen counts and Hückel's rule need the implicit hydrogen
+    /// count of each atom, so the molecule is a [`CheckedMolecule`].
+    /// [`Molecule::as_checked`] makes one from a reference.
+    pub fn new(molecule: &'m CheckedMolecule) -> Target<'m> {
         Target::with_aromaticity(molecule, Aromaticity::default())
     }
 
@@ -64,21 +62,13 @@ impl<'m> Target<'m> {
     /// [`Aromaticity::default`]. If `rule` makes a ring of the target
     /// aromatic that the default rule does not, a query made from the same
     /// molecule does not match that ring.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] in the same cases as [`Target::new`].
-    pub fn with_aromaticity(
-        molecule: &'m Molecule,
-        rule: Aromaticity,
-    ) -> Result<Target<'m>, UnknownHydrogens> {
-        molecule.check_hydrogens()?;
+    pub fn with_aromaticity(molecule: &'m CheckedMolecule, rule: Aromaticity) -> Target<'m> {
         let aromatic_bonds = aromatic_bonds(molecule, rule);
         let saturate = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
         let atoms = molecule
             .atoms()
             .map(|atom| {
-                let implicit = atom.hydrogens.expect("checked above");
+                let implicit = atom.hydrogens.expect("a checked molecule has known counts");
                 let hydrogen_atoms = atom
                     .neighbours()
                     .filter(|n| n.element == Element::Hydrogen)
@@ -101,14 +91,14 @@ impl<'m> Target<'m> {
                 }
             })
             .collect();
-        Ok(Target {
+        Target {
             molecule,
             atoms,
             aromatic_bonds,
-        })
+        }
     }
 
-    pub fn molecule(&self) -> &'m Molecule {
+    pub fn molecule(&self) -> &'m CheckedMolecule {
         self.molecule
     }
 

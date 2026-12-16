@@ -2,14 +2,14 @@
 //! stereochemistry, it is not flat, its chain bonds have their typical
 //! lengths, it has no atoms close together, and a cage has its 3D shape.
 
-use mm_core::{AtomId, Molecule, Neighbour};
+use mm_core::{AtomId, CheckedMolecule, Molecule, Neighbour};
 use mm_layout::layout;
 use mm_space::{Conformer, bond_length, chirality_volume, dihedral};
 
 const BENCHMARK: &str = include_str!("data/benchmark.smi");
 
-fn mol(smiles: &str) -> Molecule {
-    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+fn mol(smiles: &str) -> CheckedMolecule {
+    mm_parse::smiles::molecule(smiles).unwrap()
 }
 
 #[test]

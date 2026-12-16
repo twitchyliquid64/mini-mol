@@ -224,7 +224,7 @@ pub fn ionisable_sites(molecule: &Molecule) -> Result<Vec<IonisableSite>, Unknow
 /// Returns the ionisable sites of `neutral`, a molecule in its neutral form
 /// with known hydrogen counts.
 fn sites_of(neutral: &Molecule) -> Vec<IonisableSite> {
-    let target = Target::new(neutral).expect("the hydrogen counts are known");
+    let target = Target::new(neutral.as_checked().expect("the hydrogen counts are known"));
     let mut found: Vec<(AtomId, usize)> = GROUPS
         .iter()
         .enumerate()

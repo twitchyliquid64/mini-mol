@@ -163,8 +163,8 @@ pub enum ErrorKind {
 ///
 /// ```
 /// let alcohol = mm_parse::smarts::parse("[OX2H][CX4]")?;
-/// let glycerol = mm_parse::smiles::parse("OCC(O)CO")?.into_molecule();
-/// let target = mm_query::Target::new(&glycerol)?;
+/// let glycerol = mm_parse::smiles::molecule("OCC(O)CO")?;
+/// let target = mm_query::Target::new(&glycerol);
 /// assert_eq!(alcohol.matches(&target, Default::default()).count(), 3);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```

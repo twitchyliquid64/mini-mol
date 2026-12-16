@@ -119,8 +119,8 @@ pub struct Substituent {
 /// use mm_react::{Directs, Reactant, RingEffect, substituents};
 ///
 /// // Nitrobenzene: a nitro group deactivates the ring and directs meta.
-/// let mol = mm_parse::smiles::parse("c1ccccc1[N+](=O)[O-]").unwrap().into_molecule();
-/// let found = substituents(&Reactant::new(&mol).unwrap());
+/// let mol = mm_parse::smiles::molecule("c1ccccc1[N+](=O)[O-]").unwrap();
+/// let found = substituents(&Reactant::new(&mol));
 /// assert_eq!(found.len(), 1);
 /// assert_eq!(found[0].effect, RingEffect::StronglyDeactivating);
 /// assert_eq!(found[0].directs, Directs::Meta);

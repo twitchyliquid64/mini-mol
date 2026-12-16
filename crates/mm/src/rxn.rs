@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_rxn::{
     ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget,
@@ -107,10 +107,8 @@ pub fn run(args: RxnArgs) -> ExitCode {
     }
 }
 
-fn molecule(input: &str) -> Result<Molecule, String> {
-    smiles::parse(input)
-        .map(smiles::Smiles::into_molecule)
-        .map_err(|e| e.pointed(input))
+fn molecule(input: &str) -> Result<CheckedMolecule, String> {
+    smiles::molecule(input).map_err(|e| e.pointed(input))
 }
 
 fn reaction(input: &str) -> Result<Reaction, String> {
@@ -166,8 +164,8 @@ fn outcomes(pattern: &str, reactants: &[String], mapped: bool) -> Result<String,
     let molecules = reactants
         .iter()
         .map(|input| molecule(input))
-        .collect::<Result<Vec<Molecule>, String>>()?;
-    let refs: Vec<&Molecule> = molecules.iter().collect();
+        .collect::<Result<Vec<CheckedMolecule>, String>>()?;
+    let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
     let lines: Vec<String> = transform
         .run(&refs)
         .map_err(|e| e.to_string())?
@@ -207,8 +205,8 @@ fn route(args: &RouteArgs) -> Result<String, String> {
     let stock_molecules = lines(&args.stock)?
         .iter()
         .map(|line| molecule(line))
-        .collect::<Result<Vec<Molecule>, String>>()?;
-    let stock = Stock::from_molecules(&stock_molecules).map_err(|e| e.to_string())?;
+        .collect::<Result<Vec<CheckedMolecule>, String>>()?;
+    let stock = Stock::from_molecules(&stock_molecules);
     let library: ReactionLibrary = match &args.reactions {
         Some(path) => lines(path)?
             .iter()
@@ -231,8 +229,7 @@ fn route(args: &RouteArgs) -> Result<String, String> {
         max_depth: args.depth,
         max_routes: args.routes,
     };
-    let found =
-        routes(&target, &(&library, &transforms), &stock, options).map_err(|e| e.to_string())?;
+    let found = routes(&target, &(&library, &transforms), &stock, options);
     Ok(describe_routes(&found))
 }
 
@@ -295,10 +292,9 @@ mod tests {
         let amide = transform("[C:1](=[O:2])[OH].[NX3:3]>>[C:1](=[O:2])[N:3]").unwrap();
         let transforms = TransformSet::forward(&[amide]).unwrap();
         let stock =
-            Stock::from_molecules(&[molecule("CC(=O)O").unwrap(), molecule("NCC").unwrap()])
-                .unwrap();
+            Stock::from_molecules(&[molecule("CC(=O)O").unwrap(), molecule("NCC").unwrap()]);
         let target = molecule("CC(=O)NCC").unwrap();
-        let found = routes(&target, &transforms, &stock, RouteOptions::default()).unwrap();
+        let found = routes(&target, &transforms, &stock, RouteOptions::default());
         assert_eq!(
             describe_routes(&found),
             "1 route\n\nroute 1 (1 reactions)\n\

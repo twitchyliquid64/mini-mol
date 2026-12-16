@@ -33,8 +33,8 @@ use crate::Reactant;
 ///
 /// // The carbons of propane are in two classes: the two ends and the
 /// // middle.
-/// let propane = mm_parse::smiles::parse("CCC").unwrap().into_molecule();
-/// let reactant = Reactant::new(&propane).unwrap();
+/// let propane = mm_parse::smiles::molecule("CCC").unwrap();
+/// let reactant = Reactant::new(&propane);
 /// let carbons = propane.atoms().map(|atom| atom.id());
 /// assert_eq!(distinct(&reactant, carbons, |&atom| atom).count(), 2);
 /// ```

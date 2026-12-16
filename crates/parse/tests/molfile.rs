@@ -1,7 +1,7 @@
 //! The Molfile reader on hand-written files: each refused feature, each
 //! error, and the rules for charges, isotopes and hydrogens.
 
-use mm_core::{BondOrder, Element, Molecule, StereoMatching};
+use mm_core::{BondOrder, CheckedMolecule, Element, Molecule, StereoMatching};
 use mm_parse::molfile::{self, Coordinates, ErrorKind};
 use mm_parse::smiles;
 
@@ -38,8 +38,8 @@ fn read(text: &str) -> Molecule {
         .into_molecule()
 }
 
-fn smiles(text: &str) -> Molecule {
-    smiles::parse(text).unwrap().into_molecule()
+fn smiles(text: &str) -> CheckedMolecule {
+    smiles::molecule(text).unwrap()
 }
 
 fn error(text: &str) -> (usize, ErrorKind) {

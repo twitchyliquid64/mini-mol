@@ -1,20 +1,18 @@
 //! `distinct`, on molecules read from SMILES. Atoms are given by their
 //! place in the SMILES, from 0.
 
-use mm_core::{AtomId, Element, Molecule};
+use mm_core::{AtomId, CheckedMolecule, Element};
 use mm_parse::smiles;
 use mm_react::{Reactant, distinct};
 
-fn molecule(input: &str) -> Molecule {
-    smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+fn molecule(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"))
 }
 
 /// The carbons of `input` that `distinct` keeps, by place in the SMILES.
 fn distinct_carbons(input: &str) -> Vec<usize> {
     let mol = molecule(input);
-    let reactant = Reactant::new(&mol).unwrap();
+    let reactant = Reactant::new(&mol);
     let carbons = mol
         .atoms()
         .filter(|atom| atom.element == Element::Carbon)
@@ -54,7 +52,7 @@ fn a_configuration_on_an_atom_that_is_not_a_stereocentre_does_not_divide_a_class
 #[test]
 fn the_first_item_of_each_class_is_kept_in_input_order() {
     let mol = molecule("CCC");
-    let reactant = Reactant::new(&mol).unwrap();
+    let reactant = Reactant::new(&mol);
     let ids: Vec<AtomId> = mol.atoms().map(|atom| atom.id()).collect();
     let items = [("c", ids[2]), ("b", ids[1]), ("a", ids[0]), ("d", ids[1])];
     let kept: Vec<&str> = distinct(&reactant, items, |&(_, atom)| atom)

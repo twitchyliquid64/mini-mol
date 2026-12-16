@@ -150,17 +150,19 @@ fn apply_at_every_match(molecule: &Molecule, rule: &Transform) -> Option<(String
 /// the same atoms can give different results. The product keeps the atom
 /// order of `molecule`.
 fn apply_once(molecule: &Molecule, rule: &Transform) -> Option<(String, Molecule)> {
+    let molecule = molecule
+        .as_checked()
+        .expect("the hydrogen counts are known");
     rule.run(&[molecule])
-        .expect("the rule has one reactant template, and the hydrogen counts are known")
+        .expect("the rule has one reactant template")
         .map(|outcome| {
             let product = outcome
                 .into_products()
                 .into_iter()
                 .next()
-                .map(Species::into_molecule)
+                .map(Species::into_checked)
                 .expect("the rule has one product template");
-            let name = smiles::write_canonical(&product).expect("the hydrogen counts are known");
-            (name, product)
+            (smiles::write_canonical(&product), product.into_molecule())
         })
         .min_by(|(name, _), (other, _)| name.cmp(other))
 }

@@ -31,8 +31,8 @@
 //! b.add_bond(c, o, BondPrimitive::Single)?;
 //! let alcohol = b.build();
 //!
-//! let glycerol = mm_parse::smiles::parse("OCC(O)CO")?.into_molecule();
-//! let target = Target::new(&glycerol)?;
+//! let glycerol = mm_parse::smiles::molecule("OCC(O)CO")?;
+//! let target = Target::new(&glycerol);
 //! assert!(alcohol.has_match(&target));
 //! assert_eq!(alcohol.matches(&target, MatchOptions::default()).count(), 3);
 //! # Ok::<(), Box<dyn std::error::Error>>(())

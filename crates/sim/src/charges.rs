@@ -36,7 +36,7 @@ pub const COULOMB: f64 = 332.063_713_3;
 /// use mm_sim::PointCharges;
 /// use mm_space::{Conformer, Point3, Positions, Vec3, add_hydrogens};
 ///
-/// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+/// let water = mm_parse::smiles::molecule("O").unwrap();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 ///
@@ -207,7 +207,7 @@ impl<'a> PointCharges<'a> {
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
 /// // Glycine as the zwitterion, the form it has in water.
-/// let glycine = mm_parse::smiles::parse("[NH3+]CC(=O)[O-]").unwrap().into_molecule();
+/// let glycine = mm_parse::smiles::molecule("[NH3+]CC(=O)[O-]").unwrap();
 /// let points = [[-1.9, 0.3, 0.0], [-0.6, -0.5, 0.0], [0.6, 0.4, 0.0], [0.5, 1.6, 0.0], [1.7, -0.2, 0.0]];
 /// let positions = Positions::from_points(points.map(Point3::from)).unwrap();
 /// let glycine = add_hydrogens(Conformer::new(&glycine, &positions).unwrap()).unwrap();
@@ -283,7 +283,7 @@ impl Coulomb {
     /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
     ///
     /// // A sodium ion and a chloride ion, 5 Å apart.
-    /// let salt = mm_parse::smiles::parse("[Na+].[Cl-]").unwrap().into_molecule();
+    /// let salt = mm_parse::smiles::molecule("[Na+].[Cl-]").unwrap();
     /// let points = [[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
     /// let positions = Positions::from_points(points.map(Point3::from)).unwrap();
     /// let salt = add_hydrogens(Conformer::new(&salt, &positions).unwrap()).unwrap();

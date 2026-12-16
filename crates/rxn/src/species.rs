@@ -1,6 +1,6 @@
 //! One molecule of a reaction: [`Species`].
 
-use mm_core::{AtomId, AtomMap, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, AtomMap, CheckedMolecule, Molecule};
 use mm_parse::smiles;
 use thiserror::Error;
 
@@ -12,15 +12,13 @@ use crate::MapNumber;
 /// beside it. The hydrogen count of every atom is known.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Species {
-    molecule: Molecule,
+    molecule: CheckedMolecule,
     maps: AtomMap<Option<MapNumber>>,
 }
 
 /// The reason that a [`Species`] could not be made.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum SpeciesError {
-    #[error(transparent)]
-    UnknownHydrogens(#[from] UnknownHydrogens),
     /// The atom maps are for a molecule with a different number of atoms.
     #[error("the molecule has {atoms} atoms, but there are {maps} atom maps")]
     WrongAtomCount { atoms: usize, maps: usize },
@@ -33,14 +31,12 @@ impl Species {
     ///
     /// # Errors
     ///
-    /// Returns a [`SpeciesError`] if the hydrogen count of an atom is not
-    /// known, if `maps` does not have one value for each atom, or if two
-    /// atoms have the same map number.
+    /// Returns a [`SpeciesError`] if `maps` does not have one value for
+    /// each atom, or if two atoms have the same map number.
     pub fn new(
-        molecule: Molecule,
+        molecule: CheckedMolecule,
         maps: AtomMap<Option<MapNumber>>,
     ) -> Result<Species, SpeciesError> {
-        molecule.check_hydrogens()?;
         if maps.len() != molecule.len() {
             return Err(SpeciesError::WrongAtomCount {
                 atoms: molecule.len(),
@@ -56,24 +52,24 @@ impl Species {
     }
 
     /// Makes a species with no atom maps.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UnknownHydrogens`] if the hydrogen count of an atom is not
-    /// known.
-    pub fn unmapped(molecule: Molecule) -> Result<Species, UnknownHydrogens> {
-        molecule.check_hydrogens()?;
+    pub fn unmapped(molecule: CheckedMolecule) -> Species {
         let maps = AtomMap::new(&molecule, None);
-        Ok(Species { molecule, maps })
+        Species { molecule, maps }
     }
 
     /// Returns the molecule.
-    pub fn molecule(&self) -> &Molecule {
+    pub fn molecule(&self) -> &CheckedMolecule {
         &self.molecule
     }
 
     /// Returns the molecule, and discards the atom maps.
     pub fn into_molecule(self) -> Molecule {
+        self.molecule.into_molecule()
+    }
+
+    /// Returns the molecule, with its check of the hydrogen counts, and
+    /// discards the atom maps.
+    pub fn into_checked(self) -> CheckedMolecule {
         self.molecule
     }
 
@@ -105,7 +101,7 @@ impl Species {
 
     /// Returns the canonical SMILES of the molecule, without atom maps.
     pub fn canonical_smiles(&self) -> String {
-        smiles::write_canonical(&self.molecule).expect("a species has known hydrogen counts")
+        smiles::write_canonical(&self.molecule)
     }
 
     /// Returns the SMILES of the molecule with its atom maps, with the
@@ -121,10 +117,7 @@ impl Species {
     /// explicit hydrogen atom becomes an implicit hydrogen, so its atom map
     /// is not written.
     pub fn to_canonical_smiles(&self) -> String {
-        let canonical = self
-            .molecule
-            .canonical_form()
-            .expect("a species has known hydrogen counts");
+        let canonical = self.molecule.canonical_form();
         let mut classes: AtomMap<Option<u32>> = AtomMap::new(canonical.molecule(), None);
         for (atom, map) in self.maps.iter() {
             if let (Some(new), Some(map)) = (canonical.map()[atom], map) {

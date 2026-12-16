@@ -66,10 +66,8 @@ fn rows() -> impl Iterator<Item = Row<'static>> {
 fn each_literature_closure_is_listed_with_its_class() {
     let wrong: Vec<String> = rows()
         .filter_map(|row| {
-            let mol = smiles::parse(row.smiles)
-                .unwrap_or_else(|e| panic!("{}: {e}", row.name))
-                .into_molecule();
-            let reactant = Reactant::new(&mol).unwrap();
+            let mol = smiles::molecule(row.smiles).unwrap_or_else(|e| panic!("{}: {e}", row.name));
+            let reactant = Reactant::new(&mol);
             let found = ring_closures(&reactant, &reactive_sites(&reactant))
                 .into_iter()
                 .find(|c| {

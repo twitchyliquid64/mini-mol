@@ -50,7 +50,7 @@ pub struct SurfaceDot {
 /// use mm_space::{Conformer, Point3, Positions, surface};
 ///
 /// // Two argon atoms in contact: neither occludes the other.
-/// let argons = mm_parse::smiles::parse("[Ar].[Ar]").unwrap().into_molecule();
+/// let argons = mm_parse::smiles::molecule("[Ar].[Ar]").unwrap();
 /// let positions = Positions::from_points([Point3::ORIGIN, Point3::new(3.76, 0.0, 0.0)]).unwrap();
 /// let dots = surface(Conformer::new(&argons, &positions).unwrap(), 0.0, 200);
 /// assert_eq!(dots.len(), 400);

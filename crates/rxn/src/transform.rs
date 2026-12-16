@@ -54,8 +54,8 @@ use std::collections::HashSet;
 
 use mm_algo::{components, fragment};
 use mm_core::{
-    AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, BondRef, Element, Geometry,
-    Hydrogens, Molecule, MoleculeBuilder, Neighbour, RingSystemId, UnknownHydrogens, Winding,
+    AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, BondRef, CheckedMolecule,
+    Element, Geometry, Hydrogens, Molecule, MoleculeBuilder, Neighbour, RingSystemId, Winding,
 };
 use mm_parse::smarts::{self, ReactionSmarts};
 use mm_query::{
@@ -96,8 +96,6 @@ pub enum TransformParseError {
 pub enum RunError {
     #[error("the transform has {expected} reactant templates, but {found} molecules were given")]
     WrongReactantCount { expected: usize, found: usize },
-    #[error(transparent)]
-    UnknownHydrogens(#[from] UnknownHydrogens),
 }
 
 /// Where a product atom comes from.
@@ -217,8 +215,8 @@ enum DoubleBondRule {
 /// use mm_rxn::Transform;
 ///
 /// let amide = Transform::parse("[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]")?;
-/// let acid = smiles::parse("CC(=O)O")?.into_molecule();
-/// let amine = smiles::parse("NCC")?.into_molecule();
+/// let acid = smiles::molecule("CC(=O)O")?;
+/// let amine = smiles::molecule("NCC")?;
 /// let outcomes: Vec<_> = amide.run(&[&acid, &amine])?.collect();
 /// assert_eq!(outcomes.len(), 1);
 /// assert_eq!(outcomes[0].products()[0].canonical_smiles(), "CCNC(C)=O");
@@ -519,19 +517,18 @@ impl Transform {
     /// # Errors
     ///
     /// Returns a [`RunError`] if the number of molecules is not the number
-    /// of reactant templates, or if the hydrogen count of an atom is not
-    /// known.
-    pub fn run<'a>(&'a self, reactants: &[&'a Molecule]) -> Result<Outcomes<'a>, RunError> {
+    /// of reactant templates.
+    pub fn run<'a>(&'a self, reactants: &[&'a CheckedMolecule]) -> Result<Outcomes<'a>, RunError> {
         if reactants.len() != self.reactants.len() {
             return Err(RunError::WrongReactantCount {
                 expected: self.reactants.len(),
                 found: reactants.len(),
             });
         }
-        let targets = reactants
+        let targets: Vec<Target<'a>> = reactants
             .iter()
             .map(|molecule| Target::new(molecule))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect();
         let options = MatchOptions {
             uniqueness: Uniqueness::Mapping,
             ..MatchOptions::default()
@@ -556,7 +553,7 @@ impl Transform {
     /// Returns the outcome for one match of each reactant template, or
     /// `None` if the result is not a valid set of molecules.
     fn apply(&self, targets: &[Target<'_>], found: &[&Match]) -> Option<Reaction> {
-        let molecules: Vec<&Molecule> = targets.iter().map(Target::molecule).collect();
+        let molecules: Vec<&CheckedMolecule> = targets.iter().map(Target::molecule).collect();
         // The input atom of each product atom that is not new.
         let place = |product: usize| match self.atoms[product].origin {
             Origin::Mapped { template, atom } => Some((template, found[template][atom])),
@@ -765,8 +762,7 @@ impl Transform {
                 builder.add_bond(x, y, order).ok()?;
             }
         }
-        let first = builder.build(Hydrogens::Infer).ok()?;
-        first.check_hydrogens().ok()?;
+        let first = builder.build(Hydrogens::Infer).ok()?.checked().ok()?;
         let too_many_bonds = |atom: AtomId| {
             let atom = first.atom(atom);
             let valences = atom.valences();
@@ -879,7 +875,7 @@ impl Transform {
                 }
             }
         }
-        let result = builder.build(Hydrogens::AsStated).ok()?;
+        let result = builder.build(Hydrogens::AsStated).ok()?.checked().ok()?;
 
         // The atom map of each input atom: the atoms of all the molecules
         // are numbered from 1.
@@ -930,7 +926,10 @@ impl Transform {
             .iter()
             .map(|(_, atoms)| {
                 let maps = atoms.iter().map(|&atom| maps[atom]).collect();
-                Species::new(fragment(&result, atoms), maps).ok()
+                let part = fragment(&result, atoms)
+                    .checked()
+                    .expect("a fragment keeps the hydrogen counts");
+                Species::new(part, maps).ok()
             })
             .collect::<Option<Vec<Species>>>()?;
         Reaction::new(reactants, Vec::new(), products).ok()

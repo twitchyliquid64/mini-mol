@@ -230,7 +230,7 @@ pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock
 /// use mm_qm::{BasisTable, Limits, Spin, hartree_fock, hartree_fock_in};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
-/// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
+/// let water = mm_parse::smiles::molecule("O").unwrap();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 ///

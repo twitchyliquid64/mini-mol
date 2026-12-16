@@ -53,7 +53,11 @@ pub fn find(pattern: &str, input: &str, all: bool, stereo: bool) -> Json {
             return report;
         }
     };
-    let target = Target::new(&molecule).expect("the SMILES parser sets every hydrogen count");
+    let target = Target::new(
+        molecule
+            .as_checked()
+            .expect("the SMILES parser sets every hydrogen count"),
+    );
     let options = MatchOptions {
         uniqueness: if all {
             Uniqueness::Mapping

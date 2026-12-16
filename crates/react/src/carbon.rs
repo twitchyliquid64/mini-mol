@@ -218,8 +218,8 @@ impl fmt::Debug for Adjacent {
 /// use mm_react::{Adjacent, Carbon, Reactant, Substitution, carbons};
 ///
 /// // Allylbenzene. The CH₂ is allylic and benzylic.
-/// let mol = mm_parse::smiles::parse("C=CCc1ccccc1").unwrap().into_molecule();
-/// let found = carbons(&Reactant::new(&mol).unwrap());
+/// let mol = mm_parse::smiles::molecule("C=CCc1ccccc1").unwrap();
+/// let found = carbons(&Reactant::new(&mol));
 /// let Some(Carbon::Saturated(ch2)) = found.values()[2] else {
 ///     panic!("the CH₂ is saturated");
 /// };

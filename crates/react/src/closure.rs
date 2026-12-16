@@ -209,8 +209,8 @@ impl fmt::Display for RingClosure {
 /// use mm_react::{BreakingBond, ElectrophileGeometry, Reactant, reactive_sites, ring_closures};
 ///
 /// // 4-Chlorobutan-1-olate closes tetrahydrofuran: 5-exo-tet.
-/// let mol = mm_parse::smiles::parse("[O-]CCCCCl").unwrap().into_molecule();
-/// let reactant = Reactant::new(&mol).unwrap();
+/// let mol = mm_parse::smiles::molecule("[O-]CCCCCl").unwrap();
+/// let reactant = Reactant::new(&mol);
 /// let closures = ring_closures(&reactant, &reactive_sites(&reactant));
 /// assert_eq!(closures.len(), 1);
 /// assert_eq!(closures[0].to_string(), "5-exo-tet");

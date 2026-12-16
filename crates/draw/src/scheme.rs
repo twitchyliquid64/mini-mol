@@ -59,8 +59,8 @@ pub struct Step<'a> {
 /// ```
 /// use mm_draw::{Item, Scheme, Step};
 ///
-/// let alcohol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
-/// let bromide = mm_parse::smiles::parse("CCBr").unwrap().into_molecule();
+/// let alcohol = mm_parse::smiles::molecule("CCO").unwrap();
+/// let bromide = mm_parse::smiles::molecule("CCBr").unwrap();
 /// let scheme = Scheme {
 ///     start: vec![Item::molecule(mm_layout::layout(&alcohol))],
 ///     steps: vec![Step {

@@ -2,11 +2,11 @@
 //! length, no two atoms are too close, and each specified cis or trans
 //! geometry is drawn correctly.
 
-use mm_core::{Geometry, Molecule};
+use mm_core::{CheckedMolecule, Geometry, Molecule};
 use mm_layout::{Layout, Point, layout};
 
-fn mol(smiles: &str) -> Molecule {
-    mm_parse::smiles::parse(smiles).unwrap().into_molecule()
+fn mol(smiles: &str) -> CheckedMolecule {
+    mm_parse::smiles::molecule(smiles).unwrap()
 }
 
 /// Molecules with no bridged rings, which should lay out cleanly.
@@ -332,7 +332,7 @@ fn a_layout_can_come_from_elsewhere() {
 fn layout_coordinates_can_be_stored_apart_and_reattached() {
     let ethanol = mol("CCO");
     let drawn = layout(&ethanol);
-    assert!(std::ptr::eq(drawn.molecule(), &ethanol));
+    assert!(std::ptr::eq(drawn.molecule(), ethanol.as_molecule()));
     // The coordinates do not hold the molecule. You can store them anywhere.
     let coordinates = drawn.clone().into_coordinates();
     assert_eq!(&coordinates, drawn.coordinates());

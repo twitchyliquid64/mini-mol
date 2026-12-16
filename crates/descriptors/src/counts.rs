@@ -187,10 +187,7 @@ impl Descriptors {
     }
 
     fn possible_centres(&self) -> impl Iterator<Item = AtomId> + use<> {
-        let possible = self
-            .molecule
-            .possible_stereo()
-            .expect("Descriptors::new checks the hydrogen counts");
+        let possible = self.molecule.possible_stereo();
         possible.centres().to_vec().into_iter()
     }
 }

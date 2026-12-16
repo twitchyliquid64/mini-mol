@@ -5,12 +5,13 @@
 //! atoms of each molecule have the order of the SMILES string.
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, BondEdit, BondOrder, BondRef, Hydrogens, Molecule, MoleculeBuilder,
+    AromaticOrder, Atom, AtomId, BondEdit, BondOrder, BondRef, CheckedMolecule, Hydrogens,
+    Molecule, MoleculeBuilder,
 };
 use mm_parse::smiles;
 
-fn parse(input: &str) -> Molecule {
-    smiles::parse(input).unwrap().into_molecule()
+fn parse(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap()
 }
 
 /// Returns the indices of the two atoms of `bond`, lowest first.
@@ -57,7 +58,7 @@ fn assert_same(got: &Molecule, expected: &str) {
 fn keep_copies_each_bond_as_append_does() {
     let mol = parse("C[C@H](F)C/C=C/c1ccccc1");
     let copy = edited(&mol, |_, atom| Some(atom), |_, _| BondEdit::Keep);
-    assert_eq!(copy, mol);
+    assert_eq!(&copy, mol.as_molecule());
 }
 
 #[test]

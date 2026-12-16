@@ -91,7 +91,7 @@ fn steps(parent: Option<Parent>) -> Vec<Step> {
 /// super parent, the last entry is the super parent of the input.
 fn stages(molecule: &Molecule, parent: Option<Parent>) -> Vec<(&'static str, String)> {
     let known = "the SMILES reader knows every hydrogen count";
-    let name = |m: &Molecule| smiles::write_canonical(m).expect(known);
+    let name = |m: &Molecule| smiles::write_canonical(m.as_checked().expect(known));
     let after: Vec<(&str, Molecule)> = steps(parent)
         .into_iter()
         .scan(molecule.clone(), |current, (step, operation)| {
@@ -130,7 +130,7 @@ fn tautomer_table(found: &Tautomers) -> String {
         .iter()
         .zip(found.scores())
         .map(|(tautomer, &score)| {
-            let name = smiles::write_canonical(tautomer).expect(known);
+            let name = smiles::write_canonical(tautomer.as_checked().expect(known));
             (std::ptr::eq(tautomer, canonical), score, name)
         })
         .collect();
@@ -187,10 +187,12 @@ pub fn run_tautomers(args: TautomersArgs) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use mm_core::CheckedMolecule;
+
     use super::*;
 
-    fn parse(input: &str) -> Molecule {
-        smiles::parse(input).unwrap().into_molecule()
+    fn parse(input: &str) -> CheckedMolecule {
+        smiles::molecule(input).unwrap()
     }
 
     fn last(input: &str, parent: Option<Parent>) -> String {

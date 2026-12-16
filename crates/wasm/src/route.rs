@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use mm_core::Molecule;
+use mm_core::{CheckedMolecule, Molecule};
 use mm_parse::smiles;
 use mm_rxn::{Reaction, Route, RouteOptions, StepSource, Stock, Transform};
 
@@ -210,14 +210,14 @@ impl NamedSteps {
 }
 
 impl StepSource for NamedSteps {
-    fn steps(&self, product: &Molecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
         let steps: Vec<(&'static NamedReaction, Reaction)> = self
             .transforms
             .iter()
             .flat_map(|(named, transform)| {
                 transform
                     .run(&[product])
-                    .expect("each transform has one reactant template and the counts are known")
+                    .expect("each transform has one reactant template")
                     .map(move |outcome| (*named, outcome.reversed()))
             })
             .collect();
@@ -234,25 +234,23 @@ impl StepSource for NamedSteps {
 
 /// Parses each line of `input` that is not empty as SMILES. Text after
 /// the SMILES on a line, such as a name, is ignored.
-fn molecules(input: &str, part: &'static str) -> Result<Vec<Molecule>, Json> {
+fn molecules(input: &str, part: &'static str) -> Result<Vec<CheckedMolecule>, Json> {
     input
         .lines()
         .filter_map(|line| line.split_whitespace().next())
         .map(|text| {
-            smiles::parse(text)
-                .map(smiles::Smiles::into_molecule)
-                .map_err(|e| {
-                    let mut report = smiles_error(text, &e);
-                    report.push("in", part);
-                    report
-                })
+            smiles::molecule(text).map_err(|e| {
+                let mut report = smiles_error(text, &e);
+                report.push("in", part);
+                report
+            })
         })
         .collect()
 }
 
-/// Returns the canonical SMILES of a molecule from SMILES.
-fn key(molecule: &Molecule) -> String {
-    smiles::write_canonical(molecule).expect("SMILES states or infers every hydrogen count")
+/// Returns the canonical SMILES of a molecule.
+fn key(molecule: &CheckedMolecule) -> String {
+    smiles::write_canonical(molecule)
 }
 
 /// Returns the molecule of each reagent of the [`REACTIONS`] that has a
@@ -380,9 +378,7 @@ pub fn route(
             ("in", "target".into()),
         ]);
     };
-    let available = Stock::from_molecules(stock.iter().chain(&start))
-        .expect("SMILES states or infers every hydrogen count")
-        .with_small_molecules(small);
+    let available = Stock::from_molecules(stock.iter().chain(&start)).with_small_molecules(small);
     let steps = NamedSteps::new();
     let drawn = draw_reagents.then(reagent_molecules);
     let options = RouteOptions {
@@ -393,8 +389,7 @@ pub fn route(
             SEARCHED_ROUTES
         },
     };
-    let found = mm_rxn::routes(&target, &steps, &available, options)
-        .expect("SMILES states or infers every hydrogen count");
+    let found = mm_rxn::routes(&target, &steps, &available, options);
     let starts: Vec<String> = start.iter().map(key).collect();
     let uses_start = |route: &Route| {
         starts.is_empty()
@@ -424,7 +419,7 @@ mod tests {
     fn disconnect(name: &str, product: &str) -> Vec<String> {
         let named = REACTIONS.iter().find(|named| named.name == name).unwrap();
         let transform = Transform::parse(named.retro).unwrap();
-        let product = smiles::parse(product).unwrap().into_molecule();
+        let product = smiles::molecule(product).unwrap();
         transform
             .run(&[&product])
             .unwrap()
@@ -481,7 +476,7 @@ mod tests {
         for (name, product, reactants) in cases {
             let expected: Vec<String> = reactants
                 .split('.')
-                .map(|part| key(&smiles::parse(part).unwrap().into_molecule()))
+                .map(|part| key(&smiles::molecule(part).unwrap()))
                 .collect();
             let mut expected = expected;
             expected.sort();

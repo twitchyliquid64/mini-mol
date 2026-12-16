@@ -57,7 +57,7 @@ mod tests {
     #[test]
     fn the_atoms_of_a_component_are_in_ascending_order() {
         // The ring closure joins the first atom to the last.
-        let mol = smiles::parse("C1.O.CCC1").unwrap().into_molecule();
+        let mol = smiles::molecule("C1.O.CCC1").unwrap();
         let indices: Vec<Vec<usize>> = components(&mol)
             .iter()
             .map(|atoms| atoms.iter().map(|id| id.index()).collect())

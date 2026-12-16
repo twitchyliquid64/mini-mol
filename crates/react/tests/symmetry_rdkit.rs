@@ -72,10 +72,8 @@ fn cases() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
 ///
 /// The function also checks that `distinct` keeps one atom of each class.
 fn classes(input: &str) -> String {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    let reactant = Reactant::new(&mol).unwrap_or_else(|e| panic!("{input}: {e}"));
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    let reactant = Reactant::new(&mol);
     let symmetry = reactant.symmetry();
     let mut by_class: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
     mol.atoms().for_each(|atom| {

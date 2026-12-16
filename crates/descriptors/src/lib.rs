@@ -13,7 +13,7 @@
 //! ```
 //! use mm_descriptors::Descriptors;
 //!
-//! let aspirin = mm_parse::smiles::parse("CC(=O)Oc1ccccc1C(=O)O")?.into_molecule();
+//! let aspirin = mm_parse::smiles::molecule("CC(=O)Oc1ccccc1C(=O)O")?;
 //! let d = Descriptors::new(&aspirin)?;
 //! assert_eq!(d.heavy_atoms(), 13);
 //! assert!((d.molecular_weight().unwrap() - 180.159).abs() < 1e-3);
@@ -48,7 +48,7 @@ mod tpsa;
 
 use std::sync::OnceLock;
 
-use mm_core::{AtomId, AtomMap, AtomRef, BondMap, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, AtomMap, AtomRef, BondMap, CheckedMolecule, Molecule, UnknownHydrogens};
 use mm_query::Target;
 
 pub use crippen::Contribution;
@@ -61,7 +61,7 @@ pub use tpsa::PolarAtoms;
 pub struct Descriptors {
     /// The molecule in which each plain hydrogen atom is an implicit
     /// hydrogen of its neighbour.
-    molecule: Molecule,
+    molecule: CheckedMolecule,
     /// For each atom of the molecule that the caller gave, its atom in
     /// `molecule`. A plain hydrogen atom has none.
     folded: AtomMap<Option<AtomId>>,
@@ -85,7 +85,7 @@ impl Descriptors {
     /// [`Molecule::infer_hydrogens`] makes them known.
     pub fn new(molecule: &Molecule) -> Result<Descriptors, UnknownHydrogens> {
         let (folded_molecule, folded) = molecule.fold_hydrogens()?.into_parts();
-        let target = Target::new(&folded_molecule).expect("the hydrogen counts are known");
+        let target = Target::new(&folded_molecule);
         let aromatic_bonds = folded_molecule
             .bonds()
             .map(|bond| {
@@ -105,14 +105,14 @@ impl Descriptors {
     /// Returns the molecule that the descriptors describe: the input in
     /// which each plain hydrogen atom is an implicit hydrogen of its
     /// neighbour.
-    pub fn molecule(&self) -> &Molecule {
+    pub fn molecule(&self) -> &CheckedMolecule {
         &self.molecule
     }
 
     /// Returns a [`Target`] for substructure search in
     /// [`molecule`](Self::molecule).
     pub(crate) fn target(&self) -> Target<'_> {
-        Target::new(&self.molecule).expect("the hydrogen counts are known")
+        Target::new(&self.molecule)
     }
 
     /// Returns the number of atoms that are not hydrogen, as RDKit's

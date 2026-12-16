@@ -38,7 +38,9 @@ use crate::kekule;
 use crate::molecule::UnknownHydrogens;
 use crate::view::{Across, Kind, Label, Link, View};
 use crate::{AromaticOrder, Aromaticity, Atom, AtomId, AtomMap, BondId, BondOrder, Geometry};
-use crate::{Hydrogens, Molecule, MoleculeBuilder, Neighbour, StereoMatching, Tetrahedral};
+use crate::{
+    CheckedMolecule, Hydrogens, Molecule, MoleculeBuilder, Neighbour, StereoMatching, Tetrahedral,
+};
 
 impl Molecule {
     /// Calculates the canonical order of the atoms of this molecule.
@@ -61,8 +63,15 @@ impl Molecule {
     /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
     /// atom is not known.
     pub fn canonical_ranking(&self) -> Result<CanonicalRanking, UnknownHydrogens> {
-        self.check_hydrogens()?;
-        Ok(ranking(self, StereoMatching::Exact))
+        Ok(self.as_checked()?.canonical_ranking())
+    }
+}
+
+impl CheckedMolecule {
+    /// Calculates the canonical order of the atoms of this molecule. See
+    /// [`Molecule::canonical_ranking`].
+    pub fn canonical_ranking(&self) -> CanonicalRanking {
+        ranking(self, StereoMatching::Exact)
     }
 }
 
@@ -206,7 +215,14 @@ impl Molecule {
     /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an
     /// atom is not known.
     pub fn canonical_form(&self) -> Result<Canonical, UnknownHydrogens> {
-        self.check_hydrogens()?;
+        Ok(self.as_checked()?.canonical_form())
+    }
+}
+
+impl CheckedMolecule {
+    /// Returns this molecule in canonical order. See
+    /// [`Molecule::canonical_form`].
+    pub fn canonical_form(&self) -> Canonical {
         let view = View::new(self, StereoMatching::Exact);
         let graph = Graph::new(&view);
         let (best, _) = search(&graph);
@@ -238,7 +254,7 @@ impl Molecule {
             .iter()
             .map(|index| index.map(|atom| AtomId(best.rank[atom])))
             .collect();
-        Ok(Canonical { molecule, map })
+        Canonical { molecule, map }
     }
 }
 

@@ -50,7 +50,7 @@ const ROUNDS: i32 = 12;
 /// ```
 /// use mm_algo::partial_charges;
 ///
-/// let ethanol = mm_parse::smiles::parse("CCO").unwrap().into_molecule();
+/// let ethanol = mm_parse::smiles::molecule("CCO").unwrap();
 /// let charges = partial_charges(&ethanol).unwrap();
 /// let [methyl, methylene, oxygen] = charges.values() else { panic!() };
 /// assert!(*oxygen < -0.3);

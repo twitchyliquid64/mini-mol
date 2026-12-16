@@ -524,14 +524,14 @@ impl Acidity {
 /// use mm_react::{AcidClass, BaseClass, Reactant, acidity};
 ///
 /// // Acetylacetone and ethoxide.
-/// let acac = mm_parse::smiles::parse("CC(=O)CC(C)=O").unwrap().into_molecule();
-/// let acid = acidity(&Reactant::new(&acac).unwrap());
+/// let acac = mm_parse::smiles::molecule("CC(=O)CC(C)=O").unwrap();
+/// let acid = acidity(&Reactant::new(&acac));
 /// let acid = acid.strongest_acid().unwrap();
 /// assert_eq!(acid.class(), AcidClass::BetaDiketone);
 /// assert_eq!(acid.atom().index(), 3);
 ///
-/// let ethoxide = mm_parse::smiles::parse("CC[O-]").unwrap().into_molecule();
-/// let base = acidity(&Reactant::new(&ethoxide).unwrap());
+/// let ethoxide = mm_parse::smiles::molecule("CC[O-]").unwrap();
+/// let base = acidity(&Reactant::new(&ethoxide));
 /// let base = base.strongest_base().unwrap();
 /// assert_eq!(base.class(), BaseClass::Alkoxide);
 /// // Ethoxide removes the hydrogen: ethanol is the weaker acid.

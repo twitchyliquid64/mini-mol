@@ -402,7 +402,7 @@ mod tests {
     fn a_torsion_can_close_a_three_membered_ring() {
         // Cyclopropane has one torsion: a path of four atoms that returns
         // to its first atom. RDKit gives the same count.
-        let molecule = mm_parse::smiles::parse("C1CC1").unwrap().into_molecule();
+        let molecule = mm_parse::smiles::molecule("C1CC1").unwrap();
         let prepared = Prepared::new(&molecule).unwrap();
         let torsions = Torsions::new(TorsionOptions::default()).unwrap();
         assert_eq!(torsions.sparse_counts(&prepared).total(), 1);

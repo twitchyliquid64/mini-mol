@@ -3,8 +3,8 @@
 use std::fmt::Write as _;
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, AtomMap, BondId, BondOrder, BondRef, BuildError, Element,
-    Hydrogens, Molecule, MoleculeBuilder, Neighbour, UnknownHydrogens, Winding,
+    AromaticOrder, Atom, AtomId, AtomMap, BondId, BondOrder, BondRef, BuildError, CheckedMolecule,
+    Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour, Winding,
 };
 
 /// Writes the canonical SMILES of `molecule`.
@@ -14,27 +14,23 @@ use mm_core::{
 /// does not hold the stereo that [`write()`] cannot write (see its docs).
 /// Two molecules that differ only in such stereo get the same string.
 ///
-/// The string is [`write()`] of [`Molecule::canonical_form`]. It is canonical
-/// for mini-mol. It is not the canonical SMILES of other toolkits, such as
-/// RDKit, and it can change between versions of mini-mol.
-///
-/// # Errors
-///
-/// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
-/// is not known.
+/// The string is [`write()`] of [`CheckedMolecule::canonical_form`]. It is
+/// canonical for mini-mol. It is not the canonical SMILES of other
+/// toolkits, such as RDKit, and it can change between versions of
+/// mini-mol.
 ///
 /// # Examples
 ///
 /// ```
 /// use mm_parse::smiles;
 ///
-/// let a = smiles::parse("OCC")?.into_molecule();
-/// let b = smiles::parse("C(C)O")?.into_molecule();
-/// assert_eq!(smiles::write_canonical(&a)?, smiles::write_canonical(&b)?);
+/// let a = smiles::molecule("OCC")?;
+/// let b = smiles::molecule("C(C)O")?;
+/// assert_eq!(smiles::write_canonical(&a), smiles::write_canonical(&b));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-pub fn write_canonical(molecule: &Molecule) -> Result<String, UnknownHydrogens> {
-    Ok(write(molecule.canonical_form()?.molecule()))
+pub fn write_canonical(molecule: &CheckedMolecule) -> String {
+    write(molecule.canonical_form().molecule())
 }
 
 /// Writes `molecule` as SMILES.
@@ -91,7 +87,7 @@ pub fn write(molecule: &Molecule) -> String {
 /// use mm_core::AtomMap;
 /// use mm_parse::smiles;
 ///
-/// let ethanol = smiles::parse("CCO")?.into_molecule();
+/// let ethanol = smiles::molecule("CCO")?;
 /// let classes: AtomMap<Option<u32>> = [None, Some(1), Some(2)].into_iter().collect();
 /// assert_eq!(smiles::write_with_classes(&ethanol, &classes), "C[CH2:1][OH:2]");
 /// # Ok::<(), Box<dyn std::error::Error>>(())

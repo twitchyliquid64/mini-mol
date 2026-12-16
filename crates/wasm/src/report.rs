@@ -16,7 +16,8 @@ use mm_bio::{
     Monosaccharide, NCap, Nucleotide, Residue, RingForm, Saccharide, SideChain, Sugar, Unit,
 };
 use mm_core::{
-    AtomId, AtomMap, BondId, BondOrder, Geometry, Huckel, Molecule, Neighbour, Ring, Winding,
+    AtomId, AtomMap, BondId, BondOrder, CheckedMolecule, Geometry, Huckel, Molecule, Neighbour,
+    Ring, Winding,
 };
 use mm_descriptors::{Descriptors, Value};
 use mm_draw::SvgStyle;
@@ -142,9 +143,11 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         ("smiles", smiles::write(mol).into()),
         (
             "canonical",
-            smiles::write_canonical(mol)
-                .expect("SMILES states or infers every hydrogen count")
-                .into(),
+            smiles::write_canonical(
+                mol.as_checked()
+                    .expect("SMILES states or infers every hydrogen count"),
+            )
+            .into(),
         ),
         (
             "formula",
@@ -357,9 +360,7 @@ fn atoms(
     let charges = partial_charges(mol).expect("SMILES states or infers every hydrogen count");
     let oxidation = oxidation_states(mol).expect("SMILES states or infers every hydrogen count");
     let labels = cip_labels(mol).expect("SMILES states or infers every hydrogen count");
-    let ranking = mol
-        .canonical_ranking()
-        .expect("SMILES states or infers every hydrogen count");
+    let ranking = mol.canonical_ranking();
     Json::array(mol.atoms().map(|atom| {
         let id = atom.id();
         let element = atom.element;
@@ -605,10 +606,8 @@ fn stereo(parsed: &Smiles) -> Json {
 /// Returns the atoms and double bonds that can have a configuration, each
 /// with whether the SMILES states it. `atoms` lists the centres and the
 /// ends of the double bonds that have no stated configuration.
-fn possible_stereo(mol: &Molecule) -> Json {
-    let possible = mol
-        .possible_stereo()
-        .expect("SMILES states or infers every hydrogen count");
+fn possible_stereo(mol: &CheckedMolecule) -> Json {
+    let possible = mol.possible_stereo();
     let centre_stated = |&centre: &AtomId| mol.atom(centre).stereo().is_some();
     let bond_stated = |&id: &BondId| mol.bond(id).stereo().is_some();
     let centres = possible.centres().iter().map(|centre| {
@@ -700,8 +699,8 @@ fn ring_systems(mol: &Molecule, named: &Named) -> Json {
 /// the acids and bases, the leaving groups, the environment of each carbon,
 /// the π bonds, the substituents of aromatic rings and the rings that the
 /// molecule can close.
-fn reactivity(mol: &Molecule) -> Json {
-    let reactant = Reactant::new(mol).expect("SMILES states or infers every hydrogen count");
+fn reactivity(mol: &CheckedMolecule) -> Json {
+    let reactant = Reactant::new(mol);
     let found = reactive_sites(&reactant);
     let sites = |sites: &[ReactiveSite]| {
         Json::array(sites.iter().map(|site| {

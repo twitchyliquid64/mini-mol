@@ -64,7 +64,10 @@ Other notes:
   hydrogen atoms to hydrogen counts.
 - An `Atom` has `element`, `charge: i8`, `isotope: Option<u16>` and
   `hydrogens: Option<u8>` (the implicit hydrogen count; `None` means
-  unknown). There is no radical count, no wildcard atom and no atom
+  unknown). A `CheckedMolecule` is a molecule in which each count is
+  known. It dereferences to `Molecule`. `Molecule::checked` makes one,
+  and `Molecule::as_checked` makes a `&CheckedMolecule` with no copy.
+  `mm_parse::smiles::molecule` returns one. There is no radical count, no wildcard atom and no atom
   property bag. Data for each atom that is not part of the graph goes in
   an `AtomMap<T>` beside the molecule, as `Locants` and `Positions` do.
 - `BondOrder` is `Single`, `Double` or `Triple`. An aromatic ring is
@@ -200,7 +203,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. No code yet.
+Status: design agreed on 2026-12-15. Step 1 is done.
 
 ### Goal
 
@@ -382,6 +385,31 @@ Each step is one or more commits.
 9. **Surfaces**: `mm rxn predict`, a wasm export, the shares in the
    "reactions" tab of the demo, the crate map and a README example.
    Update D2 and the open items of `docs/reactions.md`.
+
+### Changes to the plan
+
+- **Step 1: `Molecule::as_checked`.** It converts `&Molecule` to
+  `&CheckedMolecule` with no copy. `CheckedMolecule` is
+  `repr(transparent)`, and the conversion is one `unsafe` cast in
+  `crates/core/src/checked.rs`. Without it, each function of
+  `standardise`, `algo` and `bio` that keeps its `&Molecule` signature
+  must copy the molecule to call `Target::new`.
+- **Step 1: types that always have known counts hold a
+  `CheckedMolecule`.** These are `Smiles`, `Folded`, `Species`,
+  `Target`, `Reactant`, `Route`, `Descriptors` and the `Prepared` of
+  `mm-fingerprint`. Their `molecule()` returns `&CheckedMolecule`.
+  `into_molecule()` still returns `Molecule`, so that the local SMILES
+  helpers of the tests do not change in step 1. `into_checked()` returns
+  the `CheckedMolecule`. `Folded::into_parts` returns the
+  `CheckedMolecule`.
+- **Step 1: the edits return `Molecule`.** `delete_substructure` and
+  `replace_substructure` take checked molecules. A cut next to an atom
+  with no normal valences, such as a transition metal, gives that atom
+  an unknown count, so the result is not checked.
+- **Step 1: errors removed.** `RunError`, `SpeciesError` and `EditError`
+  have no `UnknownHydrogens` variant. `Stock::from_molecules`,
+  `Stock::add`, `routes`, `ReactionLibrary::making`, `reagent` and
+  `Reactant::new` return no `Result`.
 
 ### Validation
 

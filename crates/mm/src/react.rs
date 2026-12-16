@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 use clap::Args;
 use mm_algo::partial_charges;
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, CheckedMolecule, Molecule};
 use mm_parse::smiles;
 use mm_react::{
     Carbon, LeavingGroup, Reactant, ReactiveSite, ReagentRole, Role, acidity, carbons,
@@ -70,8 +70,8 @@ fn block(title: &str, lines: Vec<String>) -> String {
 /// increasing pKa, and the bases in order of decreasing pKa of the
 /// conjugate acid, so the strongest is first. Acids or bases with the same
 /// class and pKa share a line.
-fn describe(mol: &Molecule) -> String {
-    let reactant = Reactant::new(mol).expect("SMILES states or infers every hydrogen count");
+fn describe(mol: &CheckedMolecule) -> String {
+    let reactant = Reactant::new(mol);
     let sites = reactive_sites(&reactant);
     let charges = partial_charges(mol).expect("SMILES states or infers every hydrogen count");
     let site_blocks = [Role::Nucleophile, Role::Electrophile].map(|role| {
@@ -228,8 +228,8 @@ fn environment(carbon: Carbon) -> String {
 /// Returns the roles of the molecule as a reagent: its name if it is in
 /// the table of named reagents, one line for each role, and its spectator
 /// atoms.
-fn describe_reagent(mol: &Molecule) -> String {
-    let found = reagent(mol).expect("SMILES states or infers every hydrogen count");
+fn describe_reagent(mol: &CheckedMolecule) -> String {
+    let found = reagent(mol);
     let known = found
         .known()
         .map_or_else(|| "none".to_owned(), |known| known.name().to_owned());

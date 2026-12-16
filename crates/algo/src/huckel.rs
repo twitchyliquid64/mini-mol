@@ -352,7 +352,7 @@ impl<'a> IntoIterator for &'a PiSystems {
 ///
 /// // Acrolein, C=C–C=O. A nucleophile adds to the carbonyl carbon or to
 /// // the terminal carbon of the C=C bond, but not to the central carbon.
-/// let acrolein = mm_parse::smiles::parse("C=CC=O").unwrap().into_molecule();
+/// let acrolein = mm_parse::smiles::molecule("C=CC=O").unwrap();
 /// let pi = pi_systems(&acrolein).unwrap();
 /// assert_eq!((pi.len(), pi[0].electrons), (1, 4));
 /// let ids: Vec<_> = acrolein.atoms().map(|atom| atom.id()).collect();

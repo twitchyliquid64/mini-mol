@@ -113,7 +113,7 @@ fn is_over_valent(atom: AtomRef<'_>) -> bool {
 /// is not known.
 pub fn disconnect_metals(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
     let folded = molecule.fold_hydrogens()?.into_molecule();
-    let target = Target::new(&folded).expect("the hydrogen counts are known");
+    let target = Target::new(folded.as_checked().expect("the hydrogen counts are known"));
 
     let mut removed: BondMap<bool> = BondMap::new(&folded, false);
     let mut cuts: BTreeMap<AtomId, Cut> = BTreeMap::new();

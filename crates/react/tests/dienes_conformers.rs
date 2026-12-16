@@ -131,10 +131,8 @@ const DIFFERENCES: &[(&str, &str, &str)] = &[
 
 /// Returns the dienes of `input` in the format of the data file.
 fn mine(input: &str) -> String {
-    let mol = smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule();
-    let mut items: Vec<String> = dienes(&Reactant::new(&mol).unwrap())
+    let mol = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+    let mut items: Vec<String> = dienes(&Reactant::new(&mol))
         .iter()
         .map(|diene| {
             let [a, b, c, d] = diene.atoms.map(|atom| atom.index());

@@ -225,8 +225,8 @@ const POOR: f64 = -0.25;
 /// use mm_react::{AlkeneSubstitution, Polarity, Reactant, alkenes};
 ///
 /// // Methyl vinyl ketone.
-/// let mol = mm_parse::smiles::parse("C=CC(C)=O").unwrap().into_molecule();
-/// let found = alkenes(&Reactant::new(&mol).unwrap());
+/// let mol = mm_parse::smiles::molecule("C=CC(C)=O").unwrap();
+/// let found = alkenes(&Reactant::new(&mol));
 /// assert_eq!(found.len(), 1);
 /// assert_eq!(found[0].substitution, AlkeneSubstitution::Mono);
 /// assert_eq!(found[0].polarity, Polarity::ElectronPoor);
@@ -279,8 +279,8 @@ pub fn alkenes(reactant: &Reactant) -> Vec<Alkene> {
 /// use mm_react::{Reactant, SCis, dienes};
 ///
 /// // Cyclopentadiene.
-/// let mol = mm_parse::smiles::parse("C1=CCC=C1").unwrap().into_molecule();
-/// let found = dienes(&Reactant::new(&mol).unwrap());
+/// let mol = mm_parse::smiles::molecule("C1=CCC=C1").unwrap();
+/// let found = dienes(&Reactant::new(&mol));
 /// assert_eq!(found.len(), 1);
 /// assert_eq!(found[0].s_cis, SCis::Locked);
 /// ```

@@ -366,8 +366,8 @@ impl ReactiveSites {
 /// use mm_react::{Reactant, Role, SiteKind, reactive_sites};
 ///
 /// // Acrylamide, C=C–C(=O)–N. A thiol adds to the β carbon.
-/// let acrylamide = mm_parse::smiles::parse("C=CC(=O)N").unwrap().into_molecule();
-/// let sites = reactive_sites(&Reactant::new(&acrylamide).unwrap());
+/// let acrylamide = mm_parse::smiles::molecule("C=CC(=O)N").unwrap();
+/// let sites = reactive_sites(&Reactant::new(&acrylamide));
 /// let best = sites.strongest(Role::Electrophile).unwrap();
 /// assert_eq!(best.atom.index(), 0);
 /// assert_eq!(best.kind, SiteKind::ConjugateAcceptor);

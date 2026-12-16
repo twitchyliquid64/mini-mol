@@ -5,13 +5,11 @@ mod common;
 
 use common::groups::{ALL_DIFFERENT, ALL_SAME};
 use common::renumbered;
-use mm_core::{BondOrder, Element, Molecule};
+use mm_core::{BondOrder, CheckedMolecule, Element, Molecule};
 use mm_parse::smiles;
 
-fn read(input: &str) -> Molecule {
-    smiles::parse(input)
-        .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+fn read(input: &str) -> CheckedMolecule {
+    smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"))
 }
 
 /// Molecules with stereo, charges, isotopes, explicit hydrogens, several
@@ -128,8 +126,8 @@ fn the_ranking_does_not_depend_on_the_atom_order() {
     }
 }
 
-fn canonical(mol: &Molecule) -> String {
-    smiles::write_canonical(mol).unwrap()
+fn canonical(mol: &CheckedMolecule) -> String {
+    smiles::write_canonical(mol)
 }
 
 #[test]
@@ -139,7 +137,7 @@ fn the_canonical_smiles_does_not_depend_on_the_atom_order() {
         let expected = canonical(&mol);
         for order in orders(mol.len()) {
             let other = renumbered(&mol, |i| order[i]);
-            assert_eq!(canonical(&other), expected, "{input}");
+            assert_eq!(canonical(other.as_checked().unwrap()), expected, "{input}");
         }
     }
 }
@@ -222,7 +220,7 @@ fn a_double_bond_at_an_aromatic_ring_keeps_its_geometry() {
 #[test]
 fn the_canonical_form_maps_each_atom() {
     let mol = read("[H]OC(C)=O");
-    let form = mol.canonical_form().unwrap();
+    let form = mol.canonical_form();
     let map = form.map();
     let hydrogen = mol.atoms().next().unwrap().id();
     assert_eq!(map[hydrogen], None);
@@ -235,7 +233,7 @@ fn the_canonical_form_maps_each_atom() {
 #[test]
 fn plain_hydrogens_rank_after_the_other_atoms() {
     let mol = read("[H]OC([H])([H])C");
-    let ranking = mol.canonical_ranking().unwrap();
+    let ranking = mol.canonical_ranking();
     let last: Vec<Element> = ranking
         .order()
         .skip(3)
@@ -247,7 +245,7 @@ fn plain_hydrogens_rank_after_the_other_atoms() {
 /// Returns the number of symmetry classes of the atoms of `input`.
 fn class_count(input: &str) -> usize {
     let mol = read(input);
-    let ranking = mol.canonical_ranking().unwrap();
+    let ranking = mol.canonical_ranking();
     let mut classes: Vec<u32> = ranking.classes().values().to_vec();
     classes.sort_unstable();
     classes.dedup();
@@ -285,7 +283,7 @@ fn atoms_of_one_class_are_exchanged_by_an_automorphism() {
     // atom to an atom of the same class.
     for input in CORPUS {
         let mol = read(input);
-        let ranking = mol.canonical_ranking().unwrap();
+        let ranking = mol.canonical_ranking();
         let reversed = renumbered(&mol, |i| mol.len() - 1 - i);
         let other = reversed.canonical_ranking().unwrap();
         let map = mol.map_onto(&reversed).unwrap();
@@ -342,7 +340,7 @@ fn large_symmetric_molecules_are_quick() {
     for (name, input, classes) in cases {
         let mol = read(input);
         let start = std::time::Instant::now();
-        let ranking = mol.canonical_ranking().unwrap();
+        let ranking = mol.canonical_ranking();
         let elapsed = start.elapsed();
         if classes > 0 {
             let mut found: Vec<u32> = ranking.classes().values().to_vec();
@@ -489,7 +487,7 @@ fn possible_stereo_agrees_with_rdkit() {
 /// of possible double bonds.
 fn possible(input: &str) -> (Vec<Element>, usize) {
     let mol = read(input);
-    let stereo = mol.possible_stereo().unwrap();
+    let stereo = mol.possible_stereo();
     let centres = stereo
         .centres()
         .iter()
@@ -537,7 +535,7 @@ fn possible_stereo() {
 /// The number of stated centres and double bonds that
 /// `Molecule::effective_stereo` keeps.
 fn effective(input: &str) -> (usize, usize) {
-    let stereo = read(input).effective_stereo().unwrap();
+    let stereo = read(input).effective_stereo();
     (stereo.centres().len(), stereo.bonds().len())
 }
 

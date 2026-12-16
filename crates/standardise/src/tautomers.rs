@@ -358,7 +358,7 @@ impl Search {
         options: StandardiseOptions,
     ) -> Result<Vec<String>, TautomerSearch> {
         let current = self.found[name].clone();
-        let target = Target::new(&current).expect("the hydrogen counts are known");
+        let target = Target::new(current.as_checked().expect("the hydrogen counts are known"));
         // Two maps to the same atoms can move the hydrogen in two
         // directions, so every map is tried.
         let every_map = MatchOptions {
@@ -389,8 +389,9 @@ impl Search {
                 for &bond in found.bonds() {
                     self.changed[bond] = true;
                 }
-                let name =
-                    smiles::write_canonical(&product).expect("the hydrogen counts are known");
+                let name = smiles::write_canonical(
+                    product.as_checked().expect("the hydrogen counts are known"),
+                );
                 if !self.found.contains_key(&name) {
                     self.found.insert(name.clone(), product);
                     new.push(name);
@@ -446,7 +447,7 @@ pub fn tautomers(
 ) -> Result<Tautomers, UnknownHydrogens> {
     let folded = molecule.fold_hydrogens()?.into_molecule();
     let start = folded.without_stereo(|_| true, |_| true);
-    let name = smiles::write_canonical(&start).expect("the hydrogen counts are known");
+    let name = smiles::write_canonical(start.as_checked().expect("the hydrogen counts are known"));
     let mut search = Search {
         moved: AtomMap::new(&start, false),
         changed: BondMap::new(&start, false),
@@ -479,8 +480,11 @@ pub fn tautomers(
         .map(|tautomer| {
             let with_stereo = with_stereo_of(&folded, tautomer)
                 .without_stereo(|atom| search.moved[atom], |bond| search.changed[bond]);
-            let name =
-                smiles::write_canonical(&with_stereo).expect("the hydrogen counts are known");
+            let name = smiles::write_canonical(
+                with_stereo
+                    .as_checked()
+                    .expect("the hydrogen counts are known"),
+            );
             (name, with_stereo)
         })
         .collect();
@@ -581,7 +585,7 @@ mod tests {
         found(input, StandardiseOptions::default())
             .molecules()
             .iter()
-            .map(|tautomer| smiles::write_canonical(tautomer).unwrap())
+            .map(|tautomer| smiles::write_canonical(tautomer.as_checked().unwrap()))
             .collect()
     }
 

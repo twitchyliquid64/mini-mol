@@ -9,8 +9,8 @@ use mm_parse::smiles;
 use mm_react::{Reactant, RingClosure, reactive_sites, ring_closures};
 
 fn closures(input: &str) -> Vec<RingClosure> {
-    let mol = smiles::parse(input).unwrap().into_molecule();
-    let reactant = Reactant::new(&mol).unwrap();
+    let mol = smiles::molecule(input).unwrap();
+    let reactant = Reactant::new(&mol);
     ring_closures(&reactant, &reactive_sites(&reactant))
 }
 
