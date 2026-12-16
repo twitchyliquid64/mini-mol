@@ -9,6 +9,7 @@ members = [
     "crates/layout",
     "crates/mm",
     "crates/parse",
+    "crates/predict",
     "crates/qm",
     "crates/react",
     "crates/rxn",
@@ -64,6 +65,7 @@ mm-draw = { path = "crates/draw" }
 mm-fingerprint = { path = "crates/fingerprint" }
 mm-layout = { path = "crates/layout" }
 mm-parse = { path = "crates/parse" }
+mm-predict = { path = "crates/predict" }
 mm-qm = { path = "crates/qm" }
 mm-query = { path = "crates/query" }
 mm-react = { path = "crates/react" }

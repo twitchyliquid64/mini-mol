@@ -129,6 +129,7 @@ Each crate and the workspace crates that it depends on:
 - `bio`: `core`, `algo`, `parse`.
 - `react`: `core`, `algo`, `query`, `parse`.
 - `rxn`: `core`, `algo`, `query`, `parse`.
+- `predict`: `core`, `react`, `rxn`.
 - `similarity`: none.
 - `fingerprint`: `core`, `query`, `algo`, `parse`, `similarity`.
 - `mm`, `wasm`: most of the crates above.
@@ -203,7 +204,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. Steps 1 to 3 are done.
+Status: design agreed on 2026-12-15. Steps 1 to 4 are done.
 
 ### Goal
 
@@ -424,6 +425,20 @@ Each step is one or more commits.
   iterator. It finds the matches of each template in each molecule once,
   and omits an outcome whose `Reaction::key` it has already returned.
   `run` still omits an outcome whose products it has already returned.
+- **Step 4: `mm-predict` depends on `core`, `react` and `rxn` only.**
+  The others of A1 are not needed yet.
+- **Step 4: the nucleophile term is `0.6 × N`.** N is the estimate of
+  Mayr's N from the site score (`−8 + 30 × score`), and 0.6 is a typical
+  `s` of an amine. The steric term is `0.6 × ΔN` for each saturated carbon
+  on the nucleophile, from the measured N of methyl-, propyl-, isopropyl-
+  and tert-butylamine in water: +0.5, 0, −1.3 and −2.8. Branching at the
+  β carbon has no term yet.
+- **Step 4: `Sites::AcylSubstitution { nucleophile }`.** It has no
+  electrophile class yet, because no term uses one.
+- **Step 4: `Requirements` is a list of `Need` (`Base`,
+  `HydrideDonor(at least)`).** The amide coupling needs no reagent:
+  `mm_react::reagent` has no role for a coupling reagent.
+- **Step 4: two rules that give one reaction keep the higher score.**
 
 ### Validation
 

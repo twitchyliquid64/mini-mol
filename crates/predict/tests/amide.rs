@@ -1,0 +1,115 @@
+//! Tests of the amide coupling rule through `predict`.
+
+use mm_core::CheckedMolecule;
+use mm_parse::smiles;
+use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, predict};
+
+/// Returns the predictions for a flask of `inputs` with no reagents.
+fn run(inputs: &[&str], options: PredictOptions) -> Vec<Prediction> {
+    let molecules: Vec<CheckedMolecule> = inputs
+        .iter()
+        .map(|input| smiles::molecule(input).unwrap())
+        .collect();
+    let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
+    let flask = Flask {
+        molecules: &refs,
+        reagents: &[],
+        conditions: Default::default(),
+    };
+    predict(&flask, &RuleSet::standard(), options)
+}
+
+/// Returns the canonical SMILES of the first product of each prediction.
+fn products(predictions: &[Prediction]) -> Vec<String> {
+    predictions
+        .iter()
+        .map(|p| smiles::write_canonical(p.reaction.products()[0].molecule()))
+        .collect()
+}
+
+fn canonical(input: &str) -> String {
+    smiles::write_canonical(&smiles::molecule(input).unwrap())
+}
+
+#[test]
+fn the_less_hindered_amine_of_a_diamine_is_acylated_first() {
+    let predictions = run(&["NCC(C)N", "CC(=O)O"], PredictOptions::default());
+    assert_eq!(
+        products(&predictions),
+        [canonical("CC(=O)NCC(C)N"), canonical("CC(=O)NC(C)CN")]
+    );
+    assert!(predictions[0].share > 0.8, "{}", predictions[0].share);
+}
+
+#[test]
+fn the_steric_term_states_the_reason() {
+    let predictions = run(&["NCC(C)N", "CC(=O)O"], PredictOptions::default());
+    let steric = |p: &Prediction| {
+        p.terms
+            .iter()
+            .find(|term| term.factor == Factor::StericHindrance)
+            .unwrap()
+            .value
+    };
+    let nucleophile = |p: &Prediction| {
+        p.terms
+            .iter()
+            .find(|term| term.factor == Factor::Nucleophile)
+            .unwrap()
+            .value
+    };
+    assert_eq!(nucleophile(&predictions[0]), nucleophile(&predictions[1]));
+    assert!(steric(&predictions[0]) > steric(&predictions[1]));
+    assert_eq!(
+        predictions[0].score,
+        predictions[0].terms.iter().map(|t| t.value).sum::<f64>()
+    );
+}
+
+#[test]
+fn an_amine_is_acylated_before_an_aniline() {
+    let predictions = run(&["Nc1ccc(CN)cc1", "CC(=O)O"], PredictOptions::default());
+    assert_eq!(products(&predictions)[0], canonical("CC(=O)NCc1ccc(N)cc1"));
+    assert!(predictions[0].share > 0.99);
+}
+
+#[test]
+fn the_order_of_the_flask_does_not_change_the_prediction() {
+    let options = PredictOptions { min_share: 0.0 };
+    assert_eq!(
+        run(&["NCC(C)N", "CC(=O)O"], options),
+        run(&["CC(=O)O", "NCC(C)N"], options)
+    );
+}
+
+#[test]
+fn the_shares_of_all_outcomes_sum_to_one() {
+    let predictions = run(
+        &["NCC(C)N", "CC(=O)O", "OC(=O)c1ccccc1"],
+        PredictOptions { min_share: 0.0 },
+    );
+    assert_eq!(predictions.len(), 4);
+    let total: f64 = predictions.iter().map(|p| p.share).sum();
+    assert!((total - 1.0).abs() < 1e-12);
+    assert!(predictions.windows(2).all(|w| w[0].share >= w[1].share));
+}
+
+#[test]
+fn a_small_share_is_removed() {
+    let all = run(&["NCC(C)N", "CC(=O)O"], PredictOptions { min_share: 0.0 });
+    let kept = run(&["NCC(C)N", "CC(=O)O"], PredictOptions { min_share: 0.5 });
+    assert_eq!(all.len(), 2);
+    assert_eq!(kept.len(), 1);
+}
+
+#[test]
+fn the_nitrogen_of_an_amide_or_a_sulfonamide_is_not_acylated() {
+    assert!(run(&["CC(N)=O", "CC(=O)O"], PredictOptions::default()).is_empty());
+    assert!(run(&["CS(N)(=O)=O", "CC(=O)O"], PredictOptions::default()).is_empty());
+    assert!(run(&["c1cc[nH]c1", "CC(=O)O"], PredictOptions::default()).is_empty());
+}
+
+#[test]
+fn a_flask_with_no_acid_has_no_prediction() {
+    assert!(run(&["NCC", "CCO"], PredictOptions::default()).is_empty());
+}

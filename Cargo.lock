@@ -239,6 +239,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-predict"
+version = "0.0.1"
+dependencies = [
+ "mm-core",
+ "mm-parse",
+ "mm-react",
+ "mm-rxn",
+ "thiserror",
+]
+
+[[package]]
 name = "mm-qm"
 version = "0.0.1"
 dependencies = [
