@@ -194,6 +194,16 @@ fn a_centre_keeps_its_chirality_if_the_templates_state_none() {
 }
 
 #[test]
+fn a_centre_that_gets_a_double_bond_loses_its_chirality() {
+    // The β carbon of an elimination loses its hydrogen. It has three
+    // neighbours and no lone pair, so it is not a centre.
+    assert_eq!(
+        run("[CX4;!H0:3][CX4:1]Br>>[C:3]=[C:1]", &["C[C@@H](F)CBr"]),
+        [canonical("CC(F)=C")]
+    );
+}
+
+#[test]
 fn a_centre_is_inverted_if_the_templates_have_opposite_chirality() {
     let sn2 = "[C@:1]([*:2])([*:3])Br>>[C@@:1]([*:2])([*:3])O";
     let a = run(sn2, &["C[C@H](Br)F"]);

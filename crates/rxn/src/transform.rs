@@ -1065,6 +1065,12 @@ fn relative_parity(old: [Label; 4], new: [Label; 4]) -> Option<bool> {
 /// also treated as `None`. Returns the neighbours with each `None`
 /// replaced, if exactly one neighbour of `centre` is not in `known` for
 /// each `None`, and at most one is replaced. Returns `None` otherwise.
+///
+/// A centre with three neighbours and no hydrogen has a lone pair as its
+/// fourth neighbour only if it is an element of group 15 or 16, as in the
+/// SMILES reader. Otherwise it is not a centre, for example a carbon that
+/// lost its hydrogen to a new double bond, and the function returns
+/// `None`.
 fn replace_one(
     molecule: &Molecule,
     centre: AtomId,
@@ -1075,7 +1081,13 @@ fn replace_one(
     match (actual.len(), atom.hydrogens) {
         (4, Some(0)) => {}
         (3, Some(1)) => actual.push(Neighbour::Hydrogen),
-        (3, Some(0)) => actual.push(Neighbour::LonePair),
+        (3, Some(0))
+            if atom
+                .element()
+                .is_some_and(|element| matches!(element.group().number(), 15 | 16)) =>
+        {
+            actual.push(Neighbour::LonePair)
+        }
         _ => return None,
     }
     let known = known.map(|n| n.filter(|n| actual.contains(n)));
