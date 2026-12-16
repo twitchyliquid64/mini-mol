@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::iter::Sum;
 use std::ops::Add;
+use std::rc::Rc;
 
 use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
@@ -145,13 +146,22 @@ impl StepSource for ReactionLibrary {
 /// The reason that a [`TransformSet`] could not be made.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum TransformSetError {
-    /// A transform for the retrosynthetic direction starts from one
-    /// molecule, the product of the step.
+    /// A transform for the retrosynthetic direction does not have exactly
+    /// one reactant template. Such a transform starts from one molecule,
+    /// the product of the step.
     #[error("transform {position} has {reactants} reactant templates and not one")]
-    NotOneReactant { position: usize, reactants: usize },
+    NotOneReactant {
+        /// The position of the transform in the input.
+        position: usize,
+        /// The number of reactant templates of the transform.
+        reactants: usize,
+    },
+    /// A transform in the forward direction cannot be reversed.
     #[error("transform {position} cannot be reversed: {source}")]
     NotReversible {
+        /// The position of the transform in the input.
         position: usize,
+        /// The reason that [`Transform::reversed`] refuses the transform.
         source: TransformError,
     },
 }
@@ -280,8 +290,8 @@ impl Stock {
         }
     }
 
-    /// Returns `true` if the stock has the molecule with the canonical
-    /// SMILES `key`.
+    /// Returns `true` if the stock has `molecule`, whose canonical SMILES is
+    /// `key`: by its SMILES, or as a small molecule.
     fn has(&self, key: &str, molecule: &CheckedMolecule) -> bool {
         self.keys.contains(key)
             || self.small.is_some_and(|limit| {
@@ -409,7 +419,7 @@ impl std::fmt::Display for Route {
     }
 }
 
-/// The limits of [`routes`].
+/// The limits of [`routes`] and [`routes_with_cost`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteOptions {
     /// The largest [`Route::depth`] of a route.
@@ -420,7 +430,7 @@ pub struct RouteOptions {
 }
 
 impl Default for RouteOptions {
-    /// A depth of 4 and 10 routes.
+    /// Returns the options with a largest depth of 4 and at most 10 routes.
     fn default() -> RouteOptions {
         RouteOptions {
             max_depth: 4,
@@ -429,15 +439,21 @@ impl Default for RouteOptions {
     }
 }
 
+/// The feasible steps of one molecule, each with its cost.
+type Steps = Rc<[(Reaction, Cost)]>;
+
 /// The state of one search.
 struct Search<'a, S, C> {
     source: &'a S,
     cost: &'a C,
     stock: &'a Stock,
+    /// The largest number of routes that the search keeps for each
+    /// molecule.
     limit: usize,
     /// The feasible steps of each molecule that was expanded, with their
-    /// costs, by canonical SMILES.
-    steps: RefCell<HashMap<String, Vec<(Reaction, Cost)>>>,
+    /// costs, by canonical SMILES. A list is shared, so that a recursive
+    /// call can read the table while the caller uses a list.
+    steps: RefCell<HashMap<String, Steps>>,
 }
 
 impl<S: StepSource, C: StepCost> Search<'_, S, C> {
@@ -458,22 +474,22 @@ impl<S: StepSource, C: StepCost> Search<'_, S, C> {
         if depth == 0 || path.contains(&name) {
             return Vec::new();
         }
-        let steps = self
-            .steps
-            .borrow_mut()
-            .entry(name.clone())
-            .or_insert_with(|| {
-                self.source
-                    .steps(molecule)
-                    .into_iter()
-                    .filter(|step| !step.reactants().is_empty())
-                    .filter_map(|step| self.cost.cost(&step).map(|cost| (step, cost)))
-                    .collect()
-            })
-            .clone();
+        let steps = Rc::clone(
+            self.steps
+                .borrow_mut()
+                .entry(name.clone())
+                .or_insert_with(|| {
+                    self.source
+                        .steps(molecule)
+                        .into_iter()
+                        .filter(|step| !step.reactants().is_empty())
+                        .filter_map(|step| self.cost.cost(&step).map(|cost| (step, cost)))
+                        .collect()
+                }),
+        );
         path.push(name);
         let mut routes = Vec::new();
-        for (step, cost) in steps {
+        for (step, cost) in steps.iter() {
             // Every combination of one route for each reactant.
             let combinations = step.reactants().iter().try_fold(
                 vec![Vec::new()],
@@ -494,7 +510,7 @@ impl<S: StepSource, C: StepCost> Search<'_, S, C> {
             routes.extend(combinations.into_iter().flatten().map(|from| Route::Made {
                 product: molecule.clone(),
                 by: step.clone(),
-                cost,
+                cost: *cost,
                 from,
             }));
         }
@@ -532,7 +548,6 @@ impl<S: StepSource, C: StepCost> Search<'_, S, C> {
 /// assert_eq!(found[0].reactions()[0].key(), "CC(=O)O.CCN>>CCNC(C)=O");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-///
 pub fn routes<S: StepSource>(
     target: &CheckedMolecule,
     source: &S,

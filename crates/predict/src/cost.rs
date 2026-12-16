@@ -3,80 +3,75 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_rxn::{Cost, Reaction, StepCost};
+use mm_rxn::{Cost, Reaction, Species, StepCost};
 
 use crate::named::NAMED_REACTIONS;
 use crate::predict::{Flask, PredictOptions, predict};
-use crate::rule::Rule;
 use crate::rules::RuleSet;
 
 /// The cost model of the route search that uses prediction
 /// ([`mm_rxn::routes_with_cost`]).
 ///
-/// The cost of a step is `1 − ln(share)`, where `share` is the share of the
+/// The cost of a step is `1 − ln(share)`. `share` is the share of the
 /// wanted product when the reactants of the step react. A step with a
 /// share of 1 costs 1, as in [`mm_rxn::UnitCost`]. A step with a share of
 /// 0.1 costs 3.3. A step with a competing site therefore costs more.
 ///
-/// For each named reaction whose forward rule makes the products of the
-/// step from its reactants, the model predicts the flask of the reactants
-/// with the usual reagents of that reaction, and uses the largest share.
-/// All the rules of the set compete in each prediction. A step that no
-/// named reaction makes is not feasible.
+/// The model tries each named reaction whose forward rule makes the
+/// products of the step from its reactants. For each, it predicts the
+/// flask of the reactants with the usual reagents of that reaction. It
+/// uses the largest share. All the rules of the set compete in each
+/// prediction. A step is not feasible if no named reaction makes it, or
+/// if its share is too small to be different from 0 as an `f64`.
 #[derive(Debug, Clone)]
 pub struct PredictedCost {
+    /// The forward rule of each named reaction, in the order of
+    /// [`NAMED_REACTIONS`].
     rules: RuleSet,
-    /// The forward rule of each named reaction, with its usual reagents
-    /// that have a SMILES.
-    named: Vec<(Rule, Vec<CheckedMolecule>)>,
+    /// The usual reagents of each named reaction that have a SMILES, in
+    /// the same order as `rules`.
+    reagents: Vec<Vec<CheckedMolecule>>,
 }
 
 impl PredictedCost {
     /// Returns the model with the rules of [`RuleSet::standard`] and the
     /// reagents of the [`NAMED_REACTIONS`].
+    ///
+    /// The function reads each forward template and each reagent SMILES.
+    /// Make the model once and use it for all the steps of a search.
     pub fn standard() -> PredictedCost {
-        let named = NAMED_REACTIONS
+        let reagents = NAMED_REACTIONS
             .iter()
             .map(|named| {
-                let reagents = named
+                named
                     .reagents
                     .iter()
                     .filter_map(|reagent| reagent.smiles)
                     .map(|input| {
                         smiles::molecule(input).expect("each reagent SMILES of the table is valid")
                     })
-                    .collect();
-                (named.rule(), reagents)
+                    .collect()
             })
             .collect();
         PredictedCost {
             rules: RuleSet::standard(),
-            named,
+            reagents,
         }
     }
 
     /// Returns the largest share of a prediction that makes each product of
     /// `step`, or `None` if no named reaction makes them.
     pub fn share(&self, step: &Reaction) -> Option<f64> {
-        let reactants: Vec<&CheckedMolecule> = step
-            .reactants()
-            .iter()
-            .map(|species| species.molecule())
-            .collect();
-        let wanted: Vec<String> = step
-            .products()
-            .iter()
-            .map(|species| smiles::write_canonical(species.molecule()))
-            .collect();
-        let makes = |products: &[mm_rxn::Species]| {
-            let made: Vec<String> = products
-                .iter()
-                .map(|species| smiles::write_canonical(species.molecule()))
-                .collect();
+        let reactants: Vec<&CheckedMolecule> =
+            step.reactants().iter().map(Species::molecule).collect();
+        let wanted: Vec<String> = step.products().iter().map(canonical).collect();
+        let makes = |products: &[Species]| {
+            let made: Vec<String> = products.iter().map(canonical).collect();
             wanted.iter().all(|key| made.contains(key))
         };
-        self.named
+        self.rules
             .iter()
+            .zip(&self.reagents)
             .filter(|(rule, _)| {
                 rule.forward()
                     .run_unordered(&reactants)
@@ -84,11 +79,7 @@ impl PredictedCost {
             })
             .filter_map(|(_, reagents)| {
                 let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
-                let flask = Flask {
-                    molecules: &reactants,
-                    reagents: &reagents,
-                    conditions: Default::default(),
-                };
+                let flask = Flask::new(&reactants, &reagents);
                 predict(&flask, &self.rules, PredictOptions { min_share: 0.0 })
                     .into_iter()
                     .filter(|prediction| makes(prediction.reaction.products()))
@@ -97,6 +88,11 @@ impl PredictedCost {
             })
             .max_by(f64::total_cmp)
     }
+}
+
+/// Returns the canonical SMILES of the molecule of `species`.
+fn canonical(species: &Species) -> String {
+    smiles::write_canonical(species.molecule())
 }
 
 impl StepCost for PredictedCost {

@@ -11,11 +11,7 @@ fn run(inputs: &[&str], options: PredictOptions) -> Vec<Prediction> {
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
     let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
-    let flask = Flask {
-        molecules: &refs,
-        reagents: &[],
-        conditions: Default::default(),
-    };
+    let flask = Flask::new(&refs, &[]);
     predict(&flask, &RuleSet::standard(), options)
 }
 

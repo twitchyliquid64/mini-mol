@@ -126,11 +126,7 @@ fn predicted(named: &NamedReaction, reactants: &str, with_reagents: bool) -> Vec
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
     let reagent_refs: Vec<&CheckedMolecule> = reagents.iter().collect();
-    let flask = Flask {
-        molecules: &refs,
-        reagents: &reagent_refs,
-        conditions: Default::default(),
-    };
+    let flask = Flask::new(&refs, &reagent_refs);
     predict(
         &flask,
         &RuleSet::standard(),

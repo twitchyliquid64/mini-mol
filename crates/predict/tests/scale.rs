@@ -16,11 +16,7 @@ fn run(inputs: &[&str], reagents: &[&str]) -> Vec<Prediction> {
     let (molecules, reagents) = (read(inputs), read(reagents));
     let molecules: Vec<&CheckedMolecule> = molecules.iter().collect();
     let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
-    let flask = Flask {
-        molecules: &molecules,
-        reagents: &reagents,
-        conditions: Default::default(),
-    };
+    let flask = Flask::new(&molecules, &reagents);
     predict(
         &flask,
         &RuleSet::standard(),

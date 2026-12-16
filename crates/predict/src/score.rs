@@ -37,32 +37,41 @@ impl fmt::Display for Term {
     /// Writes the name of the factor and the value, for example
     /// `steric hindrance -0.78`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Adding 0.0 turns −0.0 into 0.0, so that no term is written as
-        // -0.00.
-        write!(f, "{} {:+.2}", self.factor.name(), self.value + 0.0)
+        // The value is rounded to two decimals first, so that a value such
+        // as −0.004 is not written as -0.00. Adding 0.0 then turns −0.0
+        // into 0.0.
+        let value = (self.value * 100.0).round() / 100.0 + 0.0;
+        write!(f, "{} {value:+.2}", self.factor.name())
     }
 }
 
-/// What a [`Term`] measures.
+/// What a [`Term`] measures. Each term is 0 at the reference site of its
+/// factor. The crate documentation lists the reference sites.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Factor {
     /// The strength of the nucleophile site, from the score of
-    /// [`mm_react::reactive_sites`].
+    /// [`mm_react::reactive_sites`], relative to the nitrogen of
+    /// propylamine.
     Nucleophile,
-    /// The strength of the electrophile site, from the score of
-    /// [`mm_react::reactive_sites`].
+    /// The strength of the carbon of a C=O as an electrophile in a
+    /// reduction, from the score of [`mm_react::reactive_sites`], relative
+    /// to the carbon of the C=O of acetone.
     Electrophile,
-    /// The strength of a basic atom as a base in an elimination.
+    /// The strength of a basic atom as a base in an elimination: the
+    /// nucleophile term of the atom, with an offset that sets the E2
+    /// elimination against the SN2 substitution.
     Base,
     /// The steric hindrance at the site.
     StericHindrance,
     /// The strength of a π carbon as a nucleophile, from the score of
-    /// [`mm_react::reactive_sites`].
+    /// [`mm_react::reactive_sites`]. The reference is the CH₂ of propene in
+    /// an addition, and a carbon of benzene in an aromatic substitution.
     PiSite,
     /// The effects of the substituents of an aromatic ring on the position
     /// of an electrophilic aromatic substitution.
     Directing,
-    /// The leaving group, from the pKa of its conjugate acid.
+    /// The leaving group, from the pKa of its conjugate acid, relative to
+    /// bromide.
     LeavingGroup,
     /// The substitution of the alkene that an elimination forms.
     AlkeneSubstitution,
@@ -73,7 +82,9 @@ pub enum Factor {
     PiSubstitution,
     /// The halogen of the aryl halide in a cross-coupling.
     Halogen,
-    /// The strength of the hydride donor of a reduction.
+    /// The strength of the hydride donor of a reduction, relative to
+    /// sodium borohydride. Only a strong hydride donor, such as LiAlH₄,
+    /// has this term.
     HydrideDonor,
 }
 
@@ -167,6 +178,7 @@ struct References {
     leaving: f64,
 }
 
+/// The values of the terms at their reference sites, calculated once.
 static REFERENCES: LazyLock<References> = LazyLock::new(|| {
     // Returns the sites and the leaving groups of `input`, and the id of
     // its atom at `index`.
@@ -250,6 +262,7 @@ impl Perceived {
 
 /// Returns the terms of the score of `outcome`, an outcome of a rule with
 /// the sites `sites`. `molecules` are the molecules that the rule ran on.
+/// `perceived` has the facts of the same molecules, in the same order.
 pub(crate) fn terms(
     sites: Sites,
     outcome: &Outcome,

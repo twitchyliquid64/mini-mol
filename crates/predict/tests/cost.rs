@@ -25,6 +25,14 @@ fn a_step_at_the_weaker_of_two_sites_costs_more() {
 }
 
 #[test]
+fn a_step_that_needs_a_reagent_gets_the_usual_reagents_of_its_reaction() {
+    // The carbonyl reduction needs a hydride donor. The step has no
+    // reagent, so the model adds the NaBH4 of the named reaction.
+    let found = cost("CC(=O)c1ccccc1>>CC(O)c1ccccc1").unwrap();
+    assert!(found.value() < 1.01, "{found}");
+}
+
+#[test]
 fn a_step_that_no_rule_makes_is_not_feasible() {
     assert_eq!(cost("CCO>>CC=O"), None);
 }

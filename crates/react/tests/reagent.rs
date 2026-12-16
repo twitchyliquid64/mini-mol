@@ -69,6 +69,18 @@ fn the_hydride_ions_of_a_boron_or_aluminium_cation_form_one_complex() {
 }
 
 #[test]
+fn hydride_ions_with_two_aluminium_cations_form_no_complex() {
+    // With two cations, the reader does not choose one. The hydride ions
+    // stay, so the reagent is not lithium aluminium hydride.
+    assert_eq!(of("[H-].[H-].[H-].[H-].[Li+].[Al+3].[Al+3]").known(), None);
+}
+
+#[test]
+fn an_aluminium_cation_with_no_hydride_ion_gets_no_hydrogen() {
+    assert_eq!(of("CC(C)C[Al+]CC(C)C").known(), None);
+}
+
+#[test]
 fn tert_butoxide_is_a_bulky_strong_base() {
     for input in ["CC(C)(C)O[K]", "CC(C)(C)[O-].[K+]"] {
         assert!(

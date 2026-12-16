@@ -10,7 +10,8 @@ pub struct RuleSet {
 }
 
 impl RuleSet {
-    /// Returns the forward rule of each of the [`NAMED_REACTIONS`].
+    /// Returns the forward rule of each of the [`NAMED_REACTIONS`], in the
+    /// order of the table.
     pub fn standard() -> RuleSet {
         NAMED_REACTIONS.iter().map(|named| named.rule()).collect()
     }

@@ -289,11 +289,7 @@ fn flat(molecule: &CheckedMolecule) -> String {
 fn predictions(row: &Row<'_>, rules: &RuleSet) -> Vec<Prediction> {
     let molecules: Vec<&CheckedMolecule> = row.molecules.iter().collect();
     let reagents: Vec<&CheckedMolecule> = row.reagents.iter().collect();
-    let flask = Flask {
-        molecules: &molecules,
-        reagents: &reagents,
-        conditions: Default::default(),
-    };
+    let flask = Flask::new(&molecules, &reagents);
     predict(&flask, rules, PredictOptions { min_share: 0.0 })
 }
 
@@ -333,7 +329,8 @@ fn the_accuracy_on_the_sample_does_not_decrease() {
         .map(|row| (row, rank(&predictions(row, &rules), &row.product)))
         .collect();
 
-    // The number of rows and of first predictions for each rule.
+    // For each rule: the number of rows, of rows with rank 1, and of rows
+    // with recognised reagents.
     let mut by_rule: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
     ranks.iter().for_each(|(row, rank)| {
         let entry = by_rule.entry(row.rule).or_default();

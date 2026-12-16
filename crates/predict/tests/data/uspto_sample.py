@@ -13,9 +13,10 @@ repository root:
 
 The script shuffles the reactions with a fixed seed. It keeps a reaction
 if it has one product, and if the forward template of a rule, run with
-RDKit on the mapped reactants, gives that product (stereo is ignored for
-this test). It keeps at most PER_RULE reactions for each rule, and the
-first rule in the table that gives the product names the row.
+RDKit on the mapped reactants, gives that product. The comparison ignores
+stereo. The script keeps at most PER_RULE reactions for each rule. The
+row gets the name of the first rule in the table that gives the product
+and that has fewer than PER_RULE rows.
 
 A reactant is mapped if one of its atoms has a map number that is in the
 product. The mapped reactants are the molecules of the flask. The other
@@ -111,6 +112,7 @@ def split_reaction(line):
 
 
 def map_numbers(mol):
+    """Returns the set of the atom map numbers of `mol` that are not 0."""
     return {atom.GetAtomMapNum() for atom in mol.GetAtoms()} - {0}
 
 

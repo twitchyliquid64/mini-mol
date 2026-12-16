@@ -3,9 +3,10 @@
 //!
 //! A [`Rule`] is a forward [`Transform`](mm_rxn::Transform), the reagents
 //! that the reaction needs, and the template atoms that its score uses.
-//! [`predict`] runs each rule whose reagents are in the [`Flask`] on the
-//! molecules in any order. It scores each outcome with the facts of
-//! [`mm_react`], and returns the outcomes in order of share.
+//! [`predict`] runs each rule whose reagents are in the [`Flask`]. A rule
+//! can use the molecules of the flask in any order. [`predict`] scores
+//! each outcome with the facts of [`mm_react`], and returns the outcomes
+//! in order of share.
 //!
 //! # The score
 //!
@@ -18,12 +19,12 @@
 //! example the nitrogen of propylamine for a nucleophile and the C=O of
 //! acetone with sodium borohydride for a reduction. A rule on its
 //! reference sites, with its usual reagents, therefore has the score 0.
-//! A rule with no terms also has the score 0: it is as fast as the
-//! reference reaction of a scored rule.
+//! A rule with no terms also has the score 0, so the model treats it as
+//! equally fast as the reference reaction of a scored rule.
 //!
 //! - The nucleophile term is the estimate of Mayr's N that the site score
 //!   of [`mm_react::reactive_sites`] gives, times a typical sensitivity
-//!   (0.6), relative to propylamine.
+//!   (0.6), relative to the nitrogen of propylamine.
 //! - The steric term uses the substitution of each saturated carbon bonded
 //!   to the nucleophile. It separates the two nitrogens of
 //!   1,2-diaminopropane, which have the same site score.
@@ -42,9 +43,12 @@
 //! - for an electrophilic aromatic substitution, the directing effects of
 //!   the substituents of [`mm_react::substituents`], a steric term for
 //!   each ortho substituent, and the π-site score with a small weight;
-//! - for SN2 and E2, the steric hindrance at the carbon, the leaving group,
-//!   the substitution of the alkene (Zaitsev's rule, or Hofmann's rule for
-//!   a bulky base) and whether a β hydrogen can be anti-periplanar;
+//! - for SN2, the nucleophile term, the steric hindrance at the carbon and
+//!   the leaving group;
+//! - for E2, a base term (the nucleophile term minus 1), the leaving
+//!   group, the substitution of the alkene (Zaitsev's rule, or Hofmann's
+//!   rule for a bulky base) and whether a β hydrogen can be
+//!   anti-periplanar;
 //! - for a reduction, the electrophile score of the carbon of the C=O,
 //!   and a term for a strong hydride donor such as LiAlH₄. The term gives
 //!   the reduction of ethyl acetate with LiAlH₄ the score 0.
@@ -61,6 +65,8 @@
 //! retrosynthetic transform for routes. Each has the reagent roles that
 //! its forward rule needs, the usual reagents and the conditions.
 //! [`RuleSet::standard`] has the forward rule of each.
+//! [`PredictedCost`] uses the same rules to give a cost to each step of a
+//! route.
 //!
 //! A reagent that the reaction consumes and that has no specific role in
 //! [`mm_react::reagent`] is a molecule of the flask, not a reagent: HBr,

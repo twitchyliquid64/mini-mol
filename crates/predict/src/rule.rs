@@ -226,7 +226,7 @@ impl Need {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mm_react::Strength;
+    use mm_react::{Hardness, Strength};
 
     #[test]
     fn a_rule_must_name_classes_of_its_templates() {
@@ -261,5 +261,81 @@ mod tests {
             }
             .met_by(&[base])
         );
+    }
+
+    #[test]
+    fn a_base_need_is_met_by_a_base_of_at_least_its_strength() {
+        let base = |strength| ReagentRole::Base {
+            strength,
+            bulky: false,
+        };
+        let need = Need::Base(Strength::Moderate);
+        assert!(need.met_by(base(Strength::Moderate)));
+        assert!(need.met_by(base(Strength::Strong)));
+        assert!(!need.met_by(base(Strength::Weak)));
+    }
+
+    #[test]
+    fn a_bronsted_acid_need_is_met_by_an_acid_of_at_least_its_strength() {
+        let acid = |strength| ReagentRole::BronstedAcid { strength };
+        let need = Need::BronstedAcid(Strength::Strong);
+        assert!(need.met_by(acid(Strength::Strong)));
+        assert!(!need.met_by(acid(Strength::Moderate)));
+    }
+
+    #[test]
+    fn a_nucleophile_need_is_met_by_a_nucleophile_of_at_least_its_strength() {
+        let nucleophile = |strength| ReagentRole::Nucleophile {
+            strength,
+            hardness: Hardness::Hard,
+        };
+        let need = Need::Nucleophile(Strength::Strong);
+        assert!(need.met_by(nucleophile(Strength::Strong)));
+        assert!(!need.met_by(nucleophile(Strength::Moderate)));
+    }
+
+    #[test]
+    fn a_reductant_need_is_met_only_by_the_same_kind() {
+        let need = Need::Reductant(ReductantKind::Hydrogenation);
+        assert!(need.met_by(ReagentRole::Reductant(ReductantKind::Hydrogenation)));
+        assert!(!need.met_by(ReagentRole::Reductant(ReductantKind::DissolvingMetal)));
+    }
+
+    #[test]
+    fn a_need_is_not_met_by_a_role_of_another_kind() {
+        let strong_base = ReagentRole::Base {
+            strength: Strength::Strong,
+            bulky: false,
+        };
+        assert!(!Need::Nucleophile(Strength::Weak).met_by(strong_base));
+        assert!(!Need::BronstedAcid(Strength::Weak).met_by(strong_base));
+        assert!(
+            !Need::HydrideDonor(HydrideStrength::Weak)
+                .met_by(ReagentRole::Reductant(ReductantKind::Hydrogenation))
+        );
+        assert!(
+            !Need::Reductant(ReductantKind::Hydrogenation)
+                .met_by(ReagentRole::HydrideDonor(HydrideStrength::Strong))
+        );
+    }
+
+    #[test]
+    fn each_need_must_be_met_by_some_role() {
+        let requires = Requirements {
+            reagents: vec![
+                Need::Base(Strength::Strong),
+                Need::Nucleophile(Strength::Strong),
+            ],
+        };
+        let base = ReagentRole::Base {
+            strength: Strength::Strong,
+            bulky: false,
+        };
+        let nucleophile = ReagentRole::Nucleophile {
+            strength: Strength::Strong,
+            hardness: Hardness::Hard,
+        };
+        assert!(requires.met_by(&[base, nucleophile]));
+        assert!(!requires.met_by(&[base]));
     }
 }

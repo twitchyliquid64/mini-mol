@@ -13,6 +13,8 @@ use crate::score::{Perceived, Term, terms};
 
 /// The contents of a flask: the molecules that can react, the reagents
 /// and the conditions.
+///
+/// [`Flask::new`] makes a flask with the default conditions.
 #[derive(Debug, Clone, Copy)]
 pub struct Flask<'a> {
     /// The molecules that can react, in any order. A rule can use any of
@@ -21,8 +23,23 @@ pub struct Flask<'a> {
     pub molecules: &'a [&'a CheckedMolecule],
     /// The reagents. Their roles select the rules that run.
     pub reagents: &'a [&'a CheckedMolecule],
-    /// The conditions of the reaction.
+    /// The conditions of the reaction. [`predict`] does not use them yet.
     pub conditions: Conditions,
+}
+
+impl<'a> Flask<'a> {
+    /// Returns a flask with `molecules`, `reagents` and the default
+    /// conditions.
+    pub fn new(
+        molecules: &'a [&'a CheckedMolecule],
+        reagents: &'a [&'a CheckedMolecule],
+    ) -> Flask<'a> {
+        Flask {
+            molecules,
+            reagents,
+            conditions: Conditions::default(),
+        }
+    }
 }
 
 /// One possible outcome of a flask.
@@ -32,9 +49,9 @@ pub struct Prediction {
     pub reaction: Reaction,
     /// The name of the rule that gives the reaction.
     pub rule: &'static str,
-    /// The sum of the terms: an estimate of the log₁₀ of the relative
-    /// rate. A score can be compared only with the scores of the same
-    /// flask.
+    /// The sum of the terms: an estimate of the log₁₀ of the rate of the
+    /// reaction relative to the reaction of the same rule on its reference
+    /// sites. The crate documentation describes the scale.
     pub score: f64,
     /// The fraction of the product that this outcome gives, from 0 to 1:
     /// `10^score / Σ 10^score` over the outcomes of the flask.
@@ -64,7 +81,8 @@ impl Default for PredictOptions {
 /// A rule runs only if the reagents of the flask meet its
 /// [`Requirements`](crate::Requirements). Each rule runs on the molecules
 /// in any order ([`mm_rxn::Transform::run_unordered`]). If two rules give
-/// the same reaction, the outcome with the higher score is kept.
+/// the same reaction, the outcome with the higher score is kept. Outcomes
+/// with equal scores are in the order of their [`Reaction::key`].
 ///
 /// ```
 /// use mm_parse::smiles;
@@ -74,11 +92,8 @@ impl Default for PredictOptions {
 /// // hindered than the NH₂ on the CH.
 /// let diamine = smiles::molecule("NCC(C)N").unwrap();
 /// let acid = smiles::molecule("CC(=O)O").unwrap();
-/// let flask = Flask {
-///     molecules: &[&diamine, &acid],
-///     reagents: &[],
-///     conditions: Default::default(),
-/// };
+/// let molecules = [&diamine, &acid];
+/// let flask = Flask::new(&molecules, &[]);
 /// let predictions = predict(&flask, &RuleSet::standard(), PredictOptions::default());
 /// let first = &predictions[0];
 /// assert_eq!(first.rule, "amide coupling");
@@ -98,11 +113,11 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
         .filter(|rule| rule.requires().met_by(&roles))
         .flat_map(|rule| outcomes(rule, flask.molecules, &perceived))
         .collect();
-    // The higher score of two equal reactions comes first, and is kept.
-    // Scores that are equal after rounding are in the order of the key of
-    // their reactions. Without this rule, the order of two outcomes with
-    // equal scores depends on the last bits of the scores, which can
-    // differ between platforms.
+    // Sort by score, the highest first, so that the first outcome of each
+    // reaction has the highest score. Scores that are equal after rounding
+    // are in the order of the keys of their reactions. Without the
+    // rounding, the order of two outcomes with equal scores depends on the
+    // last bits of the scores, and these can differ between platforms.
     let mut keyed: Vec<(String, Prediction)> = found
         .into_iter()
         .map(|prediction| (prediction.reaction.key(), prediction))
@@ -115,8 +130,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
     let mut seen = HashSet::new();
     let found: Vec<Prediction> = keyed
         .into_iter()
-        .filter(|(key, _)| seen.insert(key.clone()))
-        .map(|(_, prediction)| prediction)
+        .filter_map(|(key, prediction)| seen.insert(key).then_some(prediction))
         .collect();
 
     let top = found.first().map_or(0.0, |best| best.score);
@@ -133,14 +147,15 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
         .collect()
 }
 
-/// Returns `score` rounded to a multiple of 10⁻⁹, so that two scores that
-/// differ only in their last bits are equal.
+/// Returns `score` in units of 10⁻⁹, rounded to an integer. Two scores
+/// that differ only in their last bits give the same value.
 fn rounded(score: f64) -> f64 {
     (score * 1e9).round()
 }
 
 /// Returns the outcomes of one rule, each with its score and terms. The
-/// shares are not yet known and are 0.
+/// share of each outcome is 0, because the shares need all the outcomes of
+/// the flask. [`predict`] sets them.
 fn outcomes<'a>(
     rule: &'a Rule,
     molecules: &'a [&'a CheckedMolecule],

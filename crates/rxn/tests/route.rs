@@ -1,11 +1,13 @@
 //! The search for a synthesis route, with a library of known reactions
 //! and with transforms.
 
+use std::cell::RefCell;
+
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_rxn::{
-    Cost, Reaction, ReactionLibrary, Route, RouteOptions, StepCost, Stock, Transform, TransformSet,
-    TransformSetError, routes, routes_with_cost,
+    Cost, Reaction, ReactionLibrary, Route, RouteOptions, StepCost, StepSource, Stock, Transform,
+    TransformSet, TransformSetError, routes, routes_with_cost,
 };
 
 fn stock(molecules: &[&str]) -> Stock {
@@ -288,5 +290,74 @@ fn a_step_that_is_not_feasible_is_not_used() {
 fn a_step_cost_is_at_least_one() {
     assert_eq!(Cost::of_step(0.5), None);
     assert_eq!(Cost::of_step(f64::NAN), None);
+    assert_eq!(Cost::of_step(f64::INFINITY), None);
     assert_eq!(Cost::of_step(1.0), Some(Cost::ONE));
+}
+
+#[test]
+fn a_cheaper_deeper_route_replaces_an_expensive_shorter_one() {
+    let costs = Costs {
+        expensive: key_of(ESTER[0]),
+        forbidden: String::new(),
+    };
+    let options = RouteOptions {
+        max_routes: 1,
+        ..RouteOptions::default()
+    };
+    let found = routes_with_cost(
+        &smiles::molecule("CC(=O)OCC").unwrap(),
+        &library(ESTER),
+        &costs,
+        &stock(&["CC(=O)O", "OCC", "CC(=O)Cl"]),
+        options,
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].depth(), 2);
+    assert_eq!(found[0].cost().value(), 2.0);
+}
+
+/// A step source that records the canonical SMILES of each molecule whose
+/// steps the search asks for.
+struct Recording {
+    library: ReactionLibrary,
+    asked: RefCell<Vec<String>>,
+}
+
+impl StepSource for Recording {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
+        self.asked
+            .borrow_mut()
+            .push(smiles::write_canonical(product));
+        self.library.steps(product)
+    }
+}
+
+/// Returns the molecules whose steps a search for ethyl acetate asks for,
+/// with at most `max_routes` routes.
+fn asked(max_routes: usize) -> Vec<String> {
+    let source = Recording {
+        library: library(ESTER),
+        asked: RefCell::new(Vec::new()),
+    };
+    let options = RouteOptions {
+        max_routes,
+        ..RouteOptions::default()
+    };
+    routes(
+        &smiles::molecule("CC(=O)OCC").unwrap(),
+        &source,
+        &stock(&["CC(=O)O", "OCC", "CC(=O)Cl"]),
+        options,
+    );
+    source.asked.into_inner()
+}
+
+#[test]
+fn the_search_stops_when_no_deeper_route_can_be_cheaper() {
+    // One step from the acid costs 1. With one route wanted, a route of
+    // depth 2 costs at least 2, so the search does not expand the
+    // anhydride.
+    let anhydride = smiles::write_canonical(&smiles::molecule("CC(=O)OC(C)=O").unwrap());
+    assert!(!asked(1).contains(&anhydride));
+    assert!(asked(2).contains(&anhydride));
 }
