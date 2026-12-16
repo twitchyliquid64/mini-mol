@@ -4,7 +4,7 @@ use mm_bio::{
     Anomer, Carbonyl, Chirality, Classification, Monosaccharide, RingForm, Saccharide, SugarName,
     classify, saccharides,
 };
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
 const ALPHA_GLUCOSE: &str = "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O)O)O)O)O";
@@ -13,10 +13,10 @@ const SUCROSE: &str =
 const LACTOSE: &str =
     "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]2[C@H](O[C@H]([C@@H]([C@H]2O)O)O)CO)O)O)O)O";
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 fn sugar(input: &str) -> Saccharide {

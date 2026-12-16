@@ -3,7 +3,9 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Ring};
+use mm_core::{
+    AtomId, AtomMap, AtomRef, BondOrder, CheckedMolecule, Element, Locants, Molecule, Ring,
+};
 
 use crate::RecogniseError;
 use crate::atoms::NucleotideAtom;
@@ -205,10 +207,8 @@ impl Chain<Nucleotide> {
 ///
 /// # Errors
 ///
-/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
-///   of any atom is unknown ([`Molecule::check_hydrogens`]).
-/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
-pub fn nucleic_acids(mol: &Molecule) -> Result<Vec<NucleicAcid>, RecogniseError> {
+/// Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn nucleic_acids(mol: &CheckedMolecule) -> Result<Vec<NucleicAcid>, RecogniseError> {
     crate::check(mol)?;
     Ok(find_nucleic_acids(mol))
 }

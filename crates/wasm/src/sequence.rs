@@ -9,7 +9,7 @@
 
 use mm_bio::build::{self, BuildError, Ends, NucleicOptions, PeptideOptions};
 use mm_bio::sequence::{AminoSequence, NucleicKind, NucleicSequence, SequenceError};
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 
 use crate::Json;
@@ -83,7 +83,7 @@ impl<'a> Sequence<'a> {
     }
 
     /// Builds the molecule of `letters`.
-    fn build(&self, letters: &str) -> Result<Molecule, Json> {
+    fn build(&self, letters: &str) -> Result<CheckedMolecule, Json> {
         let built = match self.kind {
             Kind::Peptide | Kind::CyclicPeptide => {
                 let sequence: AminoSequence =

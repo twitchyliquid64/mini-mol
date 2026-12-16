@@ -41,7 +41,7 @@ fn describe(mol: &CheckedMolecule) -> String {
     let mut line = |label: &str, value: String| {
         out += &format!("{label:<10}{value}\n");
     };
-    match mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count") {
+    match mm_bio::classify(mol).expect("the SMILES reader refuses a wildcard atom") {
         Classification::AminoAcid(residue) => {
             line("kind", "amino acid".to_owned());
             line("is", name(&residue));

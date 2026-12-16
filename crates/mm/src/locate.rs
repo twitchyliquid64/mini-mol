@@ -189,7 +189,7 @@ impl<U: Lettered> Named for Chain<U> {
 
 /// Returns `mol` as a chain, if it is a peptide or a nucleic acid.
 fn chain(mol: &CheckedMolecule) -> Option<Box<dyn Named>> {
-    match mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count") {
+    match mm_bio::classify(mol).expect("the SMILES reader refuses a wildcard atom") {
         Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
             Some(Box::new(Chain::lone(residue)))
         }

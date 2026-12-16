@@ -1,6 +1,6 @@
 //! Classifies a molecule by kind: [`classify`].
 
-use mm_core::{AtomRef, Element, Molecule};
+use mm_core::{AtomRef, CheckedMolecule, Element, Molecule};
 
 use crate::amino::find_peptides;
 use crate::lipid::find_lipid;
@@ -54,10 +54,8 @@ pub enum Classification {
 ///
 /// # Errors
 ///
-/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
-///   of any atom is unknown ([`Molecule::check_hydrogens`]).
-/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
-pub fn classify(mol: &Molecule) -> Result<Classification, RecogniseError> {
+/// Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn classify(mol: &CheckedMolecule) -> Result<Classification, RecogniseError> {
     crate::check(mol)?;
     Ok(find_classification(mol))
 }

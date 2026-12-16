@@ -36,8 +36,8 @@
 //! [`Component::unclear_bonds`] list those atoms and bonds.
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, AtomMap, BondError, BondId, BondOrder, BuildError, Element,
-    Hydrogens, KekuleError, Locants, Molecule, MoleculeBuilder,
+    AromaticOrder, Atom, AtomId, AtomMap, BondError, BondId, BondOrder, BuildError,
+    CheckedMolecule, Element, Hydrogens, KekuleError, Locants, Molecule, MoleculeBuilder,
 };
 use mm_space::{Conformer, Point3, Positions, StereoMismatch, perceive_stereo};
 use thiserror::Error;
@@ -49,7 +49,8 @@ use crate::cif::{self, Block, Row, Value};
 pub struct Component {
     id: String,
     name: Option<String>,
-    molecule: Molecule,
+    /// Every atom has a hydrogen count of zero, so the molecule is checked.
+    molecule: CheckedMolecule,
     /// The name of every atom, in the atom order of the molecule.
     names: Locants,
     leaving: AtomMap<bool>,
@@ -97,11 +98,19 @@ impl Component {
         self.name.as_deref()
     }
 
-    pub fn molecule(&self) -> &Molecule {
+    /// Returns the molecule. Every hydrogen is an explicit atom, so every
+    /// atom has a hydrogen count of zero.
+    pub fn molecule(&self) -> &CheckedMolecule {
         &self.molecule
     }
 
+    /// Returns the molecule and discards the check of the hydrogen counts.
     pub fn into_molecule(self) -> Molecule {
+        self.molecule.into_molecule()
+    }
+
+    /// Returns the molecule with its check of the hydrogen counts.
+    pub fn into_checked(self) -> CheckedMolecule {
         self.molecule
     }
 
@@ -418,6 +427,9 @@ fn read_component(block: &Block<'_>) -> Result<Component, Kind> {
         }
         None => (molecule, centres, double_bonds),
     };
+    let molecule = molecule
+        .checked()
+        .expect("every atom was added with a hydrogen count of zero");
 
     Ok(Component {
         id,

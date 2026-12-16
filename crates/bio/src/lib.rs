@@ -43,10 +43,10 @@
 //! neutral form.
 //!
 //! Hydrogens can be explicit or implicit, but every hydrogen count must
-//! be known. If any count is unknown, each function that recognises
-//! something returns [`RecogniseError::UnknownHydrogens`]. To give a
-//! hand-made molecule its counts, build it with
-//! [`Hydrogens::Infer`](mm_core::Hydrogens::Infer). These functions also
+//! be known, so each function that recognises something takes a
+//! [`CheckedMolecule`](mm_core::CheckedMolecule). To give a hand-made
+//! molecule its counts, build it with
+//! [`Hydrogens::Infer`](mm_core::Hydrogens::Infer). These functions
 //! refuse a molecule with a wildcard atom
 //! ([`RecogniseError::Wildcard`]).
 //!
@@ -71,10 +71,10 @@
 //!   This way does not look at the atoms, so it also works for a residue
 //!   that is not completely modelled.
 //! - **By the atoms.** [`peptides`] and [`nucleic_acids`] accept the
-//!   molecule of the structure, as for any other molecule. If a residue
+//!   molecule of the structure, as for any other molecule, after
+//!   [`Molecule::as_checked`](mm_core::Molecule::as_checked). If a residue
 //!   lacks atoms, the atom at the break has an unknown hydrogen count, and
-//!   the functions return [`RecogniseError::UnknownHydrogens`] with that
-//!   atom.
+//!   the check returns an [`UnknownHydrogens`](mm_core::UnknownHydrogens) error with that atom.
 //!
 //! # What the crate recognises
 //!
@@ -135,7 +135,7 @@
 //! - The crate does not recognise branched or hydroxy fatty acids, ether
 //!   lipids, sphingolipids, waxes or cardiolipin.
 
-use mm_core::{AtomId, Molecule, UnknownHydrogens};
+use mm_core::{AtomId, Molecule};
 
 mod amino;
 mod atoms;
@@ -168,10 +168,6 @@ pub use sugar::{
 /// examine a molecule.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RecogniseError {
-    /// The hydrogen count of one or more atoms is not known
-    /// ([`Molecule::check_hydrogens`]).
-    #[error(transparent)]
-    UnknownHydrogens(#[from] UnknownHydrogens),
     /// The molecule has a wildcard atom. A wildcard has no element, so the
     /// functions cannot compare it with the atoms of a residue, a sugar or
     /// a lipid. The value is the id of the first wildcard atom.
@@ -179,10 +175,9 @@ pub enum RecogniseError {
     Wildcard(AtomId),
 }
 
-/// Returns an error if `mol` has an unknown hydrogen count or a wildcard
-/// atom. Each recognition function calls this function first.
+/// Returns an error if `mol` has a wildcard atom. Each recognition
+/// function calls this function first.
 pub(crate) fn check(mol: &Molecule) -> Result<(), RecogniseError> {
-    mol.check_hydrogens()?;
     mol.atoms()
         .find(|atom| atom.is_wildcard())
         .map_or(Ok(()), |wildcard| {

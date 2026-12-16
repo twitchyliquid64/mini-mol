@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 
 use mm_algo::neutralise;
-use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, Element, Geometry, Molecule};
+use mm_core::{AtomId, AtomMap, AtomRef, BondOrder, CheckedMolecule, Element, Geometry, Molecule};
 
 use crate::RecogniseError;
 use crate::named::{Named, reference};
@@ -211,10 +211,8 @@ pub enum Lipid {
 ///
 /// # Errors
 ///
-/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
-///   of any atom is unknown ([`Molecule::check_hydrogens`]).
-/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
-pub fn lipid(mol: &Molecule) -> Result<Option<Lipid>, RecogniseError> {
+/// Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn lipid(mol: &CheckedMolecule) -> Result<Option<Lipid>, RecogniseError> {
     crate::check(mol)?;
     Ok(find_lipid(mol))
 }

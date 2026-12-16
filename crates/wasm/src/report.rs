@@ -158,7 +158,7 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         background: None,
         ..SvgStyle::default()
     };
-    let class = mm_bio::classify(mol).expect("SMILES states or infers every hydrogen count");
+    let class = mm_bio::classify(mol).expect("the SMILES reader refuses a wildcard atom");
     let numberings = ring_numberings(mol);
     let named = Named::new(mol, &class, &numberings);
     let formula = mol.formula();

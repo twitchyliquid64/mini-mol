@@ -36,7 +36,10 @@
 
 use std::collections::HashMap;
 
-use mm_core::{Atom, AtomId, AtomMap, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder};
+use mm_core::{
+    Atom, AtomId, AtomMap, BondOrder, CheckedMolecule, Element, Hydrogens, Molecule,
+    MoleculeBuilder,
+};
 use thiserror::Error;
 
 use crate::amino::{AminoAcid, CCap, End, NCap, Residue, Variant};
@@ -49,7 +52,8 @@ use crate::sequence::{AminoSequence, NucleicKind, NucleicSequence};
 /// A molecule built from a sequence, together with its chain.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Built<U> {
-    pub molecule: Molecule,
+    /// The molecule. Every atom has a known hydrogen count.
+    pub molecule: CheckedMolecule,
     /// The units of `molecule`, in the order of the sequence.
     pub chain: Chain<U>,
 }
@@ -328,9 +332,9 @@ pub fn peptide(
     }
 
     Ok(Built {
-        molecule: b
-            .build(Hydrogens::AsStated)
-            .expect("no aromatic bond is left open"),
+        molecule: b.build_checked(Hydrogens::AsStated).expect(
+            "no aromatic bond is left open, and each atom has the known count of its reference",
+        ),
         chain: Chain { units, cyclic },
     })
 }
@@ -454,9 +458,9 @@ pub fn nucleic_acid(
     }
 
     Ok(Built {
-        molecule: b
-            .build(Hydrogens::AsStated)
-            .expect("no aromatic bond is left open"),
+        molecule: b.build_checked(Hydrogens::AsStated).expect(
+            "no aromatic bond is left open, and each atom has the known count of its reference",
+        ),
         chain: Chain {
             units,
             cyclic: false,

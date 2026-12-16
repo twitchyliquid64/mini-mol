@@ -8,13 +8,13 @@ use mm_bio::{
     AminoAcid, AminoAtom, CCap, Chirality, End, NCap, Nucleobase, NucleotideAtom, Sugar, Unit,
     Variant, nucleic_acids, peptides, saccharides,
 };
-use mm_core::{Element, Matching, Molecule, StereoMatching};
+use mm_core::{CheckedMolecule, Element, Matching, StereoMatching};
 use mm_parse::smiles;
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 /// Returns a peptide of L-amino acids as SMILES. Each residue is the

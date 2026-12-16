@@ -4,7 +4,8 @@ use std::sync::OnceLock;
 
 use mm_algo::neutralise;
 use mm_core::{
-    AtomId, AtomMap, AtomRef, BondOrder, Element, Locants, Molecule, Neighbour, Winding,
+    AtomId, AtomMap, AtomRef, BondOrder, CheckedMolecule, Element, Locants, Molecule, Neighbour,
+    Winding,
 };
 
 use crate::RecogniseError;
@@ -924,10 +925,8 @@ impl Chain<Residue> {
 ///
 /// # Errors
 ///
-/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
-///   of any atom is unknown ([`Molecule::check_hydrogens`]).
-/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
-pub fn residues(mol: &Molecule) -> Result<Vec<Residue>, RecogniseError> {
+/// Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn residues(mol: &CheckedMolecule) -> Result<Vec<Residue>, RecogniseError> {
     crate::check(mol)?;
     Ok(find_residues(mol))
 }
@@ -996,10 +995,8 @@ pub(crate) fn find_residues(mol: &Molecule) -> Vec<Residue> {
 ///
 /// # Errors
 ///
-/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
-///   of any atom is unknown ([`Molecule::check_hydrogens`]).
-/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
-pub fn peptides(mol: &Molecule) -> Result<Vec<Peptide>, RecogniseError> {
+/// Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn peptides(mol: &CheckedMolecule) -> Result<Vec<Peptide>, RecogniseError> {
     crate::check(mol)?;
     Ok(find_peptides(mol))
 }

@@ -1,7 +1,9 @@
 //! Sugars: monosaccharides in open-chain or ring form, and the
 //! saccharides that glycosidic bonds form from them.
 
-use mm_core::{AtomId, AtomRef, BondOrder, Element, Molecule, Neighbour, Ring, Winding};
+use mm_core::{
+    AtomId, AtomRef, BondOrder, CheckedMolecule, Element, Molecule, Neighbour, Ring, Winding,
+};
 
 use crate::Chirality;
 use crate::RecogniseError;
@@ -298,10 +300,8 @@ impl Saccharide {
 ///
 /// # Errors
 ///
-/// - Returns [`RecogniseError::UnknownHydrogens`] if the hydrogen count
-///   of any atom is unknown ([`Molecule::check_hydrogens`]).
-/// - Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
-pub fn saccharides(mol: &Molecule) -> Result<Vec<Saccharide>, RecogniseError> {
+/// Returns [`RecogniseError::Wildcard`] if `mol` has a wildcard atom.
+pub fn saccharides(mol: &CheckedMolecule) -> Result<Vec<Saccharide>, RecogniseError> {
     crate::check(mol)?;
     Ok(find_saccharides(mol))
 }

@@ -17,7 +17,7 @@ fn read(input: &str) -> Molecule {
 }
 
 fn component(input: &str) -> Molecule {
-    ccd::parse(input).unwrap().remove(0).molecule().clone()
+    ccd::parse(input).unwrap().remove(0).into_molecule()
 }
 
 /// Checks that each molecule in `group` is the same molecule as every other

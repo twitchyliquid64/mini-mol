@@ -8,13 +8,16 @@ use mm_bio::{
     AminoAcid, CCap, Carbonyl, Chirality, Classification, End, FattyAcid, Lipid, NCap,
     Noncanonical, Residue, Sugar, Unit, Variant, classify, nucleic_acids, peptides, residues,
 };
-use mm_core::{Atom, AtomId, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder, Neighbour};
+use mm_core::{
+    Atom, AtomId, BondOrder, CheckedMolecule, Element, Hydrogens, Molecule, MoleculeBuilder,
+    Neighbour,
+};
 use mm_parse::smiles;
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 /// Returns the same molecule, represented in another way. Atom `i` becomes
@@ -94,7 +97,7 @@ type Order = Box<dyn Fn(usize) -> usize>;
 /// Returns each representation of `mol` that the tests compare, with a
 /// name for each. The representations differ in atom order, in explicit
 /// or implicit hydrogens, and include a round trip through SMILES.
-fn every_way(mol: &Molecule) -> Vec<(String, Molecule)> {
+fn every_way(mol: &Molecule) -> Vec<(String, CheckedMolecule)> {
     let n = mol.len();
     // A step that is coprime with n visits every atom.
     let gcd = |mut a: usize, mut b: usize| {
@@ -113,7 +116,10 @@ fn every_way(mol: &Molecule) -> Vec<(String, Molecule)> {
     for (name, order) in &orders {
         for explicit in [false, true] {
             let hydrogens = if explicit { "hydrogen atoms" } else { "counts" };
-            ways.push((format!("{name}, {hydrogens}"), held(mol, order, explicit)));
+            ways.push((
+                format!("{name}, {hydrogens}"),
+                held(mol, order, explicit).checked().unwrap(),
+            ));
         }
     }
     ways.push((
@@ -193,7 +199,7 @@ fn turned<T: Clone + std::fmt::Debug>(ring: &[T]) -> Vec<T> {
         .unwrap()
 }
 
-fn reading(mol: &Molecule) -> Reading {
+fn reading(mol: &CheckedMolecule) -> Reading {
     match classify(mol).unwrap() {
         Classification::AminoAcid(residue) => Reading::AminoAcid(facts(mol, &residue)),
         Classification::AminoAcidResidue(residue) => Reading::Residue(facts(mol, &residue)),
@@ -422,8 +428,8 @@ fn the_finders_agree_with_each_other() {
             }
         }
         // Removing the charges first changes only the charges.
-        let neutral = neutralise(&mol);
-        let letters = |mol: &Molecule| -> Vec<char> {
+        let neutral = neutralise(&mol).checked().unwrap();
+        let letters = |mol: &CheckedMolecule| -> Vec<char> {
             residues(mol).unwrap().iter().map(Residue::letter).collect()
         };
         assert_eq!(letters(&neutral), letters(&mol), "{input}");

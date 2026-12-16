@@ -7,7 +7,7 @@ mod common;
 use common::{fixture, library};
 use mm_bio::sequence::AminoSequence;
 use mm_bio::structure::Structure;
-use mm_bio::{AminoAcid, RecogniseError, peptides};
+use mm_bio::{AminoAcid, peptides};
 
 /// Returns crambin (PDB entry 1CRN), read with the components of the
 /// shared test library.
@@ -39,14 +39,14 @@ fn the_components_of_a_chain_give_the_sequence_that_the_molecule_has() {
         "TTCCPSIVARSNFNVCRLPGTPEAICATYTGCIIIPGATCPGDYAN"
     );
 
-    let [peptide] = &peptides(crambin.molecule()).unwrap()[..] else {
+    let [peptide] = &peptides(crambin.molecule().as_checked().unwrap()).unwrap()[..] else {
         panic!("crambin is one peptide");
     };
     assert_eq!(peptide.sequence(), from_components);
 }
 
 #[test]
-fn a_truncated_side_chain_stops_recognition_but_not_the_component_codes() {
+fn a_truncated_side_chain_cannot_be_checked_but_keeps_its_component_codes() {
     // Arginine 10 with no atom after its β carbon.
     let side = ["CG", "CD", "NE", "CZ", "NH1", "NH2"];
     let truncated = crambin_from(|line| {
@@ -60,10 +60,7 @@ fn a_truncated_side_chain_stops_recognition_but_not_the_component_codes() {
     let beta = truncated.atom(arginine.id(), "CB").unwrap();
 
     // The β carbon has lost a neighbour, so its hydrogen count is unknown.
-    let RecogniseError::UnknownHydrogens(unknown) = peptides(truncated.molecule()).unwrap_err()
-    else {
-        panic!("the only fault of the molecule is the unknown hydrogen count");
-    };
+    let unknown = truncated.molecule().as_checked().unwrap_err();
     assert_eq!(unknown.atoms(), [beta]);
 
     // The file still names the component of the residue.

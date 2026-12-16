@@ -82,9 +82,10 @@
 //!
 //! Functions that need every hydrogen count return
 //! [`UnknownHydrogens`](mm_core::UnknownHydrogens) for such a molecule.
-//! These include the recognition functions of this crate, which put it in
-//! [`RecogniseError::UnknownHydrogens`](crate::RecogniseError::UnknownHydrogens).
-//! To get the sequence of a chain that is not completely modelled, use the
+//! These include the recognition functions of this crate, which take a
+//! [`CheckedMolecule`](mm_core::CheckedMolecule). Use
+//! [`Molecule::as_checked`](mm_core::Molecule::as_checked) to check the
+//! molecule of a structure. To get the sequence of a chain that is not completely modelled, use the
 //! component of each residue ([`Residue::component`]) with
 //! [`AminoAcid::from_code`](crate::AminoAcid::from_code). The [`Chain`]
 //! and [`Residue`] of this module are tables of the names in the file.

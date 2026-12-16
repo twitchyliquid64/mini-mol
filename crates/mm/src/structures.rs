@@ -159,8 +159,11 @@ pub fn read(text: &str, format: Format, charge: i32) -> Result<(Vec<Entry>, Vec<
                     .atoms()
                     .map(|atom| component.atom_name(atom.id()).to_owned())
                     .collect();
-                let mut entry =
-                    Entry::new(component.id(), component.molecule().clone(), coordinates);
+                let mut entry = Entry::new(
+                    component.id(),
+                    component.molecule().as_molecule().clone(),
+                    coordinates,
+                );
                 entry.names = Some(names);
                 entries.push(entry);
             }

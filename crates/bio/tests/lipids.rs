@@ -1,7 +1,7 @@
 //! Lipids, recognised in molecules read from SMILES.
 
 use mm_bio::{Classification, FattyAcid, HeadGroup, Lipid, classify, lipid};
-use mm_core::{Geometry, Molecule};
+use mm_core::{CheckedMolecule, Geometry};
 use mm_parse::smiles;
 
 const PALMITIC: &str = "CCCCCCCCCCCCCCCC(=O)O";
@@ -9,10 +9,10 @@ const OLEIC: &str = r"CCCCCCCC/C=C\CCCCCCCC(=O)O";
 const CHOLESTEROL: &str =
     "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C";
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 fn fatty_acid(input: &str) -> FattyAcid {

@@ -6,13 +6,13 @@ use mm_bio::{
     AminoAcid, CCap, Chirality, Classification, End, NCap, Noncanonical, Nucleobase, SideChain,
     Sugar, Unit, Variant, classify, nucleic_acids, peptides, residues,
 };
-use mm_core::Molecule;
+use mm_core::CheckedMolecule;
 use mm_parse::{ccd, smiles};
 
-fn read(input: &str) -> Molecule {
+fn read(input: &str) -> CheckedMolecule {
     smiles::parse(input)
         .unwrap_or_else(|e| panic!("{input}: {e}"))
-        .into_molecule()
+        .into_checked()
 }
 
 /// A peptide of L-amino acids as SMILES, from its one-letter codes.
@@ -1169,41 +1169,6 @@ fn side_chains_fit_their_residues() {
 }
 
 #[test]
-fn nothing_is_recognised_where_hydrogens_are_not_known() {
-    use mm_bio::{RecogniseError, lipid, saccharides};
-    use mm_core::{Hydrogens, MoleculeBuilder};
-
-    // This molecule has the heavy atoms of glycine, with unspecified hydrogen
-    // counts.
-    let glycine = read("NCC(=O)O");
-    let mut b = MoleculeBuilder::new();
-    b.append(&glycine, |atom| {
-        Some(mm_core::Atom {
-            hydrogens: None,
-            ..*atom
-        })
-    });
-    let skeleton = b.clone().build(Hydrogens::AsStated).unwrap();
-    let every: Vec<_> = skeleton.atoms().map(|atom| atom.id()).collect();
-    let unknown = |error: RecogniseError| match error {
-        RecogniseError::UnknownHydrogens(unknown) => unknown.atoms().to_vec(),
-        other => panic!("expected unknown hydrogens, got {other}"),
-    };
-    assert_eq!(unknown(classify(&skeleton).unwrap_err()), every);
-    assert_eq!(unknown(residues(&skeleton).unwrap_err()), every);
-    assert_eq!(unknown(peptides(&skeleton).unwrap_err()), every);
-    assert_eq!(unknown(nucleic_acids(&skeleton).unwrap_err()), every);
-    assert_eq!(unknown(saccharides(&skeleton).unwrap_err()), every);
-    assert_eq!(unknown(lipid(&skeleton).unwrap_err()), every);
-
-    let inferred = b.build(Hydrogens::Infer).unwrap();
-    assert!(matches!(
-        classify(&inferred).unwrap(),
-        Classification::AminoAcid(_)
-    ));
-}
-
-#[test]
 fn nothing_is_recognised_in_a_molecule_with_a_wildcard() {
     use mm_bio::{RecogniseError, lipid, saccharides};
     use mm_core::{AtomKind, Hydrogens, MoleculeBuilder};
@@ -1223,7 +1188,7 @@ fn nothing_is_recognised_in_a_molecule_with_a_wildcard() {
             false => *atom,
         })
     });
-    let with_wildcard = b.build(Hydrogens::AsStated).unwrap();
+    let with_wildcard = b.build_checked(Hydrogens::AsStated).unwrap();
     let error = RecogniseError::Wildcard(hydroxyl);
     assert_eq!(classify(&with_wildcard).unwrap_err(), error);
     assert_eq!(residues(&with_wildcard).unwrap_err(), error);
