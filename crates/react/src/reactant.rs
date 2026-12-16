@@ -79,7 +79,6 @@ impl<'m> Reactant<'m> {
             self.molecule
                 .without_stereo(|_| true, |_| true)
                 .canonical_ranking()
-                .expect("a copy without stereo keeps the hydrogen counts")
         })
     }
 

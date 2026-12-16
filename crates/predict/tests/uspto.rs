@@ -278,11 +278,7 @@ fn rows() -> Vec<Row<'static>> {
 
 /// Returns the canonical SMILES of `molecule` with no stereo.
 fn flat(molecule: &CheckedMolecule) -> String {
-    let flat = molecule
-        .without_stereo(|_| true, |_| true)
-        .checked()
-        .unwrap();
-    smiles::write_canonical(&flat)
+    smiles::write_canonical(&molecule.without_stereo(|_| true, |_| true))
 }
 
 /// Returns the predictions of the flask of `row`, with no smallest share.

@@ -1,6 +1,6 @@
 //! Standardisation and tautomers for JavaScript: [`standardise`].
 
-use mm_core::{Molecule, UnknownHydrogens};
+use mm_core::{CheckedMolecule, Molecule, UnknownHydrogens};
 use mm_draw::SvgStyle;
 use mm_parse::smiles;
 use mm_standardise::{
@@ -100,12 +100,12 @@ pub fn standardise(input: &str) -> Json {
 fn tautomer_list(molecule: &Molecule, options: StandardiseOptions) -> Json {
     let found = tautomers(molecule, options).expect(KNOWN);
     let canonical = found.canonical();
-    let mut rows: Vec<(bool, i32, String, &Molecule)> = found
+    let mut rows: Vec<(bool, i32, String, &CheckedMolecule)> = found
         .molecules()
         .iter()
         .zip(found.scores())
         .map(|(tautomer, &score)| {
-            let smiles = smiles::write_canonical(tautomer.as_checked().expect(KNOWN));
+            let smiles = smiles::write_canonical(tautomer);
             (std::ptr::eq(tautomer, canonical), score, smiles, tautomer)
         })
         .collect();

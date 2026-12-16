@@ -4,8 +4,8 @@
 use std::borrow::Borrow;
 use std::ops::Deref;
 
-use crate::Molecule;
 use crate::molecule::UnknownHydrogens;
+use crate::{AtomId, BondId, Molecule};
 
 /// A molecule in which the implicit hydrogen count ([`Atom::hydrogens`])
 /// of each atom is known.
@@ -86,6 +86,17 @@ impl CheckedMolecule {
     pub fn into_molecule(self) -> Molecule {
         self.0
     }
+
+    /// Returns a copy of the molecule without some of its stereo
+    /// configurations. See [`Molecule::without_stereo`]. The hydrogen
+    /// counts do not change, so the copy is also checked.
+    pub fn without_stereo(
+        &self,
+        centre: impl Fn(AtomId) -> bool,
+        bond: impl Fn(BondId) -> bool,
+    ) -> CheckedMolecule {
+        CheckedMolecule(self.0.without_stereo(centre, bond))
+    }
 }
 
 impl Deref for CheckedMolecule {
@@ -150,6 +161,21 @@ mod tests {
         assert_eq!(
             CheckedMolecule::try_from(skeleton).unwrap_err().atoms(),
             [carbon]
+        );
+    }
+
+    #[test]
+    fn a_checked_molecule_without_stereo_is_the_molecule_without_stereo() {
+        let mut b = MoleculeBuilder::new();
+        let carbon = b.add_atom(Element::Carbon);
+        let oxygen = b.add_atom(Element::Oxygen);
+        b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+        let methanol = b.build(Hydrogens::Infer).unwrap();
+
+        let checked = methanol.as_checked().unwrap();
+        assert_eq!(
+            checked.without_stereo(|_| true, |_| true).as_molecule(),
+            &methanol.without_stereo(|_| true, |_| true)
         );
     }
 

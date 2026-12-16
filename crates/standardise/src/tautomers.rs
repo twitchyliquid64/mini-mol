@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
 use mm_core::{
-    AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, Hydrogens, Molecule,
-    MoleculeBuilder, RingSystemId, UnknownHydrogens,
+    AromaticOrder, Atom, AtomId, AtomMap, BondEdit, BondMap, BondOrder, CheckedMolecule, Hydrogens,
+    Molecule, MoleculeBuilder, RingSystemId, UnknownHydrogens,
 };
 use mm_parse::{smarts, smiles};
 use mm_query::{
@@ -15,7 +15,7 @@ use mm_query::{
 
 use crate::StandardiseOptions;
 use crate::data::tautomers::{TRANSFORMS, Transform};
-use crate::score::tautomer_score;
+use crate::score::checked_tautomer_score;
 
 /// The transforms of [`TRANSFORMS`], in the same order.
 static COMPILED: LazyLock<Vec<Compiled>> =
@@ -110,7 +110,7 @@ impl Compiled {
     ///
     /// A transform that states bond orders or charges can change the
     /// valence and the number of double bonds of the atoms of `found`.
-    fn apply(&self, target: &Target<'_>, found: &Match) -> Option<Molecule> {
+    fn apply(&self, target: &Target<'_>, found: &Match) -> Option<CheckedMolecule> {
         let molecule = target.molecule();
         let path = found.atoms();
         let (&first, &last) = (path.first()?, path.last()?);
@@ -168,7 +168,11 @@ impl Compiled {
             },
         );
         // The build fails only if the open bonds have no Kekulé form.
-        let product = builder.build(Hydrogens::AsStated).ok()?;
+        let product = builder
+            .build(Hydrogens::AsStated)
+            .ok()?
+            .checked()
+            .expect("each atom has the known count of the target, changed by one");
 
         let valence = |of: &Molecule, id: AtomId| {
             let atom = of.atom(id);
@@ -285,7 +289,7 @@ pub enum TautomerSearch {
 /// The result of [`tautomers`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tautomers {
-    molecules: Vec<Molecule>,
+    molecules: Vec<CheckedMolecule>,
     /// The score of each molecule of `molecules`.
     scores: Vec<i32>,
     /// The position of the canonical tautomer in `molecules`.
@@ -297,12 +301,12 @@ impl Tautomers {
     /// Returns the tautomers, in the order of their canonical SMILES. The
     /// list has at least one molecule. The atoms of each tautomer have the
     /// ids of the atoms of the input.
-    pub fn molecules(&self) -> &[Molecule] {
+    pub fn molecules(&self) -> &[CheckedMolecule] {
         &self.molecules
     }
 
     /// Returns the tautomers, as [`molecules`](Self::molecules) does.
-    pub fn into_molecules(self) -> Vec<Molecule> {
+    pub fn into_molecules(self) -> Vec<CheckedMolecule> {
         self.molecules
     }
 
@@ -320,7 +324,7 @@ impl Tautomers {
     /// If the search stopped at a limit, the result is the best of the
     /// tautomers that were found. It can depend on the tautomer that the
     /// search started from.
-    pub fn canonical(&self) -> &Molecule {
+    pub fn canonical(&self) -> &CheckedMolecule {
         &self.molecules[self.canonical]
     }
 
@@ -335,7 +339,7 @@ impl Tautomers {
 /// stereo configurations, so its molecules have none.
 struct Search {
     /// The tautomers that were found, by canonical SMILES.
-    found: BTreeMap<String, Molecule>,
+    found: BTreeMap<String, CheckedMolecule>,
     /// The first and the last atom of each transform that was applied.
     moved: AtomMap<bool>,
     /// The bonds of each transform that was applied.
@@ -358,7 +362,7 @@ impl Search {
         options: StandardiseOptions,
     ) -> Result<Vec<String>, TautomerSearch> {
         let current = self.found[name].clone();
-        let target = Target::new(current.as_checked().expect("the hydrogen counts are known"));
+        let target = Target::new(&current);
         // Two maps to the same atoms can move the hydrogen in two
         // directions, so every map is tried.
         let every_map = MatchOptions {
@@ -389,9 +393,7 @@ impl Search {
                 for &bond in found.bonds() {
                     self.changed[bond] = true;
                 }
-                let name = smiles::write_canonical(
-                    product.as_checked().expect("the hydrogen counts are known"),
-                );
+                let name = smiles::write_canonical(&product);
                 if !self.found.contains_key(&name) {
                     self.found.insert(name.clone(), product);
                     new.push(name);
@@ -445,9 +447,9 @@ pub fn tautomers(
     molecule: &Molecule,
     options: StandardiseOptions,
 ) -> Result<Tautomers, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_molecule();
+    let folded = molecule.fold_hydrogens()?.into_checked();
     let start = folded.without_stereo(|_| true, |_| true);
-    let name = smiles::write_canonical(start.as_checked().expect("the hydrogen counts are known"));
+    let name = smiles::write_canonical(&start);
     let mut search = Search {
         moved: AtomMap::new(&start, false),
         changed: BondMap::new(&start, false),
@@ -474,29 +476,21 @@ pub fn tautomers(
         round = next;
     }
 
-    let mut molecules: Vec<(String, Molecule)> = search
+    let mut molecules: Vec<(String, CheckedMolecule)> = search
         .found
         .values()
         .map(|tautomer| {
             let with_stereo = with_stereo_of(&folded, tautomer)
                 .without_stereo(|atom| search.moved[atom], |bond| search.changed[bond]);
-            let name = smiles::write_canonical(
-                with_stereo
-                    .as_checked()
-                    .expect("the hydrogen counts are known"),
-            );
-            (name, with_stereo)
+            (smiles::write_canonical(&with_stereo), with_stereo)
         })
         .collect();
     molecules.sort_by(|(a, _), (b, _)| a.cmp(b));
-    let molecules: Vec<Molecule> = molecules
+    let molecules: Vec<CheckedMolecule> = molecules
         .into_iter()
         .map(|(_, molecule)| molecule)
         .collect();
-    let scores: Vec<i32> = molecules
-        .iter()
-        .map(|tautomer| tautomer_score(tautomer).expect("the hydrogen counts are known"))
-        .collect();
+    let scores: Vec<i32> = molecules.iter().map(checked_tautomer_score).collect();
     // Select the tautomer with the highest score. If two scores are equal,
     // select the tautomer with more stereo configurations. The tautomers
     // are in the order of their SMILES, and `rev` makes `max_by_key` return
@@ -554,13 +548,18 @@ pub fn canonical_tautomer(
     molecule: &Molecule,
     options: StandardiseOptions,
 ) -> Result<Molecule, UnknownHydrogens> {
-    Ok(tautomers(molecule, options)?.canonical().clone())
+    let Tautomers {
+        mut molecules,
+        canonical,
+        ..
+    } = tautomers(molecule, options)?;
+    Ok(molecules.swap_remove(canonical).into_molecule())
 }
 
 /// Returns `tautomer` with the stereo configurations of `source` that are
 /// still valid. `tautomer` has the atoms and the bonds of `source` with
 /// other hydrogen counts, charges and bond orders.
-fn with_stereo_of(source: &Molecule, tautomer: &Molecule) -> Molecule {
+fn with_stereo_of(source: &CheckedMolecule, tautomer: &CheckedMolecule) -> CheckedMolecule {
     let mut builder = MoleculeBuilder::new();
     builder.append_with(
         source,
@@ -570,6 +569,8 @@ fn with_stereo_of(source: &Molecule, tautomer: &Molecule) -> Molecule {
     builder
         .build(Hydrogens::AsStated)
         .expect("the atoms and the bonds are those of a valid molecule")
+        .checked()
+        .expect("the atoms are those of a checked molecule")
 }
 
 #[cfg(test)]
@@ -585,7 +586,7 @@ mod tests {
         found(input, StandardiseOptions::default())
             .molecules()
             .iter()
-            .map(|tautomer| smiles::write_canonical(tautomer.as_checked().unwrap()))
+            .map(smiles::write_canonical)
             .collect()
     }
 
