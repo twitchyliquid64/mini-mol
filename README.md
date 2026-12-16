@@ -974,9 +974,9 @@ let amide = Transform::parse("[C:1](=[O:2])[OH].[NX3;H2,H1;!$(NC=O):3]>>[C:1](=[
 let (acid, amine) = (read("CC(=O)O"), read("NCc1ccccc1"));
 let outcomes: Vec<_> = amide.run(&[&acid, &amine]).unwrap().collect();
 assert_eq!(outcomes.len(), 1);
-assert_eq!(outcomes[0].products()[0].canonical_smiles(), "CC(=O)NCc1ccccc1");
+assert_eq!(outcomes[0].reaction().products()[0].canonical_smiles(), "CC(=O)NCc1ccccc1");
 // Each outcome is a reaction with atom maps, so it has a centre.
-assert_eq!(outcomes[0].centre().atoms().len(), 2);
+assert_eq!(outcomes[0].reaction().centre().atoms().len(), 2);
 
 // The transform, reversed, finds how to make a molecule from a stock.
 let transforms = TransformSet::forward(&[amide]).unwrap();

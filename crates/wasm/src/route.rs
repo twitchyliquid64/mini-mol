@@ -218,7 +218,7 @@ impl StepSource for NamedSteps {
                 transform
                     .run(&[product])
                     .expect("each transform has one reactant template")
-                    .map(move |outcome| (*named, outcome.reversed()))
+                    .map(move |outcome| (*named, outcome.into_reaction().reversed()))
             })
             .collect();
         let mut made_by = self.made_by.borrow_mut();
@@ -423,6 +423,7 @@ mod tests {
         transform
             .run(&[&product])
             .unwrap()
+            .map(mm_rxn::Outcome::into_reaction)
             .map(|outcome| {
                 let mut keys: Vec<String> = outcome
                     .products()

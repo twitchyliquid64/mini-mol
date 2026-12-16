@@ -169,6 +169,7 @@ fn outcomes(pattern: &str, reactants: &[String], mapped: bool) -> Result<String,
     let lines: Vec<String> = transform
         .run(&refs)
         .map_err(|e| e.to_string())?
+        .map(mm_rxn::Outcome::into_reaction)
         .map(|outcome| {
             if mapped {
                 outcome.to_canonical_smiles()

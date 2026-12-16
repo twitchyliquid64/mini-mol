@@ -81,6 +81,7 @@ fn run(smarts: &str, reactants: &str) -> String {
         .map(|outcome| {
             // The atom maps are not compared.
             let products: Vec<String> = outcome
+                .reaction()
                 .products()
                 .iter()
                 .map(|p| smiles::write(p.molecule()))

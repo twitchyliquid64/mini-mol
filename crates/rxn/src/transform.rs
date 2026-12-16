@@ -60,7 +60,7 @@ use mm_core::{
 use mm_parse::smarts::{self, ReactionSmarts};
 use mm_query::{
     AtomPrimitive, BondPrimitive, Expr, Match, MatchOptions, Query, QueryAtomId, QueryNeighbour,
-    Target, Uniqueness,
+    Stereo, Target, Uniqueness,
 };
 use thiserror::Error;
 
@@ -219,7 +219,7 @@ enum DoubleBondRule {
 /// let amine = smiles::molecule("NCC")?;
 /// let outcomes: Vec<_> = amide.run(&[&acid, &amine])?.collect();
 /// assert_eq!(outcomes.len(), 1);
-/// assert_eq!(outcomes[0].products()[0].canonical_smiles(), "CCNC(C)=O");
+/// assert_eq!(outcomes[0].reaction().products()[0].canonical_smiles(), "CCNC(C)=O");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -498,7 +498,9 @@ impl Transform {
     /// Runs the transform on `reactants`: one molecule for each reactant
     /// template, in the order of the templates.
     ///
-    /// Returns each outcome as a [`Reaction`]. Its reactants are the given
+    /// Returns each [`Outcome`]: a [`Reaction`] and the input atom that
+    /// each template atom with a class matched. The reactants of the
+    /// reaction are the given
     /// molecules, and its products are the molecules that the transform
     /// makes. Each atom of a reactant has an atom map, and a product atom
     /// that comes from a reactant has the atom map of that atom. A new
@@ -529,25 +531,98 @@ impl Transform {
             .iter()
             .map(|molecule| Target::new(molecule))
             .collect();
-        let options = MatchOptions {
-            uniqueness: Uniqueness::Mapping,
-            ..MatchOptions::default()
-        };
         let matches: Vec<Vec<Match>> = self
             .reactants
             .iter()
             .zip(&targets)
-            .map(|(query, target)| query.matches(target, options).collect())
+            .map(|(query, target)| query.matches(target, EVERY_MAP).collect())
             .collect();
-        let exhausted = matches.iter().any(Vec::is_empty);
-        Ok(Outcomes {
-            transform: self,
-            targets,
-            position: vec![0; matches.len()],
-            matches,
-            exhausted,
-            seen: HashSet::new(),
-        })
+        let molecules = (0..reactants.len()).collect();
+        Ok(Outcomes::new(self, targets, matches, molecules))
+    }
+
+    /// Runs the transform on the molecules of a flask, in any order.
+    ///
+    /// The method tries each assignment of distinct molecules to the
+    /// reactant templates, and runs the transform on each assignment as
+    /// [`run`](Self::run) does. `molecules` can hold more molecules than
+    /// the transform has templates. One molecule is not used for two
+    /// templates: for a reaction of a molecule with itself, give the
+    /// molecule two times.
+    ///
+    /// The [`MatchedAtom::molecule`] of an outcome is a position in
+    /// `molecules`. An outcome with the same [`Reaction::key`] as an
+    /// earlier outcome is omitted. The assignments are in lexicographic
+    /// order of the positions of their molecules. If `molecules` has fewer
+    /// molecules than the transform has templates, there is no outcome.
+    ///
+    /// ```
+    /// use mm_parse::smiles;
+    /// use mm_rxn::Transform;
+    ///
+    /// let amide = Transform::parse("[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]")?;
+    /// let amine = smiles::molecule("NCC")?;
+    /// let acid = smiles::molecule("CC(=O)O")?;
+    /// let outcomes: Vec<_> = amide.run_unordered(&[&amine, &acid]).collect();
+    /// assert_eq!(outcomes.len(), 1);
+    /// let nitrogen = outcomes[0].atom_of(3).unwrap();
+    /// assert_eq!((nitrogen.molecule, nitrogen.atom.index()), (0, 0));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn run_unordered<'a>(
+        &'a self,
+        molecules: &[&'a CheckedMolecule],
+    ) -> impl Iterator<Item = Outcome> + 'a {
+        let targets: Vec<Target<'a>> = molecules
+            .iter()
+            .map(|molecule| Target::new(molecule))
+            .collect();
+        // The matches of each template in each molecule.
+        let matches: Vec<Vec<Vec<Match>>> = self
+            .reactants
+            .iter()
+            .map(|query| {
+                targets
+                    .iter()
+                    .map(|target| query.matches(target, EVERY_MAP).collect())
+                    .collect()
+            })
+            .collect();
+        let mut seen = HashSet::new();
+        assignments(molecules.len(), self.reactants.len())
+            .into_iter()
+            .flat_map(move |chosen| {
+                let assigned = chosen.iter().map(|&m| targets[m].clone()).collect();
+                let found = chosen
+                    .iter()
+                    .zip(&matches)
+                    .map(|(&m, by_molecule)| by_molecule[m].clone())
+                    .collect();
+                Outcomes::new(self, assigned, found, chosen)
+            })
+            .filter(move |outcome| seen.insert(outcome.reaction.key()))
+    }
+
+    /// Returns the input atom that each template atom with a class matches,
+    /// for one match of each reactant template. `molecules` gives the
+    /// position of the molecule of each template.
+    fn matched_atoms(&self, found: &[&Match], molecules: &[usize]) -> Vec<MatchedAtom> {
+        self.reactants
+            .iter()
+            .zip(found)
+            .zip(molecules)
+            .enumerate()
+            .flat_map(|(template, ((query, found), &molecule))| {
+                query.atoms().filter_map(move |atom| {
+                    query.atom_class(atom).map(|class| MatchedAtom {
+                        class,
+                        template,
+                        molecule,
+                        atom: found[atom],
+                    })
+                })
+            })
+            .collect()
     }
 
     /// Returns the outcome for one match of each reactant template, or
@@ -1059,12 +1134,90 @@ fn carried_reference(
     }
 }
 
-/// The iterator that [`Transform::run`] returns: each outcome as a
-/// [`Reaction`].
+/// Every match: each map of the pattern, because two maps to the same
+/// atoms can give different results.
+const EVERY_MAP: MatchOptions = MatchOptions {
+    uniqueness: Uniqueness::Mapping,
+    stereo: Stereo::Ignored,
+    limit: None,
+};
+
+/// Returns each sequence of `length` distinct numbers below `count`, in
+/// lexicographic order.
+fn assignments(count: usize, length: usize) -> Vec<Vec<usize>> {
+    (0..length).fold(vec![Vec::new()], |partial, _| {
+        partial
+            .into_iter()
+            .flat_map(|chosen: Vec<usize>| {
+                (0..count)
+                    .filter(|next| !chosen.contains(next))
+                    .map(|next| chosen.iter().copied().chain([next]).collect())
+                    .collect::<Vec<Vec<usize>>>()
+            })
+            .collect()
+    })
+}
+
+/// An atom of an input molecule that a reactant template atom with a
+/// class matched in an [`Outcome`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MatchedAtom {
+    /// The class of the template atom, as `3` in `[N:3]`.
+    pub class: u32,
+    /// The position of the reactant template.
+    pub template: usize,
+    /// The position of the input molecule in the slice given to
+    /// [`Transform::run`] or [`Transform::run_unordered`].
+    pub molecule: usize,
+    /// The atom of the input molecule.
+    pub atom: AtomId,
+}
+
+/// One result of a transform: the reaction, and the input atom that each
+/// reactant template atom with a class matched.
+///
+/// The atom maps of the reaction are the positions of the input atoms, so
+/// they do not give the classes of the templates. Use
+/// [`atom_of`](Self::atom_of) to find the atom of a class.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outcome {
+    reaction: Reaction,
+    matched: Vec<MatchedAtom>,
+}
+
+impl Outcome {
+    /// Returns the reaction.
+    pub fn reaction(&self) -> &Reaction {
+        &self.reaction
+    }
+
+    /// Returns the reaction and discards the matched atoms.
+    pub fn into_reaction(self) -> Reaction {
+        self.reaction
+    }
+
+    /// Returns the matched atoms, in the order of the templates and of
+    /// their atoms.
+    pub fn matched(&self) -> &[MatchedAtom] {
+        &self.matched
+    }
+
+    /// Returns the atom that the template atom with class `class` matched.
+    pub fn atom_of(&self, class: u32) -> Option<MatchedAtom> {
+        self.matched
+            .iter()
+            .copied()
+            .find(|found| found.class == class)
+    }
+}
+
+/// The iterator that [`Transform::run`] returns: each [`Outcome`].
 #[derive(Debug)]
 pub struct Outcomes<'a> {
     transform: &'a Transform,
     targets: Vec<Target<'a>>,
+    /// The position of the input molecule of each template.
+    molecules: Vec<usize>,
     /// Every match of each reactant template.
     matches: Vec<Vec<Match>>,
     /// The match of each template for the next outcome.
@@ -1074,7 +1227,25 @@ pub struct Outcomes<'a> {
     seen: HashSet<String>,
 }
 
-impl Outcomes<'_> {
+impl<'a> Outcomes<'a> {
+    fn new(
+        transform: &'a Transform,
+        targets: Vec<Target<'a>>,
+        matches: Vec<Vec<Match>>,
+        molecules: Vec<usize>,
+    ) -> Outcomes<'a> {
+        let exhausted = matches.iter().any(Vec::is_empty);
+        Outcomes {
+            transform,
+            targets,
+            molecules,
+            position: vec![0; matches.len()],
+            matches,
+            exhausted,
+            seen: HashSet::new(),
+        }
+    }
+
     /// Moves to the next set of matches. The last template varies fastest.
     fn advance(&mut self) {
         for (position, matches) in self.position.iter_mut().zip(&self.matches).rev() {
@@ -1089,9 +1260,9 @@ impl Outcomes<'_> {
 }
 
 impl Iterator for Outcomes<'_> {
-    type Item = Reaction;
+    type Item = Outcome;
 
-    fn next(&mut self) -> Option<Reaction> {
+    fn next(&mut self) -> Option<Outcome> {
         while !self.exhausted {
             let found: Vec<&Match> = self
                 .matches
@@ -1099,16 +1270,17 @@ impl Iterator for Outcomes<'_> {
                 .zip(&self.position)
                 .map(|(matches, &position)| &matches[position])
                 .collect();
-            let outcome = self.transform.apply(&self.targets, &found);
+            let reaction = self.transform.apply(&self.targets, &found);
+            let matched = self.transform.matched_atoms(&found, &self.molecules);
             self.advance();
-            if let Some(outcome) = outcome {
-                let key: Vec<String> = outcome
+            if let Some(reaction) = reaction {
+                let key: Vec<String> = reaction
                     .products()
                     .iter()
                     .map(Species::canonical_smiles)
                     .collect();
                 if self.seen.insert(key.join(".")) {
-                    return Some(outcome);
+                    return Some(Outcome { reaction, matched });
                 }
             }
         }

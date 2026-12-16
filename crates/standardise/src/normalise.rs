@@ -157,6 +157,7 @@ fn apply_once(molecule: &Molecule, rule: &Transform) -> Option<(String, Molecule
         .expect("the rule has one reactant template")
         .map(|outcome| {
             let product = outcome
+                .into_reaction()
                 .into_products()
                 .into_iter()
                 .next()

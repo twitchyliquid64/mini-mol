@@ -137,7 +137,7 @@ impl StepSource for TransformSet {
                 transform
                     .run(&[product])
                     .expect("the transform has one reactant template")
-                    .map(Reaction::reversed)
+                    .map(|outcome| outcome.into_reaction().reversed())
                     .collect::<Vec<Reaction>>()
             })
             .collect()

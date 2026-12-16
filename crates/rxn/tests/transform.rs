@@ -22,6 +22,7 @@ fn run(smarts: &str, reactants: &[&str]) -> Vec<String> {
         .unwrap()
         .map(|outcome| {
             let products: Vec<String> = outcome
+                .reaction()
                 .products()
                 .iter()
                 .map(|p| p.canonical_smiles())
@@ -259,10 +260,10 @@ fn an_outcome_is_a_reaction_with_atom_maps() {
     let ethanol = smiles::molecule("CCO").unwrap();
     let outcome = transform.run(&[&ethanol]).unwrap().next().unwrap();
     assert_eq!(
-        outcome.to_smiles(),
+        outcome.reaction().to_smiles(),
         "[CH3:1][CH2:2][OH:3]>>[CH3:1][CH2:2]Br"
     );
-    let centre = outcome.centre();
+    let centre = outcome.reaction().centre();
     assert_eq!(centre.atoms(), [MapNumber::new(2).unwrap()]);
 }
 
@@ -308,7 +309,7 @@ fn a_transform_is_reversed_if_its_reactant_side_can_be_built() {
     let outcomes: Vec<String> = retro
         .run(&[&amide])
         .unwrap()
-        .map(|o| o.reversed().key())
+        .map(|o| o.into_reaction().reversed().key())
         .collect();
     assert_eq!(outcomes, ["CC(=O)O.CCN>>CCNC(C)=O"]);
     assert!(transform("[C:1][F,Cl]>>[C:1]O").reversed().is_err());
@@ -333,4 +334,84 @@ fn a_changed_aromatic_ring_gets_a_new_kekule_form() {
         ),
         [canonical("CN(C)c1ccccn1")]
     );
+}
+
+#[test]
+fn an_outcome_records_the_atom_of_each_class() {
+    // 1,2-Diaminopropane has two NH2 groups, so the coupling has two
+    // outcomes. Each outcome records the nitrogen that it acylated.
+    let transform = transform("[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]");
+    let acid = smiles::molecule("CC(=O)O").unwrap();
+    let diamine = smiles::molecule("NCC(C)N").unwrap();
+    let nitrogens: Vec<(usize, usize)> = transform
+        .run(&[&acid, &diamine])
+        .unwrap()
+        .map(|outcome| {
+            let found = outcome.atom_of(3).unwrap();
+            (found.molecule, found.atom.index())
+        })
+        .collect();
+    assert_eq!(nitrogens.len(), 2);
+    assert!(nitrogens.contains(&(1, 0)));
+    assert!(nitrogens.contains(&(1, 4)));
+}
+
+#[test]
+fn an_outcome_lists_only_the_atoms_with_a_class() {
+    let transform = transform("[C:1][OH]>>[C:1]Br");
+    let ethanol = smiles::molecule("CCO").unwrap();
+    let outcome = transform.run(&[&ethanol]).unwrap().next().unwrap();
+    let matched: Vec<(u32, usize, usize)> = outcome
+        .matched()
+        .iter()
+        .map(|found| (found.class, found.template, found.atom.index()))
+        .collect();
+    assert_eq!(matched, [(1, 0, 1)]);
+    assert_eq!(outcome.atom_of(2), None);
+}
+
+/// Returns the reaction key of each outcome of `run_unordered`.
+fn unordered(smarts: &str, flask: &[&str]) -> Vec<String> {
+    let transform = transform(smarts);
+    let molecules: Vec<CheckedMolecule> = flask
+        .iter()
+        .map(|input| smiles::molecule(input).unwrap())
+        .collect();
+    let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
+    transform
+        .run_unordered(&refs)
+        .map(|outcome| outcome.reaction().key())
+        .collect()
+}
+
+#[test]
+fn an_unordered_run_does_not_depend_on_the_order_of_the_flask() {
+    let amide = "[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]";
+    let expected = ["CC(=O)O.CCN>>CCNC(C)=O"];
+    assert_eq!(unordered(amide, &["CC(=O)O", "NCC"]), expected);
+    assert_eq!(unordered(amide, &["NCC", "CC(=O)O"]), expected);
+}
+
+#[test]
+fn a_flask_can_hold_molecules_that_do_not_react() {
+    let amide = "[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]";
+    assert_eq!(
+        unordered(amide, &["O", "NCC", "ClCCl", "CC(=O)O"]),
+        ["CC(=O)O.CCN>>CCNC(C)=O"]
+    );
+}
+
+#[test]
+fn one_molecule_is_not_used_for_two_templates() {
+    let coupling = "[C:1]Br.[C:2]Br>>[C:1][C:2]";
+    assert!(unordered(coupling, &["CBr"]).is_empty());
+    // The two assignments of two equal molecules give one reaction.
+    assert_eq!(unordered(coupling, &["CBr", "CBr"]), ["CBr.CBr>>CC"]);
+}
+
+#[test]
+fn a_flask_with_too_few_molecules_has_no_outcome() {
+    let amide = "[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]";
+    assert!(unordered(amide, &["CC(=O)O"]).is_empty());
+    assert!(unordered(amide, &[]).is_empty());
 }

@@ -87,6 +87,7 @@ pub fn transform(pattern: &str, reactants: &str) -> Json {
     };
     let found: Vec<Json> = outcomes
         .take(MAX_OUTCOMES + 1)
+        .map(mm_rxn::Outcome::into_reaction)
         .map(|outcome| {
             let products = outcome.products().iter().map(|product| {
                 let drawing = mm_draw::svg_with(&mm_layout::layout(product.molecule()), &style);

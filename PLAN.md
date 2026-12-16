@@ -203,7 +203,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. Steps 1 and 2 are done.
+Status: design agreed on 2026-12-15. Steps 1 to 3 are done.
 
 ### Goal
 
@@ -417,6 +417,13 @@ Each step is one or more commits.
   stays, because a table-driven test needs the input to show which row
   failed. Such helpers in `bio`, `algo`, `parse` and `standardise` still
   return a `Molecule`.
+- **Step 3: `Outcome` does not dereference to `Reaction`.** It has
+  `reaction()` and `into_reaction()`. A `MatchedAtom` has the class, the
+  template, the position of the input molecule and the atom. Only
+  template atoms with a class are listed. `run_unordered` returns an
+  iterator. It finds the matches of each template in each molecule once,
+  and omits an outcome whose `Reaction::key` it has already returned.
+  `run` still omits an outcome whose products it has already returned.
 
 ### Validation
 

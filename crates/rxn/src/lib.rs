@@ -13,7 +13,9 @@
 //!   [`search`] module has the rules of a match.
 //! - A [`Transform`] is a rule that makes products from reactant
 //!   molecules. It is also written as a reaction SMARTS.
-//!   [`Transform::run`] returns each outcome as a [`Reaction`]. The
+//!   [`Transform::run`] returns each [`Outcome`]: a [`Reaction`] and the
+//!   atoms that the templates matched. [`Transform::run_unordered`] runs a
+//!   transform on the molecules of a flask in any order. The
 //!   [`transform`] module has the rules.
 //! - [`delete_substructure`] and [`replace_substructure`] edit a molecule
 //!   at the matches of a pattern.
@@ -55,4 +57,6 @@ pub use search::{
     ReactionTarget, TemplateMatch,
 };
 pub use species::{Species, SpeciesError};
-pub use transform::{Outcomes, RunError, Transform, TransformError, TransformParseError};
+pub use transform::{
+    MatchedAtom, Outcome, Outcomes, RunError, Transform, TransformError, TransformParseError,
+};
