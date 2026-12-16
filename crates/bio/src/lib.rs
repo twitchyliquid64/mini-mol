@@ -1,5 +1,5 @@
 //! Recognises biochemical molecules in a
-//! [`Molecule`](mm_core::Molecule).
+//! [`Molecule`].
 //!
 //! The crate recognises amino acids and their residues, peptides, DNA and
 //! RNA, monosaccharides and the chains that they form, fatty acids,
