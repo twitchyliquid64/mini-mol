@@ -202,9 +202,9 @@ README examples run as doctests of `mm-bio`.
 
 ---
 
-## Active plan: reaction prediction (`mm-predict`)
+## Done plan: reaction prediction (`mm-predict`)
 
-Status: design agreed on 2026-12-15. Steps 1 to 8 are done.
+Status: design agreed on 2026-12-15. All 9 steps are done (2026-12-16).
 
 ### Goal
 
@@ -491,7 +491,7 @@ Each step is one or more commits.
   `StepCost` gets only the reaction, so the model tries each named
   reaction whose forward rule makes the products of the step, with its
   usual reagents, and keeps the largest share. The wasm route search
-  still uses `UnitCost`; step 9 changes it.
+  uses `PredictedCost` from step 9.
 - **Step 8: the sample has 607 rows, not about 500.** The script takes
   at most 30 for each rule from 600,000 shuffled reactions. 20 rules
   reach 30, HBr addition has 7 and E2 elimination has none: a patent
@@ -579,6 +579,28 @@ Each step is one or more commits.
   amide of a weak aminopyrimidine, an ester reduction against a
   hydrolysis), and two are new (an acid salt enables the Boc
   deprotection, which has the score 0).
+- **Step 9: the surfaces.**
+  - `mm rxn predict MOLECULE... [--reagent SMILES]... [--min-share F]`
+    writes one line for each prediction (rank, share, rule, products)
+    and one line with the score and its terms.
+  - `mm_wasm::prediction` and the export `mm_predict` return at most 20
+    predictions as JSON, each with the share, the score, the terms, the
+    products and a reaction scheme. The JavaScript method is `predict`.
+  - The route search of `mm-wasm` uses `PredictedCost`, and each route
+    reports its `cost`. The cheapest route comes first. On the first
+    example of the demo, the route that does the Suzuki coupling first
+    costs 2.00. The route that does the amide coupling first costs 2.69,
+    because the aryl bromide of the amide is a second site. A search
+    takes 60 to 220 ms in Node for the examples of the demo.
+  - `mm rxn route` keeps `UnitCost`. Its transforms come from the user
+    and have no forward rule, so `PredictedCost` would reject each step.
+  - The "reactions" tab of the demo has a second part, "The products of
+    a flask", between the transform and the route search. It shows a bar
+    for the share, the scheme, and the terms of the score of each
+    prediction, with six examples.
+  - The README has the crate in the crate map, a Rust example, the CLI
+    output and the JavaScript call. `mm-bio` has `mm-predict` as a dev
+    dependency for the README doctests.
 - **Step 5: the forward ester hydrolysis is for methyl esters only,** as
   the retrosynthetic template. An unmapped atom that a template deletes
   takes no other atom with it, so a longer alkyl group needs its own
@@ -667,6 +689,14 @@ Each step is one or more commits.
 - The reagents that are not recognised: H₂ is missing in most
   hydrogenations (the catalyst alone is recorded), borane has no hydride
   role, and SnCl₂, Fe and Zn have no reductant role.
+- Step 9: the tests of `mm rxn` and of `mm-wasm` (`prediction`, the
+  export `mm_predict`, `route`), and the README doctests in `mm-bio`.
+  The demo page in headless Chromium, in the light and the dark scheme:
+  each of the six examples gives its expected first prediction (86 %
+  amide on the CH₂ amine, 100 % reduction of the ketone, 80 % E2 for
+  isopropyl bromide with ethoxide, 90 % para bromination of anisole), a
+  bad SMILES shows the error of its part, and there is no error in the
+  console.
 
 ### Open questions
 

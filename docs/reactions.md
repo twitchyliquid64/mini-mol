@@ -40,9 +40,13 @@ Other terms:
   not have (D8), and a reaction holds molecules, not patterns.
 - **D2. A new crate, `mm-rxn`.** It depends on `core`, `algo`, `query`
   and `parse`. It cannot be part of `mm-react`: `mm-react` is reactivity
-  perception, and its future prediction rules use `Transform`, so the
-  transform machinery must be below it. `mm-react` gets a dependency on
-  `mm-rxn` when those rules are written.
+  perception, and the prediction rules use `Transform`, so the transform
+  machinery must be below them. The prediction rules are in a third
+  crate, `mm-predict`, that depends on `mm-react` and `mm-rxn`. Thus
+  `mm-react` does not depend on `mm-rxn`, and each of the two crates is
+  usable without the other. `mm-predict` gives the forward rules of the
+  named reactions, the score and the share of each product, and
+  `PredictedCost`: the cost of a step of a route.
 - **D3. Text stays in `mm-parse`, as syntax only.** `mm-parse` returns
   what was written (`ReactionSmarts`, and a new `ReactionSmiles`).
   `mm-rxn` converts these to `ReactionQuery`, `Transform` and `Reaction`
@@ -344,9 +348,16 @@ source, and a molecule that is already on the current path is not
 expanded again. This is enough for a library of known reactions and for
 a small transform set.
 
-Later, not in this plan: a cost for each step and a best-first search, a
-policy that orders the transforms, and a filter that rejects a step that
-`mm-react` finds not feasible.
+After this plan, `routes_with_cost` added a cost for each step
+(`StepCost`). `routes` uses `UnitCost`, where each step costs 1, so the
+routes with the smallest depth come first as before.
+`mm_predict::PredictedCost` gives a step the cost `1 − ln(share)`, from
+the share of its product in a prediction. It rejects a step that no
+forward rule makes. The route search of `mm-wasm` uses it with the named
+reactions. The command `mm rxn route` uses `UnitCost`, because its
+transforms come from the user and have no forward rule.
+
+Later: a best-first search, and a policy that orders the transforms.
 
 ## Steps
 
@@ -486,11 +497,13 @@ All on 2026-12-14, with RDKit 2026.09.3.
   removed atom that does not state one element (`[F,Cl,Br]`). Such a
   transform must be written a second time in the retrosynthetic
   direction.
-- `routes` does not score a route. A cost for each step, a best-first
-  search and a filter from `mm-react` are later work.
+- The route search is a depth-first search with iterative deepening,
+  also with a cost for each step. A best-first search and a policy that
+  orders the transforms are later work.
 - A large `ReactionLibrary` needs a screen before the exhaustive search.
-  Measure on a real set (for example the USPTO reactions) before a
-  design is chosen.
+  Measure on a real set before a design is chosen. The USPTO sample of
+  `mm-predict` (`crates/predict/tests/data/uspto.tsv`, 607 reactions)
+  measures the prediction rules, not the search in a library.
 - RDKit ignores agents in a reaction SMARTS for a transform. `Transform`
   does the same. Agent templates are used only in search.
 - CXSMILES fragment groups, canonical numbering of atom maps, RXN and
