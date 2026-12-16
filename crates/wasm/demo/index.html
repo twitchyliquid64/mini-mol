@@ -2593,7 +2593,7 @@ const similarPart = (() => {
       similarity = mm.similarity(first, second);
     } catch (e) {
       if (!(e instanceof SmilesError)) throw e;
-      $("similar-error").textContent = `${e.which} molecule: ${e.pointed}`;
+      $("similar-error").textContent = `${e.part} molecule: ${e.pointed ?? e.message}`;
       $("similar-error").hidden = false;
       $("similar-report").hidden = true;
       return;

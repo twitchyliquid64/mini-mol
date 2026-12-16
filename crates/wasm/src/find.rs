@@ -19,7 +19,7 @@ pub const MAX_MATCHES: usize = 1000;
 /// each match, with the atoms of the molecule in the order of the atoms of
 /// the pattern and the bonds in the order of the bonds of the pattern.
 /// `truncated` is `true` if there are more than [`MAX_MATCHES`] matches
-/// and only the first are listed. If `ok` is `false`, `in` is `"smarts"`
+/// and only the first are listed. If `ok` is `false`, `part` is `"smarts"`
 /// or `"smiles"`, and `error` gives the reason that the string could not
 /// be parsed and the position of the error.
 ///
@@ -32,7 +32,7 @@ pub const MAX_MATCHES: usize = 1000;
 /// assert!(found.starts_with(r#"{"ok":true,"matches":[{"atoms":[0,1],"bonds":[0]},"#));
 ///
 /// let found = mm_wasm::find("C(", "CCO", false, false).to_string();
-/// assert!(found.contains(r#""in":"smarts""#));
+/// assert!(found.contains(r#""part":"smarts""#));
 /// ```
 pub fn find(pattern: &str, input: &str, all: bool, stereo: bool) -> Json {
     let pattern = pattern.trim();
@@ -41,7 +41,7 @@ pub fn find(pattern: &str, input: &str, all: bool, stereo: bool) -> Json {
         Ok(query) => query,
         Err(e) => {
             let mut report = parse_error(pattern, e.kind.to_string(), e.offset, e.pointed(pattern));
-            report.push("in", "smarts");
+            report.push("part", "smarts");
             return report;
         }
     };
@@ -49,7 +49,7 @@ pub fn find(pattern: &str, input: &str, all: bool, stereo: bool) -> Json {
         Ok(parsed) => parsed.into_molecule(),
         Err(e) => {
             let mut report = smiles_error(input, &e);
-            report.push("in", "smiles");
+            report.push("part", "smiles");
             return report;
         }
     };
@@ -98,9 +98,9 @@ mod tests {
     #[test]
     fn errors_name_the_string_that_is_wrong() {
         let found = find("C", "C(", false, false).to_string();
-        assert!(found.contains(r#""in":"smiles""#), "{found}");
+        assert!(found.contains(r#""part":"smiles""#), "{found}");
         let found = find("[C", "CC", false, false).to_string();
-        assert!(found.contains(r#""in":"smarts""#), "{found}");
+        assert!(found.contains(r#""part":"smarts""#), "{found}");
         assert!(found.contains(r#""offset":2"#), "{found}");
     }
 

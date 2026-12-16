@@ -91,7 +91,7 @@ pub(crate) fn smiles_error(input: &str, e: &smiles::Error) -> Json {
 /// # Errors
 ///
 /// Returns the report of [`smiles_error`] for the first SMILES that
-/// cannot be parsed, with the member `in` set to `part`.
+/// cannot be parsed, with the member `part` set to `part`.
 pub(crate) fn smiles_lines(input: &str, part: &'static str) -> Result<Vec<CheckedMolecule>, Json> {
     input
         .lines()
@@ -99,7 +99,7 @@ pub(crate) fn smiles_lines(input: &str, part: &'static str) -> Result<Vec<Checke
         .map(|text| {
             smiles::molecule(text).map_err(|e| {
                 let mut report = smiles_error(text, &e);
-                report.push("in", part);
+                report.push("part", part);
                 report
             })
         })
@@ -107,13 +107,13 @@ pub(crate) fn smiles_lines(input: &str, part: &'static str) -> Result<Vec<Checke
 }
 
 /// Returns the report for an error that has no position in `input`: `ok`
-/// is `false`, `error` has only a `message`, and `in` is `part`.
+/// is `false`, `error` has only a `message`, and `part` is `part`.
 pub(crate) fn plain_error(input: &str, message: String, part: &'static str) -> Json {
     Json::object([
         ("ok", false.into()),
         ("input", input.into()),
         ("error", Json::object([("message", message.into())])),
-        ("in", part.into()),
+        ("part", part.into()),
     ])
 }
 

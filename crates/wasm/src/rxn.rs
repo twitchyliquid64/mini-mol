@@ -16,7 +16,7 @@ pub const MAX_OUTCOMES: usize = 100;
 /// Returns the report for an error at a position of the SMARTS `pattern`.
 fn smarts_error(pattern: &str, e: &mm_parse::smarts::Error) -> Json {
     let mut report = parse_error(pattern, e.kind.to_string(), e.offset, e.pointed(pattern));
-    report.push("in", "smarts");
+    report.push("part", "smarts");
     report
 }
 
@@ -33,7 +33,7 @@ fn smarts_error(pattern: &str, e: &mm_parse::smarts::Error) -> Json {
 /// if there are more than [`MAX_OUTCOMES`] outcomes and only the first are
 /// listed.
 ///
-/// If `ok` is `false`, `in` is `"smarts"`, `"smiles"` or `"transform"`,
+/// If `ok` is `false`, `part` is `"smarts"`, `"smiles"` or `"transform"`,
 /// and `error` gives the reason. For `"smarts"` and `"smiles"` it also
 /// gives the position of the error.
 ///
@@ -102,7 +102,7 @@ pub fn transform(pattern: &str, reactants: &str) -> Json {
 /// is the canonical reaction SMILES without atom maps, and `centre` lists
 /// the atom maps of the atoms that the reaction changes.
 ///
-/// If `ok` is `false`, `in` is `"smarts"`, `"smiles"`, `"query"` or
+/// If `ok` is `false`, `part` is `"smarts"`, `"smiles"`, `"query"` or
 /// `"reaction"`, and `error` gives the reason. For `"smarts"` and
 /// `"smiles"` it also gives the position of the error.
 ///
@@ -123,7 +123,7 @@ pub fn reaction_search(pattern: &str, input: &str) -> Json {
         Ok(reaction) => reaction,
         Err(ParseError::Smiles(e)) => {
             let mut report = smiles_error(input, &e);
-            report.push("in", "smiles");
+            report.push("part", "smiles");
             return report;
         }
         Err(ParseError::Reaction(e)) => return plain_error(input, e.to_string(), "reaction"),
@@ -173,11 +173,11 @@ mod tests {
     #[test]
     fn an_error_names_the_string_that_is_wrong() {
         let report = transform("[C:1>>C", "C").to_string();
-        assert!(report.contains(r#""in":"smarts""#), "{report}");
+        assert!(report.contains(r#""part":"smarts""#), "{report}");
         let report = transform("[C:1][OH]>>[C:1]Br", "C(").to_string();
-        assert!(report.contains(r#""in":"smiles""#), "{report}");
+        assert!(report.contains(r#""part":"smiles""#), "{report}");
         let report = transform("[C:1]>>[C:1][*]", "C").to_string();
-        assert!(report.contains(r#""in":"transform""#), "{report}");
+        assert!(report.contains(r#""part":"transform""#), "{report}");
         let report = transform("[C:1][OH].[N:2]>>[C:1][N:2]", "CO").to_string();
         assert!(report.contains("2 reactant templates"), "{report}");
     }
@@ -194,6 +194,6 @@ mod tests {
             r#"{"ok":true,"matches":1,"canonical":"Br.[CH3:1][CH2:2]O>>[CH3:1][CH2:2]Br.O","key":"Br.CCO>>CCBr.O","centre":[2]}"#
         );
         let report = reaction_search("C>>C", "[CH4:1].[CH4:1]>>C").to_string();
-        assert!(report.contains(r#""in":"reaction""#), "{report}");
+        assert!(report.contains(r#""part":"reaction""#), "{report}");
     }
 }

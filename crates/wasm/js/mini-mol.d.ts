@@ -774,6 +774,8 @@ export class SmartsError extends Error {
    * the position of the error.
    */
   pointed: string;
+  /** The input that could not be read: `"smarts"`. See {@link Part}. */
+  part?: Part;
 }
 
 /** The error when a Molfile cannot be read. */
@@ -796,17 +798,30 @@ export class SmilesError extends Error {
    * the position of the error.
    */
   pointed: string;
-  /**
-   * For an error of `similarity`, the SMILES that could not be read:
-   * `"first"` or `"second"`.
-   */
-  which?: "first" | "second";
-  /**
-   * For an error of `predict` or `route`, the input that could not be
-   * read.
-   */
-  part?: "molecules" | "reagents" | "target" | "start" | "stock";
+  /** The input that could not be read. See {@link Part}. */
+  part?: Part;
 }
+
+/**
+ * The input of a function that could not be read: `smiles` or `smarts`
+ * for `find`, `transform` and `reactionSearch`, `first` or `second` for
+ * `similarity`, `molecules` or `reagents` for `predict`, and `target`,
+ * `start` or `stock` for `route`. Errors other than SMILES and SMARTS
+ * errors use `transform`, `query` and `reaction` too.
+ */
+export type Part =
+  | "smiles"
+  | "smarts"
+  | "transform"
+  | "query"
+  | "reaction"
+  | "first"
+  | "second"
+  | "molecules"
+  | "reagents"
+  | "target"
+  | "start"
+  | "stock";
 
 export interface Report {
   ok: true;

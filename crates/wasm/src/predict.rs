@@ -54,7 +54,7 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 /// `truncated` is `true` if more than [`MAX_PREDICTIONS`] predictions have
 /// a share of at least `min_share` and only the first are listed.
 ///
-/// If `ok` is `false`, `in` is `"molecules"` or `"reagents"`, and `error`
+/// If `ok` is `false`, `part` is `"molecules"` or `"reagents"`, and `error`
 /// gives the reason that the SMILES could not be parsed and the position
 /// of the error.
 ///
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn a_bad_reagent_is_an_error_of_the_reagents() {
         let report = prediction("CCO", "C(", 0.01).to_string();
-        assert!(report.contains(r#""in":"reagents""#), "{report}");
+        assert!(report.contains(r#""part":"reagents""#), "{report}");
     }
 
     #[test]

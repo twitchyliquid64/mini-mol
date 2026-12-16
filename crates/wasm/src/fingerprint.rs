@@ -116,7 +116,7 @@ fn environment_json(environment: &Environment, molecule: &mm_core::Molecule) -> 
 /// kind with its `tanimoto`, `dice` and `tversky` similarity. The Tversky
 /// similarity has the weights 1 and 0: it is the fraction of the bits of
 /// the first molecule that the second molecule also has. If `ok` is
-/// `false`, `in` is `"first"` or `"second"`, and `error` gives the reason.
+/// `false`, `part` is `"first"` or `"second"`, and `error` gives the reason.
 ///
 /// ```
 /// let json = mm_wasm::similarity("CCO", "CCN").to_string();
@@ -125,7 +125,7 @@ fn environment_json(environment: &Environment, molecule: &mm_core::Molecule) -> 
 pub fn similarity(first: &str, second: &str) -> Json {
     let parse = |input: &str, name: &'static str| {
         prepared(input.trim()).map_err(|mut report| {
-            report.push("in", name);
+            report.push("part", name);
             report
         })
     };
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn errors_name_the_molecule_that_is_wrong() {
         let json = similarity("CCO", "C(").to_string();
-        assert!(json.contains(r#""in":"second""#), "{json}");
+        assert!(json.contains(r#""part":"second""#), "{json}");
         assert!(json.starts_with(r#"{"ok":false"#), "{json}");
     }
 }

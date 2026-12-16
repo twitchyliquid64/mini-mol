@@ -513,17 +513,15 @@ export class MiniMol {
    *   not one for each set of atoms. `stereo`: also test the chirality
    *   and double bond geometry that the pattern specifies.
    * @returns {import("./mini-mol.d.ts").Found}
-   * @throws {SmartsError} If `pattern` is not SMARTS.
-   * @throws {SmilesError} If `input` is not SMILES.
+   * @throws {SmartsError} If `pattern` is not SMARTS. Its `part` is
+   *   `"smarts"`.
+   * @throws {SmilesError} If `input` is not SMILES. Its `part` is
+   *   `"smiles"`.
    */
   find(pattern, input, { all = false, stereo = false } = {}) {
     const flags = (all ? 1 : 0) | (stereo ? 2 : 0);
     const found = this.#call("mm_find", [pattern, input], flags);
-    if (!found.ok) {
-      throw found.in === "smarts"
-        ? new SmartsError(found.input, found.error)
-        : new SmilesError(found.input, found.error);
-    }
+    if (!found.ok) throw MiniMol.#reportError(found);
     return found;
   }
 
@@ -545,7 +543,7 @@ export class MiniMol {
    */
   transform(pattern, reactants) {
     const report = this.#call("mm_transform", [pattern, reactants.join("\n")]);
-    if (!report.ok) throw MiniMol.#reactionError(report);
+    if (!report.ok) throw MiniMol.#reportError(report);
     return report;
   }
 
@@ -566,7 +564,7 @@ export class MiniMol {
    */
   reactionSearch(pattern, reaction) {
     const report = this.#call("mm_reaction_search", [pattern, reaction]);
-    if (!report.ok) throw MiniMol.#reactionError(report);
+    if (!report.ok) throw MiniMol.#reportError(report);
     return report;
   }
 
@@ -588,7 +586,7 @@ export class MiniMol {
    */
   predict(molecules, { reagents = [], minShare = 0.01 } = {}) {
     const report = this.#call("mm_predict", [molecules.join("\n"), reagents.join("\n")], minShare);
-    if (!report.ok) throw MiniMol.#partError(report);
+    if (!report.ok) throw MiniMol.#reportError(report);
     return report;
   }
 
@@ -620,29 +618,26 @@ export class MiniMol {
   route(target, { start = "", stock = [], maxDepth = 3, small = 6, drawReagents = false } = {}) {
     const flags = drawReagents ? 1 : 0;
     const report = this.#call("mm_route", [target, start, stock.join("\n")], maxDepth, small, flags);
-    if (!report.ok) throw MiniMol.#partError(report);
+    if (!report.ok) throw MiniMol.#reportError(report);
     return report;
   }
 
   /**
-   * Returns the error for a failed report of `predict` or `route`: a
-   * `SmilesError` if the report gives the position of the error, otherwise
-   * an `Error`. The `part` member of the error names the input that is
-   * wrong.
+   * Returns the error for a failed report. The error is a `SmartsError`
+   * if the SMARTS is wrong, a `SmilesError` if the report gives the
+   * position of the error in a SMILES, and an `Error` otherwise. If the
+   * report names the input that is wrong, the `part` member of the error
+   * has that name.
    */
-  static #partError(report) {
-    const error = "offset" in report.error
-      ? new SmilesError(report.input, report.error)
-      : new Error(report.error.message);
-    error.part = report.in;
+  static #reportError(report) {
+    const positioned = typeof report.error === "object" && "offset" in report.error;
+    const error = report.part === "smarts"
+      ? new SmartsError(report.input, report.error)
+      : positioned
+        ? new SmilesError(report.input, report.error)
+        : new Error(report.error.message ?? report.error);
+    if (report.part !== undefined) error.part = report.part;
     return error;
-  }
-
-  /** Returns the error for a report of a reaction function that failed. */
-  static #reactionError(report) {
-    if (report.in === "smarts") return new SmartsError(report.input, report.error);
-    if (report.in === "smiles") return new SmilesError(report.input, report.error);
-    return new Error(report.error.message);
   }
 
   /**
@@ -717,17 +712,14 @@ export class MiniMol {
    * @param {string} first The SMILES of the first molecule.
    * @param {string} second The SMILES of the second molecule.
    * @returns {import("./mini-mol.d.ts").Similarity}
-   * @throws {SmilesError} If `first` or `second` is not SMILES. Its `which`
+   * @throws {SmilesError} If `first` or `second` is not SMILES. Its `part`
    *   is `"first"` or `"second"`.
+   * @throws {Error} If a molecule has no fingerprint. Its `part` is
+   *   `"first"` or `"second"`.
    */
   similarity(first, second) {
     const report = this.#call("mm_similarity", [first, second]);
-    if (!report.ok) {
-      if (report.input === undefined) throw new Error(report.error);
-      const error = new SmilesError(report.input, report.error);
-      error.which = report.in;
-      throw error;
-    }
+    if (!report.ok) throw MiniMol.#reportError(report);
     return report;
   }
 

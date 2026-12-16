@@ -178,9 +178,9 @@ fn route_json(
 /// structure is drawn as a structure, and the others are written as
 /// their names. The drawings are then larger.
 ///
-/// If `ok` is `false`, `in` is `"target"`, `"start"` or `"stock"`, and
+/// If `ok` is `false`, `part` is `"target"`, `"start"` or `"stock"`, and
 /// `error` gives the reason that the SMILES could not be parsed and the
-/// position of the error. If `target` has no SMILES, `in` is `"target"`
+/// position of the error. If `target` has no SMILES, `part` is `"target"`
 /// and `error` has only a `message`.
 ///
 /// ```
@@ -283,14 +283,14 @@ mod tests {
     #[test]
     fn a_bad_line_of_the_stock_is_an_error_of_the_stock() {
         let report = route("CCO", "", "CC\nC(", 2, 0, false).to_string();
-        assert!(report.contains(r#""in":"stock""#), "{report}");
+        assert!(report.contains(r#""part":"stock""#), "{report}");
     }
 
     #[test]
     fn an_empty_target_is_an_error_of_the_target() {
         let report = route("  \n", "", "CCO", 2, 0, false).to_string();
         assert!(report.starts_with(r#"{"ok":false,"#), "{report}");
-        assert!(report.contains(r#""in":"target""#), "{report}");
+        assert!(report.contains(r#""part":"target""#), "{report}");
     }
 
     #[test]
