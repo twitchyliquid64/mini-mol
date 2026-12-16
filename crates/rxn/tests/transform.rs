@@ -425,3 +425,43 @@ fn a_flask_with_too_few_molecules_has_no_outcome() {
     assert!(unordered(amide, &["CC(=O)O"]).is_empty());
     assert!(unordered(amide, &[]).is_empty());
 }
+
+#[test]
+fn unordered_outcomes_follow_the_positions_in_the_flask() {
+    // The assignment (0, 1) comes before the assignment (2, 1).
+    let amide = "[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]";
+    assert_eq!(
+        unordered(amide, &["CC(=O)O", "NCC", "CCC(=O)O"]),
+        ["CC(=O)O.CCN>>CCNC(C)=O", "CCC(=O)O.CCN>>CCNC(=O)CC"]
+    );
+    assert_eq!(
+        unordered(amide, &["CCC(=O)O", "NCC", "CC(=O)O"]),
+        ["CCC(=O)O.CCN>>CCNC(=O)CC", "CC(=O)O.CCN>>CCNC(C)=O"]
+    );
+}
+
+#[test]
+fn a_molecule_given_two_times_gives_one_outcome() {
+    // The assignments (0, 2) and (1, 2) give the same reaction.
+    let amide = "[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]";
+    assert_eq!(
+        unordered(amide, &["CC(=O)O", "CC(=O)O", "NCC"]),
+        ["CC(=O)O.CCN>>CCNC(C)=O"]
+    );
+}
+
+#[test]
+fn an_unordered_outcome_gives_the_position_of_each_molecule_in_the_flask() {
+    let transform = transform("[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]");
+    let water = smiles::molecule("O").unwrap();
+    let amine = smiles::molecule("NCC").unwrap();
+    let acid = smiles::molecule("CC(=O)O").unwrap();
+    let outcome = transform
+        .run_unordered(&[&water, &amine, &acid])
+        .next()
+        .unwrap();
+    let carbon = outcome.atom_of(1).unwrap();
+    let nitrogen = outcome.atom_of(3).unwrap();
+    assert_eq!((carbon.template, carbon.molecule), (0, 2));
+    assert_eq!((nitrogen.template, nitrogen.molecule), (1, 1));
+}

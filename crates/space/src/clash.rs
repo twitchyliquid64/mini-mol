@@ -79,7 +79,7 @@ pub struct Clash {
 /// ```
 pub fn clashes(conformer: Conformer<'_>, tolerance: f64) -> Vec<Clash> {
     let molecule = conformer.molecule();
-    let element = |atom: AtomRef<'_>| atom.element().expect("a conformer has no wildcard atom");
+    let element = |atom: AtomRef<'_>| conformer.element(atom.id());
     let radius = |atom: AtomRef<'_>| element(atom).van_der_waals_radius();
     let Some(largest) = molecule.atoms().map(radius).reduce(f64::max) else {
         return Vec::new();

@@ -165,10 +165,7 @@ impl Part {
 
 pub(crate) fn model(conformer: Conformer<'_>, style: &ModelStyle) -> String {
     let molecule = conformer.molecule();
-    // `Conformer::new` refuses a molecule with a wildcard, so each atom has
-    // an element.
-    let element =
-        |atom: mm_core::AtomRef<'_>| atom.element().expect("a conformer has no wildcard atom");
+    let element = |atom: mm_core::AtomRef<'_>| conformer.element(atom.id());
     let shown = |atom: mm_core::AtomRef<'_>| style.hydrogens || !atom.is(Element::Hydrogen);
     let radius = |atom: mm_core::AtomRef<'_>| element(atom).van_der_waals_radius() * style.ball;
     let colour = |atom: mm_core::AtomRef<'_>| match &style.paint {

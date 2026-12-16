@@ -308,6 +308,43 @@ fn a_charged_atom_with_an_unknown_count_is_written_with_no_hydrogens() {
     assert_eq!(write(&b.build(Hydrogens::AsStated).unwrap()), "[N+]");
 }
 
+/// Returns ethane with a wildcard on one carbon, with the wildcard as the
+/// first atom.
+fn ethyl_wildcard(wildcard: Atom) -> Molecule {
+    let mut b = MoleculeBuilder::new();
+    let star = b.add_atom(wildcard);
+    let c1 = b.add_atom(Element::Carbon);
+    let c2 = b.add_atom(Element::Carbon);
+    b.add_bond(star, c1, BondOrder::Single).unwrap();
+    b.add_bond(c1, c2, BondOrder::Single).unwrap();
+    b.build(Hydrogens::Infer).unwrap()
+}
+
+#[test]
+fn a_wildcard_is_written_as_a_star() {
+    assert_eq!(write(&ethyl_wildcard(Atom::wildcard())), "*CC");
+    let labelled = Atom {
+        isotope: Some(1),
+        ..Atom::wildcard()
+    };
+    assert_eq!(write(&ethyl_wildcard(labelled)), "[1*]CC");
+}
+
+#[test]
+fn the_canonical_smiles_of_a_wildcard_does_not_depend_on_the_atom_order() {
+    let first = ethyl_wildcard(Atom::wildcard());
+    let mut b = MoleculeBuilder::new();
+    let c2 = b.add_atom(Element::Carbon);
+    let c1 = b.add_atom(Element::Carbon);
+    let star = b.add_atom(Atom::wildcard());
+    b.add_bond(c2, c1, BondOrder::Single).unwrap();
+    b.add_bond(c1, star, BondOrder::Single).unwrap();
+    let last = b.build(Hydrogens::Infer).unwrap();
+
+    let canonical = |m: &Molecule| smiles::write_canonical(m.as_checked().unwrap());
+    assert_eq!(canonical(&first), canonical(&last));
+}
+
 #[test]
 fn the_canonical_smiles_needs_every_hydrogen_count() {
     let mut b = MoleculeBuilder::new();

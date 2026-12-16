@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use mm_algo::{components, fragment};
-use mm_core::{Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens};
+use mm_core::{CheckedMolecule, Hydrogens, Molecule, MoleculeBuilder, UnknownHydrogens};
 use mm_parse::smiles;
 use mm_rxn::{Species, Transform};
 
@@ -98,11 +98,13 @@ pub fn normalise(
     molecule: &Molecule,
     options: StandardiseOptions,
 ) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_molecule();
+    let folded = molecule.fold_hydrogens()?.into_checked();
     let mut builder = MoleculeBuilder::new();
     for atoms in components(&folded) {
-        let part = normalise_component(fragment(&folded, &atoms), options);
-        builder.append(&part, |atom| Some(*atom));
+        let component = fragment(&folded, &atoms)
+            .checked()
+            .expect("a fragment keeps the known hydrogen counts of its atoms");
+        builder.append(&normalise_component(component, options), |atom| Some(*atom));
     }
     Ok(builder
         .build(Hydrogens::AsStated)
@@ -111,7 +113,7 @@ pub fn normalise(
 
 /// Applies the rules to one connected component, as [`normalise`]
 /// describes.
-fn normalise_component(component: Molecule, options: StandardiseOptions) -> Molecule {
+fn normalise_component(component: CheckedMolecule, options: StandardiseOptions) -> CheckedMolecule {
     let mut current = component;
     // The results of earlier rules. A result that occurs again is not
     // used, so two rules that reverse each other cannot repeat without end.
@@ -134,7 +136,10 @@ fn normalise_component(component: Molecule, options: StandardiseOptions) -> Mole
 ///
 /// Returns the result and its canonical SMILES, or `None` if the rule does
 /// not apply to `molecule`.
-fn apply_at_every_match(molecule: &Molecule, rule: &Transform) -> Option<(String, Molecule)> {
+fn apply_at_every_match(
+    molecule: &CheckedMolecule,
+    rule: &Transform,
+) -> Option<(String, CheckedMolecule)> {
     std::iter::successors(apply_once(molecule, rule), |(_, product)| {
         apply_once(product, rule)
     })
@@ -149,10 +154,7 @@ fn apply_at_every_match(molecule: &Molecule, rule: &Transform) -> Option<(String
 /// [`Transform::run`] tries every map of the pattern, because two maps to
 /// the same atoms can give different results. The product keeps the atom
 /// order of `molecule`.
-fn apply_once(molecule: &Molecule, rule: &Transform) -> Option<(String, Molecule)> {
-    let molecule = molecule
-        .as_checked()
-        .expect("the hydrogen counts are known");
+fn apply_once(molecule: &CheckedMolecule, rule: &Transform) -> Option<(String, CheckedMolecule)> {
     rule.run(&[molecule])
         .expect("the rule has one reactant template")
         .map(|outcome| {
@@ -163,7 +165,7 @@ fn apply_once(molecule: &Molecule, rule: &Transform) -> Option<(String, Molecule
                 .next()
                 .map(Species::into_checked)
                 .expect("the rule has one product template");
-            (smiles::write_canonical(&product), product.into_molecule())
+            (smiles::write_canonical(&product), product)
         })
         .min_by(|(name, _), (other, _)| name.cmp(other))
 }

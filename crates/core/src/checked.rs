@@ -124,7 +124,7 @@ impl TryFrom<Molecule> for CheckedMolecule {
 
 #[cfg(test)]
 mod tests {
-    use crate::{BondOrder, Element, Hydrogens, MoleculeBuilder};
+    use crate::{BondOrder, CheckedMolecule, Element, Hydrogens, Molecule, MoleculeBuilder};
 
     #[test]
     fn a_reference_is_checked_without_a_copy() {
@@ -146,6 +146,42 @@ mod tests {
         let skeleton = b.build(Hydrogens::AsStated).unwrap();
 
         assert_eq!(skeleton.as_checked().unwrap_err().atoms(), [carbon]);
-        assert_eq!(skeleton.checked().unwrap_err().atoms(), [carbon]);
+        assert_eq!(skeleton.clone().checked().unwrap_err().atoms(), [carbon]);
+        assert_eq!(
+            CheckedMolecule::try_from(skeleton).unwrap_err().atoms(),
+            [carbon]
+        );
+    }
+
+    #[test]
+    fn a_conversion_and_its_reverse_give_the_same_molecule() {
+        let mut b = MoleculeBuilder::new();
+        let carbon = b.add_atom(Element::Carbon);
+        let oxygen = b.add_atom(Element::Oxygen);
+        b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+        let methanol = b.build(Hydrogens::Infer).unwrap();
+
+        let checked = CheckedMolecule::try_from(methanol.clone()).unwrap();
+        assert_eq!(Molecule::from(checked.clone()), methanol);
+        assert_eq!(checked.into_molecule(), methanol);
+    }
+
+    #[test]
+    fn a_checked_molecule_gives_the_results_of_the_molecule() {
+        let mut b = MoleculeBuilder::new();
+        let carbon = b.add_atom(Element::Carbon);
+        let oxygen = b.add_atom(Element::Oxygen);
+        b.add_bond(carbon, oxygen, BondOrder::Single).unwrap();
+        let methanol = b.build(Hydrogens::Infer).unwrap();
+
+        let checked = methanol.as_checked().unwrap();
+        assert_eq!(
+            checked.canonical_ranking(),
+            methanol.canonical_ranking().unwrap()
+        );
+        assert_eq!(
+            checked.possible_stereo(),
+            methanol.possible_stereo().unwrap()
+        );
     }
 }

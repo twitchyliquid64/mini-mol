@@ -116,8 +116,8 @@ fn is_over_valent(atom: AtomRef<'_>) -> bool {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn disconnect_metals(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_molecule();
-    let target = Target::new(folded.as_checked().expect("the hydrogen counts are known"));
+    let folded = molecule.fold_hydrogens()?.into_checked();
+    let target = Target::new(&folded);
 
     let mut removed: BondMap<bool> = BondMap::new(&folded, false);
     let mut cuts: BTreeMap<AtomId, Cut> = BTreeMap::new();
@@ -138,16 +138,12 @@ pub fn disconnect_metals(molecule: &Molecule) -> Result<Molecule, UnknownHydroge
         }
     }
     if cuts.is_empty() {
-        return Ok(folded);
+        return Ok(folded.into_molecule());
     }
 
     // The order of the atoms matters only if an atom must select one of
     // several metals.
-    let ranking = LazyCell::new(|| {
-        folded
-            .canonical_ranking()
-            .expect("the hydrogen counts are known")
-    });
+    let ranking = LazyCell::new(|| folded.canonical_ranking());
     let mut cuts: Vec<(AtomId, Cut)> = cuts.into_iter().collect();
     if cuts.iter().any(|(_, cut)| cut.bonds.len() > 1) {
         cuts.sort_by_key(|&(id, _)| ranking.rank(id));

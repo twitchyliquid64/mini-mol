@@ -30,6 +30,15 @@
 //! ([`Hydrogens::Infer`]). An atom that the transform does not change
 //! keeps its count.
 //!
+//! # Aromatic rings
+//!
+//! If the transform changes an atom of an aromatic ring system, the
+//! aromatic bonds of that system get a new Kekulé form. The stored form
+//! can have its double bonds in the wrong positions for the changed atom,
+//! for example if an exocyclic double bond becomes single. A bond to which
+//! the product template gives an order, or which it makes aliphatic, keeps
+//! that order.
+//!
 //! # Stereo
 //!
 //! The chirality of a mapped atom follows the two templates:
@@ -44,9 +53,14 @@
 //!
 //! A kept or inverted centre can have one neighbour replaced. The new
 //! neighbour takes the position of the old one. If more than one
-//! neighbour is replaced, the centre loses its chirality. The same table
-//! applies to the geometry of a double bond, except that a geometry in the
-//! product template is always set as stated.
+//! neighbour is replaced, the centre loses its chirality. A product atom
+//! with three neighbours and no hydrogen keeps its chirality only if it is
+//! an element of group 15 or 16, which has a lone pair as its fourth
+//! neighbour. For example, the carbon of a new double bond loses its
+//! chirality.
+//!
+//! The same table applies to the geometry of a double bond, except that a
+//! geometry in the product template is always set as stated.
 //!
 //! The chirality in a reactant template is not a condition of the match.
 
@@ -501,11 +515,10 @@ impl Transform {
     ///
     /// Returns each [`Outcome`]: a [`Reaction`] and the input atom that
     /// each template atom with a class matched. The reactants of the
-    /// reaction are the given
-    /// molecules, and its products are the molecules that the transform
-    /// makes. Each atom of a reactant has an atom map, and a product atom
-    /// that comes from a reactant has the atom map of that atom. A new
-    /// atom has no atom map.
+    /// reaction are the given molecules, and its products are the
+    /// molecules that the transform makes. Each atom of a reactant has an
+    /// atom map, and a product atom that comes from a reactant has the
+    /// atom map of that atom. A new atom has no atom map.
     ///
     /// There is one outcome for each way that the templates match the
     /// molecules, in the order of the matches, with the first template
@@ -593,13 +606,24 @@ impl Transform {
         assignments(molecules.len(), self.reactants.len())
             .into_iter()
             .flat_map(move |chosen| {
-                let assigned = chosen.iter().map(|&m| targets[m].clone()).collect();
-                let found = chosen
+                // An assignment in which a template has no match gives no
+                // outcome. Skip it before the copy of its matches.
+                let possible = chosen
                     .iter()
                     .zip(&matches)
-                    .map(|(&m, by_molecule)| by_molecule[m].clone())
-                    .collect();
-                Outcomes::new(self, assigned, found, chosen)
+                    .all(|(&m, by_molecule)| !by_molecule[m].is_empty());
+                possible
+                    .then(|| {
+                        let assigned = chosen.iter().map(|&m| targets[m].clone()).collect();
+                        let found = chosen
+                            .iter()
+                            .zip(&matches)
+                            .map(|(&m, by_molecule)| by_molecule[m].clone())
+                            .collect();
+                        Outcomes::new(self, assigned, found, chosen)
+                    })
+                    .into_iter()
+                    .flatten()
             })
             .filter(move |outcome| seen.insert(outcome.reaction.key()))
     }
@@ -1147,8 +1171,9 @@ fn carried_reference(
     }
 }
 
-/// Every match: each map of the pattern, because two maps to the same
-/// atoms can give different results.
+/// The match options that return each map of a pattern. Two maps to the
+/// same atoms can give different results, so the transform tries each
+/// map.
 const EVERY_MAP: MatchOptions = MatchOptions {
     uniqueness: Uniqueness::Mapping,
     stereo: Stereo::Ignored,
@@ -1284,17 +1309,22 @@ impl Iterator for Outcomes<'_> {
                 .map(|(matches, &position)| &matches[position])
                 .collect();
             let reaction = self.transform.apply(&self.targets, &found);
-            let matched = self.transform.matched_atoms(&found, &self.molecules);
+            let outcome = reaction
+                .filter(|reaction| {
+                    let key: Vec<String> = reaction
+                        .products()
+                        .iter()
+                        .map(Species::canonical_smiles)
+                        .collect();
+                    self.seen.insert(key.join("."))
+                })
+                .map(|reaction| Outcome {
+                    reaction,
+                    matched: self.transform.matched_atoms(&found, &self.molecules),
+                });
             self.advance();
-            if let Some(reaction) = reaction {
-                let key: Vec<String> = reaction
-                    .products()
-                    .iter()
-                    .map(Species::canonical_smiles)
-                    .collect();
-                if self.seen.insert(key.join(".")) {
-                    return Some(Outcome { reaction, matched });
-                }
+            if outcome.is_some() {
+                return outcome;
             }
         }
         None

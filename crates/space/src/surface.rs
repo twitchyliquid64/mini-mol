@@ -61,12 +61,7 @@ pub fn surface(conformer: Conformer<'_>, probe: f64, dots: usize) -> Vec<Surface
     let molecule = conformer.molecule();
     let radius: AtomMap<f64> = molecule
         .atoms()
-        .map(|atom| {
-            atom.element()
-                .expect("a conformer has no wildcard atom")
-                .van_der_waals_radius()
-                + probe
-        })
+        .map(|atom| conformer.element(atom.id()).van_der_waals_radius() + probe)
         .collect();
     let widest = radius.values().iter().copied().fold(0.0, f64::max);
     let grid = Grid::new(conformer.positions());

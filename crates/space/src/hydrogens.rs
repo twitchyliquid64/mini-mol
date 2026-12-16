@@ -210,7 +210,7 @@ pub fn add_hydrogens(conformer: Conformer<'_>) -> Result<WithHydrogens, UnknownH
     for atom in molecule.atoms() {
         let count = usize::from(atom.hydrogens.expect("checked"));
         let at = conformer.position(atom.id());
-        let length = length_to_hydrogen(atom.element().expect("a conformer has no wildcard atom"));
+        let length = length_to_hydrogen(conformer.element(atom.id()));
         let choices: Vec<Vec<Point3>> = directions(conformer, atom)
             .into_iter()
             .map(|set| {

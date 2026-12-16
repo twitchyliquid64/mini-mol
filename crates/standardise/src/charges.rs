@@ -139,8 +139,8 @@ fn changed(atom: Atom, charge: i8, hydrogens: i8) -> Atom {
 /// Returns [`UnknownHydrogens`] if the implicit hydrogen count of an atom
 /// is not known.
 pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
-    let folded = molecule.fold_hydrogens()?.into_molecule();
-    let target = Target::new(folded.as_checked().expect("the hydrogen counts are known"));
+    let folded = molecule.fold_hydrogens()?.into_checked();
+    let target = Target::new(&folded);
     // Each pattern is one atom, so each match is one atom. A wildcard is
     // never a site: it keeps its charge and its hydrogen count.
     let found = |pattern: &Query| {
@@ -152,11 +152,7 @@ pub fn uncharge(molecule: &Molecule) -> Result<Molecule, UnknownHydrogens> {
         atoms.sort_unstable();
         atoms
     };
-    let ranking = LazyCell::new(|| {
-        folded
-            .canonical_ranking()
-            .expect("the hydrogen counts are known")
-    });
+    let ranking = LazyCell::new(|| folded.canonical_ranking());
     let by_rank = |atoms: &mut Vec<AtomId>| atoms.sort_by_key(|&id| ranking.rank(id));
 
     let mut positive = found(&SITES.positive_with_hydrogen);

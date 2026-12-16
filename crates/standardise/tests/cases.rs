@@ -5,8 +5,8 @@ mod common;
 use common::parse;
 use mm_parse::smiles;
 use mm_standardise::{
-    FragmentSize, StandardiseOptions, canonical_tautomer, largest_fragment, super_parent,
-    tautomer_score, tautomers,
+    FragmentSize, StandardiseOptions, canonical_tautomer, largest_fragment, normalise,
+    super_parent, tautomer_score, tautomers,
 };
 
 #[test]
@@ -73,5 +73,32 @@ fn the_super_parent_of_a_deuterated_molecule_has_no_deuterium() {
         parent.is_same_molecule(&parse("COc1ccccc1")),
         "{}",
         smiles::write(&parent)
+    );
+}
+
+#[test]
+fn normalise_changes_each_component() {
+    // The nitro group and the sulfone are in different components.
+    let molecule = parse("CN(=O)=O.C[S+2]([O-])([O-])C");
+    let normal = normalise(&molecule, StandardiseOptions::default()).unwrap();
+    assert!(
+        normal.is_same_molecule(&parse("C[N+](=O)[O-].CS(C)(=O)=O")),
+        "{}",
+        smiles::write(&normal)
+    );
+    // The components keep the order of their atoms.
+    let symbols: Vec<&str> = normal.atoms().map(|atom| atom.symbol()).collect();
+    assert_eq!(symbols, ["C", "N", "O", "O", "C", "S", "O", "O", "C"]);
+}
+
+#[test]
+fn normalise_keeps_an_aromatic_ring_aromatic() {
+    // The rule moves the charges out of the ring. The ring needs a new
+    // Kekulé form to stay aromatic.
+    let molecule = parse("[n-]1c(=[N+](C)C)cccc1");
+    let normal = normalise(&molecule, StandardiseOptions::default()).unwrap();
+    assert_eq!(
+        smiles::write_canonical(normal.as_checked().unwrap()),
+        smiles::write_canonical(&smiles::molecule("CN(C)c1ccccn1").unwrap())
     );
 }

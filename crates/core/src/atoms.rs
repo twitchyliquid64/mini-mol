@@ -14,6 +14,7 @@ pub enum AtomKind {
     /// A wildcard. It is the first variant, so the derived order sorts a
     /// wildcard before each element, as atomic number 0 does.
     Wildcard,
+    /// An atom of the element.
     Element(Element),
 }
 

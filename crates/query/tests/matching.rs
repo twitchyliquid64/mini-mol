@@ -2,7 +2,9 @@
 
 use std::num::NonZeroUsize;
 
-use mm_core::{Aromaticity, Element, Geometry, MoleculeBuilder, Winding};
+use mm_core::{
+    Aromaticity, Atom, BondOrder, Element, Geometry, Hydrogens, MoleculeBuilder, Winding,
+};
 use mm_query::{
     AtomPrimitive as A, BondPrimitive as B, Expr, MatchOptions, Query, QueryBuilder, QueryError,
     QueryNeighbour, Stereo, Target, Uniqueness,
@@ -281,6 +283,20 @@ fn a_molecule_matches_itself() {
         };
         assert!(q.matches(&target, checked).next().is_some(), "{smiles}");
     }
+}
+
+#[test]
+fn a_wildcard_of_a_molecule_matches_any_atom() {
+    // The query of *O: a wildcard bonded to an oxygen.
+    let mut b = MoleculeBuilder::new();
+    let star = b.add_atom(Atom::wildcard());
+    let oxygen = b.add_atom(Element::Oxygen);
+    b.add_bond(star, oxygen, BondOrder::Single).unwrap();
+    let q = Query::from_molecule(&b.build(Hydrogens::Infer).unwrap());
+    assert_eq!(count(&q, "CO"), 1);
+    assert_eq!(count(&q, "NO"), 1);
+    assert_eq!(count(&q, "OO"), 1);
+    assert_eq!(count(&q, "O"), 0);
 }
 
 #[test]

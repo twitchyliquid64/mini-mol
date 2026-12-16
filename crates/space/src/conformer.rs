@@ -2,7 +2,7 @@
 
 use std::ops::Deref;
 
-use mm_core::{AtomId, Molecule};
+use mm_core::{AtomId, Element, Molecule};
 use thiserror::Error;
 
 use crate::positions::{NotFinite, Positions};
@@ -125,6 +125,20 @@ impl<'a> Conformer<'a> {
     /// Returns the positions of the atoms, without the molecule.
     pub fn positions(&self) -> &'a Positions {
         self.positions
+    }
+
+    /// Returns the element of atom `atom`. A conformer has no wildcard
+    /// atom, so each atom has an element.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `atom` is out of range for the molecule of this
+    /// conformer.
+    pub fn element(&self, atom: AtomId) -> Element {
+        self.molecule
+            .atom(atom)
+            .element()
+            .expect("`Conformer::new` refuses a molecule with a wildcard atom")
     }
 
     /// Returns this conformer with `motion` applied to every atom.

@@ -84,7 +84,7 @@ fn read(input: &str) -> Result<Json, String> {
     let named = component.molecule().len();
     let atoms = Json::array(molecule.atoms().map(|atom| {
         let id = atom.id();
-        let element = atom.element().expect("a conformer has no wildcard atom");
+        let element = conformer.element(id);
         let at = conformer.position(id);
         Json::object([
             ("index", id.index().into()),

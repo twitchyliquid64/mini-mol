@@ -273,7 +273,7 @@ impl CheckedMolecule {
         match (heavy(atom).len(), hydrogens(atom)) {
             (4, 0) | (3, 1) => true,
             (3, 0) => {
-                // A wildcard has no lone pair, so it holds no centre here.
+                // A wildcard has no lone pair, so it is not a centre.
                 let Some(element) = atom.element() else {
                     return false;
                 };
