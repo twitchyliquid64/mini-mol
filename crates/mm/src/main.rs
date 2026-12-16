@@ -70,11 +70,12 @@ enum Command {
                       mm react --reagent 'CC(C)(C)[O-].[K+]'"
     )]
     React(react::ReactArgs),
-    /// Work with reactions: search in a reaction, run a transform, find a route
+    /// Work with reactions: search in a reaction, run a transform, predict products, find a route
     #[command(
         long_about = "Work with reactions. A reaction is written as a reaction SMILES, reactants>agents>products, with an atom map such as :1 on an atom to say which reactant atom becomes which product atom. A pattern or a transform is written as a reaction SMARTS.\n\n   \
                       mm rxn match '[C:1][OH]>>[C:1]Br' '[CH3:1][CH2:2]O.Br>>[CH3:1][CH2:2]Br.O'\n   \
                       mm rxn run '[C:1][OH]>>[C:1]Br' 'OCC(C)O'\n   \
+                      mm rxn predict 'NCC(C)N' 'CC(=O)O'\n   \
                       mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]'"
     )]
     Rxn(rxn::RxnArgs),

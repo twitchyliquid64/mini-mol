@@ -1,5 +1,5 @@
-//! `mm rxn`: search in a reaction, run a transform on molecules, and find
-//! a synthesis route.
+//! `mm rxn`: search in a reaction, run a transform on molecules, predict
+//! the products of a flask, and find a synthesis route.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
+use mm_predict::{Flask, PredictOptions, Prediction, RuleSet, predict};
 use mm_rxn::{
     ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget,
     RouteOptions, Stock, Transform, TransformParseError, TransformSet, routes,
@@ -35,6 +36,14 @@ enum RxnCommand {
                       mm rxn run --mapped '[C:1][OH]>>[C:1]Br' 'OCC(C)O'"
     )]
     Run(RunArgs),
+    /// Predict the products of molecules and reagents, in order of likelihood
+    #[command(
+        long_about = "Read the SMILES of the molecules in a flask, and of the reagents with --reagent, and print the possible products in order of likelihood. The rules are the forward rules of the named reactions: amide coupling, esterification, sulfonamide formation, the Suzuki, Sonogashira and Buchwald-Hartwig couplings, reductive amination, Williamson ether synthesis, the click reaction, ester hydrolysis, Boc deprotection, the reductions of a carbonyl group, a nitro group, an ester, an amide and an acid, the addition of HBr, hydroboration, aromatic bromination and nitration, SN2 and E2.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, or a strong acid for a Boc deprotection. A reagent that the reaction consumes and that has no role, such as HBr, Br2 or an alkoxide, is a molecule of the flask, not a reagent.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile), so the scores of all rules are on one scale. The share is 10^score divided by the sum over all predictions. Predictions with a share below --min-share are not printed.\n\n   \
+                      mm rxn predict 'NCC(C)N' 'CC(=O)O'\n   \
+                      mm rxn predict 'CCOC(=O)CCC(C)=O' --reagent '[BH4-].[Na+]'\n   \
+                      mm rxn predict 'COc1ccccc1' 'BrBr' --reagent 'Br[Fe](Br)Br'"
+    )]
+    Predict(PredictArgs),
     /// Find the routes that make a molecule from the molecules of a stock
     #[command(
         long_about = "Read the SMILES of a target molecule and print the routes that make it from the molecules of a stock. A route is a tree: each line is a molecule, with the reaction that makes it, and the lines below it with a larger indent are the reactants of that reaction.\n\nThe steps come from one or both of two sources. With --reactions, a file of reaction SMILES, one on each line: a step is a reaction of the file that has the molecule as a product. With --transform, a reaction SMARTS: a step is the transform applied in reverse to the molecule. Give --retro if the transforms are written with the product on the left. The stock is a file of SMILES, one on each line.\n\nThe routes with the fewest steps between the target and the stock come first.\n\n   \
@@ -66,6 +75,19 @@ struct RunArgs {
 }
 
 #[derive(Args)]
+struct PredictArgs {
+    /// The SMILES of the molecules that can react, in any order
+    #[arg(required = true, num_args = 1..)]
+    molecules: Vec<String>,
+    /// The SMILES of a reagent. Can be given more than once
+    #[arg(long = "reagent")]
+    reagents: Vec<String>,
+    /// The smallest share of a prediction to print, from 0 to 1
+    #[arg(long, default_value_t = PredictOptions::default().min_share)]
+    min_share: f64,
+}
+
+#[derive(Args)]
 struct RouteArgs {
     /// The SMILES of the molecule to make. Quote it
     target: String,
@@ -93,6 +115,7 @@ pub fn run(args: RxnArgs) -> ExitCode {
     let result = match args.command {
         RxnCommand::Match(args) => found(&args.smarts, &args.reaction.join(" ")),
         RxnCommand::Run(args) => outcomes(&args.smarts, &args.reactants, args.mapped),
+        RxnCommand::Predict(args) => predicted(&args.molecules, &args.reagents, args.min_share),
         RxnCommand::Route(args) => route(&args),
     };
     match result {
@@ -187,6 +210,58 @@ fn outcomes(pattern: &str, reactants: &[String], mapped: bool) -> Result<String,
         0 => "no outcomes\n".to_owned(),
         _ => lines.join("\n") + "\n",
     })
+}
+
+/// Returns the predictions for the molecules `inputs` and the reagents
+/// `reagents`, numbered, each with its share, rule, products and terms.
+fn predicted(inputs: &[String], reagents: &[String], min_share: f64) -> Result<String, String> {
+    let read = |list: &[String]| {
+        list.iter()
+            .map(|input| molecule(input))
+            .collect::<Result<Vec<CheckedMolecule>, String>>()
+    };
+    let (molecules, reagents) = (read(inputs)?, read(reagents)?);
+    let molecules: Vec<&CheckedMolecule> = molecules.iter().collect();
+    let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
+    let flask = Flask {
+        molecules: &molecules,
+        reagents: &reagents,
+        conditions: Default::default(),
+    };
+    let found = predict(&flask, &RuleSet::standard(), PredictOptions { min_share });
+    Ok(describe_predictions(&found))
+}
+
+/// Returns the number of predictions, and then one block for each.
+fn describe_predictions(found: &[Prediction]) -> String {
+    let header = match found.len() {
+        0 => "no predictions".to_owned(),
+        1 => "1 prediction".to_owned(),
+        n => format!("{n} predictions"),
+    };
+    let blocks = found.iter().enumerate().map(|(index, prediction)| {
+        let products: Vec<String> = prediction
+            .reaction
+            .products()
+            .iter()
+            .map(|product| product.canonical_smiles())
+            .collect();
+        let terms: Vec<String> = prediction.terms.iter().map(ToString::to_string).collect();
+        let terms = if terms.is_empty() {
+            "no terms".to_owned()
+        } else {
+            terms.join(", ")
+        };
+        format!(
+            "{}  {:.3}  {}  {}\n     score {:+.2}: {terms}\n",
+            index + 1,
+            prediction.share,
+            prediction.rule,
+            products.join("."),
+            prediction.score,
+        )
+    });
+    std::iter::once(header + "\n").chain(blocks).collect()
 }
 
 /// Reads the lines of the file at `path` that are not empty.
@@ -286,6 +361,21 @@ mod tests {
         let text = outcomes("[C:1][OH]>>[C:1]Br", &["CCN".to_owned()], false).unwrap();
         assert_eq!(text, "no outcomes\n");
         assert!(outcomes("[C:1][OH]>>[C:1]Br", &[], false).is_err());
+    }
+
+    #[test]
+    fn a_prediction_gives_the_share_the_rule_and_the_terms() {
+        let inputs = ["NCC(C)N".to_owned(), "CC(=O)O".to_owned()];
+        let text = predicted(&inputs, &[], 0.01).unwrap();
+        let mut lines = text.lines();
+        assert_eq!(lines.next(), Some("2 predictions"));
+        let first = lines.next().unwrap();
+        assert!(first.starts_with("1  0.8"), "{text}");
+        assert!(first.ends_with("amide coupling  CC(=O)NCC(C)N"), "{text}");
+        assert!(lines.next().unwrap().contains("steric hindrance"), "{text}");
+        let text = predicted(&["CCO".to_owned()], &[], 0.01).unwrap();
+        assert_eq!(text, "no predictions\n");
+        assert!(predicted(&["C1".to_owned()], &[], 0.01).is_err());
     }
 
     #[test]

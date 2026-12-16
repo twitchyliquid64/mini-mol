@@ -37,7 +37,9 @@ impl fmt::Display for Term {
     /// Writes the name of the factor and the value, for example
     /// `steric hindrance -0.78`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {:+.2}", self.factor.name(), self.value)
+        // Adding 0.0 turns −0.0 into 0.0, so that no term is written as
+        // -0.00.
+        write!(f, "{} {:+.2}", self.factor.name(), self.value + 0.0)
     }
 }
 
