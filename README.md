@@ -644,7 +644,9 @@ assert!(charges.field_at(behind).dot(away) > 0.0);
 // and the number of electrons.
 let found = hartree_fock(water.all_atom(), mm_qm::Limits::default()).unwrap();
 assert!(found.converged && (found.energy - -74.96).abs() < 0.01); // hartree
-assert_eq!((found.occupied, found.orbital_energies.len()), (5, 7));
+// A closed-shell molecule has the same orbitals for the two spins.
+let orbitals = found.orbitals(mm_qm::Spin::Alpha);
+assert_eq!((orbitals.occupied, orbitals.energies.len()), (5, 7));
 println!("{:.2} D", found.dipole().length() * DEBYE);
 // The Hartree–Fock potential has the same sign at that point.
 assert!(found.potential_at(behind) * HARTREE < 0.0);
@@ -669,7 +671,7 @@ assert!(Conformer::new(glycine.molecule(), &settled.positions).is_ok());
 Calculate the electron density and an orbital in a larger basis set, make the surface of the density, and write a cube file (`mm-qm`, `mm-space`):
 
 ```rust
-use mm_qm::{BasisTable, Limits, hartree_fock_in, write_cube};
+use mm_qm::{BasisTable, Limits, Spin, hartree_fock_in, write_cube};
 use mm_space::{Conformer, Lattice, Point3, Positions, Volume, add_hydrogens, isosurface};
 
 let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
@@ -681,7 +683,7 @@ let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 let basis = BasisTable::pople_6_31g_star();
 let found = hartree_fock_in(water.all_atom(), &basis, Limits::default()).unwrap();
 assert!((found.energy - -76.01).abs() < 0.01); // hartree
-assert_eq!(found.orbital_energies.len(), 19);
+assert_eq!(found.orbitals(Spin::Alpha).energies.len(), 19);
 
 // A lattice of points 0.25 Å apart, to 3 Å from the atoms.
 let atoms = water.positions().as_slice().iter().copied();
@@ -691,8 +693,8 @@ let density = Volume::of(lattice, |point| found.density_at(point));
 assert_eq!(density.values().len(), lattice.len());
 // The highest occupied orbital. Its sign differs on the two sides of the
 // plane of the molecule.
-let homo = found.occupied - 1;
-let orbital = Volume::of(lattice, |point| found.orbital_at(homo, point).unwrap());
+let homo = found.orbitals(Spin::Alpha).occupied - 1;
+let orbital = Volume::of(lattice, |point| found.orbital_at(Spin::Alpha, homo, point).unwrap());
 assert!(orbital.values().iter().any(|&value| value > 0.1));
 assert!(orbital.values().iter().any(|&value| value < -0.1));
 
