@@ -244,11 +244,13 @@ pub(crate) struct Workspace {
     second_offsets: Vec<usize>,
 }
 
-/// Returns the integrals `(ab|cd)` of all functions of the two block pairs,
-/// before the angular normalisation. The index is
-/// `((contraction pair of one) × contraction pairs of two + contraction
-/// pair of two) × component pairs of one + component pair of one) ×
-/// component pairs of two + component pair of two`.
+/// Writes to `out` the integrals `(ab|cd)` of all functions of the two
+/// block pairs, before the angular normalisation.
+///
+/// The order of the values has four levels. From the slowest to the
+/// fastest, they are the pair of contractions of `one`, the pair of
+/// contractions of `two`, the pair of components of `one` and the pair of
+/// components of `two`. [`scatter`] reads the values in this order.
 pub(crate) fn quartet(one: &BlockPair, two: &BlockPair, work: &mut Workspace, out: &mut Vec<f64>) {
     let (pairs_one, pairs_two) = (one.ranges.len(), two.ranges.len());
     let components = pairs_one * pairs_two;

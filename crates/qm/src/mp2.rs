@@ -77,7 +77,16 @@ struct Correlated<'a> {
     empty_energies: &'a [f64],
 }
 
+/// Returns the same-spin term `(ia|jb) [(ia|jb) − (ib|ja)]` of the MP2
+/// energy. The second integral is the exchange integral.
+fn same_spin_term(integrals: &OrbitalIntegrals, i: usize, a: usize, j: usize, b: usize) -> f64 {
+    let direct = integrals.get(i, a, j, b);
+    direct * (direct - integrals.get(i, b, j, a))
+}
+
 impl Correlated<'_> {
+    /// Returns the correlated orbitals of `orbitals`: all orbitals except
+    /// the lowest `frozen` occupied orbitals.
     fn new(orbitals: &Orbitals, frozen: usize) -> Correlated<'_> {
         let count = orbitals.energies.len();
         Correlated {
@@ -131,10 +140,7 @@ impl Correlated<'_> {
     /// denominators.
     fn same_spin(&self, repulsion: &impl Repulsion) -> f64 {
         let integrals = self.integrals(self, repulsion);
-        0.5 * self.sum(self, |i, a, j, b| {
-            let direct = integrals.get(i, a, j, b);
-            direct * (direct - integrals.get(i, b, j, a))
-        })
+        0.5 * self.sum(self, |i, a, j, b| same_spin_term(&integrals, i, a, j, b))
     }
 }
 
@@ -202,11 +208,9 @@ impl<I: Integrals> HartreeFock<I> {
                 let both = Correlated::new(self.orbitals(Spin::Alpha), frozen);
                 let integrals = both.integrals(&both, repulsion);
                 let opposite = both.sum(&both, |i, a, j, b| integrals.get(i, a, j, b).powi(2));
-                // Both spins give the same same-spin energy.
-                let same = both.sum(&both, |i, a, j, b| {
-                    let direct = integrals.get(i, a, j, b);
-                    direct * (direct - integrals.get(i, b, j, a))
-                });
+                // The two spins have the same orbitals, so each spin gives
+                // half of this same-spin energy.
+                let same = both.sum(&both, |i, a, j, b| same_spin_term(&integrals, i, a, j, b));
                 (same, opposite)
             }
             Method::Unrestricted => {

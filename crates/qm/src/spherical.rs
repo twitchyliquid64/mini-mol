@@ -77,6 +77,10 @@ fn solid_harmonics(l: usize) -> Vec<Polynomial> {
         // has degree n + 1. Index m + n in `current` is S_nm.
         let at = |m: isize| &current[(m + n as isize) as usize];
         let n_float = n as f64;
+        // The two harmonics of the highest |m|, from S_nn and S_n(-n).
+        // For n = 0, S_nn and S_n(-n) are the same harmonic, so the
+        // equations use it once (`further` is zero) and multiply the value
+        // under the square root by 2.
         let edge =
             (if n == 0 { 2.0 } else { 1.0 } * (2.0 * n_float + 1.0) / (2.0 * n_float + 2.0)).sqrt();
         let further = if n == 0 { 0.0 } else { 1.0 };

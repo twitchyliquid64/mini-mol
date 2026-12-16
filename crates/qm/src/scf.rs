@@ -65,7 +65,9 @@ pub enum NotComputed {
     },
     /// The charge of the molecule gives a negative number of electrons, or
     /// more electrons of one spin than there are orbitals.
-    #[error("{electrons} electrons do not go into {orbitals} orbitals")]
+    #[error(
+        "the number of electrons ({electrons}) does not fit the number of orbitals ({orbitals})"
+    )]
     Electrons { electrons: i64, orbitals: usize },
     /// Two nuclei are at the same position, so their repulsion energy is
     /// infinite.
@@ -584,7 +586,9 @@ impl<R: Repulsion> Field<'_, R> {
     }
 
     /// Iterates from the density matrices `densities` until the Fock and
-    /// density matrices of `channels` agree, or until `limits.rounds`.
+    /// density matrices of `channels` agree, or until the number of
+    /// iterations is `limits.rounds`. Stops early if the energy is not
+    /// finite.
     fn iterate(&self, channels: &[Channel], densities: Vec<Matrix>, limits: Limits) -> Iteration {
         let side = self.side;
         let mut densities_now = densities;

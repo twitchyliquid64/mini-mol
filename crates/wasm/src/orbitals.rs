@@ -3,8 +3,8 @@
 //!
 //! A calculation runs Hartree–Fock once. Each call of
 //! [`Calculation::surface`] then samples the density, the spin density or
-//! one orbital on a lattice and makes the triangles of its surface. A new level or a new
-//! orbital does not run Hartree–Fock again.
+//! one orbital on a lattice and makes the triangles of its surface. A new
+//! level or a new orbital does not run Hartree–Fock again.
 
 use std::collections::HashMap;
 
@@ -191,9 +191,8 @@ pub struct Calculation {
 impl Calculation {
     /// Parses `input`, a SMILES string with an optional name after it, and
     /// runs a Hartree–Fock calculation with `options`: the basis set, the
-    /// spin multiplicity, and optionally MP2.
-    /// A singlet uses the restricted method and every other multiplicity
-    /// uses the unrestricted method.
+    /// spin multiplicity, and optionally MP2. A singlet uses the restricted
+    /// method and every other multiplicity uses the unrestricted method.
     ///
     /// The positions of the atoms come from a 3D guess, minimised with the
     /// Universal Force Field. Hartree–Fock has no forces, so it does not
@@ -207,9 +206,9 @@ impl Calculation {
     /// occupied orbitals, the number of basis functions, and the dipole.
     /// `orbitals` and `occupied` are those of the alpha electrons. `beta`
     /// has those of the beta electrons for the unrestricted method, and is
-    /// null for the restricted method.
-    /// `mp2` has the MP2 energy and its parts, or is null without MP2.
-    /// `js/mini-mol.d.ts` declares the type of the object.
+    /// null for the restricted method. `mp2` has the MP2 energy and its
+    /// parts, or is null without MP2. `js/mini-mol.d.ts` declares the type
+    /// of the object.
     ///
     /// # Errors
     ///
@@ -290,7 +289,7 @@ impl Calculation {
         let positions: Vec<Point3> = facing.as_slice().to_vec();
         let atoms = Json::array(molecule.atoms().map(|atom| {
             let id = atom.id();
-            let element = atom.element().expect("a conformer has no wildcard atom");
+            let element = all_atom.element(id);
             let at = positions[id.index()];
             let charge = charges[id];
             Json::object([
@@ -358,19 +357,18 @@ impl Calculation {
     ///
     /// The values of the field are sampled on a lattice with a distance of
     /// `spacing` Å between its points, to 3.5 Å from the atoms. The level
-    /// of the density is in electrons per cubic bohr; 0.002 gives the usual
-    /// surface of a molecule. The level of an orbital is in bohr^−3/2;
-    /// 0.05 is usual.
-    ///
-    /// The level of the spin density is in electrons per cubic bohr.
+    /// of the density and of the spin density is in electrons per cubic
+    /// bohr. A density level of 0.002 gives the usual surface of a
+    /// molecule. The level of an orbital is in bohr^−3/2. The usual level
+    /// is 0.05.
     ///
     /// The object has `meshes`: one for the density, and two for an
-    /// orbital or the spin density. Each mesh has the `sign` of the values inside it (1 or −1),
-    /// and three flat arrays: `positions` (x, y and z of each vertex, in
-    /// ångströms), `normals` (a unit vector out of the surface at each
-    /// vertex) and `triangles` (three indices of vertices for each
-    /// triangle, counter-clockwise when you look at the outside). A mesh
-    /// can be empty.
+    /// orbital or the spin density. Each mesh has the `sign` of the values
+    /// inside it (1 or −1), and three flat arrays: `positions` (x, y and z
+    /// of each vertex, in ångströms), `normals` (a unit vector out of the
+    /// surface at each vertex) and `triangles` (three indices of vertices
+    /// for each triangle, counter-clockwise when you look at the outside).
+    /// A mesh can be empty.
     ///
     /// For [`Shading::Potential`], the mesh of the density also has
     /// `potential`: the electrostatic potential at each vertex, in

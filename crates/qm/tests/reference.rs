@@ -575,13 +575,13 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
         hartree_fock_with(system, integrals, Limits::default())
             .unwrap_err()
             .to_string(),
-        "3 electrons do not go into 1 orbitals"
+        "the number of electrons (3) does not fit the number of orbitals (1)"
     );
 
     let stripped = build(&[(Element::Hydrogen, 2)]);
     assert_eq!(
         solve(&stripped, &line(&stripped)).unwrap_err().to_string(),
-        "-1 electrons do not go into 1 orbitals"
+        "the number of electrons (-1) does not fit the number of orbitals (1)"
     );
     let crowded = build(&[(Element::Hydrogen, -3)]);
     assert!(matches!(

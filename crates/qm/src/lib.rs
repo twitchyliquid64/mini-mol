@@ -108,8 +108,7 @@
 //!   functions. [`hartree_fock_with`] takes any implementation.
 //! - [`Samples`](mm_space::Samples): the destination of the values of a
 //!   field on a lattice. [`Volume`](mm_space::Volume) keeps the values in
-//!   memory and [`CubeFile`] writes them to
-//!   a file.
+//!   memory and [`CubeFile`] writes them to a file.
 //!
 //! # Accuracy
 //!
@@ -122,9 +121,10 @@
 //!
 //! # Limitations
 //!
-//! - No restricted open-shell method (ROHF), and no unrestricted method for
-//!   a singlet. A singlet with two unpaired electrons, such as a stretched
-//!   bond, gets two electrons in each orbital.
+//! - The crate has no restricted open-shell method (ROHF), and no
+//!   unrestricted method for a singlet. A singlet with two unpaired
+//!   electrons, such as a stretched bond, gets two electrons in each
+//!   orbital.
 //! - The included basis sets cover hydrogen to argon only.
 //! - Basis functions are Gaussians with an angular momentum of at most
 //!   [`HIGHEST_ANGULAR_MOMENTUM`].
@@ -133,8 +133,8 @@
 //!   therefore takes the time and memory of its Cartesian form.
 //! - The only correlation method is MP2. Its time increases as the fifth
 //!   power of the size of the molecule.
-//! - No forces on the nuclei. Therefore `mm-sim` cannot minimise or
-//!   simulate with this energy.
+//! - The crate does not calculate the forces on the nuclei. Therefore
+//!   `mm-sim` cannot minimise or simulate with this energy.
 
 mod basis;
 mod cube;

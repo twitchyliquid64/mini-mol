@@ -195,11 +195,22 @@ fn tridiagonal(v: &mut Matrix) -> (Vec<f64>, Vec<f64>) {
     (d, e)
 }
 
+/// The largest number of QL iterations for one eigenvalue. EISPACK `tql2`
+/// uses a limit of 30, so a finite matrix does not reach this limit. The
+/// limit stops the method for a matrix with a value that is not finite,
+/// because a NaN never satisfies the convergence test.
+const QL_ROUNDS: usize = 60;
+
 /// Returns the eigenvalues of the symmetric tridiagonal matrix with the
 /// diagonal `d` and the off-diagonal elements `e`, as [`tridiagonal`]
 /// returns them, by the implicit QL method. Multiplies `v` by the
 /// rotations, so that the columns of `v` become the eigenvectors. The
 /// eigenvalues are not sorted.
+///
+/// If an eigenvalue does not converge in [`QL_ROUNDS`] iterations, the
+/// method continues with the next eigenvalue. The result is then not
+/// accurate. This happens only for a matrix with a value that is not
+/// finite.
 #[allow(clippy::needless_range_loop)] // The algorithm uses indices into rows and columns.
 fn ql(mut d: Vec<f64>, mut e: Vec<f64>, v: &mut Matrix) -> Vec<f64> {
     let n = d.len();
@@ -209,12 +220,14 @@ fn ql(mut d: Vec<f64>, mut e: Vec<f64>, v: &mut Matrix) -> Vec<f64> {
     let mut largest = 0.0_f64;
     for l in 0..n {
         largest = largest.max(d[l].abs() + e[l].abs());
-        // The first negligible off-diagonal element at or after l.
+        // The first negligible off-diagonal element at or after l. The
+        // last element is zero for a finite matrix. For a matrix that is
+        // not finite, the rotations can make it NaN, so use it anyway.
         let m = (l..n)
             .find(|&m| e[m].abs() <= f64::EPSILON * largest)
-            .expect("the last off-diagonal element is zero");
+            .unwrap_or(n - 1);
         if m > l {
-            loop {
+            for _ in 0..QL_ROUNDS {
                 let g = d[l];
                 let mut p = (d[l + 1] - g) / (2.0 * e[l]);
                 let r = p.hypot(1.0).copysign(p);
@@ -358,6 +371,19 @@ mod tests {
         assert_eigen(&diagonal);
         assert_eq!(diagonal.eigen().0, [-1.0, -1.0, 2.0, 3.0]);
         assert_eq!(Matrix::zeros(0).eigen().0, Vec::<f64>::new());
+    }
+
+    #[test]
+    fn eigen_returns_for_a_matrix_that_is_not_finite() {
+        // A NaN never satisfies the convergence test of the QL method.
+        // The limit of the iterations stops the method.
+        let matrix = Matrix::from_fn(3, |row, column| match row == column {
+            true => f64::NAN,
+            false => 1.0,
+        });
+        let (values, _) = matrix.eigen();
+        assert_eq!(values.len(), 3);
+        assert!(values.iter().any(|value| value.is_nan()));
     }
 
     #[test]

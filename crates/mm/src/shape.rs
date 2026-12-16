@@ -41,18 +41,27 @@ enum Correlated {
     All,
 }
 
+impl From<Correlated> for Core {
+    fn from(correlated: Correlated) -> Core {
+        match correlated {
+            Correlated::Frozen => Core::Frozen,
+            Correlated::All => Core::All,
+        }
+    }
+}
+
 /// The basis set of a Hartree–Fock calculation.
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Basis {
-    /// The smallest basis set and the fastest calculation
+    /// The smallest basis set. Its calculation is the fastest
     #[value(name = "sto-3g")]
     Sto3g,
-    /// Two functions for each valence orbital. About four times slower
-    /// than sto-3g
+    /// Two functions for each valence orbital. The calculation is about
+    /// four times slower than with sto-3g
     #[value(name = "6-31g")]
     Pople631g,
-    /// 6-31g with d functions on each atom except hydrogen and helium.
-    /// About thirty times slower than sto-3g
+    /// 6-31g with d functions on each atom except hydrogen and helium. The
+    /// calculation is about thirty times slower than with sto-3g
     #[value(name = "6-31g*")]
     Pople631gStar,
     /// Two functions for each valence orbital, with spherical d functions,
@@ -64,7 +73,8 @@ enum Basis {
     #[value(name = "def2-tzvp")]
     Def2Tzvp,
     /// Three functions for each valence orbital, with spherical d and f
-    /// functions, and d functions on hydrogen. The largest and slowest
+    /// functions, and d functions on hydrogen. This basis set is the
+    /// largest, and its calculation is the slowest
     #[value(name = "cc-pvtz")]
     CcPvtz,
 }
@@ -105,12 +115,11 @@ struct Surface<'a> {
     level: f64,
 }
 
-/// Returns the level of a surface from the text of an argument.
+/// Returns the spin multiplicity from the text of an argument.
 ///
 /// # Errors
 ///
-/// Returns a message if the text is not a positive finite number.
-/// Reads a spin multiplicity: a positive integer.
+/// Returns a message if the text is not a positive integer.
 fn multiplicity(text: &str) -> Result<Multiplicity, String> {
     text.parse::<u32>()
         .ok()
@@ -118,6 +127,11 @@ fn multiplicity(text: &str) -> Result<Multiplicity, String> {
         .ok_or_else(|| format!("{text} is not a positive integer"))
 }
 
+/// Returns the level of a surface from the text of an argument.
+///
+/// # Errors
+///
+/// Returns a message if the text is not a positive finite number.
 fn positive_level(text: &str) -> Result<f64, String> {
     text.parse::<f64>()
         .map_err(|e| e.to_string())
@@ -502,13 +516,9 @@ fn describe(
                 &repulsion,
                 mm_qm::Limits::default(),
             )?;
-            let mp2 = quantum.mp2.map(|correlated| {
-                let core = match correlated {
-                    Correlated::Frozen => Core::Frozen,
-                    Correlated::All => Core::All,
-                };
-                found.mp2_with(&repulsion, core)
-            });
+            let mp2 = quantum
+                .mp2
+                .map(|correlated| found.mp2_with(&repulsion, correlated.into()));
             Ok((found, mp2))
         });
         match found {
@@ -863,6 +873,34 @@ mod tests {
         assert!(positive_level("-0.002").is_err());
         assert!(positive_level("inf").is_err());
         assert!(positive_level("dense").is_err());
+    }
+
+    #[test]
+    fn the_multiplicity_is_a_positive_integer() {
+        assert_eq!(multiplicity("3"), Ok(Multiplicity::TRIPLET));
+        assert!(multiplicity("0").is_err());
+        assert!(multiplicity("-1").is_err());
+        assert!(multiplicity("triplet").is_err());
+    }
+
+    #[test]
+    fn a_spherical_basis_set_counts_five_functions_for_a_d_shell() {
+        // cc-pVDZ gives the oxygen 3 s, 2 p and 1 d shells, and each
+        // hydrogen 2 s and 1 p shells: 3 + 6 + 5 + 2 × (2 + 3) = 24
+        // spherical functions.
+        let quantum = Quantum {
+            basis: Basis::CcPvdz,
+            multiplicity: None,
+            mp2: None,
+            density: None,
+            surface: None,
+        };
+        let text = described_with(WATER_FILE, Some(quantum)).unwrap();
+        assert!(
+            text.contains("Hartree–Fock in the cc-pVDZ basis\n"),
+            "{text}"
+        );
+        assert!(text.contains("  orbitals  5 of 24 filled;"), "{text}");
     }
 
     #[test]
