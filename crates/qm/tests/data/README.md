@@ -12,9 +12,10 @@ energies. Energies and the potential are in hartree, places in
 
 `hf_reference.py` made it, with PySCF 2.15.0 and RDKit 2026.09.3.
 
-`hf_reference_6-31g.txt` and `hf_reference_6-31g_star.txt` contain the
-same molecules at the same positions, with the results of PySCF in the
-6-31G and 6-31G* basis sets.
+`hf_reference_6-31g.txt`, `hf_reference_6-31g_star.txt`,
+`hf_reference_cc-pvdz.txt`, `hf_reference_cc-pvtz.txt` and
+`hf_reference_def2-tzvp.txt` contain the same molecules at the same
+positions, with the results of PySCF in those basis sets.
 
 Each molecule in the three files has a `density` line: the electron
 density at the same point as the potential, in electrons per cubic bohr.
@@ -29,4 +30,12 @@ python hf_basis.py hf_reference.txt sto-3g hf_reference.txt
 python hf_basis.py hf_reference.txt ../../src/basis/6-31g_star.nw hf_reference_6-31g_star.txt
 ```
 
-The d functions are Cartesian (`cart=True`), as in the crate.
+```sh
+python hf_basis.py hf_reference.txt ../../src/basis/cc-pvtz.nw hf_reference_cc-pvtz.txt
+```
+
+The script uses the form of the functions that the `BASIS` line of the
+table gives, as the crate does. The d functions of 6-31G* are Cartesian
+(`cart=True`). The functions of cc-pVDZ, cc-pVTZ and def2-TZVP are
+spherical (`cart=False`). The three tables are from the Basis Set
+Exchange, for elements 1 to 18, in the NWChem format.

@@ -5,10 +5,11 @@ use std::f64::consts::PI;
 use mm_core::AtomId;
 
 use crate::NotComputed;
-use crate::basis::{BasisSet, Shell};
+use crate::basis::{BasisSet, Form, Shell};
 use crate::integrals::{Integrals, Repulsion};
 use crate::matrix::Matrix;
 use crate::mcmurchie_davidson::{Coulomb, Pair, kinetic};
+use crate::spherical::{Transform, coefficients};
 use crate::system::System;
 
 /// One Gaussian of a basis function: `weight * exp(-exponent * r²)`.
@@ -36,14 +37,14 @@ pub(crate) struct Function {
 
 /// Returns the product of the odd numbers up to `2n - 1`. The result is 1
 /// for `n = 0`.
-fn odd_factorial(n: usize) -> f64 {
+pub(crate) fn odd_factorial(n: usize) -> f64 {
     (1..=n).map(|k| (2 * k - 1) as f64).product()
 }
 
 /// Returns the Cartesian powers `[i, j, k]` with `i + j + k = l`, in
 /// descending order of `i` and then of `j`. For `l = 1` the order is x, y,
 /// z. For `l = 2` the order is xx, xy, xz, yy, yz, zz.
-fn powers(l: usize) -> impl Iterator<Item = [usize; 3]> {
+pub(crate) fn powers(l: usize) -> impl Iterator<Item = [usize; 3]> {
     (0..=l)
         .rev()
         .flat_map(move |i| (0..=l - i).rev().map(move |j| [i, j, l - i - j]))
@@ -102,6 +103,47 @@ pub(crate) fn functions(
     })
 }
 
+/// Returns the transform from the Cartesian functions of `shells` to the
+/// basis functions in `form`. `cartesian` is the number of Cartesian
+/// functions of the shells.
+fn transform<'a>(
+    shells: impl Iterator<Item = &'a Shell>,
+    form: Form,
+    cartesian: usize,
+) -> Transform {
+    let momenta: Vec<usize> = shells
+        .map(|shell| usize::from(shell.angular_momentum()))
+        .collect();
+    if form == Form::Cartesian || momenta.iter().all(|&l| l <= 1) {
+        return Transform::Identity;
+    }
+    // The coefficients for each angular momentum, calculated once.
+    let highest = momenta.iter().copied().max().unwrap_or(0);
+    let tables: Vec<Vec<Vec<(usize, f64)>>> = (0..=highest).map(coefficients).collect();
+    let columns = momenta
+        .iter()
+        .scan(0, |start, &l| {
+            let first = *start;
+            *start += (l + 1) * (l + 2) / 2;
+            Some((first, l))
+        })
+        .flat_map(|(first, l)| {
+            let table: Vec<Vec<(usize, f64)>> = if l <= 1 {
+                (0..2 * l + 1).map(|i| vec![(i, 1.0)]).collect()
+            } else {
+                tables[l].clone()
+            };
+            table.into_iter().map(move |column| {
+                column
+                    .into_iter()
+                    .map(|(i, a)| (first + i, a))
+                    .collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    Transform::Combinations { cartesian, columns }
+}
+
 /// Returns the index of the pair `(i, j)`, with `j <= i`, in a list of all
 /// such pairs.
 fn triangle(i: usize, j: usize) -> usize {
@@ -113,16 +155,32 @@ fn triangle(i: usize, j: usize) -> usize {
 /// basis set, by the McMurchie–Davidson scheme.
 ///
 /// The basis functions are in atom order. The functions of one atom are in
-/// the order of the shells of its element. The functions of one shell are
-/// Cartesian Gaussians, in descending order of the power of x and then of
-/// the power of y: x, y, z for a p shell, and xx, xy, xz, yy, yz, zz for a
-/// d shell. Each function is normalised.
+/// the order of the shells of its element. Each function is normalised.
+///
+/// The [`Form`] of the basis set gives the functions of a shell:
+///
+/// - Cartesian: Cartesian Gaussians, in descending order of the power of x
+///   and then of the power of y. The order is x, y, z for a p shell, and
+///   xx, xy, xz, yy, yz, zz for a d shell.
+/// - Spherical: one function for each real solid harmonic `S_lm`, in the
+///   order `m = -l, ..., l`. A p shell has the order x, y, z, as in the
+///   Cartesian form.
+///
+/// Each integral is calculated over the Cartesian functions. For a
+/// spherical basis set, a linear transform then gives the integral over
+/// the spherical functions. The two-electron integrals stay over the
+/// Cartesian functions, so their number depends on
+/// [`cartesian_size`](Self::cartesian_size), not on
+/// [`size`](Integrals::size).
 #[derive(Debug, Clone, PartialEq)]
 pub struct GaussianIntegrals {
+    /// The Cartesian functions.
     functions: Vec<Function>,
-    /// The product of each pair of basis functions `(i, j)` with `j <= i`,
-    /// indexed by [`triangle`].
+    /// The product of each pair of Cartesian functions `(i, j)` with
+    /// `j <= i`, indexed by [`triangle`].
     pairs: Vec<Pair>,
+    /// The transform from the Cartesian functions to the basis functions.
+    transform: Transform,
 }
 
 impl GaussianIntegrals {
@@ -151,9 +209,9 @@ impl GaussianIntegrals {
         if !no_basis.is_empty() {
             return Err(NotComputed::NoBasis { atoms: no_basis });
         }
+        let shells: Vec<Vec<Shell>> = shells.into_iter().flatten().collect();
         let functions: Vec<Function> = shells
             .iter()
-            .flatten()
             .zip(system.nuclei())
             .enumerate()
             .flat_map(|(index, (shells, nucleus))| {
@@ -167,7 +225,21 @@ impl GaussianIntegrals {
             .enumerate()
             .flat_map(|(i, a)| functions[..=i].iter().map(move |b| Pair::new(a, b)))
             .collect();
-        Ok(GaussianIntegrals { functions, pairs })
+        let transform = transform(shells.iter().flatten(), basis.form(), functions.len());
+        Ok(GaussianIntegrals {
+            functions,
+            pairs,
+            transform,
+        })
+    }
+
+    /// Returns the number of Cartesian functions. It is equal to
+    /// [`size`](Integrals::size) for a Cartesian basis set, and larger for a
+    /// spherical basis set with d shells or higher. The two-electron
+    /// integrals are over the Cartesian functions, so this number sets the
+    /// time and the memory of [`repulsion`](Integrals::repulsion).
+    pub fn cartesian_size(&self) -> usize {
+        self.functions.len()
     }
 
     /// Returns a symmetric matrix with `value` of each pair of functions.
@@ -188,37 +260,43 @@ impl Integrals for GaussianIntegrals {
     type Repulsion = StoredRepulsion;
 
     fn size(&self) -> usize {
-        self.functions.len()
+        self.transform.size(self.functions.len())
     }
 
     fn atom_of(&self, function: usize) -> usize {
-        self.functions[function].atom
+        self.functions[self.transform.first_cartesian(function)].atom
     }
 
     fn overlap(&self) -> Matrix {
-        self.symmetric(Pair::overlap)
+        self.transform.to_basis(self.symmetric(Pair::overlap))
     }
 
     fn kinetic(&self) -> Matrix {
-        Matrix::from_fn(self.functions.len(), |i, j| {
-            kinetic(&self.functions[i.max(j)], &self.functions[i.min(j)])
-        })
+        self.transform
+            .to_basis(Matrix::from_fn(self.functions.len(), |i, j| {
+                kinetic(&self.functions[i.max(j)], &self.functions[i.min(j)])
+            }))
     }
 
     fn potential_at(&self, point: [f64; 3]) -> Matrix {
         let mut coulomb = Coulomb::new();
-        self.symmetric(|pair| pair.potential_at(point, &mut coulomb))
+        self.transform
+            .to_basis(self.symmetric(|pair| pair.potential_at(point, &mut coulomb)))
     }
 
     fn moments(&self) -> [Matrix; 3] {
         let moments: Vec<[f64; 3]> = self.pairs.iter().map(Pair::moment).collect();
-        [0, 1, 2]
-            .map(|axis| Matrix::from_fn(self.functions.len(), |i, j| moments[triangle(i, j)][axis]))
+        [0, 1, 2].map(|axis| {
+            self.transform
+                .to_basis(Matrix::from_fn(self.functions.len(), |i, j| {
+                    moments[triangle(i, j)][axis]
+                }))
+        })
     }
 
-    /// Calculates and stores every two-electron integral. The number of
-    /// integrals is about one eighth of the fourth power of the number of
-    /// functions.
+    /// Calculates and stores every two-electron integral over the Cartesian
+    /// functions. The number of integrals is about one eighth of the fourth
+    /// power of [`cartesian_size`](GaussianIntegrals::cartesian_size).
     fn repulsion(&self) -> StoredRepulsion {
         let mut coulomb = Coulomb::new();
         // The Schwarz inequality: |(ij|kl)| is at most the square root of
@@ -253,10 +331,25 @@ impl Integrals for GaussianIntegrals {
                 .flat_map(|i| (0..=i).map(move |j| (i, j)))
                 .collect(),
             values,
+            transform: self.transform.clone(),
         }
     }
 
     fn values_at(&self, point: [f64; 3], values: &mut [f64]) {
+        match self.transform {
+            Transform::Identity => self.cartesian_values_at(point, values),
+            Transform::Combinations { .. } => {
+                let mut cartesian = vec![0.0; self.functions.len()];
+                self.cartesian_values_at(point, &mut cartesian);
+                self.transform.combine(&cartesian, values);
+            }
+        }
+    }
+}
+
+impl GaussianIntegrals {
+    /// Writes the value of each Cartesian function at `point` to `values`.
+    fn cartesian_values_at(&self, point: [f64; 3], values: &mut [f64]) {
         for (value, function) in values.iter_mut().zip(&self.functions) {
             let from = [0, 1, 2].map(|k| point[k] - function.centre[k]);
             let squared: f64 = from.iter().map(|x| x * x).sum();
@@ -276,9 +369,14 @@ impl Integrals for GaussianIntegrals {
 }
 
 /// Every two-electron integral of a [`GaussianIntegrals`], in memory.
+///
+/// The integrals are over the Cartesian functions. For a spherical basis
+/// set, [`coulomb_exchange`](Repulsion::coulomb_exchange) transforms the
+/// density matrix to the Cartesian functions, and the Coulomb and exchange
+/// matrices back to the spherical functions. The result is exact.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredRepulsion {
-    /// The number of basis functions.
+    /// The number of Cartesian functions.
     side: usize,
     /// The two functions `(i, j)` of each pair, with `j <= i`, in the order
     /// of [`triangle`].
@@ -287,10 +385,13 @@ pub struct StoredRepulsion {
     /// after pair `ij`. The index is [`triangle`] of the indices of the two
     /// pairs.
     values: Vec<f64>,
+    /// The transform from the Cartesian functions to the basis functions.
+    transform: Transform,
 }
 
 impl Repulsion for StoredRepulsion {
     fn coulomb_exchange(&self, density: &Matrix) -> (Matrix, Matrix) {
+        let density = self.transform.to_cartesian(density);
         let mut coulomb = Matrix::zeros(self.side);
         let mut exchange = Matrix::zeros(self.side);
         let quartets = self
@@ -327,7 +428,10 @@ impl Repulsion for StoredRepulsion {
                 exchange[(a, c)] += density[(b, d)] * value;
             }
         }
-        (coulomb, exchange)
+        (
+            self.transform.to_basis(coulomb),
+            self.transform.to_basis(exchange),
+        )
     }
 }
 
@@ -352,5 +456,51 @@ mod tests {
             ]
         );
         assert_eq!(powers(3).count(), 10);
+    }
+
+    #[test]
+    fn the_spherical_functions_of_a_shell_are_orthonormal() {
+        use crate::basis::BasisTable;
+        use mm_core::Element;
+
+        // One contracted shell and one primitive shell of each angular
+        // momentum from 2 to 4.
+        let text = "BASIS \"ao basis\" SPHERICAL\nNe D\n 3.0 0.4\n 0.9 0.7\nNe F\n 1.2 1.0\n\
+                    Ne G\n 2.0 0.3\n 0.5 0.8\nNe D\n 0.3 1.0\n";
+        let table = BasisTable::parse("test", text).unwrap();
+        assert_eq!(table.form(), Form::Spherical);
+        let shells = table.shells(Element::Neon).unwrap();
+        let cartesian: Vec<Function> = shells
+            .iter()
+            .flat_map(|shell| functions(shell, 0, [0.2, -0.4, 1.1]))
+            .collect();
+        let transform = transform(shells.iter(), Form::Spherical, cartesian.len());
+        let overlap = transform.to_basis(Matrix::from_fn(cartesian.len(), |i, j| {
+            Pair::new(&cartesian[i], &cartesian[j]).overlap()
+        }));
+        // 5 + 7 + 9 + 5 functions.
+        assert_eq!(overlap.side(), 26);
+        // The shell of each function, and its index in the shell.
+        let place = |k: usize| {
+            let starts = [0, 5, 12, 21];
+            let shell = starts.iter().rposition(|&start| k >= start).unwrap();
+            (shell, k - starts[shell])
+        };
+        for k in 0..26 {
+            for l in 0..26 {
+                let value = overlap[(k, l)];
+                let ((first, m), (second, n)) = (place(k), place(l));
+                // Only functions with the same angular part overlap: a
+                // function with itself, and the functions of one m in the
+                // two d shells, 0 and 3.
+                let d_shells = [first, second] == [0, 3] || [first, second] == [3, 0];
+                let same_angular_part = m == n && (first == second || d_shells);
+                if k == l {
+                    assert!((value - 1.0).abs() < 1e-12, "{k}: {value}");
+                } else if !same_angular_part {
+                    assert!(value.abs() < 1e-12, "{k} {l}: {value}");
+                }
+            }
+        }
     }
 }

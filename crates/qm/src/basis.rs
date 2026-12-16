@@ -50,8 +50,9 @@ pub enum InvalidShell {
 /// angular momentum.
 ///
 /// A shell of angular momentum `l` gives an atom one basis function for
-/// each Cartesian factor `x^i y^j z^k` with `i + j + k = l`: one function
-/// for an s shell, three for a p shell, six for a d shell.
+/// each Cartesian factor `x^i y^j z^k` with `i + j + k = l`, or `2l + 1`
+/// spherical functions. The [`Form`] of the basis set selects one of the
+/// two. An s shell has one function and a p shell has three in both forms.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shell {
     angular_momentum: u8,
@@ -113,10 +114,31 @@ impl Shell {
     }
 }
 
+/// The form of the basis functions of a shell with an angular momentum of 2
+/// or more.
+///
+/// The two forms are the same for s and p shells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    /// One function for each Cartesian factor `x^i y^j z^k` with
+    /// `i + j + k = l`: six functions for a d shell, ten for an f shell.
+    /// The six d functions include the s function `x² + y² + z²`.
+    Cartesian,
+    /// One function for each real solid harmonic of degree `l`: `2l + 1`
+    /// functions, five for a d shell and seven for an f shell. These are
+    /// also called pure functions.
+    Spherical,
+}
+
 /// A basis set: the shells of each element that the set covers.
 pub trait BasisSet {
     /// Returns the name of the basis set, for example `STO-3G`.
     fn name(&self) -> &str;
+
+    /// Returns the form of the functions of the d shells and higher. A
+    /// basis set is defined with one form. The other form gives slightly
+    /// different results.
+    fn form(&self) -> Form;
 
     /// Returns the shells of an atom of `element`, or `None` if the basis
     /// set does not cover the element. The basis functions of the atom are
@@ -169,6 +191,12 @@ const EXPONENTS: &[(Element, &[[f64; 3]])] = &[
 impl BasisSet for Sto3g {
     fn name(&self) -> &str {
         "STO-3G"
+    }
+
+    /// Returns [`Form::Cartesian`]. STO-3G has no d shells for hydrogen to
+    /// argon, so the form has no effect.
+    fn form(&self) -> Form {
+        Form::Cartesian
     }
 
     /// Returns the shells in the order 1s, 2s, 2p, 3s, 3p.

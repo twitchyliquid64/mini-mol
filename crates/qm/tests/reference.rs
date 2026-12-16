@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    BOHR, BasisSet, BasisTable, DEBYE, HartreeFock, Limits, NotComputed, Sto3g, hartree_fock,
-    hartree_fock_in,
+    BOHR, BasisSet, BasisTable, DEBYE, Form, GaussianIntegrals, HartreeFock, Integrals, Limits,
+    NotComputed, Sto3g, System, hartree_fock, hartree_fock_in, hartree_fock_with,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 
@@ -216,6 +216,58 @@ fn every_reference_molecule_matches_pyscf_in_6_31g_star() {
     assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star());
 }
 
+/// Returns the molecules of `text` whose SMILES are in `smiles`.
+fn some_references(text: &str, smiles: &[&str]) -> Vec<Reference> {
+    let references: Vec<Reference> = references_in(text)
+        .into_iter()
+        .filter(|reference| smiles.contains(&reference.smiles.as_str()))
+        .collect();
+    assert_eq!(references.len(), smiles.len());
+    references
+}
+
+/// Small molecules with s, p and d shells and higher on each atom. The
+/// tables of cc-pVDZ, cc-pVTZ and def2-TZVP have contractions with many
+/// primitives, and the time increases as the fourth power of the number
+/// of primitives. Therefore the tests of these basis sets use only these
+/// molecules.
+const SMALL: [&str; 8] = [
+    "[H][H]",
+    "[HH+][He]",
+    "[Li][H]",
+    "O",
+    "[OH-]",
+    "F",
+    "[Ne]",
+    "Cl",
+];
+
+#[test]
+fn small_molecules_match_pyscf_in_cc_pvdz() {
+    // cc-pVDZ has spherical d functions and p functions on hydrogen.
+    let mut smiles = SMALL.to_vec();
+    smiles.extend(["C=O", "C#N"]);
+    let references = some_references(include_str!("data/hf_reference_cc-pvdz.txt"), &smiles);
+    assert_matches_pyscf(&references, &BasisTable::cc_pvdz());
+}
+
+#[test]
+fn small_molecules_match_pyscf_in_cc_pvtz() {
+    // cc-pVTZ has spherical f functions and general contractions. Its
+    // tables have the most primitives, so the test omits chlorine, lithium
+    // hydride and hydroxide: chlorine alone takes about 12 seconds.
+    let smiles = ["[H][H]", "[HH+][He]", "O", "F", "[Ne]"];
+    let references = some_references(include_str!("data/hf_reference_cc-pvtz.txt"), &smiles);
+    assert_matches_pyscf(&references, &BasisTable::cc_pvtz());
+}
+
+#[test]
+fn small_molecules_match_pyscf_in_def2_tzvp() {
+    // def2-TZVP has spherical f functions.
+    let references = some_references(include_str!("data/hf_reference_def2-tzvp.txt"), &SMALL);
+    assert_matches_pyscf(&references, &BasisTable::def2_tzvp());
+}
+
 #[test]
 fn the_density_is_two_electrons_in_each_occupied_orbital() {
     let formaldehyde = reference("C=O");
@@ -398,6 +450,30 @@ fn a_rigid_motion_does_not_change_the_energy() {
     // The dipole of a neutral molecule rotates with the molecule. Its
     // length does not change.
     assert!((there.dipole().length() - here.dipole().length()).abs() < 1e-7);
+}
+
+#[test]
+fn the_cartesian_form_of_a_spherical_basis_set_has_more_functions_and_a_lower_energy() {
+    // The six Cartesian d functions of a shell contain the five spherical d
+    // functions and one s function. A larger space of functions gives an
+    // energy that is lower or equal.
+    let water = reference("O");
+    let system = System::new(water.all_atom()).unwrap();
+    let spherical = BasisTable::cc_pvdz();
+    assert_eq!(spherical.form(), Form::Spherical);
+    let integrals = GaussianIntegrals::new(&system, &spherical).unwrap();
+    assert_eq!((integrals.size(), integrals.cartesian_size()), (24, 25));
+    let cartesian = spherical.with_form(Form::Cartesian);
+    let more = GaussianIntegrals::new(&system, &cartesian).unwrap();
+    assert_eq!((more.size(), more.cartesian_size()), (25, 25));
+    let fewer = hartree_fock_with(system.clone(), integrals, Limits::default()).unwrap();
+    let more = hartree_fock_with(system, more, Limits::default()).unwrap();
+    assert!(
+        more.energy < fewer.energy - 1e-5,
+        "{} {}",
+        more.energy,
+        fewer.energy
+    );
 }
 
 #[test]

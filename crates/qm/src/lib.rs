@@ -47,15 +47,26 @@
 //! # Basis sets
 //!
 //! A [`BasisSet`] gives the [shells](Shell) of each element. The crate
-//! includes three basis sets:
+//! includes these basis sets, in ascending order of size:
 //!
 //! - [`Sto3g`]: STO-3G, the smallest and fastest.
 //! - [`BasisTable::pople_6_31g`]: 6-31G, with two functions for each
 //!   valence orbital.
 //! - [`BasisTable::pople_6_31g_star`]: 6-31G*, which adds d functions.
+//! - [`BasisTable::cc_pvdz`]: cc-pVDZ, which also adds p functions to
+//!   hydrogen.
+//! - [`BasisTable::def2_tzvp`]: def2-TZVP, with three functions for each
+//!   valence orbital, and d and f functions.
+//! - [`BasisTable::cc_pvtz`]: cc-pVTZ, with three functions for each
+//!   valence orbital, and d and f functions. Hydrogen has d functions.
 //!
 //! [`BasisTable::parse`] reads any other basis set from text in the NWChem
 //! format. To define a basis set in code, implement [`BasisSet`].
+//!
+//! The [`Form`] of a basis set is Cartesian or spherical. A Cartesian d
+//! shell has six functions, and a spherical d shell has five. Each basis
+//! set is defined with one form, and the crate uses that form. 6-31G* is
+//! Cartesian. cc-pVDZ, cc-pVTZ and def2-TZVP are spherical.
 //!
 //! # Density and orbitals
 //!
@@ -93,8 +104,16 @@
 //!
 //! - Closed-shell molecules only: no unpaired electrons.
 //! - The included basis sets cover hydrogen to argon only.
-//! - Basis functions are Cartesian Gaussians with an angular momentum of at
-//!   most [`HIGHEST_ANGULAR_MOMENTUM`].
+//! - Basis functions are Gaussians with an angular momentum of at most
+//!   [`HIGHEST_ANGULAR_MOMENTUM`].
+//! - The integrals over spherical functions are calculated over the
+//!   Cartesian functions and then transformed. A spherical basis set
+//!   therefore takes the time and memory of its Cartesian form.
+//! - Each shell is a separate contraction. In the tables of cc-pVDZ,
+//!   cc-pVTZ and def2-TZVP, several shells of one atom share their
+//!   primitives, and the integrals are calculated again for each shell.
+//!   These basis sets are therefore slower than their number of functions
+//!   suggests.
 //! - No method beyond Hartree–Fock.
 //! - No forces on the nuclei. Therefore `mm-sim` cannot minimise or
 //!   simulate with this energy.
@@ -106,11 +125,12 @@ mod integrals;
 mod matrix;
 mod mcmurchie_davidson;
 mod scf;
+mod spherical;
 mod system;
 
 pub use basis::{
-    BasisSet, BasisTable, HIGHEST_ANGULAR_MOMENTUM, InvalidShell, InvalidTable, Primitive, Shell,
-    Sto3g,
+    BasisSet, BasisTable, Form, HIGHEST_ANGULAR_MOMENTUM, InvalidShell, InvalidTable, Primitive,
+    Shell, Sto3g,
 };
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};

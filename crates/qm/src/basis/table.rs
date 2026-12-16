@@ -3,7 +3,7 @@
 use mm_core::Element;
 use thiserror::Error;
 
-use super::{BasisSet, InvalidShell, Primitive, Shell};
+use super::{BasisSet, Form, InvalidShell, Primitive, Shell};
 
 /// The reason that [`BasisTable::parse`] cannot read a text. Each line
 /// number starts at 1.
@@ -40,16 +40,22 @@ pub enum InvalidTable {
 ///
 /// [`parse`](Self::parse) reads a table in the NWChem format, which the
 /// Basis Set Exchange (<https://www.basissetexchange.org>) supplies for
-/// every basis set. The crate includes the tables of
-/// [6-31G](Self::pople_6_31g) and [6-31G*](Self::pople_6_31g_star).
+/// every basis set. The crate includes these tables:
 ///
-/// The basis functions of a shell are Cartesian: a d shell has six
-/// functions. Use a table only for a basis set that is defined with
-/// Cartesian functions, or accept results that differ slightly from the
-/// results of the basis set with spherical functions.
+/// | basis set | form | highest shell |
+/// |---|---|---|
+/// | [6-31G](Self::pople_6_31g) | spherical | p |
+/// | [6-31G*](Self::pople_6_31g_star) | Cartesian | d |
+/// | [cc-pVDZ](Self::cc_pvdz) | spherical | d |
+/// | [cc-pVTZ](Self::cc_pvtz) | spherical | f |
+/// | [def2-TZVP](Self::def2_tzvp) | spherical | f |
+///
+/// Each table covers hydrogen to argon. The [`Form`] of the functions of
+/// the d shells and higher is the form that the table states.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BasisTable {
     name: String,
+    form: Form,
     elements: Vec<(Element, Vec<Shell>)>,
 }
 
@@ -102,7 +108,11 @@ impl BasisTable {
     /// primitive: an exponent and one contraction coefficient for each
     /// shell. A heading with one letter and several coefficient columns
     /// gives one shell for each column. Empty lines, lines that start with
-    /// `#`, and the `BASIS` and `END` lines are ignored.
+    /// `#`, and the `END` line are ignored.
+    ///
+    /// The `BASIS` line gives the [`Form`]: the word `SPHERICAL` selects
+    /// [`Form::Spherical`]. Otherwise the form is [`Form::Cartesian`], as in
+    /// NWChem.
     ///
     /// # Errors
     ///
@@ -110,6 +120,7 @@ impl BasisTable {
     /// not valid.
     pub fn parse(name: impl Into<String>, text: &str) -> Result<BasisTable, InvalidTable> {
         let mut blocks: Vec<Block> = Vec::new();
+        let mut form = Form::Cartesian;
         for (index, text) in text.lines().enumerate() {
             let line = index + 1;
             let words: Vec<&str> = text.split_whitespace().collect();
@@ -117,7 +128,16 @@ impl BasisTable {
                 continue;
             };
             let keyword = first.to_ascii_uppercase();
-            if first.starts_with('#') || keyword == "BASIS" || keyword == "END" {
+            if keyword == "BASIS" {
+                if words
+                    .iter()
+                    .any(|word| word.eq_ignore_ascii_case("SPHERICAL"))
+                {
+                    form = Form::Spherical;
+                }
+                continue;
+            }
+            if first.starts_with('#') || keyword == "END" {
                 continue;
             }
             if first.starts_with(|c: char| c.is_ascii_alphabetic()) {
@@ -162,6 +182,7 @@ impl BasisTable {
         }
         Ok(BasisTable {
             name: name.into(),
+            form,
             elements,
         })
     }
@@ -185,6 +206,52 @@ impl BasisTable {
     pub fn pople_6_31g_star() -> BasisTable {
         BasisTable::parse("6-31G*", include_str!("6-31g_star.nw"))
             .expect("the included table is valid")
+    }
+
+    /// Returns the cc-pVDZ basis set (Dunning, J. Chem. Phys. 90, 1007,
+    /// 1989; Woon and Dunning, J. Chem. Phys. 98, 1358, 1993), for
+    /// hydrogen to argon.
+    ///
+    /// cc-pVDZ is a correlation-consistent basis set with two functions
+    /// for each valence orbital, d functions on each atom from lithium to
+    /// argon and p functions on hydrogen and helium. Its functions are
+    /// spherical.
+    pub fn cc_pvdz() -> BasisTable {
+        BasisTable::parse("cc-pVDZ", include_str!("cc-pvdz.nw"))
+            .expect("the included table is valid")
+    }
+
+    /// Returns the cc-pVTZ basis set (Dunning, J. Chem. Phys. 90, 1007,
+    /// 1989; Woon and Dunning, J. Chem. Phys. 98, 1358, 1993), for
+    /// hydrogen to argon.
+    ///
+    /// cc-pVTZ has three functions for each valence orbital. It adds two d
+    /// shells and one f shell to each atom from lithium to argon, and two p
+    /// shells and one d shell to hydrogen and helium. Its functions are
+    /// spherical. It is much larger than [cc-pVDZ](Self::cc_pvdz): water
+    /// has 58 functions.
+    pub fn cc_pvtz() -> BasisTable {
+        BasisTable::parse("cc-pVTZ", include_str!("cc-pvtz.nw"))
+            .expect("the included table is valid")
+    }
+
+    /// Returns the def2-TZVP basis set (Weigend and Ahlrichs, Phys. Chem.
+    /// Chem. Phys. 7, 3297, 2005), for hydrogen to argon.
+    ///
+    /// def2-TZVP has three functions for each valence orbital. Each atom
+    /// from boron to neon and from aluminium to argon has d and f shells.
+    /// Hydrogen and helium have one p shell. Its functions are spherical.
+    pub fn def2_tzvp() -> BasisTable {
+        BasisTable::parse("def2-TZVP", include_str!("def2-tzvp.nw"))
+            .expect("the included table is valid")
+    }
+
+    /// Returns the basis set with the functions of its d shells and higher
+    /// in `form`. The calculation with a form other than the one that
+    /// defines the basis set gives slightly different results.
+    #[must_use]
+    pub fn with_form(self, form: Form) -> BasisTable {
+        BasisTable { form, ..self }
     }
 
     /// Returns the elements that the basis set covers, in the order of the
@@ -225,6 +292,10 @@ impl BasisSet for BasisTable {
         &self.name
     }
 
+    fn form(&self) -> Form {
+        self.form
+    }
+
     fn shells(&self, element: Element) -> Option<Vec<Shell>> {
         self.elements
             .iter()
@@ -258,6 +329,43 @@ mod tests {
         let carbon = star.shells(Element::Carbon).unwrap();
         assert_eq!(carbon[0].primitives().len(), 6);
         assert_eq!(carbon[5].primitives()[0].exponent, 0.8);
+    }
+
+    #[test]
+    fn the_basis_line_gives_the_form() {
+        let form = |text| BasisTable::parse("test", text).unwrap().form();
+        assert_eq!(
+            form("BASIS \"ao basis\" SPHERICAL PRINT\nH S\n 1.0 1.0\n"),
+            Form::Spherical
+        );
+        assert_eq!(
+            form("BASIS \"ao basis\" CARTESIAN PRINT\nH S\n 1.0 1.0\n"),
+            Form::Cartesian
+        );
+        // NWChem uses Cartesian functions if the BASIS line does not give a
+        // form.
+        assert_eq!(form("H S\n 1.0 1.0\n"), Form::Cartesian);
+        assert_eq!(BasisTable::pople_6_31g_star().form(), Form::Cartesian);
+        let tzvp = BasisTable::def2_tzvp();
+        assert_eq!(tzvp.form(), Form::Spherical);
+        assert_eq!(tzvp.with_form(Form::Cartesian).form(), Form::Cartesian);
+    }
+
+    #[test]
+    fn the_triple_zeta_tables_have_f_shells() {
+        let pvtz = BasisTable::cc_pvtz();
+        assert_eq!(pvtz.elements().count(), 18);
+        assert_eq!(momenta(&pvtz, Element::Hydrogen), [0, 0, 0, 1, 1, 2]);
+        assert_eq!(
+            momenta(&pvtz, Element::Carbon),
+            [0, 0, 0, 0, 1, 1, 1, 2, 2, 3]
+        );
+        let tzvp = BasisTable::def2_tzvp();
+        assert_eq!(tzvp.elements().count(), 18);
+        assert_eq!(momenta(&tzvp, Element::Hydrogen), [0, 0, 0, 1]);
+        assert_eq!(momenta(&tzvp, Element::Chlorine).last(), Some(&3));
+        let pvdz = BasisTable::cc_pvdz();
+        assert_eq!(momenta(&pvdz, Element::Carbon), [0, 0, 0, 1, 1, 2]);
     }
 
     #[test]
