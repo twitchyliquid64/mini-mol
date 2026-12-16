@@ -22,6 +22,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, fragments, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
 | `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, acids and bases with a pKa, leaving groups, carbon environments, and the roles of a reagent. |
 | `mm-rxn` (`crates/rxn`) | Reactions: reaction SMILES with atom maps, search in reactions, transforms from reaction SMARTS with the rules of RDKit, and the search for a synthesis route. |
+| `mm-predict` (`crates/predict`) | Reaction prediction: forward rules of common named reactions, a score for each site from the reactivity of `mm-react` on one scale for all rules, the share of each product, and a step cost for the route search. Checked on a sample of USPTO reactions. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
 | `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. |
@@ -987,6 +988,44 @@ assert_eq!(found.len(), 1);
 assert_eq!(found[0].reactions().len(), 1);
 ```
 
+Predict the products of a flask, and the share of each (`mm-predict`):
+
+```rust
+use mm_parse::smiles;
+use mm_predict::{Flask, PredictOptions, RuleSet, predict};
+
+let read = |input: &str| smiles::molecule(input).unwrap();
+
+// An acid and a diamine. The primary amine on the CH2 is less hindered
+// than the one on the CH, so it reacts faster.
+let (diamine, acid) = (read("NCC(C)N"), read("CC(=O)O"));
+let flask = Flask {
+    molecules: &[&diamine, &acid],
+    reagents: &[],
+    conditions: Default::default(),
+};
+let found = predict(&flask, &RuleSet::standard(), PredictOptions::default());
+assert_eq!(found.len(), 2);
+assert_eq!(found[0].rule, "amide coupling");
+assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CC(=O)NCC(C)N");
+assert!(found[0].share > 0.8);
+// Each term of the score has a reason. The second site is more hindered.
+assert!(found[1].terms.iter().any(|term| term.factor.name() == "steric hindrance" && term.value < -0.5));
+
+// A rule runs only if the reagents have the roles that it needs. NaBH4
+// reduces the ketone. It does not reduce the ester.
+let keto_ester = read("CCOC(=O)CCC(C)=O");
+let borohydride = read("[BH4-].[Na+]");
+let flask = Flask {
+    molecules: &[&keto_ester],
+    reagents: &[&borohydride],
+    conditions: Default::default(),
+};
+let found = predict(&flask, &RuleSet::standard(), PredictOptions::default());
+assert_eq!(found.len(), 1);
+assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CCOC(=O)CCC(C)O");
+```
+
 ### Drawing
 
 `mm-layout` computes 2D coordinates and `mm-draw` draws them. `mm-draw` also draws a conformer in 3D.
@@ -1135,6 +1174,12 @@ $ mm rxn match '[C:1][OH]>>[C:1]Br' '[CH3:1][CH2:2]O.Br>>[CH3:1][CH2:2]Br.O'
 1 match
 reaction: Br.[CH3:1][CH2:2]O>>[CH3:1][CH2:2]Br.O
 changed atoms: :2
+$ mm rxn predict 'NCC(C)N' 'CC(=O)O'
+2 predictions
+1  0.858  amide coupling  CC(=O)NCC(C)N
+     score -0.90: nucleophile -0.90, steric hindrance +0.00
+2  0.142  amide coupling  CC(=O)NC(C)CN
+     score -1.68: nucleophile -0.90, steric hindrance -0.78
 $ mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[NX3:3]>>[C:1](=[O:2])[N:3]'
 1 route
 
@@ -1305,6 +1350,13 @@ const bromide = mm.transform("[C:1][OH]>>[C:1]Br", ["CCO"]);
 bromide.outcomes[0].products[0];  // { smiles: "CCBr", svg: "<svg ..." }
 bromide.outcomes[0].reaction;     // "[CH3:1][CH2:2][OH:3]>>[CH3:1][CH2:2]Br"
 mm.reactionSearch("[C:1][OH]>>[C:1]Br", "[CH3:1]O.Br>>[CH3:1]Br.O").matches; // 1
+
+// The predicted products of a flask, the largest share first, with the
+// terms of each score.
+const predicted = mm.predict(["NCC(C)N", "CC(=O)O"]);
+predicted.predictions[0].rule;   // "amide coupling"
+predicted.predictions[0].share;  // 0.858...
+predicted.predictions[0].terms;  // [{ factor: "nucleophile", value: -0.90... }, { factor: "steric hindrance", value: 0 }]
 
 // A molecule with coordinates, from the text of a CCD file: the atom
 // positions, the bonds, and the field of the partial charges.
