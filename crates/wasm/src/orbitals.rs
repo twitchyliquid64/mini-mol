@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use mm_draw::Rgb;
 use mm_qm::{
-    BasisSet, BasisTable, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, Integrals, Limits, Sto3g,
-    System, hartree_fock_with,
+    BasisSet, BasisTable, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, Integrals, Limits, Spin,
+    Sto3g, System, hartree_fock_with,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -246,10 +246,10 @@ impl Calculation {
             ("energy", found.energy.into()),
             ("converged", found.converged.into()),
             ("rounds", found.rounds.into()),
-            ("occupied", found.occupied.into()),
+            ("occupied", found.orbitals(Spin::Alpha).occupied.into()),
             (
                 "orbitals",
-                Json::array(found.orbital_energies.iter().copied()),
+                Json::array(found.orbitals(Spin::Alpha).energies.iter().copied()),
             ),
             ("dipole", dipole),
             ("atoms", atoms),
@@ -296,7 +296,7 @@ impl Calculation {
                 "the spacing {spacing} is not a number of at least {MIN_SPACING} Å"
             ));
         }
-        let orbitals = self.found.orbital_energies.len();
+        let orbitals = self.found.orbitals(Spin::Alpha).energies.len();
         if let Field::Orbital(index) = field
             && index >= orbitals
         {
@@ -320,7 +320,7 @@ impl Calculation {
             Field::Orbital(index) => {
                 let value = |point| {
                     self.found
-                        .orbital_at(index, point)
+                        .orbital_at(Spin::Alpha, index, point)
                         .expect("the index is less than the number of orbitals")
                 };
                 let positive = Volume::of(lattice, value);
@@ -511,10 +511,7 @@ mod tests {
     }
 
     #[test]
-    fn a_radical_and_text_that_is_not_smiles_are_refused() {
-        let radical = Calculation::start("[CH3]", Basis::Sto3g).unwrap_err();
-        assert_eq!(member(&radical, "ok"), &Json::from(false));
-        assert!(message(&radical).contains("paired"), "{radical}");
+    fn text_that_is_not_smiles_is_refused() {
         let text = Calculation::start("C(", Basis::Sto3g).unwrap_err();
         assert!(text.to_string().contains(r#""offset":"#), "{text}");
     }

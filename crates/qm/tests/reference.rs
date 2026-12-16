@@ -5,7 +5,8 @@ use std::time::Instant;
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
     BOHR, BasisSet, BasisTable, DEBYE, Form, GaussianIntegrals, HartreeFock, Integrals, Limits,
-    NotComputed, Sto3g, System, hartree_fock, hartree_fock_in, hartree_fock_with,
+    Method, Multiplicity, NotComputed, Spin, Sto3g, System, hartree_fock, hartree_fock_in,
+    hartree_fock_with,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 
@@ -126,7 +127,7 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
         let found = reference.solve_in(basis);
         println!(
             "{name}: {} functions, {} rounds, {:?}",
-            found.orbital_energies.len(),
+            found.orbitals(Spin::Alpha).energies.len(),
             found.rounds,
             start.elapsed()
         );
@@ -145,11 +146,12 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
         ));
 
         assert_eq!(
-            found.orbital_energies.len(),
+            found.orbitals(Spin::Alpha).energies.len(),
             reference.orbital_energies.len()
         );
         for (ours, theirs) in found
-            .orbital_energies
+            .orbitals(Spin::Alpha)
+            .energies
             .iter()
             .zip(&reference.orbital_energies)
         {
@@ -275,8 +277,13 @@ fn the_density_is_two_electrons_in_each_occupied_orbital() {
     let carbon = formaldehyde.positions.as_slice()[0];
     for step in [Vec3::new(0.3, 0.2, -0.4), Vec3::new(-1.0, 0.7, 1.5)] {
         let point = carbon + step;
-        let orbitals: f64 = (0..found.occupied)
-            .map(|orbital| 2.0 * found.orbital_at(orbital, point).unwrap().powi(2))
+        let orbitals: f64 = (0..found.orbitals(Spin::Alpha).occupied)
+            .map(|orbital| {
+                2.0 * found
+                    .orbital_at(Spin::Alpha, orbital, point)
+                    .unwrap()
+                    .powi(2)
+            })
             .sum();
         let density = found.density_at(point);
         assert!(
@@ -284,9 +291,16 @@ fn the_density_is_two_electrons_in_each_occupied_orbital() {
             "{density} and not {orbitals}"
         );
     }
-    let count = found.orbital_energies.len();
-    assert!(found.orbital_at(count - 1, carbon).is_some());
-    assert_eq!(found.orbital_at(count, carbon), None);
+    let count = found.orbitals(Spin::Beta).energies.len();
+    assert!(found.orbital_at(Spin::Beta, count - 1, carbon).is_some());
+    assert_eq!(found.orbital_at(Spin::Beta, count, carbon), None);
+    // The restricted method gives the two spins the same orbitals.
+    assert_eq!(found.method(), Method::Restricted);
+    assert_eq!(found.orbitals(Spin::Alpha), found.orbitals(Spin::Beta));
+    assert_eq!(
+        (found.spin_density_at(carbon), found.spin_squared()),
+        (0.0, 0.0)
+    );
 }
 
 #[test]
@@ -300,12 +314,13 @@ fn the_highest_occupied_orbital_of_water_is_a_p_orbital_of_the_oxygen() {
     };
     let normal = (*first - *oxygen).cross(*second - *oxygen);
     let normal = normal * (1.0 / normal.length());
-    let homo = found.occupied - 1;
-    let above = found.orbital_at(homo, *oxygen + normal * 0.5).unwrap();
-    let below = found.orbital_at(homo, *oxygen - normal * 0.5).unwrap();
+    let homo = found.orbitals(Spin::Alpha).occupied - 1;
+    let at = |point| found.orbital_at(Spin::Alpha, homo, point).unwrap();
+    let above = at(*oxygen + normal * 0.5);
+    let below = at(*oxygen - normal * 0.5);
     assert!(above.abs() > 0.1 && (above + below).abs() < 1e-6);
     let in_plane = *oxygen + (*first - *oxygen) * 0.5;
-    assert!(found.orbital_at(homo, in_plane).unwrap().abs() < 1e-6);
+    assert!(at(in_plane).abs() < 1e-6);
 }
 
 #[test]
@@ -537,10 +552,37 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
         }
     );
 
+    // One electron cannot make a singlet or a triplet.
     let atom = build(&[(Element::Hydrogen, 0)]);
+    let positions = line(&atom);
+    let conformer = Conformer::new(&atom, &positions).unwrap();
+    let system = System::new(AllAtom::new(conformer).unwrap()).unwrap();
+    assert_eq!(system.multiplicity(), Multiplicity::DOUBLET);
+    for multiplicity in [Multiplicity::SINGLET, Multiplicity::TRIPLET] {
+        let system = system.clone().with_multiplicity(multiplicity);
+        let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
+        assert_eq!(
+            hartree_fock_with(system, integrals, Limits::default()).unwrap_err(),
+            NotComputed::Multiplicity {
+                electrons: 1,
+                multiplicity
+            }
+        );
+    }
+    // A quartet needs at least three electrons of one spin, and helium in
+    // STO-3G has one orbital.
+    let helium = build(&[(Element::Helium, -1)]);
+    let positions = line(&helium);
+    let conformer = Conformer::new(&helium, &positions).unwrap();
+    let system = System::new(AllAtom::new(conformer).unwrap())
+        .unwrap()
+        .with_multiplicity(Multiplicity::new(4).unwrap());
+    let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
     assert_eq!(
-        solve(&atom, &line(&atom)).unwrap_err(),
-        NotComputed::OpenShell { electrons: 1 }
+        hartree_fock_with(system, integrals, Limits::default())
+            .unwrap_err()
+            .to_string(),
+        "3 electrons do not go into 1 orbitals"
     );
 
     let stripped = build(&[(Element::Hydrogen, 2)]);
@@ -571,7 +613,8 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
     // A proton has no electrons, so its energy is zero.
     let proton = build(&[(Element::Hydrogen, 1)]);
     let found = solve(&proton, &line(&proton)).unwrap();
-    assert_eq!((found.energy, found.occupied, found.homo()), (0.0, 0, None));
+    let occupied = found.orbitals(Spin::Alpha).occupied;
+    assert_eq!((found.energy, occupied, found.homo()), (0.0, 0, None));
     assert!(found.converged && found.lumo().is_some());
 }
 

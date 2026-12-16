@@ -10,7 +10,7 @@ use mm_core::{AtomId, AtomMap, Formula, UnknownHydrogens};
 use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
-use mm_qm::{BasisSet, BasisTable, DEBYE, Sto3g, hartree_fock_in, write_cube};
+use mm_qm::{BasisSet, BasisTable, DEBYE, Spin, Sto3g, hartree_fock_in, write_cube};
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{
     AllAtom, CLASH_TOLERANCE, Conformer, Lattice, Vec3, Volume, WATER, add_hydrogens, clashes,
@@ -460,8 +460,8 @@ fn describe(
                 );
                 out += &format!(
                     "  orbitals  {} of {} filled",
-                    found.occupied,
-                    found.orbital_energies.len()
+                    found.orbitals(Spin::Alpha).occupied,
+                    found.orbitals(Spin::Alpha).energies.len()
                 );
                 if let (Some(homo), Some(lumo)) = (found.homo(), found.lumo()) {
                     out += &format!(

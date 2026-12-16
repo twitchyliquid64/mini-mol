@@ -39,3 +39,23 @@ table gives, as the crate does. The d functions of 6-31G* are Cartesian
 (`cart=True`). The functions of cc-pVDZ, cc-pVTZ and def2-TZVP are
 spherical (`cart=False`). The three tables are from the Basis Set
 Exchange, for elements 1 to 18, in the NWChem format.
+
+`uhf_reference.txt`, `uhf_reference_6-31g_star.txt` and
+`uhf_reference_cc-pvdz.txt` contain 11 open-shell molecules and atoms
+(radicals, triplet CH₂ and O₂, the nitrogen atom as a quartet), with the
+results of unrestricted Hartree–Fock in PySCF 2.15.0. `uhf_reference.py`
+has the positions, and its header describes the format:
+
+```sh
+python uhf_reference.py sto-3g uhf_reference.txt
+python uhf_reference.py ../../src/basis/cc-pvdz.nw uhf_reference_cc-pvdz.txt
+```
+
+UHF can converge to a state above the lowest state. The script runs
+PySCF from two starts, the core Hamiltonian and its default guess, and
+keeps the lower energy. There is no linear radical such as OH or NO, and
+no open-shell atom with a partly filled p shell other than nitrogen: the
+unpaired electron of such a molecule is in one of several orbitals of the
+same energy, so the density at a point depends on an arbitrary choice.
+There is no hydrogen atom, because PySCF calculates one electron with its
+`HF1e` class, whose empty orbitals have other energies.

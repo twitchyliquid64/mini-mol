@@ -1,21 +1,32 @@
 //! A demonstration implementation of ab initio quantum chemistry.
 //!
-//! [`hartree_fock`] runs a restricted Hartree–Fock calculation in the
-//! STO-3G minimal basis set. The inputs are the positions of the nuclei and
-//! the number of electrons. The method uses no parameters fitted to
-//! molecules. [`hartree_fock_in`] runs the same calculation in another
-//! basis set.
+//! [`hartree_fock`] runs a Hartree–Fock calculation in the STO-3G minimal
+//! basis set. The inputs are the positions of the nuclei and the number of
+//! electrons. The method uses no parameters fitted to molecules.
+//! [`hartree_fock_in`] runs the same calculation in another basis set.
 //!
 //! The result is a [`HartreeFock`]. It contains the total energy and the
-//! orbital energies. Its methods return Mulliken charges, the dipole moment
-//! and the electrostatic potential.
+//! orbitals. Its methods return Mulliken charges, the dipole moment and the
+//! electrostatic potential.
+//!
+//! # Spin
+//!
+//! A [`System`] has a spin [`Multiplicity`]. A singlet uses restricted
+//! Hartree–Fock: two electrons in each orbital. Every other multiplicity
+//! uses unrestricted Hartree–Fock: the alpha and beta electrons have
+//! separate [`Orbitals`]. The default multiplicity is the lowest: a
+//! singlet for an even number of electrons and a doublet for an odd number,
+//! such as a radical. For an unrestricted result,
+//! [`HartreeFock::spin_density_at`] shows where the unpaired electrons are,
+//! and [`HartreeFock::spin_squared`] shows how much the result mixes in
+//! states of higher spin.
 //!
 //! The calculation needs a position for every hydrogen, so [`hartree_fock`]
 //! takes an [`AllAtom`](mm_space::AllAtom). It does not use the bonds of
 //! the molecule.
 //!
 //! ```
-//! use mm_qm::{DEBYE, Limits, hartree_fock};
+//! use mm_qm::{DEBYE, Limits, Spin, hartree_fock};
 //! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 //!
 //! // Water: one oxygen atom. `add_hydrogens` adds the two hydrogens.
@@ -27,7 +38,8 @@
 //! assert!(found.converged);
 //! assert!((found.energy - -74.96).abs() < 0.01);
 //! // Ten electrons occupy five of the seven orbitals.
-//! assert_eq!((found.occupied, found.orbital_energies.len()), (5, 7));
+//! let orbitals = found.orbitals(Spin::Alpha);
+//! assert_eq!((orbitals.occupied, orbitals.energies.len()), (5, 7));
 //!
 //! // The oxygen is negative and the hydrogens are positive.
 //! let charges = found.mulliken_charges();
@@ -102,7 +114,9 @@
 //!
 //! # Limitations
 //!
-//! - Closed-shell molecules only: no unpaired electrons.
+//! - No restricted open-shell method (ROHF), and no unrestricted method for
+//!   a singlet. A singlet with two unpaired electrons, such as a stretched
+//!   bond, gets two electrons in each orbital.
 //! - The included basis sets cover hydrogen to argon only.
 //! - Basis functions are Gaussians with an angular momentum of at most
 //!   [`HIGHEST_ANGULAR_MOMENTUM`].
@@ -136,8 +150,11 @@ pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};
 pub use integrals::{Integrals, Repulsion};
 pub use matrix::Matrix;
-pub use scf::{HartreeFock, Limits, NotComputed, hartree_fock, hartree_fock_in, hartree_fock_with};
-pub use system::{Nucleus, System};
+pub use scf::{
+    HartreeFock, Limits, Method, NotComputed, Orbitals, Spin, hartree_fock, hartree_fock_in,
+    hartree_fock_with,
+};
+pub use system::{Multiplicity, Nucleus, System};
 
 /// One bohr, the atomic unit of length, in ångströms.
 pub const BOHR: f64 = 0.529_177_210_544;

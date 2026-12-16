@@ -13,7 +13,7 @@ use crate::basis::{BasisSet, Sto3g};
 use crate::gaussian::GaussianIntegrals;
 use crate::integrals::{Integrals, Repulsion};
 use crate::matrix::{Matrix, solve};
-use crate::system::{System, distance};
+use crate::system::{Multiplicity, System, distance};
 
 /// Convergence limits for the SCF iteration.
 ///
@@ -54,18 +54,69 @@ pub enum NotComputed {
         /// The atoms, in atom order.
         atoms: Vec<AtomId>,
     },
-    /// The number of electrons is odd. Restricted Hartree–Fock needs every
-    /// electron to be paired.
-    #[error("{electrons} electrons cannot all be paired")]
-    OpenShell { electrons: u32 },
+    /// The number of electrons cannot have the spin multiplicity of the
+    /// system. The number of unpaired electrons must be at most the number
+    /// of electrons, and the other electrons must make pairs.
+    #[error("{electrons} electrons cannot make a {multiplicity}")]
+    Multiplicity {
+        electrons: i64,
+        multiplicity: Multiplicity,
+    },
     /// The charge of the molecule gives a negative number of electrons, or
-    /// more electrons than the orbitals can hold.
+    /// more electrons of one spin than there are orbitals.
     #[error("{electrons} electrons do not go into {orbitals} orbitals")]
     Electrons { electrons: i64, orbitals: usize },
     /// Two nuclei are at the same position, so their repulsion energy is
     /// infinite.
     #[error("atoms {a} and {b} are in the same place")]
     Coincident { a: AtomId, b: AtomId },
+}
+
+/// One of the two spin states of an electron.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Spin {
+    /// Spin up. An unpaired electron has this spin.
+    Alpha,
+    /// Spin down.
+    Beta,
+}
+
+/// The Hartree–Fock method of a calculation. The spin multiplicity of the
+/// [`System`] selects it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Method {
+    /// Restricted Hartree–Fock (RHF), for a singlet. The electrons of the
+    /// two spins occupy the same orbitals, two electrons in each orbital.
+    Restricted,
+    /// Unrestricted Hartree–Fock (UHF), for every other multiplicity. The
+    /// electrons of each spin have their own orbitals, one electron in
+    /// each orbital. There are more alpha electrons than beta electrons.
+    Unrestricted,
+}
+
+/// The orbitals of the electrons of one spin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Orbitals {
+    /// The orbital energies in ascending order, in hartree. There is one
+    /// orbital for each basis function.
+    pub energies: Vec<f64>,
+    /// The number of occupied orbitals. These are the lowest orbitals, and
+    /// each holds one electron of this spin.
+    pub occupied: usize,
+    /// The orbital coefficients. Column `k` is orbital `k`, as the
+    /// coefficient of each basis function.
+    coefficients: Matrix,
+    /// The density matrix of the electrons of this spin.
+    density: Matrix,
+}
+
+/// The orbitals of the two spins.
+#[derive(Debug, Clone, PartialEq)]
+enum Occupation {
+    /// The two spins have the same orbitals.
+    Restricted(Orbitals),
+    /// Each spin has its own orbitals.
+    Unrestricted { alpha: Orbitals, beta: Orbitals },
 }
 
 /// The result of [`hartree_fock`]: the energy and orbitals of a molecule
@@ -83,12 +134,6 @@ pub struct HartreeFock<I = GaussianIntegrals> {
     /// The nuclear repulsion energy, in hartree. It is included in
     /// [`energy`](Self::energy).
     pub nuclear_repulsion: f64,
-    /// The orbital energies in ascending order, in hartree. There is one
-    /// orbital for each basis function.
-    pub orbital_energies: Vec<f64>,
-    /// The number of occupied orbitals. These are the lowest orbitals, and
-    /// each holds two electrons.
-    pub occupied: usize,
     /// The number of iterations that ran.
     pub rounds: usize,
     /// `true` if the iteration reached the [`Limits`]. `false` if it
@@ -97,21 +142,18 @@ pub struct HartreeFock<I = GaussianIntegrals> {
     system: System,
     integrals: I,
     overlap: Matrix,
-    /// The density matrix: the number of electrons in each product of two
-    /// basis functions.
+    /// The density matrix of all electrons: the number of electrons in
+    /// each product of two basis functions.
     density: Matrix,
-    /// The orbital coefficients. Column `k` is orbital `k`, as the
-    /// coefficient of each basis function.
-    coefficients: Matrix,
+    occupation: Occupation,
 }
 
-/// Calculates the energy and orbitals of a molecule with the restricted
-/// Hartree–Fock method in the STO-3G basis set.
+/// Calculates the energy and orbitals of a molecule with the Hartree–Fock
+/// method in the STO-3G basis set.
 ///
 /// In this method each electron moves in the field of the nuclei and the
-/// average field of the other electrons. Two electrons occupy each orbital.
-/// Each orbital is a linear combination of fixed basis functions centred on
-/// the atoms.
+/// average field of the other electrons. Each orbital is a linear
+/// combination of fixed basis functions centred on the atoms.
 ///
 /// The calculation uses the positions of the nuclei and the number of
 /// electrons. It does not use the bonds. Every hydrogen must be explicit
@@ -119,8 +161,12 @@ pub struct HartreeFock<I = GaussianIntegrals> {
 /// electrons is the sum of the atomic numbers minus the sum of the formal
 /// charges.
 ///
-/// All electrons are paired. For a molecule whose ground state is not a
-/// singlet, such as O₂, the result is the energy of a singlet state.
+/// The spin multiplicity is the lowest for the number of electrons. An
+/// even number of electrons gives a singlet and the restricted method
+/// ([`Method::Restricted`]). An odd number gives a doublet, such as a
+/// radical, and the unrestricted method. For a molecule whose ground
+/// state has another multiplicity, such as triplet O₂, make a [`System`]
+/// with [`System::with_multiplicity`] and call [`hartree_fock_with`].
 ///
 /// # Cost
 ///
@@ -128,7 +174,9 @@ pub struct HartreeFock<I = GaussianIntegrals> {
 /// The only reduction is that pairs of functions too far apart to overlap
 /// are skipped. In a release build, water takes a negligible time, benzene
 /// or an amino acid takes about one second, and a nucleotide takes one to
-/// two minutes. Larger molecules are not practical.
+/// two minutes. Larger molecules are not practical. Each iteration of the
+/// unrestricted method costs more than an iteration of the restricted
+/// method, but the integrals take most of the time.
 ///
 /// # Convergence
 ///
@@ -137,12 +185,15 @@ pub struct HartreeFock<I = GaussianIntegrals> {
 /// before it converges, the function returns the current result with
 /// [`converged`](HartreeFock::converged) set to `false`.
 ///
+/// The unrestricted method can converge to a state that is not the lowest
+/// state of the multiplicity. This happens most often when several
+/// orbitals have almost the same energy.
+///
 /// # Errors
 ///
 /// Returns [`NotComputed`] if:
 ///
 /// - an atom is of an element after argon;
-/// - the number of electrons is odd;
 /// - the number of electrons is negative, or more than the orbitals can
 ///   hold;
 /// - two nuclei are at the same position.
@@ -150,8 +201,8 @@ pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock
     hartree_fock_in(all_atom, &Sto3g, limits)
 }
 
-/// Calculates the energy and orbitals of a molecule with the restricted
-/// Hartree–Fock method in `basis`.
+/// Calculates the energy and orbitals of a molecule with the Hartree–Fock
+/// method in `basis`.
 ///
 /// This function is [`hartree_fock`] with a basis set other than STO-3G.
 /// A larger basis set gives a lower and more accurate energy, and takes
@@ -159,7 +210,7 @@ pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock
 /// basis functions.
 ///
 /// ```
-/// use mm_qm::{BasisTable, Limits, hartree_fock, hartree_fock_in};
+/// use mm_qm::{BasisTable, Limits, Spin, hartree_fock, hartree_fock_in};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
 /// let water = mm_parse::smiles::parse("O").unwrap().into_molecule();
@@ -169,7 +220,7 @@ pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock
 /// let basis = BasisTable::pople_6_31g_star();
 /// let found = hartree_fock_in(water.all_atom(), &basis, Limits::default()).unwrap();
 /// // The oxygen has fifteen basis functions and each hydrogen has two.
-/// assert_eq!(found.orbital_energies.len(), 19);
+/// assert_eq!(found.orbitals(Spin::Alpha).energies.len(), 19);
 /// let minimal = hartree_fock(water.all_atom(), Limits::default()).unwrap();
 /// assert!(found.energy < minimal.energy - 1.0);
 /// ```
@@ -189,43 +240,144 @@ pub fn hartree_fock_in(
     hartree_fock_with(system, integrals, limits)
 }
 
-/// Calculates the energy and orbitals of `system` with the restricted
-/// Hartree–Fock method and the basis functions of `integrals`.
+/// Calculates the energy and orbitals of `system` with the Hartree–Fock
+/// method and the basis functions of `integrals`.
 ///
-/// [`hartree_fock`] and [`hartree_fock_in`] call this function with
-/// [`GaussianIntegrals`]. Call it directly to use another implementation of
-/// [`Integrals`], for example other basis functions or another method to
-/// calculate the integrals.
+/// The multiplicity of `system` selects the [`Method`]: restricted for a
+/// singlet, unrestricted otherwise. [`hartree_fock`] and
+/// [`hartree_fock_in`] call this function with [`GaussianIntegrals`] and
+/// the lowest multiplicity. Call it directly for another multiplicity, or
+/// for another implementation of [`Integrals`].
+///
+/// ```
+/// use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
+/// use mm_qm::{GaussianIntegrals, Limits, Method, Multiplicity, Sto3g, System, hartree_fock_with};
+/// use mm_space::{AllAtom, Conformer, Point3, Positions};
+///
+/// // O₂, with the two atoms 1.21 Å apart.
+/// let mut builder = MoleculeBuilder::new();
+/// let oxygen = Atom { hydrogens: Some(0), ..Atom::new(Element::Oxygen) };
+/// let a = builder.add_atom(oxygen.clone());
+/// let b = builder.add_atom(oxygen);
+/// builder.add_bond(a, b, mm_core::BondOrder::Double).unwrap();
+/// let molecule = builder.build(Hydrogens::AsStated).unwrap();
+/// let points = [Point3::ORIGIN, Point3::new(1.21, 0.0, 0.0)];
+/// let positions = Positions::from_points(points).unwrap();
+/// let all_atom = AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap();
+///
+/// let singlet = System::new(all_atom).unwrap();
+/// let triplet = singlet.clone().with_multiplicity(Multiplicity::TRIPLET);
+/// let energy = |system: System| {
+///     let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
+///     let found = hartree_fock_with(system, integrals, Limits::default()).unwrap();
+///     (found.method(), found.energy)
+/// };
+/// let (closed, closed_energy) = energy(singlet);
+/// let (open, open_energy) = energy(triplet);
+/// assert_eq!((closed, open), (Method::Restricted, Method::Unrestricted));
+/// // The ground state of O₂ is the triplet.
+/// assert!(open_energy < closed_energy);
+/// ```
 ///
 /// # Errors
 ///
-/// Returns [`NotComputed`] if the number of electrons is odd, negative, or
-/// more than the orbitals can hold.
+/// Returns [`NotComputed`] if the number of electrons is negative, cannot
+/// have the multiplicity, or is more than the orbitals can hold.
 pub fn hartree_fock_with<I: Integrals>(
     system: System,
     integrals: I,
     limits: Limits,
 ) -> Result<HartreeFock<I>, NotComputed> {
     let electrons = system.electrons();
+    let multiplicity = system.multiplicity();
     let orbitals = integrals.size();
-    let fits = u32::try_from(electrons)
-        .ok()
-        .filter(|&electrons| electrons as usize <= 2 * orbitals);
-    let Some(electrons) = fits else {
+    let unpaired = i64::from(multiplicity.unpaired());
+    if electrons < 0 {
         return Err(NotComputed::Electrons {
             electrons,
             orbitals,
         });
-    };
-    if electrons % 2 == 1 {
-        return Err(NotComputed::OpenShell { electrons });
     }
-    Ok(solve_field(
-        system,
-        integrals,
-        electrons as usize / 2,
-        limits,
-    ))
+    if unpaired > electrons || (electrons - unpaired) % 2 == 1 {
+        return Err(NotComputed::Multiplicity {
+            electrons,
+            multiplicity,
+        });
+    }
+    // The number of electrons of each spin. Both fit in usize, because
+    // they are at most `electrons`, which is not negative.
+    let beta = ((electrons - unpaired) / 2) as usize;
+    let alpha = beta + unpaired as usize;
+    if alpha > orbitals {
+        return Err(NotComputed::Electrons {
+            electrons,
+            orbitals,
+        });
+    }
+    let channels = if multiplicity == Multiplicity::SINGLET {
+        vec![Channel::paired(alpha)]
+    } else {
+        vec![Channel::spin(alpha), Channel::spin(beta)]
+    };
+    Ok(solve_field(system, integrals, channels, limits))
+}
+
+/// The limits of the iterations that make the start of the unrestricted
+/// method. The start needs only approximate orbitals.
+const START: Limits = Limits {
+    energy: 1e-6,
+    residual: 1e-4,
+    rounds: 30,
+};
+
+/// The electrons of one set of orbitals: the electrons of one spin, or the
+/// electrons of both spins when they share their orbitals.
+#[derive(Debug, Clone, PartialEq)]
+struct Channel {
+    /// The number of electrons in each orbital, from the lowest orbital.
+    /// The orbitals after the last entry are empty.
+    occupations: Vec<f64>,
+    /// The factor of the exchange matrix in the Fock matrix. Exchange acts
+    /// only between electrons of the same spin. The factor is 1 for the
+    /// electrons of one spin, and ½ for orbitals that the two spins share
+    /// equally. It is also the fraction of the electrons of the channel
+    /// that have one spin.
+    exchange: f64,
+}
+
+impl Channel {
+    /// Returns the channel of the restricted method: two electrons in each
+    /// of the lowest `occupied` orbitals.
+    fn paired(occupied: usize) -> Channel {
+        Channel {
+            occupations: vec![2.0; occupied],
+            exchange: 0.5,
+        }
+    }
+
+    /// Returns the channel of one spin of the unrestricted method: one
+    /// electron in each of the lowest `occupied` orbitals.
+    fn spin(occupied: usize) -> Channel {
+        Channel {
+            occupations: vec![1.0; occupied],
+            exchange: 1.0,
+        }
+    }
+
+    /// Returns a channel in which the two spins share the orbitals: two
+    /// electrons in each of the lowest `paired` orbitals and one electron,
+    /// half alpha and half beta, in each of the next `unpaired` orbitals.
+    fn averaged(paired: usize, unpaired: usize) -> Channel {
+        Channel {
+            occupations: [vec![2.0; paired], vec![1.0; unpaired]].concat(),
+            exchange: 0.5,
+        }
+    }
+
+    /// Returns the number of occupied orbitals.
+    fn occupied(&self) -> usize {
+        self.occupations.len()
+    }
 }
 
 /// Diagonalises `fock` and returns the orbital energies in ascending order
@@ -241,26 +393,220 @@ fn orbitals(fock: &Matrix, to_orthogonal: &Matrix) -> (Vec<f64>, Matrix) {
     (energies, to_orthogonal.times(&vectors))
 }
 
-/// Returns the density matrix for two electrons in each of the first
-/// `occupied` orbitals.
-fn density(orbitals: &Matrix, occupied: usize) -> Matrix {
+/// Returns the density matrix of `channel`, with `orbitals` as its
+/// coefficients.
+fn density(orbitals: &Matrix, channel: &Channel) -> Matrix {
     Matrix::from_fn(orbitals.side(), |i, j| {
-        2.0 * (0..occupied)
-            .map(|k| orbitals[(i, k)] * orbitals[(j, k)])
-            .sum::<f64>()
+        channel
+            .occupations
+            .iter()
+            .enumerate()
+            .map(|(k, electrons)| electrons * orbitals[(i, k)] * orbitals[(j, k)])
+            .sum()
     })
+}
+
+/// Returns the density matrix of one electron in each orbital of `chosen`.
+fn density_of(orbitals: &Matrix, chosen: &[usize]) -> Matrix {
+    Matrix::from_fn(orbitals.side(), |i, j| {
+        chosen
+            .iter()
+            .map(|&k| orbitals[(i, k)] * orbitals[(j, k)])
+            .sum()
+    })
+}
+
+/// Returns the sum of the matrices.
+fn sum<'a>(matrices: impl IntoIterator<Item = &'a Matrix>, side: usize) -> Matrix {
+    matrices
+        .into_iter()
+        .fold(Matrix::zeros(side), |sum, matrix| {
+            Matrix::from_fn(side, |i, j| sum[(i, j)] + matrix[(i, j)])
+        })
+}
+
+/// The parts of the Fock matrix that do not change during the iteration.
+struct Field<R> {
+    side: usize,
+    overlap: Matrix,
+    /// The core Hamiltonian: the kinetic energy of one electron and its
+    /// attraction to the nuclei.
+    core: Matrix,
+    /// The overlap matrix to the power of minus a half.
+    to_orthogonal: Matrix,
+    repulsion: R,
+}
+
+/// The state at the end of an iteration.
+struct Iteration {
+    /// The Fock matrix of each channel.
+    focks: Vec<Matrix>,
+    /// The density matrix of each channel, from which the Fock matrices
+    /// were made.
+    densities: Vec<Matrix>,
+    /// The electronic energy, in hartree.
+    energy: f64,
+    rounds: usize,
+    converged: bool,
+}
+
+impl<R: Repulsion> Field<R> {
+    /// Returns the Fock matrix of each channel: the core Hamiltonian, the
+    /// Coulomb repulsion of the density of all electrons, and the exchange
+    /// between electrons of the same spin.
+    fn focks(&self, channels: &[Channel], densities: &[Matrix]) -> Vec<Matrix> {
+        let parts: Vec<(Matrix, Matrix)> = densities
+            .iter()
+            .map(|density| self.repulsion.coulomb_exchange(density))
+            .collect();
+        let coulomb = sum(parts.iter().map(|(coulomb, _)| coulomb), self.side);
+        parts
+            .iter()
+            .zip(channels)
+            .map(|((_, exchange), channel)| {
+                Matrix::from_fn(self.side, |i, j| {
+                    self.core[(i, j)] + coulomb[(i, j)] - channel.exchange * exchange[(i, j)]
+                })
+            })
+            .collect()
+    }
+
+    /// Returns the density matrix of each channel when its electrons
+    /// occupy the lowest orbitals of its Fock matrix.
+    fn densities(&self, channels: &[Channel], focks: &[Matrix]) -> Vec<Matrix> {
+        focks
+            .iter()
+            .zip(channels)
+            .map(|(fock, channel)| density(&orbitals(fock, &self.to_orthogonal).1, channel))
+            .collect()
+    }
+
+    /// Returns the electronic energy of the density matrices `densities`
+    /// and their Fock matrices `focks`, in hartree.
+    fn energy(&self, densities: &[Matrix], focks: &[Matrix]) -> f64 {
+        0.5 * densities
+            .iter()
+            .zip(focks)
+            .map(|(density, fock)| density.dot(&self.core) + density.dot(fock))
+            .sum::<f64>()
+    }
+
+    /// Returns the start of the unrestricted method, with `alpha` and
+    /// `beta` as the electrons of the two spins, and the number of
+    /// iterations that the start used.
+    ///
+    /// From the field of the nuclei alone, the unrestricted method often
+    /// converges to a state above the lowest state. Therefore the start
+    /// comes from an averaged field, in which the two spins share the
+    /// singly occupied orbitals. The orbitals of that field give the
+    /// candidate starts:
+    ///
+    /// - the lowest orbitals of each spin;
+    /// - for each singly occupied orbital, the same with the beta electron
+    ///   of the highest doubly occupied orbital in that orbital.
+    ///
+    /// Each candidate converges to the limits of [`START`], and the
+    /// candidate with the lowest energy is the start. The energy of a
+    /// candidate before the iteration does not select the right one: for
+    /// HO₂ in STO-3G, the candidate with the higher energy at the start
+    /// converges to the lower state.
+    fn unrestricted_start(
+        &self,
+        alpha: &Channel,
+        beta: &Channel,
+        channels: &[Channel],
+    ) -> (Vec<Matrix>, usize) {
+        let (paired, singly) = (beta.occupied(), alpha.occupied());
+        let averaged = [Channel::averaged(paired, singly - paired)];
+        let first = self.iterate(
+            &averaged,
+            self.densities(&averaged, std::slice::from_ref(&self.core)),
+            START,
+        );
+        let coefficients = orbitals(&first.focks[0], &self.to_orthogonal).1;
+        let alpha: Vec<usize> = (0..singly).collect();
+        let lowest: Vec<usize> = (0..paired).collect();
+        let swapped = paired.checked_sub(1).into_iter().flat_map(|highest| {
+            (paired..singly).map(move |unpaired| (0..highest).chain([unpaired]).collect())
+        });
+        let candidates: Vec<Iteration> = std::iter::once(lowest)
+            .chain(swapped)
+            .map(|beta: Vec<usize>| {
+                let densities = vec![
+                    density_of(&coefficients, &alpha),
+                    density_of(&coefficients, &beta),
+                ];
+                self.iterate(channels, densities, START)
+            })
+            .collect();
+        let rounds = first.rounds + candidates.iter().map(|c| c.rounds).sum::<usize>();
+        let best = candidates
+            .into_iter()
+            .min_by(|a, b| a.energy.total_cmp(&b.energy))
+            .expect("there is at least one candidate");
+        (best.densities, rounds)
+    }
+
+    /// Iterates from the density matrices `densities` until the Fock and
+    /// density matrices of `channels` agree, or until `limits.rounds`.
+    fn iterate(&self, channels: &[Channel], densities: Vec<Matrix>, limits: Limits) -> Iteration {
+        let side = self.side;
+        let mut densities_now = densities;
+        // The last few sets of Fock matrices and their error vectors. DIIS
+        // mixes them to make the next Fock matrices.
+        let mut history: Vec<(Vec<Matrix>, Vec<Matrix>)> = Vec::new();
+        let mut last_energy = f64::INFINITY;
+        let mut rounds = 0;
+        loop {
+            let focks = self.focks(channels, &densities_now);
+            let energy = self.energy(&densities_now, &focks);
+            let errors: Vec<Matrix> = densities_now
+                .iter()
+                .zip(&focks)
+                .map(|(density, fock)| {
+                    let fds = fock.times(density).times(&self.overlap);
+                    self.to_orthogonal
+                        .transposed()
+                        .times(&Matrix::from_fn(side, |i, j| fds[(i, j)] - fds[(j, i)]))
+                        .times(&self.to_orthogonal)
+                })
+                .collect();
+            let residual = errors
+                .iter()
+                .flat_map(|error| error.values())
+                .fold(0.0_f64, |m, e| m.max(e.abs()));
+            let settled =
+                (energy - last_energy).abs() < limits.energy && residual < limits.residual;
+            if settled || rounds >= limits.rounds || !energy.is_finite() {
+                return Iteration {
+                    focks,
+                    densities: densities_now,
+                    energy,
+                    rounds,
+                    converged: settled,
+                };
+            }
+            rounds += 1;
+            last_energy = energy;
+
+            history.push((focks.clone(), errors));
+            if history.len() > 8 {
+                history.remove(0);
+            }
+            let mixed = mix(&history).unwrap_or(focks);
+            densities_now = self.densities(channels, &mixed);
+        }
+    }
 }
 
 fn solve_field<I: Integrals>(
     system: System,
     integrals: I,
-    occupied: usize,
+    channels: Vec<Channel>,
     limits: Limits,
 ) -> HartreeFock<I> {
     let side = integrals.size();
     let overlap = integrals.overlap();
-    // The core Hamiltonian: the kinetic energy of one electron and its
-    // attraction to the nuclei.
     let core = system
         .nuclei()
         .iter()
@@ -268,118 +614,158 @@ fn solve_field<I: Integrals>(
             let pull = integrals.potential_at(nucleus.at);
             Matrix::from_fn(side, |i, j| core[(i, j)] - nucleus.charge * pull[(i, j)])
         });
-    let repulsion = integrals.repulsion();
-    let nuclear_repulsion = system.nuclear_repulsion();
-
-    // The overlap matrix to the power of minus a half.
     let (values, vectors) = overlap.eigen();
     let to_orthogonal = Matrix::from_fn(side, |i, j| {
         (0..side)
             .map(|k| vectors[(i, k)] * vectors[(j, k)] / values[k].sqrt())
             .sum()
     });
-
-    // The Fock matrix: the core Hamiltonian, the Coulomb repulsion of the
-    // electron density, and the exchange between electrons of the same
-    // spin, which are half of the electrons.
-    let fock_of = |density: &Matrix| {
-        let (coulomb, exchange) = repulsion.coulomb_exchange(density);
-        Matrix::from_fn(side, |i, j| {
-            core[(i, j)] + coulomb[(i, j)] - 0.5 * exchange[(i, j)]
-        })
+    let field = Field {
+        side,
+        overlap,
+        core,
+        to_orthogonal,
+        repulsion: integrals.repulsion(),
     };
+    let nuclear_repulsion = system.nuclear_repulsion();
 
-    let mut density_now = density(&orbitals(&core, &to_orthogonal).1, occupied);
-    // The last few Fock matrices and their error vectors. DIIS mixes them
-    // to make the next Fock matrix.
-    let mut history: Vec<(Matrix, Matrix)> = Vec::new();
-    let mut last_energy = f64::INFINITY;
-    let mut rounds = 0;
-    let (fock, energy, converged) = loop {
-        let fock = fock_of(&density_now);
-        let energy = 0.5 * (density_now.dot(&core) + density_now.dot(&fock));
-        let fds = fock.times(&density_now).times(&overlap);
-        let error = to_orthogonal
-            .transposed()
-            .times(&Matrix::from_fn(side, |i, j| fds[(i, j)] - fds[(j, i)]))
-            .times(&to_orthogonal);
-        let residual = error.values().iter().fold(0.0_f64, |m, e| m.max(e.abs()));
-        let settled = (energy - last_energy).abs() < limits.energy && residual < limits.residual;
-        if settled || rounds >= limits.rounds || !energy.is_finite() {
-            break (fock, energy, settled);
+    let (start, earlier) = match &channels[..] {
+        [alpha, beta] => field.unrestricted_start(alpha, beta, &channels),
+        // The restricted method starts from the field of the nuclei alone.
+        _ => {
+            let cores = vec![field.core.clone(); channels.len()];
+            (field.densities(&channels, &cores), 0)
         }
-        rounds += 1;
-        last_energy = energy;
-
-        history.push((fock.clone(), error));
-        if history.len() > 8 {
-            history.remove(0);
-        }
-        let mixed = mix(&history).unwrap_or(fock);
-        density_now = density(&orbitals(&mixed, &to_orthogonal).1, occupied);
     };
-    let (orbital_energies, coefficients) = orbitals(&fock, &to_orthogonal);
+    let last = field.iterate(&channels, start, limits);
+
+    let mut sets =
+        last.focks
+            .iter()
+            .zip(&last.densities)
+            .zip(&channels)
+            .map(|((fock, density), channel)| {
+                let (energies, coefficients) = orbitals(fock, &field.to_orthogonal);
+                Orbitals {
+                    energies,
+                    occupied: channel.occupied(),
+                    coefficients,
+                    density: Matrix::from_fn(side, |i, j| channel.exchange * density[(i, j)]),
+                }
+            });
+    let first = sets.next().expect("there is at least one channel");
+    let occupation = match sets.next() {
+        None => Occupation::Restricted(first),
+        Some(beta) => Occupation::Unrestricted { alpha: first, beta },
+    };
+    let density = match &occupation {
+        Occupation::Restricted(both) => Matrix::from_fn(side, |i, j| 2.0 * both.density[(i, j)]),
+        Occupation::Unrestricted { alpha, beta } => sum([&alpha.density, &beta.density], side),
+    };
 
     HartreeFock {
-        energy: energy + nuclear_repulsion,
+        energy: last.energy + nuclear_repulsion,
         nuclear_repulsion,
-        orbital_energies,
-        occupied,
-        rounds,
-        converged,
+        rounds: earlier + last.rounds,
+        converged: last.converged,
         system,
         integrals,
-        overlap,
-        density: density_now,
-        coefficients,
+        overlap: field.overlap,
+        density,
+        occupation,
     }
 }
 
-/// Returns the linear combination of the Fock matrices in `history` that
-/// minimises the combined error (Pulay's direct inversion in the iterative
-/// subspace, DIIS).
+/// Returns the linear combination of the sets of Fock matrices in
+/// `history` that minimises the combined error (Pulay's direct inversion
+/// in the iterative subspace, DIIS). Each entry of `history` is the Fock
+/// matrix and the error of each channel. One weight applies to all
+/// channels of an entry.
 ///
 /// Returns `None` if the errors are too nearly linearly dependent to solve
 /// for the combination.
-fn mix(history: &[(Matrix, Matrix)]) -> Option<Matrix> {
+fn mix(history: &[(Vec<Matrix>, Vec<Matrix>)]) -> Option<Vec<Matrix>> {
     let n = history.len();
     let mut a = vec![vec![0.0; n + 1]; n + 1];
     let mut b = vec![0.0; n + 1];
-    for i in 0..n {
-        for j in 0..n {
-            a[i][j] = history[i].1.dot(&history[j].1);
+    for (i, (_, first)) in history.iter().enumerate() {
+        for (j, (_, second)) in history.iter().enumerate() {
+            a[i][j] = first.iter().zip(second).map(|(e, f)| e.dot(f)).sum();
         }
         a[i][n] = -1.0;
         a[n][i] = -1.0;
     }
     b[n] = -1.0;
     let weights = solve(a, b)?;
-    let side = history[0].0.side();
-    Some(Matrix::from_fn(side, |i, j| {
-        history
-            .iter()
-            .zip(&weights)
-            .map(|((fock, _), weight)| weight * fock[(i, j)])
-            .sum()
-    }))
+    let (focks, _) = &history[0];
+    let side = focks[0].side();
+    Some(
+        (0..focks.len())
+            .map(|channel| {
+                Matrix::from_fn(side, |i, j| {
+                    history
+                        .iter()
+                        .zip(&weights)
+                        .map(|((focks, _), weight)| weight * focks[channel][(i, j)])
+                        .sum()
+                })
+            })
+            .collect(),
+    )
 }
 
 impl<I: Integrals> HartreeFock<I> {
-    /// Returns the energy of the highest occupied orbital (HOMO), in
-    /// hartree, or `None` if there are no electrons. The negative of this
-    /// energy approximates the ionisation energy.
+    /// Returns the method of the calculation.
+    pub fn method(&self) -> Method {
+        match self.occupation {
+            Occupation::Restricted(_) => Method::Restricted,
+            Occupation::Unrestricted { .. } => Method::Unrestricted,
+        }
+    }
+
+    /// Returns the orbitals of the electrons of `spin`. In the restricted
+    /// method, the two spins have the same orbitals.
+    pub fn orbitals(&self, spin: Spin) -> &Orbitals {
+        match (&self.occupation, spin) {
+            (Occupation::Restricted(both), _) => both,
+            (Occupation::Unrestricted { alpha, .. }, Spin::Alpha) => alpha,
+            (Occupation::Unrestricted { beta, .. }, Spin::Beta) => beta,
+        }
+    }
+
+    /// Returns the energy of the highest occupied orbital (HOMO) of either
+    /// spin, in hartree, or `None` if there are no electrons. The negative
+    /// of this energy approximates the ionisation energy. In a radical, it
+    /// is the singly occupied orbital (SOMO).
     pub fn homo(&self) -> Option<f64> {
-        let highest = self.occupied.checked_sub(1)?;
-        self.orbital_energies.get(highest).copied()
+        self.spins()
+            .filter_map(|orbitals| {
+                let highest = orbitals.occupied.checked_sub(1)?;
+                orbitals.energies.get(highest).copied()
+            })
+            .reduce(f64::max)
     }
 
-    /// Returns the energy of the lowest unoccupied orbital (LUMO), in
-    /// hartree, or `None` if every orbital is occupied.
+    /// Returns the energy of the lowest unoccupied orbital (LUMO) of either
+    /// spin, in hartree, or `None` if every orbital is occupied.
     pub fn lumo(&self) -> Option<f64> {
-        self.orbital_energies.get(self.occupied).copied()
+        self.spins()
+            .filter_map(|orbitals| orbitals.energies.get(orbitals.occupied).copied())
+            .reduce(f64::min)
     }
 
-    /// Returns the nuclei and the number of electrons of the calculation.
+    /// Returns the orbitals of each spin: one set for the restricted
+    /// method, and the alpha and beta sets for the unrestricted method.
+    fn spins(&self) -> impl Iterator<Item = &Orbitals> {
+        let (first, second) = match &self.occupation {
+            Occupation::Restricted(both) => (both, None),
+            Occupation::Unrestricted { alpha, beta } => (alpha, Some(beta)),
+        };
+        std::iter::once(first).chain(second)
+    }
+
+    /// Returns the nuclei, the number of electrons and the multiplicity of
+    /// the calculation.
     pub fn system(&self) -> &System {
         &self.system
     }
@@ -399,6 +785,22 @@ impl<I: Integrals> HartreeFock<I> {
         values
     }
 
+    /// Returns `values` times `density` times `values`.
+    fn quadratic(values: &[f64], density: &Matrix) -> f64 {
+        values
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let row: f64 = values
+                    .iter()
+                    .enumerate()
+                    .map(|(j, b)| density[(i, j)] * b)
+                    .sum();
+                a * row
+            })
+            .sum()
+    }
+
     /// Returns the electron density at `point`, in electrons per cubic
     /// bohr. `point` is in ångströms.
     ///
@@ -408,43 +810,60 @@ impl<I: Integrals> HartreeFock<I> {
     /// and shape of the molecule: a density of 0.002 is approximately the
     /// van der Waals surface.
     pub fn density_at(&self, point: Point3) -> f64 {
-        let values = self.functions_at(point);
-        values
-            .iter()
-            .enumerate()
-            .map(|(i, a)| {
-                let row: f64 = values
-                    .iter()
-                    .enumerate()
-                    .map(|(j, b)| self.density[(i, j)] * b)
-                    .sum();
-                a * row
-            })
-            .sum()
+        Self::quadratic(&self.functions_at(point), &self.density)
     }
 
-    /// Returns the value of orbital `orbital` at `point`, in bohr to the
-    /// power −3/2, or `None` if there is no such orbital. `point` is in
-    /// ångströms.
+    /// Returns the spin density at `point`: the density of the alpha
+    /// electrons minus the density of the beta electrons, in electrons per
+    /// cubic bohr. `point` is in ångströms.
+    ///
+    /// Its integral over all space is the number of unpaired electrons. It
+    /// shows where the unpaired electrons of a radical are. It is zero
+    /// everywhere in the restricted method. In the unrestricted method it
+    /// can be negative at some points.
+    pub fn spin_density_at(&self, point: Point3) -> f64 {
+        match &self.occupation {
+            Occupation::Restricted(_) => 0.0,
+            Occupation::Unrestricted { alpha, beta } => {
+                let values = self.functions_at(point);
+                Self::quadratic(&values, &alpha.density) - Self::quadratic(&values, &beta.density)
+            }
+        }
+    }
+
+    /// Returns the value of orbital `orbital` of `spin` at `point`, in bohr
+    /// to the power −3/2, or `None` if there is no such orbital. `point`
+    /// is in ångströms.
     ///
     /// The orbitals are in ascending order of energy, as in
-    /// [`orbital_energies`](Self::orbital_energies). Orbital
-    /// `occupied - 1` is the highest occupied orbital. The square of the
-    /// value is the density of one electron in the orbital. The sign of an
-    /// orbital is arbitrary: the calculation can return the orbital or its
-    /// negative. The relative signs of the regions of one orbital are not
-    /// arbitrary.
+    /// [`Orbitals::energies`]. Orbital `occupied - 1` is the highest
+    /// occupied orbital of the spin. The square of the value is the
+    /// density of one electron in the orbital. The sign of an orbital is
+    /// arbitrary: the calculation can return the orbital or its negative.
+    /// The relative signs of the regions of one orbital are not arbitrary.
     ///
     /// If two or more orbitals have the same energy, each of them is an
     /// arbitrary combination of the orbitals of that energy.
-    pub fn orbital_at(&self, orbital: usize, point: Point3) -> Option<f64> {
-        (orbital < self.coefficients.side()).then(|| {
+    pub fn orbital_at(&self, spin: Spin, orbital: usize, point: Point3) -> Option<f64> {
+        let coefficients = &self.orbitals(spin).coefficients;
+        (orbital < coefficients.side()).then(|| {
             self.functions_at(point)
                 .iter()
                 .enumerate()
-                .map(|(i, value)| self.coefficients[(i, orbital)] * value)
+                .map(|(i, value)| coefficients[(i, orbital)] * value)
                 .sum()
         })
+    }
+
+    /// Returns the number of electrons of `density` on each atom, as
+    /// Mulliken population analysis shares them.
+    fn populations(&self, density: &Matrix) -> Vec<f64> {
+        let held = density.times(&self.overlap);
+        let mut populations = vec![0.0; self.system.nuclei().len()];
+        for i in 0..self.integrals.size() {
+            populations[self.integrals.atom_of(i)] += held[(i, i)];
+        }
+        populations
     }
 
     /// Returns the Mulliken charge of each atom, in units of the elementary
@@ -458,13 +877,60 @@ impl<I: Integrals> HartreeFock<I> {
     /// basis set: a different basis set gives different charges for the
     /// same molecule.
     pub fn mulliken_charges(&self) -> AtomMap<f64> {
-        let held = self.density.times(&self.overlap);
-        let nuclei = self.system.nuclei();
-        let mut charges: Vec<f64> = nuclei.iter().map(|nucleus| nucleus.charge).collect();
-        for i in 0..self.integrals.size() {
-            charges[self.integrals.atom_of(i)] -= held[(i, i)];
+        self.system
+            .nuclei()
+            .iter()
+            .zip(self.populations(&self.density))
+            .map(|(nucleus, electrons)| nucleus.charge - electrons)
+            .collect()
+    }
+
+    /// Returns the Mulliken spin population of each atom: the number of
+    /// alpha electrons minus the number of beta electrons on the atom, as
+    /// [`mulliken_charges`](Self::mulliken_charges) shares the electrons.
+    ///
+    /// The populations sum to the number of unpaired electrons. In the
+    /// restricted method, each population is zero.
+    pub fn mulliken_spins(&self) -> AtomMap<f64> {
+        match &self.occupation {
+            Occupation::Restricted(_) => self.system.nuclei().iter().map(|_| 0.0).collect(),
+            Occupation::Unrestricted { alpha, beta } => self
+                .populations(&alpha.density)
+                .into_iter()
+                .zip(self.populations(&beta.density))
+                .map(|(alpha, beta)| alpha - beta)
+                .collect(),
         }
-        charges.into_iter().collect()
+    }
+
+    /// Returns the expectation value of the square of the total spin,
+    /// ⟨S²⟩, in units of ħ².
+    ///
+    /// The exact value for a multiplicity of `2S + 1` is `S(S + 1)`: 0 for
+    /// a singlet, 0.75 for a doublet and 2 for a triplet. The restricted
+    /// method gives exactly 0. The unrestricted method gives a larger value,
+    /// because its wavefunction contains some states of higher spin. A
+    /// value more than about 10% above `S(S + 1)` shows that the result is
+    /// not reliable.
+    pub fn spin_squared(&self) -> f64 {
+        match &self.occupation {
+            Occupation::Restricted(_) => 0.0,
+            Occupation::Unrestricted { alpha, beta } => {
+                let spin = 0.5 * (alpha.occupied as f64 - beta.occupied as f64);
+                // The overlap of each occupied alpha orbital with each
+                // occupied beta orbital.
+                let between = alpha
+                    .coefficients
+                    .transposed()
+                    .times(&self.overlap)
+                    .times(&beta.coefficients);
+                let overlaps: f64 = (0..alpha.occupied)
+                    .flat_map(|i| (0..beta.occupied).map(move |j| (i, j)))
+                    .map(|(i, j)| between[(i, j)].powi(2))
+                    .sum();
+                spin * (spin + 1.0) + beta.occupied as f64 - overlaps
+            }
+        }
     }
 
     /// Returns the dipole moment, in elementary charges times ångströms.
@@ -493,7 +959,7 @@ impl<I: Integrals> HartreeFock<I> {
         let from_origin = self.dipole_about_origin();
         // A change of origin changes the dipole by the total charge times
         // the displacement.
-        let electrons: f64 = 2.0 * self.occupied as f64;
+        let electrons = self.system.electrons() as f64;
         let protons: f64 = self.system.nuclei().iter().map(|n| n.charge).sum();
         let charge = protons - electrons;
         from_origin - (centre - Point3::ORIGIN) * charge
