@@ -32,6 +32,11 @@
 //! - [`route()`] parses the SMILES of a target molecule and of a stock of
 //!   starting materials, and returns the synthesis routes that the common
 //!   [`mm_predict::NAMED_REACTIONS`] give, with reaction schemes, as JSON.
+//!   The routes are in order of the cost of their steps, from the shares
+//!   that [`mm_predict::PredictedCost`] predicts.
+//! - [`prediction()`] parses the SMILES of the molecules of a flask and of
+//!   the reagents, and returns the predicted products in order of share,
+//!   with the terms of each score and a reaction scheme, as JSON.
 //! - A [`Calculation`] runs Hartree–Fock on a small molecule from
 //!   SMILES and keeps the result. [`Calculation::surface`] returns the
 //!   triangles of the surface of the electron density or of one orbital,
@@ -88,6 +93,10 @@
 //!   with the largest depth of a route and the number of heavy atoms of a
 //!   small molecule. Bit 0 of `flags` draws the reagents as structures.
 //!   Returns the report of [`route()`]. The caller frees all three inputs.
+//! - `mm_predict(first_ptr, first_len, ptr, len, min_share) -> ptr`: the
+//!   same as `mm_describe`, for the SMILES of the molecules and of the
+//!   reagents, with the smallest share as an `f64`. Returns the report of
+//!   [`prediction()`]. The caller frees both inputs.
 //! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
 //!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
 //!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2
@@ -129,6 +138,7 @@ mod find;
 mod fingerprint;
 mod json;
 mod orbitals;
+mod predict;
 mod reagent;
 mod relax;
 mod report;
@@ -149,6 +159,7 @@ pub use json::Json;
 pub use orbitals::{
     Basis, Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Options, Shading, mp2_from_code,
 };
+pub use predict::{MAX_PREDICTIONS, prediction};
 pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
@@ -373,6 +384,40 @@ pub unsafe extern "C" fn mm_reaction_search(
     let report = reaction_search(
         &String::from_utf8_lossy(pattern),
         &String::from_utf8_lossy(input),
+    );
+    leak(result(&report))
+}
+
+/// Calls [`prediction()`] with the SMILES of the molecules in the
+/// `first_len` bytes at `first_ptr`, the SMILES of the reagents in the
+/// `len` bytes at `ptr`, and the smallest share `min_share`. The result
+/// has the same layout as the result of [`mm_describe`]. Free the result
+/// with [`mm_free`].
+///
+/// # Safety
+///
+/// `first_ptr` must point to `first_len` bytes that can be read, and `ptr`
+/// to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_predict(
+    first_ptr: *const u8,
+    first_len: usize,
+    ptr: *const u8,
+    len: usize,
+    min_share: f64,
+) -> *mut u8 {
+    // SAFETY: the caller guarantees `first_len` readable bytes at
+    // `first_ptr` and `len` readable bytes at `ptr`.
+    let (molecules, reagents) = unsafe {
+        (
+            std::slice::from_raw_parts(first_ptr, first_len),
+            std::slice::from_raw_parts(ptr, len),
+        )
+    };
+    let report = prediction(
+        &String::from_utf8_lossy(molecules),
+        &String::from_utf8_lossy(reagents),
+        min_share,
     );
     leak(result(&report))
 }
@@ -784,6 +829,22 @@ mod tests {
             mm_free(out, HEADER + len);
             String::from_utf8(json).unwrap()
         }
+    }
+
+    #[test]
+    fn mm_predict_returns_the_same_json_as_prediction() {
+        let (molecules, reagents) = ("CCOC(=O)CCC(C)=O", "[BH4-].[Na+]");
+        let report = unsafe {
+            read(mm_predict(
+                molecules.as_ptr(),
+                molecules.len(),
+                reagents.as_ptr(),
+                reagents.len(),
+                0.01,
+            ))
+        };
+        assert_eq!(report, prediction(molecules, reagents, 0.01).to_string());
+        assert!(report.contains(r#""rule":"carbonyl reduction""#));
     }
 
     #[test]

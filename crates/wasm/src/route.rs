@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use mm_core::{CheckedMolecule, Molecule};
 use mm_parse::smiles;
-use mm_predict::{NAMED_REACTIONS, NamedReaction};
+use mm_predict::{NAMED_REACTIONS, NamedReaction, PredictedCost};
 use mm_rxn::{Reaction, Route, RouteOptions, StepSource, Stock, Transform};
 
 use crate::Json;
@@ -152,6 +152,7 @@ fn route_json(
     });
     Json::object([
         ("depth", route.depth().into()),
+        ("cost", route.cost().value().into()),
         ("reactions", Json::array(reactions)),
         (
             "starting",
@@ -172,9 +173,12 @@ fn route_json(
 ///
 /// The return value is a JSON object. If `ok` is `true`, `target` is the
 /// canonical SMILES of the target, and `routes` lists at most
-/// [`MAX_ROUTES`] routes, with the shortest first. Each route has its
-/// `depth`, its `reactions` in the order in which they are done (each with
-/// the `name` of the reaction and its reaction SMILES), the canonical
+/// [`MAX_ROUTES`] routes, with the cheapest first. The cost of a step is
+/// `1 − ln(share)` for the share of its product that
+/// [`PredictedCost`] predicts. A step that the forward rules do not make
+/// is not used. Each route has its `depth`, its `cost`, its `reactions`
+/// in the order in which they are done (each with the `name` of the
+/// reaction and its reaction SMILES), the canonical
 /// SMILES of its `starting` materials, and `schemes`: SVG drawings of the
 /// route. The last scheme ends at the target. Each scheme before it makes
 /// a reactant of a later scheme.
@@ -232,7 +236,13 @@ pub fn route(
             SEARCHED_ROUTES
         },
     };
-    let found = mm_rxn::routes(&target, &steps, &available, options);
+    let found = mm_rxn::routes_with_cost(
+        &target,
+        &steps,
+        &PredictedCost::standard(),
+        &available,
+        options,
+    );
     let starts: Vec<String> = start.iter().map(key).collect();
     let uses_start = |route: &Route| {
         starts.is_empty()

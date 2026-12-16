@@ -41,6 +41,18 @@ export class MiniMol {
    */
   reactionSearch(pattern: string, reaction: string): ReactionFound;
   /**
+   * Returns the possible products of `molecules` with the reagents of
+   * `options.reagents`, in order of likelihood.
+   */
+  predict(
+    molecules: string[],
+    options?: {
+      reagents?: string[];
+      /** The smallest share of a prediction to return. 0.01 if not given. */
+      minShare?: number;
+    },
+  ): Predicted;
+  /**
    * Returns the synthesis routes to the molecule of `target` that a set
    * of common reactions gives, with a drawing of each route.
    */
@@ -564,14 +576,46 @@ export interface Transformed {
   truncated: boolean;
 }
 
+/** The predicted products of a flask. */
+export interface Predicted {
+  /** At most 20 predictions, the largest share first. */
+  predictions: {
+    /** The name of the rule, for example `amide coupling`. */
+    rule: string;
+    /** The fraction of the product that this outcome gives, from 0 to 1. */
+    share: number;
+    /**
+     * The sum of the terms: an estimate of the log10 of the rate relative
+     * to the reaction of the same rule on its reference sites.
+     */
+    score: number;
+    /** The terms of the score, for example `{ factor: "steric hindrance", value: -0.78 }`. */
+    terms: { factor: string; value: number }[];
+    /** The canonical SMILES and a drawing of each product. */
+    products: { smiles: string; svg: string }[];
+    /** The reaction SMILES, with an atom map on each atom from a reactant. */
+    reaction: string;
+    /** A drawing of the reaction, with the changed atoms and bonds highlighted. */
+    scheme: string;
+  }[];
+  /** Whether there are more than 20 predictions. Only the first 20 are listed. */
+  truncated: boolean;
+}
+
 /** The synthesis routes to a target molecule. */
 export interface Routes {
   /** The canonical SMILES of the target. */
   target: string;
-  /** At most 10 routes, with the fewest steps first. */
+  /** At most 10 routes, with the cheapest first. */
   routes: {
     /** The largest number of steps from the target to a starting material. */
     depth: number;
+    /**
+     * The sum of the costs of the steps. A step costs `1 − ln(share)`, for
+     * the predicted share of its product: 1 if the product is the only
+     * outcome.
+     */
+    cost: number;
     /**
      * The reactions in the order in which they are done: the name of the
      * reaction and its reaction SMILES.

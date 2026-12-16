@@ -275,6 +275,18 @@
   .scheme svg { display: block; max-width: 100%; height: auto; }
   #rxn-outcomes .products { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   #rxn-outcomes code, #route-results code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
+  #predict { margin-top: 28px; }
+  #predict-bar { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin-bottom: 10px; max-width: 52em; }
+  #predict-bar label { font-size: 13.5px; color: var(--muted); }
+  #predict-bar textarea { padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  #predict-bar textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #predict-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #predict-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  #predict-results .prediction { margin: 0 0 14px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  #predict-results .prediction h3 { margin-top: 0; display: flex; gap: 10px; align-items: center; }
+  #predict-results .share { flex: 0 0 8em; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  #predict-results .share span { display: block; height: 100%; background: var(--accent); }
+  #predict-results .terms { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; font: 12.5px var(--mono); }
   #route { margin-top: 28px; }
   #route-bar { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin-bottom: 10px; max-width: 52em; }
   #route-bar label { font-size: 13.5px; color: var(--muted); }
@@ -543,6 +555,22 @@
     <div id="rxn-error" hidden></div>
     <p id="rxn-count"></p>
     <div id="rxn-outcomes"></div>
+
+    <div id="predict">
+      <h2>The products of a flask <small>the forward rules of common reactions, in order of predicted share, each with the terms of its score</small></h2>
+      <div id="predict-bar">
+        <label for="predict-molecules">react</label>
+        <textarea id="predict-molecules" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the molecules, one SMILES on each line, in any order"></textarea>
+        <label for="predict-reagents">with</label>
+        <textarea id="predict-reagents" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the reagents, one SMILES on each line (optional)"></textarea>
+        <span></span>
+        <div><button class="chip" type="button" id="predict-go">predict</button></div>
+      </div>
+      <div id="predict-examples"></div>
+      <div id="predict-error" hidden></div>
+      <p id="predict-count"></p>
+      <div id="predict-results"></div>
+    </div>
 
     <div id="route">
       <h2>A route from one molecule to another <small>a retrosynthetic search with common reactions: amide coupling, Suzuki, Buchwald–Hartwig, reductive amination and others</small></h2>
@@ -2675,6 +2703,79 @@ const rxnPart = (() => {
   };
 })();
 
+// [name, molecules, reagents] for the prediction.
+const PREDICT_EXAMPLES = [
+  ["the less hindered amine", "NCC(C)N\nCC(=O)O", ""],
+  ["NaBH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[BH4-].[Na+]"],
+  ["LiAlH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[Li+].[AlH4-]"],
+  ["bromination of anisole", "COc1ccccc1\nBrBr", "Br[Fe](Br)Br"],
+  ["SN2 against E2", "CC(C)Br\nCC[O-].[Na+]", ""],
+  ["hydroboration of styrene", "C=Cc1ccccc1\nB", ""],
+];
+
+/** Returns the non-empty lines of `text`, trimmed. */
+const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+
+// The second part of the reactions tab: the products of a flask, in order of
+// predicted share.
+const predictPart = (() => {
+  let shown = false;
+
+  function start(molecules, reagents) {
+    shown = true;
+    $("predict-error").hidden = true;
+    let r;
+    try {
+      r = mm.predict(lines(molecules), { reagents: lines(reagents) });
+    } catch (e) {
+      $("predict-error").textContent = (e.part ? `in the ${e.part}: ` : "") + (e.pointed ?? e.message);
+      $("predict-error").hidden = false;
+      $("predict-count").textContent = "";
+      $("predict-results").replaceChildren();
+      return;
+    }
+    $("predict-count").textContent = r.predictions.length
+      ? `${plural(r.predictions.length, "prediction", "predictions")} with a share of 1% or more, the largest share first. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale.`
+      : "no predictions: no rule matches the molecules, or the reagents do not have the roles that the rules need";
+    $("predict-results").replaceChildren(...r.predictions.map((prediction) => {
+      const scheme = h("div", { class: "scheme" });
+      // The SVG comes from the module, which escapes all text that it draws.
+      scheme.innerHTML = prediction.scheme;
+      const percent = `${(100 * prediction.share).toFixed(prediction.share < 0.1 ? 1 : 0)}%`;
+      const bar = h("span", { class: "share", title: percent }, h("span"));
+      bar.firstChild.style.width = percent;
+      const sign = (value) => (value >= 0 ? "+" : "−") + Math.abs(value).toFixed(2);
+      const terms = prediction.terms.length
+        ? prediction.terms.map((term) => h("span", { class: "chip" }, `${term.factor} ${sign(term.value)}`))
+        : [h("span", null, "no terms: the rule has no model of its rate, so its score is 0")];
+      return h("div", { class: "prediction" },
+        h("h3", null, bar, `${percent}  ${prediction.rule}`),
+        scheme,
+        h("div", { class: "terms" }, h("span", null, `score ${sign(prediction.score)}:`), ...terms));
+    }));
+  }
+
+  const run = () => start($("predict-molecules").value, $("predict-reagents").value);
+  $("predict-go").addEventListener("click", run);
+  const fillExample = ([, molecules, reagents]) => {
+    $("predict-molecules").value = molecules;
+    $("predict-reagents").value = reagents;
+    start(molecules, reagents);
+  };
+  $("predict-examples").append(...PREDICT_EXAMPLES.map((example) => {
+    const button = h("button", { class: "chip", type: "button" }, example[0]);
+    button.addEventListener("click", () => fillExample(example));
+    return button;
+  }));
+
+  return {
+    /** Shows the predictions of the first example, if none are shown yet. */
+    open() {
+      if (!shown) fillExample(PREDICT_EXAMPLES[0]);
+    },
+  };
+})();
+
 // [name, target, start, stock, small] for the route search. A molecule
 // with at most `small` heavy atoms is available.
 const ROUTE_EXAMPLES = [
@@ -2684,7 +2785,7 @@ const ROUTE_EXAMPLES = [
   ["any route, with a branch", "CN(C)Cc1ccc(-c2ccc(OCc3ccccc3)cc2)cc1C(=O)NCc1ccccc1", "", "", 12],
 ];
 
-// The second part of the reactions tab: synthesis routes.
+// The third part of the reactions tab: synthesis routes.
 const routePart = (() => {
   let shown = false;
 
@@ -2710,7 +2811,7 @@ const routePart = (() => {
       return;
     }
     $("route-count").textContent = r.routes.length
-      ? `${plural(r.routes.length, "route", "routes")}, with the fewest steps first`
+      ? `${plural(r.routes.length, "route", "routes")}, the cheapest first. A step costs 1 − ln(share), for the predicted share of its product, so a step with a competing site costs more than 1.`
       : `no routes of at most ${plural(depth, "step", "steps")}: add starting materials, allow more steps or allow larger molecules`;
     $("route-results").replaceChildren(...r.routes.map((route, index) => {
       const schemes = route.schemes.map((svg) => {
@@ -2721,7 +2822,7 @@ const routePart = (() => {
       });
       const names = route.reactions.map((reaction) => reaction.name ?? "a reaction").join(", then ");
       return h("div", { class: "route" },
-        h("h3", null, `Route ${index + 1}: ${plural(route.reactions.length, "step", "steps")}, ${names}`),
+        h("h3", null, `Route ${index + 1}: ${plural(route.reactions.length, "step", "steps")}, cost ${route.cost.toFixed(2)}, ${names}`),
         ...schemes,
         h("p", null, "Starting materials: ", ...route.starting.flatMap((smiles, i) => [i ? " " : "", h("code", null, smiles)])));
     }));
@@ -3088,6 +3189,7 @@ function mode(name) {
   if (name === "similar") similarPart.open();
   if (name === "rxn") {
     rxnPart.open();
+    predictPart.open();
     routePart.open();
   }
   for (const tab of $("modes").children) {

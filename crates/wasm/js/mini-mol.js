@@ -30,6 +30,8 @@
 //
 //   const found = mm.route("CC(=O)NCc1ccccc1", { start: "CC(=O)O", stock: ["NCc1ccccc1"] });
 //   found.routes[0].reactions[0].name; // "amide coupling"
+//   const predicted = mm.predict(["NCC(C)N", "CC(=O)O"]);
+//   predicted.predictions[0].share; // about 0.86
 //
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
@@ -569,10 +571,38 @@ export class MiniMol {
   }
 
   /**
+   * Predicts the products of the molecules of a flask, in order of
+   * likelihood. The rules are the forward rules of common reactions. A
+   * rule runs only if the reagents have the roles that it needs, such as a
+   * hydride donor for a reduction. Each prediction has a share and the
+   * terms of its score, so that it states its reasons.
+   *
+   * @param {string[]} molecules The SMILES of the molecules that can react,
+   *   in any order.
+   * @param {{ reagents?: string[], minShare?: number }} [options]
+   *   `reagents`: the SMILES of the reagents. `minShare`: the smallest
+   *   share of a prediction to return, 0.01 if not given.
+   * @returns {import("./mini-mol.d.ts").Predicted}
+   * @throws {SmilesError} If a molecule or a reagent is not SMILES. The
+   *   error has a `part` member: `"molecules"` or `"reagents"`.
+   */
+  predict(molecules, { reagents = [], minShare = 0.01 } = {}) {
+    const report = this.#call("mm_predict", [molecules.join("\n"), reagents.join("\n")], minShare);
+    if (!report.ok) {
+      const error = new SmilesError(report.input, report.error);
+      error.part = report.in;
+      throw error;
+    }
+    return report;
+  }
+
+  /**
    * Finds synthesis routes to a target molecule with a set of common
    * reactions, such as amide coupling and Suzuki coupling, and draws each
    * route as reaction schemes. The search works back from the target
-   * until each branch reaches a starting material.
+   * until each branch reaches a starting material. The cost of a step is
+   * `1 − ln(share)` for the predicted share of its product, so a step
+   * with a competing site costs more. The cheapest routes come first.
    *
    * @param {string} target The SMILES of the target.
    * @param {{ start?: string, stock?: string[], maxDepth?: number, small?: number, drawReagents?: boolean }} [options]
