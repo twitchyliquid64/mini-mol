@@ -10,7 +10,7 @@
 //   { type: "start", request, smiles, basis, wasm }
 //       wasm: the module, as `load` in mini-mol.js takes it. The worker
 //       loads the module once, on the first "start" message.
-//       basis: "sto-3g", "6-31g" or "6-31g*".
+//       basis: a name of BASIS_SETS, such as "sto-3g" or "cc-pvtz".
 //   { type: "surface", request, field, level, spacing, potential }
 //       field: "density" or the index of an orbital. level and spacing
 //       can be undefined for the defaults of mini-mol.js. potential: true

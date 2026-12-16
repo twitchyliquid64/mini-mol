@@ -43,6 +43,18 @@ enum Basis {
     /// About thirty times slower than sto-3g
     #[value(name = "6-31g*")]
     Pople631gStar,
+    /// Two functions for each valence orbital, with spherical d functions,
+    /// and p functions on hydrogen
+    #[value(name = "cc-pvdz")]
+    CcPvdz,
+    /// Three functions for each valence orbital, with spherical d and f
+    /// functions
+    #[value(name = "def2-tzvp")]
+    Def2Tzvp,
+    /// Three functions for each valence orbital, with spherical d and f
+    /// functions, and d functions on hydrogen. The largest and slowest
+    #[value(name = "cc-pvtz")]
+    CcPvtz,
 }
 
 impl Basis {
@@ -51,6 +63,9 @@ impl Basis {
             Basis::Sto3g => Box::new(Sto3g),
             Basis::Pople631g => Box::new(BasisTable::pople_6_31g()),
             Basis::Pople631gStar => Box::new(BasisTable::pople_6_31g_star()),
+            Basis::CcPvdz => Box::new(BasisTable::cc_pvdz()),
+            Basis::Def2Tzvp => Box::new(BasisTable::def2_tzvp()),
+            Basis::CcPvtz => Box::new(BasisTable::cc_pvtz()),
         }
     }
 }

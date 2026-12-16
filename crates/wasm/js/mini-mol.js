@@ -77,7 +77,7 @@ export const KINDS = ["morgan", "feature-morgan", "atom-pairs", "torsions", "mac
 const ELECTROSTATICS = { none: 0, vacuum: 1, screened: 2 };
 
 /** The codes of the basis sets of `mm_qm_start`. */
-const BASES = { "sto-3g": 0, "6-31g": 1, "6-31g*": 2 };
+const BASES = { "sto-3g": 0, "6-31g": 1, "6-31g*": 2, "cc-pvdz": 3, "def2-tzvp": 4, "cc-pvtz": 5 };
 
 /** The names of the basis sets that `MiniMol.orbitals` accepts. */
 export const BASIS_SETS = Object.keys(BASES);
@@ -743,20 +743,20 @@ export class MiniMol {
    * the Universal Force Field, with every hydrogen added as an atom.
    *
    * @param {string} input The SMILES: `C=C ethene`.
-   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" }} [options]
+   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz" }} [options]
    *   `basis`: the basis set. The default is `"sto-3g"`, the smallest
    *   and fastest.
    * @returns {Calculation}
    * @throws {SmilesError} If `input` is not SMILES.
-   * @throws {RangeError} If `basis` is not one of the three names.
+   * @throws {RangeError} If `basis` is not one of the names of `BASIS_SETS`.
    * @throws {OrbitalsError} If there is no 3D guess, the molecule has an
    *   odd number of electrons or an element that the basis set does not
-   *   cover, or the molecule has more than 100 basis functions.
+   *   cover, or the molecule needs more than 100 Cartesian functions.
    */
   orbitals(input, { basis = "sto-3g" } = {}) {
     const code = BASES[basis];
     if (code === undefined) {
-      throw new RangeError(`the basis set must be "sto-3g", "6-31g" or "6-31g*", not ${basis}`);
+      throw new RangeError(`the basis set must be one of ${BASIS_SETS.join(", ")}, not ${basis}`);
     }
     const report = this.#call("mm_qm_start", input, code);
     if (!report.ok) {

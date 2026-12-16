@@ -620,7 +620,8 @@ pub unsafe extern "C" fn mm_qm_start(ptr: *const u8, len: usize, basis: u32) -> 
         .ok_or_else(|| {
             failure(
                 Some(input.trim()),
-                "the basis set must be 0 (STO-3G), 1 (6-31G) or 2 (6-31G*)",
+                "the basis set must be 0 (STO-3G), 1 (6-31G), 2 (6-31G*), 3 (cc-pVDZ), \
+                 4 (def2-TZVP) or 5 (cc-pVTZ)",
             )
         })
         .and_then(|basis| Calculation::start(&input, basis))
@@ -796,7 +797,7 @@ mod tests {
         mm_qm_free(handle);
         let gone = unsafe { read(mm_qm_surface(handle, -1, 0.002, 0.4)) };
         assert!(gone.contains("no calculation has the handle"), "{gone}");
-        let basis = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 3)) };
+        let basis = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 6)) };
         assert!(basis.contains("the basis set must be"), "{basis}");
     }
 

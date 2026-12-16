@@ -134,6 +134,12 @@ version is given.
   10⁻⁶ electrons per cubic bohr. The 6-31G* test has 21 of the 23
   molecules. A cube file of the density of water agrees with PySCF at
   each point within 1 part in 10⁴.
+- **Hartree–Fock in cc-pVDZ, cc-pVTZ and def2-TZVP** (2026-12-15,
+  `befd0a0`). `crates/qm/tests/reference.rs`. Spherical functions,
+  against PySCF 2.15.0 with `cart=False` and the same basis set tables:
+  the same limits as STO-3G. All 23 molecules pass in cc-pVDZ in a
+  one-off run. The tests keep 10 molecules in cc-pVDZ, 8 in def2-TZVP and
+  5 in cc-pVTZ, because the general contractions are slow.
 
 ## Stereo labels and isomers (`mm-algo`)
 

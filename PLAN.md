@@ -208,7 +208,7 @@ the values on a lattice. The display is the last part.
 
 ### Steps
 
-Steps 1 to 6 are done. Steps 7 to 9 are not started.
+Steps 1 to 8 are done. Step 9 is not started.
 
 1. Done (`edad5b3`). `BasisSet` trait and `Shell`. A shell has an
    angular momentum and any number of primitives. `Sto3g` implements
@@ -233,12 +233,15 @@ Steps 1 to 6 are done. Steps 7 to 9 are not started.
    `mm_space::isosurface` makes a `Mesh` from a `Volume` by marching
    tetrahedra. `Mesh::write_obj` writes the OBJ format. `mm shape` has
    `--surface` and `--level`.
-7. The wasm exports and a WebGL view in the demo page. The plan is
-   "Step 7: surfaces in the demo page", below. Steps a to e are done.
-8. The transform from Cartesian to spherical functions for each shell,
-   on top of the Cartesian integrals. Then a basis set with f
-   functions (cc-pVTZ, def2-TZVP), which is defined with spherical
-   functions only.
+7. Done. The wasm exports and a WebGL view in the demo page. The plan
+   is "Step 7: surfaces in the demo page", below.
+8. Done (`befd0a0`, and the commit that adds the basis sets to the CLI
+   and the demo). `Form` (Cartesian or spherical) on `BasisSet`, read
+   from the `BASIS` line of a table. `spherical.rs` gives the real solid
+   harmonics of each shell as combinations of the normalised Cartesian
+   functions. `GaussianIntegrals` calculates every integral over the
+   Cartesian functions and transforms it. The crate includes cc-pVDZ,
+   cc-pVTZ and def2-TZVP. See "Step 8: spherical functions", below.
 9. Unrestricted Hartree–Fock, for radicals and for molecules such as
    O₂. `NotComputed::OpenShell` is the error now. `Repulsion` returns
    the Coulomb and exchange matrices separately for this step.
@@ -247,8 +250,8 @@ Steps 1 to 6 are done. Steps 7 to 9 are not started.
 
 The user agreed the plan on 2026-12-15, with the WebGL overlay (step d)
 first. Steps a to e and g are done (`63ae7d3`, `f0bf0ac`, `e65abba`, and the
-commit that adds the potential). Step f waits for a decision after use:
-the overlay fault is visible in some views of an orbital, as expected.
+commit that adds the potential). Step f is not needed: on 2026-12-15 the
+user looked at the orbitals and said that the overlay looks fine.
 
 #### Goal
 
@@ -360,12 +363,12 @@ g. **Done: colour the density surface by the electrostatic
 
 #### Open questions
 
-- Step f: is the overlay fault bad enough to draw the balls and sticks
-  in WebGL?
 - The value of `MAX_FUNCTIONS`. It is 100. The SCF time increases as
   N⁴, so 100 functions take about 30 s (from benzene in 6-31G, 66
   functions, 5.7 s). The page has a stop button, so 100 stays until
-  someone finds the wait too long.
+  someone finds the wait too long. The basis sets of step 8 have more
+  primitives for each function: formaldehyde in cc-pVTZ, 88 functions,
+  takes 33 s.
 
 #### Changes to the plan
 
@@ -440,6 +443,70 @@ g. **Done: colour the density surface by the electrostatic
   with the potential. With the potential on, an orbital still shows its
   two lobes, and the plain density comes back when it is off.
 - Not checked: a browser with a real GPU, and Firefox and Safari.
+
+### Step 8: spherical functions
+
+The user asked for step 8 on 2026-12-15.
+
+#### Decisions
+
+- **Transform the Cartesian integrals; do not calculate spherical
+  integrals.** `GaussianIntegrals` keeps its Cartesian functions and a
+  `Transform` (`spherical.rs`). Each one-electron matrix is `Tᵀ M T`.
+  The two-electron integrals stay Cartesian: `StoredRepulsion`
+  transforms the density to the Cartesian functions (`T D Tᵀ`) and the
+  Coulomb and exchange matrices back. This is exact, and the SCF and
+  the `Integrals` traits do not change. The cost is that a spherical
+  basis set takes the time and the memory of its Cartesian form.
+- **The form belongs to the basis set**, as in the NWChem format.
+  `BasisSet::form` is a required method. `BasisTable` reads `SPHERICAL`
+  from the `BASIS` line and is Cartesian otherwise, as NWChem is.
+  `BasisTable::with_form` changes it. The 6-31G file says `SPHERICAL`,
+  which has no effect because it has no d shells.
+- **The solid harmonics come from a recurrence, not from tables.** The
+  recurrences of Helgaker, Jørgensen and Olsen (6.4.70 to 6.4.72) give
+  the polynomials for any `l`. Each spherical function is then
+  normalised from the integrals of the monomials, so the constants of
+  the polynomials do not matter. The order is `m = -l, ..., l`, except
+  that a p shell keeps the order x, y, z. A Cartesian basis set, or a
+  spherical one with only s and p shells, has `Transform::Identity`.
+- **cc-pVDZ is included as well.** It is the cheapest spherical basis
+  set, so it is useful for the tests and in the demo.
+- **The wasm limit counts Cartesian functions.** `MAX_FUNCTIONS` is
+  about memory, and the stored integrals are over the Cartesian
+  functions. `GaussianIntegrals::cartesian_size` gives the number. The
+  message gives both numbers when they differ.
+
+#### What was checked in step 8
+
+- The real solid harmonics of degree 0 to 4 have a Laplacian of zero
+  and `2l + 1` members. The spherical functions of d, f and g shells
+  are orthonormal with the real overlap integrals.
+- Against PySCF 2.15.0 with `cart=False` and the same table files, with
+  the limits of the other basis sets: all 23 reference molecules in
+  cc-pVDZ in a one-off run (67 s in the test profile). The tests keep
+  10 molecules in cc-pVDZ, 8 in def2-TZVP and 5 in cc-pVTZ, because of
+  the time. `hf_basis.py` still makes the 6-31G* file byte for byte.
+- The Cartesian form of cc-pVDZ gives water one more function and a
+  lower energy than the spherical form.
+- `mm shape --basis cc-pvtz` on water at the experimental geometry
+  gives −76.057249 hartree.
+- The wrapper `mini-mol.js` in Node 2026-12-15, with the release
+  module. The time of the SCF, then of the density surface and the
+  HOMO surfaces at a spacing of 0.2 Å:
+
+  | molecule | basis | functions | SCF | density | HOMO |
+  |---|---|---|---|---|---|
+  | water | cc-pVDZ | 24 | 0.15 s | 0.06 s | 0.07 s |
+  | water | def2-TZVP | 43 | 1.18 s | 0.10 s | 0.13 s |
+  | water | cc-pVTZ | 58 | 4.76 s | 0.15 s | 0.13 s |
+  | ethene | cc-pVDZ | 48 | 2.80 s | 0.15 s | 0.16 s |
+  | ethene | def2-TZVP | 86 | 16.1 s | 0.34 s | 0.21 s |
+  | formaldehyde | cc-pVTZ | 88 | 33.2 s | 0.33 s | 0.22 s |
+
+  Benzene in cc-pVDZ is refused: 114 functions, 120 Cartesian. The
+  module is 2.57 MB. The three tables are 89 kB of text.
+- Not checked: the new basis sets in a browser.
 
 ### Decisions
 
@@ -525,10 +592,9 @@ g. **Done: colour the density surface by the electrostatic
   6-31G* from `mm shape --surface` has 8248 triangles and encloses
   21.3 Å³. On 2026-12-15 the user opened that OBJ file in a viewer. The
   shape was as expected: the oxygen with a bump for each hydrogen.
-- Not checked: f and g shells. The integral code accepts them, and the
-  Boys function is tested to the order that four g functions need. No
-  included basis set has f functions, so no result with them is
-  compared with PySCF. Check this in step 8.
+- f shells were checked in step 8, against PySCF in cc-pVTZ and
+  def2-TZVP. g shells are checked only for their orthonormality: no
+  included basis set has g functions.
 - The commits of steps 1 to 5 passed `cargo fmt`, clippy for the
   workspace, and the tests of `mm-qm`, `mm` and the README examples.
   The tests of the whole workspace were not run locally. CI runs them.
@@ -539,14 +605,21 @@ g. **Done: colour the density surface by the electrostatic
   6-31G* (66 functions) takes about 6 seconds. Each primitive quartet
   is calculated separately, with no shared work between the functions
   of one shell.
+- General contractions are calculated as separate shells. In cc-pVDZ,
+  cc-pVTZ and def2-TZVP, several shells of one atom share up to 12
+  primitives, and the time increases as the fourth power of the number
+  of primitives. Chlorine in cc-pVTZ (48 functions) takes 12 s and
+  formaldehyde (88 functions) takes 33 s in the browser module. To
+  share the primitive pairs between the shells of one contraction is
+  the largest possible gain in speed for these basis sets.
+- A spherical basis set costs the time and memory of its Cartesian
+  form (step 8).
 - All two-electron integrals are stored: about N⁴/8 numbers for N
   functions. 100 functions need about 100 MB.
 - `density_at` costs N² for each point. An evaluation from the
   occupied orbitals costs less, if lattice sampling becomes slow.
 - The eigenvalue method is Jacobi (`matrix.rs`), which is slow above
   about 200 functions.
-- There is no wasm export for the basis set, the density, the cube
-  file or the mesh (step 7).
 
 ---
 

@@ -103,7 +103,7 @@ export class MiniMol {
 }
 
 /** A basis set of a Hartree–Fock calculation, from the smallest. */
-export type BasisSet = "sto-3g" | "6-31g" | "6-31g*";
+export type BasisSet = "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz";
 
 /** The names of the basis sets, from the smallest. */
 export const BASIS_SETS: BasisSet[];

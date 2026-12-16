@@ -19,9 +19,11 @@ use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
 use crate::Json;
 use crate::relax::{Guess, bonds, failed, guess};
 
-/// The largest number of basis functions of a calculation. The stored
+/// The largest number of Cartesian functions of a calculation. The stored
 /// two-electron integrals of 100 functions need about 100 MB, and the
-/// calculation takes some seconds.
+/// calculation takes some seconds. A spherical basis set has fewer basis
+/// functions than Cartesian functions, but the two-electron integrals are
+/// over the Cartesian functions.
 pub const MAX_FUNCTIONS: usize = 100;
 
 /// The distance from the atoms to the faces of the lattice, in ångströms.
@@ -56,16 +58,28 @@ pub enum Basis {
     /// 6-31G*, which adds d functions to each atom except hydrogen and
     /// helium.
     Pople631gStar,
+    /// cc-pVDZ, with spherical d functions, and p functions on hydrogen.
+    CcPvdz,
+    /// def2-TZVP, with three functions for each valence orbital and
+    /// spherical d and f functions.
+    Def2Tzvp,
+    /// cc-pVTZ, with three functions for each valence orbital and
+    /// spherical d and f functions. Hydrogen has d functions.
+    CcPvtz,
 }
 
 impl Basis {
     /// Returns the basis set with the code `code`: 0 for STO-3G, 1 for
-    /// 6-31G and 2 for 6-31G*. Returns `None` for any other code.
+    /// 6-31G, 2 for 6-31G*, 3 for cc-pVDZ, 4 for def2-TZVP and 5 for
+    /// cc-pVTZ. Returns `None` for any other code.
     pub fn from_code(code: u32) -> Option<Basis> {
         match code {
             0 => Some(Basis::Sto3g),
             1 => Some(Basis::Pople631g),
             2 => Some(Basis::Pople631gStar),
+            3 => Some(Basis::CcPvdz),
+            4 => Some(Basis::Def2Tzvp),
+            5 => Some(Basis::CcPvtz),
             _ => None,
         }
     }
@@ -75,6 +89,9 @@ impl Basis {
             Basis::Sto3g => Box::new(Sto3g),
             Basis::Pople631g => Box::new(BasisTable::pople_6_31g()),
             Basis::Pople631gStar => Box::new(BasisTable::pople_6_31g_star()),
+            Basis::CcPvdz => Box::new(BasisTable::cc_pvdz()),
+            Basis::Def2Tzvp => Box::new(BasisTable::def2_tzvp()),
+            Basis::CcPvtz => Box::new(BasisTable::cc_pvtz()),
         }
     }
 }
@@ -173,11 +190,16 @@ impl Calculation {
         let system = System::new(all_atom).map_err(|e| failed(e.to_string()))?;
         let integrals =
             GaussianIntegrals::new(&system, basis.as_ref()).map_err(|e| failed(e.to_string()))?;
-        let functions = integrals.size();
-        if functions > MAX_FUNCTIONS {
+        let (functions, cartesian) = (integrals.size(), integrals.cartesian_size());
+        if cartesian > MAX_FUNCTIONS {
+            let count = if cartesian == functions {
+                format!("{functions} basis functions")
+            } else {
+                format!("{functions} basis functions ({cartesian} Cartesian functions)")
+            };
             return Err(failed(format!(
-                "the molecule has {functions} basis functions in {}, and the limit is \
-                 {MAX_FUNCTIONS}: try a smaller molecule or a smaller basis set",
+                "the molecule has {count} in {}, and the limit is {MAX_FUNCTIONS}: try a \
+                 smaller molecule or a smaller basis set",
                 basis.name()
             )));
         }
@@ -479,6 +501,13 @@ mod tests {
         let report = Calculation::start("c1ccccc1", Basis::Pople631gStar).unwrap_err();
         assert!(message(&report).contains("102 basis functions"), "{report}");
         assert!(Calculation::start("c1ccccc1", Basis::Sto3g).is_ok());
+        // Ethane in def2-TZVP has 2 × 31 + 6 × 6 = 98 spherical functions.
+        // The limit applies to its 2 × 36 + 6 × 6 = 108 Cartesian functions.
+        let report = Calculation::start("CC", Basis::Def2Tzvp).unwrap_err();
+        assert!(
+            message(&report).contains("98 basis functions (108 Cartesian functions)"),
+            "{report}"
+        );
     }
 
     #[test]
@@ -607,7 +636,8 @@ mod tests {
     #[test]
     fn the_codes_of_the_basis_sets_and_the_fields() {
         assert_eq!(Basis::from_code(2), Some(Basis::Pople631gStar));
-        assert_eq!(Basis::from_code(3), None);
+        assert_eq!(Basis::from_code(5), Some(Basis::CcPvtz));
+        assert_eq!(Basis::from_code(6), None);
         assert_eq!(Field::from_code(-1), Some(Field::Density(Shading::Plain)));
         assert_eq!(
             Field::from_code(-2),
