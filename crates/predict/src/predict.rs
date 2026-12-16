@@ -93,15 +93,31 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
         .flat_map(|&molecule| reagent(molecule).roles().to_vec())
         .collect();
     let perceived = Perceived::of(flask.molecules);
-    let mut found: Vec<Prediction> = rules
+    let found: Vec<Prediction> = rules
         .iter()
         .filter(|rule| rule.requires().met_by(&roles))
         .flat_map(|rule| outcomes(rule, flask.molecules, &perceived))
         .collect();
     // The higher score of two equal reactions comes first, and is kept.
-    found.sort_by(|a, b| b.score.total_cmp(&a.score));
+    // Scores that are equal after rounding are in the order of the key of
+    // their reactions. Without this rule, the order of two outcomes with
+    // equal scores depends on the last bits of the scores, which can
+    // differ between platforms.
+    let mut keyed: Vec<(String, Prediction)> = found
+        .into_iter()
+        .map(|prediction| (prediction.reaction.key(), prediction))
+        .collect();
+    keyed.sort_by(|(a_key, a), (b_key, b)| {
+        rounded(b.score)
+            .total_cmp(&rounded(a.score))
+            .then_with(|| a_key.cmp(b_key))
+    });
     let mut seen = HashSet::new();
-    found.retain(|prediction| seen.insert(prediction.reaction.key()));
+    let found: Vec<Prediction> = keyed
+        .into_iter()
+        .filter(|(key, _)| seen.insert(key.clone()))
+        .map(|(_, prediction)| prediction)
+        .collect();
 
     let top = found.first().map_or(0.0, |best| best.score);
     let weights: Vec<f64> = found.iter().map(|p| 10f64.powf(p.score - top)).collect();
@@ -115,6 +131,12 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
         })
         .filter(|prediction| prediction.share >= options.min_share)
         .collect()
+}
+
+/// Returns `score` rounded to a multiple of 10⁻⁹, so that two scores that
+/// differ only in their last bits are equal.
+fn rounded(score: f64) -> f64 {
+    (score * 1e9).round()
 }
 
 /// Returns the outcomes of one rule, each with its score and terms. The

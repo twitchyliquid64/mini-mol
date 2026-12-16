@@ -589,7 +589,7 @@ Each step is one or more commits.
   | sulfonamide formation | 30 | 26 | 30 |
   | Suzuki coupling | 30 | 30 | 30 |
   | Sonogashira coupling | 30 | 29 | 30 |
-  | Buchwald–Hartwig amination | 30 | 26 | 21 |
+  | Buchwald–Hartwig amination | 30 | 29 | 21 |
   | reductive amination | 30 | 30 | 19 |
   | Williamson ether synthesis | 30 | 30 | 25 |
   | CuAAC click reaction | 30 | 27 | 30 |
@@ -603,18 +603,23 @@ Each step is one or more commits.
   | addition of HBr | 7 | 4 | 7 |
   | hydroboration–oxidation | 30 | 28 | 30 |
   | aromatic bromination | 30 | 21 | 30 |
-  | aromatic nitration | 30 | 20 | 18 |
+  | aromatic nitration | 30 | 21 | 18 |
   | SN2 substitution | 30 | 29 | 30 |
-  | all | 607 | 561 | 468 |
+  | all | 607 | 565 | 468 |
 
   Top-3: 607. Before the adjustment, 549 rows had rank 1. Before the
   reagent fixes, and with no usual reagents added, 391 rows had rank 1
   and 429 had rank 3 or less.
-- What the 46 misses show, with the reasons in `MISSES`:
-  - Aromatic substitution (19). The directing model has no values for
+- Equal scores are in the order of the key of the reaction
+  (`Reaction::key`). Before, their order depended on the last bits of the
+  scores, and one tie of the sample had rank 1 on CI and rank 2 locally.
+  With the fixed order, 4 tied rows have rank 1. This is not a
+  prediction: the key happens to put the recorded product first.
+- What the 42 misses show, with the reasons in `MISSES`:
+  - Aromatic substitution (18). The directing model has no values for
     the positions of heteroaromatic rings (benzothiophene, thiophene,
     indole, pyridine N-oxide, fused azines), and does not choose
-    between two rings of one molecule. Four rows have two positions with
+    between two rings of one molecule. Three rows have two positions with
     nearly equal shares.
   - Rules with no score (11). A coupling reagent and a palladium
     catalyst have no reagent role, so an acid and an amine give an amide
@@ -626,8 +631,7 @@ Each step is one or more commits.
     group and keep another (an ester and a lactam, an amide and an acid)
     with a reagent that the test replaces with LiAlH₄, or with a
     reagent that has no rule (a mixed anhydride and NaBH₄).
-  - The halogen term does not order two positions of one halogen (3),
-    and does not score the amine (1).
+  - The halogen term does not order two positions of one halogen (1).
   - The anti-Markovnikov addition of HBr (3). One row has a peroxide;
     no rule describes the radical addition.
   - Hydroboration (2): an N-allyl group and a vinyl thiazole give the

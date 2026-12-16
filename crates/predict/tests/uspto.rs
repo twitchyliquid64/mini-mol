@@ -40,7 +40,7 @@ const RECOGNISED: usize = 468;
 
 /// The number of rows in which the first prediction has the recorded
 /// product. Increase it when the rules improve.
-const TOP_1: usize = 561;
+const TOP_1: usize = 565;
 
 /// The number of rows in which one of the first three predictions has
 /// the recorded product. Increase it when the rules improve.
@@ -72,18 +72,6 @@ const MISSES: &[(&str, &str)] = &[
     (
         "US07393848B2:843788",
         "two bromines on one heteroarene; the halogen term does not order two positions of one halogen",
-    ),
-    (
-        "US08653091B2:1424832",
-        "two N-H nitrogens; the cross-coupling term does not score the amine",
-    ),
-    (
-        "US08669251B2:1432516",
-        "3,5-dibromopyridin-2-one: the bromine next to the C=O reacts; the halogen term does not order two positions of one halogen",
-    ),
-    (
-        "US08729072B2:1460843",
-        "3,5-dibromopyridin-2-one: the bromine next to the C=O reacts; the halogen term does not order two positions of one halogen",
     ),
     (
         "US07192974B2:776566",
@@ -221,7 +209,6 @@ const MISSES: &[(&str, &str)] = &[
         "US07173038B1:768805",
         "the record has the position ortho to the ester; the model prefers the position ortho to the alkoxy group",
     ),
-    ("US07479495B2:877292", "two positions with equal shares"),
     (
         "US09145375B2:1672587",
         "two positions with nearly equal shares (0.54 and 0.47)",

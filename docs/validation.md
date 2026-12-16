@@ -348,7 +348,8 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   `crates/predict/tests/data/uspto_sample.py`. The recorded reagents meet
   the requirements of the rule in 468 rows. With the usual reagents of
   the rule added where they do not, the first prediction has the
-  recorded product in 561 rows (92.4%), and one of the first three in
-  607 (100%). The 46 other rows are listed with their reasons. The
+  recorded product in 565 rows (93.1%), and one of the first three in
+  607 (100%). 4 of the 565 are ties that the order of equal scores
+  decides. The 42 other rows are listed with their reasons. The
   "Validation" section of the prediction plan in `PLAN.md` has the
   details.
