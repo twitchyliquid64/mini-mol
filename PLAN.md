@@ -208,7 +208,7 @@ the values on a lattice. The display is the last part.
 
 ### Steps
 
-Steps 1 to 8 are done. Step 9 is not started.
+Steps 1 to 9 are done.
 
 1. Done (`edad5b3`). `BasisSet` trait and `Shell`. A shell has an
    angular momentum and any number of primitives. `Sto3g` implements
@@ -242,9 +242,11 @@ Steps 1 to 8 are done. Step 9 is not started.
    functions. `GaussianIntegrals` calculates every integral over the
    Cartesian functions and transforms it. The crate includes cc-pVDZ,
    cc-pVTZ and def2-TZVP. See "Step 8: spherical functions", below.
-9. Unrestricted Hartree–Fock, for radicals and for molecules such as
-   O₂. `NotComputed::OpenShell` is the error now. `Repulsion` returns
-   the Coulomb and exchange matrices separately for this step.
+9. Done (`b315980`, and the commit that adds the spin to the CLI and
+   the demo). Unrestricted Hartree–Fock, for radicals and for molecules
+   such as O₂. `System` has a `Multiplicity`. A singlet uses the
+   restricted method and every other multiplicity the unrestricted
+   method. See "Step 9: unrestricted Hartree–Fock", below.
 
 ### Step 7: surfaces in the demo page
 
@@ -508,6 +510,77 @@ The user asked for step 8 on 2026-12-15.
   module is 2.57 MB. The three tables are 89 kB of text.
 - Not checked: the new basis sets in a browser.
 
+### Step 9: unrestricted Hartree–Fock
+
+The user asked for step 9 on 2026-12-15.
+
+#### Decisions
+
+- **The multiplicity selects the method.** `System::with_multiplicity`
+  sets it. The default is the lowest for the number of electrons: a
+  singlet for an even number and a doublet for an odd number. A singlet
+  uses the restricted method, and every other multiplicity the
+  unrestricted method. There is no restricted open-shell method (ROHF)
+  and no unrestricted singlet.
+- **One SCF loop for both methods.** A `Channel` is a set of orbitals
+  with its occupations and the factor of its exchange matrix. The
+  restricted method has one channel, with two electrons in each
+  orbital. The unrestricted method has one channel for each spin. DIIS
+  extrapolates all channels with one set of weights.
+- **Several starts for the unrestricted method.** The start from the
+  core Hamiltonian converged to an excited state for NH₂ and HO₂. The
+  SCF now starts from a field with spin-averaged occupations. Then it
+  tries the aufbau occupation, and for each singly occupied orbital an
+  occupation in which a beta electron of the highest doubly occupied
+  orbital moves to that orbital. Each candidate converges to loose
+  limits (`START`), and the lowest energy continues to the full limits.
+  A selection by the energy at the start failed for HO₂. A move into an
+  empty orbital never gave the lowest state, so the SCF does not try it.
+- **The API keeps the alpha orbitals as the default.** `orbitals(Spin)`
+  gives the orbitals of one spin. In the restricted method both spins
+  give the same orbitals. `homo` and `lumo` take the highest occupied
+  and the lowest empty orbital of both spins. `spin_density_at`,
+  `mulliken_spins` and `spin_squared` are new.
+- **The wasm exports take a spin.** `mm_qm_start` takes a multiplicity
+  (0 for the lowest). `mm_qm_surface` takes a spin (0 for alpha, 1 for
+  beta), and the field code −3 is the spin density. The spin density
+  gives two meshes, as an orbital does.
+
+#### What was checked in step 9
+
+- Against PySCF 2.15.0 `UHF`, with the lower energy of its `1e` and
+  `minao` starts: 11 open-shell molecules in STO-3G and in 6-31G*, and
+  9 in cc-pVDZ (`tests/unrestricted.rs`). The energy, ⟨S²⟩, the orbital
+  energies of each spin, the Mulliken charges and spin populations, the
+  dipole, and the density and spin density at points agree. The
+  molecules are Li, the N quartet, NH₂, CH₃, the CH₂ triplet, the O₂
+  triplet, HO₂, HCO, NH₃⁺, SiH₃ and PH₂, at perturbed geometries. Atoms
+  and linear radicals with a degenerate π shell (OH, NO, SH, the O atom)
+  are not in the set, because the values at points depend on the choice
+  among degenerate orbitals. The H atom has a separate test, because
+  PySCF uses a different code for one electron.
+- The restricted references in STO-3G, 6-31G, 6-31G* and the spherical
+  basis sets still pass.
+- `mm shape` on O₂ (1.21 Å) with `--multiplicity 3` gives −147.634049
+  hartree and ⟨S²⟩ 2.003, and `--multiplicity 2` is refused.
+- The wrapper `mini-mol.js` in Node, with the release module: the
+  methyl radical and the O₂ triplet in STO-3G take 0.01 s, HO₂ in
+  6-31G* 0.39 s and the CH₂ triplet in cc-pVDZ 0.16 s. A spin density
+  surface takes 0.03 to 0.10 s.
+- The demo page in headless Chromium: the methyl radical and triplet O₂
+  examples, the spin density, a beta orbital, and the error for a
+  singlet methyl radical. The page has no errors.
+
+#### Limits
+
+- No ROHF and no broken-symmetry singlet. A singlet biradical gets the
+  restricted method.
+- The SCF can still find an excited state if no candidate start leads
+  to the ground state.
+- The allyl radical in STO-3G has ⟨S²⟩ 1.05 against 0.75 for a pure
+  doublet. Spin contamination of this size is normal for UHF and is
+  shown in the report.
+
 ### Decisions
 
 - **No trait for one basis function.** Integrals are over pairs and
@@ -519,8 +592,10 @@ The user asked for step 8 on 2026-12-15.
   can store the integrals, calculate them for each call, or fit the
   density. Unrestricted Hartree–Fock and density functional methods
   need J and K separately.
-- **No trait for the method.** Restricted Hartree–Fock is the only
-  method. Design that trait when step 9 gives a second method.
+- **No trait for the method.** Restricted and unrestricted Hartree–Fock
+  share one SCF loop and differ only in their channels (step 9). Design
+  a trait when a method needs a different loop, such as density
+  functional theory.
 - **Cartesian functions first.** 6-31G* is defined with six Cartesian d
   functions, so it needs no transform. Each Cartesian function is
   normalised separately. PySCF does not normalise them this way, but

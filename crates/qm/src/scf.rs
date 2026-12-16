@@ -1,4 +1,5 @@
-//! The self-consistent field (SCF) procedure of restricted Hartree–Fock.
+//! The self-consistent field (SCF) procedure of restricted and
+//! unrestricted Hartree–Fock.
 //!
 //! Each orbital is the lowest-energy state of one electron in the field of
 //! the nuclei and of the electrons in the occupied orbitals. The procedure

@@ -10,7 +10,10 @@ use mm_core::{AtomId, AtomMap, Formula, UnknownHydrogens};
 use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
-use mm_qm::{BasisSet, BasisTable, DEBYE, Spin, Sto3g, hartree_fock_in, write_cube};
+use mm_qm::{
+    BasisSet, BasisTable, DEBYE, GaussianIntegrals, Method, Multiplicity, Spin, Sto3g, System,
+    hartree_fock_with, write_cube,
+};
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{
     AllAtom, CLASH_TOLERANCE, Conformer, Lattice, Vec3, Volume, WATER, add_hydrogens, clashes,
@@ -74,6 +77,8 @@ impl Basis {
 #[derive(Clone, Copy)]
 struct Quantum<'a> {
     basis: Basis,
+    /// The spin multiplicity, or `None` for the lowest.
+    multiplicity: Option<Multiplicity>,
     /// The cube file for the electron density.
     density: Option<&'a Path>,
     /// The surface of constant electron density.
@@ -94,6 +99,14 @@ struct Surface<'a> {
 /// # Errors
 ///
 /// Returns a message if the text is not a positive finite number.
+/// Reads a spin multiplicity: a positive integer.
+fn multiplicity(text: &str) -> Result<Multiplicity, String> {
+    text.parse::<u32>()
+        .ok()
+        .and_then(Multiplicity::new)
+        .ok_or_else(|| format!("{text} is not a positive integer"))
+}
+
 fn positive_level(text: &str) -> Result<f64, String> {
     text.parse::<f64>()
         .map_err(|e| e.to_string())
@@ -140,6 +153,13 @@ pub struct ShapeArgs {
     /// The basis set of the Hartree–Fock calculation
     #[arg(long, value_enum, default_value = "sto-3g", requires = "hartree_fock")]
     basis: Basis,
+
+    /// The spin multiplicity of the Hartree–Fock calculation: 1 for a
+    /// singlet, 2 for a doublet, 3 for a triplet. The default is the lowest
+    /// for the number of electrons. Every multiplicity other than a singlet
+    /// uses unrestricted Hartree–Fock
+    #[arg(long, value_parser = multiplicity, requires = "hartree_fock")]
+    multiplicity: Option<Multiplicity>,
 
     /// Write the electron density of the Hartree–Fock calculation to this
     /// file, in the cube format
@@ -247,6 +267,7 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
 
     let quantum = args.hartree_fock.then_some(Quantum {
         basis: args.basis,
+        multiplicity: args.multiplicity,
         density: args.density.as_deref(),
         surface: args.surface.as_deref().map(|path| Surface {
             path,
@@ -445,7 +466,15 @@ fn describe(
     if let Some(quantum) = quantum {
         let basis = quantum.basis.basis_set();
         out += &format!("Hartree–Fock in the {} basis\n", basis.name());
-        match hartree_fock_in(all_atom, basis.as_ref(), mm_qm::Limits::default()) {
+        let found = System::new(all_atom).and_then(|system| {
+            let system = match quantum.multiplicity {
+                Some(multiplicity) => system.with_multiplicity(multiplicity),
+                None => system,
+            };
+            let integrals = GaussianIntegrals::new(&system, basis.as_ref())?;
+            hartree_fock_with(system, integrals, mm_qm::Limits::default())
+        });
+        match found {
             Err(e) => {
                 out += &format!("  none: {e}\n");
             }
@@ -458,11 +487,27 @@ fn describe(
                     "  energy    {:.6} hartree after {} rounds{settled}\n",
                     found.energy, found.rounds
                 );
-                out += &format!(
-                    "  orbitals  {} of {} filled",
-                    found.orbitals(Spin::Alpha).occupied,
-                    found.orbitals(Spin::Alpha).energies.len()
-                );
+                let (alpha, beta) = (found.orbitals(Spin::Alpha), found.orbitals(Spin::Beta));
+                if found.method() == Method::Unrestricted {
+                    out += &format!(
+                        "  spin      {} by unrestricted Hartree–Fock, ⟨S²⟩ {:.3}; spin population {}\n",
+                        found.system().multiplicity(),
+                        found.spin_squared(),
+                        extremes(&found.mulliken_spins()).unwrap_or_else(|| "none".to_owned()),
+                    );
+                    out += &format!(
+                        "  orbitals  {} alpha and {} beta of {} filled",
+                        alpha.occupied,
+                        beta.occupied,
+                        alpha.energies.len()
+                    );
+                } else {
+                    out += &format!(
+                        "  orbitals  {} of {} filled",
+                        alpha.occupied,
+                        alpha.energies.len()
+                    );
+                }
                 if let (Some(homo), Some(lumo)) = (found.homo(), found.lumo()) {
                     out += &format!(
                         "; the highest filled at {homo:+.3} hartree and the lowest empty at {lumo:+.3}"
@@ -535,6 +580,7 @@ mod tests {
     fn described(cif: &str, quantum: bool) -> String {
         let quantum = quantum.then_some(Quantum {
             basis: Basis::Sto3g,
+            multiplicity: None,
             density: None,
             surface: None,
         });
@@ -583,6 +629,7 @@ mod tests {
                 charge: 0,
                 hartree_fock: false,
                 basis: Basis::Sto3g,
+                multiplicity: None,
                 density: None,
                 surface: None,
                 level: 0.002,
@@ -624,6 +671,7 @@ mod tests {
         let file = directory.join("water.cube");
         let quantum = Quantum {
             basis: Basis::Pople631gStar,
+            multiplicity: None,
             density: Some(&file),
             surface: None,
         };
@@ -647,11 +695,51 @@ mod tests {
         let missing = directory.join("water.cube");
         let quantum = Quantum {
             basis: Basis::Sto3g,
+            multiplicity: None,
             density: Some(&missing),
             surface: None,
         };
         let error = described_with(WATER_FILE, Some(quantum)).unwrap_err();
         assert!(error.starts_with("cannot write "), "{error}");
+    }
+
+    #[test]
+    fn a_triplet_has_a_spin_line_and_the_orbitals_of_each_spin() {
+        let directory =
+            std::env::temp_dir().join(format!("mm-shape-triplet-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let file = directory.join("oxygen.xyz");
+        std::fs::write(&file, "2\noxygen\nO 0 0 0\nO 0 0 1.21\n").unwrap();
+        let args = |multiplicity| ShapeArgs {
+            file: file.clone(),
+            component: None,
+            model: false,
+            charge: 0,
+            hartree_fock: true,
+            basis: Basis::Sto3g,
+            multiplicity: Multiplicity::new(multiplicity),
+            density: None,
+            surface: None,
+            level: 0.002,
+            output: None,
+            colour: Colour::Element,
+            no_hydrogens: false,
+        };
+        let triplet = shape(&args(3)).unwrap();
+        assert!(
+            triplet.contains("  spin      triplet by unrestricted Hartree–Fock, ⟨S²⟩ 2.003;"),
+            "{triplet}"
+        );
+        assert!(
+            triplet.contains("  orbitals  9 alpha and 7 beta of 10 filled"),
+            "{triplet}"
+        );
+        let doublet = shape(&args(2)).unwrap();
+        assert!(
+            doublet.contains("  none: 16 electrons cannot make a doublet"),
+            "{doublet}"
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     #[test]
@@ -662,6 +750,7 @@ mod tests {
         let file = directory.join("water.obj");
         let quantum = Quantum {
             basis: Basis::Sto3g,
+            multiplicity: None,
             density: None,
             surface: Some(Surface {
                 path: &file,

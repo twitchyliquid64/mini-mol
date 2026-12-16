@@ -7,14 +7,17 @@
 // one. The worker handles its messages one at a time, in order.
 //
 // Messages to the worker:
-//   { type: "start", request, smiles, basis, wasm }
+//   { type: "start", request, smiles, basis, multiplicity, wasm }
 //       wasm: the module, as `load` in mini-mol.js takes it. The worker
 //       loads the module once, on the first "start" message.
 //       basis: a name of BASIS_SETS, such as "sto-3g" or "cc-pvtz".
-//   { type: "surface", request, field, level, spacing, potential }
-//       field: "density" or the index of an orbital. level and spacing
-//       can be undefined for the defaults of mini-mol.js. potential: true
-//       for the electrostatic potential at each vertex of the density.
+//       multiplicity: the spin multiplicity, or undefined for the lowest.
+//   { type: "surface", request, field, level, spacing, potential, spin }
+//       field: "density", "spin density" or the index of an orbital.
+//       level and spacing can be undefined for the defaults of
+//       mini-mol.js. potential: true for the electrostatic potential at
+//       each vertex of the density. spin: "alpha" or "beta", for an
+//       orbital.
 // Messages from the worker, each with the `request` of its message:
 //   { request, ok: true, value, seconds }
 //       value: the report of the calculation for "start", or the surface
@@ -48,7 +51,7 @@ async function handle(data) {
         mm ??= await load(data.wasm);
         calculation?.free();
         calculation = null;
-        calculation = mm.orbitals(data.smiles, { basis: data.basis });
+        calculation = mm.orbitals(data.smiles, { basis: data.basis, multiplicity: data.multiplicity });
         // The spread copies the public members of the report, not the
         // methods.
         self.postMessage({ request, ok: true, value: { ...calculation }, seconds: since(begun) });
@@ -58,7 +61,9 @@ async function handle(data) {
         if (calculation === null) {
           throw new Error("there is no calculation: send a start message first");
         }
-        const surface = calculation.surface(data.field, { level: data.level, spacing: data.spacing, potential: data.potential });
+        const surface = calculation.surface(data.field, {
+          level: data.level, spacing: data.spacing, potential: data.potential, spin: data.spin,
+        });
         const buffers = surface.meshes.flatMap((m) => [m.positions, m.normals, m.triangles, m.potential])
           .filter((array) => array !== null)
           .map((array) => array.buffer);

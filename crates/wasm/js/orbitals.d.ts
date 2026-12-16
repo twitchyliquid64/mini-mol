@@ -15,16 +15,21 @@ export class OrbitalsWorker {
   constructor(options?: { wasm?: string | URL | WebAssembly.Module });
   /**
    * Runs a Hartree–Fock calculation of the molecule of `smiles` in
-   * `options.basis` (`"sto-3g"` by default). Stops the work in progress.
+   * `options.basis` (`"sto-3g"` by default), with the spin
+   * `options.multiplicity` (the lowest by default). Stops the work in
+   * progress.
    * Rejects with a SmilesError, an OrbitalsError or a RangeError, as
    * `MiniMol.orbitals` throws them.
    */
-  start(smiles: string, options?: { basis?: BasisSet }): Promise<Timed<OrbitalsReport>>;
+  start(smiles: string, options?: { basis?: BasisSet; multiplicity?: number }): Promise<Timed<OrbitalsReport>>;
   /**
    * Makes the surfaces of `field` for the latest calculation. Rejects
    * with a RangeError, as `Calculation.surface` throws it.
    */
-  surface(field: "density" | number, options?: { level?: number; spacing?: number; potential?: boolean }): Promise<Timed<Surface>>;
+  surface(
+    field: "density" | "spin density" | number,
+    options?: { level?: number; spacing?: number; potential?: boolean; spin?: "alpha" | "beta" },
+  ): Promise<Timed<Surface>>;
   /** Stops the work in progress. Its promises reject with a StoppedError. */
   stop(): void;
   /** Stops the worker. The object cannot be used after this. */

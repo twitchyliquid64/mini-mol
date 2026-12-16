@@ -93,13 +93,15 @@ export class MiniMol {
    */
   relax(input: string, options?: { tolerance?: number; electrostatics?: Electrostatics }): Relaxation;
   /**
-   * Runs a restricted Hartree–Fock calculation of the molecule of
-   * `input` in `basis` (`"sto-3g"` by default). The positions come from
-   * a 3D guess minimised by the Universal Force Field. Throws a
-   * RangeError if `basis` is not a `BasisSet`, and an `OrbitalsError` if
-   * the calculation cannot run.
+   * Runs a Hartree–Fock calculation of the molecule of `input` in
+   * `basis` (`"sto-3g"` by default), with the spin `multiplicity` (the
+   * lowest by default). A singlet uses the restricted method and every
+   * other multiplicity the unrestricted method. The positions come from a
+   * 3D guess minimised by the Universal Force Field. Throws a RangeError
+   * if `basis` is not a `BasisSet` or `multiplicity` is not a positive
+   * integer, and an `OrbitalsError` if the calculation cannot run.
    */
-  orbitals(input: string, options?: { basis?: BasisSet }): Calculation;
+  orbitals(input: string, options?: { basis?: BasisSet; multiplicity?: number }): Calculation;
 }
 
 /** A basis set of a Hartree–Fock calculation, from the smallest. */
@@ -110,6 +112,9 @@ export const BASIS_SETS: BasisSet[];
 
 /** The default level of a surface of the density, in electrons per cubic bohr. */
 export const DENSITY_LEVEL: 0.002;
+
+/** The default level of a surface of the spin density, in electrons per cubic bohr. */
+export const SPIN_DENSITY_LEVEL: 0.005;
 
 /** The default level of a surface of an orbital, in bohr^−3/2. */
 export const ORBITAL_LEVEL: 0.05;
@@ -137,19 +142,27 @@ export class Calculation implements OrbitalsReport {
   energy: number;
   converged: boolean;
   rounds: number;
+  method: "restricted" | "unrestricted";
+  multiplicity: number;
+  spinSquared: number;
   occupied: number;
   orbitals: number[];
+  beta: { occupied: number; orbitals: number[] } | null;
   dipole: number | null;
   atoms: OrbitalAtom[];
   bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
   /**
-   * Returns the surfaces where `field` (`"density"` or the index of an
-   * orbital) has the value `level`, on a lattice with `spacing` Å between
-   * its points. With `potential`, the surface of the density also has the
-   * electrostatic potential at each vertex. Throws a RangeError if a
-   * value is not valid, or if `potential` is true for an orbital.
+   * Returns the surfaces where `field` (`"density"`, `"spin density"` or
+   * the index of an orbital of `spin`) has the value `level`, on a
+   * lattice with `spacing` Å between its points. With `potential`, the
+   * surface of the density also has the electrostatic potential at each
+   * vertex. Throws a RangeError if a value is not valid, or if
+   * `potential` is true for a field other than the density.
    */
-  surface(field?: "density" | number, options?: { level?: number; spacing?: number; potential?: boolean }): Surface;
+  surface(
+    field?: "density" | "spin density" | number,
+    options?: { level?: number; spacing?: number; potential?: boolean; spin?: "alpha" | "beta" },
+  ): Surface;
   /** Frees the calculation's memory. A second call does nothing. */
   free(): void;
   [Symbol.dispose](): void;
@@ -178,10 +191,31 @@ export interface OrbitalsReport {
   converged: boolean;
   /** The number of rounds of the SCF. */
   rounds: number;
-  /** The number of occupied orbitals. The HOMO is `occupied - 1`. */
+  /**
+   * `"restricted"` for a singlet: two electrons in each orbital.
+   * `"unrestricted"` for every other multiplicity: the alpha and beta
+   * electrons have their own orbitals.
+   */
+  method: "restricted" | "unrestricted";
+  /** The spin multiplicity, 2S + 1: 1 for a singlet, 2 for a doublet. */
+  multiplicity: number;
+  /**
+   * ⟨S²⟩. The exact value is S(S + 1): 0, 0.75 and 2 for a singlet, a
+   * doublet and a triplet. A larger value shows spin contamination.
+   */
+  spinSquared: number;
+  /**
+   * The number of occupied orbitals of the alpha electrons. The HOMO is
+   * `occupied - 1`. In the restricted method each holds two electrons.
+   */
   occupied: number;
-  /** The energy of each orbital, from the lowest. */
+  /** The energy of each orbital of the alpha electrons, from the lowest. */
   orbitals: number[];
+  /**
+   * The occupied orbitals and the orbital energies of the beta electrons
+   * for the unrestricted method, or null for the restricted method.
+   */
+  beta: { occupied: number; orbitals: number[] } | null;
   /** The dipole moment in debye, or null for an ion. */
   dipole: number | null;
   atoms: OrbitalAtom[];
@@ -205,13 +239,20 @@ export interface OrbitalAtom {
   chargeColour: string;
   /** `true` for a hydrogen that the SMILES does not state as an atom. */
   added: boolean;
+  /**
+   * The Mulliken spin population: the alpha electrons minus the beta
+   * electrons on the atom. It is 0 in the restricted method.
+   */
+  spin: number;
 }
 
 /** The surfaces of a field at one level. */
 export interface Surface {
-  field: "density" | "orbital";
-  /** The index of the orbital, or null for the density. */
+  field: "density" | "spin density" | "orbital";
+  /** The index of the orbital, or null for the other fields. */
   orbital: number | null;
+  /** The spin of the orbital, or null for the other fields. */
+  spin: "alpha" | "beta" | null;
   level: number;
   /** The distance between the points of the lattice, in ångströms. */
   spacing: number;
@@ -222,7 +263,10 @@ export interface Surface {
    * null if the surface has no potential.
    */
   strongest: number | null;
-  /** One mesh for the density. Two for an orbital: positive, then negative. */
+  /**
+   * One mesh for the density. Two for an orbital and for the spin
+   * density: positive, then negative.
+   */
   meshes: SurfaceMesh[];
 }
 

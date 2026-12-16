@@ -140,6 +140,13 @@ version is given.
   the same limits as STO-3G. All 23 molecules pass in cc-pVDZ in a
   one-off run. The tests keep 10 molecules in cc-pVDZ, 8 in def2-TZVP and
   5 in cc-pVTZ, because the general contractions are slow.
+- **Unrestricted Hartree–Fock** (2026-12-15, `b315980`).
+  `crates/qm/tests/unrestricted.rs`, against PySCF 2.15.0 `UHF` with the
+  lower energy of its `1e` and `minao` starts: 11 open-shell molecules
+  (doublets, the N quartet, and the CH₂ and O₂ triplets) in STO-3G and
+  in 6-31G*, and 9 in cc-pVDZ. The energy, ⟨S²⟩, the orbital energies
+  of each spin, the Mulliken charges and spin populations, the dipole,
+  and the density and spin density at points agree.
 
 ## Stereo labels and isomers (`mm-algo`)
 

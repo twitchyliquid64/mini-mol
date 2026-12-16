@@ -88,6 +88,15 @@ export const BASIS_SETS = Object.keys(BASES);
  */
 export const DENSITY_LEVEL = 0.002;
 
+/**
+ * The default level of the surface of the spin density, in electrons per
+ * cubic bohr.
+ */
+export const SPIN_DENSITY_LEVEL = 0.005;
+
+/** The codes of the spins of the orbitals of `mm_qm_surface`. */
+const SPINS = { alpha: 0, beta: 1 };
+
 /** The default level of the surface of an orbital, in bohr^−3/2. */
 export const ORBITAL_LEVEL = 0.05;
 
@@ -241,33 +250,42 @@ export class Calculation {
 
   /**
    * Returns the surfaces where `field` has the value `level`. The density
-   * gives one mesh. An orbital gives two: the positive lobe, then the
-   * negative lobe.
+   * gives one mesh. An orbital and the spin density give two: the
+   * positive values, then the negative values.
    *
-   * @param {"density" | number} field `"density"`, or the index of an
-   *   orbital in `orbitals`.
-   * @param {{ level?: number, spacing?: number, potential?: boolean }} [options]
+   * @param {"density" | "spin density" | number} field `"density"`,
+   *   `"spin density"` (the alpha density minus the beta density), or
+   *   the index of an orbital in `orbitals`.
+   * @param {{ level?: number, spacing?: number, potential?: boolean, spin?: "alpha" | "beta" }} [options]
    *   `level`: the value on the surface. The default is 0.002 electrons
-   *   per cubic bohr for the density, and 0.05 bohr^−3/2 for an orbital.
-   *   `spacing`: the distance between the points of the lattice, in
-   *   ångströms, at least 0.1. The default is 0.2. `potential`: for the
-   *   density, also calculate the electrostatic potential at each vertex.
+   *   per cubic bohr for the density, 0.005 for the spin density, and
+   *   0.05 bohr^−3/2 for an orbital. `spacing`: the distance between the
+   *   points of the lattice, in ångströms, at least 0.1. The default is
+   *   0.2. `potential`: for the density, also calculate the electrostatic
+   *   potential at each vertex. `spin`: for an orbital, `"alpha"` (the
+   *   default, `orbitals`) or `"beta"` (`beta.orbitals`). The two spins
+   *   have the same orbitals in the restricted method.
    * @returns {import("./mini-mol.d.ts").Surface}
-   * @throws {RangeError} If there is no such orbital, the level is not
-   *   positive, the spacing is less than 0.1, or `potential` is true for
-   *   an orbital.
+   * @throws {RangeError} If there is no such orbital or spin, the level
+   *   is not positive, the spacing is less than 0.1, or `potential` is
+   *   true for a field other than the density.
    */
-  surface(field = "density", { level, spacing = DEFAULT_SPACING, potential = false } = {}) {
+  surface(field = "density", { level, spacing = DEFAULT_SPACING, potential = false, spin = "alpha" } = {}) {
     const density = field === "density";
-    if (!density && !Number.isInteger(field)) {
-      throw new RangeError(`the field must be "density" or the index of an orbital, not ${field}`);
+    const spinDensity = field === "spin density";
+    if (!density && !spinDensity && !Number.isInteger(field)) {
+      throw new RangeError(`the field must be "density", "spin density" or the index of an orbital, not ${field}`);
     }
     if (potential && !density) {
       throw new RangeError("the potential is only for the surface of the density");
     }
-    level ??= density ? DENSITY_LEVEL : ORBITAL_LEVEL;
-    const code = density ? (potential ? -2 : -1) : field;
-    const report = this.#surface(this.#live(), code, level, spacing);
+    const spinCode = SPINS[spin];
+    if (spinCode === undefined) {
+      throw new RangeError(`the spin must be "alpha" or "beta", not ${spin}`);
+    }
+    level ??= density ? DENSITY_LEVEL : spinDensity ? SPIN_DENSITY_LEVEL : ORBITAL_LEVEL;
+    const code = density ? (potential ? -2 : -1) : spinDensity ? -3 : field;
+    const report = this.#surface(this.#live(), code, spinCode, level, spacing);
     if (!report.ok) {
       throw new RangeError(report.error.message);
     }
@@ -738,33 +756,42 @@ export class MiniMol {
 
   /**
    * Reads a SMILES string, with or without a title after it, and runs a
-   * restricted Hartree–Fock calculation of the molecule. The positions of
-   * the atoms come from a guess made from the 2D drawing, minimised by
-   * the Universal Force Field, with every hydrogen added as an atom.
+   * Hartree–Fock calculation of the molecule. The positions of the atoms
+   * come from a guess made from the 2D drawing, minimised by the Universal
+   * Force Field, with every hydrogen added as an atom. A singlet uses the
+   * restricted method, and every other multiplicity the unrestricted
+   * method.
    *
    * @param {string} input The SMILES: `C=C ethene`.
-   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz" }} [options]
+   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz", multiplicity?: number }} [options]
    *   `basis`: the basis set. The default is `"sto-3g"`, the smallest
-   *   and fastest.
+   *   and fastest. `multiplicity`: the spin multiplicity, 2S + 1: 1 for a
+   *   singlet, 2 for a doublet, 3 for a triplet. The default is the
+   *   lowest for the number of electrons: a doublet for a radical.
    * @returns {Calculation}
    * @throws {SmilesError} If `input` is not SMILES.
-   * @throws {RangeError} If `basis` is not one of the names of `BASIS_SETS`.
-   * @throws {OrbitalsError} If there is no 3D guess, the molecule has an
-   *   odd number of electrons or an element that the basis set does not
-   *   cover, or the molecule needs more than 100 Cartesian functions.
+   * @throws {RangeError} If `basis` is not one of the names of
+   *   `BASIS_SETS`, or `multiplicity` is not a positive integer.
+   * @throws {OrbitalsError} If there is no 3D guess, the number of
+   *   electrons cannot have the multiplicity, the basis set does not cover
+   *   an element, or the molecule needs more than 100 Cartesian functions.
    */
-  orbitals(input, { basis = "sto-3g" } = {}) {
+  orbitals(input, { basis = "sto-3g", multiplicity } = {}) {
     const code = BASES[basis];
     if (code === undefined) {
       throw new RangeError(`the basis set must be one of ${BASIS_SETS.join(", ")}, not ${basis}`);
     }
-    const report = this.#call("mm_qm_start", input, code);
+    if (multiplicity !== undefined && !(Number.isInteger(multiplicity) && multiplicity >= 1)) {
+      throw new RangeError(`the multiplicity must be a positive integer, not ${multiplicity}`);
+    }
+    // The code 0 asks for the lowest multiplicity.
+    const report = this.#call("mm_qm_start", input, code, multiplicity ?? 0);
     if (!report.ok) {
       throw orbitalsError(report);
     }
     const { mm_qm_surface, mm_qm_free } = this.#exports;
     return new Calculation(report, {
-      surface: (handle, field, level, spacing) => this.#read(mm_qm_surface(handle, field, level, spacing)),
+      surface: (handle, field, spin, level, spacing) => this.#read(mm_qm_surface(handle, field, spin, level, spacing)),
       free: (handle) => mm_qm_free(handle),
     });
   }

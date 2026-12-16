@@ -431,7 +431,7 @@
   </section>
 
   <section id="orbitals" role="tabpanel" aria-labelledby="tab-orbitals" hidden>
-    <h2>Orbitals of a small molecule <small>restricted Hartree–Fock at a force field geometry, in a web worker</small></h2>
+    <h2>Orbitals of a small molecule <small>Hartree–Fock at a force field geometry, in a web worker</small></h2>
     <div id="orbitals-bar">
       <input id="orbitals-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
              aria-label="A molecule, as SMILES" placeholder="C=C ethene">
@@ -443,6 +443,14 @@
           <option value="cc-pvdz">cc-pVDZ</option>
           <option value="def2-tzvp">def2-TZVP</option>
           <option value="cc-pvtz">cc-pVTZ</option>
+        </select></label>
+      <label class="pace" for="orbitals-multiplicity">spin
+        <select id="orbitals-multiplicity">
+          <option value="" selected>lowest</option>
+          <option value="1">singlet</option>
+          <option value="2">doublet</option>
+          <option value="3">triplet</option>
+          <option value="4">quartet</option>
         </select></label>
       <button class="chip" type="button" id="orbitals-go">calculate</button>
       <button class="chip" type="button" id="orbitals-stop" disabled>stop</button>
@@ -2747,29 +2755,38 @@ const routePart = (() => {
 // The orbitals view: a Hartree–Fock calculation in a web worker, with the
 // surface of the density or of one orbital over the balls and sticks.
 const orbitalsPart = (() => {
+  // The label, the SMILES, the basis set and the multiplicity of each
+  // example. An empty multiplicity is the lowest.
   const EXAMPLES = [
-    ["water", "O water", "sto-3g"],
-    ["formaldehyde", "C=O formaldehyde", "sto-3g"],
-    ["ethene", "C=C ethene", "sto-3g"],
-    ["formic acid", "OC=O formic acid", "6-31g"],
-    ["water in 6-31G*", "O water", "6-31g*"],
-    ["benzene", "c1ccccc1 benzene", "sto-3g"],
+    ["water", "O water", "sto-3g", ""],
+    ["formaldehyde", "C=O formaldehyde", "sto-3g", ""],
+    ["ethene", "C=C ethene", "sto-3g", ""],
+    ["formic acid", "OC=O formic acid", "6-31g", ""],
+    ["water in 6-31G*", "O water", "6-31g*", ""],
+    ["benzene", "c1ccccc1 benzene", "sto-3g", ""],
+    ["methyl radical", "[CH3] methyl radical", "sto-3g", ""],
+    ["triplet O₂", "O=O oxygen", "sto-3g", "3"],
   ];
   // The colours of the surfaces, as [r, g, b] from 0 to 1.
   const DENSITY = [0.45, 0.55, 0.72], POSITIVE = [0.15, 0.36, 0.86], NEGATIVE = [0.86, 0.2, 0.16];
-  // The positions of the level slider for the density, in electrons per
-  // cubic bohr, and for an orbital, in bohr^−3/2.
+  // The positions of the level slider for the density and the spin
+  // density, in electrons per cubic bohr, and for an orbital, in
+  // bohr^−3/2.
   const LEVELS = {
     density: [0.0005, 0.001, 0.002, 0.005, 0.01, 0.03, 0.1],
+    spin: [0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05],
     orbital: [0.01, 0.02, 0.035, 0.05, 0.07, 0.1, 0.15],
   };
   // The first position of the slider for each kind of field.
-  const FIRST = { density: 2, orbital: 3 };
+  const FIRST = { density: 2, spin: 3, orbital: 3 };
+  const SPIN_SYMBOL = { alpha: "α", beta: "β" };
   const HARTREE_EV = 27.211386;
+  const MULTIPLICITIES = { 1: "singlet", 2: "doublet", 3: "triplet", 4: "quartet", 5: "quintet" };
 
   let worker = null;
   let report = null;
-  // The field on show: "density" or the index of an orbital.
+  // The field on show: "density", "spin density", or an orbital as
+  // "alpha:3" or "beta:3".
   let field = "density";
   // The number of the latest request for a surface. An older reply is
   // not shown.
@@ -2784,9 +2801,18 @@ const orbitalsPart = (() => {
   view.toggle($("orbitals-hydrogens"), "hydrogens");
   view.toggle($("orbitals-by-charge"), "byCharge");
 
-  const kind = () => (field === "density" ? "density" : "orbital");
+  const kind = () => (field === "density" ? "density" : field === "spin density" ? "spin" : "orbital");
   const level = () => LEVELS[kind()][$("orbitals-level").value];
-  const levelText = () => (field === "density" ? `${level()} e/bohr³` : `±${level()} bohr^−3/2`);
+  const levelText = () => ({
+    density: `${level()} e/bohr³`,
+    spin: `±${level()} e/bohr³`,
+    orbital: `±${level()} bohr^−3/2`,
+  })[kind()];
+  /** Returns the spin and the index of the orbital `key`, such as "beta:3". */
+  const orbitalOf = (key) => {
+    const [spin, index] = key.split(":");
+    return { spin, index: Number(index) };
+  };
   $("orbitals-level-label").value = levelText();
   $("orbitals-level").addEventListener("input", () => {
     $("orbitals-level-label").value = levelText();
@@ -2826,9 +2852,12 @@ const orbitalsPart = (() => {
     return colours;
   }
 
-  /** Returns the name of orbital `i`: HOMO, LUMO, HOMO−1, LUMO+2, or its number. */
-  function orbitalName(i) {
-    const homo = report.occupied - 1;
+  /**
+   * Returns the name of orbital `i` of a set with `occupied` occupied
+   * orbitals: HOMO, LUMO, HOMO−1, LUMO+2, or its number.
+   */
+  function orbitalName(i, occupied) {
+    const homo = occupied - 1;
     if (i === homo) return "HOMO";
     if (i === homo + 1) return "LUMO";
     if (i < homo && homo - i <= 3) return `HOMO−${homo - i}`;
@@ -2852,7 +2881,12 @@ const orbitalsPart = (() => {
       ["basis", `${r.basis}, ${plural(r.functions, "function")}`],
       ["energy", `${r.energy.toFixed(6)} hartree` + (r.converged ? "" : ", not converged")],
       ["dipole", r.dipole === null ? "– (an ion)" : `${r.dipole.toFixed(2)} D`],
-      ["electrons", `${2 * r.occupied}, in ${plural(r.occupied, "occupied orbital")}`],
+      ...(r.beta === null
+        ? [["electrons", `${2 * r.occupied}, in ${plural(r.occupied, "occupied orbital")}`]]
+        : [
+          ["method", `unrestricted, ${MULTIPLICITIES[r.multiplicity] ?? `multiplicity ${r.multiplicity}`}; ⟨S²⟩ ${r.spinSquared.toFixed(3)}`],
+          ["electrons", `${r.occupied + r.beta.occupied}: ${r.occupied} α and ${r.beta.occupied} β`],
+        ]),
       ["time", `${seconds.toFixed(2)} s for the force field and Hartree–Fock`],
     ];
     return [
@@ -2870,11 +2904,24 @@ const orbitalsPart = (() => {
       tr.addEventListener("click", () => choose(value));
       return tr;
     };
-    // The highest orbitals first, as in an energy diagram.
-    const orbitals = report.orbitals.map((energy, i) => row(i, orbitalName(i), energy, i < report.occupied)).reverse();
+    // The orbitals of one spin, the highest first, as in an energy
+    // diagram. `prefix` names the spin, or is empty for the restricted
+    // method.
+    const set = (spin, { orbitals, occupied }, prefix) => orbitals
+      .map((energy, i) => row(`${spin}:${i}`, prefix + orbitalName(i, occupied), energy, i < occupied))
+      .reverse();
+    const open = report.beta !== null;
+    const rows = [
+      row("density", "electron density", null, true),
+      ...(open ? [row("spin density", "spin density", null, true)] : []),
+      ...(open
+        ? [...set("alpha", report, "α "), ...set("beta", report.beta, "β ")]
+        : set("alpha", report, "")),
+    ];
     $("orbitals-list").replaceChildren(
-      table(["surface", "hartree", "eV"], [row("density", "electron density", null, true), ...orbitals]),
-      h("p", { class: "hint" }, "Click a row to show its surface. A dot marks an empty orbital."));
+      table(["surface", "hartree", "eV"], rows),
+      h("p", { class: "hint" }, "Click a row to show its surface. A dot marks an empty orbital." +
+        (open ? " α and β are the orbitals of the two spins. The spin density is blue where α electrons are in excess and red where β electrons are." : "")));
   }
 
   function choose(value) {
@@ -2890,12 +2937,16 @@ const orbitalsPart = (() => {
   async function surface() {
     if (!report || !overlay) return;
     const mine = ++wanted;
-    const name = field === "density" ? "the density" : `the ${orbitalName(field)}`;
+    const orbital = kind() === "orbital" ? orbitalOf(field) : null;
+    const set = orbital?.spin === "beta" ? report.beta : report;
+    const name = orbital === null ? `the ${field}`
+      : `the ${report.beta === null ? "" : SPIN_SYMBOL[orbital.spin] + " "}${orbitalName(orbital.index, set.occupied)}`;
     status(`making the surface of ${name}…`);
     try {
       const potential = byPotential && field === "density";
       if (potential) status(`making the surface of ${name} and the potential on it…`);
-      const { value, seconds } = await worker.surface(field, { level: level(), potential });
+      const request = orbital === null ? field : orbital.index;
+      const { value, seconds } = await worker.surface(request, { level: level(), potential, spin: orbital?.spin });
       if (mine !== wanted) return;
       const room = value.meshes.reduce((most, mesh) => {
         const p = mesh.positions;
@@ -2930,7 +2981,7 @@ const orbitalsPart = (() => {
   /** Returns the model of the scene for the report. */
   const model = () => ({ atoms: report.atoms, bonds: report.bonds, field: null });
 
-  async function start(smiles, basis) {
+  async function start(smiles, basis, multiplicity) {
     if (!smiles.trim()) return;
     worker ??= new OrbitalsWorker();
     $("orbitals-error").hidden = true;
@@ -2939,7 +2990,7 @@ const orbitalsPart = (() => {
     wanted++;
     status(`calculating in ${basis.toUpperCase()}…`);
     try {
-      const { value, seconds } = await worker.start(smiles, { basis });
+      const { value, seconds } = await worker.start(smiles, { basis, multiplicity: multiplicity ? Number(multiplicity) : undefined });
       report = value;
       field = "density";
       $("orbitals-level").value = FIRST.density;
@@ -2968,18 +3019,19 @@ const orbitalsPart = (() => {
     }
   }
 
-  const go = () => start($("orbitals-input").value, $("orbitals-basis").value);
+  const go = () => start($("orbitals-input").value, $("orbitals-basis").value, $("orbitals-multiplicity").value);
   $("orbitals-go").addEventListener("click", go);
   $("orbitals-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter") go();
   });
   $("orbitals-stop").addEventListener("click", () => worker?.stop());
-  $("orbitals-examples").append(...EXAMPLES.map(([label, smiles, basis]) => {
+  $("orbitals-examples").append(...EXAMPLES.map(([label, smiles, basis, multiplicity]) => {
     const button = h("button", { class: "chip", type: "button" }, label);
     button.addEventListener("click", () => {
       $("orbitals-input").value = smiles;
       $("orbitals-basis").value = basis;
-      start(smiles, basis);
+      $("orbitals-multiplicity").value = multiplicity;
+      start(smiles, basis, multiplicity);
     });
     return button;
   }));
@@ -2989,10 +3041,11 @@ const orbitalsPart = (() => {
     open() {
       if (opened) return;
       opened = true;
-      const [, smiles, basis] = EXAMPLES[2];
+      const [, smiles, basis, multiplicity] = EXAMPLES[2];
       $("orbitals-input").value = smiles;
       $("orbitals-basis").value = basis;
-      start(smiles, basis);
+      $("orbitals-multiplicity").value = multiplicity;
+      start(smiles, basis, multiplicity);
     },
   };
 })();

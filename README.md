@@ -1335,6 +1335,16 @@ ethene.surface("density").meshes.length; // 1
 // The electrostatic potential at each vertex of the density, in kcal/mol.
 ethene.surface("density", { potential: true }).meshes[0].potential; // Float32Array
 ethene.free();
+
+// A radical or a triplet uses unrestricted Hartree–Fock. The default
+// multiplicity is the lowest: a doublet for an odd number of electrons.
+const oxygen = mm.orbitals("O=O oxygen", { multiplicity: 3 });
+oxygen.method;            // "unrestricted"
+oxygen.spinSquared;       // 2.00...: ⟨S²⟩, the spin contamination is small
+oxygen.beta.occupied;     // 7, and oxygen.occupied is 9
+oxygen.surface(oxygen.beta.occupied - 1, { spin: "beta" });
+oxygen.surface("spin density").meshes.length; // 2: positive and negative
+oxygen.free();
 ```
 
 A minimisation can take seconds. On a page, run it in a web worker with `Relaxer` (`crates/wasm/js/relaxer.js`). `Relaxer` sends the positions of each frame to a callback:

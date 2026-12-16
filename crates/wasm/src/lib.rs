@@ -104,16 +104,19 @@
 //!   record for the format 0, an XYZ frame for 1.
 //! - `mm_relax_free(handle)`: ends the relaxation and frees its memory.
 //!   A handle that is not in use is ignored.
-//! - `mm_qm_start(ptr, len, basis) -> ptr`: the same as `mm_describe`,
-//!   with the code of a [`Basis`]: 0 for STO-3G, 1 for 6-31G and 2 for
-//!   6-31G*. Runs a [`Calculation`] and returns its report, with a
-//!   `handle` member for the other functions. The handle is never 0.
-//! - `mm_qm_surface(handle, field, level, spacing) -> ptr`: returns the
-//!   surfaces of the field with the code `field` (−1 for the density, −2
-//!   for the density with the electrostatic potential at each vertex, the
-//!   index of an orbital for 0 or more) at `level`, on a lattice with
-//!   `spacing` Å between its points. `level` and `spacing` are `f64`. The
-//!   result has the same layout as the result of `mm_describe`.
+//! - `mm_qm_start(ptr, len, basis, multiplicity) -> ptr`: the same as
+//!   `mm_describe`, with the code of a [`Basis`] (0 for STO-3G to 5 for
+//!   cc-pVTZ) and the spin multiplicity (0 for the lowest). Runs a
+//!   [`Calculation`] and returns its report, with a `handle` member for
+//!   the other functions. The handle is never 0.
+//! - `mm_qm_surface(handle, field, spin, level, spacing) -> ptr`: returns
+//!   the surfaces of the field with the code `field` (−1 for the density,
+//!   −2 for the density with the electrostatic potential at each vertex,
+//!   −3 for the spin density, the index of an orbital for 0 or more) at
+//!   `level`, on a lattice with `spacing` Å between its points. `spin` is
+//!   0 for an alpha orbital and 1 for a beta orbital. `level` and
+//!   `spacing` are `f64`. The result has the same layout as the result of
+//!   `mm_describe`.
 //! - `mm_qm_free(handle)`: ends the calculation and frees its memory. A
 //!   handle that is not in use is ignored.
 //!
@@ -602,7 +605,8 @@ pub extern "C" fn mm_relax_free(handle: u32) {
 
 /// Calls [`Calculation::start`] on the SMILES in the `len` bytes at
 /// `ptr`, in the basis set with the code `basis`
-/// ([`Basis::from_code`]). If the calculation succeeds, the report has a
+/// ([`Basis::from_code`]), with the spin multiplicity `multiplicity`, or
+/// the lowest multiplicity for 0. If the calculation succeeds, the report has a
 /// `handle` member for [`mm_qm_surface`] and [`mm_qm_free`]. If `basis`
 /// is not a code, `ok` is `false` and `error` has a `message`. The result
 /// has the same layout as the result of [`mm_describe`]. Free the result
@@ -612,7 +616,12 @@ pub extern "C" fn mm_relax_free(handle: u32) {
 ///
 /// `ptr` must point to `len` bytes that can be read.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mm_qm_start(ptr: *const u8, len: usize, basis: u32) -> *mut u8 {
+pub unsafe extern "C" fn mm_qm_start(
+    ptr: *const u8,
+    len: usize,
+    basis: u32,
+    multiplicity: u32,
+) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     let input = String::from_utf8_lossy(input);
@@ -624,7 +633,7 @@ pub unsafe extern "C" fn mm_qm_start(ptr: *const u8, len: usize, basis: u32) -> 
                  4 (def2-TZVP) or 5 (cc-pVTZ)",
             )
         })
-        .and_then(|basis| Calculation::start(&input, basis))
+        .and_then(|basis| Calculation::start(&input, basis, mm_qm::Multiplicity::new(multiplicity)))
         .map(|(calculation, mut report)| {
             report.push("handle", store(&CALCULATIONS, calculation));
             report
@@ -633,20 +642,26 @@ pub unsafe extern "C" fn mm_qm_start(ptr: *const u8, len: usize, basis: u32) -> 
 }
 
 /// Calls [`Calculation::surface`] on the calculation with handle
-/// `handle`, for the field with the code `field` ([`Field::from_code`]),
-/// the level `level` and the spacing `spacing` Å. The report is the JSON
+/// `handle`, for the field with the codes `field` and `spin`
+/// ([`Field::from_code`]), the level `level` and the spacing `spacing` Å. The report is the JSON
 /// of `Calculation::surface`, or `ok` is `false` with an `error` if no
 /// calculation has the handle or a value is not valid. The result has the
 /// same layout as the result of [`mm_describe`]. Free the result with
 /// [`mm_free`].
 #[unsafe(no_mangle)]
-pub extern "C" fn mm_qm_surface(handle: u32, field: i32, level: f64, spacing: f64) -> *mut u8 {
+pub extern "C" fn mm_qm_surface(
+    handle: u32,
+    field: i32,
+    spin: u32,
+    level: f64,
+    spacing: f64,
+) -> *mut u8 {
     let surface = CALCULATIONS.with_borrow_mut(|calculations| {
         let calculation = slot(calculations, handle)
             .and_then(|slot| slot.as_ref())
             .ok_or_else(|| format!("no calculation has the handle {handle}"))?;
-        let field =
-            Field::from_code(field).ok_or_else(|| format!("{field} is not the code of a field"))?;
+        let field = Field::from_code(field, spin)
+            .ok_or_else(|| format!("{field} and spin {spin} are not the codes of a field"))?;
         calculation.surface(field, level, spacing)
     });
     let report = surface.unwrap_or_else(|message| failure(None, &message));
@@ -777,27 +792,27 @@ mod tests {
     #[test]
     fn a_calculation_makes_surfaces_through_its_handle_until_it_is_freed() {
         let input = "O";
-        let start = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 0)) };
+        let start = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 0, 0)) };
         let handle: u32 = start
             .rsplit_once(r#""handle":"#)
             .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())
             .unwrap_or_else(|| panic!("{start}"));
         assert_ne!(handle, 0);
 
-        let density = unsafe { read(mm_qm_surface(handle, -1, 0.002, 0.4)) };
+        let density = unsafe { read(mm_qm_surface(handle, -1, 0, 0.002, 0.4)) };
         assert!(
             density.starts_with(r#"{"ok":true,"field":"density","#),
             "{density}"
         );
-        let orbital = unsafe { read(mm_qm_surface(handle, 4, 0.05, 0.4)) };
+        let orbital = unsafe { read(mm_qm_surface(handle, 4, 0, 0.05, 0.4)) };
         assert!(orbital.contains(r#""orbital":4,"#), "{orbital}");
-        let bad = unsafe { read(mm_qm_surface(handle, -3, 0.05, 0.4)) };
+        let bad = unsafe { read(mm_qm_surface(handle, -4, 0, 0.05, 0.4)) };
         assert!(bad.starts_with(r#"{"ok":false"#), "{bad}");
 
         mm_qm_free(handle);
-        let gone = unsafe { read(mm_qm_surface(handle, -1, 0.002, 0.4)) };
+        let gone = unsafe { read(mm_qm_surface(handle, -1, 0, 0.002, 0.4)) };
         assert!(gone.contains("no calculation has the handle"), "{gone}");
-        let basis = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 6)) };
+        let basis = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 6, 0)) };
         assert!(basis.contains("the basis set must be"), "{basis}");
     }
 

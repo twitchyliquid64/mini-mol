@@ -2,16 +2,16 @@
 //! page to draw as surfaces: [`Calculation`].
 //!
 //! A calculation runs Hartree–Fock once. Each call of
-//! [`Calculation::surface`] then samples the density or one orbital on a
-//! lattice and makes the triangles of its surface. A new level or a new
+//! [`Calculation::surface`] then samples the density, the spin density or
+//! one orbital on a lattice and makes the triangles of its surface. A new level or a new
 //! orbital does not run Hartree–Fock again.
 
 use std::collections::HashMap;
 
 use mm_draw::Rgb;
 use mm_qm::{
-    BasisSet, BasisTable, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, Integrals, Limits, Spin,
-    Sto3g, System, hartree_fock_with,
+    BasisSet, BasisTable, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, Integrals, Limits,
+    Method, Multiplicity, Spin, Sto3g, System, hartree_fock_with,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -111,20 +111,34 @@ pub enum Shading {
 pub enum Field {
     /// The electron density.
     Density(Shading),
-    /// The orbital with this index, in the order of the orbital energies.
-    Orbital(usize),
+    /// The spin density: the density of the alpha electrons minus the
+    /// density of the beta electrons.
+    SpinDensity,
+    /// The orbital of the spin with this index, in the order of the
+    /// orbital energies of that spin.
+    Orbital(Spin, usize),
 }
 
 impl Field {
     /// Returns the field with the code `code`: −1 for the density, −2 for
-    /// the density with the electrostatic potential at each vertex, and the
-    /// index of an orbital for 0 or more. Returns `None` for any other
-    /// code.
-    pub fn from_code(code: i32) -> Option<Field> {
+    /// the density with the electrostatic potential at each vertex, −3 for
+    /// the spin density, and the index of an orbital for 0 or more. `spin`
+    /// selects the orbitals of an orbital: 0 for alpha and 1 for beta.
+    /// Returns `None` for any other code, or for a `spin` other than 0 or
+    /// 1.
+    pub fn from_code(code: i32, spin: u32) -> Option<Field> {
+        let spin = match spin {
+            0 => Spin::Alpha,
+            1 => Spin::Beta,
+            _ => return None,
+        };
         match code {
             -1 => Some(Field::Density(Shading::Plain)),
             -2 => Some(Field::Density(Shading::Potential)),
-            index => usize::try_from(index).ok().map(Field::Orbital),
+            -3 => Some(Field::SpinDensity),
+            index => usize::try_from(index)
+                .ok()
+                .map(|index| Field::Orbital(spin, index)),
         }
     }
 }
@@ -141,7 +155,10 @@ pub struct Calculation {
 
 impl Calculation {
     /// Parses `input`, a SMILES string with an optional name after it, and
-    /// runs a restricted Hartree–Fock calculation in `basis`.
+    /// runs a Hartree–Fock calculation in `basis`, with the spin
+    /// multiplicity `multiplicity`, or the lowest multiplicity for `None`.
+    /// A singlet uses the restricted method and every other multiplicity
+    /// uses the unrestricted method.
     ///
     /// The positions of the atoms come from a 3D guess, minimised with the
     /// Universal Force Field. Hartree–Fock has no forces, so it does not
@@ -149,9 +166,13 @@ impl Calculation {
     /// z shows the largest projection of the molecule.
     ///
     /// The return value is the calculation and a JSON object that
-    /// describes it: the atoms with their positions and Mulliken charges,
-    /// the bonds, the energy, the energy of each orbital, the number of
+    /// describes it: the atoms with their positions, Mulliken charges and
+    /// spin populations, the bonds, the energy, the method and the
+    /// multiplicity, ⟨S²⟩, the energy of each orbital, the number of
     /// occupied orbitals, the number of basis functions, and the dipole.
+    /// `orbitals` and `occupied` are those of the alpha electrons. `beta`
+    /// has those of the beta electrons for the unrestricted method, and is
+    /// null for the restricted method.
     /// `js/mini-mol.d.ts` declares the type of the object.
     ///
     /// # Errors
@@ -164,8 +185,12 @@ impl Calculation {
     /// - the 3D guess or the force field fails;
     /// - the basis set does not cover an element;
     /// - the molecule has more than [`MAX_FUNCTIONS`] basis functions;
-    /// - the molecule has an odd number of electrons.
-    pub fn start(input: &str, basis: Basis) -> Result<(Calculation, Json), Json> {
+    /// - the number of electrons cannot have the multiplicity.
+    pub fn start(
+        input: &str,
+        basis: Basis,
+        multiplicity: Option<Multiplicity>,
+    ) -> Result<(Calculation, Json), Json> {
         let input = input.trim();
         let failed = |message: String| failed(input, message);
         let Guess {
@@ -188,6 +213,10 @@ impl Calculation {
 
         let basis = basis.basis_set();
         let system = System::new(all_atom).map_err(|e| failed(e.to_string()))?;
+        let system = match multiplicity {
+            Some(multiplicity) => system.with_multiplicity(multiplicity),
+            None => system,
+        };
         let integrals =
             GaussianIntegrals::new(&system, basis.as_ref()).map_err(|e| failed(e.to_string()))?;
         let (functions, cartesian) = (integrals.size(), integrals.cartesian_size());
@@ -207,6 +236,7 @@ impl Calculation {
             .map_err(|e| failed(e.to_string()))?;
 
         let charges = found.mulliken_charges();
+        let spins = found.mulliken_spins();
         let positions: Vec<Point3> = facing.as_slice().to_vec();
         let atoms = Json::array(molecule.atoms().map(|atom| {
             let id = atom.id();
@@ -226,8 +256,21 @@ impl Calculation {
                     Rgb::of_charge(charge, FULL_CHARGE).css().into(),
                 ),
                 ("added", (id.index() >= stated).into()),
+                ("spin", spins[id].into()),
             ])
         }));
+        let alpha = found.orbitals(Spin::Alpha);
+        let (method, beta) = match found.method() {
+            Method::Restricted => ("restricted", Json::Null),
+            Method::Unrestricted => {
+                let beta = found.orbitals(Spin::Beta);
+                let beta = Json::object([
+                    ("occupied", beta.occupied.into()),
+                    ("orbitals", Json::array(beta.energies.iter().copied())),
+                ]);
+                ("unrestricted", beta)
+            }
+        };
         let total: i32 = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();
         // The dipole of an ion depends on the origin, so the report gives
         // it only for a neutral molecule.
@@ -246,11 +289,12 @@ impl Calculation {
             ("energy", found.energy.into()),
             ("converged", found.converged.into()),
             ("rounds", found.rounds.into()),
-            ("occupied", found.orbitals(Spin::Alpha).occupied.into()),
-            (
-                "orbitals",
-                Json::array(found.orbitals(Spin::Alpha).energies.iter().copied()),
-            ),
+            ("method", method.into()),
+            ("multiplicity", found.system().multiplicity().get().into()),
+            ("spinSquared", found.spin_squared().into()),
+            ("occupied", alpha.occupied.into()),
+            ("orbitals", Json::array(alpha.energies.iter().copied())),
+            ("beta", beta),
             ("dipole", dipole),
             ("atoms", atoms),
             ("bonds", bonds(molecule)),
@@ -266,8 +310,10 @@ impl Calculation {
     /// surface of a molecule. The level of an orbital is in bohr^−3/2;
     /// 0.05 is usual.
     ///
+    /// The level of the spin density is in electrons per cubic bohr.
+    ///
     /// The object has `meshes`: one for the density, and two for an
-    /// orbital. Each mesh has the `sign` of the values inside it (1 or −1),
+    /// orbital or the spin density. Each mesh has the `sign` of the values inside it (1 or −1),
     /// and three flat arrays: `positions` (x, y and z of each vertex, in
     /// ångströms), `normals` (a unit vector out of the surface at each
     /// vertex) and `triangles` (three indices of vertices for each
@@ -297,7 +343,7 @@ impl Calculation {
             ));
         }
         let orbitals = self.found.orbitals(Spin::Alpha).energies.len();
-        if let Field::Orbital(index) = field
+        if let Field::Orbital(_, index) = field
             && index >= orbitals
         {
             return Err(format!(
@@ -317,26 +363,17 @@ impl Calculation {
                 };
                 vec![(1, mesh, potential)]
             }
-            Field::Orbital(index) => {
-                let value = |point| {
+            Field::SpinDensity => {
+                let positive = Volume::of(lattice, |point| self.found.spin_density_at(point));
+                both_signs(&positive, level)?
+            }
+            Field::Orbital(spin, index) => {
+                let positive = Volume::of(lattice, |point| {
                     self.found
-                        .orbital_at(Spin::Alpha, index, point)
+                        .orbital_at(spin, index, point)
                         .expect("the index is less than the number of orbitals")
-                };
-                let positive = Volume::of(lattice, value);
-                let negative = Volume::of(lattice, |point| -value(point));
-                vec![
-                    (
-                        1,
-                        isosurface(&positive, level).map_err(|e| e.to_string())?,
-                        None,
-                    ),
-                    (
-                        -1,
-                        isosurface(&negative, level).map_err(|e| e.to_string())?,
-                        None,
-                    ),
-                ]
+                });
+                both_signs(&positive, level)?
             }
         };
         let strongest = meshes
@@ -345,14 +382,16 @@ impl Calculation {
             .flatten()
             .map(|value| value.abs())
             .reduce(f64::max);
-        let (kind, orbital) = match field {
-            Field::Density(_) => ("density", Json::Null),
-            Field::Orbital(index) => ("orbital", index.into()),
+        let (kind, orbital, spin) = match field {
+            Field::Density(_) => ("density", Json::Null, Json::Null),
+            Field::SpinDensity => ("spin density", Json::Null, Json::Null),
+            Field::Orbital(spin, index) => ("orbital", index.into(), spin_name(spin).into()),
         };
         Ok(Json::object([
             ("ok", true.into()),
             ("field", kind.into()),
             ("orbital", orbital),
+            ("spin", spin),
             ("level", level.into()),
             ("spacing", spacing.into()),
             ("points", lattice.len().into()),
@@ -367,6 +406,39 @@ impl Calculation {
             ),
         ]))
     }
+}
+
+/// Returns the name of `spin` in the JSON: `alpha` or `beta`.
+fn spin_name(spin: Spin) -> &'static str {
+    match spin {
+        Spin::Alpha => "alpha",
+        Spin::Beta => "beta",
+    }
+}
+
+/// A surface: the sign of the values inside it, its mesh, and the
+/// potential at each vertex, if the surface has one.
+type SignedMesh = (i32, Mesh, Option<Vec<f64>>);
+
+/// Returns a volume with the negative of each value of `volume`.
+fn negated(volume: &Volume) -> Volume {
+    let mut values = volume.values().iter();
+    Volume::of(*volume.lattice(), |_| {
+        -values
+            .next()
+            .expect("`Volume::of` visits the points in the order of `Volume::values`")
+    })
+}
+
+/// Returns the two surfaces of a field with both signs at `level`: the
+/// surface of the positive values with the sign 1, and the surface of the
+/// negative values with the sign −1. Neither has a potential.
+fn both_signs(positive: &Volume, level: f64) -> Result<Vec<SignedMesh>, String> {
+    let surface = |volume: &Volume| isosurface(volume, level).map_err(|e| e.to_string());
+    Ok(vec![
+        (1, surface(positive)?, None),
+        (-1, surface(&negated(positive))?, None),
+    ])
 }
 
 impl Calculation {
@@ -467,17 +539,24 @@ mod tests {
         }
     }
 
+    fn number(json: &Json) -> f64 {
+        match json {
+            Json::Number(value) => *value,
+            other => panic!("not a number: {other}"),
+        }
+    }
+
     fn message(report: &Json) -> String {
         member(member(report, "error"), "message").to_string()
     }
 
     fn water() -> Calculation {
-        Calculation::start("O water", Basis::Sto3g).unwrap().0
+        Calculation::start("O water", Basis::Sto3g, None).unwrap().0
     }
 
     #[test]
     fn the_report_of_water_has_the_atoms_orbitals_and_energy() {
-        let (_, report) = Calculation::start("O water", Basis::Sto3g).unwrap();
+        let (_, report) = Calculation::start("O water", Basis::Sto3g, None).unwrap();
         assert_eq!(member(&report, "basis"), &Json::from("STO-3G"));
         assert_eq!(member(&report, "functions"), &Json::from(7));
         assert_eq!(member(&report, "occupied"), &Json::from(5));
@@ -498,12 +577,12 @@ mod tests {
     #[test]
     fn a_molecule_with_too_many_basis_functions_is_refused() {
         // Benzene in 6-31G* has 6 × 15 + 6 × 2 = 102 functions.
-        let report = Calculation::start("c1ccccc1", Basis::Pople631gStar).unwrap_err();
+        let report = Calculation::start("c1ccccc1", Basis::Pople631gStar, None).unwrap_err();
         assert!(message(&report).contains("102 basis functions"), "{report}");
-        assert!(Calculation::start("c1ccccc1", Basis::Sto3g).is_ok());
+        assert!(Calculation::start("c1ccccc1", Basis::Sto3g, None).is_ok());
         // Ethane in def2-TZVP has 2 × 31 + 6 × 6 = 98 spherical functions.
         // The limit applies to its 2 × 36 + 6 × 6 = 108 Cartesian functions.
-        let report = Calculation::start("CC", Basis::Def2Tzvp).unwrap_err();
+        let report = Calculation::start("CC", Basis::Def2Tzvp, None).unwrap_err();
         assert!(
             message(&report).contains("98 basis functions (108 Cartesian functions)"),
             "{report}"
@@ -512,7 +591,7 @@ mod tests {
 
     #[test]
     fn text_that_is_not_smiles_is_refused() {
-        let text = Calculation::start("C(", Basis::Sto3g).unwrap_err();
+        let text = Calculation::start("C(", Basis::Sto3g, None).unwrap_err();
         assert!(text.to_string().contains(r#""offset":"#), "{text}");
     }
 
@@ -539,10 +618,6 @@ mod tests {
             .surface(Field::Density(Shading::Potential), 0.002, 0.3)
             .unwrap();
         let mesh = &items(member(&surface, "meshes"))[0];
-        let number = |json: &Json| match json {
-            Json::Number(value) => *value,
-            other => panic!("not a number: {other}"),
-        };
         let positions: Vec<f64> = items(member(mesh, "positions"))
             .iter()
             .map(number)
@@ -597,7 +672,9 @@ mod tests {
     fn the_homo_of_water_has_a_positive_and_a_negative_lobe() {
         // The HOMO is the lone pair of the oxygen, perpendicular to the
         // plane of the molecule.
-        let surface = water().surface(Field::Orbital(4), 0.05, 0.3).unwrap();
+        let surface = water()
+            .surface(Field::Orbital(Spin::Alpha, 4), 0.05, 0.3)
+            .unwrap();
         let meshes = items(member(&surface, "meshes"));
         let signs: Vec<&Json> = meshes.iter().map(|mesh| member(mesh, "sign")).collect();
         assert_eq!(signs, [&Json::from(1), &Json::from(-1)]);
@@ -611,7 +688,9 @@ mod tests {
     #[test]
     fn surface_rejects_values_that_are_not_valid() {
         let water = water();
-        let error = water.surface(Field::Orbital(7), 0.05, 0.3).unwrap_err();
+        let error = water
+            .surface(Field::Orbital(Spin::Alpha, 7), 0.05, 0.3)
+            .unwrap_err();
         assert!(error.contains("0 to 6"), "{error}");
         assert!(
             water
@@ -635,12 +714,81 @@ mod tests {
         assert_eq!(Basis::from_code(2), Some(Basis::Pople631gStar));
         assert_eq!(Basis::from_code(5), Some(Basis::CcPvtz));
         assert_eq!(Basis::from_code(6), None);
-        assert_eq!(Field::from_code(-1), Some(Field::Density(Shading::Plain)));
         assert_eq!(
-            Field::from_code(-2),
+            Field::from_code(-1, 0),
+            Some(Field::Density(Shading::Plain))
+        );
+        assert_eq!(
+            Field::from_code(-2, 0),
             Some(Field::Density(Shading::Potential))
         );
-        assert_eq!(Field::from_code(4), Some(Field::Orbital(4)));
-        assert_eq!(Field::from_code(-3), None);
+        assert_eq!(Field::from_code(4, 0), Some(Field::Orbital(Spin::Alpha, 4)));
+        assert_eq!(Field::from_code(4, 1), Some(Field::Orbital(Spin::Beta, 4)));
+        assert_eq!(Field::from_code(-3, 1), Some(Field::SpinDensity));
+        assert_eq!(Field::from_code(-4, 0), None);
+        assert_eq!(Field::from_code(0, 2), None);
+    }
+
+    #[test]
+    fn a_radical_has_a_doublet_and_the_orbitals_of_each_spin() {
+        let (methyl, report) = Calculation::start("[CH3] methyl", Basis::Sto3g, None).unwrap();
+        assert_eq!(member(&report, "method"), &Json::from("unrestricted"));
+        assert_eq!(member(&report, "multiplicity"), &Json::from(2));
+        let spin_squared = number(member(&report, "spinSquared"));
+        assert!((0.75..0.8).contains(&spin_squared), "{spin_squared}");
+        // Nine electrons: five alpha and four beta.
+        let beta = member(&report, "beta");
+        assert_eq!(member(&report, "occupied"), &Json::from(5));
+        assert_eq!(member(beta, "occupied"), &Json::from(4));
+        assert_eq!(items(member(beta, "orbitals")).len(), 8);
+        // The unpaired electron is mostly on the carbon.
+        let spins: Vec<f64> = items(member(&report, "atoms"))
+            .iter()
+            .map(|atom| number(member(atom, "spin")))
+            .collect();
+        assert!((spins.iter().sum::<f64>() - 1.0).abs() < 1e-6);
+        assert!(spins[0] > 1.0, "{spins:?}");
+
+        // The spin density of the methyl radical is mostly positive, on
+        // the carbon.
+        let surface = methyl.surface(Field::SpinDensity, 0.005, 0.3).unwrap();
+        assert_eq!(member(&surface, "field"), &Json::from("spin density"));
+        let meshes = items(member(&surface, "meshes"));
+        assert_eq!(meshes.len(), 2);
+        assert!(!items(member(&meshes[0], "triangles")).is_empty());
+        let beta = methyl
+            .surface(Field::Orbital(Spin::Beta, 3), 0.05, 0.3)
+            .unwrap();
+        assert_eq!(member(&beta, "spin"), &Json::from("beta"));
+    }
+
+    #[test]
+    fn a_closed_shell_molecule_has_no_beta_orbitals_and_no_spin() {
+        let (water, report) = Calculation::start("O water", Basis::Sto3g, None).unwrap();
+        assert_eq!(member(&report, "method"), &Json::from("restricted"));
+        assert_eq!(member(&report, "beta"), &Json::Null);
+        assert_eq!(number(member(&report, "spinSquared")), 0.0);
+        // The spin density is zero everywhere, so it has no surface.
+        let surface = water.surface(Field::SpinDensity, 0.005, 0.3).unwrap();
+        let meshes = items(member(&surface, "meshes"));
+        assert!(
+            meshes
+                .iter()
+                .all(|mesh| items(member(mesh, "triangles")).is_empty())
+        );
+    }
+
+    #[test]
+    fn oxygen_can_be_a_triplet_but_methyl_cannot_be_a_singlet() {
+        let (_, triplet) =
+            Calculation::start("O=O oxygen", Basis::Sto3g, Multiplicity::new(3)).unwrap();
+        let (_, singlet) = Calculation::start("O=O oxygen", Basis::Sto3g, None).unwrap();
+        assert_eq!(member(&triplet, "method"), &Json::from("unrestricted"));
+        assert!(number(member(&triplet, "energy")) < number(member(&singlet, "energy")));
+        let wrong = Calculation::start("[CH3]", Basis::Sto3g, Multiplicity::new(1)).unwrap_err();
+        assert!(
+            message(&wrong).contains("9 electrons cannot make a singlet"),
+            "{wrong}"
+        );
     }
 }

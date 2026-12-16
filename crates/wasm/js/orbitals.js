@@ -57,13 +57,14 @@ export class OrbitalsWorker {
    * progress, if there is some.
    *
    * @param {string} smiles The SMILES, with or without a title after it.
-   * @param {{ basis?: import("./mini-mol.d.ts").BasisSet }} [options]
+   * @param {{ basis?: import("./mini-mol.d.ts").BasisSet, multiplicity?: number }} [options]
+   *   As `MiniMol.orbitals` in mini-mol.js takes them.
    * @returns {Promise<{ value: import("./mini-mol.d.ts").OrbitalsReport, seconds: number }>}
    */
-  async start(smiles, { basis = "sto-3g" } = {}) {
+  async start(smiles, { basis = "sto-3g", multiplicity } = {}) {
     this.stop();
     const wasm = await this.#wasm;
-    return this.#send({ type: "start", smiles, basis, wasm });
+    return this.#send({ type: "start", smiles, basis, multiplicity, wasm });
   }
 
   /**
@@ -71,13 +72,13 @@ export class OrbitalsWorker {
    * handles requests in order, so a surface that is requested after
    * `start` is for that calculation.
    *
-   * @param {"density" | number} field
-   * @param {{ level?: number, spacing?: number, potential?: boolean }} [options]
+   * @param {"density" | "spin density" | number} field
+   * @param {{ level?: number, spacing?: number, potential?: boolean, spin?: "alpha" | "beta" }} [options]
    *   As `Calculation.surface` in mini-mol.js takes them.
    * @returns {Promise<{ value: import("./mini-mol.d.ts").Surface, seconds: number }>}
    */
-  surface(field, { level, spacing, potential = false } = {}) {
-    return this.#send({ type: "surface", field, level, spacing, potential });
+  surface(field, { level, spacing, potential = false, spin = "alpha" } = {}) {
+    return this.#send({ type: "surface", field, level, spacing, potential, spin });
   }
 
   /**
