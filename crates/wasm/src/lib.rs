@@ -104,9 +104,10 @@
 //!   record for the format 0, an XYZ frame for 1.
 //! - `mm_relax_free(handle)`: ends the relaxation and frees its memory.
 //!   A handle that is not in use is ignored.
-//! - `mm_qm_start(ptr, len, basis, multiplicity) -> ptr`: the same as
+//! - `mm_qm_start(ptr, len, basis, multiplicity, mp2) -> ptr`: the same as
 //!   `mm_describe`, with the code of a [`Basis`] (0 for STO-3G to 5 for
-//!   cc-pVTZ) and the spin multiplicity (0 for the lowest). Runs a
+//!   cc-pVTZ), the spin multiplicity (0 for the lowest) and the MP2
+//!   setting (0 for none, 1 for the frozen core, 2 for all electrons). Runs a
 //!   [`Calculation`] and returns its report, with a `handle` member for
 //!   the other functions. The handle is never 0.
 //! - `mm_qm_surface(handle, field, spin, level, spacing) -> ptr`: returns
@@ -145,7 +146,9 @@ pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
 pub use fingerprint::{fingerprint, similarity};
 pub use json::Json;
-pub use orbitals::{Basis, Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Shading};
+pub use orbitals::{
+    Basis, Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Options, Shading, mp2_from_code,
+};
 pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
@@ -606,9 +609,11 @@ pub extern "C" fn mm_relax_free(handle: u32) {
 /// Calls [`Calculation::start`] on the SMILES in the `len` bytes at
 /// `ptr`, in the basis set with the code `basis`
 /// ([`Basis::from_code`]), with the spin multiplicity `multiplicity`, or
-/// the lowest multiplicity for 0. If the calculation succeeds, the report has a
-/// `handle` member for [`mm_qm_surface`] and [`mm_qm_free`]. If `basis`
-/// is not a code, `ok` is `false` and `error` has a `message`. The result
+/// the lowest multiplicity for 0, and with the MP2 setting with the code
+/// `mp2` ([`mp2_from_code`]). If the calculation
+/// succeeds, the report has a `handle` member for [`mm_qm_surface`] and
+/// [`mm_qm_free`]. If `basis` or `mp2` is not a code, `ok` is `false` and
+/// `error` has a `message`. The result
 /// has the same layout as the result of [`mm_describe`]. Free the result
 /// with [`mm_free`].
 ///
@@ -621,6 +626,7 @@ pub unsafe extern "C" fn mm_qm_start(
     len: usize,
     basis: u32,
     multiplicity: u32,
+    mp2: u32,
 ) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
@@ -633,7 +639,20 @@ pub unsafe extern "C" fn mm_qm_start(
                  4 (def2-TZVP) or 5 (cc-pVTZ)",
             )
         })
-        .and_then(|basis| Calculation::start(&input, basis, mm_qm::Multiplicity::new(multiplicity)))
+        .and_then(|basis| {
+            let mp2 = mp2_from_code(mp2).ok_or_else(|| {
+                failure(
+                    Some(input.trim()),
+                    "the MP2 setting must be 0 (none), 1 (frozen core) or 2 (all electrons)",
+                )
+            })?;
+            let options = Options {
+                basis,
+                multiplicity: mm_qm::Multiplicity::new(multiplicity),
+                mp2,
+            };
+            Calculation::start(&input, options)
+        })
         .map(|(calculation, mut report)| {
             report.push("handle", store(&CALCULATIONS, calculation));
             report
@@ -792,7 +811,7 @@ mod tests {
     #[test]
     fn a_calculation_makes_surfaces_through_its_handle_until_it_is_freed() {
         let input = "O";
-        let start = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 0, 0)) };
+        let start = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 0, 0, 0)) };
         let handle: u32 = start
             .rsplit_once(r#""handle":"#)
             .and_then(|(_, rest)| rest.trim_end_matches('}').parse().ok())
@@ -812,7 +831,7 @@ mod tests {
         mm_qm_free(handle);
         let gone = unsafe { read(mm_qm_surface(handle, -1, 0, 0.002, 0.4)) };
         assert!(gone.contains("no calculation has the handle"), "{gone}");
-        let basis = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 6, 0)) };
+        let basis = unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 6, 0, 0)) };
         assert!(basis.contains("the basis set must be"), "{basis}");
     }
 

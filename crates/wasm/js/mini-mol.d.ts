@@ -99,9 +99,11 @@ export class MiniMol {
    * other multiplicity the unrestricted method. The positions come from a
    * 3D guess minimised by the Universal Force Field. Throws a RangeError
    * if `basis` is not a `BasisSet` or `multiplicity` is not a positive
-   * integer, and an `OrbitalsError` if the calculation cannot run.
+   * integer, and an `OrbitalsError` if the calculation cannot run. With
+   * `mp2`, the report also has the MP2 correlation energy, with the core
+   * electrons frozen or with all electrons.
    */
-  orbitals(input: string, options?: { basis?: BasisSet; multiplicity?: number }): Calculation;
+  orbitals(input: string, options?: { basis?: BasisSet; multiplicity?: number; mp2?: "frozen" | "all" }): Calculation;
 }
 
 /** A basis set of a Hartree–Fock calculation, from the smallest. */
@@ -148,6 +150,7 @@ export class Calculation implements OrbitalsReport {
   occupied: number;
   orbitals: number[];
   beta: { occupied: number; orbitals: number[] } | null;
+  mp2: Mp2 | null;
   dipole: number | null;
   atoms: OrbitalAtom[];
   bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
@@ -216,6 +219,8 @@ export interface OrbitalsReport {
    * for the unrestricted method, or null for the restricted method.
    */
   beta: { occupied: number; orbitals: number[] } | null;
+  /** The MP2 results, or null if the calculation has no MP2. */
+  mp2: Mp2 | null;
   /** The dipole moment in debye, or null for an ion. */
   dipole: number | null;
   atoms: OrbitalAtom[];
@@ -244,6 +249,25 @@ export interface OrbitalAtom {
    * electrons on the atom. It is 0 in the restricted method.
    */
   spin: number;
+}
+
+/**
+ * The results of second-order Møller–Plesset perturbation theory (MP2).
+ * Energies are in hartree.
+ */
+export interface Mp2 {
+  /** The MP2 energy: the Hartree–Fock energy plus the correlation energy. */
+  energy: number;
+  /** The correlation energy. It is negative. */
+  correlation: number;
+  /** The part of the correlation energy from electrons of the same spin. */
+  sameSpin: number;
+  /** The part of the correlation energy from electrons of opposite spins. */
+  oppositeSpin: number;
+  /** The correlation energy of SCS-MP2: 6/5 of the opposite-spin part plus 1/3 of the same-spin part. */
+  scaled: number;
+  /** The number of frozen core orbitals of each spin. */
+  frozen: number;
 }
 
 /** The surfaces of a field at one level. */

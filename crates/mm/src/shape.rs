@@ -11,8 +11,8 @@ use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
 use mm_qm::{
-    BasisSet, BasisTable, DEBYE, GaussianIntegrals, Method, Multiplicity, Spin, Sto3g, System,
-    hartree_fock_with, write_cube,
+    BasisSet, BasisTable, Core, DEBYE, GaussianIntegrals, Integrals, Method, Multiplicity, Spin,
+    Sto3g, System, hartree_fock_with_repulsion, write_cube,
 };
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{
@@ -30,6 +30,15 @@ enum Colour {
     /// Colour each atom by its partial charge: red for negative, blue for
     /// positive
     Charge,
+}
+
+/// The electrons that MP2 correlates.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
+enum Correlated {
+    /// All electrons except the core electrons of each atom
+    Frozen,
+    /// All electrons
+    All,
 }
 
 /// The basis set of a Hartree–Fock calculation.
@@ -79,6 +88,8 @@ struct Quantum<'a> {
     basis: Basis,
     /// The spin multiplicity, or `None` for the lowest.
     multiplicity: Option<Multiplicity>,
+    /// The electrons of the MP2 calculation, or `None` for no MP2.
+    mp2: Option<Correlated>,
     /// The cube file for the electron density.
     density: Option<&'a Path>,
     /// The surface of constant electron density.
@@ -160,6 +171,17 @@ pub struct ShapeArgs {
     /// uses unrestricted Hartree–Fock
     #[arg(long, value_parser = multiplicity, requires = "hartree_fock")]
     multiplicity: Option<Multiplicity>,
+
+    /// Also calculate the MP2 correlation energy. `frozen` leaves out the
+    /// core electrons, and `all` correlates all electrons
+    #[arg(
+        long,
+        value_enum,
+        num_args = 0..=1,
+        default_missing_value = "frozen",
+        requires = "hartree_fock"
+    )]
+    mp2: Option<Correlated>,
 
     /// Write the electron density of the Hartree–Fock calculation to this
     /// file, in the cube format
@@ -268,6 +290,7 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
     let quantum = args.hartree_fock.then_some(Quantum {
         basis: args.basis,
         multiplicity: args.multiplicity,
+        mp2: args.mp2,
         density: args.density.as_deref(),
         surface: args.surface.as_deref().map(|path| Surface {
             path,
@@ -472,13 +495,27 @@ fn describe(
                 None => system,
             };
             let integrals = GaussianIntegrals::new(&system, basis.as_ref())?;
-            hartree_fock_with(system, integrals, mm_qm::Limits::default())
+            let repulsion = integrals.repulsion();
+            let found = hartree_fock_with_repulsion(
+                system,
+                integrals,
+                &repulsion,
+                mm_qm::Limits::default(),
+            )?;
+            let mp2 = quantum.mp2.map(|correlated| {
+                let core = match correlated {
+                    Correlated::Frozen => Core::Frozen,
+                    Correlated::All => Core::All,
+                };
+                found.mp2_with(&repulsion, core)
+            });
+            Ok((found, mp2))
         });
         match found {
             Err(e) => {
                 out += &format!("  none: {e}\n");
             }
-            Ok(found) => {
+            Ok((found, mp2)) => {
                 let settled = match found.converged {
                     true => "",
                     false => ", and not yet settled",
@@ -487,6 +524,20 @@ fn describe(
                     "  energy    {:.6} hartree after {} rounds{settled}\n",
                     found.energy, found.rounds
                 );
+                if let Some(mp2) = mp2 {
+                    let frozen = match mp2.frozen {
+                        0 => "all electrons".to_owned(),
+                        1 => "1 core orbital frozen".to_owned(),
+                        n => format!("{n} core orbitals frozen"),
+                    };
+                    out += &format!(
+                        "  MP2       {:.6} hartree, {frozen}; correlation {:.6}: {:.6} from the same spin and {:.6} from opposite spins\n",
+                        found.energy + mp2.correlation,
+                        mp2.correlation,
+                        mp2.same_spin,
+                        mp2.opposite_spin
+                    );
+                }
                 let (alpha, beta) = (found.orbitals(Spin::Alpha), found.orbitals(Spin::Beta));
                 if found.method() == Method::Unrestricted {
                     out += &format!(
@@ -581,6 +632,7 @@ mod tests {
         let quantum = quantum.then_some(Quantum {
             basis: Basis::Sto3g,
             multiplicity: None,
+            mp2: None,
             density: None,
             surface: None,
         });
@@ -630,6 +682,7 @@ mod tests {
                 hartree_fock: false,
                 basis: Basis::Sto3g,
                 multiplicity: None,
+                mp2: None,
                 density: None,
                 surface: None,
                 level: 0.002,
@@ -672,6 +725,7 @@ mod tests {
         let quantum = Quantum {
             basis: Basis::Pople631gStar,
             multiplicity: None,
+            mp2: None,
             density: Some(&file),
             surface: None,
         };
@@ -696,11 +750,41 @@ mod tests {
         let quantum = Quantum {
             basis: Basis::Sto3g,
             multiplicity: None,
+            mp2: None,
             density: Some(&missing),
             surface: None,
         };
         let error = described_with(WATER_FILE, Some(quantum)).unwrap_err();
         assert!(error.starts_with("cannot write "), "{error}");
+    }
+
+    #[test]
+    fn mp2_adds_a_line_with_the_correlation_energy() {
+        let quantum = Quantum {
+            basis: Basis::Sto3g,
+            multiplicity: None,
+            mp2: Some(Correlated::Frozen),
+            density: None,
+            surface: None,
+        };
+        let text = described_with(WATER_FILE, Some(quantum)).unwrap();
+        assert!(
+            text.contains(
+                "  energy    -74.963042 hartree after 7 rounds\n  \
+                 MP2       -74.998867 hartree, 1 core orbital frozen; correlation -0.035826: \
+                 -0.002005 from the same spin and -0.033821 from opposite spins\n"
+            ),
+            "{text}"
+        );
+        let all = Quantum {
+            mp2: Some(Correlated::All),
+            ..quantum
+        };
+        let text = described_with(WATER_FILE, Some(all)).unwrap();
+        assert!(
+            text.contains("hartree, all electrons; correlation"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -718,6 +802,7 @@ mod tests {
             hartree_fock: true,
             basis: Basis::Sto3g,
             multiplicity: Multiplicity::new(multiplicity),
+            mp2: None,
             density: None,
             surface: None,
             level: 0.002,
@@ -751,6 +836,7 @@ mod tests {
         let quantum = Quantum {
             basis: Basis::Sto3g,
             multiplicity: None,
+            mp2: None,
             density: None,
             surface: Some(Surface {
                 path: &file,

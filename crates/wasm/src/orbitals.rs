@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use mm_draw::Rgb;
 use mm_qm::{
-    BasisSet, BasisTable, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, Integrals, Limits,
-    Method, Multiplicity, Spin, Sto3g, System, hartree_fock_with,
+    BasisSet, BasisTable, Core, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, Integrals, Limits,
+    Method, Multiplicity, Spin, Sto3g, System, hartree_fock_with_repulsion,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -143,6 +143,41 @@ impl Field {
     }
 }
 
+/// The settings of a [`Calculation`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    /// The basis set.
+    pub basis: Basis,
+    /// The spin multiplicity, or `None` for the lowest.
+    pub multiplicity: Option<Multiplicity>,
+    /// The electrons of the MP2 calculation, or `None` for no MP2.
+    pub mp2: Option<Core>,
+}
+
+impl Default for Options {
+    /// Returns STO-3G, the lowest multiplicity and no MP2: the fastest
+    /// calculation.
+    fn default() -> Options {
+        Options {
+            basis: Basis::Sto3g,
+            multiplicity: None,
+            mp2: None,
+        }
+    }
+}
+
+/// Returns the MP2 setting with the code `code`: 0 for no MP2, 1 for MP2
+/// with the frozen core, and 2 for MP2 with all electrons. Returns `None`
+/// for any other code.
+pub fn mp2_from_code(code: u32) -> Option<Option<Core>> {
+    match code {
+        0 => Some(None),
+        1 => Some(Some(Core::Frozen)),
+        2 => Some(Some(Core::All)),
+        _ => None,
+    }
+}
+
 /// A Hartree–Fock calculation of a molecule from SMILES. It keeps its
 /// result, so that [`surface`](Self::surface) can make surfaces of the
 /// density and of each orbital.
@@ -155,8 +190,8 @@ pub struct Calculation {
 
 impl Calculation {
     /// Parses `input`, a SMILES string with an optional name after it, and
-    /// runs a Hartree–Fock calculation in `basis`, with the spin
-    /// multiplicity `multiplicity`, or the lowest multiplicity for `None`.
+    /// runs a Hartree–Fock calculation with `options`: the basis set, the
+    /// spin multiplicity, and optionally MP2.
     /// A singlet uses the restricted method and every other multiplicity
     /// uses the unrestricted method.
     ///
@@ -173,6 +208,7 @@ impl Calculation {
     /// `orbitals` and `occupied` are those of the alpha electrons. `beta`
     /// has those of the beta electrons for the unrestricted method, and is
     /// null for the restricted method.
+    /// `mp2` has the MP2 energy and its parts, or is null without MP2.
     /// `js/mini-mol.d.ts` declares the type of the object.
     ///
     /// # Errors
@@ -186,11 +222,7 @@ impl Calculation {
     /// - the basis set does not cover an element;
     /// - the molecule has more than [`MAX_FUNCTIONS`] basis functions;
     /// - the number of electrons cannot have the multiplicity.
-    pub fn start(
-        input: &str,
-        basis: Basis,
-        multiplicity: Option<Multiplicity>,
-    ) -> Result<(Calculation, Json), Json> {
+    pub fn start(input: &str, options: Options) -> Result<(Calculation, Json), Json> {
         let input = input.trim();
         let failed = |message: String| failed(input, message);
         let Guess {
@@ -211,9 +243,9 @@ impl Calculation {
             .with_positions(&facing)
             .map_err(|e| failed(format!("the force field changed the stereo: {e}")))?;
 
-        let basis = basis.basis_set();
+        let basis = options.basis.basis_set();
         let system = System::new(all_atom).map_err(|e| failed(e.to_string()))?;
-        let system = match multiplicity {
+        let system = match options.multiplicity {
             Some(multiplicity) => system.with_multiplicity(multiplicity),
             None => system,
         };
@@ -232,8 +264,26 @@ impl Calculation {
                 basis.name()
             )));
         }
-        let found = hartree_fock_with(system, integrals, Limits::default())
+        let repulsion = integrals.repulsion();
+        let found = hartree_fock_with_repulsion(system, integrals, &repulsion, Limits::default())
             .map_err(|e| failed(e.to_string()))?;
+        let mp2 = match options.mp2 {
+            None => Json::Null,
+            Some(core) => {
+                let mp2 = found.mp2_with(&repulsion, core);
+                Json::object([
+                    ("energy", (found.energy + mp2.correlation).into()),
+                    ("correlation", mp2.correlation.into()),
+                    ("sameSpin", mp2.same_spin.into()),
+                    ("oppositeSpin", mp2.opposite_spin.into()),
+                    ("scaled", mp2.scaled().into()),
+                    ("frozen", mp2.frozen.into()),
+                ])
+            }
+        };
+        // The integrals take most of the memory. Free them before the
+        // report.
+        drop(repulsion);
 
         let charges = found.mulliken_charges();
         let spins = found.mulliken_spins();
@@ -295,6 +345,7 @@ impl Calculation {
             ("occupied", alpha.occupied.into()),
             ("orbitals", Json::array(alpha.energies.iter().copied())),
             ("beta", beta),
+            ("mp2", mp2),
             ("dipole", dipole),
             ("atoms", atoms),
             ("bonds", bonds(molecule)),
@@ -551,12 +602,12 @@ mod tests {
     }
 
     fn water() -> Calculation {
-        Calculation::start("O water", Basis::Sto3g, None).unwrap().0
+        Calculation::start("O water", Options::default()).unwrap().0
     }
 
     #[test]
     fn the_report_of_water_has_the_atoms_orbitals_and_energy() {
-        let (_, report) = Calculation::start("O water", Basis::Sto3g, None).unwrap();
+        let (_, report) = Calculation::start("O water", Options::default()).unwrap();
         assert_eq!(member(&report, "basis"), &Json::from("STO-3G"));
         assert_eq!(member(&report, "functions"), &Json::from(7));
         assert_eq!(member(&report, "occupied"), &Json::from(5));
@@ -577,12 +628,26 @@ mod tests {
     #[test]
     fn a_molecule_with_too_many_basis_functions_is_refused() {
         // Benzene in 6-31G* has 6 × 15 + 6 × 2 = 102 functions.
-        let report = Calculation::start("c1ccccc1", Basis::Pople631gStar, None).unwrap_err();
+        let report = Calculation::start(
+            "c1ccccc1",
+            Options {
+                basis: Basis::Pople631gStar,
+                ..Options::default()
+            },
+        )
+        .unwrap_err();
         assert!(message(&report).contains("102 basis functions"), "{report}");
-        assert!(Calculation::start("c1ccccc1", Basis::Sto3g, None).is_ok());
+        assert!(Calculation::start("c1ccccc1", Options::default()).is_ok());
         // Ethane in def2-TZVP has 2 × 31 + 6 × 6 = 98 spherical functions.
         // The limit applies to its 2 × 36 + 6 × 6 = 108 Cartesian functions.
-        let report = Calculation::start("CC", Basis::Def2Tzvp, None).unwrap_err();
+        let report = Calculation::start(
+            "CC",
+            Options {
+                basis: Basis::Def2Tzvp,
+                ..Options::default()
+            },
+        )
+        .unwrap_err();
         assert!(
             message(&report).contains("98 basis functions (108 Cartesian functions)"),
             "{report}"
@@ -591,7 +656,7 @@ mod tests {
 
     #[test]
     fn text_that_is_not_smiles_is_refused() {
-        let text = Calculation::start("C(", Basis::Sto3g, None).unwrap_err();
+        let text = Calculation::start("C(", Options::default()).unwrap_err();
         assert!(text.to_string().contains(r#""offset":"#), "{text}");
     }
 
@@ -731,7 +796,7 @@ mod tests {
 
     #[test]
     fn a_radical_has_a_doublet_and_the_orbitals_of_each_spin() {
-        let (methyl, report) = Calculation::start("[CH3] methyl", Basis::Sto3g, None).unwrap();
+        let (methyl, report) = Calculation::start("[CH3] methyl", Options::default()).unwrap();
         assert_eq!(member(&report, "method"), &Json::from("unrestricted"));
         assert_eq!(member(&report, "multiplicity"), &Json::from(2));
         let spin_squared = number(member(&report, "spinSquared"));
@@ -764,7 +829,7 @@ mod tests {
 
     #[test]
     fn a_closed_shell_molecule_has_no_beta_orbitals_and_no_spin() {
-        let (water, report) = Calculation::start("O water", Basis::Sto3g, None).unwrap();
+        let (water, report) = Calculation::start("O water", Options::default()).unwrap();
         assert_eq!(member(&report, "method"), &Json::from("restricted"));
         assert_eq!(member(&report, "beta"), &Json::Null);
         assert_eq!(number(member(&report, "spinSquared")), 0.0);
@@ -779,13 +844,57 @@ mod tests {
     }
 
     #[test]
+    fn mp2_adds_the_correlation_energy_to_the_report() {
+        let (_, plain) = Calculation::start("O water", Options::default()).unwrap();
+        assert_eq!(member(&plain, "mp2"), &Json::Null);
+        let options = Options {
+            mp2: Some(Core::Frozen),
+            ..Options::default()
+        };
+        let (_, report) = Calculation::start("O water", options).unwrap();
+        let mp2 = member(&report, "mp2");
+        let correlation = number(member(mp2, "correlation"));
+        let parts = number(member(mp2, "sameSpin")) + number(member(mp2, "oppositeSpin"));
+        assert!(correlation < 0.0 && (correlation - parts).abs() < 1e-12);
+        let energy = number(member(&report, "energy"));
+        assert!((number(member(mp2, "energy")) - energy - correlation).abs() < 1e-9);
+        assert_eq!(member(mp2, "frozen"), &Json::from(1));
+        // The radical uses the unrestricted method.
+        let (_, radical) = Calculation::start("[CH3]", options).unwrap();
+        assert!(number(member(member(&radical, "mp2"), "correlation")) < 0.0);
+    }
+
+    #[test]
+    fn the_codes_of_the_mp2_settings() {
+        assert_eq!(mp2_from_code(0), Some(None));
+        assert_eq!(mp2_from_code(1), Some(Some(Core::Frozen)));
+        assert_eq!(mp2_from_code(2), Some(Some(Core::All)));
+        assert_eq!(mp2_from_code(3), None);
+    }
+
+    #[test]
     fn oxygen_can_be_a_triplet_but_methyl_cannot_be_a_singlet() {
-        let (_, triplet) =
-            Calculation::start("O=O oxygen", Basis::Sto3g, Multiplicity::new(3)).unwrap();
-        let (_, singlet) = Calculation::start("O=O oxygen", Basis::Sto3g, None).unwrap();
+        let (_, triplet) = Calculation::start(
+            "O=O oxygen",
+            Options {
+                basis: Basis::Sto3g,
+                multiplicity: Multiplicity::new(3),
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        let (_, singlet) = Calculation::start("O=O oxygen", Options::default()).unwrap();
         assert_eq!(member(&triplet, "method"), &Json::from("unrestricted"));
         assert!(number(member(&triplet, "energy")) < number(member(&singlet, "energy")));
-        let wrong = Calculation::start("[CH3]", Basis::Sto3g, Multiplicity::new(1)).unwrap_err();
+        let wrong = Calculation::start(
+            "[CH3]",
+            Options {
+                basis: Basis::Sto3g,
+                multiplicity: Multiplicity::new(1),
+                ..Options::default()
+            },
+        )
+        .unwrap_err();
         assert!(
             message(&wrong).contains("9 electrons cannot make a singlet"),
             "{wrong}"

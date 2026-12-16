@@ -140,6 +140,11 @@ version is given.
   the same limits as STO-3G. All 23 molecules pass in cc-pVDZ in a
   one-off run. The tests keep 10 molecules in cc-pVDZ, 8 in def2-TZVP and
   5 in cc-pVTZ, because the general contractions are slow.
+- **MP2** (2026-12-15). `crates/qm/tests/mp2.rs`, against PySCF 2.15.0
+  `mp.MP2` with all electrons and with the frozen core: the correlation
+  energy and its same-spin and opposite-spin parts within 10⁻⁷ hartree,
+  for 23 closed-shell and 11 open-shell molecules in STO-3G and 6-31G*,
+  and 14 of them in cc-pVDZ.
 - **Unrestricted Hartree–Fock** (2026-12-15, `b315980`).
   `crates/qm/tests/unrestricted.rs`, against PySCF 2.15.0 `UHF` with the
   lower energy of its `1e` and `minao` starts: 11 open-shell molecules

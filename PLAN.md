@@ -196,7 +196,69 @@ README examples run as doctests of `mm-bio`.
 
 ---
 
-## Active plan: electron clouds (`mm-qm`)
+## Active plan: MP2 and faster integrals (`mm-qm`)
+
+The user asked for this on 2026-12-15, after step 9 of the electron
+clouds plan, below. MP2 first, then the speed.
+
+### Goal
+
+1. **MP2.** The correlation energy of second-order Møller–Plesset
+   perturbation theory, for the restricted and the unrestricted
+   method, with all electrons or with a frozen core. Also the
+   same-spin and opposite-spin parts, so that a caller can calculate
+   SCS-MP2. In the CLI and the demo.
+2. **Speed.** Less time for the two-electron integrals of the basis
+   sets with general contractions (cc-pVDZ, cc-pVTZ, def2-TZVP), and
+   for the eigenvalues of large matrices. The results must not change.
+
+### MP2 design
+
+- `Repulsion::in_orbitals` returns the integrals `(pq|rs)` for four
+  sets of orbitals (`OrbitalIntegrals`). `StoredRepulsion` transforms
+  its stored integrals one orbital of the first set at a time, so the
+  extra memory is about N³/2 numbers. The cost is about o·N⁴ for o
+  occupied orbitals.
+- `HartreeFock::mp2(core)` calculates the two-electron integrals again,
+  because the result of the SCF does not keep them. `mp2_with` takes
+  integrals that the caller has.
+- `Core::Frozen` freezes the orbitals of the noble-gas core of each
+  atom: 1 for Li to Ne, 5 for Na to Ar, 9 for K to Kr. The number is
+  at most the number of beta electrons.
+- References: PySCF 2.15.0 `mp.MP2` on the restricted molecules of
+  `hf_reference.txt` and the open-shell molecules of
+  `uhf_reference.py`, with `frozen=None` and with the frozen core.
+- `hartree_fock_with_repulsion` takes two-electron integrals that the
+  caller keeps, so that the CLI and the wasm module calculate them once
+  for the SCF and MP2.
+- The wasm module takes the MP2 setting as a code: 0 for none, 1 for
+  the frozen core, 2 for all electrons. `Calculation::start` takes an
+  `Options` struct.
+
+### What was checked for MP2
+
+- Against PySCF 2.15.0 (`tests/mp2.rs`): the correlation energy and its
+  same-spin and opposite-spin parts agree within 10⁻⁷ hartree for 34
+  molecules (23 closed-shell, 11 open-shell) in STO-3G and 6-31G*, and
+  14 of them in cc-pVDZ, with all electrons and with the frozen core.
+- The wrapper `mini-mol.js` in Node, release module, with the frozen
+  core. The time of Hartree–Fock alone, then with MP2:
+
+  | molecule | basis | functions | HF | HF and MP2 |
+  |---|---|---|---|---|
+  | water | cc-pVTZ | 58 | 4.31 s | 4.33 s |
+  | benzene | STO-3G | 36 | 1.58 s | 1.55 s |
+  | ethene | def2-TZVP | 86 | 15.4 s | 16.2 s |
+  | acetic acid | 6-31G* | 68 | 6.42 s | 7.52 s |
+  | O₂ triplet | cc-pVDZ | 28 | 0.64 s | 0.64 s |
+
+  The integrals take most of the time, so MP2 adds little.
+- The demo page in headless Chromium: triplet O₂ with MP2 (frozen
+  core) shows the MP2 row. The page has no errors.
+
+---
+
+## Done plan: electron clouds (`mm-qm`)
 
 ### Goal
 

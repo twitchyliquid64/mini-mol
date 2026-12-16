@@ -452,6 +452,12 @@
           <option value="3">triplet</option>
           <option value="4">quartet</option>
         </select></label>
+      <label class="pace" for="orbitals-mp2">MP2
+        <select id="orbitals-mp2">
+          <option value="" selected>off</option>
+          <option value="frozen">frozen core</option>
+          <option value="all">all electrons</option>
+        </select></label>
       <button class="chip" type="button" id="orbitals-go">calculate</button>
       <button class="chip" type="button" id="orbitals-stop" disabled>stop</button>
     </div>
@@ -2880,6 +2886,11 @@ const orbitalsPart = (() => {
       ["formula", formula(r.formula)],
       ["basis", `${r.basis}, ${plural(r.functions, "function")}`],
       ["energy", `${r.energy.toFixed(6)} hartree` + (r.converged ? "" : ", not converged")],
+      ...(r.mp2 === null ? [] : [[
+        "MP2",
+        `${r.mp2.energy.toFixed(6)} hartree; correlation ${r.mp2.correlation.toFixed(6)}` +
+          (r.mp2.frozen > 0 ? `, ${plural(r.mp2.frozen, "core orbital")} frozen` : ", all electrons"),
+      ]]),
       ["dipole", r.dipole === null ? "– (an ion)" : `${r.dipole.toFixed(2)} D`],
       ...(r.beta === null
         ? [["electrons", `${2 * r.occupied}, in ${plural(r.occupied, "occupied orbital")}`]]
@@ -2887,7 +2898,7 @@ const orbitalsPart = (() => {
           ["method", `unrestricted, ${MULTIPLICITIES[r.multiplicity] ?? `multiplicity ${r.multiplicity}`}; ⟨S²⟩ ${r.spinSquared.toFixed(3)}`],
           ["electrons", `${r.occupied + r.beta.occupied}: ${r.occupied} α and ${r.beta.occupied} β`],
         ]),
-      ["time", `${seconds.toFixed(2)} s for the force field and Hartree–Fock`],
+      ["time", `${seconds.toFixed(2)} s for the force field and Hartree–Fock` + (r.mp2 === null ? "" : " and MP2")],
     ];
     return [
       h("p", { id: "orbitals-name" }, r.name ?? r.input),
@@ -2990,7 +3001,11 @@ const orbitalsPart = (() => {
     wanted++;
     status(`calculating in ${basis.toUpperCase()}…`);
     try {
-      const { value, seconds } = await worker.start(smiles, { basis, multiplicity: multiplicity ? Number(multiplicity) : undefined });
+      const { value, seconds } = await worker.start(smiles, {
+        basis,
+        multiplicity: multiplicity ? Number(multiplicity) : undefined,
+        mp2: $("orbitals-mp2").value || undefined,
+      });
       report = value;
       field = "density";
       $("orbitals-level").value = FIRST.density;

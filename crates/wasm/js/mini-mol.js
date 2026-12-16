@@ -94,6 +94,9 @@ export const DENSITY_LEVEL = 0.002;
  */
 export const SPIN_DENSITY_LEVEL = 0.005;
 
+/** The codes of the MP2 settings of `mm_qm_start`. */
+const MP2 = { frozen: 1, all: 2 };
+
 /** The codes of the spins of the orbitals of `mm_qm_surface`. */
 const SPINS = { alpha: 0, beta: 1 };
 
@@ -763,20 +766,24 @@ export class MiniMol {
    * method.
    *
    * @param {string} input The SMILES: `C=C ethene`.
-   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz", multiplicity?: number }} [options]
+   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz", multiplicity?: number, mp2?: "frozen" | "all" }} [options]
    *   `basis`: the basis set. The default is `"sto-3g"`, the smallest
    *   and fastest. `multiplicity`: the spin multiplicity, 2S + 1: 1 for a
    *   singlet, 2 for a doublet, 3 for a triplet. The default is the
    *   lowest for the number of electrons: a doublet for a radical.
+   *   `mp2`: also calculate the MP2 correlation energy, with the core
+   *   electrons frozen (`"frozen"`) or with all electrons (`"all"`). The
+   *   default is no MP2.
    * @returns {Calculation}
    * @throws {SmilesError} If `input` is not SMILES.
    * @throws {RangeError} If `basis` is not one of the names of
-   *   `BASIS_SETS`, or `multiplicity` is not a positive integer.
+   *   `BASIS_SETS`, `multiplicity` is not a positive integer, or `mp2`
+   *   is not `"frozen"` or `"all"`.
    * @throws {OrbitalsError} If there is no 3D guess, the number of
    *   electrons cannot have the multiplicity, the basis set does not cover
    *   an element, or the molecule needs more than 100 Cartesian functions.
    */
-  orbitals(input, { basis = "sto-3g", multiplicity } = {}) {
+  orbitals(input, { basis = "sto-3g", multiplicity, mp2 } = {}) {
     const code = BASES[basis];
     if (code === undefined) {
       throw new RangeError(`the basis set must be one of ${BASIS_SETS.join(", ")}, not ${basis}`);
@@ -784,8 +791,12 @@ export class MiniMol {
     if (multiplicity !== undefined && !(Number.isInteger(multiplicity) && multiplicity >= 1)) {
       throw new RangeError(`the multiplicity must be a positive integer, not ${multiplicity}`);
     }
+    const mp2Code = mp2 === undefined ? 0 : MP2[mp2];
+    if (mp2Code === undefined) {
+      throw new RangeError(`mp2 must be "frozen" or "all", not ${mp2}`);
+    }
     // The code 0 asks for the lowest multiplicity.
-    const report = this.#call("mm_qm_start", input, code, multiplicity ?? 0);
+    const report = this.#call("mm_qm_start", input, code, multiplicity ?? 0, mp2Code);
     if (!report.ok) {
       throw orbitalsError(report);
     }

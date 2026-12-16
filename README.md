@@ -1345,6 +1345,11 @@ oxygen.beta.occupied;     // 7, and oxygen.occupied is 9
 oxygen.surface(oxygen.beta.occupied - 1, { spin: "beta" });
 oxygen.surface("spin density").meshes.length; // 2: positive and negative
 oxygen.free();
+
+// MP2 adds the correlation energy: "frozen" leaves out the core electrons.
+const water = mm.orbitals("O water", { basis: "cc-pvdz", mp2: "frozen" });
+water.mp2.energy;         // the Hartree–Fock energy plus water.mp2.correlation
+water.free();
 ```
 
 A minimisation can take seconds. On a page, run it in a web worker with `Relaxer` (`crates/wasm/js/relaxer.js`). `Relaxer` sends the positions of each frame to a callback:
