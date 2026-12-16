@@ -347,7 +347,6 @@ The plan also removes two pieces of API friction (steps 1 and 2).
 pub struct Flask<'a> {
     pub molecules: &'a [&'a CheckedMolecule],
     pub reagents: &'a [&'a CheckedMolecule],
-    pub conditions: Conditions,
 }
 
 pub struct Prediction {

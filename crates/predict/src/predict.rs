@@ -4,17 +4,17 @@
 use std::collections::HashSet;
 
 use mm_core::CheckedMolecule;
-use mm_react::{Conditions, ReagentRole, reagent};
+use mm_react::{ReagentRole, reagent};
 use mm_rxn::Reaction;
 
 use crate::rule::Rule;
 use crate::rules::RuleSet;
 use crate::score::{Perceived, Term, terms};
 
-/// The contents of a flask: the molecules that can react, the reagents
-/// and the conditions.
+/// The contents of a flask: the molecules that can react and the reagents.
 ///
-/// [`Flask::new`] makes a flask with the default conditions.
+/// The flask has no conditions, such as the solvent or the temperature,
+/// because no rule uses them.
 #[derive(Debug, Clone, Copy)]
 pub struct Flask<'a> {
     /// The molecules that can react, in any order. A rule can use any of
@@ -23,13 +23,10 @@ pub struct Flask<'a> {
     pub molecules: &'a [&'a CheckedMolecule],
     /// The reagents. Their roles select the rules that run.
     pub reagents: &'a [&'a CheckedMolecule],
-    /// The conditions of the reaction. [`predict`] does not use them yet.
-    pub conditions: Conditions,
 }
 
 impl<'a> Flask<'a> {
-    /// Returns a flask with `molecules`, `reagents` and the default
-    /// conditions.
+    /// Returns a flask with `molecules` and `reagents`.
     pub fn new(
         molecules: &'a [&'a CheckedMolecule],
         reagents: &'a [&'a CheckedMolecule],
@@ -37,7 +34,6 @@ impl<'a> Flask<'a> {
         Flask {
             molecules,
             reagents,
-            conditions: Conditions::default(),
         }
     }
 }
