@@ -85,6 +85,38 @@ pub(crate) fn smiles_error(input: &str, e: &smiles::Error) -> Json {
     parse_error(input, e.kind.to_string(), e.offset, e.pointed(input))
 }
 
+/// Parses the first word of each line of `input` that is not empty as
+/// SMILES. Text after the SMILES on a line, such as a name, is ignored.
+///
+/// # Errors
+///
+/// Returns the report of [`smiles_error`] for the first SMILES that
+/// cannot be parsed, with the member `in` set to `part`.
+pub(crate) fn smiles_lines(input: &str, part: &'static str) -> Result<Vec<CheckedMolecule>, Json> {
+    input
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .map(|text| {
+            smiles::molecule(text).map_err(|e| {
+                let mut report = smiles_error(text, &e);
+                report.push("in", part);
+                report
+            })
+        })
+        .collect()
+}
+
+/// Returns the report for an error that has no position in `input`: `ok`
+/// is `false`, `error` has only a `message`, and `in` is `part`.
+pub(crate) fn plain_error(input: &str, message: String, part: &'static str) -> Json {
+    Json::object([
+        ("ok", false.into()),
+        ("input", input.into()),
+        ("error", Json::object([("message", message.into())])),
+        ("in", part.into()),
+    ])
+}
+
 /// Returns the report for `input` that could not be parsed: `ok` is
 /// `false`, and `error` gives the `message`, the position of the error as
 /// a byte `offset` and as a column in characters, and the `pointed` form

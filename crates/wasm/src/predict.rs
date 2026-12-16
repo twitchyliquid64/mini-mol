@@ -3,30 +3,13 @@
 
 use mm_core::CheckedMolecule;
 use mm_draw::SvgStyle;
-use mm_parse::smiles;
 use mm_predict::{Flask, PredictOptions, Prediction, RuleSet, predict};
 
 use crate::Json;
-use crate::report::smiles_error;
+use crate::report::smiles_lines;
 
 /// The largest number of predictions that [`prediction`] returns.
 pub const MAX_PREDICTIONS: usize = 20;
-
-/// Parses each line of `input` that is not empty as SMILES. Text after
-/// the SMILES on a line, such as a name, is ignored.
-fn molecules(input: &str, part: &'static str) -> Result<Vec<CheckedMolecule>, Json> {
-    input
-        .lines()
-        .filter_map(|line| line.split_whitespace().next())
-        .map(|text| {
-            smiles::molecule(text).map_err(|e| {
-                let mut report = smiles_error(text, &e);
-                report.push("in", part);
-                report
-            })
-        })
-        .collect()
-}
 
 /// Returns the report of one prediction.
 fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
@@ -58,7 +41,8 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 }
 
 /// Predicts the products of the molecules of `molecules` with the reagents
-/// of `reagents`. Each has one SMILES on each line.
+/// of `reagents`. Each has one SMILES on each line. Text after the SMILES
+/// on a line, such as a name, is ignored.
 ///
 /// The return value is a JSON object. If `ok` is `true`, `predictions`
 /// lists at most [`MAX_PREDICTIONS`] predictions with a share of at least
@@ -67,6 +51,8 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 /// rate), the `terms` of the score (each a `factor` and a `value`), the
 /// `products` (the canonical SMILES and a drawing of each), the `reaction`
 /// SMILES with atom maps, and a `scheme`: a drawing of the reaction.
+/// `truncated` is `true` if more than [`MAX_PREDICTIONS`] predictions have
+/// a share of at least `min_share` and only the first are listed.
 ///
 /// If `ok` is `false`, `in` is `"molecules"` or `"reagents"`, and `error`
 /// gives the reason that the SMILES could not be parsed and the position
@@ -76,20 +62,16 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 /// let found = mm_wasm::prediction("NCC(C)N\nCC(=O)O", "", 0.01).to_string();
 /// assert!(found.starts_with(r#"{"ok":true,"predictions":[{"rule":"amide coupling","#));
 /// ```
-pub fn prediction(molecules_text: &str, reagents_text: &str, min_share: f64) -> Json {
-    let parsed = molecules(molecules_text, "molecules")
-        .and_then(|found| Ok((found, molecules(reagents_text, "reagents")?)));
-    let (found, reagents) = match parsed {
+pub fn prediction(molecules: &str, reagents: &str, min_share: f64) -> Json {
+    let parsed = smiles_lines(molecules, "molecules")
+        .and_then(|found| Ok((found, smiles_lines(reagents, "reagents")?)));
+    let (molecules, reagents) = match parsed {
         Ok(parsed) => parsed,
         Err(report) => return report,
     };
-    let found: Vec<&CheckedMolecule> = found.iter().collect();
+    let molecules: Vec<&CheckedMolecule> = molecules.iter().collect();
     let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
-    let flask = Flask {
-        molecules: &found,
-        reagents: &reagents,
-        conditions: Default::default(),
-    };
+    let flask = Flask::new(&molecules, &reagents);
     let predictions = predict(&flask, &RuleSet::standard(), PredictOptions { min_share });
     // The drawing has no background, so the page background is visible
     // behind it.
@@ -141,5 +123,27 @@ mod tests {
     fn a_bad_reagent_is_an_error_of_the_reagents() {
         let report = prediction("CCO", "C(", 0.01).to_string();
         assert!(report.contains(r#""in":"reagents""#), "{report}");
+    }
+
+    #[test]
+    fn a_prediction_below_the_smallest_share_is_not_listed() {
+        let all = prediction("NCC(C)N\nCC(=O)O", "", 0.01).to_string();
+        let first = prediction("NCC(C)N\nCC(=O)O", "", 0.5).to_string();
+        assert_eq!(all.matches(r#""rule":"#).count(), 2, "{all}");
+        assert_eq!(first.matches(r#""rule":"#).count(), 1, "{first}");
+    }
+
+    #[test]
+    fn only_the_first_predictions_are_listed_if_there_are_more() {
+        // Five amines and five acids give 25 amide couplings.
+        let molecules = "NC\nNCC\nNCCC\nNCCCC\nNCCCCC\n\
+                         OC(=O)C\nOC(=O)CC\nOC(=O)CCC\nOC(=O)CCCC\nOC(=O)CCCCC";
+        let report = prediction(molecules, "", 0.0).to_string();
+        assert_eq!(
+            report.matches(r#""rule":"#).count(),
+            MAX_PREDICTIONS,
+            "{report}"
+        );
+        assert!(report.ends_with(r#""truncated":true}"#), "{report}");
     }
 }

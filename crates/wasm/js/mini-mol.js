@@ -575,7 +575,7 @@ export class MiniMol {
    * likelihood. The rules are the forward rules of common reactions. A
    * rule runs only if the reagents have the roles that it needs, such as a
    * hydride donor for a reduction. Each prediction has a share and the
-   * terms of its score, so that it states its reasons.
+   * terms of its score. The terms show why the share is large or small.
    *
    * @param {string[]} molecules The SMILES of the molecules that can react,
    *   in any order.
@@ -588,11 +588,7 @@ export class MiniMol {
    */
   predict(molecules, { reagents = [], minShare = 0.01 } = {}) {
     const report = this.#call("mm_predict", [molecules.join("\n"), reagents.join("\n")], minShare);
-    if (!report.ok) {
-      const error = new SmilesError(report.input, report.error);
-      error.part = report.in;
-      throw error;
-    }
+    if (!report.ok) throw MiniMol.#partError(report);
     return report;
   }
 
@@ -618,19 +614,28 @@ export class MiniMol {
    * @throws {SmilesError} If the target, the start or a molecule of the
    *   stock is not SMILES. The error has a `part` member: `"target"`,
    *   `"start"` or `"stock"`.
-   * @throws {Error} If there is no target.
+   * @throws {Error} If there is no target. The error has the `part`
+   *   `"target"`.
    */
   route(target, { start = "", stock = [], maxDepth = 3, small = 6, drawReagents = false } = {}) {
     const flags = drawReagents ? 1 : 0;
     const report = this.#call("mm_route", [target, start, stock.join("\n")], maxDepth, small, flags);
-    if (!report.ok) {
-      const error = report.error.pointed === undefined
-        ? new Error(report.error.message)
-        : new SmilesError(report.input, report.error);
-      error.part = report.in;
-      throw error;
-    }
+    if (!report.ok) throw MiniMol.#partError(report);
     return report;
+  }
+
+  /**
+   * Returns the error for a failed report of `predict` or `route`: a
+   * `SmilesError` if the report gives the position of the error, otherwise
+   * an `Error`. The `part` member of the error names the input that is
+   * wrong.
+   */
+  static #partError(report) {
+    const error = "offset" in report.error
+      ? new SmilesError(report.input, report.error)
+      : new Error(report.error.message);
+    error.part = report.in;
+    return error;
   }
 
   /** Returns the error for a report of a reaction function that failed. */
@@ -792,7 +797,7 @@ export class MiniMol {
    * Hartree–Fock calculation of the molecule. The positions of the atoms
    * come from a guess made from the 2D drawing, minimised by the Universal
    * Force Field, with every hydrogen added as an atom. A singlet uses the
-   * restricted method, and every other multiplicity the unrestricted
+   * restricted method, and every other multiplicity uses the unrestricted
    * method.
    *
    * @param {string} input The SMILES: `C=C ethene`.

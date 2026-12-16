@@ -2,27 +2,16 @@
 
 use mm_core::CheckedMolecule;
 use mm_draw::SvgStyle;
-use mm_parse::smiles;
 use mm_rxn::{
     ParseError, QueryParseError, Reaction, ReactionQuery, ReactionTarget, Transform,
     TransformParseError,
 };
 
 use crate::Json;
-use crate::report::{parse_error, smiles_error};
+use crate::report::{parse_error, plain_error, smiles_error, smiles_lines};
 
 /// The largest number of outcomes that [`transform`] returns.
 pub const MAX_OUTCOMES: usize = 100;
-
-/// Returns the report for an error that has no position in `input`.
-fn plain_error(input: &str, message: String, part: &'static str) -> Json {
-    Json::object([
-        ("ok", false.into()),
-        ("input", input.into()),
-        ("error", Json::object([("message", message.into())])),
-        ("in", part.into()),
-    ])
-}
 
 /// Returns the report for an error at a position of the SMARTS `pattern`.
 fn smarts_error(pattern: &str, e: &mm_parse::smarts::Error) -> Json {
@@ -32,7 +21,8 @@ fn smarts_error(pattern: &str, e: &mm_parse::smarts::Error) -> Json {
 }
 
 /// Parses `pattern` as a reaction SMARTS and runs it as a transform on
-/// the molecules of `reactants`, which has one SMILES on each line.
+/// the molecules of `reactants`, which has one SMILES on each line. Text
+/// after the SMILES on a line, such as a name, is ignored.
 ///
 /// The return value is a JSON object. If `ok` is `true`, `outcomes` lists
 /// each outcome: `products` has the canonical SMILES and a drawing of each
@@ -60,17 +50,7 @@ pub fn transform(pattern: &str, reactants: &str) -> Json {
             return plain_error(pattern, e.to_string(), "transform");
         }
     };
-    let lines = reactants.lines().map(str::trim).filter(|l| !l.is_empty());
-    let parsed: Result<Vec<CheckedMolecule>, Json> = lines
-        .map(|line| {
-            smiles::molecule(line).map_err(|e| {
-                let mut report = smiles_error(line, &e);
-                report.push("in", "smiles");
-                report
-            })
-        })
-        .collect();
-    let molecules = match parsed {
+    let molecules = match smiles_lines(reactants, "smiles") {
         Ok(molecules) => molecules,
         Err(report) => return report,
     };
@@ -182,6 +162,12 @@ mod tests {
         let amide = "[C:1](=[O:2])[OH].[NX3;H2:3]>>[C:1](=[O:2])[N:3]";
         let report = transform(amide, "CC(=O)O\nNCC").to_string();
         assert!(report.contains(r#""smiles":"CCNC(C)=O""#), "{report}");
+    }
+
+    #[test]
+    fn the_text_after_a_reactant_is_ignored() {
+        let report = transform("[C:1][OH]>>[C:1]Br", "CCO ethanol").to_string();
+        assert!(report.contains(r#""smiles":"CCBr""#), "{report}");
     }
 
     #[test]

@@ -2647,7 +2647,31 @@ const RXN_EXAMPLES = [
   ["ester hydrolysis", "[C:1](=[O:2])[O:3][C:4]>>[C:1](=[O:2])O.[O:3][C:4]", "CC(=O)Oc1ccccc1C(=O)O"],
 ];
 
-// The seventh part of the page: the products of a transform.
+/** Returns the non-empty lines of `text`, trimmed. */
+const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+
+/** Returns a `div` that holds a reaction scheme, as SVG from the module. */
+function schemeDiv(svg) {
+  const scheme = h("div", { class: "scheme" });
+  // The SVG comes from the module, which escapes all text that it draws.
+  scheme.innerHTML = svg;
+  return scheme;
+}
+
+/**
+ * Shows the error `e` in the element `${prefix}-error`, and clears the
+ * count and the element `results`. If the error has a `part`, the message
+ * names that input.
+ */
+function showError(prefix, results, e) {
+  $(`${prefix}-error`).textContent = (e.part ? `in the ${e.part}: ` : "") + (e.pointed ?? e.message);
+  $(`${prefix}-error`).hidden = false;
+  $(`${prefix}-count`).textContent = "";
+  $(results).replaceChildren();
+}
+
+// The seventh part of the page, and the first part of the reactions tab:
+// the products of a transform.
 const rxnPart = (() => {
   let shown = false;
 
@@ -2656,27 +2680,20 @@ const rxnPart = (() => {
     $("rxn-error").hidden = true;
     let r;
     try {
-      r = mm.transform(pattern, reactants.split("\n").map((line) => line.trim()).filter(Boolean));
+      r = mm.transform(pattern, lines(reactants));
     } catch (e) {
-      $("rxn-error").textContent = e.pointed ?? e.message;
-      $("rxn-error").hidden = false;
-      $("rxn-count").textContent = "";
-      $("rxn-outcomes").replaceChildren();
+      showError("rxn", "rxn-outcomes", e);
       return;
     }
     const count = r.truncated
       ? `the first ${r.outcomes.length} outcomes`
       : plural(r.outcomes.length, "outcome", "outcomes");
     $("rxn-count").textContent = r.outcomes.length ? count : "no outcomes: the templates do not match the molecules";
-    $("rxn-outcomes").replaceChildren(...r.outcomes.map((outcome) => {
-      const scheme = h("div", { class: "scheme" });
-      // The SVG comes from the module, which escapes all text that it draws.
-      scheme.innerHTML = outcome.scheme;
-      return h("div", { class: "outcome" },
-        scheme,
+    $("rxn-outcomes").replaceChildren(...r.outcomes.map((outcome) =>
+      h("div", { class: "outcome" },
+        schemeDiv(outcome.scheme),
         h("div", { class: "products" }, ...outcome.products.map((product) => h("code", { class: "chip" }, product.smiles))),
-        h("code", null, outcome.reaction));
-    }));
+        h("code", null, outcome.reaction))));
   }
 
   const run = () => start($("rxn-pattern").value, $("rxn-reactants").value);
@@ -2713,8 +2730,8 @@ const PREDICT_EXAMPLES = [
   ["hydroboration of styrene", "C=Cc1ccccc1\nB", ""],
 ];
 
-/** Returns the non-empty lines of `text`, trimmed. */
-const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+/** Returns `value` with two decimals and a plus or minus sign. */
+const withSign = (value) => (value >= 0 ? "+" : "−") + Math.abs(value).toFixed(2);
 
 // The second part of the reactions tab: the products of a flask, in order of
 // predicted share.
@@ -2728,30 +2745,26 @@ const predictPart = (() => {
     try {
       r = mm.predict(lines(molecules), { reagents: lines(reagents) });
     } catch (e) {
-      $("predict-error").textContent = (e.part ? `in the ${e.part}: ` : "") + (e.pointed ?? e.message);
-      $("predict-error").hidden = false;
-      $("predict-count").textContent = "";
-      $("predict-results").replaceChildren();
+      showError("predict", "predict-results", e);
       return;
     }
+    const count = r.truncated
+      ? `the first ${r.predictions.length} predictions`
+      : plural(r.predictions.length, "prediction", "predictions");
     $("predict-count").textContent = r.predictions.length
-      ? `${plural(r.predictions.length, "prediction", "predictions")} with a share of 1% or more, the largest share first. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale.`
+      ? `${count} with a share of 1% or more, the largest share first. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale.`
       : "no predictions: no rule matches the molecules, or the reagents do not have the roles that the rules need";
     $("predict-results").replaceChildren(...r.predictions.map((prediction) => {
-      const scheme = h("div", { class: "scheme" });
-      // The SVG comes from the module, which escapes all text that it draws.
-      scheme.innerHTML = prediction.scheme;
       const percent = `${(100 * prediction.share).toFixed(prediction.share < 0.1 ? 1 : 0)}%`;
       const bar = h("span", { class: "share", title: percent }, h("span"));
       bar.firstChild.style.width = percent;
-      const sign = (value) => (value >= 0 ? "+" : "−") + Math.abs(value).toFixed(2);
       const terms = prediction.terms.length
-        ? prediction.terms.map((term) => h("span", { class: "chip" }, `${term.factor} ${sign(term.value)}`))
+        ? prediction.terms.map((term) => h("span", { class: "chip" }, `${term.factor} ${withSign(term.value)}`))
         : [h("span", null, "no terms: the rule has no model of its rate, so its score is 0")];
       return h("div", { class: "prediction" },
         h("h3", null, bar, `${percent}  ${prediction.rule}`),
-        scheme,
-        h("div", { class: "terms" }, h("span", null, `score ${sign(prediction.score)}:`), ...terms));
+        schemeDiv(prediction.scheme),
+        h("div", { class: "terms" }, h("span", null, `score ${withSign(prediction.score)}:`), ...terms));
     }));
   }
 
@@ -2798,28 +2811,20 @@ const routePart = (() => {
     try {
       r = mm.route(target, {
         start: from.trim(),
-        stock: stock.split("\n").map((line) => line.trim()).filter(Boolean),
+        stock: lines(stock),
         maxDepth: depth,
         small,
         drawReagents: $("route-draw").checked,
       });
     } catch (e) {
-      $("route-error").textContent = (e.part ? `in the ${e.part}: ` : "") + (e.pointed ?? e.message);
-      $("route-error").hidden = false;
-      $("route-count").textContent = "";
-      $("route-results").replaceChildren();
+      showError("route", "route-results", e);
       return;
     }
     $("route-count").textContent = r.routes.length
       ? `${plural(r.routes.length, "route", "routes")}, the cheapest first. A step costs 1 − ln(share), for the predicted share of its product, so a step with a competing site costs more than 1.`
       : `no routes of at most ${plural(depth, "step", "steps")}: add starting materials, allow more steps or allow larger molecules`;
     $("route-results").replaceChildren(...r.routes.map((route, index) => {
-      const schemes = route.schemes.map((svg) => {
-        const scheme = h("div", { class: "scheme" });
-        // The SVG comes from the module, which escapes all text that it draws.
-        scheme.innerHTML = svg;
-        return scheme;
-      });
+      const schemes = route.schemes.map(schemeDiv);
       const names = route.reactions.map((reaction) => reaction.name ?? "a reaction").join(", then ");
       return h("div", { class: "route" },
         h("h3", null, `Route ${index + 1}: ${plural(route.reactions.length, "step", "steps")}, cost ${route.cost.toFixed(2)}, ${names}`),
@@ -2863,7 +2868,7 @@ const routePart = (() => {
 // surface of the density or of one orbital over the balls and sticks.
 const orbitalsPart = (() => {
   // The label, the SMILES, the basis set and the multiplicity of each
-  // example. An empty multiplicity is the lowest.
+  // example. An empty multiplicity selects the lowest multiplicity.
   const EXAMPLES = [
     ["water", "O water", "sto-3g", ""],
     ["formaldehyde", "C=O formaldehyde", "sto-3g", ""],
@@ -2892,8 +2897,8 @@ const orbitalsPart = (() => {
 
   let worker = null;
   let report = null;
-  // The field on show: "density", "spin density", or an orbital as
-  // "alpha:3" or "beta:3".
+  // The field that the page shows: "density", "spin density", or an
+  // orbital as "alpha:3" or "beta:3".
   let field = "density";
   // The number of the latest request for a surface. An older reply is
   // not shown.

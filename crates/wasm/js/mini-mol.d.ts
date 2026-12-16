@@ -47,6 +47,7 @@ export class MiniMol {
   predict(
     molecules: string[],
     options?: {
+      /** The SMILES of the reagents. */
       reagents?: string[];
       /** The smallest share of a prediction to return. 0.01 if not given. */
       minShare?: number;
@@ -59,9 +60,13 @@ export class MiniMol {
   route(
     target: string,
     options?: {
+      /** The SMILES of a molecule that each route must start from. */
       start?: string;
+      /** The SMILES of the other starting materials. */
       stock?: string[];
+      /** The largest number of steps from the target to a starting material. 3 if not given. */
       maxDepth?: number;
+      /** A molecule with at most this many heavy atoms is a starting material too. 6 if not given. */
       small?: number;
       /** Draw each reagent as a structure, if it has one, and not as its name. */
       drawReagents?: boolean;
@@ -108,8 +113,8 @@ export class MiniMol {
    * Runs a Hartree–Fock calculation of the molecule of `input` in
    * `basis` (`"sto-3g"` by default), with the spin `multiplicity` (the
    * lowest by default). A singlet uses the restricted method and every
-   * other multiplicity the unrestricted method. The positions come from a
-   * 3D guess minimised by the Universal Force Field. Throws a RangeError
+   * other multiplicity uses the unrestricted method. The positions come
+   * from a 3D guess minimised by the Universal Force Field. Throws a RangeError
    * if `basis` is not a `BasisSet` or `multiplicity` is not a positive
    * integer, and an `OrbitalsError` if the calculation cannot run. With
    * `mp2`, the report also has the MP2 correlation energy, with the core
@@ -796,6 +801,11 @@ export class SmilesError extends Error {
    * `"first"` or `"second"`.
    */
   which?: "first" | "second";
+  /**
+   * For an error of `predict` or `route`, the input that could not be
+   * read.
+   */
+  part?: "molecules" | "reagents" | "target" | "start" | "stock";
 }
 
 export interface Report {

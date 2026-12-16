@@ -38,7 +38,7 @@ enum RxnCommand {
     Run(RunArgs),
     /// Predict the products of molecules and reagents, in order of likelihood
     #[command(
-        long_about = "Read the SMILES of the molecules in a flask, and of the reagents with --reagent, and print the possible products in order of likelihood. The rules are the forward rules of the named reactions: amide coupling, esterification, sulfonamide formation, the Suzuki, Sonogashira and Buchwald-Hartwig couplings, reductive amination, Williamson ether synthesis, the click reaction, ester hydrolysis, Boc deprotection, the reductions of a carbonyl group, a nitro group, an ester, an amide and an acid, the addition of HBr, hydroboration, aromatic bromination and nitration, SN2 and E2.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, or a strong acid for a Boc deprotection. A reagent that the reaction consumes and that has no role, such as HBr, Br2 or an alkoxide, is a molecule of the flask, not a reagent.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile), so the scores of all rules are on one scale. The share is 10^score divided by the sum over all predictions. Predictions with a share below --min-share are not printed.\n\n   \
+        long_about = "Read the SMILES of the molecules in a flask, and of the reagents with --reagent, and print the possible products in order of likelihood. The rules are the forward rules of the named reactions: amide coupling, esterification, sulfonamide formation, the Suzuki, Sonogashira and Buchwald-Hartwig couplings, reductive amination, Williamson ether synthesis, the click reaction, ester hydrolysis, Boc deprotection, the reductions of a carbonyl group, a nitro group, an ester, an amide and an acid, the addition of HBr, hydroboration, aromatic bromination and nitration, SN2 and E2.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, or a strong acid for a Boc deprotection. Give a reactant that the reaction consumes and that has no role, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile), so the scores of all rules are on one scale. The share is 10^score divided by the sum over all predictions. Predictions with a share below --min-share are not printed.\n\n   \
                       mm rxn predict 'NCC(C)N' 'CC(=O)O'\n   \
                       mm rxn predict 'CCOC(=O)CCC(C)=O' --reagent '[BH4-].[Na+]'\n   \
                       mm rxn predict 'COc1ccccc1' 'BrBr' --reagent 'Br[Fe](Br)Br'"
@@ -83,7 +83,7 @@ struct PredictArgs {
     #[arg(long = "reagent")]
     reagents: Vec<String>,
     /// The smallest share of a prediction to print, from 0 to 1
-    #[arg(long, default_value_t = PredictOptions::default().min_share)]
+    #[arg(long, default_value_t = PredictOptions::default().min_share, value_parser = share)]
     min_share: f64,
 }
 
@@ -109,6 +109,18 @@ struct RouteArgs {
     /// The largest number of routes to print
     #[arg(long, default_value_t = RouteOptions::default().max_routes)]
     routes: usize,
+}
+
+/// Reads a share from the command line: a number from 0 to 1.
+fn share(text: &str) -> Result<f64, String> {
+    let value: f64 = text
+        .parse()
+        .map_err(|e| format!("{text} is not a number: {e}"))?;
+    if (0.0..=1.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!("{text} is not from 0 to 1"))
+    }
 }
 
 pub fn run(args: RxnArgs) -> ExitCode {
@@ -223,11 +235,7 @@ fn predicted(inputs: &[String], reagents: &[String], min_share: f64) -> Result<S
     let (molecules, reagents) = (read(inputs)?, read(reagents)?);
     let molecules: Vec<&CheckedMolecule> = molecules.iter().collect();
     let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
-    let flask = Flask {
-        molecules: &molecules,
-        reagents: &reagents,
-        conditions: Default::default(),
-    };
+    let flask = Flask::new(&molecules, &reagents);
     let found = predict(&flask, &RuleSet::standard(), PredictOptions { min_share });
     Ok(describe_predictions(&found))
 }
@@ -376,6 +384,43 @@ mod tests {
         let text = predicted(&["CCO".to_owned()], &[], 0.01).unwrap();
         assert_eq!(text, "no predictions\n");
         assert!(predicted(&["C1".to_owned()], &[], 0.01).is_err());
+    }
+
+    #[test]
+    fn a_bad_reagent_is_an_error_that_points_to_its_position() {
+        let error = predicted(&["CCO".to_owned()], &["[BH4-".to_owned()], 0.01).unwrap_err();
+        assert!(error.contains("[BH4-"), "{error}");
+        assert!(error.contains('^'), "{error}");
+    }
+
+    #[test]
+    fn a_reagent_selects_the_rule() {
+        let ketone = ["CCOC(=O)CCC(C)=O".to_owned()];
+        let text = predicted(&ketone, &["[BH4-].[Na+]".to_owned()], 0.01).unwrap();
+        assert!(text.starts_with("1 prediction\n"), "{text}");
+        assert!(
+            text.contains("carbonyl reduction  CCOC(=O)CCC(C)O"),
+            "{text}"
+        );
+        assert_eq!(predicted(&ketone, &[], 0.01).unwrap(), "no predictions\n");
+    }
+
+    #[test]
+    fn a_prediction_below_the_smallest_share_is_not_printed() {
+        let inputs = ["NCC(C)N".to_owned(), "CC(=O)O".to_owned()];
+        let text = predicted(&inputs, &[], 0.5).unwrap();
+        assert!(text.starts_with("1 prediction\n"), "{text}");
+        assert!(text.contains("CC(=O)NCC(C)N"), "{text}");
+        assert!(!text.contains("CC(=O)NC(C)CN"), "{text}");
+    }
+
+    #[test]
+    fn the_smallest_share_is_a_number_from_0_to_1() {
+        assert_eq!(share("0.25"), Ok(0.25));
+        assert!(share("1.5").is_err());
+        assert!(share("-0.1").is_err());
+        assert!(share("NaN").is_err());
+        assert!(share("half").is_err());
     }
 
     #[test]
