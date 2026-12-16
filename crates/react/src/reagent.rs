@@ -417,6 +417,13 @@ impl Reagent {
 /// halide ion is also a spectator. Methylmagnesium chloride, bromide and
 /// iodide are therefore one reagent.
 ///
+/// If the rest of the reagent has exactly one cation of boron or
+/// aluminium, each hydride ion becomes a hydrogen of that cation, and the
+/// charge of the cation decreases by one for each. Patents write lithium
+/// aluminium hydride as `[H-].[H-].[H-].[H-].[Li+].[Al+3]` and DIBAL as
+/// `[H-].CC(C)C[Al+]CC(C)C`. These are read as `[AlH4-]` and
+/// `CC(C)C[AlH]CC(C)C`.
+///
 /// # Roles
 ///
 /// The reagent without its spectator ions is compared with each row of the
@@ -462,11 +469,12 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
     let spectator = spectators(&ions);
     let mut b = MoleculeBuilder::new();
     b.append(&ions, |atom| (!spectator[atom.id()]).then_some(*atom));
-    let rest = b
-        .build(Hydrogens::AsStated)
-        .expect("a copy of whole components of a valid molecule is valid")
-        .checked()
-        .expect("the ions and their copies keep or set each hydrogen count");
+    let rest = complexed(
+        &b.build(Hydrogens::AsStated)
+            .expect("a copy of whole components of a valid molecule is valid"),
+    )
+    .checked()
+    .expect("the ions and their copies keep or set each hydrogen count");
     let known = KNOWN
         .iter()
         .find(|(_, row, _)| row.is_same_molecule(&rest))
@@ -582,6 +590,42 @@ fn ionised(molecule: &Molecule) -> Molecule {
     });
     b.build(Hydrogens::AsStated)
         .expect("removing bonds and adding single atoms keeps a molecule valid")
+}
+
+/// Returns `molecule` with each hydride ion moved onto its cation of boron
+/// or aluminium, if it has exactly one such cation. Otherwise returns a
+/// copy of `molecule`.
+fn complexed(molecule: &Molecule) -> Molecule {
+    let is_hydride =
+        |atom: AtomRef<'_>| atom.is(Element::Hydrogen) && atom.charge == -1 && atom.degree() == 0;
+    let cations: Vec<AtomId> = molecule
+        .atoms()
+        .filter(|atom| {
+            matches!(atom.element(), Some(Element::Boron | Element::Aluminium)) && atom.charge > 0
+        })
+        .map(|atom| atom.id())
+        .collect();
+    let count = molecule.atoms().filter(|&atom| is_hydride(atom)).count();
+    let ([cation], 1..) = (cations.as_slice(), count) else {
+        return molecule.clone();
+    };
+    let count = u8::try_from(count).expect("a reagent has fewer than 256 hydride ions");
+    let mut b = MoleculeBuilder::new();
+    b.append(molecule, |atom| {
+        if is_hydride(atom) {
+            None
+        } else if atom.id() == *cation {
+            Some(Atom {
+                charge: atom.charge - i8::try_from(count).expect("fewer than 128 hydride ions"),
+                hydrogens: Some(atom.hydrogens.unwrap_or(0) + count),
+                ..*atom
+            })
+        } else {
+            Some(*atom)
+        }
+    });
+    b.build(Hydrogens::AsStated)
+        .expect("removing single atoms and adding hydrogens to a cation keeps a molecule valid")
 }
 
 /// Returns the number of hydride ions that the implicit hydrogens of `atom`

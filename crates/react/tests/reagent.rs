@@ -55,6 +55,20 @@ fn a_covalent_bond_to_sodium_is_read_as_ionic() {
 }
 
 #[test]
+fn the_hydride_ions_of_a_boron_or_aluminium_cation_form_one_complex() {
+    assert_eq!(
+        of("[H-].[H-].[H-].[H-].[Li+].[Al+3]").known(),
+        Some(KnownReagent::LithiumAluminiumHydride)
+    );
+    assert_eq!(
+        of("[H-].CC(C)C[Al+]CC(C)C").known(),
+        Some(KnownReagent::Dibal)
+    );
+    // Sodium hydride has no such cation, so its hydride ion stays.
+    assert_eq!(of("[H-].[Na+]").known(), Some(KnownReagent::SodiumHydride));
+}
+
+#[test]
 fn tert_butoxide_is_a_bulky_strong_base() {
     for input in ["CC(C)(C)O[K]", "CC(C)(C)[O-].[K+]"] {
         assert!(
