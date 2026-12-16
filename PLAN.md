@@ -556,6 +556,29 @@ Each step is one or more commits.
     hydrogen to a new double bond, with a lone pair as the fourth
     neighbour. Only an element of group 15 or 16 now gets a lone pair,
     as in the SMILES reader.
+- **After step 8: one scale for the scores of all rules.** Before, each
+  term was an absolute value on the scale of its own factor (Mayr's N, E,
+  the π-site score), and a rule with no terms had the score 0. The
+  scores of two rules therefore could not be compared. Now each term is 0
+  at a reference site: the nitrogen of propylamine (nucleophile and
+  base), the C=O of acetone with NaBH₄ (electrophile of a reduction), the
+  CH₂ of propene (π site of an addition), benzene (aromatic π site), and
+  bromide (leaving group). The other terms were already 0 at a primary
+  carbon, a carbon with no substituent, a monosubstituted alkene and
+  bromine. The score is the log₁₀ of the rate relative to the reaction
+  of the same rule on its reference sites with its usual reagents, so
+  each rule on its reference sites has the score 0 (`tests/scale.rs`).
+  An unscored rule means "as fast as a reference reaction".
+  A reduction with a strong hydride donor gets the term
+  `Factor::HydrideDonor`, +2.60: the value that gives the ester
+  reduction of ethyl acetate with LiAlH₄ the score 0. A ketone stays
+  before an ester. A rule has no constant of its own: a named reaction
+  on its reference sites is assumed to run at the same, usual
+  preparative rate. On the USPTO sample, the counts did not change (565
+  and 607). Two misses were fixed (a Sonogashira coupling against the
+  amide of a weak aminopyrimidine, an ester reduction against a
+  hydrolysis), and two are new (an acid salt enables the Boc
+  deprotection, which has the score 0).
 - **Step 5: the forward ester hydrolysis is for methyl esters only,** as
   the retrosynthetic template. An unmapped atom that a template deletes
   takes no other atom with it, so a longer alkyl group needs its own
@@ -623,10 +646,11 @@ Each step is one or more commits.
     nearly equal shares.
   - Rules with no score (11). A coupling reagent and a palladium
     catalyst have no reagent role, so an acid and an amine give an amide
-    with no coupling reagent (4), and an aryl iodide couples with no
+    with no coupling reagent (3), and an aryl iodide couples with no
     palladium (3). A hydroxide among the reagents enables the ester
-    hydrolysis, which has the score 0 (3). Two methyl esters of one
-    molecule tie (1).
+    hydrolysis, which has the score 0 (2). An acid salt (the TFA salt of
+    an amine, EDC hydrochloride) enables the Boc deprotection (2). Two
+    methyl esters of one molecule tie (1).
   - Chemoselectivity of the reductions (5). The patents reduce one
     group and keep another (an ester and a lactam, an amide and an acid)
     with a reagent that the test replaces with LiAlH₄, or with a
@@ -647,9 +671,9 @@ Each step is one or more commits.
 ### Open questions
 
 - The name of `CheckedMolecule`.
-- The weights of the terms of A9 are not fitted. The USPTO sample
-  shows that the order of the rules is the larger problem: an unscored
-  rule has the score 0, and a scored rule has a score on its own scale.
+- The weights of the terms of A9 are not fitted. All rules now share one
+  scale, but each rule on its reference sites has the same score. A
+  constant for each rule needs rate data for the reference reactions.
 - Roles for coupling reagents and palladium catalysts, so that the
   couplings need them; a hydride role for borane; the hydrogenation
   catalyst as a reductant when the patent omits H₂.

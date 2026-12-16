@@ -11,13 +11,19 @@
 //!
 //! The score of an outcome is an estimate of the log₁₀ of its relative
 //! rate. It is a sum of [`Term`]s, so each prediction states its reasons.
-//! A score can be compared only with the scores of the same flask. The
-//! share of an outcome is `10^score / Σ 10^score` over all outcomes of the
-//! flask.
+//! The share of an outcome is `10^score / Σ 10^score` over all outcomes of
+//! the flask.
+//!
+//! All rules have one scale. Each term is 0 at a reference site, for
+//! example the nitrogen of propylamine for a nucleophile and the C=O of
+//! acetone with sodium borohydride for a reduction. A rule on its
+//! reference sites, with its usual reagents, therefore has the score 0.
+//! A rule with no terms also has the score 0: it is as fast as the
+//! reference reaction of a scored rule.
 //!
 //! - The nucleophile term is the estimate of Mayr's N that the site score
 //!   of [`mm_react::reactive_sites`] gives, times a typical sensitivity
-//!   (0.6).
+//!   (0.6), relative to propylamine.
 //! - The steric term uses the substitution of each saturated carbon bonded
 //!   to the nucleophile. It separates the two nitrogens of
 //!   1,2-diaminopropane, which have the same site score.
@@ -39,7 +45,9 @@
 //! - for SN2 and E2, the steric hindrance at the carbon, the leaving group,
 //!   the substitution of the alkene (Zaitsev's rule, or Hofmann's rule for
 //!   a bulky base) and whether a β hydrogen can be anti-periplanar;
-//! - for a reduction, the electrophile score of the carbon of the C=O.
+//! - for a reduction, the electrophile score of the carbon of the C=O,
+//!   and a term for a strong hydride donor such as LiAlH₄. The term gives
+//!   the reduction of ethyl acetate with LiAlH₄ the score 0.
 //!
 //! A rule with [`Sites::Unscored`] has no terms, so its outcomes have the
 //! score 0. The values of the terms give the textbook order of the cases

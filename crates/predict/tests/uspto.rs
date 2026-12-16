@@ -50,6 +50,14 @@ const TOP_3: usize = 607;
 /// product: the identifier and the reason.
 const MISSES: &[(&str, &str)] = &[
     (
+        "US07129213B2:751912",
+        "the TFA salt of the amine enables the Boc deprotection, which has no terms and the score 0",
+    ),
+    (
+        "US09226500B2:1712742",
+        "the HCl of EDC hydrochloride enables the Boc deprotection, which has no terms and the score 0",
+    ),
+    (
         "US04186135:63571",
         "the carboxylic acid needs a coupling reagent, which has no reagent role, so the amide coupling ties with the sulfonamide formation",
     ),
@@ -64,10 +72,6 @@ const MISSES: &[(&str, &str)] = &[
     (
         "US08183234B2:1193077",
         "the carboxylic acid needs a coupling reagent, which has no reagent role, so the amide coupling ties with the sulfonamide formation",
-    ),
-    (
-        "US08093229B2:1146451",
-        "no reagents are recorded; the amide coupling needs a coupling reagent, which has no reagent role",
     ),
     (
         "US07393848B2:843788",
@@ -91,10 +95,6 @@ const MISSES: &[(&str, &str)] = &[
     ),
     (
         "US05639772:373998",
-        "a hydroxide among the reagents enables the ester hydrolysis, which has no terms and the score 0",
-    ),
-    (
-        "US06797708B2:662033",
         "a hydroxide among the reagents enables the ester hydrolysis, which has no terms and the score 0",
     ),
     (
@@ -401,19 +401,15 @@ fn the_accuracy_on_the_sample_does_not_decrease() {
         .filter(|(id, _)| !rows.iter().any(|row| row.id == *id))
         .map(|(id, _)| *id)
         .collect();
-    assert!(
-        unlisted.is_empty(),
-        "misses not in MISSES:\n{}",
-        unlisted.join("\n")
-    );
-    assert!(
-        fixed.is_empty(),
-        "rows in MISSES now have rank 1: {fixed:?}"
-    );
-    assert!(
-        unknown.is_empty(),
-        "rows in MISSES not in the sample: {unknown:?}"
-    );
+    let problems: Vec<String> = [
+        (!unlisted.is_empty()).then(|| format!("misses not in MISSES:\n{}", unlisted.join("\n"))),
+        (!fixed.is_empty()).then(|| format!("rows in MISSES now have rank 1: {fixed:?}")),
+        (!unknown.is_empty()).then(|| format!("rows in MISSES not in the sample: {unknown:?}")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    assert!(problems.is_empty(), "{}", problems.join("\n\n"));
     assert!(
         recognised >= RECOGNISED,
         "recognised decreased: {recognised} < {RECOGNISED}"

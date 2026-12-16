@@ -92,7 +92,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
         .iter()
         .flat_map(|&molecule| reagent(molecule).roles().to_vec())
         .collect();
-    let perceived = Perceived::of(flask.molecules);
+    let perceived = Perceived::of(flask.molecules, &roles);
     let found: Vec<Prediction> = rules
         .iter()
         .filter(|rule| rule.requires().met_by(&roles))

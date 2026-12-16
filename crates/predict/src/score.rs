@@ -1,14 +1,23 @@
 //! The score of an outcome: a sum of named terms, each an estimate of a
 //! part of the log₁₀ of a relative rate.
+//!
+//! Each term is 0 at a reference site ([`References`]). The score of an
+//! outcome is therefore the log₁₀ of its rate relative to the reaction of
+//! the same rule on the reference sites, with the usual reagents of the
+//! rule. Each rule on its reference sites has the score 0, so the scores of
+//! different rules are on one scale. A rule with no terms has the score 0:
+//! it is as fast as the reference reaction of a scored rule.
 
 use std::collections::VecDeque;
 use std::fmt;
+use std::sync::LazyLock;
 
 use mm_core::{AtomId, AtomMap, BondOrder, CheckedMolecule, Element};
+use mm_parse::smiles;
 use mm_react::{
-    AlkeneSubstitution, AntiHydrogen, Carbon, Directs, LeavingGroup, Reactant, ReactiveSites,
-    ReagentRole, RingEffect, Substituent, Substitution, carbons, leaving_groups, reactive_sites,
-    reagent, substituents,
+    AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength, LeavingGroup, Reactant,
+    ReactiveSites, ReagentRole, RingEffect, Substituent, Substitution, carbons, leaving_groups,
+    reactive_sites, reagent, substituents,
 };
 use mm_rxn::{MatchedAtom, Outcome};
 
@@ -62,6 +71,8 @@ pub enum Factor {
     PiSubstitution,
     /// The halogen of the aryl halide in a cross-coupling.
     Halogen,
+    /// The strength of the hydride donor of a reduction.
+    HydrideDonor,
 }
 
 impl Factor {
@@ -79,6 +90,7 @@ impl Factor {
             Factor::AntiPeriplanar => "anti-periplanar hydrogen",
             Factor::PiSubstitution => "π-carbon substitution",
             Factor::Halogen => "halogen",
+            Factor::HydrideDonor => "hydride donor",
         }
     }
 }
@@ -125,10 +137,71 @@ const PI_SUBSTITUENT: f64 = -1.0;
 /// anti-periplanar to the leaving group.
 const NO_ANTI_HYDROGEN: f64 = -6.0;
 
+/// The values of the terms at their reference sites. A term is its value
+/// minus the value at its reference site, so it is 0 at that site.
+///
+/// - The nucleophile and the base: the nitrogen of propylamine. The steric
+///   term of a nucleophile also has propylamine as its reference.
+/// - The electrophile of a reduction: the carbon of the C=O of acetone,
+///   with sodium borohydride.
+/// - The π site of an addition: the CH₂ of propene.
+/// - The π site of an aromatic substitution: a carbon of benzene. The
+///   directing and the ortho terms are already 0 for benzene.
+/// - The leaving group: bromide.
+/// - The hydride donor: sodium borohydride. A strong hydride donor gets
+///   the value that gives the reduction of ethyl acetate the score 0, so
+///   that each reduction rule on its reference group has the score 0.
+///
+/// The terms of the steric hindrance at a carbon, of the substitution of a
+/// π carbon or of an alkene, and of the halogen of a cross-coupling are 0
+/// at a primary carbon, at a carbon with no substituent, at a
+/// monosubstituted alkene and at bromine.
+struct References {
+    nucleophile: f64,
+    electrophile: f64,
+    strong_hydride: f64,
+    pi_site: f64,
+    aromatic: f64,
+    leaving: f64,
+}
+
+static REFERENCES: LazyLock<References> = LazyLock::new(|| {
+    // Returns the sites and the leaving groups of `input`, and the id of
+    // its atom at `index`.
+    let perceive = |input: &str, index: usize| {
+        let molecule = smiles::molecule(input).expect("each reference SMILES is valid");
+        let reactant = Reactant::new(&molecule);
+        let atom = molecule
+            .atoms()
+            .nth(index)
+            .expect("each reference atom is in its molecule")
+            .id();
+        (reactive_sites(&reactant), leaving_groups(&reactant), atom)
+    };
+    let (propylamine, _, nitrogen) = perceive("NCCC", 0);
+    let (acetone, _, ketone) = perceive("CC(C)=O", 1);
+    let (ethyl_acetate, _, ester) = perceive("CC(=O)OCC", 1);
+    let (propene, _, methylene) = perceive("C=CC", 0);
+    let (benzene, _, aromatic) = perceive("c1ccccc1", 0);
+    let (_, bromoethane, carbon) = perceive("CCBr", 1);
+    let electrophile = electrophile_value(&acetone, ketone);
+    References {
+        nucleophile: nucleophile_value(&propylamine, nitrogen),
+        electrophile,
+        strong_hydride: electrophile - electrophile_value(&ethyl_acetate, ester),
+        pi_site: nucleophile_value(&propene, methylene),
+        aromatic: site_score(&benzene, aromatic),
+        leaving: leaving_value(&bromoethane, carbon)
+            .expect("bromoethane has a leaving group on its carbon"),
+    }
+});
+
 /// The facts of the molecules of a flask that the scores use. Each is
 /// found once for each molecule.
 pub(crate) struct Perceived {
     molecules: Vec<Facts>,
+    /// Whether a reagent of the flask is a strong hydride donor.
+    strong_hydride: bool,
 }
 
 struct Facts {
@@ -141,7 +214,9 @@ struct Facts {
 }
 
 impl Perceived {
-    pub(crate) fn of(molecules: &[&CheckedMolecule]) -> Perceived {
+    /// Returns the facts of `molecules`, in a flask with reagents that have
+    /// the roles `roles`.
+    pub(crate) fn of(molecules: &[&CheckedMolecule], roles: &[ReagentRole]) -> Perceived {
         let molecules = molecules
             .iter()
             .map(|&molecule| {
@@ -159,7 +234,11 @@ impl Perceived {
                 }
             })
             .collect();
-        Perceived { molecules }
+        let strong_hydride = roles.contains(&ReagentRole::HydrideDonor(HydrideStrength::Strong));
+        Perceived {
+            molecules,
+            strong_hydride,
+        }
     }
 
     fn facts(&self, found: MatchedAtom) -> &Facts {
@@ -265,7 +344,7 @@ pub(crate) fn terms(
             vec![
                 term(
                     Factor::PiSite,
-                    nucleophile_term(&perceived.facts(found).sites, found.atom),
+                    pi_site_term(&perceived.facts(found).sites, found.atom),
                 ),
                 term(
                     Factor::PiSubstitution,
@@ -284,12 +363,7 @@ pub(crate) fn terms(
             let found = at(carbon);
             let facts = perceived.facts(found);
             let molecule = molecules[found.molecule];
-            let score = facts
-                .sites
-                .nucleophiles
-                .iter()
-                .find(|site| site.atom == found.atom)
-                .map_or(0.0, |site| site.score);
+            let score = site_score(&facts.sites, found.atom) - REFERENCES.aromatic;
             vec![
                 term(
                     Factor::Directing,
@@ -301,36 +375,62 @@ pub(crate) fn terms(
                 ),
                 // The π-site score only orders the positions that the
                 // directing effects put in the same class, so its weight is
-                // small: the score itself, from 0 to 1.
+                // small: the score itself, from 0 to 1, minus that of
+                // benzene.
                 term(Factor::PiSite, score),
             ]
         }
         Sites::Reduction { carbon } => {
             let found = at(carbon);
-            vec![term(
+            let refs = &*REFERENCES;
+            let electrophile = term(
                 Factor::Electrophile,
-                electrophile_term(&perceived.facts(found).sites, found.atom),
-            )]
+                electrophile_value(&perceived.facts(found).sites, found.atom) - refs.electrophile,
+            );
+            let hydride = perceived
+                .strong_hydride
+                .then(|| term(Factor::HydrideDonor, refs.strong_hydride));
+            [Some(electrophile), hydride]
+                .into_iter()
+                .flatten()
+                .collect()
         }
     }
 }
 
-/// Returns the nucleophile term of `atom`: the estimate of Mayr's N that
-/// its score gives, times [`SENSITIVITY`]. An atom that is not a listed
-/// nucleophile gets the lowest value of the scale.
+/// Returns the nucleophile term of `atom`: its [`nucleophile_value`] minus
+/// that of the nitrogen of propylamine.
 fn nucleophile_term(sites: &ReactiveSites, atom: AtomId) -> f64 {
-    let score = sites
+    nucleophile_value(sites, atom) - REFERENCES.nucleophile
+}
+
+/// Returns the π-site term of `atom` in an addition: its
+/// [`nucleophile_value`] minus that of the CH₂ of propene.
+fn pi_site_term(sites: &ReactiveSites, atom: AtomId) -> f64 {
+    nucleophile_value(sites, atom) - REFERENCES.pi_site
+}
+
+/// Returns the score of `atom` as a nucleophile, or 0 if it is not a
+/// listed nucleophile.
+fn site_score(sites: &ReactiveSites, atom: AtomId) -> f64 {
+    sites
         .nucleophiles
         .iter()
         .find(|site| site.atom == atom)
-        .map_or(0.0, |site| site.score);
-    SENSITIVITY * (N_LEAST + N_SPAN * score)
+        .map_or(0.0, |site| site.score)
 }
 
-/// Returns the electrophile term of `atom`: the estimate of Mayr's E that
-/// its score gives, times [`SENSITIVITY`]. An atom that is not a listed
-/// electrophile gets the lowest value of the scale.
-fn electrophile_term(sites: &ReactiveSites, atom: AtomId) -> f64 {
+/// Returns the estimate of Mayr's N that the score of `atom` gives, times
+/// [`SENSITIVITY`]. An atom that is not a listed nucleophile gets the
+/// lowest value of the scale.
+fn nucleophile_value(sites: &ReactiveSites, atom: AtomId) -> f64 {
+    SENSITIVITY * (N_LEAST + N_SPAN * site_score(sites, atom))
+}
+
+/// Returns the estimate of Mayr's E that the score of `atom` gives, times
+/// [`SENSITIVITY`]. An atom that is not a listed electrophile gets the
+/// lowest value of the scale.
+fn electrophile_value(sites: &ReactiveSites, atom: AtomId) -> f64 {
     let score = sites
         .electrophiles
         .iter()
@@ -383,10 +483,16 @@ fn substitution_steric_term(carbons: &AtomMap<Option<Carbon>>, carbon: AtomId) -
         })
 }
 
-/// Returns the leaving-group term of the group on `carbon`: −0.3 times
-/// the pKa of its conjugate acid, or `None` if
-/// [`mm_react::leaving_groups`] finds no leaving group on `carbon`.
+/// Returns the leaving-group term of the group on `carbon`: its
+/// [`leaving_value`] minus that of bromide.
 fn leaving_term(groups: &[LeavingGroup], carbon: AtomId) -> Option<f64> {
+    leaving_value(groups, carbon).map(|value| value - REFERENCES.leaving)
+}
+
+/// Returns −0.3 times the pKa of the conjugate acid of the leaving group on
+/// `carbon`, or `None` if [`mm_react::leaving_groups`] finds no leaving
+/// group on `carbon`.
+fn leaving_value(groups: &[LeavingGroup], carbon: AtomId) -> Option<f64> {
     groups
         .iter()
         .find(|group| group.carbon == carbon)
