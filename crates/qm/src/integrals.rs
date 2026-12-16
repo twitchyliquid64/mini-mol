@@ -67,4 +67,53 @@ pub trait Repulsion {
     /// - `J[a][b]` is the sum over `c` and `d` of `D[c][d] (ab|cd)`;
     /// - `K[a][c]` is the sum over `b` and `d` of `D[b][d] (ab|cd)`.
     fn coulomb_exchange(&self, density: &Matrix) -> (Matrix, Matrix);
+
+    /// Returns the two-electron integrals `(pq|rs)` over orbitals, where
+    /// `p` is an orbital of `sets[0]`, `q` of `sets[1]`, `r` of `sets[2]`
+    /// and `s` of `sets[3]`. Each orbital is its coefficient of each basis
+    /// function.
+    fn in_orbitals(&self, sets: [&[Vec<f64>]; 4]) -> OrbitalIntegrals;
+}
+
+/// The two-electron integrals `(pq|rs)` over four sets of orbitals, from
+/// [`Repulsion::in_orbitals`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct OrbitalIntegrals {
+    /// The number of orbitals in each of the four sets.
+    sizes: [usize; 4],
+    /// The integrals, with `s` the fastest index and `p` the slowest.
+    values: Vec<f64>,
+}
+
+impl OrbitalIntegrals {
+    /// Returns the integrals over sets of `sizes` orbitals. `values` has
+    /// the integrals with the index of the fourth orbital the fastest and
+    /// the index of the first orbital the slowest.
+    ///
+    /// Returns `None` if the length of `values` is not the product of
+    /// `sizes`.
+    pub fn new(sizes: [usize; 4], values: Vec<f64>) -> Option<OrbitalIntegrals> {
+        (sizes.iter().product::<usize>() == values.len())
+            .then_some(OrbitalIntegrals { sizes, values })
+    }
+
+    /// Returns the number of orbitals in each of the four sets.
+    pub fn sizes(&self) -> [usize; 4] {
+        self.sizes
+    }
+
+    /// Returns the integral `(pq|rs)`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an index is not less than the size of its set.
+    pub fn get(&self, p: usize, q: usize, r: usize, s: usize) -> f64 {
+        let [first, second, third, fourth] = self.sizes;
+        assert!(
+            p < first && q < second && r < third && s < fourth,
+            "the orbitals ({p}, {q}, {r}, {s}) are not in sets of {:?}",
+            self.sizes
+        );
+        self.values[((p * second + q) * third + r) * fourth + s]
+    }
 }

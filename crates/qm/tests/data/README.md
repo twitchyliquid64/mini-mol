@@ -59,3 +59,18 @@ unpaired electron of such a molecule is in one of several orbitals of the
 same energy, so the density at a point depends on an arbitrary choice.
 There is no hydrogen atom, because PySCF calculates one electron with its
 `HF1e` class, whose empty orbitals have other energies.
+
+`mp2_reference.txt`, `mp2_reference_6-31g_star.txt` and
+`mp2_reference_cc-pvdz.txt` contain the 23 closed-shell molecules of
+`hf_reference.txt` and the 11 open-shell molecules of
+`uhf_reference.txt`, at the same positions, with the MP2 correlation
+energy of PySCF 2.15.0 (`mp.MP2`) and its same-spin and opposite-spin
+parts. Each molecule has two MP2 lines: all electrons, and the frozen
+core. `mp2_reference.py` has the format in its header. It makes one file
+from each source, so a file is two runs:
+
+```sh
+python mp2_reference.py hf_reference.txt sto-3g closed.txt
+python mp2_reference.py uhf_reference.txt sto-3g open.txt
+cat closed.txt open.txt > mp2_reference.txt
+```

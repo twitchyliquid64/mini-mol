@@ -6,7 +6,7 @@ use mm_core::AtomId;
 
 use crate::NotComputed;
 use crate::basis::{BasisSet, Form, Shell};
-use crate::integrals::{Integrals, Repulsion};
+use crate::integrals::{Integrals, OrbitalIntegrals, Repulsion};
 use crate::matrix::Matrix;
 use crate::mcmurchie_davidson::{Coulomb, Pair, kinetic};
 use crate::spherical::{Transform, coefficients};
@@ -432,6 +432,83 @@ impl Repulsion for StoredRepulsion {
             self.transform.to_basis(coulomb),
             self.transform.to_basis(exchange),
         )
+    }
+
+    /// Transforms the stored integrals one orbital of the first set at a
+    /// time. For each orbital `p`, the first step gives `(pν|λσ)` for each
+    /// Cartesian function `ν` and each pair `λσ`. The second step gives
+    /// `(pq|λσ)`. The last steps give `(pq|rs)`. The extra memory is about
+    /// N³/2 numbers for N Cartesian functions.
+    fn in_orbitals(&self, sets: [&[Vec<f64>]; 4]) -> OrbitalIntegrals {
+        let [first, second, third, fourth] = sets.map(|set| {
+            set.iter()
+                .map(|orbital| self.transform.expand(orbital))
+                .collect::<Vec<_>>()
+        });
+        let sizes = [first.len(), second.len(), third.len(), fourth.len()];
+        let count = self.pairs.len();
+        let side = self.side;
+        let mut values = Vec::with_capacity(sizes.iter().product());
+        // Row ν of `quarter` is (pν|λσ) for each pair λσ.
+        let mut quarter = vec![0.0; side * count];
+        let mut pair = vec![0.0; count];
+        let mut full = Matrix::zeros(side);
+        for p in &first {
+            quarter.fill(0.0);
+            let quartets = self.pairs.iter().enumerate().flat_map(|(one, ab)| {
+                self.pairs[..=one]
+                    .iter()
+                    .enumerate()
+                    .map(move |(two, cd)| (one, ab, two, cd))
+            });
+            for ((one, &(a, b), two, &(c, d)), &value) in quartets.zip(&self.values) {
+                if value == 0.0 {
+                    continue;
+                }
+                // (ab|cd) is also (ba|cd), and (cd|ab) and (dc|ab) if the
+                // two pairs differ.
+                quarter[b * count + two] += p[a] * value;
+                if a != b {
+                    quarter[a * count + two] += p[b] * value;
+                }
+                if one != two {
+                    quarter[d * count + one] += p[c] * value;
+                    if c != d {
+                        quarter[c * count + one] += p[d] * value;
+                    }
+                }
+            }
+            for q in &second {
+                pair.fill(0.0);
+                for (&weight, row) in q.iter().zip(quarter.chunks_exact(count)) {
+                    if weight == 0.0 {
+                        continue;
+                    }
+                    for (sum, &value) in pair.iter_mut().zip(row) {
+                        *sum += weight * value;
+                    }
+                }
+                for (&(l, s), &value) in self.pairs.iter().zip(&pair) {
+                    full[(l, s)] = value;
+                    full[(s, l)] = value;
+                }
+                for r in &third {
+                    // `full` is symmetric, so row λ times r is (pq|rσ) for
+                    // each σ.
+                    let half: Vec<f64> = full
+                        .values()
+                        .chunks_exact(side)
+                        .map(|row| row.iter().zip(r).map(|(x, y)| x * y).sum())
+                        .collect();
+                    values.extend(
+                        fourth
+                            .iter()
+                            .map(|s| half.iter().zip(s).map(|(x, y)| x * y).sum::<f64>()),
+                    );
+                }
+            }
+        }
+        OrbitalIntegrals::new(sizes, values).expect("there is one value for each four orbitals")
     }
 }
 

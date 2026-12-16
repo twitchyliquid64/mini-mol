@@ -239,6 +239,23 @@ impl Transform {
         }
     }
 
+    /// Returns the coefficient of each Cartesian function of a linear
+    /// combination of the basis functions: `T c`.
+    pub(crate) fn expand(&self, coefficients: &[f64]) -> Vec<f64> {
+        match self {
+            Transform::Identity => coefficients.to_vec(),
+            Transform::Combinations { cartesian, columns } => {
+                let mut result = vec![0.0; *cartesian];
+                for (&value, column) in coefficients.iter().zip(columns) {
+                    for &(i, a) in column {
+                        result[i] += a * value;
+                    }
+                }
+                result
+            }
+        }
+    }
+
     /// Writes the value of each basis function to `values`, from the value
     /// of each Cartesian function in `cartesian`.
     pub(crate) fn combine(&self, cartesian: &[f64], values: &mut [f64]) {

@@ -111,6 +111,20 @@ pub struct Orbitals {
     density: Matrix,
 }
 
+impl Orbitals {
+    /// Returns the coefficients of the orbitals of `range`, one vector for
+    /// each orbital.
+    pub(crate) fn columns(&self, range: std::ops::Range<usize>) -> Vec<Vec<f64>> {
+        range
+            .map(|k| {
+                (0..self.coefficients.side())
+                    .map(|function| self.coefficients[(function, k)])
+                    .collect()
+            })
+            .collect()
+    }
+}
+
 /// The orbitals of the two spins.
 #[derive(Debug, Clone, PartialEq)]
 enum Occupation {
@@ -289,6 +303,25 @@ pub fn hartree_fock_with<I: Integrals>(
     integrals: I,
     limits: Limits,
 ) -> Result<HartreeFock<I>, NotComputed> {
+    let repulsion = integrals.repulsion();
+    hartree_fock_with_repulsion(system, integrals, &repulsion, limits)
+}
+
+/// Calculates the energy and orbitals of `system`, as
+/// [`hartree_fock_with`] does, with the two-electron integrals `repulsion`
+/// of `integrals`. Use this function to keep the two-electron integrals
+/// for a later calculation, such as [`HartreeFock::mp2_with`].
+///
+/// # Errors
+///
+/// Returns [`NotComputed`] if the number of electrons is negative, cannot
+/// have the multiplicity, or is more than the orbitals can hold.
+pub fn hartree_fock_with_repulsion<I: Integrals>(
+    system: System,
+    integrals: I,
+    repulsion: &I::Repulsion,
+    limits: Limits,
+) -> Result<HartreeFock<I>, NotComputed> {
     let electrons = system.electrons();
     let multiplicity = system.multiplicity();
     let orbitals = integrals.size();
@@ -320,7 +353,7 @@ pub fn hartree_fock_with<I: Integrals>(
     } else {
         vec![Channel::spin(alpha), Channel::spin(beta)]
     };
-    Ok(solve_field(system, integrals, channels, limits))
+    Ok(solve_field(system, integrals, repulsion, channels, limits))
 }
 
 /// The limits of the iterations that make the start of the unrestricted
@@ -427,7 +460,7 @@ fn sum<'a>(matrices: impl IntoIterator<Item = &'a Matrix>, side: usize) -> Matri
 }
 
 /// The parts of the Fock matrix that do not change during the iteration.
-struct Field<R> {
+struct Field<'a, R> {
     side: usize,
     overlap: Matrix,
     /// The core Hamiltonian: the kinetic energy of one electron and its
@@ -435,7 +468,7 @@ struct Field<R> {
     core: Matrix,
     /// The overlap matrix to the power of minus a half.
     to_orthogonal: Matrix,
-    repulsion: R,
+    repulsion: &'a R,
 }
 
 /// The state at the end of an iteration.
@@ -451,7 +484,7 @@ struct Iteration {
     converged: bool,
 }
 
-impl<R: Repulsion> Field<R> {
+impl<R: Repulsion> Field<'_, R> {
     /// Returns the Fock matrix of each channel: the core Hamiltonian, the
     /// Coulomb repulsion of the density of all electrons, and the exchange
     /// between electrons of the same spin.
@@ -603,6 +636,7 @@ impl<R: Repulsion> Field<R> {
 fn solve_field<I: Integrals>(
     system: System,
     integrals: I,
+    repulsion: &I::Repulsion,
     channels: Vec<Channel>,
     limits: Limits,
 ) -> HartreeFock<I> {
@@ -626,7 +660,7 @@ fn solve_field<I: Integrals>(
         overlap,
         core,
         to_orthogonal,
-        repulsion: integrals.repulsion(),
+        repulsion,
     };
     let nuclear_repulsion = system.nuclear_repulsion();
 

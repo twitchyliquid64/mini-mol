@@ -90,6 +90,14 @@
 //! display as a surface. [`isosurface`](mm_space::isosurface) makes a
 //! triangle mesh of that surface.
 //!
+//! # Correlation
+//!
+//! [`HartreeFock::mp2`] returns the correlation energy of second-order
+//! Møller–Plesset perturbation theory (MP2), for the restricted and the
+//! unrestricted method. [`Core::Frozen`] leaves the core electrons out.
+//! [`Mp2`] also gives the parts of the energy from electrons of the same
+//! spin and of opposite spins, and the energy of SCS-MP2.
+//!
 //! # Parts that you can replace
 //!
 //! Each of these parts is a trait:
@@ -108,9 +116,9 @@
 //! The energy agrees with other programs to about nine decimal places for
 //! the same method and basis set. It is not an accurate energy of the
 //! molecule: the basis sets are small, and Hartree–Fock does not include
-//! electron correlation. Energy differences between conformations of one
-//! molecule are approximate. Charges and dipole moments are moderately
-//! accurate.
+//! electron correlation. MP2 adds an approximate correlation energy.
+//! Energy differences between conformations of one molecule are
+//! approximate. Charges and dipole moments are moderately accurate.
 //!
 //! # Limitations
 //!
@@ -128,7 +136,8 @@
 //!   primitives, and the integrals are calculated again for each shell.
 //!   These basis sets are therefore slower than their number of functions
 //!   suggests.
-//! - No method beyond Hartree–Fock.
+//! - The only correlation method is MP2. Its time increases as the fifth
+//!   power of the size of the molecule.
 //! - No forces on the nuclei. Therefore `mm-sim` cannot minimise or
 //!   simulate with this energy.
 
@@ -138,6 +147,7 @@ mod gaussian;
 mod integrals;
 mod matrix;
 mod mcmurchie_davidson;
+mod mp2;
 mod scf;
 mod spherical;
 mod system;
@@ -148,11 +158,12 @@ pub use basis::{
 };
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};
-pub use integrals::{Integrals, Repulsion};
+pub use integrals::{Integrals, OrbitalIntegrals, Repulsion};
 pub use matrix::Matrix;
+pub use mp2::{Core, Mp2};
 pub use scf::{
     HartreeFock, Limits, Method, NotComputed, Orbitals, Spin, hartree_fock, hartree_fock_in,
-    hartree_fock_with,
+    hartree_fock_with, hartree_fock_with_repulsion,
 };
 pub use system::{Multiplicity, Nucleus, System};
 
