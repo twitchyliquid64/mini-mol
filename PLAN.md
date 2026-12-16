@@ -2,7 +2,9 @@
 
 This file records the guidance that applies to any large piece of work
 in mini-mol, the active plan, and the notes on work that is not started
-yet. The active plan is "Electron clouds (`mm-qm`)", below.
+yet. The active plans are "Reaction prediction (`mm-predict`)" and
+"Wildcard atoms and attachment points", below. The `mm-qm` plans after
+them are done.
 
 The completed plans are in git history. Their decision records explain
 why the code is shaped as it is. Read the relevant part before you
@@ -193,6 +195,356 @@ README examples run as doctests of `mm-bio`.
   any one-off check.
 - Decisions that the code does not show are recorded in the plan,
   with the reason.
+
+---
+
+## Active plan: reaction prediction (`mm-predict`)
+
+Status: design agreed on 2026-12-15. No code yet.
+
+### Goal
+
+Given the molecules in a flask (reactants in any order), the reagents
+and the conditions, return the possible products in order of
+likelihood, each with the reasons for its position. Give a cost to each
+step of a route.
+
+Today `Transform::run` returns every outcome with no order. An amide
+coupling on 1,2-diaminopropane gives the two amides as equal outcomes.
+A chemist expects the amide of the less hindered nitrogen (the NH₂ on
+the CH₂). `routes` returns routes by depth only.
+
+The plan also removes two pieces of API friction (steps 1 and 2).
+
+### Facts that shape the plan
+
+- The map numbers of an outcome are the positions of the atoms in the
+  input molecules. An outcome does not record which atom each template
+  class matched, so a rule cannot find "the atom of class 3".
+- The 13 named reactions in `crates/wasm/src/route.rs` are written in
+  the retrosynthetic direction. `Transform::reversed` of such a
+  transform is too general for prediction: the amide coupling gets the
+  reactant template `[N:3]`, which matches every nitrogen.
+- The scores of `mm_react::reactive_sites` are fitted to Mayr's N and
+  E. These are on a scale of log rate, so a difference of two scores of
+  one role has a meaning. The scores of the two roles have different
+  scales.
+- The site scores are wrong for some arenes (halogens, nitriles,
+  benzofuran). `mm_react::substituents` gives the textbook effect.
+- 46 files define their own function from SMILES to `Molecule`. 56
+  public functions return `Result<_, UnknownHydrogens>`, and 84 calls
+  of `expect` in library code state that the counts are known.
+- A molecule has an unknown hydrogen count only if it is built with
+  `Hydrogens::AsStated`, or if it has a transition metal with no stated
+  count. A molecule from SMILES always has known counts.
+
+### Decisions
+
+- **A1. A new crate, `mm-predict`.** It depends on `core`, `algo`,
+  `query`, `parse`, `react` and `rxn`. This replaces D2 of
+  `docs/reactions.md`, which put the rules in `mm-react`. `mm-react`
+  stays perception only, as its module docs state.
+- **A2. A checked molecule type in `mm-core`.** `CheckedMolecule` is an
+  owned newtype of `Molecule` in which the hydrogen count of each atom
+  is known. It implements `Deref<Target = Molecule>`.
+  `Molecule::checked(self)` makes one and returns `UnknownHydrogens`
+  otherwise. The functions that need the counts become methods of
+  `CheckedMolecule` or take `&CheckedMolecule`, and do not return a
+  `Result`. The methods of `Molecule` with the same names stay and call
+  them, so the other crates change later. `Molecule` itself does not
+  change: a rewrite of core to make every count known was rejected as
+  too large.
+- **A3. `smiles::molecule(&str) -> Result<CheckedMolecule, Error>`** in
+  `mm-parse`. `smiles::parse` stays for callers that need the `Smiles`
+  (title, classes, written order).
+- **A4. A transform runs on an unordered set.**
+  `Transform::run_unordered(&[&CheckedMolecule])` in `mm-rxn` tries
+  each assignment of distinct molecules to the reactant templates. It
+  removes equal outcomes across the assignments. A flask can hold more
+  molecules than the transform has templates. One molecule is not used
+  for two templates; a reaction of a molecule with itself needs the
+  molecule twice in the input.
+- **A5. An outcome records its match.** `Outcomes` yields an `Outcome`:
+  the `Reaction`, and for each class of a reactant template the input
+  molecule and the `AtomId` that it matched. `Transform::run` returns
+  the same type. This is the join between a transform and the facts of
+  `mm-react`, which name their atoms by id.
+- **A6. A rule is a transform, its requirements and its roles.**
+
+  ```rust
+  pub struct Rule {
+      name: &'static str,
+      forward: Transform,
+      /// The reagent roles and conditions that the reaction needs.
+      requires: Requirements,
+      /// The classes of the template atoms that the score uses.
+      sites: Sites,   // an enum: one variant for each kind of reaction
+  }
+  ```
+
+  `Sites` is an enum, for example `Substitution { nucleophile,
+  electrophile, leaving }`, `Addition { alkene carbons }`,
+  `AromaticSubstitution { carbon }`, `Reduction { carbon }`. Each
+  variant has its own score function. A rule has no free-form score
+  closure.
+- **A7. A template states what is possible. The score states what is
+  likely.** A forward template is general (each N–H nitrogen can be
+  acylated). It excludes only what the mechanism excludes. The facts of
+  `mm-react` put the poor sites low.
+- **A8. Forward templates are written by hand.** Each named reaction
+  has a forward and a retrosynthetic transform, its reagents and its
+  `Conditions`, in one table in `mm-predict`. The table of
+  `mm_wasm::route` moves there. A test runs each retrosynthetic
+  transform on an example product and checks that the forward rule
+  gives that product back from the reactants.
+- **A9. The score is an estimate of the log₁₀ of a relative rate.** It
+  is a sum of named terms (`Term { factor, value }`), so a prediction
+  can state its reasons. The terms:
+  - the score of the nucleophile site and of the electrophile site,
+    each multiplied by the range of its scale;
+  - a steric term from `Carbon::Saturated` substitution at the site and
+    at the atoms next to it (this term separates the two nitrogens of
+    1,2-diaminopropane);
+  - the leaving group, from the pKa of its conjugate acid;
+  - for an addition to an alkene, the `Polarity` and the π-site scores
+    (Markovnikov), with the sign reversed for a rule that states
+    anti-Markovnikov selectivity (hydroboration);
+  - for electrophilic aromatic substitution, the class from
+    `substituents` (`Directs`, `RingEffect`). The site score only
+    orders the positions of one class, and a steric term separates
+    ortho from para.
+  A score is comparable only between the outcomes of one flask.
+- **A10. A share for each outcome.** `share = 10^score / Σ 10^score`
+  over all outcomes of all rules that run. `predict` returns the
+  outcomes in order of share. `PredictOptions::min_share` removes the
+  small ones (default 0.01).
+- **A11. Chemoselectivity is competition between rules.** The reagents
+  and the conditions select the rules that run (`Requirements` matches
+  `ReagentRole` and `Conditions`). Sodium borohydride enables the
+  reduction of aldehydes and ketones. Lithium aluminium hydride also
+  enables the rules for esters and amides, through `HydrideStrength`.
+  Two sites of one rule compete through their scores.
+- **A12. The cost of a step comes from prediction.** `mm-rxn` gets a
+  trait `StepCost { fn cost(&self, step: &Reaction) -> Option<Cost> }`.
+  `None` means that the step is not feasible. `routes` becomes a
+  best-first search on the sum of the costs, and a route records its
+  cost. `mm-predict` implements the trait: it runs the forward rule on
+  the reactants of the step, and the cost is `1 − ln(share)` of the
+  wanted product. A step whose wanted product is not predicted has no
+  cost. A source with no cost model (a `ReactionLibrary`) has cost 1
+  for each step, which gives the order of today.
+
+### API
+
+```rust
+pub struct Flask<'a> {
+    pub molecules: &'a [&'a CheckedMolecule],
+    pub reagents: &'a [&'a CheckedMolecule],
+    pub conditions: Conditions,
+}
+
+pub struct Prediction {
+    pub reaction: Reaction,
+    pub rule: &'static str,
+    pub score: f64,
+    pub share: f64,
+    pub terms: Vec<Term>,
+}
+
+pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> Vec<Prediction>;
+```
+
+`predict` has no error: the checked type removes the only one.
+
+### Steps
+
+Each step is one or more commits.
+
+1. **`CheckedMolecule` and `smiles::molecule`** (A2, A3). Migrate
+   `mm-core` (canonical ranking, possible stereo), `mm-query`
+   (`Target::new`), the canonical SMILES writer, `mm-rxn` (`Species`,
+   `Transform::run`, `Stock`, `routes`) and `mm-react` (`Reactant`,
+   `reagent`). The signatures of `standardise`, `algo` and `bio` (31 of
+   the 56) stay.
+2. **Remove the local SMILES helpers** in the tests of the migrated
+   crates, then in the others where the change is one line.
+3. **`Outcome` and `run_unordered`** in `mm-rxn` (A4, A5).
+4. **`mm-predict` with one rule**: amide coupling, `Flask`, `predict`,
+   the nucleophile and steric terms. Acceptance: 1,2-diaminopropane
+   gives the amide of the CH₂ nitrogen first.
+5. **The 13 named reactions** as rules (A8), with the round-trip test.
+   The wasm module uses the table of `mm-predict`.
+6. **Textbook reactions** that use the other facts: addition of HBr to
+   an alkene, hydroboration–oxidation, bromination and nitration of an
+   arene, SN2 against E2, NaBH₄ against LiAlH₄.
+7. **Route cost** (A12): `StepCost`, best-first `routes`.
+8. **Validation** on USPTO (below), and the parameters adjusted once.
+9. **Surfaces**: `mm rxn predict`, a wasm export, the shares in the
+   "reactions" tab of the demo, the crate map and a README example.
+   Update D2 and the open items of `docs/reactions.md`.
+
+### Validation
+
+- **Hand cases.** `crates/predict/tests/data/cases.tsv`: about 5 rows
+  for each rule, each with the flask, the reagents and the expected
+  major product, and a source (a textbook page or a paper) where the
+  result is not obvious. The test checks the first prediction.
+- **USPTO.** A committed sample of about 500 atom-mapped reactions from
+  the USPTO set of Lowe (CC0), limited to the reaction classes that the
+  rules cover. A script selects the sample, as for the RDKit data. The
+  test records the top-1 and top-3 accuracy and fails if either
+  decreases. A list holds the known misses with their reasons.
+- A parameter is changed only if the hand cases still pass.
+
+### Open questions
+
+- The name of `CheckedMolecule`.
+- The weights of the terms of A9. The first values come from the
+  ranges of Mayr's scales. Step 8 can show that they need a fit.
+- How a reagent in the USPTO data (often a name or a mixture) maps to
+  `Requirements`. If many rows have no usable reagent, the test runs
+  each rule that the recorded product selects.
+- Protecting groups. A12 makes a step with a competing site costly, but
+  no rule proposes a protection.
+- Stereoselectivity (facial selectivity, E against Z) is not in this
+  plan.
+
+---
+
+## Active plan: wildcard atoms and attachment points
+
+Status: design agreed on 2026-12-15. No code yet. This is decision D11
+of `docs/reactions.md`. It starts after step 3 of the prediction plan,
+and its step 1 goes before step 4 of that plan, because it changes
+`Atom` for every crate.
+
+### Goal
+
+- `*`, `[*:1]` and `[1*]` in SMILES are atoms of a `Molecule`: read,
+  write, canonical form, hydrogen counts, aromaticity and substructure
+  search.
+- The work that needs them: Murcko scaffolds, RECAP and BRICS
+  fragmentation, the replacement of a core with the side chains
+  returned, and R-group decomposition.
+
+### Facts that shape the plan
+
+- Library code reads `Atom::element` 292 times: 115 comparisons with
+  `==` or `!=`, 46 `match` or `matches!`, and 65 calls of a property
+  (`symbol` 22, `atomic_number` 12).
+- Each property of `Element` is total: `atomic_weight() -> f64`,
+  `period() -> Period`. A wildcard has no true value for most of them.
+- `mm-parse` rejects `*` in SMILES (`ErrorKind::Wildcard`). SMARTS has
+  `*` as `AtomPrimitive::Any`. There is no CXSMILES reader.
+- RDKit writes `[1*]` (an isotope on the dummy atom) for BRICS and for
+  `ReplaceCore`, and `[*:1]` (an atom map) for R-group decomposition.
+  RECAP and BRICS in RDKit are tables of reaction SMARTS with `*` in
+  the products.
+- `Transform` copies an atom that no template matches without change.
+
+### Decisions
+
+- **B1. A wildcard is an atom with its own kind.** `Atom::element`
+  becomes `Atom::kind: AtomKind`, with `AtomKind::Element(Element)` and
+  `AtomKind::Wildcard`. `Atom::element()` returns `Option<Element>`.
+  `Element` does not change and stays a set of real elements.
+
+  Rejected: `Element::Wildcard`, as in RDKit. It needs a false value
+  for each property, and each `_ =>` arm of a `match` accepts it with
+  no check. Rejected: attachment points beside the molecule. Stereo,
+  canonical ranking, layout, drawing and the SMILES writer already
+  handle atoms, and each needs a special case for an attachment point
+  that is not an atom (`Neighbour` needs a new variant).
+- **B2. A wildcard has no valences.** Its hydrogen count is never
+  inferred: it is 0 unless the source states it. It has no limit on its
+  bonds. It can have a charge, because SMILES permits `[*+]`.
+- **B3. Labels.** `[1*]` is the `isotope` field of the atom. `[*:1]` is
+  an atom class beside the molecule, as for every other atom. A
+  function that returns attachment points uses the isotope, as RDKit
+  does for BRICS, and `write_with_classes` writes the other form.
+- **B4. Each consumer decides once, at its boundary.**
+
+  | Crate | A wildcard atom |
+  |---|---|
+  | `core` canonical ranking | atomic number 0; the isotope separates labels |
+  | `core` Hückel, Kekulé | a ring with a wildcard is not aromatic; a wildcard with an aromatic bond is an error at first |
+  | `algo` CIP | lowest priority; compare with RDKit |
+  | `query` | `*` matches it, an element primitive does not, `[#0]` (new) matches only it |
+  | `parse` SMILES | read and written; `*` with no property has no brackets |
+  | `parse` Molfile | `R#` and `*` atoms: later |
+  | `layout`, `draw` | an atom with the label `*`, or `R1` for label 1 |
+  | `fingerprint` | atomic number 0, as RDKit |
+  | `descriptors` | weight 0 and `*` in the formula, as RDKit |
+  | `rxn` | permitted (B5) |
+  | `standardise` | permitted and not changed |
+  | `react`, `qm`, `sim`, `space` (conformers), `bio` | an error at the boundary (`Reactant::new`, the basis set, the force field) |
+
+- **B5. Transforms.** An attachment point of an input molecule goes
+  through a transform with no new code. D8 changes in one place: a
+  product template atom with no map that is written `*` makes a
+  wildcard atom, with the isotope that the template states. RDKit has
+  the same rule.
+- **B6. A new crate, `mm-fragment`,** above `mm-rxn`. RECAP and BRICS
+  are tables of RDKit's reaction SMARTS, in their own files with the
+  RDKit notice, run with `Transform`.
+- **B7. R-group decomposition starts small.** One core, with labelled
+  attachment points or with none (then each substituted core atom gets
+  a label). If the core has more than one match, the first match in
+  canonical order is used. RDKit selects a match by a score over the
+  whole set of molecules; the differences go in the list.
+- **B8. No CXSMILES in this plan.** Attachment points in CXSMILES need
+  a reader for the whole extension block. This is an open item.
+- **B9. This work does not change the valence table.** See "Hypervalent
+  halogens" below.
+
+### Steps
+
+1. **`AtomKind`** (B1). One mechanical commit with no change of
+   behaviour: no code makes a wildcard yet. Each crate of the last row
+   of B4 gets its error.
+2. **SMILES** read and write, the canonical form, hydrogen counts and
+   the aromaticity rule. A comparison with RDKit for canonical SMILES
+   with wildcards.
+3. **Search**: a target with wildcards, `[#0]`, and a `Query` made from
+   a molecule in which each wildcard is `*`.
+4. **Layout, drawing, fingerprints, descriptors**, each with rows in
+   its RDKit comparison.
+5. **Transforms** (B5), with rows in `transform_rdkit.rs`.
+6. **`mm-fragment`: Murcko scaffolds** and the generic framework.
+   These need no wildcard; they are here because of the crate.
+   Compare with `MurckoScaffold`.
+7. **`replace_core` and `replace_side_chains`**, with the side chains
+   returned with `[n*]`. Compare with `ReplaceCore` and
+   `ReplaceSidechains`.
+8. **RECAP, then BRICS.** Compare with `Recap` and `BRICS.BRICSDecompose`.
+9. **R-group decomposition** (B7). Compare with `rdRGroupDecomposition`.
+10. **Surfaces**: `mm fragment`, wasm exports, a demo tab, the crate
+    map and a README example. Update D8 and D11 of `docs/reactions.md`
+    and "The model that everything builds on" above.
+
+### Hypervalent halogens
+
+`Element::normal_valences` gives each halogen the valence 1 only, as
+the OpenSMILES organic subset does. `Transform` uses the same table as
+a limit, so it refuses a neutral iodine with five bonds (the periodate
+row in `crates/standardise/tests/rdkit.rs`).
+
+The table has two uses that need different values: the inference of
+hydrogens, and the limit on bonds. The fix is a second table,
+`Element::allowed_valences` (1, 3, 5 and 7 for chlorine, bromine and
+iodine), used only for the limit. The inference does not change, so no
+SMILES reads differently. This is one small commit with no dependence
+on wildcards. It is not a step of this plan.
+
+### Open questions
+
+- The CIP priority of a wildcard, and of two wildcards with different
+  labels.
+- Whether a wildcard in an aromatic ring (`c1cc*cc1`) is needed. RDKit
+  reads it.
+- Whether `descriptors` should return an error for a wildcard and not
+  follow RDKit.
+- BRICS has a build direction (`BRICSBuild`). It is not in this plan.
 
 ---
 
@@ -839,12 +1191,13 @@ operations, and the search for a synthesis route. Its last three
 sections list the changes to the plan, what was checked, and the open
 items.
 
-Not done, and each needs its own plan: wildcard atoms and attachment
-points, and the work that needs them (Murcko scaffolds, BRICS and RECAP
-fragmentation, R-group decomposition, replace a core and return the side
-chains); a cost for the steps of a route; reaction prediction, which
-uses the facts that `mm-react` finds and makes its products with
-`Transform`.
+Two plans above continue this work. "Reaction prediction
+(`mm-predict`)" covers prediction and the cost of a route step.
+"Wildcard atoms and attachment points" covers wildcard atoms, Murcko
+scaffolds, BRICS and RECAP fragmentation, R-group decomposition, and
+the replacement of a core with the side chains returned. The second
+plan also records the fix for hypervalent halogens, which is separate
+work.
 
 The normalisation rules of `mm-standardise` are now transforms
 (2026-12-15). `normalise` reads RDKit's reaction SMARTS with
