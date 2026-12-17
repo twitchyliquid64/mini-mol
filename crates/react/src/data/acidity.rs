@@ -197,6 +197,21 @@ pub(crate) const ACIDS: &[Row<AcidClass>] = {
             2.12,
             "phosphoric acid (Evans)",
         ),
+        // Carbonic acid and the hydrogen carbonate ion come before the
+        // carboxylic acid, because the pattern of a carboxylic acid also
+        // matches them.
+        row(
+            CarbonicAcid,
+            "[OX2H1][CX3](=O)[OX2H1]",
+            6.35,
+            "carbonic acid (Evans)",
+        ),
+        row(
+            HydrogenCarbonate,
+            "[OX1-][CX3](=O)[OX2H1]",
+            10.33,
+            "hydrogen carbonate ion (Evans)",
+        ),
         row(
             CarboxylicAcid,
             "[CX3](=O)[OX2H1]",
@@ -499,6 +514,21 @@ pub(crate) const BASES: &[Row<BaseClass>] = {
         // Anions.
         row(Hydride, "[#1-]", 36.0, "hydrogen (Evans)"),
         row(Hydroxide, "[OX1H1-]", 14.0, "water (Evans)"),
+        // Either oxygen without a hydrogen of a carbonate or a hydrogen
+        // carbonate ion. These rows come before the carboxylate, because
+        // the pattern of a carboxylate also matches them.
+        row(
+            Carbonate,
+            "[OX1;$([O-][CX3](=O)[OX1-]),$(O=[CX3]([OX1-])[OX1-])]",
+            10.33,
+            "hydrogen carbonate ion (Evans)",
+        ),
+        row(
+            HydrogenCarbonate,
+            "[OX1;$([O-][CX3](=O)[OX2H1]),$(O=[CX3]([OX2H1])[OX1-])]",
+            6.35,
+            "carbonic acid (Evans)",
+        ),
         // Either oxygen of a carboxylate or a sulfonate. The two oxygens
         // are equivalent, although the input writes one with the charge.
         row(

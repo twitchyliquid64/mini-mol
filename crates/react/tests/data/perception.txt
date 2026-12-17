@@ -246,7 +246,7 @@ reagent: base (moderate); nucleophile (strong, hard); Brønsted acid (strong)
 ## lithium carbonate: [Li+].[Li+].[O-]C([O-])=O
 leaving: none
 acid: none
-base: O2 carboxylate 4.76
+base: O2 carbonate 10.33
 reagent: known as potassium carbonate; base (moderate)
 ## aspirin: CC(=O)Oc1ccccc1C(=O)O
 leaving: none

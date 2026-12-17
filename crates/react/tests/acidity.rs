@@ -49,6 +49,10 @@ const ACIDS: &[(&str, usize, AcidClass, f64)] = {
         ("CC(=O)O", 3, CarboxylicAcid, 4.76),
         // Formic acid, 3.77 (Evans).
         ("OC=O", 0, CarboxylicAcid, 3.77),
+        // Carbonic acid, 6.35 (Evans).
+        ("OC(=O)O", 0, CarbonicAcid, 6.35),
+        // The hydrogen carbonate ion, 10.33 (Evans).
+        ("OC(=O)[O-]", 0, HydrogenCarbonate, 10.33),
         // Benzoic acid, 4.2 (Evans).
         ("OC(=O)c1ccccc1", 0, CarboxylicAcid, 4.2),
         // Chloroacetic acid, 2.86 (Evans).
@@ -252,6 +256,8 @@ fn the_strongest_base_is_on_the_expected_atom() {
         ("[OH-]", 0, Hydroxide),
         ("CC(=O)[O-]", 2, Carboxylate),
         ("[O-]c1ccccc1", 0, Phenoxide),
+        ("OC(=O)[O-].[Na+]", 2, HydrogenCarbonate),
+        ("[O-]C(=O)[O-]", 0, Carbonate),
         ("CC(C)[N-]C(C)C", 3, AmideIon),
         ("CCCC[Li]", 3, Carbanion),
         ("C[Mg]Br", 0, Carbanion),
@@ -299,6 +305,8 @@ fn the_conjugate_acid_of_each_base_is_an_acid_with_the_same_pka() {
     let pairs = [
         ("CC[O-]", "CCO"),
         ("CC(=O)[O-]", "CC(=O)O"),
+        ("OC(=O)[O-]", "OC(=O)O"),
+        ("[O-]C(=O)[O-]", "OC(=O)[O-]"),
         ("[O-]c1ccccc1", "Oc1ccccc1"),
         ("CC[S-]", "CCS"),
         ("[F-]", "F"),
@@ -387,6 +395,14 @@ fn the_reaction_goes_to_the_side_of_the_weaker_acid() {
         ("[OH-]", "Oc1ccccc1", true),
         // Hydroxide and ethanol: water (14.0) and ethanol (15.5).
         ("[OH-]", "CCO", false),
+        // Hydrogen carbonate and acetic acid: carbonic acid (6.35) and
+        // acetic acid (4.76).
+        ("OC(=O)[O-]", "CC(=O)O", true),
+        // Hydrogen carbonate and phenol: carbonic acid (6.35) and phenol
+        // (9.95).
+        ("OC(=O)[O-]", "Oc1ccccc1", false),
+        // Carbonate and phenol: hydrogen carbonate (10.33) and phenol.
+        ("[O-]C(=O)[O-]", "Oc1ccccc1", true),
         // Acetate and hydrogen chloride.
         ("CC(=O)[O-]", "Cl", true),
         // Triethylamine and acetic acid.

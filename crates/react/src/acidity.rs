@@ -24,6 +24,10 @@ pub enum AcidClass {
     SulfonicAcid,
     /// An O–H of phosphoric acid or of a phosphate or phosphonate ester.
     PhosphoricAcid,
+    /// An O–H of carbonic acid, H₂CO₃.
+    CarbonicAcid,
+    /// The O–H of the hydrogen carbonate ion, HCO₃⁻.
+    HydrogenCarbonate,
     /// The O–H of a carboxylic acid.
     CarboxylicAcid,
     /// The O–H of a phenol.
@@ -161,6 +165,8 @@ impl AcidClass {
             AcidClass::PeroxyAcid => "peroxy acid",
             AcidClass::SulfonicAcid => "sulfonic acid",
             AcidClass::PhosphoricAcid => "phosphoric acid",
+            AcidClass::CarbonicAcid => "carbonic acid",
+            AcidClass::HydrogenCarbonate => "hydrogen carbonate",
             AcidClass::CarboxylicAcid => "carboxylic acid",
             AcidClass::Phenol => "phenol",
             AcidClass::HydroxamicAcid => "hydroxamic acid",
@@ -234,6 +240,11 @@ pub enum BaseClass {
     Hydride,
     /// The hydroxide ion, HO⁻.
     Hydroxide,
+    /// An oxygen of the carbonate ion, CO₃²⁻.
+    Carbonate,
+    /// An oxygen of the hydrogen carbonate ion, HCO₃⁻, that has no
+    /// hydrogen.
+    HydrogenCarbonate,
     /// An oxygen of a carboxylate ion.
     Carboxylate,
     /// An oxygen of a sulfonate ion.
@@ -330,6 +341,8 @@ impl BaseClass {
         match self {
             BaseClass::Hydride => "hydride",
             BaseClass::Hydroxide => "hydroxide",
+            BaseClass::Carbonate => "carbonate",
+            BaseClass::HydrogenCarbonate => "hydrogen carbonate",
             BaseClass::Carboxylate => "carboxylate",
             BaseClass::Sulfonate => "sulfonate",
             BaseClass::Phenoxide => "phenoxide",
