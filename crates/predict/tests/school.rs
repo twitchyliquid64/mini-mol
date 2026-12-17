@@ -64,7 +64,7 @@ fn the_first_prediction_of_each_flask_is_the_school_product() {
         .lines()
         .filter(|line| !line.starts_with('#') && !line.is_empty())
         .collect();
-    assert_eq!(rows.len(), 57);
+    assert_eq!(rows.len(), 67);
     let failures: Vec<String> = rows
         .iter()
         .filter_map(|line| {

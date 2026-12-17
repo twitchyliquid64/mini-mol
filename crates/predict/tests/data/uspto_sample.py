@@ -95,6 +95,13 @@ RULES = [
     ("Friedel–Crafts alkylation", r"[cH:1].[CX4:2][Cl,Br]>>[c:1]-[C:2]"),
     ("Friedel–Crafts acylation", r"[cH:1].[CX3:2](=[O:3])Cl>>[c:1]-[C:2]=[O:3]"),
     ("reaction with an alkali metal", r"[OX2;!H0:1].[Li,Na,K;+0:2]>>[-:1].[+:2]"),
+    ("imine formation", r"[#6:4][CX3;!$(C[!#6;!#1]):1]=[O].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]>>[#6:4][C:1]=[N:3]"),
+    ("nitrile hydrolysis", r"[#6:3][C:1]#[N]>>[#6:3][C:1](=O)-O"),
+    ("amide hydrolysis", r"[#6:3][C:1](=[O:2])!@[NX3]>>[#6:3][C:1](=[O:2])-O"),
+    ("nitrile reduction", r"[#6:3][C:1]#[N:2]>>[#6:3][C:1]-[N:2]"),
+    ("aromatic chlorination", r"[cH:1].[Cl:2][Cl]>>[c:1]-[Cl:2]"),
+    ("alkyne hydrogenation", r"[C:1]#[C:2]>>[C:1]-[C:2]"),
+    ("Grignard carboxylation", r"[O:1]=[C:2]=[O:3].[#6:4][Mg]>>[O:1]=[C:2](-[O:3])-[#6:4]"),
 ]
 
 

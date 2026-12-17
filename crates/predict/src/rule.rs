@@ -165,6 +165,13 @@ pub enum Sites {
         /// The class of the halogen atom that bonds to the carbon.
         halogen: u32,
     },
+    /// A reaction that is a fast equilibrium, such as the formation of an
+    /// imine. The term is the fixed term of a fast equilibrium.
+    Equilibrium,
+    /// A reaction that needs a long time at a high temperature, such as the
+    /// hydrolysis of a nitrile or an amide. The term is a fixed term for
+    /// the forcing conditions.
+    Forcing,
     /// An acid gives a hydrogen to a base of another molecule. The terms
     /// are the difference between the pKa values and a fixed term for a
     /// fast equilibrium. The score rejects an outcome in which an atom is
@@ -199,7 +206,7 @@ impl Sites {
             | Sites::AromaticSubstitution { carbon }
             | Sites::CrossCoupling { carbon }
             | Sites::Reduction { carbon } => vec![carbon],
-            Sites::Unscored => Vec::new(),
+            Sites::Equilibrium | Sites::Forcing | Sites::Unscored => Vec::new(),
         }
     }
 }

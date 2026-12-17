@@ -66,6 +66,10 @@
 //! - for a radical halogenation, the stability of the radical for the
 //!   halogen, the number of hydrogens on the carbon, and a fixed term of
 //!   −8 for the light that the chain needs;
+//! - for an imine formation, the fixed term of −10 for a fast equilibrium,
+//!   as for a proton transfer;
+//! - for the hydrolysis of a nitrile or an amide, a fixed term of −6 for
+//!   the forcing conditions;
 //! - for a proton transfer, the difference between the pKa values of
 //!   [`mm_react::acidity`], and a fixed term of −10 for a fast
 //!   equilibrium. By the Curtin–Hammett principle, a slower reaction that

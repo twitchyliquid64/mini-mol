@@ -92,12 +92,17 @@ pub enum Factor {
     /// fraction is for equal amounts of the acid and the base. It is close
     /// to 1, and the term close to 0, when the difference is more than 2.
     PkaDifference,
-    /// A proton transfer is a fast equilibrium. By the Curtin–Hammett
-    /// principle, a slower reaction that does not go back decides the
-    /// product. The term has the fixed value −10. It puts
-    /// a proton transfer below the outcomes of the other rules, so that a
-    /// proton transfer is first only when no other rule applies.
+    /// A proton transfer or an imine formation is a fast equilibrium. By the
+    /// Curtin–Hammett principle, a slower reaction that does not go back
+    /// decides the product. The term has the fixed value −10. It puts the
+    /// equilibrium below the outcomes of the other rules, so that it is
+    /// first only when no other rule applies.
     FastEquilibrium,
+    /// The reaction needs a long time at a high temperature
+    /// ([`Sites::Forcing`]). The term has the fixed value −6. It puts the
+    /// reaction below a reaction at room temperature with the same reagents,
+    /// such as a Boc deprotection, and below a Fischer esterification.
+    Forcing,
     /// The stability of the carbocation that forms when the OH of an
     /// alcohol leaves (E1). A tertiary carbocation has the term −2.
     Carbocation,
@@ -136,6 +141,7 @@ impl Factor {
             Factor::HydrideDonor => "hydride donor",
             Factor::PkaDifference => "pKa difference",
             Factor::FastEquilibrium => "fast equilibrium",
+            Factor::Forcing => "forcing conditions",
             Factor::Carbocation => "carbocation",
             Factor::RadicalStability => "radical stability",
             Factor::Hydrogens => "hydrogens",
@@ -196,6 +202,10 @@ const FAST_EQUILIBRIUM: f64 = -10.0;
 /// ([`Factor::Light`]). It is lower than the score of most outcomes of the
 /// ionic rules, and higher than that of a proton transfer.
 const LIGHT: f64 = -8.0;
+
+/// The term of a reaction that needs forcing conditions
+/// ([`Factor::Forcing`]).
+const FORCING: f64 = -6.0;
 
 /// The values of the terms at their reference sites. A term is its value
 /// minus the value at its reference site, so it is 0 at that site.
@@ -332,6 +342,8 @@ pub(crate) fn terms(
             return proton_transfer_terms(perceived, at(acid), at(base));
         }
         Sites::Unscored => vec![term(Factor::NoRateModel, 0.0)],
+        Sites::Equilibrium => vec![term(Factor::FastEquilibrium, FAST_EQUILIBRIUM)],
+        Sites::Forcing => vec![term(Factor::Forcing, FORCING)],
         Sites::Dehydration { carbon, beta } => {
             let (carbon, beta) = (at(carbon), at(beta));
             let molecule = molecules[carbon.molecule];

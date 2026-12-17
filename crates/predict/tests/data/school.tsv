@@ -25,6 +25,7 @@ alkene hydration	C=C O	OS(=O)(=O)O	CCO	ethene and steam give ethanol
 alkene hydration	C=CC O	OS(=O)(=O)O	CC(C)O	Markovnikov hydration
 dihydroxylation	C=CC	[K+].[O-][Mn](=O)(=O)=O	CC(O)CO	cold dilute permanganate gives a diol
 epoxidation	C=CC	OOC(=O)c1cccc(Cl)c1	CC1CO1	a peroxy acid gives an epoxide
+alkyne hydrogenation	CC#C	[H][H]	CCC	an alkyne and hydrogen give an alkane
 # Alcohols.
 oxidation to a carboxylic acid	CCO	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	CC(=O)O	a primary alcohol and acidified dichromate under reflux
 oxidation to an aldehyde	CCCO	[O-][Cr](=O)(=O)Cl.c1cc[nH+]cc1	CCC=O	a mild oxidant stops at the aldehyde
@@ -47,6 +48,11 @@ carbonyl reduction	CC=O	[BH4-].[Na+]	CCO	sodium borohydride reduces an aldehyde
 carbonyl reduction	CC(C)=O	[BH4-].[Na+]	CC(C)O	sodium borohydride reduces a ketone
 cyanohydrin formation	CC=O C#N	-	CC(O)C#N	hydrogen cyanide adds to an aldehyde
 Grignard addition	CC=O C[Mg]Br	-	CC(C)O	a Grignard reagent and an aldehyde give a secondary alcohol
+imine formation	CC=O CCN	-	CC=NCC	an aldehyde and a primary amine give an imine
+imine formation	CC(C)=O NNc1ccc(cc1[N+](=O)[O-])[N+](=O)[O-]	-	CC(C)=NNc1ccc(cc1[N+](=O)[O-])[N+](=O)[O-]	Brady's reagent gives a 2,4-dinitrophenylhydrazone
+imine formation	CC=O NO	-	CC=NO	hydroxylamine gives an oxime
+reductive amination	CC=O CCN	[BH3-]C#N.[Na+]	CCNCC	with a reductant the imine is reduced; the imine is not the product
+Grignard carboxylation	O=C=O C[Mg]Br	-	CC(=O)O	a Grignard reagent and carbon dioxide give a carboxylic acid
 # Carboxylic acids and their derivatives.
 Fischer esterification	CC(=O)O CCO	OS(=O)(=O)O	CCOC(C)=O	an acid and an alcohol with an acid catalyst give an ester
 Fischer esterification	CC(=O)O CC(C)O	OS(=O)(=O)O	CC(=O)OC(C)C	a secondary alcohol is esterified, not dehydrated
@@ -57,6 +63,9 @@ N-acylation	CC(=O)Cl N	-	CC(N)=O	an acyl chloride and ammonia give an amide
 N-acylation	CC(=O)Cl CCN	-	CCNC(C)=O	an acyl chloride and an amine give an N-substituted amide
 O-acylation	CC(=O)Cl O	-	CC(=O)O	an acyl chloride and water give a carboxylic acid
 O-acylation	CC(=O)OC(C)=O O=C(O)c1ccccc1O	-	CC(=O)Oc1ccccc1C(=O)O	ethanoic anhydride and salicylic acid give aspirin
+nitrile hydrolysis	CCC#N	Cl	CCC(=O)O	a nitrile is hydrolysed by hot acid
+amide hydrolysis	CC(N)=O	Cl	CC(=O)O	an amide is hydrolysed by hot acid
+nitrile reduction	CCC#N	[Li+].[AlH4-]	CCCN	lithium aluminium hydride reduces a nitrile to an amine
 # Arenes.
 aromatic nitration	c1ccccc1 O[N+](=O)[O-]	OS(=O)(=O)O	O=[N+]([O-])c1ccccc1	benzene and nitric acid with sulfuric acid
 aromatic bromination	c1ccccc1 BrBr	Br[Fe](Br)Br	Brc1ccccc1	benzene and bromine with a halogen carrier
@@ -64,3 +73,4 @@ aromatic bromination	Oc1ccccc1 BrBr	-	Oc1ccc(Br)cc1	phenol reacts with bromine w
 Friedel–Crafts alkylation	c1ccccc1 CCl	Cl[Al](Cl)Cl	Cc1ccccc1	benzene and chloromethane with aluminium chloride
 Friedel–Crafts acylation	c1ccccc1 CC(=O)Cl	Cl[Al](Cl)Cl	CC(=O)c1ccccc1	benzene and ethanoyl chloride with aluminium chloride
 nitro reduction	O=[N+]([O-])c1ccccc1	[H][H]	Nc1ccccc1	nitrobenzene is reduced to phenylamine
+aromatic chlorination	c1ccccc1 ClCl	Cl[Al](Cl)Cl	Clc1ccccc1	benzene and chlorine with a halogen carrier
