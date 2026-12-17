@@ -50,11 +50,14 @@ fn system_of_water() -> System {
 }
 
 /// Returns the energy in kcal/mol and the forces of `potential` at
-/// `positions`.
-fn energy_and_forces(potential: &mut impl Potential, positions: &[Point3]) -> (f64, Vec<Vec3>) {
+/// `positions`, or the error of the potential.
+fn energy_and_forces<P: Potential>(
+    potential: &mut P,
+    positions: &[Point3],
+) -> Result<(f64, Vec<Vec3>), P::Error> {
     let mut forces = vec![Vec3::ZERO; positions.len()];
-    let energy = potential.add_forces(positions, &mut forces);
-    (energy, forces)
+    let energy = potential.add_forces(positions, &mut forces)?;
+    Ok((energy, forces))
 }
 
 #[test]
@@ -64,7 +67,7 @@ fn the_energy_is_the_hartree_fock_energy_in_kcal_per_mol() {
     let options = HfOptions::default();
     let system = System::new(all_atom).unwrap();
     let mut potential = HartreeFockPotential::new(system.clone(), &options).unwrap();
-    let (energy, _) = energy_and_forces(&mut potential, positions.as_slice());
+    let (energy, _) = energy_and_forces(&mut potential, positions.as_slice()).unwrap();
     let found = calculate(system, &options).unwrap().hartree_fock;
     assert!((energy - found.energy * HARTREE_IN_KCAL_PER_MOL).abs() < 1e-5);
     assert!(potential.last().is_some());
@@ -76,7 +79,7 @@ fn the_forces_sum_to_zero_and_agree_with_a_small_movement() {
     let all_atom = AllAtom::new(Conformer::new(&water, &positions).unwrap()).unwrap();
     let mut potential =
         HartreeFockPotential::new(System::new(all_atom).unwrap(), &HfOptions::default()).unwrap();
-    let (energy, forces) = energy_and_forces(&mut potential, positions.as_slice());
+    let (energy, forces) = energy_and_forces(&mut potential, positions.as_slice()).unwrap();
     // A translation does not change the energy, so the forces sum to zero.
     let total = forces.iter().fold(Vec3::ZERO, |sum, &force| sum + force);
     assert!(total.length() < 1e-3, "{total:?}");
@@ -98,8 +101,8 @@ fn the_forces_sum_to_zero_and_agree_with_a_small_movement() {
             .map(|(&point, &force)| point + force * scale)
             .collect()
     };
-    let (along, _) = energy_and_forces(&mut potential, &moved(1.0));
-    let (against, _) = energy_and_forces(&mut potential, &moved(-1.0));
+    let (along, _) = energy_and_forces(&mut potential, &moved(1.0)).unwrap();
+    let (against, _) = energy_and_forces(&mut potential, &moved(-1.0)).unwrap();
     let expected = -2.0 * length * 1e-4;
     assert!(
         ((along - against) - expected).abs() < 1e-3 * expected.abs(),
@@ -143,19 +146,21 @@ fn hydrogen_after_a_push(method: MethodChoice) -> (f64, f64) {
         ..HfOptions::default()
     };
     let potential = HartreeFockPotential::new(system, &options).unwrap();
-    let mut dynamics = Dynamics::new(potential, all_atom);
-    dynamics.move_atoms(|_, velocities, masses| {
-        // ½ m v² is 75 kcal/mol for each atom. One kcal/mol per atomic
-        // mass unit is 4.184 × 10⁻⁴ Å²/fs².
-        for ((velocity, &mass), sign) in velocities.iter_mut().zip(masses).zip([-1.0, 1.0]) {
-            *velocity = Vec3::new(sign * (2.0 * 75.0 * 4.184e-4 / mass).sqrt(), 0.0, 0.0);
-        }
-    });
+    let mut dynamics = Dynamics::new(potential, all_atom).unwrap();
+    dynamics
+        .move_atoms(|_, velocities, masses| {
+            // ½ m v² is 75 kcal/mol for each atom. One kcal/mol per atomic
+            // mass unit is 4.184 × 10⁻⁴ Å²/fs².
+            for ((velocity, &mass), sign) in velocities.iter_mut().zip(masses).zip([-1.0, 1.0]) {
+                *velocity = Vec3::new(sign * (2.0 * 75.0 * 4.184e-4 / mass).sqrt(), 0.0, 0.0);
+            }
+        })
+        .unwrap();
     let initial = dynamics.total_energy();
     let mut drift: f64 = 0.0;
     // The atoms move fast, so the time step is short: 800 steps of 0.05 fs.
     for _ in 0..800 {
-        VelocityVerlet.step(&mut dynamics, 0.05);
+        VelocityVerlet.step(&mut dynamics, 0.05).unwrap();
         drift = drift.max((dynamics.total_energy() - initial).abs());
     }
     let positions = dynamics.positions().unwrap();
@@ -194,33 +199,28 @@ fn the_potential_needs_a_basis_for_every_element() {
 }
 
 #[test]
-fn the_failure_gives_the_calculation_that_failed_and_the_reason() {
+fn the_error_gives_the_calculation_that_failed_and_the_reason() {
     let (water, positions) = (water(), water_positions());
     let all_atom = AllAtom::new(Conformer::new(&water, &positions).unwrap()).unwrap();
     let system = System::new(all_atom).unwrap();
     let mut potential = HartreeFockPotential::new(system.clone(), &HfOptions::default()).unwrap();
-    let (energy, _) = energy_and_forces(&mut potential, positions.as_slice());
-    assert!(energy.is_finite());
-    assert_eq!(potential.failure(), None);
 
     // The two hydrogens at the same position.
     let [oxygen, hydrogen, _] = positions.as_slice() else {
         panic!()
     };
-    let (energy, forces) = energy_and_forces(&mut potential, &[*oxygen, *hydrogen, *hydrogen]);
-    assert!(energy.is_nan() && forces.iter().all(|force| force.x.is_nan()));
+    let failed = energy_and_forces(&mut potential, &[*oxygen, *hydrogen, *hydrogen]);
     assert!(matches!(
-        potential.failure(),
-        Some(PotentialFailure::Positions(FailureReason::NotComputed(
+        failed,
+        Err(PotentialFailure::Positions(FailureReason::NotComputed(
             NotComputed::Coincident { .. }
         )))
     ));
     assert!(potential.last().is_none());
 
     // The next call at a valid position succeeds again.
-    let (energy, _) = energy_and_forces(&mut potential, positions.as_slice());
+    let (energy, _) = energy_and_forces(&mut potential, positions.as_slice()).unwrap();
     assert!(energy.is_finite());
-    assert_eq!(potential.failure(), None);
 }
 
 #[test]

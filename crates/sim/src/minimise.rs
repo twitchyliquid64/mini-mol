@@ -1,6 +1,9 @@
 //! Energy minimisation.
 
+use std::convert::Infallible;
+
 use mm_space::{NotFinite, Point3, Positions, Vec3};
+use thiserror::Error;
 
 use crate::{Potential, System};
 
@@ -61,12 +64,12 @@ pub struct Minimised {
 /// struct Downhill;
 ///
 /// impl Minimiser for Downhill {
-///     fn step<P: Potential>(&mut self, system: &mut System<P>) {
+///     fn step<P: Potential>(&mut self, system: &mut System<P>) -> Result<(), P::Error> {
 ///         system.move_atoms(|points, forces| {
 ///             for (point, force) in points.iter_mut().zip(forces) {
 ///                 *point += *force * 1e-4;
 ///             }
-///         });
+///         })
 ///     }
 /// }
 ///
@@ -83,7 +86,33 @@ pub trait Minimiser {
     ///
     /// A step does not check the result. If the energy of the system is
     /// not finite, a further step does not make it finite.
-    fn step<P: Potential>(&mut self, system: &mut System<P>);
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the potential if a calculation fails. The
+    /// system then has the positions from before the failed move.
+    fn step<P: Potential>(&mut self, system: &mut System<P>) -> Result<(), P::Error>;
+}
+
+/// The error of [`minimise`] and [`minimise_with`].
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum MinimiseError<E> {
+    /// A calculation of the potential failed.
+    #[error("a calculation of the potential failed")]
+    Potential(#[source] E),
+    /// A final coordinate is infinite or NaN.
+    #[error(transparent)]
+    NotFinite(#[from] NotFinite),
+}
+
+impl From<MinimiseError<Infallible>> for NotFinite {
+    /// Returns the [`NotFinite`] of a minimisation with a potential that
+    /// cannot fail.
+    fn from(error: MinimiseError<Infallible>) -> NotFinite {
+        match error {
+            MinimiseError::NotFinite(not_finite) => not_finite,
+        }
+    }
 }
 
 /// Minimises the energy of `potential` from the positions `start` with
@@ -92,7 +121,9 @@ pub trait Minimiser {
 ///
 /// # Errors
 ///
-/// Returns [`NotFinite`] if a final coordinate is infinite or NaN.
+/// Returns [`MinimiseError::Potential`] if a calculation of the potential
+/// fails, and [`MinimiseError::NotFinite`] if a final coordinate is
+/// infinite or NaN.
 ///
 /// # Panics
 ///
@@ -102,7 +133,7 @@ pub fn minimise<P: Potential>(
     potential: P,
     start: &Positions,
     limits: Limits,
-) -> Result<Minimised, NotFinite> {
+) -> Result<Minimised, MinimiseError<P::Error>> {
     minimise_with(Fire::new(), potential, start, limits)
 }
 
@@ -129,7 +160,9 @@ pub fn minimise<P: Potential>(
 ///
 /// # Errors
 ///
-/// Returns [`NotFinite`] if a final coordinate is infinite or NaN.
+/// Returns [`MinimiseError::Potential`] if a calculation of the potential
+/// fails, and [`MinimiseError::NotFinite`] if a final coordinate is
+/// infinite or NaN.
 ///
 /// # Panics
 ///
@@ -140,10 +173,11 @@ pub fn minimise_with<M: Minimiser, P: Potential>(
     potential: P,
     start: &Positions,
     limits: Limits,
-) -> Result<Minimised, NotFinite> {
-    let mut run = Minimisation::with(minimiser, potential, start);
+) -> Result<Minimised, MinimiseError<P::Error>> {
+    let mut run =
+        Minimisation::with(minimiser, potential, start).map_err(MinimiseError::Potential)?;
     while run.energy().is_finite() && run.force() > limits.force && run.steps() < limits.steps {
-        run.step();
+        run.step().map_err(MinimiseError::Potential)?;
     }
     Ok(Minimised {
         positions: run.positions()?,
@@ -178,18 +212,18 @@ pub fn minimise_with<M: Minimiser, P: Potential>(
 /// let ethanol = add_hydrogens(Conformer::new(&ethanol, &positions).unwrap()).unwrap();
 /// let mut uff = Uff::assign(ethanol.all_atom()).unwrap();
 ///
-/// let mut fire = Minimisation::new(&mut uff, ethanol.positions());
+/// let mut fire = Minimisation::new(&mut uff, ethanol.positions()).unwrap();
 /// let start = fire.energy();
 /// while fire.force() > 0.1 {
-///     fire.step();
+///     fire.step().unwrap();
 /// }
 /// assert!(fire.energy() < start);
 ///
 /// // The same with another method.
 /// let method = SteepestDescent::new();
-/// let mut descent = Minimisation::with(method, &mut uff, ethanol.positions());
+/// let mut descent = Minimisation::with(method, &mut uff, ethanol.positions()).unwrap();
 /// while descent.force() > 0.1 {
-///     descent.step();
+///     descent.step().unwrap();
 /// }
 /// assert!(descent.energy() < start);
 /// ```
@@ -205,11 +239,16 @@ impl<P: Potential> Minimisation<P> {
     /// with the FIRE method. Calculates the energy and the forces at
     /// `start`.
     ///
+    /// # Errors
+    ///
+    /// Returns the error of `potential` if the calculation at `start`
+    /// fails.
+    ///
     /// # Panics
     ///
     /// Panics if `start` is not for the same number of atoms as
     /// `potential`.
-    pub fn new(potential: P, start: &Positions) -> Minimisation<P> {
+    pub fn new(potential: P, start: &Positions) -> Result<Minimisation<P>, P::Error> {
         Minimisation::with(Fire::new(), potential, start)
     }
 }
@@ -219,16 +258,25 @@ impl<P: Potential, M: Minimiser> Minimisation<P, M> {
     /// with the method `minimiser`. Calculates the energy and the forces
     /// at `start`.
     ///
+    /// # Errors
+    ///
+    /// Returns the error of `potential` if the calculation at `start`
+    /// fails.
+    ///
     /// # Panics
     ///
     /// Panics if `start` is not for the same number of atoms as
     /// `potential`.
-    pub fn with(minimiser: M, potential: P, start: &Positions) -> Minimisation<P, M> {
-        Minimisation {
-            system: System::new(potential, start),
+    pub fn with(
+        minimiser: M,
+        potential: P,
+        start: &Positions,
+    ) -> Result<Minimisation<P, M>, P::Error> {
+        Ok(Minimisation {
+            system: System::new(potential, start)?,
             minimiser,
             steps: 0,
-        }
+        })
     }
 
     /// Moves the atoms one step, and calculates the energy and the forces
@@ -236,9 +284,16 @@ impl<P: Potential, M: Minimiser> Minimisation<P, M> {
     ///
     /// A step does not check the result. If the energy is not finite, a
     /// further step does not make it finite.
-    pub fn step(&mut self) {
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the potential if a calculation fails. The
+    /// positions are then those from before the failed move, and the
+    /// step does not count.
+    pub fn step(&mut self) -> Result<(), P::Error> {
+        self.minimiser.step(&mut self.system)?;
         self.steps += 1;
-        self.minimiser.step(&mut self.system);
+        Ok(())
     }
 
     /// Returns the system: the positions, the energy and the forces.
@@ -339,7 +394,7 @@ impl Default for Fire {
 }
 
 impl Minimiser for Fire {
-    fn step<P: Potential>(&mut self, system: &mut System<P>) {
+    fn step<P: Potential>(&mut self, system: &mut System<P>) -> Result<(), P::Error> {
         if self.velocity.len() != system.len() {
             *self = Fire::new();
             self.velocity.resize(system.len(), Vec3::ZERO);
@@ -380,7 +435,7 @@ impl Minimiser for Fire {
                 }
                 *point += moved;
             }
-        });
+        })
     }
 }
 
@@ -419,19 +474,19 @@ impl Default for SteepestDescent {
 }
 
 impl Minimiser for SteepestDescent {
-    fn step<P: Potential>(&mut self, system: &mut System<P>) {
+    fn step<P: Potential>(&mut self, system: &mut System<P>) -> Result<(), P::Error> {
         let (energy, largest) = (system.energy(), system.largest_force());
         if largest.is_nan() || largest <= 0.0 {
             // Every force is zero or a force is NaN, so there is no
             // direction in which to move the atoms.
-            return;
+            return Ok(());
         }
         let scale = self.reach / largest;
         system.move_atoms(|points, forces| {
             for (point, force) in points.iter_mut().zip(forces) {
                 *point += *force * scale;
             }
-        });
+        })?;
         if system.energy() < energy {
             self.reach = (self.reach * 1.2).min(Self::LONGEST_REACH);
         } else {
@@ -439,6 +494,7 @@ impl Minimiser for SteepestDescent {
             system.revert();
             self.reach *= 0.5;
         }
+        Ok(())
     }
 }
 
@@ -463,13 +519,40 @@ mod tests {
     }
 
     impl Potential for Broken {
+        type Error = Infallible;
+
         fn atoms(&self) -> usize {
             1
         }
 
-        fn add_forces(&mut self, _: &[Point3], forces: &mut [Vec3]) -> f64 {
+        fn add_forces(&mut self, _: &[Point3], forces: &mut [Vec3]) -> Result<f64, Infallible> {
             forces[0] += self.force;
-            f64::NAN
+            Ok(f64::NAN)
+        }
+    }
+
+    /// The error of [`Failing`].
+    #[derive(Debug, Clone, PartialEq, thiserror::Error)]
+    #[error("the calculation failed")]
+    struct Failed;
+
+    /// A potential for one atom that pulls the atom along x, and fails
+    /// when the atom is at x > 0.05.
+    struct Failing;
+
+    impl Potential for Failing {
+        type Error = Failed;
+
+        fn atoms(&self) -> usize {
+            1
+        }
+
+        fn add_forces(&mut self, at: &[Point3], forces: &mut [Vec3]) -> Result<f64, Failed> {
+            if at[0].x > 0.05 {
+                return Err(Failed);
+            }
+            forces[0] += Vec3::new(1.0, 0.0, 0.0);
+            Ok(-at[0].x)
         }
     }
 
@@ -490,5 +573,24 @@ mod tests {
         let found = minimise(Broken { force: nan }, &one_atom(), Limits::default()).unwrap();
         assert!(!found.converged);
         assert!(found.force.is_nan());
+    }
+
+    #[test]
+    fn a_potential_that_fails_stops_the_minimisation_with_its_error() {
+        let found = minimise(Failing, &one_atom(), Limits::default());
+        assert_eq!(found, Err(MinimiseError::Potential(Failed)));
+    }
+
+    #[test]
+    fn a_failed_move_keeps_the_state_before_the_move() {
+        let mut system = System::new(Failing, &one_atom()).unwrap();
+        system.move_atoms(|points, _| points[0].x = 0.01).unwrap();
+        let (at, energy) = (system.points()[0], system.energy());
+        let failed = system.move_atoms(|points, _| points[0].x = 0.1);
+        assert_eq!(failed, Err(Failed));
+        assert_eq!((system.points()[0], system.energy()), (at, energy));
+        // A revert after a failed move changes nothing.
+        system.revert();
+        assert_eq!(system.points()[0], at);
     }
 }

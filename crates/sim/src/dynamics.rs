@@ -33,11 +33,16 @@ impl<P: Potential> Dynamics<P> {
     /// The mass of an atom is its isotope mass number if it has one, and
     /// otherwise the atomic weight of its element.
     ///
+    /// # Errors
+    ///
+    /// Returns the error of `potential` if the calculation at the
+    /// positions of `start` fails.
+    ///
     /// # Panics
     ///
     /// Panics if `potential` is not for the same number of atoms as
     /// `start`.
-    pub fn new(potential: P, start: AllAtom<'_>) -> Dynamics<P> {
+    pub fn new(potential: P, start: AllAtom<'_>) -> Result<Dynamics<P>, P::Error> {
         let masses = start
             .molecule()
             .atoms()
@@ -46,11 +51,11 @@ impl<P: Potential> Dynamics<P> {
                 None => start.element(atom.id()).atomic_weight(),
             })
             .collect();
-        Dynamics {
-            system: System::new(potential, start.positions()),
+        Ok(Dynamics {
+            system: System::new(potential, start.positions())?,
             masses,
             velocities: vec![Vec3::ZERO; start.len()],
-        }
+        })
     }
 
     /// Sets the velocity of every atom to a random value from the
@@ -99,12 +104,18 @@ impl<P: Potential> Dynamics<P> {
 
     /// Moves each atom by its velocity multiplied by `femtoseconds`, then
     /// calculates the energy and the forces at the new positions.
-    pub fn drift(&mut self, femtoseconds: f64) {
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the potential if the calculation at the new
+    /// positions fails. The atoms then stay at the positions from before
+    /// the move.
+    pub fn drift(&mut self, femtoseconds: f64) -> Result<(), P::Error> {
         self.move_atoms(|points, velocities, _| {
             for (point, velocity) in points.iter_mut().zip(velocities) {
                 *point += *velocity * femtoseconds;
             }
-        });
+        })
     }
 
     /// Moves the atoms, then calculates the energy and the forces at the
@@ -114,10 +125,19 @@ impl<P: Potential> Dynamics<P> {
     /// modify, and the masses. Use this method for an integrator that
     /// changes the velocities between two partial moves, such as
     /// [`Langevin`]. The potential is then evaluated once for the step.
-    pub fn move_atoms(&mut self, change: impl FnOnce(&mut [Point3], &mut [Vec3], &[f64])) {
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the potential if the calculation at the new
+    /// positions fails. The atoms then stay at the positions from before
+    /// the move, and the velocities keep the change.
+    pub fn move_atoms(
+        &mut self,
+        change: impl FnOnce(&mut [Point3], &mut [Vec3], &[f64]),
+    ) -> Result<(), P::Error> {
         let (velocities, masses) = (&mut self.velocities, &self.masses);
         self.system
-            .move_atoms(|points, _| change(points, velocities, masses));
+            .move_atoms(|points, _| change(points, velocities, masses))
     }
 
     /// Returns the system: the positions, the energy and the forces.
@@ -186,7 +206,16 @@ impl<P: Potential> Dynamics<P> {
 /// implement this trait. A [`Simulation`] then runs it.
 pub trait Integrator {
     /// Advances `dynamics` by one time step of `femtoseconds`.
-    fn step<P: Potential>(&mut self, dynamics: &mut Dynamics<P>, femtoseconds: f64);
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the potential if a calculation fails. The
+    /// step then stops, and the velocities can be from a part of the step.
+    fn step<P: Potential>(
+        &mut self,
+        dynamics: &mut Dynamics<P>,
+        femtoseconds: f64,
+    ) -> Result<(), P::Error>;
 }
 
 /// The velocity Verlet integrator.
@@ -203,10 +232,15 @@ pub trait Integrator {
 pub struct VelocityVerlet;
 
 impl Integrator for VelocityVerlet {
-    fn step<P: Potential>(&mut self, dynamics: &mut Dynamics<P>, femtoseconds: f64) {
+    fn step<P: Potential>(
+        &mut self,
+        dynamics: &mut Dynamics<P>,
+        femtoseconds: f64,
+    ) -> Result<(), P::Error> {
         dynamics.kick(0.5 * femtoseconds);
-        dynamics.drift(femtoseconds);
+        dynamics.drift(femtoseconds)?;
         dynamics.kick(0.5 * femtoseconds);
+        Ok(())
     }
 }
 
@@ -261,7 +295,11 @@ impl Langevin {
 }
 
 impl Integrator for Langevin {
-    fn step<P: Potential>(&mut self, dynamics: &mut Dynamics<P>, femtoseconds: f64) {
+    fn step<P: Potential>(
+        &mut self,
+        dynamics: &mut Dynamics<P>,
+        femtoseconds: f64,
+    ) -> Result<(), P::Error> {
         let half = 0.5 * femtoseconds;
         // The fraction of each velocity that remains after the friction.
         let kept = (-self.friction * femtoseconds).exp();
@@ -274,8 +312,9 @@ impl Integrator for Langevin {
                 *velocity = *velocity * kept + random.thermal(kelvin, mass) * added;
                 *point += *velocity * half;
             }
-        });
+        })?;
         dynamics.kick(half);
+        Ok(())
     }
 }
 
@@ -311,11 +350,16 @@ impl<P: Potential> Simulation<P> {
     /// The mass of an atom is its isotope mass number if it has one, and
     /// otherwise the atomic weight of its element.
     ///
+    /// # Errors
+    ///
+    /// Returns the error of `potential` if the calculation at the
+    /// positions of `start` fails.
+    ///
     /// # Panics
     ///
     /// Panics if `potential` is not for the same number of atoms as
     /// `start`.
-    pub fn new(potential: P, start: AllAtom<'_>) -> Simulation<P> {
+    pub fn new(potential: P, start: AllAtom<'_>) -> Result<Simulation<P>, P::Error> {
         Simulation::with(VelocityVerlet, potential, start)
     }
 }
@@ -325,16 +369,25 @@ impl<P: Potential, I: Integrator> Simulation<P, I> {
     /// with the integrator `integrator`. The atoms start at the positions
     /// of `start` with zero velocity.
     ///
+    /// # Errors
+    ///
+    /// Returns the error of `potential` if the calculation at the
+    /// positions of `start` fails.
+    ///
     /// # Panics
     ///
     /// Panics if `potential` is not for the same number of atoms as
     /// `start`.
-    pub fn with(integrator: I, potential: P, start: AllAtom<'_>) -> Simulation<P, I> {
-        Simulation {
-            dynamics: Dynamics::new(potential, start),
+    pub fn with(
+        integrator: I,
+        potential: P,
+        start: AllAtom<'_>,
+    ) -> Result<Simulation<P, I>, P::Error> {
+        Ok(Simulation {
+            dynamics: Dynamics::new(potential, start)?,
             integrator,
             time: 0.0,
-        }
+        })
     }
 
     /// Sets the velocity of every atom to a random value from the
@@ -346,17 +399,27 @@ impl<P: Potential, I: Integrator> Simulation<P, I> {
     }
 
     /// Advances the simulation by one time step of `femtoseconds`.
-    pub fn step(&mut self, femtoseconds: f64) {
-        self.integrator.step(&mut self.dynamics, femtoseconds);
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the potential if a calculation fails. The
+    /// time then does not advance. Do not continue the simulation: the
+    /// velocities can be from a part of the step.
+    pub fn step(&mut self, femtoseconds: f64) -> Result<(), P::Error> {
+        self.integrator.step(&mut self.dynamics, femtoseconds)?;
         self.time += femtoseconds;
+        Ok(())
     }
 
     /// Advances the simulation by `steps` time steps of `femtoseconds`
     /// each.
-    pub fn run(&mut self, steps: usize, femtoseconds: f64) {
-        for _ in 0..steps {
-            self.step(femtoseconds);
-        }
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the potential if a calculation fails, as
+    /// [`step`](Self::step) describes. The steps after it do not run.
+    pub fn run(&mut self, steps: usize, femtoseconds: f64) -> Result<(), P::Error> {
+        (0..steps).try_for_each(|_| self.step(femtoseconds))
     }
 
     /// Returns the positions, the velocities and the masses of the atoms.

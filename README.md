@@ -577,10 +577,10 @@ assert!(settled.converged && settled.energy < rough.total());
 
 // Run 0.1 ps of molecular dynamics at 300 K, with a time step of 0.5 fs.
 let start = ethanol.all_atom().with_positions(&settled.positions).unwrap();
-let mut simulation = Simulation::new(&mut uff, start);
+let mut simulation = Simulation::new(&mut uff, start).unwrap();
 simulation.heat(300.0, 42);
 let energy = simulation.total_energy();
-simulation.run(200, 0.5);
+simulation.run(200, 0.5).unwrap();
 assert!((simulation.total_energy() - energy).abs() < 0.1);
 
 // Check that the result is finite and is still a valid conformer of the molecule.
@@ -612,8 +612,8 @@ let settled = minimise_with(SteepestDescent::new(), &mut uff, decane.positions()
 // Run dynamics at a constant temperature of 300 K, with a friction of 0.01 per fs.
 let start = decane.all_atom().with_positions(&settled.positions).unwrap();
 let thermostat = Langevin::new(300.0, 0.01, 42);
-let mut simulation = Simulation::with(thermostat, &mut uff, start);
-simulation.run(200, 0.5);
+let mut simulation = Simulation::with(thermostat, &mut uff, start).unwrap();
+simulation.run(200, 0.5).unwrap();
 assert!(simulation.temperature() > 0.0);
 ```
 
@@ -665,7 +665,7 @@ let mut uff = Uff::assign(glycine.all_atom()).unwrap();
 // A pair term has the charges. A neighbour list selects the pairs.
 let charges = PointCharges::gasteiger(glycine.all_atom());
 let mut coulomb = Coulomb::new(&charges).over(Contacts::All.pairs(glycine.all_atom()));
-assert!(coulomb.energy(glycine.positions().as_slice()) < 0.0); // the two charged ends attract
+assert!(coulomb.energy(glycine.positions().as_slice()).unwrap() < 0.0); // the two charged ends attract
 let settled = minimise((&mut uff, &mut coulomb), glycine.positions(), Limits::default()).unwrap();
 assert!(Conformer::new(glycine.molecule(), &settled.positions).is_ok());
 ```

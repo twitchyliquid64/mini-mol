@@ -32,7 +32,9 @@ fn energies_are_the_ones_rdkit_gives() {
     let references = references();
     assert_eq!(references.len(), 25);
     for reference in &references {
-        let ours = assign(reference).energy(reference.positions.as_slice());
+        let ours = assign(reference)
+            .energy(reference.positions.as_slice())
+            .unwrap();
         let difference = (ours - reference.energy).abs();
         if AMIDES.contains(&reference.smiles.as_str()) {
             assert!(difference > 1.0, "{}", reference.smiles);
@@ -56,7 +58,8 @@ fn forces_are_the_ones_rdkit_gives() {
         }
         let mut uff = assign(&reference);
         let mut forces = vec![Vec3::ZERO; uff.atoms()];
-        uff.add_forces(reference.positions.as_slice(), &mut forces);
+        uff.add_forces(reference.positions.as_slice(), &mut forces)
+            .unwrap();
         for (force, gradient) in forces.iter().zip(&reference.gradient) {
             // A force is the negative of the gradient.
             let off = (*force + *gradient).length();
@@ -76,8 +79,8 @@ fn each_force_is_the_negative_gradient_of_the_energy() {
         let mut uff = assign(&reference);
         let at = reference.positions.as_slice().to_vec();
         let mut forces = vec![Vec3::ZERO; at.len()];
-        let energy = uff.add_forces(&at, &mut forces);
-        assert_eq!(energy, uff.energy(&at));
+        let energy = uff.add_forces(&at, &mut forces).unwrap();
+        assert_eq!(energy, uff.energy(&at).unwrap());
         assert!((energy - uff.terms(&at).total()).abs() < 1e-12);
         for atom in 0..at.len() {
             let axes = [[STEP, 0.0, 0.0], [0.0, STEP, 0.0], [0.0, 0.0, STEP]];
@@ -85,7 +88,7 @@ fn each_force_is_the_negative_gradient_of_the_energy() {
                 let (mut up, mut down) = (at.clone(), at.clone());
                 up[atom] += Vec3::from(axis);
                 down[atom] -= Vec3::from(axis);
-                (uff.energy(&up) - uff.energy(&down)) / (2.0 * STEP)
+                (uff.energy(&up).unwrap() - uff.energy(&down).unwrap()) / (2.0 * STEP)
             });
             let off = (forces[atom] + Vec3::from(slope)).length();
             assert!(

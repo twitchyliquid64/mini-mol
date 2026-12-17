@@ -27,80 +27,105 @@ pub(crate) const UNDEFINED: Vec3 = Vec3::new(f64::NAN, f64::NAN, f64::NAN);
 /// A force can be undefined, for example on two bonded atoms at the same
 /// position. An undefined force is NaN. [`minimise`](crate::minimise)
 /// then stops and does not report convergence.
+///
+/// A calculation of the energy can fail, for example an iteration that
+/// does not converge. The method then returns an [`Error`](Self::Error).
+/// A potential that always gives a value, such as [`Uff`](crate::Uff),
+/// has the error type [`Infallible`](std::convert::Infallible).
 pub trait Potential {
+    /// The error of a calculation that fails.
+    type Error: std::error::Error + Send + Sync + 'static;
+
     /// Returns the number of atoms that this potential is for.
     fn atoms(&self) -> usize;
 
     /// Returns the energy with the atoms at `positions`, and adds the
     /// force on each atom to the matching element of `forces`.
     ///
+    /// # Errors
+    ///
+    /// Returns [`Self::Error`] if the calculation fails. The values in
+    /// `forces` are then not specified.
+    ///
     /// # Panics
     ///
     /// Panics if the length of `positions` or `forces` is not equal to
     /// [`atoms`](Self::atoms).
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64;
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3])
+    -> Result<f64, Self::Error>;
 
     /// Returns the energy with the atoms at `positions`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Self::Error`] if the calculation fails.
     ///
     /// # Panics
     ///
     /// Panics if the length of `positions` is not equal to
     /// [`atoms`](Self::atoms).
-    fn energy(&mut self, positions: &[Point3]) -> f64 {
+    fn energy(&mut self, positions: &[Point3]) -> Result<f64, Self::Error> {
         let mut forces = vec![Vec3::ZERO; positions.len()];
         self.add_forces(positions, &mut forces)
     }
 }
 
 impl<P: Potential + ?Sized> Potential for &mut P {
+    type Error = P::Error;
+
     fn atoms(&self) -> usize {
         (**self).atoms()
     }
 
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> Result<f64, P::Error> {
         (**self).add_forces(positions, forces)
     }
 
-    fn energy(&mut self, positions: &[Point3]) -> f64 {
+    fn energy(&mut self, positions: &[Point3]) -> Result<f64, P::Error> {
         (**self).energy(positions)
     }
 }
 
 impl<P: Potential + ?Sized> Potential for Box<P> {
+    type Error = P::Error;
+
     fn atoms(&self) -> usize {
         (**self).atoms()
     }
 
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> Result<f64, P::Error> {
         (**self).add_forces(positions, forces)
     }
 
-    fn energy(&mut self, positions: &[Point3]) -> f64 {
+    fn energy(&mut self, positions: &[Point3]) -> Result<f64, P::Error> {
         (**self).energy(positions)
     }
 }
 
 /// The sum of two potentials for the same atoms. The energy is the sum
 /// of the two energies, and the force on each atom is the sum of the
-/// two forces.
+/// two forces. The two potentials have the same error type. If the first
+/// potential fails, the second does not run.
 ///
 /// # Panics
 ///
 /// Every method panics if the two potentials are for different numbers
 /// of atoms.
-impl<A: Potential, B: Potential> Potential for (A, B) {
+impl<A: Potential, B: Potential<Error = A::Error>> Potential for (A, B) {
+    type Error = A::Error;
+
     fn atoms(&self) -> usize {
         assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");
         self.0.atoms()
     }
 
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> Result<f64, A::Error> {
         assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");
-        self.0.add_forces(positions, forces) + self.1.add_forces(positions, forces)
+        Ok(self.0.add_forces(positions, forces)? + self.1.add_forces(positions, forces)?)
     }
 
-    fn energy(&mut self, positions: &[Point3]) -> f64 {
+    fn energy(&mut self, positions: &[Point3]) -> Result<f64, A::Error> {
         assert_eq!(self.0.atoms(), self.1.atoms(), "potentials for other atoms");
-        self.0.energy(positions) + self.1.energy(positions)
+        Ok(self.0.energy(positions)? + self.1.energy(positions)?)
     }
 }

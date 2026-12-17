@@ -125,15 +125,16 @@ fn each_force_is_the_negative_gradient_of_the_energy() {
         let mut coulomb = term.over(pairs);
         let at = molecule.positions.as_slice().to_vec();
         let mut forces = vec![Vec3::ZERO; at.len()];
-        let energy = coulomb.add_forces(&at, &mut forces);
-        assert_eq!(energy, coulomb.energy(&at));
+        let energy = coulomb.add_forces(&at, &mut forces).unwrap();
+        assert_eq!(energy, coulomb.energy(&at).unwrap());
         for atom in 0..at.len() {
             for axis in AXES {
                 let h = 1e-5;
                 let (mut up, mut down) = (at.clone(), at.clone());
                 up[atom] += axis * h;
                 down[atom] -= axis * h;
-                let slope = (coulomb.energy(&up) - coulomb.energy(&down)) / (2.0 * h);
+                let slope =
+                    (coulomb.energy(&up).unwrap() - coulomb.energy(&down).unwrap()) / (2.0 * h);
                 assert!(
                     (forces[atom].dot(axis) + slope).abs() < 1e-5,
                     "{smiles} atom {atom} screened {screened}"
@@ -163,14 +164,14 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
     let expected = COULOMB * charges.charge(a) * charges.charge(b) / all.distance(a, b);
     let pairs = Contacts::All.pairs(all);
     let mut coulomb = Coulomb::new(&charges).over(pairs.clone());
-    let energy = coulomb.energy(peroxide.positions.as_slice());
+    let energy = coulomb.energy(peroxide.positions.as_slice()).unwrap();
     assert!((energy - expected).abs() < 1e-9 && energy > 0.0);
 
     // In water, the energy is 80 times smaller.
     let mut in_water = Coulomb::new(&charges)
         .in_dielectric(80.0)
         .over(pairs.clone());
-    let wet = in_water.energy(peroxide.positions.as_slice());
+    let wet = in_water.energy(peroxide.positions.as_slice()).unwrap();
     assert!((wet - energy / 80.0).abs() < 1e-12);
 
     // In a medium whose permittivity is twice the distance, the energy
@@ -178,12 +179,12 @@ fn atoms_a_bond_or_two_apart_are_left_to_the_bonded_terms() {
     let mut screened = Coulomb::new(&charges)
         .in_distance_dielectric(2.0)
         .over(pairs);
-    let damped = screened.energy(peroxide.positions.as_slice());
+    let damped = screened.energy(peroxide.positions.as_slice()).unwrap();
     assert!((damped - energy / (2.0 * all.distance(a, b))).abs() < 1e-12);
 
     // The potential ignores pairs beyond the cutoff.
     let mut near = Coulomb::new(&charges).over(Contacts::Within(0.5).pairs(all));
-    assert_eq!(near.energy(peroxide.positions.as_slice()), 0.0);
+    assert_eq!(near.energy(peroxide.positions.as_slice()).unwrap(), 0.0);
     assert_eq!(coulomb.atoms(), 4);
 }
 
@@ -193,18 +194,18 @@ fn a_pair_of_potentials_adds_their_energies_and_forces() {
     let all = all_atom(&alanine);
     let (mut uff, mut coulomb) = (Uff::assign(all).unwrap(), gasteiger(all));
     let at = alanine.positions.as_slice();
-    let apart_energy = uff.energy(at) + coulomb.energy(at);
+    let apart_energy = uff.energy(at).unwrap() + coulomb.energy(at).unwrap();
 
     let mut forces = vec![Vec3::ZERO; at.len()];
     let mut apart = vec![Vec3::ZERO; at.len()];
-    uff.add_forces(at, &mut apart);
-    coulomb.add_forces(at, &mut apart);
+    uff.add_forces(at, &mut apart).unwrap();
+    coulomb.add_forces(at, &mut apart).unwrap();
     let atoms = uff.atoms();
     let mut both = (&mut uff, &mut coulomb);
     assert_eq!(both.atoms(), atoms);
-    assert_eq!(both.energy(at), apart_energy);
-    let energy = both.add_forces(at, &mut forces);
-    assert_eq!(energy, both.energy(at));
+    assert_eq!(both.energy(at).unwrap(), apart_energy);
+    let energy = both.add_forces(at, &mut forces).unwrap();
+    assert_eq!(energy, both.energy(at).unwrap());
     assert_eq!(forces, apart);
 
     // Minimising the sum lowers the energy, and the result is L-alanine.

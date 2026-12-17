@@ -32,8 +32,11 @@ fn ethane_minimises_to_the_uff_bond_lengths_and_angles() {
     let found = minimise(&mut uff, &ethane.positions, Limits::default()).unwrap();
     assert!(found.converged);
     assert!(found.force <= 0.01);
-    assert!(found.energy < uff.energy(ethane.positions.as_slice()));
-    assert_eq!(found.energy, uff.energy(found.positions.as_slice()));
+    assert!(found.energy < uff.energy(ethane.positions.as_slice()).unwrap());
+    assert_eq!(
+        found.energy,
+        uff.energy(found.positions.as_slice()).unwrap()
+    );
 
     let settled = Conformer::new(&ethane.molecule, &found.positions).unwrap();
     let ids: Vec<_> = ethane.molecule.atoms().map(|atom| atom.id()).collect();
@@ -60,9 +63,9 @@ fn a_minimisation_stepped_by_hand_matches_minimise() {
     };
     let found = minimise(&mut uff, &ethanol.positions, limits).unwrap();
 
-    let mut fire = Minimisation::new(&mut uff, &ethanol.positions);
+    let mut fire = Minimisation::new(&mut uff, &ethanol.positions).unwrap();
     while fire.steps() < found.steps {
-        fire.step();
+        fire.step().unwrap();
     }
     assert_eq!(fire.positions().unwrap(), found.positions);
     assert_eq!((fire.energy(), fire.force()), (found.energy, found.force));
@@ -90,10 +93,10 @@ fn steepest_descent_never_increases_the_energy() {
     let toluene = reference("Cc1ccccc1");
     let mut uff = Uff::assign(all_atom(&toluene)).unwrap();
     let method = SteepestDescent::new();
-    let mut descent = Minimisation::with(method, &mut uff, &toluene.positions);
+    let mut descent = Minimisation::with(method, &mut uff, &toluene.positions).unwrap();
     let mut energy = descent.energy();
     for _ in 0..200 {
-        descent.step();
+        descent.step().unwrap();
         assert!(descent.energy() <= energy);
         energy = descent.energy();
     }
@@ -135,9 +138,9 @@ fn heating_gives_the_centre_of_mass_no_velocity() {
             })
             / total
     };
-    let mut simulation = Simulation::new(&mut uff, all_atom(&ethanol));
+    let mut simulation = Simulation::new(&mut uff, all_atom(&ethanol)).unwrap();
     simulation.heat(300.0, 7);
-    simulation.run(200, 0.5);
+    simulation.run(200, 0.5).unwrap();
     let moved = centre(&simulation.positions().unwrap()) - centre(&ethanol.positions);
     assert!(moved.length() < 1e-9, "{moved:?}");
 }
@@ -151,8 +154,8 @@ fn an_isotope_has_the_mass_of_its_mass_number() {
     let start = Positions::from_points([Point3::ORIGIN, Point3::new(1.0, 0.0, 0.0)]).unwrap();
     let all = AllAtom::new(Conformer::new(&molecule, &start).unwrap()).unwrap();
     let mut uff = Uff::assign(all).unwrap();
-    let mut simulation = Simulation::new(&mut uff, all);
-    simulation.step(0.1);
+    let mut simulation = Simulation::new(&mut uff, all).unwrap();
+    simulation.step(0.1).unwrap();
     let now = simulation.positions().unwrap();
     let [deuterium, hydrogen] = [0, 1].map(|i| now.as_slice()[i].distance(start.as_slice()[i]));
     let expected = 2.0 / Element::Hydrogen.atomic_weight();
@@ -215,7 +218,7 @@ fn a_molecule_in_motion_keeps_its_energy() {
     let mut uff = Uff::assign(all_atom(&ethanol)).unwrap();
     let settled = minimise(&mut uff, &ethanol.positions, Limits::default()).unwrap();
     let conformer = Conformer::new(&ethanol.molecule, &settled.positions).unwrap();
-    let mut simulation = Simulation::new(&mut uff, AllAtom::new(conformer).unwrap());
+    let mut simulation = Simulation::new(&mut uff, AllAtom::new(conformer).unwrap()).unwrap();
     assert_eq!(simulation.kinetic_energy(), 0.0);
     assert_eq!(simulation.potential_energy(), settled.energy);
 
@@ -224,7 +227,7 @@ fn a_molecule_in_motion_keeps_its_energy() {
     let start = simulation.total_energy();
     let mut coldest = f64::INFINITY;
     for _ in 0..40 {
-        simulation.run(50, 0.5);
+        simulation.run(50, 0.5).unwrap();
         coldest = coldest.min(simulation.temperature());
         let drift = simulation.total_energy() - start;
         // The total energy varies by less than 0.1 and does not drift.
@@ -251,15 +254,15 @@ fn a_langevin_run_keeps_the_target_temperature() {
 
     // The atoms start at rest. The thermostat heats them to 300 K.
     let thermostat = Langevin::new(300.0, 0.05, 3);
-    let mut simulation = Simulation::with(thermostat, &mut uff, start);
+    let mut simulation = Simulation::with(thermostat, &mut uff, start).unwrap();
     assert_eq!(simulation.temperature(), 0.0);
-    simulation.run(2_000, 0.5);
+    simulation.run(2_000, 0.5).unwrap();
     // The temperature of 9 atoms has large fluctuations. Use the mean of
     // a long run.
     let samples = 20_000;
     let mean = (0..samples)
         .map(|_| {
-            simulation.step(0.5);
+            simulation.step(0.5).unwrap();
             simulation.temperature()
         })
         .sum::<f64>()
@@ -273,14 +276,15 @@ fn a_langevin_run_keeps_the_target_temperature() {
 fn langevin_without_friction_is_velocity_verlet() {
     let ethane = reference("CC");
     let mut uff = Uff::assign(all_atom(&ethane)).unwrap();
-    let mut plain = Simulation::new(&mut uff, all_atom(&ethane));
+    let mut plain = Simulation::new(&mut uff, all_atom(&ethane)).unwrap();
     plain.heat(300.0, 9);
-    plain.run(50, 0.5);
+    plain.run(50, 0.5).unwrap();
     let expected = plain.positions().unwrap();
 
-    let mut langevin = Simulation::with(Langevin::new(300.0, 0.0, 1), &mut uff, all_atom(&ethane));
+    let mut langevin =
+        Simulation::with(Langevin::new(300.0, 0.0, 1), &mut uff, all_atom(&ethane)).unwrap();
     langevin.heat(300.0, 9);
-    langevin.run(50, 0.5);
+    langevin.run(50, 0.5).unwrap();
     let found = langevin.positions().unwrap();
     let apart = expected
         .as_slice()
@@ -296,9 +300,9 @@ fn the_same_seed_gives_the_same_run() {
     let ethane = reference("CC");
     let mut uff = Uff::assign(all_atom(&ethane)).unwrap();
     let mut run = |seed| {
-        let mut simulation = Simulation::new(&mut uff, all_atom(&ethane));
+        let mut simulation = Simulation::new(&mut uff, all_atom(&ethane)).unwrap();
         simulation.heat(300.0, seed);
-        simulation.run(20, 0.5);
+        simulation.run(20, 0.5).unwrap();
         simulation.positions().unwrap()
     };
     assert_eq!(run(5), run(5));
@@ -309,9 +313,9 @@ fn the_same_seed_gives_the_same_run() {
 fn a_step_far_too_long_ends_in_no_positions() {
     let ethane = reference("CC");
     let mut uff = Uff::assign(all_atom(&ethane)).unwrap();
-    let mut simulation = Simulation::new(&mut uff, all_atom(&ethane));
+    let mut simulation = Simulation::new(&mut uff, all_atom(&ethane)).unwrap();
     simulation.heat(300.0, 1);
-    simulation.run(200, 500.0);
+    simulation.run(200, 500.0).unwrap();
     // The atoms moved without limit. Either reading the positions fails,
     // or the atoms are too far apart to be ethane.
     match simulation.positions() {

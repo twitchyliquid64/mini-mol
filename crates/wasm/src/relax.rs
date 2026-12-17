@@ -317,8 +317,10 @@ impl Relaxation {
         let (bonded, van_der_waals) = uff.into_parts();
         let (van_der_waals, pairs) = van_der_waals.into_parts();
         let non_bonded = (van_der_waals, coulomb).over(pairs);
+        // The force field cannot fail: its error type is `Infallible`.
+        let Ok(minimisation) = Minimisation::new((bonded, non_bonded), &facing);
         let relaxation = Relaxation {
-            minimisation: Minimisation::new((bonded, non_bonded), &facing),
+            minimisation,
             molecule: with_hydrogens.into_parts().0,
             title: name.clone().unwrap_or_default(),
             tolerance,
@@ -347,7 +349,8 @@ impl Relaxation {
             if self.state() != State::Running {
                 break;
             }
-            self.minimisation.step();
+            // The force field cannot fail: its error type is `Infallible`.
+            let Ok(()) = self.minimisation.step();
         }
         self.frame()
     }

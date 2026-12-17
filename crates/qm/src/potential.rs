@@ -41,8 +41,8 @@ impl From<CalculationError> for FailureReason {
     }
 }
 
-/// The calculation of the last call of a [`HartreeFockPotential`] that
-/// failed, and the reason.
+/// The error of a call of a [`HartreeFockPotential`]: the first
+/// calculation of the call that failed, and the reason.
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum PotentialFailure {
     /// The calculation at the positions of the call failed.
@@ -87,11 +87,10 @@ pub enum PotentialFailure {
 /// method. It finds, for example, the point where a stretched bond
 /// separates into two radicals.
 ///
-/// If any calculation of a call fails or does not converge, the energy and
-/// all forces of the call are NaN. [`minimise`](mm_sim::minimise) then
-/// stops. [`failure`](Self::failure) returns the first calculation that
-/// failed and the reason. To read it after a minimisation, give the
-/// minimisation `&mut potential` and not the potential itself.
+/// If any calculation of a call fails or does not converge, the call
+/// returns a [`PotentialFailure`] with the first calculation that failed
+/// and the reason. [`minimise`](mm_sim::minimise) then stops and returns
+/// the error.
 ///
 /// ```
 /// use mm_qm::{HartreeFockPotential, HfOptions, System};
@@ -107,7 +106,6 @@ pub enum PotentialFailure {
 /// let limits = Limits { force: 0.1, ..Limits::default() };
 /// let minimised = minimise(&mut potential, water.positions(), limits).unwrap();
 /// assert!(minimised.converged);
-/// assert_eq!(potential.failure(), None);
 /// // The O–H bond of water in STO-3G is 0.989 Å long.
 /// let [oxygen, hydrogen, _] = minimised.positions.as_slice() else { panic!() };
 /// assert!(((*hydrogen - *oxygen).length() - 0.989).abs() < 0.002);
@@ -119,8 +117,6 @@ pub struct HartreeFockPotential {
     /// The result at the positions of the last call, or of `new` before
     /// the first call. It is the start of the next call.
     last: Option<HartreeFock>,
-    /// The first calculation of the last call that failed.
-    failure: Option<PotentialFailure>,
 }
 
 impl HartreeFockPotential {
@@ -152,7 +148,6 @@ impl HartreeFockPotential {
             system,
             options: options.clone(),
             last: Some(last),
-            failure: None,
         })
     }
 
@@ -163,12 +158,6 @@ impl HartreeFockPotential {
     /// simulation.
     pub fn last(&self) -> Option<&HartreeFock> {
         self.last.as_ref()
-    }
-
-    /// Returns the first calculation of the last call that failed, or
-    /// `None` if every calculation of the last call converged.
-    pub fn failure(&self) -> Option<&PotentialFailure> {
-        self.failure.as_ref()
     }
 
     /// Returns the result and the total energy in hartree of the system
@@ -212,14 +201,6 @@ impl HartreeFockPotential {
         self.calculate(positions, Some(centre), 0)
             .map(|(_, energy)| energy)
     }
-
-    /// Records `failure`, sets each force to NaN and returns NaN as the
-    /// energy.
-    fn fail(&mut self, failure: PotentialFailure, forces: &mut [Vec3]) -> f64 {
-        self.failure = Some(failure);
-        forces.fill(Vec3::new(f64::NAN, f64::NAN, f64::NAN));
-        f64::NAN
-    }
 }
 
 /// One calculation of the finite differences: the atom, the axis (0 for x)
@@ -251,21 +232,24 @@ impl Displacement {
 }
 
 impl Potential for HartreeFockPotential {
+    type Error = PotentialFailure;
+
     fn atoms(&self) -> usize {
         self.system.nuclei().len()
     }
 
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(
+        &mut self,
+        positions: &[Point3],
+        forces: &mut [Vec3],
+    ) -> Result<f64, PotentialFailure> {
         assert_eq!(positions.len(), self.atoms(), "one position for each atom");
         assert_eq!(forces.len(), self.atoms(), "one force for each atom");
         let instabilities = self.options.instabilities;
-        let (centre, energy) = match self.calculate(positions, self.last.as_ref(), instabilities) {
-            Ok(found) => found,
-            Err(reason) => {
-                self.last = None;
-                return self.fail(PotentialFailure::Positions(reason), forces);
-            }
-        };
+        let (centre, energy) = self
+            .calculate(positions, self.last.as_ref(), instabilities)
+            .inspect_err(|_| self.last = None)
+            .map_err(PotentialFailure::Positions)?;
 
         // The energies with each atom moved in the positive and the
         // negative direction along each axis, in the order of
@@ -298,28 +282,28 @@ impl Potential for HartreeFockPotential {
         });
 
         self.last = Some(centre);
-        // The first failed calculation, with the atom that moved.
-        let failed = displacements.iter().zip(&energies).find_map(|(d, energy)| {
-            energy.as_ref().err().map(|reason| PotentialFailure::Moved {
-                atom: self.system.atom_ids()[d.atom],
-                reason: reason.clone(),
+        // The energies in the order of `displacements`, or the first failed
+        // calculation with the atom that moved.
+        let atom_ids = self.system.atom_ids();
+        let values: Vec<f64> = displacements
+            .iter()
+            .zip(energies)
+            .map(|(d, energy)| {
+                energy.map_err(|reason| PotentialFailure::Moved {
+                    atom: atom_ids[d.atom],
+                    reason,
+                })
             })
-        });
-        if let Some(failure) = failed {
-            return self.fail(failure, forces);
+            .collect::<Result<_, _>>()?;
+        // Each atom has six energies: +x, −x, +y, −y, +z, −z. Each pair is
+        // the energy with the atom moved in the positive and the negative
+        // direction along one axis.
+        let slope = |plus: f64, minus: f64| -(plus - minus) / (2.0 * HartreeFockPotential::STEP);
+        let (sixes, _) = values.as_chunks::<6>();
+        for (force, &[xp, xm, yp, ym, zp, zm]) in forces.iter_mut().zip(sixes) {
+            let gradient = Vec3::new(slope(xp, xm), slope(yp, ym), slope(zp, zm));
+            *force += gradient * HARTREE_IN_KCAL_PER_MOL;
         }
-        self.failure = None;
-        // Each atom has six energies: +x, −x, +y, −y, +z, −z.
-        let values: Vec<f64> = energies
-            .into_iter()
-            .map(|energy| energy.expect("no calculation failed"))
-            .collect();
-        for (force, six) in forces.iter_mut().zip(values.chunks(6)) {
-            let component = |axis: usize| {
-                -(six[2 * axis] - six[2 * axis + 1]) / (2.0 * HartreeFockPotential::STEP)
-            };
-            *force += Vec3::new(component(0), component(1), component(2)) * HARTREE_IN_KCAL_PER_MOL;
-        }
-        energy * HARTREE_IN_KCAL_PER_MOL
+        Ok(energy * HARTREE_IN_KCAL_PER_MOL)
     }
 }

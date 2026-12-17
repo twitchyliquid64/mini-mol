@@ -8,7 +8,7 @@
 use mm_core::Formula;
 use mm_draw::Rgb;
 use mm_parse::ccd::{self, CoordinateSet};
-use mm_sim::{PointCharges, Potential, Uff};
+use mm_sim::{PointCharges, Uff};
 use mm_space::{AllAtom, WATER, add_hydrogens, surface};
 
 use crate::Json;
@@ -155,7 +155,7 @@ fn read(input: &str) -> Result<Json, String> {
     });
     let energy = all_atom
         .and_then(|all_atom| Uff::assign(all_atom).ok())
-        .map(|mut uff| uff.energy(facing.as_slice()));
+        .map(|mut uff| uff.terms(facing.as_slice()).total());
     let net: i32 = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();
     let dipole = charges
         .as_ref()

@@ -215,11 +215,11 @@ impl<'a> PointCharges<'a> {
 /// let charges = PointCharges::gasteiger(glycine.all_atom());
 /// let mut coulomb = Coulomb::new(&charges).over(Contacts::All.pairs(glycine.all_atom()));
 /// // The two charged groups attract each other.
-/// assert!(coulomb.energy(glycine.positions().as_slice()) < 0.0);
+/// assert!(coulomb.energy(glycine.positions().as_slice()).unwrap() < 0.0);
 ///
 /// let mut both = (&mut uff, &mut coulomb);
 /// let settled = minimise(&mut both, glycine.positions(), Limits::default()).unwrap();
-/// assert!(settled.energy < both.energy(glycine.positions().as_slice()));
+/// assert!(settled.energy < both.energy(glycine.positions().as_slice()).unwrap());
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Coulomb {
@@ -293,7 +293,7 @@ impl Coulomb {
     /// let mut screened = Coulomb::new(&charges).in_distance_dielectric(4.0).over(pairs);
     /// // At 5 Å the relative permittivity is 20.
     /// let at = salt.positions().as_slice();
-    /// assert!((screened.energy(at) - vacuum.energy(at) / 20.0).abs() < 1e-9);
+    /// assert!((screened.energy(at).unwrap() - vacuum.energy(at).unwrap() / 20.0).abs() < 1e-9);
     /// ```
     pub fn in_distance_dielectric(mut self, slope: f64) -> Coulomb {
         self.scale /= slope;

@@ -285,7 +285,7 @@ impl Neighbours for FixedPairs {
 /// let argon = LennardJones::new(at.iter().map(|_| (3.868, 0.185)));
 /// let list = VerletList::new(Exclusions::none(at.len()), Cutoff::new(8.0, 10.0).unwrap());
 /// let mut potential = argon.over(list);
-/// assert!(potential.energy(&at) < 0.0);
+/// assert!(potential.energy(&at).unwrap() < 0.0);
 /// // The list has far fewer pairs than the 499 500 pairs of 1000 atoms.
 /// assert!(potential.neighbours().len() < 150_000);
 /// ```

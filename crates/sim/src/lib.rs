@@ -51,16 +51,17 @@
 //! assert_eq!(uff.types().values()[..3], ["C_3", "C_3", "O_3"]);
 //!
 //! // Minimise until the force on every atom is below the limit.
-//! let rough = uff.energy(ethanol.positions().as_slice());
+//! // UFF cannot fail: its error type is `Infallible`.
+//! let Ok(rough) = uff.energy(ethanol.positions().as_slice());
 //! let settled = minimise(&mut uff, ethanol.positions(), Limits::default()).unwrap();
 //! assert!(settled.converged && settled.energy < rough);
 //!
 //! // Run dynamics from 300 K for 100 fs.
 //! let start = ethanol.all_atom().with_positions(&settled.positions).unwrap();
-//! let mut simulation = Simulation::new(&mut uff, start);
+//! let mut simulation = Simulation::new(&mut uff, start).unwrap();
 //! simulation.heat(300.0, 42);
 //! let energy = simulation.total_energy();
-//! simulation.run(200, 0.5);
+//! simulation.run(200, 0.5).unwrap();
 //! assert!((simulation.total_energy() - energy).abs() < 0.1);
 //!
 //! // The positions are finite and still make a conformer of ethanol.
@@ -101,7 +102,8 @@ pub mod uff;
 pub use charges::{COULOMB, Coulomb, PointCharges};
 pub use dynamics::{Dynamics, Integrator, Langevin, Simulation, VelocityVerlet};
 pub use minimise::{
-    Fire, Limits, Minimisation, Minimised, Minimiser, SteepestDescent, minimise, minimise_with,
+    Fire, Limits, Minimisation, MinimiseError, Minimised, Minimiser, SteepestDescent, minimise,
+    minimise_with,
 };
 pub use neighbours::{
     Contacts, Cutoff, Exclusions, FixedPairs, InvalidCutoff, Neighbours, VerletList,

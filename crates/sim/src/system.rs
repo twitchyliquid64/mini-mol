@@ -31,10 +31,10 @@ use crate::Potential;
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 /// let uff = Uff::assign(water.all_atom()).unwrap();
 ///
-/// let mut system = System::new(uff, water.positions());
+/// let mut system = System::new(uff, water.positions()).unwrap();
 /// let start = system.energy();
 /// // Move the oxygen by 0.5 Å. The bonds are then too long or too short.
-/// system.move_atoms(|points, _| points[0] += Vec3::new(0.5, 0.0, 0.0));
+/// system.move_atoms(|points, _| points[0] += Vec3::new(0.5, 0.0, 0.0)).unwrap();
 /// assert!(system.energy() > start);
 /// system.revert();
 /// assert_eq!(system.energy(), start);
@@ -61,10 +61,25 @@ struct Evaluated {
 
 impl Evaluated {
     /// Calculates the energy and the forces of `potential` at `at`.
-    fn evaluate(&mut self, potential: &mut impl Potential) {
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `potential` if the calculation fails. The
+    /// energy and the forces are then not specified.
+    fn evaluate<P: Potential>(&mut self, potential: &mut P) -> Result<(), P::Error> {
         self.forces.fill(Vec3::ZERO);
-        self.energy = potential.add_forces(&self.at, &mut self.forces);
+        self.energy = potential.add_forces(&self.at, &mut self.forces)?;
         self.largest_force = largest(self.forces.iter().map(|force| force.length()));
+        Ok(())
+    }
+
+    /// Copies the positions, the energy and the forces of `other`. The
+    /// method does not allocate.
+    fn copy_from(&mut self, other: &Evaluated) {
+        self.at.copy_from_slice(&other.at);
+        self.forces.copy_from_slice(&other.forces);
+        self.energy = other.energy;
+        self.largest_force = other.largest_force;
     }
 }
 
@@ -72,11 +87,16 @@ impl<P: Potential> System<P> {
     /// Makes a system with the atoms at the positions `start`. Calculates
     /// the energy and the forces at `start`.
     ///
+    /// # Errors
+    ///
+    /// Returns the error of `potential` if the calculation at `start`
+    /// fails.
+    ///
     /// # Panics
     ///
     /// Panics if `start` is not for the same number of atoms as
     /// `potential`.
-    pub fn new(mut potential: P, start: &Positions) -> System<P> {
+    pub fn new(mut potential: P, start: &Positions) -> Result<System<P>, P::Error> {
         assert_eq!(
             start.len(),
             potential.atoms(),
@@ -88,12 +108,12 @@ impl<P: Potential> System<P> {
             energy: 0.0,
             largest_force: 0.0,
         };
-        now.evaluate(&mut potential);
-        System {
+        now.evaluate(&mut potential)?;
+        Ok(System {
             potential,
             before: now.clone(),
             now,
-        }
+        })
     }
 
     /// Moves the atoms, then calculates the energy and the forces at the
@@ -104,11 +124,23 @@ impl<P: Potential> System<P> {
     ///
     /// The method does not check the result. If a position is not finite
     /// after the change, the energy and the forces are usually not finite.
-    pub fn move_atoms(&mut self, change: impl FnOnce(&mut [Point3], &[Vec3])) {
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the potential if the calculation at the new
+    /// positions fails. The system then has the positions, the energy and
+    /// the forces from before the change, and [`revert`](Self::revert)
+    /// changes nothing.
+    pub fn move_atoms(
+        &mut self,
+        change: impl FnOnce(&mut [Point3], &[Vec3]),
+    ) -> Result<(), P::Error> {
         std::mem::swap(&mut self.now, &mut self.before);
         self.now.at.copy_from_slice(&self.before.at);
         change(&mut self.now.at, &self.before.forces);
-        self.now.evaluate(&mut self.potential);
+        self.now
+            .evaluate(&mut self.potential)
+            .inspect_err(|_| self.now.copy_from(&self.before))
     }
 
     /// Restores the positions, the energy and the forces from before the

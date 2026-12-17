@@ -39,6 +39,7 @@
 //! - The angles at sp² atoms in rings of three and four atoms, for
 //!   which RDKit has special terms.
 
+use std::convert::Infallible;
 mod params;
 
 use mm_core::{Aromaticity, AtomId, AtomMap, AtomRef, BondOrder, BondRef, Element, Hybridisation};
@@ -232,8 +233,9 @@ impl<N: Neighbours> Uff<N> {
     /// Panics if the length of `positions` is not equal to the number of
     /// atoms of this force field.
     pub fn terms(&mut self, positions: &[Point3]) -> Energy {
+        let Ok(van_der_waals) = self.van_der_waals.energy(positions);
         Energy {
-            van_der_waals: self.van_der_waals.energy(positions),
+            van_der_waals,
             ..self.bonded.evaluate(positions, None)
         }
     }
@@ -335,35 +337,40 @@ impl Bonded {
 }
 
 impl<N: Neighbours> Potential for Uff<N> {
+    type Error = Infallible;
+
     fn atoms(&self) -> usize {
         self.types.len()
     }
 
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> Result<f64, Infallible> {
         let bonded = self.bonded.evaluate(positions, Some(forces));
-        Energy {
-            van_der_waals: self.van_der_waals.add_forces(positions, forces),
+        let Ok(van_der_waals) = self.van_der_waals.add_forces(positions, forces);
+        Ok(Energy {
+            van_der_waals,
             ..bonded
         }
-        .total()
+        .total())
     }
 
-    fn energy(&mut self, positions: &[Point3]) -> f64 {
-        self.terms(positions).total()
+    fn energy(&mut self, positions: &[Point3]) -> Result<f64, Infallible> {
+        Ok(self.terms(positions).total())
     }
 }
 
 impl Potential for Bonded {
+    type Error = Infallible;
+
     fn atoms(&self) -> usize {
         self.atoms
     }
 
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
-        self.evaluate(positions, Some(forces)).total()
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> Result<f64, Infallible> {
+        Ok(self.evaluate(positions, Some(forces)).total())
     }
 
-    fn energy(&mut self, positions: &[Point3]) -> f64 {
-        self.evaluate(positions, None).total()
+    fn energy(&mut self, positions: &[Point3]) -> Result<f64, Infallible> {
+        Ok(self.evaluate(positions, None).total())
     }
 }
 

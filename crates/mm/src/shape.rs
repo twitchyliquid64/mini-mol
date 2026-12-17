@@ -15,7 +15,7 @@ use mm_qm::{
     Calculated, CalculationError, Core, E_ANGSTROM_IN_DEBYE, HfOptions, IncludedBasis, Method,
     MethodChoice, Multiplicity, Spin, System, calculate, write_cube,
 };
-use mm_sim::{PointCharges, Potential, Uff};
+use mm_sim::{PointCharges, Uff};
 use mm_space::{
     AllAtom, CLASH_TOLERANCE, Conformer, Lattice, Vec3, Volume, WATER, add_hydrogens, clashes,
     isosurface, surface,
@@ -473,7 +473,7 @@ fn describe(
             out += &format!(
                 "energy    {:.1} kcal/mol by UFF: bonds {:.1}, angles {:.1}, torsions {:.1}, \
                  inversions {:.1}, van der Waals {:.1}\n",
-                uff.energy(all_atom.as_slice()),
+                terms.total(),
                 terms.bonds,
                 terms.angles,
                 terms.torsions,

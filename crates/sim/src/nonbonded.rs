@@ -2,6 +2,7 @@
 //! neighbour list.
 
 use mm_space::{Point3, Vec3};
+use std::convert::Infallible;
 
 use crate::Potential;
 use crate::neighbours::Neighbours;
@@ -44,7 +45,7 @@ use crate::neighbours::Neighbours;
 /// let pairs = FixedPairs::all(&Exclusions::none(2));
 /// let mut spheres = Spheres.over(pairs);
 /// let at = [Point3::ORIGIN, Point3::new(2.0, 0.0, 0.0)];
-/// assert_eq!(spheres.energy(&at), 1.0);
+/// assert_eq!(spheres.energy(&at).unwrap(), 1.0);
 /// ```
 pub trait PairTerm {
     /// Returns the number of atoms that this term has parameters for,
@@ -145,7 +146,7 @@ impl<A: PairTerm, B: PairTerm> PairTerm for (A, B) {
 /// let pairs = FixedPairs::all(&Exclusions::of(waters.molecule()));
 /// let mut coulomb = Coulomb::new(&charges).over(pairs);
 /// assert_eq!(coulomb.atoms(), 6);
-/// assert!(coulomb.energy(waters.positions().as_slice()).is_finite());
+/// assert!(coulomb.energy(waters.positions().as_slice()).unwrap().is_finite());
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct NonBonded<T, N> {
@@ -224,16 +225,18 @@ impl<T: PairTerm, N: Neighbours> NonBonded<T, N> {
 }
 
 impl<T: PairTerm, N: Neighbours> Potential for NonBonded<T, N> {
+    type Error = Infallible;
+
     fn atoms(&self) -> usize {
         self.neighbours.atoms()
     }
 
-    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> f64 {
-        self.evaluate(positions, Some(forces))
+    fn add_forces(&mut self, positions: &[Point3], forces: &mut [Vec3]) -> Result<f64, Infallible> {
+        Ok(self.evaluate(positions, Some(forces)))
     }
 
-    fn energy(&mut self, positions: &[Point3]) -> f64 {
-        self.evaluate(positions, None)
+    fn energy(&mut self, positions: &[Point3]) -> Result<f64, Infallible> {
+        Ok(self.evaluate(positions, None))
     }
 }
 
