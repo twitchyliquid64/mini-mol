@@ -163,7 +163,7 @@ pub use predict::{MAX_PREDICTIONS, prediction};
 pub use reagent::reagent;
 pub use relax::{Electrostatics, Export, InvalidTolerance, Relaxation, Tolerance};
 pub use report::describe;
-pub use route::{MAX_ROUTES, route};
+pub use route::{MAX_ROUTES, RouteRequest, route};
 pub use rxn::{MAX_OUTCOMES, reaction_search, transform};
 pub use shape::shape;
 pub use standardise::{MAX_TAUTOMERS, standardise};
@@ -491,14 +491,19 @@ pub unsafe extern "C" fn mm_route(
             std::slice::from_raw_parts(ptr, len),
         )
     };
-    let report = route(
-        &String::from_utf8_lossy(target),
-        &String::from_utf8_lossy(start),
-        &String::from_utf8_lossy(stock),
-        max_depth as usize,
-        small as usize,
-        flags & 1 != 0,
+    let (target, start, stock) = (
+        String::from_utf8_lossy(target),
+        String::from_utf8_lossy(start),
+        String::from_utf8_lossy(stock),
     );
+    let report = route(&RouteRequest {
+        target: &target,
+        start: &start,
+        stock: &stock,
+        max_depth: max_depth as usize,
+        small: small as usize,
+        draw_reagents: flags & 1 != 0,
+    });
     leak(result(&report))
 }
 

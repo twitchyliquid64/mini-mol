@@ -98,14 +98,49 @@ fn route_json(
     ])
 }
 
+/// The input of [`route`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RouteRequest<'a> {
+    /// The SMILES of the target molecule.
+    pub target: &'a str,
+    /// The SMILES of a molecule that each route must start from, or an
+    /// empty string for no such molecule. The molecule is in the stock.
+    pub start: &'a str,
+    /// The SMILES of the other molecules of the stock, one on each line.
+    pub stock: &'a str,
+    /// The largest number of steps between the target and a starting
+    /// material.
+    pub max_depth: usize,
+    /// The largest number of heavy atoms of a molecule that is in the
+    /// stock without a SMILES in `stock`. 0 adds no molecules.
+    pub small: usize,
+    /// If `true`, each reagent with a known structure is drawn as a
+    /// structure, and the others are written as their names. The drawings
+    /// are then larger. If `false`, each reagent is written as its name.
+    pub draw_reagents: bool,
+}
+
+impl<'a> RouteRequest<'a> {
+    /// Returns the request for `target` with no starting molecule, an empty
+    /// stock, the depth of [`RouteOptions::default`], no small molecules,
+    /// and the reagents written as names.
+    pub fn new(target: &'a str) -> RouteRequest<'a> {
+        RouteRequest {
+            target,
+            start: "",
+            stock: "",
+            max_depth: RouteOptions::default().max_depth,
+            small: 0,
+            draw_reagents: false,
+        }
+    }
+}
+
 /// Finds the routes that make the molecule of the SMILES `target` with
 /// the [`NAMED_REACTIONS`], and draws each route as reaction schemes.
 ///
-/// The stock of starting materials has the molecules of `stock`, one
-/// SMILES on each line, the molecule of `start`, and each molecule with at
-/// most `small` heavy atoms. If `start` is not empty, each route must
-/// start from it. A route has at most `max_depth` steps between the target
-/// and a starting material.
+/// The fields of `request` give the target, the stock of starting
+/// materials and the limits of the search ([`RouteRequest`]).
 ///
 /// The return value is a JSON object. If `ok` is `true`, `target` is the
 /// canonical SMILES of the target, and `routes` lists at most
@@ -120,28 +155,35 @@ fn route_json(
 /// a reactant of a later scheme.
 ///
 /// The reagents of each step are above its arrow, and the solvent and the
-/// temperature are below it. If `draw_reagents` is `false`, each reagent
-/// is written as its name. If it is `true`, each reagent with a known
-/// structure is drawn as a structure, and the others are written as
-/// their names. The drawings are then larger.
+/// temperature are below it. [`RouteRequest::draw_reagents`] selects
+/// whether a reagent with a known structure is drawn or written as its
+/// name.
 ///
 /// If `ok` is `false`, `part` is `"target"`, `"start"` or `"stock"`, and
 /// `error` gives the reason that the SMILES could not be parsed and the
-/// position of the error. If `target` has no SMILES, `part` is `"target"`
-/// and `error` has only a `message`.
+/// position of the error. If the target has no SMILES, `part` is
+/// `"target"` and `error` has only a `message`.
 ///
 /// ```
-/// let found = mm_wasm::route("CC(=O)NCc1ccccc1", "CC(=O)O", "NCc1ccccc1", 3, 0, false);
+/// use mm_wasm::RouteRequest;
+///
+/// let request = RouteRequest {
+///     start: "CC(=O)O",
+///     stock: "NCc1ccccc1",
+///     ..RouteRequest::new("CC(=O)NCc1ccccc1")
+/// };
+/// let found = mm_wasm::route(&request);
 /// assert!(found.to_string().contains(r#""name":"amide coupling""#));
 /// ```
-pub fn route(
-    target: &str,
-    start: &str,
-    stock: &str,
-    max_depth: usize,
-    small: usize,
-    draw_reagents: bool,
-) -> Json {
+pub fn route(request: &RouteRequest<'_>) -> Json {
+    let RouteRequest {
+        target,
+        start,
+        stock,
+        max_depth,
+        small,
+        draw_reagents,
+    } = *request;
     let parsed = smiles_lines(target, "target").and_then(|target| {
         let start = smiles_lines(start, "start")?;
         let stock = smiles_lines(stock, "stock")?;
@@ -192,14 +234,12 @@ mod tests {
 
     #[test]
     fn a_route_from_a_given_molecule_has_the_names_and_the_schemes_of_its_steps() {
-        let report = route(
-            "O=C(NCc1ccccc1)c1ccc(-c2ccncc2)cc1",
-            "OC(=O)c1ccc(Br)cc1",
-            "OB(O)c1ccncc1\nNCc1ccccc1",
-            3,
-            0,
-            false,
-        )
+        let report = route(&RouteRequest {
+            start: "OC(=O)c1ccc(Br)cc1",
+            stock: "OB(O)c1ccncc1\nNCc1ccccc1",
+            max_depth: 3,
+            ..RouteRequest::new("O=C(NCc1ccccc1)c1ccc(-c2ccncc2)cc1")
+        })
         .to_string();
         assert!(report.starts_with(r#"{"ok":true,"#), "{report}");
         assert!(report.contains(r#""name":"Suzuki coupling""#), "{report}");
@@ -210,10 +250,17 @@ mod tests {
 
     #[test]
     fn the_reagents_are_names_or_drawings() {
-        let target = "CC(=O)NCc1ccccc1";
-        let (start, stock) = ("CC(=O)O", "NCc1ccccc1");
-        let written = route(target, start, stock, 1, 0, false).to_string();
-        let drawn = route(target, start, stock, 1, 0, true).to_string();
+        let written = RouteRequest {
+            start: "CC(=O)O",
+            stock: "NCc1ccccc1",
+            max_depth: 1,
+            ..RouteRequest::new("CC(=O)NCc1ccccc1")
+        };
+        let drawn = RouteRequest {
+            draw_reagents: true,
+            ..written
+        };
+        let (written, drawn) = (route(&written).to_string(), route(&drawn).to_string());
         assert!(written.contains(">HATU, DIPEA</tspan>"), "{written}");
         assert!(!drawn.contains("HATU"), "{drawn}");
         // The hexafluorophosphate of HATU has six fluorine labels.
@@ -223,33 +270,44 @@ mod tests {
 
     #[test]
     fn a_route_that_does_not_use_the_given_molecule_is_not_listed() {
-        let report = route("CC(=O)NCc1ccccc1", "CCO", "", 2, 8, false).to_string();
+        let report = route(&RouteRequest {
+            start: "CCO",
+            max_depth: 2,
+            small: 8,
+            ..RouteRequest::new("CC(=O)NCc1ccccc1")
+        })
+        .to_string();
         assert!(report.ends_with(r#""routes":[]}"#), "{report}");
     }
 
     #[test]
     fn a_bad_line_of_the_stock_is_an_error_of_the_stock() {
-        let report = route("CCO", "", "CC\nC(", 2, 0, false).to_string();
+        let report = route(&RouteRequest {
+            stock: "CC\nC(",
+            ..RouteRequest::new("CCO")
+        })
+        .to_string();
         assert!(report.contains(r#""part":"stock""#), "{report}");
     }
 
     #[test]
     fn an_empty_target_is_an_error_of_the_target() {
-        let report = route("  \n", "", "CCO", 2, 0, false).to_string();
+        let report = route(&RouteRequest {
+            stock: "CCO",
+            ..RouteRequest::new("  \n")
+        })
+        .to_string();
         assert!(report.starts_with(r#"{"ok":false,"#), "{report}");
         assert!(report.contains(r#""part":"target""#), "{report}");
     }
 
     #[test]
     fn each_route_has_a_cost_and_the_cheapest_is_first() {
-        let report = route(
-            "CN(C)Cc1ccc(-c2ccc(OCc3ccccc3)cc2)cc1C(=O)NCc1ccccc1",
-            "",
-            "",
-            3,
-            12,
-            false,
-        )
+        let report = route(&RouteRequest {
+            max_depth: 3,
+            small: 12,
+            ..RouteRequest::new("CN(C)Cc1ccc(-c2ccc(OCc3ccccc3)cc2)cc1C(=O)NCc1ccccc1")
+        })
         .to_string();
         let costs: Vec<f64> = report
             .split(r#""cost":"#)
