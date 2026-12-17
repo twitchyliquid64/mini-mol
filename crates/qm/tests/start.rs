@@ -120,3 +120,23 @@ fn a_start_with_other_basis_functions_or_electrons_is_an_error() {
         })
     ));
 }
+
+#[test]
+fn without_the_stability_analysis_a_restricted_start_keeps_the_two_spins_equal() {
+    // The unrestricted iteration keeps equal densities of the two spins
+    // equal. Only the stability analysis finds the lower result of the
+    // stretched bond, in which the two spins separate.
+    let restricted = from_guess(hydrogen_molecule(2.0, Method::Restricted));
+    let system = || hydrogen_molecule(2.0, Method::Unrestricted);
+    let integrals = || GaussianIntegrals::new(&system(), &BasisTable::cc_pvdz()).unwrap();
+    let limits = Limits {
+        instabilities: 0,
+        ..Limits::default()
+    };
+    let without = hartree_fock_from(system(), integrals(), limits, &restricted).unwrap();
+    let with = from_start(system(), &restricted).unwrap();
+    assert!((without.energy - restricted.energy).abs() < 1e-9);
+    assert!(without.spin_squared().abs() < 1e-9);
+    assert!(with.energy < restricted.energy - 0.05);
+    assert!(with.spin_squared() > 0.5);
+}

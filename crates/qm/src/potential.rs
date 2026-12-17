@@ -51,15 +51,6 @@ pub const STEP: f64 = 1e-3 * BOHR;
 /// method. It finds, for example, the point where a stretched bond
 /// separates into two radicals.
 ///
-/// Near the distance where a stretched bond starts to separate into two
-/// radicals, the unrestricted iteration converges slowly: it can take
-/// several hundred rounds. With fewer [`rounds`](Limits::rounds), the
-/// iteration to the separated result does not converge, and the result
-/// stays on the solution of the earlier call for a few more calls. The
-/// energy then changes by a step of about 1 kcal/mol when it moves to the
-/// lower solution. For dynamics in which a bond breaks, set the rounds in
-/// the options to about 1000.
-///
 /// If a calculation fails or does not converge, the energy or the force
 /// that depends on it is NaN. [`minimise`](mm_sim::minimise) then stops.
 ///

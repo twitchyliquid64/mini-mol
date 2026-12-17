@@ -45,12 +45,9 @@ impl Reference {
         let integrals = GaussianIntegrals::new(&system, basis).unwrap();
         // The orbital energies of the unrestricted method need a smaller
         // residual than the default to agree with PySCF within 10⁻⁵. The
-        // energy agrees with the default limits. The result of O₂ in STO-3G
-        // after its instability needs more than the default number of
-        // iterations to reach this residual.
+        // energy agrees with the default limits.
         let limits = Limits {
             residual: 1e-9,
-            rounds: 300,
             ..Limits::default()
         };
         hartree_fock_with(system, integrals, limits).unwrap()
@@ -300,17 +297,6 @@ fn diatomic(
     basis: &impl BasisSet,
     method: Method,
 ) -> HartreeFock {
-    diatomic_within(elements, distance, basis, method, Limits::default())
-}
-
-/// Returns the result of [`diatomic`] with the limits `limits`.
-fn diatomic_within(
-    elements: [Element; 2],
-    distance: f64,
-    basis: &impl BasisSet,
-    method: Method,
-    limits: Limits,
-) -> HartreeFock {
     let mut builder = MoleculeBuilder::new();
     for element in elements {
         builder.add_atom(Atom {
@@ -326,7 +312,7 @@ fn diatomic_within(
         .unwrap()
         .with_singlet_method(method);
     let integrals = GaussianIntegrals::new(&system, basis).unwrap();
-    hartree_fock_with(system, integrals, limits).unwrap()
+    hartree_fock_with(system, integrals, Limits::default()).unwrap()
 }
 
 /// The distance between the atoms of H₂ in ångströms, and the energy and
@@ -406,17 +392,4 @@ fn the_stability_analysis_finds_the_lowest_state_of_stretched_hydrogen_fluoride(
         found.energy
     );
     assert!((found.spin_squared() - 0.995576).abs() < 1e-4);
-}
-
-#[test]
-fn no_instabilities_turns_off_the_stability_analysis() {
-    let limits = Limits {
-        instabilities: 0,
-        ..Limits::default()
-    };
-    let elements = [Element::Fluorine, Element::Hydrogen];
-    let without = diatomic_within(elements, 2.5, &Sto3g, Method::Unrestricted, limits);
-    let with = diatomic(elements, 2.5, &Sto3g, Method::Unrestricted);
-    assert!(without.converged);
-    assert!(without.energy > with.energy + 0.1);
 }

@@ -735,7 +735,11 @@ impl<R: Repulsion> Field<'_, R> {
             if history.len() > 8 {
                 history.remove(0);
             }
-            let mixed = mix(&history).unwrap_or(focks);
+            // The oldest entries are the first to make the errors linearly
+            // dependent, so drop them until DIIS can solve for the mixture.
+            let mixed = (0..history.len())
+                .find_map(|oldest| mix(&history[oldest..]))
+                .unwrap_or(focks);
             densities_now = self.densities(channels, &mixed);
         }
     }

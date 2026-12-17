@@ -120,22 +120,12 @@ fn the_minimum_of_hydrogen_is_the_minimum_of_pyscf() {
 /// and the largest change of the total energy, in kcal/mol. The atoms start
 /// 0.712 Å apart and move apart with a kinetic energy of 150 kcal/mol, more
 /// than the bond energy. `singlet` is the method for the singlet.
-///
-/// Near the distance where the unrestricted result starts to separate the
-/// two spins, the iteration converges slowly. With the default 100 rounds
-/// the result stays on the restricted solution for a few more steps, and
-/// the total energy jumps by about 1 kcal/mol when it changes. 1000 rounds
-/// let it change at the right distance.
 fn hydrogen_after_a_push(singlet: Method) -> (f64, f64) {
     let hydrogen = molecule(&[Element::Hydrogen; 2]);
     let start = pair(0.712);
     let all_atom = AllAtom::new(Conformer::new(&hydrogen, &start).unwrap()).unwrap();
     let options = HfOptions {
         singlet,
-        limits: mm_qm::Limits {
-            rounds: 1000,
-            ..mm_qm::Limits::default()
-        },
         ..HfOptions::default()
     };
     let potential = HartreeFockPotential::new(all_atom, &options).unwrap();
