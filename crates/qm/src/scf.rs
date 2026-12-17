@@ -83,6 +83,23 @@ pub enum NotComputed {
     /// energy is wrong or not finite.
     #[error("the basis functions are almost linearly dependent")]
     DependentBasis,
+    /// The start of [`hartree_fock_from`] does not fit the system: it has
+    /// a different number of basis functions, or a different number of
+    /// electrons of one spin.
+    #[error(
+        "the start has {start_functions} functions and {start_spins:?} electrons of each spin, \
+         and not {functions} and {spins:?}"
+    )]
+    Start {
+        /// The number of basis functions of the start.
+        start_functions: usize,
+        /// The number of alpha and beta electrons of the start.
+        start_spins: (usize, usize),
+        /// The number of basis functions of the system.
+        functions: usize,
+        /// The number of alpha and beta electrons of the system.
+        spins: (usize, usize),
+    },
 }
 
 /// The smallest eigenvalue of the overlap matrix that the calculation
@@ -236,7 +253,44 @@ pub fn hartree_fock_with<I: Integrals>(
     limits: Limits,
 ) -> Result<HartreeFock<I>, NotComputed> {
     let repulsion = integrals.repulsion();
-    run(system, integrals, &repulsion, limits)
+    run(system, integrals, &repulsion, limits, None)
+}
+
+/// Calculates the energy and orbitals of `system`, as
+/// [`hartree_fock_with`] does, but starts the iteration from the density
+/// matrices of `start`.
+///
+/// Use it for a series of calculations in which the nuclei move by small
+/// amounts, as in a scan along a bond, a geometry optimisation or the
+/// forces by finite differences. The density of the last calculation is
+/// near the result of the next one, so the iteration takes fewer rounds.
+/// The result also stays on the same solution as `start`: for example, the
+/// broken-symmetry solution of a stretched bond. The density matrices are
+/// in the basis functions of `start`, which move with the nuclei. For small
+/// movements this is a good start.
+///
+/// The method can be different from the method of `start`. For example, a
+/// restricted result is a valid start for the unrestricted method.
+///
+/// # Errors
+///
+/// Returns [`NotComputed::Start`] if `start` has a different number of
+/// basis functions or a different number of electrons of one spin, and
+/// [`NotComputed`] in the same cases as [`hartree_fock_with`].
+pub fn hartree_fock_from<I: Integrals, J: Integrals>(
+    system: System,
+    integrals: I,
+    limits: Limits,
+    start: &HartreeFock<J>,
+) -> Result<HartreeFock<I>, NotComputed> {
+    let repulsion = integrals.repulsion();
+    run(
+        system,
+        integrals,
+        &repulsion,
+        limits,
+        Some(start.spin_densities()),
+    )
 }
 
 /// Calculates the energy and orbitals of `system`, as
@@ -254,18 +308,28 @@ pub fn hartree_fock_with_mp2<I: Integrals>(
     core: Core,
 ) -> Result<(HartreeFock<I>, Mp2), NotComputed> {
     let repulsion = integrals.repulsion();
-    let found = run(system, integrals, &repulsion, limits)?;
+    let found = run(system, integrals, &repulsion, limits, None)?;
     let mp2 = found.mp2_with(&repulsion, core);
     Ok((found, mp2))
 }
 
+/// The density matrices of the alpha and the beta electrons of an earlier
+/// result, and the number of electrons of each spin of that result.
+pub(crate) struct SpinDensities<'a> {
+    pub(crate) alpha: &'a Matrix,
+    pub(crate) beta: &'a Matrix,
+    pub(crate) spins: (usize, usize),
+}
+
 /// Calculates the energy and orbitals of `system` with the two-electron
-/// integrals `repulsion` of `integrals`.
-fn run<I: Integrals>(
+/// integrals `repulsion` of `integrals`. The iteration starts from `start`,
+/// or from the guess of the method if `start` is `None`.
+pub(crate) fn run<I: Integrals>(
     system: System,
     integrals: I,
     repulsion: &I::Repulsion,
     limits: Limits,
+    start: Option<SpinDensities<'_>>,
 ) -> Result<HartreeFock<I>, NotComputed> {
     let (alpha, beta) = system.spins();
     let orbitals = integrals.size();
@@ -275,11 +339,25 @@ fn run<I: Integrals>(
             orbitals,
         });
     }
+    if let Some(start) = &start
+        && (start.alpha.side() != orbitals || start.spins != (alpha, beta))
+    {
+        return Err(NotComputed::Start {
+            start_functions: start.alpha.side(),
+            start_spins: start.spins,
+            functions: orbitals,
+            spins: (alpha, beta),
+        });
+    }
     let channels = match system.method() {
         Method::Restricted => Channels::Restricted([Channel::paired(alpha)]),
         Method::Unrestricted => Channels::Unrestricted([Channel::spin(alpha), Channel::spin(beta)]),
     };
-    solve_field(system, integrals, repulsion, &channels, limits)
+    let start = start.map(|start| match channels {
+        Channels::Restricted(_) => vec![sum([start.alpha, start.beta], orbitals)],
+        Channels::Unrestricted(_) => vec![start.alpha.clone(), start.beta.clone()],
+    });
+    solve_field(system, integrals, repulsion, &channels, limits, start)
 }
 
 /// The limits of the iterations that make the start of the unrestricted
@@ -617,6 +695,11 @@ impl<R: Repulsion> Field<'_, R> {
 ///
 /// # Errors
 ///
+/// The iteration starts from the density matrix of each channel in
+/// `start`, or from the guess of the method if `start` is `None`.
+///
+/// # Errors
+///
 /// Returns [`NotComputed::DependentBasis`] if the smallest eigenvalue of the
 /// overlap matrix is below [`MIN_OVERLAP_EIGENVALUE`] or is NaN.
 fn solve_field<I: Integrals>(
@@ -625,6 +708,7 @@ fn solve_field<I: Integrals>(
     repulsion: &I::Repulsion,
     channels: &Channels,
     limits: Limits,
+    start: Option<Vec<Matrix>>,
 ) -> Result<HartreeFock<I>, NotComputed> {
     let side = integrals.size();
     let overlap = integrals.overlap();
@@ -657,10 +741,13 @@ fn solve_field<I: Integrals>(
     };
     let nuclear_repulsion = system.nuclear_repulsion();
 
-    let (start, earlier) = match channels {
+    let (start, earlier) = match (start, channels) {
+        (Some(densities), _) => (densities, 0),
         // The restricted method starts from the field of the nuclei alone.
-        Channels::Restricted(both) => (field.densities(both, std::slice::from_ref(&field.core)), 0),
-        Channels::Unrestricted(both) => field.unrestricted_start(both),
+        (None, Channels::Restricted(both)) => {
+            (field.densities(both, std::slice::from_ref(&field.core)), 0)
+        }
+        (None, Channels::Unrestricted(both)) => field.unrestricted_start(both),
     };
     let last = field.iterate(channels.all(), start, limits);
 
@@ -786,6 +873,20 @@ impl<I: Integrals> HartreeFock<I> {
             Occupation::Unrestricted { alpha, beta } => (alpha, Some(beta)),
         };
         std::iter::once(first).chain(second)
+    }
+
+    /// Returns the density matrices of the alpha and the beta electrons,
+    /// and the number of electrons of each spin.
+    pub(crate) fn spin_densities(&self) -> SpinDensities<'_> {
+        let (alpha, beta) = match &self.occupation {
+            Occupation::Restricted(both) => (both, both),
+            Occupation::Unrestricted { alpha, beta } => (alpha, beta),
+        };
+        SpinDensities {
+            alpha: &alpha.density,
+            beta: &beta.density,
+            spins: (alpha.occupied, beta.occupied),
+        }
     }
 
     /// Returns the nuclei, the number of electrons and the multiplicity of

@@ -5,10 +5,9 @@ use mm_space::AllAtom;
 
 use crate::basis::IncludedBasis;
 use crate::gaussian::GaussianIntegrals;
+use crate::integrals::Integrals;
 use crate::mp2::{Core, Mp2};
-use crate::scf::{
-    HartreeFock, Limits, Method, NotComputed, hartree_fock_with, hartree_fock_with_mp2,
-};
+use crate::scf::{HartreeFock, Limits, Method, NotComputed, SpinDensities, run};
 use crate::system::{Multiplicity, System};
 
 /// The options of a Hartree–Fock calculation.
@@ -125,19 +124,31 @@ impl Calculation {
     /// more than the orbitals can hold, or if the basis functions are
     /// almost linearly dependent.
     pub fn run(self) -> Result<Calculated, NotComputed> {
-        match self.mp2 {
-            None => hartree_fock_with(self.system, self.integrals, self.limits).map(|found| {
-                Calculated {
-                    hartree_fock: found,
-                    mp2: None,
-                }
-            }),
-            Some(core) => hartree_fock_with_mp2(self.system, self.integrals, self.limits, core)
-                .map(|(found, mp2)| Calculated {
-                    hartree_fock: found,
-                    mp2: Some(mp2),
-                }),
-        }
+        self.run_with(None)
+    }
+
+    /// Runs the calculation, and starts the iteration from the density
+    /// matrices of `start`. See [`hartree_fock_from`](crate::hartree_fock_from).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotComputed::Start`] if `start` has a different number of
+    /// basis functions or a different number of electrons of one spin, and
+    /// [`NotComputed`] in the same cases as [`run`](Self::run).
+    pub fn run_from(self, start: &HartreeFock) -> Result<Calculated, NotComputed> {
+        self.run_with(Some(start.spin_densities()))
+    }
+
+    /// Runs the calculation from `start`, or from the guess of the method
+    /// if `start` is `None`.
+    fn run_with(self, start: Option<SpinDensities<'_>>) -> Result<Calculated, NotComputed> {
+        let repulsion = self.integrals.repulsion();
+        let found = run(self.system, self.integrals, &repulsion, self.limits, start)?;
+        let mp2 = self.mp2.map(|core| found.mp2_with(&repulsion, core));
+        Ok(Calculated {
+            hartree_fock: found,
+            mp2,
+        })
     }
 }
 

@@ -103,6 +103,14 @@
 //! set is defined with one form, and the crate uses that form. 6-31G* is
 //! Cartesian. cc-pVDZ, cc-pVTZ and def2-TZVP are spherical.
 //!
+//! # A series of calculations
+//!
+//! [`hartree_fock_from`] and [`Calculation::run_from`] start the iteration
+//! from the density of an earlier result. Use them when the nuclei move
+//! by small amounts between calculations, as in a scan along a bond. The
+//! iteration takes fewer rounds, and the result stays on the same
+//! solution as the earlier result.
+//!
 //! # Density and orbitals
 //!
 //! [`HartreeFock::density_at`] returns the electron density at a point and
@@ -185,7 +193,7 @@ pub use matrix::Matrix;
 pub use mp2::{Core, Mp2};
 pub use scf::{
     HartreeFock, Limits, MIN_OVERLAP_EIGENVALUE, Method, NotComputed, Orbitals, Spin,
-    hartree_fock_with, hartree_fock_with_mp2,
+    hartree_fock_from, hartree_fock_with, hartree_fock_with_mp2,
 };
 pub use system::{Multiplicity, Nucleus, System};
 
