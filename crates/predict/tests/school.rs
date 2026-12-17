@@ -4,7 +4,7 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Flask, PredictOptions, Prediction, RuleSet, predict};
+use mm_predict::{Condition, Flask, PredictOptions, Prediction, RuleSet, predict};
 
 const CASES: &str = include_str!("data/school.tsv");
 
@@ -14,6 +14,15 @@ fn molecules(column: &str) -> Vec<CheckedMolecule> {
         .split(' ')
         .filter(|part| *part != "-")
         .map(|part| smiles::molecule(part).unwrap_or_else(|e| panic!("{part}: {e}")))
+        .collect()
+}
+
+/// Returns the conditions of a column, or none for `-`.
+fn conditions(column: &str) -> Vec<Condition> {
+    column
+        .split(' ')
+        .filter(|part| *part != "-")
+        .map(|part| part.parse().unwrap_or_else(|e| panic!("{e}")))
         .collect()
 }
 
@@ -64,18 +73,18 @@ fn the_first_prediction_of_each_flask_is_the_school_product() {
         .lines()
         .filter(|line| !line.starts_with('#') && !line.is_empty())
         .collect();
-    assert_eq!(rows.len(), 67);
+    assert_eq!(rows.len(), 70);
     let failures: Vec<String> = rows
         .iter()
         .filter_map(|line| {
-            let [rule, inputs, reagents, expected, _reason] =
+            let [rule, inputs, reagents, given, expected, _reason] =
                 line.split('\t').collect::<Vec<_>>()[..]
             else {
-                panic!("not five columns: {line}")
+                panic!("not six columns: {line}")
             };
             let inputs = molecules(inputs);
             let reagents = molecules(reagents);
-            let flask = Flask::new(&inputs, &reagents);
+            let flask = Flask::new(&inputs, &reagents).meeting(conditions(given));
             let predictions = predict(&flask, rules, PredictOptions::default()).predictions;
             (!agrees(&predictions, rule, expected))
                 .then(|| format!("{line}\n{}", describe(&predictions)))

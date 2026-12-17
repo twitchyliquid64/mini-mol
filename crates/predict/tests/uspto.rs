@@ -28,7 +28,9 @@ use std::collections::BTreeMap;
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Flask, NAMED_REACTIONS, PredictOptions, Prediction, RuleSet, Share, predict};
+use mm_predict::{
+    Condition, Flask, NAMED_REACTIONS, PredictOptions, Prediction, RuleSet, Share, predict,
+};
 use mm_react::{ReagentRole, reagent};
 
 const SAMPLE: &str = include_str!("data/uspto.tsv");
@@ -229,6 +231,9 @@ struct Row<'a> {
     reagents: Vec<CheckedMolecule>,
     /// Whether the recorded reagents meet the requirements of the rule.
     recognised: bool,
+    /// The conditions that the rule needs. A patent records the heating
+    /// or the light only in its text, so the flask has them.
+    conditions: &'static [Condition],
     product: String,
 }
 
@@ -257,7 +262,8 @@ fn rows() -> Vec<Row<'static>> {
                 .iter()
                 .flat_map(|molecule| reagent(molecule).roles().to_vec())
                 .collect();
-            let recognised = named.rule().requires().met_by(&roles);
+            let conditions = named.needs_conditions;
+            let recognised = named.rule().requires().unmet_needs(&roles).next().is_none();
             let usual = named
                 .reagents
                 .iter()
@@ -270,6 +276,7 @@ fn rows() -> Vec<Row<'static>> {
                 molecules: molecules(inputs).collect(),
                 reagents: recorded.into_iter().chain(usual).collect(),
                 recognised,
+                conditions,
                 product: flat(&smiles::molecule(product).unwrap()),
             }
         })
@@ -283,7 +290,7 @@ fn flat(molecule: &CheckedMolecule) -> String {
 
 /// Returns the predictions of the flask of `row`, with no smallest share.
 fn predictions(row: &Row<'_>, rules: &RuleSet) -> Vec<Prediction> {
-    let flask = Flask::new(&row.molecules, &row.reagents);
+    let flask = Flask::new(&row.molecules, &row.reagents).meeting(row.conditions.iter().copied());
     predict(
         &flask,
         rules,

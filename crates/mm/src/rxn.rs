@@ -8,8 +8,8 @@ use clap::{Args, Subcommand};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Flask, NamedReaction, NamedSteps, PredictOptions, Predicted, PredictedCost, Prediction,
-    RuleSet, Share, predict,
+    Condition, Flask, NamedReaction, NamedSteps, PredictOptions, Predicted, PredictedCost,
+    Prediction, RuleSet, Share, predict,
 };
 use mm_rxn::{
     ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget, Route,
@@ -41,7 +41,7 @@ enum RxnCommand {
     Run(RunArgs),
     /// Predict the products of molecules and reagents, in order of likelihood
     #[command(
-        long_about = "Read the SMILES of the molecules in a flask, and of the reagents with --reagent, and print the possible products in order of likelihood. The rules are the forward rules of the named reactions: amide coupling, esterification, sulfonamide formation, the Suzuki, Sonogashira and Buchwald-Hartwig couplings, reductive amination, Williamson ether synthesis, the click reaction, ester hydrolysis, Boc deprotection, the reductions of a carbonyl group, a nitro group, an ester, an amide and an acid, the addition of HBr, hydroboration, aromatic bromination and nitration, SN2 and E2, and the simple reactions of school chemistry: additions to alkenes (H2, X2, HX, water, dihydroxylation, epoxidation), radical halogenation, oxidations and dehydrations of alcohols, alkyl halides from alcohols, amine alkylation, acylation by acyl chlorides and anhydrides, Fischer esterification and acid-catalysed ester hydrolysis, imine formation, nitrile and amide hydrolysis, nitrile reduction, cyanohydrin formation, Grignard addition to C=O and CO2, Friedel–Crafts alkylation and acylation, aromatic chlorination, alkyne hydrogenation, and the reaction of an alcohol or water with an alkali metal. A proton transfer from an acid to a base of another molecule is also a rule. It runs only if the base is stronger than the conjugate base of the acid. It is a fast equilibrium, so it comes after the other rules and is first only when no other rule applies.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, or a strong acid for a Boc deprotection. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, or if a molecule is the reagent that a rule needs.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. The share is 10^score divided by the sum over all predictions. It is not a yield: a share of 1 means that no other rule applies. Predictions with a share below --min-share are not printed.\n\n   \
+        long_about = "Read the SMILES of the molecules in a flask, and of the reagents with --reagent, and print the possible products in order of likelihood. The rules are the forward rules of the named reactions: amide coupling, esterification, sulfonamide formation, the Suzuki, Sonogashira and Buchwald-Hartwig couplings, reductive amination, Williamson ether synthesis, the click reaction, ester hydrolysis, Boc deprotection, the reductions of a carbonyl group, a nitro group, an ester, an amide and an acid, the addition of HBr, hydroboration, aromatic bromination and nitration, SN2 and E2, and the simple reactions of school chemistry: additions to alkenes (H2, X2, HX, water, dihydroxylation, epoxidation), radical halogenation, oxidations and dehydrations of alcohols, alkyl halides from alcohols, amine alkylation, acylation by acyl chlorides and anhydrides, Fischer esterification and acid-catalysed ester hydrolysis, imine formation, nitrile and amide hydrolysis, nitrile reduction, cyanohydrin formation, Grignard addition to C=O and CO2, Friedel–Crafts alkylation and acylation, aromatic chlorination, alkyne hydrogenation, and the reaction of an alcohol or water with an alkali metal. A proton transfer from an acid to a base of another molecule is also a rule. It runs only if the base is stronger than the conjugate base of the acid. It is a fast equilibrium, so it comes after the other rules and is first only when no other rule applies.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, or a strong acid for a Boc deprotection. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A rule that needs heat or light runs only with --heat or --light: the alcohol dehydration and the hydrolysis of a nitrile or an amide need heat, and the radical halogenation needs light. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, if a molecule is the reagent that a rule needs, or if there are no predictions and a rule needs a reagent or a condition.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. The share is 10^score divided by the sum over all predictions. It is not a yield: a share of 1 means that no other rule applies. Predictions with a share below --min-share are not printed.\n\n   \
                       mm rxn predict 'NCC(C)N' 'CC(=O)O'\n   \
                       mm rxn predict 'CCOC(=O)CCC(C)=O' --reagent '[BH4-].[Na+]'\n   \
                       mm rxn predict 'COc1ccccc1' 'BrBr' --reagent 'Br[Fe](Br)Br'"
@@ -86,6 +86,12 @@ struct PredictArgs {
     /// The SMILES of a reagent. Can be given more than once
     #[arg(long = "reagent")]
     reagents: Vec<String>,
+    /// Heat the flask, for example to reflux
+    #[arg(long)]
+    heat: bool,
+    /// Irradiate the flask with light, for example ultraviolet light
+    #[arg(long)]
+    light: bool,
     /// The smallest share of a prediction to print, from 0 to 1
     #[arg(long, default_value_t = PredictOptions::default().min_share)]
     min_share: Share,
@@ -123,7 +129,7 @@ pub fn run(args: RxnArgs) -> ExitCode {
     let result = match args.command {
         RxnCommand::Match(args) => found(&args.smarts, &args.reaction.join(" ")),
         RxnCommand::Run(args) => outcomes(&args.smarts, &args.reactants, args.mapped),
-        RxnCommand::Predict(args) => predicted(&args.molecules, &args.reagents, args.min_share),
+        RxnCommand::Predict(args) => predicted(&args),
         RxnCommand::Route(args) => route(&args),
     };
     match result {
@@ -220,25 +226,33 @@ fn outcomes(pattern: &str, reactants: &[String], mapped: bool) -> Result<String,
     })
 }
 
-/// Returns the predictions for the molecules `inputs` and the reagents
-/// `reagents`, numbered, each with its share, rule, products and terms.
-fn predicted(inputs: &[String], reagents: &[String], min_share: Share) -> Result<String, String> {
+/// Returns the predictions for the flask of `args`, numbered, each with
+/// its share, rule, products and terms.
+fn predicted(args: &PredictArgs) -> Result<String, String> {
     let read = |list: &[String]| {
         list.iter()
             .map(|input| molecule(input))
             .collect::<Result<Vec<CheckedMolecule>, String>>()
     };
-    let (molecules, reagent_molecules) = (read(inputs)?, read(reagents)?);
-    let flask = Flask::new(&molecules, &reagent_molecules);
-    let found = predict(&flask, RuleSet::standard(), PredictOptions { min_share });
-    Ok(describe_predictions(&found.predictions) + &notes(&found, inputs, reagents))
+    let (molecules, reagent_molecules) = (read(&args.molecules)?, read(&args.reagents)?);
+    let conditions = [(args.heat, Condition::Heat), (args.light, Condition::Light)]
+        .into_iter()
+        .filter_map(|(given, condition)| given.then_some(condition));
+    let flask = Flask::new(&molecules, &reagent_molecules).meeting(conditions);
+    let options = PredictOptions {
+        min_share: args.min_share,
+    };
+    let found = predict(&flask, RuleSet::standard(), options);
+    Ok(describe_predictions(&found.predictions) + &notes(&found, &args.molecules, &args.reagents))
 }
 
 /// Returns one line for each reagent with no role, for each reagent that
 /// a rule consumes as a molecule, and for each rule that needs a reagent
-/// that the flask does not have. A rule that needs a reagent has a line
-/// only if a molecule is such a reagent or if there are no predictions:
-/// otherwise most flasks get a line for a reduction. `inputs` and
+/// or a condition that the flask does not have. A rule that needs a
+/// reagent has a line only if a molecule is such a reagent or if there are
+/// no predictions: otherwise most flasks get a line for a reduction. A
+/// rule that needs a condition has a line only if there are no
+/// predictions. `inputs` and
 /// `reagents` are the SMILES of the molecules and the reagents of the
 /// flask.
 fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
@@ -257,9 +271,10 @@ fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
             consumed.rules.join(" and ")
         )
     });
-    let unmet = found
+    let reagents_needed = found
         .unmet
         .iter()
+        .filter(|unmet| !unmet.needs.is_empty())
         .filter(|unmet| found.is_empty() || !unmet.as_reagents.is_empty())
         .map(|unmet| {
             let needs: Vec<String> = unmet.needs.iter().map(ToString::to_string).collect();
@@ -277,7 +292,25 @@ fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
                 needs.join(" and ")
             )
         });
-    inert.chain(consumed).chain(unmet).collect()
+    let conditions_needed = found
+        .unmet
+        .iter()
+        .filter(|unmet| !unmet.conditions.is_empty() && found.is_empty())
+        .map(|unmet| {
+            let names: Vec<&str> = unmet.conditions.iter().map(|c| c.name()).collect();
+            let flags: Vec<String> = names.iter().map(|name| format!("--{name}")).collect();
+            format!(
+                "note: {} needs {}. Add {}\n",
+                unmet.rule,
+                names.join(" and "),
+                flags.join(" ")
+            )
+        });
+    inert
+        .chain(consumed)
+        .chain(reagents_needed)
+        .chain(conditions_needed)
+        .collect()
 }
 
 /// Returns the number of predictions, and then one block for each.
@@ -424,6 +457,18 @@ fn describe_routes(found: &[Route]) -> String {
 mod tests {
     use super::*;
 
+    /// Returns the arguments of a flask at room temperature and in the
+    /// dark.
+    fn predict_args(molecules: &[String], reagents: &[String], min_share: Share) -> PredictArgs {
+        PredictArgs {
+            molecules: molecules.to_vec(),
+            reagents: reagents.to_vec(),
+            heat: false,
+            light: false,
+            min_share,
+        }
+    }
+
     #[test]
     fn a_match_gives_the_count_and_the_changed_atoms() {
         let text = found(
@@ -463,25 +508,42 @@ mod tests {
     #[test]
     fn a_prediction_gives_the_share_the_rule_and_the_terms() {
         let inputs = ["NCC(C)N".to_owned(), "CC(=O)O".to_owned()];
-        let text = predicted(&inputs, &[], PredictOptions::default().min_share).unwrap();
+        let text = predicted(&predict_args(
+            &inputs,
+            &[],
+            PredictOptions::default().min_share,
+        ))
+        .unwrap();
         let mut lines = text.lines();
         assert_eq!(lines.next(), Some("2 predictions"));
         let first = lines.next().unwrap();
         assert!(first.starts_with("1  0.8"), "{text}");
         assert!(first.ends_with("amide coupling  CC(=O)NCC(C)N"), "{text}");
         assert!(lines.next().unwrap().contains("steric hindrance"), "{text}");
-        let text = predicted(&["CC".to_owned()], &[], PredictOptions::default().min_share).unwrap();
+        let text = predicted(&predict_args(
+            &["CC".to_owned()],
+            &[],
+            PredictOptions::default().min_share,
+        ))
+        .unwrap();
         assert_eq!(text, "no predictions\n");
-        assert!(predicted(&["C1".to_owned()], &[], PredictOptions::default().min_share).is_err());
+        assert!(
+            predicted(&predict_args(
+                &["C1".to_owned()],
+                &[],
+                PredictOptions::default().min_share
+            ))
+            .is_err()
+        );
     }
 
     #[test]
     fn a_bad_reagent_is_an_error_that_points_to_its_position() {
-        let error = predicted(
+        let error = predicted(&predict_args(
             &["CCO".to_owned()],
             &["[BH4-".to_owned()],
             PredictOptions::default().min_share,
-        )
+        ))
         .unwrap_err();
         assert!(error.contains("[BH4-"), "{error}");
         assert!(error.contains('^'), "{error}");
@@ -490,18 +552,23 @@ mod tests {
     #[test]
     fn a_reagent_selects_the_rule() {
         let ketone = ["CCOC(=O)CCC(C)=O".to_owned()];
-        let text = predicted(
+        let text = predicted(&predict_args(
             &ketone,
             &["[BH4-].[Na+]".to_owned()],
             PredictOptions::default().min_share,
-        )
+        ))
         .unwrap();
         assert!(text.starts_with("1 prediction\n"), "{text}");
         assert!(
             text.contains("carbonyl reduction  CCOC(=O)CCC(C)O"),
             "{text}"
         );
-        let without = predicted(&ketone, &[], PredictOptions::default().min_share).unwrap();
+        let without = predicted(&predict_args(
+            &ketone,
+            &[],
+            PredictOptions::default().min_share,
+        ))
+        .unwrap();
         assert!(without.starts_with("no predictions\n"), "{without}");
         assert!(
             without.contains("note: carbonyl reduction needs a moderate or strong hydride donor"),
@@ -518,14 +585,24 @@ mod tests {
         let min_share = PredictOptions::default().min_share;
         let borohydride = "[BH4-].[Na+]".to_owned();
         let flask = ["CC(C)=O".to_owned(), borohydride.clone()];
-        let text = predicted(&flask, &[], min_share).unwrap();
+        let text = predicted(&predict_args(&flask, &[], min_share)).unwrap();
         assert!(text.contains("Give [BH4-].[Na+] with --reagent"), "{text}");
-        let text = predicted(&["C=CC".to_owned()], &["Br".to_owned()], min_share).unwrap();
+        let text = predicted(&predict_args(
+            &["C=CC".to_owned()],
+            &["Br".to_owned()],
+            min_share,
+        ))
+        .unwrap();
         assert!(
             text.contains("note: the reagent Br is a reactant of addition of HBr."),
             "{text}"
         );
-        let text = predicted(&["C=CC".to_owned()], &["[Ar]".to_owned()], min_share).unwrap();
+        let text = predicted(&predict_args(
+            &["C=CC".to_owned()],
+            &["[Ar]".to_owned()],
+            min_share,
+        ))
+        .unwrap();
         assert!(
             text.contains("note: the reagent [Ar] has no role"),
             "{text}"
@@ -533,9 +610,26 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_that_needs_a_condition_runs_only_with_its_flag() {
+        let inputs = ["C".to_owned(), "ClCl".to_owned()];
+        let dark = predict_args(&inputs, &[], PredictOptions::default().min_share);
+        let text = predicted(&dark).unwrap();
+        assert!(
+            text.contains("note: radical halogenation needs light. Add --light"),
+            "{text}"
+        );
+        let lit = PredictArgs {
+            light: true,
+            ..dark
+        };
+        let text = predicted(&lit).unwrap();
+        assert!(text.starts_with("1 prediction\n"), "{text}");
+    }
+
+    #[test]
     fn a_prediction_below_the_smallest_share_is_not_printed() {
         let inputs = ["NCC(C)N".to_owned(), "CC(=O)O".to_owned()];
-        let text = predicted(&inputs, &[], Share::new(0.5).unwrap()).unwrap();
+        let text = predicted(&predict_args(&inputs, &[], Share::new(0.5).unwrap())).unwrap();
         assert!(text.starts_with("1 prediction\n"), "{text}");
         assert!(text.contains("CC(=O)NCC(C)N"), "{text}");
         assert!(!text.contains("CC(=O)NC(C)CN"), "{text}");

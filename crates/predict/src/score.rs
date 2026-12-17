@@ -98,10 +98,13 @@ pub enum Factor {
     /// equilibrium below the outcomes of the other rules, so that it is
     /// first only when no other rule applies.
     FastEquilibrium,
-    /// The reaction needs a long time at a high temperature
-    /// ([`Sites::Forcing`]). The term has the fixed value −6. It puts the
-    /// reaction below a reaction at room temperature with the same reagents,
-    /// such as a Boc deprotection, and below a Fischer esterification.
+    /// The reaction is slow even in a heated flask ([`Sites::Forcing`]):
+    /// it takes hours at reflux. The term has the fixed value −6, an
+    /// estimate of the log₁₀ of its rate relative to a reference reaction.
+    /// The rule also needs [`Condition::Heat`](crate::Condition::Heat),
+    /// so the term is not a stand-in for the temperature. With it, a Boc
+    /// deprotection and a Fischer esterification come first in a heated
+    /// flask with a strong acid.
     Forcing,
     /// The stability of the carbocation that forms when the OH of an
     /// alcohol leaves (E1). A tertiary carbocation has the term −2.
@@ -112,10 +115,6 @@ pub enum Factor {
     /// The number of hydrogens on the carbon of a radical halogenation,
     /// relative to a methyl group: log₁₀(n / 3).
     Hydrogens,
-    /// A radical halogenation needs light or a radical initiator, which the
-    /// flask cannot state. The term has the fixed value −8. It puts a
-    /// radical halogenation below the outcomes of the ionic rules.
-    Light,
     /// The rule has no model of its rate ([`Sites::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
@@ -145,7 +144,6 @@ impl Factor {
             Factor::Carbocation => "carbocation",
             Factor::RadicalStability => "radical stability",
             Factor::Hydrogens => "hydrogens",
-            Factor::Light => "light",
             Factor::NoRateModel => "no rate model",
         }
     }
@@ -198,12 +196,7 @@ const NO_ANTI_HYDROGEN: f64 = -6.0;
 /// outcome of the other rules. It is not a rate.
 const FAST_EQUILIBRIUM: f64 = -10.0;
 
-/// The term of a radical halogenation for the light that the chain needs
-/// ([`Factor::Light`]). It is lower than the score of most outcomes of the
-/// ionic rules, and higher than that of a proton transfer.
-const LIGHT: f64 = -8.0;
-
-/// The term of a reaction that needs forcing conditions
+/// The term of a reaction that is slow even in a heated flask
 /// ([`Factor::Forcing`]).
 const FORCING: f64 = -6.0;
 
@@ -374,7 +367,6 @@ pub(crate) fn terms(
                     Factor::Hydrogens,
                     (f64::from(molecule.hydrogens(carbon.atom)) / 3.0).log10(),
                 ),
-                term(Factor::Light, LIGHT),
             ]
         }
         Sites::Nucleophile { nucleophile } => {
@@ -775,12 +767,14 @@ fn distances(molecule: &CheckedMolecule, start: AtomId, limit: u8) -> AtomMap<Op
 
 /// Returns the carbocation term of an alcohol carbon with the substitution
 /// `substitution` in an E1 dehydration. The values give the textbook order
-/// tertiary > secondary > primary. They are not fitted. They are
-/// negative because the dehydration needs a high temperature. With them,
-/// a Boc deprotection, which is unscored, comes before the dehydration of
-/// any alcohol in a flask with a strong acid, and a Fischer esterification
-/// comes before the dehydration of a primary or a secondary alcohol. A
-/// tertiary alcohol dehydrates first.
+/// tertiary > secondary > primary. They are not fitted. The rule needs
+/// [`Condition::Heat`](crate::Condition::Heat), so the values do not stand
+/// in for the temperature. They are negative because an E1 dehydration is
+/// slow even in a heated flask. With them, a Boc deprotection, which is
+/// unscored, comes before the dehydration of any alcohol in a heated flask
+/// with a strong acid, and a Fischer esterification comes before the
+/// dehydration of a primary or a secondary alcohol. A tertiary alcohol
+/// dehydrates first.
 fn carbocation_term(substitution: Option<Substitution>) -> f64 {
     match substitution {
         Some(Substitution::Tertiary | Substitution::Quaternary) => -2.0,

@@ -1,76 +1,79 @@
-# Simple reactions from school chemistry. Columns: the rule of the first prediction, or - for no prediction; the molecules, separated by spaces; the reagents, separated by spaces, or -; a product of the first prediction, or -; the reason.
+# Simple reactions from school chemistry. Columns: the rule of the first prediction, or - for no prediction; the molecules, separated by spaces; the reagents, separated by spaces, or -; the conditions (heat, light), separated by spaces, or -; a product of the first prediction, or -; the reason.
 # Acids, bases and metals.
-proton transfer	Cl [OH-].[Na+]	-	O	an acid and an alkali give a salt and water
-proton transfer	CC(=O)O [OH-].[Na+]	-	CC(=O)[O-]	ethanoic acid and sodium hydroxide give sodium ethanoate
-proton transfer	CC(=O)O OC(=O)[O-].[Na+]	-	O=C=O	an acid and a hydrogen carbonate give carbon dioxide
-proton transfer	Cl OC(=O)[O-].[Na+]	-	O=C=O	hydrochloric acid and sodium hydrogen carbonate give carbon dioxide
-proton transfer	Cl [O-]C(=O)[O-].[Na+].[Na+]	-	OC(=O)[O-]	the first step of an acid and a carbonate gives a hydrogen carbonate
-proton transfer	N Cl	-	[NH4+]	ammonia and hydrogen chloride give ammonium chloride
-proton transfer	CCN Cl	-	CC[NH3+]	an amine is a base
-proton transfer	Oc1ccccc1 [OH-].[Na+]	-	[O-]c1ccccc1	phenol is an acid with sodium hydroxide
--	Oc1ccccc1 OC(=O)[O-].[Na+]	-	-	phenol is too weak an acid to react with a hydrogen carbonate
--	CCO [OH-].[Na+]	-	-	ethanol is not an acid with sodium hydroxide
-reaction with an alkali metal	CCO [Na]	-	CC[O-]	ethanol and sodium give sodium ethoxide and hydrogen
-reaction with an alkali metal	O [Na]	-	[OH-]	water and sodium give sodium hydroxide and hydrogen
+proton transfer	Cl [OH-].[Na+]	-	-	O	an acid and an alkali give a salt and water
+proton transfer	CC(=O)O [OH-].[Na+]	-	-	CC(=O)[O-]	ethanoic acid and sodium hydroxide give sodium ethanoate
+proton transfer	CC(=O)O OC(=O)[O-].[Na+]	-	-	O=C=O	an acid and a hydrogen carbonate give carbon dioxide
+proton transfer	Cl OC(=O)[O-].[Na+]	-	-	O=C=O	hydrochloric acid and sodium hydrogen carbonate give carbon dioxide
+proton transfer	Cl [O-]C(=O)[O-].[Na+].[Na+]	-	-	OC(=O)[O-]	the first step of an acid and a carbonate gives a hydrogen carbonate
+proton transfer	N Cl	-	-	[NH4+]	ammonia and hydrogen chloride give ammonium chloride
+proton transfer	CCN Cl	-	-	CC[NH3+]	an amine is a base
+proton transfer	Oc1ccccc1 [OH-].[Na+]	-	-	[O-]c1ccccc1	phenol is an acid with sodium hydroxide
+-	Oc1ccccc1 OC(=O)[O-].[Na+]	-	-	-	phenol is too weak an acid to react with a hydrogen carbonate
+-	CCO [OH-].[Na+]	-	-	-	ethanol is not an acid with sodium hydroxide
+reaction with an alkali metal	CCO [Na]	-	-	CC[O-]	ethanol and sodium give sodium ethoxide and hydrogen
+reaction with an alkali metal	O [Na]	-	-	[OH-]	water and sodium give sodium hydroxide and hydrogen
 # Alkanes.
-radical halogenation	C ClCl	-	CCl	methane and chlorine in UV light
-radical halogenation	CC(C)C BrBr	-	CC(C)(C)Br	bromine substitutes the tertiary hydrogen
+radical halogenation	C ClCl	-	light	CCl	methane and chlorine in UV light
+radical halogenation	CC(C)C BrBr	-	light	CC(C)(C)Br	bromine substitutes the tertiary hydrogen
+-	C ClCl	-	-	-	without light the chain does not start
 # Alkenes.
-halogen addition	C=CC BrBr	-	CC(Br)CBr	an alkene decolourises bromine
-halogen addition	C=C ClCl	-	ClCCCl	ethene and chlorine give 1,2-dichloroethane
-addition of HBr	C=C Br	-	CCBr	ethene and hydrogen bromide
-addition of HCl	CC=C Cl	-	CC(C)Cl	Markovnikov: the hydrogen goes to the CH2
-alkene hydrogenation	C=CC	[H][H]	CCC	an alkene and hydrogen give an alkane
-alkene hydration	C=C O	OS(=O)(=O)O	CCO	ethene and steam give ethanol
-alkene hydration	C=CC O	OS(=O)(=O)O	CC(C)O	Markovnikov hydration
-dihydroxylation	C=CC	[K+].[O-][Mn](=O)(=O)=O	CC(O)CO	cold dilute permanganate gives a diol
-epoxidation	C=CC	OOC(=O)c1cccc(Cl)c1	CC1CO1	a peroxy acid gives an epoxide
-alkyne hydrogenation	CC#C	[H][H]	CCC	an alkyne and hydrogen give an alkane
+halogen addition	C=CC BrBr	-	-	CC(Br)CBr	an alkene decolourises bromine
+halogen addition	C=C ClCl	-	-	ClCCCl	ethene and chlorine give 1,2-dichloroethane
+addition of HBr	C=C Br	-	-	CCBr	ethene and hydrogen bromide
+addition of HCl	CC=C Cl	-	-	CC(C)Cl	Markovnikov: the hydrogen goes to the CH2
+alkene hydrogenation	C=CC	[H][H]	-	CCC	an alkene and hydrogen give an alkane
+alkene hydration	C=C O	OS(=O)(=O)O	-	CCO	ethene and steam give ethanol
+alkene hydration	C=CC O	OS(=O)(=O)O	-	CC(C)O	Markovnikov hydration
+dihydroxylation	C=CC	[K+].[O-][Mn](=O)(=O)=O	-	CC(O)CO	cold dilute permanganate gives a diol
+epoxidation	C=CC	OOC(=O)c1cccc(Cl)c1	-	CC1CO1	a peroxy acid gives an epoxide
+alkyne hydrogenation	CC#C	[H][H]	-	CCC	an alkyne and hydrogen give an alkane
 # Alcohols.
-oxidation to a carboxylic acid	CCO	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	CC(=O)O	a primary alcohol and acidified dichromate under reflux
-oxidation to an aldehyde	CCCO	[O-][Cr](=O)(=O)Cl.c1cc[nH+]cc1	CCC=O	a mild oxidant stops at the aldehyde
-oxidation to a ketone	CC(C)O	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	CC(C)=O	a secondary alcohol gives a ketone
--	CC(C)(C)O	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	-	a tertiary alcohol is not oxidised
-aldehyde oxidation	CC=O	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	CC(=O)O	an aldehyde is oxidised to a carboxylic acid
--	CC(C)=O	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	-	a ketone is not oxidised
-alcohol dehydration	CCO	OS(=O)(=O)O	C=C	ethanol and hot concentrated sulfuric acid give ethene
-alcohol dehydration	CCC(C)O	OS(=O)(=O)O	CC=CC	Zaitsev: the more substituted alkene
-alkyl halide from an alcohol and HX	CCO Br	-	CCBr	an alcohol and hydrogen bromide give a bromoalkane
-alkyl halide from an alcohol and SOCl2 or PX	CCO ClP(Cl)(Cl)(Cl)Cl	-	CCCl	phosphorus pentachloride gives a chloroalkane
-alkyl halide from an alcohol and SOCl2 or PX	CCO O=S(Cl)Cl	-	CCCl	thionyl chloride gives a chloroalkane
+oxidation to a carboxylic acid	CCO	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	-	CC(=O)O	a primary alcohol and acidified dichromate under reflux
+oxidation to an aldehyde	CCCO	[O-][Cr](=O)(=O)Cl.c1cc[nH+]cc1	-	CCC=O	a mild oxidant stops at the aldehyde
+oxidation to a ketone	CC(C)O	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	-	CC(C)=O	a secondary alcohol gives a ketone
+-	CC(C)(C)O	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	-	-	a tertiary alcohol is not oxidised
+aldehyde oxidation	CC=O	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	-	CC(=O)O	an aldehyde is oxidised to a carboxylic acid
+-	CC(C)=O	[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]	-	-	a ketone is not oxidised
+alcohol dehydration	CCO	OS(=O)(=O)O	heat	C=C	ethanol and hot concentrated sulfuric acid give ethene
+alcohol dehydration	CCC(C)O	OS(=O)(=O)O	heat	CC=CC	Zaitsev: the more substituted alkene
+-	CCO	OS(=O)(=O)O	-	-	an alcohol is not dehydrated by cold acid
+alkyl halide from an alcohol and HX	CCO Br	-	-	CCBr	an alcohol and hydrogen bromide give a bromoalkane
+alkyl halide from an alcohol and SOCl2 or PX	CCO ClP(Cl)(Cl)(Cl)Cl	-	-	CCCl	phosphorus pentachloride gives a chloroalkane
+alkyl halide from an alcohol and SOCl2 or PX	CCO O=S(Cl)Cl	-	-	CCCl	thionyl chloride gives a chloroalkane
 # Halogenoalkanes.
-SN2 substitution	CCBr [OH-].[Na+]	-	CCO	hydroxide substitutes a primary bromide
-SN2 substitution	CCBr [C-]#N.[K+]	-	CCC#N	cyanide gives a nitrile
-amine alkylation	CCBr N	-	CCN	ammonia gives a primary amine
-E2 elimination	CC(C)(C)Br CC[O-].[Na+]	-	C=C(C)C	a strong base and a tertiary bromide give an alkene
+SN2 substitution	CCBr [OH-].[Na+]	-	-	CCO	hydroxide substitutes a primary bromide
+SN2 substitution	CCBr [C-]#N.[K+]	-	-	CCC#N	cyanide gives a nitrile
+amine alkylation	CCBr N	-	-	CCN	ammonia gives a primary amine
+E2 elimination	CC(C)(C)Br CC[O-].[Na+]	-	-	C=C(C)C	a strong base and a tertiary bromide give an alkene
 # Carbonyl compounds.
-carbonyl reduction	CC=O	[BH4-].[Na+]	CCO	sodium borohydride reduces an aldehyde
-carbonyl reduction	CC(C)=O	[BH4-].[Na+]	CC(C)O	sodium borohydride reduces a ketone
-cyanohydrin formation	CC=O C#N	-	CC(O)C#N	hydrogen cyanide adds to an aldehyde
-Grignard addition	CC=O C[Mg]Br	-	CC(C)O	a Grignard reagent and an aldehyde give a secondary alcohol
-imine formation	CC=O CCN	-	CC=NCC	an aldehyde and a primary amine give an imine
-imine formation	CC(C)=O NNc1ccc(cc1[N+](=O)[O-])[N+](=O)[O-]	-	CC(C)=NNc1ccc(cc1[N+](=O)[O-])[N+](=O)[O-]	Brady's reagent gives a 2,4-dinitrophenylhydrazone
-imine formation	CC=O NO	-	CC=NO	hydroxylamine gives an oxime
-reductive amination	CC=O CCN	[BH3-]C#N.[Na+]	CCNCC	with a reductant the imine is reduced; the imine is not the product
-Grignard carboxylation	O=C=O C[Mg]Br	-	CC(=O)O	a Grignard reagent and carbon dioxide give a carboxylic acid
+carbonyl reduction	CC=O	[BH4-].[Na+]	-	CCO	sodium borohydride reduces an aldehyde
+carbonyl reduction	CC(C)=O	[BH4-].[Na+]	-	CC(C)O	sodium borohydride reduces a ketone
+cyanohydrin formation	CC=O C#N	-	-	CC(O)C#N	hydrogen cyanide adds to an aldehyde
+Grignard addition	CC=O C[Mg]Br	-	-	CC(C)O	a Grignard reagent and an aldehyde give a secondary alcohol
+imine formation	CC=O CCN	-	-	CC=NCC	an aldehyde and a primary amine give an imine
+imine formation	CC(C)=O NNc1ccc(cc1[N+](=O)[O-])[N+](=O)[O-]	-	-	CC(C)=NNc1ccc(cc1[N+](=O)[O-])[N+](=O)[O-]	Brady's reagent gives a 2,4-dinitrophenylhydrazone
+imine formation	CC=O NO	-	-	CC=NO	hydroxylamine gives an oxime
+reductive amination	CC=O CCN	[BH3-]C#N.[Na+]	-	CCNCC	with a reductant the imine is reduced; the imine is not the product
+Grignard carboxylation	O=C=O C[Mg]Br	-	-	CC(=O)O	a Grignard reagent and carbon dioxide give a carboxylic acid
 # Carboxylic acids and their derivatives.
-Fischer esterification	CC(=O)O CCO	OS(=O)(=O)O	CCOC(C)=O	an acid and an alcohol with an acid catalyst give an ester
-Fischer esterification	CC(=O)O CC(C)O	OS(=O)(=O)O	CC(=O)OC(C)C	a secondary alcohol is esterified, not dehydrated
-acid-catalysed ester hydrolysis	CCOC(C)=O O	OS(=O)(=O)O	CC(=O)O	an ester and water with an acid catalyst
-ester hydrolysis	CCOC(C)=O	[OH-].[Na+]	CC(=O)O	sodium hydroxide hydrolyses an ester
-O-acylation	CC(=O)Cl CCO	-	CCOC(C)=O	an acyl chloride and an alcohol give an ester
-N-acylation	CC(=O)Cl N	-	CC(N)=O	an acyl chloride and ammonia give an amide
-N-acylation	CC(=O)Cl CCN	-	CCNC(C)=O	an acyl chloride and an amine give an N-substituted amide
-O-acylation	CC(=O)Cl O	-	CC(=O)O	an acyl chloride and water give a carboxylic acid
-O-acylation	CC(=O)OC(C)=O O=C(O)c1ccccc1O	-	CC(=O)Oc1ccccc1C(=O)O	ethanoic anhydride and salicylic acid give aspirin
-nitrile hydrolysis	CCC#N	Cl	CCC(=O)O	a nitrile is hydrolysed by hot acid
-amide hydrolysis	CC(N)=O	Cl	CC(=O)O	an amide is hydrolysed by hot acid
-nitrile reduction	CCC#N	[Li+].[AlH4-]	CCCN	lithium aluminium hydride reduces a nitrile to an amine
+Fischer esterification	CC(=O)O CCO	OS(=O)(=O)O	-	CCOC(C)=O	an acid and an alcohol with an acid catalyst give an ester
+Fischer esterification	CC(=O)O CC(C)O	OS(=O)(=O)O	heat	CC(=O)OC(C)C	a secondary alcohol is esterified, not dehydrated
+acid-catalysed ester hydrolysis	CCOC(C)=O O	OS(=O)(=O)O	-	CC(=O)O	an ester and water with an acid catalyst
+ester hydrolysis	CCOC(C)=O	[OH-].[Na+]	-	CC(=O)O	sodium hydroxide hydrolyses an ester
+O-acylation	CC(=O)Cl CCO	-	-	CCOC(C)=O	an acyl chloride and an alcohol give an ester
+N-acylation	CC(=O)Cl N	-	-	CC(N)=O	an acyl chloride and ammonia give an amide
+N-acylation	CC(=O)Cl CCN	-	-	CCNC(C)=O	an acyl chloride and an amine give an N-substituted amide
+O-acylation	CC(=O)Cl O	-	-	CC(=O)O	an acyl chloride and water give a carboxylic acid
+O-acylation	CC(=O)OC(C)=O O=C(O)c1ccccc1O	-	-	CC(=O)Oc1ccccc1C(=O)O	ethanoic anhydride and salicylic acid give aspirin
+nitrile hydrolysis	CCC#N	Cl	heat	CCC(=O)O	a nitrile is hydrolysed by hot acid
+amide hydrolysis	CC(N)=O	Cl	heat	CC(=O)O	an amide is hydrolysed by hot acid
+-	CCC#N	Cl	-	-	a nitrile is not hydrolysed by cold acid
+nitrile reduction	CCC#N	[Li+].[AlH4-]	-	CCCN	lithium aluminium hydride reduces a nitrile to an amine
 # Arenes.
-aromatic nitration	c1ccccc1 O[N+](=O)[O-]	OS(=O)(=O)O	O=[N+]([O-])c1ccccc1	benzene and nitric acid with sulfuric acid
-aromatic bromination	c1ccccc1 BrBr	Br[Fe](Br)Br	Brc1ccccc1	benzene and bromine with a halogen carrier
-aromatic bromination	Oc1ccccc1 BrBr	-	Oc1ccc(Br)cc1	phenol reacts with bromine with no catalyst
-Friedel–Crafts alkylation	c1ccccc1 CCl	Cl[Al](Cl)Cl	Cc1ccccc1	benzene and chloromethane with aluminium chloride
-Friedel–Crafts acylation	c1ccccc1 CC(=O)Cl	Cl[Al](Cl)Cl	CC(=O)c1ccccc1	benzene and ethanoyl chloride with aluminium chloride
-nitro reduction	O=[N+]([O-])c1ccccc1	[H][H]	Nc1ccccc1	nitrobenzene is reduced to phenylamine
-aromatic chlorination	c1ccccc1 ClCl	Cl[Al](Cl)Cl	Clc1ccccc1	benzene and chlorine with a halogen carrier
+aromatic nitration	c1ccccc1 O[N+](=O)[O-]	OS(=O)(=O)O	-	O=[N+]([O-])c1ccccc1	benzene and nitric acid with sulfuric acid
+aromatic bromination	c1ccccc1 BrBr	Br[Fe](Br)Br	-	Brc1ccccc1	benzene and bromine with a halogen carrier
+aromatic bromination	Oc1ccccc1 BrBr	-	-	Oc1ccc(Br)cc1	phenol reacts with bromine with no catalyst
+Friedel–Crafts alkylation	c1ccccc1 CCl	Cl[Al](Cl)Cl	-	Cc1ccccc1	benzene and chloromethane with aluminium chloride
+Friedel–Crafts acylation	c1ccccc1 CC(=O)Cl	Cl[Al](Cl)Cl	-	CC(=O)c1ccccc1	benzene and ethanoyl chloride with aluminium chloride
+nitro reduction	O=[N+]([O-])c1ccccc1	[H][H]	-	Nc1ccccc1	nitrobenzene is reduced to phenylamine
+aromatic chlorination	c1ccccc1 ClCl	Cl[Al](Cl)Cl	-	Clc1ccccc1	benzene and chlorine with a halogen carrier

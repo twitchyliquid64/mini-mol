@@ -5,15 +5,16 @@ use std::collections::HashSet;
 
 use mm_algo::components;
 use mm_core::CheckedMolecule;
-use mm_react::{ReagentRole, reagent};
+use mm_react::{Conditions, ReagentRole, reagent};
 use mm_rxn::{Reaction, Species};
 
-use crate::rule::{Need, Rule, Sites};
+use crate::rule::{Condition, Need, Rule, Sites};
 use crate::rules::RuleSet;
 use crate::score::{Perceived, Term, terms};
 use crate::share::Share;
 
-/// The contents of a flask: the molecules that can react and the reagents.
+/// The contents of a flask: the molecules that can react, the reagents
+/// and the conditions.
 ///
 /// A molecule is a reactant: a rule can consume it. A reagent selects the
 /// rules that run by its roles ([`mm_react::reagent`]), such as a hydride
@@ -23,8 +24,10 @@ use crate::share::Share;
 /// the flask does not have, so a molecule in the wrong list is visible in
 /// [`Predicted`].
 ///
-/// The flask has no conditions, such as the solvent or the temperature,
-/// because no rule uses them.
+/// The [`Conditions`] of the flask are those of [`mm_react`]: the
+/// solvent, the temperature and light. A rule can need a [`Condition`],
+/// such as heat or light, and runs only if the conditions meet it. No rule
+/// uses the solvent yet.
 #[derive(Debug, Clone, Default)]
 pub struct Flask<'a> {
     /// The molecules that can react, in any order. A rule can use any of
@@ -33,10 +36,14 @@ pub struct Flask<'a> {
     pub molecules: Vec<&'a CheckedMolecule>,
     /// The reagents. Their roles select the rules that run.
     pub reagents: Vec<&'a CheckedMolecule>,
+    /// The conditions: the solvent, the temperature and light. A rule
+    /// that needs a [`Condition`] runs only if they meet it.
+    pub conditions: Conditions,
 }
 
 impl<'a> Flask<'a> {
-    /// Returns a flask with `molecules` and `reagents`.
+    /// Returns a flask with `molecules` and `reagents`, with the default
+    /// conditions: no stated solvent, room temperature and no light.
     pub fn new(
         molecules: impl IntoIterator<Item = &'a CheckedMolecule>,
         reagents: impl IntoIterator<Item = &'a CheckedMolecule>,
@@ -44,7 +51,24 @@ impl<'a> Flask<'a> {
         Flask {
             molecules: molecules.into_iter().collect(),
             reagents: reagents.into_iter().collect(),
+            conditions: Conditions::default(),
         }
+    }
+
+    /// Returns the flask with the conditions `conditions`.
+    pub fn with_conditions(self, conditions: Conditions) -> Flask<'a> {
+        Flask { conditions, ..self }
+    }
+
+    /// Returns the flask with its conditions changed so that they meet
+    /// each condition of `needed`.
+    pub fn meeting(self, needed: impl IntoIterator<Item = Condition>) -> Flask<'a> {
+        let conditions = needed
+            .into_iter()
+            .fold(self.conditions, |conditions, condition| {
+                condition.added_to(conditions)
+            });
+        self.with_conditions(conditions)
     }
 }
 
@@ -79,7 +103,8 @@ pub struct Predicted {
     pub predictions: Vec<Prediction>,
     /// The rules whose reactant templates match the molecules of the
     /// flask but which did not run, because no reagent of the flask meets
-    /// one of their needs. In the order of the rules.
+    /// one of their needs, or because the flask does not have a condition
+    /// that they need. In the order of the rules.
     pub unmet: Vec<UnmetRule>,
     /// The indices in [`Flask::reagents`] of the reagents with no role.
     /// Such a reagent selects no rule and does not react. A reactant that
@@ -111,13 +136,16 @@ impl Predicted {
 }
 
 /// A rule whose reactant templates match the molecules of a flask, but
-/// which needs a reagent that the flask does not have.
+/// which needs a reagent or a condition that the flask does not have.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnmetRule {
     /// The name of the rule.
     pub rule: &'static str,
     /// The needs that no reagent of the flask meets.
     pub needs: Vec<Need>,
+    /// The conditions that the rule needs and that the conditions of the
+    /// flask do not meet.
+    pub conditions: Vec<Condition>,
     /// The indices in [`Flask::molecules`] of the molecules that meet one
     /// of `needs` as a reagent. Give such a molecule as a reagent for the
     /// rule to run.
@@ -144,14 +172,15 @@ impl Default for PredictOptions {
 /// Returns the possible outcomes of `flask` under the rules of `rules`, in
 /// order of share, the largest first.
 ///
-/// A rule runs only if the reagents of the flask meet its
-/// [`Requirements`](crate::Requirements). Each rule runs on the molecules
+/// A rule runs only if the reagents and the conditions of the flask meet
+/// its [`Requirements`](crate::Requirements). Each rule runs on the molecules
 /// in any order ([`mm_rxn::Transform::run_unordered`]). If two rules give
 /// the same reaction, the outcome with the higher score is kept. Outcomes
 /// with equal scores are in the order of their [`Reaction::key`].
 ///
 /// The result also lists each rule that matches the molecules but needs a
-/// reagent that the flask does not have ([`Predicted::unmet`]), and each
+/// reagent or a condition that the flask does not have
+/// ([`Predicted::unmet`]), and each
 /// reagent with no role ([`Predicted::inert_reagents`]).
 ///
 /// ```
@@ -196,7 +225,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .collect();
     let (runs, unmet): (Vec<&Rule>, Vec<&Rule>) = rules
         .iter()
-        .partition(|rule| rule.requires().met_by(&roles));
+        .partition(|rule| rule.requires().met_by(&roles, &flask.conditions));
     let unmet = unmet
         .into_iter()
         .filter(|rule| {
@@ -206,13 +235,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
                 .is_some()
         })
         .map(|rule| {
-            let needs: Vec<Need> = rule
-                .requires()
-                .reagents
-                .iter()
-                .copied()
-                .filter(|need| !roles.iter().any(|&role| need.met_by(role)))
-                .collect();
+            let needs: Vec<Need> = rule.requires().unmet_needs(&roles).collect();
             let as_reagents = flask
                 .molecules
                 .iter()
@@ -226,6 +249,10 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
                 .collect();
             UnmetRule {
                 rule: rule.name(),
+                conditions: rule
+                    .requires()
+                    .missing_conditions(&flask.conditions)
+                    .collect(),
                 needs,
                 as_reagents,
             }

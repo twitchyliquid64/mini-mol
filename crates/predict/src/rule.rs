@@ -2,8 +2,11 @@
 //! the template atoms that its score uses.
 
 use std::fmt;
+use std::str::FromStr;
 
-use mm_react::{HydrideStrength, OxidantKind, ReagentRole, ReductantKind, Strength};
+use mm_react::{
+    Conditions, HydrideStrength, OxidantKind, ReagentRole, ReductantKind, Strength, Temperature,
+};
 use mm_rxn::Transform;
 use thiserror::Error;
 
@@ -156,9 +159,9 @@ pub enum Sites {
         beta: u32,
     },
     /// A halogen atom replaces a hydrogen of a saturated carbon by a
-    /// radical chain. The terms are the stability of the radical, the
-    /// number of hydrogens on the carbon, and a fixed term for the light
-    /// that the chain needs.
+    /// radical chain. The terms are the stability of the radical and the
+    /// number of hydrogens on the carbon. The rule needs
+    /// [`Condition::Light`] to start the chain.
     RadicalSubstitution {
         /// The class of the saturated carbon.
         carbon: u32,
@@ -168,9 +171,9 @@ pub enum Sites {
     /// A reaction that is a fast equilibrium, such as the formation of an
     /// imine. The term is the fixed term of a fast equilibrium.
     Equilibrium,
-    /// A reaction that needs a long time at a high temperature, such as the
-    /// hydrolysis of a nitrile or an amide. The term is a fixed term for
-    /// the forcing conditions.
+    /// A reaction that is slow even in a heated flask, such as the
+    /// hydrolysis of a nitrile or an amide. The term is a fixed estimate of
+    /// its rate. The rule also needs [`Condition::Heat`].
     Forcing,
     /// An acid gives a hydrogen to a base of another molecule. The terms
     /// are the difference between the pKa values and a fixed term for a
@@ -211,25 +214,128 @@ impl Sites {
     }
 }
 
-/// The reagents that a rule needs. A rule runs only if each need is met
-/// by a role of a reagent of the flask.
+/// The reagents and the conditions that a rule needs. A rule runs only if
+/// each need is met by a role of a reagent of the flask, and the flask has
+/// each condition.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Requirements {
     /// The needs, each met by a role of one reagent.
     pub reagents: Vec<Need>,
+    /// The conditions that the flask must meet.
+    pub conditions: Vec<Condition>,
 }
 
 impl Requirements {
-    /// Returns the requirements of a rule that needs no reagent.
+    /// Returns the requirements of a rule that needs no reagent and no
+    /// condition.
     pub fn none() -> Requirements {
         Requirements::default()
     }
 
-    /// Returns `true` if each need is met by one of `roles`.
-    pub fn met_by(&self, roles: &[ReagentRole]) -> bool {
+    /// Returns `true` if each need is met by one of `roles`, and
+    /// `conditions` meet each condition.
+    pub fn met_by(&self, roles: &[ReagentRole], conditions: &Conditions) -> bool {
+        self.unmet_needs(roles).next().is_none()
+            && self.missing_conditions(conditions).next().is_none()
+    }
+
+    /// Returns the needs that no role of `roles` meets.
+    pub fn unmet_needs<'a>(&'a self, roles: &'a [ReagentRole]) -> impl Iterator<Item = Need> + 'a {
         self.reagents
             .iter()
-            .all(|need| roles.iter().any(|&role| need.met_by(role)))
+            .copied()
+            .filter(|need| !roles.iter().any(|&role| need.met_by(role)))
+    }
+
+    /// Returns the conditions that `conditions` do not meet.
+    pub fn missing_conditions<'a>(
+        &'a self,
+        conditions: &'a Conditions,
+    ) -> impl Iterator<Item = Condition> + 'a {
+        self.conditions
+            .iter()
+            .copied()
+            .filter(|condition| !condition.met_by(conditions))
+    }
+}
+
+/// A condition that a rule needs, and that the [`Conditions`] of a flask
+/// meet or do not meet.
+///
+/// A condition is a gate, not a term of the score: a rule that needs a
+/// condition does not run without it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Condition {
+    /// The flask is heated ([`Temperature::Heated`]), for example at
+    /// reflux. The hydrolysis of a nitrile or an amide and the dehydration
+    /// of an alcohol need it.
+    Heat,
+    /// Light irradiates the flask ([`Conditions::light`]). A radical
+    /// halogenation needs it to start the chain.
+    Light,
+}
+
+impl Condition {
+    /// All the conditions.
+    pub const ALL: [Condition; 2] = [Condition::Heat, Condition::Light];
+
+    /// Returns the name of the condition: `heat` or `light`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Condition::Heat => "heat",
+            Condition::Light => "light",
+        }
+    }
+
+    /// Returns `true` if `conditions` meet the condition.
+    pub fn met_by(self, conditions: &Conditions) -> bool {
+        match self {
+            Condition::Heat => conditions.temperature >= Temperature::Heated,
+            Condition::Light => conditions.light,
+        }
+    }
+
+    /// Returns `conditions` changed so that they meet the condition.
+    pub fn added_to(self, conditions: Conditions) -> Conditions {
+        match self {
+            Condition::Heat => Conditions {
+                temperature: conditions.temperature.max(Temperature::Heated),
+                ..conditions
+            },
+            Condition::Light => Conditions {
+                light: true,
+                ..conditions
+            },
+        }
+    }
+}
+
+impl fmt::Display for Condition {
+    /// Writes the name of the condition.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// The error of [`Condition::from_str`]: the text is not the name of a
+/// condition.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{0:?} is not a condition: use heat or light")]
+pub struct UnknownCondition(pub String);
+
+impl FromStr for Condition {
+    type Err = UnknownCondition;
+
+    /// Reads the name of a condition: `heat` or `light`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownCondition`] if `text` is not one of the names.
+    fn from_str(text: &str) -> Result<Condition, UnknownCondition> {
+        Condition::ALL
+            .into_iter()
+            .find(|condition| condition.name() == text)
+            .ok_or_else(|| UnknownCondition(text.to_owned()))
     }
 }
 
@@ -327,24 +433,32 @@ mod tests {
     fn a_stronger_hydride_donor_meets_a_need_for_a_weaker_one() {
         let need = Requirements {
             reagents: vec![Need::HydrideDonor(HydrideStrength::Moderate)],
+            ..Requirements::none()
         };
-        assert!(need.met_by(&[ReagentRole::HydrideDonor(HydrideStrength::Strong)]));
-        assert!(!need.met_by(&[ReagentRole::HydrideDonor(HydrideStrength::Weak)]));
-        assert!(!need.met_by(&[]));
+        assert!(need.met_by(
+            &[ReagentRole::HydrideDonor(HydrideStrength::Strong)],
+            &Conditions::default()
+        ));
+        assert!(!need.met_by(
+            &[ReagentRole::HydrideDonor(HydrideStrength::Weak)],
+            &Conditions::default()
+        ));
+        assert!(!need.met_by(&[], &Conditions::default()));
     }
 
     #[test]
     fn no_requirements_are_always_met() {
-        assert!(Requirements::none().met_by(&[]));
+        assert!(Requirements::none().met_by(&[], &Conditions::default()));
         let base = ReagentRole::Base {
             strength: Strength::Strong,
             bulky: false,
         };
         assert!(
             Requirements {
-                reagents: vec![Need::Base(Strength::Moderate)]
+                reagents: vec![Need::Base(Strength::Moderate)],
+                ..Requirements::none()
             }
-            .met_by(&[base])
+            .met_by(&[base], &Conditions::default())
         );
     }
 
@@ -411,6 +525,7 @@ mod tests {
                 Need::Base(Strength::Strong),
                 Need::Nucleophile(Strength::Strong),
             ],
+            ..Requirements::none()
         };
         let base = ReagentRole::Base {
             strength: Strength::Strong,
@@ -420,7 +535,38 @@ mod tests {
             strength: Strength::Strong,
             hardness: Hardness::Hard,
         };
-        assert!(requires.met_by(&[base, nucleophile]));
-        assert!(!requires.met_by(&[base]));
+        assert!(requires.met_by(&[base, nucleophile], &Conditions::default()));
+        assert!(!requires.met_by(&[base], &Conditions::default()));
+    }
+
+    #[test]
+    fn a_rule_that_needs_a_condition_runs_only_with_it() {
+        let requires = Requirements {
+            conditions: vec![Condition::Light],
+            ..Requirements::none()
+        };
+        let heated = Condition::Heat.added_to(Conditions::default());
+        assert!(!requires.met_by(&[], &Conditions::default()));
+        assert!(!requires.met_by(&[], &heated));
+        assert!(requires.met_by(&[], &Condition::Light.added_to(heated)));
+    }
+
+    #[test]
+    fn heat_is_met_only_by_a_heated_flask() {
+        let at = |temperature| Conditions {
+            temperature,
+            ..Conditions::default()
+        };
+        assert!(Condition::Heat.met_by(&at(Temperature::Heated)));
+        assert!(!Condition::Heat.met_by(&at(Temperature::Ambient)));
+        assert!(!Condition::Heat.met_by(&at(Temperature::Cold)));
+    }
+
+    #[test]
+    fn a_condition_reads_its_own_name() {
+        for condition in Condition::ALL {
+            assert_eq!(condition.name().parse(), Ok(condition));
+        }
+        assert!("cold".parse::<Condition>().is_err());
     }
 }

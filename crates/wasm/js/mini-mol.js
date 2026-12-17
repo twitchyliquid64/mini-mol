@@ -577,15 +577,18 @@ export class MiniMol {
    *
    * @param {string[]} molecules The SMILES of the molecules that can react,
    *   in any order.
-   * @param {{ reagents?: string[], minShare?: number }} [options]
-   *   `reagents`: the SMILES of the reagents. `minShare`: the smallest
-   *   share of a prediction to return, 0.01 if not given.
+   * @param {{ reagents?: string[], conditions?: ("heat" | "light")[], minShare?: number }} [options]
+   *   `reagents`: the SMILES of the reagents. `conditions`: the
+   *   conditions of the flask. A rule that needs heat or light runs only
+   *   with it. `minShare`: the smallest share of a prediction to return,
+   *   0.01 if not given.
    * @returns {import("./mini-mol.d.ts").Predicted}
    * @throws {SmilesError} If a molecule or a reagent is not SMILES. The
    *   error has a `part` member: `"molecules"` or `"reagents"`.
    */
-  predict(molecules, { reagents = [], minShare = 0.01 } = {}) {
-    const report = this.#call("mm_predict", [molecules.join("\n"), reagents.join("\n")], minShare);
+  predict(molecules, { reagents = [], conditions = [], minShare = 0.01 } = {}) {
+    const texts = [molecules.join("\n"), reagents.join("\n"), conditions.join("\n")];
+    const report = this.#call("mm_predict", texts, minShare);
     if (!report.ok) throw MiniMol.#reportError(report);
     return report;
   }

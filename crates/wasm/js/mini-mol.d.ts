@@ -49,6 +49,8 @@ export class MiniMol {
     options?: {
       /** The SMILES of the reagents. */
       reagents?: string[];
+      /** The conditions of the flask. A rule that needs heat or light runs only with it. */
+      conditions?: ("heat" | "light")[];
       /** The smallest share of a prediction to return. 0.01 if not given. */
       minShare?: number;
     },
@@ -617,11 +619,17 @@ export interface Predicted {
   /** Whether there are more than 20 predictions. Only the first 20 are listed. */
   truncated: boolean;
   /**
-   * The rules that match the molecules but need a reagent that the flask
-   * does not have. `asReagents` has the indices in `molecules` of the
-   * molecules that meet a need if they are given as reagents.
+   * The rules that match the molecules but need a reagent or a condition
+   * that the flask does not have. `conditions` has the missing conditions.
+   * `asReagents` has the indices in `molecules` of the molecules that meet
+   * a need if they are given as reagents.
    */
-  unmet: { rule: string; needs: string[]; asReagents: number[] }[];
+  unmet: {
+    rule: string;
+    needs: string[];
+    conditions: ("heat" | "light")[];
+    asReagents: number[];
+  }[];
   /**
    * The indices in `reagents` of the reagents with no role. Such a reagent
    * selects no rule and does not react: give a reactant such as HBr or Br2

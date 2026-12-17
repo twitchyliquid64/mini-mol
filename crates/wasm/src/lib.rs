@@ -93,10 +93,12 @@
 //!   with the largest depth of a route and the number of heavy atoms of a
 //!   small molecule. Bit 0 of `flags` draws the reagents as structures.
 //!   Returns the report of [`route()`]. The caller frees all three inputs.
-//! - `mm_predict(first_ptr, first_len, ptr, len, min_share) -> ptr`: the
-//!   same as `mm_describe`, for the SMILES of the molecules and of the
-//!   reagents, with the smallest share as an `f64`. Returns the report of
-//!   [`prediction()`]. The caller frees both inputs.
+//! - `mm_predict(first_ptr, first_len, ptr, len, conditions_ptr,
+//!   conditions_len, min_share) -> ptr`: the same as `mm_describe`, for
+//!   the SMILES of the molecules and of the reagents, the names of the
+//!   conditions (`heat`, `light`) one on each line, and the smallest share
+//!   as an `f64`. Returns the report of [`prediction()`]. The caller frees
+//!   all three inputs.
 //! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
 //!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
 //!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2
@@ -394,41 +396,54 @@ pub unsafe extern "C" fn mm_reaction_search(
 
 /// Calls [`prediction()`] with the SMILES of the molecules in the
 /// `first_len` bytes at `first_ptr`, the SMILES of the reagents in the
-/// `len` bytes at `ptr`, and the smallest share `min_share`. If
-/// `min_share` is not from 0 to 1, `ok` is `false` with an `error`. The result
-/// has the same layout as the result of [`mm_describe`]. Free the result
-/// with [`mm_free`].
+/// `len` bytes at `ptr`, the names of the conditions in the
+/// `conditions_len` bytes at `conditions_ptr`, one on each line, and the
+/// smallest share `min_share`. If `min_share` is not from 0 to 1, or a
+/// line is not the name of a condition, `ok` is `false` with an `error`.
+/// The result has the same layout as the result of [`mm_describe`]. Free
+/// the result with [`mm_free`].
 ///
 /// # Safety
 ///
-/// `first_ptr` must point to `first_len` bytes that can be read, and `ptr`
-/// to `len` bytes that can be read.
+/// `first_ptr` must point to `first_len` bytes that can be read, `ptr` to
+/// `len` bytes that can be read, and `conditions_ptr` to `conditions_len`
+/// bytes that can be read.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mm_predict(
     first_ptr: *const u8,
     first_len: usize,
     ptr: *const u8,
     len: usize,
+    conditions_ptr: *const u8,
+    conditions_len: usize,
     min_share: f64,
 ) -> *mut u8 {
     // SAFETY: the caller guarantees `first_len` readable bytes at
-    // `first_ptr` and `len` readable bytes at `ptr`.
-    let (molecules, reagents) = unsafe {
+    // `first_ptr`, `len` readable bytes at `ptr` and `conditions_len`
+    // readable bytes at `conditions_ptr`.
+    let (molecules, reagents, conditions) = unsafe {
         (
             std::slice::from_raw_parts(first_ptr, first_len),
             std::slice::from_raw_parts(ptr, len),
+            std::slice::from_raw_parts(conditions_ptr, conditions_len),
         )
     };
-    let report = mm_predict::Share::new(min_share).map_or_else(
-        || failure(None, "the smallest share must be from 0 to 1"),
-        |min_share| {
-            prediction(
-                &String::from_utf8_lossy(molecules),
-                &String::from_utf8_lossy(reagents),
-                min_share,
-            )
-        },
-    );
+    let conditions: Result<Vec<mm_predict::Condition>, _> = String::from_utf8_lossy(conditions)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::parse)
+        .collect();
+    let report = match (conditions, mm_predict::Share::new(min_share)) {
+        (Err(error), _) => failure(None, &error.to_string()),
+        (Ok(_), None) => failure(None, "the smallest share must be from 0 to 1"),
+        (Ok(conditions), Some(min_share)) => prediction(
+            &String::from_utf8_lossy(molecules),
+            &String::from_utf8_lossy(reagents),
+            &conditions,
+            min_share,
+        ),
+    };
     leak(result(&report))
 }
 
@@ -858,20 +873,30 @@ mod tests {
     #[test]
     fn mm_predict_returns_the_same_json_as_prediction() {
         let (molecules, reagents) = ("CCOC(=O)CCC(C)=O", "[BH4-].[Na+]");
-        let report = unsafe {
+        let call = |conditions: &str| unsafe {
             read(mm_predict(
                 molecules.as_ptr(),
                 molecules.len(),
                 reagents.as_ptr(),
                 reagents.len(),
+                conditions.as_ptr(),
+                conditions.len(),
                 0.01,
             ))
         };
+        let share = mm_predict::Share::new(0.01).unwrap();
+        let report = call("");
         assert_eq!(
             report,
-            prediction(molecules, reagents, mm_predict::Share::new(0.01).unwrap()).to_string()
+            prediction(molecules, reagents, &[], share).to_string()
         );
         assert!(report.contains(r#""rule":"carbonyl reduction""#));
+        let heated = [mm_predict::Condition::Heat];
+        assert_eq!(
+            call("heat\n"),
+            prediction(molecules, reagents, &heated, share).to_string()
+        );
+        assert!(call("cold").contains(r#""ok":false"#));
     }
 
     #[test]

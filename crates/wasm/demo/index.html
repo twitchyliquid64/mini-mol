@@ -564,7 +564,11 @@
         <label for="predict-reagents">with</label>
         <textarea id="predict-reagents" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the reagents, one SMILES on each line (optional)"></textarea>
         <span></span>
-        <div><button class="chip" type="button" id="predict-go">predict</button></div>
+        <div>
+          <label><input type="checkbox" id="predict-heat"> heat</label>
+          <label><input type="checkbox" id="predict-light"> light</label>
+          <button class="chip" type="button" id="predict-go">predict</button>
+        </div>
       </div>
       <div id="predict-examples"></div>
       <div id="predict-error" hidden></div>
@@ -2720,14 +2724,15 @@ const rxnPart = (() => {
   };
 })();
 
-// [name, molecules, reagents] for the prediction.
+// [name, molecules, reagents, conditions] for the prediction.
 const PREDICT_EXAMPLES = [
-  ["the less hindered amine", "NCC(C)N\nCC(=O)O", ""],
-  ["NaBH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[BH4-].[Na+]"],
-  ["LiAlH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[Li+].[AlH4-]"],
-  ["bromination of anisole", "COc1ccccc1\nBrBr", "Br[Fe](Br)Br"],
-  ["SN2 against E2", "CC(C)Br\nCC[O-].[Na+]", ""],
-  ["hydroboration of styrene", "C=Cc1ccccc1\nB", ""],
+  ["the less hindered amine", "NCC(C)N\nCC(=O)O", "", []],
+  ["NaBH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[BH4-].[Na+]", []],
+  ["LiAlH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[Li+].[AlH4-]", []],
+  ["bromination of anisole", "COc1ccccc1\nBrBr", "Br[Fe](Br)Br", []],
+  ["SN2 against E2", "CC(C)Br\nCC[O-].[Na+]", "", []],
+  ["hydroboration of styrene", "C=Cc1ccccc1\nB", "", []],
+  ["radical bromination in light", "CC(C)C\nBrBr", "", ["light"]],
 ];
 
 /** Returns `value` with two decimals and a plus or minus sign. */
@@ -2738,12 +2743,12 @@ const withSign = (value) => (value >= 0 ? "+" : "−") + Math.abs(value).toFixed
 const predictPart = (() => {
   let shown = false;
 
-  function start(molecules, reagents) {
+  function start(molecules, reagents, conditions) {
     shown = true;
     $("predict-error").hidden = true;
     let r;
     try {
-      r = mm.predict(lines(molecules), { reagents: lines(reagents) });
+      r = mm.predict(lines(molecules), { reagents: lines(reagents), conditions });
     } catch (e) {
       showError("predict", "predict-results", e);
       return;
@@ -2753,7 +2758,8 @@ const predictPart = (() => {
       : plural(r.predictions.length, "prediction", "predictions");
     $("predict-count").textContent = r.predictions.length
       ? `${count} with a share of 1% or more, the largest share first. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale.`
-      : "no predictions: no rule matches the molecules, or the reagents do not have the roles that the rules need";
+      : "no predictions: no rule matches the molecules, or the reagents do not have the roles that the rules need" +
+        r.unmet.map((unmet) => `. ${unmet.rule} needs ${[...unmet.needs, ...unmet.conditions].join(" and ")}`).join("");
     $("predict-results").replaceChildren(...r.predictions.map((prediction) => {
       const percent = `${(100 * prediction.share).toFixed(prediction.share < 0.1 ? 1 : 0)}%`;
       const bar = h("span", { class: "share", title: percent }, h("span"));
@@ -2768,12 +2774,18 @@ const predictPart = (() => {
     }));
   }
 
-  const run = () => start($("predict-molecules").value, $("predict-reagents").value);
+  const CONDITIONS = ["heat", "light"];
+  const run = () => start(
+    $("predict-molecules").value,
+    $("predict-reagents").value,
+    CONDITIONS.filter((condition) => $(`predict-${condition}`).checked),
+  );
   $("predict-go").addEventListener("click", run);
-  const fillExample = ([, molecules, reagents]) => {
+  const fillExample = ([, molecules, reagents, conditions]) => {
     $("predict-molecules").value = molecules;
     $("predict-reagents").value = reagents;
-    start(molecules, reagents);
+    for (const condition of CONDITIONS) $(`predict-${condition}`).checked = conditions.includes(condition);
+    start(molecules, reagents, conditions);
   };
   $("predict-examples").append(...PREDICT_EXAMPLES.map((example) => {
     const button = h("button", { class: "chip", type: "button" }, example[0]);

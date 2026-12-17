@@ -102,11 +102,8 @@ reactions from patents: the counts (recognised 468, top-1 565, top-3
    (the water of an esterification) on purpose.
 3. **The reactions need conditions.** A combustion needs ignition.
    Precipitation and the redox reactions of ions are in water. `Flask`
-   has no conditions (its documentation says that no rule uses them).
-   Two scores already work around this: the term `LIGHT` (−8) of a
-   radical halogenation stands for the light that the flask cannot state,
-   and the carbocation term of an alcohol dehydration
-   (`carbocation_term`) partly stands for the high temperature.
+   has the `Conditions` of `mm-react` (a solvent, the temperature and
+   light), but not ignition. No rule uses the solvent yet.
 4. **The answers need states.** "AgCl(s)", "H₂(g)" and "(aq)" are the
    point of a precipitation or a gas test. `Species` and `Prediction`
    have no state.
@@ -157,21 +154,15 @@ Each is a data table, a generator, and test rows.
 - `with_spectators` must not add an ion that a generator already put in
   a product (for example in a precipitate).
 
-**1c. Conditions on the flask.**
+**1c. Conditions on the flask.** Done for heat and light:
+`Flask::conditions` (the `Conditions` of `mm-react`, which also have a
+solvent), `Requirements::conditions`, `UnmetRule::conditions`,
+`--heat` and `--light` in the CLI, and `conditions` in the wasm API. A
+radical halogenation needs light, and an alcohol dehydration and the
+hydrolysis of a nitrile or an amide need heat. Water as the solvent can
+be assumed for ionic reactions. What remains:
 
-- Add conditions to `Flask`, for example
-  `Conditions { heat: bool, light: bool, ignition: bool }`, with
-  `Default` all false. Water as the solvent can be assumed for ionic
-  reactions. A solvent field is not needed now.
-- Let a rule need a condition: a new `Need` variant, or a separate field
-  of `Requirements`. Report a missing condition like a missing reagent
-  (the CLI prints "note: ... needs ...").
-- Add the flags to the CLI (`crates/mm/src/rxn.rs`, `--heat`, `--light`,
-  `--ignite`) and to the wasm API (`crates/wasm/src/predict.rs` and the
-  `.d.ts` files in `crates/wasm/js`).
-- Optional, a decision: replace `LIGHT` with a need for light, so that a
-  radical halogenation does not run in the dark. This changes two rows of
-  `school.tsv`, which then need `--light`.
+- Add `Condition::Ignition` and the CLI flag `--ignite` for combustion.
 
 **1d. An ionic view and states.**
 
@@ -292,8 +283,10 @@ use it. Existing patterns to follow:
   favourable reaction. Reject the outcome if the reaction is not
   favourable. For redox, log₁₀ K = n ΔE° / 0.05916 at 25 °C. For a
   precipitation, use the Ksp and the stated limit.
-- Fixed terms with a documented reason: `FAST_EQUILIBRIUM` (−10),
-  `LIGHT` (−8) and `FORCING` (−6) in `score.rs`.
+- Fixed terms with a documented reason: `FAST_EQUILIBRIUM` (−10) and
+  `FORCING` (−6) in `score.rs`. A fixed term estimates a rate. It does
+  not stand for a condition: a condition is a `Condition` that the rule
+  needs.
 
 These ionic reactions are fast in water, and they seldom share a flask
 with organic rules. A fixed term of 0 for each class is a reasonable
@@ -351,9 +344,7 @@ yet agreed:
 1. **Coefficients.** A coefficient for each species of `Reaction`, which
    breaks the API of `mm-rxn` (recommended), or repeated species, as D4
    says now.
-2. **Conditions.** Conditions on `Flask` (recommended). If yes, decide
-   whether `LIGHT` and the carbocation term become needs for light and
-   heat.
+2. **Conditions.** Done for heat and light. Ignition remains.
 3. **The equation that the user sees.** The full equation with
    spectator ions (recommended, and the same as the spectator ions of
    `predict` now), the net ionic equation, or both.

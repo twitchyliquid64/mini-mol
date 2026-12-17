@@ -64,12 +64,11 @@
 //! - for an alcohol dehydration (E1), the stability of the carbocation
 //!   and the substitution of the alkene (Zaitsev's rule);
 //! - for a radical halogenation, the stability of the radical for the
-//!   halogen, the number of hydrogens on the carbon, and a fixed term of
-//!   −8 for the light that the chain needs;
+//!   halogen and the number of hydrogens on the carbon;
 //! - for an imine formation, the fixed term of −10 for a fast equilibrium,
 //!   as for a proton transfer;
-//! - for the hydrolysis of a nitrile or an amide, a fixed term of −6 for
-//!   the forcing conditions;
+//! - for the hydrolysis of a nitrile or an amide, a fixed term of −6: the
+//!   reaction is slow even at reflux;
 //! - for a proton transfer, the difference between the pKa values of
 //!   [`mm_react::acidity`], and a fixed term of −10 for a fast
 //!   equilibrium. By the Curtin–Hammett principle, a slower reaction that
@@ -82,6 +81,16 @@
 //! term shows this assumption in the reasons of the prediction. The values of the terms give the textbook order of the cases
 //! in `tests/data/cases.tsv`. They are not fitted. `tests/uspto.rs`
 //! measures them on a sample of reactions from patents.
+//!
+//! # Conditions
+//!
+//! A [`Flask`] has the [`Conditions`](mm_react::Conditions) of
+//! [`mm_react`]: the solvent, the temperature and light. A rule can need a
+//! [`Condition`]: heat or light. A condition is a gate and not a term of
+//! the score: a rule that needs it does not run without it. A radical halogenation needs light. An alcohol dehydration
+//! and the hydrolysis of a nitrile or an amide need heat. A rule that
+//! needs a condition that the flask does not have is in
+//! [`Predicted::unmet`].
 //!
 //! # The named reactions
 //!
@@ -134,7 +143,7 @@ pub use named::{NAMED_REACTIONS, NamedReaction, Reagent};
 pub use predict::{
     Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
 };
-pub use rule::{Need, Requirements, Rule, RuleError, Sites};
+pub use rule::{Condition, Need, Requirements, Rule, RuleError, Sites, UnknownCondition};
 pub use rules::RuleSet;
 pub use score::{Factor, Term};
 pub use share::{InvalidShare, Share};
