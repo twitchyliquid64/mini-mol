@@ -245,6 +245,7 @@ dependencies = [
 name = "mm-predict"
 version = "0.0.1"
 dependencies = [
+ "mm-algo",
  "mm-core",
  "mm-parse",
  "mm-react",
