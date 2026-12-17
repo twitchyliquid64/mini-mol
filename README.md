@@ -1180,9 +1180,9 @@ reaction: Br.[CH3:1][CH2:2]O>>[CH3:1][CH2:2]Br.O
 changed atoms: :2
 $ mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'
 2 predictions
-1  0.858  amide coupling  CC(=O)NCC(C)N
+1  0.858  amide coupling  CC(=O)NCC(C)N.O
      score -0.90: nucleophile -0.90, steric hindrance +0.00
-2  0.142  amide coupling  CC(=O)NC(C)CN
+2  0.142  amide coupling  CC(=O)NC(C)CN.O
      score -1.68: nucleophile -0.90, steric hindrance -0.78
 $ mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[NX3:3]>>[C:1](=[O:2])[N:3]'
 1 route

@@ -98,8 +98,9 @@ reactions from patents: the counts (recognised 468, top-1 565, top-3
    Pb²⁺ + 2 I⁻ need coefficients. `Reaction` (`crates/rxn/src/reaction.rs`)
    has no coefficients. Decision D4 of `docs/reactions.md` says that two
    equal species in one role state a stoichiometry of two. Nothing in the
-   code balances an equation, and the templates drop neutral by-products
-   (the water of an esterification) on purpose.
+   code balances an equation. The forward templates state every product
+   of the atoms of the molecules (the water of an esterification), but
+   not the atoms of the reagents, and they have no coefficients.
 3. **The reactions need conditions.** A combustion needs ignition.
    Precipitation and the redox reactions of ions are in water. `Flask`
    has the `Conditions` of `mm-react` (a solvent, the temperature and

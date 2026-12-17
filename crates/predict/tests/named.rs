@@ -2,9 +2,12 @@
 //! and its forward rule give each other's molecules back. The textbook
 //! reactions with no retrosynthetic transform are in `cases.rs`.
 
+use std::collections::HashSet;
+
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{Flask, NAMED_REACTIONS, NamedReaction, PredictOptions, RuleSet, Share, predict};
+use mm_rxn::Species;
 
 /// Each named reaction with a retrosynthetic transform, an example
 /// product, and the usual reactants of that product.
@@ -65,6 +68,12 @@ fn key<'a>(molecules: impl IntoIterator<Item = &'a CheckedMolecule>) -> String {
     keys.join(".")
 }
 
+/// Returns the canonical SMILES of the main product: the first product.
+/// The other products are by-products, such as water.
+fn main_product(products: &[Species]) -> String {
+    smiles::write_canonical(products[0].molecule())
+}
+
 #[test]
 fn each_named_reaction_has_a_case() {
     let routed: Vec<&NamedReaction> = NAMED_REACTIONS
@@ -106,7 +115,7 @@ fn each_forward_rule_gives_the_product_back() {
             .rule()
             .forward()
             .run_unordered(&refs)
-            .map(|outcome| key(outcome.reaction().products().iter().map(|s| s.molecule())))
+            .map(|outcome| main_product(outcome.reaction().products()))
             .collect();
         let expected = key(&molecules(product));
         assert!(found.contains(&expected), "{name}: {found:?}");
@@ -134,7 +143,7 @@ fn predicted(named: &NamedReaction, reactants: &str, with_reagents: bool) -> Vec
     )
     .predictions
     .iter()
-    .map(|p| key(p.reaction.products().iter().map(|s| s.molecule())))
+    .map(|p| main_product(p.reaction.products()))
     .collect()
 }
 
@@ -166,6 +175,37 @@ fn each_reagent_with_a_smiles_is_a_molecule() {
         for reagent in named.reagents {
             if let Some(input) = reagent.smiles {
                 assert!(smiles::molecule(input).is_ok(), "{}", reagent.name);
+            }
+        }
+    }
+}
+
+#[test]
+fn each_forward_template_states_every_product() {
+    // Each atom of a reactant template has a class that is in a product
+    // template, so no atom of a molecule is lost: a leaving group is a
+    // product, such as the water of an amide coupling.
+    for rule in RuleSet::standard().iter() {
+        let forward = rule.forward();
+        let in_products: HashSet<u32> = forward
+            .products()
+            .iter()
+            .flat_map(|template| {
+                template
+                    .atoms()
+                    .filter_map(|atom| template.atom_class(atom))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for template in forward.reactants() {
+            for atom in template.atoms() {
+                assert!(
+                    template
+                        .atom_class(atom)
+                        .is_some_and(|class| in_products.contains(&class)),
+                    "{}: an atom of a reactant template is not in a product",
+                    rule.name()
+                );
             }
         }
     }

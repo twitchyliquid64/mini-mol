@@ -113,13 +113,25 @@
 //! A hydrogen carbonate ion that gains a hydrogen gives carbon dioxide and
 //! water.
 //!
-//! # Spectator ions
+//! # Products and by-products
+//!
+//! The forward template of each rule states every product: the main
+//! product first, then each by-product, such as the water of an amide
+//! coupling, the hydrogen halide of an acylation by an acyl chloride, or
+//! the carbon dioxide and isobutylene of a Boc deprotection. So each atom
+//! of the molecules that react is in a product. `tests/named.rs` checks
+//! this for each rule.
+//!
+//! Atoms that come from a reagent are not balanced: the oxygen that an
+//! oxidant adds to an alcohol, the hydrogen of a reduction, or the water
+//! of a work-up. A reaction has no coefficients, so each product is
+//! listed once: sodium and ethanol give sodium ethoxide and one H₂.
 //!
 //! A charged component of a reactant that the reaction does not change,
-//! such as the sodium of sodium hydrogen carbonate, is also a product. So
-//! the products of a reaction of ions have the charge of the reactants.
-//! A neutral by-product that the template does not state, such as the
-//! water of an esterification, is not a product.
+//! such as the sodium of sodium hydrogen carbonate, is also a product (a
+//! spectator ion). So the products of a reaction of ions have the charge
+//! of the reactants.
+//!
 //! [`NamedSteps`] gives the retrosynthetic steps of the named reactions to
 //! the route search of `mm-rxn`, and [`PredictedCost`] uses the same rules
 //! to give a cost to each step of a route.

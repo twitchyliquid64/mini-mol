@@ -521,7 +521,7 @@ mod tests {
         assert_eq!(lines.next(), Some("2 predictions"));
         let first = lines.next().unwrap();
         assert!(first.starts_with("1  0.8"), "{text}");
-        assert!(first.ends_with("amide coupling  CC(=O)NCC(C)N"), "{text}");
+        assert!(first.ends_with("amide coupling  CC(=O)NCC(C)N.O"), "{text}");
         assert!(lines.next().unwrap().contains("steric hindrance"), "{text}");
         let text = predicted(&predict_args(
             &["CC".to_owned()],

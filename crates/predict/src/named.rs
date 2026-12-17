@@ -165,12 +165,12 @@ macro_rules! amine {
 }
 
 /// A carboxylic acid: the carbon of the C=O has the class 1, the oxygen of
-/// the C=O the class 2. The third neighbour of the carbon is a carbon or a
+/// the C=O the class 2 and the oxygen of the OH the class 8. The third neighbour of the carbon is a carbon or a
 /// hydrogen, so carbonic acid, hydrogen carbonate and a carbamic acid are
 /// not matched.
 macro_rules! acid {
     () => {
-        "[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1]"
+        "[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1:8]"
     };
 }
 
@@ -228,7 +228,7 @@ macro_rules! donor {
 pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "amide coupling",
-        forward: concat!(acid!(), ".", amine!(3), ">>[C:1](=[O:2])[N:3]"),
+        forward: concat!(acid!(), ".", amine!(3), ">>[C:1](=[O:2])[N:3].[O:8]"),
         retro: Some("[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]"),
         needs: &[Need::CouplingAgent],
         needs_conditions: &[],
@@ -243,7 +243,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "Fischer esterification",
         forward: concat!(
             acid!(),
-            ".[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3]"
+            ".[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3].[O:8]"
         ),
         retro: None,
         needs: &[Need::BronstedAcid(Strength::Strong)],
@@ -256,7 +256,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "Steglich esterification",
         forward: concat!(
             acid!(),
-            ".[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3]"
+            ".[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3].[O:8]"
         ),
         retro: Some("[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]"),
         needs: &[Need::CouplingAgent],
@@ -271,9 +271,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "sulfonamide formation",
         forward: concat!(
-            "[#6:5][S:1](=[O:2])(=[O:3])Cl.",
+            "[#6:5][S:1](=[O:2])(=[O:3])[Cl:6].",
             amine!(4),
-            ">>[#6:5][S:1](=[O:2])(=[O:3])[N:4]"
+            ">>[#6:5][S:1](=[O:2])(=[O:3])[N:4].[Cl:6]"
         ),
         retro: Some(
             "[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]",
@@ -286,7 +286,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Suzuki coupling",
-        forward: "[c:1]B(O)O.[c:2][Br,I]>>[c:1]-[c:2]",
+        forward: "[c:1][B:3]([O:4])[O:5].[c:2][Br,I:6]>>[c:1]-[c:2].[*:6][B:3]([O:4])[O:5]",
         retro: Some("[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br"),
         needs: &[
             Need::MetalCatalyst(CatalystMetal::Palladium),
@@ -305,7 +305,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Sonogashira coupling",
-        forward: "[c:1][I,Br].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3]",
+        forward: "[c:1][I,Br:4].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3].[*:4]",
         retro: Some("[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]"),
         needs: &[
             Need::MetalCatalyst(CatalystMetal::Palladium),
@@ -322,7 +322,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Buchwald–Hartwig amination",
-        forward: concat!("[c:1][Br,I].", amine!(2), ">>[c:1]-[N:2]"),
+        forward: concat!("[c:1][Br,I:3].", amine!(2), ">>[c:1]-[N:2].[*:3]"),
         retro: Some("[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]"),
         needs: &[
             Need::MetalCatalyst(CatalystMetal::Palladium),
@@ -347,7 +347,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "reductive amination",
         forward: concat!(
             amine!(1),
-            ".[CX3;!$(C[!#6;!#1]):2](=O)[#6:3]>>[N:1][C:2][#6:3]"
+            ".[CX3;!$(C[!#6;!#1]):2](=[O:4])[#6:3]>>[N:1][C:2][#6:3].[O:4]"
         ),
         retro: Some(
             "[N;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):1]!@[CX4;H1,H2:2][#6:3]>>[N:1].[C:2](=O)[#6:3]",
@@ -363,7 +363,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Williamson ether synthesis",
-        forward: "[c:1][OX2H1:2].[CH2;!$(C=*):3][Br,I]>>[c:1][O:2][C:3]",
+        forward: "[c:1][OX2H1:2].[CH2;!$(C=*):3][Br,I:4]>>[c:1][O:2][C:3].[*:4]",
         retro: Some("[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br"),
         needs: &[Need::Base(Strength::Moderate)],
         needs_conditions: &[],
@@ -392,7 +392,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "ester hydrolysis",
-        forward: "[#6:4][C:1](=[O:2])[O:3][CH3,$([CH2][CH3])]>>[#6:4][C:1](=[O:2])[O:3]",
+        forward: "[#6:4][C:1](=[O:2])[O:3][CH3,$([CH2][CH3]):5]>>[#6:4][C:1](=[O:2])O.[O:3][C:5]",
         retro: Some("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C"),
         needs: &[
             Need::Base(Strength::Strong),
@@ -405,7 +405,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Boc deprotection",
-        forward: "[N;!a:1]C(=O)OC([CH3])([CH3])[CH3]>>[N:1]",
+        forward: "[N;!a:1][C:2](=[O:3])[O:4][C:5]([CH3:6])([CH3:7])[CH3:8]>>[N:1].[O:3]=[C:2]=[O:4].[C:5](=[C:6])([C:7])[C:8]",
         retro: Some(
             "[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C",
         ),
@@ -427,7 +427,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "nitro reduction",
-        forward: "[c:1][N+:2](=O)[O-]>>[c:1][N+0:2]",
+        forward: "[c:1][N+:2](=[O:3])[O-:4]>>[c:1][N+0:2].[O:3].[O+0:4]",
         retro: Some("[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]"),
         needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
         needs_conditions: &[],
@@ -447,7 +447,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "amide reduction",
-        forward: "[#6:3][C:1](=O)[NX3:2]>>[#6:3][C:1][N:2]",
+        forward: "[#6:3][C:1](=[O:4])[NX3:2]>>[#6:3][C:1][N:2].[O:4]",
         retro: None,
         needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
         needs_conditions: &[],
@@ -457,7 +457,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "carboxylic acid reduction",
-        forward: "[#6:3][C:1](=[O:2])[OX2H1]>>[#6:3][C:1][O:2]",
+        forward: "[#6:3][C:1](=[O:2])[OX2H1:4]>>[#6:3][C:1][O:2].[O:4]",
         retro: None,
         needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
         needs_conditions: &[],
@@ -477,7 +477,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "hydroboration–oxidation",
-        forward: "[C:1]=[C:2].[BH3]>>[C:1]-[C:2]-[OH]",
+        forward: "[C:1]=[C:2].[BH3:3]>>[C:1]-[C:2]-[OH].[B:3](O)(O)O",
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -490,7 +490,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "aromatic bromination",
-        forward: "[cH:1].[Br:2][Br]>>[c:1]-[Br:2]",
+        forward: "[cH:1].[Br:2][Br:3]>>[c:1]-[Br:2].[Br:3]",
         retro: None,
         needs: &[Need::LewisAcid],
         needs_conditions: &[],
@@ -500,7 +500,11 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "aromatic bromination of an activated ring",
-        forward: concat!("[cH;", activated!(), ":1].[Br:2][Br]>>[c:1]-[Br:2]"),
+        forward: concat!(
+            "[cH;",
+            activated!(),
+            ":1].[Br:2][Br:3]>>[c:1]-[Br:2].[Br:3]"
+        ),
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -510,7 +514,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "aromatic nitration",
-        forward: "[cH:1].[OX2H1][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4]",
+        forward: "[cH:1].[OX2H1:5][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4].[O:5]",
         retro: None,
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[],
@@ -608,7 +612,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "radical halogenation",
-        forward: "[CX4;!H0:1].[Cl,Br:2]-[Cl,Br]>>[C:1]-[*:2]",
+        forward: "[CX4;!H0:1].[Cl,Br:2]-[Cl,Br:3]>>[C:1]-[*:2].[*:3]",
         retro: None,
         needs: &[],
         needs_conditions: &[Condition::Light],
@@ -670,7 +674,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "alcohol dehydration",
-        forward: "[CX4;!H0:3][CX4:1][OX2H1]>>[C:3]=[C:1]",
+        forward: "[CX4;!H0:3][CX4:1][OX2H1:4]>>[C:3]=[C:1].[O:4]",
         retro: None,
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[Condition::Heat],
@@ -680,7 +684,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "alkyl halide from an alcohol and HX",
-        forward: "[CX4:1][OX2H1].[Cl,Br,I;H1:2]>>[C:1]-[*:2]",
+        forward: "[CX4:1][OX2H1:3].[Cl,Br,I;H1:2]>>[C:1]-[*:2].[O:3]",
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -690,7 +694,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "alkyl halide from an alcohol and SOCl2 or PX",
-        forward: "[CX4:1][OX2H1].[Cl,Br:2][$([SX3](=O)Cl),PX3,PX5]>>[C:1]-[*:2]",
+        forward: "[CX4:1][OX2H1:3].[Cl,Br:2][$([SX3](=O)Cl),PX3,PX5:4]>>[C:1]-[*:2].[O:3][*:4]",
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -715,8 +719,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "N-acylation",
-        forward: "[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O)]\
-                  .[NX3;H1,H2,H3;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):3]>>[C:1](=[O:2])[N:3]",
+        forward: "[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O):4]\
+                  .[NX3;H1,H2,H3;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):3]>>[C:1](=[O:2])[N:3].[*:4]",
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -727,9 +731,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "O-acylation",
         forward: concat!(
-            "[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O)].",
+            "[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O):4].",
             hydroxy!(3),
-            ">>[C:1](=[O:2])[O:3]"
+            ">>[C:1](=[O:2])[O:3].[*:4]"
         ),
         retro: None,
         needs: &[],
@@ -761,7 +765,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Grignard addition",
-        forward: "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[#6:4][Mg]>>[#6:3][C:1](-[O:2])-[#6:4]",
+        forward: "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[#6:4][Mg:5]>>[#6:3][C:1](-[O:2])-[#6:4].O[Mg:5]",
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -771,7 +775,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Friedel–Crafts alkylation",
-        forward: "[cH:1].[CX4:2][Cl,Br]>>[c:1]-[C:2]",
+        forward: "[cH:1].[CX4:2][Cl,Br:3]>>[c:1]-[C:2].[*:3]",
         retro: None,
         needs: &[Need::LewisAcid],
         needs_conditions: &[],
@@ -781,7 +785,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Friedel–Crafts acylation",
-        forward: "[cH:1].[CX3:2](=[O:3])Cl>>[c:1]-[C:2]=[O:3]",
+        forward: "[cH:1].[CX3:2](=[O:3])[Cl:4]>>[c:1]-[C:2]=[O:3].[Cl:4]",
         retro: None,
         needs: &[Need::LewisAcid],
         needs_conditions: &[],
@@ -791,7 +795,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "reaction with an alkali metal",
-        forward: "[OX2;!H0:1].[Li,Na,K;+0:2]>>[-:1].[+:2]",
+        forward: "[OX2;!H0:1].[Li,Na,K;+0:2]>>[-:1].[+:2].[H][H]",
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -801,8 +805,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "imine formation",
-        forward: "[#6:4][CX3;!$(C[!#6;!#1]):1]=[O].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]\
-                  >>[#6:4][C:1]=[N:3]",
+        forward: "[#6:4][CX3;!$(C[!#6;!#1]):1]=[O:5].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]\
+                  >>[#6:4][C:1]=[N:3].[O:5]",
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -812,7 +816,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "nitrile hydrolysis",
-        forward: "[#6:3][C:1]#[N]>>[#6:3][C:1](=O)-O",
+        forward: "[#6:3][C:1]#[N:4]>>[#6:3][C:1](=O)-O.[N:4]",
         retro: None,
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[Condition::Heat],
@@ -822,7 +826,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "amide hydrolysis",
-        forward: "[#6:3][C:1](=[O:2])!@[NX3]>>[#6:3][C:1](=[O:2])-O",
+        forward: "[#6:3][C:1](=[O:2])!@[NX3:4]>>[#6:3][C:1](=[O:2])-O.[N:4]",
         retro: None,
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[Condition::Heat],
@@ -842,7 +846,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "aromatic chlorination",
-        forward: "[cH:1].[Cl:2][Cl]>>[c:1]-[Cl:2]",
+        forward: "[cH:1].[Cl:2][Cl:3]>>[c:1]-[Cl:2].[Cl:3]",
         retro: None,
         needs: &[Need::LewisAcid],
         needs_conditions: &[],
@@ -862,7 +866,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "Grignard carboxylation",
-        forward: "[O:1]=[C:2]=[O:3].[#6:4][Mg]>>[O:1]=[C:2](-[O:3])-[#6:4]",
+        forward: "[O:1]=[C:2]=[O:3].[#6:4][Mg:5]>>[O:1]=[C:2](-[O:3])-[#6:4].O[Mg:5]",
         retro: None,
         needs: &[],
         needs_conditions: &[],
