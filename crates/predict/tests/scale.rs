@@ -45,7 +45,13 @@ fn score(predictions: &[Prediction], rule: &str, product: &str) -> f64 {
 fn each_reference_reaction_has_the_score_0() {
     let cases = [
         (
-            run(&["CC(=O)O", "NCCC"], &[]),
+            run(
+                &["CC(=O)O", "NCCC"],
+                &[
+                    "CN(C)C(=[N+](C)C)On1nnc2cccnc21.F[P-](F)(F)(F)(F)F",
+                    "CCN(C(C)C)C(C)C",
+                ],
+            ),
             "amide coupling",
             "CC(=O)NCCC",
         ),
@@ -61,12 +67,18 @@ fn each_reference_reaction_has_the_score_0() {
         ),
         (run(&["C=CC", "Br"], &[]), "addition of HBr", "CC(C)Br"),
         (
-            run(&["c1ccccc1", "BrBr"], &[]),
+            run(&["c1ccccc1", "BrBr"], &["Br[Fe](Br)Br"]),
             "aromatic bromination",
             "Brc1ccccc1",
         ),
         (
-            run(&["Brc1ccccc1", "OB(O)c1ccccc1"], &[]),
+            run(
+                &["Brc1ccccc1", "OB(O)c1ccccc1"],
+                &[
+                    "[Pd].P(c1ccccc1)(c1ccccc1)c1ccccc1",
+                    "[K+].[K+].[O-]C([O-])=O",
+                ],
+            ),
             "Suzuki coupling",
             "c1ccc(cc1)-c1ccccc1",
         ),

@@ -1,36 +1,85 @@
 //! The table of named reactions: [`NAMED_REACTIONS`]. Each has a forward
 //! and a retrosynthetic transform, its reagents and its conditions.
 
-use mm_react::{HydrideStrength, OxidantKind, ReductantKind, Strength};
+use mm_react::{CatalystMetal, HydrideStrength, OxidantKind, ReductantKind, Strength};
 use mm_rxn::Transform;
 
 use crate::rule::{Condition, Need, Requirements, Rule, Sites};
 
-/// A reagent of a [`NamedReaction`]: its name, and its SMILES if it can be
-/// drawn.
+/// A reagent of a [`NamedReaction`]: its name, its SMILES if it has one,
+/// and how a reaction scheme writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reagent {
     /// The name, for example `HATU`.
     pub name: &'static str,
-    /// The SMILES, or `None` for a reagent that is a large complex or a
-    /// material, such as Pd(PPh3)4 or Pd/C. Such a reagent is always
-    /// written as its name.
+    /// The SMILES, or `None` for a material such as Pd/C. A flask of the
+    /// usual reagents has each reagent with a SMILES.
     pub smiles: Option<&'static str>,
+    /// How a reaction scheme writes the reagent.
+    pub written: Written,
+}
+
+/// How a reaction scheme writes a [`Reagent`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Written {
+    /// As its structure, if the scheme draws structures, and else as its
+    /// name.
+    AsStructure,
+    /// Always as its name, for example a large complex such as Pd(PPh3)4
+    /// or a material such as Pd/C.
+    AsName,
 }
 
 impl Reagent {
-    /// Returns a reagent with a SMILES.
+    /// Returns a reagent with a SMILES that a scheme can draw.
     const fn drawn(name: &'static str, smiles: &'static str) -> Reagent {
         Reagent {
             name,
             smiles: Some(smiles),
+            written: Written::AsStructure,
         }
     }
 
-    /// Returns a reagent that is always written as its name.
-    const fn named(name: &'static str) -> Reagent {
-        Reagent { name, smiles: None }
+    /// Returns a complex with a SMILES that a scheme writes as its name.
+    const fn complex(name: &'static str, smiles: &'static str) -> Reagent {
+        Reagent {
+            name,
+            smiles: Some(smiles),
+            written: Written::AsName,
+        }
     }
+
+    /// Returns a material with no SMILES, always written as its name.
+    const fn material(name: &'static str) -> Reagent {
+        Reagent {
+            name,
+            smiles: None,
+            written: Written::AsName,
+        }
+    }
+
+    /// Returns the SMILES to draw, or `None` if a scheme writes the reagent
+    /// as its name.
+    pub fn drawing(&self) -> Option<&'static str> {
+        match self.written {
+            Written::AsStructure => self.smiles,
+            Written::AsName => None,
+        }
+    }
+}
+
+/// Triphenylphosphine, a ligand of the palladium complexes.
+macro_rules! pph3 {
+    () => {
+        "P(c1ccccc1)(c1ccccc1)c1ccccc1"
+    };
+}
+
+/// Dibenzylideneacetone, a ligand of Pd₂(dba)₃.
+macro_rules! dba {
+    () => {
+        "O=C(/C=C/c1ccccc1)/C=C/c1ccccc1"
+    };
 }
 
 /// A common reaction: a forward transform for prediction, a
@@ -134,21 +183,54 @@ macro_rules! hydroxy {
     };
 }
 
+/// The recursive SMARTS of an aromatic carbon in a ring with a strong
+/// donor: an OH, an O⁻, an alkoxy group or an amino group that is not an
+/// amide. Such a ring reacts with bromine with no Lewis acid. The carbon
+/// can be ortho, meta or para to the donor. The score of the outcome
+/// orders the positions.
+macro_rules! activated {
+    () => {
+        concat!(
+            "$(c1:a(-",
+            donor!(),
+            "):a:a:a:a1),$(c1:a:a(-",
+            donor!(),
+            "):a:a:a1),$(c1:a:a:a(-",
+            donor!(),
+            "):a:a1)"
+        )
+    };
+}
+
+/// A strong donor on an aromatic ring: see [`activated!`].
+macro_rules! donor {
+    () => {
+        "[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]"
+    };
+}
+
 /// The common reactions. [`RuleSet::standard`](crate::RuleSet::standard)
 /// has the forward rule of each. The 13 reactions with a retrosynthetic
 /// transform are the reactions of the route search. The others are
 /// textbook reactions with no retrosynthetic transform.
 ///
 /// If two rules give the same products with the same score, the outcome
-/// of the earlier rule is kept. So the Fischer esterification, which
-/// needs a strong acid, comes before the Steglich esterification, which
-/// needs no reagent.
+/// of the earlier rule is kept. So the Fischer esterification comes before
+/// the Steglich esterification, and the aromatic bromination with a Lewis
+/// acid comes before the bromination of an activated ring with no
+/// catalyst.
+///
+/// A rule needs the reagents that the reaction cannot run without: a
+/// coupling agent for an amide coupling or a Steglich esterification, a
+/// palladium catalyst and a base for a cross-coupling, a copper catalyst
+/// for the click reaction, and a Lewis acid for the bromination of a ring
+/// that is not activated.
 pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "amide coupling",
         forward: concat!(acid!(), ".", amine!(3), ">>[C:1](=[O:2])[N:3]"),
         retro: Some("[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]"),
-        needs: &[],
+        needs: &[Need::CouplingAgent],
         needs_conditions: &[],
         sites: Sites::Nucleophile { nucleophile: 3 },
         reagents: &[
@@ -177,7 +259,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             ".[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3]"
         ),
         retro: Some("[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]"),
-        needs: &[],
+        needs: &[Need::CouplingAgent],
         needs_conditions: &[],
         sites: Sites::Nucleophile { nucleophile: 3 },
         reagents: &[
@@ -206,11 +288,17 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "Suzuki coupling",
         forward: "[c:1]B(O)O.[c:2][Br,I]>>[c:1]-[c:2]",
         retro: Some("[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br"),
-        needs: &[],
+        needs: &[
+            Need::MetalCatalyst(CatalystMetal::Palladium),
+            Need::Base(Strength::Weak),
+        ],
         needs_conditions: &[],
         sites: Sites::CrossCoupling { carbon: 2 },
         reagents: &[
-            Reagent::named("Pd(PPh3)4"),
+            Reagent::complex(
+                "Pd(PPh3)4",
+                concat!("[Pd].", pph3!(), ".", pph3!(), ".", pph3!(), ".", pph3!()),
+            ),
             Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O"),
         ],
         conditions: "dioxane/H2O, 90 °C",
@@ -219,11 +307,14 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "Sonogashira coupling",
         forward: "[c:1][I,Br].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3]",
         retro: Some("[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]"),
-        needs: &[],
+        needs: &[
+            Need::MetalCatalyst(CatalystMetal::Palladium),
+            Need::Base(Strength::Weak),
+        ],
         needs_conditions: &[],
         sites: Sites::CrossCoupling { carbon: 1 },
         reagents: &[
-            Reagent::named("Pd(PPh3)2Cl2"),
+            Reagent::complex("Pd(PPh3)2Cl2", concat!("Cl[Pd]Cl.", pph3!(), ".", pph3!())),
             Reagent::drawn("CuI", "[Cu+].[I-]"),
             Reagent::drawn("Et3N", "CCN(CC)CC"),
         ],
@@ -233,11 +324,17 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "Buchwald–Hartwig amination",
         forward: concat!("[c:1][Br,I].", amine!(2), ">>[c:1]-[N:2]"),
         retro: Some("[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]"),
-        needs: &[Need::Base(Strength::Moderate)],
+        needs: &[
+            Need::MetalCatalyst(CatalystMetal::Palladium),
+            Need::Base(Strength::Moderate),
+        ],
         needs_conditions: &[],
         sites: Sites::CrossCoupling { carbon: 1 },
         reagents: &[
-            Reagent::named("Pd2(dba)3"),
+            Reagent::complex(
+                "Pd2(dba)3",
+                concat!("[Pd].[Pd].", dba!(), ".", dba!(), ".", dba!()),
+            ),
             Reagent::drawn(
                 "XPhos",
                 "CC(C)c1cc(C(C)C)c(-c2ccccc2P(C2CCCCC2)C2CCCCC2)c(C(C)C)c1",
@@ -281,7 +378,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         retro: Some(
             "[#6:6][n:1]1[cH:2][c:3]([#6:7])[n:4][n:5]1>>[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]",
         ),
-        needs: &[],
+        needs: &[Need::MetalCatalyst(CatalystMetal::Copper)],
         needs_conditions: &[],
         sites: Sites::Unscored,
         reagents: &[
@@ -335,7 +432,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
         needs_conditions: &[],
         sites: Sites::Unscored,
-        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::named("Pd/C")],
+        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")],
         conditions: "EtOH, rt",
     },
     NamedReaction {
@@ -395,11 +492,21 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         name: "aromatic bromination",
         forward: "[cH:1].[Br:2][Br]>>[c:1]-[Br:2]",
         retro: None,
-        needs: &[],
+        needs: &[Need::LewisAcid],
         needs_conditions: &[],
         sites: Sites::AromaticSubstitution { carbon: 1 },
         reagents: &[Reagent::drawn("FeBr3", "Br[Fe](Br)Br")],
         conditions: "CH2Cl2, rt",
+    },
+    NamedReaction {
+        name: "aromatic bromination of an activated ring",
+        forward: concat!("[cH;", activated!(), ":1].[Br:2][Br]>>[c:1]-[Br:2]"),
+        retro: None,
+        needs: &[],
+        needs_conditions: &[],
+        sites: Sites::AromaticSubstitution { carbon: 1 },
+        reagents: &[],
+        conditions: "H2O or CH2Cl2, rt",
     },
     NamedReaction {
         name: "aromatic nitration",
@@ -466,7 +573,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
         needs_conditions: &[],
         sites: Sites::Unscored,
-        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::named("Pd/C")],
+        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")],
         conditions: "EtOH, rt",
     },
     NamedReaction {
@@ -750,7 +857,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
         needs_conditions: &[],
         sites: Sites::Unscored,
-        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::named("Pd/C")],
+        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")],
         conditions: "EtOH, rt",
     },
     NamedReaction {

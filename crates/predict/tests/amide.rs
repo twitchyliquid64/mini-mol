@@ -4,13 +4,18 @@ use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
 
-/// Returns the predictions for a flask of `inputs` with no reagents.
+/// EDC, a carbodiimide coupling agent.
+const EDC: &str = "CCN=C=NCCCN(C)C";
+
+/// Returns the predictions for a flask of `inputs` with EDC as the
+/// reagent.
 fn run(inputs: &[&str], options: PredictOptions) -> Vec<Prediction> {
     let molecules: Vec<CheckedMolecule> = inputs
         .iter()
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
-    let flask = Flask::new(&molecules, []);
+    let edc = smiles::molecule(EDC).unwrap();
+    let flask = Flask::new(&molecules, [&edc]);
     predict(&flask, RuleSet::standard(), options).predictions
 }
 
@@ -129,4 +134,21 @@ fn the_nitrogen_of_an_amide_or_a_sulfonamide_is_not_acylated() {
 #[test]
 fn a_flask_with_no_acid_has_no_prediction() {
     assert!(run(&["NCC", "CCO"], PredictOptions::default()).is_empty());
+}
+
+#[test]
+fn an_acid_and_an_amine_give_a_salt_without_a_coupling_agent() {
+    let molecules = [
+        smiles::molecule("CC(=O)O").unwrap(),
+        smiles::molecule("NCC").unwrap(),
+    ];
+    let flask = Flask::new(&molecules, []);
+    let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
+    assert_eq!(predicted.predictions[0].rule, "proton transfer");
+    assert!(
+        predicted
+            .unmet
+            .iter()
+            .any(|unmet| unmet.rule == "amide coupling")
+    );
 }

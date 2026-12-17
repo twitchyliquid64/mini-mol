@@ -69,6 +69,7 @@ RULES = [
     ("addition of HBr", r"[C:1]=[C:2].[BrH1:3]>>[C:1]-[C:2]-[Br:3]"),
     ("hydroboration–oxidation", r"[C:1]=[C:2].[BH3]>>[C:1]-[C:2]-[OH]"),
     ("aromatic bromination", r"[cH:1].[Br:2][Br]>>[c:1]-[Br:2]"),
+    ("aromatic bromination of an activated ring", r"[cH;$(c1:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a:a:a1),$(c1:a:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a:a1),$(c1:a:a:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a1):1].[Br:2][Br]>>[c:1]-[Br:2]"),
     ("aromatic nitration", r"[cH:1].[OX2H1][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4]"),
     ("SN2 substitution", r"[CX4:1][Cl,Br,I:3].[O-,S-,N-,C-:2]>>[C:1]-[+0:2].[-:3]"),
     ("E2 elimination", r"[CX4;!H0:3][CX4:1][Cl,Br,I:4].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]>>[C:3]=[C:1].[+0:2].[-:4]"),

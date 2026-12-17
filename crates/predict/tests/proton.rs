@@ -123,10 +123,11 @@ fn a_smaller_pka_difference_gives_a_lower_score() {
 
 #[test]
 fn another_rule_comes_before_a_proton_transfer() {
-    // The amide coupling does not go back. The salt is a fast equilibrium,
-    // so it does not decide the product.
-    let found = run(&["CCCN", "CC(=O)O"]);
-    assert_eq!(found[0].rule, "amide coupling");
+    // The acylation by the acyl chloride does not go back. The salt of
+    // the amine and the acetic acid is a fast equilibrium, so it does not
+    // decide the product.
+    let found = run(&["CCCN", "CC(=O)O", "CC(=O)Cl"]);
+    assert_eq!(found[0].rule, "N-acylation");
     let [salt] = &transfers(&found)[..] else {
         panic!("not one proton transfer: {found:?}")
     };

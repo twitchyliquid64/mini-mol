@@ -147,7 +147,7 @@ pub use pi::{Alkene, AlkeneSubstitution, Diene, Polarity, SCis, alkenes, dienes}
 pub use reactant::Reactant;
 pub use reactivity::{Hardness, ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 pub use reagent::{
-    HydrideStrength, KnownReagent, OxidantKind, Reagent, ReagentRole, ReductantKind, Strength,
-    reagent,
+    CatalystMetal, HydrideStrength, KnownReagent, OxidantKind, Reagent, ReagentRole, ReductantKind,
+    Strength, reagent,
 };
 pub use symmetry::distinct;

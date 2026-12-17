@@ -187,11 +187,12 @@ impl Default for PredictOptions {
 /// use mm_parse::smiles;
 /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
 ///
-/// // 1,2-Diaminopropane and acetic acid. The NH₂ on the CH₂ is less
-/// // hindered than the NH₂ on the CH.
+/// // 1,2-Diaminopropane and acetic acid, with EDC as the coupling agent.
+/// // The NH₂ on the CH₂ is less hindered than the NH₂ on the CH.
 /// let diamine = smiles::molecule("NCC(C)N").unwrap();
 /// let acid = smiles::molecule("CC(=O)O").unwrap();
-/// let flask = Flask::new([&diamine, &acid], []);
+/// let edc = smiles::molecule("CCN=C=NCCCN(C)C").unwrap();
+/// let flask = Flask::new([&diamine, &acid], [&edc]);
 /// let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
 /// let first = &predicted.predictions[0];
 /// assert_eq!(first.rule, "amide coupling");

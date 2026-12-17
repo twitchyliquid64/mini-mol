@@ -770,7 +770,9 @@ export type ReagentRole =
   | { name: "reductant"; kind: "hydrogenation" | "dissolving metal" | "oxygen acceptor" }
   | { name: "halogen source" }
   | { name: "radical initiator" }
-  | { name: "deoxyhalogenation" };
+  | { name: "deoxyhalogenation" }
+  | { name: "coupling agent" }
+  | { name: "metal catalyst"; metal: "palladium" | "copper" };
 
 /** The standard forms and the tautomers of a molecule. */
 export interface Standardised {

@@ -7,7 +7,8 @@ use mm_core::{
     Atom, AtomId, AtomMap, AtomRef, BondEdit, BondRef, CheckedMolecule, Element, Hydrogens,
     Molecule, MoleculeBuilder,
 };
-use mm_parse::smiles;
+use mm_parse::{smarts, smiles};
+use mm_query::{Query, Target};
 
 use crate::data::reagents::REAGENTS;
 use crate::reactivity::{Hardness, Role, SiteKind, reactive_sites};
@@ -172,6 +173,35 @@ impl ReductantKind {
     }
 }
 
+/// The metal of a catalyst of a cross-coupling or a cycloaddition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CatalystMetal {
+    /// Palladium, for the Suzuki, Sonogashira and Buchwald–Hartwig
+    /// couplings: Pd(PPh₃)₄, Pd(OAc)₂, Pd₂(dba)₃.
+    Palladium,
+    /// Copper, for the azide–alkyne cycloaddition: CuI, CuSO₄ with sodium
+    /// ascorbate.
+    Copper,
+}
+
+impl CatalystMetal {
+    /// Returns the name of the metal, for example `palladium`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            CatalystMetal::Palladium => "palladium",
+            CatalystMetal::Copper => "copper",
+        }
+    }
+
+    /// Returns the element of the metal.
+    pub const fn element(self) -> Element {
+        match self {
+            CatalystMetal::Palladium => Element::Palladium,
+            CatalystMetal::Copper => Element::Copper,
+        }
+    }
+}
+
 /// The role of a reagent in a reaction. A reagent can have several roles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReagentRole {
@@ -202,6 +232,12 @@ pub enum ReagentRole {
     /// Replaces the OH of an alcohol or of a carboxylic acid with a
     /// halogen: thionyl chloride, phosphorus tribromide.
     Deoxyhalogenation,
+    /// Activates the OH of a carboxylic acid, so that an amine or an
+    /// alcohol replaces it: a carbodiimide (DCC, EDC), a uronium or
+    /// phosphonium salt (HATU, HBTU, PyBOP), or CDI.
+    CouplingAgent,
+    /// Catalyses a cross-coupling or a cycloaddition with this metal.
+    MetalCatalyst(CatalystMetal),
 }
 
 impl ReagentRole {
@@ -219,6 +255,8 @@ impl ReagentRole {
             ReagentRole::HalogenSource => "halogen source",
             ReagentRole::RadicalInitiator => "radical initiator",
             ReagentRole::Deoxyhalogenation => "deoxyhalogenation",
+            ReagentRole::CouplingAgent => "coupling agent",
+            ReagentRole::MetalCatalyst(_) => "metal catalyst",
         }
     }
 }
@@ -447,6 +485,15 @@ impl Reagent {
 /// other carbon neighbours, or if two neighbours are carbons with two or
 /// more other carbon neighbours each.
 ///
+/// Two roles come from the structure, for a named reagent too:
+///
+/// - a coupling agent if the reagent without its spectator ions has a
+///   carbodiimide (`N=C=N`), the uronium or phosphonium ester of an
+///   N-hydroxy azole (HATU, HBTU, PyBOP), or a carbonyl between two
+///   aromatic nitrogens (CDI);
+/// - a metal catalyst for each atom of palladium or copper in the reagent.
+///   The ligands and the oxidation state are not checked.
+///
 /// ```
 /// use mm_react::{KnownReagent, ReagentRole, Strength, reagent};
 ///
@@ -483,6 +530,12 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
         Some((_, roles)) => roles.to_vec(),
         None => derived_roles(&rest),
     };
+    let structural: Vec<ReagentRole> = coupling_agent(&rest)
+        .into_iter()
+        .chain(metal_catalysts(molecule))
+        .filter(|role| !roles.contains(role))
+        .collect();
+    let roles = roles.into_iter().chain(structural).collect();
     Reagent {
         known: known.map(|(known, _)| known),
         roles,
@@ -492,6 +545,35 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
             .filter(|&id| spectator[id])
             .collect(),
     }
+}
+
+/// The patterns of a coupling agent: a carbodiimide, the uronium or
+/// phosphonium ester of an N-hydroxy azole, and a carbonyl between two
+/// aromatic nitrogens.
+static COUPLING_AGENTS: LazyLock<Vec<Query>> = LazyLock::new(|| {
+    ["N=C=N", "[#7]C(=[N+])O[#7]", "[P+]O[#7]", "O=C(n)n"]
+        .into_iter()
+        .map(|pattern| smarts::parse(pattern).expect("each coupling-agent pattern is valid SMARTS"))
+        .collect()
+});
+
+/// Returns [`ReagentRole::CouplingAgent`] if `molecule` matches a pattern
+/// of a coupling agent.
+fn coupling_agent(molecule: &CheckedMolecule) -> Option<ReagentRole> {
+    let target = Target::new(molecule);
+    COUPLING_AGENTS
+        .iter()
+        .any(|query| query.has_match(&target))
+        .then_some(ReagentRole::CouplingAgent)
+}
+
+/// Returns a [`ReagentRole::MetalCatalyst`] for each metal of
+/// [`CatalystMetal`] that `molecule` has.
+fn metal_catalysts(molecule: &CheckedMolecule) -> impl Iterator<Item = ReagentRole> + '_ {
+    [CatalystMetal::Palladium, CatalystMetal::Copper]
+        .into_iter()
+        .filter(|metal| molecule.atoms().any(|atom| atom.is(metal.element())))
+        .map(ReagentRole::MetalCatalyst)
 }
 
 /// The rows of the table of named reagents, with each SMILES read.

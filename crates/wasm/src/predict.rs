@@ -67,7 +67,7 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 ///
 /// ```
 /// let min_share = mm_predict::Share::new(0.01).unwrap();
-/// let found = mm_wasm::prediction("NCC(C)N\nCC(=O)O", "", &[], min_share).to_string();
+/// let found = mm_wasm::prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], min_share).to_string();
 /// assert!(found.starts_with(r#"{"ok":true,"predictions":[{"rule":"amide coupling","#));
 /// ```
 pub fn prediction(
@@ -146,7 +146,8 @@ mod tests {
 
     #[test]
     fn the_less_hindered_amine_is_first_and_has_its_terms() {
-        let report = prediction("NCC(C)N\nCC(=O)O", "", &[], share(0.01)).to_string();
+        let report =
+            prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.01)).to_string();
         assert!(
             report.contains(r#""factor":"steric hindrance""#),
             "{report}"
@@ -198,8 +199,8 @@ mod tests {
 
     #[test]
     fn a_prediction_below_the_smallest_share_is_not_listed() {
-        let all = prediction("NCC(C)N\nCC(=O)O", "", &[], share(0.01)).to_string();
-        let first = prediction("NCC(C)N\nCC(=O)O", "", &[], share(0.5)).to_string();
+        let all = prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.01)).to_string();
+        let first = prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.5)).to_string();
         // Each prediction has one share. The other members have none.
         assert_eq!(all.matches(r#""share":"#).count(), 2, "{all}");
         assert_eq!(first.matches(r#""share":"#).count(), 1, "{first}");
@@ -210,7 +211,7 @@ mod tests {
         // Five amines and five acids give 25 amide couplings.
         let molecules = "NC\nNCC\nNCCC\nNCCCC\nNCCCCC\n\
                          OC(=O)C\nOC(=O)CC\nOC(=O)CCC\nOC(=O)CCCC\nOC(=O)CCCCC";
-        let report = prediction(molecules, "", &[], Share::ZERO).to_string();
+        let report = prediction(molecules, "CCN=C=NCCCN(C)C", &[], Share::ZERO).to_string();
         assert_eq!(
             report.matches(r#""share":"#).count(),
             MAX_PREDICTIONS,

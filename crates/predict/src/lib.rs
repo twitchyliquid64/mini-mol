@@ -139,7 +139,7 @@ mod share;
 mod steps;
 
 pub use cost::{PredictedCost, Unpredicted};
-pub use named::{NAMED_REACTIONS, NamedReaction, Reagent};
+pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
 pub use predict::{
     Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
 };

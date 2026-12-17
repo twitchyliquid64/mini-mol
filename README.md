@@ -998,10 +998,11 @@ use mm_predict::{Flask, PredictOptions, RuleSet, predict};
 
 let read = |input: &str| smiles::molecule(input).unwrap();
 
-// An acid and a diamine. The primary amine on the CH2 is less hindered
-// than the one on the CH, so it reacts faster.
-let (diamine, acid) = (read("NCC(C)N"), read("CC(=O)O"));
-let flask = Flask::new([&diamine, &acid], []);
+// An acid and a diamine, with EDC as the coupling agent. The primary
+// amine on the CH2 is less hindered than the one on the CH, so it reacts
+// faster.
+let (diamine, acid, edc) = (read("NCC(C)N"), read("CC(=O)O"), read("CCN=C=NCCCN(C)C"));
+let flask = Flask::new([&diamine, &acid], [&edc]);
 let found = predict(&flask, RuleSet::standard(), PredictOptions::default()).predictions;
 assert_eq!(found.len(), 2);
 assert_eq!(found[0].rule, "amide coupling");
@@ -1025,7 +1026,8 @@ assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CCOC(=O)CCC(C)O"
 let flask = Flask::new([&keto_ester, &borohydride], []);
 let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
 assert!(predicted.predictions.is_empty());
-assert_eq!(predicted.unmet[0].as_reagents, [1]);
+let reduction = predicted.unmet.iter().find(|unmet| unmet.rule == "carbonyl reduction").unwrap();
+assert_eq!(reduction.as_reagents, [1]);
 ```
 
 ### Drawing
@@ -1176,7 +1178,7 @@ $ mm rxn match '[C:1][OH]>>[C:1]Br' '[CH3:1][CH2:2]O.Br>>[CH3:1][CH2:2]Br.O'
 1 match
 reaction: Br.[CH3:1][CH2:2]O>>[CH3:1][CH2:2]Br.O
 changed atoms: :2
-$ mm rxn predict 'NCC(C)N' 'CC(=O)O'
+$ mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'
 2 predictions
 1  0.858  amide coupling  CC(=O)NCC(C)N
      score -0.90: nucleophile -0.90, steric hindrance +0.00
@@ -1357,7 +1359,7 @@ mm.reactionSearch("[C:1][OH]>>[C:1]Br", "[CH3:1]O.Br>>[CH3:1]Br.O").matches; // 
 
 // The predicted products of a flask, the largest share first, with the
 // terms of each score.
-const predicted = mm.predict(["NCC(C)N", "CC(=O)O"]);
+const predicted = mm.predict(["NCC(C)N", "CC(=O)O"], { reagents: ["CCN=C=NCCCN(C)C"] });
 predicted.predictions[0].rule;   // "amide coupling"
 predicted.predictions[0].share;  // 0.858...
 predicted.predictions[0].terms;  // [{ factor: "nucleophile", value: -0.90... }, { factor: "steric hindrance", value: 0 }]

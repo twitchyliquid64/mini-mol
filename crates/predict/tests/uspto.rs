@@ -37,12 +37,14 @@ const SAMPLE: &str = include_str!("data/uspto.tsv");
 const SCRIPT: &str = include_str!("data/uspto_sample.py");
 
 /// The number of rows in which the recorded reagents meet the
-/// requirements of the rule. Increase it when the reagents improve.
-const RECOGNISED: usize = 468;
+/// requirements of the rule. Increase it when the reagents improve. A rule
+/// that needs a new reagent lowers it: most rows record no coupling agent
+/// and no catalyst.
+const RECOGNISED: usize = 315;
 
 /// The number of rows in which the first prediction has the recorded
 /// product. Increase it when the rules improve.
-const TOP_1: usize = 565;
+const TOP_1: usize = 570;
 
 /// The number of rows in which one of the first three predictions has
 /// the recorded product. Increase it when the rules improve.
@@ -52,6 +54,10 @@ const TOP_3: usize = 607;
 /// product: the identifier and the reason.
 const MISSES: &[(&str, &str)] = &[
     (
+        "US08080561B2:1140614",
+        "the usual reagents of the Suzuki coupling, Pd and K2CO3, also enable the Buchwald–Hartwig amination of the aminopyridine; the cross-couplings have only the halogen term, so they tie",
+    ),
+    (
         "US07129213B2:751912",
         "the TFA salt of the amine enables the Boc deprotection, which has no terms and the score 0",
     ),
@@ -60,36 +66,12 @@ const MISSES: &[(&str, &str)] = &[
         "the HCl of EDC hydrochloride enables the Boc deprotection, which has no terms and the score 0",
     ),
     (
-        "US04186135:63571",
-        "the carboxylic acid needs a coupling reagent, which has no reagent role, so the amide coupling ties with the sulfonamide formation",
-    ),
-    (
-        "US07297796B2:813800",
-        "the carboxylic acid needs a coupling reagent, which has no reagent role, so the amide coupling ties with the sulfonamide formation",
-    ),
-    (
         "US07371860B2:837236",
         "the record has the primary amine; the model prefers the secondary amine",
     ),
     (
-        "US08183234B2:1193077",
-        "the carboxylic acid needs a coupling reagent, which has no reagent role, so the amide coupling ties with the sulfonamide formation",
-    ),
-    (
         "US07393848B2:843788",
         "two bromines on one heteroarene; the halogen term does not order two positions of one halogen",
-    ),
-    (
-        "US07192974B2:776566",
-        "the molecule also has an aryl iodide; the Sonogashira coupling needs a palladium catalyst, which has no reagent role",
-    ),
-    (
-        "US07803822B2:1016248",
-        "the molecule also has an aryl iodide; the Sonogashira coupling needs a palladium catalyst, which has no reagent role",
-    ),
-    (
-        "US08367713B2:1281811",
-        "the molecule also has an aryl iodide; the Sonogashira coupling needs a palladium catalyst, which has no reagent role",
     ),
     (
         "US08227475B2:1212598",

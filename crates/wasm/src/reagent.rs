@@ -86,10 +86,12 @@ fn role_json(role: ReagentRole) -> Json {
         ReagentRole::HydrideDonor(strength) => json.push("strength", strength.name()),
         ReagentRole::Oxidant(kind) => json.push("kind", kind.name()),
         ReagentRole::Reductant(kind) => json.push("kind", kind.name()),
+        ReagentRole::MetalCatalyst(metal) => json.push("metal", metal.name()),
         ReagentRole::LewisAcid
         | ReagentRole::HalogenSource
         | ReagentRole::RadicalInitiator
-        | ReagentRole::Deoxyhalogenation => {}
+        | ReagentRole::Deoxyhalogenation
+        | ReagentRole::CouplingAgent => {}
     }
     json
 }

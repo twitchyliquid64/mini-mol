@@ -30,7 +30,7 @@
 //
 //   const found = mm.route("CC(=O)NCc1ccccc1", { start: "CC(=O)O", stock: ["NCc1ccccc1"] });
 //   found.routes[0].reactions[0].name; // "amide coupling"
-//   const predicted = mm.predict(["NCC(C)N", "CC(=O)O"]);
+//   const predicted = mm.predict(["NCC(C)N", "CC(=O)O"], { reagents: ["CCN=C=NCCCN(C)C"] });
 //   predicted.predictions[0].share; // about 0.86
 //
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());

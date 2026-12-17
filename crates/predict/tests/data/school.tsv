@@ -72,7 +72,8 @@ nitrile reduction	CCC#N	[Li+].[AlH4-]	-	CCCN	lithium aluminium hydride reduces a
 # Arenes.
 aromatic nitration	c1ccccc1 O[N+](=O)[O-]	OS(=O)(=O)O	-	O=[N+]([O-])c1ccccc1	benzene and nitric acid with sulfuric acid
 aromatic bromination	c1ccccc1 BrBr	Br[Fe](Br)Br	-	Brc1ccccc1	benzene and bromine with a halogen carrier
-aromatic bromination	Oc1ccccc1 BrBr	-	-	Oc1ccc(Br)cc1	phenol reacts with bromine with no catalyst
+aromatic bromination of an activated ring	Oc1ccccc1 BrBr	-	-	Oc1ccc(Br)cc1	phenol reacts with bromine with no catalyst
+-	c1ccccc1 BrBr	-	-	-	benzene does not react with bromine without a halogen carrier
 Friedel–Crafts alkylation	c1ccccc1 CCl	Cl[Al](Cl)Cl	-	Cc1ccccc1	benzene and chloromethane with aluminium chloride
 Friedel–Crafts acylation	c1ccccc1 CC(=O)Cl	Cl[Al](Cl)Cl	-	CC(=O)c1ccccc1	benzene and ethanoyl chloride with aluminium chloride
 nitro reduction	O=[N+]([O-])c1ccccc1	[H][H]	-	Nc1ccccc1	nitrobenzene is reduced to phenylamine

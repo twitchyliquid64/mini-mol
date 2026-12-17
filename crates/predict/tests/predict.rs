@@ -67,7 +67,7 @@ fn named_rule(name: &str) -> Rule {
 
 #[test]
 fn a_nucleophile_site_has_a_nucleophile_and_a_steric_term() {
-    let found = run(&["CC(=O)O", "CC(C)N"], &[]);
+    let found = run(&["CC(=O)O", "CC(C)N"], &["CCN=C=NCCCN(C)C"]);
     assert_eq!(
         factors(&found, "amide coupling"),
         [Factor::Nucleophile, Factor::StericHindrance]
@@ -111,7 +111,7 @@ fn an_addition_has_a_pi_site_and_a_substitution_term() {
 
 #[test]
 fn an_aromatic_substitution_has_a_directing_a_steric_and_a_pi_site_term() {
-    let found = run(&["COc1ccccc1", "BrBr"], &[]);
+    let found = run(&["COc1ccccc1", "BrBr"], &["Br[Fe](Br)Br"]);
     assert_eq!(
         factors(&found, "aromatic bromination"),
         [Factor::Directing, Factor::StericHindrance, Factor::PiSite]
@@ -120,13 +120,25 @@ fn an_aromatic_substitution_has_a_directing_a_steric_and_a_pi_site_term() {
 
 #[test]
 fn a_cross_coupling_has_a_halogen_term() {
-    let found = run(&["Brc1ccccc1", "OB(O)c1ccccc1"], &[]);
+    let found = run(
+        &["Brc1ccccc1", "OB(O)c1ccccc1"],
+        &[
+            "[Pd].P(c1ccccc1)(c1ccccc1)c1ccccc1",
+            "[K+].[K+].[O-]C([O-])=O",
+        ],
+    );
     assert_eq!(factors(&found, "Suzuki coupling"), [Factor::Halogen]);
 }
 
 #[test]
 fn a_cross_coupling_uses_the_iodide_before_the_bromide() {
-    let found = run(&["Brc1ccc(I)cc1", "OB(O)c1ccccc1"], &[]);
+    let found = run(
+        &["Brc1ccc(I)cc1", "OB(O)c1ccccc1"],
+        &[
+            "[Pd].P(c1ccccc1)(c1ccccc1)c1ccccc1",
+            "[K+].[K+].[O-]C([O-])=O",
+        ],
+    );
     let first = found.iter().find(|p| p.rule == "Suzuki coupling").unwrap();
     assert_eq!(product(first), canonical("Brc1ccc(-c2ccccc2)cc1"));
 }
@@ -153,7 +165,7 @@ fn an_unscored_rule_has_only_the_term_of_no_rate_model_and_the_score_0() {
 #[test]
 fn the_ratio_of_two_shares_is_ten_to_the_difference_of_the_scores() {
     // The two amide couplings come first. The proton transfers follow.
-    let found = run(&["NCC(C)N", "CC(=O)O"], &[]);
+    let found = run(&["NCC(C)N", "CC(=O)O"], &["CCN=C=NCCCN(C)C"]);
     let [first, second, ..] = &found[..] else {
         panic!("fewer than two predictions: {found:?}")
     };
@@ -168,14 +180,15 @@ fn the_ratio_of_two_shares_is_ten_to_the_difference_of_the_scores() {
 #[test]
 fn the_smallest_share_removes_predictions_but_does_not_change_the_others() {
     let inputs = ["NCC(C)N", "CC(=O)O"];
-    let all = run(&inputs, &[]);
+    let all = run(&inputs, &["CCN=C=NCCCN(C)C"]);
     let molecules: Vec<CheckedMolecule> = inputs
         .iter()
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
+    let edc = smiles::molecule("CCN=C=NCCCN(C)C").unwrap();
     let min_share = Share::new((all[0].share.value() + all[1].share.value()) / 2.0).unwrap();
     let kept = predict(
-        &Flask::new(&molecules, []),
+        &Flask::new(&molecules, [&edc]),
         RuleSet::standard(),
         PredictOptions { min_share },
     );

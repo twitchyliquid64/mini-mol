@@ -33,14 +33,14 @@ fn key(molecule: &CheckedMolecule) -> String {
     smiles::write_canonical(molecule)
 }
 
-/// Returns the molecule of each reagent of the [`NAMED_REACTIONS`] that has a
-/// SMILES, by the name of the reagent.
+/// Returns the molecule of each reagent of the [`NAMED_REACTIONS`] that a
+/// scheme draws as a structure, by the name of the reagent.
 fn reagent_molecules() -> HashMap<&'static str, Molecule> {
     NAMED_REACTIONS
         .iter()
         .flat_map(|named| named.reagents)
         .filter_map(|reagent| {
-            let smiles = reagent.smiles?;
+            let smiles = reagent.drawing()?;
             let molecule = smiles::parse(smiles)
                 .expect("the SMILES of each reagent is valid")
                 .into_molecule();

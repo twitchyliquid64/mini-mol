@@ -1,6 +1,6 @@
 # The textbook cases of the rules. Columns: the rule of the first prediction; the molecules, separated by spaces; the reagents, separated by spaces, or -; a product of the first prediction; the reason.
-amide coupling	NCC(C)N CC(=O)O	-	CC(=O)NCC(C)N	the NH2 on the CH2 is less hindered
-amide coupling	Nc1ccc(CN)cc1 CC(=O)O	-	CC(=O)NCc1ccc(N)cc1	an amine is a stronger nucleophile than an aniline
+amide coupling	NCC(C)N CC(=O)O	CCN=C=NCCCN(C)C	CC(=O)NCC(C)N	the NH2 on the CH2 is less hindered
+amide coupling	Nc1ccc(CN)cc1 CC(=O)O	CCN=C=NCCCN(C)C	CC(=O)NCc1ccc(N)cc1	an amine is a stronger nucleophile than an aniline
 addition of HBr	CC=C Br	-	CC(C)Br	Markovnikov: the proton goes to the CH2
 addition of HBr	CC(C)=C Br	-	CC(C)(C)Br	Markovnikov: the tertiary cation
 addition of HBr	C=Cc1ccccc1 Br	-	CC(Br)c1ccccc1	Markovnikov: the benzylic cation
@@ -10,11 +10,11 @@ hydroboration–oxidation	CC(C)=C B	-	CC(C)CO	anti-Markovnikov
 hydroboration–oxidation	C=Cc1ccccc1 B	-	OCCc1ccccc1	anti-Markovnikov
 hydroboration–oxidation	CC1=CCCCC1 B	-	CC1CCCCC1O	anti-Markovnikov
 aromatic bromination	COc1ccccc1 BrBr	Br[Fe](Br)Br	COc1ccc(Br)cc1	OMe is an ortho, para director; ortho is hindered
-aromatic bromination	CC(=O)Nc1ccccc1 BrBr	-	CC(=O)Nc1ccc(Br)cc1	NHAc is an ortho, para director
+aromatic bromination	CC(=O)Nc1ccccc1 BrBr	Br[Fe](Br)Br	CC(=O)Nc1ccc(Br)cc1	NHAc is an ortho, para director
 aromatic bromination	O=[N+]([O-])c1ccccc1 BrBr	Br[Fe](Br)Br	O=[N+]([O-])c1cccc(Br)c1	NO2 is a meta director
 aromatic bromination	N#Cc1ccccc1 BrBr	Br[Fe](Br)Br	N#Cc1cccc(Br)c1	CN is a meta director; the site score alone puts it ortho, para
 aromatic bromination	Brc1ccccc1 BrBr	Br[Fe](Br)Br	Brc1ccc(Br)cc1	Br is a deactivating ortho, para director
-aromatic bromination	c1ccc2ccccc2c1 BrBr	-	Brc1cccc2ccccc12	naphthalene reacts at C1
+aromatic bromination	c1ccc2ccccc2c1 BrBr	Br[Fe](Br)Br	Brc1cccc2ccccc12	naphthalene reacts at C1
 aromatic nitration	O=[N+]([O-])c1ccccc1 O[N+](=O)[O-]	OS(=O)(=O)O	O=[N+]([O-])c1cccc([N+](=O)[O-])c1	NO2 is a meta director
 aromatic nitration	COC(=O)c1ccccc1 O[N+](=O)[O-]	OS(=O)(=O)O	COC(=O)c1cccc([N+](=O)[O-])c1	an ester is a meta director
 aromatic nitration	Clc1ccccc1 O[N+](=O)[O-]	OS(=O)(=O)O	O=[N+]([O-])c1ccc(Cl)cc1	Cl is a deactivating ortho, para director

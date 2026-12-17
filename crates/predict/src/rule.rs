@@ -5,7 +5,8 @@ use std::fmt;
 use std::str::FromStr;
 
 use mm_react::{
-    Conditions, HydrideStrength, OxidantKind, ReagentRole, ReductantKind, Strength, Temperature,
+    CatalystMetal, Conditions, HydrideStrength, OxidantKind, ReagentRole, ReductantKind, Strength,
+    Temperature,
 };
 use mm_rxn::Transform;
 use thiserror::Error;
@@ -359,6 +360,11 @@ pub enum Need {
     AlcoholOxidant,
     /// A Lewis acid, such as AlCl₃ or FeBr₃.
     LewisAcid,
+    /// A coupling agent that activates a carboxylic acid, such as HATU or
+    /// EDC.
+    CouplingAgent,
+    /// A catalyst with this metal.
+    MetalCatalyst(CatalystMetal),
 }
 
 impl fmt::Display for Need {
@@ -387,6 +393,8 @@ impl fmt::Display for Need {
             Need::Oxidant(kind) => write!(f, "an oxidant of the kind {}", kind.name()),
             Need::AlcoholOxidant => write!(f, "a mild or strong oxidant"),
             Need::LewisAcid => write!(f, "a Lewis acid"),
+            Need::CouplingAgent => write!(f, "a coupling agent"),
+            Need::MetalCatalyst(metal) => write!(f, "a {} catalyst", metal.name()),
         }
     }
 }
@@ -408,7 +416,9 @@ impl Need {
             (Need::AlcoholOxidant, ReagentRole::Oxidant(given)) => {
                 matches!(given, OxidantKind::Mild | OxidantKind::Strong)
             }
-            (Need::LewisAcid, ReagentRole::LewisAcid) => true,
+            (Need::LewisAcid, ReagentRole::LewisAcid)
+            | (Need::CouplingAgent, ReagentRole::CouplingAgent) => true,
+            (Need::MetalCatalyst(metal), ReagentRole::MetalCatalyst(given)) => metal == given,
             _ => false,
         }
     }

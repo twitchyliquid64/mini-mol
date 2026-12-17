@@ -2,8 +2,8 @@
 
 use mm_parse::smiles;
 use mm_react::{
-    Conditions, Hardness, KnownReagent, Reagent, ReagentRole, SolventClass, Strength, Temperature,
-    reagent, solvent_class,
+    CatalystMetal, Conditions, Hardness, KnownReagent, Reagent, ReagentRole, SolventClass,
+    Strength, Temperature, reagent, solvent_class,
 };
 
 use ReagentRole::{Base, BronstedAcid, Nucleophile};
@@ -257,4 +257,45 @@ fn the_strength_of_a_nucleophile_not_in_the_table() {
     assert_eq!(strength("O"), Some(Weak));
     assert_eq!(strength("[F-].[K+]"), Some(Weak));
     assert_eq!(strength("CC(C)=O"), None);
+}
+
+#[test]
+fn a_carbodiimide_a_uronium_salt_a_phosphonium_salt_and_cdi_are_coupling_agents() {
+    for input in [
+        "CCN=C=NCCCN(C)C",
+        "C1CCC(CC1)N=C=NC1CCCCC1",
+        "CN(C)C(=[N+](C)C)On1nnc2cccnc21.F[P-](F)(F)(F)(F)F",
+        "C1CCN(C1)[P+](N1CCCC1)(N1CCCC1)On1nnc2ccccc21.F[P-](F)(F)(F)(F)F",
+        "O=C(n1ccnc1)n1ccnc1",
+    ] {
+        assert!(
+            of(input).roles().contains(&ReagentRole::CouplingAgent),
+            "{input}"
+        );
+    }
+    assert!(
+        !of("CCN(CC)CC")
+            .roles()
+            .contains(&ReagentRole::CouplingAgent)
+    );
+}
+
+#[test]
+fn a_reagent_with_palladium_or_copper_is_a_metal_catalyst() {
+    let palladium = ReagentRole::MetalCatalyst(CatalystMetal::Palladium);
+    let copper = ReagentRole::MetalCatalyst(CatalystMetal::Copper);
+    assert!(of("CC(=O)O[Pd]OC(C)=O").roles().contains(&palladium));
+    assert!(
+        of("[Pd].P(c1ccccc1)(c1ccccc1)c1ccccc1")
+            .roles()
+            .contains(&palladium)
+    );
+    assert!(of("[Cu+].[I-]").roles().contains(&copper));
+    assert!(!of("[Cu+].[I-]").roles().contains(&palladium));
+    assert!(
+        !of("Cl[Al](Cl)Cl")
+            .roles()
+            .iter()
+            .any(|role| matches!(role, ReagentRole::MetalCatalyst(_)))
+    );
 }
