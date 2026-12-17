@@ -6,13 +6,16 @@ use mm_space::AllAtom;
 use crate::basis::IncludedBasis;
 use crate::gaussian::GaussianIntegrals;
 use crate::mp2::{Core, Mp2};
-use crate::scf::{HartreeFock, Limits, NotComputed, hartree_fock_with, hartree_fock_with_mp2};
+use crate::scf::{
+    HartreeFock, Limits, Method, NotComputed, hartree_fock_with, hartree_fock_with_mp2,
+};
 use crate::system::{Multiplicity, System};
 
 /// The options of a Hartree–Fock calculation.
 ///
 /// The default is the STO-3G basis set, the lowest multiplicity for the
-/// number of electrons, no MP2 and the default [`Limits`].
+/// number of electrons, the restricted method for a singlet, no MP2 and the
+/// default [`Limits`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HfOptions {
     /// The basis set.
@@ -21,6 +24,10 @@ pub struct HfOptions {
     /// singlet for an even number of electrons and a doublet for an odd
     /// number.
     pub multiplicity: Option<Multiplicity>,
+    /// The method if the multiplicity is a singlet. Every other
+    /// multiplicity uses the unrestricted method. See
+    /// [`System::with_singlet_method`].
+    pub singlet: Method,
     /// The electrons for the MP2 correlation energy, or `None` for no MP2.
     pub mp2: Option<Core>,
     /// The convergence limits of the iteration.
@@ -32,6 +39,7 @@ impl Default for HfOptions {
         HfOptions {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
+            singlet: Method::Restricted,
             mp2: None,
             limits: Limits::default(),
         }
@@ -84,7 +92,8 @@ impl Calculation {
         let system = match options.multiplicity {
             Some(multiplicity) => system.with_multiplicity(multiplicity)?,
             None => system,
-        };
+        }
+        .with_singlet_method(options.singlet);
         let integrals = GaussianIntegrals::new(&system, options.basis.basis_set())?;
         Ok(Calculation {
             system,
@@ -156,9 +165,9 @@ pub struct Calculated {
 /// charges.
 ///
 /// The spin multiplicity selects the method. A singlet uses the restricted
-/// method ([`Method::Restricted`](crate::Method::Restricted)). Every other
-/// multiplicity, such as the doublet of a radical or the triplet of O₂,
-/// uses the unrestricted method.
+/// method ([`Method::Restricted`]), unless [`HfOptions::singlet`] selects
+/// the unrestricted method. Every other multiplicity, such as the doublet
+/// of a radical or the triplet of O₂, uses the unrestricted method.
 ///
 /// ```
 /// use mm_qm::{HfOptions, Spin, calculate};

@@ -273,3 +273,82 @@ fn the_spin_populations_sum_to_the_number_of_unpaired_electrons() {
         assert!((charges - f64::from(charge)).abs() < 1e-9);
     }
 }
+
+/// Returns the result for H₂ with the two atoms `distance` ångströms apart,
+/// as a singlet with the singlet method `method`, in `basis`.
+fn hydrogen_molecule(distance: f64, basis: &impl BasisSet, method: Method) -> HartreeFock {
+    let mut builder = MoleculeBuilder::new();
+    let hydrogen = Atom {
+        hydrogens: Some(0),
+        ..Atom::new(Element::Hydrogen)
+    };
+    builder.add_atom(hydrogen);
+    builder.add_atom(hydrogen);
+    let molecule = builder.build(Hydrogens::AsStated).unwrap();
+    let points = [Point3::ORIGIN, Point3::new(distance, 0.0, 0.0)];
+    let positions = Positions::from_points(points).unwrap();
+    let conformer = Conformer::new(&molecule, &positions).unwrap();
+    let system = System::new(AllAtom::new(conformer).unwrap())
+        .unwrap()
+        .with_singlet_method(method);
+    let integrals = GaussianIntegrals::new(&system, basis).unwrap();
+    hartree_fock_with(system, integrals, Limits::default()).unwrap()
+}
+
+/// The distance between the atoms of H₂ in ångströms, and the energy and
+/// ⟨S²⟩ of the unrestricted singlet in PySCF 2.15.0. PySCF started from
+/// the HOMO and the LUMO of the restricted result mixed in equal parts, and
+/// its stability analysis found no lower solution.
+const STRETCHED_HYDROGEN_STO_3G: [(f64, f64, f64); 5] = [
+    (0.74, -1.116759307396, 0.0),
+    (1.2, -1.006372511865, 0.146999),
+    (1.5, -0.957706793406, 0.694894),
+    (2.0, -0.937212833097, 0.945862),
+    (5.0, -0.933163722005, 1.0),
+];
+
+#[test]
+fn the_unrestricted_singlet_of_stretched_hydrogen_matches_pyscf() {
+    for (distance, energy, spin_squared) in STRETCHED_HYDROGEN_STO_3G {
+        let found = hydrogen_molecule(distance, &Sto3g, Method::Unrestricted);
+        assert!(found.converged, "{distance}");
+        assert_eq!(found.method(), Method::Unrestricted);
+        assert!(
+            (found.energy - energy).abs() < 1e-7,
+            "{distance}: {} and not {energy}",
+            found.energy
+        );
+        assert!(
+            (found.spin_squared() - spin_squared).abs() < 1e-4,
+            "{distance}: {} and not {spin_squared}",
+            found.spin_squared()
+        );
+    }
+}
+
+#[test]
+fn the_unrestricted_singlet_of_hydrogen_separates_into_two_atoms() {
+    // At 5 Å, the energy is that of two hydrogen atoms, and each atom has
+    // one unpaired electron of opposite spin.
+    let found = hydrogen_molecule(5.0, &Sto3g, Method::Unrestricted);
+    let atom = atom(Element::Hydrogen, 0);
+    assert!((found.energy - 2.0 * atom.energy).abs() < 1e-6);
+    let spins = found.mulliken_spins();
+    let [first, second] = spins.values() else {
+        panic!()
+    };
+    assert!((first.abs() - 1.0).abs() < 1e-3 && (first + second).abs() < 1e-9);
+    // The restricted energy at the same distance is far too high.
+    let restricted = hydrogen_molecule(5.0, &Sto3g, Method::Restricted);
+    assert!(restricted.energy > found.energy + 0.3);
+}
+
+#[test]
+fn the_unrestricted_singlet_near_equilibrium_is_the_restricted_result() {
+    let basis = BasisTable::cc_pvdz();
+    let unrestricted = hydrogen_molecule(0.74, &basis, Method::Unrestricted);
+    let restricted = hydrogen_molecule(0.74, &basis, Method::Restricted);
+    assert_eq!(restricted.method(), Method::Restricted);
+    assert!((unrestricted.energy - restricted.energy).abs() < 1e-9);
+    assert!(unrestricted.spin_squared().abs() < 1e-6);
+}

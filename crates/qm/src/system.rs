@@ -6,7 +6,7 @@ use std::fmt;
 use mm_core::{AtomId, Element};
 use mm_space::AllAtom;
 
-use crate::{BOHR, NotComputed};
+use crate::{BOHR, Method, NotComputed};
 
 /// A nucleus: its charge and its position.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,7 +70,7 @@ impl fmt::Display for Multiplicity {
 }
 
 /// The input of a calculation: the nuclei of a molecule, its number of
-/// electrons and its spin multiplicity.
+/// electrons, its spin multiplicity and the method for a singlet.
 ///
 /// The nuclei are in atom order. The index of a nucleus is the index of
 /// its atom in that order.
@@ -82,6 +82,8 @@ pub struct System {
     charge: i32,
     electrons: u32,
     multiplicity: Multiplicity,
+    /// The method if the multiplicity is a singlet.
+    singlet: Method,
 }
 
 impl System {
@@ -146,6 +148,7 @@ impl System {
             charge,
             electrons,
             multiplicity,
+            singlet: Method::Restricted,
         })
     }
 
@@ -169,6 +172,32 @@ impl System {
             multiplicity,
             ..self
         })
+    }
+
+    /// Returns the system with `method` as the method for a singlet. The
+    /// default is [`Method::Restricted`].
+    ///
+    /// The method applies only if the multiplicity is a singlet. Every
+    /// other multiplicity uses the unrestricted method. Use
+    /// [`Method::Unrestricted`] for a singlet in which a bond breaks into
+    /// two radicals. The restricted method puts two electrons in each
+    /// orbital, so its energy for a stretched bond is too high.
+    pub fn with_singlet_method(self, method: Method) -> System {
+        System {
+            singlet: method,
+            ..self
+        }
+    }
+
+    /// Returns the method of the calculation: the singlet method
+    /// ([`with_singlet_method`](Self::with_singlet_method)) for a singlet,
+    /// and [`Method::Unrestricted`] for every other multiplicity.
+    pub fn method(&self) -> Method {
+        if self.multiplicity == Multiplicity::SINGLET {
+            self.singlet
+        } else {
+            Method::Unrestricted
+        }
     }
 
     /// Returns the number of alpha and beta electrons, in this order. The

@@ -3,8 +3,8 @@
 //! [`calculate`] runs a Hartree–Fock calculation. The inputs are the
 //! positions of the nuclei and the number of electrons. The method uses no
 //! parameters fitted to molecules. [`HfOptions`] selects the basis set, the
-//! spin multiplicity and the MP2 correlation energy. The default is the
-//! STO-3G minimal basis set.
+//! spin multiplicity, the method for a singlet and the MP2 correlation
+//! energy. The default is the STO-3G minimal basis set.
 //!
 //! The result is a [`HartreeFock`]. It contains the total energy and the
 //! orbitals. Its methods return Mulliken charges, the dipole moment and the
@@ -13,15 +13,29 @@
 //! # Spin
 //!
 //! A [`System`] has a spin [`Multiplicity`]. A singlet uses restricted
-//! Hartree–Fock: two electrons in each orbital. Every other multiplicity
-//! uses unrestricted Hartree–Fock: the alpha and beta electrons have
-//! separate [`Orbitals`]. [`HfOptions::multiplicity`] selects the
+//! Hartree–Fock by default: two electrons in each orbital. Every other
+//! multiplicity uses unrestricted Hartree–Fock: the alpha and beta
+//! electrons have separate [`Orbitals`]. [`HfOptions::multiplicity`] selects the
 //! multiplicity. The default multiplicity is the lowest: a
 //! singlet for an even number of electrons and a doublet for an odd number,
 //! such as a radical. For an unrestricted result,
 //! [`HartreeFock::spin_density_at`] shows where the unpaired electrons are,
 //! and [`HartreeFock::spin_squared`] shows how much the result mixes in
 //! states of higher spin.
+//!
+//! [`HfOptions::singlet`] selects the unrestricted method for a singlet.
+//! Use it when a bond breaks into two radicals, such as H₂ into two
+//! hydrogen atoms. The restricted method keeps the two electrons of the
+//! bond in one orbital, so its energy for a stretched bond is much too
+//! high. The unrestricted method lets the two electrons separate onto the
+//! two atoms (a broken-symmetry solution). Near the equilibrium bond
+//! length, its result is the same as the restricted result. For a
+//! stretched bond, its ⟨S²⟩ is near 1, because the result mixes the
+//! singlet and the triplet. One start of the iteration mixes the highest
+//! occupied orbital (HOMO) and the lowest unoccupied orbital (LUMO). If the
+//! orbitals of the bond are not the HOMO and the LUMO, the result can be a
+//! state above the lowest unrestricted state. For example, this occurs for
+//! HF stretched to 2.5 Å in STO-3G.
 //!
 //! The calculation needs a position for every hydrogen, so [`calculate`]
 //! takes an [`AllAtom`](mm_space::AllAtom). It does not use the bonds of
@@ -131,10 +145,10 @@
 //!
 //! # Limitations
 //!
-//! - The crate has no restricted open-shell method (ROHF), and no
-//!   unrestricted method for a singlet. A singlet with two unpaired
-//!   electrons, such as a stretched bond, gets two electrons in each
-//!   orbital.
+//! - The crate has no restricted open-shell method (ROHF). The
+//!   unrestricted method for a singlet with a stretched bond mixes in the
+//!   triplet, and Hartree–Fock does not include electron correlation.
+//!   Bond energies are therefore too small.
 //! - The included basis sets cover hydrogen to argon only.
 //! - Basis functions are Gaussians with an angular momentum of at most
 //!   [`HIGHEST_ANGULAR_MOMENTUM`].

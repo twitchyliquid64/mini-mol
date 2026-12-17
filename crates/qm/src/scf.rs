@@ -98,16 +98,18 @@ pub enum Spin {
     Beta,
 }
 
-/// The Hartree–Fock method of a calculation. The spin multiplicity of the
-/// [`System`] selects it.
+/// The Hartree–Fock method of a calculation. [`System::method`] selects
+/// it from the spin multiplicity and the method for a singlet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Method {
-    /// Restricted Hartree–Fock (RHF), for a singlet. The electrons of the
-    /// two spins occupy the same orbitals, two electrons in each orbital.
+    /// Restricted Hartree–Fock (RHF), only for a singlet. The electrons of
+    /// the two spins occupy the same orbitals, two electrons in each
+    /// orbital.
     Restricted,
-    /// Unrestricted Hartree–Fock (UHF), for every other multiplicity. The
-    /// electrons of each spin have their own orbitals, one electron in
-    /// each orbital. There are more alpha electrons than beta electrons.
+    /// Unrestricted Hartree–Fock (UHF). The electrons of each spin have
+    /// their own orbitals, one electron in each orbital. Every multiplicity
+    /// other than a singlet uses this method. A singlet uses it if
+    /// [`System::with_singlet_method`] selects it.
     Unrestricted,
 }
 
@@ -182,9 +184,11 @@ pub struct HartreeFock<I = GaussianIntegrals> {
 /// Calculates the energy and orbitals of `system` with the Hartree–Fock
 /// method and the basis functions of `integrals`.
 ///
-/// The multiplicity of `system` selects the [`Method`]: restricted for a
-/// singlet, unrestricted otherwise. [`calculate`](crate::calculate) calls
-/// this function with [`GaussianIntegrals`] in an
+/// [`System::method`] selects the [`Method`]: restricted for a singlet,
+/// unless [`System::with_singlet_method`] selects the unrestricted method,
+/// and unrestricted for every other multiplicity.
+/// [`calculate`](crate::calculate) calls this function with
+/// [`GaussianIntegrals`] in an
 /// [`IncludedBasis`](crate::IncludedBasis). Call it directly for another
 /// basis set, such as a [`BasisTable`](crate::BasisTable) that
 /// [`BasisTable::parse`](crate::BasisTable::parse) reads or a table in the
@@ -271,10 +275,9 @@ fn run<I: Integrals>(
             orbitals,
         });
     }
-    let channels = if system.multiplicity() == Multiplicity::SINGLET {
-        Channels::Restricted([Channel::paired(alpha)])
-    } else {
-        Channels::Unrestricted([Channel::spin(alpha), Channel::spin(beta)])
+    let channels = match system.method() {
+        Method::Restricted => Channels::Restricted([Channel::paired(alpha)]),
+        Method::Unrestricted => Channels::Unrestricted([Channel::spin(alpha), Channel::spin(beta)]),
     };
     solve_field(system, integrals, repulsion, &channels, limits)
 }
@@ -392,6 +395,30 @@ fn density_of(orbitals: &Matrix, chosen: &[usize]) -> Matrix {
     })
 }
 
+/// Returns the alpha and beta density matrices of `occupied` electrons of
+/// each spin in the orbitals `orbitals`, with the highest occupied orbital
+/// (HOMO) and the lowest unoccupied orbital (LUMO) mixed. The alpha HOMO is
+/// (HOMO + LUMO)/√2 and the beta HOMO is (HOMO − LUMO)/√2. The other
+/// occupied orbitals do not change.
+///
+/// Returns `None` if there is no occupied orbital or no unoccupied orbital.
+fn broken_symmetry(orbitals: &Matrix, occupied: usize) -> Option<Vec<Matrix>> {
+    let side = orbitals.side();
+    let homo = occupied.checked_sub(1)?;
+    let lumo = (occupied < side).then_some(occupied)?;
+    let mixed = |sign: f64| {
+        let rotated = Matrix::from_fn(side, |i, k| {
+            if k == homo {
+                (orbitals[(i, homo)] + sign * orbitals[(i, lumo)]) * std::f64::consts::FRAC_1_SQRT_2
+            } else {
+                orbitals[(i, k)]
+            }
+        });
+        density_of(&rotated, &(0..occupied).collect::<Vec<_>>())
+    };
+    Some(vec![mixed(1.0), mixed(-1.0)])
+}
+
 /// Returns the sum of the matrices.
 fn sum<'a>(matrices: impl IntoIterator<Item = &'a Matrix>, side: usize) -> Matrix {
     matrices
@@ -479,7 +506,14 @@ impl<R: Repulsion> Field<'_, R> {
     ///
     /// - the lowest orbitals of each spin;
     /// - for each singly occupied orbital, the same with the beta electron
-    ///   of the highest doubly occupied orbital in that orbital.
+    ///   of the highest doubly occupied orbital in that orbital;
+    /// - if there are no singly occupied orbitals, the same with the
+    ///   highest occupied orbital (HOMO) and the lowest unoccupied orbital
+    ///   (LUMO) mixed in equal parts, with opposite signs for the two
+    ///   spins ([`broken_symmetry`]). The other candidates have the same
+    ///   orbitals for the two spins, and the iteration keeps that symmetry.
+    ///   This candidate lets the two spins separate, for example onto the
+    ///   two atoms of a stretched bond.
     ///
     /// Each candidate converges to the limits of [`START`], and the
     /// candidate with the lowest energy is the start. The energy of a
@@ -501,15 +535,21 @@ impl<R: Repulsion> Field<'_, R> {
         let swapped = paired.checked_sub(1).into_iter().flat_map(|highest| {
             (paired..singly).map(move |unpaired| (0..highest).chain([unpaired]).collect())
         });
-        let candidates: Vec<Iteration> = std::iter::once(lowest)
+        let starts = std::iter::once(lowest)
             .chain(swapped)
             .map(|beta: Vec<usize>| {
-                let densities = vec![
+                vec![
                     density_of(&coefficients, &alpha),
                     density_of(&coefficients, &beta),
-                ];
-                self.iterate(channels, densities, START)
+                ]
             })
+            .chain(
+                (paired == singly)
+                    .then(|| broken_symmetry(&coefficients, paired))
+                    .flatten(),
+            );
+        let candidates: Vec<Iteration> = starts
+            .map(|densities| self.iterate(channels, densities, START))
             .collect();
         let rounds = first.rounds + candidates.iter().map(|c| c.rounds).sum::<usize>();
         let best = candidates
