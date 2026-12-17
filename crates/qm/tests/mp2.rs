@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    BasisSet, BasisTable, Core, GaussianIntegrals, Limits, Multiplicity, Sto3g, System,
-    hartree_fock_with,
+    BasisSet, BasisTable, Calculation, Core, GaussianIntegrals, Multiplicity, ScfLimits, Sto3g,
+    System,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions};
 
@@ -89,15 +89,18 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
             .unwrap()
             .with_multiplicity(reference.multiplicity)
             .unwrap();
-        let integrals = GaussianIntegrals::new(&system, basis).unwrap();
         // MP2 uses the orbitals, which need a smaller residual than the
         // default to agree with PySCF.
-        let limits = Limits {
+        let limits = ScfLimits {
             residual: 1e-9,
-            ..Limits::default()
+            ..ScfLimits::default()
         };
-        let found = hartree_fock_with(system, integrals, limits).unwrap();
-        assert!(found.converged, "{name}");
+        let found = Calculation::with(system, |system| GaussianIntegrals::new(system, basis))
+            .unwrap()
+            .with_limits(limits)
+            .run()
+            .unwrap()
+            .hartree_fock;
         assert!(
             (found.energy - reference.energy).abs() < 1e-7,
             "{name}: Hartree–Fock {} and {}",

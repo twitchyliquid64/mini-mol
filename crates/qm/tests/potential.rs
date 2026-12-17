@@ -3,8 +3,8 @@
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    FailureReason, HARTREE, HartreeFockPotential, HfOptions, Method, NotComputed, PotentialFailure,
-    System, calculate,
+    CalculationError, FailureReason, HARTREE_IN_KCAL_PER_MOL, HartreeFockPotential, HfOptions,
+    MethodChoice, NotComputed, PotentialFailure, System, calculate,
 };
 use mm_sim::{Dynamics, Integrator, Limits, Potential, VelocityVerlet, minimise};
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
@@ -42,6 +42,13 @@ fn water() -> Molecule {
     molecule(&[Element::Oxygen, Element::Hydrogen, Element::Hydrogen])
 }
 
+/// Returns the system of [`water`] at [`water_positions`].
+fn system_of_water() -> System {
+    let (water, positions) = (water(), water_positions());
+    let all_atom = AllAtom::new(Conformer::new(&water, &positions).unwrap()).unwrap();
+    System::new(all_atom).unwrap()
+}
+
 /// Returns the energy in kcal/mol and the forces of `potential` at
 /// `positions`.
 fn energy_and_forces(potential: &mut impl Potential, positions: &[Point3]) -> (f64, Vec<Vec3>) {
@@ -59,7 +66,7 @@ fn the_energy_is_the_hartree_fock_energy_in_kcal_per_mol() {
     let mut potential = HartreeFockPotential::new(system.clone(), &options).unwrap();
     let (energy, _) = energy_and_forces(&mut potential, positions.as_slice());
     let found = calculate(system, &options).unwrap().hartree_fock;
-    assert!((energy - found.energy * HARTREE).abs() < 1e-5);
+    assert!((energy - found.energy * HARTREE_IN_KCAL_PER_MOL).abs() < 1e-5);
     assert!(potential.last().is_some());
 }
 
@@ -125,13 +132,17 @@ fn the_minimum_of_hydrogen_is_the_minimum_of_pyscf() {
 /// Returns the distance between the atoms of H₂ after 40 fs of dynamics,
 /// and the largest change of the total energy, in kcal/mol. The atoms start
 /// 0.712 Å apart and move apart with a kinetic energy of 150 kcal/mol, more
-/// than the bond energy. `singlet` is the method for the singlet.
-fn hydrogen_after_a_push(singlet: Method) -> (f64, f64) {
+/// than the bond energy. `method` selects the method for the singlet.
+fn hydrogen_after_a_push(method: MethodChoice) -> (f64, f64) {
     let hydrogen = molecule(&[Element::Hydrogen; 2]);
     let start = pair(0.712);
     let all_atom = AllAtom::new(Conformer::new(&hydrogen, &start).unwrap()).unwrap();
-    let system = System::new(all_atom).unwrap().with_singlet_method(singlet);
-    let potential = HartreeFockPotential::new(system, &HfOptions::default()).unwrap();
+    let system = System::new(all_atom).unwrap();
+    let options = HfOptions {
+        method,
+        ..HfOptions::default()
+    };
+    let potential = HartreeFockPotential::new(system, &options).unwrap();
     let mut dynamics = Dynamics::new(potential, all_atom);
     dynamics.move_atoms(|_, velocities, masses| {
         // ½ m v² is 75 kcal/mol for each atom. One kcal/mol per atomic
@@ -158,7 +169,7 @@ fn hydrogen_after_a_push(singlet: Method) -> (f64, f64) {
 fn a_push_breaks_the_bond_of_hydrogen_with_the_unrestricted_method() {
     // The bond energy of H₂ in STO-3G is 116 kcal/mol, so the atoms
     // separate. The total energy is conserved.
-    let (distance, drift) = hydrogen_after_a_push(Method::Unrestricted);
+    let (distance, drift) = hydrogen_after_a_push(MethodChoice::Unrestricted);
     assert!(distance > 4.0, "{distance}");
     assert!(drift < 0.15, "{drift}");
 }
@@ -167,7 +178,7 @@ fn a_push_breaks_the_bond_of_hydrogen_with_the_unrestricted_method() {
 fn the_restricted_method_does_not_let_the_bond_of_hydrogen_break() {
     // The restricted energy of two separate atoms is too high by more than
     // 200 kcal/mol, so the atoms come back.
-    let (distance, _) = hydrogen_after_a_push(Method::Restricted);
+    let (distance, _) = hydrogen_after_a_push(MethodChoice::Automatic);
     assert!(distance < 2.5, "{distance}");
 }
 
@@ -206,21 +217,38 @@ fn the_failure_gives_the_calculation_that_failed_and_the_reason() {
     ));
     assert!(potential.last().is_none());
 
-    // Two rounds are not enough to converge.
+    // The next call at a valid position succeeds again.
+    let (energy, _) = energy_and_forces(&mut potential, positions.as_slice());
+    assert!(energy.is_finite());
+    assert_eq!(potential.failure(), None);
+}
+
+#[test]
+fn the_potential_calculates_the_result_at_the_positions_of_the_system() {
+    let (water, positions) = (water(), water_positions());
+    let all_atom = AllAtom::new(Conformer::new(&water, &positions).unwrap()).unwrap();
+    let system = System::new(all_atom).unwrap();
+    let potential = HartreeFockPotential::new(system.clone(), &HfOptions::default()).unwrap();
+    let found = calculate(system_of_water(), &HfOptions::default()).unwrap();
+    assert_eq!(
+        potential.last().map(|last| last.energy),
+        Some(found.energy())
+    );
+
+    // Two rounds are not enough to converge, so the potential is not made.
     let options = HfOptions {
-        limits: mm_qm::Limits {
+        limits: mm_qm::ScfLimits {
             rounds: 2,
-            ..mm_qm::Limits::default()
+            ..mm_qm::ScfLimits::default()
         },
         ..HfOptions::default()
     };
-    let mut potential = HartreeFockPotential::new(system, &options).unwrap();
-    let (energy, _) = energy_and_forces(&mut potential, positions.as_slice());
-    assert!(energy.is_nan());
+    assert!(matches!(
+        HartreeFockPotential::new(system, &options),
+        Err(CalculationError::NotConverged(_))
+    ));
     assert_eq!(
-        potential.failure(),
-        Some(&PotentialFailure::Positions(FailureReason::NotConverged {
-            rounds: 2
-        }))
+        FailureReason::from(calculate(system_of_water(), &options).unwrap_err()),
+        FailureReason::NotConverged { rounds: 2 }
     );
 }

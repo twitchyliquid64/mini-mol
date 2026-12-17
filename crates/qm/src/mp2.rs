@@ -153,9 +153,9 @@ impl<I: Integrals> HartreeFock<I> {
     /// [`HfOptions::mp2`](crate::HfOptions::mp2) or call
     /// [`Calculation::with_mp2`](crate::Calculation::with_mp2).
     ///
-    /// The orbitals must be converged. If
-    /// [`converged`](HartreeFock::converged) is `false`, the result has no
-    /// meaning.
+    /// The orbitals must be converged. For the result in
+    /// [`CalculationError::NotConverged`](crate::CalculationError::NotConverged),
+    /// the MP2 energy has no meaning.
     ///
     /// ```
     /// use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};

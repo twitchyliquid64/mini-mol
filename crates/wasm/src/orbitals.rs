@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use mm_draw::Rgb;
 use mm_qm::{
-    Calculated, Core, DEBYE, HARTREE, HartreeFock, HfOptions, IncludedBasis, Integrals, Method,
-    Multiplicity, Spin, System,
+    Calculated, CalculationError, Core, E_ANGSTROM_IN_DEBYE, HARTREE_IN_KCAL_PER_MOL, HartreeFock,
+    HfOptions, IncludedBasis, Integrals, Method, MethodChoice, Multiplicity, Spin, System,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -116,6 +116,17 @@ pub fn mp2_from_code(code: u32) -> Option<Option<Core>> {
     }
 }
 
+/// Returns the method choice with the code `code`: 0 for
+/// [`MethodChoice::Automatic`] and 1 for [`MethodChoice::Unrestricted`].
+/// Returns `None` for any other code.
+pub fn method_from_code(code: u32) -> Option<MethodChoice> {
+    match code {
+        0 => Some(MethodChoice::Automatic),
+        1 => Some(MethodChoice::Unrestricted),
+        _ => None,
+    }
+}
+
 /// A Hartree–Fock calculation of a molecule from SMILES. It keeps its
 /// result, so that [`surface`](Self::surface) can make surfaces of the
 /// density and of each orbital.
@@ -208,7 +219,13 @@ impl Calculation {
                 basis.name()
             )));
         }
-        let calculated = calculation.run().map_err(|e| failed(e.to_string()))?;
+        // A result that did not converge is reported with `converged`
+        // set to `false`.
+        let (calculated, converged) = match calculation.run() {
+            Ok(calculated) => (calculated, true),
+            Err(CalculationError::NotConverged(last)) => (*last, false),
+            Err(e) => return Err(failed(e.to_string())),
+        };
         let total = calculated.energy();
         let Calculated {
             hartree_fock: found,
@@ -266,7 +283,7 @@ impl Calculation {
         // The dipole of an ion depends on the origin, so the report gives
         // it only for a neutral molecule.
         let dipole = match total {
-            0 => Json::from(found.dipole().length() * DEBYE),
+            0 => Json::from(found.dipole().length() * E_ANGSTROM_IN_DEBYE),
             _ => Json::Null,
         };
         let report = Json::object([
@@ -278,7 +295,7 @@ impl Calculation {
             ("basis", basis.name().into()),
             ("functions", functions.into()),
             ("energy", found.energy.into()),
-            ("converged", found.converged.into()),
+            ("converged", converged.into()),
             ("rounds", found.rounds.into()),
             ("method", method.into()),
             ("multiplicity", found.system().multiplicity().get().into()),
@@ -448,7 +465,7 @@ impl Calculation {
         let mut at = |corner: [i64; 3]| {
             *corners.entry(corner).or_insert_with(|| {
                 let [x, y, z] = corner.map(|i| i as f64 * POTENTIAL_SPACING);
-                self.found.potential_at(Point3::new(x, y, z)) * HARTREE
+                self.found.potential_at(Point3::new(x, y, z)) * HARTREE_IN_KCAL_PER_MOL
             })
         };
         points
@@ -575,7 +592,7 @@ mod tests {
             "c1ccccc1",
             None,
             HfOptions {
-                basis: IncludedBasis::Pople631gStar,
+                basis: IncludedBasis::Pople631gStar.into(),
                 ..HfOptions::default()
             },
         )
@@ -588,7 +605,7 @@ mod tests {
             "CC",
             None,
             HfOptions {
-                basis: IncludedBasis::Def2Tzvp,
+                basis: IncludedBasis::Def2Tzvp.into(),
                 ..HfOptions::default()
             },
         )
@@ -672,7 +689,9 @@ mod tests {
             .vertices()
             .iter()
             .zip(&interpolated)
-            .map(|(&vertex, value)| (water.found.potential_at(vertex) * HARTREE - value).abs())
+            .map(|(&vertex, value)| {
+                (water.found.potential_at(vertex) * HARTREE_IN_KCAL_PER_MOL - value).abs()
+            })
             .fold(0.0, f64::max);
         // The potential on the surface is from about −48 to +38 kcal/mol.
         assert!(worst < 2.0, "{worst}");
@@ -797,7 +816,7 @@ mod tests {
             mp2: Some(Core::Frozen),
             ..HfOptions::default()
         };
-        let (_, report) = Calculation::start("O water", None, options).unwrap();
+        let (_, report) = Calculation::start("O water", None, options.clone()).unwrap();
         let mp2 = member(&report, "mp2");
         let correlation = number(member(mp2, "correlation"));
         let parts = number(member(mp2, "sameSpin")) + number(member(mp2, "oppositeSpin"));

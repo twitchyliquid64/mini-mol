@@ -112,15 +112,19 @@ export class MiniMol {
   /**
    * Runs a Hartree–Fock calculation of the molecule of `input` in
    * `basis` (`"sto-3g"` by default), with the spin `multiplicity` (the
-   * lowest by default). A singlet uses the restricted method and every
-   * other multiplicity uses the unrestricted method. The positions come
+   * lowest by default). A singlet uses the restricted method, unless
+   * `unrestricted` is true, and every other multiplicity uses the
+   * unrestricted method. The positions come
    * from a 3D guess minimised by the Universal Force Field. Throws a RangeError
    * if `basis` is not a `BasisSet` or `multiplicity` is not a positive
    * integer, and an `OrbitalsError` if the calculation cannot run. With
    * `mp2`, the report also has the MP2 correlation energy, with the core
    * electrons frozen or with all electrons.
    */
-  orbitals(input: string, options?: { basis?: BasisSet; multiplicity?: number; mp2?: "frozen" | "all" }): Calculation;
+  orbitals(
+    input: string,
+    options?: { basis?: BasisSet; multiplicity?: number; mp2?: "frozen" | "all"; unrestricted?: boolean },
+  ): Calculation;
 }
 
 /** A basis set of a Hartree–Fock calculation, from the smallest. */
@@ -213,8 +217,9 @@ export interface OrbitalsReport {
   rounds: number;
   /**
    * `"restricted"` for a singlet: two electrons in each orbital.
-   * `"unrestricted"` for every other multiplicity: the alpha and beta
-   * electrons have their own orbitals.
+   * `"unrestricted"` for every other multiplicity, and for a singlet with
+   * the option `unrestricted`: the alpha and beta electrons have their own
+   * orbitals.
    */
   method: "restricted" | "unrestricted";
   /** The spin multiplicity, 2S + 1: 1 for a singlet, 2 for a doublet. */

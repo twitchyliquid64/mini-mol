@@ -57,14 +57,14 @@ export class OrbitalsWorker {
    * progress, if there is some.
    *
    * @param {string} smiles The SMILES, with or without a title after it.
-   * @param {{ basis?: import("./mini-mol.d.ts").BasisSet, multiplicity?: number, mp2?: "frozen" | "all" }} [options]
+   * @param {{ basis?: import("./mini-mol.d.ts").BasisSet, multiplicity?: number, mp2?: "frozen" | "all", unrestricted?: boolean }} [options]
    *   As `MiniMol.orbitals` in mini-mol.js takes them.
    * @returns {Promise<{ value: import("./mini-mol.d.ts").OrbitalsReport, seconds: number }>}
    */
-  async start(smiles, { basis = "sto-3g", multiplicity, mp2 } = {}) {
+  async start(smiles, { basis = "sto-3g", multiplicity, mp2, unrestricted = false } = {}) {
     this.stop();
     const wasm = await this.#wasm;
-    return this.#send({ type: "start", smiles, basis, multiplicity, mp2, wasm });
+    return this.#send({ type: "start", smiles, basis, multiplicity, mp2, unrestricted, wasm });
   }
 
   /**

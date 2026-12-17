@@ -9,8 +9,7 @@ use mm_core::{AtomId, AtomMap};
 use mm_space::{Point3, Vec3};
 use thiserror::Error;
 
-use crate::BOHR;
-use crate::calculation::Calculation;
+use crate::BOHR_IN_ANGSTROM;
 use crate::gaussian::GaussianIntegrals;
 use crate::integrals::{Integrals, Repulsion};
 use crate::matrix::{Matrix, solve};
@@ -21,9 +20,10 @@ use crate::system::{Multiplicity, System, distance};
 ///
 /// The iteration stops when both [`energy`](Self::energy) and
 /// [`residual`](Self::residual) are satisfied, or after
-/// [`rounds`](Self::rounds) iterations.
+/// [`rounds`](Self::rounds) iterations. In the second case the calculation
+/// returns [`CalculationError::NotConverged`](crate::CalculationError::NotConverged).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Limits {
+pub struct ScfLimits {
     /// The largest energy change between two iterations, in hartree.
     pub energy: f64,
     /// The largest element of the commutator of the Fock and density
@@ -32,21 +32,16 @@ pub struct Limits {
     pub residual: f64,
     /// The maximum number of iterations.
     pub rounds: usize,
-    /// The maximum number of times that the unrestricted method follows
-    /// an instability of its result to a new result. Zero turns off the
-    /// stability analysis. See [`calculate`](crate::calculate) for its cost.
-    pub instabilities: usize,
 }
 
-impl Default for Limits {
+impl Default for ScfLimits {
     /// Returns an energy change below 10⁻⁹ hartree, a residual below 10⁻⁶,
-    /// at most 100 iterations, and at most 3 instabilities.
-    fn default() -> Limits {
-        Limits {
+    /// and at most 100 iterations.
+    fn default() -> ScfLimits {
+        ScfLimits {
             energy: 1e-9,
             residual: 1e-6,
             rounds: 100,
-            instabilities: 3,
         }
     }
 }
@@ -122,8 +117,8 @@ pub enum Spin {
     Beta,
 }
 
-/// The Hartree–Fock method of a calculation. [`System::method`] selects
-/// it from the spin multiplicity and the method for a singlet.
+/// The Hartree–Fock method of a calculation. [`MethodChoice::method`]
+/// selects it from the spin multiplicity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Method {
     /// Restricted Hartree–Fock (RHF), only for a singlet. The electrons of
@@ -132,9 +127,39 @@ pub enum Method {
     Restricted,
     /// Unrestricted Hartree–Fock (UHF). The electrons of each spin have
     /// their own orbitals, one electron in each orbital. Every multiplicity
-    /// other than a singlet uses this method. A singlet uses it if
-    /// [`System::with_singlet_method`] selects it.
+    /// other than a singlet uses this method. A singlet uses it if the
+    /// [`MethodChoice`] is [`MethodChoice::Unrestricted`].
     Unrestricted,
+}
+
+/// How a calculation selects its [`Method`] from the spin multiplicity of
+/// the [`System`].
+///
+/// The default is [`Automatic`](Self::Automatic).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum MethodChoice {
+    /// The restricted method for a singlet, and the unrestricted method
+    /// for every other multiplicity.
+    #[default]
+    Automatic,
+    /// The unrestricted method for every multiplicity.
+    ///
+    /// Use it for a singlet in which a bond breaks into two radicals, such
+    /// as H₂ stretched into two hydrogen atoms. The restricted method keeps
+    /// the two electrons of the bond in one orbital, so its energy for a
+    /// stretched bond is too high.
+    Unrestricted,
+}
+
+impl MethodChoice {
+    /// Returns the method for a system with the spin multiplicity
+    /// `multiplicity`.
+    pub fn method(self, multiplicity: Multiplicity) -> Method {
+        match (self, multiplicity) {
+            (MethodChoice::Automatic, Multiplicity::SINGLET) => Method::Restricted,
+            _ => Method::Unrestricted,
+        }
+    }
 }
 
 /// The orbitals of the electrons of one spin.
@@ -181,8 +206,11 @@ enum Occupation {
 ///
 /// `I` is the type of the integrals over the basis functions. It is
 /// [`GaussianIntegrals`] unless the result is from
-/// [`Calculation::with`](crate::Calculation::with) or
-/// [`hartree_fock_with`] and other integrals.
+/// [`Calculation::with`](crate::Calculation::with) and other integrals.
+///
+/// A `HartreeFock` that a calculation returns is converged. The only
+/// result that is not converged is the one in
+/// [`CalculationError::NotConverged`](crate::CalculationError::NotConverged).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HartreeFock<I = GaussianIntegrals> {
     /// The total energy, in hartree: the electronic energy plus the nuclear
@@ -194,9 +222,6 @@ pub struct HartreeFock<I = GaussianIntegrals> {
     pub nuclear_repulsion: f64,
     /// The number of iterations that ran.
     pub rounds: usize,
-    /// `true` if the iteration reached the [`Limits`]. `false` if it
-    /// stopped at the maximum number of iterations.
-    pub converged: bool,
     system: System,
     integrals: I,
     overlap: Matrix,
@@ -204,68 +229,6 @@ pub struct HartreeFock<I = GaussianIntegrals> {
     /// each product of two basis functions.
     density: Matrix,
     occupation: Occupation,
-}
-
-/// Calculates the energy and orbitals of `system` with the Hartree–Fock
-/// method and the basis functions of `integrals`.
-///
-/// [`System::method`] selects the [`Method`]: restricted for a singlet,
-/// unless [`System::with_singlet_method`] selects the unrestricted method,
-/// and unrestricted for every other multiplicity.
-/// Use it for a basis set that is not an
-/// [`IncludedBasis`](crate::IncludedBasis), such as a
-/// [`BasisTable`](crate::BasisTable) that
-/// [`BasisTable::parse`](crate::BasisTable::parse) reads or a table in the
-/// other [`Form`](crate::Form), or for another implementation of
-/// [`Integrals`]. It is the short form of
-/// [`Calculation::with`](crate::Calculation::with) with `limits`. Use a
-/// [`Calculation`](crate::Calculation) to add MP2 or to start from an
-/// earlier result.
-///
-/// ```
-/// use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
-/// use mm_qm::{GaussianIntegrals, Limits, Method, Multiplicity, Sto3g, System, hartree_fock_with};
-/// use mm_space::{AllAtom, Conformer, Point3, Positions};
-///
-/// // O₂, with the two atoms 1.21 Å apart.
-/// let mut builder = MoleculeBuilder::new();
-/// let oxygen = Atom { hydrogens: Some(0), ..Atom::new(Element::Oxygen) };
-/// let a = builder.add_atom(oxygen.clone());
-/// let b = builder.add_atom(oxygen);
-/// builder.add_bond(a, b, mm_core::BondOrder::Double).unwrap();
-/// let molecule = builder.build(Hydrogens::AsStated).unwrap();
-/// let points = [Point3::ORIGIN, Point3::new(1.21, 0.0, 0.0)];
-/// let positions = Positions::from_points(points).unwrap();
-/// let all_atom = AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap();
-///
-/// let singlet = System::new(all_atom).unwrap();
-/// let triplet = singlet.clone().with_multiplicity(Multiplicity::TRIPLET).unwrap();
-/// let energy = |system: System| {
-///     let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
-///     let found = hartree_fock_with(system, integrals, Limits::default()).unwrap();
-///     (found.method(), found.energy)
-/// };
-/// let (closed, closed_energy) = energy(singlet);
-/// let (open, open_energy) = energy(triplet);
-/// assert_eq!((closed, open), (Method::Restricted, Method::Unrestricted));
-/// // The ground state of O₂ is the triplet.
-/// assert!(open_energy < closed_energy);
-/// ```
-///
-/// # Errors
-///
-/// Returns [`NotComputed`] if the number of electrons of one spin is more
-/// than the orbitals can hold, or if the basis functions are almost
-/// linearly dependent.
-pub fn hartree_fock_with<I: Integrals>(
-    system: System,
-    integrals: I,
-    limits: Limits,
-) -> Result<HartreeFock<I>, NotComputed> {
-    Calculation::with(system, integrals)
-        .with_limits(limits)
-        .run()
-        .map(|found| found.hartree_fock)
 }
 
 /// The density matrices of the alpha and the beta electrons of an earlier
@@ -276,6 +239,22 @@ pub(crate) struct SpinDensities<'a> {
     pub(crate) spins: (usize, usize),
 }
 
+/// How the SCF iteration of a calculation runs.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Settings {
+    pub(crate) method: Method,
+    pub(crate) limits: ScfLimits,
+    /// The maximum number of times that the unrestricted method follows an
+    /// instability of its result to a new result.
+    pub(crate) instabilities: usize,
+}
+
+/// A result of the SCF iteration, and whether the iteration converged.
+pub(crate) struct Solved<I> {
+    pub(crate) found: HartreeFock<I>,
+    pub(crate) converged: bool,
+}
+
 /// Calculates the energy and orbitals of `system` with the two-electron
 /// integrals `repulsion` of `integrals`. The iteration starts from `start`,
 /// or from the guess of the method if `start` is `None`.
@@ -283,9 +262,9 @@ pub(crate) fn run<I: Integrals>(
     system: System,
     integrals: I,
     repulsion: &I::Repulsion,
-    limits: Limits,
+    settings: Settings,
     start: Option<SpinDensities<'_>>,
-) -> Result<HartreeFock<I>, NotComputed> {
+) -> Result<Solved<I>, NotComputed> {
     let (alpha, beta) = system.spins();
     let orbitals = integrals.size();
     if alpha > orbitals {
@@ -304,7 +283,7 @@ pub(crate) fn run<I: Integrals>(
             spins: (alpha, beta),
         });
     }
-    let channels = match system.method() {
+    let channels = match settings.method {
         Method::Restricted => Channels::Restricted([Channel::paired(alpha)]),
         Method::Unrestricted => Channels::Unrestricted([Channel::spin(alpha), Channel::spin(beta)]),
     };
@@ -312,17 +291,16 @@ pub(crate) fn run<I: Integrals>(
         Channels::Restricted(_) => vec![sum([start.alpha, start.beta], orbitals)],
         Channels::Unrestricted(_) => vec![start.alpha.clone(), start.beta.clone()],
     });
-    solve_field(system, integrals, repulsion, &channels, limits, start)
+    solve_field(system, integrals, repulsion, &channels, settings, start)
 }
 
 /// The limits of the iterations that make the start of the unrestricted
 /// method. The start needs only approximate orbitals. These iterations do
 /// not use the stability analysis.
-const START: Limits = Limits {
+const START: ScfLimits = ScfLimits {
     energy: 1e-6,
     residual: 1e-4,
     rounds: 30,
-    instabilities: 0,
 };
 
 /// The electrons of one set of orbitals: the electrons of one spin, or the
@@ -602,17 +580,17 @@ impl<R: Repulsion> Field<'_, R> {
     /// of the orbitals of `found` that lowers the energy, the iteration
     /// starts again from the rotated orbitals. The new result replaces
     /// `found` if its energy is lower, and if it converged or `found` did
-    /// not converge. This repeats at most
-    /// [`instabilities`](Limits::instabilities) times.
+    /// not converge. This repeats at most `instabilities` times.
     fn stabilise(
         &self,
         channels: &[Channel],
         found: Iteration,
-        limits: Limits,
+        limits: ScfLimits,
+        instabilities: usize,
     ) -> (Iteration, usize) {
         let mut found = found;
         let mut earlier = 0;
-        for _ in 0..limits.instabilities {
+        for _ in 0..instabilities {
             let orbitals: Vec<(Vec<f64>, Matrix)> = found
                 .focks
                 .iter()
@@ -640,7 +618,12 @@ impl<R: Repulsion> Field<'_, R> {
     /// density matrices of `channels` agree, or until the number of
     /// iterations is `limits.rounds`. Stops early if the energy is not
     /// finite.
-    fn iterate(&self, channels: &[Channel], densities: Vec<Matrix>, limits: Limits) -> Iteration {
+    fn iterate(
+        &self,
+        channels: &[Channel],
+        densities: Vec<Matrix>,
+        limits: ScfLimits,
+    ) -> Iteration {
         let side = self.side;
         let mut densities_now = densities;
         // The last few sets of Fock matrices and their error vectors. DIIS
@@ -710,16 +693,16 @@ fn solve_field<I: Integrals>(
     integrals: I,
     repulsion: &I::Repulsion,
     channels: &Channels,
-    limits: Limits,
+    settings: Settings,
     start: Option<Vec<Matrix>>,
-) -> Result<HartreeFock<I>, NotComputed> {
+) -> Result<Solved<I>, NotComputed> {
     let side = integrals.size();
     let overlap = integrals.overlap();
     let core = system
         .nuclei()
         .iter()
         .fold(integrals.kinetic(), |core, nucleus| {
-            let pull = integrals.potential_at(nucleus.at);
+            let pull = integrals.potential_at(nucleus.at_bohr);
             Matrix::from_fn(side, |i, j| core[(i, j)] - nucleus.charge * pull[(i, j)])
         });
     let (values, vectors) = overlap.eigen();
@@ -752,10 +735,15 @@ fn solve_field<I: Integrals>(
         }
         (None, Channels::Unrestricted(both)) => field.unrestricted_start(both),
     };
-    let first = field.iterate(channels.all(), start, limits);
+    let first = field.iterate(channels.all(), start, settings.limits);
     let (last, later) = match channels {
         Channels::Restricted(_) => (first, 0),
-        Channels::Unrestricted(_) => field.stabilise(channels.all(), first, limits),
+        Channels::Unrestricted(_) => field.stabilise(
+            channels.all(),
+            first,
+            settings.limits,
+            settings.instabilities,
+        ),
     };
 
     // Returns the orbitals of the channel with index `k`.
@@ -781,16 +769,19 @@ fn solve_field<I: Integrals>(
         Occupation::Unrestricted { alpha, beta } => sum([&alpha.density, &beta.density], side),
     };
 
-    Ok(HartreeFock {
+    let found = HartreeFock {
         energy: last.energy + nuclear_repulsion,
         nuclear_repulsion,
         rounds: earlier + later + last.rounds,
-        converged: last.converged,
         system,
         integrals,
         overlap: field.overlap,
         density,
         occupation,
+    };
+    Ok(Solved {
+        found,
+        converged: last.converged,
     })
 }
 
@@ -913,7 +904,7 @@ impl<I: Integrals> HartreeFock<I> {
         let point: [f64; 3] = point.into();
         let mut values = vec![0.0; self.integrals.size()];
         self.integrals
-            .values_at(point.map(|x| x / BOHR), &mut values);
+            .values_at(point.map(|x| x / BOHR_IN_ANGSTROM), &mut values);
         values
     }
 
@@ -1067,7 +1058,7 @@ impl<I: Integrals> HartreeFock<I> {
 
     /// Returns the dipole moment, in elementary charges times ångströms.
     /// The vector points from negative charge to positive charge. Multiply
-    /// by [`DEBYE`](crate::DEBYE) to convert to debye.
+    /// by [`E_ANGSTROM_IN_DEBYE`](crate::E_ANGSTROM_IN_DEBYE) to convert to debye.
     ///
     /// For a neutral molecule, the dipole moment does not depend on the
     /// reference point. For an ion it does. This method uses the unweighted
@@ -1078,8 +1069,8 @@ impl<I: Integrals> HartreeFock<I> {
         let nuclei = self.system.nuclei();
         let mut middle = [0.0; 3];
         for nucleus in nuclei {
-            for (middle, at) in middle.iter_mut().zip(nucleus.at) {
-                *middle += at * BOHR / nuclei.len() as f64;
+            for (middle, at) in middle.iter_mut().zip(nucleus.at_bohr) {
+                *middle += at * BOHR_IN_ANGSTROM / nuclei.len() as f64;
             }
         }
         self.dipole_about(Point3::from(middle))
@@ -1098,14 +1089,14 @@ impl<I: Integrals> HartreeFock<I> {
     fn dipole_about_origin(&self) -> Vec3 {
         let mut dipole = [0.0; 3];
         for nucleus in self.system.nuclei() {
-            for (dipole, at) in dipole.iter_mut().zip(nucleus.at) {
+            for (dipole, at) in dipole.iter_mut().zip(nucleus.at_bohr) {
                 *dipole += nucleus.charge * at;
             }
         }
         for (dipole, moment) in dipole.iter_mut().zip(self.integrals.moments()) {
             *dipole -= self.density.dot(&moment);
         }
-        Vec3::from(dipole.map(|x| x * BOHR))
+        Vec3::from(dipole.map(|x| x * BOHR_IN_ANGSTROM))
     }
 
     /// Returns the electrostatic potential at `point`: the energy, in
@@ -1116,12 +1107,12 @@ impl<I: Integrals> HartreeFock<I> {
     /// The potential is not finite at the position of a nucleus.
     pub fn potential_at(&self, point: Point3) -> f64 {
         let point: [f64; 3] = point.into();
-        let point = point.map(|x| x / BOHR);
+        let point = point.map(|x| x / BOHR_IN_ANGSTROM);
         let nuclei: f64 = self
             .system
             .nuclei()
             .iter()
-            .map(|nucleus| nucleus.charge / distance(nucleus.at, point))
+            .map(|nucleus| nucleus.charge / distance(nucleus.at_bohr, point))
             .sum();
         let electrons = self.density.dot(&self.integrals.potential_at(point));
         nuclei - electrons

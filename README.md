@@ -620,7 +620,7 @@ assert!(simulation.temperature() > 0.0);
 Calculate the potential and the field of the partial charges, and compare them with Hartree–Fock (`mm-sim`, `mm-qm`):
 
 ```rust
-use mm_qm::{DEBYE, HARTREE, HfOptions, System, calculate};
+use mm_qm::{E_ANGSTROM_IN_DEBYE, HARTREE_IN_KCAL_PER_MOL, HfOptions, System, calculate};
 use mm_sim::{Contacts, Coulomb, Limits, PairTerm, PointCharges, Potential, Uff, minimise};
 use mm_space::{Conformer, Point3, Positions, Vec3, add_hydrogens};
 
@@ -643,14 +643,15 @@ assert!(charges.field_at(behind).dot(away) > 0.0);
 // Hartree–Fock does not use the bonds. It uses only the positions of the nuclei
 // and the number of electrons.
 let system = System::new(water.all_atom()).unwrap();
-let found = calculate(system, &HfOptions::default()).unwrap().hartree_fock;
-assert!(found.converged && (found.energy - -74.96).abs() < 0.01); // hartree
+let calculated = calculate(system, &HfOptions::default()).unwrap();
+assert!((calculated.energy() - -74.96).abs() < 0.01); // hartree
+let found = calculated.hartree_fock;
 // A closed-shell molecule has the same orbitals for the two spins.
 let orbitals = found.orbitals(mm_qm::Spin::Alpha);
 assert_eq!((orbitals.occupied, orbitals.energies.len()), (5, 7));
-println!("{:.2} D", found.dipole().length() * DEBYE);
+println!("{:.2} D", found.dipole().length() * E_ANGSTROM_IN_DEBYE);
 // The Hartree–Fock potential has the same sign at that point.
-assert!(found.potential_at(behind) * HARTREE < 0.0);
+assert!(found.potential_at(behind) * HARTREE_IN_KCAL_PER_MOL < 0.0);
 // The Mulliken charges can replace the Gasteiger charges.
 let mulliken = PointCharges::new(water.all_atom(), found.mulliken_charges());
 assert!(mulliken.charge(oxygen) < -0.3);
@@ -680,8 +681,9 @@ let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 
 // 6-31G* has d functions on the oxygen. `BasisTable::parse` reads another
-// basis set from a table of the Basis Set Exchange, for `hartree_fock_with`.
-let options = HfOptions { basis: IncludedBasis::Pople631gStar, ..HfOptions::default() };
+// basis set from a table of the Basis Set Exchange, and `.into()` makes it the
+// basis of the options too.
+let options = HfOptions { basis: IncludedBasis::Pople631gStar.into(), ..HfOptions::default() };
 let found = calculate(System::new(water.all_atom()).unwrap(), &options).unwrap().hartree_fock;
 assert!((found.energy - -76.01).abs() < 0.01); // hartree
 assert_eq!(found.orbitals(Spin::Alpha).energies.len(), 19);

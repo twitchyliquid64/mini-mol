@@ -4,29 +4,38 @@ use std::time::Instant;
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    BOHR, BasisSet, BasisTable, DEBYE, Form, GaussianIntegrals, HartreeFock, HfOptions, Integrals,
-    Limits, Method, Multiplicity, NotComputed, Spin, Sto3g, System, calculate, hartree_fock_with,
+    BOHR_IN_ANGSTROM, BasisSet, BasisTable, Calculation, CalculationError, E_ANGSTROM_IN_DEBYE,
+    Form, GaussianIntegrals, HartreeFock, HfOptions, Integrals, Method, Multiplicity, NotComputed,
+    ScfLimits, Spin, Sto3g, System, calculate,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 
+/// Returns the reason of `error`. Panics if the iteration did not
+/// converge.
+fn not_computed(error: CalculationError) -> NotComputed {
+    match error {
+        CalculationError::NotComputed(reason) => reason,
+        CalculationError::NotConverged(_) => panic!("the iteration did not converge"),
+    }
+}
+
 /// Calculates `all_atom` in STO-3G with the lowest multiplicity.
-fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock, NotComputed> {
-    let options = HfOptions {
-        limits,
-        ..HfOptions::default()
-    };
-    calculate(System::new(all_atom)?, &options).map(|found| found.hartree_fock)
+fn hartree_fock(all_atom: AllAtom<'_>, limits: ScfLimits) -> Result<HartreeFock, NotComputed> {
+    hartree_fock_in(all_atom, &Sto3g, limits)
 }
 
 /// Calculates `all_atom` in `basis` with the lowest multiplicity.
 fn hartree_fock_in(
     all_atom: AllAtom<'_>,
     basis: &impl BasisSet,
-    limits: Limits,
+    limits: ScfLimits,
 ) -> Result<HartreeFock, NotComputed> {
     let system = System::new(all_atom)?;
-    let integrals = GaussianIntegrals::new(&system, basis)?;
-    hartree_fock_with(system, integrals, limits)
+    Calculation::with(system, |system| GaussianIntegrals::new(system, basis))?
+        .with_limits(limits)
+        .run()
+        .map(|found| found.hartree_fock)
+        .map_err(not_computed)
 }
 
 /// One molecule of `tests/data/hf_reference.txt`. Every hydrogen is an
@@ -58,23 +67,23 @@ impl Reference {
     }
 
     fn solve(&self) -> HartreeFock {
-        hartree_fock(self.all_atom(), Limits::default()).unwrap()
+        hartree_fock(self.all_atom(), ScfLimits::default()).unwrap()
     }
 
     fn solve_in(&self, basis: &impl BasisSet) -> HartreeFock {
         // The orbital energies need a smaller residual than the default to
         // agree with PySCF within 10⁻⁵ in the larger basis sets. The energy
         // agrees with the default limits.
-        let limits = Limits {
+        let limits = ScfLimits {
             residual: 1e-8,
-            ..Limits::default()
+            ..ScfLimits::default()
         };
         hartree_fock_in(self.all_atom(), basis, limits).unwrap()
     }
 
     /// Returns the point at which PySCF calculated the potential.
     fn probe(&self) -> Point3 {
-        self.positions.as_slice()[0] + Vec3::new(2.5, -1.5, 1.0) * BOHR
+        self.positions.as_slice()[0] + Vec3::new(2.5, -1.5, 1.0) * BOHR_IN_ANGSTROM
     }
 }
 
@@ -157,7 +166,6 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
             found.rounds,
             start.elapsed()
         );
-        assert!(found.converged, "{name}");
         let close = |ours: f64, theirs: f64, within: f64| (ours - theirs).abs() < within;
         assert!(
             close(found.energy, reference.energy, 1e-7),
@@ -194,7 +202,7 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
             );
         }
         // PySCF measures the dipole of an ion from the origin.
-        let dipole = found.dipole_about(Point3::ORIGIN) * DEBYE;
+        let dipole = found.dipole_about(Point3::ORIGIN) * E_ANGSTROM_IN_DEBYE;
         assert!(
             (dipole - reference.dipole).length() < 1e-4,
             "{name}: {dipole:?} and not {:?}",
@@ -345,7 +353,7 @@ fn the_density_on_a_lattice_sums_to_the_number_of_electrons() {
     let lattice = Lattice::around(atoms, 4.0, 0.15).unwrap();
     let volume = Volume::of(lattice, |point| found.density_at(point));
     // The density is in electrons per cubic bohr.
-    let cell = (lattice.spacing() / BOHR).powi(3);
+    let cell = (lattice.spacing() / BOHR_IN_ANGSTROM).powi(3);
     let electrons = volume.values().iter().sum::<f64>() * cell;
     assert!((electrons - 2.0).abs() < 0.01, "{electrons}");
 }
@@ -422,19 +430,19 @@ fn a_cube_file_contains_the_atoms_and_the_density() {
     let header = numbers(lines[2]);
     assert_eq!(header[0], 3.0);
     for (ours, expected) in header[1..].iter().zip(origin) {
-        assert!((ours - expected / BOHR).abs() < 1e-6);
+        assert!((ours - expected / BOHR_IN_ANGSTROM).abs() < 1e-6);
     }
     // The next three lines are the number of points and the step of each
     // axis, in bohr.
     let [nx, ny, nz] = lattice.counts();
     assert_eq!(numbers(lines[3])[0], nx as f64);
-    assert!((numbers(lines[4])[2] - 0.6 / BOHR).abs() < 1e-6);
+    assert!((numbers(lines[4])[2] - 0.6 / BOHR_IN_ANGSTROM).abs() < 1e-6);
     assert_eq!(numbers(lines[5])[..3], [nz as f64, 0.0, 0.0]);
     // Each atom has its atomic number, its charge and its position in bohr.
     let oxygen: [f64; 3] = water.positions.as_slice()[0].into();
     let atom = numbers(lines[6]);
     assert_eq!(atom[..2], [8.0, 8.0]);
-    assert!((atom[2] - oxygen[0] / BOHR).abs() < 1e-6);
+    assert!((atom[2] - oxygen[0] / BOHR_IN_ANGSTROM).abs() < 1e-6);
     assert_eq!(numbers(lines[8])[0], 1.0);
 
     // Each row along z starts on a new line, with six values in a line.
@@ -471,7 +479,7 @@ fn a_rigid_motion_does_not_change_the_energy() {
         .then(Rigid::translation(Vec3::new(3.0, -8.0, 5.0)));
     let moved = water.positions.moved(&motion).unwrap();
     let conformer = Conformer::new(&water.molecule, &moved).unwrap();
-    let there = hartree_fock(AllAtom::new(conformer).unwrap(), Limits::default()).unwrap();
+    let there = hartree_fock(AllAtom::new(conformer).unwrap(), ScfLimits::default()).unwrap();
     let here = water.solve();
     assert!((there.energy - here.energy).abs() < 1e-9);
     // The dipole of a neutral molecule rotates with the molecule. Its
@@ -493,8 +501,14 @@ fn the_cartesian_form_of_a_spherical_basis_set_has_more_functions_and_a_lower_en
     let cartesian = spherical.with_form(Form::Cartesian);
     let more = GaussianIntegrals::new(&system, &cartesian).unwrap();
     assert_eq!((more.size(), more.cartesian_size()), (25, 25));
-    let fewer = hartree_fock_with(system.clone(), integrals, Limits::default()).unwrap();
-    let more = hartree_fock_with(system, more, Limits::default()).unwrap();
+    let run = |integrals: GaussianIntegrals| {
+        Calculation::with(system.clone(), |_| Ok::<_, NotComputed>(integrals))
+            .unwrap()
+            .run()
+            .unwrap()
+            .hartree_fock
+    };
+    let (fewer, more) = (run(integrals), run(more));
     assert!(
         more.energy < fewer.energy - 1e-5,
         "{} {}",
@@ -515,7 +529,7 @@ fn the_potential_far_from_water_is_that_of_its_dipole() {
     for step in [along, -along] {
         // The potential of a dipole in atomic units: its component along
         // the direction, divided by the distance squared.
-        let expected = dipole.dot(step) / step.length().powi(3) * BOHR;
+        let expected = dipole.dot(step) / step.length().powi(3) * BOHR_IN_ANGSTROM;
         let potential = found.potential_at(centre + step);
         assert!(
             (potential - expected).abs() < 0.05 * expected.abs(),
@@ -552,7 +566,7 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
     };
     let solve = |molecule: &Molecule, positions: &Positions| {
         let conformer = Conformer::new(molecule, positions).unwrap();
-        hartree_fock(AllAtom::new(conformer).unwrap(), Limits::default())
+        hartree_fock(AllAtom::new(conformer).unwrap(), ScfLimits::default())
     };
 
     let iron = build(&[(Element::Hydrogen, 0), (Element::Iron, 0)]);
@@ -588,9 +602,8 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
         .unwrap()
         .with_multiplicity(Multiplicity::new(4).unwrap())
         .unwrap();
-    let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
     assert_eq!(
-        hartree_fock_with(system, integrals, Limits::default())
+        calculate(system, &HfOptions::default())
             .unwrap_err()
             .to_string(),
         "the number of electrons (3) does not fit the number of orbitals (1)"
@@ -630,7 +643,11 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
     .unwrap();
     let conformer = Conformer::new(&oxygens, &close).unwrap();
     let basis = BasisTable::pople_6_31g();
-    let found = hartree_fock_in(AllAtom::new(conformer).unwrap(), &basis, Limits::default());
+    let found = hartree_fock_in(
+        AllAtom::new(conformer).unwrap(),
+        &basis,
+        ScfLimits::default(),
+    );
     assert_eq!(found.unwrap_err(), NotComputed::DependentBasis);
 
     // A proton has no electrons, so its energy is zero.
@@ -638,18 +655,28 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
     let found = solve(&proton, &line(&proton)).unwrap();
     let occupied = found.orbitals(Spin::Alpha).occupied;
     assert_eq!((found.energy, occupied, found.homo()), (0.0, 0, None));
-    assert!(found.converged && found.lumo().is_some());
+    assert!(found.lumo().is_some());
 }
 
 #[test]
 fn the_calculation_stops_unconverged_at_the_round_limit() {
     let water = reference("O");
-    let limits = Limits {
-        rounds: 2,
-        ..Limits::default()
+    let options = HfOptions {
+        limits: ScfLimits {
+            rounds: 2,
+            ..ScfLimits::default()
+        },
+        ..HfOptions::default()
     };
-    let found = hartree_fock(water.all_atom(), limits).unwrap();
-    assert!(!found.converged);
+    let error = calculate(System::new(water.all_atom()).unwrap(), &options).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "the iteration did not converge in 2 rounds"
+    );
+    let CalculationError::NotConverged(last) = error else {
+        panic!("{error}")
+    };
+    let found = last.hartree_fock;
     assert_eq!(found.rounds, 2);
     // The calculation has not converged, and its energy is above the
     // final energy. Orbitals that are not optimal never give an energy
@@ -659,7 +686,7 @@ fn the_calculation_stops_unconverged_at_the_round_limit() {
 
 #[test]
 fn mulliken_point_charges_give_a_weaker_potential_of_the_same_sign() {
-    use mm_qm::HARTREE;
+    use mm_qm::HARTREE_IN_KCAL_PER_MOL;
     use mm_sim::PointCharges;
 
     // Charges at the atoms are a rough model of the electron density.
@@ -673,7 +700,7 @@ fn mulliken_point_charges_give_a_weaker_potential_of_the_same_sign() {
         let centre = molecule.positions.centroid().unwrap();
         let along = found.dipole() * (5.0 / found.dipole().length());
         for step in [along, -along] {
-            let quantum = found.potential_at(centre + step) * HARTREE;
+            let quantum = found.potential_at(centre + step) * HARTREE_IN_KCAL_PER_MOL;
             let classical = points.potential_at(centre + step);
             let share = classical / quantum;
             assert!(

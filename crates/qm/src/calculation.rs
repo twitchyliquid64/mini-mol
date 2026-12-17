@@ -1,43 +1,142 @@
 //! The options of a Hartree–Fock calculation and the calculation of a
 //! molecule from them.
 
-use crate::basis::IncludedBasis;
+use std::fmt;
+use std::sync::Arc;
+
+use thiserror::Error;
+
+use crate::basis::{BasisSet, BasisTable, IncludedBasis};
 use crate::gaussian::GaussianIntegrals;
 use crate::integrals::Integrals;
 use crate::mp2::{Core, Mp2};
-use crate::scf::{HartreeFock, Limits, NotComputed, SpinDensities, run};
+use crate::scf::{
+    HartreeFock, Method, MethodChoice, NotComputed, ScfLimits, Settings, Solved, SpinDensities, run,
+};
 use crate::system::System;
+
+/// The basis set of [`HfOptions`]: one of the included basis sets, or any
+/// other [`BasisSet`], such as a [`BasisTable`] that
+/// [`BasisTable::parse`] reads.
+///
+/// ```
+/// use mm_qm::{Basis, BasisTable, HfOptions, IncludedBasis};
+///
+/// let included = HfOptions { basis: IncludedBasis::CcPvdz.into(), ..HfOptions::default() };
+/// let table = HfOptions { basis: BasisTable::cc_pvdz().into(), ..HfOptions::default() };
+/// assert_eq!(included.basis.basis_set().name(), table.basis.basis_set().name());
+/// assert!(matches!(table.basis, Basis::Custom(_)));
+/// ```
+#[derive(Clone)]
+pub enum Basis {
+    /// One of the basis sets of the crate.
+    Included(IncludedBasis),
+    /// Any other basis set.
+    Custom(Arc<dyn BasisSet + Send + Sync>),
+}
+
+impl Basis {
+    /// Returns a custom basis set.
+    pub fn custom(basis: impl BasisSet + Send + Sync + 'static) -> Basis {
+        Basis::Custom(Arc::new(basis))
+    }
+
+    /// Returns the basis set.
+    pub fn basis_set(&self) -> &(dyn BasisSet + Sync) {
+        match self {
+            Basis::Included(included) => included.basis_set(),
+            Basis::Custom(custom) => &**custom,
+        }
+    }
+}
+
+impl fmt::Debug for Basis {
+    /// Writes the variant and the name of the basis set.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Basis::Included(included) => f.debug_tuple("Included").field(included).finish(),
+            Basis::Custom(custom) => f.debug_tuple("Custom").field(&custom.name()).finish(),
+        }
+    }
+}
+
+impl PartialEq for Basis {
+    /// Two included basis sets are equal if they are the same basis set.
+    /// Two custom basis sets are equal only if they are the same value
+    /// in memory.
+    fn eq(&self, other: &Basis) -> bool {
+        match (self, other) {
+            (Basis::Included(a), Basis::Included(b)) => a == b,
+            (Basis::Custom(a), Basis::Custom(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl From<IncludedBasis> for Basis {
+    fn from(included: IncludedBasis) -> Basis {
+        Basis::Included(included)
+    }
+}
+
+impl From<BasisTable> for Basis {
+    fn from(table: BasisTable) -> Basis {
+        Basis::custom(table)
+    }
+}
 
 /// The options of a Hartree–Fock calculation: how to calculate.
 ///
 /// The [`System`] has the properties of the molecule: the positions of the
-/// nuclei, the number of electrons, the spin multiplicity and the method
-/// for a singlet.
+/// nuclei, the number of electrons and the spin multiplicity.
 ///
-/// The default is the STO-3G basis set, no MP2 and the default [`Limits`].
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The default is the STO-3G basis set, the [`MethodChoice::Automatic`]
+/// method, no MP2, the default [`ScfLimits`] and at most 3 instabilities.
+#[derive(Debug, Clone, PartialEq)]
 pub struct HfOptions {
     /// The basis set.
-    pub basis: IncludedBasis,
+    pub basis: Basis,
+    /// How the calculation selects the method from the multiplicity.
+    pub method: MethodChoice,
     /// The electrons for the MP2 correlation energy, or `None` for no MP2.
     pub mp2: Option<Core>,
     /// The convergence limits of the iteration.
-    pub limits: Limits,
+    pub limits: ScfLimits,
+    /// The maximum number of times that the unrestricted method follows
+    /// an instability of its result to a new result. Zero turns off the
+    /// stability analysis. See [`calculate`] for its cost.
+    pub instabilities: usize,
 }
 
 impl Default for HfOptions {
     fn default() -> Self {
         HfOptions {
-            basis: IncludedBasis::Sto3g,
+            basis: Basis::Included(IncludedBasis::Sto3g),
+            method: MethodChoice::Automatic,
             mp2: None,
-            limits: Limits::default(),
+            limits: ScfLimits::default(),
+            instabilities: 3,
         }
     }
 }
 
+/// The reason that a Hartree–Fock calculation gives no result.
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum CalculationError<I = GaussianIntegrals> {
+    /// The calculation cannot run.
+    #[error(transparent)]
+    NotComputed(#[from] NotComputed),
+    /// The iteration did not converge within the
+    /// [`rounds`](ScfLimits::rounds) of the limits. The value is the
+    /// result of the last iteration. Its energy and orbitals are not
+    /// self-consistent.
+    #[error("the iteration did not converge in {} rounds", .0.hartree_fock.rounds)]
+    NotConverged(Box<Calculated<I>>),
+}
+
 /// A Hartree–Fock calculation that is ready to run: the [`System`] of a
-/// molecule, the integrals over its basis functions, the convergence
-/// limits, and the electrons for MP2.
+/// molecule, the integrals over its basis functions, and the settings of
+/// [`HfOptions`] other than the basis set.
 ///
 /// Use [`calculate`] to make and run the calculation in one step. Make a
 /// `Calculation` to examine the size of the basis before the calculation
@@ -45,10 +144,8 @@ impl Default for HfOptions {
 /// the iteration from an earlier result with [`run_from`](Self::run_from).
 ///
 /// [`Calculation::new`] makes the calculation of a [`System`] with
-/// [`HfOptions`], in an [`IncludedBasis`]. [`Calculation::with`] makes it
-/// with any implementation of [`Integrals`], for example the
-/// [`GaussianIntegrals`] of a [`BasisTable`](crate::BasisTable) that
-/// [`BasisTable::parse`](crate::BasisTable::parse) reads.
+/// [`HfOptions`], in any [`Basis`]. [`Calculation::with`] makes it with
+/// another implementation of [`Integrals`].
 ///
 /// ```
 /// use mm_qm::{Calculation, HfOptions, IncludedBasis, Integrals, System};
@@ -59,19 +156,21 @@ impl Default for HfOptions {
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 ///
 /// let system = System::new(water.all_atom()).unwrap();
-/// let options = HfOptions { basis: IncludedBasis::Pople631gStar, ..HfOptions::default() };
+/// let options = HfOptions { basis: IncludedBasis::Pople631gStar.into(), ..HfOptions::default() };
 /// let calculation = Calculation::new(system, &options).unwrap();
 /// // The oxygen has fifteen basis functions and each hydrogen has two.
 /// assert_eq!(calculation.integrals().size(), 19);
 /// let found = calculation.run().unwrap();
-/// assert!(found.hartree_fock.converged);
+/// assert!(found.energy() < -75.0);
 /// ```
 #[derive(Debug, Clone)]
 pub struct Calculation<I = GaussianIntegrals> {
     system: System,
     integrals: I,
+    method: MethodChoice,
     mp2: Option<Core>,
-    limits: Limits,
+    limits: ScfLimits,
+    instabilities: usize,
 }
 
 impl Calculation {
@@ -86,18 +185,22 @@ impl Calculation {
         Ok(Calculation {
             system,
             integrals,
+            method: options.method,
             mp2: options.mp2,
             limits: options.limits,
+            instabilities: options.instabilities,
         })
     }
 }
 
 impl<I: Integrals> Calculation<I> {
-    /// Makes the calculation of `system` with the basis functions of
-    /// `integrals`, the default [`Limits`] and no MP2.
+    /// Makes the calculation of `system` with the integrals that `make`
+    /// returns for `system`, and the settings of the default
+    /// [`HfOptions`].
     ///
-    /// [`System::method`] selects the method. The integrals must be over
-    /// the basis functions on the nuclei of `system`.
+    /// Use it for an implementation of [`Integrals`] other than
+    /// [`GaussianIntegrals`]. `make` receives the system, so that the
+    /// integrals are over the basis functions on its nuclei.
     ///
     /// ```
     /// use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
@@ -115,23 +218,50 @@ impl<I: Integrals> Calculation<I> {
     /// let all_atom = AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap();
     ///
     /// let system = System::new(all_atom).unwrap();
-    /// let integrals = GaussianIntegrals::new(&system, &BasisTable::cc_pvdz()).unwrap();
-    /// let found = Calculation::with(system, integrals).with_mp2(Core::All).run().unwrap();
-    /// assert!(found.hartree_fock.converged);
+    /// let basis = BasisTable::cc_pvdz();
+    /// let calculation =
+    ///     Calculation::with(system, |system| GaussianIntegrals::new(system, &basis)).unwrap();
+    /// let found = calculation.with_mp2(Core::All).run().unwrap();
     /// assert!(found.mp2.unwrap().correlation < 0.0);
     /// ```
-    pub fn with(system: System, integrals: I) -> Calculation<I> {
-        Calculation {
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `make`.
+    pub fn with<E>(
+        system: System,
+        make: impl FnOnce(&System) -> Result<I, E>,
+    ) -> Result<Calculation<I>, E> {
+        let integrals = make(&system)?;
+        let defaults = HfOptions::default();
+        Ok(Calculation {
             system,
             integrals,
-            mp2: None,
-            limits: Limits::default(),
-        }
+            method: defaults.method,
+            mp2: defaults.mp2,
+            limits: defaults.limits,
+            instabilities: defaults.instabilities,
+        })
     }
 
     /// Returns the calculation with the convergence limits `limits`.
-    pub fn with_limits(self, limits: Limits) -> Calculation<I> {
+    pub fn with_limits(self, limits: ScfLimits) -> Calculation<I> {
         Calculation { limits, ..self }
+    }
+
+    /// Returns the calculation with the method choice `method`.
+    pub fn with_method(self, method: MethodChoice) -> Calculation<I> {
+        Calculation { method, ..self }
+    }
+
+    /// Returns the calculation that follows an instability of the
+    /// unrestricted method at most `instabilities` times
+    /// ([`HfOptions::instabilities`]).
+    pub fn with_instabilities(self, instabilities: usize) -> Calculation<I> {
+        Calculation {
+            instabilities,
+            ..self
+        }
     }
 
     /// Returns the calculation with the MP2 correlation energy of the
@@ -155,6 +285,12 @@ impl<I: Integrals> Calculation<I> {
         &self.integrals
     }
 
+    /// Returns the method that the calculation uses: the method that the
+    /// [`MethodChoice`] selects for the multiplicity of the system.
+    pub fn method(&self) -> Method {
+        self.method.method(self.system.multiplicity())
+    }
+
     /// Runs the calculation.
     ///
     /// The two-electron integrals take most of the memory. The function
@@ -162,10 +298,12 @@ impl<I: Integrals> Calculation<I> {
     ///
     /// # Errors
     ///
-    /// Returns [`NotComputed`] if the number of electrons of one spin is
-    /// more than the orbitals can hold, or if the basis functions are
-    /// almost linearly dependent.
-    pub fn run(self) -> Result<Calculated<I>, NotComputed> {
+    /// Returns [`CalculationError::NotComputed`] if the number of electrons
+    /// of one spin is more than the orbitals can hold, or if the basis
+    /// functions are almost linearly dependent, and
+    /// [`CalculationError::NotConverged`] if the iteration does not
+    /// converge.
+    pub fn run(self) -> Result<Calculated<I>, CalculationError<I>> {
         self.run_with(None)
     }
 
@@ -190,24 +328,37 @@ impl<I: Integrals> Calculation<I> {
     ///
     /// Returns [`NotComputed::Start`] if `start` has a different number of
     /// basis functions or a different number of electrons of one spin, and
-    /// [`NotComputed`] in the same cases as [`run`](Self::run).
+    /// a [`CalculationError`] in the same cases as [`run`](Self::run).
     pub fn run_from<J: Integrals>(
         self,
         start: &HartreeFock<J>,
-    ) -> Result<Calculated<I>, NotComputed> {
+    ) -> Result<Calculated<I>, CalculationError<I>> {
         self.run_with(Some(start.spin_densities()))
     }
 
     /// Runs the calculation from `start`, or from the guess of the method
     /// if `start` is `None`.
-    fn run_with(self, start: Option<SpinDensities<'_>>) -> Result<Calculated<I>, NotComputed> {
+    fn run_with(
+        self,
+        start: Option<SpinDensities<'_>>,
+    ) -> Result<Calculated<I>, CalculationError<I>> {
+        let settings = Settings {
+            method: self.method(),
+            limits: self.limits,
+            instabilities: self.instabilities,
+        };
         let repulsion = self.integrals.repulsion();
-        let found = run(self.system, self.integrals, &repulsion, self.limits, start)?;
+        let Solved { found, converged } =
+            run(self.system, self.integrals, &repulsion, settings, start)?;
         let mp2 = self.mp2.map(|core| found.mp2_with(&repulsion, core));
-        Ok(Calculated {
+        let calculated = Calculated {
             hartree_fock: found,
             mp2,
-        })
+        };
+        match converged {
+            true => Ok(calculated),
+            false => Err(CalculationError::NotConverged(Box::new(calculated))),
+        }
     }
 }
 
@@ -256,12 +407,11 @@ impl<I> Calculated<I> {
 /// of a molecule. The number of electrons is the sum of the atomic numbers
 /// minus the sum of the formal charges.
 ///
-/// The spin multiplicity selects the method ([`System::method`]). A
-/// singlet uses the restricted method
-/// ([`Method::Restricted`](crate::Method::Restricted)), unless
-/// [`System::with_singlet_method`] selects the unrestricted method. Every
-/// other multiplicity, such as the doublet of a radical or the triplet of
-/// O₂ ([`System::with_multiplicity`]), uses the unrestricted method.
+/// The spin multiplicity and [`HfOptions::method`] select the method
+/// ([`MethodChoice::method`]). By default a singlet uses the restricted
+/// method ([`Method::Restricted`]). Every other multiplicity, such as the
+/// doublet of a radical or the triplet of O₂
+/// ([`System::with_multiplicity`]), uses the unrestricted method.
 ///
 /// ```
 /// use mm_qm::{HfOptions, Spin, System, calculate};
@@ -272,9 +422,10 @@ impl<I> Calculated<I> {
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 ///
 /// let system = System::new(water.all_atom()).unwrap();
-/// let found = calculate(system, &HfOptions::default()).unwrap().hartree_fock;
+/// let found = calculate(system, &HfOptions::default()).unwrap();
+/// assert!((found.energy() - -74.96).abs() < 0.01);
 /// // Ten electrons occupy five of the seven orbitals.
-/// assert_eq!(found.orbitals(Spin::Alpha).occupied, 5);
+/// assert_eq!(found.hartree_fock.orbitals(Spin::Alpha).occupied, 5);
 /// ```
 ///
 /// # Cost
@@ -293,9 +444,9 @@ impl<I> Calculated<I> {
 ///
 /// The iteration starts from the field of the nuclei alone and uses Pulay's
 /// DIIS to accelerate convergence. If the iteration reaches the
-/// [`rounds`](Limits::rounds) of the limits before it converges, the
-/// function returns the current result with
-/// [`converged`](HartreeFock::converged) set to `false`.
+/// [`rounds`](ScfLimits::rounds) of the limits before it converges, the
+/// function returns [`CalculationError::NotConverged`], which contains the
+/// result of the last iteration.
 ///
 /// The unrestricted method can converge to a saddle point of the energy.
 /// After the iteration, a stability analysis looks for a rotation of the
@@ -310,8 +461,8 @@ impl<I> Calculated<I> {
 ///
 /// # Errors
 ///
-/// Returns [`NotComputed`] in the cases of [`Calculation::new`] and
+/// Returns a [`CalculationError`] in the cases of [`Calculation::new`] and
 /// [`Calculation::run`].
-pub fn calculate(system: System, options: &HfOptions) -> Result<Calculated, NotComputed> {
+pub fn calculate(system: System, options: &HfOptions) -> Result<Calculated, CalculationError> {
     Calculation::new(system, options)?.run()
 }

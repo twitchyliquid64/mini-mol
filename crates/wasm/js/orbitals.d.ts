@@ -16,14 +16,16 @@ export class OrbitalsWorker {
   /**
    * Runs a Hartree–Fock calculation of the molecule of `smiles` in
    * `options.basis` (`"sto-3g"` by default), with the spin
-   * `options.multiplicity` (the lowest by default), and with MP2 if
-   * `options.mp2` is `"frozen"` or `"all"`. Stops the work in progress.
+   * `options.multiplicity` (the lowest by default), with MP2 if
+   * `options.mp2` is `"frozen"` or `"all"`, and with the unrestricted
+   * method for a singlet if `options.unrestricted` is true. Stops the work
+   * in progress.
    * Rejects with a SmilesError, an OrbitalsError or a RangeError, as
    * `MiniMol.orbitals` throws them.
    */
   start(
     smiles: string,
-    options?: { basis?: BasisSet; multiplicity?: number; mp2?: "frozen" | "all" },
+    options?: { basis?: BasisSet; multiplicity?: number; mp2?: "frozen" | "all"; unrestricted?: boolean },
   ): Promise<Timed<OrbitalsReport>>;
   /**
    * Makes the surfaces of `field` for the latest calculation. Rejects

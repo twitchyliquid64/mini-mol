@@ -789,18 +789,20 @@ export class MiniMol {
    * Hartree–Fock calculation of the molecule. The positions of the atoms
    * come from a guess made from the 2D drawing, minimised by the Universal
    * Force Field, with every hydrogen added as an atom. A singlet uses the
-   * restricted method, and every other multiplicity uses the unrestricted
-   * method.
+   * restricted method unless `unrestricted` is true, and every other
+   * multiplicity uses the unrestricted method.
    *
    * @param {string} input The SMILES: `C=C ethene`.
-   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz", multiplicity?: number, mp2?: "frozen" | "all" }} [options]
+   * @param {{ basis?: "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz", multiplicity?: number, mp2?: "frozen" | "all", unrestricted?: boolean }} [options]
    *   `basis`: the basis set. The default is `"sto-3g"`, the smallest
    *   and fastest. `multiplicity`: the spin multiplicity, 2S + 1: 1 for a
    *   singlet, 2 for a doublet, 3 for a triplet. The default is the
    *   lowest for the number of electrons: a doublet for a radical.
    *   `mp2`: also calculate the MP2 correlation energy, with the core
    *   electrons frozen (`"frozen"`) or with all electrons (`"all"`). The
-   *   default is no MP2.
+   *   default is no MP2. `unrestricted`: use the unrestricted method also
+   *   for a singlet, for a stretched bond that breaks into two radicals.
+   *   The default is false.
    * @returns {Calculation}
    * @throws {SmilesError} If `input` is not SMILES.
    * @throws {RangeError} If `basis` is not one of the names of
@@ -810,7 +812,7 @@ export class MiniMol {
    *   electrons cannot have the multiplicity, the basis set does not cover
    *   an element, or the molecule needs more than 100 Cartesian functions.
    */
-  orbitals(input, { basis = "sto-3g", multiplicity, mp2 } = {}) {
+  orbitals(input, { basis = "sto-3g", multiplicity, mp2, unrestricted = false } = {}) {
     const code = BASES[basis];
     if (code === undefined) {
       throw new RangeError(`the basis set must be one of ${BASIS_SETS.join(", ")}, not ${basis}`);
@@ -823,7 +825,7 @@ export class MiniMol {
       throw new RangeError(`mp2 must be "frozen" or "all", not ${mp2}`);
     }
     // The code 0 asks for the lowest multiplicity.
-    const report = this.#call("mm_qm_start", input, code, multiplicity ?? 0, mp2Code);
+    const report = this.#call("mm_qm_start", input, code, multiplicity ?? 0, mp2Code, unrestricted ? 1 : 0);
     if (!report.ok) {
       throw orbitalsError(report);
     }

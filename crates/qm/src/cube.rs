@@ -8,7 +8,7 @@ use std::io::{self, Write};
 
 use mm_space::{Lattice, Point3, Samples, sample};
 
-use crate::BOHR;
+use crate::BOHR_IN_ANGSTROM;
 use crate::system::System;
 
 /// The number of values in one line of a cube file.
@@ -52,19 +52,19 @@ impl<W: Write> CubeFile<W> {
             "Values in atomic units. The x index changes slowest and the z index fastest."
         )?;
         let origin: [f64; 3] = lattice.origin().into();
-        let [x, y, z] = origin.map(|x| x / BOHR);
+        let [x, y, z] = origin.map(|x| x / BOHR_IN_ANGSTROM);
         writeln!(
             writer,
             "{:5}{x:12.6}{y:12.6}{z:12.6}",
             system.nuclei().len()
         )?;
-        let step = lattice.spacing() / BOHR;
+        let step = lattice.spacing() / BOHR_IN_ANGSTROM;
         for (axis, count) in lattice.counts().into_iter().enumerate() {
             let [x, y, z] = [0, 1, 2].map(|k| if k == axis { step } else { 0.0 });
             writeln!(writer, "{count:5}{x:12.6}{y:12.6}{z:12.6}")?;
         }
         for (element, nucleus) in system.elements().iter().zip(system.nuclei()) {
-            let [x, y, z] = nucleus.at;
+            let [x, y, z] = nucleus.at_bohr;
             writeln!(
                 writer,
                 "{:5}{:12.6}{x:12.6}{y:12.6}{z:12.6}",

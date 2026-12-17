@@ -221,7 +221,7 @@ impl GaussianIntegrals {
             .flat_map(|(index, (shells, nucleus))| {
                 shells
                     .iter()
-                    .flat_map(move |shell| functions(shell, index, nucleus.at))
+                    .flat_map(move |shell| functions(shell, index, nucleus.at_bohr))
             })
             .collect();
         let pairs = functions

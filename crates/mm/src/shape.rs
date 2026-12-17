@@ -12,8 +12,8 @@ use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
 use mm_qm::{
-    Calculated, Core, DEBYE, HfOptions, IncludedBasis, Method, Multiplicity, Spin, System,
-    calculate, write_cube,
+    Calculated, CalculationError, Core, E_ANGSTROM_IN_DEBYE, HfOptions, IncludedBasis, Method,
+    MethodChoice, Multiplicity, Spin, System, calculate, write_cube,
 };
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{
@@ -93,6 +93,8 @@ struct Quantum<'a> {
     basis: IncludedBasis,
     /// The spin multiplicity, or `None` for the lowest.
     multiplicity: Option<Multiplicity>,
+    /// How the calculation selects the method from the multiplicity.
+    method: MethodChoice,
     /// The electrons of the MP2 calculation, or `None` for no MP2.
     mp2: Option<Correlated>,
     /// The cube file for the electron density.
@@ -180,6 +182,11 @@ pub struct ShapeArgs {
     /// uses unrestricted Hartree–Fock
     #[arg(long, value_parser = multiplicity, requires = "hartree_fock")]
     multiplicity: Option<Multiplicity>,
+
+    /// Use unrestricted Hartree–Fock also for a singlet. Use it for a
+    /// stretched bond that breaks into two radicals
+    #[arg(long, requires = "hartree_fock")]
+    unrestricted: bool,
 
     /// Also calculate the MP2 correlation energy. `frozen` leaves out the
     /// core electrons, and `all` correlates all electrons
@@ -299,6 +306,10 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
     let quantum = args.hartree_fock.then_some(Quantum {
         basis: args.basis,
         multiplicity: args.multiplicity,
+        method: match args.unrestricted {
+            true => MethodChoice::Unrestricted,
+            false => MethodChoice::Automatic,
+        },
         mp2: args.mp2,
         density: args.density.as_deref(),
         surface: args.surface.as_deref().map(|path| Surface {
@@ -482,10 +493,10 @@ fn describe(
         .map(|atom| i32::from(atom.charge))
         .sum();
     let dipole = |dipole: Vec3| match net {
-        0 => format!("dipole {:.2} D", dipole.length() * DEBYE),
+        0 => format!("dipole {:.2} D", dipole.length() * E_ANGSTROM_IN_DEBYE),
         _ => format!(
             "charge {net:+}, and dipole {:.2} D about its middle",
-            dipole.length() * DEBYE
+            dipole.length() * E_ANGSTROM_IN_DEBYE
         ),
     };
     let charges = PointCharges::gasteiger(all_atom);
@@ -499,7 +510,8 @@ fn describe(
         let basis = quantum.basis.basis_set();
         out += &format!("Hartree–Fock in the {} basis\n", basis.name());
         let options = HfOptions {
-            basis: quantum.basis,
+            basis: quantum.basis.into(),
+            method: quantum.method,
             mp2: quantum.mp2.map(Core::from),
             ..HfOptions::default()
         };
@@ -508,7 +520,13 @@ fn describe(
                 Some(multiplicity) => system.with_multiplicity(multiplicity),
                 None => Ok(system),
             })
+            .map_err(CalculationError::from)
             .and_then(|system| calculate(system, &options));
+        // A result that did not converge is reported, with a note.
+        let (found, settled) = match found {
+            Err(CalculationError::NotConverged(last)) => (Ok(*last), ", and not yet settled"),
+            found => (found, ""),
+        };
         match found {
             Err(e) => {
                 out += &format!("  none: {e}\n");
@@ -519,10 +537,6 @@ fn describe(
                     hartree_fock: found,
                     mp2,
                 } = calculated;
-                let settled = match found.converged {
-                    true => "",
-                    false => ", and not yet settled",
-                };
                 out += &format!(
                     "  energy    {:.6} hartree after {} rounds{settled}\n",
                     found.energy, found.rounds
@@ -632,6 +646,7 @@ mod tests {
         let quantum = quantum.then_some(Quantum {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
+            method: MethodChoice::Automatic,
             mp2: None,
             density: None,
             surface: None,
@@ -682,6 +697,7 @@ mod tests {
                 hartree_fock: false,
                 basis: IncludedBasis::Sto3g,
                 multiplicity: None,
+                unrestricted: false,
                 mp2: None,
                 density: None,
                 surface: None,
@@ -725,6 +741,7 @@ mod tests {
         let quantum = Quantum {
             basis: IncludedBasis::Pople631gStar,
             multiplicity: None,
+            method: MethodChoice::Automatic,
             mp2: None,
             density: Some(&file),
             surface: None,
@@ -750,6 +767,7 @@ mod tests {
         let quantum = Quantum {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
+            method: MethodChoice::Automatic,
             mp2: None,
             density: Some(&missing),
             surface: None,
@@ -763,6 +781,7 @@ mod tests {
         let quantum = Quantum {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
+            method: MethodChoice::Automatic,
             mp2: Some(Correlated::Frozen),
             density: None,
             surface: None,
@@ -802,6 +821,7 @@ mod tests {
             hartree_fock: true,
             basis: IncludedBasis::Sto3g,
             multiplicity: Multiplicity::new(multiplicity),
+            unrestricted: false,
             mp2: None,
             density: None,
             surface: None,
@@ -836,6 +856,7 @@ mod tests {
         let quantum = Quantum {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
+            method: MethodChoice::Automatic,
             mp2: None,
             density: None,
             surface: Some(Surface {
@@ -881,6 +902,7 @@ mod tests {
         let quantum = Quantum {
             basis: IncludedBasis::CcPvdz,
             multiplicity: None,
+            method: MethodChoice::Automatic,
             mp2: None,
             density: None,
             surface: None,

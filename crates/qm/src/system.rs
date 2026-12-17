@@ -6,7 +6,7 @@ use std::fmt;
 use mm_core::{AtomId, Element};
 use mm_space::{AllAtom, Point3};
 
-use crate::{BOHR, Method, NotComputed};
+use crate::{BOHR_IN_ANGSTROM, NotComputed};
 
 /// A nucleus: its charge and its position.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -14,7 +14,7 @@ pub struct Nucleus {
     /// The charge, in units of the elementary charge: the atomic number.
     pub charge: f64,
     /// The position, in bohr.
-    pub at: [f64; 3],
+    pub at_bohr: [f64; 3],
 }
 
 /// The spin multiplicity of a molecule: `2S + 1`, where `S` is the total
@@ -70,7 +70,7 @@ impl fmt::Display for Multiplicity {
 }
 
 /// The input of a calculation: the nuclei of a molecule, its number of
-/// electrons, its spin multiplicity and the method for a singlet.
+/// electrons and its spin multiplicity.
 ///
 /// The nuclei are in atom order. The index of a nucleus is the index of
 /// its atom in that order.
@@ -82,8 +82,6 @@ pub struct System {
     charge: i32,
     electrons: u32,
     multiplicity: Multiplicity,
-    /// The method if the multiplicity is a singlet.
-    singlet: Method,
 }
 
 impl System {
@@ -117,7 +115,7 @@ impl System {
                 let at: [f64; 3] = all_atom.position(atom.id()).into();
                 Nucleus {
                     charge: f64::from(atom.atomic_number()),
-                    at: at.map(|x| x / BOHR),
+                    at_bohr: at.map(|x| x / BOHR_IN_ANGSTROM),
                 }
             })
             .collect();
@@ -140,7 +138,6 @@ impl System {
             charge,
             electrons,
             multiplicity,
-            singlet: Method::Restricted,
         })
     }
 
@@ -171,7 +168,7 @@ impl System {
                 let at: [f64; 3] = point.into();
                 Nucleus {
                     charge: nucleus.charge,
-                    at: at.map(|x| x / BOHR),
+                    at_bohr: at.map(|x| x / BOHR_IN_ANGSTROM),
                 }
             })
             .collect();
@@ -204,32 +201,6 @@ impl System {
         })
     }
 
-    /// Returns the system with `method` as the method for a singlet. The
-    /// default is [`Method::Restricted`].
-    ///
-    /// The method applies only if the multiplicity is a singlet. Every
-    /// other multiplicity uses the unrestricted method. Use
-    /// [`Method::Unrestricted`] for a singlet in which a bond breaks into
-    /// two radicals. The restricted method puts two electrons in each
-    /// orbital, so its energy for a stretched bond is too high.
-    pub fn with_singlet_method(self, method: Method) -> System {
-        System {
-            singlet: method,
-            ..self
-        }
-    }
-
-    /// Returns the method of the calculation: the singlet method
-    /// ([`with_singlet_method`](Self::with_singlet_method)) for a singlet,
-    /// and [`Method::Unrestricted`] for every other multiplicity.
-    pub fn method(&self) -> Method {
-        if self.multiplicity == Multiplicity::SINGLET {
-            self.singlet
-        } else {
-            Method::Unrestricted
-        }
-    }
-
     /// Returns the number of alpha and beta electrons, in this order. The
     /// unpaired electrons are alpha electrons.
     pub(crate) fn spins(&self) -> (usize, usize) {
@@ -244,9 +215,17 @@ impl System {
         self.multiplicity
     }
 
-    /// Returns the nuclei, in atom order.
+    /// Returns the nuclei, in atom order. Their positions are in bohr.
     pub fn nuclei(&self) -> &[Nucleus] {
         &self.nuclei
+    }
+
+    /// Returns the position of each nucleus in ångströms, in atom order.
+    pub fn positions(&self) -> impl Iterator<Item = Point3> + '_ {
+        self.nuclei.iter().map(|nucleus| {
+            let [x, y, z] = nucleus.at_bohr.map(|x| x * BOHR_IN_ANGSTROM);
+            Point3::new(x, y, z)
+        })
     }
 
     /// Returns the element of each nucleus, in atom order.
@@ -277,7 +256,7 @@ impl System {
             .iter()
             .enumerate()
             .flat_map(|(i, a)| self.nuclei[i + 1..].iter().map(move |b| (a, b)))
-            .map(|(a, b)| a.charge * b.charge / distance(a.at, b.at))
+            .map(|(a, b)| a.charge * b.charge / distance(a.at_bohr, b.at_bohr))
             .sum()
     }
 }
@@ -288,7 +267,7 @@ fn apart(ids: &[AtomId], nuclei: &[Nucleus]) -> Result<(), NotComputed> {
     let coincident = nuclei.iter().enumerate().find_map(|(i, a)| {
         let j = nuclei[i + 1..]
             .iter()
-            .position(|b| distance(a.at, b.at) < 1e-3)?;
+            .position(|b| distance(a.at_bohr, b.at_bohr) < 1e-3)?;
         Some((ids[i], ids[i + 1 + j]))
     });
     coincident.map_or(Ok(()), |(a, b)| Err(NotComputed::Coincident { a, b }))

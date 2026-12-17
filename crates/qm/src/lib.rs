@@ -1,15 +1,18 @@
 //! A demonstration implementation of ab initio quantum chemistry.
 //!
 //! [`calculate`] runs a Hartree–Fock calculation. The input is a
-//! [`System`]: the positions of the nuclei, the number of electrons, the
-//! spin multiplicity and the method for a singlet. The method uses no
-//! parameters fitted to molecules. [`HfOptions`] selects the basis set,
-//! the MP2 correlation energy and the convergence limits. The default is
-//! the STO-3G minimal basis set.
+//! [`System`]: the positions of the nuclei, the number of electrons and the
+//! spin multiplicity. The method uses no parameters fitted to molecules.
+//! [`HfOptions`] selects how to calculate: the basis set, the method, the
+//! MP2 correlation energy and the convergence limits. The default is the
+//! STO-3G minimal basis set.
 //!
-//! The result is a [`HartreeFock`]. It contains the total energy and the
-//! orbitals. Its methods return Mulliken charges, the dipole moment and the
-//! electrostatic potential.
+//! The result is a [`Calculated`]. [`Calculated::energy`] is the total
+//! energy, with the MP2 correlation energy if the options ask for it. Its
+//! [`HartreeFock`] has the orbitals. Their methods return Mulliken charges,
+//! the dipole moment and the electrostatic potential. A calculation that
+//! does not converge returns [`CalculationError::NotConverged`], so each
+//! result that a calculation returns is converged.
 //!
 //! # Spin
 //!
@@ -24,9 +27,8 @@
 //! and [`HartreeFock::spin_squared`] shows how much the result mixes in
 //! states of higher spin.
 //!
-//! [`System::with_singlet_method`] selects the unrestricted method for a
-//! singlet.
-//! Use it when a bond breaks into two radicals, such as H₂ into two
+//! [`MethodChoice::Unrestricted`] in [`HfOptions::method`] selects the
+//! unrestricted method for a singlet. Use it when a bond breaks into two radicals, such as H₂ into two
 //! hydrogen atoms. The restricted method keeps the two electrons of the
 //! bond in one orbital, so its energy for a stretched bond is much too
 //! high. The unrestricted method lets the two electrons separate onto the
@@ -44,7 +46,7 @@
 //! the molecule.
 //!
 //! ```
-//! use mm_qm::{DEBYE, HfOptions, Spin, System, calculate};
+//! use mm_qm::{E_ANGSTROM_IN_DEBYE, HfOptions, Spin, System, calculate};
 //! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 //!
 //! // Water: one oxygen atom. `add_hydrogens` adds the two hydrogens.
@@ -53,9 +55,9 @@
 //! let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 //!
 //! let system = System::new(water.all_atom()).unwrap();
-//! let found = calculate(system, &HfOptions::default()).unwrap().hartree_fock;
-//! assert!(found.converged);
-//! assert!((found.energy - -74.96).abs() < 0.01);
+//! let calculated = calculate(system, &HfOptions::default()).unwrap();
+//! assert!((calculated.energy() - -74.96).abs() < 0.01);
+//! let found = calculated.hartree_fock;
 //! // Ten electrons occupy five of the seven orbitals.
 //! let orbitals = found.orbitals(Spin::Alpha);
 //! assert_eq!((orbitals.occupied, orbitals.energies.len()), (5, 7));
@@ -64,16 +66,18 @@
 //! let charges = found.mulliken_charges();
 //! let [oxygen, hydrogen, _] = charges.values() else { panic!() };
 //! assert!(*oxygen < -0.3 && *hydrogen > 0.15);
-//! let dipole = found.dipole().length() * DEBYE;
+//! let dipole = found.dipole().length() * E_ANGSTROM_IN_DEBYE;
 //! assert!((dipole - 1.7).abs() < 0.1);
 //! ```
 //!
 //! # Units
 //!
 //! Positions are in ångströms, as in the other crates. Energies are in
-//! hartree. Multiply by [`HARTREE`] to convert to kcal/mol, the unit that
-//! `mm-sim` uses. Internally, lengths are in bohr. [`BOHR`] is one bohr in
-//! ångströms.
+//! hartree. Multiply by [`HARTREE_IN_KCAL_PER_MOL`] to convert to kcal/mol,
+//! the unit that `mm-sim` uses. Internally, lengths are in bohr.
+//! [`BOHR_IN_ANGSTROM`] is one bohr in ångströms. The positions of
+//! [`Nucleus::at_bohr`] and of the [`Integrals`] are in bohr.
+//! [`System::positions`] returns the positions in ångströms.
 //!
 //! # Basis sets
 //!
@@ -92,12 +96,12 @@
 //!   valence orbital, and d and f functions. Hydrogen has d functions.
 //!
 //! [`IncludedBasis`] names each of these basis sets, to select one by
-//! name. [`HfOptions::basis`] is an [`IncludedBasis`].
+//! name. [`HfOptions::basis`] is a [`Basis`]: an [`IncludedBasis`] or any
+//! other basis set.
 //!
 //! [`BasisTable::parse`] reads any other basis set from text in the NWChem
 //! format. To define a basis set in code, implement [`BasisSet`]. Give
-//! such a basis set to [`GaussianIntegrals::new`] and call
-//! [`hartree_fock_with`].
+//! such a basis set to [`HfOptions::basis`] with [`Basis::custom`].
 //!
 //! The [`Form`] of a basis set is Cartesian or spherical. A Cartesian d
 //! shell has six functions, and a spherical d shell has five. Each basis
@@ -146,7 +150,7 @@
 //! - [`BasisSet`]: the shells of each element.
 //! - [`Integrals`] and [`Repulsion`]: the integrals over the basis
 //!   functions. [`GaussianIntegrals`] is the implementation for Gaussian
-//!   functions. [`hartree_fock_with`] takes any implementation.
+//!   functions. [`Calculation::with`] takes any implementation.
 //! - [`Samples`](mm_space::Samples): the destination of the values of a
 //!   field on a lattice. [`Volume`](mm_space::Volume) keeps the values in
 //!   memory and [`CubeFile`] writes them to a file.
@@ -198,7 +202,7 @@ pub use basis::{
     BasisSet, BasisTable, Form, HIGHEST_ANGULAR_MOMENTUM, IncludedBasis, InvalidShell,
     InvalidTable, Primitive, Shell, Sto3g,
 };
-pub use calculation::{Calculated, Calculation, HfOptions, calculate};
+pub use calculation::{Basis, Calculated, Calculation, CalculationError, HfOptions, calculate};
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};
 pub use integrals::{Integrals, OrbitalIntegrals, Repulsion};
@@ -207,16 +211,16 @@ pub use mp2::{Core, Mp2};
 #[cfg(feature = "sim")]
 pub use potential::{FailureReason, HartreeFockPotential, PotentialFailure};
 pub use scf::{
-    HartreeFock, Limits, MIN_OVERLAP_EIGENVALUE, Method, NotComputed, Orbitals, Spin,
-    hartree_fock_with,
+    HartreeFock, MIN_OVERLAP_EIGENVALUE, Method, MethodChoice, NotComputed, Orbitals, ScfLimits,
+    Spin,
 };
 pub use system::{Multiplicity, Nucleus, System};
 
 /// One bohr, the atomic unit of length, in ångströms.
-pub const BOHR: f64 = 0.529_177_210_544;
+pub const BOHR_IN_ANGSTROM: f64 = 0.529_177_210_544;
 
 /// One hartree, the atomic unit of energy, in kcal/mol.
-pub const HARTREE: f64 = 627.509_474_063;
+pub const HARTREE_IN_KCAL_PER_MOL: f64 = 627.509_474_063;
 
 /// The dipole moment of one elementary charge times one ångström, in debye.
-pub const DEBYE: f64 = 4.803_204_27;
+pub const E_ANGSTROM_IN_DEBYE: f64 = 4.803_204_27;

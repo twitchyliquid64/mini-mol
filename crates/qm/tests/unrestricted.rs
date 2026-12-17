@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    BOHR, BasisSet, BasisTable, DEBYE, GaussianIntegrals, HartreeFock, Limits, Method,
-    Multiplicity, Spin, Sto3g, System, hartree_fock_with,
+    BOHR_IN_ANGSTROM, BasisSet, BasisTable, Calculation, E_ANGSTROM_IN_DEBYE, GaussianIntegrals,
+    HartreeFock, Method, MethodChoice, Multiplicity, ScfLimits, Spin, Sto3g, System,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 
@@ -42,21 +42,20 @@ impl Reference {
             .unwrap()
             .with_multiplicity(self.multiplicity)
             .unwrap();
-        let integrals = GaussianIntegrals::new(&system, basis).unwrap();
         // The orbital energies of the unrestricted method need a smaller
         // residual than the default to agree with PySCF within 10⁻⁵. The
         // energy agrees with the default limits.
-        let limits = Limits {
+        let limits = ScfLimits {
             residual: 1e-9,
-            ..Limits::default()
+            ..ScfLimits::default()
         };
-        hartree_fock_with(system, integrals, limits).unwrap()
+        solve(system, basis, MethodChoice::Automatic, limits)
     }
 
     /// Returns the point at which PySCF calculated the potential and the
     /// densities.
     fn probe(&self) -> Point3 {
-        self.positions.as_slice()[0] + Vec3::new(2.5, -1.5, 1.0) * BOHR
+        self.positions.as_slice()[0] + Vec3::new(2.5, -1.5, 1.0) * BOHR_IN_ANGSTROM
     }
 }
 
@@ -139,7 +138,6 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet, soft: &
             found.energy,
             reference.energy
         );
-        assert!(found.converged, "{name}");
         assert_eq!(found.method(), Method::Unrestricted, "{name}");
         let close = |ours: f64, theirs: f64, within: f64| (ours - theirs).abs() < within;
         assert!(
@@ -184,7 +182,7 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet, soft: &
             "{name}: ⟨S²⟩ {spin_squared} and not {}",
             reference.spin_squared
         );
-        let dipole = found.dipole_about(Point3::ORIGIN) * DEBYE;
+        let dipole = found.dipole_about(Point3::ORIGIN) * E_ANGSTROM_IN_DEBYE;
         assert!(
             (dipole - reference.dipole).length() < 1e-4,
             "{name}: {dipole:?} and not {:?}",
@@ -245,8 +243,12 @@ fn atom(element: Element, charge: i8) -> HartreeFock {
     let positions = Positions::from_points([Point3::ORIGIN]).unwrap();
     let conformer = Conformer::new(&molecule, &positions).unwrap();
     let system = System::new(AllAtom::new(conformer).unwrap()).unwrap();
-    let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
-    hartree_fock_with(system, integrals, Limits::default()).unwrap()
+    solve(
+        system,
+        &Sto3g,
+        MethodChoice::Automatic,
+        ScfLimits::default(),
+    )
 }
 
 #[test]
@@ -284,7 +286,7 @@ fn the_spin_populations_sum_to_the_number_of_unpaired_electrons() {
 
 /// Returns the result for H₂ with the two atoms `distance` ångströms apart,
 /// as a singlet with the singlet method `method`, in `basis`.
-fn hydrogen_molecule(distance: f64, basis: &impl BasisSet, method: Method) -> HartreeFock {
+fn hydrogen_molecule(distance: f64, basis: &impl BasisSet, method: MethodChoice) -> HartreeFock {
     diatomic([Element::Hydrogen; 2], distance, basis, method)
 }
 
@@ -295,7 +297,7 @@ fn diatomic(
     elements: [Element; 2],
     distance: f64,
     basis: &impl BasisSet,
-    method: Method,
+    method: MethodChoice,
 ) -> HartreeFock {
     let mut builder = MoleculeBuilder::new();
     for element in elements {
@@ -308,11 +310,25 @@ fn diatomic(
     let points = [Point3::ORIGIN, Point3::new(distance, 0.0, 0.0)];
     let positions = Positions::from_points(points).unwrap();
     let conformer = Conformer::new(&molecule, &positions).unwrap();
-    let system = System::new(AllAtom::new(conformer).unwrap())
+    let system = System::new(AllAtom::new(conformer).unwrap()).unwrap();
+    solve(system, basis, method, ScfLimits::default())
+}
+
+/// Returns the converged result of `system` in `basis` with the method
+/// choice `method` and the limits `limits`.
+fn solve(
+    system: System,
+    basis: &impl BasisSet,
+    method: MethodChoice,
+    limits: ScfLimits,
+) -> HartreeFock {
+    Calculation::with(system, |system| GaussianIntegrals::new(system, basis))
         .unwrap()
-        .with_singlet_method(method);
-    let integrals = GaussianIntegrals::new(&system, basis).unwrap();
-    hartree_fock_with(system, integrals, Limits::default()).unwrap()
+        .with_method(method)
+        .with_limits(limits)
+        .run()
+        .unwrap()
+        .hartree_fock
 }
 
 /// The distance between the atoms of H₂ in ångströms, and the energy and
@@ -330,8 +346,7 @@ const STRETCHED_HYDROGEN_STO_3G: [(f64, f64, f64); 5] = [
 #[test]
 fn the_unrestricted_singlet_of_stretched_hydrogen_matches_pyscf() {
     for (distance, energy, spin_squared) in STRETCHED_HYDROGEN_STO_3G {
-        let found = hydrogen_molecule(distance, &Sto3g, Method::Unrestricted);
-        assert!(found.converged, "{distance}");
+        let found = hydrogen_molecule(distance, &Sto3g, MethodChoice::Unrestricted);
         assert_eq!(found.method(), Method::Unrestricted);
         assert!(
             (found.energy - energy).abs() < 1e-7,
@@ -350,7 +365,7 @@ fn the_unrestricted_singlet_of_stretched_hydrogen_matches_pyscf() {
 fn the_unrestricted_singlet_of_hydrogen_separates_into_two_atoms() {
     // At 5 Å, the energy is that of two hydrogen atoms, and each atom has
     // one unpaired electron of opposite spin.
-    let found = hydrogen_molecule(5.0, &Sto3g, Method::Unrestricted);
+    let found = hydrogen_molecule(5.0, &Sto3g, MethodChoice::Unrestricted);
     let atom = atom(Element::Hydrogen, 0);
     assert!((found.energy - 2.0 * atom.energy).abs() < 1e-6);
     let spins = found.mulliken_spins();
@@ -359,15 +374,15 @@ fn the_unrestricted_singlet_of_hydrogen_separates_into_two_atoms() {
     };
     assert!((first.abs() - 1.0).abs() < 1e-3 && (first + second).abs() < 1e-9);
     // The restricted energy at the same distance is far too high.
-    let restricted = hydrogen_molecule(5.0, &Sto3g, Method::Restricted);
+    let restricted = hydrogen_molecule(5.0, &Sto3g, MethodChoice::Automatic);
     assert!(restricted.energy > found.energy + 0.3);
 }
 
 #[test]
 fn the_unrestricted_singlet_near_equilibrium_is_the_restricted_result() {
     let basis = BasisTable::cc_pvdz();
-    let unrestricted = hydrogen_molecule(0.74, &basis, Method::Unrestricted);
-    let restricted = hydrogen_molecule(0.74, &basis, Method::Restricted);
+    let unrestricted = hydrogen_molecule(0.74, &basis, MethodChoice::Unrestricted);
+    let restricted = hydrogen_molecule(0.74, &basis, MethodChoice::Automatic);
     assert_eq!(restricted.method(), Method::Restricted);
     assert!((unrestricted.energy - restricted.energy).abs() < 1e-9);
     assert!(unrestricted.spin_squared().abs() < 1e-6);
@@ -383,9 +398,8 @@ fn the_stability_analysis_finds_the_lowest_state_of_stretched_hydrogen_fluoride(
         [Element::Fluorine, Element::Hydrogen],
         2.5,
         &Sto3g,
-        Method::Unrestricted,
+        MethodChoice::Unrestricted,
     );
-    assert!(found.converged);
     assert!(
         (found.energy - -98.453487510066).abs() < 1e-7,
         "{}",
