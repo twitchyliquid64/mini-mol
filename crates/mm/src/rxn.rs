@@ -7,10 +7,12 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Flask, PredictOptions, Prediction, RuleSet, predict};
+use mm_predict::{
+    Flask, NamedReaction, NamedSteps, PredictOptions, PredictedCost, Prediction, RuleSet, predict,
+};
 use mm_rxn::{
-    ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget,
-    RouteOptions, Stock, Transform, TransformParseError, TransformSet, routes,
+    ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget, Route,
+    RouteOptions, Stock, Transform, TransformParseError, TransformSet, routes, routes_with_cost,
 };
 
 #[derive(Args)]
@@ -46,9 +48,10 @@ enum RxnCommand {
     Predict(PredictArgs),
     /// Find the routes that make a molecule from the molecules of a stock
     #[command(
-        long_about = "Read the SMILES of a target molecule and print the routes that make it from the molecules of a stock. A route is a tree: each line is a molecule, with the reaction that makes it, and the lines below it with a larger indent are the reactants of that reaction.\n\nThe steps come from one or both of two sources. With --reactions, a file of reaction SMILES, one on each line: a step is a reaction of the file that has the molecule as a product. With --transform, a reaction SMARTS: a step is the transform applied in reverse to the molecule. Give --retro if the transforms are written with the product on the left. The stock is a file of SMILES, one on each line.\n\nThe routes with the fewest steps between the target and the stock come first.\n\n   \
+        long_about = "Read the SMILES of a target molecule and print the routes that make it from the molecules of a stock. A route is a tree: each line is a molecule, with the reaction that makes it, and the lines below it with a larger indent are the reactants of that reaction.\n\nThe steps come from one or more of three sources. With --reactions, a file of reaction SMILES, one on each line: a step is a reaction of the file that has the molecule as a product. With --transform, a reaction SMARTS: a step is the transform applied in reverse to the molecule. Give --retro if the transforms are written with the product on the left. With --named, a step is the retrosynthetic transform of a named reaction of mm-predict. The stock is a file of SMILES, one on each line.\n\nThe routes with the fewest steps between the target and the stock come first. With --named, the cheapest routes come first instead: a step costs 1 − ln(share) for the share of its product that mm-predict predicts, and a step that no named reaction makes is not used. Each route then lists the name, the reagents and the conditions of each reaction.\n\n   \
                       mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]'\n   \
-                      mm rxn route 'CC(=O)Nc1ccc(O)cc1' --stock stock.smi --reactions known.rsmi"
+                      mm rxn route 'CC(=O)Nc1ccc(O)cc1' --stock stock.smi --reactions known.rsmi\n   \
+                      mm rxn route 'CC(=O)NCc1ccccc1' --stock stock.smi --named"
     )]
     Route(RouteArgs),
 }
@@ -103,6 +106,10 @@ struct RouteArgs {
     /// The transforms are written with the product on the left
     #[arg(long)]
     retro: bool,
+    /// Use the named reactions of mm-predict, and rank the routes by the
+    /// predicted share of each step
+    #[arg(long)]
+    named: bool,
     /// The largest number of steps between the target and the stock
     #[arg(long, default_value_t = RouteOptions::default().max_depth)]
     depth: usize,
@@ -313,20 +320,71 @@ fn route(args: &RouteArgs) -> Result<String, String> {
         max_depth: args.depth,
         max_routes: args.routes,
     };
-    let found = routes(&target, &(&library, &transforms), &stock, options);
-    Ok(describe_routes(&found))
+    if !args.named {
+        let found = routes(&target, &(&library, &transforms), &stock, options);
+        return Ok(describe_routes(&found, |_| None));
+    }
+    let named = NamedSteps::new();
+    let found = routes_with_cost(
+        &target,
+        &(&named, (&library, &transforms)),
+        &PredictedCost::standard(),
+        &stock,
+        options,
+    );
+    Ok(describe_routes(&found, |reaction| named.name_of(reaction)))
 }
 
 /// Returns the number of routes, and then each route as a tree.
-fn describe_routes(found: &[mm_rxn::Route]) -> String {
+///
+/// `name_of` gives the named reaction of a step, if it has one. If any
+/// step of a route has a named reaction, the route also has its cost, and
+/// a list of its reactions in the order in which they are done, each with
+/// its name, reagents and conditions.
+fn describe_routes(
+    found: &[Route],
+    name_of: impl Fn(&Reaction) -> Option<&'static NamedReaction>,
+) -> String {
     let header = match found.len() {
         0 => "no routes".to_owned(),
         1 => "1 route".to_owned(),
         n => format!("{n} routes"),
     };
     let trees = found.iter().enumerate().map(|(index, route)| {
-        let steps = route.reactions().len();
-        format!("\nroute {} ({steps} reactions)\n{route}", index + 1)
+        let reactions = route.reactions();
+        let named: Vec<Option<&NamedReaction>> =
+            reactions.iter().map(|reaction| name_of(reaction)).collect();
+        if named.iter().all(Option::is_none) {
+            return format!(
+                "\nroute {} ({} reactions)\n{route}",
+                index + 1,
+                reactions.len()
+            );
+        }
+        let steps: String = named
+            .iter()
+            .enumerate()
+            .map(|(step, named)| match named {
+                Some(named) => {
+                    let reagents: Vec<&str> =
+                        named.reagents.iter().map(|reagent| reagent.name).collect();
+                    format!(
+                        "  {}. {}: {}; {}\n",
+                        step + 1,
+                        named.name,
+                        reagents.join(", "),
+                        named.conditions
+                    )
+                }
+                None => format!("  {}. a reaction with no name\n", step + 1),
+            })
+            .collect();
+        format!(
+            "\nroute {} ({} reactions, cost {:.2})\n{route}{steps}",
+            index + 1,
+            reactions.len(),
+            route.cost().value()
+        )
     });
     std::iter::once(header + "\n").chain(trees).collect()
 }
@@ -432,10 +490,36 @@ mod tests {
         let target = molecule("CC(=O)NCC").unwrap();
         let found = routes(&target, &transforms, &stock, RouteOptions::default());
         assert_eq!(
-            describe_routes(&found),
+            describe_routes(&found, |_| None),
             "1 route\n\nroute 1 (1 reactions)\n\
              CCNC(C)=O  (made by CC(=O)O.CCN>>CCNC(C)=O)\n  CC(=O)O  (in stock)\n  CCN  (in stock)\n"
         );
-        assert_eq!(describe_routes(&[]), "no routes\n");
+        assert_eq!(describe_routes(&[], |_| None), "no routes\n");
+    }
+
+    #[test]
+    fn a_route_of_named_reactions_has_its_cost_and_the_name_of_each_reaction() {
+        let stock = [
+            molecule("CC(=O)O").unwrap(),
+            molecule("NCc1ccccc1").unwrap(),
+        ];
+        let target = molecule("CC(=O)NCc1ccccc1").unwrap();
+        let named = NamedSteps::new();
+        let found = routes_with_cost(
+            &target,
+            &named,
+            &PredictedCost::standard(),
+            &Stock::from_molecules(&stock),
+            RouteOptions::default(),
+        );
+        let text = describe_routes(&found, |reaction| named.name_of(reaction));
+        assert!(
+            text.contains("route 1 (1 reactions, cost 1.00)\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("  1. amide coupling: HATU, DIPEA; DMF"),
+            "{text}"
+        );
     }
 }

@@ -2,14 +2,13 @@
 //! transforms of the named reactions of `mm-predict`
 //! ([`NAMED_REACTIONS`]).
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use mm_core::{CheckedMolecule, Molecule};
 use mm_parse::smiles;
-use mm_predict::{NAMED_REACTIONS, NamedReaction, PredictedCost};
-use mm_rxn::{Reaction, Route, RouteOptions, StepSource, Stock, Transform};
+use mm_predict::{NAMED_REACTIONS, NamedSteps, PredictedCost};
+use mm_rxn::{Reaction, Route, RouteOptions, Stock};
 
 use crate::Json;
 use crate::report::{plain_error, smiles_lines};
@@ -28,57 +27,6 @@ const SEARCHED_ROUTES: usize = 60;
 /// The cost model of the route search. It reads the forward rules and the
 /// reagents of the named reactions one time, and not on each search.
 static COST: LazyLock<PredictedCost> = LazyLock::new(PredictedCost::standard);
-
-/// The step source of the named reactions. It records which reaction
-/// gives each step, by the canonical reaction SMILES of the step.
-struct NamedSteps {
-    transforms: Vec<(&'static NamedReaction, Transform)>,
-    made_by: RefCell<HashMap<String, &'static NamedReaction>>,
-}
-
-impl NamedSteps {
-    fn new() -> NamedSteps {
-        let transforms = NAMED_REACTIONS
-            .iter()
-            .filter_map(|named| Some((named, named.retro_transform()?)))
-            .collect();
-        NamedSteps {
-            transforms,
-            made_by: RefCell::new(HashMap::new()),
-        }
-    }
-
-    /// Returns the named reaction that gave `reaction`, if any.
-    fn name_of(&self, reaction: &Reaction) -> Option<&'static NamedReaction> {
-        self.made_by
-            .borrow()
-            .get(&reaction.to_canonical_smiles())
-            .copied()
-    }
-}
-
-impl StepSource for NamedSteps {
-    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
-        let steps: Vec<(&'static NamedReaction, Reaction)> = self
-            .transforms
-            .iter()
-            .flat_map(|(named, transform)| {
-                transform
-                    .run(&[product])
-                    .expect("each transform has one reactant template")
-                    .map(move |outcome| (*named, outcome.into_reaction().reversed()))
-            })
-            .collect();
-        let mut made_by = self.made_by.borrow_mut();
-        steps
-            .into_iter()
-            .map(|(named, reaction)| {
-                made_by.insert(reaction.to_canonical_smiles(), named);
-                reaction
-            })
-            .collect()
-    }
-}
 
 /// Returns the canonical SMILES of a molecule.
 fn key(molecule: &CheckedMolecule) -> String {

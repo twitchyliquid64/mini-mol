@@ -65,8 +65,9 @@
 //! retrosynthetic transform for routes. Each has the reagent roles that
 //! its forward rule needs, the usual reagents and the conditions.
 //! [`RuleSet::standard`] has the forward rule of each.
-//! [`PredictedCost`] uses the same rules to give a cost to each step of a
-//! route.
+//! [`NamedSteps`] gives the retrosynthetic steps of the named reactions to
+//! the route search of `mm-rxn`, and [`PredictedCost`] uses the same rules
+//! to give a cost to each step of a route.
 //!
 //! A reagent that the reaction consumes and that has no specific role in
 //! [`mm_react::reagent`] is a molecule of the flask, not a reagent: HBr,
@@ -78,6 +79,7 @@ mod predict;
 mod rule;
 mod rules;
 mod score;
+mod steps;
 
 pub use cost::PredictedCost;
 pub use named::{NAMED_REACTIONS, NamedReaction, Reagent};
@@ -85,3 +87,4 @@ pub use predict::{Flask, PredictOptions, Prediction, predict};
 pub use rule::{Need, Requirements, Rule, RuleError, Sites};
 pub use rules::RuleSet;
 pub use score::{Factor, Term};
+pub use steps::NamedSteps;
