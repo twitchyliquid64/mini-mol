@@ -1,10 +1,11 @@
 //! A demonstration implementation of ab initio quantum chemistry.
 //!
-//! [`calculate`] runs a Hartree–Fock calculation. The inputs are the
-//! positions of the nuclei and the number of electrons. The method uses no
-//! parameters fitted to molecules. [`HfOptions`] selects the basis set, the
-//! spin multiplicity, the method for a singlet and the MP2 correlation
-//! energy. The default is the STO-3G minimal basis set.
+//! [`calculate`] runs a Hartree–Fock calculation. The input is a
+//! [`System`]: the positions of the nuclei, the number of electrons, the
+//! spin multiplicity and the method for a singlet. The method uses no
+//! parameters fitted to molecules. [`HfOptions`] selects the basis set,
+//! the MP2 correlation energy and the convergence limits. The default is
+//! the STO-3G minimal basis set.
 //!
 //! The result is a [`HartreeFock`]. It contains the total energy and the
 //! orbitals. Its methods return Mulliken charges, the dipole moment and the
@@ -15,15 +16,16 @@
 //! A [`System`] has a spin [`Multiplicity`]. A singlet uses restricted
 //! Hartree–Fock by default: two electrons in each orbital. Every other
 //! multiplicity uses unrestricted Hartree–Fock: the alpha and beta
-//! electrons have separate [`Orbitals`]. [`HfOptions::multiplicity`] selects the
-//! multiplicity. The default multiplicity is the lowest: a
+//! electrons have separate [`Orbitals`]. [`System::with_multiplicity`]
+//! selects the multiplicity. The default multiplicity is the lowest: a
 //! singlet for an even number of electrons and a doublet for an odd number,
 //! such as a radical. For an unrestricted result,
 //! [`HartreeFock::spin_density_at`] shows where the unpaired electrons are,
 //! and [`HartreeFock::spin_squared`] shows how much the result mixes in
 //! states of higher spin.
 //!
-//! [`HfOptions::singlet`] selects the unrestricted method for a singlet.
+//! [`System::with_singlet_method`] selects the unrestricted method for a
+//! singlet.
 //! Use it when a bond breaks into two radicals, such as H₂ into two
 //! hydrogen atoms. The restricted method keeps the two electrons of the
 //! bond in one orbital, so its energy for a stretched bond is much too
@@ -37,12 +39,12 @@
 //! to 2.5 Å, the stability analysis of the result finds the rotation of
 //! the orbitals that separates the electrons.
 //!
-//! The calculation needs a position for every hydrogen, so [`calculate`]
+//! The calculation needs a position for every hydrogen, so [`System::new`]
 //! takes an [`AllAtom`](mm_space::AllAtom). It does not use the bonds of
 //! the molecule.
 //!
 //! ```
-//! use mm_qm::{DEBYE, HfOptions, Spin, calculate};
+//! use mm_qm::{DEBYE, HfOptions, Spin, System, calculate};
 //! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 //!
 //! // Water: one oxygen atom. `add_hydrogens` adds the two hydrogens.
@@ -50,9 +52,8 @@
 //! let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 //! let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 //!
-//! let found = calculate(water.all_atom(), &HfOptions::default())
-//!     .unwrap()
-//!     .hartree_fock;
+//! let system = System::new(water.all_atom()).unwrap();
+//! let found = calculate(system, &HfOptions::default()).unwrap().hartree_fock;
 //! assert!(found.converged);
 //! assert!((found.energy - -74.96).abs() < 0.01);
 //! // Ten electrons occupy five of the seven orbitals.
@@ -204,7 +205,7 @@ pub use integrals::{Integrals, OrbitalIntegrals, Repulsion};
 pub use matrix::Matrix;
 pub use mp2::{Core, Mp2};
 #[cfg(feature = "sim")]
-pub use potential::{HartreeFockPotential, STEP};
+pub use potential::{FailureReason, HartreeFockPotential, PotentialFailure};
 pub use scf::{
     HartreeFock, Limits, MIN_OVERLAP_EIGENVALUE, Method, NotComputed, Orbitals, Spin,
     hartree_fock_with,

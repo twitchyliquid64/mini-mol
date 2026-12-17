@@ -704,11 +704,10 @@ pub unsafe extern "C" fn mm_qm_start(
             })?;
             let options = mm_qm::HfOptions {
                 basis,
-                multiplicity: mm_qm::Multiplicity::new(multiplicity),
                 mp2,
                 ..mm_qm::HfOptions::default()
             };
-            Calculation::start(&input, options)
+            Calculation::start(&input, mm_qm::Multiplicity::new(multiplicity), options)
         })
         .map(|(calculation, mut report)| {
             report.push("handle", store(&CALCULATIONS, calculation));

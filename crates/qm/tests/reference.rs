@@ -15,7 +15,7 @@ fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock, No
         limits,
         ..HfOptions::default()
     };
-    calculate(all_atom, &options).map(|found| found.hartree_fock)
+    calculate(System::new(all_atom)?, &options).map(|found| found.hartree_fock)
 }
 
 /// Calculates `all_atom` in `basis` with the lowest multiplicity.

@@ -1,32 +1,24 @@
 //! The options of a Hartree–Fock calculation and the calculation of a
 //! molecule from them.
 
-use mm_space::AllAtom;
-
 use crate::basis::IncludedBasis;
 use crate::gaussian::GaussianIntegrals;
 use crate::integrals::Integrals;
 use crate::mp2::{Core, Mp2};
-use crate::scf::{HartreeFock, Limits, Method, NotComputed, SpinDensities, run};
-use crate::system::{Multiplicity, System};
+use crate::scf::{HartreeFock, Limits, NotComputed, SpinDensities, run};
+use crate::system::System;
 
-/// The options of a Hartree–Fock calculation.
+/// The options of a Hartree–Fock calculation: how to calculate.
 ///
-/// The default is the STO-3G basis set, the lowest multiplicity for the
-/// number of electrons, the restricted method for a singlet, no MP2 and the
-/// default [`Limits`].
+/// The [`System`] has the properties of the molecule: the positions of the
+/// nuclei, the number of electrons, the spin multiplicity and the method
+/// for a singlet.
+///
+/// The default is the STO-3G basis set, no MP2 and the default [`Limits`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HfOptions {
     /// The basis set.
     pub basis: IncludedBasis,
-    /// The spin multiplicity, or `None` for the lowest multiplicity: a
-    /// singlet for an even number of electrons and a doublet for an odd
-    /// number.
-    pub multiplicity: Option<Multiplicity>,
-    /// The method if the multiplicity is a singlet. Every other
-    /// multiplicity uses the unrestricted method. See
-    /// [`System::with_singlet_method`].
-    pub singlet: Method,
     /// The electrons for the MP2 correlation energy, or `None` for no MP2.
     pub mp2: Option<Core>,
     /// The convergence limits of the iteration.
@@ -37,8 +29,6 @@ impl Default for HfOptions {
     fn default() -> Self {
         HfOptions {
             basis: IncludedBasis::Sto3g,
-            multiplicity: None,
-            singlet: Method::Restricted,
             mp2: None,
             limits: Limits::default(),
         }
@@ -54,22 +44,23 @@ impl Default for HfOptions {
 /// runs, for example to refuse a molecule that is too large, or to start
 /// the iteration from an earlier result with [`run_from`](Self::run_from).
 ///
-/// [`Calculation::new`] makes the calculation from [`HfOptions`], with an
-/// [`IncludedBasis`]. [`Calculation::with`] makes it from a [`System`] and
-/// any implementation of [`Integrals`], for example the
+/// [`Calculation::new`] makes the calculation of a [`System`] with
+/// [`HfOptions`], in an [`IncludedBasis`]. [`Calculation::with`] makes it
+/// with any implementation of [`Integrals`], for example the
 /// [`GaussianIntegrals`] of a [`BasisTable`](crate::BasisTable) that
 /// [`BasisTable::parse`](crate::BasisTable::parse) reads.
 ///
 /// ```
-/// use mm_qm::{Calculation, HfOptions, IncludedBasis, Integrals};
+/// use mm_qm::{Calculation, HfOptions, IncludedBasis, Integrals, System};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
 /// let water = mm_parse::smiles::molecule("O").unwrap();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 ///
+/// let system = System::new(water.all_atom()).unwrap();
 /// let options = HfOptions { basis: IncludedBasis::Pople631gStar, ..HfOptions::default() };
-/// let calculation = Calculation::new(water.all_atom(), &options).unwrap();
+/// let calculation = Calculation::new(system, &options).unwrap();
 /// // The oxygen has fifteen basis functions and each hydrogen has two.
 /// assert_eq!(calculation.integrals().size(), 19);
 /// let found = calculation.run().unwrap();
@@ -84,23 +75,13 @@ pub struct Calculation<I = GaussianIntegrals> {
 }
 
 impl Calculation {
-    /// Makes the calculation of a molecule with `options`.
+    /// Makes the calculation of `system` with `options`.
     ///
     /// # Errors
     ///
-    /// Returns [`NotComputed`] if:
-    ///
-    /// - two nuclei are at the same position;
-    /// - the number of electrons is negative, or cannot have the
-    ///   multiplicity of `options`;
-    /// - the basis set does not cover an element.
-    pub fn new(all_atom: AllAtom<'_>, options: &HfOptions) -> Result<Calculation, NotComputed> {
-        let system = System::new(all_atom)?;
-        let system = match options.multiplicity {
-            Some(multiplicity) => system.with_multiplicity(multiplicity)?,
-            None => system,
-        }
-        .with_singlet_method(options.singlet);
+    /// Returns [`NotComputed::NoBasis`] if the basis set does not cover an
+    /// element.
+    pub fn new(system: System, options: &HfOptions) -> Result<Calculation, NotComputed> {
         let integrals = GaussianIntegrals::new(&system, options.basis.basis_set())?;
         Ok(Calculation {
             system,
@@ -239,7 +220,30 @@ pub struct Calculated<I = GaussianIntegrals> {
     pub mp2: Option<Mp2>,
 }
 
-/// Calculates the energy and orbitals of a molecule with the Hartree–Fock
+impl<I> Calculated<I> {
+    /// Returns the total energy in hartree: the Hartree–Fock energy, plus
+    /// the MP2 correlation energy if the calculation has it.
+    ///
+    /// ```
+    /// use mm_qm::{Core, HfOptions, System, calculate};
+    /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+    ///
+    /// let water = mm_parse::smiles::molecule("O").unwrap();
+    /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
+    /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
+    /// let system = System::new(water.all_atom()).unwrap();
+    ///
+    /// let options = HfOptions { mp2: Some(Core::Frozen), ..HfOptions::default() };
+    /// let found = calculate(system, &options).unwrap();
+    /// let correlation = found.mp2.as_ref().unwrap().correlation;
+    /// assert_eq!(found.energy(), found.hartree_fock.energy + correlation);
+    /// ```
+    pub fn energy(&self) -> f64 {
+        self.hartree_fock.energy + self.mp2.as_ref().map_or(0.0, |mp2| mp2.correlation)
+    }
+}
+
+/// Calculates the energy and orbitals of `system` with the Hartree–Fock
 /// method and `options`, and the MP2 correlation energy if the options ask
 /// for it.
 ///
@@ -248,25 +252,27 @@ pub struct Calculated<I = GaussianIntegrals> {
 /// combination of fixed basis functions centred on the atoms.
 ///
 /// The calculation uses the positions of the nuclei and the number of
-/// electrons. It does not use the bonds. Every hydrogen must be explicit
-/// and have a position, which [`AllAtom`] guarantees. The number of
-/// electrons is the sum of the atomic numbers minus the sum of the formal
-/// charges.
+/// electrons. It does not use the bonds. [`System::new`] makes the system
+/// of a molecule. The number of electrons is the sum of the atomic numbers
+/// minus the sum of the formal charges.
 ///
-/// The spin multiplicity selects the method. A singlet uses the restricted
-/// method ([`Method::Restricted`]), unless [`HfOptions::singlet`] selects
-/// the unrestricted method. Every other multiplicity, such as the doublet
-/// of a radical or the triplet of O₂, uses the unrestricted method.
+/// The spin multiplicity selects the method ([`System::method`]). A
+/// singlet uses the restricted method
+/// ([`Method::Restricted`](crate::Method::Restricted)), unless
+/// [`System::with_singlet_method`] selects the unrestricted method. Every
+/// other multiplicity, such as the doublet of a radical or the triplet of
+/// O₂ ([`System::with_multiplicity`]), uses the unrestricted method.
 ///
 /// ```
-/// use mm_qm::{HfOptions, Spin, calculate};
+/// use mm_qm::{HfOptions, Spin, System, calculate};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
 /// let water = mm_parse::smiles::molecule("O").unwrap();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 ///
-/// let found = calculate(water.all_atom(), &HfOptions::default()).unwrap().hartree_fock;
+/// let system = System::new(water.all_atom()).unwrap();
+/// let found = calculate(system, &HfOptions::default()).unwrap().hartree_fock;
 /// // Ten electrons occupy five of the seven orbitals.
 /// assert_eq!(found.orbitals(Spin::Alpha).occupied, 5);
 /// ```
@@ -306,6 +312,6 @@ pub struct Calculated<I = GaussianIntegrals> {
 ///
 /// Returns [`NotComputed`] in the cases of [`Calculation::new`] and
 /// [`Calculation::run`].
-pub fn calculate(all_atom: AllAtom<'_>, options: &HfOptions) -> Result<Calculated, NotComputed> {
-    Calculation::new(all_atom, options)?.run()
+pub fn calculate(system: System, options: &HfOptions) -> Result<Calculated, NotComputed> {
+    Calculation::new(system, options)?.run()
 }

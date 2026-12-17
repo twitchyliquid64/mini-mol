@@ -131,13 +131,14 @@ impl<W: Write> Samples for CubeFile<W> {
 /// of the file.
 ///
 /// ```
-/// use mm_qm::{HfOptions, calculate, write_cube};
+/// use mm_qm::{HfOptions, System, calculate, write_cube};
 /// use mm_space::{Conformer, Lattice, Point3, Positions, add_hydrogens};
 ///
 /// let water = mm_parse::smiles::molecule("O").unwrap();
 /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
-/// let found = calculate(water.all_atom(), &HfOptions::default()).unwrap().hartree_fock;
+/// let system = System::new(water.all_atom()).unwrap();
+/// let found = calculate(system, &HfOptions::default()).unwrap().hartree_fock;
 ///
 /// let lattice = Lattice::around(water.positions().as_slice().iter().copied(), 3.0, 0.5).unwrap();
 /// let mut file = Vec::new();

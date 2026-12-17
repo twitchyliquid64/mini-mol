@@ -159,7 +159,7 @@ impl<I: Integrals> HartreeFock<I> {
     ///
     /// ```
     /// use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
-    /// use mm_qm::{Core, HfOptions, calculate};
+    /// use mm_qm::{Core, HfOptions, System, calculate};
     /// use mm_space::{AllAtom, Conformer, Point3, Positions};
     ///
     /// // Hydrogen fluoride, with the two atoms 0.92 Å apart.
@@ -171,7 +171,8 @@ impl<I: Integrals> HartreeFock<I> {
     /// let positions = Positions::from_points([Point3::ORIGIN, Point3::new(0.92, 0.0, 0.0)]).unwrap();
     /// let all_atom = AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap();
     ///
-    /// let found = calculate(all_atom, &HfOptions::default()).unwrap().hartree_fock;
+    /// let system = System::new(all_atom).unwrap();
+    /// let found = calculate(system, &HfOptions::default()).unwrap().hartree_fock;
     /// let all = found.mp2(Core::All);
     /// let frozen = found.mp2(Core::Frozen);
     /// // The core orbital of fluorine is frozen. It adds a little correlation.

@@ -12,8 +12,8 @@ use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
 use mm_qm::{
-    Calculated, Core, DEBYE, HfOptions, IncludedBasis, Method, Multiplicity, Spin, calculate,
-    write_cube,
+    Calculated, Core, DEBYE, HfOptions, IncludedBasis, Method, Multiplicity, Spin, System,
+    calculate, write_cube,
 };
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{
@@ -500,19 +500,25 @@ fn describe(
         out += &format!("Hartree–Fock in the {} basis\n", basis.name());
         let options = HfOptions {
             basis: quantum.basis,
-            multiplicity: quantum.multiplicity,
             mp2: quantum.mp2.map(Core::from),
             ..HfOptions::default()
         };
-        let found = calculate(all_atom, &options);
+        let found = System::new(all_atom)
+            .and_then(|system| match quantum.multiplicity {
+                Some(multiplicity) => system.with_multiplicity(multiplicity),
+                None => Ok(system),
+            })
+            .and_then(|system| calculate(system, &options));
         match found {
             Err(e) => {
                 out += &format!("  none: {e}\n");
             }
-            Ok(Calculated {
-                hartree_fock: found,
-                mp2,
-            }) => {
+            Ok(calculated) => {
+                let total = calculated.energy();
+                let Calculated {
+                    hartree_fock: found,
+                    mp2,
+                } = calculated;
                 let settled = match found.converged {
                     true => "",
                     false => ", and not yet settled",
@@ -529,10 +535,7 @@ fn describe(
                     };
                     out += &format!(
                         "  MP2       {:.6} hartree, {frozen}; correlation {:.6}: {:.6} from the same spin and {:.6} from opposite spins\n",
-                        found.energy + mp2.correlation,
-                        mp2.correlation,
-                        mp2.same_spin,
-                        mp2.opposite_spin
+                        total, mp2.correlation, mp2.same_spin, mp2.opposite_spin
                     );
                 }
                 let (alpha, beta) = (found.orbitals(Spin::Alpha), found.orbitals(Spin::Beta));
