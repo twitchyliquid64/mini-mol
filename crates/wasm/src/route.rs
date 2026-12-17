@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 
 use mm_core::{CheckedMolecule, Molecule};
 use mm_parse::smiles;
-use mm_predict::{NAMED_REACTIONS, NamedSteps, PredictedCost};
-use mm_rxn::{Reaction, Route, RouteOptions, Stock};
+use mm_predict::{NAMED_REACTIONS, NamedReaction, NamedSteps, PredictedCost};
+use mm_rxn::{Route, RouteOptions, RouteStep, Stock};
 
 use mm_draw::{Item, StepLabel};
 
@@ -52,14 +52,10 @@ fn reagent_molecules() -> HashMap<&'static str, Molecule> {
 /// Returns the report of one route. If `drawn` is given, each reagent
 /// that has a molecule in `drawn` is drawn above the arrow. Each other
 /// reagent is written as its name.
-fn route_json(
-    route: &Route,
-    steps: &NamedSteps,
-    drawn: Option<&HashMap<&'static str, Molecule>>,
-) -> Json {
-    let label = |reaction: &Reaction| {
-        steps
-            .name_of(reaction)
+fn route_json(route: &Route, drawn: Option<&HashMap<&'static str, Molecule>>) -> Json {
+    let label = |step: &RouteStep| {
+        step.label()
+            .and_then(NamedReaction::by_name)
             .map_or_else(StepLabel::default, |named| StepLabel {
                 above: named
                     .reagents
@@ -77,13 +73,10 @@ fn route_json(
                     .collect(),
             })
     };
-    let reactions = route.reactions().into_iter().map(|reaction| {
+    let reactions = route.steps().into_iter().map(|step| {
         Json::object([
-            (
-                "name",
-                steps.name_of(reaction).map(|named| named.name).into(),
-            ),
-            ("reaction", reaction.key().into()),
+            ("name", step.label().into()),
+            ("reaction", step.reaction.key().into()),
         ])
     });
     Json::object([
@@ -197,7 +190,6 @@ pub fn route(request: &RouteRequest<'_>) -> Json {
         return plain_error("", "there is no target molecule".to_owned(), "target");
     };
     let available = Stock::from_molecules(stock.iter().chain(&start)).with_small_molecules(small);
-    let steps = NamedSteps::new();
     let drawn = draw_reagents.then(reagent_molecules);
     let options = RouteOptions {
         max_depth,
@@ -207,7 +199,7 @@ pub fn route(request: &RouteRequest<'_>) -> Json {
             SEARCHED_ROUTES
         },
     };
-    let found = mm_rxn::routes_with_cost(&target, &steps, &*COST, &available, options);
+    let found = mm_rxn::routes_with_cost(&target, &NamedSteps::new(), &*COST, &available, options);
     let starts: Vec<String> = start.iter().map(key).collect();
     let uses_start = |route: &Route| {
         starts.is_empty()
@@ -220,7 +212,7 @@ pub fn route(request: &RouteRequest<'_>) -> Json {
         .iter()
         .filter(|route| uses_start(route))
         .take(MAX_ROUTES)
-        .map(|route| route_json(route, &steps, drawn.as_ref()));
+        .map(|route| route_json(route, drawn.as_ref()));
     Json::object([
         ("ok", true.into()),
         ("target", key(&target).into()),

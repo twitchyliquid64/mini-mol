@@ -65,6 +65,19 @@ pub struct NamedReaction {
 }
 
 impl NamedReaction {
+    /// Returns the named reaction of [`NAMED_REACTIONS`] with the name
+    /// `name`, or `None` if no named reaction has that name.
+    ///
+    /// ```
+    /// use mm_predict::NamedReaction;
+    ///
+    /// assert!(NamedReaction::by_name("amide coupling").is_some());
+    /// assert!(NamedReaction::by_name("alchemy").is_none());
+    /// ```
+    pub fn by_name(name: &str) -> Option<&'static NamedReaction> {
+        NAMED_REACTIONS.iter().find(|named| named.name == name)
+    }
+
     /// Returns the forward rule.
     pub fn rule(&self) -> Rule {
         let forward =

@@ -6,8 +6,8 @@ use std::cell::RefCell;
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_rxn::{
-    Cost, Reaction, ReactionLibrary, Route, RouteOptions, StepCost, StepSource, Stock, Transform,
-    TransformSet, TransformSetError, routes, routes_with_cost,
+    Cost, Reaction, ReactionLibrary, Route, RouteOptions, RouteStep, StepCost, StepSource, Stock,
+    Transform, TransformSet, TransformSetError, routes, routes_with_cost,
 };
 
 fn stock(molecules: &[&str]) -> Stock {
@@ -227,8 +227,8 @@ struct Costs {
 }
 
 impl StepCost for Costs {
-    fn cost(&self, step: &Reaction) -> Option<Cost> {
-        let key = step.key();
+    fn cost(&self, step: &RouteStep) -> Option<Cost> {
+        let key = step.reaction.key();
         if key == self.forbidden {
             None
         } else if key == self.expensive {
@@ -324,7 +324,7 @@ struct Recording {
 }
 
 impl StepSource for Recording {
-    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep> {
         self.asked
             .borrow_mut()
             .push(smiles::write_canonical(product));
@@ -360,4 +360,41 @@ fn the_search_stops_when_no_deeper_route_can_be_cheaper() {
     let anhydride = smiles::write_canonical(&smiles::molecule("CC(=O)OC(C)=O").unwrap());
     assert!(!asked(1).contains(&anhydride));
     assert!(asked(2).contains(&anhydride));
+}
+
+/// A step source that gives each step of `inner` the label `label`.
+struct Labelled<S> {
+    inner: S,
+    label: &'static str,
+}
+
+impl<S: StepSource> StepSource for Labelled<S> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep> {
+        self.inner
+            .steps(product)
+            .into_iter()
+            .map(|step| RouteStep::labelled(step.reaction, self.label))
+            .collect()
+    }
+}
+
+#[test]
+fn the_label_of_a_step_stays_with_the_step_in_the_route() {
+    let amide = Transform::parse("[C:1](=[O:2])[NX3:3]>>[C:1](=[O:2])O.[N:3]").unwrap();
+    let source = Labelled {
+        inner: TransformSet::retro([amide]).unwrap(),
+        label: "amide coupling",
+    };
+    let acid = smiles::molecule("CC(=O)O").unwrap();
+    let amine = smiles::molecule("NCC").unwrap();
+    let stock = Stock::from_molecules([&acid, &amine]);
+    let target = smiles::molecule("CC(=O)NCC").unwrap();
+    let found = routes(&target, &source, &stock, RouteOptions::default());
+    let labels: Vec<Option<&str>> = found[0].steps().iter().map(|step| step.label()).collect();
+    assert_eq!(labels, [Some("amide coupling")]);
+    let text = found[0].to_string();
+    assert!(
+        text.contains("(made by amide coupling: CC(=O)O.CCN>>CCNC(C)=O)"),
+        "{text}"
+    );
 }

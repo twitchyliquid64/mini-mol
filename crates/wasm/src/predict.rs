@@ -52,6 +52,13 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 /// SMILES with atom maps, and a `scheme`: a drawing of the reaction.
 /// `truncated` is `true` if more than [`MAX_PREDICTIONS`] predictions have
 /// a share of at least `min_share` and only the first are listed.
+/// `unmet` lists each rule that matches the molecules but needs a reagent
+/// that the flask does not have: its `rule`, its `needs` as text, and
+/// `asReagents`, the indices of the molecules that meet a need as a
+/// reagent. `inertReagents` has the indices of the reagents with no role.
+/// `reactantReagents` lists each reagent that a rule consumes if it is a
+/// molecule: its index as `reagent`, and the names of the `rules`
+/// ([`mm_predict::Predicted`]).
 ///
 /// If `ok` is `false`, `part` is `"molecules"` or `"reagents"`, and `error`
 /// gives the reason that the SMILES could not be parsed and the position
@@ -70,7 +77,8 @@ pub fn prediction(molecules: &str, reagents: &str, min_share: Share) -> Json {
         Err(report) => return report,
     };
     let flask = Flask::new(&molecules, &reagents);
-    let predictions = predict(&flask, RuleSet::standard(), PredictOptions { min_share });
+    let predicted = predict(&flask, RuleSet::standard(), PredictOptions { min_share });
+    let predictions = &predicted.predictions;
     // The drawing has no background, so the page background is visible
     // behind it.
     let style = SvgStyle {
@@ -89,6 +97,32 @@ pub fn prediction(molecules: &str, reagents: &str, min_share: Share) -> Json {
             ),
         ),
         ("truncated", (predictions.len() > MAX_PREDICTIONS).into()),
+        (
+            "unmet",
+            Json::array(predicted.unmet.iter().map(|unmet| {
+                Json::object([
+                    ("rule", unmet.rule.into()),
+                    (
+                        "needs",
+                        Json::array(unmet.needs.iter().map(|need| need.to_string())),
+                    ),
+                    ("asReagents", Json::array(unmet.as_reagents.iter().copied())),
+                ])
+            })),
+        ),
+        (
+            "inertReagents",
+            Json::array(predicted.inert_reagents.iter().copied()),
+        ),
+        (
+            "reactantReagents",
+            Json::array(predicted.reactant_reagents.iter().map(|consumed| {
+                Json::object([
+                    ("reagent", consumed.reagent.into()),
+                    ("rules", Json::array(consumed.rules.iter().copied())),
+                ])
+            })),
+        ),
     ])
 }
 
@@ -122,6 +156,22 @@ mod tests {
     }
 
     #[test]
+    fn the_report_lists_the_rules_that_need_a_reagent_and_the_misplaced_reagents() {
+        let report = prediction("CC(C)=O\n[BH4-].[Na+]", "Br", share(0.01)).to_string();
+        assert!(
+            report.contains(r#""unmet":[{"rule":"carbonyl reduction","#),
+            "{report}"
+        );
+        assert!(report.contains(r#""asReagents":[1]"#), "{report}");
+        let report = prediction("C=CC", "Br\n[Ar]", share(0.01)).to_string();
+        assert!(report.contains(r#""inertReagents":[1]"#), "{report}");
+        assert!(
+            report.contains(r#""reactantReagents":[{"reagent":0,"rules":["addition of HBr"]}]"#),
+            "{report}"
+        );
+    }
+
+    #[test]
     fn a_bad_reagent_is_an_error_of_the_reagents() {
         let report = prediction("CCO", "C(", share(0.01)).to_string();
         assert!(report.contains(r#""part":"reagents""#), "{report}");
@@ -131,8 +181,9 @@ mod tests {
     fn a_prediction_below_the_smallest_share_is_not_listed() {
         let all = prediction("NCC(C)N\nCC(=O)O", "", share(0.01)).to_string();
         let first = prediction("NCC(C)N\nCC(=O)O", "", share(0.5)).to_string();
-        assert_eq!(all.matches(r#""rule":"#).count(), 2, "{all}");
-        assert_eq!(first.matches(r#""rule":"#).count(), 1, "{first}");
+        // Each prediction has one share. The other members have none.
+        assert_eq!(all.matches(r#""share":"#).count(), 2, "{all}");
+        assert_eq!(first.matches(r#""share":"#).count(), 1, "{first}");
     }
 
     #[test]
@@ -142,10 +193,10 @@ mod tests {
                          OC(=O)C\nOC(=O)CC\nOC(=O)CCC\nOC(=O)CCCC\nOC(=O)CCCCC";
         let report = prediction(molecules, "", Share::ZERO).to_string();
         assert_eq!(
-            report.matches(r#""rule":"#).count(),
+            report.matches(r#""share":"#).count(),
             MAX_PREDICTIONS,
             "{report}"
         );
-        assert!(report.ends_with(r#""truncated":true}"#), "{report}");
+        assert!(report.contains(r#""truncated":true,"#), "{report}");
     }
 }

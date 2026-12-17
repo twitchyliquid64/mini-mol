@@ -23,7 +23,8 @@
 //!   from each product to the reactions that make it.
 //! - [`routes`] finds the ways to make a molecule from the molecules of a
 //!   [`Stock`]. Each [`Route`] is a tree of reactions. The steps come from
-//!   a [`StepSource`]: a [`ReactionLibrary`] or a [`TransformSet`].
+//!   a [`StepSource`]: a [`ReactionLibrary`] or a [`TransformSet`]. Each
+//!   step is a [`RouteStep`], with the label that its source gives it.
 //!
 //! ```
 //! use mm_rxn::Reaction;
@@ -52,8 +53,8 @@ pub use library::ReactionLibrary;
 pub use map::MapNumber;
 pub use reaction::{MappedPair, ParseError, Reaction, ReactionAtom, ReactionError, Role};
 pub use route::{
-    Cost, Route, RouteOptions, StepCost, StepSource, Stock, TransformSet, TransformSetError,
-    UnitCost, routes, routes_with_cost,
+    Cost, Route, RouteOptions, RouteStep, StepCost, StepSource, Stock, TransformSet,
+    TransformSetError, UnitCost, routes, routes_with_cost,
 };
 pub use search::{
     QueryParseError, ReactionMatch, ReactionMatches, ReactionQuery, ReactionQueryError,

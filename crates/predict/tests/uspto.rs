@@ -291,6 +291,7 @@ fn predictions(row: &Row<'_>, rules: &RuleSet) -> Vec<Prediction> {
             min_share: Share::ZERO,
         },
     )
+    .predictions
 }
 
 /// Returns the position, from 1, of the first prediction that has

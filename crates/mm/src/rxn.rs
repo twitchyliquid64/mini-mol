@@ -8,8 +8,8 @@ use clap::{Args, Subcommand};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Flask, NamedReaction, NamedSteps, PredictOptions, PredictedCost, Prediction, RuleSet, Share,
-    predict,
+    Flask, NamedReaction, NamedSteps, PredictOptions, Predicted, PredictedCost, Prediction,
+    RuleSet, Share, predict,
 };
 use mm_rxn::{
     ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget, Route,
@@ -41,7 +41,7 @@ enum RxnCommand {
     Run(RunArgs),
     /// Predict the products of molecules and reagents, in order of likelihood
     #[command(
-        long_about = "Read the SMILES of the molecules in a flask, and of the reagents with --reagent, and print the possible products in order of likelihood. The rules are the forward rules of the named reactions: amide coupling, esterification, sulfonamide formation, the Suzuki, Sonogashira and Buchwald-Hartwig couplings, reductive amination, Williamson ether synthesis, the click reaction, ester hydrolysis, Boc deprotection, the reductions of a carbonyl group, a nitro group, an ester, an amide and an acid, the addition of HBr, hydroboration, aromatic bromination and nitration, SN2 and E2.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, or a strong acid for a Boc deprotection. Give a reactant that the reaction consumes and that has no role, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile), so the scores of all rules are on one scale. The share is 10^score divided by the sum over all predictions. Predictions with a share below --min-share are not printed.\n\n   \
+        long_about = "Read the SMILES of the molecules in a flask, and of the reagents with --reagent, and print the possible products in order of likelihood. The rules are the forward rules of the named reactions: amide coupling, esterification, sulfonamide formation, the Suzuki, Sonogashira and Buchwald-Hartwig couplings, reductive amination, Williamson ether synthesis, the click reaction, ester hydrolysis, Boc deprotection, the reductions of a carbonyl group, a nitro group, an ester, an amide and an acid, the addition of HBr, hydroboration, aromatic bromination and nitration, SN2 and E2.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, or a strong acid for a Boc deprotection. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, or if a molecule is the reagent that a rule needs.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. The share is 10^score divided by the sum over all predictions. It is not a yield: a share of 1 means that no other rule applies. Predictions with a share below --min-share are not printed.\n\n   \
                       mm rxn predict 'NCC(C)N' 'CC(=O)O'\n   \
                       mm rxn predict 'CCOC(=O)CCC(C)=O' --reagent '[BH4-].[Na+]'\n   \
                       mm rxn predict 'COc1ccccc1' 'BrBr' --reagent 'Br[Fe](Br)Br'"
@@ -228,10 +228,56 @@ fn predicted(inputs: &[String], reagents: &[String], min_share: Share) -> Result
             .map(|input| molecule(input))
             .collect::<Result<Vec<CheckedMolecule>, String>>()
     };
-    let (molecules, reagents) = (read(inputs)?, read(reagents)?);
-    let flask = Flask::new(&molecules, &reagents);
+    let (molecules, reagent_molecules) = (read(inputs)?, read(reagents)?);
+    let flask = Flask::new(&molecules, &reagent_molecules);
     let found = predict(&flask, RuleSet::standard(), PredictOptions { min_share });
-    Ok(describe_predictions(&found))
+    Ok(describe_predictions(&found.predictions) + &notes(&found, inputs, reagents))
+}
+
+/// Returns one line for each reagent with no role, for each reagent that
+/// a rule consumes as a molecule, and for each rule that needs a reagent
+/// that the flask does not have. A rule that needs a reagent has a line
+/// only if a molecule is such a reagent or if there are no predictions:
+/// otherwise most flasks get a line for a reduction. `inputs` and
+/// `reagents` are the SMILES of the molecules and the reagents of the
+/// flask.
+fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
+    let inert = found.inert_reagents.iter().map(|&index| {
+        format!(
+            "note: the reagent {} has no role, so it selects no rule and does not react. \
+             Give a reactant such as HBr or Br2 as a molecule, not with --reagent\n",
+            reagents[index]
+        )
+    });
+    let consumed = found.reactant_reagents.iter().map(|consumed| {
+        format!(
+            "note: the reagent {} is a reactant of {}. A reagent does not react: give it \
+             as a molecule, not with --reagent\n",
+            reagents[consumed.reagent],
+            consumed.rules.join(" and ")
+        )
+    });
+    let unmet = found
+        .unmet
+        .iter()
+        .filter(|unmet| found.is_empty() || !unmet.as_reagents.is_empty())
+        .map(|unmet| {
+            let needs: Vec<String> = unmet.needs.iter().map(ToString::to_string).collect();
+            let hint = match unmet.as_reagents.as_slice() {
+                [] => "Add such a reagent with --reagent".to_owned(),
+                indices => {
+                    let molecules: Vec<&str> =
+                        indices.iter().map(|&i| inputs[i].as_str()).collect();
+                    format!("Give {} with --reagent", molecules.join(" or "))
+                }
+            };
+            format!(
+                "note: {} needs {}, and no reagent is one. {hint}\n",
+                unmet.rule,
+                needs.join(" and ")
+            )
+        });
+    inert.chain(consumed).chain(unmet).collect()
 }
 
 /// Returns the number of predictions, and then one block for each.
@@ -309,29 +355,24 @@ fn route(args: &RouteArgs) -> Result<String, String> {
     };
     if !args.named {
         let found = routes(&target, &(&library, &transforms), &stock, options);
-        return Ok(describe_routes(&found, |_| None));
+        return Ok(describe_routes(&found));
     }
-    let named = NamedSteps::new();
     let found = routes_with_cost(
         &target,
-        &(&named, (&library, &transforms)),
+        &(NamedSteps::new(), (&library, &transforms)),
         &PredictedCost::standard(),
         &stock,
         options,
     );
-    Ok(describe_routes(&found, |reaction| named.name_of(reaction)))
+    Ok(describe_routes(&found))
 }
 
 /// Returns the number of routes, and then each route as a tree.
 ///
-/// `name_of` gives the named reaction of a step, if it has one. If any
-/// step of a route has a named reaction, the route also has its cost, and
-/// a list of its reactions in the order in which they are done, each with
-/// its name, reagents and conditions.
-fn describe_routes(
-    found: &[Route],
-    name_of: impl Fn(&Reaction) -> Option<&'static NamedReaction>,
-) -> String {
+/// If the label of any step of a route is the name of a named reaction,
+/// the route also has its cost, and a list of its reactions in the order
+/// in which they are done, each with its name, reagents and conditions.
+fn describe_routes(found: &[Route]) -> String {
     let header = match found.len() {
         0 => "no routes".to_owned(),
         1 => "1 route".to_owned(),
@@ -339,8 +380,11 @@ fn describe_routes(
     };
     let trees = found.iter().enumerate().map(|(index, route)| {
         let reactions = route.reactions();
-        let named: Vec<Option<&NamedReaction>> =
-            reactions.iter().map(|reaction| name_of(reaction)).collect();
+        let named: Vec<Option<&NamedReaction>> = route
+            .steps()
+            .iter()
+            .map(|step| step.label().and_then(NamedReaction::by_name))
+            .collect();
         if named.iter().all(Option::is_none) {
             return format!(
                 "\nroute {} ({} reactions)\n{route}",
@@ -462,9 +506,34 @@ mod tests {
             text.contains("carbonyl reduction  CCOC(=O)CCC(C)O"),
             "{text}"
         );
-        assert_eq!(
-            predicted(&ketone, &[], PredictOptions::default().min_share).unwrap(),
-            "no predictions\n"
+        let without = predicted(&ketone, &[], PredictOptions::default().min_share).unwrap();
+        assert!(without.starts_with("no predictions\n"), "{without}");
+        assert!(
+            without.contains("note: carbonyl reduction needs a moderate or strong hydride donor"),
+            "{without}"
+        );
+        assert!(
+            without.contains("Add such a reagent with --reagent"),
+            "{without}"
+        );
+    }
+
+    #[test]
+    fn a_molecule_or_a_reagent_in_the_wrong_list_gets_a_note() {
+        let min_share = PredictOptions::default().min_share;
+        let borohydride = "[BH4-].[Na+]".to_owned();
+        let flask = ["CC(C)=O".to_owned(), borohydride.clone()];
+        let text = predicted(&flask, &[], min_share).unwrap();
+        assert!(text.contains("Give [BH4-].[Na+] with --reagent"), "{text}");
+        let text = predicted(&["C=CC".to_owned()], &["Br".to_owned()], min_share).unwrap();
+        assert!(
+            text.contains("note: the reagent Br is a reactant of addition of HBr."),
+            "{text}"
+        );
+        let text = predicted(&["C=CC".to_owned()], &["[Ar]".to_owned()], min_share).unwrap();
+        assert!(
+            text.contains("note: the reagent [Ar] has no role"),
+            "{text}"
         );
     }
 
@@ -486,11 +555,11 @@ mod tests {
         let target = molecule("CC(=O)NCC").unwrap();
         let found = routes(&target, &transforms, &stock, RouteOptions::default());
         assert_eq!(
-            describe_routes(&found, |_| None),
+            describe_routes(&found),
             "1 route\n\nroute 1 (1 reactions)\n\
              CCNC(C)=O  (made by CC(=O)O.CCN>>CCNC(C)=O)\n  CC(=O)O  (in stock)\n  CCN  (in stock)\n"
         );
-        assert_eq!(describe_routes(&[], |_| None), "no routes\n");
+        assert_eq!(describe_routes(&[]), "no routes\n");
     }
 
     #[test]
@@ -500,15 +569,14 @@ mod tests {
             molecule("NCc1ccccc1").unwrap(),
         ];
         let target = molecule("CC(=O)NCc1ccccc1").unwrap();
-        let named = NamedSteps::new();
         let found = routes_with_cost(
             &target,
-            &named,
+            &NamedSteps::new(),
             &PredictedCost::standard(),
             &Stock::from_molecules(&stock),
             RouteOptions::default(),
         );
-        let text = describe_routes(&found, |reaction| named.name_of(reaction));
+        let text = describe_routes(&found);
         assert!(
             text.contains("route 1 (1 reactions, cost 1.00)\n"),
             "{text}"

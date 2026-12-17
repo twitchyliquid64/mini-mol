@@ -56,7 +56,7 @@ fn the_first_prediction_of_each_case_is_the_textbook_product() {
             let inputs = molecules(inputs);
             let reagents = molecules(reagents);
             let flask = Flask::new(&inputs, &reagents);
-            let predictions = predict(&flask, rules, PredictOptions::default());
+            let predictions = predict(&flask, rules, PredictOptions::default()).predictions;
             let expected = canonical(&smiles::molecule(expected).unwrap());
             let found = predictions.first().is_some_and(|first| {
                 first.rule == rule

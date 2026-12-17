@@ -3,12 +3,23 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_rxn::{Cost, Reaction, Species, StepCost};
+use mm_rxn::{Cost, RouteStep, Species, StepCost};
 
-use crate::named::NAMED_REACTIONS;
+use crate::named::{NAMED_REACTIONS, NamedReaction};
 use crate::predict::{Flask, PredictOptions, predict};
 use crate::rules::RuleSet;
 use crate::share::Share;
+
+/// What [`PredictedCost`] does with a step that no named reaction makes,
+/// such as a step of a [`TransformSet`](mm_rxn::TransformSet) or of a
+/// [`ReactionLibrary`](mm_rxn::ReactionLibrary).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Unpredicted {
+    /// The step is not feasible, so the route search does not use it.
+    Infeasible,
+    /// The step costs the same as a predicted step with this share.
+    Share(Share),
+}
 
 /// The cost model of the route search that uses prediction
 /// ([`mm_rxn::routes_with_cost`]).
@@ -18,12 +29,33 @@ use crate::share::Share;
 /// share of 1 costs 1, as in [`mm_rxn::UnitCost`]. A step with a share of
 /// 0.1 costs 3.3. A step with a competing site therefore costs more.
 ///
-/// The model tries each named reaction whose forward rule makes the
-/// products of the step from its reactants. For each, it predicts the
-/// flask of the reactants with the usual reagents of that reaction. It
-/// uses the largest share. All the rules of the set compete in each
-/// prediction. A step is not feasible if no named reaction makes it, or
-/// if its share is too small to be different from 0 as an `f64`.
+/// If the label of the step is the name of a named reaction, as for the
+/// steps of [`NamedSteps`](crate::NamedSteps), the model uses that named
+/// reaction only. Otherwise it tries each named reaction whose forward
+/// rule makes the products of the step from its reactants. For each, it
+/// predicts the flask of the reactants with the usual reagents of that
+/// reaction, and it uses the largest share. All the rules of the set
+/// compete in each prediction.
+///
+/// A step whose label names a named reaction is not feasible if the
+/// forward rule of that reaction does not make it, or if its share is too
+/// small to be different from 0 as an `f64`. A step that no named reaction
+/// makes gets the cost of the [`Unpredicted`] setting. The default is the
+/// cost of a share of 0.5: the model does not know the step, so it neither
+/// prefers it nor removes it.
+///
+/// ```
+/// use mm_predict::{PredictedCost, Share, Unpredicted};
+/// use mm_rxn::{Reaction, RouteStep, StepCost};
+///
+/// // No named reaction makes an ether from two alcohols.
+/// let step = RouteStep::new(Reaction::parse("CCO.CO>>CCOC")?);
+/// let half = PredictedCost::standard().cost(&step).unwrap();
+/// assert!((half.value() - (1.0 + 2f64.ln())).abs() < 1e-12);
+/// let strict = PredictedCost::standard().with_unpredicted(Unpredicted::Infeasible);
+/// assert_eq!(strict.cost(&step), None);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone)]
 pub struct PredictedCost {
     /// The forward rule of each named reaction, in the order of
@@ -32,14 +64,17 @@ pub struct PredictedCost {
     /// The usual reagents of each named reaction that have a SMILES, in
     /// the same order as `rules`.
     reagents: Vec<Vec<CheckedMolecule>>,
+    /// The cost of a step that no named reaction makes.
+    unpredicted: Unpredicted,
 }
 
 impl PredictedCost {
-    /// Returns the model with the rules of [`RuleSet::standard`] and the
-    /// reagents of the [`NAMED_REACTIONS`].
+    /// Returns the model with the rules of [`RuleSet::standard`], the
+    /// reagents of the [`NAMED_REACTIONS`], and the cost of a share of 0.5
+    /// for a step that no named reaction makes.
     ///
-    /// The function reads each forward template and each reagent SMILES.
-    /// Make the model once and use it for all the steps of a search.
+    /// The function reads each reagent SMILES. Make the model once and use
+    /// it for all the steps of a search.
     pub fn standard() -> PredictedCost {
         let reagents = NAMED_REACTIONS
             .iter()
@@ -57,23 +92,38 @@ impl PredictedCost {
         PredictedCost {
             rules: RuleSet::standard(),
             reagents,
+            unpredicted: Unpredicted::Share(Share::new(0.5).expect("0.5 is from 0 to 1")),
+        }
+    }
+
+    /// Returns the model with `unpredicted` as the cost of a step that no
+    /// named reaction makes.
+    pub fn with_unpredicted(self, unpredicted: Unpredicted) -> PredictedCost {
+        PredictedCost {
+            unpredicted,
+            ..self
         }
     }
 
     /// Returns the largest share of a prediction that makes each product of
-    /// `step`, or `None` if no named reaction makes them.
-    pub fn share(&self, step: &Reaction) -> Option<Share> {
+    /// `step`, or `None` if no named reaction makes them. If the label of
+    /// `step` names a named reaction, only that reaction is tried.
+    pub fn share(&self, step: &RouteStep) -> Option<Share> {
+        let reaction = &step.reaction;
         let reactants: Vec<&CheckedMolecule> =
-            step.reactants().iter().map(Species::molecule).collect();
-        let wanted: Vec<String> = step.products().iter().map(canonical).collect();
+            reaction.reactants().iter().map(Species::molecule).collect();
+        let wanted: Vec<String> = reaction.products().iter().map(canonical).collect();
         let makes = |products: &[Species]| {
             let made: Vec<String> = products.iter().map(canonical).collect();
             wanted.iter().all(|key| made.contains(key))
         };
+        let named = named_of(step);
         self.rules
             .iter()
+            .zip(NAMED_REACTIONS)
             .zip(&self.reagents)
-            .filter(|(rule, _)| {
+            .filter(|((_, reaction), _)| named.is_none_or(|named| named.name == reaction.name))
+            .filter(|((rule, _), _)| {
                 rule.forward()
                     .run_unordered(&reactants)
                     .any(|outcome| makes(outcome.reaction().products()))
@@ -84,6 +134,7 @@ impl PredictedCost {
                     min_share: Share::ZERO,
                 };
                 predict(&flask, self.rules, options)
+                    .predictions
                     .into_iter()
                     .filter(|prediction| makes(prediction.reaction.products()))
                     .map(|prediction| prediction.share)
@@ -93,6 +144,18 @@ impl PredictedCost {
     }
 }
 
+/// Returns the named reaction that the label of `step` names, if it names
+/// one.
+fn named_of(step: &RouteStep) -> Option<&'static NamedReaction> {
+    step.label().and_then(NamedReaction::by_name)
+}
+
+/// Returns the cost of a step with the share `share`: `1 − ln(share)`, or
+/// `None` if that is not finite.
+fn cost_of(share: Share) -> Option<Cost> {
+    Cost::of_step(1.0 - share.value().ln())
+}
+
 /// Returns the canonical SMILES of the molecule of `species`.
 fn canonical(species: &Species) -> String {
     smiles::write_canonical(species.molecule())
@@ -100,8 +163,14 @@ fn canonical(species: &Species) -> String {
 
 impl StepCost for PredictedCost {
     /// Returns `1 − ln(share)` for the share of [`PredictedCost::share`].
-    fn cost(&self, step: &Reaction) -> Option<Cost> {
-        self.share(step)
-            .and_then(|share| Cost::of_step(1.0 - share.value().ln()))
+    /// If no named reaction makes the step, returns `None` if the label of
+    /// the step names a named reaction, and the cost of the
+    /// [`Unpredicted`] setting otherwise.
+    fn cost(&self, step: &RouteStep) -> Option<Cost> {
+        match (self.share(step), named_of(step), self.unpredicted) {
+            (Some(share), _, _) => cost_of(share),
+            (None, Some(_), _) | (None, None, Unpredicted::Infeasible) => None,
+            (None, None, Unpredicted::Share(share)) => cost_of(share),
+        }
     }
 }

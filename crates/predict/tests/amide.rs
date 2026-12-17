@@ -11,7 +11,7 @@ fn run(inputs: &[&str], options: PredictOptions) -> Vec<Prediction> {
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
     let flask = Flask::new(&molecules, []);
-    predict(&flask, RuleSet::standard(), options)
+    predict(&flask, RuleSet::standard(), options).predictions
 }
 
 /// Returns the canonical SMILES of the first product of each prediction.

@@ -1,6 +1,8 @@
 //! The [`Rule`] type: a forward transform, the reagents that it needs and
 //! the template atoms that its score uses.
 
+use std::fmt;
+
 use mm_react::{HydrideStrength, ReagentRole, ReductantKind, Strength};
 use mm_rxn::Transform;
 use thiserror::Error;
@@ -203,6 +205,33 @@ pub enum Need {
     HydrideDonor(HydrideStrength),
     /// A reductant of this kind that is not a hydride donor.
     Reductant(ReductantKind),
+}
+
+impl fmt::Display for Need {
+    /// Writes the need for a user, for example `a strong base`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The words before the noun for each lowest strength. A weak
+        // need accepts every strength.
+        let least = |strength: Strength| match strength {
+            Strength::Weak => "",
+            Strength::Moderate => "moderate or strong ",
+            Strength::Strong => "strong ",
+        };
+        let least_hydride = |strength: HydrideStrength| match strength {
+            HydrideStrength::Weak => "",
+            HydrideStrength::Moderate => "moderate or strong ",
+            HydrideStrength::Strong => "strong ",
+        };
+        match self {
+            Need::Base(strength) => write!(f, "a {}base", least(*strength)),
+            Need::BronstedAcid(strength) => write!(f, "a {}Brønsted acid", least(*strength)),
+            Need::Nucleophile(strength) => write!(f, "a {}nucleophile", least(*strength)),
+            Need::HydrideDonor(strength) => {
+                write!(f, "a {}hydride donor", least_hydride(*strength))
+            }
+            Need::Reductant(kind) => write!(f, "a reductant of the kind {}", kind.name()),
+        }
+    }
 }
 
 impl Need {

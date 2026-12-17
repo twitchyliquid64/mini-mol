@@ -132,6 +132,7 @@ fn predicted(named: &NamedReaction, reactants: &str, with_reagents: bool) -> Vec
             min_share: Share::ZERO,
         },
     )
+    .predictions
     .iter()
     .map(|p| key(p.reaction.products().iter().map(|s| s.molecule())))
     .collect()

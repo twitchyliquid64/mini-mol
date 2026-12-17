@@ -2,10 +2,12 @@
 //! molecules of a stock. See [`routes`].
 //!
 //! The search needs one thing from its data: the reactions that make a
-//! molecule in one step. A [`StepSource`] gives them. A
-//! [`ReactionLibrary`] is a step source of known reactions, and a
-//! [`TransformSet`] is a step source that applies transforms in the
-//! retrosynthetic direction.
+//! molecule in one step. A [`StepSource`] gives them, each as a
+//! [`RouteStep`]: the reaction and, if the source names it, a label such as
+//! the name of a reaction. A [`ReactionLibrary`] is a step source of known
+//! reactions, and a [`TransformSet`] is a step source that applies
+//! transforms in the retrosynthetic direction. The label of each step stays
+//! with the step in the [`Route`].
 //!
 //! The search space is an AND-OR graph. A molecule has a route if it is
 //! in the [`Stock`], or if one of its steps has a route. A step has a
@@ -23,6 +25,7 @@ use std::fmt;
 use std::iter::Sum;
 use std::ops::Add;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
@@ -30,21 +33,65 @@ use thiserror::Error;
 
 use crate::{Reaction, ReactionLibrary, Transform, TransformError};
 
+/// One step of a route: a reaction, and the label that its source gives
+/// it.
+///
+/// The label names the step for a reader or for a [`StepCost`], for
+/// example the name of the reaction that gives the step. A source with no
+/// names gives no label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RouteStep {
+    /// The reaction, in the forward direction.
+    pub reaction: Reaction,
+    /// The label, or `None` if the source gives no label.
+    pub label: Option<Arc<str>>,
+}
+
+impl RouteStep {
+    /// Returns the step of `reaction`, with no label.
+    pub fn new(reaction: Reaction) -> RouteStep {
+        RouteStep {
+            reaction,
+            label: None,
+        }
+    }
+
+    /// Returns the step of `reaction`, with the label `label`.
+    pub fn labelled(reaction: Reaction, label: impl Into<Arc<str>>) -> RouteStep {
+        RouteStep {
+            reaction,
+            label: Some(label.into()),
+        }
+    }
+
+    /// Returns the label, or `None` if the step has no label.
+    pub fn label(&self) -> Option<&str> {
+        self.label.as_deref()
+    }
+}
+
+impl From<Reaction> for RouteStep {
+    /// Returns the step of the reaction, with no label.
+    fn from(reaction: Reaction) -> RouteStep {
+        RouteStep::new(reaction)
+    }
+}
+
 /// A source of the reactions that make a molecule in one step.
 pub trait StepSource {
-    /// Returns the reactions that have `product` as a product.
-    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction>;
+    /// Returns the steps whose reactions have `product` as a product.
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep>;
 }
 
 impl<S: StepSource + ?Sized> StepSource for &S {
-    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep> {
         (**self).steps(product)
     }
 }
 
 /// The steps of the first source, then the steps of the second source.
 impl<A: StepSource, B: StepSource> StepSource for (A, B) {
-    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep> {
         let mut steps = self.0.steps(product);
         steps.extend(self.1.steps(product));
         steps
@@ -115,11 +162,11 @@ impl fmt::Display for Cost {
 pub trait StepCost {
     /// Returns the cost of `step`, or `None` if the step is not feasible.
     /// [`routes_with_cost`] does not use a step that is not feasible.
-    fn cost(&self, step: &Reaction) -> Option<Cost>;
+    fn cost(&self, step: &RouteStep) -> Option<Cost>;
 }
 
 impl<C: StepCost + ?Sized> StepCost for &C {
-    fn cost(&self, step: &Reaction) -> Option<Cost> {
+    fn cost(&self, step: &RouteStep) -> Option<Cost> {
         (**self).cost(step)
     }
 }
@@ -129,16 +176,16 @@ impl<C: StepCost + ?Sized> StepCost for &C {
 pub struct UnitCost;
 
 impl StepCost for UnitCost {
-    fn cost(&self, _: &Reaction) -> Option<Cost> {
+    fn cost(&self, _: &RouteStep) -> Option<Cost> {
         Some(Cost::ONE)
     }
 }
 
 /// The known reactions that have the molecule as a product.
 impl StepSource for ReactionLibrary {
-    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep> {
         self.making(product)
-            .map(|(_, reaction)| reaction.clone())
+            .map(|(_, reaction)| RouteStep::new(reaction.clone()))
             .collect()
     }
 }
@@ -231,15 +278,15 @@ impl TransformSet {
 
 /// Each outcome of each transform on the molecule, as a forward reaction.
 impl StepSource for TransformSet {
-    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep> {
         self.transforms
             .iter()
             .flat_map(|transform| {
                 transform
                     .run(&[product])
                     .expect("the transform has one reactant template")
-                    .map(|outcome| outcome.into_reaction().reversed())
-                    .collect::<Vec<Reaction>>()
+                    .map(|outcome| RouteStep::new(outcome.into_reaction().reversed()))
+                    .collect::<Vec<RouteStep>>()
             })
             .collect()
     }
@@ -336,7 +383,8 @@ pub enum Route {
     /// has its own route.
     Made {
         product: CheckedMolecule,
-        by: Reaction,
+        /// The step that makes `product`, with its label.
+        by: RouteStep,
         /// The cost of the step `by`.
         cost: Cost,
         /// The route of each reactant of `by`, in the order of the
@@ -359,11 +407,20 @@ impl Route {
     /// Returns the reactions of the route. The reaction that makes a
     /// molecule comes after the reactions that make its reactants.
     pub fn reactions(&self) -> Vec<&Reaction> {
+        self.steps()
+            .into_iter()
+            .map(|step| &step.reaction)
+            .collect()
+    }
+
+    /// Returns the steps of the route, with their labels, in the order of
+    /// [`reactions`](Self::reactions).
+    pub fn steps(&self) -> Vec<&RouteStep> {
         match self {
             Route::InStock(_) => Vec::new(),
             Route::Made { by, from, .. } => from
                 .iter()
-                .flat_map(Route::reactions)
+                .flat_map(Route::steps)
                 .chain(std::iter::once(by))
                 .collect(),
         }
@@ -404,7 +461,16 @@ impl Route {
         match self {
             Route::InStock(_) => writeln!(f, "{:indent$}{name}  (in stock)", ""),
             Route::Made { by, from, .. } => {
-                writeln!(f, "{:indent$}{name}  (made by {})", "", by.key())?;
+                let label = by
+                    .label()
+                    .map(|label| format!("{label}: "))
+                    .unwrap_or_default();
+                writeln!(
+                    f,
+                    "{:indent$}{name}  (made by {label}{})",
+                    "",
+                    by.reaction.key()
+                )?;
                 from.iter().try_for_each(|route| route.write(f, indent + 2))
             }
         }
@@ -440,7 +506,7 @@ impl Default for RouteOptions {
 }
 
 /// The feasible steps of one molecule, each with its cost.
-type Steps = Rc<[(Reaction, Cost)]>;
+type Steps = Rc<[(RouteStep, Cost)]>;
 
 /// The state of one search.
 struct Search<'a, S, C> {
@@ -482,7 +548,7 @@ impl<S: StepSource, C: StepCost> Search<'_, S, C> {
                     self.source
                         .steps(molecule)
                         .into_iter()
-                        .filter(|step| !step.reactants().is_empty())
+                        .filter(|step| !step.reaction.reactants().is_empty())
                         .filter_map(|step| self.cost.cost(&step).map(|cost| (step, cost)))
                         .collect()
                 }),
@@ -491,7 +557,7 @@ impl<S: StepSource, C: StepCost> Search<'_, S, C> {
         let mut routes = Vec::new();
         for (step, cost) in steps.iter() {
             // Every combination of one route for each reactant.
-            let combinations = step.reactants().iter().try_fold(
+            let combinations = step.reaction.reactants().iter().try_fold(
                 vec![Vec::new()],
                 |combinations: Vec<Vec<Route>>, reactant| {
                     let options = self.solve(reactant.molecule(), depth - 1, path);

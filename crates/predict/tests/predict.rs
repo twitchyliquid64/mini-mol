@@ -1,12 +1,12 @@
 //! Tests of `predict`: the terms of each kind of site, the shares, the
 //! smallest share, the removal of equal reactions, the order of equal
-//! scores and the text of a term.
+//! scores, the text of a term and the notes about the reagents.
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Factor, Flask, NAMED_REACTIONS, PredictOptions, Prediction, Requirements, Rule, RuleSet, Share,
-    Sites, Term, predict,
+    Factor, Flask, NAMED_REACTIONS, PredictOptions, Predicted, Prediction, ReactantReagent,
+    Requirements, Rule, RuleSet, Share, Sites, Term, predict,
 };
 use mm_rxn::Transform;
 
@@ -26,6 +26,7 @@ fn run_with(inputs: &[&str], reagents: &[&str], rules: &RuleSet) -> Vec<Predicti
             min_share: Share::ZERO,
         },
     )
+    .predictions
 }
 
 /// Returns the predictions under the standard rules, with no smallest
@@ -142,10 +143,10 @@ fn a_reduction_has_an_electrophile_term_and_a_term_for_a_strong_hydride_donor() 
 }
 
 #[test]
-fn an_unscored_rule_has_no_terms_and_the_score_0() {
+fn an_unscored_rule_has_only_the_term_of_no_rate_model_and_the_score_0() {
     let found = run(&["CC(C)(C)OC(=O)NCc1ccccc1"], &["OC(=O)C(F)(F)F"]);
+    assert_eq!(factors(&found, "Boc deprotection"), [Factor::NoRateModel]);
     let deprotection = found.iter().find(|p| p.rule == "Boc deprotection").unwrap();
-    assert!(deprotection.terms.is_empty());
     assert_eq!(deprotection.score, 0.0);
 }
 
@@ -177,7 +178,7 @@ fn the_smallest_share_removes_predictions_but_does_not_change_the_others() {
         RuleSet::standard(),
         PredictOptions { min_share },
     );
-    assert_eq!(kept, all[..1]);
+    assert_eq!(kept.predictions, all[..1]);
 }
 
 #[test]
@@ -245,4 +246,59 @@ fn a_term_is_written_with_two_decimals_and_no_negative_zero() {
     assert_eq!(written(-0.78), "steric hindrance -0.78");
     assert_eq!(written(-0.004), "steric hindrance +0.00");
     assert_eq!(written(-0.0), "steric hindrance +0.00");
+}
+
+/// Returns the result of `predict` for the molecules `inputs` and the
+/// reagents `reagents` under the standard rules.
+fn predicted(inputs: &[&str], reagents: &[&str]) -> Predicted {
+    let read = |list: &[&str]| -> Vec<CheckedMolecule> {
+        list.iter()
+            .map(|input| smiles::molecule(input).unwrap())
+            .collect()
+    };
+    let (molecules, reagents) = (read(inputs), read(reagents));
+    predict(
+        &Flask::new(&molecules, &reagents),
+        RuleSet::standard(),
+        PredictOptions::default(),
+    )
+}
+
+#[test]
+fn a_hydride_donor_among_the_molecules_is_named_as_the_missing_reagent() {
+    let found = predicted(&["CC(C)=O", "[BH4-].[Na+]"], &[]);
+    assert!(found.is_empty());
+    let unmet = &found.unmet[0];
+    assert_eq!(unmet.rule, "carbonyl reduction");
+    assert_eq!(
+        unmet.needs[0].to_string(),
+        "a moderate or strong hydride donor"
+    );
+    assert_eq!(unmet.as_reagents, [1]);
+}
+
+#[test]
+fn a_reagent_that_a_rule_consumes_is_named() {
+    let found = predicted(&["C=CC"], &["Br"]);
+    assert!(found.is_empty());
+    assert_eq!(
+        found.reactant_reagents,
+        [ReactantReagent {
+            reagent: 0,
+            rules: vec!["addition of HBr"],
+        }]
+    );
+    // The same molecule among the molecules reacts.
+    assert_eq!(
+        predicted(&["C=CC", "Br"], &[]).predictions[0].rule,
+        "addition of HBr"
+    );
+}
+
+#[test]
+fn a_reagent_with_no_role_is_named() {
+    let found = predicted(&["C=CC", "Br"], &["[Ar]"]);
+    assert_eq!(found.inert_reagents, [0]);
+    assert!(found.reactant_reagents.is_empty());
+    assert!(!found.is_empty());
 }

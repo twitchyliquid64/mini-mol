@@ -86,6 +86,11 @@ pub enum Factor {
     /// sodium borohydride. Only a strong hydride donor, such as LiAlH₄,
     /// has this term.
     HydrideDonor,
+    /// The rule has no model of its rate ([`Sites::Unscored`]). The term
+    /// is always 0, so the outcome counts as fast as the reference
+    /// reaction of a scored rule. The term states this assumption in the
+    /// reasons of the prediction.
+    NoRateModel,
 }
 
 impl Factor {
@@ -104,6 +109,7 @@ impl Factor {
             Factor::PiSubstitution => "π-carbon substitution",
             Factor::Halogen => "halogen",
             Factor::HydrideDonor => "hydride donor",
+            Factor::NoRateModel => "no rate model",
         }
     }
 }
@@ -276,7 +282,7 @@ pub(crate) fn terms(
     };
     let term = |factor, value| Term { factor, value };
     match sites {
-        Sites::Unscored => Vec::new(),
+        Sites::Unscored => vec![term(Factor::NoRateModel, 0.0)],
         Sites::Nucleophile { nucleophile } => {
             let found = at(nucleophile);
             let facts = perceived.facts(found);

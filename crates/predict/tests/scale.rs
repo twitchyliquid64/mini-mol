@@ -22,6 +22,7 @@ fn run(inputs: &[&str], reagents: &[&str]) -> Vec<Prediction> {
             min_share: Share::ZERO,
         },
     )
+    .predictions
 }
 
 /// Returns the score of the prediction of `rule` that has `product`.

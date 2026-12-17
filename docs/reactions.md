@@ -306,11 +306,18 @@ it in one step. Two sources give those steps, and the search does not
 know which one it uses.
 
 ```rust
+/// One step: a reaction, and the label that its source gives it, such as
+/// the name of a named reaction.
+pub struct RouteStep { pub reaction: Reaction, pub label: Option<Arc<str>> }
+
 /// A source of the reactions that make a molecule in one step.
 pub trait StepSource {
-    fn steps(&self, product: &Molecule) -> Vec<Reaction>;
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep>;
 }
 ```
+
+The label stays with the step in the `Route`, so a reader or a cost
+model knows which reaction gave the step without a side table.
 
 - `ReactionLibrary` implements it: the known reactions with that
   product, found through the product index.
@@ -328,7 +335,7 @@ pub struct Stock { .. }
 /// reactant of that reaction has its own route.
 pub enum Route {
     InStock(CheckedMolecule),
-    Made { product: CheckedMolecule, by: Reaction, cost: Cost, from: Vec<Route> },
+    Made { product: CheckedMolecule, by: RouteStep, cost: Cost, from: Vec<Route> },
 }
 
 pub struct RouteOptions { pub max_depth: usize, pub max_routes: usize }
@@ -336,7 +343,7 @@ pub struct RouteOptions { pub max_depth: usize, pub max_routes: usize }
 /// A model of the cost of one step. `None` means that the step is not
 /// feasible. A cost is at least 1.
 pub trait StepCost {
-    fn cost(&self, step: &Reaction) -> Option<Cost>;
+    fn cost(&self, step: &RouteStep) -> Option<Cost>;
 }
 
 pub fn routes(target: &CheckedMolecule, source: &impl StepSource, stock: &Stock,
@@ -362,10 +369,16 @@ After this plan, `routes_with_cost` gives each step a cost
 `UnitCost`, where each step costs 1, so the routes with the smallest
 depth come first as before.
 `mm_predict::PredictedCost` gives a step the cost `1 − ln(share)`, from
-the share of its product in a prediction. It rejects a step that no
-forward rule makes. The route search of `mm-wasm` uses it with the named
-reactions. The command `mm rxn route` uses `UnitCost`, because its
-transforms come from the user and have no forward rule.
+the share of its product in a prediction. `mm_predict::NamedSteps` labels
+each step with the name of its named reaction, and `PredictedCost` then
+predicts the step with the forward rule of that reaction only. It rejects
+a labelled step that this rule does not make. A step with no such label,
+for example from a `TransformSet`, is tried with each forward rule. If no
+rule makes it, its cost comes from the `Unpredicted` setting: by default
+the cost of a share of 0.5, so the step is neither preferred nor removed.
+The route search of `mm-wasm` and `mm rxn route --named` use it with the
+named reactions. The command `mm rxn route` without `--named` uses
+`UnitCost`.
 
 A best-first search and a policy that orders the transforms are later
 work.

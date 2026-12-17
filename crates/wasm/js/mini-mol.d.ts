@@ -592,11 +592,17 @@ export interface Predicted {
   predictions: {
     /** The name of the rule, for example `amide coupling`. */
     rule: string;
-    /** The fraction of the product that this outcome gives, from 0 to 1. */
+    /**
+     * The fraction of the product that this outcome gives among the
+     * outcomes that the rules give, from 0 to 1. It is not a yield: 1
+     * means that no other rule applies to the flask.
+     */
     share: number;
     /**
-     * The sum of the terms: an estimate of the log10 of the rate relative
-     * to the reaction of the same rule on its reference sites.
+     * The sum of the terms: an estimate of the log10 of the rate. All rules
+     * have one scale, and the reference reactions of all rules count as
+     * equally fast. A rule with no model of its rate has the one term
+     * `"no rate model"` with the value 0.
      */
     score: number;
     /** The terms of the score, for example `{ factor: "steric hindrance", value: -0.78 }`. */
@@ -610,6 +616,24 @@ export interface Predicted {
   }[];
   /** Whether there are more than 20 predictions. Only the first 20 are listed. */
   truncated: boolean;
+  /**
+   * The rules that match the molecules but need a reagent that the flask
+   * does not have. `asReagents` has the indices in `molecules` of the
+   * molecules that meet a need if they are given as reagents.
+   */
+  unmet: { rule: string; needs: string[]; asReagents: number[] }[];
+  /**
+   * The indices in `reagents` of the reagents with no role. Such a reagent
+   * selects no rule and does not react: give a reactant such as HBr or Br2
+   * in `molecules`.
+   */
+  inertReagents: number[];
+  /**
+   * The reagents that a rule consumes as a reactant if they are given in
+   * `molecules`, such as HBr for the addition of HBr. `reagent` is the
+   * index in `reagents`.
+   */
+  reactantReagents: { reagent: number; rules: string[] }[];
 }
 
 /** The synthesis routes to a target molecule. */

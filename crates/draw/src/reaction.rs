@@ -2,7 +2,7 @@
 //! `reactions` feature adds this module.
 
 use mm_layout::Layout;
-use mm_rxn::{Reaction, ReactionCentre, Route, Species};
+use mm_rxn::{Reaction, ReactionCentre, Route, RouteStep, Species};
 
 use crate::{Highlight, Item, Scheme, Step};
 
@@ -138,7 +138,7 @@ struct Chain<'a> {
 fn chain<'a>(
     route: &'a Route,
     drawn: Layout<'a>,
-    label: &impl Fn(&Reaction) -> StepLabel<'a>,
+    label: &impl Fn(&RouteStep) -> StepLabel<'a>,
 ) -> Chain<'a> {
     let Route::Made { by, from, .. } = route else {
         return Chain {
@@ -147,12 +147,13 @@ fn chain<'a>(
             branches: Vec::new(),
         };
     };
-    let centre = by.centre();
-    let product = by
+    let reaction = &by.reaction;
+    let centre = reaction.centre();
+    let product = reaction
         .products()
         .iter()
         .find(|species| drawn.coordinates().fits(species.molecule()));
-    let mut reactants: Vec<(&'a Route, Layout<'a>)> = by
+    let mut reactants: Vec<(&'a Route, Layout<'a>)> = reaction
         .reactants()
         .iter()
         .zip(from)
@@ -215,7 +216,8 @@ fn chain<'a>(
 
 /// Returns the schemes of `route`: first one scheme for each branch that
 /// makes a reactant, then the scheme of the main chain, which ends at the
-/// target. `label` gives the reagents and the conditions of each reaction.
+/// target. `label` gives the reagents and the conditions of each step, for
+/// example from the label of the step.
 ///
 /// The main chain follows the reactant with the deepest route, and of
 /// those the reactant with the most atoms. Each other reactant is drawn
@@ -223,7 +225,7 @@ fn chain<'a>(
 /// separate branch. Each reactant has the orientation of the product.
 pub fn route_schemes<'a>(
     route: &'a Route,
-    label: impl Fn(&Reaction) -> StepLabel<'a>,
+    label: impl Fn(&RouteStep) -> StepLabel<'a>,
 ) -> Vec<Scheme<'a>> {
     let Chain {
         start,

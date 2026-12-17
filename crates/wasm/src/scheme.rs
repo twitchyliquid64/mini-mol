@@ -1,7 +1,7 @@
 //! Drawings of reactions and synthesis routes as reaction schemes in SVG.
 
 use mm_draw::{SchemeStyle, StepLabel, SvgStyle};
-use mm_rxn::{Reaction, Route};
+use mm_rxn::{Reaction, Route, RouteStep};
 
 /// Returns the style of a scheme on the page: no background, so that the
 /// page background is visible behind it, and rows of at most `max_width`.
@@ -23,10 +23,10 @@ pub(crate) fn reaction_svg(reaction: &Reaction) -> String {
 
 /// Draws `route` as reaction schemes ([`mm_draw::route_schemes`]), in rows
 /// of at most 900 units. `label` gives the reagents and the conditions of
-/// a reaction.
+/// a step.
 pub(crate) fn route_svgs<'a>(
     route: &'a Route,
-    label: impl Fn(&Reaction) -> StepLabel<'a>,
+    label: impl Fn(&RouteStep) -> StepLabel<'a>,
 ) -> Vec<String> {
     let style = style(Some(900.0));
     mm_draw::route_schemes(route, label)

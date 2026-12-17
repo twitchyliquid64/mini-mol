@@ -1,11 +1,8 @@
 //! [`NamedSteps`]: the retrosynthetic steps of the named reactions, for the
 //! route search of `mm-rxn`.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use mm_core::CheckedMolecule;
-use mm_rxn::{Reaction, StepSource, Transform};
+use mm_rxn::{RouteStep, StepSource, Transform};
 
 use crate::named::{NAMED_REACTIONS, NamedReaction};
 
@@ -13,13 +10,10 @@ use crate::named::{NAMED_REACTIONS, NamedReaction};
 /// [`mm_rxn::routes_with_cost`]. A step is the retrosynthetic transform of
 /// a named reaction applied to a molecule.
 ///
-/// The source records the named reaction of each step that it gives.
-/// [`name_of`](Self::name_of) returns it for a reaction of a route. Use
-/// the source with [`PredictedCost`](crate::PredictedCost) to rank the
-/// routes by the predicted share of each step.
-///
-/// The record uses a [`RefCell`], so the source is not [`Sync`]. Make one
-/// source for each search.
+/// The label of each step is the [`name`](NamedReaction::name) of its named
+/// reaction. [`NamedReaction::by_name`] returns the named reaction of a
+/// label. [`PredictedCost`](crate::PredictedCost) uses the label to predict
+/// the step with the forward rule of the same named reaction.
 ///
 /// ```
 /// use mm_parse::smiles;
@@ -28,23 +22,18 @@ use crate::named::{NAMED_REACTIONS, NamedReaction};
 ///
 /// let target = smiles::molecule("CC(=O)NCc1ccccc1").unwrap();
 /// let stock = [smiles::molecule("CC(=O)O").unwrap(), smiles::molecule("NCc1ccccc1").unwrap()];
-/// let steps = NamedSteps::new();
 /// let found = mm_rxn::routes_with_cost(
 ///     &target,
-///     &steps,
+///     &NamedSteps::new(),
 ///     &PredictedCost::standard(),
 ///     &Stock::from_molecules(&stock),
 ///     RouteOptions::default(),
 /// );
-/// let reaction = found[0].reactions()[0];
-/// assert_eq!(steps.name_of(reaction).map(|named| named.name), Some("amide coupling"));
+/// assert_eq!(found[0].steps()[0].label(), Some("amide coupling"));
 /// ```
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct NamedSteps {
     transforms: Vec<(&'static NamedReaction, Transform)>,
-    /// The named reaction of each step given so far, by the canonical
-    /// reaction SMILES of the step.
-    made_by: RefCell<HashMap<String, &'static NamedReaction>>,
 }
 
 impl NamedSteps {
@@ -55,19 +44,7 @@ impl NamedSteps {
             .iter()
             .filter_map(|named| Some((named, named.retro_transform()?)))
             .collect();
-        NamedSteps {
-            transforms,
-            made_by: RefCell::new(HashMap::new()),
-        }
-    }
-
-    /// Returns the named reaction that gave `reaction`, or `None` if this
-    /// source did not give it.
-    pub fn name_of(&self, reaction: &Reaction) -> Option<&'static NamedReaction> {
-        self.made_by
-            .borrow()
-            .get(&reaction.to_canonical_smiles())
-            .copied()
+        NamedSteps { transforms }
     }
 }
 
@@ -79,23 +56,16 @@ impl Default for NamedSteps {
 }
 
 impl StepSource for NamedSteps {
-    fn steps(&self, product: &CheckedMolecule) -> Vec<Reaction> {
-        let steps: Vec<(&'static NamedReaction, Reaction)> = self
-            .transforms
+    fn steps(&self, product: &CheckedMolecule) -> Vec<RouteStep> {
+        self.transforms
             .iter()
             .flat_map(|(named, transform)| {
                 transform
                     .run(&[product])
                     .expect("each retrosynthetic transform has one reactant template")
-                    .map(move |outcome| (*named, outcome.into_reaction().reversed()))
-            })
-            .collect();
-        let mut made_by = self.made_by.borrow_mut();
-        steps
-            .into_iter()
-            .map(|(named, reaction)| {
-                made_by.insert(reaction.to_canonical_smiles(), named);
-                reaction
+                    .map(|outcome| {
+                        RouteStep::labelled(outcome.into_reaction().reversed(), named.name)
+                    })
             })
             .collect()
     }

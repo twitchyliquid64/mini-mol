@@ -1002,7 +1002,7 @@ let read = |input: &str| smiles::molecule(input).unwrap();
 // than the one on the CH, so it reacts faster.
 let (diamine, acid) = (read("NCC(C)N"), read("CC(=O)O"));
 let flask = Flask::new([&diamine, &acid], []);
-let found = predict(&flask, RuleSet::standard(), PredictOptions::default());
+let found = predict(&flask, RuleSet::standard(), PredictOptions::default()).predictions;
 assert_eq!(found.len(), 2);
 assert_eq!(found[0].rule, "amide coupling");
 assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CC(=O)NCC(C)N");
@@ -1016,9 +1016,16 @@ assert!(found[1].terms.iter().any(|term| term.factor.name() == "steric hindrance
 let keto_ester = read("CCOC(=O)CCC(C)=O");
 let borohydride = read("[BH4-].[Na+]");
 let flask = Flask::new([&keto_ester], [&borohydride]);
-let found = predict(&flask, RuleSet::standard(), PredictOptions::default());
+let found = predict(&flask, RuleSet::standard(), PredictOptions::default()).predictions;
 assert_eq!(found.len(), 1);
 assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CCOC(=O)CCC(C)O");
+
+// NaBH4 among the molecules, not the reagents: the reduction does not run,
+// and the result says which molecule is the missing reagent.
+let flask = Flask::new([&keto_ester, &borohydride], []);
+let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
+assert!(predicted.predictions.is_empty());
+assert_eq!(predicted.unmet[0].as_reagents, [1]);
 ```
 
 ### Drawing

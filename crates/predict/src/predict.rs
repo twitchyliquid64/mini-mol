@@ -7,12 +7,20 @@ use mm_core::CheckedMolecule;
 use mm_react::{ReagentRole, reagent};
 use mm_rxn::Reaction;
 
-use crate::rule::Rule;
+use crate::rule::{Need, Rule};
 use crate::rules::RuleSet;
 use crate::score::{Perceived, Term, terms};
 use crate::share::Share;
 
 /// The contents of a flask: the molecules that can react and the reagents.
+///
+/// A molecule is a reactant: a rule can consume it. A reagent selects the
+/// rules that run by its roles ([`mm_react::reagent`]), such as a hydride
+/// donor for a reduction, and is not consumed. A reactant that has no
+/// role, such as HBr, Br₂ or an alkoxide, is a molecule. [`predict`]
+/// reports a reagent with no role and a rule that needs a reagent that
+/// the flask does not have, so a molecule in the wrong list is visible in
+/// [`Predicted`].
 ///
 /// The flask has no conditions, such as the solvent or the temperature,
 /// because no rule uses them.
@@ -47,14 +55,72 @@ pub struct Prediction {
     /// The name of the rule that gives the reaction.
     pub rule: &'static str,
     /// The sum of the terms: an estimate of the log₁₀ of the rate of the
-    /// reaction relative to the reaction of the same rule on its reference
-    /// sites. The crate documentation describes the scale.
+    /// reaction. All rules have one scale: each term is 0 at the reference
+    /// site of its factor, and the model treats the reference reactions of
+    /// all rules as equally fast. So the scores of two rules can be
+    /// compared. The crate documentation describes the scale.
     pub score: f64,
-    /// The fraction of the product that this outcome gives:
-    /// `10^score / Σ 10^score` over the outcomes of the flask.
+    /// The fraction of the product that this outcome gives among the
+    /// outcomes that the rules give: `10^score / Σ 10^score` over the
+    /// outcomes of the flask. It is not a yield. A share of 1 means that
+    /// no other rule applies to the flask, not that the reaction is
+    /// complete.
     pub share: Share,
     /// The terms of the score.
     pub terms: Vec<Term>,
+}
+
+/// The result of [`predict`]: the predictions, and the reasons that other
+/// rules did not run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Predicted {
+    /// The possible outcomes, in order of share, the largest first.
+    pub predictions: Vec<Prediction>,
+    /// The rules whose reactant templates match the molecules of the
+    /// flask but which did not run, because no reagent of the flask meets
+    /// one of their needs. In the order of the rules.
+    pub unmet: Vec<UnmetRule>,
+    /// The indices in [`Flask::reagents`] of the reagents with no role.
+    /// Such a reagent selects no rule and does not react. A reactant that
+    /// a reaction consumes, such as HBr or Br₂, belongs in
+    /// [`Flask::molecules`].
+    pub inert_reagents: Vec<usize>,
+    /// The reagents that a rule that runs consumes as a reactant if the
+    /// reagent is one of the molecules. A reagent does not react, so these
+    /// outcomes are not in `predictions`. In the order of the reagents.
+    pub reactant_reagents: Vec<ReactantReagent>,
+}
+
+/// A reagent of a flask that a rule consumes as a reactant if the reagent
+/// is one of the molecules of the flask, such as HBr for the addition of
+/// HBr.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReactantReagent {
+    /// The index of the reagent in [`Flask::reagents`].
+    pub reagent: usize,
+    /// The names of the rules, in the order of the rules.
+    pub rules: Vec<&'static str>,
+}
+
+impl Predicted {
+    /// Returns `true` if there are no predictions.
+    pub fn is_empty(&self) -> bool {
+        self.predictions.is_empty()
+    }
+}
+
+/// A rule whose reactant templates match the molecules of a flask, but
+/// which needs a reagent that the flask does not have.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnmetRule {
+    /// The name of the rule.
+    pub rule: &'static str,
+    /// The needs that no reagent of the flask meets.
+    pub needs: Vec<Need>,
+    /// The indices in [`Flask::molecules`] of the molecules that meet one
+    /// of `needs` as a reagent. Give such a molecule as a reagent for the
+    /// rule to run.
+    pub as_reagents: Vec<usize>,
 }
 
 /// The options of [`predict`].
@@ -83,6 +149,10 @@ impl Default for PredictOptions {
 /// the same reaction, the outcome with the higher score is kept. Outcomes
 /// with equal scores are in the order of their [`Reaction::key`].
 ///
+/// The result also lists each rule that matches the molecules but needs a
+/// reagent that the flask does not have ([`Predicted::unmet`]), and each
+/// reagent with no role ([`Predicted::inert_reagents`]).
+///
 /// ```
 /// use mm_parse::smiles;
 /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
@@ -92,23 +162,78 @@ impl Default for PredictOptions {
 /// let diamine = smiles::molecule("NCC(C)N").unwrap();
 /// let acid = smiles::molecule("CC(=O)O").unwrap();
 /// let flask = Flask::new([&diamine, &acid], []);
-/// let predictions = predict(&flask, RuleSet::standard(), PredictOptions::default());
-/// let first = &predictions[0];
+/// let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
+/// let first = &predicted.predictions[0];
 /// assert_eq!(first.rule, "amide coupling");
 /// let product = smiles::write_canonical(first.reaction.products()[0].molecule());
 /// assert_eq!(product, smiles::write_canonical(&smiles::molecule("CC(=O)NCC(C)N").unwrap()));
 /// assert!(first.share.value() > 0.5);
+///
+/// // Sodium borohydride in the molecules and not in the reagents: the
+/// // reduction does not run, and the result says why.
+/// let acetone = smiles::molecule("CC(C)=O").unwrap();
+/// let borohydride = smiles::molecule("[Na+].[BH4-]").unwrap();
+/// let flask = Flask::new([&acetone, &borohydride], []);
+/// let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
+/// let unmet = &predicted.unmet[0];
+/// assert_eq!(unmet.rule, "carbonyl reduction");
+/// assert_eq!(unmet.as_reagents, [1]);
 /// ```
-pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> Vec<Prediction> {
-    let roles: Vec<ReagentRole> = flask
+pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> Predicted {
+    let roles_of = |molecule: &CheckedMolecule| reagent(molecule).roles().to_vec();
+    let each_reagent: Vec<Vec<ReagentRole>> = flask
         .reagents
         .iter()
-        .flat_map(|&molecule| reagent(molecule).roles().to_vec())
+        .map(|&molecule| roles_of(molecule))
         .collect();
-    let perceived = Perceived::of(&flask.molecules, &roles);
-    let found: Vec<Prediction> = rules
+    let roles: Vec<ReagentRole> = each_reagent.iter().flatten().copied().collect();
+    let inert_reagents = each_reagent
         .iter()
-        .filter(|rule| rule.requires().met_by(&roles))
+        .enumerate()
+        .filter(|(_, roles)| roles.is_empty())
+        .map(|(index, _)| index)
+        .collect();
+    let (runs, unmet): (Vec<&Rule>, Vec<&Rule>) = rules
+        .iter()
+        .partition(|rule| rule.requires().met_by(&roles));
+    let unmet = unmet
+        .into_iter()
+        .filter(|rule| {
+            rule.forward()
+                .run_unordered(&flask.molecules)
+                .next()
+                .is_some()
+        })
+        .map(|rule| {
+            let needs: Vec<Need> = rule
+                .requires()
+                .reagents
+                .iter()
+                .copied()
+                .filter(|need| !roles.iter().any(|&role| need.met_by(role)))
+                .collect();
+            let as_reagents = flask
+                .molecules
+                .iter()
+                .enumerate()
+                .filter(|(_, molecule)| {
+                    roles_of(molecule)
+                        .into_iter()
+                        .any(|role| needs.iter().any(|need| need.met_by(role)))
+                })
+                .map(|(index, _)| index)
+                .collect();
+            UnmetRule {
+                rule: rule.name(),
+                needs,
+                as_reagents,
+            }
+        })
+        .collect();
+    let reactant_reagents = reactant_reagents(flask, &runs);
+    let perceived = Perceived::of(&flask.molecules, &roles);
+    let found: Vec<Prediction> = runs
+        .into_iter()
         .flat_map(|rule| outcomes(rule, &flask.molecules, &perceived))
         .collect();
     // Sort by score, the highest first, so that the first outcome of each
@@ -134,7 +259,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
     let top = found.first().map_or(0.0, |best| best.score);
     let weights: Vec<f64> = found.iter().map(|p| 10f64.powf(p.score - top)).collect();
     let total: f64 = weights.iter().sum();
-    found
+    let predictions = found
         .into_iter()
         .zip(weights)
         .map(|(prediction, weight)| Prediction {
@@ -142,6 +267,50 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
             ..prediction
         })
         .filter(|prediction| prediction.share >= options.min_share)
+        .collect();
+    Predicted {
+        predictions,
+        unmet,
+        inert_reagents,
+        reactant_reagents,
+    }
+}
+
+/// Returns each reagent of `flask` that one of `rules` consumes as a
+/// reactant if the reagent is one of the molecules. Such a rule gives an
+/// outcome with the reagent that it does not give without it.
+fn reactant_reagents(flask: &Flask<'_>, rules: &[&Rule]) -> Vec<ReactantReagent> {
+    if flask.reagents.is_empty() {
+        return Vec::new();
+    }
+    let keys = |molecules: &[&CheckedMolecule], rule: &Rule| -> HashSet<String> {
+        rule.forward()
+            .run_unordered(molecules)
+            .map(|outcome| outcome.reaction().key())
+            .collect()
+    };
+    let without: Vec<HashSet<String>> = rules
+        .iter()
+        .map(|rule| keys(&flask.molecules, rule))
+        .collect();
+    flask
+        .reagents
+        .iter()
+        .enumerate()
+        .filter_map(|(index, &reagent)| {
+            let with: Vec<&CheckedMolecule> =
+                flask.molecules.iter().copied().chain([reagent]).collect();
+            let consuming: Vec<&'static str> = rules
+                .iter()
+                .zip(&without)
+                .filter(|(rule, without)| !keys(&with, rule).is_subset(without))
+                .map(|(rule, _)| rule.name())
+                .collect();
+            (!consuming.is_empty()).then_some(ReactantReagent {
+                reagent: index,
+                rules: consuming,
+            })
+        })
         .collect()
 }
 

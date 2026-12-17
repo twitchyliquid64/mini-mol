@@ -6,7 +6,10 @@
 //! [`predict`] runs each rule whose reagents are in the [`Flask`]. A rule
 //! can use the molecules of the flask in any order. [`predict`] scores
 //! each outcome with the facts of [`mm_react`], and returns the outcomes
-//! in order of share.
+//! in order of share. Its result, [`Predicted`], also lists the rules that
+//! match the molecules but need a reagent that the flask does not have,
+//! and the reagents with no role. A molecule given as a reagent, or a
+//! reagent given as a molecule, therefore shows in the result.
 //!
 //! # The score
 //!
@@ -15,12 +18,18 @@
 //! The share of an outcome is `10^score / Σ 10^score` over all outcomes of
 //! the flask.
 //!
+//! The share is not a yield. It is a fraction among the outcomes that the
+//! rules give. A share of 1 means that no other rule applies to the
+//! flask, not that the reaction is complete or that no side reaction
+//! occurs.
+//!
 //! All rules have one scale. Each term is 0 at a reference site, for
 //! example the nitrogen of propylamine for a nucleophile and the C=O of
 //! acetone with sodium borohydride for a reduction. A rule on its
 //! reference sites, with its usual reagents, therefore has the score 0.
-//! A rule with no terms also has the score 0, so the model treats it as
-//! equally fast as the reference reaction of a scored rule.
+//! The model treats the reference reactions of all rules as equally fast.
+//! This is an assumption, and it is the least certain part of a
+//! comparison between two rules.
 //!
 //! - The nucleophile term is the estimate of Mayr's N that the site score
 //!   of [`mm_react::reactive_sites`] gives, times a typical sensitivity
@@ -53,8 +62,10 @@
 //!   and a term for a strong hydride donor such as LiAlH₄. The term gives
 //!   the reduction of ethyl acetate with LiAlH₄ the score 0.
 //!
-//! A rule with [`Sites::Unscored`] has no terms, so its outcomes have the
-//! score 0. The values of the terms give the textbook order of the cases
+//! A rule with [`Sites::Unscored`] has no model of its rate. Its outcomes
+//! have one term, [`Factor::NoRateModel`], with the value 0, so they have
+//! the score 0: as fast as the reference reaction of a scored rule. The
+//! term shows this assumption in the reasons of the prediction. The values of the terms give the textbook order of the cases
 //! in `tests/data/cases.tsv`. They are not fitted. `tests/uspto.rs`
 //! measures them on a sample of reactions from patents.
 //!
@@ -82,9 +93,11 @@ mod score;
 mod share;
 mod steps;
 
-pub use cost::PredictedCost;
+pub use cost::{PredictedCost, Unpredicted};
 pub use named::{NAMED_REACTIONS, NamedReaction, Reagent};
-pub use predict::{Flask, PredictOptions, Prediction, predict};
+pub use predict::{
+    Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
+};
 pub use rule::{Need, Requirements, Rule, RuleError, Sites};
 pub use rules::RuleSet;
 pub use score::{Factor, Term};
