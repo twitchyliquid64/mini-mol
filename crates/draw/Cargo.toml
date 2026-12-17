@@ -11,6 +11,12 @@ publish.workspace = true
 mm-core.workspace = true
 mm-layout.workspace = true
 mm-space.workspace = true
+mm-react = { workspace = true, optional = true }
+mm-rxn = { workspace = true, optional = true }
+
+[features]
+# The schemes of the reactions and routes of mm-rxn.
+reactions = ["dep:mm-react", "dep:mm-rxn"]
 
 [dev-dependencies]
 mm-parse.workspace = true

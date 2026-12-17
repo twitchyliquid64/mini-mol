@@ -10,11 +10,11 @@ use mm_parse::smiles;
 use mm_predict::{NAMED_REACTIONS, NamedSteps, PredictedCost};
 use mm_rxn::{Reaction, Route, RouteOptions, Stock};
 
+use mm_draw::{Item, StepLabel};
+
 use crate::Json;
 use crate::report::{plain_error, smiles_lines};
-use mm_draw::Item;
-
-use crate::scheme::{self, Label};
+use crate::scheme;
 
 /// The largest number of routes that [`route`] returns.
 pub const MAX_ROUTES: usize = 10;
@@ -58,12 +58,9 @@ fn route_json(
     drawn: Option<&HashMap<&'static str, Molecule>>,
 ) -> Json {
     let label = |reaction: &Reaction| {
-        steps.name_of(reaction).map_or(
-            Label {
-                above: Vec::new(),
-                conditions: String::new(),
-            },
-            |named| Label {
+        steps
+            .name_of(reaction)
+            .map_or_else(StepLabel::default, |named| StepLabel {
                 above: named
                     .reagents
                     .iter()
@@ -74,9 +71,11 @@ fn route_json(
                         )
                     })
                     .collect(),
-                conditions: named.conditions.to_owned(),
-            },
-        )
+                below: (!named.conditions.is_empty())
+                    .then(|| named.conditions.to_owned())
+                    .into_iter()
+                    .collect(),
+            })
     };
     let reactions = route.reactions().into_iter().map(|reaction| {
         Json::object([
@@ -95,7 +94,7 @@ fn route_json(
             "starting",
             Json::array(route.starting_molecules().into_iter().map(key)),
         ),
-        ("schemes", Json::array(scheme::route_svgs(route, &label))),
+        ("schemes", Json::array(scheme::route_svgs(route, label))),
     ])
 }
 

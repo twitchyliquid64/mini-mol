@@ -81,6 +81,8 @@
 mod bond;
 mod label;
 mod model;
+#[cfg(feature = "reactions")]
+mod reaction;
 mod scene;
 mod scheme;
 mod svg;
@@ -91,6 +93,8 @@ use mm_layout::Layout;
 use mm_space::Conformer;
 
 pub use model::{ModelStyle, Paint, Rgb};
+#[cfg(feature = "reactions")]
+pub use reaction::{StepLabel, reaction_scheme, route_schemes};
 pub use scheme::{Item, Scheme, SchemeStyle, Step};
 
 /// The atoms and bonds of a molecule that get a coloured background in a
@@ -191,6 +195,9 @@ pub fn svg_with(layout: &Layout<'_>, style: &SvgStyle) -> String {
 /// text below it are centred on it. Each molecule keeps the orientation of
 /// its layout. [`Layout::aligned_to`] turns a product to the orientation
 /// of its reactant.
+///
+/// With the `reactions` feature, `reaction_scheme` and `route_schemes`
+/// make the scheme of a reaction or a synthesis route of `mm-rxn`.
 pub fn scheme_svg(scheme: &Scheme<'_>) -> String {
     scheme_svg_with(scheme, &SchemeStyle::default())
 }

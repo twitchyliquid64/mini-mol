@@ -1,0 +1,240 @@
+//! The schemes of reactions and synthesis routes of `mm-rxn`. The
+//! `reactions` feature adds this module.
+
+use mm_layout::Layout;
+use mm_rxn::{Reaction, ReactionCentre, Route, Species};
+
+use crate::{Highlight, Item, Scheme, Step};
+
+/// Returns the atoms and bonds of `species` that are in the reaction
+/// centre.
+fn highlight(species: &Species, centre: &ReactionCentre) -> Highlight {
+    let atoms = centre
+        .atoms()
+        .iter()
+        .filter_map(|&map| species.atom_with(map))
+        .collect();
+    let bonds = centre
+        .bonds()
+        .iter()
+        .filter_map(|&((first, second), _)| {
+            let (a, b) = (species.atom_with(first)?, species.atom_with(second)?);
+            species.molecule().bond_between(a, b).map(|bond| bond.id())
+        })
+        .collect();
+    Highlight { atoms, bonds }
+}
+
+/// Returns the atoms of `species` that have an atom map in `reference`,
+/// each with the position of the atom of `reference` that has the same
+/// atom map.
+fn targets(
+    species: &Species,
+    reference: &Species,
+    drawn: &Layout<'_>,
+) -> Vec<(mm_core::AtomId, mm_layout::Point)> {
+    species
+        .molecule()
+        .atoms()
+        .filter_map(|atom| {
+            let map = species.map(atom.id())?;
+            let other = reference.atom_with(map)?;
+            Some((atom.id(), drawn.position(other)))
+        })
+        .collect()
+}
+
+/// Returns the item for an agent: its name if it is a named reagent, or
+/// else its drawing.
+fn agent(species: &Species) -> Item<'_> {
+    let molecule = species.molecule();
+    mm_react::reagent(molecule).known().map_or_else(
+        || Item::molecule(mm_layout::layout(molecule)),
+        |known| Item::Text(known.name().to_owned()),
+    )
+}
+
+/// Returns the scheme of `reaction`: one step. The agents are above the
+/// arrow. A named reagent ([`mm_react::reagent`]) is written as its name,
+/// and each other agent is drawn. Each product has the orientation of the
+/// reactant with which it shares the most atom maps. The atoms and bonds
+/// of the reaction centre are highlighted on both sides.
+///
+/// ```
+/// use mm_draw::{SchemeStyle, reaction_scheme, scheme_svg_with};
+///
+/// let reaction = mm_rxn::Reaction::parse("[CH3:1][OH:2]>>[CH3:1][Br:3]").unwrap();
+/// let svg = scheme_svg_with(&reaction_scheme(&reaction), &SchemeStyle::default());
+/// assert!(svg.contains(">Br</text>"));
+/// ```
+pub fn reaction_scheme(reaction: &Reaction) -> Scheme<'_> {
+    let centre = reaction.centre();
+    let reactants: Vec<(&Species, Layout<'_>)> = reaction
+        .reactants()
+        .iter()
+        .map(|species| (species, mm_layout::layout(species.molecule())))
+        .collect();
+    let products = reaction.products().iter().map(|product| {
+        let own = mm_layout::layout(product.molecule());
+        let best = reactants
+            .iter()
+            .map(|(reactant, drawn)| targets(product, reactant, drawn))
+            .max_by_key(Vec::len)
+            .unwrap_or_default();
+        Item::Molecule {
+            layout: own.aligned_to(best),
+            highlight: highlight(product, &centre),
+        }
+    });
+    let products: Vec<Item<'_>> = products.collect();
+    let start = reactants
+        .iter()
+        .map(|(species, drawn)| Item::Molecule {
+            layout: drawn.clone(),
+            highlight: highlight(species, &centre),
+        })
+        .collect();
+    Scheme {
+        start,
+        steps: vec![Step {
+            above: reaction.agents().iter().map(agent).collect(),
+            below: Vec::new(),
+            to: products,
+        }],
+    }
+}
+
+/// The items around the arrow of one step of a route, other than the
+/// reactants that the scheme draws.
+#[derive(Debug, Clone, Default)]
+pub struct StepLabel<'a> {
+    /// The reagents, above the arrow, as names or as drawings.
+    pub above: Vec<Item<'a>>,
+    /// The conditions, such as the solvent and the temperature. Each
+    /// string is one line below the arrow.
+    pub below: Vec<String>,
+}
+
+/// A part of a route drawn as a chain of steps: the item it starts from,
+/// the steps, and the schemes of the reactants that the route makes in
+/// other branches.
+struct Chain<'a> {
+    start: Item<'a>,
+    steps: Vec<Step<'a>>,
+    branches: Vec<Scheme<'a>>,
+}
+
+/// Returns the chain of `route`, with its product drawn at the positions
+/// of `drawn`. `label` gives the reagents and conditions of a reaction.
+///
+/// The main chain follows the reactant with the deepest route, and of
+/// those the reactant with the most atoms. Each other reactant is drawn
+/// above the arrow. If the route makes that reactant, its route is a
+/// separate branch.
+///
+/// Each reactant is drawn in the orientation of the product. The route
+/// search makes the molecule of a route from the molecule of the reactant
+/// of the step, so the two have the same atoms in the same order.
+fn chain<'a>(
+    route: &'a Route,
+    drawn: Layout<'a>,
+    label: &impl Fn(&Reaction) -> StepLabel<'a>,
+) -> Chain<'a> {
+    let Route::Made { by, from, .. } = route else {
+        return Chain {
+            start: Item::molecule(drawn),
+            steps: Vec::new(),
+            branches: Vec::new(),
+        };
+    };
+    let centre = by.centre();
+    let product = by
+        .products()
+        .iter()
+        .find(|species| drawn.coordinates().fits(species.molecule()));
+    let mut reactants: Vec<(&'a Route, Layout<'a>)> = by
+        .reactants()
+        .iter()
+        .zip(from)
+        .map(|(species, sub)| {
+            let own = mm_layout::layout(sub.product());
+            let aligned = match product {
+                Some(product) => own.aligned_to(targets(species, product, &drawn)),
+                None => own,
+            };
+            (sub, aligned)
+        })
+        .collect();
+    let main = reactants
+        .iter()
+        .enumerate()
+        .max_by_key(|(index, (sub, _))| {
+            (sub.depth(), sub.product().len(), std::cmp::Reverse(*index))
+        })
+        .map(|(index, _)| index)
+        .expect("the route search uses only steps with a reactant");
+    let (main_route, main_drawn) = reactants.remove(main);
+    let Chain {
+        start,
+        mut steps,
+        branches: main_branches,
+    } = chain(main_route, main_drawn, label);
+    let mut branches = Vec::new();
+    let mut above = Vec::new();
+    for (sub, other) in reactants {
+        if matches!(sub, Route::Made { .. }) {
+            let branch = chain(sub, other.clone(), label);
+            branches.extend(branch.branches);
+            branches.push(Scheme {
+                start: vec![branch.start],
+                steps: branch.steps,
+            });
+        }
+        above.push(Item::molecule(other));
+    }
+    branches.extend(main_branches);
+    let StepLabel {
+        above: reagents,
+        below,
+    } = label(by);
+    let highlight = product.map_or_else(Highlight::default, |product| highlight(product, &centre));
+    steps.push(Step {
+        above: above.into_iter().chain(reagents).collect(),
+        below,
+        to: vec![Item::Molecule {
+            layout: drawn,
+            highlight,
+        }],
+    });
+    Chain {
+        start,
+        steps,
+        branches,
+    }
+}
+
+/// Returns the schemes of `route`: first one scheme for each branch that
+/// makes a reactant, then the scheme of the main chain, which ends at the
+/// target. `label` gives the reagents and the conditions of each reaction.
+///
+/// The main chain follows the reactant with the deepest route, and of
+/// those the reactant with the most atoms. Each other reactant is drawn
+/// above the arrow. If the route makes that reactant, its route is a
+/// separate branch. Each reactant has the orientation of the product.
+pub fn route_schemes<'a>(
+    route: &'a Route,
+    label: impl Fn(&Reaction) -> StepLabel<'a>,
+) -> Vec<Scheme<'a>> {
+    let Chain {
+        start,
+        steps,
+        branches,
+    } = chain(route, mm_layout::layout(route.product()), &label);
+    branches
+        .into_iter()
+        .chain([Scheme {
+            start: vec![start],
+            steps,
+        }])
+        .collect()
+}
