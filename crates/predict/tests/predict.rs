@@ -303,3 +303,22 @@ fn a_reagent_with_no_role_is_named() {
     assert!(found.reactant_reagents.is_empty());
     assert!(!found.is_empty());
 }
+
+#[test]
+fn the_counterions_and_the_leaving_group_are_products() {
+    let found = run(&["CCCBr", "CC[O-].[Na+]"], &[]);
+    let substitution = found.iter().find(|p| p.rule == "SN2 substitution").unwrap();
+    let mut products: Vec<String> = substitution
+        .reaction
+        .products()
+        .iter()
+        .map(|s| smiles::write_canonical(s.molecule()))
+        .collect();
+    products.sort();
+    let mut expected: Vec<String> = ["CCCOCC", "[Br-]", "[Na+]"]
+        .iter()
+        .map(|input| canonical(input))
+        .collect();
+    expected.sort();
+    assert_eq!(products, expected);
+}

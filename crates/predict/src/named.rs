@@ -350,7 +350,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "SN2 substitution",
-        forward: "[CX4:1][Cl,Br,I].[O-,S-,N-,C-:2]>>[C:1]-[+0:2]",
+        forward: "[CX4:1][Cl,Br,I:3].[O-,S-,N-,C-:2]>>[C:1]-[+0:2].[-:3]",
         retro: None,
         needs: &[],
         sites: Sites::Substitution {
@@ -362,8 +362,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "E2 elimination",
-        forward: "[CX4;!H0:3][CX4:1][Cl,Br,I].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]\
-                  >>[C:3]=[C:1].[+0:2]",
+        forward: "[CX4;!H0:3][CX4:1][Cl,Br,I:4].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]\
+                  >>[C:3]=[C:1].[+0:2].[-:4]",
         retro: None,
         needs: &[],
         sites: Sites::Elimination {

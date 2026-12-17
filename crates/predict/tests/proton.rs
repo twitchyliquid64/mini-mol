@@ -59,7 +59,10 @@ fn an_acid_and_hydrogen_carbonate_give_carbon_dioxide_and_water() {
         panic!("not one prediction: {found:?}")
     };
     assert_eq!(only.rule, PROTON_TRANSFER);
-    assert_eq!(products(only), canonical(&["CC(=O)[O-]", "O=C=O", "O"]));
+    assert_eq!(
+        products(only),
+        canonical(&["CC(=O)[O-]", "O=C=O", "O", "[Na+]"])
+    );
 }
 
 #[test]
@@ -78,7 +81,7 @@ fn an_ammonium_ion_gives_its_hydrogen_to_hydroxide() {
     let [only] = &found[..] else {
         panic!("not one prediction: {found:?}")
     };
-    assert_eq!(products(only), canonical(&["CCN", "O"]));
+    assert_eq!(products(only), canonical(&["CCN", "O", "[Cl-]", "[Na+]"]));
 }
 
 #[test]
@@ -87,7 +90,10 @@ fn a_carbonate_removes_the_hydrogen_of_a_phenol() {
     let [only] = &transfers(&found)[..] else {
         panic!("not one proton transfer: {found:?}")
     };
-    assert_eq!(products(only), canonical(&["[O-]c1ccccc1", "OC(=O)[O-]"]));
+    assert_eq!(
+        products(only),
+        canonical(&["[O-]c1ccccc1", "OC(=O)[O-]", "[K+]"])
+    );
 }
 
 #[test]

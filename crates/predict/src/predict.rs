@@ -3,9 +3,10 @@
 
 use std::collections::HashSet;
 
+use mm_algo::components;
 use mm_core::CheckedMolecule;
 use mm_react::{ReagentRole, reagent};
-use mm_rxn::Reaction;
+use mm_rxn::{Reaction, Species};
 
 use crate::rule::{Need, Rule, Sites};
 use crate::rules::RuleSet;
@@ -343,10 +344,68 @@ fn outcomes<'a>(
             let terms = terms(rule.sites(), &outcome, molecules, perceived)?;
             Some(Prediction {
                 score: terms.iter().map(|term| term.value).sum(),
-                reaction: outcome.into_reaction(),
+                reaction: with_spectators(outcome.into_reaction()),
                 rule: rule.name(),
                 share: Share::ZERO,
                 terms,
             })
         })
+}
+
+/// Returns `reaction` with the spectator ions of its reactants added to its
+/// products.
+///
+/// A transform keeps only the components of the result that have a product
+/// template atom. A counterion that the reaction does not change, such as
+/// the sodium of sodium hydrogen carbonate, is therefore not a product. A
+/// spectator ion is a component of a reactant that has a charge and whose
+/// atoms are not in a product. Each one becomes a product with its atom
+/// maps, so the products have the charge of the reactants.
+fn with_spectators(reaction: Reaction) -> Reaction {
+    let in_products: HashSet<_> = reaction
+        .products()
+        .iter()
+        .flat_map(Species::map_numbers)
+        .collect();
+    let spectators: Vec<Species> = reaction
+        .reactants()
+        .iter()
+        .flat_map(|species| {
+            let molecule = species.molecule();
+            components(molecule)
+                .into_iter()
+                .filter(|atoms| {
+                    let charge: i32 = atoms
+                        .iter()
+                        .map(|&atom| i32::from(molecule.atom(atom).charge))
+                        .sum();
+                    charge != 0
+                        && atoms.iter().all(|&atom| {
+                            species
+                                .map(atom)
+                                .is_none_or(|map| !in_products.contains(&map))
+                        })
+                })
+                .map(|atoms| {
+                    let maps = atoms.iter().map(|&atom| species.map(atom)).collect();
+                    Species::new(molecule.fragment(&atoms), maps)
+                        .expect("the atoms of a component have distinct map numbers")
+                })
+        })
+        .collect();
+    if spectators.is_empty() {
+        return reaction;
+    }
+    let products = reaction
+        .products()
+        .iter()
+        .cloned()
+        .chain(spectators)
+        .collect();
+    Reaction::new(
+        reaction.reactants().to_vec(),
+        reaction.agents().to_vec(),
+        products,
+    )
+    .expect("a spectator ion has map numbers that no other product has")
 }

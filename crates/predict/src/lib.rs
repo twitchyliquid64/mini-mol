@@ -89,9 +89,15 @@
 //! from an acid of one molecule to a base of another molecule, if the pKa
 //! of the conjugate acid of the base is higher than the pKa of the acid.
 //! A hydrogen carbonate ion that gains a hydrogen gives carbon dioxide and
-//! water. The products are the ions that the transfer forms. A counterion
-//! that the transfer does not change, such as the sodium of sodium
-//! hydrogen carbonate, is not a product.
+//! water.
+//!
+//! # Spectator ions
+//!
+//! A charged component of a reactant that the reaction does not change,
+//! such as the sodium of sodium hydrogen carbonate, is also a product. So
+//! the products of a reaction of ions have the charge of the reactants.
+//! A neutral by-product that the template does not state, such as the
+//! water of an esterification, is not a product.
 //! [`NamedSteps`] gives the retrosynthetic steps of the named reactions to
 //! the route search of `mm-rxn`, and [`PredictedCost`] uses the same rules
 //! to give a cost to each step of a route.

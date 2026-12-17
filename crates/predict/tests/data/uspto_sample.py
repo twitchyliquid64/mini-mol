@@ -69,8 +69,8 @@ RULES = [
     ("hydroboration–oxidation", r"[C:1]=[C:2].[BH3]>>[C:1]-[C:2]-[OH]"),
     ("aromatic bromination", r"[cH:1].[Br:2][Br]>>[c:1]-[Br:2]"),
     ("aromatic nitration", r"[cH:1].[OX2H1][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4]"),
-    ("SN2 substitution", r"[CX4:1][Cl,Br,I].[O-,S-,N-,C-:2]>>[C:1]-[+0:2]"),
-    ("E2 elimination", r"[CX4;!H0:3][CX4:1][Cl,Br,I].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]>>[C:3]=[C:1].[+0:2]"),
+    ("SN2 substitution", r"[CX4:1][Cl,Br,I:3].[O-,S-,N-,C-:2]>>[C:1]-[+0:2].[-:3]"),
+    ("E2 elimination", r"[CX4;!H0:3][CX4:1][Cl,Br,I:4].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]>>[C:3]=[C:1].[+0:2].[-:4]"),
 ]
 
 
