@@ -94,10 +94,23 @@ pub enum Factor {
     PkaDifference,
     /// A proton transfer is a fast equilibrium. By the Curtin–Hammett
     /// principle, a slower reaction that does not go back decides the
-    /// product. The term has the fixed value [`FAST_EQUILIBRIUM`]. It puts
+    /// product. The term has the fixed value −10. It puts
     /// a proton transfer below the outcomes of the other rules, so that a
     /// proton transfer is first only when no other rule applies.
     FastEquilibrium,
+    /// The stability of the carbocation that forms when the OH of an
+    /// alcohol leaves (E1). A tertiary carbocation has the term −2.
+    Carbocation,
+    /// The stability of the radical that forms in a radical halogenation,
+    /// relative to a primary radical, for the halogen of the reaction.
+    RadicalStability,
+    /// The number of hydrogens on the carbon of a radical halogenation,
+    /// relative to a methyl group: log₁₀(n / 3).
+    Hydrogens,
+    /// A radical halogenation needs light or a radical initiator, which the
+    /// flask cannot state. The term has the fixed value −8. It puts a
+    /// radical halogenation below the outcomes of the ionic rules.
+    Light,
     /// The rule has no model of its rate ([`Sites::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
@@ -123,6 +136,10 @@ impl Factor {
             Factor::HydrideDonor => "hydride donor",
             Factor::PkaDifference => "pKa difference",
             Factor::FastEquilibrium => "fast equilibrium",
+            Factor::Carbocation => "carbocation",
+            Factor::RadicalStability => "radical stability",
+            Factor::Hydrogens => "hydrogens",
+            Factor::Light => "light",
             Factor::NoRateModel => "no rate model",
         }
     }
@@ -174,6 +191,11 @@ const NO_ANTI_HYDROGEN: f64 = -6.0;
 /// ([`Factor::FastEquilibrium`]). It is lower than the score of almost every
 /// outcome of the other rules. It is not a rate.
 const FAST_EQUILIBRIUM: f64 = -10.0;
+
+/// The term of a radical halogenation for the light that the chain needs
+/// ([`Factor::Light`]). It is lower than the score of most outcomes of the
+/// ionic rules, and higher than that of a proton transfer.
+const LIGHT: f64 = -8.0;
 
 /// The values of the terms at their reference sites. A term is its value
 /// minus the value at its reference site, so it is 0 at that site.
@@ -310,6 +332,39 @@ pub(crate) fn terms(
             return proton_transfer_terms(perceived, at(acid), at(base));
         }
         Sites::Unscored => vec![term(Factor::NoRateModel, 0.0)],
+        Sites::Dehydration { carbon, beta } => {
+            let (carbon, beta) = (at(carbon), at(beta));
+            let molecule = molecules[carbon.molecule];
+            let substitution = perceived.facts(carbon).carbons[carbon.atom]
+                .and_then(Carbon::saturated)
+                .map(|saturated| saturated.substitution);
+            vec![
+                term(Factor::Carbocation, carbocation_term(substitution)),
+                term(
+                    Factor::AlkeneSubstitution,
+                    dehydration_alkene_term(molecule, carbon.atom, beta.atom),
+                ),
+            ]
+        }
+        Sites::RadicalSubstitution { carbon, halogen } => {
+            let (carbon, halogen) = (at(carbon), at(halogen));
+            let molecule = molecules[carbon.molecule];
+            let substitution = perceived.facts(carbon).carbons[carbon.atom]
+                .and_then(Carbon::saturated)
+                .map(|saturated| saturated.substitution);
+            let element = molecules[halogen.molecule].atom(halogen.atom).element();
+            vec![
+                term(
+                    Factor::RadicalStability,
+                    radical_term(substitution, element == Some(Element::Bromine)),
+                ),
+                term(
+                    Factor::Hydrogens,
+                    (f64::from(molecule.hydrogens(carbon.atom)) / 3.0).log10(),
+                ),
+                term(Factor::Light, LIGHT),
+            ]
+        }
         Sites::Nucleophile { nucleophile } => {
             let found = at(nucleophile);
             let facts = perceived.facts(found);
@@ -704,4 +759,54 @@ fn distances(molecule: &CheckedMolecule, start: AtomId, limit: u8) -> AtomMap<Op
         }
     }
     distance
+}
+
+/// Returns the carbocation term of an alcohol carbon with the substitution
+/// `substitution` in an E1 dehydration. The values give the textbook order
+/// tertiary > secondary > primary. They are not fitted. They are
+/// negative because the dehydration needs a high temperature. With them,
+/// a Boc deprotection, which is unscored, comes before the dehydration of
+/// any alcohol in a flask with a strong acid, and a Fischer esterification
+/// comes before the dehydration of a primary or a secondary alcohol. A
+/// tertiary alcohol dehydrates first.
+fn carbocation_term(substitution: Option<Substitution>) -> f64 {
+    match substitution {
+        Some(Substitution::Tertiary | Substitution::Quaternary) => -2.0,
+        Some(Substitution::Secondary) => -6.0,
+        Some(Substitution::Primary | Substitution::Methyl) | None => -8.0,
+    }
+}
+
+/// Returns the term of the substitution of the alkene that the
+/// dehydration of the OH on `carbon` with a hydrogen of `beta` forms. It
+/// has the values of [`alkene_term`]: 0 for one substituent, then 0.5 for
+/// each more substituent.
+fn dehydration_alkene_term(molecule: &CheckedMolecule, carbon: AtomId, beta: AtomId) -> f64 {
+    let heavy = |atom: AtomId| {
+        molecule
+            .atom(atom)
+            .neighbours()
+            .filter(|to| !to.is(Element::Hydrogen))
+            .count()
+    };
+    // The carbon loses the oxygen, and each carbon of the alkene does not
+    // count the other as a substituent.
+    let substituents = (heavy(carbon) + heavy(beta)).saturating_sub(3);
+    0.5 * f64::from(
+        u32::try_from(substituents.saturating_sub(1)).expect("an atom has few neighbours"),
+    )
+}
+
+/// Returns the term of the stability of the radical on a carbon with the
+/// substitution `substitution`: the log₁₀ of the textbook selectivity for
+/// one hydrogen, relative to a primary hydrogen. Bromine is selective
+/// (1 : 82 : 1600). Chlorine is not (1 : 3.9 : 5.1).
+fn radical_term(substitution: Option<Substitution>, bromine: bool) -> f64 {
+    let (secondary, tertiary) = if bromine { (82.0, 1600.0) } else { (3.9, 5.1) };
+    let ratio: f64 = match substitution {
+        Some(Substitution::Secondary) => secondary,
+        Some(Substitution::Tertiary | Substitution::Quaternary) => tertiary,
+        Some(Substitution::Primary | Substitution::Methyl) | None => 1.0,
+    };
+    ratio.log10()
 }

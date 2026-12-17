@@ -1,7 +1,7 @@
 //! The table of named reactions: [`NAMED_REACTIONS`]. Each has a forward
 //! and a retrosynthetic transform, its reagents and its conditions.
 
-use mm_react::{HydrideStrength, ReductantKind, Strength};
+use mm_react::{HydrideStrength, OxidantKind, ReductantKind, Strength};
 use mm_rxn::Transform;
 
 use crate::rule::{Need, Requirements, Rule, Sites};
@@ -112,14 +112,38 @@ macro_rules! amine {
     };
 }
 
+/// A carboxylic acid: the carbon of the C=O has the class 1, the oxygen of
+/// the C=O the class 2. The third neighbour of the carbon is a carbon or a
+/// hydrogen, so carbonic acid, hydrogen carbonate and a carbamic acid are
+/// not matched.
+macro_rules! acid {
+    () => {
+        "[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1]"
+    };
+}
+
+/// An alcohol, a phenol or water that can be a nucleophile: an oxygen with
+/// one or two hydrogens that is not bonded to the carbon of a C=O, C=S or
+/// C=N.
+macro_rules! hydroxy {
+    ($class:literal) => {
+        concat!("[OX2;H1,H2;$([OH2]),$(O[#6;!$(C=[O,S,N])]):", $class, "]")
+    };
+}
+
 /// The common reactions. [`RuleSet::standard`](crate::RuleSet::standard)
-/// has the forward rule of each. The first 13 are the reactions of the
-/// route search. The others are textbook reactions with no
-/// retrosynthetic transform.
+/// has the forward rule of each. The 13 reactions with a retrosynthetic
+/// transform are the reactions of the route search. The others are
+/// textbook reactions with no retrosynthetic transform.
+///
+/// If two rules give the same products with the same score, the outcome
+/// of the earlier rule is kept. So the Fischer esterification, which
+/// needs a strong acid, comes before the Steglich esterification, which
+/// needs no reagent.
 pub const NAMED_REACTIONS: &[NamedReaction] = &[
     NamedReaction {
         name: "amide coupling",
-        forward: concat!("[CX3:1](=[O:2])[OX2H1].", amine!(3), ">>[C:1](=[O:2])[N:3]"),
+        forward: concat!(acid!(), ".", amine!(3), ">>[C:1](=[O:2])[N:3]"),
         retro: Some("[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]"),
         needs: &[],
         sites: Sites::Nucleophile { nucleophile: 3 },
@@ -130,8 +154,23 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         conditions: "DMF, rt",
     },
     NamedReaction {
+        name: "Fischer esterification",
+        forward: concat!(
+            acid!(),
+            ".[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3]"
+        ),
+        retro: None,
+        needs: &[Need::BronstedAcid(Strength::Strong)],
+        sites: Sites::Nucleophile { nucleophile: 3 },
+        reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
+        conditions: "reflux",
+    },
+    NamedReaction {
         name: "Steglich esterification",
-        forward: "[CX3:1](=[O:2])[OX2H1].[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3]",
+        forward: concat!(
+            acid!(),
+            ".[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3]"
+        ),
         retro: Some("[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]"),
         needs: &[],
         sites: Sites::Nucleophile { nucleophile: 3 },
@@ -243,7 +282,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "ester hydrolysis",
-        forward: "[#6:4][C:1](=[O:2])[O:3][CH3]>>[#6:4][C:1](=[O:2])[O:3]",
+        forward: "[#6:4][C:1](=[O:2])[O:3][CH3,$([CH2][CH3])]>>[#6:4][C:1](=[O:2])[O:3]",
         retro: Some("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C"),
         needs: &[
             Need::Base(Strength::Strong),
@@ -373,5 +412,235 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         },
         reagents: &[],
         conditions: "EtOH, reflux",
+    },
+    NamedReaction {
+        name: "addition of HCl",
+        forward: "[C:1]=[C:2].[ClH1:3]>>[C:1]-[C:2]-[Cl:3]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Addition { carbon: 1 },
+        reagents: &[],
+        conditions: "CH2Cl2, 0 °C",
+    },
+    NamedReaction {
+        name: "halogen addition",
+        forward: "[C:1]=[C:2].[Cl,Br,I:3]-[Cl,Br,I:4]>>[*:3]-[C:1]-[C:2]-[*:4]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Unscored,
+        reagents: &[],
+        conditions: "CH2Cl2, rt",
+    },
+    NamedReaction {
+        name: "alkene hydrogenation",
+        forward: "[C:1]=[C:2]>>[C:1]-[C:2]",
+        retro: None,
+        needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
+        sites: Sites::Unscored,
+        reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::named("Pd/C")],
+        conditions: "EtOH, rt",
+    },
+    NamedReaction {
+        name: "alkene hydration",
+        forward: "[C:1]=[C:2].[OH2:3]>>[C:1]-[C:2]-[O:3]",
+        retro: None,
+        needs: &[Need::BronstedAcid(Strength::Strong)],
+        sites: Sites::Addition { carbon: 1 },
+        reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
+        conditions: "H2O, heat",
+    },
+    NamedReaction {
+        name: "dihydroxylation",
+        forward: "[C:1]=[C:2]>>[OH]-[C:1]-[C:2]-[OH]",
+        retro: None,
+        needs: &[Need::Oxidant(OxidantKind::Dihydroxylation)],
+        sites: Sites::Unscored,
+        reagents: &[Reagent::drawn("KMnO4", "[K+].[O-][Mn](=O)(=O)=O")],
+        conditions: "cold, dilute, basic",
+    },
+    NamedReaction {
+        name: "epoxidation",
+        forward: "[C:1]=[C:2]>>[C:1]1-[C:2]-O-1",
+        retro: None,
+        needs: &[Need::Oxidant(OxidantKind::Epoxidation)],
+        sites: Sites::Unscored,
+        reagents: &[Reagent::drawn("mCPBA", "OOC(=O)c1cccc(Cl)c1")],
+        conditions: "CH2Cl2, rt",
+    },
+    NamedReaction {
+        name: "radical halogenation",
+        forward: "[CX4;!H0:1].[Cl,Br:2]-[Cl,Br]>>[C:1]-[*:2]",
+        retro: None,
+        needs: &[],
+        sites: Sites::RadicalSubstitution {
+            carbon: 1,
+            halogen: 2,
+        },
+        reagents: &[],
+        conditions: "hν",
+    },
+    NamedReaction {
+        name: "oxidation to an aldehyde",
+        forward: "[#6:3][CH2:1][OX2H1:2]>>[#6:3][C:1]=[O:2]",
+        retro: None,
+        needs: &[Need::Oxidant(OxidantKind::Mild)],
+        sites: Sites::Unscored,
+        reagents: &[Reagent::drawn("PCC", "[O-][Cr](=O)(=O)Cl.c1cc[nH+]cc1")],
+        conditions: "CH2Cl2, rt",
+    },
+    NamedReaction {
+        name: "oxidation to a carboxylic acid",
+        forward: "[#6:3][CH2:1][OX2H1:2]>>[#6:3][C:1](=[O:2])-O",
+        retro: None,
+        needs: &[Need::Oxidant(OxidantKind::Strong)],
+        sites: Sites::Unscored,
+        reagents: &[
+            Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
+            Reagent::drawn("H2SO4", "OS(=O)(=O)O"),
+        ],
+        conditions: "H2O, reflux",
+    },
+    NamedReaction {
+        name: "oxidation to a ketone",
+        forward: "[#6:3][CH1:1]([#6:4])[OX2H1:2]>>[#6:3][C:1]([#6:4])=[O:2]",
+        retro: None,
+        needs: &[Need::AlcoholOxidant],
+        sites: Sites::Unscored,
+        reagents: &[
+            Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
+            Reagent::drawn("H2SO4", "OS(=O)(=O)O"),
+        ],
+        conditions: "H2O, heat",
+    },
+    NamedReaction {
+        name: "aldehyde oxidation",
+        forward: "[#6:3][CH1:1]=[O:2]>>[#6:3][C:1](=[O:2])-O",
+        retro: None,
+        needs: &[Need::Oxidant(OxidantKind::Strong)],
+        sites: Sites::Unscored,
+        reagents: &[
+            Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
+            Reagent::drawn("H2SO4", "OS(=O)(=O)O"),
+        ],
+        conditions: "H2O, reflux",
+    },
+    NamedReaction {
+        name: "alcohol dehydration",
+        forward: "[CX4;!H0:3][CX4:1][OX2H1]>>[C:3]=[C:1]",
+        retro: None,
+        needs: &[Need::BronstedAcid(Strength::Strong)],
+        sites: Sites::Dehydration { carbon: 1, beta: 3 },
+        reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
+        conditions: "170 °C",
+    },
+    NamedReaction {
+        name: "alkyl halide from an alcohol and HX",
+        forward: "[CX4:1][OX2H1].[Cl,Br,I;H1:2]>>[C:1]-[*:2]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Unscored,
+        reagents: &[],
+        conditions: "heat",
+    },
+    NamedReaction {
+        name: "alkyl halide from an alcohol and SOCl2 or PX",
+        forward: "[CX4:1][OX2H1].[Cl,Br:2][$([SX3](=O)Cl),PX3,PX5]>>[C:1]-[*:2]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Unscored,
+        reagents: &[],
+        conditions: "CH2Cl2, rt",
+    },
+    NamedReaction {
+        name: "amine alkylation",
+        forward: "[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1][Cl,Br,I:3]\
+                  .[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):2]\
+                  >>[C:1]-[N:2].[*:3]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Substitution {
+            nucleophile: 2,
+            carbon: 1,
+        },
+        reagents: &[],
+        conditions: "EtOH, heat",
+    },
+    NamedReaction {
+        name: "N-acylation",
+        forward: "[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O)]\
+                  .[NX3;H1,H2,H3;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):3]>>[C:1](=[O:2])[N:3]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Nucleophile { nucleophile: 3 },
+        reagents: &[],
+        conditions: "CH2Cl2, 0 °C",
+    },
+    NamedReaction {
+        name: "O-acylation",
+        forward: concat!(
+            "[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O)].",
+            hydroxy!(3),
+            ">>[C:1](=[O:2])[O:3]"
+        ),
+        retro: None,
+        needs: &[],
+        sites: Sites::Nucleophile { nucleophile: 3 },
+        reagents: &[],
+        conditions: "pyridine, rt",
+    },
+    NamedReaction {
+        name: "acid-catalysed ester hydrolysis",
+        forward: "[#6:4][C:1](=[O:2])[O:3][CX4:5].[OH2:6]>>[#6:4][C:1](=[O:2])[O:6].[C:5][O:3]",
+        retro: None,
+        needs: &[Need::BronstedAcid(Strength::Strong)],
+        sites: Sites::Unscored,
+        reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
+        conditions: "H2O, reflux",
+    },
+    NamedReaction {
+        name: "cyanohydrin formation",
+        forward: "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[CH1:4]#[N:5]\
+                  >>[#6:3][C:1](-[O:2])-[C:4]#[N:5]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Unscored,
+        reagents: &[],
+        conditions: "H2O, pH 8",
+    },
+    NamedReaction {
+        name: "Grignard addition",
+        forward: "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[#6:4][Mg]>>[#6:3][C:1](-[O:2])-[#6:4]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Unscored,
+        reagents: &[],
+        conditions: "Et2O, then H3O+",
+    },
+    NamedReaction {
+        name: "Friedel–Crafts alkylation",
+        forward: "[cH:1].[CX4:2][Cl,Br]>>[c:1]-[C:2]",
+        retro: None,
+        needs: &[Need::LewisAcid],
+        sites: Sites::AromaticSubstitution { carbon: 1 },
+        reagents: &[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")],
+        conditions: "CH2Cl2, rt",
+    },
+    NamedReaction {
+        name: "Friedel–Crafts acylation",
+        forward: "[cH:1].[CX3:2](=[O:3])Cl>>[c:1]-[C:2]=[O:3]",
+        retro: None,
+        needs: &[Need::LewisAcid],
+        sites: Sites::AromaticSubstitution { carbon: 1 },
+        reagents: &[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")],
+        conditions: "CH2Cl2, rt",
+    },
+    NamedReaction {
+        name: "reaction with an alkali metal",
+        forward: "[OX2;!H0:1].[Li,Na,K;+0:2]>>[-:1].[+:2]",
+        retro: None,
+        needs: &[],
+        sites: Sites::Unscored,
+        reagents: &[],
+        conditions: "rt",
     },
 ];

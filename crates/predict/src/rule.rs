@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use mm_react::{HydrideStrength, ReagentRole, ReductantKind, Strength};
+use mm_react::{HydrideStrength, OxidantKind, ReagentRole, ReductantKind, Strength};
 use mm_rxn::Transform;
 use thiserror::Error;
 
@@ -145,6 +145,26 @@ pub enum Sites {
         /// The class of the carbon of the C=O.
         carbon: u32,
     },
+    /// An acid removes the OH of an alcohol and a hydrogen of a β carbon,
+    /// and a C=C forms (E1). The terms are the substitution of the carbon
+    /// that has the OH, which sets the stability of the carbocation, and
+    /// the substitution of the alkene (Zaitsev's rule).
+    Dehydration {
+        /// The class of the carbon that has the OH.
+        carbon: u32,
+        /// The class of the β carbon that loses the hydrogen.
+        beta: u32,
+    },
+    /// A halogen atom replaces a hydrogen of a saturated carbon by a
+    /// radical chain. The terms are the stability of the radical, the
+    /// number of hydrogens on the carbon, and a fixed term for the light
+    /// that the chain needs.
+    RadicalSubstitution {
+        /// The class of the saturated carbon.
+        carbon: u32,
+        /// The class of the halogen atom that bonds to the carbon.
+        halogen: u32,
+    },
     /// An acid gives a hydrogen to a base of another molecule. The terms
     /// are the difference between the pKa values and a fixed term for a
     /// fast equilibrium. The score rejects an outcome in which an atom is
@@ -173,6 +193,8 @@ impl Sites {
             } => vec![nucleophile, carbon],
             Sites::Elimination { base, carbon, beta } => vec![base, carbon, beta],
             Sites::ProtonTransfer { acid, base } => vec![acid, base],
+            Sites::Dehydration { carbon, beta } => vec![carbon, beta],
+            Sites::RadicalSubstitution { carbon, halogen } => vec![carbon, halogen],
             Sites::Addition { carbon }
             | Sites::AromaticSubstitution { carbon }
             | Sites::CrossCoupling { carbon }
@@ -217,6 +239,13 @@ pub enum Need {
     HydrideDonor(HydrideStrength),
     /// A reductant of this kind that is not a hydride donor.
     Reductant(ReductantKind),
+    /// An oxidant of this kind.
+    Oxidant(OxidantKind),
+    /// An oxidant that oxidises a secondary alcohol to a ketone: a mild or
+    /// a strong oxidant.
+    AlcoholOxidant,
+    /// A Lewis acid, such as AlCl₃ or FeBr₃.
+    LewisAcid,
 }
 
 impl fmt::Display for Need {
@@ -242,6 +271,9 @@ impl fmt::Display for Need {
                 write!(f, "a {}hydride donor", least_hydride(*strength))
             }
             Need::Reductant(kind) => write!(f, "a reductant of the kind {}", kind.name()),
+            Need::Oxidant(kind) => write!(f, "an oxidant of the kind {}", kind.name()),
+            Need::AlcoholOxidant => write!(f, "a mild or strong oxidant"),
+            Need::LewisAcid => write!(f, "a Lewis acid"),
         }
     }
 }
@@ -259,6 +291,11 @@ impl Need {
             }
             (Need::HydrideDonor(least), ReagentRole::HydrideDonor(strength)) => strength >= least,
             (Need::Reductant(kind), ReagentRole::Reductant(given)) => kind == given,
+            (Need::Oxidant(kind), ReagentRole::Oxidant(given)) => kind == given,
+            (Need::AlcoholOxidant, ReagentRole::Oxidant(given)) => {
+                matches!(given, OxidantKind::Mild | OxidantKind::Strong)
+            }
+            (Need::LewisAcid, ReagentRole::LewisAcid) => true,
             _ => false,
         }
     }

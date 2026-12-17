@@ -39,12 +39,12 @@ fn a_step_that_needs_a_reagent_gets_the_usual_reagents_of_its_reaction() {
 
 #[test]
 fn a_step_that_no_rule_makes_is_not_feasible_if_the_model_says_so() {
-    assert_eq!(cost("CCO>>CC=O"), None);
+    assert_eq!(cost("CC>>C=C"), None);
 }
 
 #[test]
 fn a_step_that_no_rule_makes_costs_a_share_of_one_half_by_default() {
-    let step = RouteStep::new(Reaction::parse("CCO>>CC=O").unwrap());
+    let step = RouteStep::new(Reaction::parse("CC>>C=C").unwrap());
     let found = PredictedCost::standard().cost(&step).unwrap();
     assert!((found.value() - (1.0 + 2f64.ln())).abs() < 1e-12, "{found}");
 }

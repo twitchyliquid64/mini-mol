@@ -61,6 +61,11 @@
 //! - for a reduction, the electrophile score of the carbon of the C=O,
 //!   and a term for a strong hydride donor such as LiAlH₄. The term gives
 //!   the reduction of ethyl acetate with LiAlH₄ the score 0;
+//! - for an alcohol dehydration (E1), the stability of the carbocation
+//!   and the substitution of the alkene (Zaitsev's rule);
+//! - for a radical halogenation, the stability of the radical for the
+//!   halogen, the number of hydrogens on the carbon, and a fixed term of
+//!   −8 for the light that the chain needs;
 //! - for a proton transfer, the difference between the pKa values of
 //!   [`mm_react::acidity`], and a fixed term of −10 for a fast
 //!   equilibrium. By the Curtin–Hammett principle, a slower reaction that
@@ -77,7 +82,11 @@
 //! # The named reactions
 //!
 //! [`NAMED_REACTIONS`] is a table of common reactions. Each has a forward
-//! transform, written by hand, for prediction. 13 of them also have a
+//! transform, written by hand, for prediction. The table has the reactions
+//! of synthesis and the simple reactions of school chemistry: additions to
+//! alkenes, oxidations and dehydrations of alcohols, acylations,
+//! Friedel–Crafts reactions and others. `tests/data/school.tsv` has a case
+//! for each school reaction. 13 of them also have a
 //! retrosynthetic transform for routes. Each has the reagent roles that
 //! its forward rule needs, the usual reagents and the conditions.
 //! [`RuleSet::standard`] has the forward rule of each, and the
