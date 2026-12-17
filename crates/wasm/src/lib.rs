@@ -390,7 +390,8 @@ pub unsafe extern "C" fn mm_reaction_search(
 
 /// Calls [`prediction()`] with the SMILES of the molecules in the
 /// `first_len` bytes at `first_ptr`, the SMILES of the reagents in the
-/// `len` bytes at `ptr`, and the smallest share `min_share`. The result
+/// `len` bytes at `ptr`, and the smallest share `min_share`. If
+/// `min_share` is not from 0 to 1, `ok` is `false` with an `error`. The result
 /// has the same layout as the result of [`mm_describe`]. Free the result
 /// with [`mm_free`].
 ///
@@ -414,10 +415,15 @@ pub unsafe extern "C" fn mm_predict(
             std::slice::from_raw_parts(ptr, len),
         )
     };
-    let report = prediction(
-        &String::from_utf8_lossy(molecules),
-        &String::from_utf8_lossy(reagents),
-        min_share,
+    let report = mm_predict::Share::new(min_share).map_or_else(
+        || failure(None, "the smallest share must be from 0 to 1"),
+        |min_share| {
+            prediction(
+                &String::from_utf8_lossy(molecules),
+                &String::from_utf8_lossy(reagents),
+                min_share,
+            )
+        },
     );
     leak(result(&report))
 }
@@ -844,7 +850,10 @@ mod tests {
                 0.01,
             ))
         };
-        assert_eq!(report, prediction(molecules, reagents, 0.01).to_string());
+        assert_eq!(
+            report,
+            prediction(molecules, reagents, mm_predict::Share::new(0.01).unwrap()).to_string()
+        );
         assert!(report.contains(r#""rule":"carbonyl reduction""#));
     }
 

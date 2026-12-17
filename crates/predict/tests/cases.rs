@@ -55,10 +55,8 @@ fn the_first_prediction_of_each_case_is_the_textbook_product() {
             };
             let inputs = molecules(inputs);
             let reagents = molecules(reagents);
-            let input_refs: Vec<&CheckedMolecule> = inputs.iter().collect();
-            let reagent_refs: Vec<&CheckedMolecule> = reagents.iter().collect();
-            let flask = Flask::new(&input_refs, &reagent_refs);
-            let predictions = predict(&flask, &rules, PredictOptions::default());
+            let flask = Flask::new(&inputs, &reagents);
+            let predictions = predict(&flask, rules, PredictOptions::default());
             let expected = canonical(&smiles::molecule(expected).unwrap());
             let found = predictions.first().is_some_and(|first| {
                 first.rule == rule
@@ -78,7 +76,6 @@ fn the_first_prediction_of_each_case_is_the_textbook_product() {
 fn sodium_borohydride_does_not_reduce_an_ester() {
     let ester = smiles::molecule("CCOC(=O)c1ccccc1").unwrap();
     let borohydride = smiles::molecule("[BH4-].[Na+]").unwrap();
-    let (molecules, reagents) = ([&ester], [&borohydride]);
-    let flask = Flask::new(&molecules, &reagents);
-    assert!(predict(&flask, &RuleSet::standard(), PredictOptions::default()).is_empty());
+    let flask = Flask::new([&ester], [&borohydride]);
+    assert!(predict(&flask, RuleSet::standard(), PredictOptions::default()).is_empty());
 }

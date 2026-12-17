@@ -3,7 +3,7 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, predict};
+use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
 
 /// Returns the predictions of the molecules `inputs` with the reagents
 /// `reagents`, with no smallest share.
@@ -14,13 +14,13 @@ fn run(inputs: &[&str], reagents: &[&str]) -> Vec<Prediction> {
             .collect()
     };
     let (molecules, reagents) = (read(inputs), read(reagents));
-    let molecules: Vec<&CheckedMolecule> = molecules.iter().collect();
-    let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
     let flask = Flask::new(&molecules, &reagents);
     predict(
         &flask,
-        &RuleSet::standard(),
-        PredictOptions { min_share: 0.0 },
+        RuleSet::standard(),
+        PredictOptions {
+            min_share: Share::ZERO,
+        },
     )
 }
 

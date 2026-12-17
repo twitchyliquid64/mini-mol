@@ -5,8 +5,8 @@
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Factor, Flask, NAMED_REACTIONS, PredictOptions, Prediction, Requirements, Rule, RuleSet, Sites,
-    Term, predict,
+    Factor, Flask, NAMED_REACTIONS, PredictOptions, Prediction, Requirements, Rule, RuleSet, Share,
+    Sites, Term, predict,
 };
 use mm_rxn::Transform;
 
@@ -19,19 +19,19 @@ fn run_with(inputs: &[&str], reagents: &[&str], rules: &RuleSet) -> Vec<Predicti
             .collect()
     };
     let (molecules, reagents) = (read(inputs), read(reagents));
-    let molecules: Vec<&CheckedMolecule> = molecules.iter().collect();
-    let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
     predict(
         &Flask::new(&molecules, &reagents),
         rules,
-        PredictOptions { min_share: 0.0 },
+        PredictOptions {
+            min_share: Share::ZERO,
+        },
     )
 }
 
 /// Returns the predictions under the standard rules, with no smallest
 /// share.
 fn run(inputs: &[&str], reagents: &[&str]) -> Vec<Prediction> {
-    run_with(inputs, reagents, &RuleSet::standard())
+    run_with(inputs, reagents, RuleSet::standard())
 }
 
 /// Returns the factors of the terms of the first prediction of `rule`.
@@ -155,7 +155,7 @@ fn the_ratio_of_two_shares_is_ten_to_the_difference_of_the_scores() {
     let [first, second] = &found[..] else {
         panic!("not two predictions: {found:?}")
     };
-    let ratio = first.share / second.share;
+    let ratio = first.share.value() / second.share.value();
     let expected = 10f64.powf(first.score - second.score);
     assert!(
         (ratio - expected).abs() < 1e-9 * expected,
@@ -171,11 +171,10 @@ fn the_smallest_share_removes_predictions_but_does_not_change_the_others() {
         .iter()
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
-    let molecules: Vec<&CheckedMolecule> = molecules.iter().collect();
-    let min_share = (all[0].share + all[1].share) / 2.0;
+    let min_share = Share::new((all[0].share.value() + all[1].share.value()) / 2.0).unwrap();
     let kept = predict(
-        &Flask::new(&molecules, &[]),
-        &RuleSet::standard(),
+        &Flask::new(&molecules, []),
+        RuleSet::standard(),
         PredictOptions { min_share },
     );
     assert_eq!(kept, all[..1]);

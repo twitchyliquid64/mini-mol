@@ -79,6 +79,7 @@ mod predict;
 mod rule;
 mod rules;
 mod score;
+mod share;
 mod steps;
 
 pub use cost::PredictedCost;
@@ -87,4 +88,5 @@ pub use predict::{Flask, PredictOptions, Prediction, predict};
 pub use rule::{Need, Requirements, Rule, RuleError, Sites};
 pub use rules::RuleSet;
 pub use score::{Factor, Term};
+pub use share::{InvalidShare, Share};
 pub use steps::NamedSteps;

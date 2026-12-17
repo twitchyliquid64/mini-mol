@@ -2,7 +2,7 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, predict};
+use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
 
 /// Returns the predictions for a flask of `inputs` with no reagents.
 fn run(inputs: &[&str], options: PredictOptions) -> Vec<Prediction> {
@@ -10,9 +10,8 @@ fn run(inputs: &[&str], options: PredictOptions) -> Vec<Prediction> {
         .iter()
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
-    let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
-    let flask = Flask::new(&refs, &[]);
-    predict(&flask, &RuleSet::standard(), options)
+    let flask = Flask::new(&molecules, []);
+    predict(&flask, RuleSet::standard(), options)
 }
 
 /// Returns the canonical SMILES of the first product of each prediction.
@@ -34,7 +33,11 @@ fn the_less_hindered_amine_of_a_diamine_is_acylated_first() {
         products(&predictions),
         [canonical("CC(=O)NCC(C)N"), canonical("CC(=O)NC(C)CN")]
     );
-    assert!(predictions[0].share > 0.8, "{}", predictions[0].share);
+    assert!(
+        predictions[0].share.value() > 0.8,
+        "{}",
+        predictions[0].share
+    );
 }
 
 #[test]
@@ -66,12 +69,14 @@ fn the_steric_term_states_the_reason() {
 fn an_amine_is_acylated_before_an_aniline() {
     let predictions = run(&["Nc1ccc(CN)cc1", "CC(=O)O"], PredictOptions::default());
     assert_eq!(products(&predictions)[0], canonical("CC(=O)NCc1ccc(N)cc1"));
-    assert!(predictions[0].share > 0.99);
+    assert!(predictions[0].share.value() > 0.99);
 }
 
 #[test]
 fn the_order_of_the_flask_does_not_change_the_prediction() {
-    let options = PredictOptions { min_share: 0.0 };
+    let options = PredictOptions {
+        min_share: Share::ZERO,
+    };
     assert_eq!(
         run(&["NCC(C)N", "CC(=O)O"], options),
         run(&["CC(=O)O", "NCC(C)N"], options)
@@ -82,18 +87,30 @@ fn the_order_of_the_flask_does_not_change_the_prediction() {
 fn the_shares_of_all_outcomes_sum_to_one() {
     let predictions = run(
         &["NCC(C)N", "CC(=O)O", "OC(=O)c1ccccc1"],
-        PredictOptions { min_share: 0.0 },
+        PredictOptions {
+            min_share: Share::ZERO,
+        },
     );
     assert_eq!(predictions.len(), 4);
-    let total: f64 = predictions.iter().map(|p| p.share).sum();
+    let total: f64 = predictions.iter().map(|p| p.share.value()).sum();
     assert!((total - 1.0).abs() < 1e-12);
     assert!(predictions.windows(2).all(|w| w[0].share >= w[1].share));
 }
 
 #[test]
 fn a_small_share_is_removed() {
-    let all = run(&["NCC(C)N", "CC(=O)O"], PredictOptions { min_share: 0.0 });
-    let kept = run(&["NCC(C)N", "CC(=O)O"], PredictOptions { min_share: 0.5 });
+    let all = run(
+        &["NCC(C)N", "CC(=O)O"],
+        PredictOptions {
+            min_share: Share::ZERO,
+        },
+    );
+    let kept = run(
+        &["NCC(C)N", "CC(=O)O"],
+        PredictOptions {
+            min_share: Share::new(0.5).unwrap(),
+        },
+    );
     assert_eq!(all.len(), 2);
     assert_eq!(kept.len(), 1);
 }

@@ -998,13 +998,12 @@ let read = |input: &str| smiles::molecule(input).unwrap();
 // An acid and a diamine. The primary amine on the CH2 is less hindered
 // than the one on the CH, so it reacts faster.
 let (diamine, acid) = (read("NCC(C)N"), read("CC(=O)O"));
-let molecules = [&diamine, &acid];
-let flask = Flask::new(&molecules, &[]);
-let found = predict(&flask, &RuleSet::standard(), PredictOptions::default());
+let flask = Flask::new([&diamine, &acid], []);
+let found = predict(&flask, RuleSet::standard(), PredictOptions::default());
 assert_eq!(found.len(), 2);
 assert_eq!(found[0].rule, "amide coupling");
 assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CC(=O)NCC(C)N");
-assert!(found[0].share > 0.8);
+assert!(found[0].share.value() > 0.8);
 // Each term of the score names its factor. The amine on the CH gets a
 // negative term for steric hindrance.
 assert!(found[1].terms.iter().any(|term| term.factor.name() == "steric hindrance" && term.value < -0.5));
@@ -1013,9 +1012,8 @@ assert!(found[1].terms.iter().any(|term| term.factor.name() == "steric hindrance
 // reduces the ketone. It does not reduce the ester.
 let keto_ester = read("CCOC(=O)CCC(C)=O");
 let borohydride = read("[BH4-].[Na+]");
-let (molecules, reagents) = ([&keto_ester], [&borohydride]);
-let flask = Flask::new(&molecules, &reagents);
-let found = predict(&flask, &RuleSet::standard(), PredictOptions::default());
+let flask = Flask::new([&keto_ester], [&borohydride]);
+let found = predict(&flask, RuleSet::standard(), PredictOptions::default());
 assert_eq!(found.len(), 1);
 assert_eq!(found[0].reaction.products()[0].canonical_smiles(), "CCOC(=O)CCC(C)O");
 ```

@@ -8,7 +8,8 @@ use clap::{Args, Subcommand};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Flask, NamedReaction, NamedSteps, PredictOptions, PredictedCost, Prediction, RuleSet, predict,
+    Flask, NamedReaction, NamedSteps, PredictOptions, PredictedCost, Prediction, RuleSet, Share,
+    predict,
 };
 use mm_rxn::{
     ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget, Route,
@@ -86,8 +87,8 @@ struct PredictArgs {
     #[arg(long = "reagent")]
     reagents: Vec<String>,
     /// The smallest share of a prediction to print, from 0 to 1
-    #[arg(long, default_value_t = PredictOptions::default().min_share, value_parser = share)]
-    min_share: f64,
+    #[arg(long, default_value_t = PredictOptions::default().min_share)]
+    min_share: Share,
 }
 
 #[derive(Args)]
@@ -116,18 +117,6 @@ struct RouteArgs {
     /// The largest number of routes to print
     #[arg(long, default_value_t = RouteOptions::default().max_routes)]
     routes: usize,
-}
-
-/// Reads a share from the command line: a number from 0 to 1.
-fn share(text: &str) -> Result<f64, String> {
-    let value: f64 = text
-        .parse()
-        .map_err(|e| format!("{text} is not a number: {e}"))?;
-    if (0.0..=1.0).contains(&value) {
-        Ok(value)
-    } else {
-        Err(format!("{text} is not from 0 to 1"))
-    }
 }
 
 pub fn run(args: RxnArgs) -> ExitCode {
@@ -233,17 +222,15 @@ fn outcomes(pattern: &str, reactants: &[String], mapped: bool) -> Result<String,
 
 /// Returns the predictions for the molecules `inputs` and the reagents
 /// `reagents`, numbered, each with its share, rule, products and terms.
-fn predicted(inputs: &[String], reagents: &[String], min_share: f64) -> Result<String, String> {
+fn predicted(inputs: &[String], reagents: &[String], min_share: Share) -> Result<String, String> {
     let read = |list: &[String]| {
         list.iter()
             .map(|input| molecule(input))
             .collect::<Result<Vec<CheckedMolecule>, String>>()
     };
     let (molecules, reagents) = (read(inputs)?, read(reagents)?);
-    let molecules: Vec<&CheckedMolecule> = molecules.iter().collect();
-    let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
     let flask = Flask::new(&molecules, &reagents);
-    let found = predict(&flask, &RuleSet::standard(), PredictOptions { min_share });
+    let found = predict(&flask, RuleSet::standard(), PredictOptions { min_share });
     Ok(describe_predictions(&found))
 }
 
@@ -432,21 +419,31 @@ mod tests {
     #[test]
     fn a_prediction_gives_the_share_the_rule_and_the_terms() {
         let inputs = ["NCC(C)N".to_owned(), "CC(=O)O".to_owned()];
-        let text = predicted(&inputs, &[], 0.01).unwrap();
+        let text = predicted(&inputs, &[], PredictOptions::default().min_share).unwrap();
         let mut lines = text.lines();
         assert_eq!(lines.next(), Some("2 predictions"));
         let first = lines.next().unwrap();
         assert!(first.starts_with("1  0.8"), "{text}");
         assert!(first.ends_with("amide coupling  CC(=O)NCC(C)N"), "{text}");
         assert!(lines.next().unwrap().contains("steric hindrance"), "{text}");
-        let text = predicted(&["CCO".to_owned()], &[], 0.01).unwrap();
+        let text = predicted(
+            &["CCO".to_owned()],
+            &[],
+            PredictOptions::default().min_share,
+        )
+        .unwrap();
         assert_eq!(text, "no predictions\n");
-        assert!(predicted(&["C1".to_owned()], &[], 0.01).is_err());
+        assert!(predicted(&["C1".to_owned()], &[], PredictOptions::default().min_share).is_err());
     }
 
     #[test]
     fn a_bad_reagent_is_an_error_that_points_to_its_position() {
-        let error = predicted(&["CCO".to_owned()], &["[BH4-".to_owned()], 0.01).unwrap_err();
+        let error = predicted(
+            &["CCO".to_owned()],
+            &["[BH4-".to_owned()],
+            PredictOptions::default().min_share,
+        )
+        .unwrap_err();
         assert!(error.contains("[BH4-"), "{error}");
         assert!(error.contains('^'), "{error}");
     }
@@ -454,31 +451,30 @@ mod tests {
     #[test]
     fn a_reagent_selects_the_rule() {
         let ketone = ["CCOC(=O)CCC(C)=O".to_owned()];
-        let text = predicted(&ketone, &["[BH4-].[Na+]".to_owned()], 0.01).unwrap();
+        let text = predicted(
+            &ketone,
+            &["[BH4-].[Na+]".to_owned()],
+            PredictOptions::default().min_share,
+        )
+        .unwrap();
         assert!(text.starts_with("1 prediction\n"), "{text}");
         assert!(
             text.contains("carbonyl reduction  CCOC(=O)CCC(C)O"),
             "{text}"
         );
-        assert_eq!(predicted(&ketone, &[], 0.01).unwrap(), "no predictions\n");
+        assert_eq!(
+            predicted(&ketone, &[], PredictOptions::default().min_share).unwrap(),
+            "no predictions\n"
+        );
     }
 
     #[test]
     fn a_prediction_below_the_smallest_share_is_not_printed() {
         let inputs = ["NCC(C)N".to_owned(), "CC(=O)O".to_owned()];
-        let text = predicted(&inputs, &[], 0.5).unwrap();
+        let text = predicted(&inputs, &[], Share::new(0.5).unwrap()).unwrap();
         assert!(text.starts_with("1 prediction\n"), "{text}");
         assert!(text.contains("CC(=O)NCC(C)N"), "{text}");
         assert!(!text.contains("CC(=O)NC(C)CN"), "{text}");
-    }
-
-    #[test]
-    fn the_smallest_share_is_a_number_from_0_to_1() {
-        assert_eq!(share("0.25"), Ok(0.25));
-        assert!(share("1.5").is_err());
-        assert!(share("-0.1").is_err());
-        assert!(share("NaN").is_err());
-        assert!(share("half").is_err());
     }
 
     #[test]

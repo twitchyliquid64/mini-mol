@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Flask, NAMED_REACTIONS, PredictOptions, Prediction, RuleSet, predict};
+use mm_predict::{Flask, NAMED_REACTIONS, PredictOptions, Prediction, RuleSet, Share, predict};
 use mm_react::{ReagentRole, reagent};
 
 const SAMPLE: &str = include_str!("data/uspto.tsv");
@@ -283,10 +283,14 @@ fn flat(molecule: &CheckedMolecule) -> String {
 
 /// Returns the predictions of the flask of `row`, with no smallest share.
 fn predictions(row: &Row<'_>, rules: &RuleSet) -> Vec<Prediction> {
-    let molecules: Vec<&CheckedMolecule> = row.molecules.iter().collect();
-    let reagents: Vec<&CheckedMolecule> = row.reagents.iter().collect();
-    let flask = Flask::new(&molecules, &reagents);
-    predict(&flask, rules, PredictOptions { min_share: 0.0 })
+    let flask = Flask::new(&row.molecules, &row.reagents);
+    predict(
+        &flask,
+        rules,
+        PredictOptions {
+            min_share: Share::ZERO,
+        },
+    )
 }
 
 /// Returns the position, from 1, of the first prediction that has
@@ -322,7 +326,7 @@ fn the_accuracy_on_the_sample_does_not_decrease() {
     let rows = rows();
     let ranks: Vec<(&Row<'_>, Option<usize>)> = rows
         .iter()
-        .map(|row| (row, rank(&predictions(row, &rules), &row.product)))
+        .map(|row| (row, rank(&predictions(row, rules), &row.product)))
         .collect();
 
     // For each rule: the number of rows, of rows with rank 1, and of rows
@@ -356,7 +360,7 @@ fn the_accuracy_on_the_sample_does_not_decrease() {
         .iter()
         .filter(|(row, rank)| *rank != Some(1) && !MISSES.iter().any(|(id, _)| *id == row.id))
         .map(|(row, rank)| {
-            let found = predictions(row, &rules)
+            let found = predictions(row, rules)
                 .iter()
                 .take(3)
                 .map(|p| {

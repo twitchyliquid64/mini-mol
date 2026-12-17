@@ -4,7 +4,7 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Flask, NAMED_REACTIONS, NamedReaction, PredictOptions, RuleSet, predict};
+use mm_predict::{Flask, NAMED_REACTIONS, NamedReaction, PredictOptions, RuleSet, Share, predict};
 
 /// Each named reaction with a retrosynthetic transform, an example
 /// product, and the usual reactants of that product.
@@ -117,7 +117,6 @@ fn each_forward_rule_gives_the_product_back() {
 /// with the drawn reagents of `named`, or with no reagents.
 fn predicted(named: &NamedReaction, reactants: &str, with_reagents: bool) -> Vec<String> {
     let reactants = molecules(reactants);
-    let refs: Vec<&CheckedMolecule> = reactants.iter().collect();
     let reagents: Vec<CheckedMolecule> = named
         .reagents
         .iter()
@@ -125,12 +124,13 @@ fn predicted(named: &NamedReaction, reactants: &str, with_reagents: bool) -> Vec
         .filter_map(|reagent| reagent.smiles)
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
-    let reagent_refs: Vec<&CheckedMolecule> = reagents.iter().collect();
-    let flask = Flask::new(&refs, &reagent_refs);
+    let flask = Flask::new(&reactants, &reagents);
     predict(
         &flask,
-        &RuleSet::standard(),
-        PredictOptions { min_share: 0.0 },
+        RuleSet::standard(),
+        PredictOptions {
+            min_share: Share::ZERO,
+        },
     )
     .iter()
     .map(|p| key(p.reaction.products().iter().map(|s| s.molecule())))

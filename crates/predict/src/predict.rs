@@ -10,30 +10,31 @@ use mm_rxn::Reaction;
 use crate::rule::Rule;
 use crate::rules::RuleSet;
 use crate::score::{Perceived, Term, terms};
+use crate::share::Share;
 
 /// The contents of a flask: the molecules that can react and the reagents.
 ///
 /// The flask has no conditions, such as the solvent or the temperature,
 /// because no rule uses them.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Default)]
 pub struct Flask<'a> {
     /// The molecules that can react, in any order. A rule can use any of
     /// them for any of its reactant templates, but each molecule only
     /// once in one outcome.
-    pub molecules: &'a [&'a CheckedMolecule],
+    pub molecules: Vec<&'a CheckedMolecule>,
     /// The reagents. Their roles select the rules that run.
-    pub reagents: &'a [&'a CheckedMolecule],
+    pub reagents: Vec<&'a CheckedMolecule>,
 }
 
 impl<'a> Flask<'a> {
     /// Returns a flask with `molecules` and `reagents`.
     pub fn new(
-        molecules: &'a [&'a CheckedMolecule],
-        reagents: &'a [&'a CheckedMolecule],
+        molecules: impl IntoIterator<Item = &'a CheckedMolecule>,
+        reagents: impl IntoIterator<Item = &'a CheckedMolecule>,
     ) -> Flask<'a> {
         Flask {
-            molecules,
-            reagents,
+            molecules: molecules.into_iter().collect(),
+            reagents: reagents.into_iter().collect(),
         }
     }
 }
@@ -49,9 +50,9 @@ pub struct Prediction {
     /// reaction relative to the reaction of the same rule on its reference
     /// sites. The crate documentation describes the scale.
     pub score: f64,
-    /// The fraction of the product that this outcome gives, from 0 to 1:
+    /// The fraction of the product that this outcome gives:
     /// `10^score / Σ 10^score` over the outcomes of the flask.
-    pub share: f64,
+    pub share: Share,
     /// The terms of the score.
     pub terms: Vec<Term>,
 }
@@ -61,13 +62,15 @@ pub struct Prediction {
 pub struct PredictOptions {
     /// The smallest share of a prediction that [`predict`] returns. The
     /// shares are calculated over all outcomes first.
-    pub min_share: f64,
+    pub min_share: Share,
 }
 
 impl Default for PredictOptions {
     /// Returns the options with a smallest share of 0.01.
     fn default() -> PredictOptions {
-        PredictOptions { min_share: 0.01 }
+        PredictOptions {
+            min_share: Share::new(0.01).expect("0.01 is from 0 to 1"),
+        }
     }
 }
 
@@ -88,14 +91,13 @@ impl Default for PredictOptions {
 /// // hindered than the NH₂ on the CH.
 /// let diamine = smiles::molecule("NCC(C)N").unwrap();
 /// let acid = smiles::molecule("CC(=O)O").unwrap();
-/// let molecules = [&diamine, &acid];
-/// let flask = Flask::new(&molecules, &[]);
-/// let predictions = predict(&flask, &RuleSet::standard(), PredictOptions::default());
+/// let flask = Flask::new([&diamine, &acid], []);
+/// let predictions = predict(&flask, RuleSet::standard(), PredictOptions::default());
 /// let first = &predictions[0];
 /// assert_eq!(first.rule, "amide coupling");
 /// let product = smiles::write_canonical(first.reaction.products()[0].molecule());
 /// assert_eq!(product, smiles::write_canonical(&smiles::molecule("CC(=O)NCC(C)N").unwrap()));
-/// assert!(first.share > 0.5);
+/// assert!(first.share.value() > 0.5);
 /// ```
 pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> Vec<Prediction> {
     let roles: Vec<ReagentRole> = flask
@@ -103,11 +105,11 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
         .iter()
         .flat_map(|&molecule| reagent(molecule).roles().to_vec())
         .collect();
-    let perceived = Perceived::of(flask.molecules, &roles);
+    let perceived = Perceived::of(&flask.molecules, &roles);
     let found: Vec<Prediction> = rules
         .iter()
         .filter(|rule| rule.requires().met_by(&roles))
-        .flat_map(|rule| outcomes(rule, flask.molecules, &perceived))
+        .flat_map(|rule| outcomes(rule, &flask.molecules, &perceived))
         .collect();
     // Sort by score, the highest first, so that the first outcome of each
     // reaction has the highest score. Scores that are equal after rounding
@@ -136,7 +138,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> V
         .into_iter()
         .zip(weights)
         .map(|(prediction, weight)| Prediction {
-            share: weight / total,
+            share: Share::new(weight / total).expect("each weight is at most the total"),
             ..prediction
         })
         .filter(|prediction| prediction.share >= options.min_share)
@@ -163,7 +165,7 @@ fn outcomes<'a>(
             score: terms.iter().map(|term| term.value).sum(),
             reaction: outcome.into_reaction(),
             rule: rule.name(),
-            share: 0.0,
+            share: Share::ZERO,
             terms,
         }
     })

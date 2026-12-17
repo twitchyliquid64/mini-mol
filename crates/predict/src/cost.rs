@@ -8,6 +8,7 @@ use mm_rxn::{Cost, Reaction, Species, StepCost};
 use crate::named::NAMED_REACTIONS;
 use crate::predict::{Flask, PredictOptions, predict};
 use crate::rules::RuleSet;
+use crate::share::Share;
 
 /// The cost model of the route search that uses prediction
 /// ([`mm_rxn::routes_with_cost`]).
@@ -27,7 +28,7 @@ use crate::rules::RuleSet;
 pub struct PredictedCost {
     /// The forward rule of each named reaction, in the order of
     /// [`NAMED_REACTIONS`].
-    rules: RuleSet,
+    rules: &'static RuleSet,
     /// The usual reagents of each named reaction that have a SMILES, in
     /// the same order as `rules`.
     reagents: Vec<Vec<CheckedMolecule>>,
@@ -61,7 +62,7 @@ impl PredictedCost {
 
     /// Returns the largest share of a prediction that makes each product of
     /// `step`, or `None` if no named reaction makes them.
-    pub fn share(&self, step: &Reaction) -> Option<f64> {
+    pub fn share(&self, step: &Reaction) -> Option<Share> {
         let reactants: Vec<&CheckedMolecule> =
             step.reactants().iter().map(Species::molecule).collect();
         let wanted: Vec<String> = step.products().iter().map(canonical).collect();
@@ -78,15 +79,17 @@ impl PredictedCost {
                     .any(|outcome| makes(outcome.reaction().products()))
             })
             .filter_map(|(_, reagents)| {
-                let reagents: Vec<&CheckedMolecule> = reagents.iter().collect();
-                let flask = Flask::new(&reactants, &reagents);
-                predict(&flask, &self.rules, PredictOptions { min_share: 0.0 })
+                let flask = Flask::new(reactants.iter().copied(), reagents);
+                let options = PredictOptions {
+                    min_share: Share::ZERO,
+                };
+                predict(&flask, self.rules, options)
                     .into_iter()
                     .filter(|prediction| makes(prediction.reaction.products()))
                     .map(|prediction| prediction.share)
-                    .max_by(f64::total_cmp)
+                    .max_by(|a, b| a.value().total_cmp(&b.value()))
             })
-            .max_by(f64::total_cmp)
+            .max_by(|a, b| a.value().total_cmp(&b.value()))
     }
 }
 
@@ -99,6 +102,6 @@ impl StepCost for PredictedCost {
     /// Returns `1 − ln(share)` for the share of [`PredictedCost::share`].
     fn cost(&self, step: &Reaction) -> Option<Cost> {
         self.share(step)
-            .and_then(|share| Cost::of_step(1.0 - share.ln()))
+            .and_then(|share| Cost::of_step(1.0 - share.value().ln()))
     }
 }
