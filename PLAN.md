@@ -27,6 +27,9 @@ Other notes:
 
 - `docs/extended-stereo.md`: allenes, atropisomers and coordination
   geometries.
+- `docs/inorganic-reactions.md`: combustion, precipitation, metal + acid
+  and displacement reactions, which `mm-predict` does not predict, and
+  what it takes to add them.
 - `docs/reactions.md`: reactions, transforms and synthesis routes
   (`mm-rxn`): the design, its decisions, the changes to the plan and
   what was checked.
@@ -1544,6 +1547,15 @@ two gaps in `Transform`, now fixed or recorded in `docs/reactions.md`:
 an aromatic ring system with a changed atom gets a new Kekulé form, and
 a neutral iodine with five bonds is refused (one row of the RDKit
 comparison).
+
+### Inorganic reactions
+
+`mm-predict` does not predict combustion, precipitation, metal + acid or
+displacement reactions. `docs/inorganic-reactions.md` describes the gap,
+the four steps to close it (coefficients and a balancer, generators that
+are not templates, flask conditions, data tables of reduction potentials
+and solubility products), the tests, and the decisions to make with the
+user first.
 
 ### Open items of fingerprints and similarity
 
