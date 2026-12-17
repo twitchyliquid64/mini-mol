@@ -2,8 +2,8 @@
 
 use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
 use mm_qm::{
-    BasisTable, GaussianIntegrals, HartreeFock, Limits, Method, NotComputed, Sto3g, System,
-    hartree_fock_from, hartree_fock_with,
+    BasisTable, Calculation, GaussianIntegrals, HartreeFock, Limits, Method, NotComputed, Sto3g,
+    System, hartree_fock_with,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions};
 
@@ -35,7 +35,9 @@ fn from_guess(system: System) -> HartreeFock {
 /// Returns the result for `system` in cc-pVDZ, from `start`.
 fn from_start(system: System, start: &HartreeFock) -> Result<HartreeFock, NotComputed> {
     let integrals = GaussianIntegrals::new(&system, &BasisTable::cc_pvdz()).unwrap();
-    hartree_fock_from(system, integrals, Limits::default(), start)
+    Calculation::with(system, integrals)
+        .run_from(start)
+        .map(|found| found.hartree_fock)
 }
 
 /// Returns the system of water with the second hydrogen moved by `shift`
@@ -99,7 +101,7 @@ fn a_start_with_other_basis_functions_or_electrons_is_an_error() {
     // STO-3G has 2 functions for H₂, and cc-pVDZ has 10.
     let system = hydrogen_molecule(0.74, Method::Restricted);
     let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
-    let found = hartree_fock_from(system, integrals, Limits::default(), &start);
+    let found = Calculation::with(system, integrals).run_from(&start);
     assert!(matches!(
         found,
         Err(NotComputed::Start {
@@ -133,7 +135,11 @@ fn without_the_stability_analysis_a_restricted_start_keeps_the_two_spins_equal()
         instabilities: 0,
         ..Limits::default()
     };
-    let without = hartree_fock_from(system(), integrals(), limits, &restricted).unwrap();
+    let without = Calculation::with(system(), integrals())
+        .with_limits(limits)
+        .run_from(&restricted)
+        .unwrap()
+        .hartree_fock;
     let with = from_start(system(), &restricted).unwrap();
     assert!((without.energy - restricted.energy).abs() < 1e-9);
     assert!(without.spin_squared().abs() < 1e-9);

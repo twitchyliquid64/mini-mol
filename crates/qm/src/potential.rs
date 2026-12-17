@@ -7,12 +7,9 @@ use std::thread;
 use mm_sim::Potential;
 use mm_space::{AllAtom, Point3, Vec3};
 
-use crate::basis::IncludedBasis;
 use crate::calculation::{Calculation, HfOptions};
 use crate::gaussian::GaussianIntegrals;
-use crate::integrals::Integrals;
-use crate::mp2::Core;
-use crate::scf::{HartreeFock, Limits, NotComputed, run};
+use crate::scf::{HartreeFock, Limits, NotComputed};
 use crate::system::System;
 use crate::{BOHR, HARTREE};
 
@@ -42,7 +39,7 @@ pub const STEP: f64 = 1e-3 * BOHR;
 /// parallel on the available processors.
 ///
 /// Each calculation starts from the density of an earlier result
-/// ([`hartree_fock_from`](crate::hartree_fock_from)): the calculation at
+/// ([`Calculation::run_from`]): the calculation at
 /// the positions of a call starts from the result of the previous call,
 /// and the calculations of the moved nuclei start from the result at the
 /// positions of the call. The iteration then takes few rounds, and all
@@ -74,9 +71,10 @@ pub const STEP: f64 = 1e-3 * BOHR;
 #[derive(Debug, Clone)]
 pub struct HartreeFockPotential {
     system: System,
-    basis: IncludedBasis,
-    mp2: Option<Core>,
-    limits: Limits,
+    /// The options. The potential uses the basis set, the MP2 electrons
+    /// and the limits. The system already has the multiplicity and the
+    /// method for a singlet.
+    options: HfOptions,
     /// The result at the positions of the last call, which is the start of
     /// the next call.
     last: Option<HartreeFock>,
@@ -93,9 +91,7 @@ impl HartreeFockPotential {
         let calculation = Calculation::new(all_atom, options)?;
         Ok(HartreeFockPotential {
             system: calculation.system().clone(),
-            basis: options.basis,
-            mp2: options.mp2,
-            limits: options.limits,
+            options: *options,
             last: None,
         })
     }
@@ -117,15 +113,18 @@ impl HartreeFockPotential {
         limits: Limits,
     ) -> Result<(HartreeFock, f64), NotComputed> {
         let system = self.system.with_positions(positions)?;
-        let integrals = GaussianIntegrals::new(&system, self.basis.basis_set())?;
-        let repulsion = integrals.repulsion();
-        let start = start.map(HartreeFock::spin_densities);
-        let found = run(system, integrals, &repulsion, limits, start)?;
-        let correlation = self
-            .mp2
-            .map_or(0.0, |core| found.mp2_with(&repulsion, core).correlation);
-        let energy = found.energy + correlation;
-        Ok((found, energy))
+        let integrals = GaussianIntegrals::new(&system, self.options.basis.basis_set())?;
+        let calculation = Calculation::with(system, integrals).with_limits(limits);
+        let calculation = match self.options.mp2 {
+            Some(core) => calculation.with_mp2(core),
+            None => calculation,
+        };
+        let found = match start {
+            Some(start) => calculation.run_from(start),
+            None => calculation.run(),
+        }?;
+        let energy = found.hartree_fock.energy + found.mp2.map_or(0.0, |mp2| mp2.correlation);
+        Ok((found.hartree_fock, energy))
     }
 
     /// Returns the energy in hartree with the nuclei at `positions`, from
@@ -134,7 +133,7 @@ impl HartreeFockPotential {
     fn moved_energy(&self, positions: &[Point3], centre: &HartreeFock) -> f64 {
         let limits = Limits {
             instabilities: 0,
-            ..self.limits
+            ..self.options.limits
         };
         // A potential reports a failed calculation as NaN, so the reason
         // is not kept.
@@ -184,7 +183,7 @@ impl Potential for HartreeFockPotential {
         // A potential reports a failed calculation as NaN, so the reason
         // is not kept.
         let centre = self
-            .calculate(positions, self.last.as_ref(), self.limits)
+            .calculate(positions, self.last.as_ref(), self.options.limits)
             .ok()
             .filter(|(found, _)| found.converged);
         let Some((centre, energy)) = centre else {

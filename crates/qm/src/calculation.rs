@@ -46,11 +46,19 @@ impl Default for HfOptions {
 }
 
 /// A Hartree–Fock calculation that is ready to run: the [`System`] of a
-/// molecule and the integrals over its basis functions.
+/// molecule, the integrals over its basis functions, the convergence
+/// limits, and the electrons for MP2.
 ///
 /// Use [`calculate`] to make and run the calculation in one step. Make a
 /// `Calculation` to examine the size of the basis before the calculation
-/// runs, for example to refuse a molecule that is too large.
+/// runs, for example to refuse a molecule that is too large, or to start
+/// the iteration from an earlier result with [`run_from`](Self::run_from).
+///
+/// [`Calculation::new`] makes the calculation from [`HfOptions`], with an
+/// [`IncludedBasis`]. [`Calculation::with`] makes it from a [`System`] and
+/// any implementation of [`Integrals`], for example the
+/// [`GaussianIntegrals`] of a [`BasisTable`](crate::BasisTable) that
+/// [`BasisTable::parse`](crate::BasisTable::parse) reads.
 ///
 /// ```
 /// use mm_qm::{Calculation, HfOptions, IncludedBasis, Integrals};
@@ -68,9 +76,9 @@ impl Default for HfOptions {
 /// assert!(found.hartree_fock.converged);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Calculation {
+pub struct Calculation<I = GaussianIntegrals> {
     system: System,
-    integrals: GaussianIntegrals,
+    integrals: I,
     mp2: Option<Core>,
     limits: Limits,
 }
@@ -101,6 +109,59 @@ impl Calculation {
             limits: options.limits,
         })
     }
+}
+
+impl<I: Integrals> Calculation<I> {
+    /// Makes the calculation of `system` with the basis functions of
+    /// `integrals`, the default [`Limits`] and no MP2.
+    ///
+    /// [`System::method`] selects the method. The integrals must be over
+    /// the basis functions on the nuclei of `system`.
+    ///
+    /// ```
+    /// use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
+    /// use mm_qm::{BasisTable, Calculation, Core, GaussianIntegrals, System};
+    /// use mm_space::{AllAtom, Conformer, Point3, Positions};
+    ///
+    /// // H₂, with the two atoms 0.74 Å apart.
+    /// let mut builder = MoleculeBuilder::new();
+    /// let hydrogen = Atom { hydrogens: Some(0), ..Atom::new(Element::Hydrogen) };
+    /// builder.add_atom(hydrogen);
+    /// builder.add_atom(hydrogen);
+    /// let molecule = builder.build(Hydrogens::AsStated).unwrap();
+    /// let points = [Point3::ORIGIN, Point3::new(0.74, 0.0, 0.0)];
+    /// let positions = Positions::from_points(points).unwrap();
+    /// let all_atom = AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap();
+    ///
+    /// let system = System::new(all_atom).unwrap();
+    /// let integrals = GaussianIntegrals::new(&system, &BasisTable::cc_pvdz()).unwrap();
+    /// let found = Calculation::with(system, integrals).with_mp2(Core::All).run().unwrap();
+    /// assert!(found.hartree_fock.converged);
+    /// assert!(found.mp2.unwrap().correlation < 0.0);
+    /// ```
+    pub fn with(system: System, integrals: I) -> Calculation<I> {
+        Calculation {
+            system,
+            integrals,
+            mp2: None,
+            limits: Limits::default(),
+        }
+    }
+
+    /// Returns the calculation with the convergence limits `limits`.
+    pub fn with_limits(self, limits: Limits) -> Calculation<I> {
+        Calculation { limits, ..self }
+    }
+
+    /// Returns the calculation with the MP2 correlation energy of the
+    /// electrons `core` ([`HartreeFock::mp2`]). The two calculations use
+    /// the same two-electron integrals, so they are calculated only once.
+    pub fn with_mp2(self, core: Core) -> Calculation<I> {
+        Calculation {
+            mp2: Some(core),
+            ..self
+        }
+    }
 
     /// Returns the nuclei, the number of electrons and the multiplicity.
     pub fn system(&self) -> &System {
@@ -109,7 +170,7 @@ impl Calculation {
 
     /// Returns the integrals over the basis functions. Their
     /// [`size`](crate::Integrals::size) is the number of basis functions.
-    pub fn integrals(&self) -> &GaussianIntegrals {
+    pub fn integrals(&self) -> &I {
         &self.integrals
     }
 
@@ -123,25 +184,42 @@ impl Calculation {
     /// Returns [`NotComputed`] if the number of electrons of one spin is
     /// more than the orbitals can hold, or if the basis functions are
     /// almost linearly dependent.
-    pub fn run(self) -> Result<Calculated, NotComputed> {
+    pub fn run(self) -> Result<Calculated<I>, NotComputed> {
         self.run_with(None)
     }
 
     /// Runs the calculation, and starts the iteration from the density
-    /// matrices of `start`. See [`hartree_fock_from`](crate::hartree_fock_from).
+    /// matrices of `start`.
+    ///
+    /// Use it for a series of calculations in which the nuclei move by
+    /// small amounts, as in a scan along a bond, a geometry optimisation or
+    /// the forces by finite differences. The density of the last
+    /// calculation is near the result of the next one, so the iteration
+    /// takes fewer rounds. The result also stays on the same solution as
+    /// `start`: for example, the broken-symmetry solution of a stretched
+    /// bond. The density matrices are in the basis functions of `start`,
+    /// which move with the nuclei. For small movements this is a good
+    /// start.
+    ///
+    /// The method can be different from the method of `start`. For
+    /// example, a restricted result is a valid start for the unrestricted
+    /// method.
     ///
     /// # Errors
     ///
     /// Returns [`NotComputed::Start`] if `start` has a different number of
     /// basis functions or a different number of electrons of one spin, and
     /// [`NotComputed`] in the same cases as [`run`](Self::run).
-    pub fn run_from(self, start: &HartreeFock) -> Result<Calculated, NotComputed> {
+    pub fn run_from<J: Integrals>(
+        self,
+        start: &HartreeFock<J>,
+    ) -> Result<Calculated<I>, NotComputed> {
         self.run_with(Some(start.spin_densities()))
     }
 
     /// Runs the calculation from `start`, or from the guess of the method
     /// if `start` is `None`.
-    fn run_with(self, start: Option<SpinDensities<'_>>) -> Result<Calculated, NotComputed> {
+    fn run_with(self, start: Option<SpinDensities<'_>>) -> Result<Calculated<I>, NotComputed> {
         let repulsion = self.integrals.repulsion();
         let found = run(self.system, self.integrals, &repulsion, self.limits, start)?;
         let mp2 = self.mp2.map(|core| found.mp2_with(&repulsion, core));
@@ -154,9 +232,9 @@ impl Calculation {
 
 /// The result of a [`Calculation`].
 #[derive(Debug, Clone, PartialEq)]
-pub struct Calculated {
+pub struct Calculated<I = GaussianIntegrals> {
     /// The energy and orbitals.
-    pub hartree_fock: HartreeFock,
+    pub hartree_fock: HartreeFock<I>,
     /// The MP2 correlation energy, if the options asked for it.
     pub mp2: Option<Mp2>,
 }

@@ -105,11 +105,11 @@
 //!
 //! # A series of calculations
 //!
-//! [`hartree_fock_from`] and [`Calculation::run_from`] start the iteration
-//! from the density of an earlier result. Use them when the nuclei move
-//! by small amounts between calculations, as in a scan along a bond. The
-//! iteration takes fewer rounds, and the result stays on the same
-//! solution as the earlier result.
+//! [`Calculation::run_from`] starts the iteration from the density of an
+//! earlier result. Use it when the nuclei move by small amounts between
+//! calculations, as in a scan along a bond. [`System::with_positions`]
+//! moves the nuclei. The iteration takes fewer rounds, and the result
+//! stays on the same solution as the earlier result.
 //!
 //! # Forces, minimisation and dynamics
 //!
@@ -207,7 +207,7 @@ pub use mp2::{Core, Mp2};
 pub use potential::{HartreeFockPotential, STEP};
 pub use scf::{
     HartreeFock, Limits, MIN_OVERLAP_EIGENVALUE, Method, NotComputed, Orbitals, Spin,
-    hartree_fock_from, hartree_fock_with, hartree_fock_with_mp2,
+    hartree_fock_with,
 };
 pub use system::{Multiplicity, Nucleus, System};
 

@@ -151,7 +151,7 @@ impl<I: Integrals> HartreeFock<I> {
     /// This calculates the two-electron integrals again, because the
     /// result of the SCF does not keep them. To calculate them once, set
     /// [`HfOptions::mp2`](crate::HfOptions::mp2) or call
-    /// [`hartree_fock_with_mp2`](crate::hartree_fock_with_mp2).
+    /// [`Calculation::with_mp2`](crate::Calculation::with_mp2).
     ///
     /// The orbitals must be converged. If
     /// [`converged`](HartreeFock::converged) is `false`, the result has no

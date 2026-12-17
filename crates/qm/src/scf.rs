@@ -10,10 +10,10 @@ use mm_space::{Point3, Vec3};
 use thiserror::Error;
 
 use crate::BOHR;
+use crate::calculation::Calculation;
 use crate::gaussian::GaussianIntegrals;
 use crate::integrals::{Integrals, Repulsion};
 use crate::matrix::{Matrix, solve};
-use crate::mp2::{Core, Mp2};
 use crate::stability::{SpinOrbitals, unstable_densities};
 use crate::system::{Multiplicity, System, distance};
 
@@ -89,7 +89,8 @@ pub enum NotComputed {
     /// energy is wrong or not finite.
     #[error("the basis functions are almost linearly dependent")]
     DependentBasis,
-    /// The start of [`hartree_fock_from`] does not fit the system: it has
+    /// The start of [`Calculation::run_from`](crate::Calculation::run_from)
+    /// does not fit the system: it has
     /// a different number of basis functions, or a different number of
     /// electrons of one spin.
     #[error(
@@ -179,8 +180,9 @@ enum Occupation {
 /// the energy and orbitals of a molecule with its nuclei at fixed positions.
 ///
 /// `I` is the type of the integrals over the basis functions. It is
-/// [`GaussianIntegrals`] unless the result is from [`hartree_fock_with`]
-/// and other integrals.
+/// [`GaussianIntegrals`] unless the result is from
+/// [`Calculation::with`](crate::Calculation::with) or
+/// [`hartree_fock_with`] and other integrals.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HartreeFock<I = GaussianIntegrals> {
     /// The total energy, in hartree: the electronic energy plus the nuclear
@@ -210,13 +212,15 @@ pub struct HartreeFock<I = GaussianIntegrals> {
 /// [`System::method`] selects the [`Method`]: restricted for a singlet,
 /// unless [`System::with_singlet_method`] selects the unrestricted method,
 /// and unrestricted for every other multiplicity.
-/// [`calculate`](crate::calculate) calls this function with
-/// [`GaussianIntegrals`] in an
-/// [`IncludedBasis`](crate::IncludedBasis). Call it directly for another
-/// basis set, such as a [`BasisTable`](crate::BasisTable) that
+/// Use it for a basis set that is not an
+/// [`IncludedBasis`](crate::IncludedBasis), such as a
+/// [`BasisTable`](crate::BasisTable) that
 /// [`BasisTable::parse`](crate::BasisTable::parse) reads or a table in the
 /// other [`Form`](crate::Form), or for another implementation of
-/// [`Integrals`].
+/// [`Integrals`]. It is the short form of
+/// [`Calculation::with`](crate::Calculation::with) with `limits`. Use a
+/// [`Calculation`](crate::Calculation) to add MP2 or to start from an
+/// earlier result.
 ///
 /// ```
 /// use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
@@ -258,65 +262,10 @@ pub fn hartree_fock_with<I: Integrals>(
     integrals: I,
     limits: Limits,
 ) -> Result<HartreeFock<I>, NotComputed> {
-    let repulsion = integrals.repulsion();
-    run(system, integrals, &repulsion, limits, None)
-}
-
-/// Calculates the energy and orbitals of `system`, as
-/// [`hartree_fock_with`] does, but starts the iteration from the density
-/// matrices of `start`.
-///
-/// Use it for a series of calculations in which the nuclei move by small
-/// amounts, as in a scan along a bond, a geometry optimisation or the
-/// forces by finite differences. The density of the last calculation is
-/// near the result of the next one, so the iteration takes fewer rounds.
-/// The result also stays on the same solution as `start`: for example, the
-/// broken-symmetry solution of a stretched bond. The density matrices are
-/// in the basis functions of `start`, which move with the nuclei. For small
-/// movements this is a good start.
-///
-/// The method can be different from the method of `start`. For example, a
-/// restricted result is a valid start for the unrestricted method.
-///
-/// # Errors
-///
-/// Returns [`NotComputed::Start`] if `start` has a different number of
-/// basis functions or a different number of electrons of one spin, and
-/// [`NotComputed`] in the same cases as [`hartree_fock_with`].
-pub fn hartree_fock_from<I: Integrals, J: Integrals>(
-    system: System,
-    integrals: I,
-    limits: Limits,
-    start: &HartreeFock<J>,
-) -> Result<HartreeFock<I>, NotComputed> {
-    let repulsion = integrals.repulsion();
-    run(
-        system,
-        integrals,
-        &repulsion,
-        limits,
-        Some(start.spin_densities()),
-    )
-}
-
-/// Calculates the energy and orbitals of `system`, as
-/// [`hartree_fock_with`] does, and the MP2 correlation energy
-/// ([`HartreeFock::mp2`]) of the result. The two calculations use the same
-/// two-electron integrals, so the function calculates them only once.
-///
-/// # Errors
-///
-/// Returns [`NotComputed`] in the same cases as [`hartree_fock_with`].
-pub fn hartree_fock_with_mp2<I: Integrals>(
-    system: System,
-    integrals: I,
-    limits: Limits,
-    core: Core,
-) -> Result<(HartreeFock<I>, Mp2), NotComputed> {
-    let repulsion = integrals.repulsion();
-    let found = run(system, integrals, &repulsion, limits, None)?;
-    let mp2 = found.mp2_with(&repulsion, core);
-    Ok((found, mp2))
+    Calculation::with(system, integrals)
+        .with_limits(limits)
+        .run()
+        .map(|found| found.hartree_fock)
 }
 
 /// The density matrices of the alpha and the beta electrons of an earlier
