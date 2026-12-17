@@ -5,8 +5,8 @@
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Factor, Flask, NAMED_REACTIONS, PredictOptions, Predicted, Prediction, ReactantReagent,
-    Requirements, Rule, RuleSet, Share, Sites, Term, predict,
+    Factor, Flask, NAMED_REACTIONS, PredictOptions, Predicted, Prediction, RateModel,
+    ReactantReagent, Requirements, Rule, RuleSet, Share, Term, predict,
 };
 use mm_rxn::Transform;
 
@@ -202,14 +202,14 @@ fn two_rules_that_give_one_reaction_keep_the_higher_score() {
         "scored",
         forward().unwrap(),
         Requirements::none(),
-        Sites::Nucleophile { nucleophile: 3 },
+        RateModel::Nucleophile { nucleophile: 3 },
     )
     .unwrap();
     let unscored = Rule::new(
         "unscored",
         forward().unwrap(),
         Requirements::none(),
-        Sites::Unscored,
+        RateModel::Unscored,
     )
     .unwrap();
     // Isopropylamine is more hindered than the reference propylamine, so

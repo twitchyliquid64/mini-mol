@@ -10,14 +10,14 @@
 //! separate transform gives these products in one step.
 //!
 //! The patterns only limit the matches to atoms that can be acids or
-//! bases. The score ([`Sites::ProtonTransfer`]) uses the classes of
+//! bases. The score ([`RateModel::ProtonTransfer`]) uses the classes of
 //! [`mm_react::acidity`]. It rejects a match in which the acid atom or the
 //! base atom has no class, or in which the hydrogen goes to the stronger
 //! acid.
 
 use mm_rxn::Transform;
 
-use crate::rule::{Requirements, Rule, Sites};
+use crate::rule::{RateModel, Requirements, Rule};
 
 /// The name of each proton-transfer rule.
 pub(crate) const PROTON_TRANSFER: &str = "proton transfer";
@@ -61,7 +61,7 @@ pub(crate) fn rules() -> impl Iterator<Item = Rule> {
                 PROTON_TRANSFER,
                 forward,
                 Requirements::none(),
-                Sites::ProtonTransfer { acid: 1, base: 2 },
+                RateModel::ProtonTransfer { acid: 1, base: 2 },
             )
             .expect("each proton-transfer template has the classes 1 and 2")
         })

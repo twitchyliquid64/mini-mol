@@ -1,5 +1,5 @@
-//! The [`Rule`] type: a forward transform, the reagents that it needs and
-//! the template atoms that its score uses.
+//! The [`Rule`] type: a forward transform, the reagents and conditions
+//! that it needs, and the model of its rate.
 
 use std::fmt;
 use std::str::FromStr;
@@ -12,8 +12,8 @@ use mm_rxn::Transform;
 use thiserror::Error;
 
 /// A reaction that [`predict`](crate::predict) can run: a forward
-/// transform, the reagents that the reaction needs, and the template atoms
-/// that the score uses.
+/// transform, the reagents and conditions that the reaction needs, and the
+/// [`RateModel`] that gives the terms of its score.
 ///
 /// The transform states what is possible. It excludes only the sites that
 /// the mechanism excludes. The score states what is likely.
@@ -22,13 +22,13 @@ pub struct Rule {
     name: &'static str,
     forward: Transform,
     requires: Requirements,
-    sites: Sites,
+    rate: RateModel,
 }
 
 /// The reason that [`Rule::new`] refuses a rule.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RuleError {
-    /// No atom of a reactant template has the class that [`Sites`] names.
+    /// No atom of a reactant template has the class that [`RateModel`] names.
     #[error("no reactant template atom has the class {0}")]
     UnknownClass(u32),
 }
@@ -38,13 +38,13 @@ impl Rule {
     ///
     /// # Errors
     ///
-    /// Returns [`RuleError::UnknownClass`] if a class that `sites` names is
+    /// Returns [`RuleError::UnknownClass`] if a class that `rate` names is
     /// not the class of an atom of a reactant template of `forward`.
     pub fn new(
         name: &'static str,
         forward: Transform,
         requires: Requirements,
-        sites: Sites,
+        rate: RateModel,
     ) -> Result<Rule, RuleError> {
         let has_class = |class: u32| {
             forward.reactants().iter().any(|template| {
@@ -53,8 +53,7 @@ impl Rule {
                     .any(|atom| template.atom_class(atom) == Some(class))
             })
         };
-        sites
-            .classes()
+        rate.classes()
             .into_iter()
             .find(|&class| !has_class(class))
             .map_or(Ok(()), |class| Err(RuleError::UnknownClass(class)))?;
@@ -62,7 +61,7 @@ impl Rule {
             name,
             forward,
             requires,
-            sites,
+            rate,
         })
     }
 
@@ -81,17 +80,20 @@ impl Rule {
         &self.requires
     }
 
-    /// Returns the template atoms that the score uses.
-    pub fn sites(&self) -> Sites {
-        self.sites
+    /// Returns the model of the rate: the terms of the score.
+    pub fn rate_model(&self) -> RateModel {
+        self.rate
     }
 }
 
-/// The template atoms that the score of a rule uses, as classes of the
-/// reactant templates. Each variant is one kind of reaction and has its
-/// own terms.
+/// The model of the rate of a rule: the terms of its score.
+///
+/// Most variants are one kind of reaction, with the template atoms that
+/// its terms use, as classes of the reactant templates. [`Self::Equilibrium`]
+/// and [`Self::Slow`] have one fixed term, and [`Self::Unscored`] has no
+/// model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sites {
+pub enum RateModel {
     /// A nucleophile atom forms the new bond, as in an amide coupling or a
     /// reductive amination. The terms are the strength of the nucleophile
     /// and the steric hindrance at it.
@@ -175,7 +177,7 @@ pub enum Sites {
     /// A reaction that is slow even in a heated flask, such as the
     /// hydrolysis of a nitrile or an amide. The term is a fixed estimate of
     /// its rate. The rule also needs [`Condition::Heat`].
-    Forcing,
+    Slow,
     /// An acid gives a hydrogen to a base of another molecule. The terms
     /// are the difference between the pKa values and a fixed term for a
     /// fast equilibrium. The score rejects an outcome in which an atom is
@@ -193,24 +195,24 @@ pub enum Sites {
     Unscored,
 }
 
-impl Sites {
+impl RateModel {
     /// Returns the classes that the variant names.
     pub fn classes(self) -> Vec<u32> {
         match self {
-            Sites::Nucleophile { nucleophile } => vec![nucleophile],
-            Sites::Substitution {
+            RateModel::Nucleophile { nucleophile } => vec![nucleophile],
+            RateModel::Substitution {
                 nucleophile,
                 carbon,
             } => vec![nucleophile, carbon],
-            Sites::Elimination { base, carbon, beta } => vec![base, carbon, beta],
-            Sites::ProtonTransfer { acid, base } => vec![acid, base],
-            Sites::Dehydration { carbon, beta } => vec![carbon, beta],
-            Sites::RadicalSubstitution { carbon, halogen } => vec![carbon, halogen],
-            Sites::Addition { carbon }
-            | Sites::AromaticSubstitution { carbon }
-            | Sites::CrossCoupling { carbon }
-            | Sites::Reduction { carbon } => vec![carbon],
-            Sites::Equilibrium | Sites::Forcing | Sites::Unscored => Vec::new(),
+            RateModel::Elimination { base, carbon, beta } => vec![base, carbon, beta],
+            RateModel::ProtonTransfer { acid, base } => vec![acid, base],
+            RateModel::Dehydration { carbon, beta } => vec![carbon, beta],
+            RateModel::RadicalSubstitution { carbon, halogen } => vec![carbon, halogen],
+            RateModel::Addition { carbon }
+            | RateModel::AromaticSubstitution { carbon }
+            | RateModel::CrossCoupling { carbon }
+            | RateModel::Reduction { carbon } => vec![carbon],
+            RateModel::Equilibrium | RateModel::Slow | RateModel::Unscored => Vec::new(),
         }
     }
 }
@@ -432,9 +434,9 @@ mod tests {
     #[test]
     fn a_rule_must_name_classes_of_its_templates() {
         let forward = Transform::parse("[C:1](=O)[OH].[N:3]>>[C:1](=O)[N:3]").unwrap();
-        let sites = Sites::Nucleophile { nucleophile: 7 };
+        let rate = RateModel::Nucleophile { nucleophile: 7 };
         assert_eq!(
-            Rule::new("test", forward, Requirements::none(), sites).unwrap_err(),
+            Rule::new("test", forward, Requirements::none(), rate).unwrap_err(),
             RuleError::UnknownClass(7)
         );
     }

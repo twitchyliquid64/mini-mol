@@ -2,13 +2,14 @@
 //! likelihood, each with the reasons for its position.
 //!
 //! A [`Rule`] is a forward [`Transform`](mm_rxn::Transform), the reagents
-//! that the reaction needs, and the template atoms that its score uses.
-//! [`predict`] runs each rule whose reagents are in the [`Flask`]. A rule
+//! and conditions that the reaction needs, and the [`RateModel`] that
+//! gives the terms of its score. [`predict`] runs each rule whose reagents
+//! and conditions are in the [`Flask`]. A rule
 //! can use the molecules of the flask in any order. [`predict`] scores
 //! each outcome with the facts of [`mm_react`], and returns the outcomes
 //! in order of share. Its result, [`Predicted`], also lists the rules that
-//! match the molecules but need a reagent that the flask does not have,
-//! and the reagents with no role. A molecule given as a reagent, or a
+//! match the molecules but need a reagent or a condition that the flask
+//! does not have, and the reagents with no role. A molecule given as a reagent, or a
 //! reagent given as a molecule, therefore shows in the result.
 //!
 //! # The score
@@ -38,7 +39,7 @@
 //!   to the nucleophile. It separates the two nitrogens of
 //!   1,2-diaminopropane, which have the same site score.
 //!
-//! The [`Sites`] of a rule select its terms. Each [`Factor`] states how
+//! The [`RateModel`] of a rule selects its terms. Each [`Factor`] states how
 //! its term is calculated. The other terms are:
 //!
 //! - a π-site term and a substitution term for an addition to a C=C. Both
@@ -75,35 +76,52 @@
 //!   does not go back decides the product. A proton transfer is therefore
 //!   first only when no other rule applies to the flask.
 //!
-//! A rule with [`Sites::Unscored`] has no model of its rate. Its outcomes
-//! have one term, [`Factor::NoRateModel`], with the value 0, so they have
-//! the score 0: as fast as the reference reaction of a scored rule. The
-//! term shows this assumption in the reasons of the prediction. The values of the terms give the textbook order of the cases
-//! in `tests/data/cases.tsv`. They are not fitted. `tests/uspto.rs`
-//! measures them on a sample of reactions from patents.
+//! A rule with [`RateModel::Unscored`] has no model of its rate. Its
+//! outcomes have one term, [`Factor::NoRateModel`], with the value 0, so
+//! they have the score 0: as fast as the reference reaction of a scored
+//! rule. The term shows this assumption in the reasons of the prediction.
+//!
+//! The values of the terms give the textbook order of the cases in
+//! `tests/data/cases.tsv`. They are not fitted. `tests/uspto.rs` measures
+//! them on a sample of reactions from patents.
 //!
 //! # Conditions
 //!
 //! A [`Flask`] has the [`Conditions`](mm_react::Conditions) of
 //! [`mm_react`]: the solvent, the temperature and light. A rule can need a
 //! [`Condition`]: heat or light. A condition is a gate and not a term of
-//! the score: a rule that needs it does not run without it. A radical halogenation needs light. An alcohol dehydration
-//! and the hydrolysis of a nitrile or an amide need heat. A rule that
-//! needs a condition that the flask does not have is in
-//! [`Predicted::unmet`].
+//! the score: a rule that needs it does not run without it. A radical
+//! halogenation needs light. An alcohol dehydration and the hydrolysis of
+//! a nitrile or an amide need heat. A rule that needs a condition that the
+//! flask does not meet is in [`Predicted::unmet`].
+//!
+//! # Reagents
+//!
+//! A rule needs the reagents that the reaction cannot run without: for
+//! example a hydride donor for a reduction, a coupling agent for an amide
+//! coupling, or a palladium catalyst and a base for a Suzuki coupling. The
+//! roles of a reagent come from [`mm_react::reagent`].
+//!
+//! A reactant that the reaction consumes and that has no specific role in
+//! [`mm_react::reagent`] is a molecule of the flask, not a reagent: HBr,
+//! BH₃, Br₂, HNO₃, and the nucleophile or base of an SN2 or E2 reaction.
 //!
 //! # The named reactions
 //!
-//! [`NAMED_REACTIONS`] is a table of common reactions. Each has a forward
-//! transform, written by hand, for prediction. The table has the reactions
-//! of synthesis and the simple reactions of school chemistry: additions to
-//! alkenes, oxidations and dehydrations of alcohols, acylations,
-//! Friedel–Crafts reactions and others. `tests/data/school.tsv` has a case
-//! for each school reaction. 13 of them also have a
-//! retrosynthetic transform for routes. Each has the reagent roles that
-//! its forward rule needs, the usual reagents and the conditions.
-//! [`RuleSet::standard`] has the forward rule of each, and the
+//! [`NAMED_REACTIONS`] is the table of the reactions. Each has a forward
+//! transform, written by hand, for prediction, the reagent roles and the
+//! conditions that its forward rule needs, the usual reagents, and the
+//! usual solvent and temperature. The table has the reactions of synthesis
+//! and the simple reactions of school chemistry: additions to alkenes,
+//! oxidations and dehydrations of alcohols, acylations, Friedel–Crafts
+//! reactions and others. `tests/data/school.tsv` has a case for each school
+//! reaction. [`RuleSet::standard`] has the forward rule of each, and the
 //! proton-transfer rules.
+//!
+//! The reactions of synthesis also have a retrosynthetic transform.
+//! [`NamedSteps`] gives these steps to the route search of `mm-rxn`, and
+//! [`PredictedCost`] predicts each step with the forward rule of the same
+//! reaction to give it a cost.
 //!
 //! # Proton transfer
 //!
@@ -131,14 +149,6 @@
 //! such as the sodium of sodium hydrogen carbonate, is also a product (a
 //! spectator ion). So the products of a reaction of ions have the charge
 //! of the reactants.
-//!
-//! [`NamedSteps`] gives the retrosynthetic steps of the named reactions to
-//! the route search of `mm-rxn`, and [`PredictedCost`] uses the same rules
-//! to give a cost to each step of a route.
-//!
-//! A reagent that the reaction consumes and that has no specific role in
-//! [`mm_react::reagent`] is a molecule of the flask, not a reagent: HBr,
-//! BH₃, Br₂, HNO₃, and the nucleophile or base of an SN2 or E2 reaction.
 
 mod cost;
 mod named;
@@ -155,7 +165,7 @@ pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
 pub use predict::{
     Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
 };
-pub use rule::{Condition, Need, Requirements, Rule, RuleError, Sites, UnknownCondition};
+pub use rule::{Condition, Need, RateModel, Requirements, Rule, RuleError, UnknownCondition};
 pub use rules::RuleSet;
 pub use score::{Factor, Term};
 pub use share::{InvalidShare, Share};

@@ -31,6 +31,12 @@ impl RuleSet {
     pub fn iter(&self) -> impl Iterator<Item = &Rule> {
         self.rules.iter()
     }
+
+    /// Returns the first rule with the name `name`, or `None` if no rule
+    /// has that name.
+    pub fn by_name(&self, name: &str) -> Option<&Rule> {
+        self.rules.iter().find(|rule| rule.name() == name)
+    }
 }
 
 impl FromIterator<Rule> for RuleSet {

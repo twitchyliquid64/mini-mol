@@ -8,7 +8,7 @@ use mm_core::CheckedMolecule;
 use mm_react::{Conditions, ReagentRole, reagent};
 use mm_rxn::{Reaction, Species};
 
-use crate::rule::{Condition, Need, Rule, Sites};
+use crate::rule::{Condition, Need, RateModel, Rule};
 use crate::rules::RuleSet;
 use crate::score::{Perceived, Term, terms};
 use crate::share::Share;
@@ -318,7 +318,7 @@ fn reactant_reagents(flask: &Flask<'_>, rules: &[&Rule]) -> Vec<ReactantReagent>
     let rules: Vec<&Rule> = rules
         .iter()
         .copied()
-        .filter(|rule| !matches!(rule.sites(), Sites::ProtonTransfer { .. }))
+        .filter(|rule| !matches!(rule.rate_model(), RateModel::ProtonTransfer { .. }))
         .collect();
     let keys = |molecules: &[&CheckedMolecule], rule: &Rule| -> HashSet<String> {
         rule.forward()
@@ -369,7 +369,7 @@ fn outcomes<'a>(
     rule.forward()
         .run_unordered(molecules)
         .filter_map(move |outcome| {
-            let terms = terms(rule.sites(), &outcome, molecules, perceived)?;
+            let terms = terms(rule.rate_model(), &outcome, molecules, perceived)?;
             Some(Prediction {
                 score: terms.iter().map(|term| term.value).sum(),
                 reaction: with_spectators(outcome.into_reaction()),

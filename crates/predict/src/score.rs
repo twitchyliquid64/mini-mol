@@ -21,7 +21,7 @@ use mm_react::{
 };
 use mm_rxn::{MatchedAtom, Outcome};
 
-use crate::rule::Sites;
+use crate::rule::RateModel;
 
 /// One part of the score of a prediction, in units of log₁₀ of a relative
 /// rate.
@@ -98,14 +98,14 @@ pub enum Factor {
     /// equilibrium below the outcomes of the other rules, so that it is
     /// first only when no other rule applies.
     FastEquilibrium,
-    /// The reaction is slow even in a heated flask ([`Sites::Forcing`]):
+    /// The reaction is slow even in a heated flask ([`RateModel::Slow`]):
     /// it takes hours at reflux. The term has the fixed value −6, an
     /// estimate of the log₁₀ of its rate relative to a reference reaction.
     /// The rule also needs [`Condition::Heat`](crate::Condition::Heat),
     /// so the term is not a stand-in for the temperature. With it, a Boc
     /// deprotection and a Fischer esterification come first in a heated
     /// flask with a strong acid.
-    Forcing,
+    Slow,
     /// The stability of the carbocation that forms when the OH of an
     /// alcohol leaves (E1). A tertiary carbocation has the term −2.
     Carbocation,
@@ -115,7 +115,7 @@ pub enum Factor {
     /// The number of hydrogens on the carbon of a radical halogenation,
     /// relative to a methyl group: log₁₀(n / 3).
     Hydrogens,
-    /// The rule has no model of its rate ([`Sites::Unscored`]). The term
+    /// The rule has no model of its rate ([`RateModel::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
     /// reasons of the prediction.
@@ -140,7 +140,7 @@ impl Factor {
             Factor::HydrideDonor => "hydride donor",
             Factor::PkaDifference => "pKa difference",
             Factor::FastEquilibrium => "fast equilibrium",
-            Factor::Forcing => "forcing conditions",
+            Factor::Slow => "slow reaction",
             Factor::Carbocation => "carbocation",
             Factor::RadicalStability => "radical stability",
             Factor::Hydrogens => "hydrogens",
@@ -197,8 +197,8 @@ const NO_ANTI_HYDROGEN: f64 = -6.0;
 const FAST_EQUILIBRIUM: f64 = -10.0;
 
 /// The term of a reaction that is slow even in a heated flask
-/// ([`Factor::Forcing`]).
-const FORCING: f64 = -6.0;
+/// ([`Factor::Slow`]).
+const SLOW: f64 = -6.0;
 
 /// The values of the terms at their reference sites. A term is its value
 /// minus the value at its reference site, so it is 0 at that site.
@@ -313,13 +313,13 @@ impl Perceived {
 }
 
 /// Returns the terms of the score of `outcome`, an outcome of a rule with
-/// the sites `sites`. `molecules` are the molecules that the rule ran on.
+/// the rate model `model`. `molecules` are the molecules that the rule ran on.
 /// `perceived` has the facts of the same molecules, in the same order.
 ///
 /// Returns `None` if the outcome is not possible. Only a proton transfer
-/// can be not possible: see [`Sites::ProtonTransfer`].
+/// can be not possible: see [`RateModel::ProtonTransfer`].
 pub(crate) fn terms(
-    sites: Sites,
+    model: RateModel,
     outcome: &Outcome,
     molecules: &[&CheckedMolecule],
     perceived: &Perceived,
@@ -330,14 +330,14 @@ pub(crate) fn terms(
             .expect("Rule::new checks that a template atom has the class")
     };
     let term = |factor, value| Term { factor, value };
-    let terms = match sites {
-        Sites::ProtonTransfer { acid, base } => {
+    let terms = match model {
+        RateModel::ProtonTransfer { acid, base } => {
             return proton_transfer_terms(perceived, at(acid), at(base));
         }
-        Sites::Unscored => vec![term(Factor::NoRateModel, 0.0)],
-        Sites::Equilibrium => vec![term(Factor::FastEquilibrium, FAST_EQUILIBRIUM)],
-        Sites::Forcing => vec![term(Factor::Forcing, FORCING)],
-        Sites::Dehydration { carbon, beta } => {
+        RateModel::Unscored => vec![term(Factor::NoRateModel, 0.0)],
+        RateModel::Equilibrium => vec![term(Factor::FastEquilibrium, FAST_EQUILIBRIUM)],
+        RateModel::Slow => vec![term(Factor::Slow, SLOW)],
+        RateModel::Dehydration { carbon, beta } => {
             let (carbon, beta) = (at(carbon), at(beta));
             let molecule = molecules[carbon.molecule];
             let substitution = perceived.facts(carbon).carbons[carbon.atom]
@@ -351,7 +351,7 @@ pub(crate) fn terms(
                 ),
             ]
         }
-        Sites::RadicalSubstitution { carbon, halogen } => {
+        RateModel::RadicalSubstitution { carbon, halogen } => {
             let (carbon, halogen) = (at(carbon), at(halogen));
             let molecule = molecules[carbon.molecule];
             let substitution = perceived.facts(carbon).carbons[carbon.atom]
@@ -369,7 +369,7 @@ pub(crate) fn terms(
                 ),
             ]
         }
-        Sites::Nucleophile { nucleophile } => {
+        RateModel::Nucleophile { nucleophile } => {
             let found = at(nucleophile);
             let facts = perceived.facts(found);
             let molecule = molecules[found.molecule];
@@ -384,7 +384,7 @@ pub(crate) fn terms(
                 ),
             ]
         }
-        Sites::Substitution {
+        RateModel::Substitution {
             nucleophile,
             carbon,
         } => {
@@ -412,7 +412,7 @@ pub(crate) fn terms(
             .flatten()
             .collect()
         }
-        Sites::Elimination { base, carbon, beta } => {
+        RateModel::Elimination { base, carbon, beta } => {
             let (base, carbon, beta) = (at(base), at(carbon), at(beta));
             let basic = perceived.facts(base);
             let substrate = perceived.facts(carbon);
@@ -445,7 +445,7 @@ pub(crate) fn terms(
             .flatten()
             .collect()
         }
-        Sites::Addition { carbon } => {
+        RateModel::Addition { carbon } => {
             let found = at(carbon);
             let molecule = molecules[found.molecule];
             vec![
@@ -459,14 +459,14 @@ pub(crate) fn terms(
                 ),
             ]
         }
-        Sites::CrossCoupling { carbon } => {
+        RateModel::CrossCoupling { carbon } => {
             let found = at(carbon);
             halogen_term(molecules[found.molecule], found.atom)
                 .map(|value| term(Factor::Halogen, value))
                 .into_iter()
                 .collect()
         }
-        Sites::AromaticSubstitution { carbon } => {
+        RateModel::AromaticSubstitution { carbon } => {
             let found = at(carbon);
             let facts = perceived.facts(found);
             let molecule = molecules[found.molecule];
@@ -487,7 +487,7 @@ pub(crate) fn terms(
                 term(Factor::PiSite, score),
             ]
         }
-        Sites::Reduction { carbon } => {
+        RateModel::Reduction { carbon } => {
             let found = at(carbon);
             let refs = &*REFERENCES;
             let electrophile = term(

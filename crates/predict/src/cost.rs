@@ -7,6 +7,7 @@ use mm_rxn::{Cost, RouteStep, Species, StepCost};
 
 use crate::named::{NAMED_REACTIONS, NamedReaction};
 use crate::predict::{Flask, PredictOptions, predict};
+use crate::rule::Rule;
 use crate::rules::RuleSet;
 use crate::share::Share;
 
@@ -34,7 +35,8 @@ pub enum Unpredicted {
 /// reaction only. Otherwise it tries each named reaction whose forward
 /// rule makes the products of the step from its reactants. For each, it
 /// predicts the flask of the reactants with the usual reagents of that
-/// reaction, and it uses the largest share. All the rules of the set
+/// reaction, in a flask that meets the conditions that the reaction needs,
+/// and it uses the largest share. All the rules of the set
 /// compete in each prediction.
 ///
 /// A step whose label names a named reaction is not feasible if the
@@ -58,14 +60,21 @@ pub enum Unpredicted {
 /// ```
 #[derive(Debug, Clone)]
 pub struct PredictedCost {
-    /// The forward rule of each named reaction, in the order of
-    /// [`NAMED_REACTIONS`].
+    /// The rules that compete in each prediction.
     rules: &'static RuleSet,
-    /// The usual reagents of each named reaction that have a SMILES, in
-    /// the same order as `rules`.
-    reagents: Vec<Vec<CheckedMolecule>>,
+    /// Each named reaction, with its forward rule and its usual reagents.
+    usual: Vec<Usual>,
     /// The cost of a step that no named reaction makes.
     unpredicted: Unpredicted,
+}
+
+/// A named reaction, its forward rule in the rule set, and the usual
+/// reagents that have a SMILES.
+#[derive(Debug, Clone)]
+struct Usual {
+    named: &'static NamedReaction,
+    rule: &'static Rule,
+    reagents: Vec<CheckedMolecule>,
 }
 
 impl PredictedCost {
@@ -76,22 +85,27 @@ impl PredictedCost {
     /// The function reads each reagent SMILES. Make the model once and use
     /// it for all the steps of a search.
     pub fn standard() -> PredictedCost {
-        let reagents = NAMED_REACTIONS
+        let rules = RuleSet::standard();
+        let usual = NAMED_REACTIONS
             .iter()
-            .map(|named| {
-                named
+            .map(|named| Usual {
+                named,
+                rule: rules
+                    .by_name(named.name)
+                    .expect("the standard rule set has the forward rule of each named reaction"),
+                reagents: named
                     .reagents
                     .iter()
                     .filter_map(|reagent| reagent.smiles)
                     .map(|input| {
                         smiles::molecule(input).expect("each reagent SMILES of the table is valid")
                     })
-                    .collect()
+                    .collect(),
             })
             .collect();
         PredictedCost {
-            rules: RuleSet::standard(),
-            reagents,
+            rules,
+            usual,
             unpredicted: Unpredicted::Share(Share::new(0.5).expect("0.5 is from 0 to 1")),
         }
     }
@@ -118,18 +132,19 @@ impl PredictedCost {
             wanted.iter().all(|key| made.contains(key))
         };
         let named = named_of(step);
-        self.rules
+        self.usual
             .iter()
-            .zip(NAMED_REACTIONS)
-            .zip(&self.reagents)
-            .filter(|((_, reaction), _)| named.is_none_or(|named| named.name == reaction.name))
-            .filter(|((rule, _), _)| {
-                rule.forward()
+            .filter(|usual| named.is_none_or(|named| named.name == usual.named.name))
+            .filter(|usual| {
+                usual
+                    .rule
+                    .forward()
                     .run_unordered(&reactants)
                     .any(|outcome| makes(outcome.reaction().products()))
             })
-            .filter_map(|(_, reagents)| {
-                let flask = Flask::new(reactants.iter().copied(), reagents);
+            .filter_map(|usual| {
+                let flask = Flask::new(reactants.iter().copied(), &usual.reagents)
+                    .meeting(usual.named.needs_conditions.iter().copied());
                 let options = PredictOptions {
                     min_share: Share::ZERO,
                 };
