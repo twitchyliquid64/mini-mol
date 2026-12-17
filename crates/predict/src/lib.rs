@@ -60,7 +60,12 @@
 //!   anti-periplanar;
 //! - for a reduction, the electrophile score of the carbon of the C=O,
 //!   and a term for a strong hydride donor such as LiAlH₄. The term gives
-//!   the reduction of ethyl acetate with LiAlH₄ the score 0.
+//!   the reduction of ethyl acetate with LiAlH₄ the score 0;
+//! - for a proton transfer, the difference between the pKa values of
+//!   [`mm_react::acidity`], and a fixed term of −10 for a fast
+//!   equilibrium. By the Curtin–Hammett principle, a slower reaction that
+//!   does not go back decides the product. A proton transfer is therefore
+//!   first only when no other rule applies to the flask.
 //!
 //! A rule with [`Sites::Unscored`] has no model of its rate. Its outcomes
 //! have one term, [`Factor::NoRateModel`], with the value 0, so they have
@@ -75,7 +80,18 @@
 //! transform, written by hand, for prediction. 13 of them also have a
 //! retrosynthetic transform for routes. Each has the reagent roles that
 //! its forward rule needs, the usual reagents and the conditions.
-//! [`RuleSet::standard`] has the forward rule of each.
+//! [`RuleSet::standard`] has the forward rule of each, and the
+//! proton-transfer rules.
+//!
+//! # Proton transfer
+//!
+//! A proton transfer is not a named reaction. Its rules move a hydrogen
+//! from an acid of one molecule to a base of another molecule, if the pKa
+//! of the conjugate acid of the base is higher than the pKa of the acid.
+//! A hydrogen carbonate ion that gains a hydrogen gives carbon dioxide and
+//! water. The products are the ions that the transfer forms. A counterion
+//! that the transfer does not change, such as the sodium of sodium
+//! hydrogen carbonate, is not a product.
 //! [`NamedSteps`] gives the retrosynthetic steps of the named reactions to
 //! the route search of `mm-rxn`, and [`PredictedCost`] uses the same rules
 //! to give a cost to each step of a route.
@@ -87,6 +103,7 @@
 mod cost;
 mod named;
 mod predict;
+mod proton;
 mod rule;
 mod rules;
 mod score;

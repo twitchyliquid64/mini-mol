@@ -152,9 +152,10 @@ fn an_unscored_rule_has_only_the_term_of_no_rate_model_and_the_score_0() {
 
 #[test]
 fn the_ratio_of_two_shares_is_ten_to_the_difference_of_the_scores() {
+    // The two amide couplings come first. The proton transfers follow.
     let found = run(&["NCC(C)N", "CC(=O)O"], &[]);
-    let [first, second] = &found[..] else {
-        panic!("not two predictions: {found:?}")
+    let [first, second, ..] = &found[..] else {
+        panic!("fewer than two predictions: {found:?}")
     };
     let ratio = first.share.value() / second.share.value();
     let expected = 10f64.powf(first.score - second.score);

@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use crate::named::NAMED_REACTIONS;
+use crate::proton;
 use crate::rule::Rule;
 
 /// A set of rules for [`predict`](crate::predict).
@@ -13,11 +14,16 @@ pub struct RuleSet {
 
 impl RuleSet {
     /// Returns the forward rule of each of the [`NAMED_REACTIONS`], in the
-    /// order of the table. The first call reads the templates. Later calls
-    /// return the same set.
+    /// order of the table, and then the proton-transfer rules. The first
+    /// call reads the templates. Later calls return the same set.
     pub fn standard() -> &'static RuleSet {
-        static STANDARD: LazyLock<RuleSet> =
-            LazyLock::new(|| NAMED_REACTIONS.iter().map(|named| named.rule()).collect());
+        static STANDARD: LazyLock<RuleSet> = LazyLock::new(|| {
+            NAMED_REACTIONS
+                .iter()
+                .map(|named| named.rule())
+                .chain(proton::rules())
+                .collect()
+        });
         &STANDARD
     }
 

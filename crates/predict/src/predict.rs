@@ -7,7 +7,7 @@ use mm_core::CheckedMolecule;
 use mm_react::{ReagentRole, reagent};
 use mm_rxn::Reaction;
 
-use crate::rule::{Need, Rule};
+use crate::rule::{Need, Rule, Sites};
 use crate::rules::RuleSet;
 use crate::score::{Perceived, Term, terms};
 use crate::share::Share;
@@ -279,10 +279,18 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
 /// Returns each reagent of `flask` that one of `rules` consumes as a
 /// reactant if the reagent is one of the molecules. Such a rule gives an
 /// outcome with the reagent that it does not give without it.
+///
+/// A proton transfer is not checked. A base or an acid as a reagent gives
+/// or takes a hydrogen as its role, so it is not in the wrong list.
 fn reactant_reagents(flask: &Flask<'_>, rules: &[&Rule]) -> Vec<ReactantReagent> {
     if flask.reagents.is_empty() {
         return Vec::new();
     }
+    let rules: Vec<&Rule> = rules
+        .iter()
+        .copied()
+        .filter(|rule| !matches!(rule.sites(), Sites::ProtonTransfer { .. }))
+        .collect();
     let keys = |molecules: &[&CheckedMolecule], rule: &Rule| -> HashSet<String> {
         rule.forward()
             .run_unordered(molecules)
@@ -322,20 +330,23 @@ fn rounded(score: f64) -> f64 {
 
 /// Returns the outcomes of one rule, each with its score and terms. The
 /// share of each outcome is 0, because the shares need all the outcomes of
-/// the flask. [`predict`] sets them.
+/// the flask. [`predict`] sets them. An outcome that the score rejects is
+/// not returned.
 fn outcomes<'a>(
     rule: &'a Rule,
     molecules: &'a [&'a CheckedMolecule],
     perceived: &'a Perceived,
 ) -> impl Iterator<Item = Prediction> + 'a {
-    rule.forward().run_unordered(molecules).map(move |outcome| {
-        let terms = terms(rule.sites(), &outcome, molecules, perceived);
-        Prediction {
-            score: terms.iter().map(|term| term.value).sum(),
-            reaction: outcome.into_reaction(),
-            rule: rule.name(),
-            share: Share::ZERO,
-            terms,
-        }
-    })
+    rule.forward()
+        .run_unordered(molecules)
+        .filter_map(move |outcome| {
+            let terms = terms(rule.sites(), &outcome, molecules, perceived)?;
+            Some(Prediction {
+                score: terms.iter().map(|term| term.value).sum(),
+                reaction: outcome.into_reaction(),
+                rule: rule.name(),
+                share: Share::ZERO,
+                terms,
+            })
+        })
 }

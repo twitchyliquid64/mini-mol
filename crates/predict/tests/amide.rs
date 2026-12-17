@@ -91,7 +91,9 @@ fn the_shares_of_all_outcomes_sum_to_one() {
             min_share: Share::ZERO,
         },
     );
-    assert_eq!(predictions.len(), 4);
+    // Four amide couplings, and four proton transfers from an acid to an
+    // amine.
+    assert_eq!(predictions.len(), 8);
     let total: f64 = predictions.iter().map(|p| p.share.value()).sum();
     assert!((total - 1.0).abs() < 1e-12);
     assert!(predictions.windows(2).all(|w| w[0].share >= w[1].share));
@@ -111,7 +113,9 @@ fn a_small_share_is_removed() {
             min_share: Share::new(0.5).unwrap(),
         },
     );
-    assert_eq!(all.len(), 2);
+    // Two amide couplings and two proton transfers. Only the amide
+    // coupling at the less hindered nitrogen has a share above 0.5.
+    assert_eq!(all.len(), 4);
     assert_eq!(kept.len(), 1);
 }
 

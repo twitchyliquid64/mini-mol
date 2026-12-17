@@ -145,6 +145,17 @@ pub enum Sites {
         /// The class of the carbon of the C=O.
         carbon: u32,
     },
+    /// An acid gives a hydrogen to a base of another molecule. The terms
+    /// are the difference between the pKa values and a fixed term for a
+    /// fast equilibrium. The score rejects an outcome in which an atom is
+    /// not an acid or a base of [`mm_react::acidity`], or in which the
+    /// hydrogen goes to the stronger acid.
+    ProtonTransfer {
+        /// The class of the atom that loses the hydrogen.
+        acid: u32,
+        /// The class of the atom that gains the hydrogen.
+        base: u32,
+    },
     /// The score has no terms, so each outcome of the rule has the score
     /// 0. A click reaction or a deprotection has no model of its rate
     /// yet.
@@ -161,6 +172,7 @@ impl Sites {
                 carbon,
             } => vec![nucleophile, carbon],
             Sites::Elimination { base, carbon, beta } => vec![base, carbon, beta],
+            Sites::ProtonTransfer { acid, base } => vec![acid, base],
             Sites::Addition { carbon }
             | Sites::AromaticSubstitution { carbon }
             | Sites::CrossCoupling { carbon }

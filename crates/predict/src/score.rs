@@ -15,9 +15,9 @@ use std::sync::LazyLock;
 use mm_core::{AtomId, AtomMap, BondOrder, CheckedMolecule, Element};
 use mm_parse::smiles;
 use mm_react::{
-    AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength, LeavingGroup, Reactant,
-    ReactiveSites, ReagentRole, RingEffect, Substituent, Substitution, carbons, leaving_groups,
-    reactive_sites, reagent, substituents,
+    Acidity, AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength, LeavingGroup,
+    Reactant, ReactiveSites, ReagentRole, RingEffect, Substituent, Substitution, acidity, carbons,
+    leaving_groups, reactive_sites, reagent, substituents,
 };
 use mm_rxn::{MatchedAtom, Outcome};
 
@@ -86,6 +86,18 @@ pub enum Factor {
     /// sodium borohydride. Only a strong hydride donor, such as LiAlH₄,
     /// has this term.
     HydrideDonor,
+    /// The difference between the pKa of the conjugate acid of the base and
+    /// the pKa of the acid in a proton transfer, as the log₁₀ of the
+    /// fraction of the acid that gives its hydrogen at equilibrium. The
+    /// fraction is for equal amounts of the acid and the base. It is close
+    /// to 1, and the term close to 0, when the difference is more than 2.
+    PkaDifference,
+    /// A proton transfer is a fast equilibrium. By the Curtin–Hammett
+    /// principle, a slower reaction that does not go back decides the
+    /// product. The term has the fixed value [`FAST_EQUILIBRIUM`]. It puts
+    /// a proton transfer below the outcomes of the other rules, so that a
+    /// proton transfer is first only when no other rule applies.
+    FastEquilibrium,
     /// The rule has no model of its rate ([`Sites::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
@@ -109,6 +121,8 @@ impl Factor {
             Factor::PiSubstitution => "π-carbon substitution",
             Factor::Halogen => "halogen",
             Factor::HydrideDonor => "hydride donor",
+            Factor::PkaDifference => "pKa difference",
+            Factor::FastEquilibrium => "fast equilibrium",
             Factor::NoRateModel => "no rate model",
         }
     }
@@ -155,6 +169,11 @@ const PI_SUBSTITUENT: f64 = -1.0;
 /// The term of an E2 elimination in which no β hydrogen can be
 /// anti-periplanar to the leaving group.
 const NO_ANTI_HYDROGEN: f64 = -6.0;
+
+/// The term of a proton transfer for a fast equilibrium
+/// ([`Factor::FastEquilibrium`]). It is lower than the score of almost every
+/// outcome of the other rules. It is not a rate.
+const FAST_EQUILIBRIUM: f64 = -10.0;
 
 /// The values of the terms at their reference sites. A term is its value
 /// minus the value at its reference site, so it is 0 at that site.
@@ -229,6 +248,7 @@ struct Facts {
     carbons: AtomMap<Option<Carbon>>,
     leaving: Vec<LeavingGroup>,
     substituents: Vec<Substituent>,
+    acidity: Acidity,
     /// Whether the molecule is a bulky base ([`ReagentRole::Base`]).
     bulky: bool,
 }
@@ -250,6 +270,7 @@ impl Perceived {
                     carbons: carbons(&reactant),
                     leaving: leaving_groups(&reactant),
                     substituents: substituents(&reactant),
+                    acidity: acidity(&reactant),
                     bulky,
                 }
             })
@@ -269,19 +290,25 @@ impl Perceived {
 /// Returns the terms of the score of `outcome`, an outcome of a rule with
 /// the sites `sites`. `molecules` are the molecules that the rule ran on.
 /// `perceived` has the facts of the same molecules, in the same order.
+///
+/// Returns `None` if the outcome is not possible. Only a proton transfer
+/// can be not possible: see [`Sites::ProtonTransfer`].
 pub(crate) fn terms(
     sites: Sites,
     outcome: &Outcome,
     molecules: &[&CheckedMolecule],
     perceived: &Perceived,
-) -> Vec<Term> {
+) -> Option<Vec<Term>> {
     let at = |class: u32| {
         outcome
             .atom_of(class)
             .expect("Rule::new checks that a template atom has the class")
     };
     let term = |factor, value| Term { factor, value };
-    match sites {
+    let terms = match sites {
+        Sites::ProtonTransfer { acid, base } => {
+            return proton_transfer_terms(perceived, at(acid), at(base));
+        }
         Sites::Unscored => vec![term(Factor::NoRateModel, 0.0)],
         Sites::Nucleophile { nucleophile } => {
             let found = at(nucleophile);
@@ -416,7 +443,50 @@ pub(crate) fn terms(
                 .flatten()
                 .collect()
         }
-    }
+    };
+    Some(terms)
+}
+
+/// Returns the terms of a proton transfer from the atom `acid` to the atom
+/// `base`, or `None` if [`mm_react::acidity`] does not find the acid or
+/// the base, or if the pKa of the conjugate acid of the base is not higher
+/// than the pKa of the acid.
+fn proton_transfer_terms(
+    perceived: &Perceived,
+    acid: MatchedAtom,
+    base: MatchedAtom,
+) -> Option<Vec<Term>> {
+    let pka = perceived
+        .facts(acid)
+        .acidity
+        .acids()
+        .iter()
+        .find(|site| site.atom() == acid.atom)?
+        .pka();
+    let conjugate_acid = perceived
+        .facts(base)
+        .acidity
+        .bases()
+        .iter()
+        .find(|site| site.atom() == base.atom)?
+        .conjugate_acid();
+    let difference = conjugate_acid.value() - pka.value();
+    // For equal amounts, the equilibrium constant K = 10^difference is
+    // x² / (1 − x)², where x is the fraction that reacts. So
+    // x = √K / (1 + √K).
+    let fraction = -(1.0 + 10f64.powf(-difference / 2.0)).log10();
+    (difference > 0.0).then(|| {
+        vec![
+            Term {
+                factor: Factor::PkaDifference,
+                value: fraction,
+            },
+            Term {
+                factor: Factor::FastEquilibrium,
+                value: FAST_EQUILIBRIUM,
+            },
+        ]
+    })
 }
 
 /// Returns the nucleophile term of `atom`: its [`nucleophile_value`] minus
