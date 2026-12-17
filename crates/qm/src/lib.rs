@@ -33,9 +33,9 @@
 //! stretched bond, its ⟨S²⟩ is near 1, because the result mixes the
 //! singlet and the triplet. One start of the iteration mixes the highest
 //! occupied orbital (HOMO) and the lowest unoccupied orbital (LUMO). If the
-//! orbitals of the bond are not the HOMO and the LUMO, the result can be a
-//! state above the lowest unrestricted state. For example, this occurs for
-//! HF stretched to 2.5 Å in STO-3G.
+//! orbitals of the bond are not the HOMO and the LUMO, as for HF stretched
+//! to 2.5 Å, the stability analysis of the result finds the rotation of
+//! the orbitals that separates the electrons.
 //!
 //! The calculation needs a position for every hydrogen, so [`calculate`]
 //! takes an [`AllAtom`](mm_space::AllAtom). It does not use the bonds of
@@ -179,6 +179,7 @@ mod mp2;
 mod quartets;
 mod scf;
 mod spherical;
+mod stability;
 mod system;
 
 pub use basis::{

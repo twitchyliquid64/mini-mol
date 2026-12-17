@@ -21,7 +21,7 @@
 # point is 2.5, -1.5 and 1.0 bohr from the first atom.
 import sys
 import numpy
-from pyscf import gto, scf
+from pyscf import gto, lib, scf
 
 BOHR = 0.529177210544
 basis, target = sys.argv[1:3]
@@ -90,6 +90,23 @@ for smiles, multiplicity, atoms in MOLECULES:
         assert run.converged, (smiles, guess)
         runs.append(run)
     mf = min(runs, key=lambda run: run.e_tot)
+    # The result can be a saddle point of the energy. Follow each internal
+    # instability to a lower result, as the crate does.
+    for _ in range(3):
+        try:
+            orbitals, _, stable, _ = mf.stability(return_status=True)
+        except lib.exceptions.LinearDependencyError:
+            # PySCF finds no start for its eigenvalue solver when no
+            # rotation is near an instability, as for the Li atom.
+            break
+        if stable:
+            break
+        mf.max_cycle = 500
+        # The result converges slowly, so the default gradient limit of
+        # PySCF leaves the density less accurate than the energy.
+        mf.conv_tol_grad = 1e-9
+        mf.kernel(mf.make_rdm1(orbitals, mf.mo_occ))
+        assert mf.converged, (smiles, "stability")
     energy = mf.e_tot
     dm = mf.make_rdm1()
     total, spin = dm[0] + dm[1], dm[0] - dm[1]

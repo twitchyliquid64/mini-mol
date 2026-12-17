@@ -213,9 +213,16 @@ pub struct Calculated {
 /// function returns the current result with
 /// [`converged`](HartreeFock::converged) set to `false`.
 ///
-/// The unrestricted method can converge to a state that is not the lowest
-/// state of the multiplicity. This happens most often when several
-/// orbitals have almost the same energy.
+/// The unrestricted method can converge to a saddle point of the energy.
+/// After the iteration, a stability analysis looks for a rotation of the
+/// occupied orbitals into the empty orbitals that lowers the energy. If
+/// there is one, the iteration starts again from the rotated orbitals.
+/// The result can still be a local minimum above the lowest state of the
+/// multiplicity. This happens most often when several orbitals have almost
+/// the same energy. The stability analysis makes a matrix with one row for
+/// each pair of an occupied and an empty orbital of the same spin. Its time
+/// increases as the third power of the number of pairs, so it is a large
+/// part of the time of the unrestricted method in a large basis set.
 ///
 /// # Errors
 ///

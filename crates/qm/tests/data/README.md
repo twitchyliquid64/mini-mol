@@ -53,7 +53,10 @@ python uhf_reference.py ../../src/basis/cc-pvdz.nw uhf_reference_cc-pvdz.txt
 
 UHF can converge to a state above the lowest state. The script runs
 PySCF from two starts, the core Hamiltonian and its default guess, and
-keeps the lower energy. There is no linear radical such as OH or NO, and
+keeps the lower energy. The result can still be a saddle point of the
+energy, as for O₂ in STO-3G. The script then follows each internal
+instability that the stability analysis of PySCF finds to a lower result,
+as the crate does. `mp2_reference.py` uses the same unrestricted results. There is no linear radical such as OH or NO, and
 no open-shell atom with a partly filled p shell other than nitrogen: the
 unpaired electron of such a molecule is in one of several orbitals of the
 same energy, so the density at a point depends on an arbitrary choice.

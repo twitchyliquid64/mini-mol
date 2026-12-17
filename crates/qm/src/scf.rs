@@ -14,6 +14,7 @@ use crate::gaussian::GaussianIntegrals;
 use crate::integrals::{Integrals, Repulsion};
 use crate::matrix::{Matrix, solve};
 use crate::mp2::{Core, Mp2};
+use crate::stability::{SpinOrbitals, unstable_densities};
 use crate::system::{Multiplicity, System, distance};
 
 /// Convergence limits for the SCF iteration.
@@ -31,16 +32,21 @@ pub struct Limits {
     pub residual: f64,
     /// The maximum number of iterations.
     pub rounds: usize,
+    /// The maximum number of times that the unrestricted method follows
+    /// an instability of its result to a new result. Zero turns off the
+    /// stability analysis. See [`calculate`](crate::calculate) for its cost.
+    pub instabilities: usize,
 }
 
 impl Default for Limits {
-    /// Returns an energy change below 10⁻⁹ hartree, a residual below 10⁻⁶, and at
-    /// most 100 iterations.
+    /// Returns an energy change below 10⁻⁹ hartree, a residual below 10⁻⁶,
+    /// at most 100 iterations, and at most 3 instabilities.
     fn default() -> Limits {
         Limits {
             energy: 1e-9,
             residual: 1e-6,
             rounds: 100,
+            instabilities: 3,
         }
     }
 }
@@ -361,11 +367,13 @@ pub(crate) fn run<I: Integrals>(
 }
 
 /// The limits of the iterations that make the start of the unrestricted
-/// method. The start needs only approximate orbitals.
+/// method. The start needs only approximate orbitals. These iterations do
+/// not use the stability analysis.
 const START: Limits = Limits {
     energy: 1e-6,
     residual: 1e-4,
     rounds: 30,
+    instabilities: 0,
 };
 
 /// The electrons of one set of orbitals: the electrons of one spin, or the
@@ -637,6 +645,48 @@ impl<R: Repulsion> Field<'_, R> {
         (best.densities, rounds)
     }
 
+    /// Returns the result of the unrestricted method with `channels` that
+    /// starts from `found` and has no instability, and the number of
+    /// iterations before the iteration of that result.
+    ///
+    /// If the stability analysis ([`unstable_densities`]) finds a rotation
+    /// of the orbitals of `found` that lowers the energy, the iteration
+    /// starts again from the rotated orbitals. The new result replaces
+    /// `found` if its energy is lower, and if it converged or `found` did
+    /// not converge. This repeats at most
+    /// [`instabilities`](Limits::instabilities) times.
+    fn stabilise(
+        &self,
+        channels: &[Channel],
+        found: Iteration,
+        limits: Limits,
+    ) -> (Iteration, usize) {
+        let mut found = found;
+        let mut earlier = 0;
+        for _ in 0..limits.instabilities {
+            let orbitals: Vec<(Vec<f64>, Matrix)> = found
+                .focks
+                .iter()
+                .map(|fock| orbitals(fock, &self.to_orthogonal))
+                .collect();
+            let spins = [0, 1].map(|k| SpinOrbitals {
+                energies: &orbitals[k].0,
+                coefficients: &orbitals[k].1,
+                occupied: channels[k].occupied(),
+            });
+            let Some(rotated) = unstable_densities(spins, self.repulsion) else {
+                break;
+            };
+            let next = self.iterate(channels, rotated.into(), limits);
+            if next.energy >= found.energy || (found.converged && !next.converged) {
+                break;
+            }
+            earlier += found.rounds;
+            found = next;
+        }
+        (found, earlier)
+    }
+
     /// Iterates from the density matrices `densities` until the Fock and
     /// density matrices of `channels` agree, or until the number of
     /// iterations is `limits.rounds`. Stops early if the energy is not
@@ -749,7 +799,11 @@ fn solve_field<I: Integrals>(
         }
         (None, Channels::Unrestricted(both)) => field.unrestricted_start(both),
     };
-    let last = field.iterate(channels.all(), start, limits);
+    let first = field.iterate(channels.all(), start, limits);
+    let (last, later) = match channels {
+        Channels::Restricted(_) => (first, 0),
+        Channels::Unrestricted(_) => field.stabilise(channels.all(), first, limits),
+    };
 
     // Returns the orbitals of the channel with index `k`.
     let orbitals_of = |k: usize, channel: &Channel| {
@@ -777,7 +831,7 @@ fn solve_field<I: Integrals>(
     Ok(HartreeFock {
         energy: last.energy + nuclear_repulsion,
         nuclear_repulsion,
-        rounds: earlier + last.rounds,
+        rounds: earlier + later + last.rounds,
         converged: last.converged,
         system,
         integrals,

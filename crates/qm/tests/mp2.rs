@@ -91,9 +91,12 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
             .unwrap();
         let integrals = GaussianIntegrals::new(&system, basis).unwrap();
         // MP2 uses the orbitals, which need a smaller residual than the
-        // default to agree with PySCF.
+        // default to agree with PySCF. The result of O₂ in STO-3G after its
+        // instability needs more than the default number of iterations to
+        // reach this residual.
         let limits = Limits {
             residual: 1e-9,
+            rounds: 300,
             ..Limits::default()
         };
         let found = hartree_fock_with(system, integrals, limits).unwrap();

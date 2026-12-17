@@ -18,7 +18,7 @@
 # FROZEN is the number of frozen orbitals of each spin. Energies are in
 # hartree and positions in angstroms.
 import sys
-from pyscf import gto, scf, mp
+from pyscf import gto, lib, mp, scf
 
 BOHR = 0.529177210544
 source, basis, target = sys.argv[1:4]
@@ -77,6 +77,20 @@ while i < len(lines):
             assert run.converged, (smiles, guess)
             runs.append(run)
         mf = min(runs, key=lambda run: run.e_tot)
+        # As in uhf_reference.py: follow each internal instability.
+        for _ in range(3):
+            try:
+                orbitals, _, stable, _ = mf.stability(return_status=True)
+            except lib.exceptions.LinearDependencyError:
+                break
+            if stable:
+                break
+            mf.max_cycle = 500
+            # The result converges slowly, so the default gradient limit of
+            # PySCF leaves the density less accurate than the energy.
+            mf.conv_tol_grad = 1e-9
+            mf.kernel(mf.make_rdm1(orbitals, mf.mo_occ))
+            assert mf.converged, (smiles, "stability")
     out.append(f"molecule {smiles} {count} {multiplicity} {float(mf.e_tot)!r}")
     for s, c, p in zip(symbols, charges, points):
         out.append(f"atom {s} {c} {p[0]!r} {p[1]!r} {p[2]!r}")

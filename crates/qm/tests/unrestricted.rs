@@ -45,9 +45,12 @@ impl Reference {
         let integrals = GaussianIntegrals::new(&system, basis).unwrap();
         // The orbital energies of the unrestricted method need a smaller
         // residual than the default to agree with PySCF within 10⁻⁵. The
-        // energy agrees with the default limits.
+        // energy agrees with the default limits. The result of O₂ in STO-3G
+        // after its instability needs more than the default number of
+        // iterations to reach this residual.
         let limits = Limits {
             residual: 1e-9,
+            rounds: 300,
             ..Limits::default()
         };
         hartree_fock_with(system, integrals, limits).unwrap()
@@ -125,8 +128,9 @@ fn references_in(text: &str) -> Vec<Reference> {
 }
 
 /// Asserts that the results for every molecule of `references` in `basis`
-/// agree with the results of PySCF.
-fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
+/// agree with the results of PySCF. The values at the probe point are not
+/// compared for the molecules of `soft`.
+fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet, soft: &[&str]) {
     for reference in references {
         let name = &reference.smiles;
         let start = Instant::now();
@@ -189,6 +193,9 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
             "{name}: {dipole:?} and not {:?}",
             reference.dipole
         );
+        if soft.contains(&name.as_str()) {
+            continue;
+        }
         let probe = reference.probe();
         let values = [
             (found.potential_at(probe), reference.potential),
@@ -205,14 +212,18 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
 fn every_open_shell_reference_matches_pyscf() {
     let references = references_in(include_str!("data/uhf_reference.txt"));
     assert_eq!(references.len(), 11);
-    assert_matches_pyscf(&references, &Sto3g);
+    // The lowest state of O₂ in STO-3G breaks the symmetry of the two spins.
+    // A rotation of that state about the bond changes the energy by almost
+    // nothing. Therefore the density at a point depends on the residual at
+    // which the iteration stops, by more than 10⁻⁴.
+    assert_matches_pyscf(&references, &Sto3g, &["O=O"]);
 }
 
 #[test]
 fn every_open_shell_reference_matches_pyscf_in_6_31g_star() {
     let references = references_in(include_str!("data/uhf_reference_6-31g_star.txt"));
     assert_eq!(references.len(), 11);
-    assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star());
+    assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star(), &[]);
 }
 
 #[test]
@@ -220,7 +231,7 @@ fn every_open_shell_reference_matches_pyscf_in_cc_pvdz() {
     // Spherical functions and the unrestricted method together.
     let references = references_in(include_str!("data/uhf_reference_cc-pvdz.txt"));
     assert_eq!(references.len(), 11);
-    assert_matches_pyscf(&references, &BasisTable::cc_pvdz());
+    assert_matches_pyscf(&references, &BasisTable::cc_pvdz(), &[]);
 }
 
 /// Returns the result for one atom of `element` with `charge` at the origin,
@@ -277,13 +288,36 @@ fn the_spin_populations_sum_to_the_number_of_unpaired_electrons() {
 /// Returns the result for H₂ with the two atoms `distance` ångströms apart,
 /// as a singlet with the singlet method `method`, in `basis`.
 fn hydrogen_molecule(distance: f64, basis: &impl BasisSet, method: Method) -> HartreeFock {
+    diatomic([Element::Hydrogen; 2], distance, basis, method)
+}
+
+/// Returns the result for the molecule of two atoms of `elements`
+/// `distance` ångströms apart, as a singlet with the singlet method
+/// `method`, in `basis`.
+fn diatomic(
+    elements: [Element; 2],
+    distance: f64,
+    basis: &impl BasisSet,
+    method: Method,
+) -> HartreeFock {
+    diatomic_within(elements, distance, basis, method, Limits::default())
+}
+
+/// Returns the result of [`diatomic`] with the limits `limits`.
+fn diatomic_within(
+    elements: [Element; 2],
+    distance: f64,
+    basis: &impl BasisSet,
+    method: Method,
+    limits: Limits,
+) -> HartreeFock {
     let mut builder = MoleculeBuilder::new();
-    let hydrogen = Atom {
-        hydrogens: Some(0),
-        ..Atom::new(Element::Hydrogen)
-    };
-    builder.add_atom(hydrogen);
-    builder.add_atom(hydrogen);
+    for element in elements {
+        builder.add_atom(Atom {
+            hydrogens: Some(0),
+            ..Atom::new(element)
+        });
+    }
     let molecule = builder.build(Hydrogens::AsStated).unwrap();
     let points = [Point3::ORIGIN, Point3::new(distance, 0.0, 0.0)];
     let positions = Positions::from_points(points).unwrap();
@@ -292,7 +326,7 @@ fn hydrogen_molecule(distance: f64, basis: &impl BasisSet, method: Method) -> Ha
         .unwrap()
         .with_singlet_method(method);
     let integrals = GaussianIntegrals::new(&system, basis).unwrap();
-    hartree_fock_with(system, integrals, Limits::default()).unwrap()
+    hartree_fock_with(system, integrals, limits).unwrap()
 }
 
 /// The distance between the atoms of H₂ in ångströms, and the energy and
@@ -351,4 +385,38 @@ fn the_unrestricted_singlet_near_equilibrium_is_the_restricted_result() {
     assert_eq!(restricted.method(), Method::Restricted);
     assert!((unrestricted.energy - restricted.energy).abs() < 1e-9);
     assert!(unrestricted.spin_squared().abs() < 1e-6);
+}
+
+#[test]
+fn the_stability_analysis_finds_the_lowest_state_of_stretched_hydrogen_fluoride() {
+    // The HOMO of the restricted result is a lone pair of the fluorine, so
+    // the start with the HOMO and the LUMO mixed does not separate the
+    // electrons of the bond. PySCF 2.15.0 found the energy with its
+    // stability analysis, which found no lower solution.
+    let found = diatomic(
+        [Element::Fluorine, Element::Hydrogen],
+        2.5,
+        &Sto3g,
+        Method::Unrestricted,
+    );
+    assert!(found.converged);
+    assert!(
+        (found.energy - -98.453487510066).abs() < 1e-7,
+        "{}",
+        found.energy
+    );
+    assert!((found.spin_squared() - 0.995576).abs() < 1e-4);
+}
+
+#[test]
+fn no_instabilities_turns_off_the_stability_analysis() {
+    let limits = Limits {
+        instabilities: 0,
+        ..Limits::default()
+    };
+    let elements = [Element::Fluorine, Element::Hydrogen];
+    let without = diatomic_within(elements, 2.5, &Sto3g, Method::Unrestricted, limits);
+    let with = diatomic(elements, 2.5, &Sto3g, Method::Unrestricted);
+    assert!(without.converged);
+    assert!(without.energy > with.energy + 0.1);
 }
