@@ -4,7 +4,7 @@
 use std::fmt;
 
 use mm_core::{AtomId, Element};
-use mm_space::AllAtom;
+use mm_space::{AllAtom, Point3};
 
 use crate::{BOHR, Method, NotComputed};
 
@@ -121,15 +121,7 @@ impl System {
                 }
             })
             .collect();
-        let coincident = nuclei.iter().enumerate().find_map(|(i, a)| {
-            let j = nuclei[i + 1..]
-                .iter()
-                .position(|b| distance(a.at, b.at) < 1e-3)?;
-            Some((ids[i], ids[i + 1 + j]))
-        });
-        if let Some((a, b)) = coincident {
-            return Err(NotComputed::Coincident { a, b });
-        }
+        apart(&ids, &nuclei)?;
         let protons: i64 = elements
             .iter()
             .map(|element| i64::from(element.atomic_number()))
@@ -149,6 +141,44 @@ impl System {
             electrons,
             multiplicity,
             singlet: Method::Restricted,
+        })
+    }
+
+    /// Returns the system with the nuclei at `positions`, in ångströms and
+    /// in atom order. The elements, the charge and the multiplicity do not
+    /// change. Use it for a series of calculations in which the nuclei
+    /// move, such as a scan along a bond.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotComputed::Coincident`] if two nuclei are at the same
+    /// position.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the number of positions is not the number of nuclei.
+    pub fn with_positions(&self, positions: &[Point3]) -> Result<System, NotComputed> {
+        assert_eq!(
+            positions.len(),
+            self.nuclei.len(),
+            "there must be one position for each nucleus"
+        );
+        let nuclei: Vec<Nucleus> = self
+            .nuclei
+            .iter()
+            .zip(positions)
+            .map(|(nucleus, &point)| {
+                let at: [f64; 3] = point.into();
+                Nucleus {
+                    charge: nucleus.charge,
+                    at: at.map(|x| x / BOHR),
+                }
+            })
+            .collect();
+        apart(&self.ids, &nuclei)?;
+        Ok(System {
+            nuclei,
+            ..self.clone()
         })
     }
 
@@ -250,6 +280,18 @@ impl System {
             .map(|(a, b)| a.charge * b.charge / distance(a.at, b.at))
             .sum()
     }
+}
+
+/// Returns [`NotComputed::Coincident`] for the first two of `nuclei` that
+/// are at the same position. `ids` are the atoms of the nuclei.
+fn apart(ids: &[AtomId], nuclei: &[Nucleus]) -> Result<(), NotComputed> {
+    let coincident = nuclei.iter().enumerate().find_map(|(i, a)| {
+        let j = nuclei[i + 1..]
+            .iter()
+            .position(|b| distance(a.at, b.at) < 1e-3)?;
+        Some((ids[i], ids[i + 1 + j]))
+    });
+    coincident.map_or(Ok(()), |(a, b)| Err(NotComputed::Coincident { a, b }))
 }
 
 /// Returns the distance between two points.

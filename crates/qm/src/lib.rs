@@ -111,6 +111,14 @@
 //! iteration takes fewer rounds, and the result stays on the same
 //! solution as the earlier result.
 //!
+//! # Forces, minimisation and dynamics
+//!
+//! With the `sim` feature, `HartreeFockPotential` is a `Potential` of
+//! `mm-sim`: the Hartree–Fock energy, and the forces by finite
+//! differences. `mm-sim` can then minimise the energy or run molecular
+//! dynamics with it. This is practical for molecules of a few atoms, in a
+//! small basis set.
+//!
 //! # Density and orbitals
 //!
 //! [`HartreeFock::density_at`] returns the electron density at a point and
@@ -165,8 +173,9 @@
 //!   therefore takes the time and memory of its Cartesian form.
 //! - The only correlation method is MP2. Its time increases as the fifth
 //!   power of the size of the molecule.
-//! - The crate does not calculate the forces on the nuclei. Therefore
-//!   `mm-sim` cannot minimise or simulate with this energy.
+//! - The crate has no analytic forces on the nuclei. The forces of
+//!   `HartreeFockPotential` are finite differences, which take 6N + 1
+//!   calculations of the energy for N atoms.
 
 mod basis;
 mod calculation;
@@ -176,6 +185,8 @@ mod integrals;
 mod matrix;
 mod mcmurchie_davidson;
 mod mp2;
+#[cfg(feature = "sim")]
+mod potential;
 mod quartets;
 mod scf;
 mod spherical;
@@ -192,6 +203,8 @@ pub use gaussian::{GaussianIntegrals, StoredRepulsion};
 pub use integrals::{Integrals, OrbitalIntegrals, Repulsion};
 pub use matrix::Matrix;
 pub use mp2::{Core, Mp2};
+#[cfg(feature = "sim")]
+pub use potential::{HartreeFockPotential, STEP};
 pub use scf::{
     HartreeFock, Limits, MIN_OVERLAP_EIGENVALUE, Method, NotComputed, Orbitals, Spin,
     hartree_fock_from, hartree_fock_with, hartree_fock_with_mp2,

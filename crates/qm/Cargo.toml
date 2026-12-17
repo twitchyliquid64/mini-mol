@@ -11,6 +11,11 @@ thiserror.workspace = true
 # Our crates
 mm-core.workspace = true
 mm-space.workspace = true
+mm-sim = { workspace = true, optional = true }
+
+[features]
+# A potential of mm-sim with the Hartree–Fock energy and forces.
+sim = ["dep:mm-sim"]
 
 [dev-dependencies]
 mm-parse.workspace = true
