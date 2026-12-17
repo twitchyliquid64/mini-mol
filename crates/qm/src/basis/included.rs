@@ -1,5 +1,7 @@
 //! A name for each basis set that the crate includes.
 
+use std::sync::OnceLock;
+
 use super::{BasisSet, BasisTable, Sto3g};
 
 /// One of the basis sets that the crate includes. Use it to select a basis
@@ -37,15 +39,29 @@ impl IncludedBasis {
         IncludedBasis::CcPvtz,
     ];
 
-    /// Returns the basis set.
-    pub fn basis_set(self) -> Box<dyn BasisSet> {
+    /// Returns the basis set. The first call for each basis set reads its
+    /// table. Later calls return the same table.
+    pub fn basis_set(self) -> &'static (dyn BasisSet + Sync) {
+        /// Returns the table in `cell`, and reads it with `read` on the
+        /// first call.
+        fn cached(
+            cell: &'static OnceLock<BasisTable>,
+            read: fn() -> BasisTable,
+        ) -> &'static BasisTable {
+            cell.get_or_init(read)
+        }
+        static POPLE_6_31G: OnceLock<BasisTable> = OnceLock::new();
+        static POPLE_6_31G_STAR: OnceLock<BasisTable> = OnceLock::new();
+        static CC_PVDZ: OnceLock<BasisTable> = OnceLock::new();
+        static DEF2_TZVP: OnceLock<BasisTable> = OnceLock::new();
+        static CC_PVTZ: OnceLock<BasisTable> = OnceLock::new();
         match self {
-            IncludedBasis::Sto3g => Box::new(Sto3g),
-            IncludedBasis::Pople631g => Box::new(BasisTable::pople_6_31g()),
-            IncludedBasis::Pople631gStar => Box::new(BasisTable::pople_6_31g_star()),
-            IncludedBasis::CcPvdz => Box::new(BasisTable::cc_pvdz()),
-            IncludedBasis::Def2Tzvp => Box::new(BasisTable::def2_tzvp()),
-            IncludedBasis::CcPvtz => Box::new(BasisTable::cc_pvtz()),
+            IncludedBasis::Sto3g => &Sto3g,
+            IncludedBasis::Pople631g => cached(&POPLE_6_31G, BasisTable::pople_6_31g),
+            IncludedBasis::Pople631gStar => cached(&POPLE_6_31G_STAR, BasisTable::pople_6_31g_star),
+            IncludedBasis::CcPvdz => cached(&CC_PVDZ, BasisTable::cc_pvdz),
+            IncludedBasis::Def2Tzvp => cached(&DEF2_TZVP, BasisTable::def2_tzvp),
+            IncludedBasis::CcPvtz => cached(&CC_PVTZ, BasisTable::cc_pvtz),
         }
     }
 

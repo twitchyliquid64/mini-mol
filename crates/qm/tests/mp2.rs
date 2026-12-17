@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    BasisSet, BasisTable, Core, GaussianIntegrals, Integrals, Limits, Multiplicity, Sto3g, System,
-    hartree_fock_with_repulsion,
+    BasisSet, BasisTable, Core, GaussianIntegrals, Limits, Multiplicity, Sto3g, System,
+    hartree_fock_with,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions};
 
@@ -87,7 +87,8 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
         let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
         let system = System::new(AllAtom::new(conformer).unwrap())
             .unwrap()
-            .with_multiplicity(reference.multiplicity);
+            .with_multiplicity(reference.multiplicity)
+            .unwrap();
         let integrals = GaussianIntegrals::new(&system, basis).unwrap();
         // MP2 uses the orbitals, which need a smaller residual than the
         // default to agree with PySCF.
@@ -95,8 +96,7 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
             residual: 1e-9,
             ..Limits::default()
         };
-        let repulsion = integrals.repulsion();
-        let found = hartree_fock_with_repulsion(system, integrals, &repulsion, limits).unwrap();
+        let found = hartree_fock_with(system, integrals, limits).unwrap();
         assert!(found.converged, "{name}");
         assert!(
             (found.energy - reference.energy).abs() < 1e-7,
@@ -109,7 +109,7 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet) {
             (Core::Frozen, &reference.frozen),
         ] {
             let start = Instant::now();
-            let mp2 = found.mp2_with(&repulsion, core);
+            let mp2 = found.mp2(core);
             println!(
                 "{name} {core:?}: {:?}, {} and {}",
                 start.elapsed(),

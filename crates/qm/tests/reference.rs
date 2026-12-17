@@ -4,11 +4,30 @@ use std::time::Instant;
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    BOHR, BasisSet, BasisTable, DEBYE, Form, GaussianIntegrals, HartreeFock, Integrals, Limits,
-    Method, Multiplicity, NotComputed, Spin, Sto3g, System, hartree_fock, hartree_fock_in,
-    hartree_fock_with,
+    BOHR, BasisSet, BasisTable, DEBYE, Form, GaussianIntegrals, HartreeFock, HfOptions, Integrals,
+    Limits, Method, Multiplicity, NotComputed, Spin, Sto3g, System, calculate, hartree_fock_with,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
+
+/// Calculates `all_atom` in STO-3G with the lowest multiplicity.
+fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock, NotComputed> {
+    let options = HfOptions {
+        limits,
+        ..HfOptions::default()
+    };
+    calculate(all_atom, &options).map(|found| found.hartree_fock)
+}
+
+/// Calculates `all_atom` in `basis` with the lowest multiplicity.
+fn hartree_fock_in(
+    all_atom: AllAtom<'_>,
+    basis: &impl BasisSet,
+    limits: Limits,
+) -> Result<HartreeFock, NotComputed> {
+    let system = System::new(all_atom)?;
+    let integrals = GaussianIntegrals::new(&system, basis)?;
+    hartree_fock_with(system, integrals, limits)
+}
 
 /// One molecule of `tests/data/hf_reference.txt`. Every hydrogen is an
 /// explicit atom. The other fields are the results from PySCF.
@@ -552,10 +571,8 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
     let system = System::new(AllAtom::new(conformer).unwrap()).unwrap();
     assert_eq!(system.multiplicity(), Multiplicity::DOUBLET);
     for multiplicity in [Multiplicity::SINGLET, Multiplicity::TRIPLET] {
-        let system = system.clone().with_multiplicity(multiplicity);
-        let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
         assert_eq!(
-            hartree_fock_with(system, integrals, Limits::default()).unwrap_err(),
+            system.clone().with_multiplicity(multiplicity).unwrap_err(),
             NotComputed::Multiplicity {
                 electrons: 1,
                 multiplicity
@@ -569,7 +586,8 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
     let conformer = Conformer::new(&helium, &positions).unwrap();
     let system = System::new(AllAtom::new(conformer).unwrap())
         .unwrap()
-        .with_multiplicity(Multiplicity::new(4).unwrap());
+        .with_multiplicity(Multiplicity::new(4).unwrap())
+        .unwrap();
     let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
     assert_eq!(
         hartree_fock_with(system, integrals, Limits::default())
@@ -581,7 +599,7 @@ fn hartree_fock_returns_an_error_for_each_case_it_cannot_compute() {
     let stripped = build(&[(Element::Hydrogen, 2)]);
     assert_eq!(
         solve(&stripped, &line(&stripped)).unwrap_err().to_string(),
-        "the number of electrons (-1) does not fit the number of orbitals (1)"
+        "the charge +2 is larger than the sum of the atomic numbers"
     );
     let crowded = build(&[(Element::Hydrogen, -3)]);
     assert!(matches!(

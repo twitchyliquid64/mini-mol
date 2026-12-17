@@ -40,7 +40,8 @@ impl Reference {
         let conformer = Conformer::new(&self.molecule, &self.positions).unwrap();
         let system = System::new(AllAtom::new(conformer).unwrap())
             .unwrap()
-            .with_multiplicity(self.multiplicity);
+            .with_multiplicity(self.multiplicity)
+            .unwrap();
         let integrals = GaussianIntegrals::new(&system, basis).unwrap();
         // The orbital energies of the unrestricted method need a smaller
         // residual than the default to agree with PySCF within 10⁻⁵. The

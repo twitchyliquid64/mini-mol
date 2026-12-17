@@ -12,8 +12,8 @@ use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
 use mm_qm::{
-    Core, DEBYE, GaussianIntegrals, IncludedBasis, Integrals, Method, Multiplicity, Spin, System,
-    hartree_fock_with_repulsion, write_cube,
+    Calculated, Core, DEBYE, HfOptions, IncludedBasis, Method, Multiplicity, Spin, calculate,
+    write_cube,
 };
 use mm_sim::{PointCharges, Potential, Uff};
 use mm_space::{
@@ -498,29 +498,21 @@ fn describe(
     if let Some(quantum) = quantum {
         let basis = quantum.basis.basis_set();
         out += &format!("Hartree–Fock in the {} basis\n", basis.name());
-        let found = System::new(all_atom).and_then(|system| {
-            let system = match quantum.multiplicity {
-                Some(multiplicity) => system.with_multiplicity(multiplicity),
-                None => system,
-            };
-            let integrals = GaussianIntegrals::new(&system, basis.as_ref())?;
-            let repulsion = integrals.repulsion();
-            let found = hartree_fock_with_repulsion(
-                system,
-                integrals,
-                &repulsion,
-                mm_qm::Limits::default(),
-            )?;
-            let mp2 = quantum
-                .mp2
-                .map(|correlated| found.mp2_with(&repulsion, correlated.into()));
-            Ok((found, mp2))
-        });
+        let options = HfOptions {
+            basis: quantum.basis,
+            multiplicity: quantum.multiplicity,
+            mp2: quantum.mp2.map(Core::from),
+            ..HfOptions::default()
+        };
+        let found = calculate(all_atom, &options);
         match found {
             Err(e) => {
                 out += &format!("  none: {e}\n");
             }
-            Ok((found, mp2)) => {
+            Ok(Calculated {
+                hartree_fock: found,
+                mp2,
+            }) => {
                 let settled = match found.converged {
                     true => "",
                     false => ", and not yet settled",

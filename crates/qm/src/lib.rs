@@ -1,9 +1,10 @@
 //! A demonstration implementation of ab initio quantum chemistry.
 //!
-//! [`hartree_fock`] runs a Hartree–Fock calculation in the STO-3G minimal
-//! basis set. The inputs are the positions of the nuclei and the number of
-//! electrons. The method uses no parameters fitted to molecules.
-//! [`hartree_fock_in`] runs the same calculation in another basis set.
+//! [`calculate`] runs a Hartree–Fock calculation. The inputs are the
+//! positions of the nuclei and the number of electrons. The method uses no
+//! parameters fitted to molecules. [`HfOptions`] selects the basis set, the
+//! spin multiplicity and the MP2 correlation energy. The default is the
+//! STO-3G minimal basis set.
 //!
 //! The result is a [`HartreeFock`]. It contains the total energy and the
 //! orbitals. Its methods return Mulliken charges, the dipole moment and the
@@ -14,19 +15,20 @@
 //! A [`System`] has a spin [`Multiplicity`]. A singlet uses restricted
 //! Hartree–Fock: two electrons in each orbital. Every other multiplicity
 //! uses unrestricted Hartree–Fock: the alpha and beta electrons have
-//! separate [`Orbitals`]. The default multiplicity is the lowest: a
+//! separate [`Orbitals`]. [`HfOptions::multiplicity`] selects the
+//! multiplicity. The default multiplicity is the lowest: a
 //! singlet for an even number of electrons and a doublet for an odd number,
 //! such as a radical. For an unrestricted result,
 //! [`HartreeFock::spin_density_at`] shows where the unpaired electrons are,
 //! and [`HartreeFock::spin_squared`] shows how much the result mixes in
 //! states of higher spin.
 //!
-//! The calculation needs a position for every hydrogen, so [`hartree_fock`]
+//! The calculation needs a position for every hydrogen, so [`calculate`]
 //! takes an [`AllAtom`](mm_space::AllAtom). It does not use the bonds of
 //! the molecule.
 //!
 //! ```
-//! use mm_qm::{DEBYE, Limits, Spin, hartree_fock};
+//! use mm_qm::{DEBYE, HfOptions, Spin, calculate};
 //! use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 //!
 //! // Water: one oxygen atom. `add_hydrogens` adds the two hydrogens.
@@ -34,7 +36,9 @@
 //! let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
 //! let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
 //!
-//! let found = hartree_fock(water.all_atom(), Limits::default()).unwrap();
+//! let found = calculate(water.all_atom(), &HfOptions::default())
+//!     .unwrap()
+//!     .hartree_fock;
 //! assert!(found.converged);
 //! assert!((found.energy - -74.96).abs() < 0.01);
 //! // Ten electrons occupy five of the seven orbitals.
@@ -73,10 +77,12 @@
 //!   valence orbital, and d and f functions. Hydrogen has d functions.
 //!
 //! [`IncludedBasis`] names each of these basis sets, to select one by
-//! name.
+//! name. [`HfOptions::basis`] is an [`IncludedBasis`].
 //!
 //! [`BasisTable::parse`] reads any other basis set from text in the NWChem
-//! format. To define a basis set in code, implement [`BasisSet`].
+//! format. To define a basis set in code, implement [`BasisSet`]. Give
+//! such a basis set to [`GaussianIntegrals::new`] and call
+//! [`hartree_fock_with`].
 //!
 //! The [`Form`] of a basis set is Cartesian or spherical. A Cartesian d
 //! shell has six functions, and a spherical d shell has five. Each basis
@@ -95,9 +101,10 @@
 //!
 //! # Correlation
 //!
-//! [`HartreeFock::mp2`] returns the correlation energy of second-order
+//! [`HfOptions::mp2`] adds the correlation energy of second-order
 //! Møller–Plesset perturbation theory (MP2), for the restricted and the
-//! unrestricted method. [`Core::Frozen`] leaves the core electrons out.
+//! unrestricted method. [`HartreeFock::mp2`] calculates it for an existing
+//! result. [`Core::Frozen`] leaves the core electrons out.
 //! [`Mp2`] also gives the parts of the energy from electrons of the same
 //! spin and of opposite spins, and the energy of SCS-MP2.
 //!
@@ -140,6 +147,7 @@
 //!   `mm-sim` cannot minimise or simulate with this energy.
 
 mod basis;
+mod calculation;
 mod cube;
 mod gaussian;
 mod integrals;
@@ -155,14 +163,15 @@ pub use basis::{
     BasisSet, BasisTable, Form, HIGHEST_ANGULAR_MOMENTUM, IncludedBasis, InvalidShell,
     InvalidTable, Primitive, Shell, Sto3g,
 };
+pub use calculation::{Calculated, Calculation, HfOptions, calculate};
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};
 pub use integrals::{Integrals, OrbitalIntegrals, Repulsion};
 pub use matrix::Matrix;
 pub use mp2::{Core, Mp2};
 pub use scf::{
-    HartreeFock, Limits, MIN_OVERLAP_EIGENVALUE, Method, NotComputed, Orbitals, Spin, hartree_fock,
-    hartree_fock_in, hartree_fock_with, hartree_fock_with_repulsion,
+    HartreeFock, Limits, MIN_OVERLAP_EIGENVALUE, Method, NotComputed, Orbitals, Spin,
+    hartree_fock_with, hartree_fock_with_mp2,
 };
 pub use system::{Multiplicity, Nucleus, System};
 

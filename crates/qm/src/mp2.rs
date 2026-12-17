@@ -149,9 +149,9 @@ impl<I: Integrals> HartreeFock<I> {
     /// with a frozen core.
     ///
     /// This calculates the two-electron integrals again, because the
-    /// result of the SCF does not keep them. To calculate them once, call
-    /// [`hartree_fock_with_repulsion`](crate::hartree_fock_with_repulsion)
-    /// and then [`mp2_with`](Self::mp2_with).
+    /// result of the SCF does not keep them. To calculate them once, set
+    /// [`HfOptions::mp2`](crate::HfOptions::mp2) or call
+    /// [`hartree_fock_with_mp2`](crate::hartree_fock_with_mp2).
     ///
     /// The orbitals must be converged. If
     /// [`converged`](HartreeFock::converged) is `false`, the result has no
@@ -159,7 +159,7 @@ impl<I: Integrals> HartreeFock<I> {
     ///
     /// ```
     /// use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
-    /// use mm_qm::{Core, Limits, hartree_fock};
+    /// use mm_qm::{Core, HfOptions, calculate};
     /// use mm_space::{AllAtom, Conformer, Point3, Positions};
     ///
     /// // Hydrogen fluoride, with the two atoms 0.92 Å apart.
@@ -171,7 +171,7 @@ impl<I: Integrals> HartreeFock<I> {
     /// let positions = Positions::from_points([Point3::ORIGIN, Point3::new(0.92, 0.0, 0.0)]).unwrap();
     /// let all_atom = AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap();
     ///
-    /// let found = hartree_fock(all_atom, Limits::default()).unwrap();
+    /// let found = calculate(all_atom, &HfOptions::default()).unwrap().hartree_fock;
     /// let all = found.mp2(Core::All);
     /// let frozen = found.mp2(Core::Frozen);
     /// // The core orbital of fluorine is frozen. It adds a little correlation.
@@ -183,16 +183,9 @@ impl<I: Integrals> HartreeFock<I> {
     }
 
     /// Returns the MP2 correlation energy, as [`mp2`](Self::mp2) does, with
-    /// the two-electron integrals `repulsion` of
-    /// [`integrals`](HartreeFock::integrals).
-    ///
-    /// # Cost
-    ///
-    /// The time increases as o·N⁴ for o correlated orbitals of each spin
-    /// and N basis functions. The memory for the integrals over the
-    /// orbitals is o²v² numbers for v empty orbitals. The unrestricted
-    /// method needs three such sets of integrals.
-    pub fn mp2_with(&self, repulsion: &I::Repulsion, core: Core) -> Mp2 {
+    /// the two-electron integrals `repulsion`. The caller must calculate
+    /// `repulsion` from [`integrals`](HartreeFock::integrals).
+    pub(crate) fn mp2_with(&self, repulsion: &I::Repulsion, core: Core) -> Mp2 {
         let frozen = match core {
             Core::All => 0,
             Core::Frozen => self

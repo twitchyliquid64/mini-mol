@@ -157,8 +157,7 @@ pub use find::{MAX_MATCHES, find};
 pub use fingerprint::{fingerprint, similarity};
 pub use json::Json;
 pub use orbitals::{
-    Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Options, Shading, basis_from_code,
-    mp2_from_code,
+    Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Shading, basis_from_code, mp2_from_code,
 };
 pub use predict::{MAX_PREDICTIONS, prediction};
 pub use reagent::reagent;
@@ -692,10 +691,11 @@ pub unsafe extern "C" fn mm_qm_start(
                     "the MP2 setting must be 0 (none), 1 (frozen core) or 2 (all electrons)",
                 )
             })?;
-            let options = Options {
+            let options = mm_qm::HfOptions {
                 basis,
                 multiplicity: mm_qm::Multiplicity::new(multiplicity),
                 mp2,
+                ..mm_qm::HfOptions::default()
             };
             Calculation::start(&input, options)
         })

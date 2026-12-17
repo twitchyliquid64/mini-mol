@@ -6,14 +6,14 @@
 //! iterates until the orbitals and the field agree.
 
 use mm_core::{AtomId, AtomMap};
-use mm_space::{AllAtom, Point3, Vec3};
+use mm_space::{Point3, Vec3};
 use thiserror::Error;
 
 use crate::BOHR;
-use crate::basis::{BasisSet, Sto3g};
 use crate::gaussian::GaussianIntegrals;
 use crate::integrals::{Integrals, Repulsion};
 use crate::matrix::{Matrix, solve};
+use crate::mp2::{Core, Mp2};
 use crate::system::{Multiplicity, System, distance};
 
 /// Convergence limits for the SCF iteration.
@@ -45,7 +45,7 @@ impl Default for Limits {
     }
 }
 
-/// The reason that [`hartree_fock`] cannot run for a molecule.
+/// The reason that a Hartree–Fock calculation cannot run for a molecule.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum NotComputed {
     /// The molecule has atoms of elements that the basis set does not
@@ -60,15 +60,18 @@ pub enum NotComputed {
     /// of electrons, and the other electrons must make pairs.
     #[error("{electrons} electrons cannot make a {multiplicity}")]
     Multiplicity {
-        electrons: i64,
+        electrons: u32,
         multiplicity: Multiplicity,
     },
-    /// The charge of the molecule gives a negative number of electrons, or
-    /// more electrons of one spin than there are orbitals.
+    /// The sum of the formal charges is larger than the sum of the atomic
+    /// numbers, so the number of electrons is negative.
+    #[error("the charge {charge:+} is larger than the sum of the atomic numbers")]
+    Charge { charge: i32 },
+    /// There are more electrons of one spin than there are orbitals.
     #[error(
         "the number of electrons ({electrons}) does not fit the number of orbitals ({orbitals})"
     )]
-    Electrons { electrons: i64, orbitals: usize },
+    Electrons { electrons: u32, orbitals: usize },
     /// Two nuclei are at the same position, so their repulsion energy is
     /// infinite.
     #[error("atoms {a} and {b} are in the same place")]
@@ -147,8 +150,8 @@ enum Occupation {
     Unrestricted { alpha: Orbitals, beta: Orbitals },
 }
 
-/// The result of [`hartree_fock`]: the energy and orbitals of a molecule
-/// with its nuclei at fixed positions.
+/// The result of a Hartree–Fock calculation ([`calculate`](crate::calculate)):
+/// the energy and orbitals of a molecule with its nuclei at fixed positions.
 ///
 /// `I` is the type of the integrals over the basis functions. It is
 /// [`GaussianIntegrals`] unless the result is from [`hartree_fock_with`]
@@ -176,109 +179,17 @@ pub struct HartreeFock<I = GaussianIntegrals> {
     occupation: Occupation,
 }
 
-/// Calculates the energy and orbitals of a molecule with the Hartree–Fock
-/// method in the STO-3G basis set.
-///
-/// In this method each electron moves in the field of the nuclei and the
-/// average field of the other electrons. Each orbital is a linear
-/// combination of fixed basis functions centred on the atoms.
-///
-/// The calculation uses the positions of the nuclei and the number of
-/// electrons. It does not use the bonds. Every hydrogen must be explicit
-/// and have a position, which [`AllAtom`] guarantees. The number of
-/// electrons is the sum of the atomic numbers minus the sum of the formal
-/// charges.
-///
-/// The spin multiplicity is the lowest for the number of electrons. An
-/// even number of electrons gives a singlet and the restricted method
-/// ([`Method::Restricted`]). An odd number gives a doublet, such as a
-/// radical, and the unrestricted method. For a molecule whose ground
-/// state has another multiplicity, such as triplet O₂, make a [`System`]
-/// with [`System::with_multiplicity`] and call [`hartree_fock_with`].
-///
-/// # Cost
-///
-/// The time and the memory increase as the fourth power of the number of
-/// basis functions, because the calculation keeps every two-electron
-/// integral. The only reduction is that pairs of shells too far apart to
-/// overlap are skipped. In a release build in STO-3G, water takes a
-/// negligible time, alanine about 0.3 seconds, phenylalanine about 2
-/// seconds and a nucleotide about 13 seconds. Larger molecules are not
-/// practical. The integrals and the iterations each take about half of the
-/// time. Each iteration of the unrestricted method costs more than an
-/// iteration of the restricted method.
-///
-/// # Convergence
-///
-/// The iteration starts from the field of the nuclei alone and uses Pulay's
-/// DIIS to accelerate convergence. If the iteration reaches `limits.rounds`
-/// before it converges, the function returns the current result with
-/// [`converged`](HartreeFock::converged) set to `false`.
-///
-/// The unrestricted method can converge to a state that is not the lowest
-/// state of the multiplicity. This happens most often when several
-/// orbitals have almost the same energy.
-///
-/// # Errors
-///
-/// Returns [`NotComputed`] if:
-///
-/// - an atom is of an element after argon;
-/// - the number of electrons is negative, or more than the orbitals can
-///   hold;
-/// - two nuclei are at the same position;
-/// - the basis functions are almost linearly dependent.
-pub fn hartree_fock(all_atom: AllAtom<'_>, limits: Limits) -> Result<HartreeFock, NotComputed> {
-    hartree_fock_in(all_atom, &Sto3g, limits)
-}
-
-/// Calculates the energy and orbitals of a molecule with the Hartree–Fock
-/// method in `basis`.
-///
-/// This function is [`hartree_fock`] with a basis set other than STO-3G.
-/// A larger basis set gives a lower and more accurate energy, and takes
-/// more time: the time increases as the fourth power of the number of
-/// basis functions.
-///
-/// ```
-/// use mm_qm::{BasisTable, Limits, Spin, hartree_fock, hartree_fock_in};
-/// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
-///
-/// let water = mm_parse::smiles::molecule("O").unwrap();
-/// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
-/// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
-///
-/// let basis = BasisTable::pople_6_31g_star();
-/// let found = hartree_fock_in(water.all_atom(), &basis, Limits::default()).unwrap();
-/// // The oxygen has fifteen basis functions and each hydrogen has two.
-/// assert_eq!(found.orbitals(Spin::Alpha).energies.len(), 19);
-/// let minimal = hartree_fock(water.all_atom(), Limits::default()).unwrap();
-/// assert!(found.energy < minimal.energy - 1.0);
-/// ```
-///
-/// # Errors
-///
-/// Returns [`NotComputed`] in the same cases as [`hartree_fock`]. The
-/// elements without basis functions are the elements that `basis` does not
-/// cover.
-pub fn hartree_fock_in(
-    all_atom: AllAtom<'_>,
-    basis: &(impl BasisSet + ?Sized),
-    limits: Limits,
-) -> Result<HartreeFock, NotComputed> {
-    let system = System::new(all_atom)?;
-    let integrals = GaussianIntegrals::new(&system, basis)?;
-    hartree_fock_with(system, integrals, limits)
-}
-
 /// Calculates the energy and orbitals of `system` with the Hartree–Fock
 /// method and the basis functions of `integrals`.
 ///
 /// The multiplicity of `system` selects the [`Method`]: restricted for a
-/// singlet, unrestricted otherwise. [`hartree_fock`] and
-/// [`hartree_fock_in`] call this function with [`GaussianIntegrals`] and
-/// the lowest multiplicity. Call it directly for another multiplicity, or
-/// for another implementation of [`Integrals`].
+/// singlet, unrestricted otherwise. [`calculate`](crate::calculate) calls
+/// this function with [`GaussianIntegrals`] in an
+/// [`IncludedBasis`](crate::IncludedBasis). Call it directly for another
+/// basis set, such as a [`BasisTable`](crate::BasisTable) that
+/// [`BasisTable::parse`](crate::BasisTable::parse) reads or a table in the
+/// other [`Form`](crate::Form), or for another implementation of
+/// [`Integrals`].
 ///
 /// ```
 /// use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
@@ -297,7 +208,7 @@ pub fn hartree_fock_in(
 /// let all_atom = AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap();
 ///
 /// let singlet = System::new(all_atom).unwrap();
-/// let triplet = singlet.clone().with_multiplicity(Multiplicity::TRIPLET);
+/// let triplet = singlet.clone().with_multiplicity(Multiplicity::TRIPLET).unwrap();
 /// let energy = |system: System| {
 ///     let integrals = GaussianIntegrals::new(&system, &Sto3g).unwrap();
 ///     let found = hartree_fock_with(system, integrals, Limits::default()).unwrap();
@@ -312,61 +223,55 @@ pub fn hartree_fock_in(
 ///
 /// # Errors
 ///
-/// Returns [`NotComputed`] if the number of electrons is negative, cannot
-/// have the multiplicity, or is more than the orbitals can hold, or if the
-/// basis functions are almost linearly dependent.
+/// Returns [`NotComputed`] if the number of electrons of one spin is more
+/// than the orbitals can hold, or if the basis functions are almost
+/// linearly dependent.
 pub fn hartree_fock_with<I: Integrals>(
     system: System,
     integrals: I,
     limits: Limits,
 ) -> Result<HartreeFock<I>, NotComputed> {
     let repulsion = integrals.repulsion();
-    hartree_fock_with_repulsion(system, integrals, &repulsion, limits)
+    run(system, integrals, &repulsion, limits)
 }
 
 /// Calculates the energy and orbitals of `system`, as
-/// [`hartree_fock_with`] does, with the two-electron integrals `repulsion`
-/// of `integrals`. Use this function to keep the two-electron integrals
-/// for a later calculation, such as [`HartreeFock::mp2_with`].
+/// [`hartree_fock_with`] does, and the MP2 correlation energy
+/// ([`HartreeFock::mp2`]) of the result. The two calculations use the same
+/// two-electron integrals, so the function calculates them only once.
 ///
 /// # Errors
 ///
-/// Returns [`NotComputed`] if the number of electrons is negative, cannot
-/// have the multiplicity, or is more than the orbitals can hold, or if the
-/// basis functions are almost linearly dependent.
-pub fn hartree_fock_with_repulsion<I: Integrals>(
+/// Returns [`NotComputed`] in the same cases as [`hartree_fock_with`].
+pub fn hartree_fock_with_mp2<I: Integrals>(
+    system: System,
+    integrals: I,
+    limits: Limits,
+    core: Core,
+) -> Result<(HartreeFock<I>, Mp2), NotComputed> {
+    let repulsion = integrals.repulsion();
+    let found = run(system, integrals, &repulsion, limits)?;
+    let mp2 = found.mp2_with(&repulsion, core);
+    Ok((found, mp2))
+}
+
+/// Calculates the energy and orbitals of `system` with the two-electron
+/// integrals `repulsion` of `integrals`.
+fn run<I: Integrals>(
     system: System,
     integrals: I,
     repulsion: &I::Repulsion,
     limits: Limits,
 ) -> Result<HartreeFock<I>, NotComputed> {
-    let electrons = system.electrons();
-    let multiplicity = system.multiplicity();
+    let (alpha, beta) = system.spins();
     let orbitals = integrals.size();
-    let unpaired = i64::from(multiplicity.unpaired());
-    if electrons < 0 {
-        return Err(NotComputed::Electrons {
-            electrons,
-            orbitals,
-        });
-    }
-    if unpaired > electrons || (electrons - unpaired) % 2 == 1 {
-        return Err(NotComputed::Multiplicity {
-            electrons,
-            multiplicity,
-        });
-    }
-    // The number of electrons of each spin. Both fit in usize, because
-    // they are at most `electrons`, which is not negative.
-    let beta = ((electrons - unpaired) / 2) as usize;
-    let alpha = beta + unpaired as usize;
     if alpha > orbitals {
         return Err(NotComputed::Electrons {
-            electrons,
+            electrons: system.electrons(),
             orbitals,
         });
     }
-    let channels = if multiplicity == Multiplicity::SINGLET {
+    let channels = if system.multiplicity() == Multiplicity::SINGLET {
         Channels::Restricted([Channel::paired(alpha)])
     } else {
         Channels::Unrestricted([Channel::spin(alpha), Channel::spin(beta)])
@@ -1038,9 +943,7 @@ impl<I: Integrals> HartreeFock<I> {
         let from_origin = self.dipole_about_origin();
         // A change of origin changes the dipole by the total charge times
         // the displacement.
-        let electrons = self.system.electrons() as f64;
-        let protons: f64 = self.system.nuclei().iter().map(|n| n.charge).sum();
-        let charge = protons - electrons;
+        let charge = f64::from(self.system.charge());
         from_origin - (centre - Point3::ORIGIN) * charge
     }
 

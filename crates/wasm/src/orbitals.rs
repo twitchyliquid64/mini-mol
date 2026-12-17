@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use mm_draw::Rgb;
 use mm_qm::{
-    Core, DEBYE, GaussianIntegrals, HARTREE, HartreeFock, IncludedBasis, Integrals, Limits, Method,
-    Multiplicity, Spin, System, hartree_fock_with_repulsion,
+    Calculated, Core, DEBYE, HARTREE, HartreeFock, HfOptions, IncludedBasis, Integrals, Method,
+    Spin,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -104,29 +104,6 @@ impl Field {
     }
 }
 
-/// The settings of a [`Calculation`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Options {
-    /// The basis set.
-    pub basis: IncludedBasis,
-    /// The spin multiplicity, or `None` for the lowest.
-    pub multiplicity: Option<Multiplicity>,
-    /// The electrons of the MP2 calculation, or `None` for no MP2.
-    pub mp2: Option<Core>,
-}
-
-impl Default for Options {
-    /// Returns STO-3G, the lowest multiplicity and no MP2: the fastest
-    /// calculation.
-    fn default() -> Options {
-        Options {
-            basis: IncludedBasis::Sto3g,
-            multiplicity: None,
-            mp2: None,
-        }
-    }
-}
-
 /// Returns the MP2 setting with the code `code`: 0 for no MP2, 1 for MP2
 /// with the frozen core, and 2 for MP2 with all electrons. Returns `None`
 /// for any other code.
@@ -182,7 +159,7 @@ impl Calculation {
     /// - the basis set does not cover an element;
     /// - the molecule has more than [`MAX_FUNCTIONS`] basis functions;
     /// - the number of electrons cannot have the multiplicity.
-    pub fn start(input: &str, options: Options) -> Result<(Calculation, Json), Json> {
+    pub fn start(input: &str, options: HfOptions) -> Result<(Calculation, Json), Json> {
         let input = input.trim();
         let failed = |message: String| failed(input, message);
         let Guess {
@@ -204,13 +181,9 @@ impl Calculation {
             .map_err(|e| failed(format!("the force field changed the stereo: {e}")))?;
 
         let basis = options.basis.basis_set();
-        let system = System::new(all_atom).map_err(|e| failed(e.to_string()))?;
-        let system = match options.multiplicity {
-            Some(multiplicity) => system.with_multiplicity(multiplicity),
-            None => system,
-        };
-        let integrals =
-            GaussianIntegrals::new(&system, basis.as_ref()).map_err(|e| failed(e.to_string()))?;
+        let calculation =
+            mm_qm::Calculation::new(all_atom, &options).map_err(|e| failed(e.to_string()))?;
+        let integrals = calculation.integrals();
         let (functions, cartesian) = (integrals.size(), integrals.cartesian_size());
         if cartesian > MAX_FUNCTIONS {
             let count = if cartesian == functions {
@@ -224,26 +197,20 @@ impl Calculation {
                 basis.name()
             )));
         }
-        let repulsion = integrals.repulsion();
-        let found = hartree_fock_with_repulsion(system, integrals, &repulsion, Limits::default())
-            .map_err(|e| failed(e.to_string()))?;
-        let mp2 = match options.mp2 {
-            None => Json::Null,
-            Some(core) => {
-                let mp2 = found.mp2_with(&repulsion, core);
-                Json::object([
-                    ("energy", (found.energy + mp2.correlation).into()),
-                    ("correlation", mp2.correlation.into()),
-                    ("sameSpin", mp2.same_spin.into()),
-                    ("oppositeSpin", mp2.opposite_spin.into()),
-                    ("scaled", mp2.scaled().into()),
-                    ("frozen", mp2.frozen.into()),
-                ])
-            }
-        };
-        // The integrals take most of the memory. Free them before the
-        // report.
-        drop(repulsion);
+        let Calculated {
+            hartree_fock: found,
+            mp2,
+        } = calculation.run().map_err(|e| failed(e.to_string()))?;
+        let mp2 = mp2.map_or(Json::Null, |mp2| {
+            Json::object([
+                ("energy", (found.energy + mp2.correlation).into()),
+                ("correlation", mp2.correlation.into()),
+                ("sameSpin", mp2.same_spin.into()),
+                ("oppositeSpin", mp2.opposite_spin.into()),
+                ("scaled", mp2.scaled().into()),
+                ("frozen", mp2.frozen.into()),
+            ])
+        });
 
         let charges = found.mulliken_charges();
         let spins = found.mulliken_spins();
@@ -528,6 +495,7 @@ fn mesh_json(sign: i32, mesh: &Mesh, potential: Option<&[f64]>) -> Json {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mm_qm::Multiplicity;
 
     /// Returns the member `key` of the object `json`.
     fn member<'a>(json: &'a Json, key: &str) -> &'a Json {
@@ -562,12 +530,14 @@ mod tests {
     }
 
     fn water() -> Calculation {
-        Calculation::start("O water", Options::default()).unwrap().0
+        Calculation::start("O water", HfOptions::default())
+            .unwrap()
+            .0
     }
 
     #[test]
     fn the_report_of_water_has_the_atoms_orbitals_and_energy() {
-        let (_, report) = Calculation::start("O water", Options::default()).unwrap();
+        let (_, report) = Calculation::start("O water", HfOptions::default()).unwrap();
         assert_eq!(member(&report, "basis"), &Json::from("STO-3G"));
         assert_eq!(member(&report, "functions"), &Json::from(7));
         assert_eq!(member(&report, "occupied"), &Json::from(5));
@@ -590,21 +560,21 @@ mod tests {
         // Benzene in 6-31G* has 6 × 15 + 6 × 2 = 102 functions.
         let report = Calculation::start(
             "c1ccccc1",
-            Options {
+            HfOptions {
                 basis: IncludedBasis::Pople631gStar,
-                ..Options::default()
+                ..HfOptions::default()
             },
         )
         .unwrap_err();
         assert!(message(&report).contains("102 basis functions"), "{report}");
-        assert!(Calculation::start("c1ccccc1", Options::default()).is_ok());
+        assert!(Calculation::start("c1ccccc1", HfOptions::default()).is_ok());
         // Ethane in def2-TZVP has 2 × 31 + 6 × 6 = 98 spherical functions.
         // The limit applies to its 2 × 36 + 6 × 6 = 108 Cartesian functions.
         let report = Calculation::start(
             "CC",
-            Options {
+            HfOptions {
                 basis: IncludedBasis::Def2Tzvp,
-                ..Options::default()
+                ..HfOptions::default()
             },
         )
         .unwrap_err();
@@ -616,7 +586,7 @@ mod tests {
 
     #[test]
     fn text_that_is_not_smiles_is_refused() {
-        let text = Calculation::start("C(", Options::default()).unwrap_err();
+        let text = Calculation::start("C(", HfOptions::default()).unwrap_err();
         assert!(text.to_string().contains(r#""offset":"#), "{text}");
     }
 
@@ -756,7 +726,7 @@ mod tests {
 
     #[test]
     fn a_radical_has_a_doublet_and_the_orbitals_of_each_spin() {
-        let (methyl, report) = Calculation::start("[CH3] methyl", Options::default()).unwrap();
+        let (methyl, report) = Calculation::start("[CH3] methyl", HfOptions::default()).unwrap();
         assert_eq!(member(&report, "method"), &Json::from("unrestricted"));
         assert_eq!(member(&report, "multiplicity"), &Json::from(2));
         let spin_squared = number(member(&report, "spinSquared"));
@@ -789,7 +759,7 @@ mod tests {
 
     #[test]
     fn a_closed_shell_molecule_has_no_beta_orbitals_and_no_spin() {
-        let (water, report) = Calculation::start("O water", Options::default()).unwrap();
+        let (water, report) = Calculation::start("O water", HfOptions::default()).unwrap();
         assert_eq!(member(&report, "method"), &Json::from("restricted"));
         assert_eq!(member(&report, "beta"), &Json::Null);
         assert_eq!(number(member(&report, "spinSquared")), 0.0);
@@ -805,11 +775,11 @@ mod tests {
 
     #[test]
     fn mp2_adds_the_correlation_energy_to_the_report() {
-        let (_, plain) = Calculation::start("O water", Options::default()).unwrap();
+        let (_, plain) = Calculation::start("O water", HfOptions::default()).unwrap();
         assert_eq!(member(&plain, "mp2"), &Json::Null);
-        let options = Options {
+        let options = HfOptions {
             mp2: Some(Core::Frozen),
-            ..Options::default()
+            ..HfOptions::default()
         };
         let (_, report) = Calculation::start("O water", options).unwrap();
         let mp2 = member(&report, "mp2");
@@ -836,22 +806,22 @@ mod tests {
     fn oxygen_can_be_a_triplet_but_methyl_cannot_be_a_singlet() {
         let (_, triplet) = Calculation::start(
             "O=O oxygen",
-            Options {
+            HfOptions {
                 basis: IncludedBasis::Sto3g,
                 multiplicity: Multiplicity::new(3),
-                ..Options::default()
+                ..HfOptions::default()
             },
         )
         .unwrap();
-        let (_, singlet) = Calculation::start("O=O oxygen", Options::default()).unwrap();
+        let (_, singlet) = Calculation::start("O=O oxygen", HfOptions::default()).unwrap();
         assert_eq!(member(&triplet, "method"), &Json::from("unrestricted"));
         assert!(number(member(&triplet, "energy")) < number(member(&singlet, "energy")));
         let wrong = Calculation::start(
             "[CH3]",
-            Options {
+            HfOptions {
                 basis: IncludedBasis::Sto3g,
                 multiplicity: Multiplicity::new(1),
-                ..Options::default()
+                ..HfOptions::default()
             },
         )
         .unwrap_err();

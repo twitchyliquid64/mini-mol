@@ -79,7 +79,8 @@ pub struct System {
     ids: Vec<AtomId>,
     elements: Vec<Element>,
     nuclei: Vec<Nucleus>,
-    electrons: i64,
+    charge: i32,
+    electrons: u32,
     multiplicity: Multiplicity,
 }
 
@@ -94,8 +95,13 @@ impl System {
     ///
     /// # Errors
     ///
-    /// Returns [`NotComputed::Coincident`] if two nuclei are at the same
-    /// position.
+    /// Returns:
+    ///
+    /// - [`NotComputed::Coincident`] if two nuclei are at the same
+    ///   position;
+    /// - [`NotComputed::Charge`] if the sum of the formal charges is larger
+    ///   than the sum of the atomic numbers, so that the number of electrons
+    ///   is negative.
     pub fn new(all_atom: AllAtom<'_>) -> Result<System, NotComputed> {
         let molecule = all_atom.molecule();
         let ids: Vec<AtomId> = molecule.atoms().map(|atom| atom.id()).collect();
@@ -126,30 +132,52 @@ impl System {
             .iter()
             .map(|element| i64::from(element.atomic_number()))
             .sum();
-        let charge: i64 = molecule.atoms().map(|atom| i64::from(atom.charge)).sum();
-        let electrons = protons - charge;
-        let multiplicity = if electrons.rem_euclid(2) == 1 {
-            Multiplicity::DOUBLET
-        } else {
-            Multiplicity::SINGLET
+        let charge: i32 = molecule.atoms().map(|atom| i32::from(atom.charge)).sum();
+        let electrons = u32::try_from(protons - i64::from(charge))
+            .map_err(|_| NotComputed::Charge { charge })?;
+        let multiplicity = match electrons % 2 {
+            1 => Multiplicity::DOUBLET,
+            _ => Multiplicity::SINGLET,
         };
         Ok(System {
             ids,
             elements,
             nuclei,
+            charge,
             electrons,
             multiplicity,
         })
     }
 
-    /// Returns the system with the spin multiplicity `multiplicity`. The
-    /// calculation checks that the number of electrons can have it.
-    #[must_use]
-    pub fn with_multiplicity(self, multiplicity: Multiplicity) -> System {
-        System {
+    /// Returns the system with the spin multiplicity `multiplicity`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotComputed::Multiplicity`] if the number of electrons
+    /// cannot have the multiplicity. The number of unpaired electrons must
+    /// be at most the number of electrons, and the other electrons must
+    /// make pairs.
+    pub fn with_multiplicity(self, multiplicity: Multiplicity) -> Result<System, NotComputed> {
+        let unpaired = multiplicity.unpaired();
+        if unpaired > self.electrons || (self.electrons - unpaired) % 2 == 1 {
+            return Err(NotComputed::Multiplicity {
+                electrons: self.electrons,
+                multiplicity,
+            });
+        }
+        Ok(System {
             multiplicity,
             ..self
-        }
+        })
+    }
+
+    /// Returns the number of alpha and beta electrons, in this order. The
+    /// unpaired electrons are alpha electrons.
+    pub(crate) fn spins(&self) -> (usize, usize) {
+        let unpaired = self.multiplicity.unpaired();
+        let beta = (self.electrons - unpaired) / 2;
+        let count = |n: u32| usize::try_from(n).expect("a u32 fits in a usize");
+        (count(beta + unpaired), count(beta))
     }
 
     /// Returns the spin multiplicity.
@@ -173,10 +201,15 @@ impl System {
     }
 
     /// Returns the number of electrons: the sum of the atomic numbers
-    /// minus the sum of the formal charges. The number is negative if the
-    /// formal charges are larger than the atomic numbers.
-    pub fn electrons(&self) -> i64 {
+    /// minus the [`charge`](Self::charge).
+    pub fn electrons(&self) -> u32 {
         self.electrons
+    }
+
+    /// Returns the total charge: the sum of the formal charges of the
+    /// atoms, in units of the elementary charge.
+    pub fn charge(&self) -> i32 {
+        self.charge
     }
 
     /// Returns the repulsion energy between the nuclei, in hartree.
