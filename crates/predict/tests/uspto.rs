@@ -993,3 +993,55 @@ fn the_tradeoff_of_precision_and_claims() {
         &is_straightforward,
     );
 }
+
+/// Prints the identifier of each row of [`UNSELECTED`] with no claim, and
+/// its state: `listed` if a prediction of its flask has the recorded
+/// product, `unmet` if the template of a rule gives the product but the
+/// flask does not meet the needs of the rule, and `uncovered` if no
+/// template gives the product. An `unmet` row also has the rules and their
+/// unmet needs. `tests/data/uspto_coverage.py` reads the output and groups
+/// the uncovered rows by their changed bonds.
+#[test]
+#[ignore = "prints the rows with no claim for uspto_coverage.py"]
+fn the_rows_with_no_claim() {
+    let measured = Measured::of(UNSELECTED);
+    measured
+        .rows
+        .iter()
+        .zip(&measured.classes)
+        .filter(|(_, (class, _))| *class == Class::None)
+        .for_each(|(row, _)| {
+            let flask = Flask::new(&row.molecules, &row.reagents);
+            let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
+            let listed = predicted
+                .predictions
+                .iter()
+                .any(|prediction| prediction.has_product(&row.product));
+            let rules: Vec<&str> = covering(row).iter().map(|named| named.name).collect();
+            let unmet: Vec<String> = predicted
+                .unmet
+                .iter()
+                .filter(|unmet| rules.contains(&unmet.rule))
+                .map(|unmet| {
+                    let needs: Vec<String> = unmet
+                        .needs
+                        .iter()
+                        .map(ToString::to_string)
+                        .chain(unmet.conditions.iter().map(ToString::to_string))
+                        .collect();
+                    format!("{} needs {}", unmet.rule, needs.join(" and "))
+                })
+                .collect();
+            let state = match (listed, rules.is_empty()) {
+                (true, _) => "listed",
+                (false, false) => "unmet",
+                (false, true) => "uncovered",
+            };
+            println!(
+                "{}\t{state}\t{}\t{}",
+                row.id,
+                rules.join(", "),
+                unmet.join("; ")
+            );
+        });
+}
