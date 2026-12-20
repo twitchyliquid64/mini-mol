@@ -126,7 +126,13 @@ pub(crate) const REAGENTS: &[(KnownReagent, &str, &[ReagentRole])] = &[
     (AluminiumChloride, "Cl[Al](Cl)Cl", &[LewisAcid]),
     (IronTribromide, "Br[Fe](Br)Br", &[LewisAcid]),
     (BoronTrifluoride, "FB(F)F", &[LewisAcid]),
-    (Borane, "B", &[LewisAcid]),
+    // Borane is also a hydride donor. It reduces a carboxylic acid and an
+    // amide fast, and an ester slowly.
+    (
+        Borane,
+        "B",
+        &[LewisAcid, HydrideDonor(HydrideStrength::Strong)],
+    ),
     // Oxidants.
     (
         Pcc,

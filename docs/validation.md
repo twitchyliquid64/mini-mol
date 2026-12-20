@@ -673,3 +673,12 @@ wrong and precision.
   - HOBt and HOAt are coupling agents, as additives of a carbodiimide
     that the record leaves out: → 852, 284, 0.750.
   - `uspto_unselected.tsv`: 200, 65, 0.755 → 210, 65, 0.764.
+- **Borane is a strong hydride donor** (2026-12-20). The patents write
+  BH₃·THF and BH₃·SMe₂ as `B` and a separate solvent. Borane had only the
+  role of a Lewis acid.
+  - `uspto_unselected.tsv`: 210, 65, 0.764 → 214, 66, 0.764.
+  - `uspto_heldout.tsv`: 852, 284, 0.750 → 862, 285, 0.752.
+  - `uspto.tsv`: top-1 573 → 572. One record writes sodium borohydride
+    as `B` and `[Na]`, so the aldehyde reduction now comes before its
+    reductive amination. The recognised rows go from 315 to 356 with the
+    changes of this section.

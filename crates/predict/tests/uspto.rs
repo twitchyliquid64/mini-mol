@@ -47,11 +47,11 @@ const SAMPLE: &str = include_str!("data/uspto.tsv");
 /// requirements of the rule. Increase it when the reagents improve. A rule
 /// that needs a new reagent lowers it: most rows record no coupling agent
 /// and no catalyst.
-const RECOGNISED: usize = 315;
+const RECOGNISED: usize = 356;
 
 /// The number of rows in which the first prediction has the recorded
 /// product. Increase it when the rules improve.
-const TOP_1: usize = 573;
+const TOP_1: usize = 572;
 
 /// The number of rows in which one of the first three predictions has
 /// the recorded product. Increase it when the rules improve.
@@ -60,6 +60,10 @@ const TOP_3: usize = 606;
 /// The rows in which the first prediction does not have the recorded
 /// product: the identifier and the reason.
 const MISSES: &[(&str, &str)] = &[
+    (
+        "US04966904:220856",
+        "the record writes sodium borohydride as borane and sodium; borane is a strong hydride donor, so the reduction of the aldehyde comes first",
+    ),
     (
         "US09260414B2:1727694",
         "Pd and the carbonate also enable the Buchwald–Hartwig amination of the aniline; the cross-couplings have only the halogen term, so they tie",
@@ -436,9 +440,9 @@ struct Coverage {
 const COVERAGE: Coverage = Coverage {
     read: 1000,
     covered: 328,
-    predicted: 228,
-    first: 216,
-    first_with_usual_reagents: 311,
+    predicted: 233,
+    first: 220,
+    first_with_usual_reagents: 310,
     first_three_with_usual_reagents: 326,
 };
 
@@ -625,10 +629,10 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 725,
-    right: 205,
+    none: 720,
+    right: 209,
     first_step: 5,
-    wrong: 65,
+    wrong: 66,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
@@ -653,11 +657,12 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("alkyl halide from an alcohol and HX", 0, 0, 1),
     ("alkyl halide from an alcohol and SOCl2 or PX", 1, 0, 1),
     ("amide coupling", 28, 0, 1),
-    ("amide reduction", 2, 0, 0),
+    ("amide reduction", 3, 0, 0),
     ("amine alkylation", 12, 0, 7),
     ("aromatic bromination of an activated ring", 1, 0, 1),
     ("aromatic nitration", 2, 0, 0),
-    ("carbonyl reduction", 7, 0, 1),
+    ("carbonyl reduction", 8, 0, 2),
+    ("carboxylic acid reduction", 2, 0, 0),
     ("dihydroxylation", 0, 0, 1),
     ("ester hydrolysis", 26, 0, 13),
     ("ester reduction", 4, 1, 0),
@@ -678,10 +683,10 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2862,
-    right: 825,
+    none: 2851,
+    right: 835,
     first_step: 27,
-    wrong: 284,
+    wrong: 285,
 };
 
 /// The result of one row: its class, and the first prediction if there is
