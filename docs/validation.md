@@ -406,3 +406,44 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
 - **USPTO** (2026-12-19). The counts of `crates/predict/tests/uspto.rs`
   are the same after each step of the plan: 607 rows, recognised 315,
   top-1 568, top-3 607.
+
+## Rates, ratios and equilibria (`mm-predict`)
+
+- **Measured product ratios** (2026-12-20).
+  `crates/predict/tests/selectivity.rs`: 29 ratios of
+  `tests/data/selectivity.tsv` (isomers of nitrations, radical
+  halogenations, relative rates of SN2 substrates and leaving groups, one
+  E2 elimination). The log₁₀ of each predicted ratio is within 0.5 of the
+  measured value. The terms of the aromatic substitution, the SN2
+  substitution and the radical halogenation were fitted to these rows, so
+  the test shows that the model can state the values, not that it predicts
+  them. The neomenthyl chloride row was not used in a fit. The measured
+  values were written from memory of the textbooks and were not checked
+  against the papers.
+- **Relative rates of nucleophiles** (2026-12-20).
+  `crates/predict/tests/nucleophiles.rs`: the Swain–Scott n of 11
+  nucleophiles against the score of the substitution of a methyl group,
+  relative to the bromide ion. 6 rows are within 1.5 log units. 5 rows are
+  not, and `DIFFERENCES` lists them with a reason: phenoxide, hydroxide,
+  aniline, thiocyanate and hydrosulfide. The nucleophile term has a range
+  about 3 times larger than the measured range in water. No value was
+  fitted to this table.
+- **Chirality** (2026-12-20). `crates/predict/tests/stereo.rs`: an SN2
+  substitution inverts its carbon, a substitution through a carbocation
+  removes the chirality, menthyl chloride gives only 2-menthene, and
+  neomenthyl chloride gives 3-menthene first.
+- **Equilibria** (2026-12-20). `crates/predict/tests/course.rs`: the
+  course of acetic acid and ethanol with K = 4 ends at the closed-form
+  amounts for 1:1 (2/3 mol) and 1:3 (0.903 mol), and the hydrolysis of the
+  ester with 10 mol of water ends at 0.754 mol of the acid.
+- **School cases** (2026-12-20). `tests/data/school.tsv` has 82 flasks, 11
+  of them for the rules and changes of this date (SN1, the reactions of a
+  Grignard reagent with an ester and an acid, pyrrole and thiophene with
+  bromine, halide exchange, a tosylate).
+- **USPTO** (2026-12-20). `crates/predict/tests/uspto.rs`: 607 rows,
+  recognised 315, top-1 573 (was 568), top-3 606 (was 607). The row that
+  left the first three is US03944672:3548. The sample has only reactions
+  that a rule recognised when the sample was made, so the counts do not
+  measure the coverage of the rules. The source file of the patent
+  reactions is not in the repository, so a sample without this selection
+  was not measured.

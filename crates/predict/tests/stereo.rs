@@ -75,3 +75,25 @@ fn a_hydrogen_halide_removes_the_chirality_of_the_carbon_of_an_alcohol() {
         ("alkyl halide from an alcohol and HX", canonical("CC(Br)CC"))
     );
 }
+
+#[test]
+fn menthyl_chloride_gives_only_the_alkene_with_an_anti_periplanar_hydrogen() {
+    // In menthyl chloride the chlorine is trans to the isopropyl group. The
+    // hydrogen on the carbon with the isopropyl group is therefore cis to
+    // the chlorine, and an E2 elimination cannot remove it. The product is
+    // 2-menthene, which is the less substituted alkene.
+    assert_eq!(
+        first(&["C[C@@H]1CC[C@H]([C@@H](C1)Cl)C(C)C", "CC[O-].[Na+]"]),
+        ("E2 elimination", canonical("CC(C)[C@H]1C=C[C@H](C)CC1"))
+    );
+}
+
+#[test]
+fn neomenthyl_chloride_gives_the_more_substituted_alkene() {
+    // In neomenthyl chloride that hydrogen is trans to the chlorine. The
+    // main product is 3-menthene, which is the more substituted alkene.
+    assert_eq!(
+        first(&["C[C@@H]1CC[C@H]([C@H](C1)Cl)C(C)C", "CC[O-].[Na+]"]),
+        ("E2 elimination", canonical("CC(C)C1=CC[C@H](C)CC1"))
+    );
+}

@@ -32,3 +32,5 @@ C=CCBr CCBr [Na+].[I-]	-	-	C=CCI	CCI	40:1	allyl bromide to bromoethane
 CCBr CCCl [Na+].[C-]#N	-	-	[Br-]	[Cl-]	50:1	bromide to chloride as the leaving group
 CCI CCBr [Na+].[C-]#N	-	-	[I-]	[Br-]	3:1	iodide to bromide as the leaving group
 CCOS(=O)(=O)c1ccc(C)cc1 CCBr [Na+].[C-]#N	-	-	Cc1ccc(cc1)S(=O)(=O)[O-]	[Br-]	6:1	tosylate to bromide as the leaving group
+# E2 elimination with sodium ethoxide: the regioisomers.
+C[C@@H]1CC[C@H]([C@H](C1)Cl)C(C)C CC[O-].[Na+]	-	-	CC(C)C1=CC[C@H](C)CC1	CC(C)[C@H]1C=C[C@H](C)CC1	78:22	neomenthyl chloride, 3-menthene to 2-menthene

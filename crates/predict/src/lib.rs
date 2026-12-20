@@ -34,10 +34,31 @@
 //! All rules have one scale. Each term is 0 at a reference site, for
 //! example the nitrogen of propylamine for a nucleophile and the C=O of
 //! acetone with sodium borohydride for a reduction. A rule on its
-//! reference sites, with its usual reagents, therefore has the score 0.
-//! The model treats the reference reactions of all rules as equally fast.
-//! This is an assumption, and it is the least certain part of a
-//! comparison between two rules.
+//! reference sites, with its usual reagents, therefore has the score 0,
+//! plus the reference rate of the rule.
+//!
+//! The reference rate ([`Factor::ReferenceRate`]) is the log₁₀ of the rate
+//! constant of the reference reaction of the rule, relative to
+//! 10⁻³ L/(mol·s). A rule has a reference rate only if a measured value
+//! is known: the acylations, the amide coupling, the addition of a halogen
+//! to an alkene, the reactions of a Grignard reagent and the SN1
+//! substitution. Each other rule has the reference rate 0: the model
+//! treats their reference reactions as equally fast. This is an
+//! assumption, and it is the least certain part of a comparison between
+//! two rules.
+//!
+//! Three terms apply to the outcomes of each template rule:
+//!
+//! - [`Factor::EquivalentSites`]: log₁₀ of the number of equivalent sites
+//!   that give the same product. Benzene has six equivalent hydrogens, and
+//!   the two ortho positions of toluene count twice against the one para
+//!   position.
+//! - [`Factor::ReferenceRate`]: the reference rate of the rule, if it is
+//!   not 0.
+//! - [`Factor::Temperature`]: in a cold or a heated flask, the change of
+//!   the rate from 25 °C with a typical activation energy. An elimination
+//!   has a higher activation energy than a substitution, so heat favours
+//!   the elimination.
 //!
 //! - The nucleophile term is the estimate of Mayr's N that the site score
 //!   of [`mm_react::reactive_sites`] gives, times a typical sensitivity
@@ -58,10 +79,18 @@
 //! - for a palladium-catalysed cross-coupling, the halogen of the aryl
 //!   halide: an aryl iodide reacts before an aryl bromide;
 //! - for an electrophilic aromatic substitution, the directing effects of
-//!   the substituents of [`mm_react::substituents`], a steric term for
-//!   each ortho substituent, and the π-site score with a small weight;
-//! - for SN2, the nucleophile term, the steric hindrance at the carbon and
-//!   the leaving group;
+//!   the substituents of [`mm_react::substituents`] and of a ring nitrogen,
+//!   a steric term for each ortho substituent, and the π-site score. The
+//!   values give the measured isomer ratios of the nitrations of
+//!   `tests/data/selectivity.tsv`;
+//! - for SN2, the nucleophile term, the steric hindrance at the carbon
+//!   (with a term for branches on the next carbon), a term for an adjacent
+//!   π system ([`Factor::AdjacentPi`]: an allylic or benzylic carbon, or a
+//!   carbon next to a C=O) and the leaving group. A halide ion substitutes
+//!   only a sulfonate or a lighter halide (the Finkelstein reaction). The
+//!   substitution inverts the chirality of the carbon;
+//! - for SN1, the stability of the carbocation and the leaving group. The
+//!   substitution removes the chirality of the carbon;
 //! - for E2, a base term (the nucleophile term minus 1), the leaving
 //!   group, the substitution of the alkene (Zaitsev's rule, or Hofmann's
 //!   rule for a bulky base) and whether a β hydrogen can be
@@ -116,8 +145,12 @@
 //! rule. The term shows this assumption in the reasons of the prediction.
 //!
 //! The values of the terms give the textbook order of the cases in
-//! `tests/data/cases.tsv`. They are not fitted. `tests/uspto.rs` measures
-//! them on a sample of reactions from patents.
+//! `tests/data/cases.tsv`. The terms of the aromatic substitution, of the
+//! SN2 substitution and of the radical halogenation are fitted to the
+//! measured ratios of `tests/data/selectivity.tsv`. The other values are
+//! not fitted. `tests/uspto.rs` measures them on a sample of reactions
+//! from patents, and `tests/nucleophiles.rs` compares the nucleophile term
+//! with measured relative rates.
 //!
 //! # The course of a flask
 //!
@@ -126,7 +159,9 @@
 //! [`predict`]. In each round, the outcomes of a competition share the
 //! material by their shares until one reactant is used up. A gas that
 //! forms leaves the flask, and a salt in water is in the mixture as its
-//! ions. The rounds repeat until nothing more reacts. The result,
+//! ions. A reaction with an equilibrium constant ([`Prediction::log_k`]),
+//! such as a Fischer esterification, stops at its equilibrium. The rounds
+//! repeat until nothing more reacts. The result,
 //! [`Course`], has each round and the contents at the end, with their
 //! amounts. The documentation of [`course`] states the rules and the
 //! limits.

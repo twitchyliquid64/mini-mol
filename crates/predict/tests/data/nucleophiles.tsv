@@ -1,0 +1,12 @@
+# The Swain–Scott nucleophilicity n of a nucleophile: the log₁₀ of its rate constant with bromomethane in water at 25 °C, relative to water. Columns: the nucleophile; n; the name. Source: C. G. Swain and C. B. Scott, J. Am. Chem. Soc. 1953, 75, 141, as the textbooks tabulate it. The values were written from memory and were not checked against the paper.
+CC(=O)[O-].[Na+]	2.72	acetate
+[Na+].[Cl-]	3.04	chloride
+[Na+].[O-]c1ccccc1	3.5	phenoxide
+[Na+].[Br-]	3.89	bromide
+[N-]=[N+]=[N-].[Na+]	4.00	azide
+[Na+].[OH-]	4.20	hydroxide
+Nc1ccccc1	4.49	aniline
+[Na+].[S-]C#N	4.77	thiocyanate
+[Na+].[I-]	5.04	iodide
+[Na+].[C-]#N	5.1	cyanide
+[Na+].[SH-]	5.1	hydrosulfide

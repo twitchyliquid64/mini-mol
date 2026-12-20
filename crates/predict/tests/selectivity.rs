@@ -65,7 +65,7 @@ fn the_predicted_ratios_are_near_the_measured_ratios() {
         .filter(|line| !line.starts_with('#') && !line.is_empty())
         .map(|line| line.split('\t').collect())
         .collect();
-    assert_eq!(rows.len(), 28);
+    assert_eq!(rows.len(), 29);
     let results: Vec<(&str, f64, f64)> = rows
         .iter()
         .map(|row| {
@@ -93,7 +93,7 @@ fn the_predicted_ratios_are_near_the_measured_ratios() {
         .iter()
         .map(|(_, predicted, measured)| (predicted - measured).abs())
         .sum::<f64>()
-        / 28.0;
+        / 29.0;
     println!("the mean difference of the log₁₀ of a ratio: {mean:.2}");
     results.iter().for_each(|(name, predicted, measured)| {
         println!("{predicted:+.2} predicted, {measured:+.2} measured: {name}");
