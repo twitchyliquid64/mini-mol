@@ -78,6 +78,16 @@
 //!   does not go back decides the product. A proton transfer is therefore
 //!   first only when no other rule applies to the flask.
 //!
+//! The generator rules for inorganic reactions use the same scale. A
+//! redox reaction in water has a term from the standard potentials
+//! ([`Factor::CellPotential`]), and a precipitation has a term from the
+//! solubility product ([`Factor::Solubility`]). Each is the log₁₀ of the
+//! fraction that reacts at equilibrium, so it is close to 0 for a
+//! favourable reaction. A reaction that is not favourable has no outcome.
+//! Each also has the fixed term [`Factor::IonicReaction`] of 0: a reaction
+//! of ions in water is fast. An incomplete combustion has the fixed term
+//! [`Factor::IncompleteCombustion`] of −1.
+//!
 //! A rule with [`RateModel::Unscored`] has no model of its rate. Its
 //! outcomes have one term, [`Factor::NoRateModel`], with the value 0, so
 //! they have the score 0: as fast as the reference reaction of a scored

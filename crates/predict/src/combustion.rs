@@ -14,6 +14,8 @@
 //! is enough. A fuel with carbon has a second outcome, the incomplete
 //! combustion to carbon monoxide, with a lower score
 //! ([`Factor::IncompleteCombustion`]). The model does not give soot.
+//! The complete combustion has the term [`Factor::NoRateModel`], so its
+//! score is 0.
 //! Nitrogen always gives N₂, and not an oxide of nitrogen.
 
 use std::sync::LazyLock;
@@ -24,7 +26,7 @@ use mm_parse::smiles;
 use crate::predict::Flask;
 use crate::redox::{generated, pairs};
 use crate::rule::{Condition, Generated, Generator, Requirements, Rule};
-use crate::score::{Factor, Term};
+use crate::score::{Factor, NO_RATE_MODEL, Term};
 
 /// The term of an incomplete combustion ([`Factor::IncompleteCombustion`]).
 const INCOMPLETE_COMBUSTION: f64 = -1.0;
@@ -128,19 +130,25 @@ fn combustion(flask: &Flask<'_>) -> Vec<Generated> {
         .filter(|(_, oxygen)| KNOWN.oxygen.is_same_molecule(oxygen))
         .filter_map(|(molecule, oxygen)| Some((molecule, oxygen, Fuel::of(molecule)?)))
         .flat_map(|(molecule, oxygen, fuel)| {
-            let complete = generated(&[molecule, oxygen], fuel.products(&KNOWN.carbon_dioxide));
+            let complete = generated(
+                &[molecule, oxygen],
+                fuel.products(&KNOWN.carbon_dioxide),
+                vec![NO_RATE_MODEL],
+            );
             // The incomplete combustion of a fuel such as CO or CH₂O₂ uses
             // no oxygen. The balancer then finds no equation.
             let incomplete = (fuel.carbon > 0)
-                .then(|| generated(&[molecule, oxygen], fuel.products(&KNOWN.carbon_monoxide)))
-                .flatten()
-                .map(|outcome| Generated {
-                    terms: vec![Term {
-                        factor: Factor::IncompleteCombustion,
-                        value: INCOMPLETE_COMBUSTION,
-                    }],
-                    ..outcome
-                });
+                .then(|| {
+                    generated(
+                        &[molecule, oxygen],
+                        fuel.products(&KNOWN.carbon_monoxide),
+                        vec![Term {
+                            factor: Factor::IncompleteCombustion,
+                            value: INCOMPLETE_COMBUSTION,
+                        }],
+                    )
+                })
+                .flatten();
             complete.into_iter().chain(incomplete)
         })
         .collect()

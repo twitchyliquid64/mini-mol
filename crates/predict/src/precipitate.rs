@@ -7,6 +7,13 @@
 //! `[Pb+2].[I-].[I-]`. The other ions stay in the water, and each is one
 //! species.
 //!
+//! # Score
+//!
+//! A precipitation has the term [`Factor::Solubility`] for each solid, and
+//! the fixed term [`Factor::IonicReaction`]. The reaction of a sulfite
+//! with an acid has the term [`Factor::PkaDifference`], from the pKa of
+//! the acid and the pKa of sulfurous acid, and the same fixed term.
+//!
 //! # Limits
 //!
 //! - The flask has no amounts. So a hydroxide that dissolves in an excess
@@ -22,11 +29,15 @@ use std::sync::LazyLock;
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_react::{Ion, PolyatomicIon, Solubility, is_always_soluble, solubility};
+use mm_react::{
+    INSOLUBLE_BELOW, Ion, PolyatomicIon, Solubility, SolubilityProduct, is_always_soluble,
+    solubility,
+};
 
 use crate::predict::Flask;
 use crate::redox::{acid_hydrogens, acid_sites, distinct, generated, pairs, salt, salt_ions};
 use crate::rule::{Generated, Generator, Requirements, Rule};
+use crate::score::{Factor, IONIC_REACTION, Term, equilibrium_fraction};
 
 /// The pKa of sulfurous acid, H₂SO₃: −log₁₀ of the first ionization
 /// constant 1.6 × 10⁻².
@@ -111,11 +122,11 @@ fn precipitate(first: &Salt<'_>, second: &Salt<'_>) -> Option<Generated> {
         .chain(cross(&second.cations, &first.anions))
         .map(|(cation, anion)| Some(((cation, anion), solubility(cation, anion)?)))
         .collect::<Option<_>>()?;
-    let solids: Vec<(Ion, Ion)> = found
+    let solids: Vec<((Ion, Ion), SolubilityProduct)> = found
         .iter()
         .map(|&(pair, answer)| match answer {
             Solubility::Soluble => Some(None),
-            Solubility::Insoluble(Some(_)) => Some(Some(pair)),
+            Solubility::Insoluble(Some(product)) => Some(Some((pair, product))),
             // The table has no solubility product, so the formula of the
             // solid is not certain.
             Solubility::Insoluble(None) => None,
@@ -130,7 +141,7 @@ fn precipitate(first: &Salt<'_>, second: &Salt<'_>) -> Option<Generated> {
     let in_solid = |ion: &Ion| {
         solids
             .iter()
-            .any(|(cation, anion)| ion == cation || ion == anion)
+            .any(|((cation, anion), _)| ion == cation || ion == anion)
     };
     let spectators = distinct(
         first
@@ -146,10 +157,18 @@ fn precipitate(first: &Salt<'_>, second: &Salt<'_>) -> Option<Generated> {
     .map(Ion::molecule);
     let products: Vec<CheckedMolecule> = solids
         .iter()
-        .map(|&(cation, anion)| salt(cation, anion))
+        .map(|&((cation, anion), _)| salt(cation, anion))
         .chain(spectators)
         .collect();
-    generated(&[first.molecule, second.molecule], products)
+    let terms = solids
+        .iter()
+        .map(|(_, product)| Term {
+            factor: Factor::Solubility,
+            value: (1.0 - product.molar_solubility() / INSOLUBLE_BELOW).log10(),
+        })
+        .chain([IONIC_REACTION])
+        .collect();
+    generated(&[first.molecule, second.molecule], products, terms)
 }
 
 /// Two soluble salts give an insoluble salt, if a cation of one and an
@@ -190,13 +209,21 @@ fn acid_and_sulfite(flask: &Flask<'_>) -> Vec<Generated> {
                 .into_iter()
                 .filter(|site| site.pka < SULFUROUS_ACID_PKA)
                 .collect();
-            let conjugate_base = acid_hydrogens(acid, &sites)?.conjugate_base;
+            let acid_hydrogens = acid_hydrogens(acid, &sites)?;
+            let terms = vec![
+                Term {
+                    factor: Factor::PkaDifference,
+                    value: equilibrium_fraction(SULFUROUS_ACID_PKA - acid_hydrogens.pka),
+                },
+                IONIC_REACTION,
+            ];
             let products = salt.cations.iter().map(|ion| ion.molecule()).chain([
-                conjugate_base,
+                acid_hydrogens.conjugate_base,
                 KNOWN.sulfur_dioxide.clone(),
                 KNOWN.water.clone(),
             ]);
-            fits.then(|| generated(&[first, acid], products)).flatten()
+            fits.then(|| generated(&[first, acid], products, terms))
+                .flatten()
         })
         .collect()
 }

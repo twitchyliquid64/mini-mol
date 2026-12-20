@@ -16,8 +16,8 @@ use mm_core::{AtomId, AtomMap, BondOrder, CheckedMolecule, Element};
 use mm_parse::smiles;
 use mm_react::{
     Acidity, AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength, LeavingGroup,
-    Reactant, ReactiveSites, ReagentRole, RingEffect, Substituent, Substitution, acidity, carbons,
-    leaving_groups, reactive_sites, reagent, substituents,
+    Potential, Reactant, ReactiveSites, ReagentRole, RingEffect, Substituent, Substitution,
+    acidity, carbons, leaving_groups, reactive_sites, reagent, substituents,
 };
 use mm_rxn::{MatchedAtom, Outcome};
 
@@ -126,6 +126,25 @@ pub enum Factor {
     /// fuel burns in this way. The flask has no amounts, so the model
     /// cannot calculate the fraction.
     IncompleteCombustion,
+    /// The difference between the standard potentials of the oxidant and
+    /// the reductant of a redox reaction in water, as the log₁₀ of the
+    /// fraction that reacts at equilibrium. The equilibrium constant is
+    /// log₁₀ K = n ΔE° / 0.05916 at 25 °C, where n is the number of
+    /// electrons that one atom of the reductant gives. The fraction is for
+    /// equal amounts. The term is close to 0 when ΔE° is more than 0.1 V.
+    CellPotential,
+    /// The solubility of a precipitate, as the log₁₀ of the fraction of
+    /// the salt that is solid at equilibrium. The fraction is for an
+    /// amount of the salt in one litre that is equal to the limit for an
+    /// insoluble salt ([`mm_react::INSOLUBLE_BELOW`]): 1 − s / limit, where
+    /// s is the molar solubility from the solubility product. The term is
+    /// close to 0 for a salt such as AgCl, and −0.69 for PbCl₂.
+    Solubility,
+    /// A reaction of ions in water is fast. The term has the fixed value
+    /// 0: the reaction counts as fast as the reference reaction of a
+    /// scored rule. The term states this assumption in the reasons of the
+    /// prediction.
+    IonicReaction,
 }
 
 impl Factor {
@@ -152,6 +171,9 @@ impl Factor {
             Factor::Hydrogens => "hydrogens",
             Factor::NoRateModel => "no rate model",
             Factor::IncompleteCombustion => "incomplete combustion",
+            Factor::CellPotential => "cell potential",
+            Factor::Solubility => "solubility",
+            Factor::IonicReaction => "ionic reaction",
         }
     }
 }
@@ -513,6 +535,41 @@ pub(crate) fn terms(
     Some(terms)
 }
 
+/// Returns the log₁₀ of the fraction that reacts at equilibrium, for equal
+/// amounts of two reactants, in a reaction with the equilibrium constant
+/// K = 10^`log_k`.
+///
+/// K is x² / (1 − x)², where x is the fraction that reacts. So
+/// x = √K / (1 + √K). The value is close to 0 if `log_k` is more than 2.
+pub(crate) fn equilibrium_fraction(log_k: f64) -> f64 {
+    -(1.0 + 10f64.powf(-log_k / 2.0)).log10()
+}
+
+/// Returns the terms of a redox reaction in water in which the oxidant has
+/// the standard potential `oxidant` and one atom of the reductant, with
+/// the standard potential `reductant`, gives `electrons` electrons.
+pub(crate) fn redox_terms(oxidant: Potential, reductant: Potential, electrons: u32) -> Vec<Term> {
+    vec![
+        Term {
+            factor: Factor::CellPotential,
+            value: equilibrium_fraction(oxidant.log_k(reductant, electrons)),
+        },
+        IONIC_REACTION,
+    ]
+}
+
+/// The term of a reaction of ions in water ([`Factor::IonicReaction`]).
+pub(crate) const IONIC_REACTION: Term = Term {
+    factor: Factor::IonicReaction,
+    value: 0.0,
+};
+
+/// The term of a rule with no model of its rate ([`Factor::NoRateModel`]).
+pub(crate) const NO_RATE_MODEL: Term = Term {
+    factor: Factor::NoRateModel,
+    value: 0.0,
+};
+
 /// Returns the terms of a proton transfer from the atom `acid` to the atom
 /// `base`, or `None` if [`mm_react::acidity`] does not find the acid or
 /// the base, or if the pKa of the conjugate acid of the base is not higher
@@ -537,10 +594,7 @@ fn proton_transfer_terms(
         .find(|site| site.atom() == base.atom)?
         .conjugate_acid();
     let difference = conjugate_acid.value() - pka.value();
-    // For equal amounts, the equilibrium constant K = 10^difference is
-    // x² / (1 − x)², where x is the fraction that reacts. So
-    // x = √K / (1 + √K).
-    let fraction = -(1.0 + 10f64.powf(-difference / 2.0)).log10();
+    let fraction = equilibrium_fraction(difference);
     (difference > 0.0).then(|| {
         vec![
             Term {

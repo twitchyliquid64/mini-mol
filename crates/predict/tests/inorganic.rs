@@ -5,7 +5,7 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Condition, Flask, PredictOptions, Prediction, RuleSet, State, predict};
+use mm_predict::{Condition, Factor, Flask, PredictOptions, Prediction, RuleSet, State, predict};
 use mm_rxn::Species;
 
 const CASES: &str = include_str!("data/inorganic.tsv");
@@ -182,4 +182,74 @@ fn incomplete_combustion_is_the_second_outcome_with_a_lower_score() {
 #[test]
 fn a_fuel_with_no_carbon_has_only_the_complete_combustion() {
     assert_eq!(burn("[H][H]").len(), 1);
+}
+
+/// Returns the factors and the score of a prediction.
+fn factors(prediction: &Prediction) -> Vec<Factor> {
+    prediction.terms.iter().map(|term| term.factor).collect()
+}
+
+#[test]
+fn a_redox_reaction_in_water_has_a_term_from_the_potentials() {
+    let prediction = first("[Zn] [Cu+2].[O-]S(=O)(=O)[O-]");
+    assert_eq!(
+        factors(&prediction),
+        [Factor::CellPotential, Factor::IonicReaction]
+    );
+    // ΔE° is 1.1 V, so almost all of the zinc reacts.
+    assert!(prediction.score > -0.001 && prediction.score <= 0.0);
+}
+
+#[test]
+fn a_small_difference_of_potential_gives_a_lower_score() {
+    let lead_nitrate = "[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-]";
+    let tin = first(&format!("[Sn] {lead_nitrate}"));
+    let zinc = first(&format!("[Zn] {lead_nitrate}"));
+    // Tin and lead differ by 0.015 V.
+    assert!(tin.score < -0.1);
+    assert!(zinc.score > tin.score);
+}
+
+#[test]
+fn a_precipitation_has_a_term_from_the_solubility_product() {
+    let silver_chloride = first("[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-]");
+    assert_eq!(
+        factors(&silver_chloride),
+        [Factor::Solubility, Factor::IonicReaction]
+    );
+    assert!(silver_chloride.score > -0.001);
+    // PbCl₂ is near the limit for an insoluble salt.
+    let lead_chloride = first("[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] [Na+].[Cl-]");
+    assert!(lead_chloride.score < -0.5);
+}
+
+#[test]
+fn two_precipitates_have_one_solubility_term_each() {
+    let prediction = first("[Ba+2].[OH-].[OH-] [Cu+2].[O-]S(=O)(=O)[O-]");
+    assert_eq!(
+        factors(&prediction),
+        [
+            Factor::Solubility,
+            Factor::Solubility,
+            Factor::IonicReaction
+        ]
+    );
+}
+
+#[test]
+fn sulfur_dioxide_from_a_sulfite_has_a_term_from_the_pka_values() {
+    let prediction = first("[Na+].[Na+].[O-]S(=O)[O-] Cl");
+    assert_eq!(
+        factors(&prediction),
+        [Factor::PkaDifference, Factor::IonicReaction]
+    );
+}
+
+#[test]
+fn a_complete_combustion_has_the_score_0() {
+    let predictions = burn("C");
+    assert_eq!(factors(&predictions[0]), [Factor::NoRateModel]);
+    assert_eq!(predictions[0].score, 0.0);
+    assert_eq!(factors(&predictions[1]), [Factor::IncompleteCombustion]);
+    assert_eq!(predictions[1].score, -1.0);
 }

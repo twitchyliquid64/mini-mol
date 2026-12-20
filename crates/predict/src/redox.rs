@@ -8,6 +8,18 @@
 //! from the table of [`mm_react::Metal`]: which metals react with water,
 //! which oxide forms, and the ion of each metal.
 //!
+//! # Score
+//!
+//! A reaction in water has two terms. [`Factor::CellPotential`] is the
+//! log₁₀ of the fraction that reacts at equilibrium, from
+//! log₁₀ K = n ΔE° / 0.05916. [`Factor::IonicReaction`] has the fixed value
+//! 0. The reaction of a metal with oxygen has only
+//! [`Factor::NoRateModel`].
+//!
+//! [`Factor::CellPotential`]: crate::Factor::CellPotential
+//! [`Factor::IonicReaction`]: crate::Factor::IonicReaction
+//! [`Factor::NoRateModel`]: crate::Factor::NoRateModel
+//!
 //! # Fixed choices
 //!
 //! The flask has no amounts and no concentrations. So these choices are
@@ -34,7 +46,7 @@ use mm_rxn::{Reaction, Species};
 
 use crate::predict::Flask;
 use crate::rule::{Condition, Generated, Generator, Requirements, Rule};
-use crate::score::{Factor, Term};
+use crate::score::{NO_RATE_MODEL, Term, redox_terms};
 
 /// The highest pKa of an acid that gives hydrogen with each metal that its
 /// potential allows. The limit includes the carboxylic acids (4.76) and
@@ -116,11 +128,12 @@ pub(crate) fn distinct(ions: impl IntoIterator<Item = Ion>) -> Vec<Ion> {
     })
 }
 
-/// Returns the balanced reaction of `reactants` to `products`, with one
-/// term, or `None` if the species have no unique balance.
+/// Returns the balanced reaction of `reactants` to `products`, with the
+/// terms `terms`, or `None` if the species have no unique balance.
 pub(crate) fn generated(
     reactants: &[&CheckedMolecule],
     products: impl IntoIterator<Item = CheckedMolecule>,
+    terms: Vec<Term>,
 ) -> Option<Generated> {
     let species = |molecule: CheckedMolecule| Species::unmapped(molecule);
     let reaction = Reaction::new(
@@ -133,13 +146,12 @@ pub(crate) fn generated(
     )
     .expect("a species with no atom maps has no duplicate map")
     .balanced()?;
-    Some(Generated {
-        reaction,
-        terms: vec![Term {
-            factor: Factor::NoRateModel,
-            value: 0.0,
-        }],
-    })
+    Some(Generated { reaction, terms })
+}
+
+/// Returns the number of electrons that one atom of `metal` gives.
+fn electrons(metal: Metal) -> u32 {
+    u32::from(metal.ion().charge().unsigned_abs())
 }
 
 /// Returns each pair of two different molecules of `flask`, in both
@@ -174,6 +186,8 @@ fn oxidises(oxidant: Potential, metal: Metal) -> bool {
 /// base without them, and the potential of the acid as an oxidant.
 pub(crate) struct AcidHydrogens {
     pub(crate) conjugate_base: CheckedMolecule,
+    /// The pKa of the weakest of the sites, or 0 if it is below 0.
+    pub(crate) pka: f64,
     potential: Potential,
 }
 
@@ -229,6 +243,7 @@ pub(crate) fn acid_hydrogens(
         .ok()?;
     Some(AcidHydrogens {
         conjugate_base,
+        pka: weakest,
         potential: Potential::of_acid(mm_algo::Pka::new(weakest)?),
     })
 }
@@ -253,6 +268,7 @@ fn hydrogen_displacement(
             acid.conjugate_base,
             KNOWN.hydrogen.clone(),
         ],
+        redox_terms(acid.potential, metal.potential(), electrons(metal)),
     )
 }
 
@@ -291,6 +307,7 @@ fn metal_and_acid(flask: &Flask<'_>) -> Vec<Generated> {
                                 KNOWN.nitric_oxide.clone(),
                                 KNOWN.water.clone(),
                             ],
+                            redox_terms(Potential::NITRATE, metal.potential(), electrons(metal)),
                         )
                     })
                     .flatten();
@@ -378,6 +395,7 @@ fn metal_displacement(flask: &Flask<'_>) -> Vec<Generated> {
                     ]
                     .into_iter()
                     .chain(spectators),
+                    redox_terms(reduced.potential(), metal.potential(), electrons(metal)),
                 )
             })
         })
@@ -440,7 +458,8 @@ fn halogen_displacement(flask: &Flask<'_>) -> Vec<Generated> {
                     .then(|| halogen_potential(element))
                     .flatten()?;
                 let halide = Ion::monatomic(halogen, -1)?;
-                (halogen_potential(halogen)? > oxidised)
+                let oxidant = halogen_potential(halogen)?;
+                (oxidant > oxidised)
                     .then(|| {
                         let spectators = ions
                             .iter()
@@ -451,6 +470,7 @@ fn halogen_displacement(flask: &Flask<'_>) -> Vec<Generated> {
                             [halide.molecule(), dihalogen(element)]
                                 .into_iter()
                                 .chain(spectators),
+                            redox_terms(oxidant, oxidised, 1),
                         )
                     })
                     .flatten()
@@ -480,7 +500,8 @@ pub(crate) fn salt(cation: Ion, anion: Ion) -> CheckedMolecule {
     )
 }
 
-/// A metal that is heated in oxygen gives its oxide.
+/// A metal that is heated in oxygen gives its oxide. The potentials are
+/// for reactions in water, so this reaction has no term from them.
 fn metal_and_oxygen(flask: &Flask<'_>) -> Vec<Generated> {
     let oxide = Ion::monatomic(Element::Oxygen, -2).expect("the charge is not 0");
     pairs(flask)
@@ -488,7 +509,11 @@ fn metal_and_oxygen(flask: &Flask<'_>) -> Vec<Generated> {
         .filter_map(|(metal_molecule, oxygen)| {
             let metal = metal_of(metal_molecule)?;
             let ion = metal.oxide_ion()?;
-            generated(&[metal_molecule, oxygen], [salt(ion, oxide)])
+            generated(
+                &[metal_molecule, oxygen],
+                [salt(ion, oxide)],
+                vec![NO_RATE_MODEL],
+            )
         })
         .collect()
 }
