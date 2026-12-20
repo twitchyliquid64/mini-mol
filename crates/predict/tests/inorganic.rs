@@ -56,7 +56,7 @@ fn products(prediction: &Prediction) -> Vec<String> {
         .reaction
         .products()
         .iter()
-        .zip(&prediction.states)
+        .zip(prediction.product_states())
         .map(|(product, state)| {
             let state = state.map_or("?", State::symbol);
             format!("{} {state}", species(product))

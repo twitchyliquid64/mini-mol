@@ -104,8 +104,9 @@
 //! can need a [`Condition`]: heat, light or ignition. A condition is a
 //! gate and not a term of the score: a rule that needs it does not run
 //! without it. A radical halogenation needs light. An alcohol dehydration
-//! and the hydrolysis of a nitrile or an amide need heat. A rule that needs a condition that the
-//! flask does not meet is in [`Predicted::unmet`].
+//! and the hydrolysis of a nitrile or an amide need heat. A rule that
+//! needs a condition that the flask does not meet is in
+//! [`Predicted::unmet`].
 //!
 //! # Reagents
 //!
@@ -154,16 +155,21 @@
 //!
 //! Atoms that come from a reagent are not balanced: the oxygen that an
 //! oxidant adds to an alcohol, the hydrogen of a reduction, or the water
-//! of a work-up. A reaction has no coefficients, so each product is
-//! listed once: sodium and ethanol give sodium ethoxide and one H₂.
+//! of a work-up. The reaction of a template rule is therefore not a
+//! balanced equation: each of its species has the coefficient 1
+//! ([`Equation::Partial`]). A generator rule states each species and its
+//! coefficient ([`Equation::Balanced`]): sodium and ethanol give
+//! 2 Na + 2 C₂H₅OH → 2 Na⁺ + 2 C₂H₅O⁻ + H₂.
 //!
 //! A charged component of a reactant that the reaction does not change,
 //! such as the sodium of sodium hydrogen carbonate, is also a product (a
 //! spectator ion). So the products of a reaction of ions have the charge
 //! of the reactants.
 
+mod acid;
 mod combustion;
 mod cost;
+mod generate;
 mod named;
 mod precipitate;
 mod predict;

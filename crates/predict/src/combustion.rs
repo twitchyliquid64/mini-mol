@@ -18,13 +18,10 @@
 //! score is 0.
 //! Nitrogen always gives N₂, and not an oxide of nitrogen.
 
-use std::sync::LazyLock;
-
 use mm_core::{CheckedMolecule, Element};
-use mm_parse::smiles;
 
+use crate::generate::{KNOWN, generated, pairs};
 use crate::predict::Flask;
-use crate::redox::{generated, pairs};
 use crate::rule::{Condition, Generated, Generator, Requirements, Rule};
 use crate::score::{Factor, NO_RATE_MODEL, Term};
 
@@ -39,28 +36,6 @@ pub(crate) fn rules() -> impl Iterator<Item = Rule> {
     };
     std::iter::once(Generator::new("combustion", requires, combustion).into())
 }
-
-/// The molecules that the generator makes or compares with.
-struct Known {
-    oxygen: CheckedMolecule,
-    carbon_dioxide: CheckedMolecule,
-    carbon_monoxide: CheckedMolecule,
-    water: CheckedMolecule,
-    nitrogen: CheckedMolecule,
-    sulfur_dioxide: CheckedMolecule,
-}
-
-static KNOWN: LazyLock<Known> = LazyLock::new(|| {
-    let read = |input: &str| smiles::molecule(input).expect("each SMILES of the table is valid");
-    Known {
-        oxygen: read("O=O"),
-        carbon_dioxide: read("O=C=O"),
-        carbon_monoxide: read("[C-]#[O+]"),
-        water: read("O"),
-        nitrogen: read("N#N"),
-        sulfur_dioxide: read("O=S=O"),
-    }
-});
 
 /// The numbers of atoms of a fuel.
 struct Fuel {

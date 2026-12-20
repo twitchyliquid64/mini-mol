@@ -37,6 +37,7 @@ fn species_fields(species: &Species, state: Option<State>) -> [(&'static str, Js
 /// Returns the report of one prediction.
 fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
     let reactant_states = prediction.reactant_states();
+    let product_states = prediction.product_states();
     let reactants = prediction
         .reaction
         .reactants()
@@ -47,7 +48,7 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
         .reaction
         .products()
         .iter()
-        .zip(&prediction.states)
+        .zip(&product_states)
         .map(|(product, state)| {
             let drawing = mm_draw::svg_with(&mm_layout::layout(product.molecule()), style);
             let [smiles, coefficient, state] = species_fields(product, *state);
@@ -71,7 +72,7 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
     let scheme = crate::scheme::reaction_svg_with_states(
         &prediction.reaction,
         &texts(&reactant_states),
-        &texts(&prediction.states),
+        &texts(&product_states),
     );
     Json::object([
         ("rule", prediction.rule.into()),

@@ -108,24 +108,23 @@ pub struct Prediction {
     pub share: Share,
     /// The terms of the score.
     pub terms: Vec<Term>,
-    /// The state of each product of the reaction at 25 °C, in the order of
-    /// the products, or `None` for a product whose state the model does
-    /// not know ([`State::of`]).
-    pub states: Vec<Option<State>>,
     /// Whether the reaction is a balanced equation.
     pub equation: Equation,
 }
 
 impl Prediction {
-    /// Returns the state of each reactant of the reaction, in the order of
-    /// the reactants, or `None` for a reactant whose state the model does
-    /// not know ([`State::of`]).
+    /// Returns the state of each reactant of the reaction at 25 °C, in the
+    /// order of the reactants, or `None` for a reactant whose state the
+    /// model does not know ([`State::of`]).
     pub fn reactant_states(&self) -> Vec<Option<State>> {
-        self.reaction
-            .reactants()
-            .iter()
-            .map(|species| State::of(species.molecule()))
-            .collect()
+        states(self.reaction.reactants())
+    }
+
+    /// Returns the state of each product of the reaction at 25 °C, in the
+    /// order of the products, or `None` for a product whose state the
+    /// model does not know ([`State::of`]).
+    pub fn product_states(&self) -> Vec<Option<State>> {
+        states(self.reaction.products())
     }
 
     /// Returns the reaction as the text of an equation. Each species is
@@ -162,7 +161,7 @@ impl Prediction {
         format!(
             "{} -> {}",
             side(self.reaction.reactants(), &self.reactant_states()),
-            side(self.reaction.products(), &self.states)
+            side(self.reaction.products(), &self.product_states())
         )
     }
 }
@@ -458,7 +457,6 @@ fn outcomes<'a>(
             let reaction = with_spectators(outcome.into_reaction());
             Some(Prediction {
                 score: terms.iter().map(|term| term.value).sum(),
-                states: states(&reaction),
                 reaction,
                 rule: rule.name(),
                 share: Share::ZERO,
@@ -468,12 +466,11 @@ fn outcomes<'a>(
         })
 }
 
-/// Returns the state of each product of `reaction`.
-fn states(reaction: &Reaction) -> Vec<Option<State>> {
-    reaction
-        .products()
+/// Returns the state of each of `species`.
+fn states(species: &[Species]) -> Vec<Option<State>> {
+    species
         .iter()
-        .map(|product| State::of(product.molecule()))
+        .map(|species| State::of(species.molecule()))
         .collect()
 }
 
@@ -486,7 +483,6 @@ fn generated<'a>(
 ) -> impl Iterator<Item = Prediction> + use<'a> {
     generator.run(flask).into_iter().map(|found| Prediction {
         score: found.terms.iter().map(|term| term.value).sum(),
-        states: states(&found.reaction),
         reaction: found.reaction,
         rule: generator.name(),
         share: Share::ZERO,

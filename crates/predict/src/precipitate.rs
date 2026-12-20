@@ -25,17 +25,15 @@
 //! - A precipitation needs a flask of salts and water only. An acid or a
 //!   base changes which salts form.
 
-use std::sync::LazyLock;
-
 use mm_core::CheckedMolecule;
-use mm_parse::smiles;
 use mm_react::{
     INSOLUBLE_BELOW, Ion, PolyatomicIon, Solubility, SolubilityProduct, is_always_soluble,
     solubility,
 };
 
+use crate::acid::{acid_hydrogens, acid_sites};
+use crate::generate::{KNOWN, distinct, generated, is_water, pairs, salt, salt_ions};
 use crate::predict::Flask;
-use crate::redox::{acid_hydrogens, acid_sites, distinct, generated, pairs, salt, salt_ions};
 use crate::rule::{Generated, Generator, Requirements, Rule};
 use crate::score::{Factor, IONIC_REACTION, Term, equilibrium_fraction};
 
@@ -57,20 +55,6 @@ pub(crate) fn rules() -> impl Iterator<Item = Rule> {
     .into_iter()
     .map(Rule::from)
 }
-
-/// The molecules that the generators make or compare with.
-struct Known {
-    water: CheckedMolecule,
-    sulfur_dioxide: CheckedMolecule,
-}
-
-static KNOWN: LazyLock<Known> = LazyLock::new(|| {
-    let read = |input: &str| smiles::molecule(input).expect("each SMILES of the table is valid");
-    Known {
-        water: read("O"),
-        sulfur_dioxide: read("O=S=O"),
-    }
-});
 
 /// A salt of the flask: the molecule, its cations and its anions, each
 /// ion one time.
@@ -178,7 +162,7 @@ fn precipitation(flask: &Flask<'_>) -> Vec<Generated> {
     let salts: Option<Vec<Salt<'_>>> = flask
         .molecules
         .iter()
-        .filter(|molecule| !KNOWN.water.is_same_molecule(molecule))
+        .filter(|molecule| !is_water(molecule))
         .map(|&molecule| Salt::of(molecule).filter(Salt::is_soluble))
         .collect();
     let Some(salts) = salts else {

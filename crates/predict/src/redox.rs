@@ -34,25 +34,16 @@
 //! - Sodium and oxygen give Na₂O.
 //! - Fluorine is not an oxidant of a halide ion: it reacts with the water.
 
-use std::sync::LazyLock;
-
-use mm_core::{Atom, AtomId, CheckedMolecule, Element, Hydrogens, MoleculeBuilder};
-use mm_parse::smiles;
+use mm_core::{Atom, CheckedMolecule, Element, Hydrogens, MoleculeBuilder};
 use mm_react::{
-    Ion, Metal, Particle, PolyatomicIon, Potential, Reactant, WaterReaction, acidity, formula_unit,
-    halogen_potential, particles,
+    Ion, Metal, Particle, PolyatomicIon, Potential, WaterReaction, halogen_potential, particles,
 };
-use mm_rxn::{Reaction, Species};
 
+use crate::acid::{ACID_LIMIT, AcidHydrogens, AcidSite, acid_hydrogens, acid_sites};
+use crate::generate::{KNOWN, distinct, generated, is_water, pairs, salt, salt_ions};
 use crate::predict::Flask;
 use crate::rule::{Condition, Generated, Generator, Requirements, Rule};
-use crate::score::{NO_RATE_MODEL, Term, redox_terms};
-
-/// The highest pKa of an acid that gives hydrogen with each metal that its
-/// potential allows. The limit includes the carboxylic acids (4.76) and
-/// excludes carbonic acid, phenols, water and alcohols. A weaker acid
-/// reacts only with a metal that reacts with cold water.
-const ACID_LIMIT: f64 = 5.0;
+use crate::score::{NO_RATE_MODEL, redox_terms};
 
 /// Returns the redox rules.
 pub(crate) fn rules() -> impl Iterator<Item = Rule> {
@@ -81,27 +72,6 @@ pub(crate) fn rules() -> impl Iterator<Item = Rule> {
     .map(Rule::from)
 }
 
-/// A molecule that the generators make or compare with.
-struct Known {
-    hydrogen: CheckedMolecule,
-    water: CheckedMolecule,
-    oxygen: CheckedMolecule,
-    nitric_oxide: CheckedMolecule,
-    /// Nitric acid, in the two ways to write it.
-    nitric_acid: [CheckedMolecule; 2],
-}
-
-static KNOWN: LazyLock<Known> = LazyLock::new(|| {
-    let read = |input: &str| smiles::molecule(input).expect("each SMILES of the table is valid");
-    Known {
-        hydrogen: read("[H][H]"),
-        water: read("O"),
-        oxygen: read("O=O"),
-        nitric_oxide: read("[N]=O"),
-        nitric_acid: [read("O[N+](=O)[O-]"), read("ON(=O)=O")],
-    }
-});
-
 /// Returns the metal of `molecule`, if the molecule is one atom of a metal
 /// of the table that reacts in water.
 fn metal_of(molecule: &CheckedMolecule) -> Option<Metal> {
@@ -111,66 +81,9 @@ fn metal_of(molecule: &CheckedMolecule) -> Option<Metal> {
     }
 }
 
-/// Returns the ions of `molecule`, if each of its particles is an ion: the
-/// molecule is a salt.
-pub(crate) fn salt_ions(molecule: &CheckedMolecule) -> Option<Vec<Ion>> {
-    particles(molecule).iter().map(Particle::ion).collect()
-}
-
-/// Returns `ions` with each ion one time, in the order of the first copy
-/// of each.
-pub(crate) fn distinct(ions: impl IntoIterator<Item = Ion>) -> Vec<Ion> {
-    ions.into_iter().fold(Vec::new(), |mut kept, ion| {
-        if !kept.contains(&ion) {
-            kept.push(ion);
-        }
-        kept
-    })
-}
-
-/// Returns the balanced reaction of `reactants` to `products`, with the
-/// terms `terms`, or `None` if the species have no unique balance.
-pub(crate) fn generated(
-    reactants: &[&CheckedMolecule],
-    products: impl IntoIterator<Item = CheckedMolecule>,
-    terms: Vec<Term>,
-) -> Option<Generated> {
-    let species = |molecule: CheckedMolecule| Species::unmapped(molecule);
-    let reaction = Reaction::new(
-        reactants
-            .iter()
-            .map(|&molecule| species(molecule.clone()))
-            .collect(),
-        Vec::new(),
-        products.into_iter().map(species).collect(),
-    )
-    .expect("a species with no atom maps has no duplicate map")
-    .balanced()?;
-    Some(Generated { reaction, terms })
-}
-
 /// Returns the number of electrons that one atom of `metal` gives.
 fn electrons(metal: Metal) -> u32 {
     u32::from(metal.ion().charge().unsigned_abs())
-}
-
-/// Returns each pair of two different molecules of `flask`, in both
-/// orders.
-pub(crate) fn pairs<'a>(
-    flask: &'a Flask<'_>,
-) -> impl Iterator<Item = (&'a CheckedMolecule, &'a CheckedMolecule)> {
-    flask
-        .molecules
-        .iter()
-        .enumerate()
-        .flat_map(move |(first, &a)| {
-            flask
-                .molecules
-                .iter()
-                .enumerate()
-                .filter(move |(second, _)| *second != first)
-                .map(move |(_, &b)| (a, b))
-        })
 }
 
 /// Returns `true` if an oxidant with the potential `oxidant` oxidises
@@ -180,72 +93,6 @@ fn oxidises(oxidant: Potential, metal: Metal) -> bool {
         && metal
             .further_oxidation()
             .is_none_or(|further| oxidant < further)
-}
-
-/// The acidic hydrogens of a molecule that a metal replaces: the conjugate
-/// base without them, and the potential of the acid as an oxidant.
-pub(crate) struct AcidHydrogens {
-    pub(crate) conjugate_base: CheckedMolecule,
-    /// The pKa of the weakest of the sites, or 0 if it is below 0.
-    pub(crate) pka: f64,
-    potential: Potential,
-}
-
-/// An acid site of a molecule: the atom, its pKa, and whether the atom is
-/// an oxygen.
-#[derive(Clone, Copy)]
-pub(crate) struct AcidSite {
-    atom: AtomId,
-    pub(crate) pka: f64,
-    oxygen: bool,
-}
-
-/// Returns the acid sites of `molecule`, or none if the molecule has more
-/// than one component or a charge.
-pub(crate) fn acid_sites(molecule: &CheckedMolecule) -> Vec<AcidSite> {
-    if mm_algo::components(molecule).len() != 1 || molecule.formula().charge() != 0 {
-        return Vec::new();
-    }
-    acidity(&Reactant::new(molecule))
-        .acids()
-        .iter()
-        .map(|site| AcidSite {
-            atom: site.atom(),
-            pka: site.pka().value(),
-            oxygen: molecule.atom(site.atom()).is(Element::Oxygen),
-        })
-        .collect()
-}
-
-/// Returns the acidic hydrogens of `molecule` at `sites`: one hydrogen of
-/// each site. Returns `None` if `sites` is empty.
-///
-/// The potential is that of the weakest of the sites. A pKa below 0 counts
-/// as 0: water levels a strong acid to the hydronium ion.
-pub(crate) fn acid_hydrogens(
-    molecule: &CheckedMolecule,
-    sites: &[AcidSite],
-) -> Option<AcidHydrogens> {
-    let weakest = sites.iter().map(|site| site.pka).reduce(f64::max)?.max(0.0);
-    let conjugate_base = molecule
-        .with_atoms(|atom| {
-            Some(if sites.iter().any(|site| site.atom == atom.id()) {
-                Atom {
-                    charge: atom.charge - 1,
-                    hydrogens: atom.hydrogens.map(|count| count.saturating_sub(1)),
-                    ..*atom
-                }
-            } else {
-                *atom
-            })
-        })
-        .checked()
-        .ok()?;
-    Some(AcidHydrogens {
-        conjugate_base,
-        pka: weakest,
-        potential: Potential::of_acid(mm_algo::Pka::new(weakest)?),
-    })
 }
 
 /// Returns the reaction of `metal` with the acidic hydrogens `acid` of the
@@ -346,10 +193,6 @@ fn metal_and_hydroxy(
             hydrogen_displacement(metal_molecule, metal, other, acid)
         })
         .collect()
-}
-
-fn is_water(molecule: &CheckedMolecule) -> bool {
-    KNOWN.water.is_same_molecule(molecule)
 }
 
 /// A metal that reacts with cold water gives its hydroxide and hydrogen.
@@ -477,27 +320,6 @@ fn halogen_displacement(flask: &Flask<'_>) -> Vec<Generated> {
             })
         })
         .collect()
-}
-
-/// Returns one molecule with the atoms of each of `parts`, as separate
-/// components.
-pub(crate) fn combined(parts: impl IntoIterator<Item = CheckedMolecule>) -> CheckedMolecule {
-    let mut b = MoleculeBuilder::new();
-    parts.into_iter().for_each(|part| {
-        b.append(&part, |atom| Some(*atom));
-    });
-    b.build_checked(Hydrogens::AsStated)
-        .expect("a copy of valid molecules with stated hydrogen counts is valid")
-}
-
-/// Returns one formula unit of the salt of `cation` and `anion` as one
-/// molecule: the smallest numbers of the two ions that have no net charge.
-pub(crate) fn salt(cation: Ion, anion: Ion) -> CheckedMolecule {
-    let (cations, anions) = formula_unit(cation, anion);
-    combined(
-        std::iter::repeat_n(cation.molecule(), usize::from(cations))
-            .chain(std::iter::repeat_n(anion.molecule(), usize::from(anions))),
-    )
 }
 
 /// A metal that is heated in oxygen gives its oxide. The potentials are

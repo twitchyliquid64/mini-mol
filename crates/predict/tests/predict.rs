@@ -435,7 +435,7 @@ fn each_product_of_a_prediction_has_a_state() {
         .products()
         .iter()
         .map(|product| smiles::write_canonical(product.molecule()))
-        .zip(first.states.iter().copied())
+        .zip(first.product_states())
         .collect();
     assert_eq!(
         states,
@@ -448,5 +448,5 @@ fn each_product_of_a_prediction_has_a_state() {
     );
     // An organic product has no state.
     let amide = run(&["CC(=O)O", "CCN"], &["CCN=C=NCCCN(C)C"]);
-    assert_eq!(amide[0].states, [None, Some(State::Liquid)]);
+    assert_eq!(amide[0].product_states(), [None, Some(State::Liquid)]);
 }
