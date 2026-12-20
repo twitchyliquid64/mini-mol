@@ -510,3 +510,11 @@ number of claims.
   101), no product 701 (was 695). Held-out: wrong 415 (was 431), no
   product 2746 (was 2730). The right counts, `uspto.tsv` and the coverage
   do not change.
+- **Template audit, ester hydrolysis** (2026-12-20). 4 wrong claims of
+  `uspto_unselected.tsv` had an alkyllithium as the only strong
+  nucleophile, and 1 had sodium hydride with sodium iodide. The rule now
+  needs a hard strong nucleophile (`Need::HardNucleophile`), such as
+  hydroxide. `uspto_unselected.tsv`: wrong 88 (was 95), no product 708
+  (was 701). Held-out: wrong 403 (was 415), first step 43 (was 44), no
+  product 2759 (was 2746). 5 wrong claims with an alkoxide remain: the
+  reagent roles of `mm-react` do not separate an alkoxide from hydroxide.

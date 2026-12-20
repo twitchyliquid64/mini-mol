@@ -604,10 +604,10 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 701,
+    none: 708,
     right: 192,
     first_step: 12,
-    wrong: 95,
+    wrong: 88,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
@@ -637,7 +637,7 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("aromatic nitration", 2, 0, 1),
     ("carbonyl reduction", 7, 0, 2),
     ("dihydroxylation", 0, 0, 1),
-    ("ester hydrolysis", 26, 3, 22),
+    ("ester hydrolysis", 26, 3, 15),
     ("ester reduction", 4, 1, 0),
     ("halogen addition", 0, 0, 1),
     ("imine formation", 6, 0, 16),
@@ -657,10 +657,10 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2746,
+    none: 2759,
     right: 793,
-    first_step: 44,
-    wrong: 415,
+    first_step: 43,
+    wrong: 403,
 };
 
 /// The result of one row: its class, and the first prediction if there is
@@ -794,18 +794,26 @@ impl Measured<'_> {
             });
     }
 
-    /// Prints each wrong row: the identifier, the recorded product and the
-    /// first prediction.
+    /// Prints each wrong row: the identifier, the recorded product, the
+    /// molecules, the reagents and the first product.
     fn print_wrong(&self) {
         self.rows
             .iter()
             .zip(&self.classes)
             .filter(|(_, (class, _))| *class == Class::Wrong)
             .for_each(|(row, (_, first))| {
+                let smiles = |list: &[CheckedMolecule]| {
+                    list.iter()
+                        .map(smiles::write_canonical)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
                 println!(
-                    "wrong {} wanted {}\n  {}",
+                    "wrong {} wanted {}\n  molecules {}\n  reagents {}\n  {}",
                     row.id,
                     flat(&row.product),
+                    smiles(&row.molecules),
+                    smiles(&row.reagents),
                     common::describe(first)
                 );
             });
