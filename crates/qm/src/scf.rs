@@ -1182,9 +1182,9 @@ impl<I: GradientIntegrals> HartreeFock<I> {
     /// # Cost
     ///
     /// The derivatives of the two-electron integrals take most of the
-    /// time: about the time of the calculation of the energy on one
-    /// processor. They are not stored, and they are calculated on all
-    /// available processors.
+    /// time. On one processor, the gradient takes about three times as
+    /// long as the calculation of the energy. The derivatives are
+    /// calculated on all available processors, and they are not stored.
     pub fn gradient(&self) -> Vec<Vec3> {
         let side = self.integrals.size();
         let densities = self.spin_densities();

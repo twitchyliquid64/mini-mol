@@ -274,7 +274,7 @@ impl BlockPair {
     }
 }
 
-/// A reusable workspace for [`quartet`].
+/// A reusable workspace for [`quartet`] and [`quartet_gradient`].
 #[derive(Debug, Default)]
 pub(crate) struct Workspace {
     coulomb: Coulomb,
@@ -292,6 +292,115 @@ pub(crate) struct Workspace {
     /// The index in the Coulomb table of the order of each term of the
     /// second pair.
     second_offsets: Vec<usize>,
+    /// The index in the Coulomb table of each Hermite order of a
+    /// derivative of the first pair.
+    raised_offsets: Vec<usize>,
+    /// The index in the Coulomb table of the order of each term of the
+    /// derivative of the second pair along x, y and z.
+    derived_offsets: [Vec<usize>; 3],
+}
+
+/// Returns the index in a Coulomb table with `side` orders along each axis
+/// of the Hermite order `order`. The index is linear in the orders, so the
+/// index of a sum of two orders is the sum of their indices.
+fn offset(side: usize, order: &[usize; 3]) -> usize {
+    (order[0] * side + order[1]) * side + order[2]
+}
+
+/// The first step of the McMurchie–Davidson scheme for one quartet of
+/// primitives. Writes to `intermediate`, for each pair of components of
+/// `two` and each offset of `first_offsets`, the sum over the terms of
+/// the pair of the coefficient times the value of `table` at the sum of
+/// the two offsets.
+///
+/// `table` is the Coulomb table. `first_offsets` are the offsets of the
+/// Hermite orders of the first pair. `signed` and `second_offsets` are the
+/// signed coefficient and the offset of each term of `two`.
+fn sum_second_pair(
+    table: &[f64],
+    first_offsets: &[usize],
+    two: &BlockPair,
+    signed: &[f64],
+    second_offsets: &[usize],
+    intermediate: &mut [f64],
+) {
+    for (row, range) in intermediate
+        .chunks_exact_mut(first_offsets.len())
+        .zip(&two.ranges)
+    {
+        let coefficients = &signed[range.clone()];
+        let offsets = &second_offsets[range.clone()];
+        for (value, &base) in row.iter_mut().zip(first_offsets) {
+            *value = coefficients
+                .iter()
+                .zip(offsets)
+                .map(|(e, &offset)| e * table[base + offset])
+                .sum();
+        }
+    }
+}
+
+/// The second step of the McMurchie–Davidson scheme for one quartet of
+/// primitives. Writes to `primitive`, for each pair of components of `one`
+/// and each row of `intermediate`, `scale` times the sum over the terms of
+/// the pair of the coefficient times the element of the row for the order
+/// of the term.
+///
+/// `intermediate` is the result of [`sum_second_pair`], with rows of
+/// `orders` elements. `coefficients` has the coefficient of each term of
+/// `one`.
+fn sum_first_pair(
+    one: &BlockPair,
+    coefficients: &[f64],
+    intermediate: &[f64],
+    orders: usize,
+    scale: f64,
+    primitive: &mut [f64],
+) {
+    let rows = intermediate.len() / orders;
+    for (values, range) in primitive.chunks_exact_mut(rows).zip(&one.ranges) {
+        let coefficients = &coefficients[range.clone()];
+        let indices = &one.order_index[range.clone()];
+        for (value, row) in values.iter_mut().zip(intermediate.chunks_exact(orders)) {
+            *value = scale
+                * coefficients
+                    .iter()
+                    .zip(indices)
+                    .map(|(e, &index)| e * row[index])
+                    .sum::<f64>();
+        }
+    }
+}
+
+/// Adds the integrals `primitive` of one quartet of primitives to `out`,
+/// for each two pairs of contractions. `p` and `q` are the primitives of
+/// the first and of the second pair.
+fn add_contractions(out: &mut [f64], primitive: &[f64], p: &Primitives, q: &Primitives) {
+    for (chunk, (wp, wq)) in out.chunks_exact_mut(primitive.len()).zip(
+        p.weights
+            .iter()
+            .flat_map(|wp| q.weights.iter().map(move |wq| (wp, wq))),
+    ) {
+        let weight = wp * wq;
+        for (sum, value) in chunk.iter_mut().zip(primitive) {
+            *sum += weight * value;
+        }
+    }
+}
+
+/// Returns the factor of the integral over the Hermite Gaussians of the
+/// primitives `p` and `q` that the Coulomb table does not include.
+fn primitive_scale(p: &Primitives, q: &Primitives) -> f64 {
+    let total = p.exponent + q.exponent;
+    2.0 * PI.powf(2.5) / (p.exponent * q.exponent * total.sqrt())
+}
+
+/// Calculates the Coulomb table of `coulomb` for the primitives `p` and
+/// `q`, for every order whose sum is at most `highest`.
+fn fill(coulomb: &mut Coulomb, highest: usize, p: &Primitives, q: &Primitives) {
+    let total = p.exponent + q.exponent;
+    let from = [0, 1, 2].map(|k| p.centre[k] - q.centre[k]);
+    coulomb.fill(highest, p.exponent * q.exponent / total, from);
 }
 
 /// Writes to `out` the integrals `(ab|cd)` of all functions of the two
@@ -311,66 +420,155 @@ pub(crate) fn quartet(one: &BlockPair, two: &BlockPair, work: &mut Workspace, ou
     out.resize(contractions_one * contractions_two * components, 0.0);
     work.primitive.resize(components, 0.0);
     let highest = one.momentum + two.momentum;
-    // The index of the order [t, u, v] in the Coulomb table is linear in
-    // the orders, so the index of a sum of two orders is the sum of their
-    // indices.
     let side = highest + 1;
-    let offset = |order: &[usize; 3]| (order[0] * side + order[1]) * side + order[2];
     work.first_offsets.clear();
-    work.first_offsets.extend(one.all_orders.iter().map(offset));
+    work.first_offsets
+        .extend(one.all_orders.iter().map(|order| offset(side, order)));
     work.second_offsets.clear();
-    work.second_offsets.extend(two.orders.iter().map(offset));
+    work.second_offsets
+        .extend(two.orders.iter().map(|order| offset(side, order)));
     let orders_one = one.all_orders.len();
     work.intermediate.resize(pairs_two * orders_one, 0.0);
     for p in &one.primitives {
         for q in &two.primitives {
-            let total = p.exponent + q.exponent;
-            let from = [0, 1, 2].map(|k| p.centre[k] - q.centre[k]);
-            work.coulomb
-                .fill(highest, p.exponent * q.exponent / total, from);
-            let scale = 2.0 * PI.powf(2.5) / (p.exponent * q.exponent * total.sqrt());
-            let table = work.coulomb.values();
+            fill(&mut work.coulomb, highest, p, q);
             // The McMurchie–Davidson scheme in two steps: first the sum
             // over the terms of the second pair, then over the first pair.
-            for (row, range) in work
-                .intermediate
-                .chunks_exact_mut(orders_one)
-                .zip(&two.ranges)
-            {
-                let coefficients = &q.signed[range.clone()];
-                let offsets = &work.second_offsets[range.clone()];
-                for (value, &base) in row.iter_mut().zip(&work.first_offsets) {
-                    *value = coefficients
-                        .iter()
-                        .zip(offsets)
-                        .map(|(e, &offset)| e * table[base + offset])
-                        .sum();
-                }
+            sum_second_pair(
+                work.coulomb.values(),
+                &work.first_offsets,
+                two,
+                &q.signed,
+                &work.second_offsets,
+                &mut work.intermediate,
+            );
+            sum_first_pair(
+                one,
+                &p.coefficients,
+                &work.intermediate,
+                orders_one,
+                primitive_scale(p, q),
+                &mut work.primitive,
+            );
+            add_contractions(out, &work.primitive, p, q);
+        }
+    }
+}
+
+/// The derivatives of the product of two blocks with respect to the
+/// centre of one block, along x, y and z ([`BlockPair::derived`]).
+pub(crate) type Derivatives = [BlockPair; 3];
+
+/// Writes to `out` the derivatives of the integrals `(ab|cd)` of all
+/// functions of the block pairs `one` and `two` with respect to the
+/// centres of their blocks, before the angular normalisation.
+///
+/// `about_one` has the derivatives of `one` with respect to the centre of
+/// its first and of its second block. `about_two` has the derivatives of
+/// `two` with respect to the centre of its first block, or `None` if the
+/// caller does not need them.
+///
+/// Elements 0 to 2 of `out` are the derivatives with respect to the first
+/// centre of `one` along x, y and z. Elements 3 to 5 are those of the
+/// second centre of `one`. Elements 6 to 8 are those of the first centre
+/// of `two`, and are empty if `about_two` is `None`. Each element has the
+/// order of the values of [`quartet`].
+///
+/// The result is the same as [`quartet`] with each derivative in turn.
+/// This function calculates the Coulomb table of each quartet of
+/// primitives once for all derivatives, and the sum over the terms of
+/// `two` once for the six derivatives of `one`.
+pub(crate) fn quartet_gradient(
+    one: &BlockPair,
+    about_one: [&Derivatives; 2],
+    two: &BlockPair,
+    about_two: Option<&Derivatives>,
+    work: &mut Workspace,
+    out: &mut [Vec<f64>; 9],
+) {
+    let (pairs_one, pairs_two) = (one.ranges.len(), two.ranges.len());
+    let components = pairs_one * pairs_two;
+    let contractions_one = one.primitives[0].weights.len();
+    let contractions_two = two.primitives[0].weights.len();
+    let needed = if about_two.is_some() { 9 } else { 6 };
+    for (index, out) in out.iter_mut().enumerate() {
+        out.clear();
+        if index < needed {
+            out.resize(contractions_one * contractions_two * components, 0.0);
+        }
+    }
+    work.primitive.resize(components, 0.0);
+    // A derivative has one more Hermite order than the product.
+    let highest = one.momentum + two.momentum + 1;
+    let side = highest + 1;
+    let offsets = |to: &mut Vec<usize>, orders: &[[usize; 3]]| {
+        to.clear();
+        to.extend(orders.iter().map(|order| offset(side, order)));
+    };
+    // The six derivatives of `one` have the same list of all orders.
+    let raised_orders = &about_one[0][0].all_orders;
+    offsets(&mut work.raised_offsets, raised_orders);
+    offsets(&mut work.first_offsets, &one.all_orders);
+    offsets(&mut work.second_offsets, &two.orders);
+    for (to, derived) in work
+        .derived_offsets
+        .iter_mut()
+        .zip(about_two.into_iter().flatten())
+    {
+        offsets(to, &derived.orders);
+    }
+    let (raised, plain) = (raised_orders.len(), one.all_orders.len());
+    for (index_p, p) in one.primitives.iter().enumerate() {
+        for (index_q, q) in two.primitives.iter().enumerate() {
+            fill(&mut work.coulomb, highest, p, q);
+            let scale = primitive_scale(p, q);
+            let table = work.coulomb.values();
+
+            // The derivatives of `one`, with the product `two`.
+            work.intermediate.resize(pairs_two * raised, 0.0);
+            sum_second_pair(
+                table,
+                &work.raised_offsets,
+                two,
+                &q.signed,
+                &work.second_offsets,
+                &mut work.intermediate,
+            );
+            let derived_one = about_one.into_iter().flatten();
+            for (derived, out) in derived_one.zip(out.iter_mut()) {
+                let coefficients = &derived.primitives[index_p].coefficients;
+                sum_first_pair(
+                    derived,
+                    coefficients,
+                    &work.intermediate,
+                    raised,
+                    scale,
+                    &mut work.primitive,
+                );
+                add_contractions(out, &work.primitive, p, q);
             }
-            for (values, range) in work.primitive.chunks_exact_mut(pairs_two).zip(&one.ranges) {
-                let coefficients = &p.coefficients[range.clone()];
-                let indices = &one.order_index[range.clone()];
-                for (value, row) in values
-                    .iter_mut()
-                    .zip(work.intermediate.chunks_exact(orders_one))
-                {
-                    *value = scale
-                        * coefficients
-                            .iter()
-                            .zip(indices)
-                            .map(|(e, &index)| e * row[index])
-                            .sum::<f64>();
-                }
-            }
-            for (chunk, (wp, wq)) in out.chunks_exact_mut(components).zip(
-                p.weights
-                    .iter()
-                    .flat_map(|wp| q.weights.iter().map(move |wq| (wp, wq))),
-            ) {
-                let weight = wp * wq;
-                for (sum, value) in chunk.iter_mut().zip(&work.primitive) {
-                    *sum += weight * value;
-                }
+
+            // The product `one`, with the derivatives of `two`.
+            work.intermediate.resize(pairs_two * plain, 0.0);
+            let derived_two = about_two.into_iter().flatten().zip(&work.derived_offsets);
+            for ((derived, second_offsets), out) in derived_two.zip(&mut out[6..]) {
+                sum_second_pair(
+                    table,
+                    &work.first_offsets,
+                    derived,
+                    &derived.primitives[index_q].signed,
+                    second_offsets,
+                    &mut work.intermediate,
+                );
+                sum_first_pair(
+                    one,
+                    &p.coefficients,
+                    &work.intermediate,
+                    plain,
+                    scale,
+                    &mut work.primitive,
+                );
+                add_contractions(out, &work.primitive, p, q);
             }
         }
     }

@@ -13,7 +13,10 @@ use crate::basis::{BasisSet, Form, Shell};
 use crate::integrals::{GradientIntegrals, Integrals, OrbitalIntegrals, Repulsion};
 use crate::matrix::Matrix;
 use crate::mcmurchie_davidson::{Centre, Coulomb, Derivative, Pair, kinetic};
-use crate::quartets::{Block, BlockPair, Workspace, blocks, each_quartet, quartet, scatter};
+use crate::quartets::{
+    Block, BlockPair, Derivatives, Workspace, blocks, each_quartet, quartet, quartet_gradient,
+    scatter,
+};
 use crate::spherical::{Transform, coefficients};
 use crate::system::{Nucleus, System};
 
@@ -426,10 +429,10 @@ struct DerivedPair {
     bound: f64,
     /// The derivative of the product with respect to the centre of the
     /// first block, along x, y and z.
-    first: [BlockPair; 3],
+    first: Derivatives,
     /// The derivative of the product with respect to the centre of the
     /// second block, along x, y and z.
-    second: [BlockPair; 3],
+    second: Derivatives,
 }
 
 /// The density matrices over the Cartesian functions for the gradient of
@@ -540,32 +543,26 @@ impl GaussianIntegrals {
             });
             // The derivatives with respect to the centres of three of the
             // four blocks. The derivative with respect to the fourth centre
-            // is the negative of their sum.
-            let moved = [
-                (a, &first.first, None),
-                (b, &first.second, None),
-                (c, &second.first, Some(&first.pair)),
-            ];
-            for (atom, derivatives, other) in moved {
+            // is the negative of their sum. If the blocks of the second
+            // pair are on one nucleus, that nucleus needs only the sum of
+            // the derivatives with respect to the third and the fourth
+            // centre, so the third is not calculated.
+            let third = (c != d).then_some(&second.first);
+            quartet_gradient(
+                &first.pair,
+                [&first.first, &first.second],
+                &second.pair,
+                third,
+                &mut buffers.work,
+                &mut buffers.out,
+            );
+            let moved = [a, b, c].into_iter().zip(buffers.out.as_chunks::<3>().0);
+            for (atom, derivatives) in moved.take(if third.is_some() { 3 } else { 2 }) {
                 let slope = [0, 1, 2].map(|axis: usize| {
-                    match other {
-                        None => quartet(
-                            &derivatives[axis],
-                            &second.pair,
-                            &mut buffers.work,
-                            &mut buffers.out,
-                        ),
-                        Some(other) => quartet(
-                            other,
-                            &derivatives[axis],
-                            &mut buffers.work,
-                            &mut buffers.out,
-                        ),
-                    }
                     buffers
                         .factors
                         .iter()
-                        .zip(&buffers.out)
+                        .zip(&derivatives[axis])
                         .map(|(factor, value)| factor * value)
                         .sum::<f64>()
                 });
@@ -582,9 +579,9 @@ impl GaussianIntegrals {
 #[derive(Default)]
 struct Buffers {
     work: Workspace,
-    /// The result of [`quartet`].
-    out: Vec<f64>,
-    /// The factor of each value of `out` in the gradient.
+    /// The result of [`quartet_gradient`].
+    out: [Vec<f64>; 9],
+    /// The factor of each value of an element of `out` in the gradient.
     factors: Vec<f64>,
 }
 
