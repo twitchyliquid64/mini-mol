@@ -457,3 +457,19 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   The amide coupling (54 rows), the N-acylation (42) and the ester
   hydrolysis (35) cover the most rows. The source file is in `.scratch/`,
   which git ignores.
+
+## Precision of the first prediction (`mm-predict`)
+
+The plan "Precision-first reaction prediction" in `PLAN.md` measures how
+often the first prediction is right. A claim is a flask with a
+prediction. The precision is the number of right claims divided by the
+number of claims.
+
+- **Baseline** (2026-12-20). `crates/predict/tests/uspto.rs`, test
+  `the_precision_of_the_first_prediction_does_not_change`, on the 1000
+  rows of `tests/data/uspto_unselected.tsv`. The flask has the mapped
+  molecules and the recorded reagents, no conditions, and the default
+  options. No prediction: 620 rows. Right: 192. Wrong: 188. Precision
+  0.505. Of the 188 wrong claims, 72 are proton transfers, 25 are ester
+  hydrolyses, 16 are imine formations and 11 are amine alkylations. The
+  test pins the counts for each rule in `PRECISION_BY_RULE`.

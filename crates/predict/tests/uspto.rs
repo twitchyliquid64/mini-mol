@@ -427,8 +427,10 @@ const COVERAGE: Coverage = Coverage {
 /// the usual reagents of a rule.
 type Covered = (Vec<&'static str>, Option<usize>, Option<usize>);
 
-/// One reaction of [`UNSELECTED`] that `mm-parse` reads.
-struct Unselected {
+/// One reaction of a file of reactions that no rule selects, such as
+/// [`UNSELECTED`], that `mm-parse` reads.
+struct Unselected<'a> {
+    id: &'a str,
     molecules: Vec<CheckedMolecule>,
     reagents: Vec<CheckedMolecule>,
     product: CheckedMolecule,
@@ -447,7 +449,7 @@ fn read(column: &str) -> Option<Vec<CheckedMolecule>> {
 
 /// Returns the named reactions whose forward template gives the product
 /// of `row` from its molecules.
-fn covering(row: &Unselected) -> Vec<&'static mm_predict::NamedReaction> {
+fn covering(row: &Unselected<'_>) -> Vec<&'static mm_predict::NamedReaction> {
     let molecules: Vec<&CheckedMolecule> = row.molecules.iter().collect();
     let product = flat(&row.product);
     NAMED_REACTIONS
@@ -471,7 +473,7 @@ fn covering(row: &Unselected) -> Vec<&'static mm_predict::NamedReaction> {
 /// Returns the rank of the product of `row` in a flask with the recorded
 /// reagents, the reagents `usual` and the conditions `conditions`.
 fn rank_with(
-    row: &Unselected,
+    row: &Unselected<'_>,
     usual: &[CheckedMolecule],
     conditions: &[Condition],
     rules: &RuleSet,
@@ -484,24 +486,32 @@ fn rank_with(
     rank(&predict(&flask, rules, options).predictions, &row.product)
 }
 
-#[test]
-fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
-    let rules = RuleSet::standard();
-    let lines: Vec<Vec<&str>> = rows(UNSELECTED).collect();
-    assert_eq!(lines.len(), 1000);
-    let rows: Vec<Unselected> = lines
+/// Returns the rows of `table` that `mm-parse` reads, and the number of
+/// rows of `table`.
+fn unselected(table: &str) -> (Vec<Unselected<'_>>, usize) {
+    let lines: Vec<Vec<&str>> = rows(table).collect();
+    let read_rows = lines
         .iter()
         .filter_map(|row| {
-            let [_id, _rule, inputs, reagents, product] = row[..] else {
+            let [id, _rule, inputs, reagents, product] = row[..] else {
                 panic!("not five columns: {row:?}")
             };
             Some(Unselected {
+                id,
                 molecules: read(inputs)?,
                 reagents: read(reagents)?,
                 product: smiles::molecule(product).ok()?,
             })
         })
         .collect();
+    (read_rows, lines.len())
+}
+
+#[test]
+fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
+    let rules = RuleSet::standard();
+    let (rows, lines) = unselected(UNSELECTED);
+    assert_eq!(lines, 1000);
     let results: Vec<Covered> = rows
         .iter()
         .map(|row| {
@@ -549,4 +559,147 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
         .for_each(|(name, rows)| println!("{rows:4}  {name}"));
     println!("{found:#?}");
     assert_eq!(found, COVERAGE);
+}
+
+/// The class of the first prediction of a flask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Class {
+    /// The flask has no prediction.
+    None,
+    /// The first prediction has the recorded product.
+    Right,
+    /// The first prediction does not have the recorded product.
+    Wrong,
+}
+
+/// The number of rows of each [`Class`] in a file of reactions that no rule
+/// selects.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Precision {
+    none: usize,
+    right: usize,
+    wrong: usize,
+}
+
+/// The precision on [`UNSELECTED`]. The flask has the recorded reagents
+/// only, no conditions, and the default options of `predict`. A claim is a
+/// row with a prediction. The precision is `right / (right + wrong)`.
+/// Change a count only in a step that changes the predictions, and give
+/// the reason in the commit message.
+const PRECISION: Precision = Precision {
+    none: 620,
+    right: 192,
+    wrong: 188,
+};
+
+/// The rule of the first prediction of each claim on [`UNSELECTED`], with
+/// the number of right claims and of wrong claims.
+const PRECISION_BY_RULE: &[(&str, usize, usize)] = &[
+    ("Boc deprotection", 15, 8),
+    ("Buchwald–Hartwig amination", 2, 1),
+    ("E2 elimination", 0, 1),
+    ("Fischer esterification", 2, 0),
+    ("Friedel–Crafts alkylation", 0, 2),
+    ("Grignard addition", 2, 2),
+    ("Grignard addition to an ester", 0, 2),
+    ("N-acylation", 42, 11),
+    ("O-acylation", 3, 3),
+    ("SN1 substitution", 0, 2),
+    ("SN2 substitution", 4, 8),
+    ("Suzuki coupling", 3, 2),
+    ("Williamson ether synthesis", 11, 2),
+    ("acid and carbonate", 0, 1),
+    ("addition of HCl", 0, 2),
+    ("alkene hydrogenation", 0, 3),
+    ("alkyl halide from an alcohol and HX", 0, 1),
+    ("alkyl halide from an alcohol and SOCl2 or PX", 1, 1),
+    ("amide coupling", 20, 1),
+    ("amide reduction", 2, 0),
+    ("amine alkylation", 13, 11),
+    ("aromatic bromination of an activated ring", 1, 1),
+    ("aromatic nitration", 2, 1),
+    ("carbonyl reduction", 7, 2),
+    ("dihydroxylation", 0, 1),
+    ("ester hydrolysis", 26, 25),
+    ("ester reduction", 4, 1),
+    ("halogen addition", 0, 1),
+    ("imine formation", 6, 16),
+    ("neutralisation", 0, 2),
+    ("nitro reduction", 3, 0),
+    ("oxidation to a ketone", 2, 0),
+    ("oxidation to an aldehyde", 2, 0),
+    ("proton transfer", 0, 72),
+    ("reductive amination", 6, 0),
+    ("sulfonamide formation", 13, 2),
+];
+
+/// The result of one row: its class, and the first prediction if there is
+/// one.
+type Classified = (Class, Option<Prediction>);
+
+/// Returns the class of the first prediction of `row`, and that
+/// prediction.
+fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Classified {
+    let flask = Flask::new(&row.molecules, &row.reagents);
+    let first = predict(&flask, rules, PredictOptions::default())
+        .predictions
+        .into_iter()
+        .next();
+    let class = match &first {
+        None => Class::None,
+        Some(first) if first.has_product(&row.product) => Class::Right,
+        Some(_) => Class::Wrong,
+    };
+    (class, first)
+}
+
+#[test]
+fn the_precision_of_the_first_prediction_does_not_change() {
+    let rules = RuleSet::standard();
+    let (rows, _) = unselected(UNSELECTED);
+    let classes: Vec<Classified> = rows.iter().map(|row| classify(row, rules)).collect();
+    let count = |wanted: Class| classes.iter().filter(|(class, _)| *class == wanted).count();
+    let found = Precision {
+        none: count(Class::None),
+        right: count(Class::Right),
+        wrong: count(Class::Wrong),
+    };
+    let by_rule: BTreeMap<&str, (usize, usize)> = classes
+        .iter()
+        .filter_map(|(class, first)| first.as_ref().map(|first| (*class, first.rule)))
+        .fold(BTreeMap::new(), |mut counts, (class, rule)| {
+            let entry: &mut (usize, usize) = counts.entry(rule).or_default();
+            match class {
+                Class::Right => entry.0 += 1,
+                Class::Wrong => entry.1 += 1,
+                Class::None => {}
+            }
+            counts
+        });
+    rows.iter()
+        .zip(&classes)
+        .filter(|(_, (class, _))| *class == Class::Wrong)
+        .for_each(|(row, (_, first))| {
+            println!(
+                "wrong {} wanted {}\n  {}",
+                row.id,
+                flat(&row.product),
+                common::describe(first)
+            );
+        });
+    let claims = found.right + found.wrong;
+    println!(
+        "{found:?}; precision {:.3}",
+        found.right as f64 / claims as f64
+    );
+    println!("right  wrong  rule");
+    by_rule
+        .iter()
+        .for_each(|(rule, (right, wrong))| println!("{right:5}  {wrong:5}  {rule}"));
+    let by_rule: Vec<(&str, usize, usize)> = by_rule
+        .into_iter()
+        .map(|(rule, (right, wrong))| (rule, right, wrong))
+        .collect();
+    assert_eq!(found, PRECISION);
+    assert_eq!(by_rule, PRECISION_BY_RULE);
 }
