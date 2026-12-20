@@ -707,3 +707,7 @@ wrong and precision.
   only Br or I.
   - `uspto_unselected.tsv`: 247, 72, 0.774 → 254, 73, 0.777.
   - `uspto_heldout.tsv`: 989, 322, 0.754 → 1000, 323, 0.756.
+- **Epoxide opening by an amine** (2026-12-20). A new rule: an amine
+  attacks the CH₂ of a terminal epoxide and gives an amino alcohol.
+  - `uspto_unselected.tsv`: 254, 73, 0.777 → 258, 74, 0.777.
+  - `uspto_heldout.tsv`: 1000, 323, 0.756 → 1014, 323, 0.758.

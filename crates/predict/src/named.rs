@@ -499,6 +499,18 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("Cs2CO3", "[Cs+].[Cs+].[O-]C([O-])=O")])
     .conditions("DMF, heat"),
+    // The amine attacks the CH2 of a terminal epoxide, the less hindered
+    // carbon (SN2), and the oxygen becomes an OH.
+    NamedReaction::new(
+        "epoxide opening by an amine",
+        concat!(
+            "[CH2:1]1[O:2][C:3]1.",
+            amine!(4),
+            ">>[N:4][CH2:1][C:3][O:2]"
+        ),
+        RateModel::Nucleophile { nucleophile: 4 },
+    )
+    .conditions("EtOH or iPrOH, heat"),
     NamedReaction::new(
         "Buchwald–Hartwig amination",
         concat!("[c:1][Br,I:3].", amine!(2), ">>[c:1]-[N:2].[*:3]"),

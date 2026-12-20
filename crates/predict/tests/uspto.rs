@@ -439,11 +439,11 @@ struct Coverage {
 
 const COVERAGE: Coverage = Coverage {
     read: 1000,
-    covered: 378,
-    predicted: 279,
-    first: 263,
-    first_with_usual_reagents: 357,
-    first_three_with_usual_reagents: 376,
+    covered: 382,
+    predicted: 283,
+    first: 267,
+    first_with_usual_reagents: 361,
+    first_three_with_usual_reagents: 380,
 };
 
 /// The result of one row of [`UNSELECTED`]: the names of the rules that
@@ -629,10 +629,10 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 673,
-    right: 249,
+    none: 668,
+    right: 253,
     first_step: 5,
-    wrong: 73,
+    wrong: 74,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
@@ -664,6 +664,7 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("carbonyl reduction", 8, 0, 2),
     ("carboxylic acid reduction", 2, 0, 0),
     ("dihydroxylation", 0, 0, 1),
+    ("epoxide opening by an amine", 4, 0, 1),
     ("ester hydrolysis", 26, 0, 13),
     ("ester reduction", 4, 1, 0),
     ("halogen addition", 0, 0, 1),
@@ -685,9 +686,9 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2675,
-    right: 972,
-    first_step: 28,
+    none: 2661,
+    right: 984,
+    first_step: 30,
     wrong: 323,
 };
 
