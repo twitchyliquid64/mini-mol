@@ -602,3 +602,17 @@ fn each_site_has_its_hardness() {
     assert_eq!(hardness("C[C+](C)C", 1, Electrophile), Borderline);
     assert_eq!(hardness("FB(F)F", 1, Electrophile), Hard);
 }
+
+#[test]
+fn the_carbon_of_the_cyanide_ion_is_a_nucleophile() {
+    // Mayr's N of the cyanide ion is 16.27: more than an amine (about 13)
+    // and less than a thiolate (about 22).
+    let cyanide = site("[C-]#N", 0, Nucleophile).expect("the carbon is listed");
+    assert_eq!(cyanide.kind, SiteKind::Carbanion);
+    falling(Nucleophile, &[("CC[S-]", 2), ("[C-]#N", 0), ("NCCC", 0)]);
+    // The carbon is the stronger site of the ion.
+    assert_eq!(best("[C-]#N", Nucleophile).0, 0);
+    // The carbon of an isocyanide is not a cyanide ion: its value does not
+    // change.
+    assert!(score("[C-]#[N+]C", 0, Nucleophile) > score("[C-]#N", 0, Nucleophile));
+}

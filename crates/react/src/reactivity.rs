@@ -594,6 +594,22 @@ fn is_halogen(atom: AtomRef<'_>) -> bool {
     )
 }
 
+/// The value on Mayr's scale of the carbon of the cyanide ion.
+const CYANIDE: f64 = 16.3;
+
+/// Returns `true` if `atom` is the carbon of the cyanide ion: a carbon
+/// with a negative charge and one neighbour, a neutral nitrogen with a
+/// triple bond to it. The carbon of an isocyanide has a positive nitrogen
+/// and is not matched.
+fn is_cyanide_carbon(atom: AtomRef<'_>) -> bool {
+    is(atom, Element::Carbon)
+        && atom.charge < 0
+        && atom.degree() == 1
+        && atom.bonds().all(|(bond, to)| {
+            bond.order() == BondOrder::Triple && is(to, Element::Nitrogen) && to.charge == 0
+        })
+}
+
 /// Adds `atom` as a nucleophile if it has a lone pair.
 fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
     let Some(orbitals) = atom.valence_orbitals() else {
@@ -627,6 +643,16 @@ fn lone_pair(atom: AtomRef<'_>, pi: &PiSystems, found: &mut Found) {
         && oxo_count(atom) >= 2
         && !anion;
     if oxo || nitro || dioxo {
+        return;
+    }
+    // The carbon of the cyanide ion. Its pair is in a hybrid orbital, in
+    // line with the triple bond, so the π system does not hold it. The
+    // value is Mayr's N of the cyanide ion in acetonitrile, 16.27 (Tishkov
+    // and Mayr, *Angew. Chem. Int. Ed.* 2005, **44**, 142). The score of the
+    // π system does not list this carbon, because the carbon of a C≡N
+    // accepts a pair more easily than it gives one.
+    if is_cyanide_carbon(atom) {
+        found.add(atom, SiteKind::Carbanion, CYANIDE);
         return;
     }
     let (kind, mut scale) = match atom.element() {
