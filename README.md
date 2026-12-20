@@ -21,7 +21,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, components, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
 | `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, acids and bases with a pKa, leaving groups, carbon environments, and the roles of a reagent. |
 | `mm-rxn` (`crates/rxn`) | Reactions: reaction SMILES with atom maps, search in reactions, transforms from reaction SMARTS with the rules of RDKit, and the search for a synthesis route. |
-| `mm-predict` (`crates/predict`) | Reaction prediction: forward rules of common named reactions, a score for each site from the reactivity of `mm-react` on one scale for all rules, the share of each product, and a step cost for the route search. Checked on a sample of USPTO reactions. Inorganic reactions (a metal with an acid, water, a salt or oxygen, a halogen with a halide, precipitation, combustion) as balanced equations with states, from standard reduction potentials and solubility products. |
+| `mm-predict` (`crates/predict`) | Reaction prediction: forward rules of common named reactions, a score for each site from the reactivity of `mm-react` on one scale for all rules, the share of each product inside its competition, the course of a flask with amounts through rounds of reactions, and a step cost for the route search. Checked on a sample of USPTO reactions. Inorganic reactions (a metal with an acid, water, a salt or oxygen, a halogen with a halide, precipitation, combustion) as balanced equations with states, from standard reduction potentials and solubility products. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
 | `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. Reads PDB mmCIF files into one molecule with chains, residues and models. |
@@ -1065,6 +1065,41 @@ let (rule, equation) = first(&flask.meeting([Condition::Ignition])).unwrap();
 assert_eq!((rule, equation.as_str()), ("combustion", "CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"));
 ```
 
+Two predictions compete if they use a common molecule of the flask, and a share is a fraction inside one competition. `course` follows a flask with amounts through rounds of predictions until nothing more reacts. In each round, the predictions of a competition divide the material by their shares and run until one reactant is used up:
+
+```rust
+use mm_parse::smiles;
+use mm_predict::{Amount, CourseOptions, Mixture, RuleSet, course};
+
+let read = |input: &str| smiles::molecule(input).unwrap();
+// 1 mol of zinc, 1 mol of copper(II) sulfate and 2 mol of silver nitrate.
+let mixture = Mixture {
+    contents: vec![
+        (read("[Zn]"), Amount::ONE),
+        (read("[Cu+2].[O-]S(=O)(=O)[O-]"), Amount::ONE),
+        (read("[Ag+].[O-][N+](=O)[O-]"), Amount::new(2.0).unwrap()),
+    ],
+    ..Mixture::default()
+};
+let found = course(&mixture, RuleSet::standard(), CourseOptions::default());
+// Round 1: the zinc reduces the silver ions (share 0.86) and the copper
+// ions (0.14) until it is used up. Round 2: the copper that formed reduces
+// the silver ions that remain.
+assert_eq!(found.rounds.len(), 2);
+assert!(found.complete);
+let amount = |input: &str| {
+    let molecule = read(input);
+    found.contents.iter()
+        .find(|content| content.molecule.is_same_molecule(&molecule))
+        .map_or(0.0, |content| content.amount.value())
+};
+assert!((amount("[Ag]") - 2.0).abs() < 1e-9);
+assert!((amount("[Cu+2]") - 1.0).abs() < 1e-9);
+assert!((amount("[Zn+2]") - 1.0).abs() < 1e-9);
+assert_eq!(amount("[Zn]"), 0.0);
+assert_eq!(amount("[Ag+]"), 0.0);
+```
+
 ### Drawing
 
 `mm-layout` computes 2D coordinates and `mm-draw` draws them. `mm-draw` also draws a conformer in 3D.
@@ -1226,6 +1261,18 @@ $ mm rxn predict '[Zn]' '[Cu+2].[O-]S(=O)(=O)[O-]'
      equation: [Zn](s) + [Cu+2].[O-]S([O-])(=O)=O(aq) -> [Zn+2](aq) + [Cu](s) + [O-]S([O-])(=O)=O(aq)
 $ mm rxn predict '[Cu]' 'Cl'
 no predictions
+$ mm rxn course '[Na+].[OH-]' 2:Cl
+1 round
+
+round 1
+1  1.000  neutralisation  extent 1.000
+     equation: [OH-](aq) + Cl -> [Cl-](aq) + O(l)
+
+at the end:
+1.000  Cl
+1.000  O  liquid
+1.000  [Cl-]  aqueous
+1.000  [Na+]  aqueous
 $ mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[NX3:3]>>[C:1](=[O:2])[N:3]'
 1 route
 
@@ -1399,7 +1446,7 @@ bromide.outcomes[0].products[0];  // { smiles: "CCBr", svg: "<svg ..." }
 bromide.outcomes[0].reaction;     // "[CH3:1][CH2:2][OH:3]>>[CH3:1][CH2:2]Br"
 mm.reactionSearch("[C:1][OH]>>[C:1]Br", "[CH3:1]O.Br>>[CH3:1]Br.O").matches; // 1
 
-// The predicted products of a flask, the largest share first, with the
+// The predicted products of a flask, the highest score first, with the
 // terms of each score.
 const predicted = mm.predict(["NCC(C)N", "CC(=O)O"], { reagents: ["CCN=C=NCCCN(C)C"] });
 predicted.predictions[0].rule;   // "amide coupling"
@@ -1411,6 +1458,12 @@ const burned = mm.predict(["CCC", "O=O"], { conditions: ["ignition"] });
 burned.predictions[0].equation;     // "CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"
 burned.predictions[0].products[0];  // { smiles: "O=C=O", coefficient: 3, state: "g", svg: "<svg ..." }
 mm.predict(["[Cu]", "Cl"]).predictions.length;  // 0: copper does not react with hydrochloric acid
+
+// The course of a flask with amounts, round by round, and the contents at
+// the end. A gas that forms leaves the flask.
+const flask = mm.course(["[Zn]", "3:Cl"]);
+flask.rounds[0].predictions[0].extent;  // 1
+flask.contents[0];                      // { smiles: "[Cl-]", amount: 2, state: "aq", left: false, svg: "<svg ..." }
 
 // The synthesis routes to a target with common named reactions, the
 // cheapest first. A step costs 1 − ln(share) of its product.

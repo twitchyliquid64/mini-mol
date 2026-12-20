@@ -32,6 +32,8 @@
 //   found.routes[0].reactions[0].name; // "amide coupling"
 //   const predicted = mm.predict(["NCC(C)N", "CC(=O)O"], { reagents: ["CCN=C=NCCCN(C)C"] });
 //   predicted.predictions[0].share; // about 0.86
+//   const flask = mm.course(["[Zn]", "3:Cl"]);
+//   flask.contents[0];              // { smiles: "[Cl-]", amount: 2, state: "aq", ... }
 //
 //   const atp = mm.shape(await (await fetch("ATP.cif")).text());
 //   atp.atoms[0];                   // { name: "PG", symbol: "P", x: ..., ... }
@@ -598,6 +600,33 @@ export class MiniMol {
   predict(molecules, { reagents = [], conditions = [], minShare = 0.01 } = {}) {
     const texts = [molecules.join("\n"), reagents.join("\n"), conditions.join("\n")];
     const report = this.#call("mm_predict", texts, minShare);
+    if (!report.ok) throw MiniMol.#reportError(report);
+    return report;
+  }
+
+  /**
+   * Follows the molecules of a flask, each with an amount in moles,
+   * through rounds of `predict` until nothing more reacts. In each round,
+   * the predictions of a competition divide the material by their shares
+   * and run until one of their reactants is used up. A salt in water is
+   * in the flask as its ions, a gas that forms leaves the flask, and a
+   * proton transfer does not run.
+   *
+   * @param {string[]} molecules The SMILES of the molecules, each with an
+   *   optional amount in moles and a colon before it: `2:Cl` is 2 mol of
+   *   HCl, and `Cl` is 1 mol.
+   * @param {{ reagents?: string[], conditions?: ("heat" | "light" | "ignition")[], maxRounds?: number }} [options]
+   *   `reagents`: the SMILES of the reagents, which are not used up.
+   *   `conditions`: the conditions of the flask. `maxRounds`: the largest
+   *   number of rounds, 8 if not given.
+   * @returns {import("./mini-mol.d.ts").FlaskCourse}
+   * @throws {SmilesError} If a molecule or a reagent is not SMILES. An
+   *   amount that is not a number throws an `Error`. Each error has a
+   *   `part` member: `"molecules"` or `"reagents"`.
+   */
+  course(molecules, { reagents = [], conditions = [], maxRounds = 8 } = {}) {
+    const texts = [molecules.join("\n"), reagents.join("\n"), conditions.join("\n")];
+    const report = this.#call("mm_course", texts, maxRounds);
     if (!report.ok) throw MiniMol.#reportError(report);
     return report;
   }

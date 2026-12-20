@@ -8,8 +8,9 @@ use clap::{Args, Subcommand};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Condition, Equation, Flask, NAMED_REACTIONS, NamedReaction, NamedSteps, PredictOptions,
-    Predicted, PredictedCost, Prediction, RuleSet, Share, predict,
+    Condition, Course, CourseOptions, Equation, Flask, Mixture, NAMED_REACTIONS, NEGLIGIBLE,
+    NamedReaction, NamedSteps, PredictOptions, Predicted, PredictedCost, Prediction, RuleSet,
+    Share, course, predict, split_amount,
 };
 use mm_rxn::{
     ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget, Route,
@@ -23,7 +24,7 @@ pub struct RxnArgs {
 }
 
 /// The text of `mm rxn predict --help` after the list of the rules.
-const PREDICT_ABOUT: &str = "A proton transfer from an acid to a base of another molecule is also a rule. It runs only if the base is stronger than the conjugate base of the acid. It is a fast equilibrium, so it comes after the other rules and is first only when no other rule applies.\n\nThe inorganic reactions are also rules: a metal with an acid, with water, with an alcohol, with the salt of a less reactive metal or with oxygen (--heat); a halogen with the halide of a less reactive halogen; the precipitation of an insoluble salt from two soluble salts, or from a soluble salt and a strong acid; a salt and water from an acid and a hydroxide or an oxide; carbon dioxide from an acid and a carbonate or a hydrogen carbonate; sulfur dioxide from an acid and a sulfite; and the combustion of a molecule of C, H, O, N and S in oxygen (--ignite). Write a salt as its ions, such as '[Ag+].[O-][N+](=O)[O-]', a metal as one atom, such as '[Zn]', and oxygen as 'O=O'. Write an acid as a molecule, such as 'Cl', or as its ions, such as '[H+].[Cl-]'. These rules use standard reduction potentials and solubility products. They give no prediction if the reaction is not favourable, so a flask such as copper and hydrochloric acid has no predictions. Each of their predictions has a third line, the balanced equation: each species with its coefficient and its state, (s), (l), (g) or (aq). An acid is dilute, and the flask has no amounts.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, a strong acid for a Boc deprotection, a coupling agent such as EDC or HATU for an amide coupling, a palladium catalyst and a base for a cross-coupling, or a Lewis acid such as FeBr3 for the bromination of benzene. A ring with an OH, an alkoxy or an amino group reacts with bromine with no catalyst. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A rule that needs heat, light or ignition runs only with --heat, --light or --ignite: the alcohol dehydration and the hydrolysis of a nitrile or an amide need heat, and the radical halogenation needs light. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, if a molecule is the reagent that a rule needs, or if there are no predictions and a rule needs a reagent or a condition.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. A reaction in water has the fixed term \"ionic reaction\" of +8 if no reactant is a solid, and \"surface reaction\" of +4 if a reactant is a solid, such as a metal: ions in water react much faster than the reference reactions, and the area of a solid limits its rate. These two values are assumptions. Two predictions compete if they use a common molecule of the flask, directly or through other predictions. The share is 10^score divided by the sum over the predictions of the same competition. It is not a yield: a share of 1 means that no other prediction uses a molecule of this one. If the flask has more than one competition, a line names the molecules of each, and the predictions are numbered inside it. Predictions with a share below --min-share are not printed.\n\n   \
+const PREDICT_ABOUT: &str = "A proton transfer from an acid to a base of another molecule is also a rule. It runs only if the base is stronger than the conjugate base of the acid. It is a fast equilibrium, so it comes after the other rules and is first only when no other rule applies.\n\nThe inorganic reactions are also rules: a metal with an acid, with water, with an alcohol, with the salt of a less reactive metal or with oxygen (--heat); a halogen with the halide of a less reactive halogen; the precipitation of an insoluble salt from two soluble salts, or from a soluble salt and a strong acid; a salt and water from an acid and a hydroxide or an oxide; carbon dioxide from an acid and a carbonate or a hydrogen carbonate; sulfur dioxide from an acid and a sulfite; and the combustion of a molecule of C, H, O, N and S in oxygen (--ignite). Write a salt as its ions, such as '[Ag+].[O-][N+](=O)[O-]', a metal as one atom, such as '[Zn]', and oxygen as 'O=O'. Write an acid as a molecule, such as 'Cl', or as its ions, such as '[H+].[Cl-]'. These rules use standard reduction potentials and solubility products. They give no prediction if the reaction is not favourable, so a flask such as copper and hydrochloric acid has no predictions. Each of their predictions has a third line, the balanced equation: each species with its coefficient and its state, (s), (l), (g) or (aq). An acid is dilute, and the flask has no amounts: mm rxn course follows a flask with amounts.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, a strong acid for a Boc deprotection, a coupling agent such as EDC or HATU for an amide coupling, a palladium catalyst and a base for a cross-coupling, or a Lewis acid such as FeBr3 for the bromination of benzene. A ring with an OH, an alkoxy or an amino group reacts with bromine with no catalyst. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A rule that needs heat, light or ignition runs only with --heat, --light or --ignite: the alcohol dehydration and the hydrolysis of a nitrile or an amide need heat, and the radical halogenation needs light. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, if a molecule is the reagent that a rule needs, or if there are no predictions and a rule needs a reagent or a condition.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. A reaction in water has the fixed term \"ionic reaction\" of +8 if no reactant is a solid, and \"surface reaction\" of +4 if a reactant is a solid, such as a metal: ions in water react much faster than the reference reactions, and the area of a solid limits its rate. These two values are assumptions. Two predictions compete if they use a common molecule of the flask, directly or through other predictions. The share is 10^score divided by the sum over the predictions of the same competition. It is not a yield: a share of 1 means that no other prediction uses a molecule of this one. If the flask has more than one competition, a line names the molecules of each, and the predictions are numbered inside it. Predictions with a share below --min-share are not printed.\n\n   \
                       mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'\n   \
                       mm rxn predict 'CCOC(=O)CCC(C)=O' --reagent '[BH4-].[Na+]'\n   \
                       mm rxn predict 'COc1ccccc1' 'BrBr' --reagent 'Br[Fe](Br)Br'\n   \
@@ -63,6 +64,9 @@ enum RxnCommand {
         long_about = predict_about()
     )]
     Predict(PredictArgs),
+    /// Follow a flask with amounts through its reactions to the end
+    #[command(long_about = COURSE_ABOUT)]
+    Course(CourseArgs),
     /// Find the routes that make a molecule from the molecules of a stock
     #[command(
         long_about = "Read the SMILES of a target molecule and print the routes that make it from the molecules of a stock. A route is a tree: each line is a molecule, with the reaction that makes it, and the lines below it with a larger indent are the reactants of that reaction.\n\nThe steps come from one or more of three sources. With --reactions, a file of reaction SMILES, one on each line: a step is a reaction of the file that has the molecule as a product. With --transform, a reaction SMARTS: a step is the transform applied in reverse to the molecule. Give --retro if the transforms are written with the product on the left. With --named, a step is the retrosynthetic transform of a named reaction of mm-predict. The stock is a file of SMILES, one on each line.\n\nThe routes with the fewest steps between the target and the stock come first. With --named, the cheapest routes come first instead: a step costs 1 − ln(share) for the share of its product that mm-predict predicts, and a step that no named reaction makes is not used. Each route then lists the name, the reagents and the conditions of each reaction.\n\n   \
@@ -117,6 +121,35 @@ struct PredictArgs {
 }
 
 #[derive(Args)]
+struct CourseArgs {
+    /// The SMILES of the molecules that can react, in any order, each with
+    /// an optional amount in moles and a colon before it, such as 2:Cl
+    #[arg(required = true, num_args = 1..)]
+    molecules: Vec<String>,
+    /// The SMILES of a reagent. Can be given more than once
+    #[arg(long = "reagent")]
+    reagents: Vec<String>,
+    /// Heat the flask, for example to reflux
+    #[arg(long)]
+    heat: bool,
+    /// Irradiate the flask with light, for example ultraviolet light
+    #[arg(long)]
+    light: bool,
+    /// Ignite the mixture with a flame or a spark, for a combustion
+    #[arg(long)]
+    ignite: bool,
+    /// The largest number of rounds
+    #[arg(long, default_value_t = CourseOptions::default().max_rounds)]
+    max_rounds: usize,
+}
+
+/// The text of `mm rxn course --help`.
+const COURSE_ABOUT: &str = "Read the SMILES of the molecules in a flask, each with an amount in moles, and print the reactions that occur, round by round, and the contents of the flask at the end. Write an amount before the SMILES with a colon: 2:Cl is 2 mol of hydrogen chloride. A molecule with no amount has 1 mol. The rules, the reagents and the conditions are those of mm rxn predict.\n\nA round predicts the products of the flask. The predictions that use a common molecule compete: they divide the material by their shares, and they run until one of their reactants is used up. Each round prints the predictions that run, each with its share, its extent (the number of moles of the reaction that runs) and its equation. The rounds repeat until nothing more reacts, or until --max-rounds. A salt in water is in the flask as its ions. A gas that forms leaves the flask: it is in the list at the end, marked (left the flask). A reagent is not used up. A proton transfer is a fast equilibrium, so it does not run. The reaction of a template rule is not balanced, so a course with one does not conserve each element.\n\n   \
+                      mm rxn course '[Zn]' '[Cu+2].[O-]S(=O)(=O)[O-]' '2:[Ag+].[O-][N+](=O)[O-]'\n   \
+                      mm rxn course '[Na+].[OH-]' 2:Cl\n   \
+                      mm rxn course CCC 5:O=O --ignite";
+
+#[derive(Args)]
 struct RouteArgs {
     /// The SMILES of the molecule to make. Quote it
     target: String,
@@ -149,6 +182,7 @@ pub fn run(args: RxnArgs) -> ExitCode {
         RxnCommand::Match(args) => found(&args.smarts, &args.reaction.join(" ")),
         RxnCommand::Run(args) => outcomes(&args.smarts, &args.reactants, args.mapped),
         RxnCommand::Predict(args) => predicted(&args),
+        RxnCommand::Course(args) => followed(&args),
         RxnCommand::Route(args) => route(&args),
     };
     match result {
@@ -268,6 +302,105 @@ fn predicted(args: &PredictArgs) -> Result<String, String> {
     let found = predict(&flask, RuleSet::standard(), options);
     Ok(describe_predictions(&found, &args.molecules)
         + &notes(&found, &args.molecules, &args.reagents))
+}
+
+/// Returns the course of the flask of `args`: each round, and the contents
+/// at the end.
+fn followed(args: &CourseArgs) -> Result<String, String> {
+    let contents = args
+        .molecules
+        .iter()
+        .map(|input| {
+            let (amount, text) = split_amount(input).map_err(|e| format!("{input}: {e}"))?;
+            Ok((molecule(text)?, amount))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let reagents = args
+        .reagents
+        .iter()
+        .map(|input| molecule(input))
+        .collect::<Result<Vec<CheckedMolecule>, String>>()?;
+    let conditions = [
+        (args.heat, Condition::Heat),
+        (args.light, Condition::Light),
+        (args.ignite, Condition::Ignition),
+    ]
+    .into_iter()
+    .filter_map(|(given, condition)| given.then_some(condition));
+    let mixture = Mixture {
+        contents,
+        reagents,
+        conditions: Flask::default().meeting(conditions).conditions,
+    };
+    let options = CourseOptions {
+        max_rounds: args.max_rounds,
+    };
+    Ok(describe_course(&course(
+        &mixture,
+        RuleSet::standard(),
+        options,
+    )))
+}
+
+/// Returns the text of a course: one block for each round, with each
+/// prediction that runs, and then one line for each content at the end.
+fn describe_course(found: &Course) -> String {
+    let header = match found.rounds.len() {
+        0 => "no reaction".to_owned(),
+        1 => "1 round".to_owned(),
+        n => format!("{n} rounds"),
+    };
+    let rounds: String = found
+        .rounds
+        .iter()
+        .enumerate()
+        .map(|(index, round)| {
+            let lines: String = round
+                .predicted
+                .predictions
+                .iter()
+                .zip(&round.extents)
+                .filter(|&(_, &extent)| extent > NEGLIGIBLE)
+                .enumerate()
+                .map(|(number, (prediction, extent))| {
+                    format!(
+                        "{}  {:.3}  {}  extent {extent:.3}\n     equation: {}\n",
+                        number + 1,
+                        prediction.share,
+                        prediction.rule,
+                        prediction.equation_text()
+                    )
+                })
+                .collect();
+            format!("\nround {}\n{lines}", index + 1)
+        })
+        .collect();
+    let contents: String = found
+        .contents
+        .iter()
+        .map(|content| {
+            let state = content
+                .state
+                .map(|state| format!("  {}", state.name()))
+                .unwrap_or_default();
+            let left = if content.left {
+                "  (left the flask)"
+            } else {
+                ""
+            };
+            format!(
+                "{:.3}  {}{state}{left}\n",
+                content.amount,
+                smiles::write_canonical(&content.molecule)
+            )
+        })
+        .collect();
+    let stopped = if found.complete {
+        ""
+    } else {
+        "note: the course stopped at --max-rounds, and a further round still has a reaction\n"
+    };
+    format!("{header}\n{rounds}\nat the end:\n{contents}{stopped}")
 }
 
 /// Returns the flag of `mm predict` that gives the flask `condition`.
@@ -745,6 +878,88 @@ mod tests {
             ["competition 1: [Zn] Cl", "competition 2: CCC O=O"]
         );
         assert!(text.contains("\n1  1.000  metal and acid"), "{text}");
+    }
+
+    /// Returns the arguments of a course at room temperature and in the
+    /// dark.
+    fn course_args(molecules: &[&str]) -> CourseArgs {
+        CourseArgs {
+            molecules: molecules.iter().map(|&input| input.to_owned()).collect(),
+            reagents: Vec::new(),
+            heat: false,
+            light: false,
+            ignite: false,
+            max_rounds: CourseOptions::default().max_rounds,
+        }
+    }
+
+    #[test]
+    fn a_course_prints_each_round_and_the_contents_at_the_end() {
+        let text = followed(&course_args(&["[Zn]", "3:Cl"])).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "1 round");
+        assert_eq!(lines[2], "round 1");
+        assert_eq!(lines[3], "1  1.000  metal and acid  extent 1.000");
+        assert_eq!(
+            lines[4],
+            "     equation: [Zn](s) + 2 Cl -> [Zn+2](aq) + 2 [Cl-](aq) + [H][H](g)"
+        );
+        assert_eq!(
+            &lines[6..],
+            [
+                "at the end:",
+                "2.000  [Cl-]  aqueous",
+                "1.000  Cl",
+                "1.000  [H][H]  gas  (left the flask)",
+                "1.000  [Zn+2]  aqueous",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_course_with_more_rounds_numbers_each() {
+        let text = followed(&course_args(&[
+            "[Zn]",
+            "[Cu+2].[O-]S(=O)(=O)[O-]",
+            "2:[Ag+].[O-][N+](=O)[O-]",
+        ]))
+        .unwrap();
+        assert!(text.starts_with("2 rounds\n"), "{text}");
+        assert!(
+            text.contains("\nround 2\n1  1.000  metal displacement"),
+            "{text}"
+        );
+        assert!(text.contains("\n2.000  [Ag]  solid\n"), "{text}");
+    }
+
+    #[test]
+    fn a_course_with_no_reaction_lists_the_contents() {
+        let text = followed(&course_args(&["0.5:CCC"])).unwrap();
+        assert_eq!(text, "no reaction\n\nat the end:\n0.500  CCC\n");
+    }
+
+    #[test]
+    fn a_course_stopped_early_has_a_note() {
+        let args = CourseArgs {
+            max_rounds: 1,
+            ..course_args(&[
+                "[Zn]",
+                "[Cu+2].[O-]S(=O)(=O)[O-]",
+                "2:[Ag+].[O-][N+](=O)[O-]",
+            ])
+        };
+        let text = followed(&args).unwrap();
+        assert!(
+            text.contains("note: the course stopped at --max-rounds"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_bad_amount_is_an_error() {
+        let error = followed(&course_args(&["2x:Cl"])).err().unwrap();
+        assert!(error.starts_with("2x:Cl: 2x is not a number"), "{error}");
+        assert!(followed(&course_args(&["-1:Cl"])).is_err());
     }
 
     #[test]

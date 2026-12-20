@@ -94,6 +94,33 @@ impl FromStr for Amount {
     }
 }
 
+/// Returns the amount and the SMILES of the text `text`, which is a SMILES
+/// with an optional amount in moles and a colon before it: `2:Cl` is 2 mol
+/// of HCl, and `Cl` is 1 mol. A SMILES does not start with a digit or a
+/// point, so the form is not ambiguous.
+///
+/// # Errors
+///
+/// Returns an error if the text starts with a digit or a point and the
+/// part before the first colon is not an [`Amount`], or if there is no
+/// colon.
+///
+/// ```
+/// use mm_predict::{Amount, split_amount};
+///
+/// assert_eq!(split_amount("2:Cl").unwrap(), (Amount::new(2.0).unwrap(), "Cl"));
+/// assert_eq!(split_amount("[CH3:1]O").unwrap(), (Amount::ONE, "[CH3:1]O"));
+/// assert!(split_amount("-1:Cl").is_ok_and(|(_, smiles)| smiles == "-1:Cl"));
+/// assert!(split_amount("2Cl").is_err());
+/// ```
+pub fn split_amount(text: &str) -> Result<(Amount, &str), InvalidAmount> {
+    if !text.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
+        return Ok((Amount::ONE, text));
+    }
+    let (amount, smiles) = text.split_once(':').unwrap_or((text, ""));
+    Ok((amount.parse()?, smiles))
+}
+
 /// The contents of a flask with amounts: the molecules, each with its
 /// amount, the reagents and the conditions.
 ///

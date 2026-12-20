@@ -287,6 +287,9 @@
   #predict-results .share { flex: 0 0 8em; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
   #predict-results .share span { display: block; height: 100%; background: var(--accent); }
   #predict-results .equation { margin: 6px 0 0; font: 12.5px var(--mono); color: var(--muted); overflow-x: auto; white-space: nowrap; }
+  #predict-results .contents { display: flex; flex-wrap: wrap; gap: 10px; }
+  #predict-results .content { padding: 6px; border: 1px solid var(--line); border-radius: 8px; font: 12.5px var(--mono); text-align: center; }
+  #predict-results .content.left { border-style: dashed; color: var(--muted); }
   #predict-results h4.competition { margin: 14px 0 8px; font: 13.5px var(--mono); color: var(--muted); }
   #predict-results .terms { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; font: 12.5px var(--mono); }
   #route { margin-top: 28px; }
@@ -562,7 +565,7 @@
       <h2>The products of a flask <small>the forward rules of common reactions, in order of predicted share, each with the terms of its score. Inorganic reactions (metals, displacement, precipitation, neutralisation, combustion) give a balanced equation with states</small></h2>
       <div id="predict-bar">
         <label for="predict-molecules">react</label>
-        <textarea id="predict-molecules" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the molecules, one SMILES on each line, in any order"></textarea>
+        <textarea id="predict-molecules" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the molecules, one SMILES on each line, in any order. For the course, an amount in mol can come first: 2:Cl"></textarea>
         <label for="predict-reagents">with</label>
         <textarea id="predict-reagents" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the reagents, one SMILES on each line (optional)"></textarea>
         <span></span>
@@ -571,6 +574,7 @@
           <label><input type="checkbox" id="predict-light"> light</label>
           <label><input type="checkbox" id="predict-ignition"> ignition</label>
           <button class="chip" type="button" id="predict-go">predict</button>
+          <button class="chip" type="button" id="predict-course" title="follow the flask with amounts, round by round, until nothing more reacts">follow to the end</button>
         </div>
       </div>
       <div id="predict-examples"></div>
@@ -2727,7 +2731,8 @@ const rxnPart = (() => {
   };
 })();
 
-// [name, molecules, reagents, conditions] for the prediction.
+// [name, molecules, reagents, conditions, mode] for the prediction. The
+// mode "course" follows the flask to the end.
 const PREDICT_EXAMPLES = [
   ["the less hindered amine", "NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", []],
   ["NaBH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[BH4-].[Na+]", []],
@@ -2744,6 +2749,8 @@ const PREDICT_EXAMPLES = [
   ["two soluble salts: no reaction", "[Na+].[Cl-]\n[K+].[O-][N+](=O)[O-]", "", []],
   ["combustion of propane", "CCC\nO=O", "", ["ignition"]],
   ["two competitions: zinc, acid, propane", "[Zn]\nCl\nCCC\nO=O", "", ["ignition"]],
+  ["course: zinc, copper(II) and 2 mol of silver ions", "[Zn]\n[Cu+2].[O-]S(=O)(=O)[O-]\n2:[Ag+].[O-][N+](=O)[O-]", "", [], "course"],
+  ["course: base and an excess of acid", "[Na+].[OH-]\n2:Cl", "", [], "course"],
 ];
 
 /**
@@ -2765,7 +2772,9 @@ const predictPart = (() => {
     $("predict-error").hidden = true;
     let r;
     try {
-      r = mm.predict(lines(molecules), { reagents: lines(reagents), conditions });
+      // An amount before a SMILES is for the course only.
+      const smiles = lines(molecules).map((line) => line.replace(/^[0-9.]+:/, ""));
+      r = mm.predict(smiles, { reagents: lines(reagents), conditions });
     } catch (e) {
       showError("predict", "predict-results", e);
       return;
@@ -2802,6 +2811,41 @@ const predictPart = (() => {
     $("predict-results").replaceChildren(...blocks);
   }
 
+  // Follows the flask with amounts through its rounds, and shows each
+  // round and the contents at the end.
+  function follow(molecules, reagents, conditions) {
+    shown = true;
+    $("predict-error").hidden = true;
+    let r;
+    try {
+      r = mm.course(lines(molecules), { reagents: lines(reagents), conditions });
+    } catch (e) {
+      showError("predict", "predict-results", e);
+      return;
+    }
+    $("predict-count").textContent = r.rounds.length
+      ? `${plural(r.rounds.length, "round", "rounds")}${r.complete ? "" : ", stopped before the end"}. In each round, the predictions that use a common molecule divide the material by their shares, and run until one reactant is used up. The extent is the number of moles of the reaction. A gas that forms leaves the flask.`
+      : "no reaction: the contents do not change";
+    const rounds = r.rounds.flatMap((round, index) => [
+      h("h4", { class: "competition" }, `round ${index + 1}`),
+      ...round.predictions.map((prediction) => h("div", { class: "prediction" },
+        h("h3", null, `${prediction.rule}: ${prediction.extent.toFixed(3)} mol (share ${(100 * prediction.share).toFixed(0)}%)`),
+        schemeDiv(prediction.scheme),
+        h("p", { class: "equation" }, prediction.equation))),
+    ]);
+    const contents = r.contents.map((content) => {
+      const card = h("div", { class: content.left ? "content left" : "content" });
+      card.innerHTML = content.svg;
+      const state = content.state ? ` (${content.state})` : "";
+      card.append(h("div", null, `${content.amount.toFixed(3)} mol ${content.smiles}${state}`),
+        ...(content.left ? [h("div", null, "left the flask")] : []));
+      return card;
+    });
+    $("predict-results").replaceChildren(...rounds,
+      h("h4", { class: "competition" }, "at the end"),
+      h("div", { class: "contents" }, ...contents));
+  }
+
   const CONDITIONS = ["heat", "light", "ignition"];
   const run = () => start(
     $("predict-molecules").value,
@@ -2809,11 +2853,16 @@ const predictPart = (() => {
     CONDITIONS.filter((condition) => $(`predict-${condition}`).checked),
   );
   $("predict-go").addEventListener("click", run);
-  const fillExample = ([, molecules, reagents, conditions]) => {
+  $("predict-course").addEventListener("click", () => follow(
+    $("predict-molecules").value,
+    $("predict-reagents").value,
+    CONDITIONS.filter((condition) => $(`predict-${condition}`).checked),
+  ));
+  const fillExample = ([, molecules, reagents, conditions, mode]) => {
     $("predict-molecules").value = molecules;
     $("predict-reagents").value = reagents;
     for (const condition of CONDITIONS) $(`predict-${condition}`).checked = conditions.includes(condition);
-    start(molecules, reagents, conditions);
+    (mode === "course" ? follow : start)(molecules, reagents, conditions);
   };
   $("predict-examples").append(...PREDICT_EXAMPLES.map((example) => {
     const button = h("button", { class: "chip", type: "button" }, example[0]);

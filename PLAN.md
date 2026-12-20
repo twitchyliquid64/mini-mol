@@ -223,8 +223,8 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: the course of a flask (`mm-predict`)
 
-Status: written on 2026-12-19. Steps 0 to 5 are done. Steps 6 and 7
-are not started. The four open questions have answers: see "Answers to the
+Status: written on 2026-12-19. Steps 0 to 6 are done. Step 7 is not
+started. The four open questions have answers: see "Answers to the
 open questions".
 
 ### Goal
@@ -717,6 +717,22 @@ reactions" that this plan closes. Push.
   `course.tsv` also has a combustion row: propane with 5 mol of oxygen
   leaves 0.25 mol of oxygen, because the incomplete combustion takes
   1/11 of the share.
+- Step 6 (done). `split_amount` in `mm-predict` reads `2:Cl` for the CLI
+  and for wasm, so the two read amounts in one way. An amount is read
+  only if the text starts with a digit or a point, so a SMILES with an
+  atom class such as `[CH3:1]O` is not an amount. The CLI subcommand
+  prints `no reaction`, `1 round` or `N rounds`, one block for each
+  round, `at the end:`, and a note if the course stopped at
+  `--max-rounds`. The wasm report lists only the predictions of a round
+  with an extent above `NEGLIGIBLE`, because each prediction has its
+  drawings. `mini-mol.d.ts` has the new types `FlaskCourse` and
+  `Prediction`. The demo has a button "follow to the end", two course
+  examples, and the "predict" button removes an amount before a SMILES.
+  Only headless Chrome looked at the demo page (through the DevTools
+  protocol): the two-competition example, both course examples and
+  "predict" with amounts in the text render with no error in the
+  console. No person looked at it. The README has a Rust example of
+  `course` (a doctest of `mm-bio`), a CLI example and a JS example.
 
 ### What was checked
 

@@ -35,7 +35,7 @@ fn species_fields(species: &Species, state: Option<State>) -> [(&'static str, Js
 }
 
 /// Returns the report of one prediction.
-fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
+pub(crate) fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
     let reactant_states = prediction.reactant_states();
     let product_states = prediction.product_states();
     let reactants = prediction

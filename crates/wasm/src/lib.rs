@@ -99,6 +99,11 @@
 //!   conditions (`heat`, `light`, `ignition`) one on each line, and the
 //!   smallest share as an `f64`. Returns the report of [`prediction()`].
 //!   The caller frees all three inputs.
+//! - `mm_course(first_ptr, first_len, ptr, len, conditions_ptr,
+//!   conditions_len, max_rounds) -> ptr`: the same as `mm_predict`, with
+//!   an optional amount before each SMILES of the molecules (`2:Cl`) and
+//!   the largest number of rounds as a `u32`. Returns the report of
+//!   [`flask_course()`]. The caller frees all three inputs.
 //! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
 //!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
 //!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2
@@ -138,6 +143,7 @@
 //! To build the module, run `crates/wasm/build.sh`. The script puts the
 //! module in the same directory as the JavaScript.
 
+mod course;
 mod files;
 mod find;
 mod fingerprint;
@@ -157,6 +163,7 @@ mod standardise;
 use std::cell::RefCell;
 use std::thread::LocalKey;
 
+pub use course::flask_course;
 pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
 pub use fingerprint::{fingerprint, similarity};
@@ -428,13 +435,10 @@ pub unsafe extern "C" fn mm_predict(
             std::slice::from_raw_parts(conditions_ptr, conditions_len),
         )
     };
-    let conditions: Result<Vec<mm_predict::Condition>, _> = String::from_utf8_lossy(conditions)
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::parse)
-        .collect();
-    let report = match (conditions, mm_predict::Share::new(min_share)) {
+    let report = match (
+        condition_lines(conditions),
+        mm_predict::Share::new(min_share),
+    ) {
         (Err(error), _) => failure(None, &error.to_string()),
         (Ok(_), None) => failure(None, "the smallest share must be from 0 to 1"),
         (Ok(conditions), Some(min_share)) => prediction(
@@ -442,6 +446,64 @@ pub unsafe extern "C" fn mm_predict(
             &String::from_utf8_lossy(reagents),
             &conditions,
             min_share,
+        ),
+    };
+    leak(result(&report))
+}
+
+/// Returns the conditions of `text`, one name on each line.
+fn condition_lines(
+    text: &[u8],
+) -> Result<Vec<mm_predict::Condition>, mm_predict::UnknownCondition> {
+    String::from_utf8_lossy(text)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::parse)
+        .collect()
+}
+
+/// Calls [`flask_course()`] with the molecules in the `first_len` bytes at
+/// `first_ptr`, one on each line with an optional amount, the SMILES of
+/// the reagents in the `len` bytes at `ptr`, the names of the conditions
+/// in the `conditions_len` bytes at `conditions_ptr`, one on each line,
+/// and the largest number of rounds `max_rounds`. If a line is not the
+/// name of a condition, `ok` is `false` with an `error`. The result has
+/// the same layout as the result of [`mm_describe`]. Free the result with
+/// [`mm_free`].
+///
+/// # Safety
+///
+/// `first_ptr` must point to `first_len` bytes that can be read, `ptr` to
+/// `len` bytes that can be read, and `conditions_ptr` to `conditions_len`
+/// bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_course(
+    first_ptr: *const u8,
+    first_len: usize,
+    ptr: *const u8,
+    len: usize,
+    conditions_ptr: *const u8,
+    conditions_len: usize,
+    max_rounds: u32,
+) -> *mut u8 {
+    // SAFETY: the caller guarantees `first_len` readable bytes at
+    // `first_ptr`, `len` readable bytes at `ptr` and `conditions_len`
+    // readable bytes at `conditions_ptr`.
+    let (molecules, reagents, conditions) = unsafe {
+        (
+            std::slice::from_raw_parts(first_ptr, first_len),
+            std::slice::from_raw_parts(ptr, len),
+            std::slice::from_raw_parts(conditions_ptr, conditions_len),
+        )
+    };
+    let report = match condition_lines(conditions) {
+        Err(error) => failure(None, &error.to_string()),
+        Ok(conditions) => flask_course(
+            &String::from_utf8_lossy(molecules),
+            &String::from_utf8_lossy(reagents),
+            &conditions,
+            usize::try_from(max_rounds).unwrap_or(usize::MAX),
         ),
     };
     leak(result(&report))
@@ -895,6 +957,27 @@ mod tests {
         assert_eq!(
             call("heat\n"),
             prediction(molecules, reagents, &heated, share).to_string()
+        );
+        assert!(call("cold").contains(r#""ok":false"#));
+    }
+
+    #[test]
+    fn mm_course_returns_the_same_json_as_flask_course() {
+        let (molecules, reagents) = ("[Zn]\n3:Cl", "");
+        let call = |conditions: &str| unsafe {
+            read(mm_course(
+                molecules.as_ptr(),
+                molecules.len(),
+                reagents.as_ptr(),
+                reagents.len(),
+                conditions.as_ptr(),
+                conditions.len(),
+                8,
+            ))
+        };
+        assert_eq!(
+            call(""),
+            flask_course(molecules, reagents, &[], 8).to_string()
         );
         assert!(call("cold").contains(r#""ok":false"#));
     }

@@ -65,6 +65,26 @@ export class MiniMol {
     },
   ): Predicted;
   /**
+   * Follows the molecules of a flask, each with an amount in moles,
+   * through rounds of `predict` until nothing more reacts. In each round,
+   * the predictions of a competition divide the material by their shares
+   * and run until one of their reactants is used up. A salt in water is
+   * in the flask as its ions, a gas that forms leaves the flask, and a
+   * proton transfer does not run. Write an amount before a SMILES with a
+   * colon: `2:Cl` is 2 mol of HCl, and `Cl` is 1 mol.
+   */
+  course(
+    molecules: string[],
+    options?: {
+      /** The SMILES of the reagents. A reagent is not used up. */
+      reagents?: string[];
+      /** The conditions of the flask. A rule that needs heat, light or ignition runs only with it. */
+      conditions?: ("heat" | "light" | "ignition")[];
+      /** The largest number of rounds. 8 if not given. */
+      maxRounds?: number;
+    },
+  ): FlaskCourse;
+  /**
    * Returns the synthesis routes to the molecule of `target` that a set
    * of common reactions gives, with a drawing of each route.
    */
@@ -599,6 +619,37 @@ export interface Transformed {
 
 /** The state of a species: a solid, a liquid, a gas, or in water. */
 export type SpeciesState = "s" | "l" | "g" | "aq";
+
+/** One prediction of `Predicted`. */
+export type Prediction = Predicted["predictions"][number];
+
+/** The course of a flask with amounts. */
+export interface FlaskCourse {
+  /** The rounds in which something reacts, in order. */
+  rounds: {
+    /**
+     * The predictions of the round that run, each with its `extent`: the
+     * number of moles of the reaction that runs. The share and the
+     * competition are those of the round.
+     */
+    predictions: (Prediction & { extent: number })[];
+  }[];
+  /** The contents at the end, the largest amount first. */
+  contents: {
+    /** The canonical SMILES. */
+    smiles: string;
+    /** The amount in moles. */
+    amount: number;
+    /** The state at 25 °C, or `null` if the model does not know it. */
+    state: SpeciesState | null;
+    /** Whether the molecule is a gas that formed and left the flask. */
+    left: boolean;
+    /** A drawing of the molecule. */
+    svg: string;
+  }[];
+  /** Whether nothing more reacts. `false` if the course stopped at `maxRounds`. */
+  complete: boolean;
+}
 
 /** The predicted products of a flask. */
 export interface Predicted {

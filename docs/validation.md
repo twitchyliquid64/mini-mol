@@ -383,3 +383,26 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
 - **USPTO** (2026-12-19). The counts of `crates/predict/tests/uspto.rs`
   are the same before and after the inorganic rules: 607 rows,
   recognised 315, top-1 568, top-3 607.
+
+## The course of a flask (`mm-predict`)
+
+- **Hand cases** (2026-12-19, measured at commit `1d39be4`; the next
+  commit adds only the surfaces). `crates/predict/tests/course.rs`: the 9
+  flasks of `tests/data/course.tsv` end with the expected contents (each
+  amount within 10⁻⁶ mol), the expected number of rounds, and
+  `complete`. Each element is conserved in the 8 flasks whose rounds use
+  only balanced equations. The flask of zinc, copper(II) sulfate and
+  2 mol of silver nitrate takes 2 rounds: round 1 gives the shares 0.857
+  (silver) and 0.143 (copper), and in round 2 the copper reduces the
+  silver ions that remain. The acetic acid, hydroxide and bromoethane
+  flask gives ethyl acetate in round 2, from a template rule, so it does
+  not conserve each element.
+- **Hand cases of `predict`** (2026-12-19). `tests/data/inorganic.tsv` has
+  111 flasks: the first prediction of 68 has the expected rule,
+  coefficients, products and states, and 43 have no prediction, as
+  expected. `crates/predict/tests/competition.rs` checks the
+  competitions, the order of the rule families (C4) and the driving
+  force (C6).
+- **USPTO** (2026-12-19). The counts of `crates/predict/tests/uspto.rs`
+  are the same after each step of the plan: 607 rows, recognised 315,
+  top-1 568, top-3 607.
