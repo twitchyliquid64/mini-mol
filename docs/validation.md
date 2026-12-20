@@ -359,7 +359,7 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   recorded product in 565 rows (93.1%), and one of the first three in
   607 (100%). 4 of the 565 are ties that the order of equal scores
   decides. The 42 other rows are listed with their reasons. The
-  "Validation" section of the prediction plan in `PLAN.md` has the
+  "Validation" section of `docs/plans/reaction-prediction.md` has the
   details.
 
 ## Inorganic reactions (`mm-predict`, `mm-react`)
