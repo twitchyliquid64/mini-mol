@@ -35,3 +35,4 @@ amide reduction	CN(C)C(=O)c1ccccc1	[Li+].[AlH4-]	CN(C)Cc1ccccc1	LiAlH4 reduces a
 nucleophilic aromatic substitution	Clc1ncccn1 C1COCCN1	-	c1cnc(nc1)N1CCOCC1	a ring nitrogen on each side activates the C2 of a pyrimidine
 nucleophilic aromatic substitution	Fc1ccc(cc1)[N+](=O)[O-] C1CCNCC1	-	[O-][N+](=O)c1ccc(cc1)N1CCCCC1	a para nitro group activates the carbon of the fluorine
 amide coupling	Clc1ccc(cn1)C(=O)O C1CCNCC1	CCN=C=NCCCN(C)C	O=C(c1ccc(Cl)nc1)N1CCCCC1	an amide coupling comes before a slow aromatic substitution of the same amine
+nucleophilic aromatic substitution by an alkoxide	Clc1ncccn1 Oc1ccccc1	[K+].[K+].[O-]C([O-])=O	c1ccc(cc1)Oc1ncccn1	the base makes the phenoxide, which replaces the chlorine of the pyrimidine

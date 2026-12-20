@@ -697,3 +697,8 @@ wrong and precision.
   - `uspto_unselected.tsv`: 214, 66, 0.764 → 241, 71, 0.772.
   - `uspto_heldout.tsv`: 862, 285, 0.752 → 964, 315, 0.754.
   - `uspto.tsv`: no change (top-1 572, top-3 606).
+- **SNAr by an alkoxide** (2026-12-20). A second SNAr rule: the anion of
+  an alcohol or a phenol replaces F or Cl on the same activated carbons.
+  It needs a moderate or strong base.
+  - `uspto_unselected.tsv`: 241, 71, 0.772 → 247, 72, 0.774.
+  - `uspto_heldout.tsv`: 964, 315, 0.754 → 989, 322, 0.754.

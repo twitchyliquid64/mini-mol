@@ -268,6 +268,21 @@ macro_rules! amine {
     };
 }
 
+/// An aromatic carbon that a nucleophilic aromatic substitution (SNAr)
+/// activates: ortho or para to a ring nitrogen like that of pyridine, at
+/// the 2 position of an azole, or ortho or para to a nitro or a cyano
+/// group. A carbon with no such group does not react.
+macro_rules! snar_carbon {
+    ($class:literal) => {
+        concat!(
+            "[c;$(c1:[nX2]:a:a:a:a1),$(c1:a:a:[nX2]:a:a1),$(c1:[nX2]:a:a:[o,s,nX3]1),\
+             $(c:a-[$([N+](=O)[O-]),$(C#N)]),$(c1:a:a:c(-[$([N+](=O)[O-]),$(C#N)]):a:a1):",
+            $class,
+            "]"
+        )
+    };
+}
+
 /// A carboxylic acid: the carbon of the C=O has the class 1, the oxygen of
 /// the C=O the class 2 and the oxygen of the OH the class 8. The third
 /// neighbour of the carbon is a carbon or a hydrogen, so carbonic acid,
@@ -450,19 +465,17 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("Et3N", "CCN(CC)CC"),
     ])
     .conditions("THF, rt"),
-    // The carbon is ortho or para to a ring nitrogen like that of
-    // pyridine, at the 2 position of an azole, or ortho or para to a nitro
-    // or a cyano group. A carbon with no such group does not react. The
-    // nucleophile is an amine. A weak nucleophile does not react: the NH of
-    // a diarylamine, an NH on the carbon next to a ring nitrogen (as in
-    // 2-aminopyridine), and cyanamide.
+    // The nucleophile is an amine. A weak nucleophile does not react: the
+    // NH of a diarylamine, an NH on the carbon next to a ring nitrogen (as
+    // in 2-aminopyridine), and cyanamide.
     NamedReaction::new(
         "nucleophilic aromatic substitution",
-        "[c;$(c1:[nX2]:a:a:a:a1),$(c1:a:a:[nX2]:a:a1),$(c1:[nX2]:a:a:[o,s,nX3]1),\
-             $(c:a-[$([N+](=O)[O-]),$(C#N)]),$(c1:a:a:c(-[$([N+](=O)[O-]),$(C#N)]):a:a1):1]\
-             -[F,Cl:3].\
+        concat!(
+            snar_carbon!(1),
+            "-[F,Cl:3].\
              [NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]);!$(N(-a)-a);!$(N-c:n);!$(NC#N):2]\
-             >>[c:1]-[N:2].[*:3]",
+             >>[c:1]-[N:2].[*:3]"
+        ),
         RateModel::AromaticNucleophile {
             nucleophile: 2,
             carbon: 1,
@@ -470,6 +483,22 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .reagents(&[Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C")])
     .conditions("DMF or iPrOH, heat"),
+    // The nucleophile is the anion of an alcohol or a phenol, which the
+    // base makes.
+    NamedReaction::new(
+        "nucleophilic aromatic substitution by an alkoxide",
+        concat!(
+            snar_carbon!(1),
+            "-[F,Cl:3].[OX2H1;$(O[#6;!$(C=[O,S,N])]):2]>>[c:1]-[O:2].[*:3]"
+        ),
+        RateModel::AromaticNucleophile {
+            nucleophile: 2,
+            carbon: 1,
+        },
+    )
+    .needs(&[Need::Base(Strength::Moderate)])
+    .reagents(&[Reagent::drawn("Cs2CO3", "[Cs+].[Cs+].[O-]C([O-])=O")])
+    .conditions("DMF, heat"),
     NamedReaction::new(
         "Buchwald–Hartwig amination",
         concat!("[c:1][Br,I:3].", amine!(2), ">>[c:1]-[N:2].[*:3]"),
