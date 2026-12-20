@@ -99,7 +99,7 @@ RULES = [
     ("aromatic bromination", r"[cH:1].[Br:2][Br:3]>>[c:1]-[Br:2].[Br:3]"),
     ("aromatic bromination of an activated ring", r"[cH;$(c1:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a:a:a1),$(c1:a:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a:a1),$(c1:a:a:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a1),$(c1[nX3,o,s]ccc1),$(c1c[nX3,o,s]cc1):1].[Br:2][Br:3]>>[c:1]-[Br:2].[Br:3]"),
     ("aromatic nitration", r"[cH:1].[OX2H1:5][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4].[O:5]"),
-    ("SN2 substitution", r"[CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[O-,S-,N-,C-,Cl-,Br-,I-:2]>>[C:1]-[+0:2].[-:3]"),
+    ("SN2 substitution", r"[CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[O-&!$([O-][#7+])&!$([O-]S(=O)=O)&!$([O-]P=O)&!$([O-]C(=O)[CX4][NX4+]),S-,N-,C-,Cl-,Br-,I-:2]>>[C:1]-[+0:2].[-:3]"),
     ("E2 elimination", r"[CX4;!H0:3][CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):4].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]>>[C:3]=[C:1].[+0:2].[-:4]"),
     ("addition of HCl", r"[C:1]=[C:2].[ClH1:3]>>[C:1]-[C:2]-[Cl:3]"),
     ("halogen addition", r"[C:1]=[C:2].[Cl,Br,I:3]-[Cl,Br,I:4]>>[*:3]-[C:1]-[C:2]-[*:4]"),

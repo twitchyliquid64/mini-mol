@@ -499,3 +499,14 @@ number of claims.
   Held-out: no product 2730 (was 2486), right 793, first step 44 (was
   46), wrong 431 (was 673), precision 0.660 (was 0.555). No right claim
   is lost. Two first steps were proton transfers.
+- **Template audit, SN2 nucleophile** (2026-12-20). 6 of the 8 wrong
+  SN2 claims of `uspto_unselected.tsv` alkylated the oxygen anion of a
+  nitro group. The nucleophile of the SN2 template now excludes the
+  oxygen anion of a nitro group, an N-oxide, a sulfonate, a sulfate, a
+  phosphate and an amino acid zwitterion. A first version also excluded
+  each oxygen anion on a sulfur, and two rows of `uspto.tsv` with a
+  thiosulfonate written as `S(=O)(=S)[O-]` left the first rank, so the
+  exclusion is now `[O-]S(=O)=O`. `uspto_unselected.tsv`: wrong 95 (was
+  101), no product 701 (was 695). Held-out: wrong 415 (was 431), no
+  product 2746 (was 2730). The right counts, `uspto.tsv` and the coverage
+  do not change.

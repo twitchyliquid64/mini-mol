@@ -296,10 +296,20 @@ macro_rules! leaving {
 
 /// An anion that can be the nucleophile of an SN2 substitution: an anion of
 /// oxygen, sulfur, nitrogen or carbon, or a chloride, bromide or iodide
-/// ion.
+/// ion. The oxygen anion of a nitro group, an N-oxide, a sulfonate, a
+/// sulfate or a phosphate is not a nucleophile, because its charge is
+/// spread over the group. The oxygen anion of a thiosulfonate written as
+/// `S(=O)(=S)[O-]` stays a nucleophile: the patents write the
+/// S-alkylation of a thiosulfonate in this form. The
+/// carboxylate of an amino acid zwitterion is also excluded, because its
+/// ammonium group cancels the charge.
 macro_rules! anion {
     ($class:literal) => {
-        concat!("[O-,S-,N-,C-,Cl-,Br-,I-:", $class, "]")
+        concat!(
+            "[O-&!$([O-][#7+])&!$([O-]S(=O)=O)&!$([O-]P=O)&!$([O-]C(=O)[CX4][NX4+]),S-,N-,C-,Cl-,Br-,I-:",
+            $class,
+            "]"
+        )
     };
 }
 
@@ -987,11 +997,11 @@ mod tests {
     #[test]
     fn an_anion_is_a_nucleophile_of_an_sn2_substitution() {
         let pattern = anion!(1);
-        assert_eq!(pattern, "[O-,S-,N-,C-,Cl-,Br-,I-:1]");
         let found = matched(
             pattern,
             &[
                 "C[O-]",
+                "CC(=O)[O-]",
                 "[SH-]",
                 "[N-]=[N+]=[N-]",
                 "[C-]#N",
@@ -1000,7 +1010,21 @@ mod tests {
                 "[I-]",
             ],
         );
-        assert_eq!(found.len(), 7);
+        assert_eq!(found.len(), 8);
         assert!(matched(pattern, &["[F-]", "CO", "CN", "[Na+]", "C[NH3+]"]).is_empty());
+    }
+
+    #[test]
+    fn the_oxygen_anion_of_a_nitro_group_or_an_acid_group_is_not_a_nucleophile() {
+        let not_matched = [
+            "C[N+](=O)[O-]",
+            "[O-][n+]1ccccc1",
+            "C[N+](C)(C)[O-]",
+            "Cc1ccc(S(=O)(=O)[O-])cc1",
+            "COP(=O)([O-])OC",
+            "[NH3+]CC(=O)[O-]",
+        ];
+        assert_eq!(matched(anion!(1), &["Cc1ccc(S(=O)(=S)[O-])cc1"]).len(), 1);
+        assert!(matched(anion!(1), &not_matched).is_empty());
     }
 }
