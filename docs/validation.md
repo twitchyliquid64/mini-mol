@@ -518,3 +518,12 @@ number of claims.
   (was 701). Held-out: wrong 403 (was 415), first step 43 (was 44), no
   product 2759 (was 2746). 5 wrong claims with an alkoxide remain: the
   reagent roles of `mm-react` do not separate an alkoxide from hydroxide.
+- **Template audit, imine formation** (2026-12-20). 7 wrong claims of
+  `uspto_unselected.tsv` formed the imine of a 1,2- or a 1,3-dicarbonyl
+  (one as its enol). The records form an enaminone or a ring (pyrazole,
+  triazolopyrimidine, quinoxaline, a Povarov product). The template now
+  excludes such a carbonyl. `uspto_unselected.tsv`: wrong 82 (was 88),
+  no product 714 (was 708), right 192. Held-out: wrong 386 (was 403),
+  right 791 (was 793), no product 2778 (was 2759). 5 wrong claims remain
+  in which the record is a reductive amination with no reducing agent:
+  the imine is its first step.

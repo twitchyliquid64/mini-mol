@@ -123,7 +123,7 @@ RULES = [
     ("Grignard addition", r"[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[#6:4][Mg:5]>>[#6:3][C:1](-[O:2])-[#6:4].O[Mg:5]"),
     ("Friedel–Crafts alkylation", r"[cH:1].[CX4:2][Cl,Br:3]>>[c:1]-[C:2].[*:3]"),
     ("Friedel–Crafts acylation", r"[cH:1].[CX3:2](=[O:3])[Cl:4]>>[c:1]-[C:2]=[O:3].[Cl:4]"),
-    ("imine formation", r"[#6:4][CX3;!$(C[!#6;!#1]):1]=[O:5].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]>>[#6:4][C:1]=[N:3].[O:5]"),
+    ("imine formation", r"[#6:4][CX3;!$(C[!#6;!#1]);!$(C(=O)C=O);!$(C(=O)[#6]C=O);!$(C(=O)C=C[OH]):1]=[O:5].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]>>[#6:4][C:1]=[N:3].[O:5]"),
     ("nitrile hydrolysis", r"[#6:3][C:1]#[N:4]>>[#6:3][C:1](=O)-O.[N:4]"),
     ("amide hydrolysis", r"[#6:3][C:1](=[O:2])!@[NX3:4]>>[#6:3][C:1](=[O:2])-O.[N:4]"),
     ("nitrile reduction", r"[#6:3][C:1]#[N:2]>>[#6:3][C:1]-[N:2]"),

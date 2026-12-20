@@ -864,10 +864,13 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::LewisAcid])
     .reagents(&[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")])
     .conditions("CH2Cl2, rt"),
+    // The carbonyl of a 1,2- or a 1,3-dicarbonyl, or of the enol of a
+    // 1,3-dicarbonyl, is excluded. With an amine it gives an enaminone or a
+    // ring, such as a pyrazole or a quinoxaline, and not the imine.
     NamedReaction::new(
         "imine formation",
-        "[#6:4][CX3;!$(C[!#6;!#1]):1]=[O:5].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]\
-                  >>[#6:4][C:1]=[N:3].[O:5]",
+        "[#6:4][CX3;!$(C[!#6;!#1]);!$(C(=O)C=O);!$(C(=O)[#6]C=O);!$(C(=O)C=C[OH]):1]=[O:5]\
+         .[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]>>[#6:4][C:1]=[N:3].[O:5]",
         RateModel::Equilibrium,
     )
     .conditions("EtOH, H+"),

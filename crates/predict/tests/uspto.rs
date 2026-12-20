@@ -604,10 +604,10 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 708,
+    none: 714,
     right: 192,
     first_step: 12,
-    wrong: 88,
+    wrong: 82,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
@@ -640,7 +640,7 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("ester hydrolysis", 26, 3, 15),
     ("ester reduction", 4, 1, 0),
     ("halogen addition", 0, 0, 1),
-    ("imine formation", 6, 0, 16),
+    ("imine formation", 6, 0, 10),
     ("nitro reduction", 3, 0, 0),
     ("oxidation to a ketone", 2, 0, 0),
     ("oxidation to an aldehyde", 2, 0, 0),
@@ -657,10 +657,10 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2759,
-    right: 793,
+    none: 2778,
+    right: 791,
     first_step: 43,
-    wrong: 403,
+    wrong: 386,
 };
 
 /// The result of one row: its class, and the first prediction if there is
