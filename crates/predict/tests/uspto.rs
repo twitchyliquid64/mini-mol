@@ -42,7 +42,6 @@ use mm_predict::{
 use mm_react::{ReagentRole, reagent};
 
 const SAMPLE: &str = include_str!("data/uspto.tsv");
-const SCRIPT: &str = include_str!("data/uspto_sample.py");
 
 /// The number of rows in which the recorded reagents meet the
 /// requirements of the rule. Increase it when the reagents improve. A rule
@@ -273,17 +272,38 @@ fn rank(predictions: &[Prediction], product: &CheckedMolecule) -> Option<usize> 
         .map(|index| index + 1)
 }
 
+/// Returns the text of `data/templates.tsv`: a comment line, then the name
+/// and the forward template of each of the [`NAMED_REACTIONS`], in order,
+/// separated by a tab. `uspto_sample.py` reads it.
+fn templates() -> String {
+    let rows: String = NAMED_REACTIONS
+        .iter()
+        .map(|named| format!("{}\t{}\n", named.name, named.forward))
+        .collect();
+    format!(
+        "# The forward templates of NAMED_REACTIONS. The test \
+         the_template_file_is_equal_to_the_table writes this file with MM_BLESS=1.\n{rows}"
+    )
+}
+
+/// The path of the template file that `uspto_sample.py` reads.
+fn templates_path() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/templates.tsv")
+}
+
 #[test]
-fn the_script_has_the_forward_template_of_each_rule() {
-    let lines = SCRIPT
-        .lines()
-        .filter(|line| line.starts_with("    (\"") && line.contains("\", r\""))
-        .count();
-    assert_eq!(lines, NAMED_REACTIONS.len());
-    NAMED_REACTIONS.iter().for_each(|named| {
-        let line = format!("    (\"{}\", r\"{}\"),", named.name, named.forward);
-        assert!(SCRIPT.contains(&line), "not in the script: {line}");
-    });
+fn the_template_file_is_equal_to_the_table() {
+    let now = templates();
+    if std::env::var_os("MM_BLESS").is_some() {
+        std::fs::write(templates_path(), now).expect("the template file can be written");
+        return;
+    }
+    let kept = std::fs::read_to_string(templates_path())
+        .expect("no template file: run with MM_BLESS=1 to write it");
+    assert!(
+        kept == now,
+        "the templates of NAMED_REACTIONS have changed; MM_BLESS=1 writes the file again"
+    );
 }
 
 #[test]

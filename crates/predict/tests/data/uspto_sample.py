@@ -74,67 +74,20 @@ LIMIT = 600_000
 UNSELECTED = 1000
 
 # The forward templates of NAMED_REACTIONS in crates/predict/src/named.rs,
-# in the same order. The test uspto.rs checks that each line is equal to
-# the table.
-RULES = [
-    ("amide coupling", r"[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1:8].[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):3]>>[C:1](=[O:2])[N:3].[O:8]"),
-    ("Fischer esterification", r"[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1:8].[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3].[O:8]"),
-    ("Steglich esterification", r"[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1:8].[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3].[O:8]"),
-    ("sulfonamide formation", r"[#6:5][S:1](=[O:2])(=[O:3])[Cl:6].[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):4]>>[#6:5][S:1](=[O:2])(=[O:3])[N:4].[Cl:6]"),
-    ("Suzuki coupling", r"[c:1][B:3]([O:4])[O:5].[c:2][Br,I:6]>>[c:1]-[c:2].[*:6][B:3]([O:4])[O:5]"),
-    ("Sonogashira coupling", r"[c:1][I,Br:4].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3].[*:4]"),
-    ("Buchwald–Hartwig amination", r"[c:1][Br,I:3].[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):2]>>[c:1]-[N:2].[*:3]"),
-    ("reductive amination", r"[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):1].[CX3;!$(C[!#6;!#1]):2](=[O:4])[#6:3]>>[N:1][C:2][#6:3].[O:4]"),
-    ("Williamson ether synthesis", r"[c:1][OX2H1:2].[CH2;!$(C=*):3][Br,I:4]>>[c:1][O:2][C:3].[*:4]"),
-    ("CuAAC click reaction", r"[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]>>[#6:6][N+0:1]1[CH:2]=[C:3]([#6:7])[N+0:4]=[N+0:5]1"),
-    ("ester hydrolysis", r"[#6:4][C:1](=[O:2])[O:3][CH3,$([CH2][CH3]):5]>>[#6:4][C:1](=[O:2])O.[O:3][C:5]"),
-    ("Boc deprotection", r"[N;!a:1][C:2](=[O:3])[O:4][C:5]([CH3:6])([CH3:7])[CH3:8]>>[N:1].[O:3]=[C:2]=[O:4].[C:5](=[C:6])([C:7])[C:8]"),
-    ("carbonyl reduction", r"[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2]>>[#6:3][C:1][O:2]"),
-    ("nitro reduction", r"[c:1][N+:2](=[O:3])[O-:4]>>[c:1][N+0:2].[O:3].[O+0:4]"),
-    ("ester reduction", r"[#6:3][C:1](=[O:2])!@[O:4][#6:5]>>[#6:3][C:1][O:2].[O:4][#6:5]"),
-    ("amide reduction", r"[#6:3][C:1](=[O:4])[NX3:2]>>[#6:3][C:1][N:2].[O:4]"),
-    ("carboxylic acid reduction", r"[#6:3][C:1](=[O:2])[OX2H1:4]>>[#6:3][C:1][O:2].[O:4]"),
-    ("addition of HBr", r"[C:1]=[C:2].[BrH1:3]>>[C:1]-[C:2]-[Br:3]"),
-    ("hydroboration–oxidation", r"[C:1]=[C:2].[BH3:3]>>[C:1]-[C:2]-[OH].[B:3](O)(O)O"),
-    ("aromatic bromination", r"[cH:1].[Br:2][Br:3]>>[c:1]-[Br:2].[Br:3]"),
-    ("aromatic bromination of an activated ring", r"[cH;$(c1:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a:a:a1),$(c1:a:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a:a1),$(c1:a:a:a(-[$([OX2H1]),$([OX1-]),$([OX2][CX4]),$([NX3;!a;!$(N[#6,#16]=[#7,#8,#16])])]):a:a1),$(c1[nX3,o,s]ccc1),$(c1c[nX3,o,s]cc1):1].[Br:2][Br:3]>>[c:1]-[Br:2].[Br:3]"),
-    ("aromatic nitration", r"[cH:1].[OX2H1:5][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4].[O:5]"),
-    ("SN2 substitution", r"[CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[O-&!$([O-][#7+])&!$([O-]S(=O)=O)&!$([O-]P=O)&!$([O-]C(=O)[CX4][NX4+]),S-,N-,C-,Cl-,Br-,I-:2]>>[C:1]-[+0:2].[-:3]"),
-    ("E2 elimination", r"[CX4;!H0:3][CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):4].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]>>[C:3]=[C:1].[+0:2].[-:4]"),
-    ("addition of HCl", r"[C:1]=[C:2].[ClH1:3]>>[C:1]-[C:2]-[Cl:3]"),
-    ("halogen addition", r"[C:1]=[C:2].[Cl,Br,I:3]-[Cl,Br,I:4]>>[*:3]-[C:1]-[C:2]-[*:4]"),
-    ("alkene hydrogenation", r"[C:1]=[C:2]>>[C:1]-[C:2]"),
-    ("alkene hydration", r"[C:1]=[C:2].[OH2:3]>>[C:1]-[C:2]-[O:3]"),
-    ("dihydroxylation", r"[C:1]=[C:2]>>[OH]-[C:1]-[C:2]-[OH]"),
-    ("epoxidation", r"[C:1]=[C:2]>>[C:1]1-[C:2]-O-1"),
-    ("radical halogenation", r"[CX4;!H0:1].[Cl,Br:2]-[Cl,Br:3]>>[C:1]-[*:2].[*:3]"),
-    ("oxidation to an aldehyde", r"[#6:3][CH2:1][OX2H1:2]>>[#6:3][C:1]=[O:2]"),
-    ("oxidation to a carboxylic acid", r"[#6:3][CH2:1][OX2H1:2]>>[#6:3][C:1](=[O:2])-O"),
-    ("oxidation to a ketone", r"[#6:3][CH1:1]([#6:4])[OX2H1:2]>>[#6:3][C:1]([#6:4])=[O:2]"),
-    ("aldehyde oxidation", r"[#6:3][CH1:1]=[O:2]>>[#6:3][C:1](=[O:2])-O"),
-    ("alcohol dehydration", r"[CX4;!H0:3][CX4:1][OX2H1:4]>>[C:3]=[C:1].[O:4]"),
-    ("alkyl halide from an alcohol and HX", r"[CX4:1][OX2H1:3].[Cl,Br,I;H1:2]>>[C:1]-[*:2].[O:3]"),
-    ("alkyl halide from an alcohol and SOCl2 or PX", r"[CX4:1][OX2H1:3].[Cl,Br:2][$([SX3](=O)Cl),PX3,PX5:4]>>[C:1]-[*:2].[O:3][*:4]"),
-    ("amine alkylation", r"[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]);!$([NH2]c:n):2]>>[C:1]-[N:2].[*:3]"),
-    ("N-acylation", r"[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O):4].[NX3;H1,H2,H3;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):3]>>[C:1](=[O:2])[N:3].[*:4]"),
-    ("O-acylation", r"[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O):4].[OX2;H1,H2;$([OH2]),$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3].[*:4]"),
-    ("acid-catalysed ester hydrolysis", r"[#6:4][C:1](=[O:2])[O:3][CX4:5].[OH2:6]>>[#6:4][C:1](=[O:2])[O:6].[C:5][O:3]"),
-    ("cyanohydrin formation", r"[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[CH1:4]#[N:5]>>[#6:3][C:1](-[O:2])-[C:4]#[N:5]"),
-    ("Grignard addition", r"[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[#6:4][Mg:5]>>[#6:3][C:1](-[O:2])-[#6:4].O[Mg:5]"),
-    ("Friedel–Crafts alkylation", r"[cH:1].[CX4:2][Cl,Br:3]>>[c:1]-[C:2].[*:3]"),
-    ("Friedel–Crafts acylation", r"[cH:1].[CX3:2](=[O:3])[Cl:4]>>[c:1]-[C:2]=[O:3].[Cl:4]"),
-    ("imine formation", r"[#6:4][CX3;!$(C[!#6;!#1]);!$(C(=O)C=O);!$(C(=O)[#6]C=O);!$(C(=O)C=C[OH]);!$(C(=O)[CX4][Cl,Br,I]):1]=[O:5].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]>>[#6:4][C:1]=[N:3].[O:5]"),
-    ("nitrile hydrolysis", r"[#6:3][C:1]#[N:4]>>[#6:3][C:1](=O)-O.[N:4]"),
-    ("amide hydrolysis", r"[#6:3][C:1](=[O:2])!@[NX3:4]>>[#6:3][C:1](=[O:2])-O.[N:4]"),
-    ("nitrile reduction", r"[#6:3][C:1]#[N:2]>>[#6:3][C:1]-[N:2]"),
-    ("aromatic chlorination", r"[cH:1].[Cl:2][Cl:3]>>[c:1]-[Cl:2].[Cl:3]"),
-    ("alkyne hydrogenation", r"[C:1]#[C:2]>>[C:1]-[C:2]"),
-    ("Grignard carboxylation", r"[O:1]=[C:2]=[O:3].[#6:4][Mg:5]>>[O:1]=[C:2](-[O:3])-[#6:4].O[Mg:5]"),
-    ("SN1 substitution", r"[CX4;H0,H1;!$(C([Cl,Br,I])[F,Cl,Br,I]):1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[OX2;H1,H2;$([OH2]),$([OH][CX4]):2]>>[C:1]-[O:2].[*:3]"),
-    ("Grignard addition to an ester", r"[#6:3][CX3:1](=[O:2])[OX2:6][#6:7].[#6:4][Mg:5]>>[#6:3][C:1](=[O:2])[#6:4].[#6:7][O:6][Mg:5]"),
-    ("protonation of a Grignard reagent", r"[#6:1][Mg:2].[O,S;X2;!H0:3]>>[#6:1].[*:3][Mg:2]"),
-    ("1,4-addition of HX to a diene", r"[C:1]=[C:2]-[C:3]=[C:4].[Cl,Br,I;H1:5]>>[C:1]-[C:2]=[C:3]-[C:4]-[*:5]"),
-]
+# in the same order. The test uspto.rs checks that the file is equal to the
+# table, and writes it with MM_BLESS=1.
+TEMPLATES = "crates/predict/tests/data/templates.tsv"
+
+
+def rules():
+    """Returns the name and the forward template of each rule, from
+    TEMPLATES."""
+    with open(TEMPLATES) as file:
+        return [
+            tuple(line.rstrip("\n").split("\t"))
+            for line in file
+            if not line.startswith("#")
+        ]
 
 
 def fragment_groups(extension):
@@ -346,17 +299,18 @@ def main():
         )
         return
     lines = shuffled(arguments.source)
+    templates = rules()
     reactions = []
-    for name, smarts in RULES:
+    for name, smarts in templates:
         reaction = AllChem.ReactionFromSmarts(smarts)
         reaction.Initialize()
         reactions.append((name, reaction))
-    counts = {name: 0 for name, _ in RULES}
+    counts = {name: 0 for name, _ in templates}
     full = set()
     seen = set()
     rows = []
     for tried, (number, fields) in enumerate(lines[:LIMIT]):
-        if len(full) == len(RULES):
+        if len(full) == len(templates):
             break
         if tried % 20000 == 0:
             print(f"{tried} tried, {len(rows)} kept", file=sys.stderr)
@@ -371,7 +325,7 @@ def main():
         rows.append((f"{fields[1]}:{number}", *row))
 
     print(f"# RDKit {rdkit.__version__}; seed {SEED}; at most {PER_RULE} for each rule")
-    order = {name: index for index, (name, _) in enumerate(RULES)}
+    order = {name: index for index, (name, _) in enumerate(templates)}
     for row in sorted(rows, key=lambda row: (order[row[1]], row[0])):
         print("\t".join(row))
     for name, count in counts.items():
