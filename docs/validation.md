@@ -536,3 +536,10 @@ number of claims.
   `uspto_unselected.tsv`: wrong 81 (was 82), right 192. Held-out: wrong
   376 (was 386), right 789 (was 791). Three of the rows now get the
   imine of the α-halo ketone: see the next entry.
+- **Template audit, imine formation of an α-halo carbonyl**
+  (2026-12-20). After the change to the amine alkylation, 3 wrong claims
+  of `uspto_unselected.tsv` formed the imine of an α-halo ketone or
+  aldehyde with a 2-aminoazine. The records close an imidazo-fused ring.
+  The template now excludes the carbonyl of an α-halo ketone or
+  aldehyde. `uspto_unselected.tsv`: wrong 78 (was 81). Held-out: wrong
+  371 (was 376). No right claim is lost.

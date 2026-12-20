@@ -306,7 +306,8 @@ macro_rules! leaving {
 macro_rules! anion {
     ($class:literal) => {
         concat!(
-            "[O-&!$([O-][#7+])&!$([O-]S(=O)=O)&!$([O-]P=O)&!$([O-]C(=O)[CX4][NX4+]),S-,N-,C-,Cl-,Br-,I-:",
+            "[O-&!$([O-][#7+])&!$([O-]S(=O)=O)&!$([O-]P=O)&!$([O-]C(=O)[CX4][NX4+])",
+            ",S-,N-,C-,Cl-,Br-,I-:",
             $class,
             "]"
         )
@@ -870,10 +871,14 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // The carbonyl of a 1,2- or a 1,3-dicarbonyl, or of the enol of a
     // 1,3-dicarbonyl, is excluded. With an amine it gives an enaminone or a
     // ring, such as a pyrazole or a quinoxaline, and not the imine.
+    // The carbonyl of an α-halo ketone or aldehyde is also excluded: an
+    // amine substitutes the halogen, or closes a ring such as an
+    // imidazo[1,2-a]pyridine.
     NamedReaction::new(
         "imine formation",
-        "[#6:4][CX3;!$(C[!#6;!#1]);!$(C(=O)C=O);!$(C(=O)[#6]C=O);!$(C(=O)C=C[OH]):1]=[O:5]\
-         .[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]>>[#6:4][C:1]=[N:3].[O:5]",
+        "[#6:4][CX3;!$(C[!#6;!#1]);!$(C(=O)C=O);!$(C(=O)[#6]C=O);!$(C(=O)C=C[OH])\
+         ;!$(C(=O)[CX4][Cl,Br,I]):1]=[O:5].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]\
+         >>[#6:4][C:1]=[N:3].[O:5]",
         RateModel::Equilibrium,
     )
     .conditions("EtOH, H+"),
