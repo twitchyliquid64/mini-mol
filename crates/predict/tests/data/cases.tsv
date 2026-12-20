@@ -38,3 +38,4 @@ amide coupling	Clc1ccc(cn1)C(=O)O C1CCNCC1	CCN=C=NCCCN(C)C	O=C(c1ccc(Cl)nc1)N1CC
 nucleophilic aromatic substitution by an alkoxide	Clc1ncccn1 Oc1ccccc1	[K+].[K+].[O-]C([O-])=O	c1ccc(cc1)Oc1ncccn1	the base makes the phenoxide, which replaces the chlorine of the pyrimidine
 epoxide opening by an amine	C1OC1COc1ccccc1 CC(C)N	-	CC(C)NCC(O)COc1ccccc1	the amine attacks the less hindered CH2 of the epoxide
 urea from an isocyanate	CN=C=O NCCc1ccccc1	-	CNC(=O)NCCc1ccccc1	the amine adds to the C=N of the isocyanate
+N-alkylation of a pyrrole	ClCc1ccccc1 c1ccc2[nH]ccc2c1	[Cs+].[Cs+].[O-]C([O-])=O	c1cc2ccccc2n1Cc1ccccc1	the base takes the NH proton of the indole, and the anion attacks the CH2

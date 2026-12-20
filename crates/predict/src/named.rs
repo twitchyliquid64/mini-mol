@@ -514,14 +514,30 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // An amine adds to the C=N of an isocyanate.
     NamedReaction::new(
         "urea from an isocyanate",
-        concat!(
-            "[N:1]=[C:2]=[O:3].",
-            amine!(4),
-            ">>[N:1][C:2](=[O:3])[N:4]"
-        ),
+        concat!("[N:1]=[C:2]=[O:3].", amine!(4), ">>[N:1][C:2](=[O:3])[N:4]"),
         RateModel::Nucleophile { nucleophile: 4 },
     )
     .conditions("CH2Cl2 or THF, rt"),
+    // The base takes the hydrogen of the NH of a pyrrole, an indole or a
+    // carbazole, and the anion is the nucleophile of an SN2 reaction. A
+    // ring with a second nitrogen (pyrazole, imidazole, triazole) has two
+    // nitrogens that can react. The rule does not choose between them.
+    NamedReaction::new(
+        "N-alkylation of a pyrrole",
+        concat!(
+            "[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1]",
+            leaving!(3),
+            ".[nH;r5;!$(n1aaaa1[n,o,s]);!$(n1:a:[n,o,s]:a:a1);!$(n1:[n,o,s]:a:a:a1):2]\
+             >>[C:1]-[n:2].[*:3]"
+        ),
+        RateModel::Substitution {
+            nucleophile: 2,
+            carbon: 1,
+        },
+    )
+    .needs(&[Need::Base(Strength::Moderate)])
+    .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
+    .conditions("DMF, rt to 80 °C"),
     NamedReaction::new(
         "Buchwald–Hartwig amination",
         concat!("[c:1][Br,I:3].", amine!(2), ">>[c:1]-[N:2].[*:3]"),

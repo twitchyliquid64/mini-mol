@@ -717,3 +717,14 @@ wrong and precision.
   the removal of a trimethylsilyl group in the work-up.
   - `uspto_unselected.tsv`: 258, 74, 0.777 → 267, 77, 0.776.
   - `uspto_heldout.tsv`: 1014, 323, 0.758 → 1039, 327, 0.761.
+- **N-alkylation of a pyrrole** (2026-12-20). A new rule: a base takes
+  the NH proton of a pyrrole, an indole or a carbazole, and the anion is
+  the nucleophile of an SN2 reaction.
+  - First version (any NH of a five-membered aromatic ring): held-out
+    right 1039 → 1057, wrong 327 → 337, precision 0.761 → 0.758. A
+    pyrazole, an imidazole or a triazole has two nitrogens that can
+    react, and the rule cannot choose between them. A second rule for the
+    other nitrogen did not give a competition. The rule now excludes a
+    ring with a second heteroatom.
+  - `uspto_unselected.tsv`: 267, 77, 0.776 → 269, 77, 0.777.
+  - `uspto_heldout.tsv`: 1039, 327, 0.7606 → 1046, 328, 0.7613.
