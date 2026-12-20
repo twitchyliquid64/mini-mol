@@ -77,3 +77,18 @@ python mp2_reference.py hf_reference.txt sto-3g closed.txt
 python mp2_reference.py uhf_reference.txt sto-3g open.txt
 cat closed.txt open.txt > mp2_reference.txt
 ```
+
+`gradient_reference.txt`, `gradient_reference_6-31g_star.txt` and
+`gradient_reference_cc-pvdz.txt` contain the 23 closed-shell molecules of
+`hf_reference.txt`, at the same positions, with the gradient of the
+restricted Hartree–Fock energy of PySCF 2.15.0: the derivative of the
+energy with respect to the position of each atom, in hartree for each
+bohr. `gradient_reference.py` has the format in its header. The SCF of
+PySCF continues to a gradient limit of 10⁻⁹ (`conv_tol_grad`) before the
+gradient, because the error of the gradient is proportional to the error
+of the density:
+
+```sh
+uv run --with pyscf==2.15.0 python -I gradient_reference.py \
+    hf_reference.txt ../../src/basis/cc-pvdz.nw gradient_reference_cc-pvdz.txt
+```

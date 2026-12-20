@@ -11,7 +11,7 @@ use thiserror::Error;
 
 use crate::BOHR_IN_ANGSTROM;
 use crate::gaussian::GaussianIntegrals;
-use crate::integrals::{Integrals, Repulsion};
+use crate::integrals::{GradientIntegrals, Integrals, Repulsion};
 use crate::matrix::{Matrix, solve};
 use crate::stability::{SpinOrbitals, unstable_densities};
 use crate::system::{Multiplicity, System, distance};
@@ -189,6 +189,20 @@ impl Orbitals {
                     .collect()
             })
             .collect()
+    }
+
+    /// Returns the energy-weighted density matrix of one electron in each
+    /// occupied orbital: the density matrix with each orbital multiplied
+    /// by its energy.
+    fn energy_weighted_density(&self) -> Matrix {
+        let coefficients = &self.coefficients;
+        Matrix::from_fn(coefficients.side(), |i, j| {
+            self.energies[..self.occupied]
+                .iter()
+                .enumerate()
+                .map(|(k, energy)| energy * coefficients[(i, k)] * coefficients[(j, k)])
+                .sum()
+        })
     }
 }
 
@@ -1116,5 +1130,80 @@ impl<I: Integrals> HartreeFock<I> {
             .sum();
         let electrons = self.density.dot(&self.integrals.potential_at(point));
         nuclei - electrons
+    }
+}
+
+impl<I: GradientIntegrals> HartreeFock<I> {
+    /// Returns the gradient of the [energy](Self::energy): its derivative
+    /// with respect to the position of each nucleus, in hartree for each
+    /// bohr. The vectors are in the order of [`System::nuclei`]. The force
+    /// on a nucleus is the negative of its vector.
+    ///
+    /// The method is analytic: it uses the derivatives of the integrals
+    /// ([`GradientIntegrals`]) and no other calculation of the energy. The
+    /// gradient has four parts:
+    ///
+    /// - the derivative of the core Hamiltonian, times the density matrix;
+    /// - the derivative of the two-electron integrals, times the products
+    ///   of the density matrices that give the Coulomb and the exchange
+    ///   energy;
+    /// - the derivative of the overlap, times the negative of the
+    ///   energy-weighted density matrix. The orbitals stay orthonormal when
+    ///   the basis functions move, and this part is the effect on the
+    ///   energy;
+    /// - the derivative of the nuclear repulsion energy.
+    ///
+    /// The orbitals do not need a derivative, because the energy of a
+    /// converged result does not change in the first order when the
+    /// orbitals change. The error of the gradient is therefore
+    /// proportional to the [residual](ScfLimits::residual) of the result.
+    /// With the default limits the error is about 10⁻⁶ hartree for each
+    /// bohr.
+    ///
+    /// The translation of all nuclei together does not change the energy,
+    /// so the vectors sum to zero.
+    ///
+    /// ```
+    /// use mm_qm::{HfOptions, System, calculate};
+    /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
+    ///
+    /// let water = mm_parse::smiles::molecule("O").unwrap();
+    /// let positions = Positions::new(&water, |_| Point3::ORIGIN).unwrap();
+    /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
+    ///
+    /// let system = System::new(water.all_atom()).unwrap();
+    /// let found = calculate(system, &HfOptions::default()).unwrap().hartree_fock;
+    /// let gradient = found.gradient();
+    /// assert_eq!(gradient.len(), 3);
+    /// let total = gradient[0] + gradient[1] + gradient[2];
+    /// assert!(total.length() < 1e-9);
+    /// ```
+    ///
+    /// # Cost
+    ///
+    /// The derivatives of the two-electron integrals take most of the
+    /// time: about the time of the calculation of the energy on one
+    /// processor. They are not stored, and they are calculated on all
+    /// available processors.
+    pub fn gradient(&self) -> Vec<Vec3> {
+        let side = self.integrals.size();
+        let densities = self.spin_densities();
+        // In the restricted method the two spins have the same orbitals,
+        // and the sum counts them twice.
+        let [alpha, beta] =
+            [Spin::Alpha, Spin::Beta].map(|spin| self.orbitals(spin).energy_weighted_density());
+        let weighted = sum([&alpha, &beta], side);
+        let core = self.integrals.core_gradient(&self.density);
+        let repulsion = self
+            .integrals
+            .repulsion_gradient(densities.alpha, densities.beta);
+        let overlap = self.integrals.overlap_gradient(&weighted);
+        let nuclei = self.system.nuclear_repulsion_gradient();
+        core.into_iter()
+            .zip(repulsion)
+            .zip(overlap)
+            .zip(nuclei)
+            .map(|(((core, repulsion), overlap), nuclei)| core + repulsion - overlap + nuclei)
+            .collect()
     }
 }
