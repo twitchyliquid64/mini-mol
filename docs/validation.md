@@ -398,7 +398,7 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   flask gives ethyl acetate in round 2, from a template rule, so it does
   not conserve each element.
 - **Hand cases of `predict`** (2026-12-19). `tests/data/inorganic.tsv` has
-  111 flasks: the first prediction of 68 has the expected rule,
+  115 flasks: the first prediction of 72 has the expected rule,
   coefficients, products and states, and 43 have no prediction, as
   expected. `crates/predict/tests/competition.rs` checks the
   competitions, the order of the rule families (C4) and the driving
