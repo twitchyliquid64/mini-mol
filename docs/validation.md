@@ -543,3 +543,20 @@ number of claims.
   The template now excludes the carbonyl of an α-halo ketone or
   aldehyde. `uspto_unselected.tsv`: wrong 78 (was 81). Held-out: wrong
   371 (was 376). No right claim is lost.
+- **Template audit, rules not changed** (2026-12-20). The rules with 3 or
+  more wrong claims at the baseline that keep their templates:
+  - N-acylation (10 wrong): most records are the first step of a ring
+    closure that no rule gives (an o-aminophenol to a benzoxazole, an
+    α-chloroacetamide to a morpholinone or an imidazopyridine, an amic
+    acid to an imide). The amide forms in these flasks, so a tighter
+    template removes right chemistry.
+  - Boc deprotection (4 wrong), alkene hydrogenation (3), O-acylation
+    (2), SN2 substitution (2): each wrong row has its own cause, or the
+    record has more than one step (a metathesis or a Heck reaction before
+    a hydrogenation).
+  - Ester hydrolysis (15 wrong): 5 rows have an alkoxide as the base of
+    another reaction. The reagent roles of `mm-react` give hydroxide and
+    an alkoxide the same roles, so the rule cannot need hydroxide. This
+    needs a new reagent role.
+  - Imine formation (10 wrong): 5 rows are reductive aminations that
+    record no reducing agent.
