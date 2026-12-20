@@ -29,6 +29,17 @@ The columns are: the identifier (the patent number and the line number
 in the source file), the rule, the molecules, separated by spaces, the
 reagents, separated by spaces, or "-", and the product. The SMILES have
 no atom maps. The test uspto.rs reads this file.
+
+With the option --unselected, the script does not use the rules. It
+writes the first UNSELECTED reactions of the shuffled file that have one
+product and one to three mapped reactants, with "-" as the rule:
+
+    uv run --with rdkit python -I crates/predict/tests/data/uspto_sample.py \
+        --unselected path/to/1976_Sep2016_USPTOgrants_smiles.rsmi \
+        > crates/predict/tests/data/uspto_unselected.tsv
+
+The test uspto.rs measures on this file how many reactions of the
+patents the rules cover.
 """
 import itertools
 import random
@@ -44,6 +55,8 @@ SEED = 20261216
 PER_RULE = 30
 # The number of reactions that the script tries before it stops.
 LIMIT = 600_000
+# The number of reactions that the option --unselected writes.
+UNSELECTED = 1000
 
 # The forward templates of NAMED_REACTIONS in crates/predict/src/named.rs,
 # in the same order. The test uspto.rs checks that each line is equal to
@@ -188,8 +201,9 @@ def products_of(reaction, molecules):
     return found
 
 
-def select(line, reactions, full):
-    """Returns the row for one line of the source file, or None."""
+def flask_of(line):
+    """Returns the mapped reactants, the reagents and the product of one
+    line of the source file, each as RDKit molecules, or None."""
     parts = split_reaction(line)
     if parts is None:
         return None
@@ -211,6 +225,24 @@ def select(line, reactions, full):
             reagents.extend(solution_parts(mol))
     if not 1 <= len(molecules) <= 3:
         return None
+    return molecules, reagents, product
+
+
+def columns(molecules, reagents, product):
+    """Returns the last three columns of a row."""
+    return (
+        " ".join(plain(mol) for mol in molecules),
+        " ".join(plain(mol) for mol in reagents) or "-",
+        plain(product),
+    )
+
+
+def select(line, reactions, full):
+    """Returns the row for one line of the source file, or None."""
+    flask = flask_of(line)
+    if flask is None:
+        return None
+    molecules, reagents, product = flask
     target = plain(product, isomeric=False)
     stripped = [Chem.MolFromSmiles(plain(mol)) for mol in molecules]
     if any(mol is None for mol in stripped):
@@ -221,17 +253,13 @@ def select(line, reactions, full):
         if reaction.GetNumReactantTemplates() > len(stripped):
             continue
         if target in products_of(reaction, stripped):
-            return (
-                name,
-                " ".join(plain(mol) for mol in molecules),
-                " ".join(plain(mol) for mol in reagents) or "-",
-                plain(product),
-            )
+            return (name, *columns(molecules, reagents, product))
     return None
 
 
-def main():
-    path = sys.argv[1]
+def shuffled(path):
+    """Returns the lines of the source file in the order of the seed, each
+    with its line number and its fields."""
     with open(path, encoding="utf-8") as source:
         next(source)
         lines = [
@@ -239,6 +267,37 @@ def main():
             for number, line in enumerate(source, start=2)
         ]
     random.Random(SEED).shuffle(lines)
+    return lines
+
+
+def unselected(path):
+    """Writes the first UNSELECTED reactions that have a flask, with no
+    use of the rules."""
+    seen = set()
+    rows = []
+    tried = 0
+    for tried, (number, fields) in enumerate(shuffled(path), start=1):
+        if len(rows) == UNSELECTED:
+            break
+        flask = flask_of(fields[0])
+        if flask is None:
+            continue
+        row = columns(*flask)
+        if row in seen:
+            continue
+        seen.add(row)
+        rows.append((f"{fields[1]}:{number}", "-", *row))
+    print(f"# RDKit {rdkit.__version__}; seed {SEED}; the first {UNSELECTED} reactions with a flask; no rule selects them")
+    for row in sorted(rows):
+        print("\t".join(row))
+    print(f"{tried - 1} tried, {len(rows)} kept", file=sys.stderr)
+
+
+def main():
+    if sys.argv[1] == "--unselected":
+        unselected(sys.argv[2])
+        return
+    lines = shuffled(sys.argv[1])
     reactions = []
     for name, smarts in RULES:
         reaction = AllChem.ReactionFromSmarts(smarts)

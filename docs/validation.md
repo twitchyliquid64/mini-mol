@@ -442,8 +442,18 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   bromine, halide exchange, a tosylate).
 - **USPTO** (2026-12-20). `crates/predict/tests/uspto.rs`: 607 rows,
   recognised 315, top-1 573 (was 568), top-3 606 (was 607). The row that
-  left the first three is US03944672:3548. The sample has only reactions
-  that a rule recognised when the sample was made, so the counts do not
-  measure the coverage of the rules. The source file of the patent
-  reactions is not in the repository, so a sample without this selection
-  was not measured.
+  left the first three is US03944672:3548. The rules select the rows of
+  this sample, so the counts do not measure the coverage of the rules.
+- **USPTO, reactions that no rule selects** (2026-12-20).
+  `tests/data/uspto_unselected.tsv`: the first 1000 reactions of the
+  shuffled source file that have one product and one to three mapped
+  reactants (`uspto_sample.py --unselected`). `mm-parse` reads each
+  molecule of the 1000 rows. The forward template of a rule gives the
+  recorded product in 328 rows (33%). With only the recorded reagents, a
+  prediction has the recorded product in 205 rows, and the first
+  prediction has it in 194 rows (19%). If the flask also gets the usual
+  reagents of a rule that covers the row, the first prediction has the
+  product in 311 rows (95% of the 328) and one of the first three in 326.
+  The amide coupling (54 rows), the N-acylation (42) and the ester
+  hydrolysis (35) cover the most rows. The source file is in `.scratch/`,
+  which git ignores.

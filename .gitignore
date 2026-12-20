@@ -7,3 +7,7 @@ crates/wasm/js/*.wasm
 # Claude Code / git worktree scratch dirs (agent worktrees, embedded repos)
 .claude/
 .worktrees/
+
+# Reaction data sets. They are large, and they must not be in git.
+*.rsmi
+*.7z

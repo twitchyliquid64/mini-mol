@@ -22,6 +22,11 @@
 //! The test fails if one of the three counts decreases, or if the rows
 //! that do not have rank 1 differ from [`MISSES`].
 //!
+//! The rules select the rows of that sample, so its counts do not measure
+//! how many reactions the rules cover. `tests/data/uspto_unselected.tsv`
+//! has 1000 reactions that the script takes with no use of the rules. The
+//! last test measures the coverage on them: see [`Coverage`].
+//!
 //! [`Requirements`]: mm_predict::Requirements
 
 use std::collections::BTreeMap;
@@ -396,4 +401,172 @@ fn the_accuracy_on_the_sample_does_not_decrease() {
     );
     assert!(top_1 >= TOP_1, "top-1 decreased: {top_1} < {TOP_1}");
     assert!(top_3 >= TOP_3, "top-3 decreased: {top_3} < {TOP_3}");
+}
+
+const UNSELECTED: &str = include_str!("data/uspto_unselected.tsv");
+
+/// The counts of [`UNSELECTED`], the 1000 reactions that no rule selects.
+/// Each count is a number of rows. Increase a count when the rules
+/// improve. The test fails if a count differs.
+#[derive(Debug, PartialEq, Eq)]
+struct Coverage {
+    /// The rows in which `mm-parse` reads each molecule.
+    read: usize,
+    /// The rows in which the forward template of a rule gives the
+    /// recorded product from the mapped reactants.
+    covered: usize,
+    /// The rows in which a prediction has the recorded product. The flask
+    /// has only the recorded reagents.
+    predicted: usize,
+    /// The rows in which the first prediction has the recorded product.
+    /// The flask has only the recorded reagents.
+    first: usize,
+    /// The rows in which the first prediction has the recorded product,
+    /// if the flask also gets the usual reagents of a rule that covers the
+    /// row. This is the measure of [`TOP_1`].
+    first_with_usual_reagents: usize,
+    /// As `first_with_usual_reagents`, for one of the first three
+    /// predictions.
+    first_three_with_usual_reagents: usize,
+}
+
+const COVERAGE: Coverage = Coverage {
+    read: 1000,
+    covered: 328,
+    predicted: 205,
+    first: 194,
+    first_with_usual_reagents: 311,
+    first_three_with_usual_reagents: 326,
+};
+
+/// The result of one row of [`UNSELECTED`]: the names of the rules that
+/// cover it, the rank with the recorded reagents, and the best rank with
+/// the usual reagents of a rule.
+type Covered = (Vec<&'static str>, Option<usize>, Option<usize>);
+
+/// One reaction of [`UNSELECTED`] that `mm-parse` reads.
+struct Unselected {
+    molecules: Vec<CheckedMolecule>,
+    reagents: Vec<CheckedMolecule>,
+    product: String,
+}
+
+/// Returns the molecules of a column, or `None` if one is not valid.
+fn read(column: &str) -> Option<Vec<CheckedMolecule>> {
+    column
+        .split(' ')
+        .filter(|part| *part != "-")
+        // A molecule that `mm-parse` does not read is counted, not reported:
+        // `Coverage::read` has the number of rows without one.
+        .map(|part| smiles::molecule(part).ok())
+        .collect()
+}
+
+/// Returns the named reactions whose forward template gives the product
+/// of `row` from its molecules.
+fn covering(row: &Unselected) -> Vec<&'static mm_predict::NamedReaction> {
+    let molecules: Vec<&CheckedMolecule> = row.molecules.iter().collect();
+    NAMED_REACTIONS
+        .iter()
+        .filter(|named| {
+            named
+                .rule()
+                .forward()
+                .run_unordered(&molecules)
+                .any(|outcome| {
+                    outcome
+                        .reaction()
+                        .products()
+                        .iter()
+                        .any(|species| flat(species.molecule()) == row.product)
+                })
+        })
+        .collect()
+}
+
+/// Returns the rank of the product of `row` in a flask with the recorded
+/// reagents, the reagents `usual` and the conditions `conditions`.
+fn rank_with(
+    row: &Unselected,
+    usual: &[CheckedMolecule],
+    conditions: &[Condition],
+    rules: &RuleSet,
+) -> Option<usize> {
+    let reagents: Vec<&CheckedMolecule> = row.reagents.iter().chain(usual).collect();
+    let flask = Flask::new(&row.molecules, reagents).meeting(conditions.iter().copied());
+    let options = PredictOptions {
+        min_share: Share::ZERO,
+    };
+    rank(&predict(&flask, rules, options).predictions, &row.product)
+}
+
+#[test]
+fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
+    let rules = RuleSet::standard();
+    let lines: Vec<&str> = UNSELECTED
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .collect();
+    assert_eq!(lines.len(), 1000);
+    let rows: Vec<Unselected> = lines
+        .iter()
+        .filter_map(|line| {
+            let [_id, _rule, inputs, reagents, product] = line.split('\t').collect::<Vec<_>>()[..]
+            else {
+                panic!("not five columns: {line}")
+            };
+            Some(Unselected {
+                molecules: read(inputs)?,
+                reagents: read(reagents)?,
+                product: flat(&smiles::molecule(product).ok()?),
+            })
+        })
+        .collect();
+    let results: Vec<Covered> = rows
+        .iter()
+        .map(|row| {
+            let covering = covering(row);
+            let recorded = covering
+                .iter()
+                .filter_map(|named| rank_with(row, &[], named.needs_conditions, rules))
+                .min();
+            let usual = covering
+                .iter()
+                .filter_map(|named| {
+                    let usual: Vec<CheckedMolecule> = named
+                        .reagents
+                        .iter()
+                        .filter_map(|usual| usual.smiles)
+                        .map(|usual| smiles::molecule(usual).unwrap())
+                        .collect();
+                    rank_with(row, &usual, named.needs_conditions, rules)
+                })
+                .min();
+            let names = covering.iter().map(|named| named.name).collect();
+            (names, recorded, recorded.into_iter().chain(usual).min())
+        })
+        .collect();
+    let count =
+        |wanted: &dyn Fn(&Covered) -> bool| results.iter().filter(|result| wanted(result)).count();
+    let found = Coverage {
+        read: rows.len(),
+        covered: count(&|(names, _, _)| !names.is_empty()),
+        predicted: count(&|(_, recorded, _)| recorded.is_some()),
+        first: count(&|(_, recorded, _)| *recorded == Some(1)),
+        first_with_usual_reagents: count(&|(_, _, usual)| *usual == Some(1)),
+        first_three_with_usual_reagents: count(&|(_, _, usual)| usual.is_some_and(|r| r <= 3)),
+    };
+    // The number of rows that each rule is the first to cover.
+    let by_rule: BTreeMap<&str, usize> = results
+        .iter()
+        .filter_map(|(names, _, _)| names.first())
+        .fold(BTreeMap::new(), |mut counts, name| {
+            *counts.entry(*name).or_default() += 1;
+            counts
+        });
+    by_rule
+        .iter()
+        .for_each(|(name, rows)| println!("{rows:4}  {name}"));
+    println!("{found:#?}");
+    assert_eq!(found, COVERAGE);
 }
