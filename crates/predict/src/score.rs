@@ -14,9 +14,10 @@ use std::sync::LazyLock;
 use mm_core::{Aromaticity, AtomId, AtomMap, BondOrder, CheckedMolecule, Element};
 use mm_parse::smiles;
 use mm_react::{
-    Acidity, AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength, LeavingGroup,
-    Potential, Reactant, ReactiveSites, ReagentRole, RingEffect, Substituent, Substitution,
-    acidity, carbons, leaving_groups, reactive_sites, reagent, substituents,
+    Acidity, Adjacent, AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength,
+    LeavingGroup, LeavingGroupKind, Potential, Reactant, ReactiveSites, ReagentRole, RingEffect,
+    Saturated, Substituent, Substitution, acidity, carbons, leaving_groups, reactive_sites,
+    reagent, substituents,
 };
 use mm_rxn::{MatchedAtom, Outcome};
 
@@ -70,9 +71,15 @@ pub enum Factor {
     /// The effects of the substituents of an aromatic ring on the position
     /// of an electrophilic aromatic substitution.
     Directing,
-    /// The leaving group, from the pKa of its conjugate acid, relative to
-    /// bromide.
+    /// The leaving group, relative to bromide. A halide or a sulfonate has
+    /// the log₁₀ of its textbook relative rate. Another group has a value
+    /// from the pKa of its conjugate acid.
     LeavingGroup,
+    /// The π system next to the carbon of an SN2 substitution: the carbon
+    /// is allylic, benzylic or α to a C=O. The π system lowers the energy
+    /// of the transition state. An outcome at another carbon does not have
+    /// this term.
+    AdjacentPi,
     /// The substitution of the alkene that an elimination forms.
     AlkeneSubstitution,
     /// Whether a β hydrogen can be anti-periplanar to the leaving group.
@@ -117,7 +124,8 @@ pub enum Factor {
     /// alcohol leaves (E1). A tertiary carbocation has the term −2.
     Carbocation,
     /// The stability of the radical that forms in a radical halogenation,
-    /// relative to a primary radical, for the halogen of the reaction.
+    /// relative to a primary radical, for the halogen of the reaction. An
+    /// allylic or a benzylic radical is more stable.
     RadicalStability,
     /// The number of hydrogens on the carbon of a radical halogenation,
     /// relative to a methyl group: log₁₀(n / 3).
@@ -179,6 +187,7 @@ impl Factor {
             Factor::PiSite => "π site",
             Factor::Directing => "directing effects",
             Factor::LeavingGroup => "leaving group",
+            Factor::AdjacentPi => "adjacent π system",
             Factor::AlkeneSubstitution => "alkene substitution",
             Factor::AntiPeriplanar => "anti-periplanar hydrogen",
             Factor::PiSubstitution => "π-carbon substitution",
@@ -322,7 +331,10 @@ static REFERENCES: LazyLock<References> = LazyLock::new(|| {
         strong_hydride: electrophile - electrophile_value(&ethyl_acetate, ester),
         pi_site: nucleophile_value(&propene, methylene),
         aromatic: site_score(&benzene, aromatic),
-        leaving: leaving_value(&bromoethane, carbon)
+        leaving: bromoethane
+            .iter()
+            .find(|group| group.carbon == carbon)
+            .map(pka_leaving_value)
             .expect("bromoethane has a leaving group on its carbon"),
     }
 });
@@ -383,8 +395,9 @@ impl Perceived {
 /// the rate model `model`. `molecules` are the molecules that the rule ran on.
 /// `perceived` has the facts of the same molecules, in the same order.
 ///
-/// Returns `None` if the outcome is not possible. Only a proton transfer
-/// can be not possible: see [`RateModel::ProtonTransfer`].
+/// Returns `None` if the outcome is not possible: a proton transfer to a
+/// weaker base ([`RateModel::ProtonTransfer`]), or a substitution by a
+/// halide ion of a leaving group that is not better ([`exchanges`]).
 pub(crate) fn terms(
     model: RateModel,
     outcome: &Outcome,
@@ -421,14 +434,13 @@ pub(crate) fn terms(
         RateModel::RadicalSubstitution { carbon, halogen } => {
             let (carbon, halogen) = (at(carbon), at(halogen));
             let molecule = molecules[carbon.molecule];
-            let substitution = perceived.facts(carbon).carbons[carbon.atom]
-                .and_then(Carbon::saturated)
-                .map(|saturated| saturated.substitution);
+            let saturated =
+                perceived.facts(carbon).carbons[carbon.atom].and_then(Carbon::saturated);
             let element = molecules[halogen.molecule].atom(halogen.atom).element();
             vec![
                 term(
                     Factor::RadicalStability,
-                    radical_term(substitution, element == Some(Element::Bromine)),
+                    radical_term(saturated, element == Some(Element::Bromine)),
                 ),
                 term(
                     Factor::Hydrogens,
@@ -458,11 +470,26 @@ pub(crate) fn terms(
             let (nucleophile, carbon) = (at(nucleophile), at(carbon));
             let attacking = perceived.facts(nucleophile);
             let substrate = perceived.facts(carbon);
+            let leaving = substrate
+                .leaving
+                .iter()
+                .find(|group| group.carbon == carbon.atom);
+            let halide = molecules[nucleophile.molecule]
+                .atom(nucleophile.atom)
+                .element()
+                .and_then(halide_rank);
+            // A halide ion substitutes only a better leaving group.
+            if let (Some(halide), Some(group)) = (halide, leaving)
+                && !exchanges(halide, group.kind)
+            {
+                return None;
+            }
             let bulky = if attacking.bulky {
                 BULKY_NUCLEOPHILE
             } else {
                 0.0
             };
+            let saturated = substrate.carbons[carbon.atom].and_then(Carbon::saturated);
             [
                 Some(term(
                     Factor::Nucleophile,
@@ -470,10 +497,15 @@ pub(crate) fn terms(
                 )),
                 Some(term(
                     Factor::StericHindrance,
-                    substitution_steric_term(&substrate.carbons, carbon.atom) + bulky,
+                    substitution_steric_term(&substrate.carbons, carbon.atom)
+                        + beta_branching_term(molecules[carbon.molecule], carbon.atom)
+                        + bulky,
                 )),
-                leaving_term(&substrate.leaving, carbon.atom)
-                    .map(|value| term(Factor::LeavingGroup, value)),
+                saturated
+                    .map(|saturated| adjacent_pi_term(saturated.adjacent))
+                    .filter(|&value| value != 0.0)
+                    .map(|value| term(Factor::AdjacentPi, value)),
+                leaving.map(|group| term(Factor::LeavingGroup, leaving_term(group))),
             ]
             .into_iter()
             .flatten()
@@ -505,8 +537,11 @@ pub(crate) fn terms(
                 )),
                 alkene,
                 anti,
-                leaving_term(&substrate.leaving, carbon.atom)
-                    .map(|value| term(Factor::LeavingGroup, value)),
+                substrate
+                    .leaving
+                    .iter()
+                    .find(|group| group.carbon == carbon.atom)
+                    .map(|group| term(Factor::LeavingGroup, leaving_term(group))),
             ]
             .into_iter()
             .flatten()
@@ -776,20 +811,110 @@ fn substitution_steric_term(carbons: &AtomMap<Option<Carbon>>, carbon: AtomId) -
         })
 }
 
-/// Returns the leaving-group term of the group on `carbon`: its
-/// [`leaving_value`] minus that of bromide.
-fn leaving_term(groups: &[LeavingGroup], carbon: AtomId) -> Option<f64> {
-    leaving_value(groups, carbon).map(|value| value - REFERENCES.leaving)
+/// Returns the leaving-group term of `group`, relative to bromide.
+///
+/// A halide or a sulfonate has the log₁₀ of its textbook relative rate in
+/// an SN2 substitution: tosylate 6, iodide 3, bromide 1 and chloride 0.02.
+/// A triflate is about 10⁴ times faster than a tosylate. Another group has
+/// −0.3 times the pKa of its conjugate acid, relative to bromide
+/// ([`pka_leaving_value`]).
+fn leaving_term(group: &LeavingGroup) -> f64 {
+    match group.kind {
+        LeavingGroupKind::Triflate => 4.8,
+        LeavingGroupKind::Sulfonate | LeavingGroupKind::Sulfate => 0.8,
+        LeavingGroupKind::Iodide => 0.5,
+        LeavingGroupKind::Bromide => 0.0,
+        LeavingGroupKind::Chloride => -1.7,
+        _ => pka_leaving_value(group) - REFERENCES.leaving,
+    }
 }
 
-/// Returns −0.3 times the pKa of the conjugate acid of the leaving group on
-/// `carbon`, or `None` if [`mm_react::leaving_groups`] finds no leaving
-/// group on `carbon`.
-fn leaving_value(groups: &[LeavingGroup], carbon: AtomId) -> Option<f64> {
-    groups
-        .iter()
-        .find(|group| group.carbon == carbon)
-        .map(|group| -0.3 * group.conjugate_acid.value())
+/// Returns −0.3 times the pKa of the conjugate acid of `group`.
+fn pka_leaving_value(group: &LeavingGroup) -> f64 {
+    -0.3 * group.conjugate_acid.value()
+}
+
+/// Returns the place of a halogen in the order of the halide ions as
+/// leaving groups: 1 for chlorine, 2 for bromine and 3 for iodine, or
+/// `None` for another element. A fluoride ion is a poor nucleophile in the
+/// usual solvents and is not in the order.
+fn halide_rank(element: Element) -> Option<u8> {
+    match element {
+        Element::Chlorine => Some(1),
+        Element::Bromine => Some(2),
+        Element::Iodine => Some(3),
+        _ => None,
+    }
+}
+
+/// Returns `true` if the halide ion with the place `halide`
+/// ([`halide_rank`]) substitutes a leaving group of the kind `leaving`: a
+/// sulfonate, or a lighter halide.
+///
+/// The exchange of two halides is an equilibrium. It goes to the heavier
+/// alkyl halide in acetone, where the sodium salt of the lighter halide is
+/// not soluble (the Finkelstein reaction). The model has only this
+/// direction, and a halide does not substitute itself.
+fn exchanges(halide: u8, leaving: LeavingGroupKind) -> bool {
+    match leaving {
+        LeavingGroupKind::Triflate | LeavingGroupKind::Sulfonate | LeavingGroupKind::Sulfate => {
+            true
+        }
+        LeavingGroupKind::Chloride => halide > 1,
+        LeavingGroupKind::Bromide => halide > 2,
+        _ => false,
+    }
+}
+
+/// Returns the term of the branches on the carbons next to the carbon
+/// `carbon` of an SN2 substitution: for the saturated neighbour carbon
+/// with the most heavy atoms, 0 for no other heavy atom (ethyl), −0.4 for
+/// one (propyl), −1.5 for two (isobutyl) and −5 for three (neopentyl).
+///
+/// The values are the log₁₀ of the textbook relative rates of the SN2
+/// reactions of the primary alkyl bromides: ethyl 1, propyl 0.4, isobutyl
+/// 0.03 and neopentyl 10⁻⁵.
+fn beta_branching_term(molecule: &CheckedMolecule, carbon: AtomId) -> f64 {
+    let saturated = |atom: mm_core::AtomRef<'_>| {
+        atom.bonds()
+            .all(|(bond, _)| bond.order() == BondOrder::Single)
+    };
+    molecule
+        .atom(carbon)
+        .neighbours()
+        .filter(|to| to.is(Element::Carbon) && saturated(*to))
+        .map(|to| {
+            to.neighbours()
+                .filter(|next| next.id() != carbon && !next.is(Element::Hydrogen))
+                .count()
+        })
+        .max()
+        .map_or(0.0, |branches| match branches {
+            0 => 0.0,
+            1 => -0.4,
+            2 => -1.5,
+            _ => -5.0,
+        })
+}
+
+/// Returns the term of an SN2 substitution at a carbon with the
+/// neighbours `adjacent`: +3 if it is α to a C=O, +2.1 if it is benzylic,
+/// +1.6 if it is allylic, and 0 otherwise.
+///
+/// The benzylic and allylic values are the log₁₀ of the textbook relative
+/// rates of benzyl bromide (120) and allyl bromide (40) against
+/// bromoethane. An α-halo ketone is 10³ to 10⁵ times faster than an alkyl
+/// halide. The value 3 is the low end of this range.
+fn adjacent_pi_term(adjacent: Adjacent) -> f64 {
+    if adjacent.contains(Adjacent::CARBONYL) {
+        3.0
+    } else if adjacent.contains(Adjacent::BENZYLIC) {
+        2.1
+    } else if adjacent.contains(Adjacent::ALLYLIC) {
+        1.6
+    } else {
+        0.0
+    }
 }
 
 /// Returns the number of heavy atoms bonded to the π carbon `carbon` by a
@@ -1046,18 +1171,32 @@ fn dehydration_alkene_term(molecule: &CheckedMolecule, carbon: AtomId, beta: Ato
     )
 }
 
-/// Returns the term of the stability of the radical on a carbon with the
-/// substitution `substitution`: the log₁₀ of the textbook selectivity for
-/// one hydrogen, relative to a primary hydrogen. Bromine is selective
-/// (1 : 82 : 1600). Chlorine is not (1 : 3.9 : 5.1).
-fn radical_term(substitution: Option<Substitution>, bromine: bool) -> f64 {
+/// Returns the term of the stability of the radical on the carbon
+/// `saturated`: the log₁₀ of the textbook selectivity for one hydrogen,
+/// relative to a primary hydrogen. Bromine is selective (1 : 82 : 1600).
+/// Chlorine is not (1 : 3.9 : 5.1).
+///
+/// An allylic or a benzylic carbon has more: +3.7 for bromine and +0.1 for
+/// chlorine, and 0.6 times the value of its substitution. A hydrogen of
+/// toluene reacts with a bromine atom about 3 times as fast as a tertiary
+/// hydrogen, and with a chlorine atom about 1.3 times as fast as a primary
+/// hydrogen (Russell, in *Free Radicals*, ed. Kochi, 1973).
+fn radical_term(saturated: Option<Saturated>, bromine: bool) -> f64 {
     let (secondary, tertiary) = if bromine { (82.0, 1600.0) } else { (3.9, 5.1) };
-    let ratio: f64 = match substitution {
+    let ratio: f64 = match saturated.map(|saturated| saturated.substitution) {
         Some(Substitution::Secondary) => secondary,
         Some(Substitution::Tertiary | Substitution::Quaternary) => tertiary,
         Some(Substitution::Primary | Substitution::Methyl) | None => 1.0,
     };
-    ratio.log10()
+    let conjugated = saturated.is_some_and(|saturated| {
+        saturated.adjacent.contains(Adjacent::ALLYLIC)
+            || saturated.adjacent.contains(Adjacent::BENZYLIC)
+    });
+    if conjugated {
+        0.6 * ratio.log10() + if bromine { 3.7 } else { 0.1 }
+    } else {
+        ratio.log10()
+    }
 }
 
 #[cfg(test)]

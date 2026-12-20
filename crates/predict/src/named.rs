@@ -559,7 +559,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "SN2 substitution",
-        forward: "[CX4:1][Cl,Br,I:3].[O-,S-,N-,C-:2]>>[C:1]-[+0:2].[-:3]",
+        forward: "[CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[O-,S-,N-,C-,Cl-,Br-,I-:2]\
+                  >>[C:1]-[+0:2].[-:3]",
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -573,7 +574,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "E2 elimination",
-        forward: "[CX4;!H0:3][CX4:1][Cl,Br,I:4].[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]\
+        forward: "[CX4;!H0:3][CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):4]\
+                  .[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]\
                   >>[C:3]=[C:1].[+0:2].[-:4]",
         retro: None,
         needs: &[],
@@ -755,7 +757,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "amine alkylation",
-        forward: "[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1][Cl,Br,I:3]\
+        forward: "[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3]\
                   .[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):2]\
                   >>[C:1]-[N:2].[*:3]",
         retro: None,

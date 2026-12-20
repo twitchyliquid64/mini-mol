@@ -1,0 +1,34 @@
+# Measured product ratios. Columns: the molecules, separated by spaces; the reagents, separated by spaces, or -; the conditions (heat, light), separated by spaces, or -; product A; product B; the measured amounts of A and B, as A:B; the source. A product is a species of a prediction, and its share is the sum of the shares of the predictions that have it. The values are those that textbooks quote (Clayden, Greeves and Warren, Organic Chemistry; Solomons and Fryhle, Organic Chemistry; Carey and Sundberg, Advanced Organic Chemistry; Streitwieser, Solvolytic Displacement Reactions). They were written from memory of these books. The bibliography is not checked.
+# Electrophilic aromatic substitution: the isomers of a nitration with HNO3 and H2SO4.
+Cc1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	Cc1ccccc1[N+](=O)[O-]	Cc1ccc(cc1)[N+](=O)[O-]	58:38	toluene, ortho to para
+Cc1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	Cc1cccc(c1)[N+](=O)[O-]	Cc1ccc(cc1)[N+](=O)[O-]	4:38	toluene, meta to para
+Clc1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	Clc1ccccc1[N+](=O)[O-]	Clc1ccc(cc1)[N+](=O)[O-]	30:69	chlorobenzene, ortho to para
+Clc1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	Clc1cccc(c1)[N+](=O)[O-]	Clc1ccc(cc1)[N+](=O)[O-]	1:69	chlorobenzene, meta to para
+CC(C)(C)c1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	CC(C)(C)c1ccccc1[N+](=O)[O-]	CC(C)(C)c1ccc(cc1)[N+](=O)[O-]	16:75	tert-butylbenzene, ortho to para
+O=[N+]([O-])c1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	O=[N+]([O-])c1ccccc1[N+](=O)[O-]	O=[N+]([O-])c1cccc(c1)[N+](=O)[O-]	6:93	nitrobenzene, ortho to meta
+O=[N+]([O-])c1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	O=[N+]([O-])c1ccc(cc1)[N+](=O)[O-]	O=[N+]([O-])c1cccc(c1)[N+](=O)[O-]	1:93	nitrobenzene, para to meta
+COc1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	COc1ccccc1[N+](=O)[O-]	COc1ccc(cc1)[N+](=O)[O-]	31:67	anisole, ortho to para
+CC(=O)Nc1ccccc1 O=[N+]([O-])O	OS(=O)(=O)O	-	CC(=O)Nc1ccccc1[N+](=O)[O-]	CC(=O)Nc1ccc(cc1)[N+](=O)[O-]	19:79	acetanilide, ortho to para
+c1ccc2ccccc2c1 O=[N+]([O-])O	OS(=O)(=O)O	-	O=[N+]([O-])c1cccc2ccccc12	O=[N+]([O-])c1ccc2ccccc2c1	10:1	naphthalene, the 1 position to the 2 position
+# Radical halogenation.
+CC(C)C ClCl	-	light	CC(C)CCl	CC(C)(C)Cl	64:36	isobutane and chlorine
+CCC ClCl	-	light	CC(Cl)C	CCCCl	55:45	propane and chlorine
+CCC BrBr	-	light	CC(Br)C	CCCBr	97:3	propane and bromine
+CC(C)C BrBr	-	light	CC(C)(C)Br	CC(C)CBr	99:1	isobutane and bromine: more than 99% of the tertiary bromide
+# Substitution against elimination, with sodium ethoxide in ethanol at 55 °C.
+CCBr CC[O-].[Na+]	-	-	CCOCC	C=C	90:10	bromoethane: SN2 to E2
+CC(C)Br CC[O-].[Na+]	-	-	C=CC	CCOC(C)C	79:21	2-bromopropane: E2 to SN2
+# The alkenes of an E2 elimination.
+CCC(C)Br CC[O-].[Na+]	-	-	CC=CC	C=CCC	81:19	2-bromobutane and ethoxide: Zaitsev's rule
+CCC(C)(C)Br CC[O-].[Na+]	-	-	CC=C(C)C	C=C(C)CC	71:29	2-bromo-2-methylbutane and ethoxide
+CCC(C)(C)Br CC(C)(C)[O-].[K+]	-	-	C=C(C)CC	CC=C(C)C	72:28	2-bromo-2-methylbutane and tert-butoxide: Hofmann's rule
+CCC(C)Br CC(C)(C)[O-].[K+]	-	-	C=CCC	CC=CC	53:47	2-bromobutane and tert-butoxide
+# The relative rates of SN2 substitutions: two substrates and one nucleophile. The terms of the score have these values by construction, so these rows check only that the terms reach the shares.
+CBr CCBr [Na+].[I-]	-	-	CI	CCI	30:1	bromomethane to bromoethane
+CCBr CCCBr [Na+].[I-]	-	-	CCI	CCCI	1:0.4	bromoethane to 1-bromopropane
+CCBr CC(C)CBr [Na+].[I-]	-	-	CCI	CC(C)CI	1:0.03	bromoethane to isobutyl bromide
+BrCc1ccccc1 CCBr [Na+].[I-]	-	-	ICc1ccccc1	CCI	120:1	benzyl bromide to bromoethane
+C=CCBr CCBr [Na+].[I-]	-	-	C=CCI	CCI	40:1	allyl bromide to bromoethane
+CCBr CCCl [Na+].[C-]#N	-	-	[Br-]	[Cl-]	50:1	bromide to chloride as the leaving group
+CCI CCBr [Na+].[C-]#N	-	-	[I-]	[Br-]	3:1	iodide to bromide as the leaving group
+CCOS(=O)(=O)c1ccc(C)cc1 CCBr [Na+].[C-]#N	-	-	Cc1ccc(cc1)S(=O)(=O)[O-]	[Br-]	6:1	tosylate to bromide as the leaving group
