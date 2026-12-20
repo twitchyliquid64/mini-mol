@@ -484,7 +484,8 @@ fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
 /// The predictions that form a product come first. The equilibria of an
 /// acid and a base ([`Prediction::is_equilibrium`]) follow under the line
 /// `equilibria:`. If each prediction is an equilibrium, a line after the
-/// number says that the flask has no product. If the predictions are in
+/// number says that the flask has no product. If the flask is ambiguous, a
+/// line after the number gives its first two products. If the predictions are in
 /// more than one competition, a line that names the molecules of each
 /// competition comes before its predictions, and the predictions are
 /// numbered inside each competition. `inputs` are the SMILES of the
@@ -496,12 +497,11 @@ fn describe_predictions(found: &Predicted, inputs: &[String]) -> String {
         n => format!("{n} predictions"),
     };
     let header = if !found.is_empty() && found.first_product().is_none() {
-        header
-            + "
-no product: each prediction is an equilibrium of an acid and a base"
+        header + "\nno product: each prediction is an equilibrium of an acid and a base"
     } else {
         header
     };
+    let header = header + &ambiguity(found);
     let blocks: String = match found.competitions.as_slice() {
         [] | [_] => describe_list(&found.predictions),
         competitions => competitions
@@ -529,6 +529,32 @@ no product: each prediction is an equilibrium of an acid and a base"
             .collect(),
     };
     header + "\n" + &blocks
+}
+
+/// Returns a line that calls the flask ambiguous, with its first two
+/// products, if the first product has a share below [`Share::AMBIGUOUS`].
+/// Otherwise returns an empty string.
+fn ambiguity(found: &Predicted) -> String {
+    if !found.is_ambiguous(Share::AMBIGUOUS) {
+        return String::new();
+    }
+    let products: Vec<String> = found
+        .products()
+        .take(2)
+        .map(|prediction| {
+            let main = prediction
+                .reaction
+                .products()
+                .first()
+                .map_or_else(String::new, |product| product.canonical_smiles());
+            format!("{main} ({}, {:.3})", prediction.rule, prediction.share)
+        })
+        .collect();
+    format!(
+        "\nambiguous: the first product has a share below {}: {}",
+        Share::AMBIGUOUS.value(),
+        products.join(" or ")
+    )
 }
 
 /// Returns the blocks of `predictions`, numbered from 1. The predictions
@@ -795,6 +821,28 @@ mod tests {
         let inputs = ["CC(=O)O".to_owned(), "CCN(CC)CC".to_owned()];
         let text = predicted(&predict_args(&inputs, &[], Share::ZERO)).unwrap();
         assert!(text.starts_with("1 prediction\nno product:"), "{text}");
+    }
+
+    #[test]
+    fn an_ambiguous_flask_names_its_first_two_products() {
+        let inputs = ["COc1ccc(NC(C)=O)cc1".to_owned(), "O[N+](=O)[O-]".to_owned()];
+        let text = predicted(&predict_args(
+            &inputs,
+            &["OS(=O)(=O)O".to_owned()],
+            PredictOptions::default().min_share,
+        ))
+        .unwrap();
+        let line = text.lines().nth(1).unwrap();
+        assert!(line.starts_with("ambiguous: "), "{text}");
+        assert_eq!(line.matches("aromatic nitration").count(), 2, "{text}");
+        let inputs = ["NCC(C)N".to_owned(), "CC(=O)O".to_owned()];
+        let text = predicted(&predict_args(
+            &inputs,
+            &[EDC.to_owned()],
+            PredictOptions::default().min_share,
+        ))
+        .unwrap();
+        assert!(!text.contains("ambiguous"), "{text}");
     }
 
     #[test]

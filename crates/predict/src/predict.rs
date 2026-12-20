@@ -285,9 +285,35 @@ impl Predicted {
     /// assert!(found.first_product().is_none());
     /// ```
     pub fn first_product(&self) -> Option<&Prediction> {
+        self.products().next()
+    }
+
+    /// Returns the predictions that are not equilibria
+    /// ([`Prediction::is_equilibrium`]), in their order.
+    pub fn products(&self) -> impl Iterator<Item = &Prediction> {
         self.predictions
             .iter()
-            .find(|prediction| !prediction.is_equilibrium())
+            .filter(|prediction| !prediction.is_equilibrium())
+    }
+
+    /// Returns `true` if the first product ([`Predicted::first_product`])
+    /// has a share below `threshold`: another outcome of its competition
+    /// takes a large part of the material. The predictions do not change.
+    ///
+    /// ```
+    /// use mm_predict::{Flask, PredictOptions, RuleSet, Share, predict};
+    ///
+    /// // 4-Methoxyacetanilide has two positions with nearly equal shares.
+    /// let read = |input: &str| mm_parse::smiles::molecule(input).unwrap();
+    /// let molecules = [read("COc1ccc(NC(C)=O)cc1"), read("O[N+](=O)[O-]")];
+    /// let reagents = [read("OS(=O)(=O)O")];
+    /// let found = predict(&Flask::new(&molecules, &reagents), RuleSet::standard(), PredictOptions::default());
+    /// assert!(found.is_ambiguous(Share::AMBIGUOUS));
+    /// assert!(!found.is_ambiguous(Share::ZERO));
+    /// ```
+    pub fn is_ambiguous(&self, threshold: Share) -> bool {
+        self.first_product()
+            .is_some_and(|first| first.share < threshold)
     }
 }
 

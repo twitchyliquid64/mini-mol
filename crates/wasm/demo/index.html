@@ -2786,6 +2786,10 @@ const predictPart = (() => {
       ? `${count} with a share of 1% or more, the highest score first. Two predictions compete if they use a common molecule, and a share is a fraction inside one competition. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale.`
       : "no predictions: no rule matches the molecules, the reagents do not have the roles that the rules need, or the reaction is not favourable" +
         r.unmet.map((unmet) => `. ${unmet.rule} needs ${[...unmet.needs, ...unmet.conditions].join(" and ")}`).join("");
+    if (r.ambiguous) {
+      const named = r.ambiguous.products.map((product) => `${product.smiles} (${product.rule})`).join(" or ");
+      $("predict-count").textContent += ` Ambiguous: the first product has a share of ${(100 * r.ambiguous.share).toFixed(0)}%, below 75%: ${named}.`;
+    }
     const card = (prediction) => {
       const percent = `${(100 * prediction.share).toFixed(prediction.share < 0.1 ? 1 : 0)}%`;
       const bar = h("span", { class: "share", title: percent }, h("span"));

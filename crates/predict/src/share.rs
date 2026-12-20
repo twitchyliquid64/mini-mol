@@ -23,6 +23,9 @@ impl Share {
     pub const ZERO: Share = Share(0.0);
     /// All of the product.
     pub const ONE: Share = Share(1.0);
+    /// The share below which `mm rxn predict` and the wasm report call a
+    /// flask ambiguous ([`Predicted::is_ambiguous`](crate::Predicted::is_ambiguous)).
+    pub const AMBIGUOUS: Share = Share(0.75);
 
     /// Returns the share `value`, or `None` if `value` is not from 0 to 1.
     /// NaN is not from 0 to 1.

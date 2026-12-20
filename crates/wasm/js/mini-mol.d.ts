@@ -730,6 +730,12 @@ export interface Predicted {
    * rising order.
    */
   competitions: { molecules: number[] }[];
+  /**
+   * `null`, or, if the first prediction that forms a product has a share
+   * below 0.75, that share and the first two such predictions: each with
+   * its rule and the SMILES of its main product.
+   */
+  ambiguous: { share: number; products: { rule: string; smiles: string | null }[] } | null;
   /** Whether there are more than 20 predictions. Only the first 20 are listed. */
   truncated: boolean;
   /**

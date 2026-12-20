@@ -90,6 +90,32 @@ pub(crate) fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json
     ])
 }
 
+/// Returns `null` if the flask is not ambiguous
+/// ([`mm_predict::Predicted::is_ambiguous`] with [`Share::AMBIGUOUS`]).
+/// Otherwise returns an object with the `share` of the first product and
+/// the first two `products`, each with its `rule` and the SMILES of its
+/// main product as `smiles`.
+fn ambiguity(predicted: &mm_predict::Predicted) -> Json {
+    let Some(first) = predicted
+        .first_product()
+        .filter(|_| predicted.is_ambiguous(Share::AMBIGUOUS))
+    else {
+        return Json::Null;
+    };
+    let products = predicted.products().take(2).map(|prediction| {
+        let main = prediction
+            .reaction
+            .products()
+            .first()
+            .map(|product| product.canonical_smiles());
+        Json::object([("rule", prediction.rule.into()), ("smiles", main.into())])
+    });
+    Json::object([
+        ("share", first.share.value().into()),
+        ("products", Json::array(products)),
+    ])
+}
+
 /// Predicts the products of the molecules of `molecules` with the reagents
 /// of `reagents`, in a flask with the conditions `conditions`. The
 /// molecules and the reagents have one SMILES on each line. Text after the
@@ -117,6 +143,9 @@ pub(crate) fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json
 /// molecules in rising order. The shares of each competition sum to 1.
 /// `truncated` is `true` if more than [`MAX_PREDICTIONS`] predictions have
 /// a share of at least `min_share` and only the first are listed.
+/// `ambiguous` is `null`, or, if the first product has a share below
+/// [`Share::AMBIGUOUS`], its `share` and the first two `products`, each
+/// with its `rule` and `smiles`.
 /// `unmet` lists each rule that matches the molecules but needs a reagent
 /// or a condition that the flask does not have: its `rule`, its `needs` as
 /// text, the names of the missing `conditions`, and `asReagents`, the
@@ -182,6 +211,7 @@ pub fn prediction(
             })),
         ),
         ("truncated", (predictions.len() > MAX_PREDICTIONS).into()),
+        ("ambiguous", ambiguity(&predicted)),
         (
             "unmet",
             Json::array(predicted.unmet.iter().map(|unmet| {
@@ -360,6 +390,22 @@ mod tests {
     }
 
     #[test]
+    fn an_ambiguous_flask_names_its_first_two_products() {
+        let report = prediction(
+            "COc1ccc(NC(C)=O)cc1\nO[N+](=O)[O-]",
+            "OS(=O)(=O)O",
+            &[],
+            share(0.01),
+        )
+        .to_string();
+        assert!(report.contains(r#""ambiguous":{"share":0.5"#), "{report}");
+        let named = report.matches(r#"{"rule":"aromatic nitration","smiles":"#);
+        assert_eq!(named.count(), 2, "{report}");
+        let clear = prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.01));
+        assert!(clear.to_string().contains(r#""ambiguous":null"#), "{clear}");
+    }
+
+    #[test]
     fn a_bad_reagent_is_an_error_of_the_reagents() {
         let report = prediction("CCO", "C(", &[], share(0.01)).to_string();
         assert!(report.contains(r#""part":"reagents""#), "{report}");
@@ -380,8 +426,9 @@ mod tests {
         let molecules = "NC\nNCC\nNCCC\nNCCCC\nNCCCCC\n\
                          OC(=O)C\nOC(=O)CC\nOC(=O)CCC\nOC(=O)CCCC\nOC(=O)CCCCC";
         let report = prediction(molecules, "CCN=C=NCCCN(C)C", &[], Share::ZERO).to_string();
+        // Each prediction has one competition. No other object has one.
         assert_eq!(
-            report.matches(r#""share":"#).count(),
+            report.matches(r#""competition":"#).count(),
             MAX_PREDICTIONS,
             "{report}"
         );
