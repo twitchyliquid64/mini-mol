@@ -43,13 +43,16 @@ Other notes:
 `CLAUDE.md` has the hard rules. The ones that agents most often break:
 
 - Comments and doc comments are in Simplified Technical English.
-- While you work, run only the tests of the crate you change, or one
-  test by name (`cargo test -p mm-core canon`). Do not run the tests of
-  the whole workspace while you work: they take about 5 minutes.
-- Before each commit, run these three commands, in this order:
-  `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, and
-  `cargo test --workspace`. This is the only time to run the tests of
-  the whole workspace.
+- Never run `cargo test --workspace`. The tests of the whole workspace
+  take about an hour. CI runs them on each push.
+- Run only the tests that the change affects: select them by name or
+  by test file (`cargo test -p mm-core canon`). Run the tests of a
+  whole crate only if the change affects all of it.
+- Before each commit, run these three, in this order:
+  `cargo fmt --all`,
+  `cargo clippy --all-targets --all-features -- -D warnings`, and the
+  affected tests. CI uses `--all-features`, so also run the tests of a
+  feature that the change affects with that feature.
 - Use Conventional Commits. Commit each step separately, on
   `main`. Push at the end of the session.
 - Errors are `thiserror` enums. No `unwrap()` outside tests.
@@ -199,7 +202,7 @@ README examples run as doctests of `mm-bio`.
 ### Definition of done
 
 - Every step is committed. Each commit passed `cargo fmt --all`,
-  clippy and `cargo test --workspace`.
+  clippy and the tests that the change affects.
 - The acceptance tests of the plan exist and pass.
 - The plan has a "What was checked" section, with the numbers from
   any one-off check.
