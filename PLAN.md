@@ -2,11 +2,12 @@
 
 This file records the guidance that applies to any large piece of work
 in mini-mol, the active plan, and the notes on work that is not
-started yet. There is one active plan, below: "Wildcard atoms and
-attachment points".
+started yet. There is one active plan, below: "Precision-first
+reaction prediction, and a refactor of `mm-predict`".
 
-A second plan is ready to execute and is after the active plan:
-"Precision-first reaction prediction, and a refactor of `mm-predict`".
+The plan "Wildcard atoms and attachment points" is paused. Its step 1
+is done and its steps 2 to 10 are not started. Do not work on it unless
+the user asks.
 
 The done plans are in `docs/plans/` and in git history. Their decision
 records explain why the code is shaped as it is. Read the relevant part
@@ -228,12 +229,13 @@ README examples run as doctests of `mm-bio`.
 
 ---
 
-## Active plan: wildcard atoms and attachment points
+## Paused plan: wildcard atoms and attachment points
 
-Status: design agreed on 2026-12-15. Step 1 is done. This is decision D11
-of `docs/reactions.md`. It starts after step 3 of the prediction plan,
-and its step 1 goes before step 4 of that plan, because it changes
-`Atom` for every crate.
+Status: design agreed on 2026-12-15. This is decision D11 of
+`docs/reactions.md`. Step 1 is done (commit `115baaf`). Steps 2 to 10 are
+not started: checked on 2026-12-20, `mm-parse` still refuses `*` in
+SMILES, and there is no crate `mm-fragment`. The work on `mm-predict`
+came first.
 
 ### Goal
 
@@ -393,10 +395,10 @@ on wildcards. It is not a step of this plan.
 
 ---
 
-## Plan: precision-first reaction prediction, and a refactor of `mm-predict`
+## Active plan: precision-first reaction prediction, and a refactor of `mm-predict`
 
-This plan is ready to execute. It is separate from the active plan above
-and does not depend on it. It was written on 2026-12-20 from the results
+This plan is ready to execute. It does not depend on the paused plan
+above. It was written on 2026-12-20 from the results
 on the USPTO reactions that no rule selects (see `docs/validation.md`).
 
 Goal: a prediction that the model states must be right most of the time. A
@@ -578,7 +580,7 @@ items.
 Two plans continue this work. "Reaction prediction (`mm-predict`)", in
 `docs/plans/reaction-prediction.md`, covers prediction and the cost of
 a route step.
-"Wildcard atoms and attachment points" covers wildcard atoms, Murcko
+"Wildcard atoms and attachment points" (paused) covers wildcard atoms, Murcko
 scaffolds, BRICS and RECAP fragmentation, R-group decomposition, and
 the replacement of a core with the side chains returned. The second
 plan also records the fix for hypervalent halogens, which is separate
