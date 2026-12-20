@@ -175,3 +175,27 @@ fn each_reactant_of_each_prediction_is_a_molecule_of_the_flask() {
     let failures: Vec<String> = school.chain(inorganic).collect();
     assert!(failures.is_empty(), "{failures:?}");
 }
+
+/// Returns the first prediction of the molecules `inputs`.
+fn first(inputs: &str) -> Prediction {
+    run(inputs, &[]).predictions.into_iter().next().unwrap()
+}
+
+#[test]
+fn a_neutralisation_comes_before_an_sn2_reaction() {
+    let found = first("[Na+].[OH-] CC(=O)O CCBr");
+    assert_eq!(found.rule, "neutralisation");
+    assert!(found.share.value() > 0.99, "{}", found.share);
+}
+
+#[test]
+fn a_halogen_displacement_comes_before_an_addition_to_an_alkene() {
+    assert_eq!(first("ClCl [K+].[Br-] C=C").rule, "halogen displacement");
+}
+
+#[test]
+fn an_acid_neutralises_a_dissolved_base_before_it_dissolves_a_metal() {
+    let found = first("[Zn] Cl [Na+].[OH-]");
+    assert_eq!(found.rule, "neutralisation");
+    assert!(found.share.value() > 0.99, "{}", found.share);
+}

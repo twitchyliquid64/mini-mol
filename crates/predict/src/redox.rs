@@ -12,12 +12,14 @@
 //!
 //! A reaction in water has two terms. [`Factor::CellPotential`] is the
 //! log₁₀ of the fraction that reacts at equilibrium, from
-//! log₁₀ K = n ΔE° / 0.05916. [`Factor::IonicReaction`] has the fixed value
-//! 0. The reaction of a metal with oxygen has only
-//! [`Factor::NoRateModel`].
+//! log₁₀ K = n ΔE° / 0.05916. The fixed term is
+//! [`Factor::SurfaceReaction`] (+4) if a reactant is a solid, such as a
+//! metal, and [`Factor::IonicReaction`] (+8) if not. The reaction of a
+//! metal with oxygen has only [`Factor::NoRateModel`].
 //!
 //! [`Factor::CellPotential`]: crate::Factor::CellPotential
 //! [`Factor::IonicReaction`]: crate::Factor::IonicReaction
+//! [`Factor::SurfaceReaction`]: crate::Factor::SurfaceReaction
 //! [`Factor::NoRateModel`]: crate::Factor::NoRateModel
 //!
 //! # Fixed choices
@@ -117,7 +119,12 @@ fn hydrogen_displacement(
             acid.conjugate_base,
             KNOWN.hydrogen.clone(),
         ],
-        redox_terms(acid.potential, metal.potential(), electrons(metal)),
+        redox_terms(
+            acid.potential,
+            metal.potential(),
+            electrons(metal),
+            &[metal_molecule, source],
+        ),
     )
 }
 
@@ -149,7 +156,12 @@ fn metal_and_acid(flask: &Flask<'_>) -> Vec<Generated> {
                                 KNOWN.nitric_oxide.clone(),
                                 KNOWN.water.clone(),
                             ],
-                            redox_terms(Potential::NITRATE, metal.potential(), electrons(metal)),
+                            redox_terms(
+                                Potential::NITRATE,
+                                metal.potential(),
+                                electrons(metal),
+                                &[metal_molecule, other],
+                            ),
                         )
                     })
                     .flatten();
@@ -230,7 +242,12 @@ fn metal_displacement(flask: &Flask<'_>) -> Vec<Generated> {
                     ]
                     .into_iter()
                     .chain(spectators),
-                    redox_terms(reduced.potential(), metal.potential(), electrons(metal)),
+                    redox_terms(
+                        reduced.potential(),
+                        metal.potential(),
+                        electrons(metal),
+                        &[metal_molecule, salt],
+                    ),
                 )
             })
         })
@@ -305,7 +322,7 @@ fn halogen_displacement(flask: &Flask<'_>) -> Vec<Generated> {
                             [halide.molecule(), dihalogen(element)]
                                 .into_iter()
                                 .chain(spectators),
-                            redox_terms(oxidant, oxidised, 1),
+                            redox_terms(oxidant, oxidised, 1, &[halogen_molecule, salt]),
                         )
                     })
                     .flatten()

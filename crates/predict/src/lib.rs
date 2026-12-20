@@ -91,9 +91,17 @@
 //! favourable reaction. A reaction that is not favourable has no outcome.
 //! The reaction of an acid with a hydroxide, an oxide, a carbonate or a
 //! sulfite has the term [`Factor::PkaDifference`], calculated in the same
-//! way. Each also has the fixed term [`Factor::IonicReaction`] of 0: a
-//! reaction of ions in water is fast. An incomplete combustion has the
-//! fixed term [`Factor::IncompleteCombustion`] of −1.
+//! way. Each also has a fixed term for a fast reaction in water:
+//! [`Factor::IonicReaction`] of +8 if no reactant is a solid, and
+//! [`Factor::SurfaceReaction`] of +4 if a reactant is a solid, such as a
+//! metal or calcium carbonate. Ions in water combine about 10 orders of
+//! magnitude faster than the reference reactions of the templates, and the
+//! area of a solid limits the rate of its reaction. So a neutralisation
+//! comes before an SN2 reaction, and an acid neutralises a dissolved base
+//! before it dissolves a metal. The two values are assumptions, and they
+//! are not fitted. A combustion and the reaction of a metal with oxygen
+//! have [`Factor::NoRateModel`]. An incomplete combustion has the fixed
+//! term [`Factor::IncompleteCombustion`] of −1.
 //!
 //! An acid for these rules has a pKa below 5. It can be a molecule, such
 //! as `Cl`, or a hydrogen ion and an anion, such as `[H+].[Cl-]`. A strong
@@ -158,7 +166,7 @@
 //!
 //! The generator rules "neutralisation", "acid and carbonate" and "acid
 //! and sulfite" give the reaction of an acid with a pKa below 5 and a
-//! salt as a balanced equation, with a score near 0. The proton-transfer
+//! salt as a balanced equation, with a score near +8 or +4. The proton-transfer
 //! rules give the same flask one hydrogen at a time, with the fixed term
 //! of −10. So the reaction of the generator rule is first. The
 //! proton-transfer rules still give the reactions that the generator

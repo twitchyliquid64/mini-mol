@@ -621,7 +621,9 @@ export interface Predicted {
      * `"no rate model"` with the value 0. A redox reaction in water has
      * the term `"cell potential"`, and a precipitation has the term
      * `"solubility"`. Each is the log10 of the fraction that reacts at
-     * equilibrium.
+     * equilibrium. A reaction in water also has a fixed term:
+     * `"ionic reaction"` (+8) if no reactant is a solid, or
+     * `"surface reaction"` (+4) if a reactant is a solid, such as a metal.
      */
     score: number;
     /** The terms of the score, for example `{ factor: "steric hindrance", value: -0.78 }`. */

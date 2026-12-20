@@ -22,6 +22,7 @@ use mm_react::{
 use mm_rxn::{MatchedAtom, Outcome};
 
 use crate::rule::RateModel;
+use crate::state::State;
 
 /// One part of the score of a prediction, in units of log₁₀ of a relative
 /// rate.
@@ -140,11 +141,20 @@ pub enum Factor {
     /// s is the molar solubility from the solubility product. The term is
     /// close to 0 for a salt such as AgCl, and −0.69 for PbCl₂.
     Solubility,
-    /// A reaction of ions in water is fast. The term has the fixed value
-    /// 0: the reaction counts as fast as the reference reaction of a
-    /// scored rule. The term states this assumption in the reasons of the
-    /// prediction.
+    /// A reaction of ions in water with no solid reactant is fast. The
+    /// term has the fixed value +8. Ions in water combine at 10⁹ to 10¹¹
+    /// L/(mol·s), and the reference reactions of the templates are about
+    /// 10 orders of magnitude slower. The value is an assumption, and it is
+    /// not fitted. It is above the score of each template outcome of the
+    /// tests, so a neutralisation comes before an SN2 reaction.
     IonicReaction,
+    /// A reaction in water with a solid reactant, such as a metal or
+    /// calcium carbonate, is fast, but the area of the solid limits its
+    /// rate. The term has the fixed value +4: below
+    /// [`Factor::IonicReaction`], so an acid neutralises a dissolved base
+    /// before it dissolves a metal. The value is an assumption, and it is
+    /// not fitted. It does not depend on the form of the solid.
+    SurfaceReaction,
 }
 
 impl Factor {
@@ -174,6 +184,7 @@ impl Factor {
             Factor::CellPotential => "cell potential",
             Factor::Solubility => "solubility",
             Factor::IonicReaction => "ionic reaction",
+            Factor::SurfaceReaction => "surface reaction",
         }
     }
 }
@@ -545,23 +556,53 @@ pub(crate) fn equilibrium_fraction(log_k: f64) -> f64 {
     -(1.0 + 10f64.powf(-log_k / 2.0)).log10()
 }
 
-/// Returns the terms of a redox reaction in water in which the oxidant has
-/// the standard potential `oxidant` and one atom of the reductant, with
-/// the standard potential `reductant`, gives `electrons` electrons.
-pub(crate) fn redox_terms(oxidant: Potential, reductant: Potential, electrons: u32) -> Vec<Term> {
+/// Returns the terms of a redox reaction in water of `reactants`, in which
+/// the oxidant has the standard potential `oxidant` and one atom of the
+/// reductant, with the standard potential `reductant`, gives `electrons`
+/// electrons.
+pub(crate) fn redox_terms(
+    oxidant: Potential,
+    reductant: Potential,
+    electrons: u32,
+    reactants: &[&CheckedMolecule],
+) -> Vec<Term> {
     vec![
         Term {
             factor: Factor::CellPotential,
             value: equilibrium_fraction(oxidant.log_k(reductant, electrons)),
         },
-        IONIC_REACTION,
+        water_term(reactants),
     ]
 }
 
-/// The term of a reaction of ions in water ([`Factor::IonicReaction`]).
+/// Returns the fixed term of a reaction in water of `reactants`:
+/// [`SURFACE_REACTION`] if a reactant is a solid ([`State::of`]), and
+/// [`IONIC_REACTION`] if not.
+pub(crate) fn water_term(reactants: &[&CheckedMolecule]) -> Term {
+    if reactants
+        .iter()
+        .any(|&molecule| State::of(molecule) == Some(State::Solid))
+    {
+        SURFACE_REACTION
+    } else {
+        IONIC_REACTION
+    }
+}
+
+/// The term of a reaction of ions in water with no solid reactant
+/// ([`Factor::IonicReaction`]). The value +8 is an assumption, and it is
+/// not fitted.
 pub(crate) const IONIC_REACTION: Term = Term {
     factor: Factor::IonicReaction,
-    value: 0.0,
+    value: 8.0,
+};
+
+/// The term of a reaction in water with a solid reactant
+/// ([`Factor::SurfaceReaction`]). The value +4 is an assumption, and it is
+/// not fitted.
+pub(crate) const SURFACE_REACTION: Term = Term {
+    factor: Factor::SurfaceReaction,
+    value: 4.0,
 };
 
 /// The term of a rule with no model of its rate ([`Factor::NoRateModel`]).

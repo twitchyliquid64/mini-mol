@@ -320,11 +320,11 @@ mod tests {
         )
         .to_string();
         assert!(
-            report.contains(r#""competitions":[{"molecules":[2,3]},{"molecules":[0,1]}]"#),
+            report.contains(r#""competitions":[{"molecules":[0,1]},{"molecules":[2,3]}]"#),
             "{report}"
         );
         assert!(
-            report.contains(r#""rule":"metal and acid","share":1,"competition":1,"#),
+            report.contains(r#""rule":"metal and acid","share":1,"competition":0,"#),
             "{report}"
         );
     }

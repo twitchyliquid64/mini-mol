@@ -5,7 +5,9 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Condition, Factor, Flask, PredictOptions, Prediction, RuleSet, State, predict};
+use mm_predict::{
+    Condition, Equation, Factor, Flask, PredictOptions, Prediction, RuleSet, State, predict,
+};
 use mm_rxn::Species;
 
 const CASES: &str = include_str!("data/inorganic.tsv");
@@ -194,10 +196,11 @@ fn a_redox_reaction_in_water_has_a_term_from_the_potentials() {
     let prediction = first("[Zn] [Cu+2].[O-]S(=O)(=O)[O-]");
     assert_eq!(
         factors(&prediction),
-        [Factor::CellPotential, Factor::IonicReaction]
+        [Factor::CellPotential, Factor::SurfaceReaction]
     );
-    // ΔE° is 1.1 V, so almost all of the zinc reacts.
-    assert!(prediction.score > -0.001 && prediction.score <= 0.0);
+    // ΔE° is 1.1 V, so almost all of the zinc reacts. The zinc is a solid,
+    // so the fixed term is +4.
+    assert!(prediction.score > 3.999 && prediction.score <= 4.0);
 }
 
 #[test]
@@ -206,7 +209,7 @@ fn a_small_difference_of_potential_gives_a_lower_score() {
     let tin = first(&format!("[Sn] {lead_nitrate}"));
     let zinc = first(&format!("[Zn] {lead_nitrate}"));
     // Tin and lead differ by 0.015 V.
-    assert!(tin.score < -0.1);
+    assert!(tin.score < 4.0 - 0.1);
     assert!(zinc.score > tin.score);
 }
 
@@ -217,10 +220,10 @@ fn a_precipitation_has_a_term_from_the_solubility_product() {
         factors(&silver_chloride),
         [Factor::Solubility, Factor::IonicReaction]
     );
-    assert!(silver_chloride.score > -0.001);
+    assert!(silver_chloride.score > 8.0 - 0.001);
     // PbCl₂ is near the limit for an insoluble salt.
     let lead_chloride = first("[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] [Na+].[Cl-]");
-    assert!(lead_chloride.score < -0.5);
+    assert!(lead_chloride.score < 8.0 - 0.5);
 }
 
 #[test]
@@ -252,4 +255,73 @@ fn a_complete_combustion_has_the_score_0() {
     assert_eq!(predictions[0].score, 0.0);
     assert_eq!(factors(&predictions[1]), [Factor::IncompleteCombustion]);
     assert_eq!(predictions[1].score, -1.0);
+}
+
+/// Returns the molecules of a column, or none for `-`.
+fn optional_molecules(column: &str) -> Vec<CheckedMolecule> {
+    if column == "-" {
+        return Vec::new();
+    }
+    molecules(column)
+}
+
+/// Returns the highest score of a prediction of a template rule in the
+/// flask of `inputs` and `reagents` with the conditions `given`, or `None`
+/// if the flask has no such prediction.
+fn highest_template_score(inputs: &str, reagents: &str, given: &str) -> Option<f64> {
+    let (inputs, reagents) = (molecules(inputs), optional_molecules(reagents));
+    let flask = Flask::new(&inputs, &reagents).meeting(conditions(given));
+    let options = PredictOptions {
+        min_share: mm_predict::Share::ZERO,
+    };
+    predict(&flask, RuleSet::standard(), options)
+        .predictions
+        .iter()
+        .filter(|prediction| prediction.equation == Equation::Partial)
+        .map(|prediction| prediction.score)
+        .reduce(f64::max)
+}
+
+#[test]
+fn each_template_outcome_is_slower_than_a_reaction_of_ions_in_water() {
+    // The fixed term of a reaction of ions in water is `IONIC_REACTION`
+    // (+8) in `score.rs`. Each template outcome must be at least 1 below
+    // it. A fast template outcome, such as phenol with bromine (+6.2), can
+    // be above `SURFACE_REACTION` (+4). The user accepted this on
+    // 2026-12-19.
+    let rows = |table: &'static str| {
+        table
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.is_empty())
+            .map(|line| line.split('\t').collect::<Vec<_>>())
+    };
+    let school =
+        rows(include_str!("data/school.tsv")).map(|row| (row[1], row[2], row[3], row.join("\t")));
+    let cases =
+        rows(include_str!("data/cases.tsv")).map(|row| (row[1], row[2], "-", row.join("\t")));
+    let fast: Vec<String> = school
+        .chain(cases)
+        .filter_map(|(inputs, reagents, given, line)| {
+            let score = highest_template_score(inputs, reagents, given)?;
+            (score >= 8.0 - 1.0).then(|| format!("{score:.2}: {line}"))
+        })
+        .collect();
+    assert!(fast.is_empty(), "\n{}", fast.join("\n"));
+}
+
+#[test]
+fn a_reaction_with_a_solid_reactant_has_the_surface_term() {
+    let fixed = |inputs: &str| {
+        factors(&first(inputs))
+            .into_iter()
+            .filter(|&factor| matches!(factor, Factor::SurfaceReaction | Factor::IonicReaction))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(fixed("[Zn] Cl"), [Factor::SurfaceReaction]);
+    assert_eq!(fixed("[Ca+2].[O-]C(=O)[O-] Cl"), [Factor::SurfaceReaction]);
+    assert_eq!(
+        fixed("[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-]"),
+        [Factor::IonicReaction]
+    );
+    assert_eq!(fixed("[Na+].[OH-] Cl"), [Factor::IonicReaction]);
 }

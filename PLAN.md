@@ -223,7 +223,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: the course of a flask (`mm-predict`)
 
-Status: written on 2026-12-19. Steps 0 and 1 are done. Steps 2 to 7
+Status: written on 2026-12-19. Steps 0 to 2 are done. Steps 3 to 7
 are not started. The four open questions have answers: see "Answers to the
 open questions".
 
@@ -655,6 +655,21 @@ reactions" that this plan closes. Push.
   `min_share` is removed, and the others are numbered again. The
   molecules of a competition are those of the predictions that remain.
   The demo has a new example with two competitions.
+- Step 2 (done). The premise of C4 was wrong: the highest template
+  score in the tests is not hydroxide SN2 (+2.1). Six template outcomes
+  of `school.tsv` and `cases.tsv` are above `SURFACE_REACTION − 1`:
+  phenol and bromine with no catalyst +6.18, the bromination of anisole
+  and of acetanilide with FeBr₃ +4.18 and +4.19, methyl bromide and
+  ethoxide (SN2) +3.60, and sodium borohydride with an aldehyde +3.09
+  and +3.16. All are below `IONIC_REACTION − 1`. On 2026-12-19 the user
+  chose to keep +8 and +4. The guard test checks the template outcomes
+  against `IONIC_REACTION − 1` (+7) only. So a fast template outcome
+  can come before a reaction with a solid reactant. `water_term` is in
+  `score.rs`, beside `redox_terms` and the two constants, and not in
+  `generate.rs`. `mini-mol.d.ts` has no list of factor names: the doc
+  comment of `score` names the two new terms. The tests of the CLI and
+  wasm with two competitions changed their order: zinc and hydrochloric
+  acid (+4) now come before the combustion (0).
 
 ### What was checked
 

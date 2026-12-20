@@ -9,7 +9,7 @@
 //! # Score
 //!
 //! A precipitation has the term [`Factor::Solubility`] for each solid, and
-//! the fixed term [`Factor::IonicReaction`].
+//! the fixed term [`Factor::IonicReaction`]: the two salts are in water.
 //!
 //! # Limits
 //!
@@ -33,7 +33,7 @@ use crate::acid::{ACID_LIMIT, acid_below, hydrogen_ion, is_strong_acid_anion};
 use crate::generate::{distinct, generated, is_water, salt, salt_ions};
 use crate::predict::Flask;
 use crate::rule::{Generated, Generator, Requirements, Rule};
-use crate::score::{Factor, IONIC_REACTION, Term};
+use crate::score::{Factor, Term, water_term};
 
 /// Returns the precipitation rule.
 pub(crate) fn rules() -> impl Iterator<Item = Rule> {
@@ -150,7 +150,7 @@ fn precipitate(first: &Salt<'_>, second: &Salt<'_>) -> Option<Generated> {
             factor: Factor::Solubility,
             value: (1.0 - product.molar_solubility() / INSOLUBLE_BELOW).log10(),
         })
-        .chain([IONIC_REACTION])
+        .chain([water_term(&[first.molecule, second.molecule])])
         .collect();
     generated(&[first.molecule, second.molecule], products, terms)
 }
