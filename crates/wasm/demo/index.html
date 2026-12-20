@@ -2799,15 +2799,26 @@ const predictPart = (() => {
         ...(prediction.balanced ? [h("p", { class: "equation" }, prediction.equation)] : []),
         h("div", { class: "terms" }, h("span", null, `score ${withSign(prediction.score)}:`), ...terms));
     };
+    // The predictions that form a product come first. The equilibria of an
+    // acid and a base follow under their own heading.
+    const cards = (predictions) => {
+      const equilibria = predictions.filter((prediction) => prediction.equilibrium);
+      return [
+        ...predictions.filter((prediction) => !prediction.equilibrium).map(card),
+        ...(equilibria.length
+          ? [h("h4", { class: "competition" }, "equilibria of an acid and a base: not a product"), ...equilibria.map(card)]
+          : []),
+      ];
+    };
     // With more than one competition, a heading names the molecules of each,
     // and its predictions follow it.
     const given = lines(molecules);
     const blocks = r.competitions.length > 1
       ? r.competitions.flatMap((competition, index) => [
           h("h4", { class: "competition" }, `competition ${index + 1}: ${competition.molecules.map((m) => given[m].split(/\s+/)[0]).join(" + ")}`),
-          ...r.predictions.filter((prediction) => prediction.competition === index).map(card),
+          ...cards(r.predictions.filter((prediction) => prediction.competition === index)),
         ])
-      : r.predictions.map(card);
+      : cards(r.predictions);
     $("predict-results").replaceChildren(...blocks);
   }
 

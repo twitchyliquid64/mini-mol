@@ -653,7 +653,10 @@ export interface FlaskCourse {
 
 /** The predicted products of a flask. */
 export interface Predicted {
-  /** At most 20 predictions, the highest score first. */
+  /**
+   * At most 20 predictions: the predictions that form a product, the
+   * highest score first, and then the equilibria of an acid and a base.
+   */
   predictions: {
     /** The name of the rule, for example `amide coupling`. */
     rule: string;
@@ -696,6 +699,12 @@ export interface Predicted {
      * the main products, and each coefficient is 1.
      */
     balanced: boolean;
+    /**
+     * Whether the reaction is an equilibrium of an acid and a base: a
+     * proton transfer, a neutralisation, or an acid and a carbonate. It
+     * moves hydrogen ions and is not the product of the flask.
+     */
+    equilibrium: boolean;
     /**
      * The reaction as text, for example
      * `2 [Na](s) + 2 O(l) -> 2 [Na+](aq) + 2 [OH-](aq) + [H][H](g)`.

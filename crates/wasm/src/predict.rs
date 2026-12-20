@@ -83,6 +83,7 @@ pub(crate) fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json
         ("reactants", Json::array(reactants)),
         ("products", Json::array(products)),
         ("balanced", balanced.into()),
+        ("equilibrium", prediction.is_equilibrium().into()),
         ("equation", prediction.equation_text().into()),
         ("reaction", prediction.reaction.to_canonical_smiles().into()),
         ("scheme", scheme.into()),
@@ -96,14 +97,17 @@ pub(crate) fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json
 ///
 /// The return value is a JSON object. If `ok` is `true`, `predictions`
 /// lists at most [`MAX_PREDICTIONS`] predictions with a share of at least
-/// `min_share`, the highest score first. Each has the `rule`, the `share`
+/// `min_share`: the predictions that form a product, the highest score
+/// first, and then the equilibria of an acid and a base
+/// ([`mm_predict::Prediction::is_equilibrium`]). Each has the `rule`, the `share`
 /// from 0 to 1 inside its competition, the index of its `competition` in
 /// `competitions`, the `score` (an estimate of the log₁₀ of the relative
 /// rate), the `terms` of the score (each a `factor` and a `value`), the
 /// `reactants` and the `products` (the canonical SMILES, the
 /// `coefficient` and the `state` of each, `"s"`, `"l"`, `"g"`, `"aq"` or
 /// `null`, and for a product a drawing), `balanced` (`true` if the
-/// reaction is a balanced equation, which a generator rule gives), the
+/// reaction is a balanced equation, which a generator rule gives),
+/// `equilibrium` (`true` for an equilibrium of an acid and a base), the
 /// `equation` as text, the `reaction` SMILES with atom maps, and a
 /// `scheme`: a drawing of the reaction. The scheme of a balanced equation
 /// has the state after each species.
@@ -144,7 +148,13 @@ pub fn prediction(
     };
     let flask = Flask::new(&molecules, &reagents).meeting(conditions.iter().copied());
     let predicted = predict(&flask, RuleSet::standard(), PredictOptions { min_share });
-    let predictions = &predicted.predictions;
+    // The predictions that form a product come first, and the equilibria
+    // follow. The partition keeps the order inside each group.
+    let (equilibria, products): (Vec<&Prediction>, Vec<&Prediction>) = predicted
+        .predictions
+        .iter()
+        .partition(|prediction| prediction.is_equilibrium());
+    let predictions: Vec<&Prediction> = products.into_iter().chain(equilibria).collect();
     // The drawing has no background, so the page background is visible
     // behind it.
     let style = SvgStyle {
@@ -325,6 +335,26 @@ mod tests {
         );
         assert!(
             report.contains(r#""rule":"metal and acid","share":1,"competition":0,"#),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn the_equilibria_follow_the_products_and_are_marked() {
+        let report = prediction("CC(=O)O\nNCC", "CCN=C=NCCCN(C)C", &[], share(0.0)).to_string();
+        let coupling = report
+            .find(r#""rule":"amide coupling""#)
+            .expect("the report has the amide coupling");
+        let transfer = report
+            .find(r#""rule":"proton transfer""#)
+            .expect("the report has the proton transfer");
+        assert!(coupling < transfer, "{report}");
+        assert!(
+            report.contains(r#""balanced":false,"equilibrium":true,"#),
+            "{report}"
+        );
+        assert!(
+            report.contains(r#""balanced":false,"equilibrium":false,"#),
             "{report}"
         );
     }

@@ -481,23 +481,29 @@ fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
 
 /// Returns the number of predictions, and then one block for each.
 ///
-/// If the predictions are in more than one competition, a line that names
-/// the molecules of each competition comes before its predictions, and the
-/// predictions are numbered inside each competition. `inputs` are the
-/// SMILES of the molecules of the flask.
+/// The predictions that form a product come first. The equilibria of an
+/// acid and a base ([`Prediction::is_equilibrium`]) follow under the line
+/// `equilibria:`. If each prediction is an equilibrium, a line after the
+/// number says that the flask has no product. If the predictions are in
+/// more than one competition, a line that names the molecules of each
+/// competition comes before its predictions, and the predictions are
+/// numbered inside each competition. `inputs` are the SMILES of the
+/// molecules of the flask.
 fn describe_predictions(found: &Predicted, inputs: &[String]) -> String {
     let header = match found.predictions.len() {
         0 => "no predictions".to_owned(),
         1 => "1 prediction".to_owned(),
         n => format!("{n} predictions"),
     };
+    let header = if !found.is_empty() && found.first_product().is_none() {
+        header
+            + "
+no product: each prediction is an equilibrium of an acid and a base"
+    } else {
+        header
+    };
     let blocks: String = match found.competitions.as_slice() {
-        [] | [_] => found
-            .predictions
-            .iter()
-            .enumerate()
-            .map(|(index, prediction)| describe_prediction(index + 1, prediction))
-            .collect(),
+        [] | [_] => describe_list(&found.predictions),
         competitions => competitions
             .iter()
             .enumerate()
@@ -507,13 +513,12 @@ fn describe_predictions(found: &Predicted, inputs: &[String]) -> String {
                     .iter()
                     .map(|&index| inputs[index].as_str())
                     .collect();
-                let blocks: String = found
-                    .predictions
-                    .iter()
-                    .filter(|prediction| prediction.competition == number)
-                    .enumerate()
-                    .map(|(index, prediction)| describe_prediction(index + 1, prediction))
-                    .collect();
+                let blocks = describe_list(
+                    found
+                        .predictions
+                        .iter()
+                        .filter(|prediction| prediction.competition == number),
+                );
                 format!(
                     "competition {}: {}
 {blocks}",
@@ -524,6 +529,28 @@ fn describe_predictions(found: &Predicted, inputs: &[String]) -> String {
             .collect(),
     };
     header + "\n" + &blocks
+}
+
+/// Returns the blocks of `predictions`, numbered from 1. The predictions
+/// that form a product come first, in their order. The equilibria follow
+/// under the line `equilibria:`.
+fn describe_list<'a>(predictions: impl IntoIterator<Item = &'a Prediction>) -> String {
+    let (equilibria, products): (Vec<&Prediction>, Vec<&Prediction>) = predictions
+        .into_iter()
+        .partition(|prediction| prediction.is_equilibrium());
+    products
+        .iter()
+        .chain(&equilibria)
+        .enumerate()
+        .map(|(index, prediction)| {
+            let heading = if index == products.len() {
+                "equilibria:\n"
+            } else {
+                ""
+            };
+            heading.to_owned() + &describe_prediction(index + 1, prediction)
+        })
+        .collect()
 }
 
 /// Returns the block of one prediction with the number `number`: its share,
@@ -752,6 +779,22 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    #[test]
+    fn the_equilibria_follow_the_products_under_their_own_line() {
+        let inputs = ["CC(=O)O".to_owned(), "NCC".to_owned()];
+        let text = predicted(&predict_args(&inputs, &[EDC.to_owned()], Share::ZERO)).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines[1].contains("amide coupling"), "{text}");
+        assert_eq!(lines[3], "equilibria:", "{text}");
+        assert!(
+            lines[4].starts_with("2  ") && lines[4].contains("proton transfer"),
+            "{text}"
+        );
+        let inputs = ["CC(=O)O".to_owned(), "CCN(CC)CC".to_owned()];
+        let text = predicted(&predict_args(&inputs, &[], Share::ZERO)).unwrap();
+        assert!(text.starts_with("1 prediction\nno product:"), "{text}");
     }
 
     #[test]

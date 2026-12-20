@@ -561,20 +561,21 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
     assert_eq!(found, COVERAGE);
 }
 
-/// The class of the first prediction of a flask.
+/// The class of the first product of a flask: its first prediction that
+/// is not an equilibrium.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Class {
-    /// The flask has no prediction.
+    /// The flask has no prediction, or only equilibria.
     None,
-    /// The first prediction has the recorded product.
+    /// The first product is the recorded product.
     Right,
-    /// The first prediction does not have the recorded product, but a
-    /// prediction of the flask with the main product of the first
-    /// prediction added has it. The record is a longer reaction, and the
-    /// first prediction is its first step.
+    /// The first product is not the recorded product, but a prediction of
+    /// the flask with the main product of the first product added has it.
+    /// The record is a longer reaction, and the first product is its first
+    /// step.
     FirstStep,
-    /// The first prediction does not have the recorded product, and is not
-    /// a first step.
+    /// The first product is not the recorded product, and is not a first
+    /// step.
     Wrong,
 }
 
@@ -603,10 +604,10 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 620,
+    none: 695,
     right: 192,
-    first_step: 14,
-    wrong: 174,
+    first_step: 12,
+    wrong: 101,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
@@ -625,7 +626,6 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("SN2 substitution", 4, 0, 8),
     ("Suzuki coupling", 3, 0, 2),
     ("Williamson ether synthesis", 11, 0, 2),
-    ("acid and carbonate", 0, 0, 1),
     ("addition of HCl", 0, 0, 2),
     ("alkene hydrogenation", 0, 0, 3),
     ("alkyl halide from an alcohol and HX", 0, 0, 1),
@@ -641,11 +641,9 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("ester reduction", 4, 1, 0),
     ("halogen addition", 0, 0, 1),
     ("imine formation", 6, 0, 16),
-    ("neutralisation", 0, 0, 2),
     ("nitro reduction", 3, 0, 0),
     ("oxidation to a ketone", 2, 0, 0),
     ("oxidation to an aldehyde", 2, 0, 0),
-    ("proton transfer", 0, 2, 70),
     ("reductive amination", 6, 0, 0),
     ("sulfonamide formation", 13, 0, 2),
 ];
@@ -659,24 +657,24 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2486,
+    none: 2730,
     right: 793,
-    first_step: 46,
-    wrong: 673,
+    first_step: 44,
+    wrong: 431,
 };
 
 /// The result of one row: its class, and the first prediction if there is
 /// one.
 type Classified = (Class, Option<Prediction>);
 
-/// Returns the class of the first prediction of `row`, and that
-/// prediction.
+/// Returns the class of the first product of `row`
+/// ([`Predicted::first_product`](mm_predict::Predicted::first_product)),
+/// and that prediction. An equilibrium is not a claim.
 fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Classified {
     let flask = Flask::new(&row.molecules, &row.reagents);
     let first = predict(&flask, rules, PredictOptions::default())
-        .predictions
-        .into_iter()
-        .next();
+        .first_product()
+        .cloned();
     let class = match &first {
         None => Class::None,
         Some(first) if first.has_product(&row.product) => Class::Right,

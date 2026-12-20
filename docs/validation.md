@@ -490,3 +490,12 @@ number of claims.
   first step 46, wrong 673 (was 719), precision 0.555 (was 0.524). Of the
   14 first steps, 4 are Boc deprotections, 3 ester hydrolyses and 2 proton
   transfers.
+- **Equilibria are not products** (2026-12-20). The precision test uses
+  `Predicted::first_product`, the first prediction that is not a proton
+  transfer, a neutralisation or an acid and a carbonate
+  (`EQUILIBRIUM_RULES`). An equilibrium is not a claim.
+  `uspto_unselected.tsv`: no product 695 (was 620), right 192, first step
+  12 (was 14), wrong 101 (was 174), precision 0.669 (was 0.542).
+  Held-out: no product 2730 (was 2486), right 793, first step 44 (was
+  46), wrong 431 (was 673), precision 0.660 (was 0.555). No right claim
+  is lost. Two first steps were proton transfers.

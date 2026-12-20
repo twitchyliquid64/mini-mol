@@ -270,8 +270,8 @@ pub use course::{
 };
 pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
 pub use predict::{
-    Competition, Equation, Flask, PredictOptions, Predicted, Prediction, ReactantReagent,
-    UnmetRule, predict,
+    Competition, EQUILIBRIUM_RULES, Equation, Flask, PredictOptions, Predicted, Prediction,
+    ReactantReagent, UnmetRule, predict,
 };
 pub use rule::{
     Condition, Generated, Generator, Need, RateModel, Requirements, Rule, RuleError, Template,

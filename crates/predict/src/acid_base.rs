@@ -61,15 +61,17 @@ const CARBONIC_ACID_PKA: f64 = 6.35;
 /// read on 2026-12-19), the row "sulfurous".
 const SULFUROUS_ACID_PKA: f64 = 1.80;
 
+/// The name of the rule of an acid and a hydroxide or an oxide.
+pub(crate) const NEUTRALISATION: &str = "neutralisation";
+
+/// The name of the rule of an acid and a carbonate or a hydrogen carbonate.
+pub(crate) const ACID_AND_CARBONATE: &str = "acid and carbonate";
+
 /// Returns the acid-base rules.
 pub(crate) fn rules() -> impl Iterator<Item = Rule> {
     [
-        Generator::new("neutralisation", Requirements::none(), neutralisation),
-        Generator::new(
-            "acid and carbonate",
-            Requirements::none(),
-            acid_and_carbonate,
-        ),
+        Generator::new(NEUTRALISATION, Requirements::none(), neutralisation),
+        Generator::new(ACID_AND_CARBONATE, Requirements::none(), acid_and_carbonate),
         Generator::new("acid and sulfite", Requirements::none(), acid_and_sulfite),
     ]
     .into_iter()

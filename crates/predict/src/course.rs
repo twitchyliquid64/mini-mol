@@ -388,7 +388,7 @@ fn round(
         .predictions
         .iter()
         .map(|prediction| {
-            if is_equilibrium(prediction) {
+            if is_fast_equilibrium(prediction) {
                 0.0
             } else {
                 prediction.share.value()
@@ -505,8 +505,10 @@ fn round(
 
 /// Returns `true` if `prediction` is a fast equilibrium: it has the term
 /// [`Factor::FastEquilibrium`], as a proton transfer or an imine formation
-/// has.
-fn is_equilibrium(prediction: &Prediction) -> bool {
+/// has. This is not [`Prediction::is_equilibrium`]: a neutralisation is
+/// not a fast equilibrium and runs in a course, and an imine formation is
+/// a fast equilibrium but forms a product.
+fn is_fast_equilibrium(prediction: &Prediction) -> bool {
     prediction
         .terms
         .iter()

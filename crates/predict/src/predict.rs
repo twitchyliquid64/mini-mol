@@ -8,6 +8,8 @@ use mm_core::{AtomId, CheckedMolecule};
 use mm_react::{Conditions, ReagentRole, Temperature, reagent};
 use mm_rxn::{Outcome, Reaction, Species};
 
+use crate::acid_base::{ACID_AND_CARBONATE, NEUTRALISATION};
+use crate::proton::PROTON_TRANSFER;
 use crate::rule::{Condition, Generator, Need, RateModel, Rule, Template};
 use crate::rules::RuleSet;
 use crate::score::{Factor, Perceived, Term, temperature_term, terms};
@@ -121,7 +123,21 @@ pub struct Prediction {
     pub log_k: Option<f64>,
 }
 
+/// The names of the rules whose reactions are equilibria of an acid and a
+/// base: the proton transfer, the neutralisation, and an acid with a
+/// carbonate. Such a reaction moves hydrogen ions. A work-up reverses it,
+/// so it is not the product that a flask is for.
+/// [`Prediction::is_equilibrium`] uses this list.
+pub const EQUILIBRIUM_RULES: &[&str] = &[PROTON_TRANSFER, NEUTRALISATION, ACID_AND_CARBONATE];
+
 impl Prediction {
+    /// Returns `true` if the rule of the prediction is in
+    /// [`EQUILIBRIUM_RULES`]: the reaction is an equilibrium of an acid and
+    /// a base, and not a product.
+    pub fn is_equilibrium(&self) -> bool {
+        EQUILIBRIUM_RULES.contains(&self.rule)
+    }
+
     /// Returns `true` if a product of the reaction is `product`. The
     /// comparison ignores stereo, because most rules do not predict
     /// stereoselectivity.
@@ -251,6 +267,27 @@ impl Predicted {
     /// Returns `true` if there are no predictions.
     pub fn is_empty(&self) -> bool {
         self.predictions.is_empty()
+    }
+
+    /// Returns the first prediction that is not an equilibrium
+    /// ([`Prediction::is_equilibrium`]), or `None` if each prediction is an
+    /// equilibrium. This is the product that the model claims for the
+    /// flask.
+    ///
+    /// ```
+    /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
+    ///
+    /// // Triethylamine takes the hydrogen of acetic acid. No other rule
+    /// // applies, so the flask has no product.
+    /// let molecules = ["CC(=O)O", "CCN(CC)CC"].map(|input| mm_parse::smiles::molecule(input).unwrap());
+    /// let found = predict(&Flask::new(&molecules, &[]), RuleSet::standard(), PredictOptions::default());
+    /// assert_eq!(found.predictions[0].rule, "proton transfer");
+    /// assert!(found.first_product().is_none());
+    /// ```
+    pub fn first_product(&self) -> Option<&Prediction> {
+        self.predictions
+            .iter()
+            .find(|prediction| !prediction.is_equilibrium())
     }
 }
 
