@@ -274,8 +274,8 @@ pub use predict::{
     ReactantReagent, UnmetRule, predict,
 };
 pub use rule::{
-    Condition, Generated, Generator, Need, RateModel, Requirements, Rule, RuleError, Template,
-    UnknownCondition,
+    Condition, Generated, Generator, Kinetics, Need, RateModel, Requirements, Rule, RuleError,
+    Template, UnknownCondition,
 };
 pub use rules::RuleSet;
 pub use score::{Factor, Term};

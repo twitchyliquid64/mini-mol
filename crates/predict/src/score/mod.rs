@@ -156,7 +156,8 @@ pub enum Factor {
     ReferenceRate,
     /// The temperature of the flask: E / (R ln 10) × (1/T₀ − 1/T), the
     /// change of the log₁₀ of a rate with the activation energy E
-    /// ([`RateModel::activation_energy`]) between T₀ = 25 °C and the
+    /// ([`Kinetics::activation_energy`](crate::Kinetics::activation_energy))
+    /// between T₀ = 25 °C and the
     /// temperature T of the flask. T is 0 °C for a cold flask and 80 °C for
     /// a heated flask. A flask at room temperature does not have this
     /// term. Only a template outcome has it.
@@ -478,7 +479,7 @@ pub(crate) fn temperature_term(model: RateModel, temperature: Temperature) -> Op
     };
     Some(Term {
         factor: Factor::Temperature,
-        value: model.activation_energy() / R_LN_10 * (1.0 / ROOM - 1.0 / kelvin),
+        value: crate::Kinetics::activation_energy(model) / R_LN_10 * (1.0 / ROOM - 1.0 / kelvin),
     })
 }
 

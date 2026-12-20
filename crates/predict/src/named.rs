@@ -6,7 +6,7 @@
 use mm_react::{CatalystMetal, HydrideStrength, OxidantKind, ReductantKind, Strength};
 use mm_rxn::{CentreChange, Transform};
 
-use crate::rule::{Condition, Need, RateModel, Requirements, Template};
+use crate::rule::{Condition, Kinetics, Need, RateModel, Requirements, Template};
 
 /// The name of the imine formation, which is an equilibrium
 /// ([`EQUILIBRIUM_RULES`](crate::EQUILIBRIUM_RULES)).
@@ -115,19 +115,12 @@ pub struct NamedReaction {
     pub needs_conditions: &'static [Condition],
     /// The rate model of the forward rule: the terms of its score.
     pub rate: RateModel,
-    /// The rate of the forward rule on its reference sites: the log₁₀ of
-    /// the rate constant at 25 °C, relative to 10⁻³ L/(mol·s). The value 0
-    /// is the rate constant of a typical SN2 reaction of an amine with a
-    /// primary alkyl bromide. A rule with no value in the table also has 0.
-    /// Each value that is not 0 has its source beside it in the table. The
-    /// values are orders of magnitude from the literature. They are not
-    /// fitted.
-    pub reference_rate: f64,
-    /// The log₁₀ of the equilibrium constant of the reaction, for amounts
-    /// in moles in one litre, or `None` for a reaction that goes to
-    /// completion. [`course`](crate::course) stops a reaction with a
-    /// constant at its equilibrium.
-    pub log_k: Option<f64>,
+    /// The rate of the forward rule on its reference sites and the
+    /// equilibrium constant of its reaction. A rule with no reference rate
+    /// in the table has 0. Each reference rate that is not 0 has its source
+    /// beside it in the table. The values are orders of magnitude from the
+    /// literature. They are not fitted.
+    pub kinetics: Kinetics,
     /// The changes of chirality that the forward templates do not state:
     /// the class of an atom and its change. An SN2 substitution inverts its
     /// carbon, and a substitution through a carbocation removes the
@@ -153,8 +146,7 @@ impl NamedReaction {
             needs: &[],
             needs_conditions: &[],
             rate,
-            reference_rate: 0.0,
-            log_k: None,
+            kinetics: Kinetics::NONE,
             centres: &[],
             reagents: &[],
             conditions: "",
@@ -182,19 +174,26 @@ impl NamedReaction {
         }
     }
 
-    /// Returns the reaction with the reference rate `reference_rate`.
+    /// Returns the reaction with the reference rate `reference_rate`
+    /// ([`Kinetics::reference_rate`]).
     pub const fn reference_rate(self, reference_rate: f64) -> NamedReaction {
         NamedReaction {
-            reference_rate,
+            kinetics: Kinetics {
+                reference_rate,
+                ..self.kinetics
+            },
             ..self
         }
     }
 
     /// Returns the reaction with the log₁₀ of its equilibrium constant
-    /// `log_k`.
+    /// `log_k` ([`Kinetics::log_k`]).
     pub const fn log_k(self, log_k: f64) -> NamedReaction {
         NamedReaction {
-            log_k: Some(log_k),
+            kinetics: Kinetics {
+                log_k: Some(log_k),
+                ..self.kinetics
+            },
             ..self
         }
     }
@@ -241,11 +240,9 @@ impl NamedReaction {
             reagents: self.needs.to_vec(),
             conditions: self.needs_conditions.to_vec(),
         };
-        let rule = Template::new(self.name, forward, requires, self.rate)
+        Template::new(self.name, forward, requires, self.rate)
             .expect("the classes of the rate model of each named reaction are in its templates")
-            .with_reference_rate(self.reference_rate);
-        self.log_k
-            .map_or(rule.clone(), |log_k| rule.with_equilibrium(log_k))
+            .with_kinetics(self.kinetics)
     }
 
     /// Returns the retrosynthetic transform, or `None` if the reaction has

@@ -432,7 +432,7 @@ fn round(
                     })
                     .collect()
             };
-            prediction.log_k.map(|log_k| {
+            prediction.log_k().map(|log_k| {
                 equilibrium_extent(
                     log_k,
                     &side(prediction.reaction.reactants()),

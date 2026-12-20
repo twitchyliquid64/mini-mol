@@ -92,8 +92,59 @@ pub struct Template {
     forward: Transform,
     requires: Requirements,
     rate: RateModel,
-    reference_rate: f64,
-    log_k: Option<f64>,
+    kinetics: Kinetics,
+}
+
+/// The rate and the equilibrium of the reaction of a rule on its reference
+/// sites.
+///
+/// ```
+/// use mm_predict::{Kinetics, RateModel};
+///
+/// // A new rule is as fast as the zero of the scale and goes to completion.
+/// assert_eq!(Kinetics::NONE.reference_rate, 0.0);
+/// assert_eq!(Kinetics::NONE.log_k, None);
+/// assert!(Kinetics::activation_energy(RateModel::Slow) > 0.0);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Kinetics {
+    /// The log₁₀ of the rate constant of the rule on its reference sites at
+    /// 25 °C, relative to 10⁻³ L/(mol·s). The value 0 is the rate constant
+    /// of a typical SN2 reaction of an amine with a primary alkyl bromide.
+    /// Each outcome of a rule with a value that is not 0 has the term
+    /// [`Factor::ReferenceRate`](crate::Factor::ReferenceRate) with this
+    /// value.
+    pub reference_rate: f64,
+    /// The log₁₀ of the equilibrium constant K of the reaction, for amounts
+    /// in moles in one litre, or `None` for a reaction that goes to
+    /// completion. [`course`](crate::course) stops a reaction with a
+    /// constant at its equilibrium. The score and the share do not use it.
+    pub log_k: Option<f64>,
+}
+
+impl Kinetics {
+    /// The reference rate 0 and no equilibrium constant: the values of a
+    /// rule that states neither.
+    pub const NONE: Kinetics = Kinetics {
+        reference_rate: 0.0,
+        log_k: None,
+    };
+
+    /// Returns a typical activation energy of a reaction with the rate
+    /// model `model`, in kJ/mol.
+    /// [`Factor::Temperature`](crate::Factor::Temperature) uses it.
+    ///
+    /// The value is 80 kJ/mol, and 90 kJ/mol for an elimination (E2, or
+    /// the E1 dehydration of an alcohol). An elimination has a higher
+    /// activation energy than the substitution that competes with it, so
+    /// heat favours the elimination. The values are typical, and they are
+    /// not fitted.
+    pub fn activation_energy(model: RateModel) -> f64 {
+        match model {
+            RateModel::Elimination { .. } | RateModel::Dehydration { .. } => 90.0,
+            _ => 80.0,
+        }
+    }
 }
 
 /// The reason that [`Template::new`] refuses a rule.
@@ -133,47 +184,21 @@ impl Template {
             forward,
             requires,
             rate,
-            reference_rate: 0.0,
-            log_k: None,
+            kinetics: Kinetics::NONE,
         })
     }
 
-    /// Returns the rule with the reference rate `value`: the log₁₀ of the
-    /// rate constant of the rule on its reference sites, relative to the
-    /// zero of the scale. Each outcome of the rule then has the term
-    /// [`Factor::ReferenceRate`](crate::Factor::ReferenceRate) with this
-    /// value. A new rule has the value 0.
+    /// Returns the rule with the reference rate and the equilibrium
+    /// constant of `kinetics`. A new rule has [`Kinetics::NONE`].
     #[must_use]
-    pub fn with_reference_rate(self, value: f64) -> Template {
-        Template {
-            reference_rate: value,
-            ..self
-        }
+    pub fn with_kinetics(self, kinetics: Kinetics) -> Template {
+        Template { kinetics, ..self }
     }
 
-    /// Returns the rule with the equilibrium constant K = 10^`log_k` of
-    /// its reaction, for amounts in moles in one litre.
-    /// [`course`](crate::course) stops such a reaction at its equilibrium.
-    /// A new rule has no constant, and its reaction goes to completion.
-    #[must_use]
-    pub fn with_equilibrium(self, log_k: f64) -> Template {
-        Template {
-            log_k: Some(log_k),
-            ..self
-        }
-    }
-
-    /// Returns the reference rate of the rule
-    /// ([`with_reference_rate`](Self::with_reference_rate)).
-    pub fn reference_rate(&self) -> f64 {
-        self.reference_rate
-    }
-
-    /// Returns the log₁₀ of the equilibrium constant of the reaction, or
-    /// `None` if the rule states none
-    /// ([`with_equilibrium`](Self::with_equilibrium)).
-    pub fn log_k(&self) -> Option<f64> {
-        self.log_k
+    /// Returns the reference rate and the equilibrium constant of the rule
+    /// ([`with_kinetics`](Self::with_kinetics)).
+    pub fn kinetics(&self) -> Kinetics {
+        self.kinetics
     }
 
     /// Returns the name of the reaction, for example `amide coupling`.
@@ -412,22 +437,6 @@ impl RateModel {
             | RateModel::CrossCoupling { carbon }
             | RateModel::Reduction { carbon } => vec![carbon],
             RateModel::Equilibrium | RateModel::Slow | RateModel::Unscored => Vec::new(),
-        }
-    }
-
-    /// Returns a typical activation energy of a reaction with this rate
-    /// model, in kJ/mol. [`Factor::Temperature`](crate::Factor::Temperature)
-    /// uses it.
-    ///
-    /// The value is 80 kJ/mol, and 90 kJ/mol for an elimination (E2, or
-    /// the E1 dehydration of an alcohol). An elimination has a higher
-    /// activation energy than the substitution that competes with it, so
-    /// heat favours the elimination. The values are typical, and they are
-    /// not fitted.
-    pub fn activation_energy(self) -> f64 {
-        match self {
-            RateModel::Elimination { .. } | RateModel::Dehydration { .. } => 90.0,
-            _ => 80.0,
         }
     }
 

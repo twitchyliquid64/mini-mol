@@ -11,7 +11,7 @@ use mm_rxn::{Outcome, Reaction, Species};
 use crate::acid_base::{ACID_AND_CARBONATE, NEUTRALISATION};
 use crate::named::IMINE_FORMATION;
 use crate::proton::PROTON_TRANSFER;
-use crate::rule::{Condition, Generator, Need, RateModel, Rule, Template};
+use crate::rule::{Condition, Generator, Kinetics, Need, RateModel, Rule, Template};
 use crate::rules::RuleSet;
 use crate::score::{Factor, Perceived, Term, temperature_term, terms};
 use crate::share::Share;
@@ -116,12 +116,9 @@ pub struct Prediction {
     pub terms: Vec<Term>,
     /// Whether the reaction is a balanced equation.
     pub equation: Equation,
-    /// The log₁₀ of the equilibrium constant of the reaction, for amounts
-    /// in moles in one litre, or `None` if the rule states none
-    /// ([`Template::with_equilibrium`]). [`course`](crate::course) stops a
-    /// reaction with a constant at its equilibrium. The score and the share
-    /// do not use it.
-    pub log_k: Option<f64>,
+    /// The reference rate and the equilibrium constant of the rule
+    /// ([`Template::kinetics`]). A generator rule has [`Kinetics::NONE`].
+    pub kinetics: Kinetics,
 }
 
 /// The names of the rules whose reactions are equilibria and not products:
@@ -140,6 +137,15 @@ pub const EQUILIBRIUM_RULES: &[&str] = &[
 ];
 
 impl Prediction {
+    /// Returns the log₁₀ of the equilibrium constant of the reaction, for
+    /// amounts in moles in one litre, or `None` if the rule states none
+    /// ([`Kinetics::log_k`]). [`course`](crate::course) stops a reaction
+    /// with a constant at its equilibrium. The score and the share do not
+    /// use it.
+    pub fn log_k(&self) -> Option<f64> {
+        self.kinetics.log_k
+    }
+
     /// Returns `true` if the rule of the prediction is in
     /// [`EQUILIBRIUM_RULES`]: the reaction is an equilibrium, and not a
     /// product.
@@ -803,10 +809,11 @@ fn outcomes<'a>(
                 value: f64::from(count).log10(),
             });
         }
-        if rule.reference_rate() != 0.0 {
+        let kinetics = rule.kinetics();
+        if kinetics.reference_rate != 0.0 {
             terms.push(Term {
                 factor: Factor::ReferenceRate,
-                value: rule.reference_rate(),
+                value: kinetics.reference_rate,
             });
         }
         terms.extend(temperature_term(rule.rate_model(), temperature));
@@ -819,7 +826,7 @@ fn outcomes<'a>(
             competition: 0,
             terms,
             equation: Equation::Partial,
-            log_k: rule.log_k(),
+            kinetics,
         })
     })
 }
@@ -856,7 +863,7 @@ fn generated<'a>(
         competition: 0,
         terms: found.terms,
         equation: Equation::Balanced,
-        log_k: None,
+        kinetics: Kinetics::NONE,
     })
 }
 
