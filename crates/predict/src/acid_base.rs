@@ -14,8 +14,9 @@
 //!
 //! # Score
 //!
-//! A reaction has the term [`Factor::PkaDifference`], from the pKa of the
-//! acid and the pKa of the acid that the anion gives, and a fixed term:
+//! A reaction has the term [`Factor::PkaDifference`], the driving force
+//! 0.1 × (the pKa of the acid that the anion gives − the pKa of the acid),
+//! and a fixed term:
 //! [`Factor::SurfaceReaction`] if the salt is a solid, such as calcium
 //! carbonate, and [`Factor::IonicReaction`] if not.
 //!
@@ -38,7 +39,7 @@ use crate::acid::{ACID_LIMIT, AcidHydrogens, acid_below, hydrogen_ion};
 use crate::generate::{KNOWN, distinct, generated, pairs, salt, salt_ions};
 use crate::predict::Flask;
 use crate::rule::{Generated, Generator, Requirements, Rule};
-use crate::score::{Factor, Term, equilibrium_fraction, water_term};
+use crate::score::{Factor, Term, driving_force, water_term};
 
 /// The pKa of water. It is the value of [`mm_react::acidity`] for water.
 /// An oxide ion in water gives hydroxide ions, so an oxide has this value
@@ -130,7 +131,7 @@ fn acid_and_base(
             let terms = vec![
                 Term {
                     factor: Factor::PkaDifference,
-                    value: equilibrium_fraction(pka - acid.pka),
+                    value: driving_force(pka - acid.pka),
                 },
                 water_term(&[base, acid_molecule]),
             ];

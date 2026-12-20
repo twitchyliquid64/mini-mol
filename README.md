@@ -1222,7 +1222,7 @@ $ mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'
 $ mm rxn predict '[Zn]' '[Cu+2].[O-]S(=O)(=O)[O-]'
 1 prediction
 1  1.000  metal displacement  [Zn+2].[Cu].[O-]S([O-])(=O)=O
-     score +4.00: cell potential +0.00, surface reaction +4.00
+     score +5.86: cell potential +1.86, surface reaction +4.00
      equation: [Zn](s) + [Cu+2].[O-]S([O-])(=O)=O(aq) -> [Zn+2](aq) + [Cu](s) + [O-]S([O-])(=O)=O(aq)
 $ mm rxn predict '[Cu]' 'Cl'
 no predictions

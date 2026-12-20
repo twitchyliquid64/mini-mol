@@ -88,10 +88,17 @@ pub enum Factor {
     /// has this term.
     HydrideDonor,
     /// The difference between the pKa of the conjugate acid of the base and
-    /// the pKa of the acid in a proton transfer, as the log₁₀ of the
-    /// fraction of the acid that gives its hydrogen at equilibrium. The
-    /// fraction is for equal amounts of the acid and the base. It is close
-    /// to 1, and the term close to 0, when the difference is more than 2.
+    /// the pKa of the acid.
+    ///
+    /// In a proton transfer, the term is the log₁₀ of the fraction of the
+    /// acid that gives its hydrogen at equilibrium. The fraction is for
+    /// equal amounts of the acid and the base. It is close to 1, and the
+    /// term close to 0, when the difference is more than 2.
+    ///
+    /// In an acid-base generator rule (a neutralisation, an acid with a
+    /// carbonate or a sulfite), the term is the driving force: 0.1 times
+    /// the difference D. D is the pKa of the acid that the anion of the
+    /// salt gives minus the pKa of the acid.
     PkaDifference,
     /// A proton transfer or an imine formation is a fast equilibrium. By the
     /// Curtin–Hammett principle, a slower reaction that does not go back
@@ -128,18 +135,17 @@ pub enum Factor {
     /// cannot calculate the fraction.
     IncompleteCombustion,
     /// The difference between the standard potentials of the oxidant and
-    /// the reductant of a redox reaction in water, as the log₁₀ of the
-    /// fraction that reacts at equilibrium. The equilibrium constant is
-    /// log₁₀ K = n ΔE° / 0.05916 at 25 °C, where n is the number of
-    /// electrons that one atom of the reductant gives. The fraction is for
-    /// equal amounts. The term is close to 0 when ΔE° is more than 0.1 V.
+    /// the reductant of a redox reaction in water, as a driving force: 0.1
+    /// times D, where D = ΔE° / 0.05916 V. D is log₁₀ K for one electron
+    /// at 25 °C. The term is positive, because a reaction that is not
+    /// favourable has no outcome. Zinc with Ag⁺ (ΔE° 1.56 V) has the term
+    /// +2.64, and zinc with Cu²⁺ (1.10 V) has +1.86.
     CellPotential,
-    /// The solubility of a precipitate, as the log₁₀ of the fraction of
-    /// the salt that is solid at equilibrium. The fraction is for an
-    /// amount of the salt in one litre that is equal to the limit for an
-    /// insoluble salt ([`mm_react::INSOLUBLE_BELOW`]): 1 − s / limit, where
-    /// s is the molar solubility from the solubility product. The term is
-    /// close to 0 for a salt such as AgCl, and −0.69 for PbCl₂.
+    /// The solubility of a precipitate, as a driving force: 0.1 times D,
+    /// where D = log₁₀(limit / s). The limit is the limit for an insoluble
+    /// salt ([`mm_react::INSOLUBLE_BELOW`]), and s is the molar solubility
+    /// from the solubility product. A less soluble salt has a larger term:
+    /// AgI has a larger term than AgCl.
     Solubility,
     /// A reaction of ions in water with no solid reactant is fast. The
     /// term has the fixed value +8. Ions in water combine at 10⁹ to 10¹¹
@@ -556,20 +562,30 @@ pub(crate) fn equilibrium_fraction(log_k: f64) -> f64 {
     -(1.0 + 10f64.powf(-log_k / 2.0)).log10()
 }
 
+/// The weight of the driving force of a reaction in water. The value 0.1
+/// is an assumption, and it is not fitted. It is small, because the rate
+/// of a very favourable reaction depends little on its driving force.
+pub(crate) const DRIVING_FORCE_WEIGHT: f64 = 0.1;
+
+/// Returns the term of the driving force `d` of a reaction in water:
+/// [`DRIVING_FORCE_WEIGHT`] times `d`. `d` is a log₁₀ of an equilibrium
+/// constant or of a ratio, for example ΔE° / 0.05916 V.
+pub(crate) fn driving_force(d: f64) -> f64 {
+    DRIVING_FORCE_WEIGHT * d
+}
+
 /// Returns the terms of a redox reaction in water of `reactants`, in which
-/// the oxidant has the standard potential `oxidant` and one atom of the
-/// reductant, with the standard potential `reductant`, gives `electrons`
-/// electrons.
+/// the oxidant has the standard potential `oxidant` and the reductant has
+/// the standard potential `reductant`.
 pub(crate) fn redox_terms(
     oxidant: Potential,
     reductant: Potential,
-    electrons: u32,
     reactants: &[&CheckedMolecule],
 ) -> Vec<Term> {
     vec![
         Term {
             factor: Factor::CellPotential,
-            value: equilibrium_fraction(oxidant.log_k(reductant, electrons)),
+            value: driving_force((oxidant.volts() - reductant.volts()) / Potential::NERNST_SLOPE),
         },
         water_term(reactants),
     ]

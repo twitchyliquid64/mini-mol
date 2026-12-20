@@ -223,7 +223,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: the course of a flask (`mm-predict`)
 
-Status: written on 2026-12-19. Steps 0 to 2 are done. Steps 3 to 7
+Status: written on 2026-12-19. Steps 0 to 3 are done. Steps 4 to 7
 are not started. The four open questions have answers: see "Answers to the
 open questions".
 
@@ -670,6 +670,13 @@ reactions" that this plan closes. Push.
   comment of `score` names the two new terms. The tests of the CLI and
   wasm with two competitions changed their order: zinc and hydrochloric
   acid (+4) now come before the combustion (0).
+- Step 3 (done). As planned. Zinc with Ag⁺ and Cu²⁺ gives 0.857 and
+  0.143 (terms +2.64 and +1.86). Silver nitrate with chloride and iodide
+  gives two precipitation outcomes: AgI 0.667 (+0.62) and AgCl 0.333
+  (+0.32). Changed numbers in old tests: zinc and Cu²⁺ has the score
+  +5.86, tin and lead nitrate is below +4.1, AgCl is above +8.3 and PbCl₂
+  below +8.05. The CLI test of zinc and hydrochloric acid has +5.29.
+  `Potential::log_k` of `mm-react` is no longer used by `mm-predict`.
 
 ### What was checked
 

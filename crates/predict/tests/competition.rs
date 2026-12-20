@@ -199,3 +199,44 @@ fn an_acid_neutralises_a_dissolved_base_before_it_dissolves_a_metal() {
     assert_eq!(found.rule, "neutralisation");
     assert!(found.share.value() > 0.99, "{}", found.share);
 }
+
+#[test]
+fn zinc_reduces_silver_ions_before_copper_ions() {
+    let predicted = run("[Zn] [Cu+2].[O-]S(=O)(=O)[O-] [Ag+].[O-][N+](=O)[O-]", &[]);
+    let first = &predicted.predictions[0];
+    let silver = smiles::write_canonical(&smiles::molecule("[Ag]").unwrap());
+    assert!(
+        first
+            .reaction
+            .products()
+            .iter()
+            .any(|product| product.canonical_smiles() == silver),
+        "{first:?}"
+    );
+    assert!(
+        (0.75..=0.90).contains(&first.share.value()),
+        "{}",
+        first.share
+    );
+}
+
+#[test]
+fn silver_iodide_has_a_larger_share_than_silver_chloride() {
+    let predicted = run("[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-] [Na+].[I-]", &[]);
+    let share = |solid: &str| {
+        let solid = smiles::write_canonical(&smiles::molecule(solid).unwrap());
+        predicted
+            .predictions
+            .iter()
+            .find(|p| {
+                p.reaction
+                    .products()
+                    .iter()
+                    .any(|product| product.canonical_smiles() == solid)
+            })
+            .unwrap_or_else(|| panic!("no outcome gives {solid}"))
+            .share
+            .value()
+    };
+    assert!(share("[Ag+].[I-]") > share("[Ag+].[Cl-]"));
+}

@@ -620,8 +620,9 @@ export interface Predicted {
      * equally fast. A rule with no model of its rate has the one term
      * `"no rate model"` with the value 0. A redox reaction in water has
      * the term `"cell potential"`, and a precipitation has the term
-     * `"solubility"`. Each is the log10 of the fraction that reacts at
-     * equilibrium. A reaction in water also has a fixed term:
+     * `"solubility"`, and an acid with a base has `"pKa difference"`.
+     * Each is a driving force: 0.1 times a log10 of an equilibrium
+     * constant or of a ratio. A reaction in water also has a fixed term:
      * `"ionic reaction"` (+8) if no reactant is a solid, or
      * `"surface reaction"` (+4) if a reactant is a solid, such as a metal.
      */

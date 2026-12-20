@@ -86,12 +86,14 @@
 //! The generator rules for inorganic reactions use the same scale. A
 //! redox reaction in water has a term from the standard potentials
 //! ([`Factor::CellPotential`]), and a precipitation has a term from the
-//! solubility product ([`Factor::Solubility`]). Each is the log₁₀ of the
-//! fraction that reacts at equilibrium, so it is close to 0 for a
-//! favourable reaction. A reaction that is not favourable has no outcome.
-//! The reaction of an acid with a hydroxide, an oxide, a carbonate or a
-//! sulfite has the term [`Factor::PkaDifference`], calculated in the same
-//! way. Each also has a fixed term for a fast reaction in water:
+//! solubility product ([`Factor::Solubility`]). The reaction of an acid
+//! with a hydroxide, an oxide, a carbonate or a sulfite has the term
+//! [`Factor::PkaDifference`]. Each is a driving force: 0.1 times a log₁₀
+//! of an equilibrium constant or of a ratio. The weight 0.1 is an
+//! assumption: the rate of a very favourable reaction depends little on
+//! its driving force, but a more favourable reaction is still first. So
+//! zinc reduces Ag⁺ before Cu²⁺. A reaction that is not favourable has no
+//! outcome. Each also has a fixed term for a fast reaction in water:
 //! [`Factor::IonicReaction`] of +8 if no reactant is a solid, and
 //! [`Factor::SurfaceReaction`] of +4 if a reactant is a solid, such as a
 //! metal or calcium carbonate. Ions in water combine about 10 orders of

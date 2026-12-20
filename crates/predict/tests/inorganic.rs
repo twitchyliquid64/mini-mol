@@ -198,9 +198,13 @@ fn a_redox_reaction_in_water_has_a_term_from_the_potentials() {
         factors(&prediction),
         [Factor::CellPotential, Factor::SurfaceReaction]
     );
-    // ΔE° is 1.1 V, so almost all of the zinc reacts. The zinc is a solid,
-    // so the fixed term is +4.
-    assert!(prediction.score > 3.999 && prediction.score <= 4.0);
+    // ΔE° is 1.10 V, so the driving force is 0.1 × 1.10 / 0.05916 = 1.86.
+    // The zinc is a solid, so the fixed term is +4.
+    assert!(
+        (prediction.terms[0].value - 1.86).abs() < 0.01,
+        "{prediction:?}"
+    );
+    assert!((prediction.score - 5.86).abs() < 0.01, "{prediction:?}");
 }
 
 #[test]
@@ -208,8 +212,8 @@ fn a_small_difference_of_potential_gives_a_lower_score() {
     let lead_nitrate = "[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-]";
     let tin = first(&format!("[Sn] {lead_nitrate}"));
     let zinc = first(&format!("[Zn] {lead_nitrate}"));
-    // Tin and lead differ by 0.015 V.
-    assert!(tin.score < 4.0 - 0.1);
+    // Tin and lead differ by 0.015 V, so the driving force is near 0.
+    assert!(tin.score < 4.0 + 0.1);
     assert!(zinc.score > tin.score);
 }
 
@@ -220,10 +224,11 @@ fn a_precipitation_has_a_term_from_the_solubility_product() {
         factors(&silver_chloride),
         [Factor::Solubility, Factor::IonicReaction]
     );
-    assert!(silver_chloride.score > 8.0 - 0.001);
+    // AgCl is about 1500 times less soluble than the limit: 0.1 × 3.2.
+    assert!(silver_chloride.score > 8.0 + 0.3);
     // PbCl₂ is near the limit for an insoluble salt.
     let lead_chloride = first("[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] [Na+].[Cl-]");
-    assert!(lead_chloride.score < 8.0 - 0.5);
+    assert!(lead_chloride.score < 8.0 + 0.05);
 }
 
 #[test]

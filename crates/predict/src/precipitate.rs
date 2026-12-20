@@ -33,7 +33,7 @@ use crate::acid::{ACID_LIMIT, acid_below, hydrogen_ion, is_strong_acid_anion};
 use crate::generate::{distinct, generated, is_water, salt, salt_ions};
 use crate::predict::Flask;
 use crate::rule::{Generated, Generator, Requirements, Rule};
-use crate::score::{Factor, Term, water_term};
+use crate::score::{Factor, Term, driving_force, water_term};
 
 /// Returns the precipitation rule.
 pub(crate) fn rules() -> impl Iterator<Item = Rule> {
@@ -148,7 +148,7 @@ fn precipitate(first: &Salt<'_>, second: &Salt<'_>) -> Option<Generated> {
         .iter()
         .map(|(_, product)| Term {
             factor: Factor::Solubility,
-            value: (1.0 - product.molar_solubility() / INSOLUBLE_BELOW).log10(),
+            value: driving_force((INSOLUBLE_BELOW / product.molar_solubility()).log10()),
         })
         .chain([water_term(&[first.molecule, second.molecule])])
         .collect();

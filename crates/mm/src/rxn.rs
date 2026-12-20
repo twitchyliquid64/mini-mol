@@ -720,7 +720,7 @@ mod tests {
         assert_eq!(lines[1], "1  1.000  metal and acid  [Zn+2].[Cl-].[H][H]");
         assert_eq!(
             lines[2],
-            "     score +4.00: cell potential +0.00, surface reaction +4.00"
+            "     score +5.29: cell potential +1.29, surface reaction +4.00"
         );
         assert_eq!(
             lines[3],
