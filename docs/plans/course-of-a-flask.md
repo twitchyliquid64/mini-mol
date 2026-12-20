@@ -581,7 +581,9 @@ All on 2026-12-19.
   through the DevTools protocol, not by a person: the two-competition
   example, the two course examples and "predict" with amounts in the
   text show their results with no error in the console.
-- **Workspace.** See the last item of "Changes to the plan".
+- **Workspace.** `cargo test --workspace --all-features` at commit
+  `1da0b27`, run once at the end with the user's leave: 168 test
+  binaries and doc-test groups, all pass.
 
 ## Answers to the open questions
 
