@@ -361,3 +361,25 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
   decides. The 42 other rows are listed with their reasons. The
   "Validation" section of the prediction plan in `PLAN.md` has the
   details.
+
+## Inorganic reactions (`mm-predict`, `mm-react`)
+
+- **Data** (2026-12-19). The standard reduction potentials of
+  `crates/react/src/data/potentials.rs` are from Bratsch, J. Phys. Chem.
+  Ref. Data 1989, 18, 1, Table 1. The solubility products of
+  `crates/react/src/data/solubility.rs` are from OpenStax, *Chemistry
+  2e*, Appendix J. Each row names its source. No row is from RDKit or
+  another program.
+- **Consistency of the data.** `crates/react/tests/redox.rs`: the order
+  of the potentials is the activity series of school chemistry (K, Ca,
+  Na, Mg, Al, Zn, Fe, Sn, Pb, H, Cu, Ag, Au). The unit tests of
+  `crates/react/src/solubility.rs`: with the limit of 0.02 mol/L, each
+  of the 41 salts of the table is on the side that the solubility
+  guidelines of OpenStax, Table 4.1, give it.
+- **Hand cases** (2026-12-19). `crates/predict/tests/inorganic.rs`: 73
+  flasks of `tests/data/inorganic.tsv`. The first prediction of 40 has
+  the expected rule, coefficients, products and states. 33 have no
+  prediction, as expected.
+- **USPTO** (2026-12-19). The counts of `crates/predict/tests/uspto.rs`
+  are the same before and after the inorganic rules: 607 rows,
+  recognised 315, top-1 568, top-3 607.
