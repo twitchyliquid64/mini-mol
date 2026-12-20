@@ -9,6 +9,7 @@ use mm_parse::smiles;
 use mm_react::Conditions;
 use thiserror::Error;
 
+use crate::equilibrium;
 use crate::predict::{Flask, PredictOptions, Predicted, Prediction, predict};
 use crate::rules::RuleSet;
 use crate::score::Factor;
@@ -395,86 +396,12 @@ fn round(
             }
         })
         .collect();
-    let competitions: Vec<f64> = (0..predicted.competitions.len())
-        .map(|competition| {
-            let needs = predicted
-                .predictions
-                .iter()
-                .zip(&uses)
-                .zip(&runs)
-                .filter(|((prediction, _), _)| prediction.competition == competition)
-                .fold(vec![0.0; present.len()], |needs, ((_, used), &share)| {
-                    needs
-                        .iter()
-                        .zip(used)
-                        .map(|(need, used)| need + share * used)
-                        .collect()
-                });
-            extent(&amounts, &needs)
-        })
-        .collect();
+    let competitions = competition_extents(&predicted, &uses, &runs, &amounts);
     // The amount of a molecule with the canonical SMILES `molecule` in the
     // mixture, or 0 if the mixture does not have it.
     let amount_of = |molecule: &str| index_of(molecule).map_or(0.0, |index| amounts[index]);
-    // The largest extent of each prediction with an equilibrium constant.
-    let limits: Vec<Option<f64>> = predicted
-        .predictions
-        .iter()
-        .map(|prediction| {
-            let side = |species: &[mm_rxn::Species]| -> Vec<(f64, f64)> {
-                species
-                    .iter()
-                    .map(|species| {
-                        (
-                            amount_of(&species.canonical_smiles()),
-                            f64::from(species.coefficient().get()),
-                        )
-                    })
-                    .collect()
-            };
-            prediction.log_k().map(|log_k| {
-                equilibrium_extent(
-                    log_k,
-                    &side(prediction.reaction.reactants()),
-                    &side(prediction.reaction.products()),
-                )
-            })
-        })
-        .collect();
-    // A prediction with an equilibrium constant limits the extent of its
-    // competition: see "Equilibria" in the documentation of `course`.
-    let limited: Vec<f64> = competitions
-        .iter()
-        .enumerate()
-        .map(|(competition, &extent)| {
-            predicted
-                .predictions
-                .iter()
-                .zip(&runs)
-                .zip(&limits)
-                .filter(|((prediction, share), _)| {
-                    prediction.competition == competition && **share > 0.0
-                })
-                .filter_map(|((_, share), limit)| limit.map(|limit| limit / share))
-                .fold(extent, f64::min)
-        })
-        .collect();
-    let extents: Vec<f64> = predicted
-        .predictions
-        .iter()
-        .zip(&runs)
-        .map(|(prediction, share)| share * limited[prediction.competition])
-        .collect();
-    let after: Vec<f64> = uses
-        .iter()
-        .zip(&extents)
-        .fold(amounts, |amounts, (used, &extent)| {
-            amounts
-                .iter()
-                .zip(used)
-                .map(|(amount, used)| (amount - used * extent).max(0.0))
-                .collect()
-        });
+    let extents = equilibrium::limited_extents(&predicted, &runs, &competitions, amount_of);
+    let after = remaining(amounts, &uses, &extents);
     let made: Vec<Portion> = predicted
         .predictions
         .iter()
@@ -503,6 +430,52 @@ fn round(
     (Round { predicted, extents }, next, merged(gases))
 }
 
+/// Returns the extent of each competition of `predicted`, with no
+/// equilibrium: the extent at which the first molecule is used up
+/// ([`extent`]). `uses` has the coefficient of each molecule of the
+/// mixture in each prediction, `runs` the share of each prediction that
+/// runs, and `amounts` the amount of each molecule.
+fn competition_extents(
+    predicted: &Predicted,
+    uses: &[Vec<f64>],
+    runs: &[f64],
+    amounts: &[f64],
+) -> Vec<f64> {
+    (0..predicted.competitions.len())
+        .map(|competition| {
+            let needs = predicted
+                .predictions
+                .iter()
+                .zip(uses)
+                .zip(runs)
+                .filter(|((prediction, _), _)| prediction.competition == competition)
+                .fold(vec![0.0; amounts.len()], |needs, ((_, used), &share)| {
+                    needs
+                        .iter()
+                        .zip(used)
+                        .map(|(need, used)| need + share * used)
+                        .collect()
+                });
+            extent(amounts, &needs)
+        })
+        .collect()
+}
+
+/// Returns `amounts` after each prediction runs to its extent in
+/// `extents`. `uses` has the coefficient of each molecule in each
+/// prediction. An amount does not go below 0.
+fn remaining(amounts: Vec<f64>, uses: &[Vec<f64>], extents: &[f64]) -> Vec<f64> {
+    uses.iter()
+        .zip(extents)
+        .fold(amounts, |amounts, (used, &extent)| {
+            amounts
+                .iter()
+                .zip(used)
+                .map(|(amount, used)| (amount - used * extent).max(0.0))
+                .collect()
+        })
+}
+
 /// Returns `true` if `prediction` is a fast equilibrium: it has the term
 /// [`Factor::FastEquilibrium`], as a proton transfer or an imine formation
 /// has. This is not [`Prediction::is_equilibrium`]: a neutralisation is
@@ -525,48 +498,6 @@ fn extent(amounts: &[f64], needs: &[f64]) -> f64 {
         .map(|(amount, need)| amount / need)
         .reduce(f64::min)
         .unwrap_or(0.0)
-}
-
-/// Returns the extent at which a reaction with the equilibrium constant
-/// K = 10^`log_k` is at equilibrium. `reactants` and `products` have the
-/// amount in moles and the coefficient of each species. The amounts count
-/// as concentrations: the volume is one litre.
-///
-/// The reaction quotient Q(x) = Π (product + c x)^c / Π (reactant − c x)^c
-/// rises with the extent x. The function finds the x with Q(x) = K by
-/// bisection between 0 and the extent that uses up a reactant. It returns
-/// 0 if Q(0) is K or more: the reaction does not run forward.
-fn equilibrium_extent(log_k: f64, reactants: &[(f64, f64)], products: &[(f64, f64)]) -> f64 {
-    let most = reactants
-        .iter()
-        .map(|(amount, coefficient)| amount / coefficient)
-        .reduce(f64::min)
-        .unwrap_or(0.0);
-    // The log₁₀ of Q(x) minus the log₁₀ of K.
-    let excess = |x: f64| {
-        let made: f64 = products
-            .iter()
-            .map(|(amount, coefficient)| coefficient * (amount + coefficient * x).log10())
-            .sum();
-        let left: f64 = reactants
-            .iter()
-            .map(|(amount, coefficient)| coefficient * (amount - coefficient * x).log10())
-            .sum();
-        made - left - log_k
-    };
-    if most <= 0.0 || excess(0.0) >= 0.0 {
-        return 0.0;
-    }
-    // 60 halvings give the extent to the precision of an `f64`.
-    let (low, _) = (0..60).fold((0.0, most), |(low, high), _| {
-        let middle = f64::midpoint(low, high);
-        if excess(middle) < 0.0 {
-            (middle, high)
-        } else {
-            (low, middle)
-        }
-    });
-    low
 }
 
 /// Returns `portions` with each salt in water as its ions, and with the

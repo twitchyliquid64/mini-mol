@@ -250,6 +250,7 @@ mod acid_base;
 mod combustion;
 mod cost;
 mod course;
+mod equilibrium;
 mod generate;
 mod named;
 mod precipitate;
