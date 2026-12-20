@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use crate::named::NAMED_REACTIONS;
 use crate::rule::Rule;
-use crate::{proton, redox};
+use crate::{precipitate, proton, redox};
 
 /// A set of rules for [`predict`](crate::predict).
 #[derive(Debug, Clone)]
@@ -15,7 +15,7 @@ pub struct RuleSet {
 impl RuleSet {
     /// Returns the forward rule of each of the [`NAMED_REACTIONS`], in the
     /// order of the table, then the proton-transfer rules, and then the
-    /// generator rules of the redox reactions. The first call reads the
+    /// generator rules of the redox reactions and of precipitation. The first call reads the
     /// templates. Later calls return the same set.
     pub fn standard() -> &'static RuleSet {
         static STANDARD: LazyLock<RuleSet> = LazyLock::new(|| {
@@ -24,6 +24,7 @@ impl RuleSet {
                 .map(|named| Rule::from(named.rule()))
                 .chain(proton::rules())
                 .chain(redox::rules())
+                .chain(precipitate::rules())
                 .collect()
         });
         &STANDARD

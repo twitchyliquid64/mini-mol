@@ -27,7 +27,7 @@ use std::sync::LazyLock;
 use mm_core::{Atom, AtomId, CheckedMolecule, Element, Hydrogens, MoleculeBuilder};
 use mm_parse::smiles;
 use mm_react::{
-    Ion, Metal, Particle, PolyatomicIon, Potential, Reactant, WaterReaction, acidity,
+    Ion, Metal, Particle, PolyatomicIon, Potential, Reactant, WaterReaction, acidity, formula_unit,
     halogen_potential, particles,
 };
 use mm_rxn::{Reaction, Species};
@@ -101,13 +101,13 @@ fn metal_of(molecule: &CheckedMolecule) -> Option<Metal> {
 
 /// Returns the ions of `molecule`, if each of its particles is an ion: the
 /// molecule is a salt.
-fn salt_ions(molecule: &CheckedMolecule) -> Option<Vec<Ion>> {
+pub(crate) fn salt_ions(molecule: &CheckedMolecule) -> Option<Vec<Ion>> {
     particles(molecule).iter().map(Particle::ion).collect()
 }
 
 /// Returns `ions` with each ion one time, in the order of the first copy
 /// of each.
-fn distinct(ions: impl IntoIterator<Item = Ion>) -> Vec<Ion> {
+pub(crate) fn distinct(ions: impl IntoIterator<Item = Ion>) -> Vec<Ion> {
     ions.into_iter().fold(Vec::new(), |mut kept, ion| {
         if !kept.contains(&ion) {
             kept.push(ion);
@@ -118,7 +118,7 @@ fn distinct(ions: impl IntoIterator<Item = Ion>) -> Vec<Ion> {
 
 /// Returns the balanced reaction of `reactants` to `products`, with one
 /// term, or `None` if the species have no unique balance.
-fn generated(
+pub(crate) fn generated(
     reactants: &[&CheckedMolecule],
     products: impl IntoIterator<Item = CheckedMolecule>,
 ) -> Option<Generated> {
@@ -144,7 +144,7 @@ fn generated(
 
 /// Returns each pair of two different molecules of `flask`, in both
 /// orders.
-fn pairs<'a>(
+pub(crate) fn pairs<'a>(
     flask: &'a Flask<'_>,
 ) -> impl Iterator<Item = (&'a CheckedMolecule, &'a CheckedMolecule)> {
     flask
@@ -172,23 +172,23 @@ fn oxidises(oxidant: Potential, metal: Metal) -> bool {
 
 /// The acidic hydrogens of a molecule that a metal replaces: the conjugate
 /// base without them, and the potential of the acid as an oxidant.
-struct AcidHydrogens {
-    conjugate_base: CheckedMolecule,
+pub(crate) struct AcidHydrogens {
+    pub(crate) conjugate_base: CheckedMolecule,
     potential: Potential,
 }
 
 /// An acid site of a molecule: the atom, its pKa, and whether the atom is
 /// an oxygen.
 #[derive(Clone, Copy)]
-struct AcidSite {
+pub(crate) struct AcidSite {
     atom: AtomId,
-    pka: f64,
+    pub(crate) pka: f64,
     oxygen: bool,
 }
 
 /// Returns the acid sites of `molecule`, or none if the molecule has more
 /// than one component or a charge.
-fn acid_sites(molecule: &CheckedMolecule) -> Vec<AcidSite> {
+pub(crate) fn acid_sites(molecule: &CheckedMolecule) -> Vec<AcidSite> {
     if mm_algo::components(molecule).len() != 1 || molecule.formula().charge() != 0 {
         return Vec::new();
     }
@@ -208,7 +208,10 @@ fn acid_sites(molecule: &CheckedMolecule) -> Vec<AcidSite> {
 ///
 /// The potential is that of the weakest of the sites. A pKa below 0 counts
 /// as 0: water levels a strong acid to the hydronium ion.
-fn acid_hydrogens(molecule: &CheckedMolecule, sites: &[AcidSite]) -> Option<AcidHydrogens> {
+pub(crate) fn acid_hydrogens(
+    molecule: &CheckedMolecule,
+    sites: &[AcidSite],
+) -> Option<AcidHydrogens> {
     let weakest = sites.iter().map(|site| site.pka).reduce(f64::max)?.max(0.0);
     let conjugate_base = molecule
         .with_atoms(|atom| {
@@ -458,7 +461,7 @@ fn halogen_displacement(flask: &Flask<'_>) -> Vec<Generated> {
 
 /// Returns one molecule with the atoms of each of `parts`, as separate
 /// components.
-fn combined(parts: impl IntoIterator<Item = CheckedMolecule>) -> CheckedMolecule {
+pub(crate) fn combined(parts: impl IntoIterator<Item = CheckedMolecule>) -> CheckedMolecule {
     let mut b = MoleculeBuilder::new();
     parts.into_iter().for_each(|part| {
         b.append(&part, |atom| Some(*atom));
@@ -467,20 +470,13 @@ fn combined(parts: impl IntoIterator<Item = CheckedMolecule>) -> CheckedMolecule
         .expect("a copy of valid molecules with stated hydrogen counts is valid")
 }
 
-/// Returns the greatest common divisor of two positive numbers.
-fn gcd(a: usize, b: usize) -> usize {
-    if b == 0 { a } else { gcd(b, a % b) }
-}
-
 /// Returns one formula unit of the salt of `cation` and `anion` as one
 /// molecule: the smallest numbers of the two ions that have no net charge.
-pub(crate) fn formula_unit(cation: Ion, anion: Ion) -> CheckedMolecule {
-    let positive = usize::from(cation.charge().unsigned_abs());
-    let negative = usize::from(anion.charge().unsigned_abs());
-    let divisor = gcd(positive, negative);
+pub(crate) fn salt(cation: Ion, anion: Ion) -> CheckedMolecule {
+    let (cations, anions) = formula_unit(cation, anion);
     combined(
-        std::iter::repeat_n(cation.molecule(), negative / divisor)
-            .chain(std::iter::repeat_n(anion.molecule(), positive / divisor)),
+        std::iter::repeat_n(cation.molecule(), usize::from(cations))
+            .chain(std::iter::repeat_n(anion.molecule(), usize::from(anions))),
     )
 }
 
@@ -492,7 +488,7 @@ fn metal_and_oxygen(flask: &Flask<'_>) -> Vec<Generated> {
         .filter_map(|(metal_molecule, oxygen)| {
             let metal = metal_of(metal_molecule)?;
             let ion = metal.oxide_ion()?;
-            generated(&[metal_molecule, oxygen], [formula_unit(ion, oxide)])
+            generated(&[metal_molecule, oxygen], [salt(ion, oxide)])
         })
         .collect()
 }

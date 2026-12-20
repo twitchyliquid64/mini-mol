@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
-use mm_react::{Ion, Particle, particles};
+use mm_react::{Ion, Particle, Solubility, particles, solubility};
 
 /// The state of a substance at 25 °C and 1 bar, or in water.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,6 +52,8 @@ impl State {
     /// - A salt with the oxide ion is a solid: MgO, Na₂O. The source is
     ///   OpenStax, *Chemistry 2e*, section 18.9, which writes MgO(s),
     ///   Li₂O(s), Na₂O(s) and CaO(s) in its equations.
+    /// - A salt of one cation and one anion that [`mm_react::solubility`]
+    ///   calls insoluble is a solid: AgCl, BaSO₄.
     /// - A molecule in which each component is an ion of
     ///   [`mm_react::particles`] is in water. The model has no solvent for
     ///   an ion other than water.
@@ -78,6 +80,7 @@ impl State {
                 [_, _, ..] if found.iter().any(|particle| particle.ion() == oxide) => {
                     Some(State::Solid)
                 }
+                [_, _, ..] if is_insoluble(&found) => Some(State::Solid),
                 [_, ..] if found.iter().all(|particle| particle.ion().is_some()) => {
                     Some(State::Aqueous)
                 }
@@ -85,6 +88,22 @@ impl State {
             }
         })
     }
+}
+
+/// Returns `true` if `particles` are the ions of one salt that
+/// [`mm_react::solubility`] calls insoluble: one cation and one anion,
+/// each one or more times.
+fn is_insoluble(particles: &[Particle]) -> bool {
+    let ions: Option<Vec<Ion>> = particles.iter().map(Particle::ion).collect();
+    let Some(ions) = ions else {
+        return false;
+    };
+    let first = |wanted: fn(Ion) -> bool| ions.iter().copied().find(|&ion| wanted(ion));
+    let (Some(cation), Some(anion)) = (first(Ion::is_cation), first(Ion::is_anion)) else {
+        return false;
+    };
+    ions.iter().all(|&ion| ion == cation || ion == anion)
+        && matches!(solubility(cation, anion), Some(Solubility::Insoluble(_)))
 }
 
 impl fmt::Display for State {
@@ -167,6 +186,13 @@ mod tests {
     fn an_ionic_oxide_is_a_solid() {
         assert_eq!(state("[Mg+2].[O-2]"), Some(State::Solid));
         assert_eq!(state("[Na+].[Na+].[O-2]"), Some(State::Solid));
+    }
+
+    #[test]
+    fn an_insoluble_salt_is_a_solid() {
+        assert_eq!(state("[Ag+].[Cl-]"), Some(State::Solid));
+        assert_eq!(state("[Pb+2].[I-].[I-]"), Some(State::Solid));
+        assert_eq!(state("[Na+].[Cl-]"), Some(State::Aqueous));
     }
 
     #[test]

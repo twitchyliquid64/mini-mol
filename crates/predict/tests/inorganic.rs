@@ -132,3 +132,28 @@ fn the_first_prediction_of_each_flask_is_the_balanced_equation() {
         .collect();
     assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
 }
+
+/// Returns the first prediction for the molecules of `inputs`.
+fn first(inputs: &str) -> Prediction {
+    let inputs = molecules(inputs);
+    let flask = Flask::new(&inputs, &[]);
+    predict(&flask, RuleSet::standard(), PredictOptions::default())
+        .predictions
+        .into_iter()
+        .next()
+        .expect("the flask has a prediction")
+}
+
+#[test]
+fn ammonia_from_an_ammonium_salt_and_a_base_is_a_gas() {
+    let prediction = first("[NH4+].[Cl-] [Na+].[OH-]");
+    assert_eq!(prediction.rule, "proton transfer");
+    assert!(products(&prediction).contains(&"1 N g".to_owned()));
+}
+
+#[test]
+fn carbon_dioxide_from_a_hydrogen_carbonate_and_an_acid_is_a_gas() {
+    let prediction = first("Cl [Na+].OC(=O)[O-]");
+    assert_eq!(prediction.rule, "proton transfer");
+    assert!(products(&prediction).contains(&"1 O=C=O g".to_owned()));
+}

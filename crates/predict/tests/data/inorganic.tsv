@@ -44,3 +44,23 @@ metal and oxygen	[Cu] O=O	heat	2 [Cu] + 1 O=O	2 [Cu+2].[O-2] s	copper and oxygen
 -	[Mg] O=O	-	-	-	a metal and oxygen need heat
 -	[Au] O=O	heat	-	-	gold does not react with oxygen
 -	[Ag] O=O	heat	-	-	silver does not react with oxygen
+# Precipitation.
+precipitation	[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-]	-	1 [Ag+].[O-][N+](=O)[O-] + 1 [Na+].[Cl-]	1 [Ag+].[Cl-] s + 1 [Na+] aq + 1 [O-][N+](=O)[O-] aq	silver nitrate and sodium chloride give solid silver chloride
+precipitation	[Ba+2].[Cl-].[Cl-] [Na+].[Na+].[O-]S(=O)(=O)[O-]	-	1 [Ba+2].[Cl-].[Cl-] + 1 [Na+].[Na+].[O-]S(=O)(=O)[O-]	1 [Ba+2].[O-]S(=O)(=O)[O-] s + 2 [Na+] aq + 2 [Cl-] aq	barium chloride and sodium sulfate give solid barium sulfate
+precipitation	[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] [K+].[I-]	-	1 [Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] + 2 [K+].[I-]	1 [Pb+2].[I-].[I-] s + 2 [K+] aq + 2 [O-][N+](=O)[O-] aq	lead(II) nitrate and potassium iodide give solid lead(II) iodide
+precipitation	[Cu+2].[O-]S(=O)(=O)[O-] [Na+].[OH-]	-	1 [Cu+2].[O-]S(=O)(=O)[O-] + 2 [Na+].[OH-]	1 [Cu+2].[OH-].[OH-] s + 2 [Na+] aq + 1 [O-]S(=O)(=O)[O-] aq	copper(II) sulfate and sodium hydroxide give solid copper(II) hydroxide
+precipitation	Cl[Fe](Cl)Cl [Na+].[OH-]	-	1 Cl[Fe](Cl)Cl + 3 [Na+].[OH-]	1 [Fe+3].[OH-].[OH-].[OH-] s + 3 [Na+] aq + 3 [Cl-] aq	iron(III) chloride and sodium hydroxide give solid iron(III) hydroxide
+precipitation	[Ca+2].[Cl-].[Cl-] [Na+].[Na+].[O-]C(=O)[O-] O	-	1 [Ca+2].[Cl-].[Cl-] + 1 [Na+].[Na+].[O-]C(=O)[O-]	1 [Ca+2].[O-]C(=O)[O-] s + 2 [Na+] aq + 2 [Cl-] aq	calcium chloride and sodium carbonate in water give solid calcium carbonate
+precipitation	[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] [Na+].[Cl-]	-	1 [Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] + 2 [Na+].[Cl-]	1 [Pb+2].[Cl-].[Cl-] s + 2 [Na+] aq + 2 [O-][N+](=O)[O-] aq	lead(II) chloride is below the limit for an insoluble salt
+precipitation	[Ba+2].[OH-].[OH-] [Cu+2].[O-]S(=O)(=O)[O-]	-	1 [Ba+2].[OH-].[OH-] + 1 [Cu+2].[O-]S(=O)(=O)[O-]	1 [Ba+2].[O-]S(=O)(=O)[O-] s + 1 [Cu+2].[OH-].[OH-] s	barium hydroxide and copper(II) sulfate give two solids
+-	[Na+].[Cl-] [K+].[O-][N+](=O)[O-]	-	-	-	all ions stay in the water
+-	[K+].[Cl-] [Na+].[O-][N+](=O)[O-]	-	-	-	all ions stay in the water
+-	[Mg+2].[Cl-].[Cl-] [Na+].[Na+].[O-]S(=O)(=O)[O-]	-	-	-	magnesium sulfate is soluble
+-	[Zn+2].[O-]S(=O)(=O)[O-] [Na+].[OH-]	-	-	-	the table has no solubility product for zinc hydroxide
+-	[Ag+].[O-][N+](=O)[O-] [Na+].[OH-]	-	-	-	silver ions and hydroxide ions give silver oxide, which the model does not make
+-	[Ag+].[Cl-] [Na+].[Br-]	-	-	-	a salt that is not soluble does not start a precipitation
+# Gases.
+acid and sulfite	[Na+].[Na+].[O-]S(=O)[O-] Cl	-	1 [Na+].[Na+].[O-]S(=O)[O-] + 2 Cl	2 [Na+] aq + 2 [Cl-] aq + 1 O=S=O g + 1 O l	sodium sulfite and hydrochloric acid give sulfur dioxide
+acid and sulfite	[Na+].[Na+].[O-]S(=O)[O-] OS(=O)(=O)O	-	1 [Na+].[Na+].[O-]S(=O)[O-] + 1 OS(=O)(=O)O	2 [Na+] aq + 1 [O-]S(=O)(=O)[O-] aq + 1 O=S=O g + 1 O l	sodium sulfite and sulfuric acid give sulfur dioxide
+-	[Na+].[Na+].[O-]S(=O)[O-] CC(=O)O	-	-	-	ethanoic acid is weaker than sulfurous acid
+-	[Na+].[Na+].[O-]S(=O)[O-] O	-	-	-	a sulfite and water give no gas

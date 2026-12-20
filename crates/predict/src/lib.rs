@@ -154,6 +154,7 @@
 
 mod cost;
 mod named;
+mod precipitate;
 mod predict;
 mod proton;
 mod redox;
