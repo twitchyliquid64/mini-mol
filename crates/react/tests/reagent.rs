@@ -317,3 +317,30 @@ fn a_heterogeneous_catalyst_stands_for_a_hydrogenation() {
         .into_iter()
         .for_each(|input| assert!(!roles(input).contains(&hydrogenation), "{input}"));
 }
+
+#[test]
+fn the_coupling_agents_of_the_patents_are_coupling_agents() {
+    use mm_react::{ReagentRole, reagent};
+    let roles = |input: &str| {
+        reagent(&mm_parse::smiles::molecule(input).unwrap())
+            .roles()
+            .to_vec()
+    };
+    [
+        // HATU in its N-oxide form.
+        "CN(C)C(N(C)C)=[N+]1N=[N+]([O-])c2ncccc21.F[P-](F)(F)(F)(F)F",
+        // T3P.
+        "CCCP1(=O)OP(=O)(CCC)OP(=O)(CCC)O1",
+        // Isobutyl chloroformate.
+        "CC(C)COC(=O)Cl",
+        // HOBt.
+        "On1nnc2ccccc21",
+    ]
+    .into_iter()
+    .for_each(|input| {
+        assert!(
+            roles(input).contains(&ReagentRole::CouplingAgent),
+            "{input}"
+        )
+    });
+}

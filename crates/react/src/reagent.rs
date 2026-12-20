@@ -329,6 +329,8 @@ pub enum KnownReagent {
     Triphenylphosphine,
     ThionylChloride,
     PhosphorusTribromide,
+    OxalylChloride,
+    PhosphorusPentachloride,
 }
 
 impl KnownReagent {
@@ -404,6 +406,8 @@ impl KnownReagent {
             KnownReagent::Triphenylphosphine => "triphenylphosphine",
             KnownReagent::ThionylChloride => "thionyl chloride",
             KnownReagent::PhosphorusTribromide => "phosphorus tribromide",
+            KnownReagent::OxalylChloride => "oxalyl chloride",
+            KnownReagent::PhosphorusPentachloride => "phosphorus pentachloride",
         }
     }
 }
@@ -549,13 +553,27 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
 }
 
 /// The patterns of a coupling agent: a carbodiimide, the uronium or
-/// phosphonium ester of an N-hydroxy azole, and a carbonyl between two
-/// aromatic nitrogens.
+/// phosphonium ester of an N-hydroxy azole, a carbonyl between two
+/// aromatic nitrogens, a tetramethylguanidinium salt (HATU and HBTU in
+/// their N-oxide form, as the patents often write them), a cyclic
+/// phosphonic anhydride (T3P), a chloroformate, which activates the acid
+/// as a mixed anhydride, and an N-hydroxy benzotriazole (HOBt, HOAt). HOBt
+/// and HOAt are additives of a carbodiimide. A record that names one of
+/// them and no carbodiimide leaves out the carbodiimide.
 static COUPLING_AGENTS: LazyLock<Vec<Query>> = LazyLock::new(|| {
-    ["N=C=N", "[#7]C(=[N+])O[#7]", "[P+]O[#7]", "O=C(n)n"]
-        .into_iter()
-        .map(|pattern| smarts::parse(pattern).expect("each coupling-agent pattern is valid SMARTS"))
-        .collect()
+    [
+        "N=C=N",
+        "[#7]C(=[N+])O[#7]",
+        "[P+]O[#7]",
+        "O=C(n)n",
+        "[NX3]C([NX3])=[N+]",
+        "P1(=O)OP(=O)OP(=O)O1",
+        "ClC(=O)O[#6]",
+        "[OX2H1,OX1-]n1nnc2c1****2",
+    ]
+    .into_iter()
+    .map(|pattern| smarts::parse(pattern).expect("each coupling-agent pattern is valid SMARTS"))
+    .collect()
 });
 
 /// Returns [`ReagentRole::CouplingAgent`] if `molecule` matches a pattern

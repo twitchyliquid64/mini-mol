@@ -663,3 +663,13 @@ wrong and precision.
   - Without the ligand check: 817, 291, 0.737 on the held-out file. The
     wrong rows of the first file were Heck reactions with Pd₂(dba)₃
     written as two palladium atoms.
+- **More coupling agents** (2026-12-20). Three changes, each measured
+  alone on the held-out file:
+  - HATU and HBTU in their N-oxide form, T3P and chloroformates are
+    coupling agents: 816, 283, 0.742 → 822, 284, 0.743.
+  - A deoxyhalogenation reagent (thionyl chloride, and the new oxalyl
+    chloride and PCl₅) meets the need of a coupling agent, because the
+    acid chloride forms in the flask: → 842, 285, 0.747.
+  - HOBt and HOAt are coupling agents, as additives of a carbodiimide
+    that the record leaves out: → 852, 284, 0.750.
+  - `uspto_unselected.tsv`: 200, 65, 0.755 → 210, 65, 0.764.

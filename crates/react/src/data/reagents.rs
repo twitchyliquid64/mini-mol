@@ -176,6 +176,12 @@ pub(crate) const REAGENTS: &[(KnownReagent, &str, &[ReagentRole])] = &[
     // Reagents that replace an OH with a halogen.
     (ThionylChloride, "O=S(Cl)Cl", &[Deoxyhalogenation]),
     (PhosphorusTribromide, "BrP(Br)Br", &[Deoxyhalogenation]),
+    (OxalylChloride, "O=C(Cl)C(=O)Cl", &[Deoxyhalogenation]),
+    (
+        PhosphorusPentachloride,
+        "ClP(Cl)(Cl)(Cl)Cl",
+        &[Deoxyhalogenation],
+    ),
     // Radical initiators.
     (Aibn, "CC(C)(C#N)N=NC(C)(C)C#N", &[RadicalInitiator]),
     (

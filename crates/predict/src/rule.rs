@@ -685,8 +685,14 @@ impl Need {
             (Need::AlcoholOxidant, ReagentRole::Oxidant(given)) => {
                 matches!(given, OxidantKind::Mild | OxidantKind::Strong)
             }
+            // A deoxyhalogenation reagent, such as thionyl chloride, makes
+            // the acid chloride in the flask, and the acid chloride reacts
+            // with the amine or the alcohol. So it activates the acid as a
+            // coupling agent does.
             (Need::LewisAcid, ReagentRole::LewisAcid)
-            | (Need::CouplingAgent, ReagentRole::CouplingAgent) => true,
+            | (Need::CouplingAgent, ReagentRole::CouplingAgent | ReagentRole::Deoxyhalogenation) => {
+                true
+            }
             (Need::MetalCatalyst(metal), ReagentRole::MetalCatalyst(given)) => metal == given,
             _ => false,
         }
