@@ -64,3 +64,19 @@ acid and sulfite	[Na+].[Na+].[O-]S(=O)[O-] Cl	-	1 [Na+].[Na+].[O-]S(=O)[O-] + 2 
 acid and sulfite	[Na+].[Na+].[O-]S(=O)[O-] OS(=O)(=O)O	-	1 [Na+].[Na+].[O-]S(=O)[O-] + 1 OS(=O)(=O)O	2 [Na+] aq + 1 [O-]S(=O)(=O)[O-] aq + 1 O=S=O g + 1 O l	sodium sulfite and sulfuric acid give sulfur dioxide
 -	[Na+].[Na+].[O-]S(=O)[O-] CC(=O)O	-	-	-	ethanoic acid is weaker than sulfurous acid
 -	[Na+].[Na+].[O-]S(=O)[O-] O	-	-	-	a sulfite and water give no gas
+# Combustion.
+combustion	C O=O	ignition	1 C + 2 O=O	1 O=C=O g + 2 O l	methane burns and gives carbon dioxide and water
+combustion	CCC O=O	ignition	1 CCC + 5 O=O	3 O=C=O g + 4 O l	propane burns
+combustion	CCO O=O	ignition	1 CCO + 3 O=O	2 O=C=O g + 3 O l	ethanol burns
+combustion	CC O=O	ignition	2 CC + 7 O=O	4 O=C=O g + 6 O l	ethane needs the coefficient 2
+combustion	OCC(O)C(O)C(O)C(O)C=O O=O	ignition	1 OCC(O)C(O)C(O)C(O)C=O + 6 O=O	6 O=C=O g + 6 O l	glucose burns
+combustion	[H][H] O=O	ignition	2 [H][H] + 1 O=O	2 O l	hydrogen burns and gives water
+combustion	CS O=O	ignition	1 CS + 3 O=O	1 O=C=O g + 2 O l + 1 O=S=O g	the sulfur of a fuel gives sulfur dioxide
+combustion	CN O=O	ignition	4 CN + 9 O=O	4 O=C=O g + 10 O l + 2 N#N g	the nitrogen of a fuel gives nitrogen
+combustion	[C-]#[O+] O=O	ignition	2 [C-]#[O+] + 1 O=O	2 O=C=O g	carbon monoxide burns
+-	CCC O=O	-	-	-	a fuel and oxygen need ignition
+-	CCC O=O	heat	-	-	heat is not ignition
+-	CCC O	ignition	-	-	a fuel needs oxygen
+-	O=C=O O=O	ignition	-	-	carbon dioxide is not a fuel
+-	O O=O	ignition	-	-	water is not a fuel
+-	CCCl O=O	ignition	-	-	the model has no product for the chlorine of a fuel

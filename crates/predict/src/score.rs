@@ -120,6 +120,12 @@ pub enum Factor {
     /// reaction of a scored rule. The term states this assumption in the
     /// reasons of the prediction.
     NoRateModel,
+    /// The combustion is incomplete: the carbon of the fuel gives carbon
+    /// monoxide. The term has the fixed value −1. It states the assumption
+    /// that the flask has enough oxygen, so that about one tenth of the
+    /// fuel burns in this way. The flask has no amounts, so the model
+    /// cannot calculate the fraction.
+    IncompleteCombustion,
 }
 
 impl Factor {
@@ -145,6 +151,7 @@ impl Factor {
             Factor::RadicalStability => "radical stability",
             Factor::Hydrogens => "hydrogens",
             Factor::NoRateModel => "no rate model",
+            Factor::IncompleteCombustion => "incomplete combustion",
         }
     }
 }

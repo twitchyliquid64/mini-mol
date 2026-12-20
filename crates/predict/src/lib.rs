@@ -152,6 +152,7 @@
 //! spectator ion). So the products of a reaction of ions have the charge
 //! of the reactants.
 
+mod combustion;
 mod cost;
 mod named;
 mod precipitate;
