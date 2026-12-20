@@ -392,9 +392,9 @@ public API stays `predict(&Flask, &RuleSet, PredictOptions)` and
 
 ### Progress
 
-Steps 1 to 10 are done (2026-12-20). The user read the tradeoff table
-and chose a claim policy (see below). Step 11 is skipped: the user asked
-to go on with phase 3.
+Steps 1 to 10 and 12 to 16 are done (2026-12-20). The user read the
+tradeoff table and chose a claim policy (see below). Step 11 is skipped:
+the user asked to go on with phase 3.
 
 ### Decisions and changes to the plan
 
@@ -437,6 +437,21 @@ to go on with phase 3.
   `Share::AMBIGUOUS` (0.6). To drop the amine alkylation and the ester
   hydrolysis as well gains 0.011 of precision for 190 right claims, so
   they stay.
+
+- Step 12: the ortho term finds the ortho substituents with
+  `RingPosition::Ortho`, not with the bonded ring atoms. The two differ
+  only at a carbon with no hydrogen, which is not a site.
+- Step 13: the rate model `Nucleophile` (amide coupling, reductive
+  amination) is in `carbonyl.rs`, the SN1 terms in `substitution.rs`,
+  the cross-coupling in `aromatic.rs`, and the proton transfer in
+  `inorganic.rs`. The plan has no file for them.
+- Step 14: `Kinetics::activation_energy(model)` replaces
+  `RateModel::activation_energy`. `Template::with_kinetics` replaces
+  `with_reference_rate` and `with_equilibrium`.
+- Step 15: the test writes `templates.tsv` with `MM_BLESS=1`, as the
+  other snapshot tests do, instead of with a binary.
+- Step 16: `round` also moves the competition extents and the update of
+  the amounts into two functions of `course.rs`.
 
 ### Done when
 
