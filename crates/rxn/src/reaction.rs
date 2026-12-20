@@ -6,7 +6,7 @@ use mm_parse::smiles::{self, ReactionSmiles, Smiles};
 use thiserror::Error;
 
 use crate::centre::{self, ReactionCentre};
-use crate::{MapNumber, Species, SpeciesError};
+use crate::{Coefficient, MapNumber, Species, SpeciesError, balance};
 
 /// The role of a species in a reaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -74,7 +74,14 @@ pub enum ParseError {
 /// not have to be balanced: an atom can have no atom map, and a map number
 /// of a reactant can be absent from the products.
 ///
-/// Two equal species in one role state a stoichiometry of two.
+/// Each species has a stoichiometric [`Coefficient`](crate::Coefficient).
+/// A reaction SMILES has no coefficients, so [`Reaction::parse`] gives each
+/// species the coefficient 1, and the writers repeat a species: a species
+/// with the coefficient 2 is written two times. Two equal species in one
+/// role therefore state the same stoichiometry as one species with the
+/// coefficient 2, and the two reactions have the same [`key`](Self::key).
+/// [`Reaction::balanced`] finds the coefficients that conserve each element
+/// and the charge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reaction {
     reactants: Vec<Species>,
@@ -226,10 +233,73 @@ impl Reaction {
         }
     }
 
+    /// Returns `true` if the reactants and the products have the same
+    /// number of atoms of each element and the same charge, with the
+    /// coefficients of the species. The agents do not count.
+    ///
+    /// ```
+    /// use mm_rxn::Reaction;
+    ///
+    /// assert!(Reaction::parse("C.O=O.O=O>>O=C=O.O.O")?.is_balanced());
+    /// assert!(!Reaction::parse("C.O=O>>O=C=O.O")?.is_balanced());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn is_balanced(&self) -> bool {
+        balance::is_balanced(&self.reactants, &self.products)
+    }
+
+    /// Returns the reaction with the smallest positive integer coefficients
+    /// that conserve each element and the charge. The present coefficients
+    /// are not used. The agents do not change.
+    ///
+    /// Returns `None` if no such coefficients exist, or if they are not
+    /// unique: more than one set of coefficients that are not multiples of
+    /// each other balances the reaction. Two equal species in one role make
+    /// the coefficients not unique. Also returns `None` if a species has a
+    /// wildcard atom.
+    ///
+    /// ```
+    /// use mm_rxn::Reaction;
+    ///
+    /// let propane = Reaction::parse("CCC.O=O>>O=C=O.O")?.balanced().unwrap();
+    /// let coefficients = |species: &[mm_rxn::Species]| -> Vec<u32> {
+    ///     species.iter().map(|s| s.coefficient().get()).collect()
+    /// };
+    /// assert_eq!(coefficients(propane.reactants()), [1, 5]);
+    /// assert_eq!(coefficients(propane.products()), [3, 4]);
+    /// // Carbon and oxygen do not give water.
+    /// assert!(Reaction::parse("C.O=O>>O")?.balanced().is_none());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn balanced(&self) -> Option<Reaction> {
+        let (reactants, products) = balance::coefficients(&self.reactants, &self.products)?;
+        let with = |species: &[Species], coefficients: Vec<Coefficient>| -> Vec<Species> {
+            species
+                .iter()
+                .zip(coefficients)
+                .map(|(species, coefficient)| species.clone().with_coefficient(coefficient))
+                .collect()
+        };
+        Some(Reaction {
+            reactants: with(&self.reactants, reactants),
+            agents: self.agents.clone(),
+            products: with(&self.products, products),
+        })
+    }
+
     /// Returns the reaction SMILES, with the species and their atoms in
     /// their stored order.
+    ///
+    /// A species with a coefficient of more than 1 is written that number
+    /// of times. Only the first copy has the atom maps, so that the result
+    /// is a valid reaction SMILES.
     pub fn to_smiles(&self) -> String {
-        self.written(|species| species.iter().map(Species::to_smiles).collect())
+        self.written(|species| {
+            species
+                .iter()
+                .flat_map(|s| repeated(s, s.to_smiles(), smiles::write(s.molecule())))
+                .collect()
+        })
     }
 
     /// Returns the canonical reaction SMILES, with atom maps.
@@ -239,13 +309,22 @@ impl Reaction {
     /// The map numbers are written as stored. Two reactions that differ
     /// only in the map numbers therefore get different strings. Use
     /// [`key`](Self::key) to compare reactions without their atom maps.
+    ///
+    /// A species with a coefficient of more than 1 is written that number
+    /// of times. Only the first copy has the atom maps.
     pub fn to_canonical_smiles(&self) -> String {
         self.written(|species| {
             let mut written: Vec<(String, String)> = species
                 .iter()
-                .map(|s| (s.canonical_smiles(), s.to_canonical_smiles()))
+                .flat_map(|s| {
+                    let plain = s.canonical_smiles();
+                    repeated(s, s.to_canonical_smiles(), plain.clone())
+                        .map(move |mapped| (plain.clone(), mapped))
+                })
                 .collect();
-            written.sort_unstable();
+            // The sort is stable, so the copy with the atom maps stays
+            // before the copies without them.
+            written.sort_by(|a, b| a.0.cmp(&b.0));
             written.into_iter().map(|(_, mapped)| mapped).collect()
         })
     }
@@ -253,11 +332,18 @@ impl Reaction {
     /// Returns the canonical reaction SMILES without atom maps.
     ///
     /// Two reactions have the same key if and only if they have the same
-    /// molecules in each role. The key does not depend on the order of the
-    /// species or of their atoms.
+    /// molecules in each role, with the same stoichiometry. A species with
+    /// a coefficient of more than 1 is written that number of times. The
+    /// key does not depend on the order of the species or of their atoms.
     pub fn key(&self) -> String {
         self.written(|species| {
-            let mut written: Vec<String> = species.iter().map(Species::canonical_smiles).collect();
+            let mut written: Vec<String> = species
+                .iter()
+                .flat_map(|s| {
+                    let plain = s.canonical_smiles();
+                    repeated(s, plain.clone(), plain)
+                })
+                .collect();
             written.sort_unstable();
             written
         })
@@ -269,6 +355,14 @@ impl Reaction {
             .map(|species| write(species).join("."))
             .join(">")
     }
+}
+
+/// Returns `first`, then `other` for each further molecule that the
+/// coefficient of `species` states.
+fn repeated(species: &Species, first: String, other: String) -> impl Iterator<Item = String> {
+    let further = usize::try_from(species.coefficient().get() - 1)
+        .expect("a coefficient fits in the address space");
+    std::iter::once(first).chain(std::iter::repeat_n(other, further))
 }
 
 /// Writes the reaction SMILES of [`Reaction::to_smiles`].

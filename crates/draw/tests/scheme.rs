@@ -98,6 +98,7 @@ fn a_highlighted_atom_and_bond_have_a_background_of_the_highlight_colour() {
                 atoms: vec![atoms[2]],
                 bonds: vec![bonds[1]],
             },
+            before: None,
         }],
         steps: Vec::new(),
     };
@@ -111,4 +112,27 @@ fn a_highlighted_atom_and_bond_have_a_background_of_the_highlight_colour() {
         "{image}"
     );
     assert_eq!(count(&image, "<circle "), 1);
+}
+
+#[test]
+fn the_text_before_a_molecule_is_written_and_makes_the_scheme_wider() {
+    let water = mm_parse::smiles::molecule("O").unwrap();
+    let scheme = |before: Option<&str>| Scheme {
+        start: vec![Item::Molecule {
+            layout: mm_layout::layout(&water),
+            highlight: Highlight::default(),
+            before: before.map(str::to_owned),
+        }],
+        steps: Vec::new(),
+    };
+    let width = |image: &str| -> f64 {
+        let start = image.find("width=\"").unwrap() + 7;
+        let end = start + image[start..].find('"').unwrap();
+        image[start..end].parse().unwrap()
+    };
+    let plain = scheme_svg(&scheme(None));
+    let doubled = scheme_svg(&scheme(Some("2")));
+    assert!(!plain.contains("<tspan>2</tspan>"), "{plain}");
+    assert!(doubled.contains("<tspan>2</tspan>"), "{doubled}");
+    assert!(width(&doubled) > width(&plain));
 }

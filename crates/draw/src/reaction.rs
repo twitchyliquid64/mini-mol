@@ -2,7 +2,7 @@
 //! `reactions` feature adds this module.
 
 use mm_layout::Layout;
-use mm_rxn::{Reaction, ReactionCentre, Route, RouteStep, Species};
+use mm_rxn::{Coefficient, Reaction, ReactionCentre, Route, RouteStep, Species};
 
 use crate::{Highlight, Item, Scheme, Step};
 
@@ -54,8 +54,16 @@ fn agent(species: &Species) -> Item<'_> {
     )
 }
 
-/// Returns the scheme of `reaction`: one step. The agents are above the
-/// arrow. A named reagent ([`mm_react::reagent`]) is written as its name,
+/// Returns the text of the coefficient of `species`, or `None` for the
+/// coefficient 1, which a scheme does not write.
+fn coefficient(species: &Species) -> Option<String> {
+    let coefficient = species.coefficient();
+    (coefficient != Coefficient::ONE).then(|| coefficient.to_string())
+}
+
+/// Returns the scheme of `reaction`: one step. A species with a
+/// coefficient of more than 1 has the coefficient before it. The agents
+/// are above the arrow. A named reagent ([`mm_react::reagent`]) is written as its name,
 /// and each other agent is drawn. Each product has the orientation of the
 /// reactant with which it shares the most atom maps. The atoms and bonds
 /// of the reaction centre are highlighted on both sides.
@@ -66,6 +74,12 @@ fn agent(species: &Species) -> Item<'_> {
 /// let reaction = mm_rxn::Reaction::parse("[CH3:1][OH:2]>>[CH3:1][Br:3]").unwrap();
 /// let svg = scheme_svg_with(&reaction_scheme(&reaction), &SchemeStyle::default());
 /// assert!(svg.contains(">Br</text>"));
+///
+/// // The coefficients of the oxygen and of the water are written.
+/// let methane = mm_rxn::Reaction::parse("C.O=O>>O=C=O.O").unwrap();
+/// let balanced = methane.balanced().unwrap();
+/// let svg = scheme_svg_with(&reaction_scheme(&balanced), &SchemeStyle::default());
+/// assert_eq!(svg.matches("<tspan>2</tspan>").count(), 2);
 /// ```
 pub fn reaction_scheme(reaction: &Reaction) -> Scheme<'_> {
     let centre = reaction.centre();
@@ -84,6 +98,7 @@ pub fn reaction_scheme(reaction: &Reaction) -> Scheme<'_> {
         Item::Molecule {
             layout: own.aligned_to(best),
             highlight: highlight(product, &centre),
+            before: coefficient(product),
         }
     });
     let products: Vec<Item<'_>> = products.collect();
@@ -92,6 +107,7 @@ pub fn reaction_scheme(reaction: &Reaction) -> Scheme<'_> {
         .map(|(species, drawn)| Item::Molecule {
             layout: drawn.clone(),
             highlight: highlight(species, &centre),
+            before: coefficient(species),
         })
         .collect();
     Scheme {
@@ -205,6 +221,7 @@ fn chain<'a>(
         to: vec![Item::Molecule {
             layout: drawn,
             highlight,
+            before: None,
         }],
     });
     Chain {

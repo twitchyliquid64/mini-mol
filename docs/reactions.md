@@ -55,8 +55,20 @@ Other terms:
   SMILES for keys (D6) and SMARTS for built-in transforms.
 - **D4. One `Molecule` for each species.** A side is a list of species,
   not one molecule with several components. Each species then has its
-  own canonical SMILES. Two equal species in one role state a
-  stoichiometry of two.
+  own canonical SMILES. Each species has a stoichiometric coefficient,
+  a positive integer (`Coefficient`). This changed on 2026-12-19 for
+  the inorganic reactions of `mm-predict`: before, a species had no
+  coefficient, and two equal species in one role stated a stoichiometry
+  of two. A reaction SMILES has no coefficients. The reader gives each
+  species the coefficient 1. The writers and `Reaction::key` write a
+  species one time for each unit of its coefficient, and only the first
+  copy has the atom maps. Two equal species in one role therefore still
+  state a stoichiometry of two, and such a reaction has the same key as
+  the reaction with one species and the coefficient 2. The two are not
+  equal as values. `Reaction::balanced` finds the smallest coefficients
+  that conserve each element and the charge, with exact rational
+  arithmetic, and returns `None` if they are not unique.
+  `Reaction::is_balanced` checks the present coefficients.
 - **D5. Atom maps are beside the molecule.** A species holds a
   `Molecule` and an `AtomMap<Option<MapNumber>>`, as `Locants` does.
   `MapNumber` is a newtype of `NonZeroU32`. The class `:0` means no map.

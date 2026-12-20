@@ -2,9 +2,12 @@
 //! atom maps between the reactants and the products.
 //!
 //! - A [`Reaction`] is a record of one reaction. Each of its molecules is
-//!   a [`Species`]: a molecule and the atom map ([`MapNumber`]) of each
-//!   atom. `mm_parse::smiles::parse_reaction` reads a reaction SMILES, and
+//!   a [`Species`]: a molecule, the atom map ([`MapNumber`]) of each
+//!   atom and a stoichiometric [`Coefficient`].
+//!   `mm_parse::smiles::parse_reaction` reads a reaction SMILES, and
 //!   [`Reaction::parse`] makes a reaction from one.
+//!   [`Reaction::balanced`] finds the coefficients that conserve each
+//!   element and the charge.
 //! - A [`ReactionQuery`] is a pattern to find in reactions.
 //!   `mm_parse::smarts::parse_reaction` reads a reaction SMARTS, and
 //!   [`ReactionQuery::parse`] makes a query from one. A
@@ -37,6 +40,7 @@
 //!
 //! `docs/reactions.md` in the repository has the design and its decisions.
 
+mod balance;
 mod centre;
 mod edit;
 mod library;
@@ -60,7 +64,7 @@ pub use search::{
     QueryParseError, ReactionMatch, ReactionMatches, ReactionQuery, ReactionQueryError,
     ReactionTarget, TemplateMatch,
 };
-pub use species::{Species, SpeciesError};
+pub use species::{Coefficient, Species, SpeciesError};
 pub use transform::{
     MatchedAtom, Outcome, Outcomes, RunError, Transform, TransformError, TransformParseError,
 };

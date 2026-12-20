@@ -1,19 +1,62 @@
 //! One molecule of a reaction: [`Species`].
 
+use std::fmt;
+use std::num::NonZeroU32;
+
 use mm_core::{AtomId, AtomMap, CheckedMolecule, Molecule};
 use mm_parse::smiles;
 use thiserror::Error;
 
 use crate::MapNumber;
 
-/// One molecule of a reaction, with the atom map of each atom.
+/// The stoichiometric coefficient of a [`Species`]: the number of
+/// molecules of the species that one unit of the reaction uses or makes.
+/// It is a positive integer.
+///
+/// ```
+/// use mm_rxn::Coefficient;
+///
+/// assert_eq!(Coefficient::new(2).map(Coefficient::get), Some(2));
+/// assert_eq!(Coefficient::new(0), None);
+/// assert_eq!(Coefficient::ONE.get(), 1);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Coefficient(NonZeroU32);
+
+impl Coefficient {
+    /// The coefficient 1.
+    pub const ONE: Coefficient = Coefficient(NonZeroU32::MIN);
+
+    /// Returns the coefficient `value`, or `None` if `value` is 0.
+    pub fn new(value: u32) -> Option<Coefficient> {
+        NonZeroU32::new(value).map(Coefficient)
+    }
+
+    /// Returns the coefficient as an integer.
+    pub const fn get(self) -> u32 {
+        self.0.get()
+    }
+}
+
+impl fmt::Display for Coefficient {
+    /// Writes the coefficient as a decimal number.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+/// One molecule of a reaction, with the atom map of each atom and a
+/// stoichiometric [`Coefficient`].
 ///
 /// The atom maps are not part of the molecule. They are in an [`AtomMap`]
-/// beside it. The hydrogen count of every atom is known.
+/// beside it. The hydrogen count of every atom is known. The atom maps are
+/// those of one molecule of the species, also if the coefficient is more
+/// than 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Species {
     molecule: CheckedMolecule,
     maps: AtomMap<Option<MapNumber>>,
+    coefficient: Coefficient,
 }
 
 /// The reason that a [`Species`] could not be made.
@@ -27,7 +70,8 @@ pub enum SpeciesError {
 }
 
 impl Species {
-    /// Makes a species from a molecule and the atom map of each atom.
+    /// Makes a species from a molecule and the atom map of each atom, with
+    /// the coefficient 1.
     ///
     /// # Errors
     ///
@@ -47,14 +91,35 @@ impl Species {
         numbers.sort_unstable();
         match numbers.windows(2).find(|pair| pair[0] == pair[1]) {
             Some(pair) => Err(SpeciesError::DuplicateMap(pair[0])),
-            None => Ok(Species { molecule, maps }),
+            None => Ok(Species {
+                molecule,
+                maps,
+                coefficient: Coefficient::ONE,
+            }),
         }
     }
 
-    /// Makes a species with no atom maps.
+    /// Makes a species with no atom maps and the coefficient 1.
     pub fn unmapped(molecule: CheckedMolecule) -> Species {
         let maps = AtomMap::new(&molecule, None);
-        Species { molecule, maps }
+        Species {
+            molecule,
+            maps,
+            coefficient: Coefficient::ONE,
+        }
+    }
+
+    /// Returns the species with the coefficient `coefficient`.
+    pub fn with_coefficient(self, coefficient: Coefficient) -> Species {
+        Species {
+            coefficient,
+            ..self
+        }
+    }
+
+    /// Returns the stoichiometric coefficient.
+    pub fn coefficient(&self) -> Coefficient {
+        self.coefficient
     }
 
     /// Returns the molecule.

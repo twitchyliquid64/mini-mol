@@ -18,6 +18,9 @@ pub enum Item<'a> {
     Molecule {
         layout: Layout<'a>,
         highlight: Highlight,
+        /// The text before the molecule, such as a stoichiometric
+        /// coefficient, or `None` for no text.
+        before: Option<String>,
     },
     /// Text, such as the name of a reagent.
     Text(String),
@@ -29,6 +32,7 @@ impl<'a> Item<'a> {
         Item::Molecule {
             layout,
             highlight: Highlight::default(),
+            before: None,
         }
     }
 }
@@ -129,6 +133,10 @@ const LINE_SPACING: f64 = 1.25;
 /// style.
 const PLUS_SCALE: f64 = 1.3;
 
+/// The ratio of the space between the text before a molecule and the
+/// molecule to the font size of the text.
+const BEFORE_GAP: f64 = 0.25;
+
 /// The ratio of the font size of a subscript to the font size of its
 /// text.
 const SUB_SCALE: f64 = 0.7;
@@ -139,16 +147,31 @@ const HEAD_LENGTH: f64 = 6.0;
 /// An item that is ready to place: its SVG elements and its size.
 #[derive(Debug, Clone)]
 enum Drawn {
-    Molecule { drawing: Drawing, scale: f64 },
-    Text { text: String, size: f64 },
+    Molecule {
+        drawing: Drawing,
+        scale: f64,
+        /// The text before the molecule and its font size.
+        before: Option<(String, f64)>,
+    },
+    Text {
+        text: String,
+        size: f64,
+    },
 }
 
 impl Drawn {
     fn new(item: &Item<'_>, style: &SchemeStyle, scale: f64) -> Drawn {
         match item {
-            Item::Molecule { layout, highlight } => Drawn::Molecule {
+            Item::Molecule {
+                layout,
+                highlight,
+                before,
+            } => Drawn::Molecule {
                 drawing: svg::drawing(layout, &style.molecule, highlight, style.highlight),
                 scale,
+                before: before
+                    .clone()
+                    .map(|text| (text, style.molecule.font_size * PLUS_SCALE * scale)),
             },
             Item::Text(text) => Drawn::Text {
                 text: text.clone(),
@@ -160,16 +183,31 @@ impl Drawn {
     /// Returns the width and the height.
     fn size(&self) -> (f64, f64) {
         match self {
-            Drawn::Molecule { drawing, scale } => {
+            Drawn::Molecule { drawing, scale, .. } => {
                 let Rect {
                     left,
                     top,
                     right,
                     bottom,
                 } = drawing.extent;
-                ((right - left) * scale, (bottom - top) * scale)
+                (
+                    self.before_width() + (right - left) * scale,
+                    (bottom - top) * scale,
+                )
             }
             Drawn::Text { text, size } => (runs_width(text, *size), size * 1.2),
+        }
+    }
+
+    /// Returns the width of the text before a molecule, with the space
+    /// between the text and the molecule, or 0 if there is no text.
+    fn before_width(&self) -> f64 {
+        match self {
+            Drawn::Molecule {
+                before: Some((text, size)),
+                ..
+            } => text_width(text, *size) + size * BEFORE_GAP,
+            Drawn::Molecule { before: None, .. } | Drawn::Text { .. } => 0.0,
         }
     }
 
@@ -177,7 +215,16 @@ impl Drawn {
     /// centre of its box at the height `middle`.
     fn write(&self, out: &mut String, left: f64, middle: f64) {
         match self {
-            Drawn::Molecule { drawing, scale } => {
+            Drawn::Molecule {
+                drawing,
+                scale,
+                before,
+            } => {
+                if let Some((text, size)) = before {
+                    let centre = left + text_width(text, *size) / 2.0;
+                    write_text(out, text, Point::new(centre, middle), *size);
+                }
+                let left = left + self.before_width();
                 let extent = drawing.extent;
                 let dx = left - extent.left * scale;
                 let dy = middle - (extent.top + extent.bottom) / 2.0 * scale;
