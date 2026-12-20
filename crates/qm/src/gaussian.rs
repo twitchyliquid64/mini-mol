@@ -603,8 +603,8 @@ impl GaussianIntegrals {
     /// A two-centre integral depends only on the vector between its two
     /// centres. Its derivative with respect to the second centre is
     /// therefore the negative of the derivative with respect to the first
-    /// centre, and it does not change if the two functions are on the same
-    /// nucleus.
+    /// centre. The integral of two functions on the same nucleus does not
+    /// change when the nucleus moves.
     fn two_centre_gradient(&self, mut term: impl FnMut(usize, usize) -> [f64; 3]) -> Vec<[f64; 3]> {
         let mut gradient = vec![[0.0; 3]; self.nuclei.len()];
         for (i, a) in self.functions.iter().enumerate() {

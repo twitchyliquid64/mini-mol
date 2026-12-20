@@ -153,6 +153,14 @@ version is given.
   6-31G* and cc-pVDZ. The energy, ⟨S²⟩, the orbital energies
   of each spin, the Mulliken charges and spin populations, the dipole,
   and the density and spin density at points agree.
+- **Hartree–Fock gradients** (2026-12-19). `crates/qm/tests/gradient.rs`,
+  against PySCF 2.15.0 `nuc_grad_method` for RHF and UHF: the derivative
+  of the energy with respect to the position of each atom, for 23
+  closed-shell and 11 open-shell molecules in STO-3G, 6-31G* and
+  cc-pVDZ. The limit is 10⁻⁶ hartree/bohr, and the largest difference
+  is 5 × 10⁻⁹. The gradient also agrees with finite differences of the
+  energy within 2 × 10⁻⁷ hartree/bohr for water, NH₂ and a stretched H₂
+  on the broken-symmetry solution.
 
 ## Stereo labels and isomers (`mm-algo`)
 
