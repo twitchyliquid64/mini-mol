@@ -988,6 +988,22 @@ mod tests {
         (mm_core::Element::Hydrogen, [-0.4, 0.85, 0.5]),
     ];
 
+    /// Returns the basis sets of the gradient tests: a Cartesian basis set
+    /// with d shells, a spherical basis set, and a spherical basis set with
+    /// shells of each angular momentum up to g, the highest that the crate
+    /// accepts.
+    fn bases() -> [crate::basis::BasisTable; 3] {
+        use crate::basis::BasisTable;
+
+        let text = "BASIS \"ao basis\" SPHERICAL\nO S\n 1.3 1.0\nO G\n 1.9 0.3\n 0.8 0.8\n\
+                    C P\n 0.9 1.0\nC F\n 1.1 1.0\nH D\n 0.7 1.0\nH G\n 0.6 1.0\n";
+        [
+            BasisTable::pople_6_31g_star(),
+            BasisTable::cc_pvdz(),
+            BasisTable::parse("high momentum", text).unwrap(),
+        ]
+    }
+
     /// Returns the largest difference between `gradient` and the central
     /// finite differences of `value`. `value` takes the integrals of
     /// [`ATOMS`] in `basis` with one nucleus moved.
@@ -1016,10 +1032,7 @@ mod tests {
 
     #[test]
     fn the_overlap_gradient_is_the_slope_of_the_weighted_overlap() {
-        use crate::basis::BasisTable;
-
-        // A Cartesian basis set with d shells, and a spherical basis set.
-        for basis in [BasisTable::pople_6_31g_star(), BasisTable::cc_pvdz()] {
+        for basis in bases() {
             let system = crate::system::system_of(&ATOMS);
             let integrals = GaussianIntegrals::new(&system, &basis).unwrap();
             let weights = any_symmetric(integrals.size());
@@ -1032,9 +1045,7 @@ mod tests {
 
     #[test]
     fn the_core_gradient_is_the_slope_of_the_one_electron_energy() {
-        use crate::basis::BasisTable;
-
-        for basis in [BasisTable::pople_6_31g_star(), BasisTable::cc_pvdz()] {
+        for basis in bases() {
             let system = crate::system::system_of(&ATOMS);
             let integrals = GaussianIntegrals::new(&system, &basis).unwrap();
             let density = any_symmetric(integrals.size());
@@ -1058,9 +1069,7 @@ mod tests {
 
     #[test]
     fn the_repulsion_gradient_is_the_slope_of_the_repulsion_energy() {
-        use crate::basis::BasisTable;
-
-        for basis in [BasisTable::pople_6_31g_star(), BasisTable::cc_pvdz()] {
+        for basis in bases() {
             let system = crate::system::system_of(&ATOMS);
             let integrals = GaussianIntegrals::new(&system, &basis).unwrap();
             let side = integrals.size();
