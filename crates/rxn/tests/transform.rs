@@ -3,7 +3,9 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_rxn::{MapNumber, Role, RunError, Transform, TransformError, TransformParseError};
+use mm_rxn::{
+    CentreChange, MapNumber, Role, RunError, Transform, TransformError, TransformParseError,
+};
 
 fn transform(smarts: &str) -> Transform {
     Transform::parse(smarts).unwrap_or_else(|e| panic!("{smarts}: {e}"))
@@ -464,4 +466,63 @@ fn an_unordered_outcome_gives_the_position_of_each_molecule_in_the_flask() {
     let nitrogen = outcome.atom_of(3).unwrap();
     assert_eq!((carbon.template, carbon.molecule), (0, 2));
     assert_eq!((nitrogen.template, nitrogen.molecule), (1, 1));
+}
+
+/// Returns the canonical SMILES of the products of each outcome of
+/// `transform` on `reactants`.
+fn products_of(transform: &Transform, reactants: &[&str]) -> Vec<String> {
+    let molecules: Vec<CheckedMolecule> = reactants
+        .iter()
+        .map(|r| smiles::molecule(r).unwrap())
+        .collect();
+    let refs: Vec<&CheckedMolecule> = molecules.iter().collect();
+    transform
+        .run(&refs)
+        .unwrap()
+        .map(|outcome| {
+            let products: Vec<String> = outcome
+                .reaction()
+                .products()
+                .iter()
+                .map(|p| p.canonical_smiles())
+                .collect();
+            products.join(".")
+        })
+        .collect()
+}
+
+#[test]
+fn a_centre_change_inverts_a_centre_that_the_templates_do_not_state() {
+    let sn2 = transform("[CX4:1][Br:3].[O-:2]>>[C:1]-[O+0:2].[-:3]")
+        .with_centre_change(1, CentreChange::Inverted)
+        .unwrap();
+    // A secondary and a tertiary centre are inverted.
+    assert_eq!(
+        products_of(&sn2, &["C[C@H](Br)CC", "[OH-]"]),
+        [format!("{}.[Br-]", canonical("C[C@@H](O)CC"))]
+    );
+    assert_eq!(
+        products_of(&sn2, &["C[C@](F)(Br)CC", "[OH-]"]),
+        [format!("{}.[Br-]", canonical("C[C@@](F)(O)CC"))]
+    );
+    // A carbon with no chirality gets none, and another centre of the
+    // molecule keeps its chirality.
+    assert_eq!(
+        products_of(&sn2, &["BrC[C@H](C)F", "[OH-]"]),
+        [format!("{}.[Br-]", canonical("OC[C@H](C)F"))]
+    );
+}
+
+#[test]
+fn a_centre_change_removes_a_chirality() {
+    let sn1 = transform("[CX4:1]Br>>[C:1]O")
+        .with_centre_change(1, CentreChange::Removed)
+        .unwrap();
+    assert_eq!(products_of(&sn1, &["C[C@H](Br)CC"]), [canonical("CC(O)CC")]);
+}
+
+#[test]
+fn a_centre_change_needs_a_mapped_atom() {
+    let made = transform("[CX4:1]Br>>[C:1]O").with_centre_change(2, CentreChange::Inverted);
+    assert_eq!(made, Err(TransformError::NoMappedAtom(2)));
 }

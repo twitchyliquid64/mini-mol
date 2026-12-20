@@ -63,6 +63,9 @@
 //! geometry in the product template is always set as stated.
 //!
 //! The chirality in a reactant template is not a condition of the match.
+//!
+//! [`Transform::with_centre_change`] states the inversion or the loss of
+//! the chirality of a mapped atom without a chirality in the templates.
 
 use std::collections::HashSet;
 
@@ -95,6 +98,25 @@ pub enum TransformError {
     /// A new bond needs one order. `~` and `-,=` do not state one.
     #[error("a bond of product template {template} is a new bond and does not state one order")]
     NoOrder { template: usize },
+    /// A [`CentreChange`] needs an atom that is in a reactant template
+    /// and in a product template.
+    #[error("no atom with the class {0} is in a reactant template and in a product template")]
+    NoMappedAtom(u32),
+}
+
+/// What a transform does to the chirality of a mapped atom. Use it for a
+/// centre that the templates cannot state, because the number of its
+/// neighbours differs between the molecules that the transform runs on.
+/// See [`Transform::with_centre_change`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CentreChange {
+    /// The centre gets the opposite chirality: the new neighbour bonds to
+    /// the side opposite the neighbour that leaves, as in an SN2
+    /// substitution.
+    Inverted,
+    /// The centre loses its chirality, as in a substitution through a
+    /// planar carbocation.
+    Removed,
 }
 
 /// The reason that a reaction SMARTS did not give a [`Transform`].
@@ -486,6 +508,56 @@ impl Transform {
     /// reaction SMARTS, or if [`Transform::new`] refuses its templates.
     pub fn parse(input: &str) -> Result<Transform, TransformParseError> {
         Ok(Transform::try_from(&smarts::parse_reaction(input)?)?)
+    }
+
+    /// Returns the transform with the change `change` to the chirality of
+    /// the atom with the class `class`. The change replaces what the
+    /// templates state about the chirality of that atom.
+    ///
+    /// A template states a chirality only with each neighbour of the
+    /// centre. A template such as `[CX4:1]Br`, which matches a carbon with
+    /// any number of neighbours, cannot state one. This function gives such
+    /// a transform the inversion of an SN2 substitution.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransformError::NoMappedAtom`] if no atom with the class
+    /// is in a reactant template and in a product template.
+    ///
+    /// ```
+    /// use mm_parse::smiles;
+    /// use mm_rxn::{CentreChange, Transform};
+    ///
+    /// let sn2 = Transform::parse("[CX4:1]Br.[SH-:2]>>[C:1][SH+0:2]")?
+    ///     .with_centre_change(1, CentreChange::Inverted)?;
+    /// let bromide = smiles::molecule("C[C@H](Br)CC")?;
+    /// let thiolate = smiles::molecule("[SH-]")?;
+    /// let outcomes: Vec<_> = sn2.run(&[&bromide, &thiolate])?.collect();
+    /// let product = outcomes[0].reaction().products()[0].canonical_smiles();
+    /// assert_eq!(product, smiles::write_canonical(&smiles::molecule("C[C@@H](S)CC")?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_centre_change(
+        mut self,
+        class: u32,
+        change: CentreChange,
+    ) -> Result<Transform, TransformError> {
+        let product = self
+            .products
+            .iter()
+            .flat_map(|query| query.atoms().map(move |atom| query.atom_class(atom)))
+            .zip(&self.atoms)
+            .position(|(of, atom)| {
+                of == Some(class) && matches!(atom.origin, Origin::Mapped { .. })
+            })
+            .ok_or(TransformError::NoMappedAtom(class))?;
+        let rule = match change {
+            CentreChange::Inverted => CentreRule::Carry { invert: true },
+            CentreChange::Removed => CentreRule::Remove,
+        };
+        self.centres.retain(|&(at, _)| at != product);
+        self.centres.push((product, rule));
+        Ok(self)
     }
 
     /// Returns the reactant templates.

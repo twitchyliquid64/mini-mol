@@ -66,5 +66,6 @@ pub use search::{
 };
 pub use species::{Coefficient, Species, SpeciesError};
 pub use transform::{
-    MatchedAtom, Outcome, Outcomes, RunError, Transform, TransformError, TransformParseError,
+    CentreChange, MatchedAtom, Outcome, Outcomes, RunError, Transform, TransformError,
+    TransformParseError,
 };
