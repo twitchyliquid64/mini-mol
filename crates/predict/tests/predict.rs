@@ -73,7 +73,11 @@ fn a_nucleophile_site_has_a_nucleophile_and_a_steric_term() {
     let found = run(&["CC(=O)O", "CC(C)N"], &["CCN=C=NCCCN(C)C"]);
     assert_eq!(
         factors(&found, "amide coupling"),
-        [Factor::Nucleophile, Factor::StericHindrance]
+        [
+            Factor::Nucleophile,
+            Factor::StericHindrance,
+            Factor::ReferenceRate
+        ]
     );
 }
 

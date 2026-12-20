@@ -935,7 +935,7 @@ mod tests {
     #[test]
     fn a_course_with_no_reaction_lists_the_contents() {
         let text = followed(&course_args(&["0.5:CCC"])).unwrap();
-        assert_eq!(text, "no reaction\n\nat the end:\n0.500  CCC\n");
+        assert_eq!(text, "no reaction\n\nat the end:\n0.500  CCC  gas\n");
     }
 
     #[test]
@@ -994,7 +994,7 @@ mod tests {
         })
         .unwrap();
         assert!(
-            lit.contains("equation: CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"),
+            lit.contains("equation: CCC(g) + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"),
             "{lit}"
         );
     }

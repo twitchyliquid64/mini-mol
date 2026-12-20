@@ -1062,7 +1062,7 @@ let (propane, oxygen) = (read("CCC"), read("O=O"));
 let flask = Flask::new([&propane, &oxygen], []);
 assert_eq!(first(&flask), None);
 let (rule, equation) = first(&flask.meeting([Condition::Ignition])).unwrap();
-assert_eq!((rule, equation.as_str()), ("combustion", "CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"));
+assert_eq!((rule, equation.as_str()), ("combustion", "CCC(g) + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"));
 ```
 
 Two predictions compete if they use a common molecule of the flask, and a share is a fraction inside one competition. `course` follows a flask with amounts through rounds of predictions until nothing more reacts. In each round, the predictions of a competition divide the material by their shares and run until one reactant is used up:
@@ -1455,7 +1455,7 @@ predicted.predictions[0].terms;  // [{ factor: "nucleophile", value: -0.90... },
 
 // An inorganic reaction gives a balanced equation, with coefficients and states.
 const burned = mm.predict(["CCC", "O=O"], { conditions: ["ignition"] });
-burned.predictions[0].equation;     // "CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"
+burned.predictions[0].equation;     // "CCC(g) + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"
 burned.predictions[0].products[0];  // { smiles: "O=C=O", coefficient: 3, state: "g", svg: "<svg ..." }
 mm.predict(["[Cu]", "Cl"]).predictions.length;  // 0: copper does not react with hydrochloric acid
 

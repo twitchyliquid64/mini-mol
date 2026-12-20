@@ -16,8 +16,8 @@ use mm_parse::smiles;
 use mm_react::{
     Acidity, Adjacent, AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength,
     LeavingGroup, LeavingGroupKind, Potential, Reactant, ReactiveSites, ReagentRole, RingEffect,
-    Saturated, Substituent, Substitution, acidity, carbons, leaving_groups, reactive_sites,
-    reagent, substituents,
+    Saturated, Substituent, Substitution, Temperature, acidity, carbons, leaving_groups,
+    reactive_sites, reagent, substituents,
 };
 use mm_rxn::{MatchedAtom, Outcome};
 
@@ -136,6 +136,21 @@ pub enum Factor {
     /// an ortho substitution has the term +0.30. An outcome with one site
     /// does not have this term. Each reference site is one site.
     EquivalentSites,
+    /// The rate of the rule on its reference sites: the log₁₀ of its rate
+    /// constant at 25 °C, relative to 10⁻³ L/(mol·s), the rate constant of
+    /// a typical SN2 reaction of an amine with a primary alkyl bromide.
+    /// [`NamedReaction::reference_rate`](crate::NamedReaction::reference_rate)
+    /// has the value of each rule and its source. A rule with the value 0
+    /// does not have this term: either its reference reaction has about
+    /// this rate, or the model has no value for it.
+    ReferenceRate,
+    /// The temperature of the flask: E / (R ln 10) × (1/T₀ − 1/T), the
+    /// change of the log₁₀ of a rate with the activation energy E
+    /// ([`RateModel::activation_energy`]) between T₀ = 25 °C and the
+    /// temperature T of the flask. T is 0 °C for a cold flask and 80 °C for
+    /// a heated flask. A flask at room temperature does not have this
+    /// term. Only a template outcome has it.
+    Temperature,
     /// The rule has no model of its rate ([`RateModel::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
@@ -200,6 +215,8 @@ impl Factor {
             Factor::RadicalStability => "radical stability",
             Factor::Hydrogens => "hydrogens",
             Factor::EquivalentSites => "equivalent sites",
+            Factor::ReferenceRate => "reference rate",
+            Factor::Temperature => "temperature",
             Factor::NoRateModel => "no rate model",
             Factor::IncompleteCombustion => "incomplete combustion",
             Factor::CellPotential => "cell potential",
@@ -606,6 +623,25 @@ pub(crate) fn terms(
         }
     };
     Some(terms)
+}
+
+/// Returns the temperature term of a rule with the rate model `model` in
+/// a flask at `temperature`, or `None` at room temperature. See
+/// [`Factor::Temperature`].
+pub(crate) fn temperature_term(model: RateModel, temperature: Temperature) -> Option<Term> {
+    /// The gas constant times ln 10, in kJ/(mol·K).
+    const R_LN_10: f64 = 8.314_462_618e-3 * std::f64::consts::LN_10;
+    /// 25 °C in kelvin.
+    const ROOM: f64 = 298.15;
+    let kelvin = match temperature {
+        Temperature::Cold => 273.15,
+        Temperature::Ambient => return None,
+        Temperature::Heated => 353.15,
+    };
+    Some(Term {
+        factor: Factor::Temperature,
+        value: model.activation_energy() / R_LN_10 * (1.0 / ROOM - 1.0 / kelvin),
+    })
 }
 
 /// Returns the log₁₀ of the fraction that reacts at equilibrium, for equal

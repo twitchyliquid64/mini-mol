@@ -335,3 +335,76 @@ fn the_contents_are_in_order_of_amount_then_smiles() {
     sorted.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     assert_eq!(keys, sorted);
 }
+
+/// Returns the course of `molecules`, a column of `amount:SMILES`, heated
+/// with sulfuric acid as a reagent.
+fn heated_with_acid(molecules: &str) -> Course {
+    let mixture = Mixture {
+        reagents: vec![smiles::molecule("OS(=O)(=O)O").unwrap()],
+        ..mixture(molecules, "heat")
+    };
+    course(&mixture, RuleSet::standard(), CourseOptions::default())
+}
+
+/// Returns the amount of the molecule `input` in the contents of `found`,
+/// or 0 if the contents do not have it.
+fn amount_of(found: &Course, input: &str) -> f64 {
+    let molecule = smiles::molecule(input).unwrap();
+    found
+        .contents
+        .iter()
+        .find(|content| content.molecule.is_same_molecule(&molecule))
+        .map_or(0.0, |content| content.amount.value())
+}
+
+#[test]
+fn an_esterification_stops_at_its_equilibrium() {
+    // K = 4 and equal amounts: x² / (1 − x)² = 4, so x = 2/3. The
+    // dehydration of the ethanol has a share of about 0.001, so the amount
+    // is within 0.002 of 2/3.
+    let found = heated_with_acid("1:CC(=O)O 1:CCO");
+    assert!(found.complete, "{} rounds", found.rounds.len());
+    let ester = amount_of(&found, "CCOC(C)=O");
+    assert!((ester - 2.0 / 3.0).abs() < 2e-3, "{ester}");
+    // The reaction quotient at the end is K.
+    let quotient =
+        ester * amount_of(&found, "O") / (amount_of(&found, "CC(=O)O") * amount_of(&found, "CCO"));
+    assert!((quotient - 4.0).abs() < 0.01, "{quotient}");
+}
+
+#[test]
+fn an_excess_of_the_alcohol_moves_the_equilibrium_to_the_ester() {
+    // K = 4 with 3 mol of ethanol: x² / ((1 − x)(3 − x)) = 4, so
+    // x = (8 − √28) / 3 = 0.903.
+    let found = heated_with_acid("1:CC(=O)O 3:CCO");
+    assert!(found.complete);
+    let ester = amount_of(&found, "CCOC(C)=O");
+    assert!((ester - (8.0 - 28f64.sqrt()) / 3.0).abs() < 5e-3, "{ester}");
+}
+
+#[test]
+fn the_hydrolysis_of_an_ester_reaches_the_same_equilibrium() {
+    // K = 1/4 with 10 mol of water: x² / ((1 − x)(10 − x)) = 1/4, so
+    // x = (−11 + √241) / 6 = 0.754.
+    let found = heated_with_acid("1:CCOC(C)=O 10:O");
+    assert!(found.complete);
+    let acid = amount_of(&found, "CC(=O)O");
+    assert!((acid - (241f64.sqrt() - 11.0) / 6.0).abs() < 5e-3, "{acid}");
+}
+
+#[test]
+fn an_alkene_that_is_a_gas_leaves_and_the_dehydration_is_complete() {
+    let found = heated_with_acid("1:CCO");
+    assert!(found.complete);
+    let ethene = found
+        .contents
+        .iter()
+        .find(|content| {
+            content
+                .molecule
+                .is_same_molecule(&smiles::molecule("C=C").unwrap())
+        })
+        .expect("the ethene is in the contents");
+    assert!(ethene.left);
+    assert!((ethene.amount.value() - 1.0).abs() < TOLERANCE);
+}

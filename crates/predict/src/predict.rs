@@ -5,12 +5,12 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mm_algo::components;
 use mm_core::{AtomId, CheckedMolecule};
-use mm_react::{Conditions, ReagentRole, reagent};
+use mm_react::{Conditions, ReagentRole, Temperature, reagent};
 use mm_rxn::{Outcome, Reaction, Species};
 
 use crate::rule::{Condition, Generator, Need, RateModel, Rule, Template};
 use crate::rules::RuleSet;
-use crate::score::{Factor, Perceived, Term, terms};
+use crate::score::{Factor, Perceived, Term, temperature_term, terms};
 use crate::share::Share;
 use crate::state::State;
 
@@ -113,6 +113,12 @@ pub struct Prediction {
     pub terms: Vec<Term>,
     /// Whether the reaction is a balanced equation.
     pub equation: Equation,
+    /// The log₁₀ of the equilibrium constant of the reaction, for amounts
+    /// in moles in one litre, or `None` if the rule states none
+    /// ([`Template::with_equilibrium`]). [`course`](crate::course) stops a
+    /// reaction with a constant at its equilibrium. The score and the share
+    /// do not use it.
+    pub log_k: Option<f64>,
 }
 
 impl Prediction {
@@ -367,9 +373,13 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .into_iter()
         .flat_map(|rule| -> Vec<Prediction> {
             match rule {
-                Rule::Template(template) => {
-                    outcomes(template, &flask.molecules, &perceived).collect()
-                }
+                Rule::Template(template) => outcomes(
+                    template,
+                    &flask.molecules,
+                    &perceived,
+                    flask.conditions.temperature,
+                )
+                .collect(),
                 Rule::Generator(generator) => generated(generator, flask).collect(),
             }
         })
@@ -636,11 +646,15 @@ fn rounded(score: f64) -> f64 {
 ///
 /// The matches of the rule that give equal reactions are one outcome. If
 /// they are at more than one site ([`RateModel::site_classes`]), the
-/// outcome has the term [`Factor::EquivalentSites`].
+/// outcome has the term [`Factor::EquivalentSites`]. An outcome also has
+/// the term [`Factor::ReferenceRate`] if the rule has a reference rate, and
+/// the term [`Factor::Temperature`] if `temperature` is not room
+/// temperature.
 fn outcomes<'a>(
     rule: &'a Template,
     molecules: &'a [&'a CheckedMolecule],
     perceived: &'a Perceived,
+    temperature: Temperature,
 ) -> impl Iterator<Item = Prediction> + 'a {
     let classes = rule.rate_model().site_classes();
     // The first outcome of each reaction, in the order of the matches, and
@@ -677,6 +691,13 @@ fn outcomes<'a>(
                 value: f64::from(count).log10(),
             });
         }
+        if rule.reference_rate() != 0.0 {
+            terms.push(Term {
+                factor: Factor::ReferenceRate,
+                value: rule.reference_rate(),
+            });
+        }
+        terms.extend(temperature_term(rule.rate_model(), temperature));
         let reaction = with_spectators(outcome.into_reaction());
         Some(Prediction {
             score: terms.iter().map(|term| term.value).sum(),
@@ -686,6 +707,7 @@ fn outcomes<'a>(
             competition: 0,
             terms,
             equation: Equation::Partial,
+            log_k: rule.log_k(),
         })
     })
 }
@@ -717,6 +739,7 @@ fn generated<'a>(
         competition: 0,
         terms: found.terms,
         equation: Equation::Balanced,
+        log_k: None,
     })
 }
 

@@ -305,7 +305,7 @@ mod tests {
         assert!(cold.contains(r#""conditions":["ignition"]"#), "{cold}");
         let lit = prediction("CCC\nO=O", "", &[Condition::Ignition], share(0.01)).to_string();
         assert!(
-            lit.contains(r#""equation":"CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)""#),
+            lit.contains(r#""equation":"CCC(g) + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)""#),
             "{lit}"
         );
     }

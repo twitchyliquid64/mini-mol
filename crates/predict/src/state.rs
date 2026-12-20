@@ -46,7 +46,8 @@ impl State {
     /// rules below do not give it. Most organic molecules have no state.
     ///
     /// - A substance of the table of states has the state of the table:
-    ///   H₂, N₂, O₂, F₂, Cl₂, CO, CO₂, CH₄, NH₃, NO, NO₂ and SO₂ are gases,
+    ///   H₂, N₂, O₂, F₂, Cl₂, CO, CO₂, CH₄, NH₃, NO, NO₂, SO₂ and the
+    ///   hydrocarbons with two to four carbons of the table are gases,
     ///   water, bromine and mercury are liquids, and iodine is a solid.
     /// - Each other metal is a solid.
     /// - A salt with the oxide ion is a solid: MgO, Na₂O. The source is
@@ -123,6 +124,13 @@ impl fmt::Display for State {
 /// and iodine. The state is then that of the entry with the lower ΔG°f:
 /// H₂O(l) −237.1 and H₂O(g) −228.59 kJ/mol, Br₂(l) 0 and Br₂(g) 3.142,
 /// I₂(s) 0 and I₂(g) 19.3.
+///
+/// The rows of the hydrocarbons with two to four carbons are not from that
+/// table. Each is a gas because its boiling point at 1 bar is below 25 °C:
+/// ethane −89 °C, ethene −104 °C, ethyne −84 °C, propane −42 °C, propene
+/// −48 °C, butane −0.5 °C, but-1-ene −6 °C and 2-methylpropene −7 °C. An
+/// alkene that an elimination forms from a small alcohol or alkyl halide
+/// therefore leaves the flask in a [`course`](crate::course).
 const STATES: &[(&str, State)] = &[
     ("[H][H]", State::Gas),
     ("N#N", State::Gas),
@@ -136,6 +144,14 @@ const STATES: &[(&str, State)] = &[
     ("[N]=O", State::Gas),
     ("O=[N+][O-]", State::Gas),
     ("O=S=O", State::Gas),
+    ("CC", State::Gas),
+    ("C=C", State::Gas),
+    ("C#C", State::Gas),
+    ("CCC", State::Gas),
+    ("C=CC", State::Gas),
+    ("CCCC", State::Gas),
+    ("C=CCC", State::Gas),
+    ("C=C(C)C", State::Gas),
     ("O", State::Liquid),
     ("BrBr", State::Liquid),
     ("[Hg]", State::Liquid),

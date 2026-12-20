@@ -22,6 +22,10 @@ use crate::score::Term;
 /// states each reaction itself: the products of a combustion come from the
 /// formula of the fuel, and the products of a precipitation come from a
 /// table of solubilities, so no local pattern gives them.
+// A rule set has about 70 rules, and each is made one time. The size of the
+// larger variant therefore costs little, and a `Box` would add an
+// indirection to each use of a template.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum Rule {
     /// A forward transform with a model of its rate.
@@ -88,6 +92,8 @@ pub struct Template {
     forward: Transform,
     requires: Requirements,
     rate: RateModel,
+    reference_rate: f64,
+    log_k: Option<f64>,
 }
 
 /// The reason that [`Template::new`] refuses a rule.
@@ -127,7 +133,47 @@ impl Template {
             forward,
             requires,
             rate,
+            reference_rate: 0.0,
+            log_k: None,
         })
+    }
+
+    /// Returns the rule with the reference rate `value`: the log₁₀ of the
+    /// rate constant of the rule on its reference sites, relative to the
+    /// zero of the scale. Each outcome of the rule then has the term
+    /// [`Factor::ReferenceRate`](crate::Factor::ReferenceRate) with this
+    /// value. A new rule has the value 0.
+    #[must_use]
+    pub fn with_reference_rate(self, value: f64) -> Template {
+        Template {
+            reference_rate: value,
+            ..self
+        }
+    }
+
+    /// Returns the rule with the equilibrium constant K = 10^`log_k` of
+    /// its reaction, for amounts in moles in one litre.
+    /// [`course`](crate::course) stops such a reaction at its equilibrium.
+    /// A new rule has no constant, and its reaction goes to completion.
+    #[must_use]
+    pub fn with_equilibrium(self, log_k: f64) -> Template {
+        Template {
+            log_k: Some(log_k),
+            ..self
+        }
+    }
+
+    /// Returns the reference rate of the rule
+    /// ([`with_reference_rate`](Self::with_reference_rate)).
+    pub fn reference_rate(&self) -> f64 {
+        self.reference_rate
+    }
+
+    /// Returns the log₁₀ of the equilibrium constant of the reaction, or
+    /// `None` if the rule states none
+    /// ([`with_equilibrium`](Self::with_equilibrium)).
+    pub fn log_k(&self) -> Option<f64> {
+        self.log_k
     }
 
     /// Returns the name of the reaction, for example `amide coupling`.
@@ -356,6 +402,22 @@ impl RateModel {
             | RateModel::CrossCoupling { carbon }
             | RateModel::Reduction { carbon } => vec![carbon],
             RateModel::Equilibrium | RateModel::Slow | RateModel::Unscored => Vec::new(),
+        }
+    }
+
+    /// Returns a typical activation energy of a reaction with this rate
+    /// model, in kJ/mol. [`Factor::Temperature`](crate::Factor::Temperature)
+    /// uses it.
+    ///
+    /// The value is 80 kJ/mol, and 90 kJ/mol for an elimination (E2, or
+    /// the E1 dehydration of an alcohol). An elimination has a higher
+    /// activation energy than the substitution that competes with it, so
+    /// heat favours the elimination. The values are typical, and they are
+    /// not fitted.
+    pub fn activation_energy(self) -> f64 {
+        match self {
+            RateModel::Elimination { .. } | RateModel::Dehydration { .. } => 90.0,
+            _ => 80.0,
         }
     }
 

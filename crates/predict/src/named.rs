@@ -92,7 +92,7 @@ macro_rules! dba {
 /// retrosynthetic transform is too general for prediction: the reverse of
 /// the amide disconnection has the reactant template `[N:3]`, which
 /// matches every nitrogen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NamedReaction {
     /// The name, for example `amide coupling`.
     pub name: &'static str,
@@ -111,6 +111,19 @@ pub struct NamedReaction {
     pub needs_conditions: &'static [Condition],
     /// The rate model of the forward rule: the terms of its score.
     pub rate: RateModel,
+    /// The rate of the forward rule on its reference sites: the log₁₀ of
+    /// the rate constant at 25 °C, relative to 10⁻³ L/(mol·s). The value 0
+    /// is the rate constant of a typical SN2 reaction of an amine with a
+    /// primary alkyl bromide. A rule with no value in the table also has 0.
+    /// Each value that is not 0 has its source beside it in the table. The
+    /// values are orders of magnitude from the literature. They are not
+    /// fitted.
+    pub reference_rate: f64,
+    /// The log₁₀ of the equilibrium constant of the reaction, for amounts
+    /// in moles in one litre, or `None` for a reaction that goes to
+    /// completion. [`course`](crate::course) stops a reaction with a
+    /// constant at its equilibrium.
+    pub log_k: Option<f64>,
     /// The changes of chirality that the forward templates do not state:
     /// the class of an atom and its change. An SN2 substitution inverts its
     /// carbon, and a substitution through a carbocation removes the
@@ -150,8 +163,11 @@ impl NamedReaction {
             reagents: self.needs.to_vec(),
             conditions: self.needs_conditions.to_vec(),
         };
-        Template::new(self.name, forward, requires, self.rate)
+        let rule = Template::new(self.name, forward, requires, self.rate)
             .expect("the classes of the rate model of each named reaction are in its templates")
+            .with_reference_rate(self.reference_rate);
+        self.log_k
+            .map_or(rule.clone(), |log_k| rule.with_equilibrium(log_k))
     }
 
     /// Returns the retrosynthetic transform, or `None` if the reaction has
@@ -246,6 +262,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::CouplingAgent],
         needs_conditions: &[],
         rate: RateModel::Nucleophile { nucleophile: 3 },
+        // The aminolysis of an active ester of HOBt or HOAt: 1 to 100 L/(mol·s).
+        reference_rate: 4.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::drawn("HATU", "CN(C)C(=[N+](C)C)On1nnc2cccnc21.F[P-](F)(F)(F)(F)F"),
@@ -263,6 +282,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[],
         rate: RateModel::Nucleophile { nucleophile: 3 },
+        reference_rate: 0.0,
+        // K is about 4 for acetic acid and ethanol.
+        log_k: Some(0.602),
         centres: &[],
         reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
         conditions: "reflux",
@@ -277,6 +299,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::CouplingAgent],
         needs_conditions: &[],
         rate: RateModel::Nucleophile { nucleophile: 3 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::drawn("EDC", "CCN=C=NCCCN(C)C"),
@@ -297,6 +321,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Nucleophile { nucleophile: 4 },
+        // A sulfonyl chloride and an alkylamine: about 1 L/(mol·s).
+        reference_rate: 3.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("Et3N", "CCN(CC)CC")],
         conditions: "CH2Cl2, 0 °C",
@@ -311,6 +338,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ],
         needs_conditions: &[],
         rate: RateModel::CrossCoupling { carbon: 2 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::complex(
@@ -331,6 +360,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ],
         needs_conditions: &[],
         rate: RateModel::CrossCoupling { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::complex("Pd(PPh3)2Cl2", concat!("Cl[Pd]Cl.", pph3!(), ".", pph3!())),
@@ -349,6 +380,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ],
         needs_conditions: &[],
         rate: RateModel::CrossCoupling { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::complex(
@@ -375,6 +408,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::HydrideDonor(HydrideStrength::Weak)],
         needs_conditions: &[],
         rate: RateModel::Nucleophile { nucleophile: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn(
             "NaBH(OAc)3",
@@ -389,6 +424,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Base(Strength::Moderate)],
         needs_conditions: &[],
         rate: RateModel::Nucleophile { nucleophile: 2 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")],
         conditions: "DMF, 60 °C",
@@ -403,6 +440,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::MetalCatalyst(CatalystMetal::Copper)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::drawn("CuSO4", "[Cu+2].[O-]S([O-])(=O)=O"),
@@ -423,6 +462,14 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        // Methyl acetate and hydroxide in water at 25 °C: 0.15 L/(mol·s), which
+        // is the value +2. The value here is 0, because the rules that
+        // compete with this rule in a flask with a base (the cross-couplings
+        // and the reductions by a hydride) have no value. With +2, the
+        // hydrolysis is first in three rows of the USPTO sample in which the
+        // patent has the other reaction.
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("LiOH", "[Li+].[OH-]")],
         conditions: "THF/H2O, rt",
@@ -436,6 +483,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")],
         conditions: "CH2Cl2, rt",
@@ -447,6 +496,11 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::HydrideDonor(HydrideStrength::Moderate)],
         needs_conditions: &[],
         rate: RateModel::Reduction { carbon: 1 },
+        // Acetone and NaBH4 in 2-propanol at 25 °C: 1.5 × 10⁻³ L/(mol·s) (Brown,
+        // Wheeler and Ichikawa, Tetrahedron 1957, 1, 214). This is the zero
+        // of the scale.
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("NaBH4", "[BH4-].[Na+]")],
         conditions: "MeOH, 0 °C",
@@ -458,6 +512,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")],
         conditions: "EtOH, rt",
@@ -469,6 +525,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
         needs_conditions: &[],
         rate: RateModel::Reduction { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")],
         conditions: "THF, 0 °C",
@@ -480,6 +538,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
         needs_conditions: &[],
         rate: RateModel::Reduction { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")],
         conditions: "THF, reflux",
@@ -491,6 +551,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
         needs_conditions: &[],
         rate: RateModel::Reduction { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")],
         conditions: "THF, reflux",
@@ -502,6 +564,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Addition { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "CH2Cl2, 0 °C",
@@ -513,6 +577,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Addition { carbon: 2 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::drawn("H2O2", "OO"),
@@ -527,6 +593,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::LewisAcid],
         needs_conditions: &[],
         rate: RateModel::AromaticSubstitution { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("FeBr3", "Br[Fe](Br)Br")],
         conditions: "CH2Cl2, rt",
@@ -542,6 +610,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::AromaticSubstitution { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "H2O or CH2Cl2, rt",
@@ -553,6 +623,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[],
         rate: RateModel::AromaticSubstitution { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
         conditions: "0 °C",
@@ -568,6 +640,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             nucleophile: 2,
             carbon: 1,
         },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[(1, CentreChange::Inverted)],
         reagents: &[],
         conditions: "DMF, rt",
@@ -585,6 +659,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
             beta: 3,
         },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "EtOH, reflux",
@@ -596,6 +672,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Addition { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "CH2Cl2, 0 °C",
@@ -607,6 +685,10 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        // Propene and bromine in methanol at 25 °C: about 10³ L/(mol·s)
+        // (Dubois and Mouvier, Bull. Soc. Chim. Fr. 1968, 1426).
+        reference_rate: 6.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "CH2Cl2, rt",
@@ -618,6 +700,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")],
         conditions: "EtOH, rt",
@@ -629,6 +713,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[],
         rate: RateModel::Addition { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
         conditions: "H2O, heat",
@@ -640,6 +726,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Oxidant(OxidantKind::Dihydroxylation)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("KMnO4", "[K+].[O-][Mn](=O)(=O)=O")],
         conditions: "cold, dilute, basic",
@@ -651,6 +739,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Oxidant(OxidantKind::Epoxidation)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("mCPBA", "OOC(=O)c1cccc(Cl)c1")],
         conditions: "CH2Cl2, rt",
@@ -665,6 +755,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
             halogen: 2,
         },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "hν",
@@ -676,6 +768,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Oxidant(OxidantKind::Mild)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("PCC", "[O-][Cr](=O)(=O)Cl.c1cc[nH+]cc1")],
         conditions: "CH2Cl2, rt",
@@ -687,6 +781,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Oxidant(OxidantKind::Strong)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
@@ -701,6 +797,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::AlcoholOxidant],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
@@ -715,6 +813,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Oxidant(OxidantKind::Strong)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[
             Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
@@ -729,6 +829,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[Condition::Heat],
         rate: RateModel::Dehydration { carbon: 1, beta: 3 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
         conditions: "170 °C",
@@ -740,6 +842,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[(1, CentreChange::Removed)],
         reagents: &[],
         conditions: "heat",
@@ -751,6 +855,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[(1, CentreChange::Inverted)],
         reagents: &[],
         conditions: "CH2Cl2, rt",
@@ -767,6 +873,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             nucleophile: 2,
             carbon: 1,
         },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[(1, CentreChange::Inverted)],
         reagents: &[],
         conditions: "EtOH, heat",
@@ -779,6 +887,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Nucleophile { nucleophile: 3 },
+        // An acyl chloride or an anhydride and an alkylamine: 10² to 10⁵ L/(mol·s).
+        reference_rate: 6.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "CH2Cl2, 0 °C",
@@ -794,6 +905,10 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Nucleophile { nucleophile: 3 },
+        // The same electrophiles as the N-acylation. The nucleophile term has
+        // the lower rate of an alcohol.
+        reference_rate: 6.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "pyridine, rt",
@@ -805,6 +920,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        // The reverse of the Fischer esterification: K is about 1/4.
+        log_k: Some(-0.602),
         centres: &[],
         reagents: &[Reagent::drawn("H2SO4", "OS(=O)(=O)O")],
         conditions: "H2O, reflux",
@@ -817,6 +935,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "H2O, pH 8",
@@ -828,6 +948,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        // A Grignard reagent and a ketone in ether: 10 to 10³ L/(mol·s).
+        reference_rate: 5.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "Et2O, then H3O+",
@@ -839,6 +962,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::LewisAcid],
         needs_conditions: &[],
         rate: RateModel::AromaticSubstitution { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[(2, CentreChange::Removed)],
         reagents: &[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")],
         conditions: "CH2Cl2, rt",
@@ -850,6 +975,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::LewisAcid],
         needs_conditions: &[],
         rate: RateModel::AromaticSubstitution { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")],
         conditions: "CH2Cl2, rt",
@@ -862,6 +989,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Equilibrium,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "EtOH, H+",
@@ -873,6 +1002,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[Condition::Heat],
         rate: RateModel::Slow,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("HCl", "Cl")],
         conditions: "H2O, reflux",
@@ -884,6 +1015,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::BronstedAcid(Strength::Strong)],
         needs_conditions: &[Condition::Heat],
         rate: RateModel::Slow,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("HCl", "Cl")],
         conditions: "H2O, reflux",
@@ -895,6 +1028,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::HydrideDonor(HydrideStrength::Strong)],
         needs_conditions: &[],
         rate: RateModel::Reduction { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")],
         conditions: "Et2O, then H2O",
@@ -906,6 +1041,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::LewisAcid],
         needs_conditions: &[],
         rate: RateModel::AromaticSubstitution { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")],
         conditions: "CH2Cl2, rt",
@@ -917,6 +1054,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[Need::Reductant(ReductantKind::Hydrogenation)],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        reference_rate: 0.0,
+        log_k: None,
         centres: &[],
         reagents: &[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")],
         conditions: "EtOH, rt",
@@ -928,6 +1067,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         needs: &[],
         needs_conditions: &[],
         rate: RateModel::Unscored,
+        // As the Grignard addition.
+        reference_rate: 5.0,
+        log_k: None,
         centres: &[],
         reagents: &[],
         conditions: "Et2O, then H3O+",

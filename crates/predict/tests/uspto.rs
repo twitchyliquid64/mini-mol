@@ -44,7 +44,7 @@ const RECOGNISED: usize = 315;
 
 /// The number of rows in which the first prediction has the recorded
 /// product. Increase it when the rules improve.
-const TOP_1: usize = 572;
+const TOP_1: usize = 573;
 
 /// The number of rows in which one of the first three predictions has
 /// the recorded product. Increase it when the rules improve.
@@ -64,10 +64,6 @@ const MISSES: &[(&str, &str)] = &[
     (
         "US05811431:418682",
         "the HCl of the work-up enables the Boc deprotection, which ties with the ester hydrolysis: both have no rate model",
-    ),
-    (
-        "US07129213B2:751912",
-        "the TFA salt of the amine enables the Boc deprotection, which has no terms and the score 0",
     ),
     (
         "US09226500B2:1712742",

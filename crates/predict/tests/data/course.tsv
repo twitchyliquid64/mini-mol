@@ -6,6 +6,6 @@
 1:[Zn] 1:[Cu+2].[O-]S(=O)(=O)[O-] 2:[Ag+].[O-][N+](=O)[O-]	-	1 [Zn+2] aq + 1 [Cu+2] aq + 2 [Ag] s + 1 [O-]S(=O)(=O)[O-] aq + 2 [O-][N+](=O)[O-] aq	2	the copper that forms in round 1 reduces the silver ions that remain
 1:[Ag+].[O-][N+](=O)[O-] 1:[Na+].[Cl-] 1:[Zn] 2:Cl	-	1 [Ag] s + 1 [Na+] aq + 2 [Cl-] aq + 1 [O-][N+](=O)[O-] aq + 1 [Zn+2] aq + 1 Cl ? + 0.5 [H][H] g left	2	the metal stops the precipitation rule, so zinc reduces the silver ions first and then the acid
 1:CC(=O)O 1:[Na+].[OH-] 1:CCBr	-	1 [Na+] aq + 1 [Br-] aq + 1 O l + 1 CCOC(C)=O ?	2	the neutralisation is first, and the acetate ion then gives the ester by SN2
-1:CCC	-	1 CCC ?	0	a flask with no reaction
+1:CCC	-	1 CCC g	0	a flask with no reaction
 1:CCC 5:O=O	ignition	2.5 O=C=O g left + 0.5 [C-]#[O+] g left + 4 O l + 0.25 O=O g	1	the complete (10/11) and the incomplete (1/11) combustion use up the propane, and 0.25 mol of oxygen is left
 1:[Zn] 2:Cl 1:CCC 5:O=O	ignition	1 [Zn+2] aq + 2 [Cl-] aq + 1 [H][H] g left + 2.5 O=C=O g left + 0.5 [C-]#[O+] g left + 4 O l + 0.25 O=O g	1	two competitions run in one round, each to its own end
