@@ -21,7 +21,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, components, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
 | `mm-react` (`crates/react`) | Reactivity perception: nucleophiles and electrophiles, acids and bases with a pKa, leaving groups, carbon environments, and the roles of a reagent. |
 | `mm-rxn` (`crates/rxn`) | Reactions: reaction SMILES with atom maps, search in reactions, transforms from reaction SMARTS with the rules of RDKit, and the search for a synthesis route. |
-| `mm-predict` (`crates/predict`) | Reaction prediction: forward rules of common named reactions, a score for each site from the reactivity of `mm-react` on one scale for all rules, the share of each product, and a step cost for the route search. Checked on a sample of USPTO reactions. |
+| `mm-predict` (`crates/predict`) | Reaction prediction: forward rules of common named reactions, a score for each site from the reactivity of `mm-react` on one scale for all rules, the share of each product, and a step cost for the route search. Checked on a sample of USPTO reactions. Inorganic reactions (a metal with an acid, water, a salt or oxygen, a halogen with a halide, precipitation, combustion) as balanced equations with states, from standard reduction potentials and solubility products. |
 | `mm-layout` (`crates/layout`) | 2D coordinates for drawing. |
 | `mm-draw` (`crates/draw`) | Draws molecules in 2D as SVG or braille text, and in 3D as ball-and-stick SVG. |
 | `mm-bio` (`crates/bio`) | Peptides, DNA, RNA, sugars and lipids: recognition, sequences, and building from a sequence. Reads PDB mmCIF files into one molecule with chains, residues and models. |
@@ -1030,6 +1030,41 @@ let reduction = predicted.unmet.iter().find(|unmet| unmet.rule == "carbonyl redu
 assert_eq!(reduction.as_reagents, [1]);
 ```
 
+Inorganic reactions give a balanced equation, with the state of each species. They use standard reduction potentials and solubility products, and a reaction that is not favourable gives no prediction:
+
+```rust
+use mm_parse::smiles;
+use mm_predict::{Condition, Flask, PredictOptions, RuleSet, predict};
+
+let read = |input: &str| smiles::molecule(input).unwrap();
+let first = |flask: &Flask| {
+    let found = predict(flask, RuleSet::standard(), PredictOptions::default()).predictions;
+    found.first().map(|prediction| (prediction.rule, prediction.equation_text()))
+};
+
+// A metal and an acid. Zinc is above hydrogen in the activity series, and
+// copper is below it.
+let (zinc, copper, acid) = (read("[Zn]"), read("[Cu]"), read("Cl"));
+assert_eq!(
+    first(&Flask::new([&zinc, &acid], [])),
+    Some(("metal and acid", "[Zn](s) + 2 Cl -> [Zn+2](aq) + 2 [Cl-](aq) + [H][H](g)".to_owned()))
+);
+assert_eq!(first(&Flask::new([&copper, &acid], [])), None);
+
+// Two soluble salts give an insoluble salt. The other ions stay in the water.
+let (lead_nitrate, iodide) = (read("[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-]"), read("[K+].[I-]"));
+let (rule, equation) = first(&Flask::new([&lead_nitrate, &iodide], [])).unwrap();
+assert_eq!(rule, "precipitation");
+assert!(equation.ends_with("-> [I-].[I-].[Pb+2](s) + 2 [O-][N+]([O-])=O(aq) + 2 [K+](aq)"), "{equation}");
+
+// A combustion needs ignition.
+let (propane, oxygen) = (read("CCC"), read("O=O"));
+let flask = Flask::new([&propane, &oxygen], []);
+assert_eq!(first(&flask), None);
+let (rule, equation) = first(&flask.meeting([Condition::Ignition])).unwrap();
+assert_eq!((rule, equation.as_str()), ("combustion", "CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"));
+```
+
 ### Drawing
 
 `mm-layout` computes 2D coordinates and `mm-draw` draws them. `mm-draw` also draws a conformer in 3D.
@@ -1184,6 +1219,13 @@ $ mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'
      score -0.90: nucleophile -0.90, steric hindrance +0.00
 2  0.142  amide coupling  CC(=O)NC(C)CN.O
      score -1.68: nucleophile -0.90, steric hindrance -0.78
+$ mm rxn predict '[Zn]' '[Cu+2].[O-]S(=O)(=O)[O-]'
+1 prediction
+1  1.000  metal displacement  [Zn+2].[Cu].[O-]S([O-])(=O)=O
+     score +0.00: cell potential +0.00, ionic reaction +0.00
+     equation: [Zn](s) + [Cu+2].[O-]S([O-])(=O)=O(aq) -> [Zn+2](aq) + [Cu](s) + [O-]S([O-])(=O)=O(aq)
+$ mm rxn predict '[Cu]' 'Cl'
+no predictions
 $ mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[NX3:3]>>[C:1](=[O:2])[N:3]'
 1 route
 
@@ -1363,6 +1405,12 @@ const predicted = mm.predict(["NCC(C)N", "CC(=O)O"], { reagents: ["CCN=C=NCCCN(C
 predicted.predictions[0].rule;   // "amide coupling"
 predicted.predictions[0].share;  // 0.858...
 predicted.predictions[0].terms;  // [{ factor: "nucleophile", value: -0.90... }, { factor: "steric hindrance", value: 0 }]
+
+// An inorganic reaction gives a balanced equation, with coefficients and states.
+const burned = mm.predict(["CCC", "O=O"], { conditions: ["ignition"] });
+burned.predictions[0].equation;     // "CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)"
+burned.predictions[0].products[0];  // { smiles: "O=C=O", coefficient: 3, state: "g", svg: "<svg ..." }
+mm.predict(["[Cu]", "Cl"]).predictions.length;  // 0: copper does not react with hydrochloric acid
 
 // The synthesis routes to a target with common named reactions, the
 // cheapest first. A step costs 1 − ln(share) of its product.

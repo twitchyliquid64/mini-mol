@@ -43,6 +43,13 @@ export class MiniMol {
   /**
    * Returns the possible products of `molecules` with the reagents of
    * `options.reagents`, in order of likelihood.
+   *
+   * The rules include inorganic reactions: a metal with an acid, with
+   * water or with the salt of another metal, a halogen with a halide, a
+   * precipitation, and a combustion (with the condition `"ignition"`).
+   * Write a salt as its ions, such as `[Ag+].[O-][N+](=O)[O-]`, and a metal
+   * as one atom, such as `[Zn]`. A flask with no favourable reaction,
+   * such as copper and hydrochloric acid, has no predictions.
    */
   predict(
     molecules: string[],
@@ -588,6 +595,9 @@ export interface Transformed {
   truncated: boolean;
 }
 
+/** The state of a species: a solid, a liquid, a gas, or in water. */
+export type SpeciesState = "s" | "l" | "g" | "aq";
+
 /** The predicted products of a flask. */
 export interface Predicted {
   /** At most 20 predictions, the largest share first. */
@@ -604,16 +614,44 @@ export interface Predicted {
      * The sum of the terms: an estimate of the log10 of the rate. All rules
      * have one scale, and the reference reactions of all rules count as
      * equally fast. A rule with no model of its rate has the one term
-     * `"no rate model"` with the value 0.
+     * `"no rate model"` with the value 0. A redox reaction in water has
+     * the term `"cell potential"`, and a precipitation has the term
+     * `"solubility"`. Each is the log10 of the fraction that reacts at
+     * equilibrium.
      */
     score: number;
     /** The terms of the score, for example `{ factor: "steric hindrance", value: -0.78 }`. */
     terms: { factor: string; value: number }[];
-    /** The canonical SMILES and a drawing of each product. */
-    products: { smiles: string; svg: string }[];
-    /** The reaction SMILES, with an atom map on each atom from a reactant. */
+    /**
+     * The canonical SMILES of each reactant, its coefficient in the
+     * reaction, and its state at 25 °C: a solid, a liquid, a gas, in water,
+     * or `null` if the model does not know the state.
+     */
+    reactants: { smiles: string; coefficient: number; state: SpeciesState | null }[];
+    /** The canonical SMILES, the coefficient, the state and a drawing of each product. */
+    products: { smiles: string; coefficient: number; state: SpeciesState | null; svg: string }[];
+    /**
+     * Whether the reaction is a balanced equation, with each reactant and
+     * each product. The rules for inorganic reactions give one: a metal
+     * with an acid, a precipitation, a combustion. The other rules give
+     * the main products, and each coefficient is 1.
+     */
+    balanced: boolean;
+    /**
+     * The reaction as text, for example
+     * `2 [Na](s) + 2 O(l) -> 2 [Na+](aq) + 2 [OH-](aq) + [H][H](g)`.
+     */
+    equation: string;
+    /**
+     * The reaction SMILES, with an atom map on each atom from a reactant.
+     * A species with the coefficient n is written n times.
+     */
     reaction: string;
-    /** A drawing of the reaction, with the changed atoms and bonds highlighted. */
+    /**
+     * A drawing of the reaction, with the changed atoms and bonds
+     * highlighted. A coefficient of more than 1 is before its species. In
+     * a balanced equation, the state is after each species.
+     */
     scheme: string;
   }[];
   /** Whether there are more than 20 predictions. Only the first 20 are listed. */

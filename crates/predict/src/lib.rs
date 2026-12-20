@@ -179,7 +179,7 @@ mod steps;
 pub use cost::{PredictedCost, Unpredicted};
 pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
 pub use predict::{
-    Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
+    Equation, Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
 };
 pub use rule::{
     Condition, Generated, Generator, Need, RateModel, Requirements, Rule, RuleError, Template,

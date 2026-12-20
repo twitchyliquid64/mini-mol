@@ -21,6 +21,18 @@ pub(crate) fn reaction_svg(reaction: &Reaction) -> String {
     mm_draw::scheme_svg_with(&mm_draw::reaction_scheme(reaction), &style(None))
 }
 
+/// Draws `reaction` as a scheme of one step, with the text of
+/// `reactants` and `products` after each reactant and each product
+/// ([`mm_draw::reaction_scheme_with_states`]).
+pub(crate) fn reaction_svg_with_states(
+    reaction: &Reaction,
+    reactants: &[Option<&str>],
+    products: &[Option<&str>],
+) -> String {
+    let scheme = mm_draw::reaction_scheme_with_states(reaction, reactants, products);
+    mm_draw::scheme_svg_with(&scheme, &style(None))
+}
+
 /// Draws `route` as reaction schemes ([`mm_draw::route_schemes`]), in rows
 /// of at most 900 units. `label` gives the reagents and the conditions of
 /// a step.

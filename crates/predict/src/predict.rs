@@ -74,6 +74,19 @@ impl<'a> Flask<'a> {
     }
 }
 
+/// How much of the change in the flask the reaction of a [`Prediction`]
+/// states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Equation {
+    /// The reaction has the reactants that a template matched, their
+    /// products, and the spectator ions. It can lack a by-product, and its
+    /// coefficients are all 1. A template rule gives this.
+    Partial,
+    /// The reaction is a balanced equation: each reactant and each
+    /// product, with its coefficient. A generator rule gives this.
+    Balanced,
+}
+
 /// One possible outcome of a flask.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prediction {
@@ -99,6 +112,59 @@ pub struct Prediction {
     /// the products, or `None` for a product whose state the model does
     /// not know ([`State::of`]).
     pub states: Vec<Option<State>>,
+    /// Whether the reaction is a balanced equation.
+    pub equation: Equation,
+}
+
+impl Prediction {
+    /// Returns the state of each reactant of the reaction, in the order of
+    /// the reactants, or `None` for a reactant whose state the model does
+    /// not know ([`State::of`]).
+    pub fn reactant_states(&self) -> Vec<Option<State>> {
+        self.reaction
+            .reactants()
+            .iter()
+            .map(|species| State::of(species.molecule()))
+            .collect()
+    }
+
+    /// Returns the reaction as the text of an equation. Each species is
+    /// its coefficient, if that is not 1, its canonical SMILES and the
+    /// symbol of its state, if the model knows the state.
+    ///
+    /// ```
+    /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
+    ///
+    /// let molecules = ["[Na]", "O"].map(|input| mm_parse::smiles::molecule(input).unwrap());
+    /// let flask = Flask::new(&molecules, &[]);
+    /// let found = predict(&flask, RuleSet::standard(), PredictOptions::default()).predictions;
+    /// assert_eq!(
+    ///     found[0].equation_text(),
+    ///     "2 [Na](s) + 2 O(l) -> 2 [Na+](aq) + 2 [OH-](aq) + [H][H](g)"
+    /// );
+    /// ```
+    pub fn equation_text(&self) -> String {
+        let side = |species: &[Species], states: &[Option<State>]| {
+            species
+                .iter()
+                .zip(states)
+                .map(|(species, state)| {
+                    let coefficient = match species.coefficient().get() {
+                        1 => String::new(),
+                        n => format!("{n} "),
+                    };
+                    let state = state.map(|state| state.to_string()).unwrap_or_default();
+                    format!("{coefficient}{}{state}", species.canonical_smiles())
+                })
+                .collect::<Vec<_>>()
+                .join(" + ")
+        };
+        format!(
+            "{} -> {}",
+            side(self.reaction.reactants(), &self.reactant_states()),
+            side(self.reaction.products(), &self.states)
+        )
+    }
 }
 
 /// The result of [`predict`]: the predictions, and the reasons that other
@@ -397,6 +463,7 @@ fn outcomes<'a>(
                 rule: rule.name(),
                 share: Share::ZERO,
                 terms,
+                equation: Equation::Partial,
             })
         })
 }
@@ -424,6 +491,7 @@ fn generated<'a>(
         rule: generator.name(),
         share: Share::ZERO,
         terms: found.terms,
+        equation: Equation::Balanced,
     })
 }
 

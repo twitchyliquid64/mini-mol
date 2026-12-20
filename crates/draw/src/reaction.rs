@@ -82,32 +82,66 @@ fn coefficient(species: &Species) -> Option<String> {
 /// assert_eq!(svg.matches("<tspan>2</tspan>").count(), 2);
 /// ```
 pub fn reaction_scheme(reaction: &Reaction) -> Scheme<'_> {
+    reaction_scheme_with_states(reaction, &[], &[])
+}
+
+/// Returns the scheme of `reaction`, as [`reaction_scheme`] does, with
+/// the symbol of a state after each species that has one.
+///
+/// `reactants` and `products` give the text after each reactant and each
+/// product, in the order of the reaction, such as `(aq)`. `None`, or no
+/// entry, gives no text.
+///
+/// ```
+/// use mm_draw::{SchemeStyle, reaction_scheme_with_states, scheme_svg_with};
+///
+/// let reaction = mm_rxn::Reaction::parse("[Ag+].[Cl-]>>[Ag+].[Cl-]").unwrap();
+/// let scheme = reaction_scheme_with_states(&reaction, &[Some("(aq)"), Some("(aq)")], &[Some("(s)")]);
+/// let svg = scheme_svg_with(&scheme, &SchemeStyle::default());
+/// assert_eq!(svg.matches("(aq)").count(), 2);
+/// assert_eq!(svg.matches("(s)").count(), 1);
+/// ```
+pub fn reaction_scheme_with_states<'a>(
+    reaction: &'a Reaction,
+    reactants: &[Option<&str>],
+    products: &[Option<&str>],
+) -> Scheme<'a> {
+    let text = |states: &[Option<&str>], index: usize| {
+        states.get(index).copied().flatten().map(str::to_owned)
+    };
     let centre = reaction.centre();
-    let reactants: Vec<(&Species, Layout<'_>)> = reaction
+    let drawn: Vec<(&Species, Layout<'_>)> = reaction
         .reactants()
         .iter()
         .map(|species| (species, mm_layout::layout(species.molecule())))
         .collect();
-    let products = reaction.products().iter().map(|product| {
-        let own = mm_layout::layout(product.molecule());
-        let best = reactants
-            .iter()
-            .map(|(reactant, drawn)| targets(product, reactant, drawn))
-            .max_by_key(Vec::len)
-            .unwrap_or_default();
-        Item::Molecule {
-            layout: own.aligned_to(best),
-            highlight: highlight(product, &centre),
-            before: coefficient(product),
-        }
-    });
-    let products: Vec<Item<'_>> = products.collect();
-    let start = reactants
+    let to: Vec<Item<'_>> = reaction
+        .products()
         .iter()
-        .map(|(species, drawn)| Item::Molecule {
+        .enumerate()
+        .map(|(index, product)| {
+            let own = mm_layout::layout(product.molecule());
+            let best = drawn
+                .iter()
+                .map(|(reactant, drawn)| targets(product, reactant, drawn))
+                .max_by_key(Vec::len)
+                .unwrap_or_default();
+            Item::Molecule {
+                layout: own.aligned_to(best),
+                highlight: highlight(product, &centre),
+                before: coefficient(product),
+                after: text(products, index),
+            }
+        })
+        .collect();
+    let start = drawn
+        .iter()
+        .enumerate()
+        .map(|(index, (species, drawn))| Item::Molecule {
             layout: drawn.clone(),
             highlight: highlight(species, &centre),
             before: coefficient(species),
+            after: text(reactants, index),
         })
         .collect();
     Scheme {
@@ -115,7 +149,7 @@ pub fn reaction_scheme(reaction: &Reaction) -> Scheme<'_> {
         steps: vec![Step {
             above: reaction.agents().iter().map(agent).collect(),
             below: Vec::new(),
-            to: products,
+            to,
         }],
     }
 }
@@ -222,6 +256,7 @@ fn chain<'a>(
             layout: drawn,
             highlight,
             before: None,
+            after: None,
         }],
     });
     Chain {

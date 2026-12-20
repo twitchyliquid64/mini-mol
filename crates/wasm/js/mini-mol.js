@@ -575,6 +575,12 @@ export class MiniMol {
    * hydride donor for a reduction. Each prediction has a share and the
    * terms of its score. The terms show why the share is large or small.
    *
+   * The rules include inorganic reactions: a metal with an acid, with
+   * water or with the salt of another metal, a halogen with a halide, a
+   * precipitation, and a combustion. Each of these gives a balanced
+   * equation (`balanced` is `true`), with the coefficient and the state
+   * of each species.
+   *
    * @param {string[]} molecules The SMILES of the molecules that can react,
    *   in any order.
    * @param {{ reagents?: string[], conditions?: ("heat" | "light" | "ignition")[], minShare?: number }} [options]

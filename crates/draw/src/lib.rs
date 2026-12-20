@@ -94,7 +94,7 @@ use mm_space::Conformer;
 
 pub use model::{ModelStyle, Paint, Rgb};
 #[cfg(feature = "reactions")]
-pub use reaction::{StepLabel, reaction_scheme, route_schemes};
+pub use reaction::{StepLabel, reaction_scheme, reaction_scheme_with_states, route_schemes};
 pub use scheme::{Item, Scheme, SchemeStyle, Step};
 
 /// The atoms and bonds of a molecule that get a coloured background in a

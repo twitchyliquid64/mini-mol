@@ -2,7 +2,10 @@
 //! [`RuleSet::standard`].
 
 use mm_draw::SvgStyle;
-use mm_predict::{Condition, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
+use mm_predict::{
+    Condition, Equation, Flask, PredictOptions, Prediction, RuleSet, Share, State, predict,
+};
+use mm_rxn::Species;
 
 use crate::Json;
 use crate::report::smiles_lines;
@@ -10,32 +13,77 @@ use crate::report::smiles_lines;
 /// The largest number of predictions that [`prediction`] returns.
 pub const MAX_PREDICTIONS: usize = 20;
 
+/// Returns the text of `state` after a species in a scheme, such as
+/// `(aq)`.
+fn state_text(state: Option<State>) -> Option<&'static str> {
+    state.map(|state| match state {
+        State::Solid => "(s)",
+        State::Liquid => "(l)",
+        State::Gas => "(g)",
+        State::Aqueous => "(aq)",
+    })
+}
+
+/// Returns the first fields of the report of one species: its canonical
+/// SMILES, its coefficient and the symbol of its state.
+fn species_fields(species: &Species, state: Option<State>) -> [(&'static str, Json); 3] {
+    [
+        ("smiles", species.canonical_smiles().into()),
+        ("coefficient", species.coefficient().get().into()),
+        ("state", state.map(State::symbol).into()),
+    ]
+}
+
 /// Returns the report of one prediction.
 fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
-    let products = prediction.reaction.products().iter().map(|product| {
-        let drawing = mm_draw::svg_with(&mm_layout::layout(product.molecule()), style);
-        Json::object([
-            ("smiles", product.canonical_smiles().into()),
-            ("svg", drawing.into()),
-        ])
-    });
+    let reactant_states = prediction.reactant_states();
+    let reactants = prediction
+        .reaction
+        .reactants()
+        .iter()
+        .zip(&reactant_states)
+        .map(|(reactant, state)| Json::object(species_fields(reactant, *state)));
+    let products = prediction
+        .reaction
+        .products()
+        .iter()
+        .zip(&prediction.states)
+        .map(|(product, state)| {
+            let drawing = mm_draw::svg_with(&mm_layout::layout(product.molecule()), style);
+            let [smiles, coefficient, state] = species_fields(product, *state);
+            Json::object([smiles, coefficient, state, ("svg", drawing.into())])
+        });
     let terms = prediction.terms.iter().map(|term| {
         Json::object([
             ("factor", term.factor.name().into()),
             ("value", term.value.into()),
         ])
     });
+    // Only a balanced equation has the states in its scheme. The scheme of
+    // a template rule shows the change of the molecules.
+    let balanced = prediction.equation == Equation::Balanced;
+    let texts = |states: &[Option<State>]| -> Vec<Option<&'static str>> {
+        states
+            .iter()
+            .map(|state| state_text(state.filter(|_| balanced)))
+            .collect()
+    };
+    let scheme = crate::scheme::reaction_svg_with_states(
+        &prediction.reaction,
+        &texts(&reactant_states),
+        &texts(&prediction.states),
+    );
     Json::object([
         ("rule", prediction.rule.into()),
         ("share", prediction.share.value().into()),
         ("score", prediction.score.into()),
         ("terms", Json::array(terms)),
+        ("reactants", Json::array(reactants)),
         ("products", Json::array(products)),
+        ("balanced", balanced.into()),
+        ("equation", prediction.equation_text().into()),
         ("reaction", prediction.reaction.to_canonical_smiles().into()),
-        (
-            "scheme",
-            crate::scheme::reaction_svg(&prediction.reaction).into(),
-        ),
+        ("scheme", scheme.into()),
     ])
 }
 
@@ -49,8 +97,13 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 /// `min_share`, the largest share first. Each has the `rule`, the `share`
 /// from 0 to 1, the `score` (an estimate of the log₁₀ of the relative
 /// rate), the `terms` of the score (each a `factor` and a `value`), the
-/// `products` (the canonical SMILES and a drawing of each), the `reaction`
-/// SMILES with atom maps, and a `scheme`: a drawing of the reaction.
+/// `reactants` and the `products` (the canonical SMILES, the
+/// `coefficient` and the `state` of each, `"s"`, `"l"`, `"g"`, `"aq"` or
+/// `null`, and for a product a drawing), `balanced` (`true` if the
+/// reaction is a balanced equation, which a generator rule gives), the
+/// `equation` as text, the `reaction` SMILES with atom maps, and a
+/// `scheme`: a drawing of the reaction. The scheme of a balanced equation
+/// has the state after each species.
 /// `truncated` is `true` if more than [`MAX_PREDICTIONS`] predictions have
 /// a share of at least `min_share` and only the first are listed.
 /// `unmet` lists each rule that matches the molecules but needs a reagent
@@ -189,6 +242,56 @@ mod tests {
         assert!(dark.contains(r#""conditions":["light"]"#), "{dark}");
         let lit = prediction("C\nClCl", "", &[Condition::Light], share(0.01)).to_string();
         assert!(lit.contains(r#""rule":"radical halogenation""#), "{lit}");
+    }
+
+    #[test]
+    fn an_inorganic_prediction_has_coefficients_states_and_the_equation() {
+        let report = prediction("[Zn]\nCl", "", &[], share(0.01)).to_string();
+        assert!(report.contains(r#""rule":"metal and acid""#), "{report}");
+        assert!(
+            report.contains(r#""reactants":[{"smiles":"[Zn]","coefficient":1,"state":"s"},{"smiles":"Cl","coefficient":2,"state":null}]"#),
+            "{report}"
+        );
+        assert!(
+            report.contains(r#"{"smiles":"[H][H]","coefficient":1,"state":"g","svg":"#),
+            "{report}"
+        );
+        assert!(report.contains(r#""balanced":true"#), "{report}");
+        assert!(
+            report
+                .contains(r#""equation":"[Zn](s) + 2 Cl -> [Zn+2](aq) + 2 [Cl-](aq) + [H][H](g)""#),
+            "{report}"
+        );
+        // The scheme has the state after each species that has one.
+        assert_eq!(report.matches("(aq)</tspan>").count(), 2, "{report}");
+    }
+
+    #[test]
+    fn the_scheme_of_a_template_rule_has_no_states() {
+        let report =
+            prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.01)).to_string();
+        assert!(report.contains(r#""balanced":false"#), "{report}");
+        assert!(!report.contains("(l)</tspan>"), "{report}");
+    }
+
+    #[test]
+    fn a_flask_with_no_favourable_reaction_has_no_predictions() {
+        for flask in ["[Cu]\nCl", "[Na+].[Cl-]\n[K+].[O-][N+](=O)[O-]"] {
+            let report = prediction(flask, "", &[], share(0.01)).to_string();
+            assert!(report.contains(r#""predictions":[]"#), "{report}");
+        }
+    }
+
+    #[test]
+    fn a_combustion_runs_only_with_ignition() {
+        let cold = prediction("CCC\nO=O", "", &[], share(0.01)).to_string();
+        assert!(cold.contains(r#""predictions":[]"#), "{cold}");
+        assert!(cold.contains(r#""conditions":["ignition"]"#), "{cold}");
+        let lit = prediction("CCC\nO=O", "", &[Condition::Ignition], share(0.01)).to_string();
+        assert!(
+            lit.contains(r#""equation":"CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)""#),
+            "{lit}"
+        );
     }
 
     #[test]
