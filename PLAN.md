@@ -90,7 +90,7 @@ Other notes:
   `charge: i8`, `isotope: Option<u16>` and `hydrogens: Option<u8>` (the
   implicit hydrogen count; `None` means unknown). `Atom::element()`
   returns `None` for a wildcard. No reader makes a wildcard yet (see
-  "Wildcard atoms and attachment points"). A `CheckedMolecule` is a
+  `docs/plans/wildcard-atoms.md`). A `CheckedMolecule` is a
   molecule in which each count is known. It dereferences to `Molecule`.
   `Molecule::checked` makes one, and `Molecule::as_checked` makes a
   `&CheckedMolecule` with no copy. `mm_parse::smiles::molecule` returns
