@@ -13,13 +13,15 @@
 use std::f64::consts::PI;
 
 use crate::gaussian::{Function, powers};
-use crate::mcmurchie_davidson::{Coulomb, hermite};
+use crate::mcmurchie_davidson::{Coulomb, Derivative, derived, hermite};
 
 /// The Cartesian functions of one or more shells of one atom with the same
 /// angular momentum and the same exponents. Each shell is one contraction
 /// of the primitives.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Block {
+    /// The index of the nucleus that the functions are centred on.
+    atom: usize,
     centre: [f64; 3],
     momentum: usize,
     exponents: Vec<f64>,
@@ -70,6 +72,7 @@ pub(crate) fn blocks(functions: &[Function]) -> Vec<Block> {
         match same {
             Some(block) => block.contractions.push((first, weights)),
             None => blocks.push(Block {
+                atom: function.atom,
                 centre: function.centre,
                 momentum,
                 angular: components.iter().map(|&c| angular(c)).collect(),
@@ -83,12 +86,14 @@ pub(crate) fn blocks(functions: &[Function]) -> Vec<Block> {
     blocks
 }
 
-/// The product of two blocks, expanded in Hermite Gaussians.
+/// The product of two blocks, or a first derivative of the product,
+/// expanded in Hermite Gaussians.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BlockPair {
     first: usize,
     second: usize,
-    /// The sum of the two angular momenta.
+    /// The highest sum of the Hermite orders of a term: the sum of the two
+    /// angular momenta, plus one for a derivative.
     momentum: usize,
     /// For each pair of components (the component of the first block
     /// times the number of components of the second, plus the component
@@ -123,15 +128,53 @@ struct Primitives {
 
 impl BlockPair {
     pub(crate) fn new(blocks: &[Block], first: usize, second: usize) -> BlockPair {
+        BlockPair::build(blocks, first, second, None)
+    }
+
+    /// Returns the derivative `derivative` of the product of the blocks
+    /// `first` and `second`. Each integral over the result is the
+    /// derivative of the integral over the product.
+    pub(crate) fn derived(
+        blocks: &[Block],
+        first: usize,
+        second: usize,
+        derivative: Derivative,
+    ) -> BlockPair {
+        BlockPair::build(blocks, first, second, Some(derivative))
+    }
+
+    /// Returns the index of the nucleus of the first and of the second
+    /// block.
+    pub(crate) fn atoms(&self, blocks: &[Block]) -> [usize; 2] {
+        [blocks[self.first].atom, blocks[self.second].atom]
+    }
+
+    /// Returns `true` if the two blocks are the same block.
+    pub(crate) fn is_diagonal(&self) -> bool {
+        self.first == self.second
+    }
+
+    /// Returns the product of the blocks `first` and `second`, or its
+    /// derivative `derivative`.
+    fn build(
+        blocks: &[Block],
+        first: usize,
+        second: usize,
+        derivative: Option<Derivative>,
+    ) -> BlockPair {
         let (a, b) = (&blocks[first], &blocks[second]);
+        // The derivative has one more Hermite order along its axis, and
+        // needs the Hermite coefficients for a power one higher.
+        let extra = [0, 1, 2].map(|k| usize::from(derivative.is_some_and(|d| d.axis == k)));
+        let raised = usize::from(derivative.is_some());
         let mut ranges = Vec::new();
         let mut orders = Vec::new();
         for ca in &a.components {
             for cb in &b.components {
                 let start = orders.len();
-                for t in 0..=ca[0] + cb[0] {
-                    for u in 0..=ca[1] + cb[1] {
-                        for v in 0..=ca[2] + cb[2] {
+                for t in 0..=ca[0] + cb[0] + extra[0] {
+                    for u in 0..=ca[1] + cb[1] + extra[1] {
+                        for v in 0..=ca[2] + cb[2] + extra[2] {
                             orders.push([t, u, v]);
                         }
                     }
@@ -139,7 +182,7 @@ impl BlockPair {
                 ranges.push(start..orders.len());
             }
         }
-        let momentum = a.momentum + b.momentum;
+        let momentum = a.momentum + b.momentum + raised;
         let all_orders: Vec<[usize; 3]> = (0..=momentum)
             .flat_map(|t| {
                 (0..=momentum - t).flat_map(move |u| (0..=momentum - t - u).map(move |v| [t, u, v]))
@@ -177,15 +220,22 @@ impl BlockPair {
             .map(|(i, ea, j, eb)| {
                 let exponent = ea + eb;
                 let centre = [0, 1, 2].map(|k| (ea * a.centre[k] + eb * b.centre[k]) / exponent);
-                let along = [0, 1, 2]
-                    .map(|k| hermite(a.momentum, b.momentum, ea, eb, a.centre[k] - b.centre[k]));
+                let along = [0, 1, 2].map(|k| {
+                    let q = a.centre[k] - b.centre[k];
+                    hermite(a.momentum + raised, b.momentum + raised, ea, eb, q)
+                });
                 let mut coefficients = Vec::with_capacity(orders.len());
                 for ca in &a.components {
                     for cb in &b.components {
-                        let [ex, ey, ez] = [0, 1, 2].map(|k| &along[k][ca[k]][cb[k]]);
-                        for x in &ex[..=ca[0] + cb[0]] {
-                            for y in &ey[..=ca[1] + cb[1]] {
-                                for z in &ez[..=ca[2] + cb[2]] {
+                        let [ex, ey, ez] = [0, 1, 2].map(|k| match derivative {
+                            Some(Derivative { centre, axis }) if axis == k => {
+                                derived(&along[k], ca[k], cb[k], centre, (ea, eb))
+                            }
+                            _ => along[k][ca[k]][cb[k]],
+                        });
+                        for x in &ex[..=ca[0] + cb[0] + extra[0]] {
+                            for y in &ey[..=ca[1] + cb[1] + extra[1]] {
+                                for z in &ez[..=ca[2] + cb[2] + extra[2]] {
                                     coefficients.push(x * y * z);
                                 }
                             }
@@ -245,7 +295,8 @@ pub(crate) struct Workspace {
 }
 
 /// Writes to `out` the integrals `(ab|cd)` of all functions of the two
-/// block pairs, before the angular normalisation.
+/// block pairs, before the angular normalisation. If a block pair is a
+/// derivative, the values are the derivatives of the integrals.
 ///
 /// The order of the values has four levels. From the slowest to the
 /// fastest, they are the pair of contractions of `one`, the pair of
@@ -353,6 +404,31 @@ fn component_pairs(first: &Block, second: &Block) -> Vec<(usize, usize, f64)> {
         .collect()
 }
 
+/// Calls `visit(i, j, k, l, angular)` for each quartet of Cartesian
+/// functions in the blocks of `one` and `two`, in the order of the values
+/// of [`quartet`]. `angular` is the angular normalisation of the four
+/// functions: the factor of the value of [`quartet`] in the integral
+/// `(ij|kl)`.
+pub(crate) fn each_quartet(
+    blocks: &[Block],
+    one: &BlockPair,
+    two: &BlockPair,
+    mut visit: impl FnMut(usize, usize, usize, usize, f64),
+) {
+    let [a, b, c, d] = [one.first, one.second, two.first, two.second].map(|i| &blocks[i]);
+    let (contractions_one, components_one) = (contraction_pairs(a, b), component_pairs(a, b));
+    let (contractions_two, components_two) = (contraction_pairs(c, d), component_pairs(c, d));
+    for &(fa, fb) in &contractions_one {
+        for &(fc, fd) in &contractions_two {
+            for &(ia, ib, na) in &components_one {
+                for &(ic, id, nc) in &components_two {
+                    visit(fa + ia, fb + ib, fc + ic, fd + id, na * nc);
+                }
+            }
+        }
+    }
+}
+
 /// Calls `write(i, j, k, l, value)` for the integral `(ij|kl)` of each
 /// quartet of Cartesian functions in the blocks of `one` and `two`.
 /// `out` is the result of [`quartet`].
@@ -363,20 +439,11 @@ pub(crate) fn scatter(
     out: &[f64],
     mut write: impl FnMut(usize, usize, usize, usize, f64),
 ) {
-    let [a, b, c, d] = [one.first, one.second, two.first, two.second].map(|i| &blocks[i]);
-    let (contractions_one, components_one) = (contraction_pairs(a, b), component_pairs(a, b));
-    let (contractions_two, components_two) = (contraction_pairs(c, d), component_pairs(c, d));
     let mut values = out.iter();
-    for &(fa, fb) in &contractions_one {
-        for &(fc, fd) in &contractions_two {
-            for &(ia, ib, na) in &components_one {
-                for &(ic, id, nc) in &components_two {
-                    let value = values.next().expect("there is one value for each quartet");
-                    write(fa + ia, fb + ib, fc + ic, fd + id, na * nc * value);
-                }
-            }
-        }
-    }
+    each_quartet(blocks, one, two, |i, j, k, l, angular| {
+        let value = values.next().expect("there is one value for each quartet");
+        write(i, j, k, l, angular * value);
+    });
 }
 
 #[cfg(test)]

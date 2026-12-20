@@ -1,6 +1,9 @@
 //! Gaussian basis functions and the integrals over them.
 
 use std::f64::consts::PI;
+use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use mm_core::AtomId;
 use mm_space::Vec3;
@@ -10,7 +13,7 @@ use crate::basis::{BasisSet, Form, Shell};
 use crate::integrals::{GradientIntegrals, Integrals, OrbitalIntegrals, Repulsion};
 use crate::matrix::Matrix;
 use crate::mcmurchie_davidson::{Centre, Coulomb, Derivative, Pair, kinetic};
-use crate::quartets::{Block, BlockPair, Workspace, blocks, quartet, scatter};
+use crate::quartets::{Block, BlockPair, Workspace, blocks, each_quartet, quartet, scatter};
 use crate::spherical::{Transform, coefficients};
 use crate::system::{Nucleus, System};
 
@@ -344,35 +347,22 @@ impl Integrals for GaussianIntegrals {
     /// power of [`cartesian_size`](GaussianIntegrals::cartesian_size).
     fn repulsion(&self) -> StoredRepulsion {
         let blocks = &self.blocks;
-        let pairs: Vec<BlockPair> = (0..blocks.len())
-            .flat_map(|a| (0..=a).map(move |b| (a, b)))
+        let pairs: Vec<BlockPair> = self
+            .block_pairs()
             .map(|(a, b)| BlockPair::new(blocks, a, b))
             .collect();
         let mut work = Workspace::default();
         let mut out = Vec::new();
-        // The Schwarz inequality: |(ij|kl)| is at most the square root of
-        // (ij|ij)(kl|kl). The bound of a block pair is the largest of its
-        // function pairs. Most integrals between distant pairs can be
-        // skipped.
         let bounds: Vec<f64> = pairs
             .iter()
-            .map(|pair| {
-                quartet(pair, pair, &mut work, &mut out);
-                let mut largest = 0.0_f64;
-                scatter(blocks, pair, pair, &out, |i, j, k, l, value| {
-                    if (i, j) == (k, l) {
-                        largest = largest.max(value.abs());
-                    }
-                });
-                largest.sqrt()
-            })
+            .map(|pair| self.schwarz_bound(pair, &mut work, &mut out))
             .collect();
         let side = self.functions.len();
         let count = side * (side + 1) / 2;
         let mut values = vec![0.0; count * (count + 1) / 2];
         for (p, one) in pairs.iter().enumerate() {
             for (q, two) in pairs[..=p].iter().enumerate() {
-                if bounds[p] * bounds[q] <= 1e-12 {
+                if bounds[p] * bounds[q] <= NEGLIGIBLE {
                     continue;
                 }
                 quartet(one, two, &mut work, &mut out);
@@ -422,6 +412,180 @@ impl GaussianIntegrals {
             *value = radial * angular;
         }
     }
+}
+
+/// The largest Schwarz bound of a quartet of blocks whose integrals are
+/// skipped ([`GaussianIntegrals::schwarz_bound`]).
+const NEGLIGIBLE: f64 = 1e-12;
+
+/// A pair of blocks and the derivatives of their product, for the gradient
+/// of the two-electron integrals.
+struct DerivedPair {
+    pair: BlockPair,
+    /// The Schwarz bound of the pair.
+    bound: f64,
+    /// The derivative of the product with respect to the centre of the
+    /// first block, along x, y and z.
+    first: [BlockPair; 3],
+    /// The derivative of the product with respect to the centre of the
+    /// second block, along x, y and z.
+    second: [BlockPair; 3],
+}
+
+/// The density matrices over the Cartesian functions for the gradient of
+/// the two-electron integrals.
+struct Densities<'a> {
+    /// The density matrix of all electrons.
+    total: Matrix,
+    /// The density matrices of the alpha and of the beta electrons.
+    spins: [&'a Matrix; 2],
+}
+
+impl Densities<'_> {
+    /// Returns the factor of the integral `(ij|kl)` in the repulsion energy
+    /// of the electrons, as the mean of the eight orders of the four
+    /// functions that give the same integral.
+    ///
+    /// The Coulomb part is the same for the eight orders. The exchange part
+    /// has two different values: one that pairs `i` with `k`, and one that
+    /// pairs `i` with `l`.
+    fn factor(&self, i: usize, j: usize, k: usize, l: usize) -> f64 {
+        let exchange: f64 = self
+            .spins
+            .iter()
+            .map(|spin| spin[(i, k)] * spin[(j, l)] + spin[(i, l)] * spin[(j, k)])
+            .sum();
+        0.5 * self.total[(i, j)] * self.total[(k, l)] - 0.25 * exchange
+    }
+}
+
+impl GaussianIntegrals {
+    /// Returns the indices of each two blocks `(a, b)` with `b <= a`.
+    fn block_pairs(&self) -> impl Iterator<Item = (usize, usize)> {
+        (0..self.blocks.len()).flat_map(|a| (0..=a).map(move |b| (a, b)))
+    }
+
+    /// Returns the Schwarz bound of `pair`: the square root of the largest
+    /// integral `(ij|ij)` of its function pairs.
+    ///
+    /// The Schwarz inequality is that `|(ij|kl)|` is at most the square
+    /// root of `(ij|ij)(kl|kl)`. The product of the bounds of two block
+    /// pairs is therefore a bound of their integrals. Most integrals
+    /// between distant pairs can be skipped.
+    fn schwarz_bound(&self, pair: &BlockPair, work: &mut Workspace, out: &mut Vec<f64>) -> f64 {
+        quartet(pair, pair, work, out);
+        let mut largest = 0.0_f64;
+        scatter(&self.blocks, pair, pair, out, |i, j, k, l, value| {
+            if (i, j) == (k, l) {
+                largest = largest.max(value.abs());
+            }
+        });
+        largest.sqrt()
+    }
+
+    /// Returns each pair of blocks with its derivatives, in the order of
+    /// [`block_pairs`](Self::block_pairs).
+    fn derived_pairs(&self) -> Vec<DerivedPair> {
+        let blocks = &self.blocks;
+        let mut work = Workspace::default();
+        let mut out = Vec::new();
+        self.block_pairs()
+            .map(|(a, b)| {
+                let pair = BlockPair::new(blocks, a, b);
+                let about = |centre: Centre| {
+                    [0, 1, 2]
+                        .map(|axis| BlockPair::derived(blocks, a, b, Derivative { centre, axis }))
+                };
+                DerivedPair {
+                    bound: self.schwarz_bound(&pair, &mut work, &mut out),
+                    pair,
+                    first: about(Centre::First),
+                    second: about(Centre::Second),
+                }
+            })
+            .collect()
+    }
+
+    /// Returns, for each nucleus, the part of the gradient of the repulsion
+    /// energy from the integrals of the block pair `one` with itself and
+    /// with each block pair before it in `pairs`.
+    fn repulsion_gradient_of_pair(
+        &self,
+        pairs: &[DerivedPair],
+        one: usize,
+        densities: &Densities<'_>,
+        buffers: &mut Buffers,
+    ) -> Vec<[f64; 3]> {
+        let blocks = &self.blocks;
+        let mut gradient = vec![[0.0; 3]; self.nuclei.len()];
+        let first = &pairs[one];
+        for (two, second) in pairs[..=one].iter().enumerate() {
+            let [a, b] = first.pair.atoms(blocks);
+            let [c, d] = second.pair.atoms(blocks);
+            // The integrals do not change if the four blocks move together,
+            // so four blocks on one nucleus give no gradient.
+            if first.bound * second.bound <= NEGLIGIBLE || (a == b && a == c && a == d) {
+                continue;
+            }
+            // The number of orders of the four blocks that give the same
+            // integrals: the two blocks of each pair, and the two pairs.
+            let same = |equal: bool| if equal { 1.0 } else { 2.0 };
+            let orders =
+                same(first.pair.is_diagonal()) * same(second.pair.is_diagonal()) * same(one == two);
+            buffers.factors.clear();
+            each_quartet(blocks, &first.pair, &second.pair, |i, j, k, l, angular| {
+                buffers
+                    .factors
+                    .push(orders * angular * densities.factor(i, j, k, l));
+            });
+            // The derivatives with respect to the centres of three of the
+            // four blocks. The derivative with respect to the fourth centre
+            // is the negative of their sum.
+            let moved = [
+                (a, &first.first, None),
+                (b, &first.second, None),
+                (c, &second.first, Some(&first.pair)),
+            ];
+            for (atom, derivatives, other) in moved {
+                let slope = [0, 1, 2].map(|axis: usize| {
+                    match other {
+                        None => quartet(
+                            &derivatives[axis],
+                            &second.pair,
+                            &mut buffers.work,
+                            &mut buffers.out,
+                        ),
+                        Some(other) => quartet(
+                            other,
+                            &derivatives[axis],
+                            &mut buffers.work,
+                            &mut buffers.out,
+                        ),
+                    }
+                    buffers
+                        .factors
+                        .iter()
+                        .zip(&buffers.out)
+                        .map(|(factor, value)| factor * value)
+                        .sum::<f64>()
+                });
+                add_scaled(&mut gradient[atom], 1.0, slope);
+                add_scaled(&mut gradient[d], -1.0, slope);
+            }
+        }
+        gradient
+    }
+}
+
+/// The reusable buffers of one thread of
+/// [`GaussianIntegrals::repulsion_gradient`].
+#[derive(Default)]
+struct Buffers {
+    work: Workspace,
+    /// The result of [`quartet`].
+    out: Vec<f64>,
+    /// The factor of each value of `out` in the gradient.
+    factors: Vec<f64>,
 }
 
 /// Adds `scale` times `vector` to `sum`.
@@ -538,6 +702,65 @@ impl GradientIntegrals for GaussianIntegrals {
                 .map(|(motion, attraction)| [0, 1, 2].map(|k| motion[k] + attraction[k]))
                 .collect(),
         )
+    }
+
+    /// Calculates the derivatives of the two-electron integrals of each
+    /// quartet of blocks and multiplies them by the density matrices at
+    /// once, so the memory does not depend on the number of integrals. The
+    /// block pairs are divided between the available processors.
+    fn repulsion_gradient(&self, alpha: &Matrix, beta: &Matrix) -> Vec<Vec3> {
+        let (alpha, beta) = (
+            self.transform.to_cartesian(alpha),
+            self.transform.to_cartesian(beta),
+        );
+        let densities = Densities {
+            total: Matrix::from_fn(self.functions.len(), |i, j| alpha[(i, j)] + beta[(i, j)]),
+            spins: [&alpha, &beta],
+        };
+        let pairs = self.derived_pairs();
+        // Each thread takes the next block pair that no thread has taken.
+        // The time of a block pair increases with its index, so equal
+        // parts of the list do not take equal times.
+        let next = AtomicUsize::new(0);
+        let work = || {
+            let mut buffers = Buffers::default();
+            std::iter::from_fn(|| {
+                let one = next.fetch_add(1, Ordering::Relaxed);
+                (one < pairs.len()).then(|| {
+                    let part =
+                        self.repulsion_gradient_of_pair(&pairs, one, &densities, &mut buffers);
+                    (one, part)
+                })
+            })
+            .collect::<Vec<_>>()
+        };
+        let threads = thread::available_parallelism()
+            .map_or(1, NonZeroUsize::get)
+            .min(pairs.len());
+        let mut parts: Vec<(usize, Vec<[f64; 3]>)> = if threads <= 1 {
+            // Some targets, such as WebAssembly, cannot start a thread.
+            work()
+        } else {
+            thread::scope(|scope| {
+                let handles: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+                handles
+                    .into_iter()
+                    .flat_map(|handle| handle.join().expect("the gradient does not panic"))
+                    .collect()
+            })
+        };
+        // Add the parts in the order of the block pairs, so that the result
+        // does not depend on the threads.
+        parts.sort_unstable_by_key(|&(one, _)| one);
+        let total = parts
+            .iter()
+            .fold(vec![[0.0; 3]; self.nuclei.len()], |mut total, (_, part)| {
+                for (sum, &vector) in total.iter_mut().zip(part) {
+                    add_scaled(sum, 1.0, vector);
+                }
+                total
+            });
+        vectors(total)
     }
 }
 
@@ -833,6 +1056,36 @@ mod tests {
             let error = largest_error(&basis, &gradient, energy);
             assert!(error < 1e-6, "{error}");
             assert!(gradient.iter().any(|vector| vector.length() > 0.1));
+        }
+    }
+
+    #[test]
+    fn the_repulsion_gradient_is_the_slope_of_the_repulsion_energy() {
+        use crate::basis::BasisTable;
+
+        for basis in [BasisTable::pople_6_31g_star(), BasisTable::cc_pvdz()] {
+            let system = crate::system::system_of(&ATOMS);
+            let integrals = GaussianIntegrals::new(&system, &basis).unwrap();
+            let side = integrals.size();
+            let alpha = any_symmetric(side);
+            let beta = Matrix::from_fn(side, |i, j| ((5 * i.min(j) + 2 * i.max(j)) as f64).cos());
+            let total = Matrix::from_fn(side, |i, j| alpha[(i, j)] + beta[(i, j)]);
+            let gradient = integrals.repulsion_gradient(&alpha, &beta);
+            // The Coulomb energy of all electrons, minus the exchange
+            // energy of the electrons of each spin.
+            let energy = |moved: &GaussianIntegrals| {
+                let repulsion = moved.repulsion();
+                let (coulomb, _) = repulsion.coulomb_exchange(&total);
+                let exchange: f64 = [&alpha, &beta]
+                    .iter()
+                    .map(|spin| spin.dot(&repulsion.coulomb_exchange(spin).1))
+                    .sum();
+                0.5 * (total.dot(&coulomb) - exchange)
+            };
+            let error = largest_error(&basis, &gradient, energy);
+            let largest = gradient.iter().map(|v| v.length()).fold(0.0, f64::max);
+            assert!(error < 1e-7 * largest, "{error} of {largest}");
+            assert!(largest > 1.0);
         }
     }
 

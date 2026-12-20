@@ -82,6 +82,20 @@ pub trait GradientIntegrals: Integrals {
     /// the functions on the nucleus and the movement of the charge of the
     /// nucleus.
     fn core_gradient(&self, density: &Matrix) -> Vec<Vec3>;
+
+    /// Returns, for each nucleus, the derivative of the repulsion energy of
+    /// the electrons with respect to the position of the nucleus, for the
+    /// fixed density matrices `alpha` and `beta` of the electrons of each
+    /// spin.
+    ///
+    /// With `D` the sum of the two matrices, the repulsion energy is half
+    /// of the sum over the functions `a`, `b`, `c` and `d` of
+    /// `(ab|cd)` times `D[a][b] D[c][d]`, minus the same sum with
+    /// `alpha[a][c] alpha[b][d] + beta[a][c] beta[b][d]`. The second sum is
+    /// the exchange energy, which acts only between electrons of the same
+    /// spin. The method does not store the derivatives of the two-electron
+    /// integrals.
+    fn repulsion_gradient(&self, alpha: &Matrix, beta: &Matrix) -> Vec<Vec3>;
 }
 
 /// The repulsion between electrons, for one set of basis functions.
