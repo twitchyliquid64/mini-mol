@@ -1,0 +1,134 @@
+//! The inorganic reactions of school chemistry in
+//! `tests/data/inorganic.tsv`. For each flask, the first prediction has
+//! the expected rule, coefficients, products and states, or there is no
+//! prediction.
+
+use mm_core::CheckedMolecule;
+use mm_parse::smiles;
+use mm_predict::{Condition, Flask, PredictOptions, Prediction, RuleSet, State, predict};
+use mm_rxn::Species;
+
+const CASES: &str = include_str!("data/inorganic.tsv");
+
+/// Returns the molecules of a column.
+fn molecules(column: &str) -> Vec<CheckedMolecule> {
+    column
+        .split(' ')
+        .map(|part| smiles::molecule(part).unwrap_or_else(|e| panic!("{part}: {e}")))
+        .collect()
+}
+
+/// Returns the conditions of a column, or none for `-`.
+fn conditions(column: &str) -> Vec<Condition> {
+    column
+        .split(' ')
+        .filter(|part| *part != "-")
+        .map(|part| part.parse().unwrap_or_else(|e| panic!("{e}")))
+        .collect()
+}
+
+fn canonical(input: &str) -> String {
+    smiles::write_canonical(&smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}")))
+}
+
+/// Returns the text of one species: the coefficient and the canonical
+/// SMILES.
+fn species(species: &Species) -> String {
+    let molecule = smiles::write_canonical(species.molecule());
+    format!("{} {molecule}", species.coefficient())
+}
+
+/// Returns the reactants of a prediction as a column writes them.
+fn reactants(prediction: &Prediction) -> String {
+    prediction
+        .reaction
+        .reactants()
+        .iter()
+        .map(species)
+        .collect::<Vec<_>>()
+        .join(" + ")
+}
+
+/// Returns the products of a prediction, each with its state, in sorted
+/// order.
+fn products(prediction: &Prediction) -> Vec<String> {
+    let mut found: Vec<String> = prediction
+        .reaction
+        .products()
+        .iter()
+        .zip(&prediction.states)
+        .map(|(product, state)| {
+            let state = state.map_or("?", State::symbol);
+            format!("{} {state}", species(product))
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// Returns a column of species with each SMILES in canonical form. Each
+/// species is `coefficient SMILES` and then, if `states`, the state.
+fn expected(column: &str) -> Vec<String> {
+    column
+        .split(" + ")
+        .map(|part| {
+            let fields: Vec<&str> = part.split(' ').collect();
+            match fields[..] {
+                [coefficient, molecule] => format!("{coefficient} {}", canonical(molecule)),
+                [coefficient, molecule, state] => {
+                    format!("{coefficient} {} {state}", canonical(molecule))
+                }
+                _ => panic!("not a species: {part}"),
+            }
+        })
+        .collect()
+}
+
+/// Returns the difference between the first prediction and the row, or
+/// `None` if they agree.
+fn difference(predictions: &[Prediction], rule: &str, left: &str, right: &str) -> Option<String> {
+    let Some(first) = predictions.first() else {
+        return (rule != "-").then(|| "no prediction".to_owned());
+    };
+    if rule == "-" {
+        return Some(format!("a prediction of {}", first.rule));
+    }
+    let mut wanted = expected(right);
+    wanted.sort();
+    let found = format!(
+        "{}: {} -> {}",
+        first.rule,
+        reactants(first),
+        products(first).join(" + ")
+    );
+    let agrees = first.rule == rule
+        && reactants(first) == expected(left).join(" + ")
+        && products(first) == wanted
+        && first.reaction.is_balanced();
+    (!agrees).then_some(found)
+}
+
+#[test]
+fn the_first_prediction_of_each_flask_is_the_balanced_equation() {
+    let rules = RuleSet::standard();
+    let rows: Vec<&str> = CASES
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .collect();
+    assert!(!rows.is_empty());
+    let failures: Vec<String> = rows
+        .iter()
+        .filter_map(|line| {
+            let [rule, inputs, given, left, right, _reason] =
+                line.split('\t').collect::<Vec<_>>()[..]
+            else {
+                panic!("not six columns: {line}")
+            };
+            let inputs = molecules(inputs);
+            let flask = Flask::new(&inputs, &[]).meeting(conditions(given));
+            let predictions = predict(&flask, rules, PredictOptions::default()).predictions;
+            difference(&predictions, rule, left, right).map(|found| format!("{line}\n{found}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
+}

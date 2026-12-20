@@ -10,8 +10,8 @@ proton transfer	CCN Cl	-	-	CC[NH3+]	an amine is a base
 proton transfer	Oc1ccccc1 [OH-].[Na+]	-	-	[O-]c1ccccc1	phenol is an acid with sodium hydroxide
 -	Oc1ccccc1 OC(=O)[O-].[Na+]	-	-	-	phenol is too weak an acid to react with a hydrogen carbonate
 -	CCO [OH-].[Na+]	-	-	-	ethanol is not an acid with sodium hydroxide
-reaction with an alkali metal	CCO [Na]	-	-	CC[O-]	ethanol and sodium give sodium ethoxide and hydrogen
-reaction with an alkali metal	O [Na]	-	-	[OH-]	water and sodium give sodium hydroxide and hydrogen
+metal and alcohol	CCO [Na]	-	-	CC[O-]	ethanol and sodium give sodium ethoxide and hydrogen
+metal and water	O [Na]	-	-	[OH-]	water and sodium give sodium hydroxide and hydrogen
 # Alkanes.
 radical halogenation	C ClCl	-	light	CCl	methane and chlorine in UV light
 radical halogenation	CC(C)C BrBr	-	light	CC(C)(C)Br	bromine substitutes the tertiary hydrogen

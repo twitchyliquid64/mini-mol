@@ -796,16 +796,6 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         conditions: "CH2Cl2, rt",
     },
     NamedReaction {
-        name: "reaction with an alkali metal",
-        forward: "[OX2;!H0:1].[Li,Na,K;+0:2]>>[-:1].[+:2].[H][H]",
-        retro: None,
-        needs: &[],
-        needs_conditions: &[],
-        rate: RateModel::Unscored,
-        reagents: &[],
-        conditions: "rt",
-    },
-    NamedReaction {
         name: "imine formation",
         forward: "[#6:4][CX3;!$(C[!#6;!#1]):1]=[O:5].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]\
                   >>[#6:4][C:1]=[N:3].[O:5]",

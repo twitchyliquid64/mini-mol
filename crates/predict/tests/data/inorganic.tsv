@@ -1,0 +1,46 @@
+# Inorganic reactions of school chemistry. Columns: the rule of the first prediction, or - for no prediction; the molecules of the flask, separated by spaces; the conditions (heat, light, ignition), separated by spaces, or -; the reactants of the first prediction, in the order of the flask, each with its coefficient; the products of the first prediction, in any order, each with its coefficient and its state (s, l, g, aq, or ? for no state); the reason.
+# A metal and an acid.
+metal and acid	[Zn] Cl	-	1 [Zn] + 2 Cl	1 [Zn+2] aq + 2 [Cl-] aq + 1 [H][H] g	zinc and hydrochloric acid give zinc chloride and hydrogen
+metal and acid	[Mg] OS(=O)(=O)O	-	1 [Mg] + 1 OS(=O)(=O)O	1 [Mg+2] aq + 1 [O-]S(=O)(=O)[O-] aq + 1 [H][H] g	magnesium and dilute sulfuric acid give magnesium sulfate and hydrogen
+metal and acid	[Al] Cl	-	2 [Al] + 6 Cl	2 [Al+3] aq + 6 [Cl-] aq + 3 [H][H] g	aluminium reacts as its potential states
+metal and acid	[Fe] Cl	-	1 [Fe] + 2 Cl	1 [Fe+2] aq + 2 [Cl-] aq + 1 [H][H] g	iron and hydrochloric acid give iron(II) chloride
+metal and acid	[Mg] CC(=O)O	-	1 [Mg] + 2 CC(=O)O	1 [Mg+2] aq + 2 CC(=O)[O-] aq + 1 [H][H] g	magnesium and ethanoic acid give magnesium ethanoate and hydrogen
+metal and acid	[Cu] O[N+](=O)[O-]	-	3 [Cu] + 8 O[N+](=O)[O-]	3 [Cu+2] aq + 6 [O-][N+](=O)[O-] aq + 2 [N]=O g + 4 O l	copper and dilute nitric acid give copper(II) nitrate, nitric oxide and water
+-	[Cu] Cl	-	-	-	copper is below hydrogen in the activity series
+-	[Ag] OS(=O)(=O)O	-	-	-	silver is below hydrogen in the activity series
+-	[Au] O[N+](=O)[O-]	-	-	-	dilute nitric acid does not oxidise gold
+-	[Pb] Cl	-	-	-	lead does not react in the model: insoluble lead(II) chloride covers the metal
+-	[Fe] O[N+](=O)[O-]	-	-	-	dilute nitric acid can oxidise iron(II) further, so the model gives no ion
+-	[Zn] OC(=O)O	-	-	-	carbonic acid is weaker than the limit for an acid
+# A metal and water or an alcohol.
+metal and water	[Na] O	-	2 [Na] + 2 O	2 [Na+] aq + 2 [OH-] aq + 1 [H][H] g	sodium and water give sodium hydroxide and hydrogen
+metal and water	[Ca] O	-	1 [Ca] + 2 O	1 [Ca+2] aq + 2 [OH-] aq + 1 [H][H] g	calcium and water give calcium hydroxide and hydrogen
+metal and alcohol	[Na] CCO	-	2 [Na] + 2 CCO	2 [Na+] aq + 2 CC[O-] ? + 1 [H][H] g	sodium and ethanol give sodium ethoxide and hydrogen
+metal and hot water	[Mg] O	heat	1 [Mg] + 2 O	1 [Mg+2] aq + 2 [OH-] aq + 1 [H][H] g	magnesium reacts slowly with hot water
+-	[Mg] O	-	-	-	magnesium does not react with cold water at a useful rate
+-	[Zn] O	-	-	-	zinc does not react with water
+-	[Cu] O	heat	-	-	copper does not react with water
+# A metal and the salt of another metal.
+metal displacement	[Zn] [Cu+2].[O-]S(=O)(=O)[O-]	-	1 [Zn] + 1 [Cu+2].[O-]S(=O)(=O)[O-]	1 [Zn+2] aq + 1 [Cu] s + 1 [O-]S(=O)(=O)[O-] aq	zinc displaces copper from copper(II) sulfate
+metal displacement	[Fe] [Cu+2].[O-]S(=O)(=O)[O-]	-	1 [Fe] + 1 [Cu+2].[O-]S(=O)(=O)[O-]	1 [Fe+2] aq + 1 [Cu] s + 1 [O-]S(=O)(=O)[O-] aq	iron displaces copper and gives iron(II) sulfate
+metal displacement	[Cu] [Ag+].[O-][N+](=O)[O-]	-	1 [Cu] + 2 [Ag+].[O-][N+](=O)[O-]	1 [Cu+2] aq + 2 [Ag] s + 2 [O-][N+](=O)[O-] aq	copper displaces silver from silver nitrate
+metal displacement	[Mg] [Zn+2].[Cl-].[Cl-]	-	1 [Mg] + 1 [Zn+2].[Cl-].[Cl-]	1 [Mg+2] aq + 1 [Zn] s + 2 [Cl-] aq	magnesium displaces zinc from zinc chloride
+-	[Ag] [Zn+2].[O-]S(=O)(=O)[O-]	-	-	-	silver is below zinc in the activity series
+-	[Cu] [Zn+2].[O-]S(=O)(=O)[O-]	-	-	-	copper is below zinc in the activity series
+-	[Zn] [Zn+2].[O-]S(=O)(=O)[O-]	-	-	-	a metal does not displace itself
+-	[Fe] [Ag+].[O-][N+](=O)[O-]	-	-	-	the silver ion can oxidise iron(II) further, so the model gives no ion
+# A halogen and a halide.
+halogen displacement	ClCl [K+].[Br-]	-	1 ClCl + 2 [K+].[Br-]	2 [Cl-] aq + 1 BrBr l + 2 [K+] aq	chlorine displaces bromine from potassium bromide
+halogen displacement	BrBr [K+].[I-]	-	1 BrBr + 2 [K+].[I-]	2 [Br-] aq + 1 II s + 2 [K+] aq	bromine displaces iodine from potassium iodide
+halogen displacement	ClCl [Na+].[I-]	-	1 ClCl + 2 [Na+].[I-]	2 [Cl-] aq + 1 II s + 2 [Na+] aq	chlorine displaces iodine from sodium iodide
+-	II [K+].[Cl-]	-	-	-	iodine is below chlorine
+-	BrBr [K+].[Cl-]	-	-	-	bromine is below chlorine
+-	ClCl [K+].[Cl-]	-	-	-	a halogen does not displace itself
+# A metal and oxygen.
+metal and oxygen	[Mg] O=O	heat	2 [Mg] + 1 O=O	2 [Mg+2].[O-2] s	magnesium burns and gives magnesium oxide
+metal and oxygen	[Al] O=O	heat	4 [Al] + 3 O=O	2 [Al+3].[Al+3].[O-2].[O-2].[O-2] s	aluminium and oxygen give aluminium oxide
+metal and oxygen	[Na] O=O	heat	4 [Na] + 1 O=O	2 [Na+].[Na+].[O-2] s	sodium and oxygen give sodium oxide in the model
+metal and oxygen	[Cu] O=O	heat	2 [Cu] + 1 O=O	2 [Cu+2].[O-2] s	copper and oxygen give copper(II) oxide
+-	[Mg] O=O	-	-	-	a metal and oxygen need heat
+-	[Au] O=O	heat	-	-	gold does not react with oxygen
+-	[Ag] O=O	heat	-	-	silver does not react with oxygen

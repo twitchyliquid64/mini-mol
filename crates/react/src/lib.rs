@@ -28,6 +28,9 @@
 //! - [`distinct`] keeps one fact for each symmetry class of atoms.
 //! - [`particles`] gives the ionic view of a molecule: its ions, its metal
 //!   atoms and its other components, for each way to write a salt.
+//! - [`Metal`] and [`halogen_potential`] give standard reduction
+//!   potentials ([`Potential`]), and the facts about the reactions of a
+//!   metal that a potential does not give.
 //! - [`reagent`] finds the roles of a reagent, and [`solvent_class`] the
 //!   class of a solvent. [`Conditions`] states the other conditions of a
 //!   reaction.
@@ -136,6 +139,7 @@ mod pi;
 mod reactant;
 mod reactivity;
 mod reagent;
+mod redox;
 mod symmetry;
 
 pub use acidity::{Acid, AcidClass, Acidity, Base, BaseClass, acidity};
@@ -154,4 +158,5 @@ pub use reagent::{
     CatalystMetal, HydrideStrength, KnownReagent, OxidantKind, Reagent, ReagentRole, ReductantKind,
     Strength, reagent,
 };
+pub use redox::{Metal, Potential, WaterReaction, halogen_potential};
 pub use symmetry::distinct;

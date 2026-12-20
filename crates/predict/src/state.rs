@@ -3,9 +3,9 @@
 use std::fmt;
 use std::sync::LazyLock;
 
-use mm_core::CheckedMolecule;
+use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
-use mm_react::{Particle, particles};
+use mm_react::{Ion, Particle, particles};
 
 /// The state of a substance at 25 °C and 1 bar, or in water.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,6 +49,9 @@ impl State {
     ///   H₂, N₂, O₂, F₂, Cl₂, CO, CO₂, CH₄, NH₃, NO, NO₂ and SO₂ are gases,
     ///   water, bromine and mercury are liquids, and iodine is a solid.
     /// - Each other metal is a solid.
+    /// - A salt with the oxide ion is a solid: MgO, Na₂O. The source is
+    ///   OpenStax, *Chemistry 2e*, section 18.9, which writes MgO(s),
+    ///   Li₂O(s), Na₂O(s) and CaO(s) in its equations.
     /// - A molecule in which each component is an ion of
     ///   [`mm_react::particles`] is in water. The model has no solvent for
     ///   an ion other than water.
@@ -69,8 +72,12 @@ impl State {
             .map(|&(_, state)| state);
         listed.or_else(|| {
             let found = particles(molecule);
+            let oxide = Ion::monatomic(Element::Oxygen, -2);
             match found.as_slice() {
                 [Particle::Metal(_)] => Some(State::Solid),
+                [_, _, ..] if found.iter().any(|particle| particle.ion() == oxide) => {
+                    Some(State::Solid)
+                }
                 [_, ..] if found.iter().all(|particle| particle.ion().is_some()) => {
                     Some(State::Aqueous)
                 }
@@ -154,6 +161,12 @@ mod tests {
         assert_eq!(state("[Na+].[Cl-]"), Some(State::Aqueous));
         assert_eq!(state("[OH-]"), Some(State::Aqueous));
         assert_eq!(state("[NH4+]"), Some(State::Aqueous));
+    }
+
+    #[test]
+    fn an_ionic_oxide_is_a_solid() {
+        assert_eq!(state("[Mg+2].[O-2]"), Some(State::Solid));
+        assert_eq!(state("[Na+].[Na+].[O-2]"), Some(State::Solid));
     }
 
     #[test]

@@ -156,6 +156,7 @@ mod cost;
 mod named;
 mod predict;
 mod proton;
+mod redox;
 mod rule;
 mod rules;
 mod score;
