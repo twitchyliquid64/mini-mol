@@ -8,7 +8,7 @@ use mm_core::CheckedMolecule;
 use mm_react::{Conditions, ReagentRole, reagent};
 use mm_rxn::{Reaction, Species};
 
-use crate::rule::{Condition, Need, RateModel, Rule};
+use crate::rule::{Condition, Generator, Need, RateModel, Rule, Template};
 use crate::rules::RuleSet;
 use crate::score::{Perceived, Term, terms};
 use crate::share::Share;
@@ -101,10 +101,10 @@ pub struct Prediction {
 pub struct Predicted {
     /// The possible outcomes, in order of share, the largest first.
     pub predictions: Vec<Prediction>,
-    /// The rules whose reactant templates match the molecules of the
-    /// flask but which did not run, because no reagent of the flask meets
-    /// one of their needs, or because the flask does not have a condition
-    /// that they need. In the order of the rules.
+    /// The rules that give a reaction of the molecules of the flask but
+    /// which did not run, because no reagent of the flask meets one of
+    /// their needs, or because the flask does not have a condition that
+    /// they need. In the order of the rules.
     pub unmet: Vec<UnmetRule>,
     /// The indices in [`Flask::reagents`] of the reagents with no role.
     /// Such a reagent selects no rule and does not react. A reactant that
@@ -135,8 +135,9 @@ impl Predicted {
     }
 }
 
-/// A rule whose reactant templates match the molecules of a flask, but
-/// which needs a reagent or a condition that the flask does not have.
+/// A rule that gives a reaction of the molecules of a flask, but which
+/// needs a reagent or a condition that the flask does not have. For a
+/// template rule, the reactant templates match the molecules.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnmetRule {
     /// The name of the rule.
@@ -173,8 +174,9 @@ impl Default for PredictOptions {
 /// order of share, the largest first.
 ///
 /// A rule runs only if the reagents and the conditions of the flask meet
-/// its [`Requirements`](crate::Requirements). Each rule runs on the molecules
-/// in any order ([`mm_rxn::Transform::run_unordered`]). If two rules give
+/// its [`Requirements`](crate::Requirements). Each template rule runs on
+/// the molecules in any order ([`mm_rxn::Transform::run_unordered`]). Each
+/// generator rule reads the whole flask. If two rules give
 /// the same reaction, the outcome with the higher score is kept. Outcomes
 /// with equal scores are in the order of their [`Reaction::key`].
 ///
@@ -229,11 +231,13 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .partition(|rule| rule.requires().met_by(&roles, &flask.conditions));
     let unmet = unmet
         .into_iter()
-        .filter(|rule| {
-            rule.forward()
+        .filter(|rule| match rule {
+            Rule::Template(template) => template
+                .forward()
                 .run_unordered(&flask.molecules)
                 .next()
-                .is_some()
+                .is_some(),
+            Rule::Generator(generator) => !generator.run(flask).is_empty(),
         })
         .map(|rule| {
             let needs: Vec<Need> = rule.requires().unmet_needs(&roles).collect();
@@ -263,7 +267,14 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
     let perceived = Perceived::of(&flask.molecules, &roles);
     let found: Vec<Prediction> = runs
         .into_iter()
-        .flat_map(|rule| outcomes(rule, &flask.molecules, &perceived))
+        .flat_map(|rule| -> Vec<Prediction> {
+            match rule {
+                Rule::Template(template) => {
+                    outcomes(template, &flask.molecules, &perceived).collect()
+                }
+                Rule::Generator(generator) => generated(generator, flask).collect(),
+            }
+        })
         .collect();
     // Sort by score, the highest first, so that the first outcome of each
     // reaction has the highest score. Scores that are equal after rounding
@@ -310,17 +321,19 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
 /// outcome with the reagent that it does not give without it.
 ///
 /// A proton transfer is not checked. A base or an acid as a reagent gives
-/// or takes a hydrogen as its role, so it is not in the wrong list.
+/// or takes a hydrogen as its role, so it is not in the wrong list. A
+/// generator is not checked: it reads only the molecules of the flask, and
+/// its reactions are of molecules, not of reagents with a role.
 fn reactant_reagents(flask: &Flask<'_>, rules: &[&Rule]) -> Vec<ReactantReagent> {
     if flask.reagents.is_empty() {
         return Vec::new();
     }
-    let rules: Vec<&Rule> = rules
+    let rules: Vec<&Template> = rules
         .iter()
-        .copied()
+        .filter_map(|rule| rule.as_template())
         .filter(|rule| !matches!(rule.rate_model(), RateModel::ProtonTransfer { .. }))
         .collect();
-    let keys = |molecules: &[&CheckedMolecule], rule: &Rule| -> HashSet<String> {
+    let keys = |molecules: &[&CheckedMolecule], rule: &Template| -> HashSet<String> {
         rule.forward()
             .run_unordered(molecules)
             .map(|outcome| outcome.reaction().key())
@@ -357,12 +370,12 @@ fn rounded(score: f64) -> f64 {
     (score * 1e9).round()
 }
 
-/// Returns the outcomes of one rule, each with its score and terms. The
+/// Returns the outcomes of one template rule, each with its score and terms. The
 /// share of each outcome is 0, because the shares need all the outcomes of
 /// the flask. [`predict`] sets them. An outcome that the score rejects is
 /// not returned.
 fn outcomes<'a>(
-    rule: &'a Rule,
+    rule: &'a Template,
     molecules: &'a [&'a CheckedMolecule],
     perceived: &'a Perceived,
 ) -> impl Iterator<Item = Prediction> + 'a {
@@ -378,6 +391,22 @@ fn outcomes<'a>(
                 terms,
             })
         })
+}
+
+/// Returns the reactions of one generator rule, each with its score and
+/// terms. The share of each is 0, as for [`outcomes`]. A generator states
+/// each product, so its reactions get no spectator ions.
+fn generated<'a>(
+    generator: &'a Generator,
+    flask: &Flask<'_>,
+) -> impl Iterator<Item = Prediction> + use<'a> {
+    generator.run(flask).into_iter().map(|found| Prediction {
+        score: found.terms.iter().map(|term| term.value).sum(),
+        reaction: found.reaction,
+        rule: generator.name(),
+        share: Share::ZERO,
+        terms: found.terms,
+    })
 }
 
 /// Returns `reaction` with the spectator ions of its reactants added to its

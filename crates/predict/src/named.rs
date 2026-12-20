@@ -6,7 +6,7 @@
 use mm_react::{CatalystMetal, HydrideStrength, OxidantKind, ReductantKind, Strength};
 use mm_rxn::Transform;
 
-use crate::rule::{Condition, Need, RateModel, Requirements, Rule};
+use crate::rule::{Condition, Need, RateModel, Requirements, Template};
 
 /// A reagent of a [`NamedReaction`]: its name, its SMILES if it has one,
 /// and how a reaction scheme writes it.
@@ -132,14 +132,14 @@ impl NamedReaction {
     }
 
     /// Returns the forward rule.
-    pub fn rule(&self) -> Rule {
+    pub fn rule(&self) -> Template {
         let forward =
             Transform::parse(self.forward).expect("each forward template is valid reaction SMARTS");
         let requires = Requirements {
             reagents: self.needs.to_vec(),
             conditions: self.needs_conditions.to_vec(),
         };
-        Rule::new(self.name, forward, requires, self.rate)
+        Template::new(self.name, forward, requires, self.rate)
             .expect("the classes of the rate model of each named reaction are in its templates")
     }
 

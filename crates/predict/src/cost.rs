@@ -7,7 +7,7 @@ use mm_rxn::{Cost, RouteStep, Species, StepCost};
 
 use crate::named::{NAMED_REACTIONS, NamedReaction};
 use crate::predict::{Flask, PredictOptions, predict};
-use crate::rule::Rule;
+use crate::rule::{Rule, Template};
 use crate::rules::RuleSet;
 use crate::share::Share;
 
@@ -73,7 +73,7 @@ pub struct PredictedCost {
 #[derive(Debug, Clone)]
 struct Usual {
     named: &'static NamedReaction,
-    rule: &'static Rule,
+    rule: &'static Template,
     reagents: Vec<CheckedMolecule>,
 }
 
@@ -92,6 +92,7 @@ impl PredictedCost {
                 named,
                 rule: rules
                     .by_name(named.name)
+                    .and_then(Rule::as_template)
                     .expect("the standard rule set has the forward rule of each named reaction"),
                 reagents: named
                     .reagents

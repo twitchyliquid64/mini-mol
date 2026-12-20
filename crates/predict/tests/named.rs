@@ -6,7 +6,9 @@ use std::collections::HashSet;
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Flask, NAMED_REACTIONS, NamedReaction, PredictOptions, RuleSet, Share, predict};
+use mm_predict::{
+    Flask, NAMED_REACTIONS, NamedReaction, PredictOptions, Rule, RuleSet, Share, predict,
+};
 use mm_rxn::Species;
 
 /// Each named reaction with a retrosynthetic transform, an example
@@ -185,7 +187,7 @@ fn each_forward_template_states_every_product() {
     // Each atom of a reactant template has a class that is in a product
     // template, so no atom of a molecule is lost: a leaving group is a
     // product, such as the water of an amide coupling.
-    for rule in RuleSet::standard().iter() {
+    for rule in RuleSet::standard().iter().filter_map(Rule::as_template) {
         let forward = rule.forward();
         let in_products: HashSet<u32> = forward
             .products()

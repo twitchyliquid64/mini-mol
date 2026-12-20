@@ -1,5 +1,5 @@
-//! The [`Rule`] type: a forward transform, the reagents and conditions
-//! that it needs, and the model of its rate.
+//! The [`Rule`] type: a template or a generator, with the reagents and
+//! conditions that it needs.
 
 use std::fmt;
 use std::str::FromStr;
@@ -8,24 +8,89 @@ use mm_react::{
     CatalystMetal, Conditions, HydrideStrength, OxidantKind, ReagentRole, ReductantKind, Strength,
     Temperature,
 };
-use mm_rxn::Transform;
+use mm_rxn::{Reaction, Transform};
 use thiserror::Error;
 
-/// A reaction that [`predict`](crate::predict) can run: a forward
-/// transform, the reagents and conditions that the reaction needs, and the
-/// [`RateModel`] that gives the terms of its score.
+use crate::predict::Flask;
+use crate::score::Term;
+
+/// A reaction that [`predict`](crate::predict) can run. A rule has a name,
+/// and the reagents and conditions that the reaction needs.
+///
+/// There are two kinds of rule. A [`Template`] edits the bonds of the atoms
+/// that its patterns match. A [`Generator`] reads the whole flask and
+/// states each reaction itself: the products of a combustion come from the
+/// formula of the fuel, and the products of a precipitation come from a
+/// table of solubilities, so no local pattern gives them.
+#[derive(Debug, Clone)]
+pub enum Rule {
+    /// A forward transform with a model of its rate.
+    Template(Template),
+    /// A function of the flask that returns reactions with their terms.
+    Generator(Generator),
+}
+
+impl Rule {
+    /// Returns the name of the reaction, for example `amide coupling`.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Rule::Template(template) => template.name,
+            Rule::Generator(generator) => generator.name,
+        }
+    }
+
+    /// Returns the reagents and the conditions that the reaction needs.
+    pub fn requires(&self) -> &Requirements {
+        match self {
+            Rule::Template(template) => &template.requires,
+            Rule::Generator(generator) => &generator.requires,
+        }
+    }
+
+    /// Returns the template, or `None` if the rule is a generator.
+    pub fn as_template(&self) -> Option<&Template> {
+        match self {
+            Rule::Template(template) => Some(template),
+            Rule::Generator(_) => None,
+        }
+    }
+
+    /// Returns the generator, or `None` if the rule is a template.
+    pub fn as_generator(&self) -> Option<&Generator> {
+        match self {
+            Rule::Template(_) => None,
+            Rule::Generator(generator) => Some(generator),
+        }
+    }
+}
+
+impl From<Template> for Rule {
+    fn from(template: Template) -> Rule {
+        Rule::Template(template)
+    }
+}
+
+impl From<Generator> for Rule {
+    fn from(generator: Generator) -> Rule {
+        Rule::Generator(generator)
+    }
+}
+
+/// A rule that is a forward transform, with the reagents and conditions
+/// that the reaction needs, and the [`RateModel`] that gives the terms of
+/// its score.
 ///
 /// The transform states what is possible. It excludes only the sites that
 /// the mechanism excludes. The score states what is likely.
 #[derive(Debug, Clone)]
-pub struct Rule {
+pub struct Template {
     name: &'static str,
     forward: Transform,
     requires: Requirements,
     rate: RateModel,
 }
 
-/// The reason that [`Rule::new`] refuses a rule.
+/// The reason that [`Template::new`] refuses a rule.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RuleError {
     /// No atom of a reactant template has the class that [`RateModel`] names.
@@ -33,8 +98,8 @@ pub enum RuleError {
     UnknownClass(u32),
 }
 
-impl Rule {
-    /// Creates a rule.
+impl Template {
+    /// Creates a template rule.
     ///
     /// # Errors
     ///
@@ -45,7 +110,7 @@ impl Rule {
         forward: Transform,
         requires: Requirements,
         rate: RateModel,
-    ) -> Result<Rule, RuleError> {
+    ) -> Result<Template, RuleError> {
         let has_class = |class: u32| {
             forward.reactants().iter().any(|template| {
                 template
@@ -57,7 +122,7 @@ impl Rule {
             .into_iter()
             .find(|&class| !has_class(class))
             .map_or(Ok(()), |class| Err(RuleError::UnknownClass(class)))?;
-        Ok(Rule {
+        Ok(Template {
             name,
             forward,
             requires,
@@ -75,7 +140,7 @@ impl Rule {
         &self.forward
     }
 
-    /// Returns the reagents that the reaction needs.
+    /// Returns the reagents and the conditions that the reaction needs.
     pub fn requires(&self) -> &Requirements {
         &self.requires
     }
@@ -84,6 +149,84 @@ impl Rule {
     pub fn rate_model(&self) -> RateModel {
         self.rate
     }
+}
+
+/// A rule that is a function of the whole flask.
+///
+/// The function returns each reaction that the molecules of the flask
+/// give, with the terms of its score. It does not check the
+/// [`Requirements`]: [`predict`](crate::predict) runs the function only if
+/// the flask meets them. If the flask does not meet them and the function
+/// returns a reaction, [`predict`](crate::predict) reports the rule in
+/// [`Predicted::unmet`](crate::Predicted::unmet).
+///
+/// ```
+/// use mm_predict::{Flask, Generated, Generator, PredictOptions, Requirements, RuleSet, predict};
+/// use mm_rxn::{Reaction, Species};
+///
+/// // A generator that gives water from each flask.
+/// fn water(_: &Flask<'_>) -> Vec<Generated> {
+///     let water = mm_parse::smiles::molecule("O").unwrap();
+///     let reaction = Reaction::new(Vec::new(), Vec::new(), vec![Species::unmapped(water)]);
+///     vec![Generated {
+///         reaction: reaction.unwrap(),
+///         terms: Vec::new(),
+///     }]
+/// }
+/// let rules: RuleSet = [Generator::new("water", Requirements::none(), water).into()]
+///     .into_iter()
+///     .collect();
+/// let predicted = predict(&Flask::default(), &rules, PredictOptions::default());
+/// assert_eq!(predicted.predictions[0].rule, "water");
+/// ```
+#[derive(Debug, Clone)]
+pub struct Generator {
+    name: &'static str,
+    requires: Requirements,
+    generate: fn(&Flask<'_>) -> Vec<Generated>,
+}
+
+impl Generator {
+    /// Creates a generator rule with the function `generate`.
+    pub fn new(
+        name: &'static str,
+        requires: Requirements,
+        generate: fn(&Flask<'_>) -> Vec<Generated>,
+    ) -> Generator {
+        Generator {
+            name,
+            requires,
+            generate,
+        }
+    }
+
+    /// Returns the name of the reaction, for example `combustion`.
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Returns the reagents and the conditions that the reaction needs.
+    pub fn requires(&self) -> &Requirements {
+        &self.requires
+    }
+
+    /// Returns each reaction that the molecules of `flask` give. The
+    /// [`Requirements`] are not checked.
+    pub fn run(&self, flask: &Flask<'_>) -> Vec<Generated> {
+        (self.generate)(flask)
+    }
+}
+
+/// One reaction that a [`Generator`] returns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Generated {
+    /// The reaction, with each product and each coefficient. A reactant is
+    /// a molecule of the flask. The products include the ions that the
+    /// reaction does not change: [`predict`](crate::predict) adds no
+    /// spectator ion to the reaction of a generator.
+    pub reaction: Reaction,
+    /// The terms of the score.
+    pub terms: Vec<Term>,
 }
 
 /// The model of the rate of a rule: the terms of its score.
@@ -436,7 +579,7 @@ mod tests {
         let forward = Transform::parse("[C:1](=O)[OH].[N:3]>>[C:1](=O)[N:3]").unwrap();
         let rate = RateModel::Nucleophile { nucleophile: 7 };
         assert_eq!(
-            Rule::new("test", forward, Requirements::none(), rate).unwrap_err(),
+            Template::new("test", forward, Requirements::none(), rate).unwrap_err(),
             RuleError::UnknownClass(7)
         );
     }

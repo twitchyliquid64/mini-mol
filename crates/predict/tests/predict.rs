@@ -1,14 +1,16 @@
 //! Tests of `predict`: the terms of each kind of site, the shares, the
 //! smallest share, the removal of equal reactions, the order of equal
-//! scores, the text of a term and the notes about the reagents.
+//! scores, the text of a term, the notes about the reagents and the
+//! generator rules.
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Factor, Flask, NAMED_REACTIONS, PredictOptions, Predicted, Prediction, RateModel,
-    ReactantReagent, Requirements, Rule, RuleSet, Share, Term, predict,
+    Condition, Factor, Flask, Generated, Generator, NAMED_REACTIONS, PredictOptions, Predicted,
+    Prediction, RateModel, ReactantReagent, Requirements, Rule, RuleSet, Share, Template, Term,
+    predict,
 };
-use mm_rxn::Transform;
+use mm_rxn::{Reaction, Species, Transform};
 
 /// Returns the predictions of the molecules `inputs` with the reagents
 /// `reagents` under `rules`, with no smallest share.
@@ -63,6 +65,7 @@ fn named_rule(name: &str) -> Rule {
         .find(|named| named.name == name)
         .unwrap()
         .rule()
+        .into()
 }
 
 #[test]
@@ -198,20 +201,22 @@ fn the_smallest_share_removes_predictions_but_does_not_change_the_others() {
 #[test]
 fn two_rules_that_give_one_reaction_keep_the_higher_score() {
     let forward = || Transform::parse("[CX3:1](=[O:2])[OX2H1].[NX3;H2:3]>>[C:1](=[O:2])[N:3]");
-    let scored = Rule::new(
+    let scored: Rule = Template::new(
         "scored",
         forward().unwrap(),
         Requirements::none(),
         RateModel::Nucleophile { nucleophile: 3 },
     )
-    .unwrap();
-    let unscored = Rule::new(
+    .unwrap()
+    .into();
+    let unscored: Rule = Template::new(
         "unscored",
         forward().unwrap(),
         Requirements::none(),
         RateModel::Unscored,
     )
-    .unwrap();
+    .unwrap()
+    .into();
     // Isopropylamine is more hindered than the reference propylamine, so
     // its scored outcome has a negative score. Methylamine is less
     // hindered, so its scored outcome has a positive score.
@@ -334,4 +339,88 @@ fn the_counterions_and_the_leaving_group_are_products() {
         .collect();
     expected.sort();
     assert_eq!(products, expected);
+}
+
+/// A generator for the tests: each molecule of the flask that is a salt
+/// with a sodium ion gives its ions, as one species, with a fixed term.
+fn sodium_salts(flask: &Flask<'_>) -> Vec<Generated> {
+    flask
+        .molecules
+        .iter()
+        .filter(|molecule| smiles::write_canonical(molecule).contains("[Na+]"))
+        .map(|&molecule| {
+            let species = || Species::unmapped(molecule.clone());
+            Generated {
+                reaction: Reaction::new(vec![species()], Vec::new(), vec![species()]).unwrap(),
+                terms: vec![Term {
+                    factor: Factor::NoRateModel,
+                    value: -1.5,
+                }],
+            }
+        })
+        .collect()
+}
+
+/// Returns the result of the molecules `inputs` and the reagents
+/// `reagents` under one rule: the generator [`sodium_salts`] with the
+/// requirements `requires`.
+fn generate(inputs: &[&str], reagents: &[&str], requires: Requirements) -> Predicted {
+    let read = |list: &[&str]| -> Vec<CheckedMolecule> {
+        list.iter()
+            .map(|input| smiles::molecule(input).unwrap())
+            .collect()
+    };
+    let (molecules, reagents) = (read(inputs), read(reagents));
+    let rules = RuleSet::from_iter([Generator::new("sodium salts", requires, sodium_salts).into()]);
+    predict(
+        &Flask::new(&molecules, &reagents),
+        &rules,
+        PredictOptions::default(),
+    )
+}
+
+#[test]
+fn a_generator_gives_its_reactions_with_their_terms() {
+    let found = generate(&["[Na+].[Cl-]", "CCO"], &[], Requirements::none());
+    let [only] = &found.predictions[..] else {
+        panic!("{found:?}")
+    };
+    assert_eq!(only.rule, "sodium salts");
+    assert_eq!(only.score, -1.5);
+    assert_eq!(only.share.value(), 1.0);
+    assert_eq!(only.terms.len(), 1);
+}
+
+#[test]
+fn the_reaction_of_a_generator_gets_no_spectator_ions() {
+    let found = generate(&["[Na+].[Cl-]"], &[], Requirements::none());
+    // The generator states the ions in its product. A second copy of the
+    // ions as spectator ions is an error.
+    assert_eq!(
+        found.predictions[0].reaction.key(),
+        "[Na+].[Cl-]>>[Na+].[Cl-]"
+    );
+}
+
+#[test]
+fn a_generator_that_needs_a_condition_is_unmet_only_if_it_gives_a_reaction() {
+    let heat = || Requirements {
+        conditions: vec![Condition::Heat],
+        ..Requirements::none()
+    };
+    let salt = generate(&["[Na+].[Cl-]"], &[], heat());
+    assert!(salt.is_empty());
+    assert_eq!(salt.unmet.len(), 1);
+    assert_eq!(salt.unmet[0].rule, "sodium salts");
+    assert_eq!(salt.unmet[0].conditions, [Condition::Heat]);
+    let ethanol = generate(&["CCO"], &[], heat());
+    assert!(ethanol.is_empty());
+    assert!(ethanol.unmet.is_empty());
+}
+
+#[test]
+fn a_generator_does_not_read_the_reagents() {
+    let found = generate(&["CCO"], &["[Na+].[Cl-]"], Requirements::none());
+    assert!(found.is_empty());
+    assert!(found.reactant_reagents.is_empty());
 }

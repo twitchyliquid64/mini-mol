@@ -20,7 +20,7 @@ impl RuleSet {
         static STANDARD: LazyLock<RuleSet> = LazyLock::new(|| {
             NAMED_REACTIONS
                 .iter()
-                .map(|named| named.rule())
+                .map(|named| Rule::from(named.rule()))
                 .chain(proton::rules())
                 .collect()
         });

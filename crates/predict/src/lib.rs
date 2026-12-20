@@ -1,16 +1,18 @@
 //! Reaction prediction: the possible products of a flask, in order of
 //! likelihood, each with the reasons for its position.
 //!
-//! A [`Rule`] is a forward [`Transform`](mm_rxn::Transform), the reagents
-//! and conditions that the reaction needs, and the [`RateModel`] that
-//! gives the terms of its score. [`predict`] runs each rule whose reagents
-//! and conditions are in the [`Flask`]. A rule
-//! can use the molecules of the flask in any order. [`predict`] scores
-//! each outcome with the facts of [`mm_react`], and returns the outcomes
-//! in order of share. Its result, [`Predicted`], also lists the rules that
-//! match the molecules but need a reagent or a condition that the flask
-//! does not have, and the reagents with no role. A molecule given as a reagent, or a
-//! reagent given as a molecule, therefore shows in the result.
+//! A [`Rule`] is a [`Template`] or a [`Generator`]. A template is a forward
+//! [`Transform`](mm_rxn::Transform), the reagents and conditions that the
+//! reaction needs, and the [`RateModel`] that gives the terms of its
+//! score. A generator is a function of the whole flask that returns
+//! reactions with their terms. [`predict`] runs each rule whose reagents
+//! and conditions are in the [`Flask`]. A template can use the molecules
+//! of the flask in any order. [`predict`] scores each outcome with the
+//! facts of [`mm_react`], and returns the outcomes in order of share. Its
+//! result, [`Predicted`], also lists the rules that give a reaction of the
+//! molecules but need a reagent or a condition that the flask does not
+//! have, and the reagents with no role. A molecule given as a reagent, or
+//! a reagent given as a molecule, therefore shows in the result.
 //!
 //! # The score
 //!
@@ -165,7 +167,10 @@ pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
 pub use predict::{
     Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
 };
-pub use rule::{Condition, Need, RateModel, Requirements, Rule, RuleError, UnknownCondition};
+pub use rule::{
+    Condition, Generated, Generator, Need, RateModel, Requirements, Rule, RuleError, Template,
+    UnknownCondition,
+};
 pub use rules::RuleSet;
 pub use score::{Factor, Term};
 pub use share::{InvalidShare, Share};

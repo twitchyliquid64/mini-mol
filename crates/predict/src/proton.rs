@@ -17,7 +17,7 @@
 
 use mm_rxn::Transform;
 
-use crate::rule::{RateModel, Requirements, Rule};
+use crate::rule::{RateModel, Requirements, Rule, Template};
 
 /// The name of each proton-transfer rule.
 pub(crate) const PROTON_TRANSFER: &str = "proton transfer";
@@ -57,13 +57,14 @@ pub(crate) fn rules() -> impl Iterator<Item = Rule> {
         .map(|forward| {
             let forward = Transform::parse(&forward)
                 .expect("each proton-transfer template is valid reaction SMARTS");
-            Rule::new(
+            Template::new(
                 PROTON_TRANSFER,
                 forward,
                 Requirements::none(),
                 RateModel::ProtonTransfer { acid: 1, base: 2 },
             )
             .expect("each proton-transfer template has the classes 1 and 2")
+            .into()
         })
     })
 }
