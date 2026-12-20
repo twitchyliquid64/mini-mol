@@ -511,6 +511,17 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 4 },
     )
     .conditions("EtOH or iPrOH, heat"),
+    // An amine adds to the C=N of an isocyanate.
+    NamedReaction::new(
+        "urea from an isocyanate",
+        concat!(
+            "[N:1]=[C:2]=[O:3].",
+            amine!(4),
+            ">>[N:1][C:2](=[O:3])[N:4]"
+        ),
+        RateModel::Nucleophile { nucleophile: 4 },
+    )
+    .conditions("CH2Cl2 or THF, rt"),
     NamedReaction::new(
         "Buchwald–Hartwig amination",
         concat!("[c:1][Br,I:3].", amine!(2), ">>[c:1]-[N:2].[*:3]"),

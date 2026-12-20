@@ -37,3 +37,4 @@ nucleophilic aromatic substitution	Fc1ccc(cc1)[N+](=O)[O-] C1CCNCC1	-	[O-][N+](=
 amide coupling	Clc1ccc(cn1)C(=O)O C1CCNCC1	CCN=C=NCCCN(C)C	O=C(c1ccc(Cl)nc1)N1CCCCC1	an amide coupling comes before a slow aromatic substitution of the same amine
 nucleophilic aromatic substitution by an alkoxide	Clc1ncccn1 Oc1ccccc1	[K+].[K+].[O-]C([O-])=O	c1ccc(cc1)Oc1ncccn1	the base makes the phenoxide, which replaces the chlorine of the pyrimidine
 epoxide opening by an amine	C1OC1COc1ccccc1 CC(C)N	-	CC(C)NCC(O)COc1ccccc1	the amine attacks the less hindered CH2 of the epoxide
+urea from an isocyanate	CN=C=O NCCc1ccccc1	-	CNC(=O)NCCc1ccccc1	the amine adds to the C=N of the isocyanate

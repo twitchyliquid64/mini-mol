@@ -711,3 +711,9 @@ wrong and precision.
   attacks the CH₂ of a terminal epoxide and gives an amino alcohol.
   - `uspto_unselected.tsv`: 254, 73, 0.777 → 258, 74, 0.777.
   - `uspto_heldout.tsv`: 1000, 323, 0.756 → 1014, 323, 0.758.
+- **Urea from an isocyanate** (2026-12-20). A new rule: an amine adds to
+  the C=N of an isocyanate. The new wrong rows of the first file are
+  records of more than one step: a ring closure after the urea forms, or
+  the removal of a trimethylsilyl group in the work-up.
+  - `uspto_unselected.tsv`: 258, 74, 0.777 → 267, 77, 0.776.
+  - `uspto_heldout.tsv`: 1014, 323, 0.758 → 1039, 327, 0.761.
