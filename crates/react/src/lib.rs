@@ -162,7 +162,7 @@ pub use reactant::Reactant;
 pub use reactivity::{Hardness, ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 pub use reagent::{
     CatalystMetal, HydrideStrength, KnownReagent, OxidantKind, Reagent, ReagentRole, ReductantKind,
-    Strength, reagent,
+    Strength, is_palladium_ligand, reagent,
 };
 pub use redox::{Metal, Potential, WaterReaction, halogen_potential};
 pub use solubility::{

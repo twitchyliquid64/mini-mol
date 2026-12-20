@@ -299,3 +299,21 @@ fn a_reagent_with_palladium_or_copper_is_a_metal_catalyst() {
             .any(|role| matches!(role, ReagentRole::MetalCatalyst(_)))
     );
 }
+
+#[test]
+fn a_heterogeneous_catalyst_stands_for_a_hydrogenation() {
+    use mm_react::{ReagentRole, ReductantKind, reagent};
+    let hydrogenation = ReagentRole::Reductant(ReductantKind::Hydrogenation);
+    let roles = |input: &str| {
+        reagent(&mm_parse::smiles::molecule(input).unwrap())
+            .roles()
+            .to_vec()
+    };
+    ["[Pd]", "[Pt]", "[Ni]", "[O]=[Pt]=[O]", "[OH][Pd][OH]"]
+        .into_iter()
+        .for_each(|input| assert!(roles(input).contains(&hydrogenation), "{input}"));
+    // A complex of palladium for a cross-coupling is not one.
+    ["CC(=O)O[Pd]OC(C)=O", "Cl[Pd]Cl"]
+        .into_iter()
+        .for_each(|input| assert!(!roles(input).contains(&hydrogenation), "{input}"));
+}

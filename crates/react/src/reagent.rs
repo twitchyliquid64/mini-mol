@@ -532,6 +532,7 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
     };
     let structural: Vec<ReagentRole> = coupling_agent(&rest)
         .into_iter()
+        .chain(hydrogenation_catalyst(&rest))
         .chain(metal_catalysts(molecule))
         .filter(|role| !roles.contains(role))
         .collect();
@@ -565,6 +566,63 @@ fn coupling_agent(molecule: &CheckedMolecule) -> Option<ReagentRole> {
         .iter()
         .any(|query| query.has_match(&target))
         .then_some(ReagentRole::CouplingAgent)
+}
+
+/// Returns [`ReagentRole::Reductant`] of the kind
+/// [`ReductantKind::Hydrogenation`] if `molecule` is a heterogeneous
+/// hydrogenation catalyst: palladium, platinum, nickel or rhodium as the
+/// metal, or with oxygen only, as PtO₂ and Pd(OH)₂ are. A record of a
+/// hydrogenation often names the catalyst and not the hydrogen gas, so the
+/// catalyst stands for both. A complex of the metal with carbon, a halogen
+/// or phosphorus, such as Pd(OAc)₂ or Pd(PPh₃)₄, is not a hydrogenation
+/// catalyst.
+fn hydrogenation_catalyst(molecule: &CheckedMolecule) -> Option<ReagentRole> {
+    let metal = |atom: &AtomRef<'_>| {
+        matches!(
+            atom.element(),
+            Some(Element::Palladium | Element::Platinum | Element::Nickel | Element::Rhodium)
+        )
+    };
+    let allowed = |atom: &AtomRef<'_>| {
+        metal(atom) || matches!(atom.element(), Some(Element::Oxygen | Element::Hydrogen))
+    };
+    (molecule.atoms().any(|atom| metal(&atom)) && molecule.atoms().all(|atom| allowed(&atom)))
+        .then_some(ReagentRole::Reductant(ReductantKind::Hydrogenation))
+}
+
+/// The patterns of a ligand of a palladium(0) complex for a
+/// cross-coupling: a phosphine, its phosphonium salt, and
+/// dibenzylideneacetone (dba).
+static PALLADIUM_LIGANDS: LazyLock<Vec<Query>> = LazyLock::new(|| {
+    [
+        "[PX3]([#6])([#6])[#6]",
+        "[PX4+;H1]([#6])([#6])[#6]",
+        "O=C(C=Cc1ccccc1)C=Cc1ccccc1",
+    ]
+    .into_iter()
+    .map(|pattern| smarts::parse(pattern).expect("each ligand pattern is valid SMARTS"))
+    .collect()
+});
+
+/// Returns `true` if `molecule` is a ligand of a palladium(0) complex for a
+/// cross-coupling: a phosphine or dba. A record often writes such a
+/// complex, for example Pd₂(dba)₃, as palladium atoms and separate
+/// ligands. In a flask with such a ligand, a palladium atom is the
+/// complex, and not a hydrogenation catalyst.
+///
+/// ```
+/// use mm_react::is_palladium_ligand;
+///
+/// let read = |input: &str| mm_parse::smiles::molecule(input).unwrap();
+/// assert!(is_palladium_ligand(&read("P(c1ccccc1)(c1ccccc1)c1ccccc1")));
+/// assert!(is_palladium_ligand(&read("O=C(/C=C/c1ccccc1)/C=C/c1ccccc1")));
+/// assert!(!is_palladium_ligand(&read("[Pd]")));
+/// ```
+pub fn is_palladium_ligand(molecule: &CheckedMolecule) -> bool {
+    let target = Target::new(molecule);
+    PALLADIUM_LIGANDS
+        .iter()
+        .any(|query| query.has_match(&target))
 }
 
 /// Returns a [`ReagentRole::MetalCatalyst`] for each metal of

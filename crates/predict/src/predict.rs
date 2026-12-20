@@ -5,7 +5,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mm_algo::components;
 use mm_core::{AtomId, CheckedMolecule};
-use mm_react::{Conditions, ReagentRole, Temperature, reagent};
+use mm_react::{
+    Conditions, KnownReagent, ReagentRole, ReductantKind, Temperature, is_palladium_ligand, reagent,
+};
 use mm_rxn::{Outcome, Reaction, Species};
 
 use crate::acid_base::{ACID_AND_CARBONATE, NEUTRALISATION};
@@ -435,7 +437,26 @@ impl Default for PredictOptions {
 /// assert_eq!(unmet.as_reagents, [1]);
 /// ```
 pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> Predicted {
-    let roles_of = |molecule: &CheckedMolecule| reagent(molecule).roles().to_vec();
+    // A palladium atom in a flask with a ligand of palladium is a complex
+    // for a cross-coupling, and not a hydrogenation catalyst
+    // ([`mm_react::is_palladium_ligand`]). Only hydrogen gas then gives a
+    // hydrogenation.
+    let ligand = flask
+        .reagents
+        .iter()
+        .any(|&molecule| is_palladium_ligand(molecule));
+    let roles_of = |molecule: &CheckedMolecule| {
+        let found = reagent(molecule);
+        let catalyst_only = ligand && found.known() != Some(KnownReagent::Hydrogen);
+        found
+            .roles()
+            .iter()
+            .copied()
+            .filter(|&role| {
+                !(catalyst_only && role == ReagentRole::Reductant(ReductantKind::Hydrogenation))
+            })
+            .collect::<Vec<_>>()
+    };
     let each_reagent: Vec<Vec<ReagentRole>> = flask
         .reagents
         .iter()

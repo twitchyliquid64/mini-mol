@@ -436,8 +436,8 @@ struct Coverage {
 const COVERAGE: Coverage = Coverage {
     read: 1000,
     covered: 328,
-    predicted: 205,
-    first: 194,
+    predicted: 218,
+    first: 206,
     first_with_usual_reagents: 311,
     first_three_with_usual_reagents: 326,
 };
@@ -625,10 +625,10 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 750,
-    right: 183,
+    none: 735,
+    right: 195,
     first_step: 5,
-    wrong: 62,
+    wrong: 65,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
@@ -648,7 +648,7 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("Suzuki coupling", 3, 0, 2),
     ("Williamson ether synthesis", 11, 0, 2),
     ("addition of HCl", 0, 0, 1),
-    ("alkene hydrogenation", 0, 0, 2),
+    ("alkene hydrogenation", 6, 0, 3),
     ("alkyl halide from an alcohol and HX", 0, 0, 1),
     ("alkyl halide from an alcohol and SOCl2 or PX", 1, 0, 1),
     ("amide coupling", 20, 0, 1),
@@ -658,10 +658,10 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("aromatic nitration", 2, 0, 0),
     ("carbonyl reduction", 7, 0, 1),
     ("dihydroxylation", 0, 0, 1),
-    ("ester hydrolysis", 26, 0, 14),
+    ("ester hydrolysis", 26, 0, 13),
     ("ester reduction", 4, 1, 0),
     ("halogen addition", 0, 0, 1),
-    ("nitro reduction", 3, 0, 0),
+    ("nitro reduction", 9, 0, 3),
     ("oxidation to a ketone", 2, 0, 0),
     ("oxidation to an aldehyde", 2, 0, 0),
     ("reductive amination", 5, 0, 0),
@@ -677,10 +677,10 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2947,
-    right: 750,
+    none: 2899,
+    right: 789,
     first_step: 27,
-    wrong: 274,
+    wrong: 283,
 };
 
 /// The result of one row: its class, and the first prediction if there is

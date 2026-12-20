@@ -632,3 +632,34 @@ number of claims.
   - `uspto_heldout.tsv`: none 2947, right 750, first step 27, wrong 274
     (before: 2795, 789, 43, 371). Precision 0.739 (before: 0.692).
   - `uspto.tsv`: recognised 315, top-1 573, top-3 606. No change.
+
+## Coverage of the reactions that no rule selects (`mm-predict`)
+
+Each change below is kept only if it increases the right claims (with the
+first steps) on `uspto_heldout.tsv` and does not lower the precision of
+that file. The rules are fixed by reading the rows of
+`uspto_unselected.tsv` only. The counts are right (with first steps),
+wrong and precision.
+
+- **The rows with no claim** (2026-12-20). Test `the_rows_with_no_claim`
+  and `tests/data/uspto_coverage.py`. Of the 750 rows of
+  `uspto_unselected.tsv` with no claim, 13 have the product in a later
+  prediction, 126 have a template that gives the product in a flask that
+  does not meet the needs of the rule, and 611 have no template. The 611
+  rows are in 334 groups of changed bonds. The largest: C–Cl broken and
+  C–N formed (47: aromatic substitution of a halo-azine, N-alkylation of
+  an azole or an amide), C–O broken and C–N formed (40: epoxide opening,
+  ester aminolysis), C–O broken (35: ether cleavage, ester hydrolysis of
+  two groups), C–Cl broken and C–O formed (21), C–N broken (17:
+  deprotection). Of the 126 rows with unmet needs, 33 are amide couplings
+  with no recognised coupling agent and 19 are hydrogenations that name a
+  catalyst and not hydrogen.
+- **A hydrogenation catalyst stands for hydrogen** (2026-12-20). Pd, Pt,
+  Ni or Rh metal, PtO₂ and Pd(OH)₂ have the role of a hydrogenation
+  reductant, except in a flask with a phosphine or dba: there a palladium
+  atom is a complex for a cross-coupling.
+  - `uspto_unselected.tsv`: 188, 62, 0.752 → 200, 65, 0.755.
+  - `uspto_heldout.tsv`: 777, 274, 0.739 → 816, 283, 0.742.
+  - Without the ligand check: 817, 291, 0.737 on the held-out file. The
+    wrong rows of the first file were Heck reactions with Pd₂(dba)₃
+    written as two palladium atoms.
