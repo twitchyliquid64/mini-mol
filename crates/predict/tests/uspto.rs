@@ -561,11 +561,12 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
     assert_eq!(found, COVERAGE);
 }
 
-/// The class of the first product of a flask: its first prediction that
-/// is not an equilibrium.
+/// The class of the claim of a flask: its first prediction that is not an
+/// equilibrium, if the flask is not ambiguous.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Class {
-    /// The flask has no prediction, or only equilibria.
+    /// The flask has no prediction, only equilibria, or a first product
+    /// with a share below `Share::AMBIGUOUS`.
     None,
     /// The first product is the recorded product.
     Right,
@@ -604,47 +605,46 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 718,
-    right: 192,
-    first_step: 12,
-    wrong: 78,
+    none: 750,
+    right: 183,
+    first_step: 5,
+    wrong: 62,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
 /// the number of right claims, of first steps and of wrong claims.
 const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
-    ("Boc deprotection", 15, 4, 4),
-    ("Buchwald–Hartwig amination", 2, 0, 1),
+    ("Boc deprotection", 15, 1, 4),
+    ("Buchwald–Hartwig amination", 2, 0, 0),
     ("E2 elimination", 0, 0, 1),
     ("Fischer esterification", 2, 0, 0),
     ("Friedel–Crafts alkylation", 0, 0, 2),
     ("Grignard addition", 2, 0, 2),
     ("Grignard addition to an ester", 0, 2, 0),
-    ("N-acylation", 42, 1, 10),
-    ("O-acylation", 3, 1, 2),
+    ("N-acylation", 41, 1, 10),
+    ("O-acylation", 3, 0, 2),
     ("SN1 substitution", 0, 0, 2),
     ("SN2 substitution", 4, 0, 2),
     ("Suzuki coupling", 3, 0, 2),
     ("Williamson ether synthesis", 11, 0, 2),
-    ("addition of HCl", 0, 0, 2),
-    ("alkene hydrogenation", 0, 0, 3),
+    ("addition of HCl", 0, 0, 1),
+    ("alkene hydrogenation", 0, 0, 2),
     ("alkyl halide from an alcohol and HX", 0, 0, 1),
     ("alkyl halide from an alcohol and SOCl2 or PX", 1, 0, 1),
     ("amide coupling", 20, 0, 1),
     ("amide reduction", 2, 0, 0),
-    ("amine alkylation", 13, 0, 7),
+    ("amine alkylation", 12, 0, 7),
     ("aromatic bromination of an activated ring", 1, 0, 1),
-    ("aromatic nitration", 2, 0, 1),
-    ("carbonyl reduction", 7, 0, 2),
+    ("aromatic nitration", 2, 0, 0),
+    ("carbonyl reduction", 7, 0, 1),
     ("dihydroxylation", 0, 0, 1),
-    ("ester hydrolysis", 26, 3, 15),
+    ("ester hydrolysis", 26, 0, 14),
     ("ester reduction", 4, 1, 0),
     ("halogen addition", 0, 0, 1),
-    ("imine formation", 6, 0, 10),
     ("nitro reduction", 3, 0, 0),
     ("oxidation to a ketone", 2, 0, 0),
     ("oxidation to an aldehyde", 2, 0, 0),
-    ("reductive amination", 6, 0, 0),
+    ("reductive amination", 5, 0, 0),
     ("sulfonamide formation", 13, 0, 2),
 ];
 
@@ -657,23 +657,23 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2795,
-    right: 789,
-    first_step: 43,
-    wrong: 371,
+    none: 2947,
+    right: 750,
+    first_step: 27,
+    wrong: 274,
 };
 
 /// The result of one row: its class, and the first prediction if there is
 /// one.
 type Classified = (Class, Option<Prediction>);
 
-/// Returns the class of the first product of `row`
-/// ([`Predicted::first_product`](mm_predict::Predicted::first_product)),
-/// and that prediction. An equilibrium is not a claim.
+/// Returns the class of the claim of `row`
+/// ([`Predicted::claim`](mm_predict::Predicted::claim)), and that
+/// prediction. An equilibrium and an ambiguous flask make no claim.
 fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Classified {
     let flask = Flask::new(&row.molecules, &row.reagents);
     let first = predict(&flask, rules, PredictOptions::default())
-        .first_product()
+        .claim()
         .cloned();
     let class = match &first {
         None => Class::None,
@@ -846,8 +846,9 @@ fn the_precision_on_the_held_out_sample_does_not_change() {
 const RULE_THRESHOLDS: [f64; 4] = [0.6, 0.7, 0.8, 0.9];
 
 /// The thresholds of the share of the first product for the tradeoff
-/// table. A flask with a lower share makes no claim.
-const SHARE_THRESHOLDS: [f64; 3] = [0.6, 0.75, 0.9];
+/// table, above `Share::AMBIGUOUS`. A flask with a lower share makes no
+/// claim.
+const SHARE_THRESHOLDS: [f64; 2] = [0.75, 0.9];
 
 /// The smallest number of claims on [`UNSELECTED`] that a rule must have to
 /// leave the rules. A rule with fewer claims stays.
@@ -953,7 +954,10 @@ fn the_tradeoff_of_precision_and_claims() {
                 .for_each(|share| {
                     let policy = format!(
                         "{name} | {}",
-                        share.map_or("none".to_owned(), |share| share.to_string())
+                        share.map_or_else(
+                            || Share::AMBIGUOUS.value().to_string(),
+                            |share| share.to_string()
+                        )
                     );
                     println!("{}", tradeoff_line(&policy, &kept, share.unwrap_or(0.0)));
                 });

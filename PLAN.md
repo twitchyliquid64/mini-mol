@@ -392,9 +392,9 @@ public API stays `predict(&Flask, &RuleSet, PredictOptions)` and
 
 ### Progress
 
-Steps 1 to 10 are done (2026-12-20). The plan stops at step 10 until the
-user reads the tradeoff table in `docs/validation.md`. Steps 11 to 16
-are not started.
+Steps 1 to 10 are done (2026-12-20). The user read the tradeoff table
+and chose a claim policy (see below). Step 11 is skipped: the user asked
+to go on with phase 3.
 
 ### Decisions and changes to the plan
 
@@ -429,6 +429,14 @@ are not started.
   `uspto_unselected.tsv` and the policies on `uspto_heldout.tsv`. To
   measure both on the held-out file would choose the policy with the rows
   that measure it.
+
+- After step 10: the user asked for the policy that adds the most right
+  claims without wrong ones, because no prediction is better than an
+  uncertain one. The imine formation joins `EQUILIBRIUM_RULES`, and
+  `Predicted::claim` makes no claim for a flask with a first product below
+  `Share::AMBIGUOUS` (0.6). To drop the amine alkylation and the ester
+  hydrolysis as well gains 0.011 of precision for 190 right claims, so
+  they stay.
 
 ### Done when
 

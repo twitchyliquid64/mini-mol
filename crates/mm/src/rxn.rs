@@ -482,7 +482,7 @@ fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
 /// Returns the number of predictions, and then one block for each.
 ///
 /// The predictions that form a product come first. The equilibria of an
-/// acid and a base ([`Prediction::is_equilibrium`]) follow under the line
+/// equilibrium ([`Prediction::is_equilibrium`]) follow under the line
 /// `equilibria:`. If each prediction is an equilibrium, a line after the
 /// number says that the flask has no product. If the flask is ambiguous, a
 /// line after the number gives its first two products. If the predictions are in
@@ -497,7 +497,7 @@ fn describe_predictions(found: &Predicted, inputs: &[String]) -> String {
         n => format!("{n} predictions"),
     };
     let header = if !found.is_empty() && found.first_product().is_none() {
-        header + "\nno product: each prediction is an equilibrium of an acid and a base"
+        header + "\nno product: each prediction is an equilibrium"
     } else {
         header
     };
@@ -551,7 +551,7 @@ fn ambiguity(found: &Predicted) -> String {
         })
         .collect();
     format!(
-        "\nambiguous: the first product has a share below {}: {}",
+        "\nambiguous, so no claim: the first product has a share below {}: {}",
         Share::AMBIGUOUS.value(),
         products.join(" or ")
     )
@@ -833,7 +833,7 @@ mod tests {
         ))
         .unwrap();
         let line = text.lines().nth(1).unwrap();
-        assert!(line.starts_with("ambiguous: "), "{text}");
+        assert!(line.starts_with("ambiguous, so no claim: "), "{text}");
         assert_eq!(line.matches("aromatic nitration").count(), 2, "{text}");
         let inputs = ["NCC(C)N".to_owned(), "CC(=O)O".to_owned()];
         let text = predicted(&predict_args(

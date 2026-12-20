@@ -124,7 +124,7 @@ fn ambiguity(predicted: &mm_predict::Predicted) -> Json {
 /// The return value is a JSON object. If `ok` is `true`, `predictions`
 /// lists at most [`MAX_PREDICTIONS`] predictions with a share of at least
 /// `min_share`: the predictions that form a product, the highest score
-/// first, and then the equilibria of an acid and a base
+/// first, and then the equilibria
 /// ([`mm_predict::Prediction::is_equilibrium`]). Each has the `rule`, the `share`
 /// from 0 to 1 inside its competition, the index of its `competition` in
 /// `competitions`, the `score` (an estimate of the log₁₀ of the relative
@@ -133,7 +133,7 @@ fn ambiguity(predicted: &mm_predict::Predicted) -> Json {
 /// `coefficient` and the `state` of each, `"s"`, `"l"`, `"g"`, `"aq"` or
 /// `null`, and for a product a drawing), `balanced` (`true` if the
 /// reaction is a balanced equation, which a generator rule gives),
-/// `equilibrium` (`true` for an equilibrium of an acid and a base), the
+/// `equilibrium` (`true` for an equilibrium, which is not a product), the
 /// `equation` as text, the `reaction` SMILES with atom maps, and a
 /// `scheme`: a drawing of the reaction. The scheme of a balanced equation
 /// has the state after each species.

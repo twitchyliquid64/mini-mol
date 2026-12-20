@@ -8,6 +8,10 @@ use mm_rxn::{CentreChange, Transform};
 
 use crate::rule::{Condition, Need, RateModel, Requirements, Template};
 
+/// The name of the imine formation, which is an equilibrium
+/// ([`EQUILIBRIUM_RULES`](crate::EQUILIBRIUM_RULES)).
+pub(crate) const IMINE_FORMATION: &str = "imine formation";
+
 /// A reagent of a [`NamedReaction`]: its name, its SMILES if it has one,
 /// and how a reaction scheme writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -875,7 +879,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // amine substitutes the halogen, or closes a ring such as an
     // imidazo[1,2-a]pyridine.
     NamedReaction::new(
-        "imine formation",
+        IMINE_FORMATION,
         "[#6:4][CX3;!$(C[!#6;!#1]);!$(C(=O)C=O);!$(C(=O)[#6]C=O);!$(C(=O)C=C[OH])\
          ;!$(C(=O)[CX4][Cl,Br,I]):1]=[O:5].[NX3;H2;+0;!$(N[#6,#16]=[O,S,N]):3]\
          >>[#6:4][C:1]=[N:3].[O:5]",

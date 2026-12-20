@@ -655,7 +655,7 @@ export interface FlaskCourse {
 export interface Predicted {
   /**
    * At most 20 predictions: the predictions that form a product, the
-   * highest score first, and then the equilibria of an acid and a base.
+   * highest score first, and then the equilibria.
    */
   predictions: {
     /** The name of the rule, for example `amide coupling`. */
@@ -700,9 +700,9 @@ export interface Predicted {
      */
     balanced: boolean;
     /**
-     * Whether the reaction is an equilibrium of an acid and a base: a
-     * proton transfer, a neutralisation, or an acid and a carbonate. It
-     * moves hydrogen ions and is not the product of the flask.
+     * Whether the reaction is an equilibrium and not the product of the
+     * flask: a proton transfer, a neutralisation, an acid and a carbonate,
+     * or an imine formation.
      */
     equilibrium: boolean;
     /**
@@ -732,8 +732,9 @@ export interface Predicted {
   competitions: { molecules: number[] }[];
   /**
    * `null`, or, if the first prediction that forms a product has a share
-   * below 0.75, that share and the first two such predictions: each with
-   * its rule and the SMILES of its main product.
+   * below 0.6, that share and the first two such predictions: each with
+   * its rule and the SMILES of its main product. An ambiguous flask makes
+   * no claim.
    */
   ambiguous: { share: number; products: { rule: string; smiles: string | null }[] } | null;
   /** Whether there are more than 20 predictions. Only the first 20 are listed. */

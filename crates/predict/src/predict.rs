@@ -9,6 +9,7 @@ use mm_react::{Conditions, ReagentRole, Temperature, reagent};
 use mm_rxn::{Outcome, Reaction, Species};
 
 use crate::acid_base::{ACID_AND_CARBONATE, NEUTRALISATION};
+use crate::named::IMINE_FORMATION;
 use crate::proton::PROTON_TRANSFER;
 use crate::rule::{Condition, Generator, Need, RateModel, Rule, Template};
 use crate::rules::RuleSet;
@@ -123,17 +124,25 @@ pub struct Prediction {
     pub log_k: Option<f64>,
 }
 
-/// The names of the rules whose reactions are equilibria of an acid and a
-/// base: the proton transfer, the neutralisation, and an acid with a
-/// carbonate. Such a reaction moves hydrogen ions. A work-up reverses it,
-/// so it is not the product that a flask is for.
+/// The names of the rules whose reactions are equilibria and not products:
+/// the proton transfer, the neutralisation, an acid with a carbonate, and
+/// the imine formation. The first three move hydrogen ions, and a work-up
+/// reverses them. An imine forms reversibly, and a flask with an aldehyde
+/// and an amine is usually the first step of a longer reaction, such as a
+/// reductive amination. On the reactions of the patents, fewer than half
+/// of the imines that the model claimed were the recorded product.
 /// [`Prediction::is_equilibrium`] uses this list.
-pub const EQUILIBRIUM_RULES: &[&str] = &[PROTON_TRANSFER, NEUTRALISATION, ACID_AND_CARBONATE];
+pub const EQUILIBRIUM_RULES: &[&str] = &[
+    PROTON_TRANSFER,
+    NEUTRALISATION,
+    ACID_AND_CARBONATE,
+    IMINE_FORMATION,
+];
 
 impl Prediction {
     /// Returns `true` if the rule of the prediction is in
-    /// [`EQUILIBRIUM_RULES`]: the reaction is an equilibrium of an acid and
-    /// a base, and not a product.
+    /// [`EQUILIBRIUM_RULES`]: the reaction is an equilibrium, and not a
+    /// product.
     pub fn is_equilibrium(&self) -> bool {
         EQUILIBRIUM_RULES.contains(&self.rule)
     }
@@ -271,8 +280,7 @@ impl Predicted {
 
     /// Returns the first prediction that is not an equilibrium
     /// ([`Prediction::is_equilibrium`]), or `None` if each prediction is an
-    /// equilibrium. This is the product that the model claims for the
-    /// flask.
+    /// equilibrium. [`Predicted::claim`] also needs a large enough share.
     ///
     /// ```
     /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
@@ -314,6 +322,27 @@ impl Predicted {
     pub fn is_ambiguous(&self, threshold: Share) -> bool {
         self.first_product()
             .is_some_and(|first| first.share < threshold)
+    }
+
+    /// Returns the product that the model claims for the flask: the first
+    /// product ([`Predicted::first_product`]) if its share is at least
+    /// [`Share::AMBIGUOUS`], or `None`. An ambiguous flask makes no claim,
+    /// because a missed reaction is better than a wrong one.
+    ///
+    /// ```
+    /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
+    ///
+    /// let read = |input: &str| mm_parse::smiles::molecule(input).unwrap();
+    /// // Two positions of 4-methoxyacetanilide have nearly equal shares.
+    /// let molecules = [read("COc1ccc(NC(C)=O)cc1"), read("O[N+](=O)[O-]")];
+    /// let reagents = [read("OS(=O)(=O)O")];
+    /// let found = predict(&Flask::new(&molecules, &reagents), RuleSet::standard(), PredictOptions::default());
+    /// assert!(found.first_product().is_some());
+    /// assert!(found.claim().is_none());
+    /// ```
+    pub fn claim(&self) -> Option<&Prediction> {
+        self.first_product()
+            .filter(|first| first.share >= Share::AMBIGUOUS)
     }
 }
 

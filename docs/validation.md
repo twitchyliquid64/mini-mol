@@ -621,3 +621,14 @@ number of claims.
   | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.6 | 388 | 284 | 0.732 |
   | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.75 | 384 | 281 | 0.732 |
   | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.9 | 372 | 275 | 0.739 |
+- **The claim policy** (2026-12-20). The user chose the policy that adds
+  the most precision for the fewest right claims. An imine formation is an
+  equilibrium (`EQUILIBRIUM_RULES`), so the model lists it but does not
+  claim it. `Predicted::claim` is the first product if its share is at
+  least `Share::AMBIGUOUS`, now 0.6. Otherwise the flask makes no claim.
+  The precision tests count the claim.
+  - `uspto_unselected.tsv`: none 750, right 183, first step 5, wrong 62
+    (before: 718, 192, 12, 78). Precision 0.752 (before: 0.723).
+  - `uspto_heldout.tsv`: none 2947, right 750, first step 27, wrong 274
+    (before: 2795, 789, 43, 371). Precision 0.739 (before: 0.692).
+  - `uspto.tsv`: recognised 315, top-1 573, top-3 606. No change.

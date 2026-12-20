@@ -23,9 +23,12 @@ impl Share {
     pub const ZERO: Share = Share(0.0);
     /// All of the product.
     pub const ONE: Share = Share(1.0);
-    /// The share below which `mm rxn predict` and the wasm report call a
-    /// flask ambiguous ([`Predicted::is_ambiguous`](crate::Predicted::is_ambiguous)).
-    pub const AMBIGUOUS: Share = Share(0.75);
+    /// The share below which a flask is ambiguous and makes no claim
+    /// ([`Predicted::claim`](crate::Predicted::claim)). `mm rxn predict` and
+    /// the wasm report use it too. On the held-out reactions of the
+    /// patents, 0.6 and 0.75 give the same precision, and 0.6 keeps more
+    /// right claims.
+    pub const AMBIGUOUS: Share = Share(0.6);
 
     /// Returns the share `value`, or `None` if `value` is not from 0 to 1.
     /// NaN is not from 0 to 1.
