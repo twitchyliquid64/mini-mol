@@ -212,6 +212,23 @@ macro_rules! hydroxy {
     };
 }
 
+/// A leaving group on a saturated carbon: a chlorine, a bromine, an iodine
+/// or the oxygen of a sulfonate ester, such as a tosylate or a mesylate.
+macro_rules! leaving {
+    ($class:literal) => {
+        concat!("[Cl,Br,I,$([OX2]S(=O)(=O)[#6]):", $class, "]")
+    };
+}
+
+/// An anion that can be the nucleophile of an SN2 substitution: an anion of
+/// oxygen, sulfur, nitrogen or carbon, or a chloride, bromide or iodide
+/// ion.
+macro_rules! anion {
+    ($class:literal) => {
+        concat!("[O-,S-,N-,C-,Cl-,Br-,I-:", $class, "]")
+    };
+}
+
 /// The recursive SMARTS of an aromatic carbon in a ring with a strong
 /// donor: an OH, an O⁻, an alkoxy group or an amino group that is not an
 /// amide, or a carbon of a five-membered ring with one nitrogen that has
@@ -633,8 +650,13 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "SN2 substitution",
-        forward: "[CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[O-,S-,N-,C-,Cl-,Br-,I-:2]\
-                  >>[C:1]-[+0:2].[-:3]",
+        forward: concat!(
+            "[CX4:1]",
+            leaving!(3),
+            ".",
+            anion!(2),
+            ">>[C:1]-[+0:2].[-:3]"
+        ),
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -650,9 +672,11 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "E2 elimination",
-        forward: "[CX4;!H0:3][CX4:1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):4]\
-                  .[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]\
-                  >>[C:3]=[C:1].[+0:2].[-:4]",
+        forward: concat!(
+            "[CX4;!H0:3][CX4:1]",
+            leaving!(4),
+            ".[O-,N-;!$(*~[#6,#7,#15,#16]=O):2]>>[C:3]=[C:1].[+0:2].[-:4]"
+        ),
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -865,9 +889,11 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "amine alkylation",
-        forward: "[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3]\
-                  .[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):2]\
-                  >>[C:1]-[N:2].[*:3]",
+        forward: concat!(
+            "[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1]",
+            leaving!(3),
+            ".[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):2]>>[C:1]-[N:2].[*:3]"
+        ),
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -1078,8 +1104,11 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     },
     NamedReaction {
         name: "SN1 substitution",
-        forward: "[CX4;H0,H1;!$(C([Cl,Br,I])[F,Cl,Br,I]):1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3]\
-                  .[OX2;H1,H2;$([OH2]),$([OH][CX4]):2]>>[C:1]-[O:2].[*:3]",
+        forward: concat!(
+            "[CX4;H0,H1;!$(C([Cl,Br,I])[F,Cl,Br,I]):1]",
+            leaving!(3),
+            ".[OX2;H1,H2;$([OH2]),$([OH][CX4]):2]>>[C:1]-[O:2].[*:3]"
+        ),
         retro: None,
         needs: &[],
         needs_conditions: &[],
@@ -1138,3 +1167,57 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         conditions: "CH2Cl2, 40 °C",
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use mm_parse::{smarts, smiles};
+    use mm_query::Target;
+
+    /// Returns the SMILES of `inputs` that the SMARTS `pattern` matches.
+    fn matched<'a>(pattern: &str, inputs: &[&'a str]) -> Vec<&'a str> {
+        let query = smarts::parse(pattern).unwrap();
+        inputs
+            .iter()
+            .filter(|input| query.has_match(&Target::new(&smiles::molecule(input).unwrap())))
+            .copied()
+            .collect()
+    }
+
+    #[test]
+    fn a_leaving_group_is_a_heavy_halogen_or_a_sulfonate_ester() {
+        let pattern = leaving!(1);
+        assert_eq!(pattern, "[Cl,Br,I,$([OX2]S(=O)(=O)[#6]):1]");
+        let found = matched(
+            pattern,
+            &[
+                "CCCl",
+                "CCBr",
+                "CCI",
+                "CCOS(C)(=O)=O",
+                "Cc1ccc(S(=O)(=O)OCC)cc1",
+            ],
+        );
+        assert_eq!(found.len(), 5);
+        assert!(matched(pattern, &["CCF", "CCO", "CCOC(C)=O", "CCOS(=O)(=O)O"]).is_empty());
+    }
+
+    #[test]
+    fn an_anion_is_a_nucleophile_of_an_sn2_substitution() {
+        let pattern = anion!(1);
+        assert_eq!(pattern, "[O-,S-,N-,C-,Cl-,Br-,I-:1]");
+        let found = matched(
+            pattern,
+            &[
+                "C[O-]",
+                "[SH-]",
+                "[N-]=[N+]=[N-]",
+                "[C-]#N",
+                "[Cl-]",
+                "[Br-]",
+                "[I-]",
+            ],
+        );
+        assert_eq!(found.len(), 7);
+        assert!(matched(pattern, &["[F-]", "CO", "CN", "[Na+]", "C[NH3+]"]).is_empty());
+    }
+}

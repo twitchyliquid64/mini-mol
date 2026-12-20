@@ -248,6 +248,7 @@ dependencies = [
  "mm-algo",
  "mm-core",
  "mm-parse",
+ "mm-query",
  "mm-react",
  "mm-rxn",
  "thiserror",

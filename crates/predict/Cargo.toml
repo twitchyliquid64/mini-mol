@@ -16,3 +16,6 @@ mm-parse.workspace = true
 mm-react.workspace = true
 mm-rxn.workspace = true
 
+
+[dev-dependencies]
+mm-query.workspace = true
