@@ -393,7 +393,7 @@ on wildcards. It is not a step of this plan.
 
 ---
 
-### Plan: precision-first reaction prediction, and a refactor of `mm-predict`
+## Plan: precision-first reaction prediction, and a refactor of `mm-predict`
 
 This plan is ready to execute. It is separate from the active plan above
 and does not depend on it. It was written on 2026-12-20 from the results
