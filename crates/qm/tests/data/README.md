@@ -80,15 +80,23 @@ cat closed.txt open.txt > mp2_reference.txt
 
 `gradient_reference.txt`, `gradient_reference_6-31g_star.txt` and
 `gradient_reference_cc-pvdz.txt` contain the 23 closed-shell molecules of
-`hf_reference.txt`, at the same positions, with the gradient of the
-restricted Hartree–Fock energy of PySCF 2.15.0: the derivative of the
-energy with respect to the position of each atom, in hartree for each
-bohr. `gradient_reference.py` has the format in its header. The SCF of
-PySCF continues to a gradient limit of 10⁻⁹ (`conv_tol_grad`) before the
-gradient, because the error of the gradient is proportional to the error
-of the density:
+`hf_reference.txt` and the 11 open-shell molecules of
+`uhf_reference.txt`, at the same positions, with the gradient of the
+Hartree–Fock energy of PySCF 2.15.0: the derivative of the energy with
+respect to the position of each atom, in hartree for each bohr. The
+closed-shell molecules use the restricted method. The open-shell
+molecules use the unrestricted method, with the two starts and the
+stability analysis of `uhf_reference.py`. `gradient_reference.py` has the
+format in its header. The SCF of PySCF continues to a gradient limit of
+10⁻⁹ (`conv_tol_grad`) before the gradient, because the error of the
+gradient is proportional to the error of the density. The script makes
+one file from each source, so a file is two runs. The second file loses
+its first line, which is the comment with the version of PySCF:
 
 ```sh
 uv run --with pyscf==2.15.0 python -I gradient_reference.py \
-    hf_reference.txt ../../src/basis/cc-pvdz.nw gradient_reference_cc-pvdz.txt
+    hf_reference.txt ../../src/basis/cc-pvdz.nw closed.txt
+uv run --with pyscf==2.15.0 python -I gradient_reference.py \
+    uhf_reference.txt ../../src/basis/cc-pvdz.nw open.txt
+(cat closed.txt; tail -n +2 open.txt) > gradient_reference_cc-pvdz.txt
 ```

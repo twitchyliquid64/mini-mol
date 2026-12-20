@@ -4,7 +4,7 @@
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
     BOHR_IN_ANGSTROM, Basis, Calculation, HartreeFock, HfOptions, IncludedBasis, Method,
-    Multiplicity, ScfLimits, System,
+    MethodChoice, Multiplicity, ScfLimits, System,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 
@@ -129,9 +129,10 @@ fn assert_matches_pyscf(references: &[Reference], basis: Basis) {
 
 #[test]
 fn every_gradient_matches_pyscf_in_sto_3g() {
-    // 23 closed-shell molecules with the restricted method.
+    // 23 closed-shell molecules with the restricted method, and 11
+    // open-shell molecules with the unrestricted method.
     let references = references_in(include_str!("data/gradient_reference.txt"));
-    assert_eq!(references.len(), 23);
+    assert_eq!(references.len(), 34);
     assert_matches_pyscf(&references, IncludedBasis::Sto3g.into());
 }
 
@@ -139,7 +140,7 @@ fn every_gradient_matches_pyscf_in_sto_3g() {
 fn every_gradient_matches_pyscf_in_6_31g_star() {
     // Cartesian d functions.
     let references = references_in(include_str!("data/gradient_reference_6-31g_star.txt"));
-    assert_eq!(references.len(), 23);
+    assert_eq!(references.len(), 34);
     assert_matches_pyscf(&references, IncludedBasis::Pople631gStar.into());
 }
 
@@ -147,7 +148,7 @@ fn every_gradient_matches_pyscf_in_6_31g_star() {
 fn every_gradient_matches_pyscf_in_cc_pvdz() {
     // Spherical d functions, and p functions on hydrogen.
     let references = references_in(include_str!("data/gradient_reference_cc-pvdz.txt"));
-    assert_eq!(references.len(), 23);
+    assert_eq!(references.len(), 34);
     assert_matches_pyscf(&references, IncludedBasis::CcPvdz.into());
 }
 
@@ -172,6 +173,13 @@ const WATER: [(Element, [f64; 3]); 3] = [
     (Element::Oxygen, [0.0, 0.0, 0.0]),
     (Element::Hydrogen, [0.97, 0.05, -0.02]),
     (Element::Hydrogen, [-0.27, 0.91, 0.04]),
+];
+
+/// The radical NH₂, with no symmetry.
+const AMINO: [(Element, [f64; 3]); 3] = [
+    (Element::Nitrogen, [0.01, 0.0, -0.02]),
+    (Element::Hydrogen, [0.0, 0.8, 0.61]),
+    (Element::Hydrogen, [0.03, -0.81, 0.58]),
 ];
 
 /// Returns the gradient of the energy of `found` by central finite
@@ -236,6 +244,36 @@ fn the_restricted_gradient_is_the_slope_of_the_energy() {
 }
 
 #[test]
+fn the_unrestricted_gradient_is_the_slope_of_the_energy() {
+    for basis in [IncludedBasis::Sto3g, IncludedBasis::CcPvdz] {
+        let options = HfOptions {
+            basis: basis.into(),
+            ..HfOptions::default()
+        };
+        let found = solve(system_of(&AMINO), &options);
+        assert_eq!(found.method(), Method::Unrestricted);
+        assert_matches_differences("NH2", &found, &options);
+    }
+}
+
+#[test]
+fn the_gradient_of_a_broken_symmetry_solution_is_the_slope_of_its_energy() {
+    // H₂ stretched to 1.6 Å. The unrestricted method puts the two electrons
+    // on different atoms, so ⟨S²⟩ is not zero.
+    let hydrogen = [
+        (Element::Hydrogen, [0.0, 0.0, 0.0]),
+        (Element::Hydrogen, [1.55, 0.3, -0.25]),
+    ];
+    let options = HfOptions {
+        method: MethodChoice::Unrestricted,
+        ..HfOptions::default()
+    };
+    let found = solve(system_of(&hydrogen), &options);
+    assert!(found.spin_squared() > 0.5, "{}", found.spin_squared());
+    assert_matches_differences("stretched H2", &found, &options);
+}
+
+#[test]
 fn the_gradient_has_no_net_force_and_no_net_torque() {
     // The energy does not change if the molecule moves or turns as a whole.
     // The analytic gradient gets the derivative about one centre of each
@@ -243,7 +281,7 @@ fn the_gradient_has_no_net_force_and_no_net_torque() {
     // torque is not: it tests the derivatives.
     let cases = [
         ("water", &WATER, IncludedBasis::Pople631gStar),
-        ("water", &WATER, IncludedBasis::CcPvdz),
+        ("NH2", &AMINO, IncludedBasis::CcPvdz),
     ];
     for (name, atoms, basis) in cases {
         let options = HfOptions {
