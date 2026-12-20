@@ -527,3 +527,12 @@ number of claims.
   right 791 (was 793), no product 2778 (was 2759). 5 wrong claims remain
   in which the record is a reductive amination with no reducing agent:
   the imine is its first step.
+- **Template audit, amine alkylation** (2026-12-20). In 5 wrong claims of
+  `uspto_unselected.tsv` the alkylated nitrogen was on an aromatic carbon
+  next to a ring nitrogen. In 4 of them it was an NH2 group
+  (2-aminopyridine, 2-aminobenzothiazole). The template now excludes such
+  an NH2 group. Excluding each such nitrogen also removed a right claim
+  and a covered row, so the exclusion is limited to NH2.
+  `uspto_unselected.tsv`: wrong 81 (was 82), right 192. Held-out: wrong
+  376 (was 386), right 789 (was 791). Three of the rows now get the
+  imine of the α-halo ketone: see the next entry.

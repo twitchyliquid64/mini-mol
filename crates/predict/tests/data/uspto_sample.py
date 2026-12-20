@@ -115,7 +115,7 @@ RULES = [
     ("alcohol dehydration", r"[CX4;!H0:3][CX4:1][OX2H1:4]>>[C:3]=[C:1].[O:4]"),
     ("alkyl halide from an alcohol and HX", r"[CX4:1][OX2H1:3].[Cl,Br,I;H1:2]>>[C:1]-[*:2].[O:3]"),
     ("alkyl halide from an alcohol and SOCl2 or PX", r"[CX4:1][OX2H1:3].[Cl,Br:2][$([SX3](=O)Cl),PX3,PX5:4]>>[C:1]-[*:2].[O:3][*:4]"),
-    ("amine alkylation", r"[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):2]>>[C:1]-[N:2].[*:3]"),
+    ("amine alkylation", r"[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3].[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]);!$([NH2]c:n):2]>>[C:1]-[N:2].[*:3]"),
     ("N-acylation", r"[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O):4].[NX3;H1,H2,H3;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):3]>>[C:1](=[O:2])[N:3].[*:4]"),
     ("O-acylation", r"[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O):4].[OX2;H1,H2;$([OH2]),$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3].[*:4]"),
     ("acid-catalysed ester hydrolysis", r"[#6:4][C:1](=[O:2])[O:3][CX4:5].[OH2:6]>>[#6:4][C:1](=[O:2])[O:6].[C:5][O:3]"),

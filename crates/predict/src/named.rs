@@ -786,12 +786,15 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .centres(&[(1, CentreChange::Inverted)])
     .conditions("CH2Cl2, rt"),
+    // An NH2 group on an aromatic carbon next to a ring nitrogen, as in
+    // 2-aminopyridine, is excluded. An alkyl halide reacts first at the
+    // ring nitrogen or at another NH of the molecule.
     NamedReaction::new(
         "amine alkylation",
         concat!(
             "[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1]",
             leaving!(3),
-            ".[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):2]>>[C:1]-[N:2].[*:3]"
+            ".[NX3;!H0;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]);!$([NH2]c:n):2]>>[C:1]-[N:2].[*:3]"
         ),
         RateModel::Substitution {
             nucleophile: 2,
