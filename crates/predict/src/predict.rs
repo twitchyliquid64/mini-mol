@@ -12,6 +12,7 @@ use crate::rule::{Condition, Generator, Need, RateModel, Rule, Template};
 use crate::rules::RuleSet;
 use crate::score::{Perceived, Term, terms};
 use crate::share::Share;
+use crate::state::State;
 
 /// The contents of a flask: the molecules that can react, the reagents
 /// and the conditions.
@@ -94,6 +95,10 @@ pub struct Prediction {
     pub share: Share,
     /// The terms of the score.
     pub terms: Vec<Term>,
+    /// The state of each product of the reaction at 25 °C, in the order of
+    /// the products, or `None` for a product whose state the model does
+    /// not know ([`State::of`]).
+    pub states: Vec<Option<State>>,
 }
 
 /// The result of [`predict`]: the predictions, and the reasons that other
@@ -384,14 +389,25 @@ fn outcomes<'a>(
         .run_unordered(molecules)
         .filter_map(move |outcome| {
             let terms = terms(rule.rate_model(), &outcome, molecules, perceived)?;
+            let reaction = with_spectators(outcome.into_reaction());
             Some(Prediction {
                 score: terms.iter().map(|term| term.value).sum(),
-                reaction: with_spectators(outcome.into_reaction()),
+                states: states(&reaction),
+                reaction,
                 rule: rule.name(),
                 share: Share::ZERO,
                 terms,
             })
         })
+}
+
+/// Returns the state of each product of `reaction`.
+fn states(reaction: &Reaction) -> Vec<Option<State>> {
+    reaction
+        .products()
+        .iter()
+        .map(|product| State::of(product.molecule()))
+        .collect()
 }
 
 /// Returns the reactions of one generator rule, each with its score and
@@ -403,6 +419,7 @@ fn generated<'a>(
 ) -> impl Iterator<Item = Prediction> + use<'a> {
     generator.run(flask).into_iter().map(|found| Prediction {
         score: found.terms.iter().map(|term| term.value).sum(),
+        states: states(&found.reaction),
         reaction: found.reaction,
         rule: generator.name(),
         share: Share::ZERO,

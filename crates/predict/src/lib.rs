@@ -160,6 +160,7 @@ mod rule;
 mod rules;
 mod score;
 mod share;
+mod state;
 mod steps;
 
 pub use cost::{PredictedCost, Unpredicted};
@@ -174,4 +175,5 @@ pub use rule::{
 pub use rules::RuleSet;
 pub use score::{Factor, Term};
 pub use share::{InvalidShare, Share};
+pub use state::State;
 pub use steps::NamedSteps;

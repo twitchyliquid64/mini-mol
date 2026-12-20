@@ -26,6 +26,8 @@
 //!   electrophile of one molecule can close, and classifies them by
 //!   Baldwin's rules.
 //! - [`distinct`] keeps one fact for each symmetry class of atoms.
+//! - [`particles`] gives the ionic view of a molecule: its ions, its metal
+//!   atoms and its other components, for each way to write a salt.
 //! - [`reagent`] finds the roles of a reagent, and [`solvent_class`] the
 //!   class of a solvent. [`Conditions`] states the other conditions of a
 //!   reaction.
@@ -128,6 +130,7 @@ mod carbon;
 mod closure;
 mod conditions;
 mod data;
+mod ions;
 mod leaving;
 mod pi;
 mod reactant;
@@ -140,6 +143,7 @@ pub use arene::{Directs, RingEffect, Substituent, substituents};
 pub use carbon::{Adjacent, Carbon, Saturated, Substitution, carbons};
 pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};
 pub use conditions::{Conditions, SolventClass, Temperature, solvent_class};
+pub use ions::{Ion, Particle, PolyatomicIon, particles};
 pub use leaving::{
     Activation, AntiHydrogen, BetaCarbon, LeavingGroup, LeavingGroupKind, leaving_groups,
 };

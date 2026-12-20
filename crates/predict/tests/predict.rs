@@ -7,8 +7,8 @@ use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
     Condition, Factor, Flask, Generated, Generator, NAMED_REACTIONS, PredictOptions, Predicted,
-    Prediction, RateModel, ReactantReagent, Requirements, Rule, RuleSet, Share, Template, Term,
-    predict,
+    Prediction, RateModel, ReactantReagent, Requirements, Rule, RuleSet, Share, State, Template,
+    Term, predict,
 };
 use mm_rxn::{Reaction, Species, Transform};
 
@@ -423,4 +423,30 @@ fn a_generator_does_not_read_the_reagents() {
     let found = generate(&["CCO"], &["[Na+].[Cl-]"], Requirements::none());
     assert!(found.is_empty());
     assert!(found.reactant_reagents.is_empty());
+}
+
+#[test]
+fn each_product_of_a_prediction_has_a_state() {
+    // Hydrochloric acid and sodium hydrogen carbonate.
+    let found = run(&["Cl", "OC(=O)[O-].[Na+]"], &[]);
+    let first = &found[0];
+    let states: Vec<(String, Option<State>)> = first
+        .reaction
+        .products()
+        .iter()
+        .map(|product| smiles::write_canonical(product.molecule()))
+        .zip(first.states.iter().copied())
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("[Cl-]".to_owned(), Some(State::Aqueous)),
+            ("O=C=O".to_owned(), Some(State::Gas)),
+            ("O".to_owned(), Some(State::Liquid)),
+            ("[Na+]".to_owned(), Some(State::Aqueous)),
+        ]
+    );
+    // An organic product has no state.
+    let amide = run(&["CC(=O)O", "CCN"], &["CCN=C=NCCCN(C)C"]);
+    assert_eq!(amide[0].states, [None, Some(State::Liquid)]);
 }
