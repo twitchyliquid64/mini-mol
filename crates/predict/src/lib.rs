@@ -89,6 +89,11 @@
 //!   carbon next to a C=O) and the leaving group. A halide ion substitutes
 //!   only a sulfonate or a lighter halide (the Finkelstein reaction). The
 //!   substitution inverts the chirality of the carbon;
+//! - for a nucleophilic aromatic substitution (SNAr), the nucleophile term
+//!   and the ring activation ([`Factor::RingActivation`]): −6, and 2 more
+//!   for each ring nitrogen or electron-poor group ortho or para to the
+//!   carbon. An SNAr is therefore after an acylation or an SN2 reaction of
+//!   the same amine;
 //! - for SN1, the stability of the carbocation and the leaving group. The
 //!   substitution removes the chirality of the carbon;
 //! - for E2, a base term (the nucleophile term minus 1), the leaving

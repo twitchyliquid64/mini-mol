@@ -450,6 +450,26 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("Et3N", "CCN(CC)CC"),
     ])
     .conditions("THF, rt"),
+    // The carbon is ortho or para to a ring nitrogen like that of
+    // pyridine, at the 2 position of an azole, or ortho or para to a nitro
+    // or a cyano group. A carbon with no such group does not react. The
+    // nucleophile is an amine. A weak nucleophile does not react: the NH of
+    // a diarylamine, an NH on the carbon next to a ring nitrogen (as in
+    // 2-aminopyridine), and cyanamide.
+    NamedReaction::new(
+        "nucleophilic aromatic substitution",
+        "[c;$(c1:[nX2]:a:a:a:a1),$(c1:a:a:[nX2]:a:a1),$(c1:[nX2]:a:a:[o,s,nX3]1),\
+             $(c:a-[$([N+](=O)[O-]),$(C#N)]),$(c1:a:a:c(-[$([N+](=O)[O-]),$(C#N)]):a:a1):1]\
+             -[F,Cl:3].\
+             [NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]);!$(N(-a)-a);!$(N-c:n);!$(NC#N):2]\
+             >>[c:1]-[N:2].[*:3]",
+        RateModel::AromaticNucleophile {
+            nucleophile: 2,
+            carbon: 1,
+        },
+    )
+    .reagents(&[Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C")])
+    .conditions("DMF or iPrOH, heat"),
     NamedReaction::new(
         "Buchwald–Hartwig amination",
         concat!("[c:1][Br,I:3].", amine!(2), ">>[c:1]-[N:2].[*:3]"),

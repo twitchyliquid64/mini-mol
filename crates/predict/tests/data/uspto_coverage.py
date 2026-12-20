@@ -2,14 +2,15 @@
 bonds that change, and prints the largest groups.
 
 The input is the output of the ignored test the_rows_with_no_claim of
-crates/predict/tests/uspto.rs: one row identifier and its state on each
-line. The script reads the atom maps of each uncovered row from the
+crates/predict/tests/uspto.rs: one row on each line, with its identifier
+and its state first. The script uses the rows with the state
+"uncovered". The script reads the atom maps of each uncovered row from the
 source file of uspto_sample.py and gives the row a signature: the set of
 the bonds that form, that break and that change order. Run from the
 repository root:
 
     cargo test -p mm-predict --test uspto the_rows_with_no_claim \\
-        -- --ignored --nocapture 2>/dev/null | grep -P '\\t(listed|uncovered)$' \\
+        -- --ignored --nocapture 2>/dev/null | grep -P '\\t(listed|unmet|uncovered)\\t' \\
         > no_claim.tsv
     uv run --with rdkit python -I crates/predict/tests/data/uspto_coverage.py \\
         path/to/1976_Sep2016_USPTOgrants_smiles.rsmi no_claim.tsv
@@ -119,11 +120,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source")
     parser.add_argument("rows")
+    parser.add_argument("--examples", type=int, default=EXAMPLES)
+    parser.add_argument("--group", help="print only the group with this signature")
     arguments = parser.parse_args()
     wanted = {}
     with open(arguments.rows) as file:
         for line in file:
-            identifier, state = line.rstrip("\n").split("\t")
+            identifier, state = line.rstrip("\n").split("\t")[:2]
             if state == "uncovered":
                 patent, number = identifier.split(":")
                 wanted[int(number)] = identifier
@@ -138,9 +141,11 @@ def main():
         groups[key or ("not read",)].append((identifier, reaction))
     print(f"{len(found)} uncovered rows in {len(groups)} groups")
     largest = sorted(groups.items(), key=lambda item: (-len(item[1]), item[0]))
+    if arguments.group is not None:
+        largest = [item for item in largest if "; ".join(item[0]) == arguments.group]
     for key, members in largest[:GROUPS]:
         print(f"\n{len(members)}: {'; '.join(key)}")
-        for identifier, reaction in members[:EXAMPLES]:
+        for identifier, reaction in members[: arguments.examples]:
             reactants, _, product = reaction.split(">")
             print(f"  {identifier}  {unmapped(reactants)} >> {unmapped(product)}")
 

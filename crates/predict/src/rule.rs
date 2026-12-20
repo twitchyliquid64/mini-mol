@@ -394,6 +394,15 @@ pub enum RateModel {
         /// The class of the halogen atom that bonds to the carbon.
         halogen: u32,
     },
+    /// A nucleophile replaces a halogen of an aromatic carbon whose ring
+    /// is poor in electrons (SNAr). The terms are the strength of the
+    /// nucleophile and the groups of the ring that activate the carbon.
+    AromaticNucleophile {
+        /// The class of the nucleophile atom.
+        nucleophile: u32,
+        /// The class of the aromatic carbon.
+        carbon: u32,
+    },
     /// A reaction that is a fast equilibrium, such as the formation of an
     /// imine. The term is the fixed term of a fast equilibrium.
     Equilibrium,
@@ -424,6 +433,10 @@ impl RateModel {
         match self {
             RateModel::Nucleophile { nucleophile } => vec![nucleophile],
             RateModel::Substitution {
+                nucleophile,
+                carbon,
+            }
+            | RateModel::AromaticNucleophile {
                 nucleophile,
                 carbon,
             } => vec![nucleophile, carbon],

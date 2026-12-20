@@ -682,3 +682,18 @@ wrong and precision.
     as `B` and `[Na]`, so the aldehyde reduction now comes before its
     reductive amination. The recognised rows go from 315 to 356 with the
     changes of this section.
+- **Nucleophilic aromatic substitution** (2026-12-20). A new rule: an
+  amine replaces F or Cl on an aromatic carbon that is ortho or para to a
+  ring nitrogen like that of pyridine, at the 2 position of an azole, or
+  ortho or para to a nitro or cyano group. The new rate model
+  `AromaticNucleophile` has the nucleophile term and the ring activation
+  (−6, and +2 for each activating group). Both values are assumptions:
+  the order puts an SNAr after an acylation or an SN2 reaction of the
+  same amine, and a pyrimidine before a pyridine.
+  - First version (every amine): held-out 968, 320, 0.752.
+  - Without the weak nucleophiles of the wrong rows of the first file (a
+    diarylamine NH, an NH on the carbon next to a ring nitrogen,
+    cyanamide):
+  - `uspto_unselected.tsv`: 214, 66, 0.764 → 241, 71, 0.772.
+  - `uspto_heldout.tsv`: 862, 285, 0.752 → 964, 315, 0.754.
+  - `uspto.tsv`: no change (top-1 572, top-3 606).

@@ -32,3 +32,6 @@ carbonyl reduction	O=CCCC(C)=O	[BH4-].[Na+]	CC(=O)CCCO	an aldehyde is more elect
 carbonyl reduction	CCOC(=O)CCC(C)=O	[Li+].[AlH4-]	CCOC(=O)CCC(C)O	a ketone is more electrophilic than an ester
 ester reduction	CCOC(=O)c1ccccc1	[Li+].[AlH4-]	OCc1ccccc1	LiAlH4 reduces an ester
 amide reduction	CN(C)C(=O)c1ccccc1	[Li+].[AlH4-]	CN(C)Cc1ccccc1	LiAlH4 reduces an amide
+nucleophilic aromatic substitution	Clc1ncccn1 C1COCCN1	-	c1cnc(nc1)N1CCOCC1	a ring nitrogen on each side activates the C2 of a pyrimidine
+nucleophilic aromatic substitution	Fc1ccc(cc1)[N+](=O)[O-] C1CCNCC1	-	[O-][N+](=O)c1ccc(cc1)N1CCCCC1	a para nitro group activates the carbon of the fluorine
+amide coupling	Clc1ccc(cn1)C(=O)O C1CCNCC1	CCN=C=NCCCN(C)C	O=C(c1ccc(Cl)nc1)N1CCCCC1	an amide coupling comes before a slow aromatic substitution of the same amine

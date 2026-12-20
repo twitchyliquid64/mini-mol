@@ -97,6 +97,12 @@ pub enum Factor {
     PiSubstitution,
     /// The halogen of the aryl halide in a cross-coupling.
     Halogen,
+    /// The groups that take electrons from the ring of the carbon of a
+    /// nucleophilic aromatic substitution (SNAr), ortho or para to the
+    /// carbon: a ring nitrogen like that of pyridine, or a meta director
+    /// such as a nitro, cyano or carbonyl group. Each group makes the
+    /// carbon more reactive.
+    RingActivation,
     /// The strength of the hydride donor of a reduction, relative to
     /// sodium borohydride. Only a strong hydride donor, such as LiAlH₄,
     /// has this term.
@@ -218,6 +224,7 @@ impl Factor {
             Factor::AntiPeriplanar => "anti-periplanar hydrogen",
             Factor::PiSubstitution => "π-carbon substitution",
             Factor::Halogen => "halogen",
+            Factor::RingActivation => "ring activation",
             Factor::HydrideDonor => "hydride donor",
             Factor::PkaDifference => "pKa difference",
             Factor::FastEquilibrium => "fast equilibrium",
@@ -454,6 +461,10 @@ pub(crate) fn terms(
         }
         RateModel::AromaticSubstitution { carbon } => aromatic::substitution(&context, at(carbon)),
         RateModel::CrossCoupling { carbon } => aromatic::cross_coupling(&context, at(carbon)),
+        RateModel::AromaticNucleophile {
+            nucleophile,
+            carbon,
+        } => aromatic::nucleophilic_substitution(&context, at(nucleophile), at(carbon)),
         RateModel::Addition { carbon } => addition::addition(&context, at(carbon)),
         RateModel::Nucleophile { nucleophile } => carbonyl::nucleophile(&context, at(nucleophile)),
         RateModel::Reduction { carbon } => carbonyl::reduction(&context, at(carbon)),

@@ -4,11 +4,11 @@
 //! and the cross-coupling of an aryl halide
 //! ([`RateModel::CrossCoupling`](crate::rule::RateModel::CrossCoupling)).
 
-use mm_core::{Aromaticity, AtomId, BondOrder, CheckedMolecule, Element};
+use mm_core::{Aromaticity, AtomId, AtomRef, BondOrder, CheckedMolecule, Element};
 use mm_react::{Directs, RingEffect, RingPosition, Substituent};
 use mm_rxn::MatchedAtom;
 
-use super::{Context, Factor, REFERENCES, Term, site_score, term};
+use super::{Context, Factor, REFERENCES, Term, nucleophile_term, site_score, term};
 
 /// Returns the terms of an electrophilic aromatic substitution at
 /// `carbon`: the directing effects, the steric hindrance and the π site.
@@ -31,6 +31,88 @@ pub(super) fn substitution(context: &Context<'_>, carbon: MatchedAtom) -> Vec<Te
         // which has no substituent.
         term(Factor::PiSite, AROMATIC_PI_WEIGHT * score),
     ]
+}
+
+/// Returns the terms of a nucleophilic aromatic substitution (SNAr) of the
+/// halogen of the aromatic `carbon` by `nucleophile`: the nucleophile and
+/// the ring activation.
+pub(super) fn nucleophilic_substitution(
+    context: &Context<'_>,
+    nucleophile: MatchedAtom,
+    carbon: MatchedAtom,
+) -> Vec<Term> {
+    let groups = activating_groups(
+        context.molecule(carbon),
+        &context.facts(carbon).substituents,
+        carbon.atom,
+    );
+    vec![
+        term(
+            Factor::Nucleophile,
+            nucleophile_term(&context.facts(nucleophile).sites, nucleophile.atom),
+        ),
+        term(
+            Factor::RingActivation,
+            SNAR_UNACTIVATED + SNAR_ACTIVATING_GROUP * f64::from(groups),
+        ),
+    ]
+}
+
+/// The ring-activation term of an SNAr carbon with no activating group.
+/// An SNAr needs heat for hours, and it is much slower than the acylation
+/// or the SN2 alkylation of the same amine. The value puts it after them
+/// in a flask that has both. It is an assumption, and it is not fitted.
+const SNAR_UNACTIVATED: f64 = -6.0;
+
+/// The ring-activation term of each activating group of an SNAr carbon.
+/// A second ring nitrogen or a nitro group makes the substitution much
+/// faster: a 2-chloropyrimidine reacts before a 2-chloropyridine. The
+/// value gives this order. It is an assumption, and it is not fitted.
+const SNAR_ACTIVATING_GROUP: f64 = 2.0;
+
+/// Returns the number of the groups that activate the aromatic `carbon`
+/// for an SNAr: each ring nitrogen like that of pyridine
+/// ([`is_pyridine_nitrogen`]) that is ortho or para to the carbon in a
+/// ring of the carbon, and each substituent that directs meta (a nitro,
+/// cyano, carbonyl or sulfonyl group) and is ortho or para to the carbon.
+fn activating_groups(
+    molecule: &CheckedMolecule,
+    substituents: &[Substituent],
+    carbon: AtomId,
+) -> u32 {
+    let activates = |position: Option<RingPosition>| {
+        matches!(position, Some(RingPosition::Ortho | RingPosition::Para))
+    };
+    let nitrogens: usize = molecule
+        .atom(carbon)
+        .rings()
+        .map(|ring| {
+            ring.atoms()
+                .iter()
+                .filter(|&&atom| {
+                    is_pyridine_nitrogen(molecule.atom(atom))
+                        && activates(RingPosition::in_ring(ring.atoms(), carbon, atom))
+                })
+                .count()
+        })
+        .sum();
+    let groups = substituents
+        .iter()
+        .filter(|substituent| {
+            substituent.directs == Directs::Meta
+                && activates(RingPosition::of(molecule, carbon, substituent.ring_atom))
+        })
+        .count();
+    u32::try_from(nitrogens + groups).expect("a ring has few atoms")
+}
+
+/// Returns `true` if `atom` is an aromatic nitrogen with two neighbours,
+/// as the nitrogen of pyridine is: its lone pair is in the plane of the
+/// ring, and it takes electrons from the ring.
+fn is_pyridine_nitrogen(atom: AtomRef<'_>) -> bool {
+    atom.is(Element::Nitrogen)
+        && atom.in_aromatic_ring(Aromaticity::default())
+        && atom.neighbours().count() == 2
 }
 
 /// Returns the terms of a cross-coupling at the aromatic `carbon`: the
@@ -148,12 +230,7 @@ fn ring_nitrogen_term(molecule: &CheckedMolecule, carbon: AtomId) -> f64 {
             let atoms = ring.atoms();
             atoms
                 .iter()
-                .filter(|&&atom| {
-                    let atom = molecule.atom(atom);
-                    atom.is(Element::Nitrogen)
-                        && atom.in_aromatic_ring(Aromaticity::default())
-                        && atom.neighbours().count() == 2
-                })
+                .filter(|&&atom| is_pyridine_nitrogen(molecule.atom(atom)))
                 .filter_map(move |&nitrogen| {
                     match RingPosition::in_ring(atoms, carbon, nitrogen)? {
                         RingPosition::Ortho | RingPosition::Para => Some(-7.0),
