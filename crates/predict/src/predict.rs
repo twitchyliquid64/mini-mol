@@ -1,7 +1,7 @@
 //! The [`predict`] function: the possible products of a flask, in order of
 //! likelihood.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use mm_algo::components;
 use mm_core::CheckedMolecule;
@@ -101,11 +101,14 @@ pub struct Prediction {
     /// compared. The crate documentation describes the scale.
     pub score: f64,
     /// The fraction of the product that this outcome gives among the
-    /// outcomes that the rules give: `10^score / Σ 10^score` over the
-    /// outcomes of the flask. It is not a yield. A share of 1 means that
-    /// no other rule applies to the flask, not that the reaction is
-    /// complete.
+    /// outcomes of its competition: `10^score / Σ 10^score` over the
+    /// outcomes of the competition. It is not a yield. A share of 1 means
+    /// that no other outcome uses a molecule of this outcome, not that the
+    /// reaction is complete.
     pub share: Share,
+    /// The index of the competition of the outcome in
+    /// [`Predicted::competitions`].
+    pub competition: usize,
     /// The terms of the score.
     pub terms: Vec<Term>,
     /// Whether the reaction is a balanced equation.
@@ -170,8 +173,12 @@ impl Prediction {
 /// rules did not run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Predicted {
-    /// The possible outcomes, in order of share, the largest first.
+    /// The possible outcomes, in order of score, the highest first. Outcomes
+    /// with equal scores are in the order of their [`Reaction::key`].
     pub predictions: Vec<Prediction>,
+    /// The competitions of the outcomes, in the order of their first
+    /// prediction in `predictions`.
+    pub competitions: Vec<Competition>,
     /// The rules that give a reaction of the molecules of the flask but
     /// which did not run, because no reagent of the flask meets one of
     /// their needs, or because the flask does not have a condition that
@@ -186,6 +193,21 @@ pub struct Predicted {
     /// reagent is one of the molecules. A reagent does not react, so these
     /// outcomes are not in `predictions`. In the order of the reagents.
     pub reactant_reagents: Vec<ReactantReagent>,
+}
+
+/// A set of outcomes of a flask that divide one total of shares.
+///
+/// Two outcomes compete if they use a common molecule of the flask as a
+/// reactant. A competition is a set of outcomes that this relation joins,
+/// directly or through other outcomes. Two molecules of the flask are the
+/// same molecule if they have the same canonical SMILES. Two outcomes with
+/// no common molecule in their competition both happen in full: zinc with
+/// hydrochloric acid, and propane with oxygen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Competition {
+    /// The indices in [`Flask::molecules`] of the molecules that the
+    /// outcomes of the competition use, in rising order.
+    pub molecules: Vec<usize>,
 }
 
 /// A reagent of a flask that a rule consumes as a reactant if the reagent
@@ -228,7 +250,7 @@ pub struct UnmetRule {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PredictOptions {
     /// The smallest share of a prediction that [`predict`] returns. The
-    /// shares are calculated over all outcomes first.
+    /// shares are calculated over all outcomes of each competition first.
     pub min_share: Share,
 }
 
@@ -242,7 +264,7 @@ impl Default for PredictOptions {
 }
 
 /// Returns the possible outcomes of `flask` under the rules of `rules`, in
-/// order of share, the largest first.
+/// order of score, the highest first.
 ///
 /// A rule runs only if the reagents and the conditions of the flask meet
 /// its [`Requirements`](crate::Requirements). Each template rule runs on
@@ -250,6 +272,11 @@ impl Default for PredictOptions {
 /// generator rule reads the whole flask. If two rules give
 /// the same reaction, the outcome with the higher score is kept. Outcomes
 /// with equal scores are in the order of their [`Reaction::key`].
+///
+/// Each outcome is in one [`Competition`]: the outcomes that use a common
+/// molecule of the flask, directly or through other outcomes. A share is a
+/// fraction inside one competition, so the shares of each competition sum
+/// to 1. [`PredictOptions::min_share`] applies inside a competition.
 ///
 /// The result also lists each rule that matches the molecules but needs a
 /// reagent or a condition that the flask does not have
@@ -367,24 +394,185 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .filter_map(|(key, prediction)| seen.insert(key).then_some(prediction))
         .collect();
 
-    let top = found.first().map_or(0.0, |best| best.score);
-    let weights: Vec<f64> = found.iter().map(|p| 10f64.powf(p.score - top)).collect();
-    let total: f64 = weights.iter().sum();
-    let predictions = found
-        .into_iter()
-        .zip(weights)
-        .map(|(prediction, weight)| Prediction {
-            share: Share::new(weight / total).expect("each weight is at most the total"),
-            ..prediction
-        })
-        .filter(|prediction| prediction.share >= options.min_share)
-        .collect();
+    let (predictions, competitions) = shared(flask, found, options.min_share);
     Predicted {
         predictions,
+        competitions,
         unmet,
         inert_reagents,
         reactant_reagents,
     }
+}
+
+/// Returns `found` with the competition and the share of each outcome, and
+/// the competitions. `found` is in order of score, the highest first. The
+/// share of an outcome is `10^score / Σ 10^score` over the outcomes of its
+/// competition. The outcomes with a share below `min_share` are removed
+/// after the shares are calculated. A competition with no outcome that
+/// remains is removed.
+fn shared(
+    flask: &Flask<'_>,
+    found: Vec<Prediction>,
+    min_share: Share,
+) -> (Vec<Prediction>, Vec<Competition>) {
+    let canonical: Vec<String> = flask
+        .molecules
+        .iter()
+        .map(|&molecule| mm_parse::smiles::write_canonical(molecule))
+        .collect();
+    let uses: Vec<Vec<usize>> = found
+        .iter()
+        .map(|prediction| flask_indices(&prediction.reaction, &canonical))
+        .collect();
+    let groups = competitions_of(flask.molecules.len(), &uses);
+    let count = groups.iter().max().map_or(0, |&last| last + 1);
+    // The first outcome of each competition has its highest score, because
+    // `found` is in order of score.
+    let tops: Vec<f64> = (0..count)
+        .map(|group| {
+            groups
+                .iter()
+                .zip(&found)
+                .find(|&(&of, _)| of == group)
+                .map_or(0.0, |(_, prediction)| prediction.score)
+        })
+        .collect();
+    let weights: Vec<f64> = found
+        .iter()
+        .zip(&groups)
+        .map(|(prediction, &group)| 10f64.powf(prediction.score - tops[group]))
+        .collect();
+    let totals: Vec<f64> = (0..count)
+        .map(|group| {
+            weights
+                .iter()
+                .zip(&groups)
+                .filter(|&(_, &of)| of == group)
+                .map(|(weight, _)| weight)
+                .sum()
+        })
+        .collect();
+    let kept: Vec<(Prediction, Vec<usize>)> = found
+        .into_iter()
+        .zip(weights)
+        .zip(groups)
+        .zip(uses)
+        .map(|(((prediction, weight), group), uses)| {
+            let share =
+                Share::new(weight / totals[group]).expect("each weight is at most its total");
+            (
+                Prediction {
+                    share,
+                    competition: group,
+                    ..prediction
+                },
+                uses,
+            )
+        })
+        .filter(|(prediction, _)| prediction.share >= min_share)
+        .collect();
+    // Number the competitions that remain in the order of their first
+    // prediction.
+    let order: Vec<usize> = kept.iter().fold(Vec::new(), |mut order, (prediction, _)| {
+        if !order.contains(&prediction.competition) {
+            order.push(prediction.competition);
+        }
+        order
+    });
+    let competitions = order
+        .iter()
+        .map(|&group| {
+            let molecules: BTreeSet<usize> = kept
+                .iter()
+                .filter(|(prediction, _)| prediction.competition == group)
+                .flat_map(|(_, uses)| uses.iter().copied())
+                .collect();
+            Competition {
+                molecules: molecules.into_iter().collect(),
+            }
+        })
+        .collect();
+    let predictions = kept
+        .into_iter()
+        .map(|(prediction, _)| Prediction {
+            competition: order
+                .iter()
+                .position(|&group| group == prediction.competition)
+                .expect("each competition of a kept prediction is in the order"),
+            ..prediction
+        })
+        .collect();
+    (predictions, competitions)
+}
+
+/// Returns the indices of the molecules of a flask that `reaction` uses
+/// as reactants, in rising order. A reactant uses each molecule with the
+/// same canonical SMILES. `canonical` has the canonical SMILES of each
+/// molecule of the flask.
+fn flask_indices(reaction: &Reaction, canonical: &[String]) -> Vec<usize> {
+    let reactants: HashSet<String> = reaction
+        .reactants()
+        .iter()
+        .map(Species::canonical_smiles)
+        .collect();
+    canonical
+        .iter()
+        .enumerate()
+        .filter(|(_, smiles)| reactants.contains(*smiles))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// The key of a set of outcomes that are joined: the root of their
+/// molecules, or the outcome itself if it uses no molecule of the flask.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Joined {
+    Root(usize),
+    Alone(usize),
+}
+
+/// Returns the competition of each outcome, numbered from 0 in the order
+/// of the first outcome of each. `uses` has the indices of the molecules
+/// that each outcome uses, and `count` is the number of molecules.
+///
+/// Two outcomes with a common molecule are in one competition. An outcome
+/// that uses no molecule is a competition by itself.
+fn competitions_of(count: usize, uses: &[Vec<usize>]) -> Vec<usize> {
+    let mut parent: Vec<usize> = (0..count).collect();
+    let root = |parent: &mut Vec<usize>, mut index: usize| {
+        while parent[index] != index {
+            parent[index] = parent[parent[index]];
+            index = parent[index];
+        }
+        index
+    };
+    // A loop: each union changes `parent`, so a chain is not clearer.
+    for used in uses {
+        for pair in used.windows(2) {
+            let (a, b) = (root(&mut parent, pair[0]), root(&mut parent, pair[1]));
+            parent[a] = b;
+        }
+    }
+    let keys: Vec<Joined> = uses
+        .iter()
+        .enumerate()
+        .map(|(outcome, used)| {
+            used.first().map_or(Joined::Alone(outcome), |&index| {
+                Joined::Root(root(&mut parent, index))
+            })
+        })
+        .collect();
+    let mut seen: Vec<Joined> = Vec::new();
+    keys.into_iter()
+        .map(|key| {
+            seen.iter()
+                .position(|&other| other == key)
+                .unwrap_or_else(|| {
+                    seen.push(key);
+                    seen.len() - 1
+                })
+        })
+        .collect()
 }
 
 /// Returns each reagent of `flask` that one of `rules` consumes as a
@@ -442,8 +630,8 @@ fn rounded(score: f64) -> f64 {
 }
 
 /// Returns the outcomes of one template rule, each with its score and terms. The
-/// share of each outcome is 0, because the shares need all the outcomes of
-/// the flask. [`predict`] sets them. An outcome that the score rejects is
+/// share and the competition of each outcome are 0, because they need all
+/// the outcomes of the flask. [`predict`] sets them. An outcome that the score rejects is
 /// not returned.
 fn outcomes<'a>(
     rule: &'a Template,
@@ -460,6 +648,7 @@ fn outcomes<'a>(
                 reaction,
                 rule: rule.name(),
                 share: Share::ZERO,
+                competition: 0,
                 terms,
                 equation: Equation::Partial,
             })
@@ -475,7 +664,7 @@ fn states(species: &[Species]) -> Vec<Option<State>> {
 }
 
 /// Returns the reactions of one generator rule, each with its score and
-/// terms. The share of each is 0, as for [`outcomes`]. A generator states
+/// terms. The share and the competition of each are 0, as for [`outcomes`]. A generator states
 /// each product, so its reactions get no spectator ions.
 fn generated<'a>(
     generator: &'a Generator,
@@ -486,6 +675,7 @@ fn generated<'a>(
         reaction: found.reaction,
         rule: generator.name(),
         share: Share::ZERO,
+        competition: 0,
         terms: found.terms,
         equation: Equation::Balanced,
     })
@@ -547,4 +737,33 @@ fn with_spectators(reaction: Reaction) -> Reaction {
         products,
     )
     .expect("a spectator ion has map numbers that no other product has")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outcomes_with_a_common_molecule_are_in_one_competition() {
+        assert_eq!(competitions_of(3, &[vec![0, 1], vec![1, 2]]), [0, 0]);
+    }
+
+    #[test]
+    fn outcomes_with_no_common_molecule_are_in_two_competitions() {
+        assert_eq!(
+            competitions_of(4, &[vec![0, 1], vec![2, 3], vec![1]]),
+            [0, 1, 0]
+        );
+    }
+
+    #[test]
+    fn a_third_outcome_joins_two_competitions() {
+        let uses = [vec![0, 1], vec![2, 3], vec![1, 2]];
+        assert_eq!(competitions_of(4, &uses), [0, 0, 0]);
+    }
+
+    #[test]
+    fn an_outcome_that_uses_no_molecule_is_a_competition_by_itself() {
+        assert_eq!(competitions_of(2, &[vec![0], vec![], vec![]]), [0, 1, 2]);
+    }
 }

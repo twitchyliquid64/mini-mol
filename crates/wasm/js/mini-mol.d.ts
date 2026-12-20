@@ -602,16 +602,18 @@ export type SpeciesState = "s" | "l" | "g" | "aq";
 
 /** The predicted products of a flask. */
 export interface Predicted {
-  /** At most 20 predictions, the largest share first. */
+  /** At most 20 predictions, the highest score first. */
   predictions: {
     /** The name of the rule, for example `amide coupling`. */
     rule: string;
     /**
      * The fraction of the product that this outcome gives among the
-     * outcomes that the rules give, from 0 to 1. It is not a yield: 1
-     * means that no other rule applies to the flask.
+     * outcomes of its competition, from 0 to 1. It is not a yield: 1
+     * means that no other outcome uses a molecule of this one.
      */
     share: number;
+    /** The index of the competition of the outcome in `competitions`. */
+    competition: number;
     /**
      * The sum of the terms: an estimate of the log10 of the rate. All rules
      * have one scale, and the reference reactions of all rules count as
@@ -657,6 +659,14 @@ export interface Predicted {
      */
     scheme: string;
   }[];
+  /**
+   * The competitions, in the order of their first prediction. Two
+   * outcomes compete if they use a common molecule of the flask, directly
+   * or through other outcomes. The shares of each competition sum to 1.
+   * `molecules` has the indices of the molecules of the competition, in
+   * rising order.
+   */
+  competitions: { molecules: number[] }[];
   /** Whether there are more than 20 predictions. Only the first 20 are listed. */
   truncated: boolean;
   /**

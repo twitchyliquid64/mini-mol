@@ -23,7 +23,7 @@ pub struct RxnArgs {
 }
 
 /// The text of `mm rxn predict --help` after the list of the rules.
-const PREDICT_ABOUT: &str = "A proton transfer from an acid to a base of another molecule is also a rule. It runs only if the base is stronger than the conjugate base of the acid. It is a fast equilibrium, so it comes after the other rules and is first only when no other rule applies.\n\nThe inorganic reactions are also rules: a metal with an acid, with water, with an alcohol, with the salt of a less reactive metal or with oxygen (--heat); a halogen with the halide of a less reactive halogen; the precipitation of an insoluble salt from two soluble salts, or from a soluble salt and a strong acid; a salt and water from an acid and a hydroxide or an oxide; carbon dioxide from an acid and a carbonate or a hydrogen carbonate; sulfur dioxide from an acid and a sulfite; and the combustion of a molecule of C, H, O, N and S in oxygen (--ignite). Write a salt as its ions, such as '[Ag+].[O-][N+](=O)[O-]', a metal as one atom, such as '[Zn]', and oxygen as 'O=O'. Write an acid as a molecule, such as 'Cl', or as its ions, such as '[H+].[Cl-]'. These rules use standard reduction potentials and solubility products. They give no prediction if the reaction is not favourable, so a flask such as copper and hydrochloric acid has no predictions. Each of their predictions has a third line, the balanced equation: each species with its coefficient and its state, (s), (l), (g) or (aq). An acid is dilute, and the flask has no amounts.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, a strong acid for a Boc deprotection, a coupling agent such as EDC or HATU for an amide coupling, a palladium catalyst and a base for a cross-coupling, or a Lewis acid such as FeBr3 for the bromination of benzene. A ring with an OH, an alkoxy or an amino group reacts with bromine with no catalyst. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A rule that needs heat, light or ignition runs only with --heat, --light or --ignite: the alcohol dehydration and the hydrolysis of a nitrile or an amide need heat, and the radical halogenation needs light. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, if a molecule is the reagent that a rule needs, or if there are no predictions and a rule needs a reagent or a condition.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. The share is 10^score divided by the sum over all predictions. It is not a yield: a share of 1 means that no other rule applies. Predictions with a share below --min-share are not printed.\n\n   \
+const PREDICT_ABOUT: &str = "A proton transfer from an acid to a base of another molecule is also a rule. It runs only if the base is stronger than the conjugate base of the acid. It is a fast equilibrium, so it comes after the other rules and is first only when no other rule applies.\n\nThe inorganic reactions are also rules: a metal with an acid, with water, with an alcohol, with the salt of a less reactive metal or with oxygen (--heat); a halogen with the halide of a less reactive halogen; the precipitation of an insoluble salt from two soluble salts, or from a soluble salt and a strong acid; a salt and water from an acid and a hydroxide or an oxide; carbon dioxide from an acid and a carbonate or a hydrogen carbonate; sulfur dioxide from an acid and a sulfite; and the combustion of a molecule of C, H, O, N and S in oxygen (--ignite). Write a salt as its ions, such as '[Ag+].[O-][N+](=O)[O-]', a metal as one atom, such as '[Zn]', and oxygen as 'O=O'. Write an acid as a molecule, such as 'Cl', or as its ions, such as '[H+].[Cl-]'. These rules use standard reduction potentials and solubility products. They give no prediction if the reaction is not favourable, so a flask such as copper and hydrochloric acid has no predictions. Each of their predictions has a third line, the balanced equation: each species with its coefficient and its state, (s), (l), (g) or (aq). An acid is dilute, and the flask has no amounts.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, a strong acid for a Boc deprotection, a coupling agent such as EDC or HATU for an amide coupling, a palladium catalyst and a base for a cross-coupling, or a Lewis acid such as FeBr3 for the bromination of benzene. A ring with an OH, an alkoxy or an amino group reacts with bromine with no catalyst. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A rule that needs heat, light or ignition runs only with --heat, --light or --ignite: the alcohol dehydration and the hydrolysis of a nitrile or an amide need heat, and the radical halogenation needs light. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, if a molecule is the reagent that a rule needs, or if there are no predictions and a rule needs a reagent or a condition.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. Two predictions compete if they use a common molecule of the flask, directly or through other predictions. The share is 10^score divided by the sum over the predictions of the same competition. It is not a yield: a share of 1 means that no other prediction uses a molecule of this one. If the flask has more than one competition, a line names the molecules of each, and the predictions are numbered inside it. Predictions with a share below --min-share are not printed.\n\n   \
                       mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'\n   \
                       mm rxn predict 'CCOC(=O)CCC(C)=O' --reagent '[BH4-].[Na+]'\n   \
                       mm rxn predict 'COc1ccccc1' 'BrBr' --reagent 'Br[Fe](Br)Br'\n   \
@@ -266,7 +266,8 @@ fn predicted(args: &PredictArgs) -> Result<String, String> {
         min_share: args.min_share,
     };
     let found = predict(&flask, RuleSet::standard(), options);
-    Ok(describe_predictions(&found.predictions) + &notes(&found, &args.molecules, &args.reagents))
+    Ok(describe_predictions(&found, &args.molecules)
+        + &notes(&found, &args.molecules, &args.reagents))
 }
 
 /// Returns the flag of `mm predict` that gives the flask `condition`.
@@ -346,43 +347,82 @@ fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
 }
 
 /// Returns the number of predictions, and then one block for each.
-fn describe_predictions(found: &[Prediction]) -> String {
-    let header = match found.len() {
+///
+/// If the predictions are in more than one competition, a line that names
+/// the molecules of each competition comes before its predictions, and the
+/// predictions are numbered inside each competition. `inputs` are the
+/// SMILES of the molecules of the flask.
+fn describe_predictions(found: &Predicted, inputs: &[String]) -> String {
+    let header = match found.predictions.len() {
         0 => "no predictions".to_owned(),
         1 => "1 prediction".to_owned(),
         n => format!("{n} predictions"),
     };
-    let blocks = found.iter().enumerate().map(|(index, prediction)| {
-        let products: Vec<String> = prediction
-            .reaction
-            .products()
+    let blocks: String = match found.competitions.as_slice() {
+        [] | [_] => found
+            .predictions
             .iter()
-            .map(|product| product.canonical_smiles())
-            .collect();
-        let terms: Vec<String> = prediction.terms.iter().map(ToString::to_string).collect();
-        let terms = if terms.is_empty() {
-            "no terms".to_owned()
-        } else {
-            terms.join(", ")
-        };
-        // The balanced equation of a generator rule has coefficients and
-        // states, which the list of products does not show.
-        let equation = match prediction.equation {
-            Equation::Balanced => format!("     equation: {}\n", prediction.equation_text()),
-            Equation::Partial => String::new(),
-        };
-        // The score is rounded first, and adding 0.0 then turns −0.0 into
-        // 0.0, so that a score such as −0.004 is not written as -0.00.
-        let score = (prediction.score * 100.0).round() / 100.0 + 0.0;
-        format!(
-            "{}  {:.3}  {}  {}\n     score {score:+.2}: {terms}\n{equation}",
-            index + 1,
-            prediction.share,
-            prediction.rule,
-            products.join("."),
-        )
-    });
-    std::iter::once(header + "\n").chain(blocks).collect()
+            .enumerate()
+            .map(|(index, prediction)| describe_prediction(index + 1, prediction))
+            .collect(),
+        competitions => competitions
+            .iter()
+            .enumerate()
+            .map(|(number, competition)| {
+                let molecules: Vec<&str> = competition
+                    .molecules
+                    .iter()
+                    .map(|&index| inputs[index].as_str())
+                    .collect();
+                let blocks: String = found
+                    .predictions
+                    .iter()
+                    .filter(|prediction| prediction.competition == number)
+                    .enumerate()
+                    .map(|(index, prediction)| describe_prediction(index + 1, prediction))
+                    .collect();
+                format!(
+                    "competition {}: {}
+{blocks}",
+                    number + 1,
+                    molecules.join(" ")
+                )
+            })
+            .collect(),
+    };
+    header + "\n" + &blocks
+}
+
+/// Returns the block of one prediction with the number `number`: its share,
+/// rule, products and terms, and its equation if it is balanced.
+fn describe_prediction(number: usize, prediction: &Prediction) -> String {
+    let products: Vec<String> = prediction
+        .reaction
+        .products()
+        .iter()
+        .map(|product| product.canonical_smiles())
+        .collect();
+    let terms: Vec<String> = prediction.terms.iter().map(ToString::to_string).collect();
+    let terms = if terms.is_empty() {
+        "no terms".to_owned()
+    } else {
+        terms.join(", ")
+    };
+    // The balanced equation of a generator rule has coefficients and
+    // states, which the list of products does not show.
+    let equation = match prediction.equation {
+        Equation::Balanced => format!("     equation: {}\n", prediction.equation_text()),
+        Equation::Partial => String::new(),
+    };
+    // The score is rounded first, and adding 0.0 then turns −0.0 into
+    // 0.0, so that a score such as −0.004 is not written as -0.00.
+    let score = (prediction.score * 100.0).round() / 100.0 + 0.0;
+    format!(
+        "{number}  {:.3}  {}  {}\n     score {score:+.2}: {terms}\n{equation}",
+        prediction.share,
+        prediction.rule,
+        products.join("."),
+    )
 }
 
 /// Reads the lines of the file at `path` that are not empty.
@@ -686,6 +726,25 @@ mod tests {
             lines[3],
             "     equation: [Zn](s) + 2 Cl -> [Zn+2](aq) + 2 [Cl-](aq) + [H][H](g)"
         );
+    }
+
+    #[test]
+    fn each_competition_has_a_line_and_its_own_numbers() {
+        let flask = ["[Zn]", "Cl", "CCC", "O=O"].map(str::to_owned);
+        let text = predicted(&PredictArgs {
+            ignite: true,
+            ..predict_args(&flask, &[], PredictOptions::default().min_share)
+        })
+        .unwrap();
+        let headings: Vec<&str> = text
+            .lines()
+            .filter(|line| line.starts_with("competition"))
+            .collect();
+        assert_eq!(
+            headings,
+            ["competition 1: CCC O=O", "competition 2: [Zn] Cl"]
+        );
+        assert!(text.contains("\n1  1.000  metal and acid"), "{text}");
     }
 
     #[test]

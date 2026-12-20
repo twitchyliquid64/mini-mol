@@ -77,6 +77,7 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
     Json::object([
         ("rule", prediction.rule.into()),
         ("share", prediction.share.value().into()),
+        ("competition", prediction.competition.into()),
         ("score", prediction.score.into()),
         ("terms", Json::array(terms)),
         ("reactants", Json::array(reactants)),
@@ -95,8 +96,9 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 ///
 /// The return value is a JSON object. If `ok` is `true`, `predictions`
 /// lists at most [`MAX_PREDICTIONS`] predictions with a share of at least
-/// `min_share`, the largest share first. Each has the `rule`, the `share`
-/// from 0 to 1, the `score` (an estimate of the log₁₀ of the relative
+/// `min_share`, the highest score first. Each has the `rule`, the `share`
+/// from 0 to 1 inside its competition, the index of its `competition` in
+/// `competitions`, the `score` (an estimate of the log₁₀ of the relative
 /// rate), the `terms` of the score (each a `factor` and a `value`), the
 /// `reactants` and the `products` (the canonical SMILES, the
 /// `coefficient` and the `state` of each, `"s"`, `"l"`, `"g"`, `"aq"` or
@@ -105,6 +107,10 @@ fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json {
 /// `equation` as text, the `reaction` SMILES with atom maps, and a
 /// `scheme`: a drawing of the reaction. The scheme of a balanced equation
 /// has the state after each species.
+/// `competitions` lists each competition: the outcomes that use a common
+/// molecule of the flask, directly or through other outcomes
+/// ([`mm_predict::Competition`]). Each has `molecules`, the indices of its
+/// molecules in rising order. The shares of each competition sum to 1.
 /// `truncated` is `true` if more than [`MAX_PREDICTIONS`] predictions have
 /// a share of at least `min_share` and only the first are listed.
 /// `unmet` lists each rule that matches the molecules but needs a reagent
@@ -155,6 +161,15 @@ pub fn prediction(
                     .take(MAX_PREDICTIONS)
                     .map(|p| prediction_json(p, &style)),
             ),
+        ),
+        (
+            "competitions",
+            Json::array(predicted.competitions.iter().map(|competition| {
+                Json::object([(
+                    "molecules",
+                    Json::array(competition.molecules.iter().copied()),
+                )])
+            })),
         ),
         ("truncated", (predictions.len() > MAX_PREDICTIONS).into()),
         (
@@ -292,6 +307,25 @@ mod tests {
         assert!(
             lit.contains(r#""equation":"CCC + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)""#),
             "{lit}"
+        );
+    }
+
+    #[test]
+    fn each_prediction_names_its_competition() {
+        let report = prediction(
+            "[Zn]\nCl\nCCC\nO=O",
+            "",
+            &[Condition::Ignition],
+            share(0.01),
+        )
+        .to_string();
+        assert!(
+            report.contains(r#""competitions":[{"molecules":[2,3]},{"molecules":[0,1]}]"#),
+            "{report}"
+        );
+        assert!(
+            report.contains(r#""rule":"metal and acid","share":1,"competition":1,"#),
+            "{report}"
         );
     }
 

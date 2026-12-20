@@ -1,0 +1,177 @@
+//! Tests of the competitions: the outcomes that divide one total of shares
+//! because they use a common molecule of the flask.
+
+use mm_core::CheckedMolecule;
+use mm_parse::smiles;
+use mm_predict::{
+    Condition, Flask, PredictOptions, Predicted, Prediction, RuleSet, Share, predict,
+};
+
+/// Returns the molecules of the SMILES `inputs`, separated by spaces.
+fn molecules(inputs: &str) -> Vec<CheckedMolecule> {
+    inputs
+        .split(' ')
+        .map(|input| smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}")))
+        .collect()
+}
+
+/// Returns the result of `predict` for the molecules `inputs` with the
+/// conditions `conditions`, with no smallest share.
+fn run(inputs: &str, conditions: &[Condition]) -> Predicted {
+    let molecules = molecules(inputs);
+    let flask = Flask::new(&molecules, []).meeting(conditions.iter().copied());
+    predict(
+        &flask,
+        RuleSet::standard(),
+        PredictOptions {
+            min_share: Share::ZERO,
+        },
+    )
+}
+
+/// Returns the predictions of `predicted` in the competition `index`.
+fn of(predicted: &Predicted, index: usize) -> Vec<&Prediction> {
+    predicted
+        .predictions
+        .iter()
+        .filter(|prediction| prediction.competition == index)
+        .collect()
+}
+
+/// Returns the sum of the shares of `predictions`.
+fn total(predictions: &[&Prediction]) -> f64 {
+    predictions.iter().map(|p| p.share.value()).sum()
+}
+
+#[test]
+fn a_metal_and_an_acid_do_not_compete_with_a_combustion() {
+    let predicted = run("[Zn] Cl CCC O=O", &[Condition::Ignition]);
+    assert_eq!(predicted.competitions.len(), 2, "{predicted:?}");
+    let metal = predicted
+        .predictions
+        .iter()
+        .find(|p| p.rule == "metal and acid")
+        .unwrap();
+    assert_eq!(metal.share, Share::ONE);
+    assert_eq!(predicted.competitions[metal.competition].molecules, [0, 1]);
+    let combustion = of(&predicted, 1 - metal.competition);
+    let shares: Vec<f64> = combustion.iter().map(|p| p.share.value()).collect();
+    let [complete, incomplete] = shares[..] else {
+        panic!("not two combustions: {shares:?}")
+    };
+    assert!((complete - 0.909).abs() < 0.001, "{complete}");
+    assert!((incomplete - 0.091).abs() < 0.001, "{incomplete}");
+}
+
+#[test]
+fn a_common_metal_joins_two_outcomes_in_one_competition() {
+    let predicted = run("[Zn] [Cu+2].[O-]S(=O)(=O)[O-] [Ag+].[O-][N+](=O)[O-]", &[]);
+    assert_eq!(predicted.competitions.len(), 1, "{predicted:?}");
+    assert!(predicted.predictions.len() >= 2);
+    assert!((total(&of(&predicted, 0)) - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_flask_with_one_reaction_has_one_competition_and_the_share_1() {
+    let predicted = run("[Zn] Cl", &[]);
+    assert_eq!(predicted.competitions.len(), 1);
+    assert_eq!(predicted.competitions[0].molecules, [0, 1]);
+    let [only] = &predicted.predictions[..] else {
+        panic!("not one prediction: {predicted:?}")
+    };
+    assert_eq!(only.share, Share::ONE);
+    assert_eq!(only.competition, 0);
+}
+
+#[test]
+fn an_acylation_and_a_proton_transfer_are_one_competition() {
+    let predicted = run("CCCN CC(=O)O CC(=O)Cl", &[]);
+    assert_eq!(predicted.competitions.len(), 1, "{predicted:?}");
+    assert_eq!(predicted.predictions[0].rule, "N-acylation");
+}
+
+#[test]
+fn the_shares_of_each_competition_sum_to_1() {
+    let predicted = run("[Zn] Cl CCC O=O", &[Condition::Ignition]);
+    for index in 0..predicted.competitions.len() {
+        assert!((total(&of(&predicted, index)) - 1.0).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn the_competitions_are_in_the_order_of_their_first_prediction() {
+    let predicted = run("[Zn] Cl CCC O=O", &[Condition::Ignition]);
+    let firsts: Vec<usize> = predicted.predictions.iter().map(|p| p.competition).fold(
+        Vec::new(),
+        |mut order, competition| {
+            if !order.contains(&competition) {
+                order.push(competition);
+            }
+            order
+        },
+    );
+    assert_eq!(
+        firsts,
+        (0..predicted.competitions.len()).collect::<Vec<_>>()
+    );
+}
+
+/// Returns the conditions of a column, or none for `-`.
+fn conditions(column: &str) -> Vec<Condition> {
+    column
+        .split(' ')
+        .filter(|part| *part != "-")
+        .map(|part| part.parse().unwrap_or_else(|e| panic!("{e}")))
+        .collect()
+}
+
+/// Returns the reactants of the predictions of a flask that match no
+/// molecule of the flask, as `SMILES (rule)`.
+fn unmatched(inputs: &str, reagents: &str, given: &str) -> Vec<String> {
+    let molecules = molecules(inputs);
+    let reagents: Vec<CheckedMolecule> = reagents
+        .split(' ')
+        .filter(|part| *part != "-")
+        .map(|input| smiles::molecule(input).unwrap())
+        .collect();
+    let flask = Flask::new(&molecules, &reagents).meeting(conditions(given));
+    let canonical: Vec<String> = molecules.iter().map(smiles::write_canonical).collect();
+    predict(
+        &flask,
+        RuleSet::standard(),
+        PredictOptions {
+            min_share: Share::ZERO,
+        },
+    )
+    .predictions
+    .iter()
+    .flat_map(|prediction| {
+        prediction
+            .reaction
+            .reactants()
+            .iter()
+            .map(|reactant| reactant.canonical_smiles())
+            .filter(|smiles| !canonical.contains(smiles))
+            .map(|smiles| format!("{smiles} ({})", prediction.rule))
+            .collect::<Vec<_>>()
+    })
+    .collect()
+}
+
+/// Returns the rows of a table, without comments and empty lines.
+fn rows(table: &str) -> impl Iterator<Item = Vec<&str>> {
+    table
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .map(|line| line.split('\t').collect())
+}
+
+#[test]
+fn each_reactant_of_each_prediction_is_a_molecule_of_the_flask() {
+    let school =
+        rows(include_str!("data/school.tsv")).flat_map(|row| unmatched(row[1], row[2], row[3]));
+    let inorganic =
+        rows(include_str!("data/inorganic.tsv")).flat_map(|row| unmatched(row[1], "-", row[2]));
+    let failures: Vec<String> = school.chain(inorganic).collect();
+    assert!(failures.is_empty(), "{failures:?}");
+}

@@ -574,6 +574,8 @@ export class MiniMol {
    * rule runs only if the reagents have the roles that it needs, such as a
    * hydride donor for a reduction. Each prediction has a share and the
    * terms of its score. The terms show why the share is large or small.
+   * A share is a fraction inside one competition: the outcomes that use
+   * a common molecule of the flask. `competitions` lists them.
    *
    * The rules include inorganic reactions: a metal with an acid, with
    * water or with the salt of another metal, a halogen with a halide, a

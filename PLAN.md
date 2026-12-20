@@ -223,8 +223,8 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: the course of a flask (`mm-predict`)
 
-Status: written on 2026-12-19. Step 0 is done. Steps 1 to 7 are not
-started. The four open questions have answers: see "Answers to the
+Status: written on 2026-12-19. Steps 0 and 1 are done. Steps 2 to 7
+are not started. The four open questions have answers: see "Answers to the
 open questions".
 
 ### Goal
@@ -648,7 +648,13 @@ reactions" that this plan closes. Push.
 
 ### Changes to the plan
 
-None yet.
+- Step 1 (done). As planned. Details that the plan did not state: an
+  outcome whose reactants match no molecule of the flask is a
+  competition by itself (the test over `school.tsv` and `inorganic.tsv`
+  finds no such outcome). A competition with no prediction left after
+  `min_share` is removed, and the others are numbered again. The
+  molecules of a competition are those of the predictions that remain.
+  The demo has a new example with two competitions.
 
 ### What was checked
 

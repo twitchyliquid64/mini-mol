@@ -287,6 +287,7 @@
   #predict-results .share { flex: 0 0 8em; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
   #predict-results .share span { display: block; height: 100%; background: var(--accent); }
   #predict-results .equation { margin: 6px 0 0; font: 12.5px var(--mono); color: var(--muted); overflow-x: auto; white-space: nowrap; }
+  #predict-results h4.competition { margin: 14px 0 8px; font: 13.5px var(--mono); color: var(--muted); }
   #predict-results .terms { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; font: 12.5px var(--mono); }
   #route { margin-top: 28px; }
   #route-bar { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin-bottom: 10px; max-width: 52em; }
@@ -2742,6 +2743,7 @@ const PREDICT_EXAMPLES = [
   ["lead(II) iodide precipitates", "[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-]\n[K+].[I-]", "", []],
   ["two soluble salts: no reaction", "[Na+].[Cl-]\n[K+].[O-][N+](=O)[O-]", "", []],
   ["combustion of propane", "CCC\nO=O", "", ["ignition"]],
+  ["two competitions: zinc, acid, propane", "[Zn]\nCl\nCCC\nO=O", "", ["ignition"]],
 ];
 
 /**
@@ -2772,10 +2774,10 @@ const predictPart = (() => {
       ? `the first ${r.predictions.length} predictions`
       : plural(r.predictions.length, "prediction", "predictions");
     $("predict-count").textContent = r.predictions.length
-      ? `${count} with a share of 1% or more, the largest share first. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale.`
+      ? `${count} with a share of 1% or more, the highest score first. Two predictions compete if they use a common molecule, and a share is a fraction inside one competition. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale.`
       : "no predictions: no rule matches the molecules, the reagents do not have the roles that the rules need, or the reaction is not favourable" +
         r.unmet.map((unmet) => `. ${unmet.rule} needs ${[...unmet.needs, ...unmet.conditions].join(" and ")}`).join("");
-    $("predict-results").replaceChildren(...r.predictions.map((prediction) => {
+    const card = (prediction) => {
       const percent = `${(100 * prediction.share).toFixed(prediction.share < 0.1 ? 1 : 0)}%`;
       const bar = h("span", { class: "share", title: percent }, h("span"));
       bar.firstChild.style.width = percent;
@@ -2787,7 +2789,17 @@ const predictPart = (() => {
         schemeDiv(prediction.scheme),
         ...(prediction.balanced ? [h("p", { class: "equation" }, prediction.equation)] : []),
         h("div", { class: "terms" }, h("span", null, `score ${withSign(prediction.score)}:`), ...terms));
-    }));
+    };
+    // With more than one competition, a heading names the molecules of each,
+    // and its predictions follow it.
+    const given = lines(molecules);
+    const blocks = r.competitions.length > 1
+      ? r.competitions.flatMap((competition, index) => [
+          h("h4", { class: "competition" }, `competition ${index + 1}: ${competition.molecules.map((m) => given[m].split(/\s+/)[0]).join(" + ")}`),
+          ...r.predictions.filter((prediction) => prediction.competition === index).map(card),
+        ])
+      : r.predictions.map(card);
+    $("predict-results").replaceChildren(...blocks);
   }
 
   const CONDITIONS = ["heat", "light", "ignition"];

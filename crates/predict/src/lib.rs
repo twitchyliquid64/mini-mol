@@ -18,13 +18,18 @@
 //!
 //! The score of an outcome is an estimate of the log₁₀ of its relative
 //! rate. It is a sum of [`Term`]s, so each prediction states its reasons.
-//! The share of an outcome is `10^score / Σ 10^score` over all outcomes of
-//! the flask.
 //!
-//! The share is not a yield. It is a fraction among the outcomes that the
-//! rules give. A share of 1 means that no other rule applies to the
-//! flask, not that the reaction is complete or that no side reaction
-//! occurs.
+//! Two outcomes compete if they use a common molecule of the flask. A
+//! [`Competition`] is a set of outcomes that this relation joins, directly
+//! or through other outcomes. The share of an outcome is
+//! `10^score / Σ 10^score` over the outcomes of its competition. Two
+//! outcomes in different competitions both happen in full: zinc with
+//! hydrochloric acid, and propane with oxygen, in one flask.
+//!
+//! The share is not a yield. It is a fraction among the outcomes of one
+//! competition. A share of 1 means that no other outcome uses a molecule
+//! of the outcome, not that the reaction is complete or that no side
+//! reaction occurs.
 //!
 //! All rules have one scale. Each term is 0 at a reference site, for
 //! example the nitrogen of propylamine for a nucleophile and the C=O of
@@ -203,7 +208,8 @@ mod steps;
 pub use cost::{PredictedCost, Unpredicted};
 pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
 pub use predict::{
-    Equation, Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
+    Competition, Equation, Flask, PredictOptions, Predicted, Prediction, ReactantReagent,
+    UnmetRule, predict,
 };
 pub use rule::{
     Condition, Generated, Generator, Need, RateModel, Requirements, Rule, RuleError, Template,
