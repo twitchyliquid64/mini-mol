@@ -118,11 +118,19 @@
 //!
 //! # Forces, minimisation and dynamics
 //!
+//! [`HartreeFock::gradient`] returns the analytic gradient of the energy:
+//! its derivative with respect to the position of each nucleus, in hartree
+//! for each bohr. It exists for integrals that implement
+//! [`GradientIntegrals`], as [`GaussianIntegrals`] does. The gradient costs
+//! about as much as the calculation of the energy.
+//!
 //! With the `sim` feature, `HartreeFockPotential` is a `Potential` of
-//! `mm-sim`: the Hartree–Fock energy, and the forces by finite
-//! differences. `mm-sim` can then minimise the energy or run molecular
-//! dynamics with it. This is practical for molecules of a few atoms, in a
-//! small basis set.
+//! `mm-sim`: the Hartree–Fock energy in kcal/mol and the forces in
+//! kcal/mol/Å. `mm-sim` can then minimise the energy or run molecular
+//! dynamics with it. The forces are the analytic gradient. If the options
+//! ask for MP2, the forces are finite differences of the energy, which
+//! take 6N + 1 calculations of the energy for N atoms. That is practical
+//! only for molecules of a few atoms, in a small basis set.
 //!
 //! # Density and orbitals
 //!
@@ -151,6 +159,8 @@
 //! - [`Integrals`] and [`Repulsion`]: the integrals over the basis
 //!   functions. [`GaussianIntegrals`] is the implementation for Gaussian
 //!   functions. [`Calculation::with`] takes any implementation.
+//!   [`GradientIntegrals`] adds the derivatives of the integrals. An
+//!   implementation without it has no [`HartreeFock::gradient`].
 //! - [`Samples`](mm_space::Samples): the destination of the values of a
 //!   field on a lattice. [`Volume`](mm_space::Volume) keeps the values in
 //!   memory and [`CubeFile`] writes them to a file.
@@ -178,9 +188,9 @@
 //!   therefore takes the time and memory of its Cartesian form.
 //! - The only correlation method is MP2. Its time increases as the fifth
 //!   power of the size of the molecule.
-//! - The crate has no analytic forces on the nuclei. The forces of
-//!   `HartreeFockPotential` are finite differences, which take 6N + 1
-//!   calculations of the energy for N atoms.
+//! - The crate has no analytic gradient of the MP2 energy, and no second
+//!   derivatives of any energy. The forces of `HartreeFockPotential` with
+//!   MP2 are finite differences.
 
 mod basis;
 mod calculation;
@@ -209,7 +219,7 @@ pub use integrals::{GradientIntegrals, Integrals, OrbitalIntegrals, Repulsion};
 pub use matrix::Matrix;
 pub use mp2::{Core, Mp2};
 #[cfg(feature = "sim")]
-pub use potential::{FailureReason, HartreeFockPotential, PotentialFailure};
+pub use potential::{FailureReason, Forces, HartreeFockPotential, PotentialFailure};
 pub use scf::{
     HartreeFock, MIN_OVERLAP_EIGENVALUE, Method, MethodChoice, NotComputed, Orbitals, ScfLimits,
     Spin,

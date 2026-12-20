@@ -1,5 +1,5 @@
 //! A potential of `mm-sim` with the Hartree–Fock energy, and the forces
-//! by finite differences.
+//! from the analytic gradient or by finite differences.
 
 use std::num::NonZeroUsize;
 use std::thread;
@@ -10,6 +10,7 @@ use mm_space::{Point3, Vec3};
 use thiserror::Error;
 
 use crate::calculation::{Calculation, CalculationError, HfOptions};
+use crate::mp2::Core;
 use crate::scf::{HartreeFock, NotComputed};
 use crate::system::System;
 use crate::{BOHR_IN_ANGSTROM, HARTREE_IN_KCAL_PER_MOL};
@@ -49,6 +50,7 @@ pub enum PotentialFailure {
     #[error("the calculation at the positions failed")]
     Positions(#[source] FailureReason),
     /// A calculation with `atom` moved for the finite differences failed.
+    /// This occurs only with [`Forces::FiniteDifference`].
     #[error("the calculation with atom {atom} moved failed")]
     Moved {
         /// The atom that moved.
@@ -59,8 +61,39 @@ pub enum PotentialFailure {
     },
 }
 
-/// A [`Potential`] with the Hartree–Fock energy of a molecule, and the
-/// forces by central finite differences.
+/// How a [`HartreeFockPotential`] calculates the forces.
+/// [`HartreeFockPotential::forces`] returns it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Forces {
+    /// The analytic gradient of the Hartree–Fock energy
+    /// ([`HartreeFock::gradient`]). One calculation of the forces is one
+    /// calculation of the energy and one calculation of the gradient.
+    Analytic,
+    /// Central finite differences of the energy. The force on each nucleus
+    /// along each axis is the energy difference between the nucleus moved
+    /// by [`STEP`](HartreeFockPotential::STEP) in the positive and the
+    /// negative direction, divided by the distance between the two
+    /// positions. One calculation of the forces is therefore 6N + 1
+    /// calculations of the energy for N atoms. The calculations of the
+    /// moved nuclei run in parallel on the available processors.
+    FiniteDifference,
+}
+
+/// How a potential calculates the forces, with the energy that each method
+/// can differentiate. The analytic gradient is that of the Hartree–Fock
+/// energy only, so only the finite differences have an MP2 setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Analytic,
+    FiniteDifference {
+        /// The electrons for the MP2 correlation energy, or `None` for no
+        /// MP2.
+        mp2: Option<Core>,
+    },
+}
+
+/// A [`Potential`] with the Hartree–Fock energy of a molecule and the
+/// forces on its nuclei.
 ///
 /// The energy is the total energy of [`calculate`](crate::calculate), with
 /// the MP2 correlation energy if the options ask for it, in kcal/mol. The
@@ -68,24 +101,40 @@ pub enum PotentialFailure {
 /// apart, so the energy is a large negative number. Only differences of
 /// energy have a meaning for a simulation.
 ///
-/// The force on each nucleus along each axis is the energy difference
-/// between the nucleus moved by [`STEP`](Self::STEP) in the positive and the
-/// negative
-/// direction, divided by the distance between the two positions. One
-/// calculation of the forces is therefore 6N + 1 calculations of the
-/// energy for N atoms. The calculations of the moved nuclei run in
-/// parallel on the available processors.
+/// # Forces
+///
+/// [`new`](Self::new) selects how the potential calculates the forces
+/// ([`Forces`]):
+///
+/// - Without MP2, the forces are the analytic gradient of the energy
+///   ([`Forces::Analytic`]). One call costs one calculation of the energy
+///   and one gradient. The error of the forces is proportional to the
+///   [residual](crate::ScfLimits::residual) of the limits. With the default
+///   limits it is about 10⁻³ kcal/mol/Å.
+/// - With MP2, the forces are central finite differences of the energy
+///   ([`Forces::FiniteDifference`]), because the crate has no analytic
+///   gradient of the MP2 energy. One call costs 6N + 1 calculations of the
+///   energy for N atoms.
+///
+/// [`with_finite_differences`](Self::with_finite_differences) makes a
+/// potential with finite differences for any options. Use it to check the
+/// analytic forces.
+///
+/// # The start of each calculation
 ///
 /// [`new`](Self::new) calculates the result at the positions of the
 /// [`System`]. Each later calculation starts from the density of an
-/// earlier result ([`Calculation::run_from`]): the calculation at the
+/// earlier result ([`Calculation::run_from`]). The calculation at the
 /// positions of a call starts from the result of the previous call, or
-/// from the result of `new` for the first call, and the calculations of
-/// the moved nuclei start from the result at the positions of the call. The iteration then takes few rounds, and all
+/// from the result of `new` for the first call. The calculations of the
+/// moved nuclei of the finite differences start from the result at the
+/// positions of the call. The iteration then takes few rounds, and all
 /// calculations stay on the same solution. Only the calculation at the
 /// positions of a call uses the stability analysis of the unrestricted
 /// method. It finds, for example, the point where a stretched bond
 /// separates into two radicals.
+///
+/// # Errors
 ///
 /// If any calculation of a call fails or does not converge, the call
 /// returns a [`PotentialFailure`] with the first calculation that failed
@@ -93,7 +142,7 @@ pub enum PotentialFailure {
 /// the error.
 ///
 /// ```
-/// use mm_qm::{HartreeFockPotential, HfOptions, System};
+/// use mm_qm::{Forces, HartreeFockPotential, HfOptions, System};
 /// use mm_sim::{Limits, minimise};
 /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
 ///
@@ -103,6 +152,7 @@ pub enum PotentialFailure {
 ///
 /// let system = System::new(water.all_atom()).unwrap();
 /// let mut potential = HartreeFockPotential::new(system, &HfOptions::default()).unwrap();
+/// assert_eq!(potential.forces(), Forces::Analytic);
 /// let limits = Limits { force: 0.1, ..Limits::default() };
 /// let minimised = minimise(&mut potential, water.positions(), limits).unwrap();
 /// assert!(minimised.converged);
@@ -113,7 +163,10 @@ pub enum PotentialFailure {
 #[derive(Debug, Clone)]
 pub struct HartreeFockPotential {
     system: System,
+    /// The options of each calculation, without the MP2 setting. `mode`
+    /// has it.
     options: HfOptions,
+    mode: Mode,
     /// The result at the positions of the last call, or of `new` before
     /// the first call. It is the start of the next call.
     last: Option<HartreeFock>,
@@ -135,19 +188,81 @@ impl HartreeFockPotential {
     /// the first call, and [`last`](Self::last) returns it until the first
     /// call.
     ///
+    /// The forces are analytic if the options do not ask for MP2, and
+    /// finite differences if they do ([`forces`](Self::forces)).
+    ///
     /// # Errors
     ///
     /// Returns a [`CalculationError`] if the calculation at the positions
     /// of `system` fails, for example with [`NotComputed::NoBasis`] if the
     /// basis set does not cover an element.
     pub fn new(system: System, options: &HfOptions) -> Result<Self, CalculationError> {
-        let last = Calculation::new(system.clone(), options)?
+        let mode = match options.mp2 {
+            None => Mode::Analytic,
+            Some(core) => Mode::FiniteDifference { mp2: Some(core) },
+        };
+        Self::with_mode(system, options, mode)
+    }
+
+    /// Makes the potential of `system` with `options` and the forces by
+    /// finite differences ([`Forces::FiniteDifference`]), with or without
+    /// MP2. It is the same as [`new`](Self::new) in all other respects.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`CalculationError`] in the same cases as
+    /// [`new`](Self::new).
+    pub fn with_finite_differences(
+        system: System,
+        options: &HfOptions,
+    ) -> Result<Self, CalculationError> {
+        Self::with_mode(system, options, Mode::FiniteDifference { mp2: options.mp2 })
+    }
+
+    /// Makes the potential of `system` with the settings of `options`
+    /// other than MP2, and with `mode`.
+    fn with_mode(
+        system: System,
+        options: &HfOptions,
+        mode: Mode,
+    ) -> Result<Self, CalculationError> {
+        let mut potential = HartreeFockPotential {
+            system,
+            options: HfOptions {
+                mp2: None,
+                ..options.clone()
+            },
+            mode,
+            last: None,
+        };
+        let last = potential
+            .calculation(potential.system.clone())?
             .run()?
             .hartree_fock;
-        Ok(HartreeFockPotential {
-            system,
-            options: options.clone(),
-            last: Some(last),
+        potential.last = Some(last);
+        Ok(potential)
+    }
+
+    /// Returns how the potential calculates the forces.
+    pub fn forces(&self) -> Forces {
+        match self.mode {
+            Mode::Analytic => Forces::Analytic,
+            Mode::FiniteDifference { .. } => Forces::FiniteDifference,
+        }
+    }
+
+    /// Returns the calculation of `system` with the options and the MP2
+    /// setting of the potential.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotComputed::NoBasis`] if the basis set does not cover an
+    /// element.
+    fn calculation(&self, system: System) -> Result<Calculation, NotComputed> {
+        let calculation = Calculation::new(system, &self.options)?;
+        Ok(match self.mode {
+            Mode::FiniteDifference { mp2: Some(core) } => calculation.with_mp2(core),
+            Mode::Analytic | Mode::FiniteDifference { mp2: None } => calculation,
         })
     }
 
@@ -176,8 +291,7 @@ impl HartreeFockPotential {
         instabilities: usize,
     ) -> Result<(HartreeFock, f64), FailureReason> {
         let system = self.system.with_positions(positions)?;
-        let calculation =
-            Calculation::new(system, &self.options)?.with_instabilities(instabilities);
+        let calculation = self.calculation(system)?.with_instabilities(instabilities);
         let found = match start {
             Some(start) => calculation.run_from(start),
             None => calculation.run(),
@@ -231,6 +345,73 @@ impl Displacement {
     }
 }
 
+impl HartreeFockPotential {
+    /// Returns the derivative of the energy with respect to the position
+    /// of each nucleus by central finite differences, in hartree for each
+    /// ångström. `centre` is the result at `positions`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PotentialFailure::Moved`] for the first calculation with a
+    /// moved nucleus that failed.
+    fn gradient_by_differences(
+        &self,
+        positions: &[Point3],
+        centre: &HartreeFock,
+    ) -> Result<Vec<Vec3>, PotentialFailure> {
+        // The energies with each atom moved in the positive and the
+        // negative direction along each axis, in the order of
+        // `displacements`.
+        let displacements: Vec<Displacement> = (0..positions.len())
+            .flat_map(|atom| {
+                (0..3)
+                    .flat_map(move |axis| [1.0, -1.0].map(|sign| Displacement { atom, axis, sign }))
+            })
+            .collect();
+        let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        let chunk = displacements.len().div_ceil(threads).max(1);
+        let energies: Vec<Result<f64, FailureReason>> = thread::scope(|scope| {
+            let handles: Vec<_> = displacements
+                .chunks(chunk)
+                .map(|part| {
+                    scope.spawn(move || {
+                        part.iter()
+                            .map(|d| self.moved_energy(&d.apply(positions), centre))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|handle| handle.join().expect("a calculation does not panic"))
+                .collect()
+        });
+
+        // The energies in the order of `displacements`, or the first failed
+        // calculation with the atom that moved.
+        let atom_ids = self.system.atom_ids();
+        let values: Vec<f64> = displacements
+            .iter()
+            .zip(energies)
+            .map(|(d, energy)| {
+                energy.map_err(|reason| PotentialFailure::Moved {
+                    atom: atom_ids[d.atom],
+                    reason,
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        // Each atom has six energies: +x, −x, +y, −y, +z, −z. Each pair is
+        // the energy with the atom moved in the positive and the negative
+        // direction along one axis.
+        let slope = |plus: f64, minus: f64| (plus - minus) / (2.0 * HartreeFockPotential::STEP);
+        let (sixes, _) = values.as_chunks::<6>();
+        Ok(sixes
+            .iter()
+            .map(|&[xp, xm, yp, ym, zp, zm]| Vec3::new(slope(xp, xm), slope(yp, ym), slope(zp, zm)))
+            .collect())
+    }
+}
+
 impl Potential for HartreeFockPotential {
     type Error = PotentialFailure;
 
@@ -250,59 +431,20 @@ impl Potential for HartreeFockPotential {
             .calculate(positions, self.last.as_ref(), instabilities)
             .inspect_err(|_| self.last = None)
             .map_err(PotentialFailure::Positions)?;
-
-        // The energies with each atom moved in the positive and the
-        // negative direction along each axis, in the order of
-        // `displacements`.
-        let displacements: Vec<Displacement> = (0..positions.len())
-            .flat_map(|atom| {
-                (0..3)
-                    .flat_map(move |axis| [1.0, -1.0].map(|sign| Displacement { atom, axis, sign }))
-            })
-            .collect();
-        let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
-        let chunk = displacements.len().div_ceil(threads).max(1);
-        let this = &*self;
-        let centre_ref = &centre;
-        let energies: Vec<Result<f64, FailureReason>> = thread::scope(|scope| {
-            let handles: Vec<_> = displacements
-                .chunks(chunk)
-                .map(|part| {
-                    scope.spawn(move || {
-                        part.iter()
-                            .map(|d| this.moved_energy(&d.apply(positions), centre_ref))
-                            .collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            handles
+        // The derivative of the energy with respect to the position of
+        // each nucleus, in hartree for each ångström.
+        let gradient = match self.mode {
+            Mode::Analytic => Ok(centre
+                .gradient()
                 .into_iter()
-                .flat_map(|handle| handle.join().expect("a calculation does not panic"))
-                .collect()
-        });
-
+                .map(|slope| slope * (1.0 / BOHR_IN_ANGSTROM))
+                .collect()),
+            Mode::FiniteDifference { .. } => self.gradient_by_differences(positions, &centre),
+        };
         self.last = Some(centre);
-        // The energies in the order of `displacements`, or the first failed
-        // calculation with the atom that moved.
-        let atom_ids = self.system.atom_ids();
-        let values: Vec<f64> = displacements
-            .iter()
-            .zip(energies)
-            .map(|(d, energy)| {
-                energy.map_err(|reason| PotentialFailure::Moved {
-                    atom: atom_ids[d.atom],
-                    reason,
-                })
-            })
-            .collect::<Result<_, _>>()?;
-        // Each atom has six energies: +x, −x, +y, −y, +z, −z. Each pair is
-        // the energy with the atom moved in the positive and the negative
-        // direction along one axis.
-        let slope = |plus: f64, minus: f64| -(plus - minus) / (2.0 * HartreeFockPotential::STEP);
-        let (sixes, _) = values.as_chunks::<6>();
-        for (force, &[xp, xm, yp, ym, zp, zm]) in forces.iter_mut().zip(sixes) {
-            let gradient = Vec3::new(slope(xp, xm), slope(yp, ym), slope(zp, zm));
-            *force += gradient * HARTREE_IN_KCAL_PER_MOL;
+        // The force is the negative of the gradient.
+        for (force, slope) in forces.iter_mut().zip(gradient?) {
+            *force -= slope * HARTREE_IN_KCAL_PER_MOL;
         }
         Ok(energy * HARTREE_IN_KCAL_PER_MOL)
     }

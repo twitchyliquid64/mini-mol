@@ -3,8 +3,8 @@
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    CalculationError, FailureReason, HARTREE_IN_KCAL_PER_MOL, HartreeFockPotential, HfOptions,
-    MethodChoice, NotComputed, PotentialFailure, System, calculate,
+    CalculationError, Core, FailureReason, Forces, HARTREE_IN_KCAL_PER_MOL, HartreeFockPotential,
+    HfOptions, MethodChoice, NotComputed, PotentialFailure, System, calculate,
 };
 use mm_sim::{Dynamics, Integrator, Limits, Potential, VelocityVerlet, minimise};
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
@@ -251,4 +251,118 @@ fn the_potential_calculates_the_result_at_the_positions_of_the_system() {
         FailureReason::from(calculate(system_of_water(), &options).unwrap_err()),
         FailureReason::NotConverged { rounds: 2 }
     );
+}
+
+#[test]
+fn the_forces_are_analytic_without_mp2_and_finite_differences_with_mp2() {
+    let options = HfOptions::default();
+    let analytic = HartreeFockPotential::new(system_of_water(), &options).unwrap();
+    assert_eq!(analytic.forces(), Forces::Analytic);
+    let differences =
+        HartreeFockPotential::with_finite_differences(system_of_water(), &options).unwrap();
+    assert_eq!(differences.forces(), Forces::FiniteDifference);
+    let mp2 = HfOptions {
+        mp2: Some(Core::Frozen),
+        ..HfOptions::default()
+    };
+    let correlated = HartreeFockPotential::new(system_of_water(), &mp2).unwrap();
+    assert_eq!(correlated.forces(), Forces::FiniteDifference);
+}
+
+#[test]
+fn the_analytic_forces_agree_with_the_finite_differences() {
+    let positions = water_positions();
+    for method in [MethodChoice::Automatic, MethodChoice::Unrestricted] {
+        let options = HfOptions {
+            method,
+            ..HfOptions::default()
+        };
+        let mut analytic = HartreeFockPotential::new(system_of_water(), &options).unwrap();
+        let mut differences =
+            HartreeFockPotential::with_finite_differences(system_of_water(), &options).unwrap();
+        let (energy, forces) = energy_and_forces(&mut analytic, positions.as_slice()).unwrap();
+        let (expected_energy, expected) =
+            energy_and_forces(&mut differences, positions.as_slice()).unwrap();
+        assert_eq!(energy, expected_energy);
+        // Each method has an error of about 10⁻³ kcal/mol/Å with the
+        // default limits.
+        let error = forces
+            .iter()
+            .zip(&expected)
+            .map(|(&found, &expected)| (found - expected).length())
+            .fold(0.0, f64::max);
+        println!("{method:?}: the largest difference is {error:e} kcal/mol/Å");
+        assert!(error < 5e-3, "{method:?}: {error}");
+        assert!(forces.iter().all(|force| force.length() > 1.0));
+    }
+}
+
+#[test]
+fn the_forces_with_mp2_are_the_slope_of_the_energy_with_mp2() {
+    let hydrogen = molecule(&[Element::Hydrogen; 2]);
+    let start = pair(0.8);
+    let all_atom = AllAtom::new(Conformer::new(&hydrogen, &start).unwrap()).unwrap();
+    let system = System::new(all_atom).unwrap();
+    let options = HfOptions {
+        mp2: Some(Core::All),
+        ..HfOptions::default()
+    };
+    let mut potential = HartreeFockPotential::new(system.clone(), &options).unwrap();
+    let (energy, forces) = energy_and_forces(&mut potential, start.as_slice()).unwrap();
+    let found = calculate(system, &options).unwrap();
+    assert!(found.mp2.is_some());
+    assert!((energy - found.energy() * HARTREE_IN_KCAL_PER_MOL).abs() < 1e-5);
+
+    // The energy difference between two bond lengths 2 × 10⁻⁴ Å apart.
+    let energy_at = |potential: &mut HartreeFockPotential, distance: f64| {
+        energy_and_forces(potential, pair(distance).as_slice())
+            .unwrap()
+            .0
+    };
+    let slope = (energy_at(&mut potential, 0.8001) - energy_at(&mut potential, 0.7999)) / 2e-4;
+    assert!(
+        (forces[1].x + slope).abs() < 1e-2,
+        "{} and {slope}",
+        forces[1].x
+    );
+    assert!((forces[0].x - slope).abs() < 1e-2);
+    assert!(slope.abs() > 10.0);
+}
+
+/// Returns the largest change of the total energy and the largest kinetic
+/// energy, in kcal/mol, of water in `steps` steps of velocity Verlet with
+/// a time step of `femtoseconds`. The atoms start at rest at
+/// [`water_positions`], 0.02 Å and 0.04 Å from the bond lengths of the
+/// minimum, so the bonds vibrate.
+fn drift_of_water(steps: usize, femtoseconds: f64) -> (f64, f64) {
+    let (water, positions) = (water(), water_positions());
+    let all_atom = AllAtom::new(Conformer::new(&water, &positions).unwrap()).unwrap();
+    let system = System::new(all_atom).unwrap();
+    let potential = HartreeFockPotential::new(system, &HfOptions::default()).unwrap();
+    let mut dynamics = Dynamics::new(potential, all_atom).unwrap();
+    let initial = dynamics.total_energy();
+    (0..steps).fold((0.0_f64, 0.0_f64), |(drift, kinetic), _| {
+        VelocityVerlet.step(&mut dynamics, femtoseconds).unwrap();
+        (
+            drift.max((dynamics.total_energy() - initial).abs()),
+            kinetic.max(dynamics.kinetic_energy()),
+        )
+    })
+}
+
+#[test]
+fn velocity_verlet_conserves_the_total_energy_of_water() {
+    // 40 fs are about four periods of the O–H stretch.
+    let (coarse, kinetic) = drift_of_water(200, 0.2);
+    let (fine, _) = drift_of_water(400, 0.1);
+    println!("the largest changes are {coarse:e} and {fine:e} kcal/mol of {kinetic}");
+    // The atoms move: the kinetic energy reaches more than 1 kcal/mol.
+    assert!(kinetic > 1.0, "{kinetic}");
+    // The limit of the change of the total energy is 0.02 kcal/mol for a
+    // time step of 0.2 fs.
+    assert!(coarse < 0.02, "{coarse}");
+    // The error of velocity Verlet is proportional to the square of the
+    // time step. If the forces were not the slope of the energy, the
+    // change would not decrease with the time step.
+    assert!(fine < coarse / 3.0, "{fine} and {coarse}");
 }
