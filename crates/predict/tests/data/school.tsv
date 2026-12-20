@@ -78,3 +78,15 @@ Friedel–Crafts alkylation	c1ccccc1 CCl	Cl[Al](Cl)Cl	-	Cc1ccccc1	benzene and ch
 Friedel–Crafts acylation	c1ccccc1 CC(=O)Cl	Cl[Al](Cl)Cl	-	CC(=O)c1ccccc1	benzene and ethanoyl chloride with aluminium chloride
 nitro reduction	O=[N+]([O-])c1ccccc1	[H][H]	-	Nc1ccccc1	nitrobenzene is reduced to phenylamine
 aromatic chlorination	c1ccccc1 ClCl	Cl[Al](Cl)Cl	-	Clc1ccccc1	benzene and chlorine with a halogen carrier
+# Rules that were added on 2026-12-20.
+SN1 substitution	CC(C)(C)Br O	-	-	CC(C)(C)O	a tertiary bromide and water give the alcohol through a carbocation
+SN1 substitution	CC(C)(C)Cl CO	-	-	COC(C)(C)C	a tertiary chloride and methanol give the ether
+Grignard addition to an ester	CC(=O)OCC C[Mg]Br	-	-	CC(C)=O	a Grignard reagent and an ester give a ketone, which reacts again
+protonation of a Grignard reagent	CC(=O)O CC[Mg]Br	-	-	CC	an acid destroys a Grignard reagent
+protonation of a Grignard reagent	O CC[Mg]Br	-	-	CC	water destroys a Grignard reagent
+protonation of a Grignard reagent	CC(=O)CCO C[Mg]Br	-	-	C	the O–H of a hydroxy ketone reacts before its C=O
+aromatic bromination of an activated ring	c1cc[nH]c1 BrBr	-	-	Brc1ccc[nH]1	pyrrole reacts with bromine with no catalyst, at the carbon next to the nitrogen
+aromatic bromination of an activated ring	c1ccsc1 BrBr	-	-	Brc1cccs1	thiophene reacts at the carbon next to the sulfur
+SN2 substitution	CCBr [Na+].[I-]	-	-	CCI	an iodide ion substitutes a bromide (the Finkelstein reaction)
+-	CCI [Na+].[Br-]	-	-	-	a bromide ion does not substitute an iodide
+SN2 substitution	CCOS(=O)(=O)c1ccc(C)cc1 [Na+].[C-]#N	-	-	CCC#N	a tosylate is a leaving group

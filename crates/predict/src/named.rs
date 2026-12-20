@@ -214,7 +214,9 @@ macro_rules! hydroxy {
 
 /// The recursive SMARTS of an aromatic carbon in a ring with a strong
 /// donor: an OH, an O⁻, an alkoxy group or an amino group that is not an
-/// amide. Such a ring reacts with bromine with no Lewis acid. The carbon
+/// amide, or a carbon of a five-membered ring with one nitrogen that has
+/// three bonds, one oxygen or one sulfur, as in pyrrole, furan, thiophene
+/// and indole. Such a ring reacts with bromine with no Lewis acid. The carbon
 /// can be ortho, meta or para to the donor. The score of the outcome
 /// orders the positions.
 macro_rules! activated {
@@ -226,7 +228,7 @@ macro_rules! activated {
             donor!(),
             "):a:a:a1),$(c1:a:a:a(-",
             donor!(),
-            "):a:a1)"
+            "):a:a1),$(c1[nX3,o,s]ccc1),$(c1c[nX3,o,s]cc1)"
         )
     };
 }
@@ -1073,5 +1075,66 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         centres: &[],
         reagents: &[],
         conditions: "Et2O, then H3O+",
+    },
+    NamedReaction {
+        name: "SN1 substitution",
+        forward: "[CX4;H0,H1;!$(C([Cl,Br,I])[F,Cl,Br,I]):1][Cl,Br,I,$([OX2]S(=O)(=O)[#6]):3]\
+                  .[OX2;H1,H2;$([OH2]),$([OH][CX4]):2]>>[C:1]-[O:2].[*:3]",
+        retro: None,
+        needs: &[],
+        needs_conditions: &[],
+        rate: RateModel::Ionisation { carbon: 1 },
+        // tert-Butyl bromide in 80% ethanol at 25 °C: 3.6 × 10⁻⁴ s⁻¹.
+        reference_rate: -0.5,
+        log_k: None,
+        centres: &[(1, CentreChange::Removed)],
+        reagents: &[],
+        conditions: "H2O or ROH, rt",
+    },
+    NamedReaction {
+        name: "Grignard addition to an ester",
+        forward: "[#6:3][CX3:1](=[O:2])[OX2:6][#6:7].[#6:4][Mg:5]\
+                  >>[#6:3][C:1](=[O:2])[#6:4].[#6:7][O:6][Mg:5]",
+        retro: None,
+        needs: &[],
+        needs_conditions: &[],
+        rate: RateModel::Unscored,
+        // An ester reacts with a Grignard reagent about 100 times more slowly
+        // than a ketone. The ketone that forms therefore reacts again.
+        reference_rate: 3.0,
+        log_k: None,
+        centres: &[],
+        reagents: &[],
+        conditions: "Et2O",
+    },
+    NamedReaction {
+        name: "protonation of a Grignard reagent",
+        forward: "[#6:1][Mg:2].[O,S;X2;!H0:3]>>[#6:1].[*:3][Mg:2]",
+        retro: None,
+        needs: &[],
+        needs_conditions: &[],
+        rate: RateModel::Unscored,
+        // The transfer of a hydrogen ion from an O–H to the carbon of a
+        // Grignard reagent is faster than each other reaction of the reagent.
+        // The value is above the values of the other rules and below the
+        // term of a reaction of ions in water. It is not a measured rate.
+        reference_rate: 6.5,
+        log_k: None,
+        centres: &[],
+        reagents: &[],
+        conditions: "Et2O",
+    },
+    NamedReaction {
+        name: "1,4-addition of HX to a diene",
+        forward: "[C:1]=[C:2]-[C:3]=[C:4].[Cl,Br,I;H1:5]>>[C:1]-[C:2]=[C:3]-[C:4]-[*:5]",
+        retro: None,
+        needs: &[],
+        needs_conditions: &[],
+        rate: RateModel::Addition { carbon: 1 },
+        reference_rate: 0.0,
+        log_k: None,
+        centres: &[],
+        reagents: &[],
+        conditions: "CH2Cl2, 40 °C",
     },
 ];

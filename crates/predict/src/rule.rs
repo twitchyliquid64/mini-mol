@@ -350,6 +350,15 @@ pub enum RateModel {
         /// The class of the β carbon that loses the hydrogen.
         beta: u32,
     },
+    /// A substitution through a carbocation (SN1): the leaving group
+    /// leaves from the carbon first, and the nucleophile bonds to the
+    /// carbocation. The terms are the stability of the carbocation and the
+    /// leaving group. The nucleophile has no term, because it is not in
+    /// the slow step.
+    Ionisation {
+        /// The class of the carbon that the leaving group leaves from.
+        carbon: u32,
+    },
     /// A halogen atom replaces a hydrogen of a saturated carbon by a
     /// radical chain. The terms are the stability of the radical and the
     /// number of hydrogens on the carbon. The rule needs
@@ -398,6 +407,7 @@ impl RateModel {
             RateModel::Dehydration { carbon, beta } => vec![carbon, beta],
             RateModel::RadicalSubstitution { carbon, halogen } => vec![carbon, halogen],
             RateModel::Addition { carbon }
+            | RateModel::Ionisation { carbon }
             | RateModel::AromaticSubstitution { carbon }
             | RateModel::CrossCoupling { carbon }
             | RateModel::Reduction { carbon } => vec![carbon],

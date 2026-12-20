@@ -120,8 +120,10 @@ pub enum Factor {
     /// deprotection and a Fischer esterification come first in a heated
     /// flask with a strong acid.
     Slow,
-    /// The stability of the carbocation that forms when the OH of an
-    /// alcohol leaves (E1). A tertiary carbocation has the term −2.
+    /// The stability of the carbocation that forms when a group leaves.
+    /// In the dehydration of an alcohol (E1), a tertiary carbocation has
+    /// the term −2. In an SN1 substitution, the term is relative to a
+    /// tertiary alkyl carbocation, which has the term 0.
     Carbocation,
     /// The stability of the radical that forms in a radical halogenation,
     /// relative to a primary radical, for the halogen of the reaction. An
@@ -447,6 +449,22 @@ pub(crate) fn terms(
                     dehydration_alkene_term(molecule, carbon.atom, beta.atom),
                 ),
             ]
+        }
+        RateModel::Ionisation { carbon } => {
+            let found = at(carbon);
+            let facts = perceived.facts(found);
+            let saturated = facts.carbons[found.atom].and_then(Carbon::saturated);
+            [
+                Some(term(Factor::Carbocation, ionisation_term(saturated))),
+                facts
+                    .leaving
+                    .iter()
+                    .find(|group| group.carbon == found.atom)
+                    .map(|group| term(Factor::LeavingGroup, leaving_term(group))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect()
         }
         RateModel::RadicalSubstitution { carbon, halogen } => {
             let (carbon, halogen) = (at(carbon), at(halogen));
@@ -1184,6 +1202,40 @@ fn carbocation_term(substitution: Option<Substitution>) -> f64 {
         Some(Substitution::Tertiary | Substitution::Quaternary) => -2.0,
         Some(Substitution::Secondary) => -6.0,
         Some(Substitution::Primary | Substitution::Methyl) | None => -8.0,
+    }
+}
+
+/// Returns the carbocation term of an SN1 substitution at the carbon
+/// `saturated`, relative to a tertiary alkyl carbon:
+///
+/// | Carbon | Term |
+/// |---|---|
+/// | tertiary, and allylic or benzylic | +1.5 |
+/// | tertiary | 0 |
+/// | secondary, and allylic or benzylic | −1.5 |
+/// | secondary | −5 |
+/// | primary, and allylic or benzylic | −4 |
+/// | primary or methyl | −9 |
+///
+/// The values follow the relative rates of solvolysis: 2-bromopropane
+/// reacts about 10⁵ times more slowly than tert-butyl bromide, and a
+/// phenyl group on the carbon is worth about one alkyl group. They are
+/// orders of magnitude, and they are not fitted.
+fn ionisation_term(saturated: Option<Saturated>) -> f64 {
+    let conjugated = saturated.is_some_and(|saturated| {
+        saturated.adjacent.contains(Adjacent::ALLYLIC)
+            || saturated.adjacent.contains(Adjacent::BENZYLIC)
+    });
+    match (
+        saturated.map(|saturated| saturated.substitution),
+        conjugated,
+    ) {
+        (Some(Substitution::Tertiary | Substitution::Quaternary), true) => 1.5,
+        (Some(Substitution::Tertiary | Substitution::Quaternary), false) => 0.0,
+        (Some(Substitution::Secondary), true) => -1.5,
+        (Some(Substitution::Secondary), false) => -5.0,
+        (Some(Substitution::Primary), true) => -4.0,
+        (Some(Substitution::Primary | Substitution::Methyl) | None, _) => -9.0,
     }
 }
 
