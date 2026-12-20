@@ -23,7 +23,7 @@ pub struct RxnArgs {
 }
 
 /// The text of `mm rxn predict --help` after the list of the rules.
-const PREDICT_ABOUT: &str = "A proton transfer from an acid to a base of another molecule is also a rule. It runs only if the base is stronger than the conjugate base of the acid. It is a fast equilibrium, so it comes after the other rules and is first only when no other rule applies.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, a strong acid for a Boc deprotection, a coupling agent such as EDC or HATU for an amide coupling, a palladium catalyst and a base for a cross-coupling, or a Lewis acid such as FeBr3 for the bromination of benzene. A ring with an OH, an alkoxy or an amino group reacts with bromine with no catalyst. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A rule that needs heat or light runs only with --heat or --light: the alcohol dehydration and the hydrolysis of a nitrile or an amide need heat, and the radical halogenation needs light. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, if a molecule is the reagent that a rule needs, or if there are no predictions and a rule needs a reagent or a condition.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. The share is 10^score divided by the sum over all predictions. It is not a yield: a share of 1 means that no other rule applies. Predictions with a share below --min-share are not printed.\n\n   \
+const PREDICT_ABOUT: &str = "A proton transfer from an acid to a base of another molecule is also a rule. It runs only if the base is stronger than the conjugate base of the acid. It is a fast equilibrium, so it comes after the other rules and is first only when no other rule applies.\n\nThe molecules can be in any order, and each can react with any other. A rule runs only if the reagents have the roles that it needs: for example a hydride donor for a reduction, a strong acid for a Boc deprotection, a coupling agent such as EDC or HATU for an amide coupling, a palladium catalyst and a base for a cross-coupling, or a Lewis acid such as FeBr3 for the bromination of benzene. A ring with an OH, an alkoxy or an amino group reacts with bromine with no catalyst. Give a reactant that the reaction consumes, such as HBr, Br2 or an alkoxide, as a molecule and not with --reagent. A rule that needs heat, light or ignition runs only with --heat, --light or --ignite: the alcohol dehydration and the hydrolysis of a nitrile or an amide need heat, and the radical halogenation needs light. A note follows the predictions if a reagent has no role, if a rule consumes a reagent, if a molecule is the reagent that a rule needs, or if there are no predictions and a rule needs a reagent or a condition.\n\nEach prediction gives its share, the rule and the products, and below them the terms of its score. The score estimates the log10 of the rate relative to the reaction of the same rule on reference sites (for example propylamine as the nucleophile). The scores of all rules are on one scale: the reference reactions of all rules count as equally fast. A rule with no model of its rate has the term \"no rate model\" and the score 0. The share is 10^score divided by the sum over all predictions. It is not a yield: a share of 1 means that no other rule applies. Predictions with a share below --min-share are not printed.\n\n   \
                       mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'\n   \
                       mm rxn predict 'CCOC(=O)CCC(C)=O' --reagent '[BH4-].[Na+]'\n   \
                       mm rxn predict 'COc1ccccc1' 'BrBr' --reagent 'Br[Fe](Br)Br'";
@@ -105,6 +105,9 @@ struct PredictArgs {
     /// Irradiate the flask with light, for example ultraviolet light
     #[arg(long)]
     light: bool,
+    /// Ignite the mixture with a flame or a spark, for a combustion
+    #[arg(long)]
+    ignite: bool,
     /// The smallest share of a prediction to print, from 0 to 1
     #[arg(long, default_value_t = PredictOptions::default().min_share)]
     min_share: Share,
@@ -248,15 +251,28 @@ fn predicted(args: &PredictArgs) -> Result<String, String> {
             .collect::<Result<Vec<CheckedMolecule>, String>>()
     };
     let (molecules, reagent_molecules) = (read(&args.molecules)?, read(&args.reagents)?);
-    let conditions = [(args.heat, Condition::Heat), (args.light, Condition::Light)]
-        .into_iter()
-        .filter_map(|(given, condition)| given.then_some(condition));
+    let conditions = [
+        (args.heat, Condition::Heat),
+        (args.light, Condition::Light),
+        (args.ignite, Condition::Ignition),
+    ]
+    .into_iter()
+    .filter_map(|(given, condition)| given.then_some(condition));
     let flask = Flask::new(&molecules, &reagent_molecules).meeting(conditions);
     let options = PredictOptions {
         min_share: args.min_share,
     };
     let found = predict(&flask, RuleSet::standard(), options);
     Ok(describe_predictions(&found.predictions) + &notes(&found, &args.molecules, &args.reagents))
+}
+
+/// Returns the flag of `mm predict` that gives the flask `condition`.
+const fn flag(condition: Condition) -> &'static str {
+    match condition {
+        Condition::Heat => "--heat",
+        Condition::Light => "--light",
+        Condition::Ignition => "--ignite",
+    }
 }
 
 /// Returns one line for each reagent with no role, for each reagent that
@@ -311,7 +327,7 @@ fn notes(found: &Predicted, inputs: &[String], reagents: &[String]) -> String {
         .filter(|unmet| !unmet.conditions.is_empty() && found.is_empty())
         .map(|unmet| {
             let names: Vec<&str> = unmet.conditions.iter().map(|c| c.name()).collect();
-            let flags: Vec<String> = names.iter().map(|name| format!("--{name}")).collect();
+            let flags: Vec<&str> = unmet.conditions.iter().map(|&c| flag(c)).collect();
             format!(
                 "note: {} needs {}. Add {}\n",
                 unmet.rule,
@@ -481,6 +497,7 @@ mod tests {
             reagents: reagents.to_vec(),
             heat: false,
             light: false,
+            ignite: false,
             min_share,
         }
     }

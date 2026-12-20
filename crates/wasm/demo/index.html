@@ -567,6 +567,7 @@
         <div>
           <label><input type="checkbox" id="predict-heat"> heat</label>
           <label><input type="checkbox" id="predict-light"> light</label>
+          <label><input type="checkbox" id="predict-ignition"> ignition</label>
           <button class="chip" type="button" id="predict-go">predict</button>
         </div>
       </div>
@@ -2774,7 +2775,7 @@ const predictPart = (() => {
     }));
   }
 
-  const CONDITIONS = ["heat", "light"];
+  const CONDITIONS = ["heat", "light", "ignition"];
   const run = () => start(
     $("predict-molecules").value,
     $("predict-reagents").value,

@@ -90,11 +90,11 @@
 //! # Conditions
 //!
 //! A [`Flask`] has the [`Conditions`](mm_react::Conditions) of
-//! [`mm_react`]: the solvent, the temperature and light. A rule can need a
-//! [`Condition`]: heat or light. A condition is a gate and not a term of
-//! the score: a rule that needs it does not run without it. A radical
-//! halogenation needs light. An alcohol dehydration and the hydrolysis of
-//! a nitrile or an amide need heat. A rule that needs a condition that the
+//! [`mm_react`]: the solvent, the temperature, light and ignition. A rule
+//! can need a [`Condition`]: heat, light or ignition. A condition is a
+//! gate and not a term of the score: a rule that needs it does not run
+//! without it. A radical halogenation needs light. An alcohol dehydration
+//! and the hydrolysis of a nitrile or an amide need heat. A rule that needs a condition that the
 //! flask does not meet is in [`Predicted::unmet`].
 //!
 //! # Reagents

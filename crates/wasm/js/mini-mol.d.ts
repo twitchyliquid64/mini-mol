@@ -49,8 +49,8 @@ export class MiniMol {
     options?: {
       /** The SMILES of the reagents. */
       reagents?: string[];
-      /** The conditions of the flask. A rule that needs heat or light runs only with it. */
-      conditions?: ("heat" | "light")[];
+      /** The conditions of the flask. A rule that needs heat, light or ignition runs only with it. */
+      conditions?: ("heat" | "light" | "ignition")[];
       /** The smallest share of a prediction to return. 0.01 if not given. */
       minShare?: number;
     },
@@ -627,7 +627,7 @@ export interface Predicted {
   unmet: {
     rule: string;
     needs: string[];
-    conditions: ("heat" | "light")[];
+    conditions: ("heat" | "light" | "ignition")[];
     asReagents: number[];
   }[];
   /**

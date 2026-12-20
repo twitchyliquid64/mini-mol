@@ -409,7 +409,9 @@ impl Requirements {
 /// meet or do not meet.
 ///
 /// A condition is a gate, not a term of the score: a rule that needs a
-/// condition does not run without it.
+/// condition does not run without it. Ignition is not heat: a heated flask
+/// does not burn, and a rule that needs heat does not run in a flask that
+/// is only ignited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Condition {
     /// The flask is heated ([`Temperature::Heated`]), for example at
@@ -419,17 +421,21 @@ pub enum Condition {
     /// Light irradiates the flask ([`Conditions::light`]). A radical
     /// halogenation needs it to start the chain.
     Light,
+    /// A flame or a spark ignites the mixture ([`Conditions::ignition`]).
+    /// A combustion needs it.
+    Ignition,
 }
 
 impl Condition {
     /// All the conditions.
-    pub const ALL: [Condition; 2] = [Condition::Heat, Condition::Light];
+    pub const ALL: [Condition; 3] = [Condition::Heat, Condition::Light, Condition::Ignition];
 
-    /// Returns the name of the condition: `heat` or `light`.
+    /// Returns the name of the condition: `heat`, `light` or `ignition`.
     pub const fn name(self) -> &'static str {
         match self {
             Condition::Heat => "heat",
             Condition::Light => "light",
+            Condition::Ignition => "ignition",
         }
     }
 
@@ -438,6 +444,7 @@ impl Condition {
         match self {
             Condition::Heat => conditions.temperature >= Temperature::Heated,
             Condition::Light => conditions.light,
+            Condition::Ignition => conditions.ignition,
         }
     }
 
@@ -450,6 +457,10 @@ impl Condition {
             },
             Condition::Light => Conditions {
                 light: true,
+                ..conditions
+            },
+            Condition::Ignition => Conditions {
+                ignition: true,
                 ..conditions
             },
         }
@@ -466,13 +477,13 @@ impl fmt::Display for Condition {
 /// The error of [`Condition::from_str`]: the text is not the name of a
 /// condition.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("{0:?} is not a condition: use heat or light")]
+#[error("{0:?} is not a condition: use heat, light or ignition")]
 pub struct UnknownCondition(pub String);
 
 impl FromStr for Condition {
     type Err = UnknownCondition;
 
-    /// Reads the name of a condition: `heat` or `light`.
+    /// Reads the name of a condition: `heat`, `light` or `ignition`.
     ///
     /// # Errors
     ///
@@ -715,6 +726,15 @@ mod tests {
         assert!(Condition::Heat.met_by(&at(Temperature::Heated)));
         assert!(!Condition::Heat.met_by(&at(Temperature::Ambient)));
         assert!(!Condition::Heat.met_by(&at(Temperature::Cold)));
+    }
+
+    #[test]
+    fn ignition_and_heat_are_separate_conditions() {
+        let ignited = Condition::Ignition.added_to(Conditions::default());
+        assert!(Condition::Ignition.met_by(&ignited));
+        assert!(!Condition::Heat.met_by(&ignited));
+        let heated = Condition::Heat.added_to(Conditions::default());
+        assert!(!Condition::Ignition.met_by(&heated));
     }
 
     #[test]

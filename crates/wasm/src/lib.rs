@@ -96,9 +96,9 @@
 //! - `mm_predict(first_ptr, first_len, ptr, len, conditions_ptr,
 //!   conditions_len, min_share) -> ptr`: the same as `mm_describe`, for
 //!   the SMILES of the molecules and of the reagents, the names of the
-//!   conditions (`heat`, `light`) one on each line, and the smallest share
-//!   as an `f64`. Returns the report of [`prediction()`]. The caller frees
-//!   all three inputs.
+//!   conditions (`heat`, `light`, `ignition`) one on each line, and the
+//!   smallest share as an `f64`. Returns the report of [`prediction()`].
+//!   The caller frees all three inputs.
 //! - `mm_relax_start(ptr, len, tolerance, electrostatics) -> ptr`: the
 //!   same as `mm_describe`, with a [`Tolerance`] in kcal/mol/Å as an `f64`
 //!   and the code of an [`Electrostatics`]: 0 for none, 1 for vacuum and 2

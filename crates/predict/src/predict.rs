@@ -25,9 +25,9 @@ use crate::share::Share;
 /// [`Predicted`].
 ///
 /// The [`Conditions`] of the flask are those of [`mm_react`]: the
-/// solvent, the temperature and light. A rule can need a [`Condition`],
-/// such as heat or light, and runs only if the conditions meet it. No rule
-/// uses the solvent yet.
+/// solvent, the temperature, light and ignition. A rule can need a
+/// [`Condition`], such as heat or light, and runs only if the conditions
+/// meet it. No rule uses the solvent yet.
 #[derive(Debug, Clone, Default)]
 pub struct Flask<'a> {
     /// The molecules that can react, in any order. A rule can use any of
@@ -36,14 +36,15 @@ pub struct Flask<'a> {
     pub molecules: Vec<&'a CheckedMolecule>,
     /// The reagents. Their roles select the rules that run.
     pub reagents: Vec<&'a CheckedMolecule>,
-    /// The conditions: the solvent, the temperature and light. A rule
-    /// that needs a [`Condition`] runs only if they meet it.
+    /// The conditions: the solvent, the temperature, light and ignition.
+    /// A rule that needs a [`Condition`] runs only if they meet it.
     pub conditions: Conditions,
 }
 
 impl<'a> Flask<'a> {
     /// Returns a flask with `molecules` and `reagents`, with the default
-    /// conditions: no stated solvent, room temperature and no light.
+    /// conditions: no stated solvent, room temperature, no light and no
+    /// ignition.
     pub fn new(
         molecules: impl IntoIterator<Item = &'a CheckedMolecule>,
         reagents: impl IntoIterator<Item = &'a CheckedMolecule>,

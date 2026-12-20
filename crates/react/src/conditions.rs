@@ -53,7 +53,8 @@ pub enum Temperature {
 /// Whether the medium is acidic or basic is not a field. It follows from the
 /// reagents, and a field could disagree with them.
 ///
-/// The default is no stated solvent, ambient temperature and no light.
+/// The default is no stated solvent, ambient temperature, no light and no
+/// ignition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Conditions {
     /// The class of the solvent, or `None` if no solvent is stated.
@@ -61,6 +62,9 @@ pub struct Conditions {
     pub temperature: Temperature,
     /// Whether light (hν) irradiates the reaction.
     pub light: bool,
+    /// Whether a flame or a spark ignites the mixture, as for a
+    /// combustion.
+    pub ignition: bool,
 }
 
 /// Returns the class of the solvent `molecule`.
