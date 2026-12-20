@@ -108,11 +108,9 @@ fn hydrogen_displacement(
     }
     generated(
         &[metal_molecule, source],
-        [
-            metal.ion().molecule(),
-            acid.conjugate_base,
-            KNOWN.hydrogen.clone(),
-        ],
+        std::iter::once(metal.ion().molecule())
+            .chain(acid.conjugate_base)
+            .chain([KNOWN.hydrogen.clone()]),
         redox_terms(acid.potential, metal.potential(), &[metal_molecule, source]),
     )
 }

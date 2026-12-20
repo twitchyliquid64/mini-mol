@@ -19,7 +19,10 @@
 //!   only the solubility guidelines call insoluble gives no prediction,
 //!   because the solid can have another formula: silver ions and hydroxide
 //!   ions give Ag₂O.
-//! - A precipitation needs a flask of salts, strong acids and water only.
+//! - A precipitation needs a flask of salts, strong acids and inert
+//!   molecules only: a molecule with no charge that is not an acid below
+//!   the acid limit and not a base with a conjugate acid above it, such as
+//!   water or ethanol.
 //!   A strong acid is in water as hydrogen ions and its anion, so barium
 //!   chloride and sulfuric acid give barium sulfate. A weak acid or a
 //!   base changes which salts form. If an anion of a salt reacts with the
@@ -29,8 +32,8 @@
 use mm_core::CheckedMolecule;
 use mm_react::{INSOLUBLE_BELOW, Ion, Solubility, SolubilityProduct, solubility};
 
-use crate::acid::{ACID_LIMIT, acid_below, hydrogen_ion, is_strong_acid_anion};
-use crate::generate::{distinct, generated, is_water, salt, salt_ions};
+use crate::acid::{ACID_LIMIT, acid_below, hydrogen_ion, is_inert, is_strong_acid_anion};
+use crate::generate::{distinct, generated, salt, salt_ions};
 use crate::predict::Flask;
 use crate::rule::{Generated, Generator, Requirements, Rule};
 use crate::score::{Factor, Term, driving_force, water_term};
@@ -156,14 +159,18 @@ fn precipitate(first: &Salt<'_>, second: &Salt<'_>) -> Option<Generated> {
 }
 
 /// Two soluble salts give an insoluble salt, if a cation of one and an
-/// anion of the other form one. One of the two can be a strong acid. Each
-/// molecule of the flask must be a salt, a strong acid or water.
+/// anion of the other form one. One of the two can be a strong acid. A
+/// salt can be one ion, such as `[Ag+]`. Each molecule of the flask must
+/// be a salt, a strong acid or an inert molecule ([`is_inert`]), such as
+/// water or ethanol.
 fn precipitation(flask: &Flask<'_>) -> Vec<Generated> {
     let salts: Option<Vec<Salt<'_>>> = flask
         .molecules
         .iter()
-        .filter(|molecule| !is_water(molecule))
-        .map(|&molecule| Salt::of(molecule).filter(Salt::is_soluble))
+        .filter_map(|&molecule| match Salt::of(molecule) {
+            Some(salt) => Some(salt.is_soluble().then_some(salt)),
+            None => (!is_inert(molecule)).then_some(None),
+        })
         .collect();
     let Some(salts) = salts else {
         return Vec::new();

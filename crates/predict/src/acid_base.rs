@@ -24,8 +24,9 @@
 //!
 //! - An acid has a pKa below [`ACID_LIMIT`], as for a metal and an acid.
 //!   A phenol and sodium hydroxide therefore give only a proton transfer.
-//! - A base is a salt with one kind of anion. Ammonia and the amines are
-//!   not salts: the proton-transfer rules give their reactions.
+//! - A base is a salt with one kind of anion, or the anion alone, such as
+//!   `[OH-]`. Ammonia and the amines are not salts: the proton-transfer
+//!   rules give their reactions.
 //! - The flask has no amounts. Each acid site below the limit loses its
 //!   hydrogen, so sulfuric acid and sodium hydroxide give the sulfate ion
 //!   and not the hydrogen sulfate ion.
@@ -77,7 +78,8 @@ pub(crate) fn rules() -> impl Iterator<Item = Rule> {
 
 /// Returns the products that the cations `cations` of a salt and the
 /// conjugate base of `acid` give: the ions that stay in the water, or one
-/// solid salt.
+/// solid salt. An acid with no conjugate base, a free hydrogen ion, gives
+/// the cations only.
 ///
 /// Returns `None` if the data do not give the solubility of a cation with
 /// the anion of the acid, if the solid has no solubility product, or if a
@@ -87,7 +89,7 @@ fn salt_products(cations: &[Ion], acid: AcidHydrogens) -> Option<Vec<CheckedMole
         cations
             .iter()
             .map(|cation| cation.molecule())
-            .chain([acid.conjugate_base])
+            .chain(acid.conjugate_base)
             .collect()
     };
     if cations.iter().all(|&cation| is_always_soluble(cation)) {
@@ -122,8 +124,8 @@ fn acid_and_base(
             let (cations, found): (Vec<Ion>, Vec<Ion>) = distinct(salt_ions(base)?)
                 .into_iter()
                 .partition(|ion| ion.is_cation());
+            // A base can be the anion alone, such as `[OH-]`.
             let fits = matches!(found.as_slice(), [anion] if anions.contains(anion))
-                && !cations.is_empty()
                 && !cations.contains(&hydrogen_ion());
             let acid = fits
                 .then(|| acid_below(acid_molecule, ACID_LIMIT.min(pka)))

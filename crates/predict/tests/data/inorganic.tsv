@@ -112,3 +112,11 @@ combustion	[C-]#[O+] O=O	ignition	2 [C-]#[O+] + 1 O=O	2 O=C=O g	carbon monoxide 
 -	O=C=O O=O	ignition	-	-	carbon dioxide is not a fuel
 -	O O=O	ignition	-	-	water is not a fuel
 -	CCCl O=O	ignition	-	-	the model has no product for the chlorine of a fuel
+# Free ions, as a course gives them after its first round, and molecules that take no part.
+precipitation	[Ag+] [Cl-]	-	1 [Ag+] + 1 [Cl-]	1 [Ag+].[Cl-] s	free silver ions and chloride ions give solid silver chloride
+metal displacement	[Cu] [Ag+]	-	1 [Cu] + 2 [Ag+]	1 [Cu+2] aq + 2 [Ag] s	copper reduces free silver ions
+metal and acid	[Zn] [H+]	-	1 [Zn] + 2 [H+]	1 [Zn+2] aq + 1 [H][H] g	zinc reduces free hydrogen ions to hydrogen
+neutralisation	[OH-] [H+]	-	1 [OH-] + 1 [H+]	1 O l	free hydroxide ions and hydrogen ions give water
+halogen displacement	ClCl [Br-]	-	1 ClCl + 2 [Br-]	2 [Cl-] aq + 1 BrBr l	chlorine oxidises free bromide ions
+precipitation	[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-] CCO	-	1 [Ag+].[O-][N+](=O)[O-] + 1 [Na+].[Cl-]	1 [Ag+].[Cl-] s + 1 [Na+] aq + 1 [O-][N+](=O)[O-] aq	ethanol is inert, so silver chloride still precipitates
+-	[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-] N	-	-	-	ammonia is a base, so the rule does not know which salts form

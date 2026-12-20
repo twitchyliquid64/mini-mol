@@ -223,7 +223,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: the course of a flask (`mm-predict`)
 
-Status: written on 2026-12-19. Steps 0 to 3 are done. Steps 4 to 7
+Status: written on 2026-12-19. Steps 0 to 4 are done. Steps 5 to 7
 are not started. The four open questions have answers: see "Answers to the
 open questions".
 
@@ -677,6 +677,18 @@ reactions" that this plan closes. Push.
   +5.86, tin and lead nitrate is below +4.1, AgCl is above +8.3 and PbCl₂
   below +8.05. The CLI test of zinc and hydrochloric acid has +5.29.
   `Potential::log_k` of `mm-react` is no longer used by `mm-predict`.
+- Step 4 (done). A gap in the definition of an inert molecule: a metal
+  atom such as `[Zn]` has no charge and is neither an acid nor a base,
+  so it was inert. Precipitation then ran beside the zinc, and the flask
+  of zinc, CuSO₄ and AgNO₃ gave Ag₂SO₄ (+8.01) before the zinc reduced
+  the silver ions. `is_inert` (in `acid.rs`) therefore also needs a
+  molecule that is not a metal. The limit for a base site is the
+  constant `BASE_LIMIT`, equal to `ACID_LIMIT`. The seven flasks of the
+  plan gave the planned result with no other change. The row for
+  `[H+] [OH-]` is written `[OH-] [H+]`, because the reactants of the
+  table are in the order of the flask and the generator gives the base
+  first. Ammonia gives no prediction at all with silver nitrate and
+  sodium chloride, so the row is `-`.
 
 ### What was checked
 

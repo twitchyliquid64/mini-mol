@@ -19,7 +19,9 @@ pub(crate) const ACID_LIMIT: f64 = 5.0;
 /// The acidic hydrogens of a molecule that a metal replaces: the conjugate
 /// base without them, and the potential of the acid as an oxidant.
 pub(crate) struct AcidHydrogens {
-    pub(crate) conjugate_base: CheckedMolecule,
+    /// The molecule without the acidic hydrogens, or `None` for a free
+    /// hydrogen ion, `[H+]`, which has no conjugate base.
+    pub(crate) conjugate_base: Option<CheckedMolecule>,
     /// The pKa of the weakest of the sites, or 0 if it is below 0.
     pub(crate) pka: f64,
     pub(crate) potential: Potential,
@@ -29,7 +31,7 @@ impl AcidHydrogens {
     /// Returns the acid with the conjugate base `conjugate_base` and the
     /// pKa `pka`, or `None` if `pka` is not a finite number. A pKa below 0
     /// counts as 0: water levels a strong acid to the hydronium ion.
-    fn new(conjugate_base: CheckedMolecule, pka: f64) -> Option<AcidHydrogens> {
+    fn new(conjugate_base: Option<CheckedMolecule>, pka: f64) -> Option<AcidHydrogens> {
         let pka = pka.max(0.0);
         Some(AcidHydrogens {
             conjugate_base,
@@ -39,9 +41,10 @@ impl AcidHydrogens {
     }
 
     /// Returns the conjugate base as an ion, or `None` if it is not an ion
-    /// that [`mm_react::particles`] recognises.
+    /// that [`mm_react::particles`] recognises or if there is no conjugate
+    /// base.
     pub(crate) fn anion(&self) -> Option<Ion> {
-        match particles(&self.conjugate_base).as_slice() {
+        match particles(self.conjugate_base.as_ref()?).as_slice() {
             [Particle::Ion(ion)] => Some(*ion),
             _ => None,
         }
@@ -97,13 +100,15 @@ pub(crate) fn is_nitric_acid(molecule: &CheckedMolecule) -> bool {
 /// - Nitric acid gives the nitrate ion.
 /// - A molecule of hydrogen ions and one anion, such as `[H+].[Cl-]`, gives
 ///   the anion. Its pKa is [`conjugate_acid_pka`] of the anion.
+/// - A molecule of hydrogen ions only, such as `[H+]`, has the pKa 0 and no
+///   conjugate base.
 /// - Each other molecule gives one hydrogen of each acid site with a pKa
 ///   below `limit` ([`acid_sites`]).
 pub(crate) fn acid_below(molecule: &CheckedMolecule, limit: f64) -> Option<AcidHydrogens> {
     if is_nitric_acid(molecule) {
         let nitrate = Ion::Polyatomic(PolyatomicIon::Nitrate);
         return (limit > 0.0)
-            .then(|| AcidHydrogens::new(nitrate.molecule(), 0.0))
+            .then(|| AcidHydrogens::new(Some(nitrate.molecule()), 0.0))
             .flatten();
     }
     let written_as_ions = salt_ions(molecule)
@@ -111,12 +116,19 @@ pub(crate) fn acid_below(molecule: &CheckedMolecule, limit: f64) -> Option<AcidH
         .filter(|ions| ions.contains(&hydrogen_ion()));
     if let Some(ions) = written_as_ions {
         let anion = match ions.as_slice() {
+            // A free hydrogen ion is the acid of water, H₃O⁺, which water
+            // levels to the pKa 0. It has no conjugate base.
+            [_] => {
+                return (limit > 0.0)
+                    .then(|| AcidHydrogens::new(None, 0.0))
+                    .flatten();
+            }
             [first, second] if *first == hydrogen_ion() => *second,
             [first, second] if *second == hydrogen_ion() => *first,
             _ => return None,
         };
         let pka = conjugate_acid_pka(anion).filter(|&pka| pka < limit)?;
-        return AcidHydrogens::new(anion.molecule(), pka);
+        return AcidHydrogens::new(Some(anion.molecule()), pka);
     }
     let sites: Vec<AcidSite> = acid_sites(molecule)
         .into_iter()
@@ -175,5 +187,67 @@ pub(crate) fn acid_hydrogens(
         })
         .checked()
         .ok()?;
-    AcidHydrogens::new(conjugate_base, weakest)
+    AcidHydrogens::new(Some(conjugate_base), weakest)
+}
+
+/// The highest pKa of the conjugate acid of a base site of a molecule that
+/// does not stop the precipitation rule. The value is an assumption: the
+/// same limit as [`ACID_LIMIT`] for an acid.
+const BASE_LIMIT: f64 = ACID_LIMIT;
+
+/// Returns `true` if `molecule` takes no part in the reactions of ions in
+/// water: it has no charge, it is not a metal, it is not an acid with a pKa
+/// below [`ACID_LIMIT`], and no base site has a conjugate acid with a pKa
+/// above [`BASE_LIMIT`]. Water, ethanol, hydrogen and propane are inert.
+/// Ammonia, acetic acid and zinc are not. A metal reduces the ions of a
+/// less reactive metal, so it changes which ions stay in the water.
+pub(crate) fn is_inert(molecule: &CheckedMolecule) -> bool {
+    !particles(molecule)
+        .iter()
+        .any(|particle| matches!(particle, Particle::Metal(_)))
+        && molecule.formula().charge() == 0
+        && molecule.atoms().all(|atom| atom.charge == 0)
+        && acid_below(molecule, ACID_LIMIT).is_none()
+        && acidity(&Reactant::new(molecule))
+            .bases()
+            .iter()
+            .all(|site| site.conjugate_acid().value() <= BASE_LIMIT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mm_parse::smiles;
+
+    fn inert(input: &str) -> bool {
+        is_inert(&smiles::molecule(input).unwrap())
+    }
+
+    #[test]
+    fn water_ethanol_hydrogen_and_propane_are_inert() {
+        for input in ["O", "CCO", "[H][H]", "CCC"] {
+            assert!(inert(input), "{input}");
+        }
+    }
+
+    #[test]
+    fn an_acid_a_base_an_ion_and_a_metal_are_not_inert() {
+        for input in ["N", "CC(=O)O", "Cl", "[Na+]", "[Zn]"] {
+            assert!(!inert(input), "{input}");
+        }
+    }
+
+    #[test]
+    fn a_free_hydrogen_ion_is_an_acid_with_no_conjugate_base() {
+        let acid = acid_below(&smiles::molecule("[H+]").unwrap(), ACID_LIMIT).unwrap();
+        assert!(acid.conjugate_base.is_none());
+        assert_eq!(acid.pka, 0.0);
+        assert!(acid.anion().is_none());
+    }
+
+    #[test]
+    fn hydrochloric_acid_as_ions_has_the_chloride_ion_as_its_base() {
+        let acid = acid_below(&smiles::molecule("[H+].[Cl-]").unwrap(), ACID_LIMIT).unwrap();
+        assert_eq!(acid.anion(), Ion::monatomic(Element::Chlorine, -1));
+    }
 }
