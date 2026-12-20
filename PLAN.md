@@ -726,7 +726,7 @@ Status: decisions agreed on 2026-12-19. All 7 steps are done
 
 The note that started this plan was `docs/inorganic-reactions.md`. It
 has the gap, the state of the code before the work, and the first
-design: `git show cfbe914:docs/inorganic-reactions.md`.
+design: `git show 15e0fb8:docs/inorganic-reactions.md`.
 
 ### Goal
 
