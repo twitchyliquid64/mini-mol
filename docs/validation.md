@@ -702,3 +702,8 @@ wrong and precision.
   It needs a moderate or strong base.
   - `uspto_unselected.tsv`: 241, 71, 0.772 → 247, 72, 0.774.
   - `uspto_heldout.tsv`: 964, 315, 0.754 → 989, 322, 0.754.
+- **Williamson ether synthesis with any leaving group** (2026-12-20).
+  The alkyl group can have Cl or a sulfonate as the leaving group, not
+  only Br or I.
+  - `uspto_unselected.tsv`: 247, 72, 0.774 → 254, 73, 0.777.
+  - `uspto_heldout.tsv`: 989, 322, 0.754 → 1000, 323, 0.756.

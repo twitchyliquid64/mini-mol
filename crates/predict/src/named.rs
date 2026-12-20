@@ -541,7 +541,11 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .conditions("DCE, rt"),
     NamedReaction::new(
         "Williamson ether synthesis",
-        "[c:1][OX2H1:2].[CH2;!$(C=*):3][Br,I:4]>>[c:1][O:2][C:3].[*:4]",
+        concat!(
+            "[c:1][OX2H1:2].[CH2;!$(C=*):3]",
+            leaving!(4),
+            ">>[c:1][O:2][C:3].[*:4]"
+        ),
         RateModel::Nucleophile { nucleophile: 2 },
     )
     .retro("[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br")
