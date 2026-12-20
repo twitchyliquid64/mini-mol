@@ -224,9 +224,8 @@ README examples run as doctests of `mm-bio`.
 ## Active plan: the course of a flask (`mm-predict`)
 
 Status: written on 2026-12-19. Step 0 is done. Steps 1 to 7 are not
-started. The section "Open questions for the user" has four questions
-with no answer yet. Each has a default in the decisions, so the work
-can start with the defaults.
+started. The four open questions have answers: see "Answers to the
+open questions".
 
 ### Goal
 
@@ -303,17 +302,26 @@ over the whole flask. Four faults stop it from being that answer:
   for a flask with one competition, and the tests of the other plans
   keep their meaning.
 - **C3. `min_share` applies inside a competition.**
-- **C4. Ions in water react fast (assumption).** The fixed term
-  `IONIC_REACTION` changes from 0 to +8. The reason: ions in water
-  combine at 10⁹ to 10¹¹ L/(mol·s), and the reference reactions of the
-  templates are about 10 orders slower. The value must be above the
-  score of each template outcome in the tests. The highest today is
-  hydroxide SN2, about +2.1. `Factor::NoRateModel` stays 0, also for
-  combustion and for a metal with oxygen.
+- **C4. Ions in water react fast, and a solid reacts at its surface
+  (assumption).** A generator rule for a reaction in water has one of
+  two fixed terms:
+  - `Factor::IonicReaction`, +8, if no reactant is a solid. The reason:
+    ions in water combine at 10⁹ to 10¹¹ L/(mol·s), and the reference
+    reactions of the templates are about 10 orders slower.
+  - `Factor::SurfaceReaction` (new), +4, if a reactant is a solid
+    (`State::of` gives `State::Solid`): a metal, or a solid salt such as
+    calcium carbonate or copper(II) oxide. The reason: the area of the
+    solid limits the rate. Zinc in an acid reacts in minutes, and a
+    precipitate forms at once.
+
+  Both values must be above the score of each template outcome in the
+  tests. The highest today is hydroxide SN2, about +2.1.
+  `Factor::NoRateModel` stays 0, also for combustion and for a metal
+  with oxygen.
 - **C5. The proton-transfer template keeps −10.** It is a reversible
   equilibrium, and another rule that does not go back decides the
-  product. The acid-base generator rules get +8 through C4: they go to
-  completion (water, a gas or a solid forms).
+  product. The acid-base generator rules get +8 or +4 through C4: they
+  go to completion (water, a gas or a solid forms).
 - **C6. Driving force ranks ionic outcomes (assumption).** The three
   terms that are now near 0 get the value `DRIVING_FORCE_WEIGHT × D`,
   with the weight 0.1. A reaction that is not favourable still has no
@@ -416,17 +424,36 @@ Commit: `feat(predict,mm,wasm)!: give each share inside a competition`.
 #### Step 2. Ions in water react fast (F2, C4, C5)
 
 - `crates/predict/src/score.rs`: `IONIC_REACTION.value` becomes 8.0.
-  Update the doc comments of the constant and of
+  Add `Factor::SurfaceReaction` with the name `surface reaction`, and
+  the constant `SURFACE_REACTION` with the value 4.0. Add each place
+  that lists the factors: `Factor::name`, and the list of factor names
+  in `crates/wasm/js/mini-mol.d.ts` if there is one.
+- Add `pub(crate) fn water_term(reactants: &[&CheckedMolecule]) -> Term`
+  to `generate.rs`: `SURFACE_REACTION` if `State::of` of a reactant is
+  `State::Solid`, and `IONIC_REACTION` if not. Each place that uses
+  `IONIC_REACTION` now calls it with the reactants of its reaction:
+  `redox_terms` (give it the reactants as a new argument),
+  `precipitate.rs` and `acid_base.rs`.
+- Update the doc comments of the constants and of
   `Factor::IonicReaction`, the crate documentation (two places name the
   value 0), and `PREDICT_ABOUT` in `crates/mm/src/rxn.rs`. Do not
   change `docs/plans/inorganic-reactions.md`: it records the state at
   the end of that plan.
 - Add to `inorganic.rs` a test that the score of each prediction of
   `school.tsv` and `cases.tsv` from a template rule is below
-  `IONIC_REACTION.value − 2`. It guards C4.
+  `SURFACE_REACTION.value − 1`. It guards C4. The two constants are
+  private, so write the numbers 4 and 8 in the test with a comment
+  that names the constants.
+- Add a test of the factors: zinc and hydrochloric acid, and calcium
+  carbonate and hydrochloric acid, have `Factor::SurfaceReaction`.
+  Silver nitrate and sodium chloride, and sodium hydroxide and
+  hydrochloric acid, have `Factor::IonicReaction`.
 - New tests in `competition.rs`:
   - `[Na+].[OH-] CC(=O)O CCBr`: neutralisation first, share above 0.99.
   - `ClCl [K+].[Br-] C=C`: halogen displacement first.
+  - `[Zn] Cl [Na+].[OH-]`: neutralisation first, share above 0.99. The
+    acid reacts with the dissolved base before it reacts with the
+    metal.
 - Expected changes in old tests: `tests/scale.rs` and each test that
   compares a score of a generator rule with 0. Change only the stated
   number. `proton.rs`
@@ -604,7 +631,9 @@ reactions" that this plan closes. Push.
 
 ### Known limits to record (do not fix in this plan)
 
-- The fixed terms of C4 and C6 are assumptions.
+- The fixed terms of C4 and C6 are assumptions. The surface term does
+  not know the form of the solid: a powder and a lump have the same
+  value.
 - A competition joins outcomes through other outcomes, so two outcomes
   with no common molecule can divide one total.
 - A limiting acid with a carbonate gives carbon dioxide from half of
@@ -625,14 +654,24 @@ None yet.
 
 Nothing yet.
 
-### Open questions for the user
+### Answers to the open questions
 
-- C4: is +8 for a reaction of ions in water acceptable, and should a
-  reaction at a metal surface (metal and acid, metal displacement)
-  have a lower value than a reaction between dissolved ions?
-- C6: is the weight 0.1 acceptable?
-- C10: should a gas that forms leave the flask, or stay?
-- Step 6: is `2:Cl` the amount form that you want?
+On 2026-12-19 the user left these four choices to the agent, with one
+rule: use what is most realistic for a simple experiment, and what the
+API states.
+
+- **The fixed term of an ionic reaction (C4).** +8 for a reaction with
+  no solid reactant, and +4 for a reaction with a solid reactant. One
+  value for both is not realistic: an acid neutralises a dissolved base
+  before it dissolves a metal.
+- **The weight of the driving force (C6).** 0.1, as the decision
+  states. It gives a clear order with no outcome at a share of 0.
+- **A gas that forms (C10).** It leaves the flask. The API has no
+  closed vessel, and a simple experiment is in an open flask. A gas
+  that the user gives stays, because the user put it in the flask.
+- **The amount of a molecule (step 6).** `2:Cl` on the command line and
+  in the text for wasm. The unit is the mole, and a molecule with no
+  amount has 1 mol.
 
 ---
 
