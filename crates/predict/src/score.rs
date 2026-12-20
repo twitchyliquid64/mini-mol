@@ -621,6 +621,10 @@ pub(crate) const SURFACE_REACTION: Term = Term {
     value: 4.0,
 };
 
+// A reaction of ions in water must be faster than a reaction at the
+// surface of a solid. The compiler checks this.
+const _: () = assert!(IONIC_REACTION.value > SURFACE_REACTION.value);
+
 /// The term of a rule with no model of its rate ([`Factor::NoRateModel`]).
 pub(crate) const NO_RATE_MODEL: Term = Term {
     factor: Factor::NoRateModel,
@@ -933,4 +937,51 @@ fn radical_term(substitution: Option<Substitution>, bromine: bool) -> f64 {
         Some(Substitution::Primary | Substitution::Methyl) | None => 1.0,
     };
     ratio.log10()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(input: &str) -> CheckedMolecule {
+        smiles::molecule(input).unwrap()
+    }
+
+    #[test]
+    fn a_solid_reactant_gives_the_surface_term() {
+        let (zinc, acid) = (read("[Zn]"), read("Cl"));
+        assert_eq!(water_term(&[&zinc, &acid]), SURFACE_REACTION);
+        let carbonate = read("[Ca+2].[O-]C(=O)[O-]");
+        assert_eq!(water_term(&[&acid, &carbonate]), SURFACE_REACTION);
+    }
+
+    #[test]
+    fn reactants_in_water_give_the_ionic_term() {
+        let (silver, chloride) = (read("[Ag+].[O-][N+](=O)[O-]"), read("[Na+].[Cl-]"));
+        assert_eq!(water_term(&[&silver, &chloride]), IONIC_REACTION);
+        let (chlorine, bromide) = (read("ClCl"), read("[K+].[Br-]"));
+        assert_eq!(water_term(&[&chlorine, &bromide]), IONIC_REACTION);
+    }
+
+    #[test]
+    fn the_driving_force_is_the_weight_times_d() {
+        assert_eq!(driving_force(0.0), 0.0);
+        assert!((driving_force(10.0) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_cell_potential_term_is_the_driving_force_of_one_electron() {
+        let (zinc, copper) = (read("[Zn]"), read("[Cu+2]"));
+        let potential = |element| {
+            mm_react::Metal::of(element)
+                .expect("zinc and copper are in the table")
+                .potential()
+        };
+        let (oxidant, reductant) = (potential(Element::Copper), potential(Element::Zinc));
+        let terms = redox_terms(oxidant, reductant, &[&zinc, &copper]);
+        let expected = 0.1 * (oxidant.volts() - reductant.volts()) / Potential::NERNST_SLOPE;
+        assert_eq!(terms[0].factor, Factor::CellPotential);
+        assert!((terms[0].value - expected).abs() < 1e-9, "{terms:?}");
+        assert_eq!(terms[1], SURFACE_REACTION);
+    }
 }

@@ -8,3 +8,4 @@
 1:CC(=O)O 1:[Na+].[OH-] 1:CCBr	-	1 [Na+] aq + 1 [Br-] aq + 1 O l + 1 CCOC(C)=O ?	2	the neutralisation is first, and the acetate ion then gives the ester by SN2
 1:CCC	-	1 CCC ?	0	a flask with no reaction
 1:CCC 5:O=O	ignition	2.5 O=C=O g left + 0.5 [C-]#[O+] g left + 4 O l + 0.25 O=O g	1	the complete (10/11) and the incomplete (1/11) combustion use up the propane, and 0.25 mol of oxygen is left
+1:[Zn] 2:Cl 1:CCC 5:O=O	ignition	1 [Zn+2] aq + 2 [Cl-] aq + 1 [H][H] g left + 2.5 O=C=O g left + 0.5 [C-]#[O+] g left + 4 O l + 0.25 O=O g	1	two competitions run in one round, each to its own end

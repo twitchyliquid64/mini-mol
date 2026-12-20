@@ -240,3 +240,28 @@ fn silver_iodide_has_a_larger_share_than_silver_chloride() {
     };
     assert!(share("[Ag+].[I-]") > share("[Ag+].[Cl-]"));
 }
+
+#[test]
+fn the_smallest_share_applies_inside_a_competition() {
+    let molecules = molecules("[Zn] Cl CCC O=O");
+    let flask = Flask::new(&molecules, []).meeting([Condition::Ignition]);
+    let options = PredictOptions {
+        min_share: Share::new(0.5).unwrap(),
+    };
+    let predicted = predict(&flask, RuleSet::standard(), options);
+    // The metal and acid (1.0) and the complete combustion (0.909) stay.
+    // The incomplete combustion (0.091) goes, and the competitions stay.
+    let rules: Vec<&str> = predicted.predictions.iter().map(|p| p.rule).collect();
+    assert_eq!(rules, ["metal and acid", "combustion"]);
+    assert_eq!(predicted.competitions.len(), 2);
+    assert!(predicted.predictions[1].share.value() > 0.9);
+}
+
+#[test]
+fn equal_molecules_of_the_flask_are_in_one_competition() {
+    // The two copies of the acid have the same canonical SMILES, so the
+    // outcomes of the zinc with each copy are one competition.
+    let predicted = run("[Zn] Cl Cl", &[]);
+    assert_eq!(predicted.competitions.len(), 1, "{predicted:?}");
+    assert_eq!(predicted.competitions[0].molecules, [0, 1, 2]);
+}

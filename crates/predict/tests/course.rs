@@ -282,3 +282,56 @@ fn a_proton_transfer_does_not_run_in_a_course() {
     assert!(found.rounds.is_empty());
     assert!(found.complete);
 }
+
+#[test]
+fn a_reagent_is_not_used_up_and_is_not_in_the_contents() {
+    let mut given = mixture("1:CC(C)=O", "-");
+    given.reagents = vec![smiles::molecule("[BH4-].[Na+]").unwrap()];
+    let found = course(&given, RuleSet::standard(), CourseOptions::default());
+    assert_eq!(found.rounds.len(), 1, "{found:?}");
+    let alcohol = smiles::molecule("CC(C)O").unwrap();
+    let product = found
+        .contents
+        .iter()
+        .find(|content| content.molecule.is_same_molecule(&alcohol))
+        .unwrap_or_else(|| panic!("no alcohol: {:?}", found.contents));
+    assert!((product.amount.value() - 1.0).abs() < 1e-9);
+    let borohydride = smiles::molecule("[BH4-]").unwrap();
+    assert!(
+        found
+            .contents
+            .iter()
+            .all(|content| !content.molecule.is_same_molecule(&borohydride))
+    );
+}
+
+#[test]
+fn a_rule_that_needs_heat_runs_in_a_heated_course_only() {
+    let cold = run(&["1:[Mg] 3:O", "-"]);
+    assert!(cold.rounds.is_empty());
+    let hot = run(&["1:[Mg] 3:O", "heat"]);
+    let rules: Vec<&str> = hot
+        .rounds
+        .iter()
+        .map(|round| round.predicted.predictions[0].rule)
+        .collect();
+    // Round 1 gives Mg²⁺ and hydroxide ions in water. They form solid
+    // Mg(OH)₂ in round 2.
+    assert_eq!(rules, ["metal and hot water", "precipitation"]);
+    let found = found_contents(&hot);
+    let wanted = expected("1 [Mg+2].[OH-].[OH-] s + 1 [H][H] g left + 1 O l");
+    assert!(differences(&found, &wanted).is_empty(), "{found:?}");
+}
+
+#[test]
+fn the_contents_are_in_order_of_amount_then_smiles() {
+    let found = run(&["1:[Zn] 3:Cl", "-"]);
+    let keys: Vec<(f64, String)> = found
+        .contents
+        .iter()
+        .map(|c| (c.amount.value(), smiles::write_canonical(&c.molecule)))
+        .collect();
+    let mut sorted = keys.clone();
+    sorted.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    assert_eq!(keys, sorted);
+}

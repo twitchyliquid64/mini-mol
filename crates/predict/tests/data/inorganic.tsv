@@ -120,3 +120,7 @@ neutralisation	[OH-] [H+]	-	1 [OH-] + 1 [H+]	1 O l	free hydroxide ions and hydro
 halogen displacement	ClCl [Br-]	-	1 ClCl + 2 [Br-]	2 [Cl-] aq + 1 BrBr l	chlorine oxidises free bromide ions
 precipitation	[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-] CCO	-	1 [Ag+].[O-][N+](=O)[O-] + 1 [Na+].[Cl-]	1 [Ag+].[Cl-] s + 1 [Na+] aq + 1 [O-][N+](=O)[O-] aq	ethanol is inert, so silver chloride still precipitates
 -	[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-] N	-	-	-	ammonia is a base, so the rule does not know which salts form
+neutralisation	[Na+].[OH-] [H+]	-	1 [Na+].[OH-] + 1 [H+]	1 [Na+] aq + 1 O l	a free hydrogen ion has no conjugate base, so the salt gives its cation only
+acid and carbonate	[O-]C(=O)[O-] [H+]	-	1 [O-]C(=O)[O-] + 2 [H+]	1 O=C=O g + 1 O l	a free carbonate ion and free hydrogen ions give carbon dioxide and water
+precipitation	[Ba+2] [O-]S(=O)(=O)[O-]	-	1 [Ba+2] + 1 [O-]S(=O)(=O)[O-]	1 [Ba+2].[O-]S(=O)(=O)[O-] s	free barium ions and sulfate ions give solid barium sulfate
+metal displacement	[Zn] [Cu+2]	-	1 [Zn] + 1 [Cu+2]	1 [Zn+2] aq + 1 [Cu] s	zinc reduces free copper(II) ions

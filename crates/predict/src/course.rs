@@ -80,6 +80,13 @@ pub enum InvalidAmount {
         /// The number.
         value: f64,
     },
+    /// The text starts with a digit or a point, but has no colon between
+    /// the amount and the SMILES.
+    #[error("{text} starts with a digit, but has no colon after the amount, as in 2:Cl")]
+    NoColon {
+        /// The text.
+        text: String,
+    },
 }
 
 impl FromStr for Amount {
@@ -117,7 +124,9 @@ pub fn split_amount(text: &str) -> Result<(Amount, &str), InvalidAmount> {
     if !text.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
         return Ok((Amount::ONE, text));
     }
-    let (amount, smiles) = text.split_once(':').unwrap_or((text, ""));
+    let (amount, smiles) = text.split_once(':').ok_or_else(|| InvalidAmount::NoColon {
+        text: text.to_owned(),
+    })?;
     Ok((amount.parse()?, smiles))
 }
 
@@ -501,6 +510,41 @@ mod tests {
 
     fn read(input: &str) -> CheckedMolecule {
         smiles::molecule(input).unwrap()
+    }
+
+    #[test]
+    fn an_amount_is_finite_and_not_negative() {
+        assert_eq!(Amount::new(0.0), Some(Amount(0.0)));
+        assert!(Amount::new(-0.1).is_none());
+        assert!(Amount::new(f64::NAN).is_none());
+        assert!(Amount::new(f64::INFINITY).is_none());
+        assert_eq!(Amount::default(), Amount::ONE);
+        assert!(matches!(
+            "-2".parse::<Amount>(),
+            Err(InvalidAmount::OutOfRange { .. })
+        ));
+        assert!(matches!(
+            "two".parse::<Amount>(),
+            Err(InvalidAmount::NotANumber { .. })
+        ));
+    }
+
+    #[test]
+    fn the_precision_of_the_formatter_applies_to_an_amount() {
+        let amount = Amount::new(0.12345).unwrap();
+        assert_eq!(format!("{amount:.2}"), "0.12");
+    }
+
+    #[test]
+    fn an_amount_comes_before_a_colon_and_a_smiles_with_a_class_has_none() {
+        let split = |text| split_amount(text).map(|(amount, smiles)| (amount.value(), smiles));
+        assert_eq!(split("0.5:CCO"), Ok((0.5, "CCO")));
+        assert_eq!(split(".5:CCO"), Ok((0.5, "CCO")));
+        assert_eq!(split("1e-3:Cl"), Ok((0.001, "Cl")));
+        assert_eq!(split("CCO"), Ok((1.0, "CCO")));
+        assert_eq!(split("[CH3:1][OH:2]"), Ok((1.0, "[CH3:1][OH:2]")));
+        assert!(split("2").is_err());
+        assert!(split("2x:CCO").is_err());
     }
 
     #[test]
