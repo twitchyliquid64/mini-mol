@@ -852,6 +852,39 @@ Made during the work:
   the expected predictions, the scheme has the coefficients and the
   states, and the page logs no error.
 
+### Acids as ions and the acid-base rules (2026-12-19)
+
+This work came after the 7 steps.
+
+- **An acid has two written forms.** `acid_below` in
+  `crates/predict/src/acid.rs` reads the molecule (`Cl`) and the ions
+  (`[H+].[Cl-]`). The pKa of the second form is the pKa of the acid that
+  the anion gives. Nitric acid has no row in `mm_react::acidity`, so it
+  is a fixed case with the pKa 0.
+- **A strong acid is a salt for a precipitation.** Its cation is the
+  hydrogen ion. A hydrogen ion stays in the water with the anion of a
+  strong acid. With another anion there is no precipitation.
+- **Three generator rules** in `crates/predict/src/acid_base.rs`:
+  "neutralisation" (a hydroxide or an oxide), "acid and carbonate" (a
+  carbonate or a hydrogen carbonate) and "acid and sulfite", which moved
+  from `precipitate.rs`. The acid must have a pKa below 5 and below the
+  pKa of the acid that the anion gives (14.0, 6.35 and 1.80). If the
+  cation and the anion of the acid give an insoluble salt with a
+  solubility product, the product is the solid: Ba(OH)₂ + H₂SO₄ gives
+  BaSO₄(s).
+- **Score.** The terms are `Factor::PkaDifference` and
+  `Factor::IonicReaction` (0), as for the sulfite rule. The
+  proton-transfer rules give the same flasks a score near −10, so the
+  generator rule is first. This is an assumption: the fixed term of an
+  ionic reaction is not fitted, and SN2 with hydroxide has a higher
+  score than a neutralisation.
+- **Tests.** `inorganic.tsv` has 104 flasks: 62 with a prediction and 42
+  with none. Five rows of `school.tsv` name the new rules, and the row
+  for a carbonate now expects carbon dioxide. The USPTO counts did not
+  change.
+- **Other changes.** `Prediction::product_states` replaces the field
+  `states`. The generator rules share `generate.rs` and `acid.rs`.
+
 ### Known limits
 
 - The flask has no amounts and no concentrations. So there is no
@@ -863,12 +896,12 @@ Made during the work:
 - No precipitate for Zn(OH)₂ (the source has no solubility product), for
   a hydrate (CaSO₄·2H₂O, MgCO₃·3H₂O), or for silver ions with hydroxide
   ions.
-- A precipitation needs a flask of salts and water. A salt and an acid
-  (BaCl₂ + H₂SO₄) give no precipitate.
+- A precipitation needs a flask of salts, strong acids and water. A
+  weak acid or a base in the flask stops the rule.
 - No oxide for Li, K, Ca, Ba, Fe and Sn. No reaction of a metal with a
   halogen. Fluorine does not displace a halide.
-- A carbonate and an acid give the hydrogen carbonate ion, the first
-  step, as before this plan.
+- A carbonate and sulfuric acid give only a proton transfer if the
+  data do not give the solubility of the sulfate (CaCO₃ + H₂SO₄).
 - A combustion gives N₂ from nitrogen and has no product for a halogen,
   so a fuel with a halogen gives no prediction. It gives no soot.
 - No complex ions, no electrolysis, no thermal decomposition.
@@ -1891,8 +1924,12 @@ limits" of that plan has the reasons.
 - Amounts and concentrations: a limiting reagent, an excess of a base
   that dissolves an amphoteric hydroxide, concentrated acids, the Nernst
   equation.
-- A salt and an acid as a precipitation (BaCl₂ + H₂SO₄), and a carbonate
-  and an acid in one step.
+- An acid with a pKa of 5 or more, an acid with a charge, and a base
+  that is not a salt, as balanced equations. The proton-transfer rules
+  give these now. The hydronium ion (`[OH3+]`) as the written form of an
+  acid.
+- A flask with an acid, a base and a salt gives only the neutralisation,
+  and not the precipitate that can follow.
 - A metal and a halogen, sulfur or nitrogen. The peroxides and
   superoxides of the metals of groups 1 and 2.
 - Complex ions, electrolysis and thermal decomposition.

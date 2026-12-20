@@ -1,10 +1,10 @@
 # Simple reactions from school chemistry. Columns: the rule of the first prediction, or - for no prediction; the molecules, separated by spaces; the reagents, separated by spaces, or -; the conditions (heat, light), separated by spaces, or -; a product of the first prediction, or -; the reason.
 # Acids, bases and metals.
-proton transfer	Cl [OH-].[Na+]	-	-	O	an acid and an alkali give a salt and water
-proton transfer	CC(=O)O [OH-].[Na+]	-	-	CC(=O)[O-]	ethanoic acid and sodium hydroxide give sodium ethanoate
-proton transfer	CC(=O)O OC(=O)[O-].[Na+]	-	-	O=C=O	an acid and a hydrogen carbonate give carbon dioxide
-proton transfer	Cl OC(=O)[O-].[Na+]	-	-	O=C=O	hydrochloric acid and sodium hydrogen carbonate give carbon dioxide
-proton transfer	Cl [O-]C(=O)[O-].[Na+].[Na+]	-	-	OC(=O)[O-]	the first step of an acid and a carbonate gives a hydrogen carbonate
+neutralisation	Cl [OH-].[Na+]	-	-	O	an acid and an alkali give a salt and water
+neutralisation	CC(=O)O [OH-].[Na+]	-	-	CC(=O)[O-]	ethanoic acid and sodium hydroxide give sodium ethanoate
+acid and carbonate	CC(=O)O OC(=O)[O-].[Na+]	-	-	O=C=O	an acid and a hydrogen carbonate give carbon dioxide
+acid and carbonate	Cl OC(=O)[O-].[Na+]	-	-	O=C=O	hydrochloric acid and sodium hydrogen carbonate give carbon dioxide
+acid and carbonate	Cl [O-]C(=O)[O-].[Na+].[Na+]	-	-	O=C=O	an acid and a carbonate give carbon dioxide
 proton transfer	N Cl	-	-	[NH4+]	ammonia and hydrogen chloride give ammonium chloride
 proton transfer	CCN Cl	-	-	CC[NH3+]	an amine is a base
 proton transfer	Oc1ccccc1 [OH-].[Na+]	-	-	[O-]c1ccccc1	phenol is an acid with sodium hydroxide

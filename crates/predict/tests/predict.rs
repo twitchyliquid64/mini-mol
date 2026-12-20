@@ -440,10 +440,10 @@ fn each_product_of_a_prediction_has_a_state() {
     assert_eq!(
         states,
         [
+            ("[Na+]".to_owned(), Some(State::Aqueous)),
             ("[Cl-]".to_owned(), Some(State::Aqueous)),
             ("O=C=O".to_owned(), Some(State::Gas)),
             ("O".to_owned(), Some(State::Liquid)),
-            ("[Na+]".to_owned(), Some(State::Aqueous)),
         ]
     );
     // An organic product has no state.

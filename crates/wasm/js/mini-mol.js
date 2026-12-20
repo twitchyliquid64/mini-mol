@@ -577,7 +577,8 @@ export class MiniMol {
    *
    * The rules include inorganic reactions: a metal with an acid, with
    * water or with the salt of another metal, a halogen with a halide, a
-   * precipitation, and a combustion. Each of these gives a balanced
+   * precipitation, an acid with a hydroxide, an oxide, a carbonate or a
+   * sulfite, and a combustion. Each of these gives a balanced
    * equation (`balanced` is `true`), with the coefficient and the state
    * of each species.
    *

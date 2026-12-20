@@ -84,9 +84,16 @@
 //! solubility product ([`Factor::Solubility`]). Each is the log₁₀ of the
 //! fraction that reacts at equilibrium, so it is close to 0 for a
 //! favourable reaction. A reaction that is not favourable has no outcome.
-//! Each also has the fixed term [`Factor::IonicReaction`] of 0: a reaction
-//! of ions in water is fast. An incomplete combustion has the fixed term
-//! [`Factor::IncompleteCombustion`] of −1.
+//! The reaction of an acid with a hydroxide, an oxide, a carbonate or a
+//! sulfite has the term [`Factor::PkaDifference`], calculated in the same
+//! way. Each also has the fixed term [`Factor::IonicReaction`] of 0: a
+//! reaction of ions in water is fast. An incomplete combustion has the
+//! fixed term [`Factor::IncompleteCombustion`] of −1.
+//!
+//! An acid for these rules has a pKa below 5. It can be a molecule, such
+//! as `Cl`, or a hydrogen ion and an anion, such as `[H+].[Cl-]`. A strong
+//! acid is in water as its ions, so it also gives a precipitate with a
+//! salt: barium chloride and sulfuric acid give barium sulfate.
 //!
 //! A rule with [`RateModel::Unscored`] has no model of its rate. Its
 //! outcomes have one term, [`Factor::NoRateModel`], with the value 0, so
@@ -144,6 +151,16 @@
 //! A hydrogen carbonate ion that gains a hydrogen gives carbon dioxide and
 //! water.
 //!
+//! The generator rules "neutralisation", "acid and carbonate" and "acid
+//! and sulfite" give the reaction of an acid with a pKa below 5 and a
+//! salt as a balanced equation, with a score near 0. The proton-transfer
+//! rules give the same flask one hydrogen at a time, with the fixed term
+//! of −10. So the reaction of the generator rule is first. The
+//! proton-transfer rules still give the reactions that the generator
+//! rules do not read: a weaker acid such as a phenol, an acid with a
+//! charge such as an ammonium ion, and a base that is not a salt, such as
+//! an amine.
+//!
 //! # Products and by-products
 //!
 //! The forward template of each rule states every product: the main
@@ -167,6 +184,7 @@
 //! of the reactants.
 
 mod acid;
+mod acid_base;
 mod combustion;
 mod cost;
 mod generate;

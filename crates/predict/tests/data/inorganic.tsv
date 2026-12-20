@@ -6,6 +6,10 @@ metal and acid	[Al] Cl	-	2 [Al] + 6 Cl	2 [Al+3] aq + 6 [Cl-] aq + 3 [H][H] g	alu
 metal and acid	[Fe] Cl	-	1 [Fe] + 2 Cl	1 [Fe+2] aq + 2 [Cl-] aq + 1 [H][H] g	iron and hydrochloric acid give iron(II) chloride
 metal and acid	[Mg] CC(=O)O	-	1 [Mg] + 2 CC(=O)O	1 [Mg+2] aq + 2 CC(=O)[O-] aq + 1 [H][H] g	magnesium and ethanoic acid give magnesium ethanoate and hydrogen
 metal and acid	[Cu] O[N+](=O)[O-]	-	3 [Cu] + 8 O[N+](=O)[O-]	3 [Cu+2] aq + 6 [O-][N+](=O)[O-] aq + 2 [N]=O g + 4 O l	copper and dilute nitric acid give copper(II) nitrate, nitric oxide and water
+metal and acid	[Zn] [H+].[Cl-]	-	1 [Zn] + 2 [H+].[Cl-]	1 [Zn+2] aq + 2 [Cl-] aq + 1 [H][H] g	hydrochloric acid can be written as its ions
+metal and acid	[Zn] [H+].[H+].[O-]S(=O)(=O)[O-]	-	1 [Zn] + 1 [H+].[H+].[O-]S(=O)(=O)[O-]	1 [Zn+2] aq + 1 [O-]S(=O)(=O)[O-] aq + 1 [H][H] g	sulfuric acid can be written as its ions
+metal and acid	[Cu] [H+].[O-][N+](=O)[O-]	-	3 [Cu] + 8 [H+].[O-][N+](=O)[O-]	3 [Cu+2] aq + 6 [O-][N+](=O)[O-] aq + 2 [N]=O g + 4 O l	nitric acid that is written as its ions also gives nitric oxide
+-	[Cu] [H+].[Cl-]	-	-	-	copper is below hydrogen, also with the acid written as its ions
 -	[Cu] Cl	-	-	-	copper is below hydrogen in the activity series
 -	[Ag] OS(=O)(=O)O	-	-	-	silver is below hydrogen in the activity series
 -	[Au] O[N+](=O)[O-]	-	-	-	dilute nitric acid does not oxidise gold
@@ -59,7 +63,35 @@ precipitation	[Ba+2].[OH-].[OH-] [Cu+2].[O-]S(=O)(=O)[O-]	-	1 [Ba+2].[OH-].[OH-]
 -	[Zn+2].[O-]S(=O)(=O)[O-] [Na+].[OH-]	-	-	-	the table has no solubility product for zinc hydroxide
 -	[Ag+].[O-][N+](=O)[O-] [Na+].[OH-]	-	-	-	silver ions and hydroxide ions give silver oxide, which the model does not make
 -	[Ag+].[Cl-] [Na+].[Br-]	-	-	-	a salt that is not soluble does not start a precipitation
+precipitation	[Ba+2].[Cl-].[Cl-] OS(=O)(=O)O	-	1 [Ba+2].[Cl-].[Cl-] + 1 OS(=O)(=O)O	1 [Ba+2].[O-]S(=O)(=O)[O-] s + 2 [Cl-] aq + 2 [H+] aq	barium chloride and sulfuric acid give solid barium sulfate
+precipitation	[Ag+].[O-][N+](=O)[O-] Cl	-	1 [Ag+].[O-][N+](=O)[O-] + 1 Cl	1 [Ag+].[Cl-] s + 1 [O-][N+](=O)[O-] aq + 1 [H+] aq	silver nitrate and hydrochloric acid give solid silver chloride
+precipitation	[Ag+].[O-][N+](=O)[O-] [H+].[Cl-] O	-	1 [Ag+].[O-][N+](=O)[O-] + 1 [H+].[Cl-]	1 [Ag+].[Cl-] s + 1 [O-][N+](=O)[O-] aq + 1 [H+] aq	the acid can be written as its ions
+precipitation	[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] OS(=O)(=O)O	-	1 [Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-] + 1 OS(=O)(=O)O	1 [Pb+2].[O-]S(=O)(=O)[O-] s + 2 [O-][N+](=O)[O-] aq + 2 [H+] aq	lead(II) nitrate and sulfuric acid give solid lead(II) sulfate
+-	[Na+].[Cl-] OS(=O)(=O)O	-	-	-	all ions stay in the water
+-	[Ba+2].[Cl-].[Cl-] O[N+](=O)[O-]	-	-	-	barium nitrate is soluble
+-	[Ag+].[O-][N+](=O)[O-] CC(=O)O	-	-	-	ethanoic acid is not a strong acid, so it is not in the water as ions
+# An acid and a base.
+neutralisation	[Na+].[OH-] Cl	-	1 [Na+].[OH-] + 1 Cl	1 [Na+] aq + 1 [Cl-] aq + 1 O l	sodium hydroxide and hydrochloric acid give sodium chloride and water
+neutralisation	[Na+].[OH-] OS(=O)(=O)O	-	2 [Na+].[OH-] + 1 OS(=O)(=O)O	2 [Na+] aq + 1 [O-]S(=O)(=O)[O-] aq + 2 O l	sodium hydroxide and sulfuric acid give sodium sulfate and water
+neutralisation	[K+].[OH-] O[N+](=O)[O-]	-	1 [K+].[OH-] + 1 O[N+](=O)[O-]	1 [K+] aq + 1 [O-][N+](=O)[O-] aq + 1 O l	potassium hydroxide and nitric acid give potassium nitrate and water
+neutralisation	[Na+].[OH-] CC(=O)O	-	1 [Na+].[OH-] + 1 CC(=O)O	1 [Na+] aq + 1 CC(=O)[O-] aq + 1 O l	sodium hydroxide and ethanoic acid give sodium ethanoate and water
+neutralisation	[Ca+2].[OH-].[OH-] Cl	-	1 [Ca+2].[OH-].[OH-] + 2 Cl	1 [Ca+2] aq + 2 [Cl-] aq + 2 O l	calcium hydroxide and hydrochloric acid give calcium chloride and water
+neutralisation	[Mg+2].[OH-].[OH-] [H+].[Cl-]	-	1 [Mg+2].[OH-].[OH-] + 2 [H+].[Cl-]	1 [Mg+2] aq + 2 [Cl-] aq + 2 O l	the acid can be written as its ions
+neutralisation	[Ba+2].[OH-].[OH-] OS(=O)(=O)O	-	1 [Ba+2].[OH-].[OH-] + 1 OS(=O)(=O)O	1 [Ba+2].[O-]S(=O)(=O)[O-] s + 2 O l	barium hydroxide and sulfuric acid give solid barium sulfate and water
+neutralisation	[Cu]=O OS(=O)(=O)O	-	1 [Cu]=O + 1 OS(=O)(=O)O	1 [Cu+2] aq + 1 [O-]S(=O)(=O)[O-] aq + 1 O l	copper(II) oxide and sulfuric acid give copper(II) sulfate and water
+neutralisation	O=[Fe]O[Fe]=O Cl	-	1 O=[Fe]O[Fe]=O + 6 Cl	2 [Fe+3] aq + 6 [Cl-] aq + 3 O l	iron(III) oxide and hydrochloric acid give iron(III) chloride and water
+neutralisation	[Mg+2].[O-2] Cl	-	1 [Mg+2].[O-2] + 2 Cl	1 [Mg+2] aq + 2 [Cl-] aq + 1 O l	magnesium oxide and hydrochloric acid give magnesium chloride and water
+-	[Na+].[OH-] O	-	-	-	water is not an acid for the rule
+-	[Na+].[OH-] CCO	-	-	-	ethanol is not an acid with sodium hydroxide
+-	[Na+].[Cl-] Cl	-	-	-	a chloride is not a base
 # Gases.
+acid and carbonate	[Na+].[Na+].[O-]C(=O)[O-] Cl	-	1 [Na+].[Na+].[O-]C(=O)[O-] + 2 Cl	2 [Na+] aq + 2 [Cl-] aq + 1 O=C=O g + 1 O l	sodium carbonate and hydrochloric acid give carbon dioxide
+acid and carbonate	[Ca+2].[O-]C(=O)[O-] Cl	-	1 [Ca+2].[O-]C(=O)[O-] + 2 Cl	1 [Ca+2] aq + 2 [Cl-] aq + 1 O=C=O g + 1 O l	solid calcium carbonate and hydrochloric acid give carbon dioxide
+acid and carbonate	[Na+].OC(=O)[O-] Cl	-	1 [Na+].OC(=O)[O-] + 1 Cl	1 [Na+] aq + 1 [Cl-] aq + 1 O=C=O g + 1 O l	sodium hydrogen carbonate and hydrochloric acid give carbon dioxide
+acid and carbonate	[Na+].OC(=O)[O-] CC(=O)O	-	1 [Na+].OC(=O)[O-] + 1 CC(=O)O	1 [Na+] aq + 1 CC(=O)[O-] aq + 1 O=C=O g + 1 O l	ethanoic acid is stronger than carbonic acid
+acid and carbonate	[Na+].[Na+].[O-]C(=O)[O-] OS(=O)(=O)O	-	1 [Na+].[Na+].[O-]C(=O)[O-] + 1 OS(=O)(=O)O	2 [Na+] aq + 1 [O-]S(=O)(=O)[O-] aq + 1 O=C=O g + 1 O l	sodium carbonate and sulfuric acid give carbon dioxide
+-	[Na+].OC(=O)[O-] Oc1ccccc1	-	-	-	phenol is weaker than carbonic acid
+-	[Na+].[Na+].[O-]C(=O)[O-] O	-	-	-	a carbonate and water give no gas
 acid and sulfite	[Na+].[Na+].[O-]S(=O)[O-] Cl	-	1 [Na+].[Na+].[O-]S(=O)[O-] + 2 Cl	2 [Na+] aq + 2 [Cl-] aq + 1 O=S=O g + 1 O l	sodium sulfite and hydrochloric acid give sulfur dioxide
 acid and sulfite	[Na+].[Na+].[O-]S(=O)[O-] OS(=O)(=O)O	-	1 [Na+].[Na+].[O-]S(=O)[O-] + 1 OS(=O)(=O)O	2 [Na+] aq + 1 [O-]S(=O)(=O)[O-] aq + 1 O=S=O g + 1 O l	sodium sulfite and sulfuric acid give sulfur dioxide
 -	[Na+].[Na+].[O-]S(=O)[O-] CC(=O)O	-	-	-	ethanoic acid is weaker than sulfurous acid

@@ -154,7 +154,7 @@ fn ammonia_from_an_ammonium_salt_and_a_base_is_a_gas() {
 #[test]
 fn carbon_dioxide_from_a_hydrogen_carbonate_and_an_acid_is_a_gas() {
     let prediction = first("Cl [Na+].OC(=O)[O-]");
-    assert_eq!(prediction.rule, "proton transfer");
+    assert_eq!(prediction.rule, "acid and carbonate");
     assert!(products(&prediction).contains(&"1 O=C=O g".to_owned()));
 }
 

@@ -46,9 +46,11 @@ export class MiniMol {
    *
    * The rules include inorganic reactions: a metal with an acid, with
    * water or with the salt of another metal, a halogen with a halide, a
-   * precipitation, and a combustion (with the condition `"ignition"`).
+   * precipitation, an acid with a hydroxide, an oxide, a carbonate or a
+   * sulfite, and a combustion (with the condition `"ignition"`).
    * Write a salt as its ions, such as `[Ag+].[O-][N+](=O)[O-]`, and a metal
-   * as one atom, such as `[Zn]`. A flask with no favourable reaction,
+   * as one atom, such as `[Zn]`. Write an acid as a molecule, such as
+   * `Cl`, or as its ions, such as `[H+].[Cl-]`. A flask with no favourable reaction,
    * such as copper and hydrochloric acid, has no predictions.
    */
   predict(
@@ -633,7 +635,8 @@ export interface Predicted {
     /**
      * Whether the reaction is a balanced equation, with each reactant and
      * each product. The rules for inorganic reactions give one: a metal
-     * with an acid, a precipitation, a combustion. The other rules give
+     * with an acid, a precipitation, a neutralisation, a combustion. The
+     * other rules give
      * the main products, and each coefficient is 1.
      */
     balanced: boolean;

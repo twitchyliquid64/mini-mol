@@ -39,7 +39,9 @@ use mm_react::{
     Ion, Metal, Particle, PolyatomicIon, Potential, WaterReaction, halogen_potential, particles,
 };
 
-use crate::acid::{ACID_LIMIT, AcidHydrogens, AcidSite, acid_hydrogens, acid_sites};
+use crate::acid::{
+    ACID_LIMIT, AcidHydrogens, acid_below, acid_hydrogens, acid_sites, is_nitric_acid,
+};
 use crate::generate::{KNOWN, distinct, generated, is_water, pairs, salt, salt_ions};
 use crate::predict::Flask;
 use crate::rule::{Condition, Generated, Generator, Requirements, Rule};
@@ -130,13 +132,6 @@ fn metal_pairs<'a>(
     })
 }
 
-fn is_nitric_acid(molecule: &CheckedMolecule) -> bool {
-    KNOWN
-        .nitric_acid
-        .iter()
-        .any(|form| form.is_same_molecule(molecule))
-}
-
 /// A metal and an acid give the ion of the metal, the anion of the acid
 /// and hydrogen. With nitric acid, they give the ion of the metal, the
 /// nitrate ion, nitric oxide and water.
@@ -159,11 +154,8 @@ fn metal_and_acid(flask: &Flask<'_>) -> Vec<Generated> {
                     })
                     .flatten();
             }
-            let sites: Vec<AcidSite> = acid_sites(other)
-                .into_iter()
-                .filter(|site| site.pka < ACID_LIMIT)
-                .collect();
-            hydrogen_displacement(metal_molecule, metal, other, acid_hydrogens(other, &sites)?)
+            let acid = acid_below(other, ACID_LIMIT)?;
+            hydrogen_displacement(metal_molecule, metal, other, acid)
         })
         .collect()
 }

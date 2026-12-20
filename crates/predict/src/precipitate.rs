@@ -1,6 +1,5 @@
-//! The generators for the reactions of ions in water that are not redox
-//! reactions: the precipitation of an insoluble salt, and sulfur dioxide
-//! from a sulfite and an acid.
+//! The precipitation generator: two soluble salts, or a soluble salt and a
+//! strong acid, give an insoluble salt.
 //!
 //! [`mm_react::solubility`] states whether a salt dissolves. A precipitate
 //! is one species with the ions of one formula unit, such as
@@ -10,9 +9,7 @@
 //! # Score
 //!
 //! A precipitation has the term [`Factor::Solubility`] for each solid, and
-//! the fixed term [`Factor::IonicReaction`]. The reaction of a sulfite
-//! with an acid has the term [`Factor::PkaDifference`], from the pKa of
-//! the acid and the pKa of sulfurous acid, and the same fixed term.
+//! the fixed term [`Factor::IonicReaction`].
 //!
 //! # Limits
 //!
@@ -22,42 +19,40 @@
 //!   only the solubility guidelines call insoluble gives no prediction,
 //!   because the solid can have another formula: silver ions and hydroxide
 //!   ions give Ag₂O.
-//! - A precipitation needs a flask of salts and water only. An acid or a
-//!   base changes which salts form.
+//! - A precipitation needs a flask of salts, strong acids and water only.
+//!   A strong acid is in water as hydrogen ions and its anion, so barium
+//!   chloride and sulfuric acid give barium sulfate. A weak acid or a
+//!   base changes which salts form. If an anion of a salt reacts with the
+//!   hydrogen ions of an acid, as a carbonate ion does, there is no
+//!   precipitation: the acid-base rules give the reaction.
 
 use mm_core::CheckedMolecule;
-use mm_react::{
-    INSOLUBLE_BELOW, Ion, PolyatomicIon, Solubility, SolubilityProduct, is_always_soluble,
-    solubility,
-};
+use mm_react::{INSOLUBLE_BELOW, Ion, Solubility, SolubilityProduct, solubility};
 
-use crate::acid::{acid_hydrogens, acid_sites};
-use crate::generate::{KNOWN, distinct, generated, is_water, pairs, salt, salt_ions};
+use crate::acid::{ACID_LIMIT, acid_below, hydrogen_ion, is_strong_acid_anion};
+use crate::generate::{distinct, generated, is_water, salt, salt_ions};
 use crate::predict::Flask;
 use crate::rule::{Generated, Generator, Requirements, Rule};
-use crate::score::{Factor, IONIC_REACTION, Term, equilibrium_fraction};
+use crate::score::{Factor, IONIC_REACTION, Term};
 
-/// The pKa of sulfurous acid, H₂SO₃: −log₁₀ of the first ionization
-/// constant 1.6 × 10⁻².
-///
-/// The source is OpenStax, *Chemistry 2e*, Appendix H, "Ionization
-/// Constants of Weak Acids"
-/// (<https://openstax.org/books/chemistry-2e/pages/h-ionization-constants-of-weak-acids>,
-/// read on 2026-12-19), the row "sulfurous".
-const SULFUROUS_ACID_PKA: f64 = 1.80;
-
-/// Returns the rules for precipitation and for sulfur dioxide.
+/// Returns the precipitation rule.
 pub(crate) fn rules() -> impl Iterator<Item = Rule> {
-    [
-        Generator::new("precipitation", Requirements::none(), precipitation),
-        Generator::new("acid and sulfite", Requirements::none(), acid_and_sulfite),
-    ]
-    .into_iter()
-    .map(Rule::from)
+    std::iter::once(Generator::new("precipitation", Requirements::none(), precipitation).into())
 }
 
-/// A salt of the flask: the molecule, its cations and its anions, each
-/// ion one time.
+/// Returns whether `cation` and `anion` stay in the water, as
+/// [`mm_react::solubility`] does. A hydrogen ion stays in the water with
+/// the anion of a strong acid. With another anion the answer is `None`:
+/// the two react, and the product is not a salt.
+fn dissolves(cation: Ion, anion: Ion) -> Option<Solubility> {
+    if cation == hydrogen_ion() {
+        return is_strong_acid_anion(anion).then_some(Solubility::Soluble);
+    }
+    solubility(cation, anion)
+}
+
+/// A salt or a strong acid of the flask: the molecule, its cations and its
+/// anions, each ion one time. The cation of an acid is the hydrogen ion.
 struct Salt<'a> {
     molecule: &'a CheckedMolecule,
     cations: Vec<Ion>,
@@ -66,11 +61,16 @@ struct Salt<'a> {
 
 impl<'a> Salt<'a> {
     /// Returns the salt of `molecule`, or `None` if a particle of the
-    /// molecule is not an ion.
+    /// molecule is not an ion. A strong acid that is written as a molecule,
+    /// such as `OS(=O)(=O)O`, gives the hydrogen ion and its anion.
     fn of(molecule: &'a CheckedMolecule) -> Option<Salt<'a>> {
-        let (cations, anions) = distinct(salt_ions(molecule)?)
-            .into_iter()
-            .partition(|ion| ion.is_cation());
+        let ions = salt_ions(molecule).map(distinct).or_else(|| {
+            let anion = acid_below(molecule, ACID_LIMIT)?
+                .anion()
+                .filter(|&anion| is_strong_acid_anion(anion))?;
+            Some(vec![hydrogen_ion(), anion])
+        })?;
+        let (cations, anions) = ions.into_iter().partition(|ion| ion.is_cation());
         Some(Salt {
             molecule,
             cations,
@@ -82,7 +82,7 @@ impl<'a> Salt<'a> {
     /// soluble salt.
     fn is_soluble(&self) -> bool {
         self.pairs()
-            .all(|(cation, anion)| solubility(cation, anion) == Some(Solubility::Soluble))
+            .all(|(cation, anion)| dissolves(cation, anion) == Some(Solubility::Soluble))
     }
 
     /// Returns each pair of a cation and an anion of the salt.
@@ -98,13 +98,13 @@ fn cross<'a>(cations: &'a [Ion], anions: &'a [Ion]) -> impl Iterator<Item = (Ion
         .flat_map(move |&cation| anions.iter().map(move |&anion| (cation, anion)))
 }
 
-/// Returns the precipitation of two soluble salts, or `None` if no pair
+/// Returns the precipitation of two soluble salts or strong acids, or `None` if no pair
 /// of a cation of one salt and an anion of the other salt is insoluble, or
 /// if the data do not give the solubility of one of the pairs.
 fn precipitate(first: &Salt<'_>, second: &Salt<'_>) -> Option<Generated> {
     let found: Vec<((Ion, Ion), Solubility)> = cross(&first.cations, &second.anions)
         .chain(cross(&second.cations, &first.anions))
-        .map(|(cation, anion)| Some(((cation, anion), solubility(cation, anion)?)))
+        .map(|(cation, anion)| Some(((cation, anion), dissolves(cation, anion)?)))
         .collect::<Option<_>>()?;
     let solids: Vec<((Ion, Ion), SolubilityProduct)> = found
         .iter()
@@ -156,8 +156,8 @@ fn precipitate(first: &Salt<'_>, second: &Salt<'_>) -> Option<Generated> {
 }
 
 /// Two soluble salts give an insoluble salt, if a cation of one and an
-/// anion of the other form one. Each molecule of the flask must be a salt
-/// or water.
+/// anion of the other form one. One of the two can be a strong acid. Each
+/// molecule of the flask must be a salt, a strong acid or water.
 fn precipitation(flask: &Flask<'_>) -> Vec<Generated> {
     let salts: Option<Vec<Salt<'_>>> = flask
         .molecules
@@ -175,39 +175,6 @@ fn precipitation(flask: &Flask<'_>) -> Vec<Generated> {
             salts[index + 1..]
                 .iter()
                 .filter_map(move |second| precipitate(first, second))
-        })
-        .collect()
-}
-
-/// A sulfite and an acid stronger than sulfurous acid give sulfur dioxide,
-/// water and the anion of the acid. Each cation of the sulfite must be an
-/// ion with only soluble salts, so that it stays in the water.
-fn acid_and_sulfite(flask: &Flask<'_>) -> Vec<Generated> {
-    let sulfite = Ion::Polyatomic(PolyatomicIon::Sulfite);
-    pairs(flask)
-        .filter_map(|(first, acid)| {
-            let salt = Salt::of(first)?;
-            let fits =
-                salt.anions == [sulfite] && salt.cations.iter().all(|&ion| is_always_soluble(ion));
-            let sites: Vec<_> = acid_sites(acid)
-                .into_iter()
-                .filter(|site| site.pka < SULFUROUS_ACID_PKA)
-                .collect();
-            let acid_hydrogens = acid_hydrogens(acid, &sites)?;
-            let terms = vec![
-                Term {
-                    factor: Factor::PkaDifference,
-                    value: equilibrium_fraction(SULFUROUS_ACID_PKA - acid_hydrogens.pka),
-                },
-                IONIC_REACTION,
-            ];
-            let products = salt.cations.iter().map(|ion| ion.molecule()).chain([
-                acid_hydrogens.conjugate_base,
-                KNOWN.sulfur_dioxide.clone(),
-                KNOWN.water.clone(),
-            ]);
-            fits.then(|| generated(&[first, acid], products, terms))
-                .flatten()
         })
         .collect()
 }

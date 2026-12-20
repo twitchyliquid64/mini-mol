@@ -1,13 +1,19 @@
 //! The acids of the generator rules: the acid sites of a molecule, and the
 //! conjugate base that the molecule gives without their hydrogens.
+//!
+//! An acid can be written in two ways. Hydrochloric acid is the molecule
+//! `Cl`, or the ions `[H+].[Cl-]`. [`acid_below`] reads both.
 
 use mm_core::{Atom, AtomId, CheckedMolecule, Element};
-use mm_react::{Potential, Reactant, acidity};
+use mm_react::{Ion, Particle, PolyatomicIon, Potential, Reactant, acidity, particles};
 
-/// The highest pKa of an acid that gives hydrogen with each metal that its
-/// potential allows. The limit includes the carboxylic acids (4.76) and
-/// excludes carbonic acid, phenols, water and alcohols. A weaker acid
-/// reacts only with a metal that reacts with cold water.
+use crate::generate::{KNOWN, distinct, salt_ions};
+
+/// The highest pKa of an acid for the generator rules. The limit includes
+/// the carboxylic acids (4.76) and excludes carbonic acid, phenols, water
+/// and alcohols. An acid below the limit gives hydrogen with each metal
+/// that its potential allows. A weaker acid reacts only with a metal that
+/// reacts with cold water.
 pub(crate) const ACID_LIMIT: f64 = 5.0;
 
 /// The acidic hydrogens of a molecule that a metal replaces: the conjugate
@@ -17,6 +23,106 @@ pub(crate) struct AcidHydrogens {
     /// The pKa of the weakest of the sites, or 0 if it is below 0.
     pub(crate) pka: f64,
     pub(crate) potential: Potential,
+}
+
+impl AcidHydrogens {
+    /// Returns the acid with the conjugate base `conjugate_base` and the
+    /// pKa `pka`, or `None` if `pka` is not a finite number. A pKa below 0
+    /// counts as 0: water levels a strong acid to the hydronium ion.
+    fn new(conjugate_base: CheckedMolecule, pka: f64) -> Option<AcidHydrogens> {
+        let pka = pka.max(0.0);
+        Some(AcidHydrogens {
+            conjugate_base,
+            pka,
+            potential: Potential::of_acid(mm_algo::Pka::new(pka)?),
+        })
+    }
+
+    /// Returns the conjugate base as an ion, or `None` if it is not an ion
+    /// that [`mm_react::particles`] recognises.
+    pub(crate) fn anion(&self) -> Option<Ion> {
+        match particles(&self.conjugate_base).as_slice() {
+            [Particle::Ion(ion)] => Some(*ion),
+            _ => None,
+        }
+    }
+}
+
+/// Returns the hydrogen ion, H⁺.
+pub(crate) fn hydrogen_ion() -> Ion {
+    Ion::monatomic(Element::Hydrogen, 1).expect("the charge is not 0")
+}
+
+/// Returns the pKa of the acid that `anion` gives with a hydrogen ion, or
+/// `None` if [`mm_react::acidity`] has no value for it. The value is not
+/// limited to 0.
+///
+/// Nitric acid has the value 0. [`mm_react::acidity`] has no row for it.
+/// It is a strong acid (OpenStax, *Chemistry 2e*, section 4.2, Table 4.2,
+/// "Common Strong Acids"), and each strong acid counts as 0.
+pub(crate) fn conjugate_acid_pka(anion: Ion) -> Option<f64> {
+    if anion == Ion::Polyatomic(PolyatomicIon::Nitrate) {
+        return Some(0.0);
+    }
+    let molecule = anion.molecule();
+    acidity(&Reactant::new(&molecule))
+        .bases()
+        .iter()
+        .map(|site| site.conjugate_acid().value())
+        .reduce(f64::max)
+}
+
+/// Returns `true` if `anion` is the anion of a strong acid: the pKa of the
+/// acid is not above 0. A strong acid is in water as hydrogen ions and its
+/// anion.
+pub(crate) fn is_strong_acid_anion(anion: Ion) -> bool {
+    conjugate_acid_pka(anion).is_some_and(|pka| pka <= 0.0)
+}
+
+/// Returns `true` if `molecule` is nitric acid, as a molecule or as a
+/// hydrogen ion and a nitrate ion.
+pub(crate) fn is_nitric_acid(molecule: &CheckedMolecule) -> bool {
+    let nitrate = Ion::Polyatomic(PolyatomicIon::Nitrate);
+    KNOWN
+        .nitric_acid
+        .iter()
+        .any(|form| form.is_same_molecule(molecule))
+        || salt_ions(molecule)
+            .is_some_and(|ions| distinct(ions).as_slice() == [hydrogen_ion(), nitrate])
+}
+
+/// Returns the acid that `molecule` is in water, if its pKa is below
+/// `limit`: the conjugate base without the acidic hydrogens.
+///
+/// - Nitric acid gives the nitrate ion.
+/// - A molecule of hydrogen ions and one anion, such as `[H+].[Cl-]`, gives
+///   the anion. Its pKa is [`conjugate_acid_pka`] of the anion.
+/// - Each other molecule gives one hydrogen of each acid site with a pKa
+///   below `limit` ([`acid_sites`]).
+pub(crate) fn acid_below(molecule: &CheckedMolecule, limit: f64) -> Option<AcidHydrogens> {
+    if is_nitric_acid(molecule) {
+        let nitrate = Ion::Polyatomic(PolyatomicIon::Nitrate);
+        return (limit > 0.0)
+            .then(|| AcidHydrogens::new(nitrate.molecule(), 0.0))
+            .flatten();
+    }
+    let written_as_ions = salt_ions(molecule)
+        .map(distinct)
+        .filter(|ions| ions.contains(&hydrogen_ion()));
+    if let Some(ions) = written_as_ions {
+        let anion = match ions.as_slice() {
+            [first, second] if *first == hydrogen_ion() => *second,
+            [first, second] if *second == hydrogen_ion() => *first,
+            _ => return None,
+        };
+        let pka = conjugate_acid_pka(anion).filter(|&pka| pka < limit)?;
+        return AcidHydrogens::new(anion.molecule(), pka);
+    }
+    let sites: Vec<AcidSite> = acid_sites(molecule)
+        .into_iter()
+        .filter(|site| site.pka < limit)
+        .collect();
+    acid_hydrogens(molecule, &sites)
 }
 
 /// An acid site of a molecule: the atom, its pKa, and whether the atom is
@@ -54,7 +160,7 @@ pub(crate) fn acid_hydrogens(
     molecule: &CheckedMolecule,
     sites: &[AcidSite],
 ) -> Option<AcidHydrogens> {
-    let weakest = sites.iter().map(|site| site.pka).reduce(f64::max)?.max(0.0);
+    let weakest = sites.iter().map(|site| site.pka).reduce(f64::max)?;
     let conjugate_base = molecule
         .with_atoms(|atom| {
             Some(if sites.iter().any(|site| site.atom == atom.id()) {
@@ -69,9 +175,5 @@ pub(crate) fn acid_hydrogens(
         })
         .checked()
         .ok()?;
-    Some(AcidHydrogens {
-        conjugate_base,
-        pka: weakest,
-        potential: Potential::of_acid(mm_algo::Pka::new(weakest)?),
-    })
+    AcidHydrogens::new(conjugate_base, weakest)
 }

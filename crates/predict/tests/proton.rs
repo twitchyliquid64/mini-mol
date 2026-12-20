@@ -54,11 +54,28 @@ fn transfers(predictions: &[Prediction]) -> Vec<&Prediction> {
 
 #[test]
 fn an_acid_and_hydrogen_carbonate_give_carbon_dioxide_and_water() {
-    let found = run(&["OC(=O)[O-].[Na+]", "CC(=O)O"]);
+    // The anilinium ion is an acid with a charge. The generator rule
+    // "acid and carbonate" reads only an acid with no charge.
+    let found = run(&["[NH3+]c1ccccc1.[Cl-]", "OC(=O)[O-].[Na+]"]);
     let [only] = &found[..] else {
         panic!("not one prediction: {found:?}")
     };
     assert_eq!(only.rule, PROTON_TRANSFER);
+    assert_eq!(
+        products(only),
+        canonical(&["Nc1ccccc1", "O=C=O", "O", "[Cl-]", "[Na+]"])
+    );
+}
+
+#[test]
+fn a_generator_rule_replaces_the_proton_transfer_of_an_acid_and_a_salt() {
+    // The two rules give the same species. The generator rule has the
+    // higher score, and its reaction is a balanced equation.
+    let found = run(&["OC(=O)[O-].[Na+]", "CC(=O)O"]);
+    let [only] = &found[..] else {
+        panic!("not one prediction: {found:?}")
+    };
+    assert_eq!(only.rule, "acid and carbonate");
     assert_eq!(
         products(only),
         canonical(&["CC(=O)[O-]", "O=C=O", "O", "[Na+]"])
@@ -114,11 +131,11 @@ fn a_proton_transfer_has_a_pka_term_and_a_fast_equilibrium_term() {
 
 #[test]
 fn a_smaller_pka_difference_gives_a_lower_score() {
-    // Triethylamine and acetic acid: 10.6 − 4.76. Hydrogen carbonate and
-    // acetic acid: 6.35 − 4.76.
-    let amine = run(&["CCN(CC)CC", "CC(=O)O"])[0].score;
-    let carbonate = run(&["OC(=O)[O-].[Na+]", "CC(=O)O"])[0].score;
-    assert!(carbonate < amine, "{carbonate} and {amine}");
+    // Triethylamine and acetic acid: 10.6 − 4.76. Triethylamine and
+    // phenol: 10.6 − 9.95.
+    let acid = run(&["CCN(CC)CC", "CC(=O)O"])[0].score;
+    let phenol = run(&["CCN(CC)CC", "Oc1ccccc1"])[0].score;
+    assert!(phenol < acid, "{phenol} and {acid}");
 }
 
 #[test]
