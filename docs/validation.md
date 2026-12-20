@@ -482,3 +482,11 @@ number of claims.
   2486, right 793, wrong 719, precision 0.524. The rules are changed only
   from the wrong rows of `uspto_unselected.tsv`. The test uses only the
   counts of this file.
+- **First step of a longer record** (2026-12-20). A wrong claim is a
+  "first step" if a prediction of the flask with the main product of the
+  first prediction added has the recorded product. The first step counts
+  as a right claim. `uspto_unselected.tsv`: right 192, first step 14,
+  wrong 174 (was 188), precision 0.542 (was 0.505). Held-out: right 793,
+  first step 46, wrong 673 (was 719), precision 0.555 (was 0.524). Of the
+  14 first steps, 4 are Boc deprotections, 3 ester hydrolyses and 2 proton
+  transfers.

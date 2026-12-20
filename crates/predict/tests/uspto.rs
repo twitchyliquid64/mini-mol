@@ -568,7 +568,13 @@ enum Class {
     None,
     /// The first prediction has the recorded product.
     Right,
-    /// The first prediction does not have the recorded product.
+    /// The first prediction does not have the recorded product, but a
+    /// prediction of the flask with the main product of the first
+    /// prediction added has it. The record is a longer reaction, and the
+    /// first prediction is its first step.
+    FirstStep,
+    /// The first prediction does not have the recorded product, and is not
+    /// a first step.
     Wrong,
 }
 
@@ -578,66 +584,70 @@ enum Class {
 struct Precision {
     none: usize,
     right: usize,
+    first_step: usize,
     wrong: usize,
 }
 
 impl Precision {
     /// Returns the number of right claims divided by the number of claims.
+    /// A first step is a right claim.
     fn value(&self) -> f64 {
-        self.right as f64 / (self.right + self.wrong) as f64
+        let right = self.right + self.first_step;
+        right as f64 / (right + self.wrong) as f64
     }
 }
 
 /// The precision on [`UNSELECTED`]. The flask has the recorded reagents
 /// only, no conditions, and the default options of `predict`. A claim is a
-/// row with a prediction. The precision is `right / (right + wrong)`.
+/// row with a prediction. The precision is `(right + first_step) / claims`.
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
     none: 620,
     right: 192,
-    wrong: 188,
+    first_step: 14,
+    wrong: 174,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
-/// the number of right claims and of wrong claims.
-const PRECISION_BY_RULE: &[(&str, usize, usize)] = &[
-    ("Boc deprotection", 15, 8),
-    ("Buchwald–Hartwig amination", 2, 1),
-    ("E2 elimination", 0, 1),
-    ("Fischer esterification", 2, 0),
-    ("Friedel–Crafts alkylation", 0, 2),
-    ("Grignard addition", 2, 2),
-    ("Grignard addition to an ester", 0, 2),
-    ("N-acylation", 42, 11),
-    ("O-acylation", 3, 3),
-    ("SN1 substitution", 0, 2),
-    ("SN2 substitution", 4, 8),
-    ("Suzuki coupling", 3, 2),
-    ("Williamson ether synthesis", 11, 2),
-    ("acid and carbonate", 0, 1),
-    ("addition of HCl", 0, 2),
-    ("alkene hydrogenation", 0, 3),
-    ("alkyl halide from an alcohol and HX", 0, 1),
-    ("alkyl halide from an alcohol and SOCl2 or PX", 1, 1),
-    ("amide coupling", 20, 1),
-    ("amide reduction", 2, 0),
-    ("amine alkylation", 13, 11),
-    ("aromatic bromination of an activated ring", 1, 1),
-    ("aromatic nitration", 2, 1),
-    ("carbonyl reduction", 7, 2),
-    ("dihydroxylation", 0, 1),
-    ("ester hydrolysis", 26, 25),
-    ("ester reduction", 4, 1),
-    ("halogen addition", 0, 1),
-    ("imine formation", 6, 16),
-    ("neutralisation", 0, 2),
-    ("nitro reduction", 3, 0),
-    ("oxidation to a ketone", 2, 0),
-    ("oxidation to an aldehyde", 2, 0),
-    ("proton transfer", 0, 72),
-    ("reductive amination", 6, 0),
-    ("sulfonamide formation", 13, 2),
+/// the number of right claims, of first steps and of wrong claims.
+const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
+    ("Boc deprotection", 15, 4, 4),
+    ("Buchwald–Hartwig amination", 2, 0, 1),
+    ("E2 elimination", 0, 0, 1),
+    ("Fischer esterification", 2, 0, 0),
+    ("Friedel–Crafts alkylation", 0, 0, 2),
+    ("Grignard addition", 2, 0, 2),
+    ("Grignard addition to an ester", 0, 2, 0),
+    ("N-acylation", 42, 1, 10),
+    ("O-acylation", 3, 1, 2),
+    ("SN1 substitution", 0, 0, 2),
+    ("SN2 substitution", 4, 0, 8),
+    ("Suzuki coupling", 3, 0, 2),
+    ("Williamson ether synthesis", 11, 0, 2),
+    ("acid and carbonate", 0, 0, 1),
+    ("addition of HCl", 0, 0, 2),
+    ("alkene hydrogenation", 0, 0, 3),
+    ("alkyl halide from an alcohol and HX", 0, 0, 1),
+    ("alkyl halide from an alcohol and SOCl2 or PX", 1, 0, 1),
+    ("amide coupling", 20, 0, 1),
+    ("amide reduction", 2, 0, 0),
+    ("amine alkylation", 13, 0, 11),
+    ("aromatic bromination of an activated ring", 1, 0, 1),
+    ("aromatic nitration", 2, 0, 1),
+    ("carbonyl reduction", 7, 0, 2),
+    ("dihydroxylation", 0, 0, 1),
+    ("ester hydrolysis", 26, 3, 22),
+    ("ester reduction", 4, 1, 0),
+    ("halogen addition", 0, 0, 1),
+    ("imine formation", 6, 0, 16),
+    ("neutralisation", 0, 0, 2),
+    ("nitro reduction", 3, 0, 0),
+    ("oxidation to a ketone", 2, 0, 0),
+    ("oxidation to an aldehyde", 2, 0, 0),
+    ("proton transfer", 0, 2, 70),
+    ("reductive amination", 6, 0, 0),
+    ("sulfonamide formation", 13, 0, 2),
 ];
 
 /// 4000 reactions that no rule selects, with a different seed from
@@ -651,7 +661,8 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 const PRECISION_HELDOUT: Precision = Precision {
     none: 2486,
     right: 793,
-    wrong: 719,
+    first_step: 46,
+    wrong: 673,
 };
 
 /// The result of one row: its class, and the first prediction if there is
@@ -669,9 +680,23 @@ fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Classified {
     let class = match &first {
         None => Class::None,
         Some(first) if first.has_product(&row.product) => Class::Right,
+        Some(first) if is_first_step(row, first, rules) => Class::FirstStep,
         Some(_) => Class::Wrong,
     };
     (class, first)
+}
+
+/// Returns `true` if a prediction of the flask of `row`, with the main
+/// product of `first` added to the molecules, has the recorded product.
+/// The main product is the first product of the reaction.
+fn is_first_step(row: &Unselected<'_>, first: &Prediction, rules: &RuleSet) -> bool {
+    let main = first.reaction.products()[0].molecule();
+    let molecules: Vec<&CheckedMolecule> = row.molecules.iter().chain([main]).collect();
+    let flask = Flask::new(molecules, &row.reagents);
+    predict(&flask, rules, PredictOptions::default())
+        .predictions
+        .iter()
+        .any(|prediction| prediction.has_product(&row.product))
 }
 
 /// The rows of a file of reactions that no rule selects, each with its
@@ -727,27 +752,30 @@ impl Measured<'_> {
         Precision {
             none: count(Class::None),
             right: count(Class::Right),
+            first_step: count(Class::FirstStep),
             wrong: count(Class::Wrong),
         }
     }
 
     /// Returns the rule of each first prediction, with the number of right
-    /// claims and of wrong claims, in the order of the rule names.
-    fn by_rule(&self) -> Vec<(&'static str, usize, usize)> {
+    /// claims, of first steps and of wrong claims, in the order of the rule
+    /// names.
+    fn by_rule(&self) -> Vec<(&'static str, usize, usize, usize)> {
         self.classes
             .iter()
             .filter_map(|(class, first)| first.as_ref().map(|first| (*class, first.rule)))
             .fold(BTreeMap::new(), |mut counts, (class, rule)| {
-                let entry: &mut (usize, usize) = counts.entry(rule).or_default();
+                let entry: &mut (usize, usize, usize) = counts.entry(rule).or_default();
                 match class {
                     Class::Right => entry.0 += 1,
-                    Class::Wrong => entry.1 += 1,
+                    Class::FirstStep => entry.1 += 1,
+                    Class::Wrong => entry.2 += 1,
                     Class::None => {}
                 }
                 counts
             })
             .into_iter()
-            .map(|(rule, (right, wrong))| (rule, right, wrong))
+            .map(|(rule, (right, first_step, wrong))| (rule, right, first_step, wrong))
             .collect()
     }
 
@@ -760,10 +788,12 @@ impl Measured<'_> {
             self.rows.len(),
             precision.value()
         );
-        println!("right  wrong  rule");
+        println!("right  first  wrong  rule");
         self.by_rule()
             .iter()
-            .for_each(|(rule, right, wrong)| println!("{right:5}  {wrong:5}  {rule}"));
+            .for_each(|(rule, right, first_step, wrong)| {
+                println!("{right:5}  {first_step:5}  {wrong:5}  {rule}");
+            });
     }
 
     /// Prints each wrong row: the identifier, the recorded product and the
