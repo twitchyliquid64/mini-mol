@@ -697,6 +697,30 @@ fn is_first_step(row: &Unselected<'_>, first: &Prediction, rules: &RuleSet) -> b
         .any(|prediction| prediction.has_product(&row.product))
 }
 
+/// Returns the class of each of `rows` under `rules`. The rows are divided
+/// among the threads of the machine, because a large file takes more than a
+/// minute on one thread.
+fn classify_all(rows: &[Unselected<'_>], rules: &RuleSet) -> Vec<Classified> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let chunk = rows.len().div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = rows
+            .chunks(chunk)
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .map(|row| classify(row, rules))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("a thread of the test does not panic"))
+            .collect()
+    })
+}
+
 /// The rows of a file of reactions that no rule selects, each with its
 /// class.
 struct Measured<'a> {
@@ -709,29 +733,9 @@ struct Measured<'a> {
 
 impl Measured<'_> {
     /// Returns the classes of the rows of `table` under the standard rules.
-    /// The rows are divided among the threads of the machine, because a
-    /// large file takes more than a minute on one thread.
     fn of(table: &str) -> Measured<'_> {
-        let rules = RuleSet::standard();
         let (rows, lines) = unselected(table);
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let chunk = rows.len().div_ceil(threads).max(1);
-        let classes = std::thread::scope(|scope| {
-            let handles: Vec<_> = rows
-                .chunks(chunk)
-                .map(|part| {
-                    scope.spawn(move || {
-                        part.iter()
-                            .map(|row| classify(row, rules))
-                            .collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .flat_map(|handle| handle.join().expect("a thread of the test does not panic"))
-                .collect()
-        });
+        let classes = classify_all(&rows, RuleSet::standard());
         Measured {
             lines,
             rows,
@@ -835,4 +839,133 @@ fn the_precision_on_the_held_out_sample_does_not_change() {
     assert_eq!(measured.lines, 4000);
     measured.report("uspto_heldout.tsv");
     assert_eq!(measured.precision(), PRECISION_HELDOUT);
+}
+
+/// The thresholds of the precision of a rule for the tradeoff table. A rule
+/// with a lower precision on [`UNSELECTED`] leaves the rules.
+const RULE_THRESHOLDS: [f64; 4] = [0.6, 0.7, 0.8, 0.9];
+
+/// The thresholds of the share of the first product for the tradeoff
+/// table. A flask with a lower share makes no claim.
+const SHARE_THRESHOLDS: [f64; 3] = [0.6, 0.75, 0.9];
+
+/// The smallest number of claims on [`UNSELECTED`] that a rule must have to
+/// leave the rules. A rule with fewer claims stays.
+const FEWEST_CLAIMS: usize = 10;
+
+/// The largest number of heavy atoms of the product of a straightforward
+/// synthesis.
+const STRAIGHTFORWARD_ATOMS: usize = 40;
+
+/// Returns `true` if `row` is a straightforward synthesis: one or two
+/// molecules in the flask, and a product of at most
+/// [`STRAIGHTFORWARD_ATOMS`] heavy atoms.
+fn is_straightforward(row: &Unselected<'_>) -> bool {
+    let heavy = row
+        .product
+        .atoms()
+        .filter(|atom| !atom.is(mm_core::Element::Hydrogen))
+        .count();
+    (1..=2).contains(&row.molecules.len()) && heavy <= STRAIGHTFORWARD_ATOMS
+}
+
+/// Returns one line of the tradeoff table: the policy, the number of
+/// claims, the number of right claims (with the first steps) and the
+/// precision. A claim is a row whose first product has a share of at least
+/// `least_share`.
+fn tradeoff_line(policy: &str, classes: &[&Classified], least_share: f64) -> String {
+    let claims: Vec<Class> = classes
+        .iter()
+        .filter_map(|(class, first)| {
+            first
+                .as_ref()
+                .filter(|first| first.share.value() >= least_share)
+                .map(|_| *class)
+        })
+        .collect();
+    let right = claims
+        .iter()
+        .filter(|class| matches!(class, Class::Right | Class::FirstStep))
+        .count();
+    format!(
+        "| {policy} | {} | {right} | {:.3} |",
+        claims.len(),
+        right as f64 / claims.len() as f64
+    )
+}
+
+/// Prints the claims, the right claims and the precision on [`HELDOUT`] for
+/// each policy: no policy, the removal of each rule whose precision on
+/// [`UNSELECTED`] is below a threshold, no claim for an ambiguous flask, and
+/// each pair of the two. The precision of a rule comes from [`UNSELECTED`],
+/// so that the table measures each policy on rows that did not choose it.
+/// The second table is for the straightforward syntheses only. The user
+/// decides from these tables whether a rule leaves the standard rules.
+#[test]
+#[ignore = "prints the tradeoff table of the plan; it takes about a minute"]
+fn the_tradeoff_of_precision_and_claims() {
+    let first = Measured::of(UNSELECTED);
+    let precision_of: Vec<(&str, usize, f64)> = first
+        .by_rule()
+        .into_iter()
+        .map(|(rule, right, first_step, wrong)| {
+            let claims = right + first_step + wrong;
+            (rule, claims, (right + first_step) as f64 / claims as f64)
+        })
+        .collect();
+    let (rows, _) = unselected(HELDOUT);
+    let policies: Vec<(String, Vec<Classified>)> = [None]
+        .into_iter()
+        .chain(RULE_THRESHOLDS.map(Some))
+        .map(|threshold| {
+            let dropped: Vec<&str> = precision_of
+                .iter()
+                .filter(|&&(_, claims, precision)| {
+                    threshold.is_some_and(|t| claims >= FEWEST_CLAIMS && precision < t)
+                })
+                .map(|&(rule, _, _)| rule)
+                .collect();
+            let rules: RuleSet = RuleSet::standard()
+                .iter()
+                .filter(|rule| !dropped.contains(&rule.name()))
+                .cloned()
+                .collect();
+            let name = threshold.map_or("none".to_owned(), |t| {
+                format!("below {t} ({})", dropped.join(", "))
+            });
+            (name, classify_all(&rows, &rules))
+        })
+        .collect();
+    let table = |title: &str, keep: &dyn Fn(&Unselected<'_>) -> bool| {
+        println!("\n{title}\n");
+        println!("| rules dropped | ambiguous below | claims | right | precision |");
+        println!("|---|---|---|---|---|");
+        policies.iter().for_each(|(name, classes)| {
+            let kept: Vec<&Classified> = rows
+                .iter()
+                .zip(classes)
+                .filter(|(row, _)| keep(row))
+                .map(|(_, classified)| classified)
+                .collect();
+            [None]
+                .into_iter()
+                .chain(SHARE_THRESHOLDS.map(Some))
+                .for_each(|share| {
+                    let policy = format!(
+                        "{name} | {}",
+                        share.map_or("none".to_owned(), |share| share.to_string())
+                    );
+                    println!("{}", tradeoff_line(&policy, &kept, share.unwrap_or(0.0)));
+                });
+        });
+    };
+    println!("the precision of each rule on uspto_unselected.tsv:");
+    precision_of.iter().for_each(|(rule, claims, precision)| {
+        println!("{precision:.3} of {claims:3} claims: {rule}");
+    });
+    table("uspto_heldout.tsv, all rows", &|_| true);
+    table(
+        "uspto_heldout.tsv, straightforward syntheses",
+        &is_straightforward,
+    );
 }

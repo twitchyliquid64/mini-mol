@@ -390,6 +390,46 @@ public API stays `predict(&Flask, &RuleSet, PredictOptions)` and
     `crates/predict/src/equilibrium.rs`. `round` then reads as: predict, find
     extents, apply limits, update amounts.
 
+### Progress
+
+Steps 1 to 10 are done (2026-12-20). The plan stops at step 10 until the
+user reads the tradeoff table in `docs/validation.md`. Steps 11 to 16
+are not started.
+
+### Decisions and changes to the plan
+
+- Step 3: the table has 57 struct literals, not 59.
+- Step 5: the held-out file excludes each identifier and each row
+  (molecules, reagents, product) of `uspto_unselected.tsv` and
+  `uspto.tsv`. Without the row check, 7 reactions of the first file were
+  also in the held-out file under another patent number.
+- Step 5: the precision tests divide the rows among the threads of the
+  machine. On one thread the held-out file takes 71 s. With the threads,
+  both files take about 10 s.
+- Step 7: `Prediction::is_equilibrium` uses the rule names of
+  `EQUILIBRIUM_RULES`. `course.rs` keeps its own check, renamed
+  `is_fast_equilibrium`, because it has a different meaning: a
+  neutralisation runs in a course, and an imine formation is a fast
+  equilibrium that forms a product. Changing it would change the courses.
+- Step 7: `school.rs` compares a row whose rule is an equilibrium with the
+  first prediction, and every other row with the first product.
+- Step 8: the ester hydrolysis needs the new `Need::HardNucleophile`, so an
+  organolithium does not hydrolyse an ester. An alkoxide still meets the
+  need: the reagent roles of `mm-react` do not separate it from hydroxide.
+  This needs a new reagent role.
+- Step 8: two changes lowered the right count of the held-out file: the
+  imine of a dicarbonyl (793 to 791) and the 2-aminoazine in the amine
+  alkylation (791 to 789). The rows of that file were not read. A first
+  version of the amine change also removed a right claim of the first
+  file, so it is limited to an NH2 group.
+- Step 8: the N-acylation is not changed. Most of its wrong rows are the
+  first step of a ring closure that no rule gives, and the amide forms in
+  those flasks.
+- Step 10: the precision of each rule is measured on
+  `uspto_unselected.tsv` and the policies on `uspto_heldout.tsv`. To
+  measure both on the held-out file would choose the policy with the rows
+  that measure it.
+
 ### Done when
 
 - Phase 1 and 3: all pinned counts are identical and clippy is clean.

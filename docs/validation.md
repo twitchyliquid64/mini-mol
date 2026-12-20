@@ -560,3 +560,64 @@ number of claims.
     needs a new reagent role.
   - Imine formation (10 wrong): 5 rows are reductive aminations that
     record no reducing agent.
+- **The tradeoff of precision and claims** (2026-12-20). Test
+  `the_tradeoff_of_precision_and_claims` (ignored; run it by name with
+  `--ignored`). The precision of each rule comes from
+  `uspto_unselected.tsv`, and the table measures each policy on
+  `uspto_heldout.tsv`, so the rows that choose a policy do not measure it.
+  A rule with fewer than 10 claims on `uspto_unselected.tsv` stays. A
+  first step counts as a right claim. "Ambiguous below" is the smallest
+  share of the first product that makes a claim. A rule that leaves the
+  rules can lower the precision: its flasks then claim the next
+  prediction, which is often wrong. The threshold 0.9 shows this.
+
+  All rows of `uspto_heldout.tsv` (3998 read):
+
+  | rules dropped | ambiguous below | claims | right | precision |
+  |---|---|---|---|---|
+  | none | none | 1203 | 832 | 0.692 |
+  | none | 0.6 | 1118 | 794 | 0.710 |
+  | none | 0.75 | 1111 | 789 | 0.710 |
+  | none | 0.9 | 1095 | 779 | 0.711 |
+  | below 0.6 (imine formation) | none | 1100 | 799 | 0.726 |
+  | below 0.6 (imine formation) | 0.6 | 1051 | 777 | 0.739 |
+  | below 0.6 (imine formation) | 0.75 | 1044 | 772 | 0.739 |
+  | below 0.6 (imine formation) | 0.9 | 1028 | 762 | 0.741 |
+  | below 0.7 (amine alkylation, ester hydrolysis, imine formation) | none | 817 | 601 | 0.736 |
+  | below 0.7 (amine alkylation, ester hydrolysis, imine formation) | 0.6 | 783 | 587 | 0.750 |
+  | below 0.7 (amine alkylation, ester hydrolysis, imine formation) | 0.75 | 775 | 581 | 0.750 |
+  | below 0.7 (amine alkylation, ester hydrolysis, imine formation) | 0.9 | 761 | 571 | 0.750 |
+  | below 0.8 (amine alkylation, ester hydrolysis, imine formation) | none | 817 | 601 | 0.736 |
+  | below 0.8 (amine alkylation, ester hydrolysis, imine formation) | 0.6 | 783 | 587 | 0.750 |
+  | below 0.8 (amine alkylation, ester hydrolysis, imine formation) | 0.75 | 775 | 581 | 0.750 |
+  | below 0.8 (amine alkylation, ester hydrolysis, imine formation) | 0.9 | 761 | 571 | 0.750 |
+  | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | none | 476 | 315 | 0.662 |
+  | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.6 | 455 | 309 | 0.679 |
+  | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.75 | 450 | 305 | 0.678 |
+  | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.9 | 438 | 299 | 0.683 |
+
+  Straightforward syntheses: one or two molecules in the flask, and a
+  product of at most 40 heavy atoms:
+
+  | rules dropped | ambiguous below | claims | right | precision |
+  |---|---|---|---|---|
+  | none | none | 1053 | 784 | 0.745 |
+  | none | 0.6 | 986 | 750 | 0.761 |
+  | none | 0.75 | 981 | 746 | 0.760 |
+  | none | 0.9 | 966 | 736 | 0.762 |
+  | below 0.6 (imine formation) | none | 969 | 752 | 0.776 |
+  | below 0.6 (imine formation) | 0.6 | 932 | 733 | 0.786 |
+  | below 0.6 (imine formation) | 0.75 | 927 | 729 | 0.786 |
+  | below 0.6 (imine formation) | 0.9 | 912 | 719 | 0.788 |
+  | below 0.7 (amine alkylation, ester hydrolysis, imine formation) | none | 716 | 568 | 0.793 |
+  | below 0.7 (amine alkylation, ester hydrolysis, imine formation) | 0.6 | 689 | 555 | 0.806 |
+  | below 0.7 (amine alkylation, ester hydrolysis, imine formation) | 0.75 | 683 | 550 | 0.805 |
+  | below 0.7 (amine alkylation, ester hydrolysis, imine formation) | 0.9 | 670 | 540 | 0.806 |
+  | below 0.8 (amine alkylation, ester hydrolysis, imine formation) | none | 716 | 568 | 0.793 |
+  | below 0.8 (amine alkylation, ester hydrolysis, imine formation) | 0.6 | 689 | 555 | 0.806 |
+  | below 0.8 (amine alkylation, ester hydrolysis, imine formation) | 0.75 | 683 | 550 | 0.805 |
+  | below 0.8 (amine alkylation, ester hydrolysis, imine formation) | 0.9 | 670 | 540 | 0.806 |
+  | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | none | 406 | 289 | 0.712 |
+  | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.6 | 388 | 284 | 0.732 |
+  | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.75 | 384 | 281 | 0.732 |
+  | below 0.9 (Boc deprotection, N-acylation, Williamson ether synthesis, amine alkylation, ester hydrolysis, imine formation, sulfonamide formation) | 0.9 | 372 | 275 | 0.739 |
