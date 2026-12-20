@@ -4,7 +4,7 @@
 use std::fmt;
 
 use mm_core::{AtomId, Element};
-use mm_space::{AllAtom, Point3};
+use mm_space::{AllAtom, Point3, Vec3};
 
 use crate::{BOHR_IN_ANGSTROM, NotComputed};
 
@@ -259,6 +259,32 @@ impl System {
             .map(|(a, b)| a.charge * b.charge / distance(a.at_bohr, b.at_bohr))
             .sum()
     }
+
+    /// Returns the derivative of the
+    /// [nuclear repulsion energy](Self::nuclear_repulsion) with respect to
+    /// the position of each nucleus, in hartree for each bohr and in atom
+    /// order.
+    pub fn nuclear_repulsion_gradient(&self) -> Vec<Vec3> {
+        self.nuclei
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                self.nuclei
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, _)| j != i)
+                    .map(|(_, b)| {
+                        // The repulsion energy of two charges at a distance
+                        // r is the product of the charges divided by r. Its
+                        // slope along the vector between them is the
+                        // negative of the product divided by r².
+                        let between = Vec3::from([0, 1, 2].map(|k| a.at_bohr[k] - b.at_bohr[k]));
+                        between * (-a.charge * b.charge / between.length().powi(3))
+                    })
+                    .fold(Vec3::ZERO, |sum, term| sum + term)
+            })
+            .collect()
+    }
 }
 
 /// Returns [`NotComputed::Coincident`] for the first two of `nuclei` that
@@ -300,4 +326,36 @@ pub(crate) fn system_of(atoms: &[(Element, [f64; 3])]) -> System {
     let points = atoms.iter().map(|&(_, [x, y, z])| Point3::new(x, y, z));
     let positions = Positions::from_points(points).unwrap();
     System::new(AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap()).unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_nuclear_repulsion_gradient_is_the_slope_of_the_energy() {
+        let atoms = [
+            (Element::Oxygen, [0.0, 0.1, -0.05]),
+            (Element::Carbon, [1.1, -0.2, 0.3]),
+            (Element::Hydrogen, [-0.4, 0.85, 0.5]),
+        ];
+        let gradient = system_of(&atoms).nuclear_repulsion_gradient();
+        // The movement of a nucleus, in bohr.
+        let step = 1e-4;
+        let moved = |atom: usize, axis: usize, sign: f64| {
+            let mut atoms = atoms;
+            atoms[atom].1[axis] += sign * step * BOHR_IN_ANGSTROM;
+            system_of(&atoms).nuclear_repulsion()
+        };
+        for (atom, found) in gradient.iter().enumerate() {
+            let found: [f64; 3] = (*found).into();
+            for (axis, found) in found.into_iter().enumerate() {
+                let expected = (moved(atom, axis, 1.0) - moved(atom, axis, -1.0)) / (2.0 * step);
+                assert!((found - expected).abs() < 1e-7, "{found} and {expected}");
+            }
+        }
+        let total = gradient.iter().fold(Vec3::ZERO, |sum, &term| sum + term);
+        assert!(total.length() < 1e-12, "{total:?}");
+        assert!(gradient.iter().all(|vector| vector.length() > 1.0));
+    }
 }
