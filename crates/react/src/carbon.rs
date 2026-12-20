@@ -61,6 +61,12 @@ pub struct Saturated {
     /// rule forbids a double bond at a bridgehead of a small bridged ring
     /// system. See [`carbons`] for the definition.
     pub bridgehead: bool,
+    /// The branches at the β carbons: the largest number of heavy atoms,
+    /// other than this carbon, on one saturated carbon neighbour. For the
+    /// CH₂Br carbon of a primary alkyl bromide it is 0 for ethyl, 1 for
+    /// propyl, 2 for isobutyl and 3 for neopentyl. A carbon with no
+    /// saturated carbon neighbour has 0.
+    pub beta_branches: u8,
 }
 
 /// The number of carbon neighbours of a saturated carbon.
@@ -296,12 +302,19 @@ fn saturated(atom: AtomRef<'_>, classes: &AtomMap<Option<Class>>, bridgehead: bo
             None => Adjacent::NONE,
         })
         .fold(Adjacent::NONE, Adjacent::union);
+    let beta_branches = atom
+        .neighbours()
+        .filter(|to| matches!(classes[to.id()], Some(Class::Saturated)))
+        .map(|to| to.heavy_neighbours().filter(|next| *next != atom).count())
+        .max()
+        .unwrap_or(0);
     Saturated {
         // A carbon has at most four neighbours. A carbon with more (as in a
         // carbon cluster) counts as quaternary.
         substitution: Substitution::from_count(carbons).unwrap_or(Substitution::Quaternary),
         adjacent,
         bridgehead,
+        beta_branches: u8::try_from(beta_branches).expect("an atom has few neighbours"),
     }
 }
 

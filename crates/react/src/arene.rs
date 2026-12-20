@@ -1,7 +1,7 @@
 //! The substituents of aromatic rings and their effect on electrophilic
 //! aromatic substitution: [`substituents`].
 
-use mm_core::{Aromaticity, AtomId, AtomRef, BondOrder, Element, Hybridisation};
+use mm_core::{Aromaticity, AtomId, AtomRef, BondOrder, Element, Hybridisation, Molecule};
 
 use crate::Reactant;
 
@@ -66,6 +66,69 @@ impl Directs {
         match self {
             Directs::OrthoPara => "ortho, para",
             Directs::Meta => "meta",
+        }
+    }
+}
+
+/// The position of a ring atom relative to another atom of the same ring.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RingPosition {
+    /// One ring bond apart.
+    Ortho,
+    /// Two ring bonds apart.
+    Meta,
+    /// Three ring bonds apart.
+    Para,
+}
+
+impl RingPosition {
+    /// Returns the position of `b` relative to `a` in the ring with the
+    /// atoms `ring`, in ring order. The number of ring bonds between them
+    /// is counted the shorter way round the ring. Returns `None` if the ring
+    /// does not have both atoms, if `a` is `b`, or if the atoms are more
+    /// than three ring bonds apart.
+    pub fn in_ring(ring: &[AtomId], a: AtomId, b: AtomId) -> Option<RingPosition> {
+        let place = |atom: AtomId| ring.iter().position(|&other| other == atom);
+        let apart = place(a)?.abs_diff(place(b)?);
+        match apart.min(ring.len() - apart) {
+            1 => Some(RingPosition::Ortho),
+            2 => Some(RingPosition::Meta),
+            3 => Some(RingPosition::Para),
+            _ => None,
+        }
+    }
+
+    /// Returns the position of `b` relative to `a` in the first ring of `a`
+    /// that has both atoms ([`RingPosition::in_ring`]), or `None` if no ring
+    /// has both.
+    ///
+    /// ```
+    /// use mm_core::AtomId;
+    /// use mm_react::RingPosition;
+    ///
+    /// // Toluene: the ring atoms are 1 to 6, and the methyl is on atom 1.
+    /// let mol = mm_parse::smiles::molecule("Cc1ccccc1").unwrap();
+    /// let ids: Vec<AtomId> = mol.atoms().map(|atom| atom.id()).collect();
+    /// let at = |a: usize, b: usize| RingPosition::of(&mol, ids[a], ids[b]);
+    /// assert_eq!(at(1, 2), Some(RingPosition::Ortho));
+    /// assert_eq!(at(1, 3), Some(RingPosition::Meta));
+    /// assert_eq!(at(1, 4), Some(RingPosition::Para));
+    /// assert_eq!(at(1, 0), None);
+    /// ```
+    pub fn of(molecule: &Molecule, a: AtomId, b: AtomId) -> Option<RingPosition> {
+        molecule
+            .atom(a)
+            .rings()
+            .find(|ring| ring.atoms().contains(&b))
+            .and_then(|ring| RingPosition::in_ring(ring.atoms(), a, b))
+    }
+
+    /// Returns the name of the position, for example `meta`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            RingPosition::Ortho => "ortho",
+            RingPosition::Meta => "meta",
+            RingPosition::Para => "para",
         }
     }
 }

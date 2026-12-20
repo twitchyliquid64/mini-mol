@@ -313,6 +313,27 @@ fn is_alkene(bond: BondRef<'_>) -> bool {
         && !bond.in_aromatic_ring(Aromaticity::default())
 }
 
+/// Returns the number of heavy atoms bonded to `atom` by a single bond. For
+/// a carbon of a C=C, the other carbon of the C=C is not counted, because
+/// its bond is double.
+///
+/// ```
+/// use mm_react::single_bonded_substituents;
+///
+/// // 2-Methylbut-2-ene: C2 has two methyl groups, C3 has one.
+/// let mol = mm_parse::smiles::molecule("CC(C)=CC").unwrap();
+/// let atoms: Vec<_> = mol.atoms().collect();
+/// assert_eq!(single_bonded_substituents(atoms[1]), 2);
+/// assert_eq!(single_bonded_substituents(atoms[3]), 1);
+/// ```
+pub fn single_bonded_substituents(atom: AtomRef<'_>) -> u8 {
+    let count = atom
+        .bonds()
+        .filter(|(bond, to)| bond.order() == BondOrder::Single && !to.is(Element::Hydrogen))
+        .count();
+    u8::try_from(count).expect("an atom has few neighbours")
+}
+
 /// Iterates over the C=C bonds of `atom` that are not in an aromatic ring,
 /// each with the atom at its other end.
 fn alkene_partners(atom: AtomRef<'_>) -> impl Iterator<Item = (BondRef<'_>, AtomRef<'_>)> {

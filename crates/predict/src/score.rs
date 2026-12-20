@@ -16,8 +16,8 @@ use mm_parse::smiles;
 use mm_react::{
     Acidity, Adjacent, AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength,
     LeavingGroup, LeavingGroupKind, Potential, Reactant, ReactiveSites, ReagentRole, RingEffect,
-    Saturated, Substituent, Substitution, Temperature, acidity, carbons, leaving_groups,
-    reactive_sites, reagent, substituents,
+    RingPosition, Saturated, Substituent, Substitution, Temperature, acidity, carbons,
+    leaving_groups, reactive_sites, reagent, single_bonded_substituents, substituents,
 };
 use mm_rxn::{MatchedAtom, Outcome};
 
@@ -512,7 +512,8 @@ pub(crate) fn terms(
             let halide = molecules[nucleophile.molecule]
                 .atom(nucleophile.atom)
                 .element()
-                .and_then(halide_rank);
+                .and_then(LeavingGroupKind::from_halogen)
+                .and_then(LeavingGroupKind::halide_rank);
             // A halide ion substitutes only a better leaving group.
             if let (Some(halide), Some(group)) = (halide, leaving)
                 && !exchanges(halide, group.kind)
@@ -533,7 +534,7 @@ pub(crate) fn terms(
                 Some(term(
                     Factor::StericHindrance,
                     substitution_steric_term(&substrate.carbons, carbon.atom)
-                        + beta_branching_term(molecules[carbon.molecule], carbon.atom)
+                        + saturated.map_or(0.0, beta_branching_term)
                         + bulky,
                 )),
                 saturated
@@ -592,7 +593,8 @@ pub(crate) fn terms(
                 ),
                 term(
                     Factor::PiSubstitution,
-                    PI_SUBSTITUENT * f64::from(substituents_of_pi_carbon(molecule, found.atom)),
+                    PI_SUBSTITUENT
+                        * f64::from(single_bonded_substituents(molecule.atom(found.atom))),
                 ),
             ]
         }
@@ -888,22 +890,9 @@ fn pka_leaving_value(group: &LeavingGroup) -> f64 {
     -0.3 * group.conjugate_acid.value()
 }
 
-/// Returns the place of a halogen in the order of the halide ions as
-/// leaving groups: 1 for chlorine, 2 for bromine and 3 for iodine, or
-/// `None` for another element. A fluoride ion is a poor nucleophile in the
-/// usual solvents and is not in the order.
-fn halide_rank(element: Element) -> Option<u8> {
-    match element {
-        Element::Chlorine => Some(1),
-        Element::Bromine => Some(2),
-        Element::Iodine => Some(3),
-        _ => None,
-    }
-}
-
 /// Returns `true` if the halide ion with the place `halide`
-/// ([`halide_rank`]) substitutes a leaving group of the kind `leaving`: a
-/// sulfonate, or a lighter halide.
+/// ([`LeavingGroupKind::halide_rank`]) substitutes a leaving group of the
+/// kind `leaving`: a sulfonate, or a halide with a lower place.
 ///
 /// The exchange of two halides is an equilibrium. It goes to the heavier
 /// alkyl halide in acetone, where the sodium salt of the lighter halide is
@@ -914,41 +903,25 @@ fn exchanges(halide: u8, leaving: LeavingGroupKind) -> bool {
         LeavingGroupKind::Triflate | LeavingGroupKind::Sulfonate | LeavingGroupKind::Sulfate => {
             true
         }
-        LeavingGroupKind::Chloride => halide > 1,
-        LeavingGroupKind::Bromide => halide > 2,
-        _ => false,
+        _ => leaving.halide_rank().is_some_and(|rank| halide > rank),
     }
 }
 
-/// Returns the term of the branches on the carbons next to the carbon
-/// `carbon` of an SN2 substitution: for the saturated neighbour carbon
-/// with the most heavy atoms, 0 for no other heavy atom (ethyl), −0.4 for
-/// one (propyl), −1.5 for two (isobutyl) and −5 for three (neopentyl).
+/// Returns the term of the branches on the β carbons of the carbon
+/// `saturated` of an SN2 substitution ([`Saturated::beta_branches`]): 0
+/// for no branch (ethyl), −0.4 for one (propyl), −1.5 for two (isobutyl)
+/// and −5 for three (neopentyl).
 ///
 /// The values are the log₁₀ of the textbook relative rates of the SN2
 /// reactions of the primary alkyl bromides: ethyl 1, propyl 0.4, isobutyl
 /// 0.03 and neopentyl 10⁻⁵.
-fn beta_branching_term(molecule: &CheckedMolecule, carbon: AtomId) -> f64 {
-    let saturated = |atom: mm_core::AtomRef<'_>| {
-        atom.bonds()
-            .all(|(bond, _)| bond.order() == BondOrder::Single)
-    };
-    molecule
-        .atom(carbon)
-        .neighbours()
-        .filter(|to| to.is(Element::Carbon) && saturated(*to))
-        .map(|to| {
-            to.neighbours()
-                .filter(|next| next.id() != carbon && !next.is(Element::Hydrogen))
-                .count()
-        })
-        .max()
-        .map_or(0.0, |branches| match branches {
-            0 => 0.0,
-            1 => -0.4,
-            2 => -1.5,
-            _ => -5.0,
-        })
+fn beta_branching_term(saturated: Saturated) -> f64 {
+    match saturated.beta_branches {
+        0 => 0.0,
+        1 => -0.4,
+        2 => -1.5,
+        _ => -5.0,
+    }
 }
 
 /// Returns the term of an SN2 substitution at a carbon with the
@@ -969,17 +942,6 @@ fn adjacent_pi_term(adjacent: Adjacent) -> f64 {
     } else {
         0.0
     }
-}
-
-/// Returns the number of heavy atoms bonded to the π carbon `carbon` by a
-/// single bond. The other carbon of the C=C is not a substituent.
-fn substituents_of_pi_carbon(molecule: &CheckedMolecule, carbon: AtomId) -> u32 {
-    let count = molecule
-        .atom(carbon)
-        .bonds()
-        .filter(|(bond, to)| bond.order() == BondOrder::Single && !to.is(Element::Hydrogen))
-        .count();
-    u32::try_from(count).expect("an atom has few neighbours")
 }
 
 /// Returns the halogen term of the aromatic `carbon` of a cross-coupling:
@@ -1016,7 +978,7 @@ fn alkene_term(substitution: AlkeneSubstitution) -> f64 {
 
 /// Returns the directing term of the aromatic `carbon`: the sum of the
 /// terms of the substituents that are ortho, meta or para to it in a ring
-/// that has both ([`ring_distance`]). A substituent on another ring of a
+/// that has both ([`RingPosition::of`]). A substituent on another ring of a
 /// fused ring system has no term: the π-site term has its effect.
 ///
 /// A substituent with the strength `a` ([`effect_value`]) gives `a` at a
@@ -1041,12 +1003,12 @@ fn directing_term(molecule: &CheckedMolecule, substituents: &[Substituent], carb
     substituents
         .iter()
         .filter_map(|substituent| {
-            let apart = ring_distance(molecule, carbon, substituent.ring_atom)?;
-            let directed = match (substituent.directs, apart) {
-                (Directs::OrthoPara, 1 | 3) | (Directs::Meta, 2) => true,
-                (Directs::OrthoPara, 2) | (Directs::Meta, 1 | 3) => false,
-                _ => return None,
-            };
+            let position = RingPosition::of(molecule, carbon, substituent.ring_atom)?;
+            let directed = matches!(
+                (substituent.directs, position),
+                (Directs::OrthoPara, RingPosition::Ortho | RingPosition::Para)
+                    | (Directs::Meta, RingPosition::Meta)
+            );
             let value = effect_value(substituent.effect);
             Some(match (directed, substituent.effect, substituent.directs) {
                 (true, _, _) => value,
@@ -1100,22 +1062,18 @@ fn ring_nitrogen_term(molecule: &CheckedMolecule, carbon: AtomId) -> f64 {
         .filter(|ring| ring.len() == 6)
         .flat_map(|ring| {
             let atoms = ring.atoms();
-            let place = atoms.iter().position(|&atom| atom == carbon);
             atoms
                 .iter()
-                .enumerate()
-                .filter(|&(_, &atom)| {
+                .filter(|&&atom| {
                     let atom = molecule.atom(atom);
                     atom.is(Element::Nitrogen)
                         && atom.in_aromatic_ring(Aromaticity::default())
                         && atom.neighbours().count() == 2
                 })
-                .filter_map(move |(index, _)| {
-                    let apart = index.abs_diff(place?);
-                    match apart.min(6 - apart) {
-                        1 | 3 => Some(-7.0),
-                        2 => Some(-4.0),
-                        _ => None,
+                .filter_map(move |&nitrogen| {
+                    match RingPosition::in_ring(atoms, carbon, nitrogen)? {
+                        RingPosition::Ortho | RingPosition::Para => Some(-7.0),
+                        RingPosition::Meta => Some(-4.0),
                     }
                 })
         })
@@ -1123,7 +1081,7 @@ fn ring_nitrogen_term(molecule: &CheckedMolecule, carbon: AtomId) -> f64 {
 }
 
 /// Returns the steric term of the aromatic `carbon`: the sum of a term
-/// for each substituent on a ring atom bonded to it.
+/// for each substituent that is ortho to it ([`RingPosition::Ortho`]).
 ///
 /// The term of an ortho, para director is −0.2, −0.4 for each heavy atom
 /// that is bonded to the first atom of the substituent, and −0.4 if the
@@ -1142,10 +1100,8 @@ fn ring_nitrogen_term(molecule: &CheckedMolecule, carbon: AtomId) -> f64 {
 /// A position between two substituents has [`FLANKED`] more.
 fn ortho_term(molecule: &CheckedMolecule, substituents: &[Substituent], carbon: AtomId) -> f64 {
     let beside = || {
-        molecule.atom(carbon).neighbours().flat_map(|to| {
-            substituents
-                .iter()
-                .filter(move |substituent| substituent.ring_atom == to.id())
+        substituents.iter().filter(|substituent| {
+            RingPosition::of(molecule, carbon, substituent.ring_atom) == Some(RingPosition::Ortho)
         })
     };
     let flanked = if beside().count() > 1 { FLANKED } else { 0.0 };
@@ -1169,22 +1125,6 @@ fn ortho_term(molecule: &CheckedMolecule, substituents: &[Substituent], carbon: 
                 }
             })
             .sum::<f64>()
-}
-
-/// Returns the number of ring bonds between the atoms `a` and `b` in the
-/// smallest ring that has both, by the shorter way round the ring, or
-/// `None` if no ring has both. In a six-membered ring, 1 is ortho, 2 is
-/// meta and 3 is para.
-fn ring_distance(molecule: &CheckedMolecule, a: AtomId, b: AtomId) -> Option<usize> {
-    molecule
-        .atom(a)
-        .rings()
-        .filter_map(|ring| {
-            let place = |atom: AtomId| ring.atoms().iter().position(|&other| other == atom);
-            let apart = place(a)?.abs_diff(place(b)?);
-            Some(apart.min(ring.len() - apart))
-        })
-        .next()
 }
 
 /// Returns the carbocation term of an alcohol carbon with the substitution

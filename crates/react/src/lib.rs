@@ -147,7 +147,7 @@ mod solubility;
 mod symmetry;
 
 pub use acidity::{Acid, AcidClass, Acidity, Base, BaseClass, acidity};
-pub use arene::{Directs, RingEffect, Substituent, substituents};
+pub use arene::{Directs, RingEffect, RingPosition, Substituent, substituents};
 pub use carbon::{Adjacent, Carbon, Saturated, Substitution, carbons};
 pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};
 pub use conditions::{Conditions, SolventClass, Temperature, solvent_class};
@@ -155,7 +155,9 @@ pub use ions::{Ion, Particle, PolyatomicIon, particles};
 pub use leaving::{
     Activation, AntiHydrogen, BetaCarbon, LeavingGroup, LeavingGroupKind, leaving_groups,
 };
-pub use pi::{Alkene, AlkeneSubstitution, Diene, Polarity, SCis, alkenes, dienes};
+pub use pi::{
+    Alkene, AlkeneSubstitution, Diene, Polarity, SCis, alkenes, dienes, single_bonded_substituents,
+};
 pub use reactant::Reactant;
 pub use reactivity::{Hardness, ReactiveSite, ReactiveSites, Role, SiteKind, reactive_sites};
 pub use reagent::{

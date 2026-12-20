@@ -69,6 +69,47 @@ pub enum LeavingGroupKind {
 }
 
 impl LeavingGroupKind {
+    /// Returns the halide ion of the halogen `element`, or `None` if
+    /// `element` is not fluorine, chlorine, bromine or iodine.
+    ///
+    /// ```
+    /// use mm_core::Element;
+    /// use mm_react::LeavingGroupKind;
+    ///
+    /// assert_eq!(LeavingGroupKind::from_halogen(Element::Bromine), Some(LeavingGroupKind::Bromide));
+    /// assert_eq!(LeavingGroupKind::from_halogen(Element::Oxygen), None);
+    /// ```
+    pub const fn from_halogen(element: Element) -> Option<LeavingGroupKind> {
+        match element {
+            Element::Fluorine => Some(LeavingGroupKind::Fluoride),
+            Element::Chlorine => Some(LeavingGroupKind::Chloride),
+            Element::Bromine => Some(LeavingGroupKind::Bromide),
+            Element::Iodine => Some(LeavingGroupKind::Iodide),
+            _ => None,
+        }
+    }
+
+    /// Returns the place of a halide ion in the order of the halide ions as
+    /// leaving groups: 1 for chloride, 2 for bromide and 3 for iodide. A
+    /// higher place is a better leaving group. Returns `None` for fluoride,
+    /// which is a poor nucleophile in the usual solvents and is not in the
+    /// order, and for a group that is not a halide.
+    ///
+    /// ```
+    /// use mm_react::LeavingGroupKind;
+    ///
+    /// assert!(LeavingGroupKind::Iodide.halide_rank() > LeavingGroupKind::Chloride.halide_rank());
+    /// assert_eq!(LeavingGroupKind::Fluoride.halide_rank(), None);
+    /// ```
+    pub const fn halide_rank(self) -> Option<u8> {
+        match self {
+            LeavingGroupKind::Chloride => Some(1),
+            LeavingGroupKind::Bromide => Some(2),
+            LeavingGroupKind::Iodide => Some(3),
+            _ => None,
+        }
+    }
+
     /// Returns the pKa of the conjugate acid of the group.
     ///
     /// A kind that is also a base of [`acidity`](crate::acidity) gets the

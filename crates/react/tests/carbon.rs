@@ -164,3 +164,19 @@ fn other_bridged_ring_systems_have_bridgeheads() {
     assert_eq!(bridgeheads("C1CC2CCC1CC2"), 2);
     assert_eq!(bridgeheads("C1C2CC3CC1CC(C2)C3"), 4);
 }
+
+#[test]
+fn beta_branches_count_the_heavy_atoms_on_the_beta_carbon() {
+    // The CH₂Br carbon is atom 1 in each.
+    let branches = |input: &str| saturated(input, 1).beta_branches;
+    assert_eq!(branches("BrCC"), 0, "ethyl");
+    assert_eq!(branches("BrCCC"), 1, "propyl");
+    assert_eq!(branches("BrCC(C)C"), 2, "isobutyl");
+    assert_eq!(branches("BrCC(C)(C)C"), 3, "neopentyl");
+}
+
+#[test]
+fn beta_branches_count_only_saturated_neighbours() {
+    // Benzyl bromide: the ring carbon is not saturated.
+    assert_eq!(saturated("BrCc1ccccc1", 1).beta_branches, 0);
+}

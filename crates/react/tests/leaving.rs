@@ -342,3 +342,16 @@ fn beta_carbons_are_in_order_of_atom() {
     let atoms: Vec<usize> = found[0].beta.iter().map(|beta| beta.atom.index()).collect();
     assert_eq!(atoms, [2, 5]);
 }
+
+#[test]
+fn the_halide_rank_follows_the_halide_from_the_halogen() {
+    use mm_core::Element;
+    use mm_react::LeavingGroupKind;
+    let rank =
+        |element| LeavingGroupKind::from_halogen(element).and_then(LeavingGroupKind::halide_rank);
+    assert_eq!(rank(Element::Chlorine), Some(1));
+    assert_eq!(rank(Element::Bromine), Some(2));
+    assert_eq!(rank(Element::Iodine), Some(3));
+    assert_eq!(rank(Element::Fluorine), None);
+    assert_eq!(rank(Element::Oxygen), None);
+}

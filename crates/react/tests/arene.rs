@@ -238,3 +238,20 @@ fn a_substituent_on_a_heteroaromatic_ring_is_listed() {
     // 2-Methylthiophene.
     assert_eq!(found("Cc1cccs1"), [(1, 0, WeaklyActivating, OrthoPara)]);
 }
+
+#[test]
+fn ring_positions_count_the_shorter_way_round_the_ring() {
+    use mm_core::AtomId;
+    use mm_react::RingPosition;
+    // Pyridine: the nitrogen is atom 0.
+    let mol = mm_parse::smiles::molecule("n1ccccc1").unwrap();
+    let ids: Vec<AtomId> = mol.atoms().map(|atom| atom.id()).collect();
+    let ring: Vec<AtomId> = mol.atom(ids[0]).rings().next().unwrap().atoms().to_vec();
+    let at = |b: usize| RingPosition::in_ring(&ring, ids[0], ids[b]);
+    assert_eq!(at(1), Some(RingPosition::Ortho));
+    assert_eq!(at(5), Some(RingPosition::Ortho));
+    assert_eq!(at(2), Some(RingPosition::Meta));
+    assert_eq!(at(4), Some(RingPosition::Meta));
+    assert_eq!(at(3), Some(RingPosition::Para));
+    assert_eq!(at(0), None);
+}
