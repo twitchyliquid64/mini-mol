@@ -92,7 +92,7 @@ fn a_substitution_has_a_nucleophile_a_steric_and_a_leaving_group_term() {
 
 #[test]
 fn an_elimination_has_a_base_an_alkene_and_a_leaving_group_term() {
-    let found = run(&["CC(C)Br", "CC[O-].[Na+]"], &[]);
+    let found = run(&["CCCBr", "CC[O-].[Na+]"], &[]);
     assert_eq!(
         factors(&found, "E2 elimination"),
         [
@@ -101,6 +101,46 @@ fn an_elimination_has_a_base_an_alkene_and_a_leaving_group_term() {
             Factor::LeavingGroup
         ]
     );
+}
+
+#[test]
+fn equivalent_sites_have_a_statistical_term() {
+    // 2-Bromopropane has two equivalent β carbons.
+    let found = run(&["CC(C)Br", "CC[O-].[Na+]"], &[]);
+    let elimination = found.iter().find(|p| p.rule == "E2 elimination").unwrap();
+    let term = elimination
+        .terms
+        .iter()
+        .find(|term| term.factor == Factor::EquivalentSites)
+        .expect("two β carbons give the term");
+    assert!((term.value - 2f64.log10()).abs() < 1e-12);
+    // The substitution has one site, so it does not have the term.
+    assert!(!factors(&found, "SN2 substitution").contains(&Factor::EquivalentSites));
+    // The two atoms of Br₂ are not two sites of a radical halogenation.
+    let found = run(&["CC", "BrBr"], &[]);
+    assert!(found.iter().all(|p| p.rule != "radical halogenation"));
+}
+
+#[test]
+fn the_chlorination_of_isobutane_gives_the_textbook_ratio() {
+    // Nine primary hydrogens with the relative rate 1, and one tertiary
+    // hydrogen with the relative rate 5.1: 64% and 36%.
+    let molecules = [
+        smiles::molecule("CC(C)C").unwrap(),
+        smiles::molecule("ClCl").unwrap(),
+    ];
+    let flask = Flask::new(&molecules, []).meeting([Condition::Light]);
+    let found = predict(&flask, RuleSet::standard(), PredictOptions::default()).predictions;
+    let share = |product: &str| {
+        found
+            .iter()
+            .find(|p| self::product(p) == canonical(product))
+            .unwrap_or_else(|| panic!("no {product}"))
+            .share
+            .value()
+    };
+    assert!((share("CC(C)CCl") - 0.638).abs() < 0.005);
+    assert!((share("CC(C)(C)Cl") - 0.362).abs() < 0.005);
 }
 
 #[test]

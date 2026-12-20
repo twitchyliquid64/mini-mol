@@ -8,11 +8,10 @@
 //! different rules are on one scale. A rule with no terms has the score 0:
 //! it is as fast as the reference reaction of a scored rule.
 
-use std::collections::VecDeque;
 use std::fmt;
 use std::sync::LazyLock;
 
-use mm_core::{AtomId, AtomMap, BondOrder, CheckedMolecule, Element};
+use mm_core::{Aromaticity, AtomId, AtomMap, BondOrder, CheckedMolecule, Element};
 use mm_parse::smiles;
 use mm_react::{
     Acidity, AlkeneSubstitution, AntiHydrogen, Carbon, Directs, HydrideStrength, LeavingGroup,
@@ -123,6 +122,12 @@ pub enum Factor {
     /// The number of hydrogens on the carbon of a radical halogenation,
     /// relative to a methyl group: log₁₀(n / 3).
     Hydrogens,
+    /// The number of equivalent sites of the reaction: log₁₀(n), where n
+    /// is the number of sites of the molecules that give the same
+    /// reaction. Toluene has two ortho positions and one para position, so
+    /// an ortho substitution has the term +0.30. An outcome with one site
+    /// does not have this term. Each reference site is one site.
+    EquivalentSites,
     /// The rule has no model of its rate ([`RateModel::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
@@ -185,6 +190,7 @@ impl Factor {
             Factor::Carbocation => "carbocation",
             Factor::RadicalStability => "radical stability",
             Factor::Hydrogens => "hydrogens",
+            Factor::EquivalentSites => "equivalent sites",
             Factor::NoRateModel => "no rate model",
             Factor::IncompleteCombustion => "incomplete combustion",
             Factor::CellPotential => "cell potential",
@@ -225,8 +231,23 @@ const E2_OFFSET: f64 = -1.0;
 /// primary bromide.
 const BULKY_NUCLEOPHILE: f64 = -2.0;
 
-/// The steric term of an aromatic position for each ortho substituent.
-const ORTHO_SUBSTITUENT: f64 = -1.0;
+/// The weight of the π-site score in the term of an aromatic position. A
+/// score from 0 to 1 covers 30 units of Mayr's N. The weight 8 is less than
+/// [`SENSITIVITY`] × 30, because the electrophiles of an aromatic
+/// substitution are reactive, and a reactive electrophile is less
+/// selective. With it, the 1 position of naphthalene is about 10 times as
+/// reactive as the 2 position.
+const AROMATIC_PI_WEIGHT: f64 = 8.0;
+
+/// The steric term of an aromatic position between two substituents, in
+/// addition to the term of each. A 1,3-disubstituted benzene reacts at its
+/// 2 position only rarely. The value is not fitted.
+const FLANKED: f64 = -1.0;
+
+/// The steric term of an aromatic position for an ortho substituent that
+/// is a meta director and has three heavy atoms on its first atom, such
+/// as CF₃ or a sulfonyl group. The value is not fitted.
+const TETRAHEDRAL_META_DIRECTOR: f64 = -0.6;
 
 /// The term of an addition for each substituent of the π carbon that bonds
 /// to the electrophile. It orders the two carbons of an alkene that
@@ -520,17 +541,17 @@ pub(crate) fn terms(
             vec![
                 term(
                     Factor::Directing,
-                    directing_term(molecule, &facts.substituents, found.atom),
+                    directing_term(molecule, &facts.substituents, found.atom)
+                        + ring_nitrogen_term(molecule, found.atom),
                 ),
                 term(
                     Factor::StericHindrance,
                     ortho_term(molecule, &facts.substituents, found.atom),
                 ),
-                // The π-site score only orders the positions that the
-                // directing effects put in the same class, so its weight is
-                // small: the score itself, from 0 to 1, minus that of
-                // benzene.
-                term(Factor::PiSite, score),
+                // The π-site score orders the positions that the directing
+                // effects put in the same class, and the positions of a
+                // fused ring system, which has no substituent.
+                term(Factor::PiSite, AROMATIC_PI_WEIGHT * score),
             ]
         }
         RateModel::Reduction { carbon } => {
@@ -815,76 +836,176 @@ fn alkene_term(substitution: AlkeneSubstitution) -> f64 {
 }
 
 /// Returns the directing term of the aromatic `carbon`: the sum of the
-/// terms of the substituents that are ortho, meta or para to it.
+/// terms of the substituents that are ortho, meta or para to it in a ring
+/// that has both ([`ring_distance`]). A substituent on another ring of a
+/// fused ring system has no term: the π-site term has its effect.
 ///
 /// A substituent with the strength `a` ([`effect_value`]) gives `a` at a
-/// position that it directs to, and `min(a, 0) − 2` at the other
-/// positions. An activating ortho, para director therefore favours its
-/// ortho and para positions. A meta director deactivates its ortho and
-/// para positions more than its meta positions.
+/// position that it directs to. At the other positions it gives:
+///
+/// - +0.4 for an alkyl group. It is a weak donor at each position.
+/// - 0 for another weakly activating group, such as an aryl or an alkenyl
+///   group. It gives electrons through the π system to its ortho and para
+///   positions only.
+/// - −1 for a moderately or strongly activating group, such as OR or NR₂.
+///   Its electronegative atom takes electrons from the meta positions.
+/// - `a − 2` for a weakly deactivating group (a halogen).
+/// - `a − 1.5` for a meta director. It deactivates its ortho and para
+///   positions more than its meta positions.
+///
+/// With the π-site term, the values give the partial rate factors of the
+/// nitration of toluene (about 40, 2.5 and 60 for the ortho, meta and para
+/// positions) and the textbook isomer ratios of the nitration of
+/// chlorobenzene and nitrobenzene (`tests/data/selectivity.tsv`). They are
+/// not fitted to other data.
 fn directing_term(molecule: &CheckedMolecule, substituents: &[Substituent], carbon: AtomId) -> f64 {
-    let distance = distances(molecule, carbon, 3);
     substituents
         .iter()
         .filter_map(|substituent| {
-            let directed = match (substituent.directs, distance[substituent.ring_atom]?) {
+            let apart = ring_distance(molecule, carbon, substituent.ring_atom)?;
+            let directed = match (substituent.directs, apart) {
                 (Directs::OrthoPara, 1 | 3) | (Directs::Meta, 2) => true,
                 (Directs::OrthoPara, 2) | (Directs::Meta, 1 | 3) => false,
                 _ => return None,
             };
             let value = effect_value(substituent.effect);
-            Some(if directed {
-                value
-            } else {
-                value.min(0.0) - 2.0
+            Some(match (directed, substituent.effect, substituent.directs) {
+                (true, _, _) => value,
+                (false, RingEffect::WeaklyActivating, _) => {
+                    let alkyl = molecule
+                        .atom(substituent.atom)
+                        .bonds()
+                        .all(|(bond, _)| bond.order() == BondOrder::Single);
+                    if alkyl { 0.4 } else { 0.0 }
+                }
+                (false, RingEffect::ModeratelyActivating | RingEffect::StronglyActivating, _) => {
+                    -1.0
+                }
+                (false, _, Directs::OrthoPara) => value - 2.0,
+                (false, _, Directs::Meta) => value - 1.5,
             })
         })
         .sum()
 }
 
 /// Returns the strength of a ring effect, in units of log₁₀ of a relative
-/// rate. The values give the textbook order. They are not fitted.
+/// rate. The values give the textbook order. They are not fitted. The
+/// π-site term adds to them: about 0.8 for toluene and 1.4 for phenol.
 fn effect_value(effect: RingEffect) -> f64 {
     match effect {
-        RingEffect::StronglyActivating => 6.0,
-        RingEffect::ModeratelyActivating => 4.0,
-        RingEffect::WeaklyActivating => 2.0,
+        RingEffect::StronglyActivating => 5.0,
+        RingEffect::ModeratelyActivating => 3.0,
+        RingEffect::WeaklyActivating => 1.0,
         RingEffect::WeaklyDeactivating => -1.0,
         RingEffect::ModeratelyDeactivating => -3.0,
         RingEffect::StronglyDeactivating => -6.0,
     }
 }
 
-/// Returns the steric term of the aromatic `carbon`:
-/// [`ORTHO_SUBSTITUENT`] for each substituent on a ring atom bonded to
-/// it.
-fn ortho_term(molecule: &CheckedMolecule, substituents: &[Substituent], carbon: AtomId) -> f64 {
-    let ortho = molecule
+/// Returns the term of the nitrogens of the six-membered aromatic rings of
+/// `carbon` that have their lone pair in the plane of the ring, as the
+/// nitrogen of pyridine has: −7 for a nitrogen that is ortho or para to
+/// the carbon, and −4 for a nitrogen that is meta to it.
+///
+/// Such a nitrogen takes electrons from the ring, and in acid it has a
+/// hydrogen and a positive charge. Pyridine reacts at its 3 position, and
+/// much more slowly than benzene: about 10⁶ times. The values give the
+/// order and are smaller than this, because the terms of a donor on the
+/// same ring add to them, and a real ring with a donor and a nitrogen is
+/// less deactivated than the sum. They are not fitted. A nitrogen of a
+/// five-membered ring has no term.
+fn ring_nitrogen_term(molecule: &CheckedMolecule, carbon: AtomId) -> f64 {
+    molecule
         .atom(carbon)
-        .neighbours()
-        .filter(|to| substituents.iter().any(|s| s.ring_atom == to.id()))
-        .count();
-    ORTHO_SUBSTITUENT * f64::from(u32::try_from(ortho).expect("an atom has few neighbours"))
+        .rings()
+        .filter(|ring| ring.len() == 6)
+        .flat_map(|ring| {
+            let atoms = ring.atoms();
+            let place = atoms.iter().position(|&atom| atom == carbon);
+            atoms
+                .iter()
+                .enumerate()
+                .filter(|&(_, &atom)| {
+                    let atom = molecule.atom(atom);
+                    atom.is(Element::Nitrogen)
+                        && atom.in_aromatic_ring(Aromaticity::default())
+                        && atom.neighbours().count() == 2
+                })
+                .filter_map(move |(index, _)| {
+                    let apart = index.abs_diff(place?);
+                    match apart.min(6 - apart) {
+                        1 | 3 => Some(-7.0),
+                        2 => Some(-4.0),
+                        _ => None,
+                    }
+                })
+        })
+        .sum()
 }
 
-/// Returns the number of bonds from `start` to each atom that is at most
-/// `limit` bonds away, and `None` for the other atoms.
-fn distances(molecule: &CheckedMolecule, start: AtomId, limit: u8) -> AtomMap<Option<u8>> {
-    let mut distance = AtomMap::new(molecule, None);
-    distance[start] = Some(0);
-    let mut queue = VecDeque::from([(start, 0u8)]);
-    while let Some((atom, depth)) = queue.pop_front() {
-        if depth == limit {
-            continue;
-        }
-        for to in molecule.atom(atom).neighbours() {
-            if distance[to.id()].is_none() {
-                distance[to.id()] = Some(depth + 1);
-                queue.push_back((to.id(), depth + 1));
-            }
-        }
-    }
-    distance
+/// Returns the steric term of the aromatic `carbon`: the sum of a term
+/// for each substituent on a ring atom bonded to it.
+///
+/// The term of an ortho, para director is −0.2, −0.4 for each heavy atom
+/// that is bonded to the first atom of the substituent, and −0.4 if the
+/// first atom is not a carbon. A methyl group has −0.2, a methoxy group
+/// −1.0 and a tert-butyl group −1.4. The ortho positions of such a
+/// substituent are hindered, and an electronegative first atom takes
+/// electrons from them. The values follow the ratios of ortho to para
+/// product in the nitration of toluene (58 : 38), chlorobenzene (30 : 69)
+/// and tert-butylbenzene (16 : 75). They are not fitted.
+///
+/// A planar meta director, such as a nitro group, has no steric term: the
+/// nitration of nitrobenzene gives more ortho than para product. A meta
+/// director with three heavy atoms on its first atom, such as CF₃, has
+/// [`TETRAHEDRAL_META_DIRECTOR`].
+///
+/// A position between two substituents has [`FLANKED`] more.
+fn ortho_term(molecule: &CheckedMolecule, substituents: &[Substituent], carbon: AtomId) -> f64 {
+    let beside = || {
+        molecule.atom(carbon).neighbours().flat_map(|to| {
+            substituents
+                .iter()
+                .filter(move |substituent| substituent.ring_atom == to.id())
+        })
+    };
+    let flanked = if beside().count() > 1 { FLANKED } else { 0.0 };
+    flanked
+        + beside()
+            .map(|substituent| {
+                let first = molecule.atom(substituent.atom);
+                let branches = first
+                    .neighbours()
+                    .filter(|to| to.id() != substituent.ring_atom && !to.is(Element::Hydrogen))
+                    .count();
+                match substituent.directs {
+                    Directs::Meta if branches > 2 => TETRAHEDRAL_META_DIRECTOR,
+                    Directs::Meta => 0.0,
+                    Directs::OrthoPara => {
+                        let branches =
+                            f64::from(u32::try_from(branches).expect("an atom has few neighbours"));
+                        let hetero = if first.is(Element::Carbon) { 0.0 } else { -0.4 };
+                        -0.2 - 0.4 * branches + hetero
+                    }
+                }
+            })
+            .sum::<f64>()
+}
+
+/// Returns the number of ring bonds between the atoms `a` and `b` in the
+/// smallest ring that has both, by the shorter way round the ring, or
+/// `None` if no ring has both. In a six-membered ring, 1 is ortho, 2 is
+/// meta and 3 is para.
+fn ring_distance(molecule: &CheckedMolecule, a: AtomId, b: AtomId) -> Option<usize> {
+    molecule
+        .atom(a)
+        .rings()
+        .filter_map(|ring| {
+            let place = |atom: AtomId| ring.atoms().iter().position(|&other| other == atom);
+            let apart = place(a)?.abs_diff(place(b)?);
+            Some(apart.min(ring.len() - apart))
+        })
+        .next()
 }
 
 /// Returns the carbocation term of an alcohol carbon with the substitution

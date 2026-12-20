@@ -1,16 +1,16 @@
 //! The [`predict`] function: the possible products of a flask, in order of
 //! likelihood.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mm_algo::components;
-use mm_core::CheckedMolecule;
+use mm_core::{AtomId, CheckedMolecule};
 use mm_react::{Conditions, ReagentRole, reagent};
-use mm_rxn::{Reaction, Species};
+use mm_rxn::{Outcome, Reaction, Species};
 
 use crate::rule::{Condition, Generator, Need, RateModel, Rule, Template};
 use crate::rules::RuleSet;
-use crate::score::{Perceived, Term, terms};
+use crate::score::{Factor, Perceived, Term, terms};
 use crate::share::Share;
 use crate::state::State;
 
@@ -633,27 +633,66 @@ fn rounded(score: f64) -> f64 {
 /// share and the competition of each outcome are 0, because they need all
 /// the outcomes of the flask. [`predict`] sets them. An outcome that the score rejects is
 /// not returned.
+///
+/// The matches of the rule that give equal reactions are one outcome. If
+/// they are at more than one site ([`RateModel::site_classes`]), the
+/// outcome has the term [`Factor::EquivalentSites`].
 fn outcomes<'a>(
     rule: &'a Template,
     molecules: &'a [&'a CheckedMolecule],
     perceived: &'a Perceived,
 ) -> impl Iterator<Item = Prediction> + 'a {
-    rule.forward()
-        .run_unordered(molecules)
-        .filter_map(move |outcome| {
-            let terms = terms(rule.rate_model(), &outcome, molecules, perceived)?;
-            let reaction = with_spectators(outcome.into_reaction());
-            Some(Prediction {
-                score: terms.iter().map(|term| term.value).sum(),
-                reaction,
-                rule: rule.name(),
-                share: Share::ZERO,
-                competition: 0,
-                terms,
-                equation: Equation::Partial,
-            })
+    let classes = rule.rate_model().site_classes();
+    // The first outcome of each reaction, in the order of the matches, and
+    // the sites of the outcomes with that reaction.
+    let (_, distinct) = rule.forward().run_unordered_each_match(molecules).fold(
+        (
+            HashMap::<String, usize>::new(),
+            Vec::<(Outcome, Sites)>::new(),
+        ),
+        |(mut index, mut distinct), outcome| {
+            let site: Vec<(usize, AtomId)> = classes
+                .iter()
+                .filter_map(|&class| outcome.atom_of(class))
+                .map(|found| (found.molecule, found.atom))
+                .collect();
+            let at = *index
+                .entry(outcome.reaction().key())
+                .or_insert(distinct.len());
+            match distinct.get_mut(at) {
+                Some((_, sites)) => {
+                    sites.insert(site);
+                }
+                None => distinct.push((outcome, HashSet::from([site]))),
+            }
+            (index, distinct)
+        },
+    );
+    distinct.into_iter().filter_map(move |(outcome, sites)| {
+        let mut terms = terms(rule.rate_model(), &outcome, molecules, perceived)?;
+        if sites.len() > 1 {
+            let count = u32::try_from(sites.len()).expect("a flask has few sites");
+            terms.push(Term {
+                factor: Factor::EquivalentSites,
+                value: f64::from(count).log10(),
+            });
+        }
+        let reaction = with_spectators(outcome.into_reaction());
+        Some(Prediction {
+            score: terms.iter().map(|term| term.value).sum(),
+            reaction,
+            rule: rule.name(),
+            share: Share::ZERO,
+            competition: 0,
+            terms,
+            equation: Equation::Partial,
         })
+    })
 }
+
+/// The sites of the outcomes with one reaction: for each outcome, the
+/// molecule and the atom of each site class.
+type Sites = HashSet<Vec<(usize, AtomId)>>;
 
 /// Returns the state of each of `species`.
 fn states(species: &[Species]) -> Vec<Option<State>> {

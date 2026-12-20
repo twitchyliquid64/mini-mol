@@ -358,6 +358,24 @@ impl RateModel {
             RateModel::Equilibrium | RateModel::Slow | RateModel::Unscored => Vec::new(),
         }
     }
+
+    /// Returns the classes of the atoms that are the site of the reaction
+    /// in the molecules. Two outcomes with equal reactions and different
+    /// atoms of these classes are reactions at equivalent sites, and
+    /// [`Factor::EquivalentSites`](crate::Factor::EquivalentSites) counts
+    /// them.
+    ///
+    /// The halogen of a radical halogenation is not a site: the two atoms
+    /// of Br₂ do not make the reaction two times as fast as the reference
+    /// reaction, which also has Br₂. A proton transfer has no sites,
+    /// because its score is not a rate.
+    pub fn site_classes(self) -> Vec<u32> {
+        match self {
+            RateModel::RadicalSubstitution { carbon, .. } => vec![carbon],
+            RateModel::ProtonTransfer { .. } => Vec::new(),
+            other => other.classes(),
+        }
+    }
 }
 
 /// The reagents and the conditions that a rule needs. A rule runs only if

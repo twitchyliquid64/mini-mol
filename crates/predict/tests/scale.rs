@@ -1,5 +1,5 @@
 //! The common scale of the scores: each rule on the reference sites of its
-//! terms, with its usual reagents, has the score 0.
+//! terms, with its usual reagents, has the score 0 for one site.
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
@@ -25,7 +25,9 @@ fn run(inputs: &[&str], reagents: &[&str]) -> Vec<Prediction> {
     .predictions
 }
 
-/// Returns the score of the prediction of `rule` that has `product`.
+/// Returns the score for one site of the prediction of `rule` that has
+/// `product`: the score without the term for the number of equivalent
+/// sites. A reference site is one site, and benzene has six.
 fn score(predictions: &[Prediction], rule: &str, product: &str) -> f64 {
     let product = smiles::write_canonical(&smiles::molecule(product).unwrap());
     predictions
@@ -38,7 +40,11 @@ fn score(predictions: &[Prediction], rule: &str, product: &str) -> f64 {
                     .any(|s| smiles::write_canonical(s.molecule()) == product)
         })
         .unwrap_or_else(|| panic!("no {rule} to {product}"))
-        .score
+        .terms
+        .iter()
+        .filter(|term| term.factor != Factor::EquivalentSites)
+        .map(|term| term.value)
+        .sum()
 }
 
 #[test]

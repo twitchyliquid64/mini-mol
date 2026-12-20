@@ -659,6 +659,45 @@ impl Transform {
         &'a self,
         molecules: &[&'a CheckedMolecule],
     ) -> impl Iterator<Item = Outcome> + 'a {
+        let mut seen = HashSet::new();
+        self.unordered(molecules, true)
+            .filter(move |outcome| seen.insert(outcome.reaction.key()))
+    }
+
+    /// Runs the transform on the molecules of a flask, in any order, as
+    /// [`run_unordered`](Self::run_unordered) does, and returns the outcome
+    /// of each match. Equal outcomes are not omitted.
+    ///
+    /// Two matches on equivalent atoms of a molecule give equal reactions.
+    /// The number of such outcomes is the number of equivalent sites of
+    /// the reaction. A template with symmetry also gives equal outcomes:
+    /// compare the [`Outcome::matched`] atoms of the classes of interest.
+    ///
+    /// ```
+    /// use mm_parse::smiles;
+    /// use mm_rxn::Transform;
+    ///
+    /// let bromination = Transform::parse("[cH:1]>>[c:1]Br")?;
+    /// let benzene = smiles::molecule("c1ccccc1")?;
+    /// assert_eq!(bromination.run_unordered(&[&benzene]).count(), 1);
+    /// assert_eq!(bromination.run_unordered_each_match(&[&benzene]).count(), 6);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn run_unordered_each_match<'a>(
+        &'a self,
+        molecules: &[&'a CheckedMolecule],
+    ) -> impl Iterator<Item = Outcome> + 'a {
+        self.unordered(molecules, false)
+    }
+
+    /// Returns the outcomes of each assignment of distinct molecules to
+    /// the reactant templates. If `distinct` is `true`, an assignment gives
+    /// each product set one time.
+    fn unordered<'a>(
+        &'a self,
+        molecules: &[&'a CheckedMolecule],
+        distinct: bool,
+    ) -> impl Iterator<Item = Outcome> + 'a {
         let targets: Vec<Target<'a>> = molecules
             .iter()
             .map(|molecule| Target::new(molecule))
@@ -674,7 +713,6 @@ impl Transform {
                     .collect()
             })
             .collect();
-        let mut seen = HashSet::new();
         assignments(molecules.len(), self.reactants.len())
             .into_iter()
             .flat_map(move |chosen| {
@@ -692,12 +730,16 @@ impl Transform {
                             .zip(&matches)
                             .map(|(&m, by_molecule)| by_molecule[m].clone())
                             .collect();
-                        Outcomes::new(self, assigned, found, chosen)
+                        let outcomes = Outcomes::new(self, assigned, found, chosen);
+                        if distinct {
+                            outcomes
+                        } else {
+                            outcomes.of_each_match()
+                        }
                     })
                     .into_iter()
                     .flatten()
             })
-            .filter(move |outcome| seen.insert(outcome.reaction.key()))
     }
 
     /// Returns the input atom that each template atom with a class matches,
@@ -1331,8 +1373,9 @@ pub struct Outcomes<'a> {
     /// The match of each template for the next outcome.
     position: Vec<usize>,
     exhausted: bool,
-    /// The product SMILES of the outcomes that were returned.
-    seen: HashSet<String>,
+    /// The product SMILES of the outcomes that were returned, or `None` if
+    /// the iterator returns equal outcomes too.
+    seen: Option<HashSet<String>>,
 }
 
 impl<'a> Outcomes<'a> {
@@ -1350,8 +1393,14 @@ impl<'a> Outcomes<'a> {
             position: vec![0; matches.len()],
             matches,
             exhausted,
-            seen: HashSet::new(),
+            seen: Some(HashSet::new()),
         }
+    }
+
+    /// Returns the iterator with no removal of equal outcomes: it gives
+    /// the outcome of each set of matches.
+    fn of_each_match(self) -> Outcomes<'a> {
+        Outcomes { seen: None, ..self }
     }
 
     /// Moves to the next set of matches. The last template varies fastest.
@@ -1381,12 +1430,14 @@ impl Iterator for Outcomes<'_> {
             let reaction = self.transform.apply(&self.targets, &found);
             let outcome = reaction
                 .filter(|reaction| {
-                    let key: Vec<String> = reaction
-                        .products()
-                        .iter()
-                        .map(Species::canonical_smiles)
-                        .collect();
-                    self.seen.insert(key.join("."))
+                    self.seen.as_mut().is_none_or(|seen| {
+                        let key: Vec<String> = reaction
+                            .products()
+                            .iter()
+                            .map(Species::canonical_smiles)
+                            .collect();
+                        seen.insert(key.join("."))
+                    })
                 })
                 .map(|reaction| Outcome {
                     reaction,
