@@ -119,6 +119,18 @@
 //! `tests/data/cases.tsv`. They are not fitted. `tests/uspto.rs` measures
 //! them on a sample of reactions from patents.
 //!
+//! # The course of a flask
+//!
+//! [`predict`] gives one step and has no amounts. [`course`] follows a
+//! [`Mixture`], in which each molecule has an [`Amount`], through rounds of
+//! [`predict`]. In each round, the outcomes of a competition share the
+//! material by their shares until one reactant is used up. A gas that
+//! forms leaves the flask, and a salt in water is in the mixture as its
+//! ions. The rounds repeat until nothing more reacts. The result,
+//! [`Course`], has each round and the contents at the end, with their
+//! amounts. The documentation of [`course`] states the rules and the
+//! limits.
+//!
 //! # Conditions
 //!
 //! A [`Flask`] has the [`Conditions`](mm_react::Conditions) of
@@ -202,6 +214,7 @@ mod acid;
 mod acid_base;
 mod combustion;
 mod cost;
+mod course;
 mod generate;
 mod named;
 mod precipitate;
@@ -216,6 +229,9 @@ mod state;
 mod steps;
 
 pub use cost::{PredictedCost, Unpredicted};
+pub use course::{
+    Amount, Content, Course, CourseOptions, InvalidAmount, Mixture, NEGLIGIBLE, Round, course,
+};
 pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
 pub use predict::{
     Competition, Equation, Flask, PredictOptions, Predicted, Prediction, ReactantReagent,

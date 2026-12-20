@@ -223,7 +223,7 @@ README examples run as doctests of `mm-bio`.
 
 ## Active plan: the course of a flask (`mm-predict`)
 
-Status: written on 2026-12-19. Steps 0 to 4 are done. Steps 5 to 7
+Status: written on 2026-12-19. Steps 0 to 5 are done. Steps 6 and 7
 are not started. The four open questions have answers: see "Answers to the
 open questions".
 
@@ -689,6 +689,34 @@ reactions" that this plan closes. Push.
   table are in the order of the flask and the generator gives the base
   first. Ammonia gives no prediction at all with silver nitrate and
   sodium chloride, so the row is `-`.
+- Step 5 (done), with two gaps found and closed:
+  - A salt in water must be its ions. Without this, the zinc, copper
+    and silver flask ends with part of the CuSO₄ as one molecule and
+    part as free Cu²⁺ and sulfate. `course` therefore splits each
+    molecule of more than one component with `State::Aqueous` into its
+    components, at the start and after each round (`dissolved`). A
+    solid salt, such as calcium carbonate, stays one molecule. The
+    contents at the end are therefore ions, as C11 expects.
+  - A fast equilibrium (an outcome with `Factor::FastEquilibrium`: a
+    proton transfer or an imine formation) does not run in a course:
+    its extent is 0, and the material of its share stays. Without this,
+    the HCl in excess of `1 NaOH, 2 HCl` gives its hydrogen ion to the
+    water of round 1 in round 2, and no HCl is left. This follows C5:
+    an equilibrium does not decide the product. The cost: an amine and
+    a carboxylic acid give no salt in a course.
+
+  Other details: `Amount` also has `FromStr` (with `InvalidAmount`) and a
+  `Default` of 1 mol. `NEGLIGIBLE` is public. The rules and the limits
+  are in the documentation of `course` (the module is private). Results
+  of the rows: each row of the plan gives the planned contents. The
+  acetic acid, hydroxide and bromoethane flask gives ethyl acetate in
+  round 2, as expected. The row with zinc, silver nitrate, sodium
+  chloride and hydrochloric acid gives no AgCl: the zinc metal stops
+  the precipitation rule (step 4), so the zinc reduces the silver ions
+  in round 1 and the acid in rounds 1 and 2. Each element is conserved.
+  `course.tsv` also has a combustion row: propane with 5 mol of oxygen
+  leaves 0.25 mol of oxygen, because the incomplete combustion takes
+  1/11 of the share.
 
 ### What was checked
 

@@ -1,0 +1,10 @@
+# The courses of flasks with amounts. Columns: the molecules of the flask, each as amount:SMILES, separated by spaces; the conditions (heat, light, ignition), separated by spaces, or -; the contents at the end with an amount of at least 1e-6 mol, separated by " + ", each as amount, SMILES, state (s, l, g, aq, or ? for no state) and "left" for a gas that left the flask; the number of rounds; the reason.
+1:[Na+].[OH-] 1:Cl	-	1 [Na+] aq + 1 [Cl-] aq + 1 O l	1	equal amounts of a base and an acid give the salt in water
+2:[Na+].[OH-] 1:OS(=O)(=O)O	-	2 [Na+] aq + 1 [O-]S(=O)(=O)[O-] aq + 2 O l	1	sulfuric acid gives two hydrogen ions
+1:[Na+].[OH-] 2:Cl	-	1 [Na+] aq + 1 [Cl-] aq + 1 O l + 1 Cl ?	1	the acid in excess is left
+1:[Zn] 3:Cl	-	1 [Zn+2] aq + 2 [Cl-] aq + 1 Cl ? + 1 [H][H] g left	1	the zinc is the limiting reagent, and the hydrogen leaves the flask
+1:[Zn] 1:[Cu+2].[O-]S(=O)(=O)[O-] 2:[Ag+].[O-][N+](=O)[O-]	-	1 [Zn+2] aq + 1 [Cu+2] aq + 2 [Ag] s + 1 [O-]S(=O)(=O)[O-] aq + 2 [O-][N+](=O)[O-] aq	2	the copper that forms in round 1 reduces the silver ions that remain
+1:[Ag+].[O-][N+](=O)[O-] 1:[Na+].[Cl-] 1:[Zn] 2:Cl	-	1 [Ag] s + 1 [Na+] aq + 2 [Cl-] aq + 1 [O-][N+](=O)[O-] aq + 1 [Zn+2] aq + 1 Cl ? + 0.5 [H][H] g left	2	the metal stops the precipitation rule, so zinc reduces the silver ions first and then the acid
+1:CC(=O)O 1:[Na+].[OH-] 1:CCBr	-	1 [Na+] aq + 1 [Br-] aq + 1 O l + 1 CCOC(C)=O ?	2	the neutralisation is first, and the acetate ion then gives the ester by SN2
+1:CCC	-	1 CCC ?	0	a flask with no reaction
+1:CCC 5:O=O	ignition	2.5 O=C=O g left + 0.5 [C-]#[O+] g left + 4 O l + 0.25 O=O g	1	the complete (10/11) and the incomplete (1/11) combustion use up the propane, and 0.25 mol of oxygen is left
