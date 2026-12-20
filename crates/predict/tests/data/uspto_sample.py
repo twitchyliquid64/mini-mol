@@ -40,7 +40,22 @@ product and one to three mapped reactants, with "-" as the rule:
 
 The test uspto.rs measures on this file how many reactions of the
 patents the rules cover.
+
+The options --seed N and --count N change the seed and the number of
+reactions of --unselected. The option --exclude FILE skips each reaction
+whose identifier is in the first column of FILE, and each reaction with
+the same molecules, reagents and product as a row of FILE. A patent can
+record a reaction of an earlier patent. The held-out sample of
+the precision test is:
+
+    uv run --with rdkit python -I crates/predict/tests/data/uspto_sample.py \
+        --unselected --seed 20261220 --count 4000 \
+        --exclude crates/predict/tests/data/uspto_unselected.tsv \
+        --exclude crates/predict/tests/data/uspto.tsv \
+        path/to/1976_Sep2016_USPTOgrants_smiles.rsmi \
+        > crates/predict/tests/data/uspto_heldout.tsv
 """
+import argparse
 import itertools
 import random
 import sys
@@ -257,8 +272,8 @@ def select(line, reactions, full):
     return None
 
 
-def shuffled(path):
-    """Returns the lines of the source file in the order of the seed, each
+def shuffled(path, seed=SEED):
+    """Returns the lines of the source file in the order of `seed`, each
     with its line number and its fields."""
     with open(path, encoding="utf-8") as source:
         next(source)
@@ -266,38 +281,71 @@ def shuffled(path):
             (number, line.rstrip("\n").split("\t"))
             for number, line in enumerate(source, start=2)
         ]
-    random.Random(SEED).shuffle(lines)
+    random.Random(seed).shuffle(lines)
     return lines
 
 
-def unselected(path):
-    """Writes the first UNSELECTED reactions that have a flask, with no
-    use of the rules."""
+def excluded(paths):
+    """Returns the identifiers and the rows (molecules, reagents, product)
+    of the files `paths`."""
+    ids = set()
+    rows = set()
+    for path in paths:
+        with open(path, encoding="utf-8") as table:
+            for line in table:
+                if line.startswith("#"):
+                    continue
+                fields = line.rstrip("\n").split("\t")
+                ids.add(fields[0])
+                rows.add(tuple(fields[2:]))
+    return ids, rows
+
+
+def unselected(path, seed, count, exclude):
+    """Writes the first `count` reactions in the order of `seed` that have
+    a flask and that are not in `exclude`, with no use of the rules.
+    `exclude` is a pair of a set of identifiers and a set of rows."""
+    excluded_ids, excluded_rows = exclude
     seen = set()
     rows = []
     tried = 0
-    for tried, (number, fields) in enumerate(shuffled(path), start=1):
-        if len(rows) == UNSELECTED:
+    for tried, (number, fields) in enumerate(shuffled(path, seed), start=1):
+        if len(rows) == count:
             break
+        if f"{fields[1]}:{number}" in excluded_ids:
+            continue
         flask = flask_of(fields[0])
         if flask is None:
             continue
         row = columns(*flask)
-        if row in seen:
+        if row in seen or row in excluded_rows:
             continue
         seen.add(row)
         rows.append((f"{fields[1]}:{number}", "-", *row))
-    print(f"# RDKit {rdkit.__version__}; seed {SEED}; the first {UNSELECTED} reactions with a flask; no rule selects them")
+    skipped = f"; {len(excluded_ids)} reactions excluded" if excluded_ids else ""
+    print(f"# RDKit {rdkit.__version__}; seed {seed}; the first {count} reactions with a flask; no rule selects them{skipped}")
     for row in sorted(rows):
         print("\t".join(row))
     print(f"{tried - 1} tried, {len(rows)} kept", file=sys.stderr)
 
 
 def main():
-    if sys.argv[1] == "--unselected":
-        unselected(sys.argv[2])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--unselected", action="store_true")
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--count", type=int, default=UNSELECTED)
+    parser.add_argument("--exclude", action="append", default=[])
+    parser.add_argument("source")
+    arguments = parser.parse_args()
+    if arguments.unselected:
+        unselected(
+            arguments.source,
+            arguments.seed,
+            arguments.count,
+            excluded(arguments.exclude),
+        )
         return
-    lines = shuffled(sys.argv[1])
+    lines = shuffled(arguments.source)
     reactions = []
     for name, smarts in RULES:
         reaction = AllChem.ReactionFromSmarts(smarts)

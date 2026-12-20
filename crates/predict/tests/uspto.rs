@@ -581,6 +581,13 @@ struct Precision {
     wrong: usize,
 }
 
+impl Precision {
+    /// Returns the number of right claims divided by the number of claims.
+    fn value(&self) -> f64 {
+        self.right as f64 / (self.right + self.wrong) as f64
+    }
+}
+
 /// The precision on [`UNSELECTED`]. The flask has the recorded reagents
 /// only, no conditions, and the default options of `predict`. A claim is a
 /// row with a prediction. The precision is `right / (right + wrong)`.
@@ -633,6 +640,20 @@ const PRECISION_BY_RULE: &[(&str, usize, usize)] = &[
     ("sulfonamide formation", 13, 2),
 ];
 
+/// 4000 reactions that no rule selects, with a different seed from
+/// [`UNSELECTED`] and with no row of [`UNSELECTED`] or of [`SAMPLE`]. Change
+/// a rule only from the wrong rows of [`UNSELECTED`]. Do not read the rows
+/// of this file: use only its counts, so that they measure the rules on
+/// reactions that did not shape them.
+const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
+
+/// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
+const PRECISION_HELDOUT: Precision = Precision {
+    none: 2486,
+    right: 793,
+    wrong: 719,
+};
+
 /// The result of one row: its class, and the first prediction if there is
 /// one.
 type Classified = (Class, Option<Prediction>);
@@ -653,53 +674,129 @@ fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Classified {
     (class, first)
 }
 
+/// The rows of a file of reactions that no rule selects, each with its
+/// class.
+struct Measured<'a> {
+    /// The number of rows of the file, with the rows that `mm-parse` does
+    /// not read.
+    lines: usize,
+    rows: Vec<Unselected<'a>>,
+    classes: Vec<Classified>,
+}
+
+impl Measured<'_> {
+    /// Returns the classes of the rows of `table` under the standard rules.
+    /// The rows are divided among the threads of the machine, because a
+    /// large file takes more than a minute on one thread.
+    fn of(table: &str) -> Measured<'_> {
+        let rules = RuleSet::standard();
+        let (rows, lines) = unselected(table);
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let chunk = rows.len().div_ceil(threads).max(1);
+        let classes = std::thread::scope(|scope| {
+            let handles: Vec<_> = rows
+                .chunks(chunk)
+                .map(|part| {
+                    scope.spawn(move || {
+                        part.iter()
+                            .map(|row| classify(row, rules))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|handle| handle.join().expect("a thread of the test does not panic"))
+                .collect()
+        });
+        Measured {
+            lines,
+            rows,
+            classes,
+        }
+    }
+
+    /// Returns the number of rows of each class.
+    fn precision(&self) -> Precision {
+        let count = |wanted: Class| {
+            self.classes
+                .iter()
+                .filter(|(class, _)| *class == wanted)
+                .count()
+        };
+        Precision {
+            none: count(Class::None),
+            right: count(Class::Right),
+            wrong: count(Class::Wrong),
+        }
+    }
+
+    /// Returns the rule of each first prediction, with the number of right
+    /// claims and of wrong claims, in the order of the rule names.
+    fn by_rule(&self) -> Vec<(&'static str, usize, usize)> {
+        self.classes
+            .iter()
+            .filter_map(|(class, first)| first.as_ref().map(|first| (*class, first.rule)))
+            .fold(BTreeMap::new(), |mut counts, (class, rule)| {
+                let entry: &mut (usize, usize) = counts.entry(rule).or_default();
+                match class {
+                    Class::Right => entry.0 += 1,
+                    Class::Wrong => entry.1 += 1,
+                    Class::None => {}
+                }
+                counts
+            })
+            .into_iter()
+            .map(|(rule, (right, wrong))| (rule, right, wrong))
+            .collect()
+    }
+
+    /// Prints the totals and the counts of each rule.
+    fn report(&self, name: &str) {
+        let precision = self.precision();
+        println!(
+            "{name}: {} rows, {} read; {precision:?}; precision {:.3}",
+            self.lines,
+            self.rows.len(),
+            precision.value()
+        );
+        println!("right  wrong  rule");
+        self.by_rule()
+            .iter()
+            .for_each(|(rule, right, wrong)| println!("{right:5}  {wrong:5}  {rule}"));
+    }
+
+    /// Prints each wrong row: the identifier, the recorded product and the
+    /// first prediction.
+    fn print_wrong(&self) {
+        self.rows
+            .iter()
+            .zip(&self.classes)
+            .filter(|(_, (class, _))| *class == Class::Wrong)
+            .for_each(|(row, (_, first))| {
+                println!(
+                    "wrong {} wanted {}\n  {}",
+                    row.id,
+                    flat(&row.product),
+                    common::describe(first)
+                );
+            });
+    }
+}
+
 #[test]
 fn the_precision_of_the_first_prediction_does_not_change() {
-    let rules = RuleSet::standard();
-    let (rows, _) = unselected(UNSELECTED);
-    let classes: Vec<Classified> = rows.iter().map(|row| classify(row, rules)).collect();
-    let count = |wanted: Class| classes.iter().filter(|(class, _)| *class == wanted).count();
-    let found = Precision {
-        none: count(Class::None),
-        right: count(Class::Right),
-        wrong: count(Class::Wrong),
-    };
-    let by_rule: BTreeMap<&str, (usize, usize)> = classes
-        .iter()
-        .filter_map(|(class, first)| first.as_ref().map(|first| (*class, first.rule)))
-        .fold(BTreeMap::new(), |mut counts, (class, rule)| {
-            let entry: &mut (usize, usize) = counts.entry(rule).or_default();
-            match class {
-                Class::Right => entry.0 += 1,
-                Class::Wrong => entry.1 += 1,
-                Class::None => {}
-            }
-            counts
-        });
-    rows.iter()
-        .zip(&classes)
-        .filter(|(_, (class, _))| *class == Class::Wrong)
-        .for_each(|(row, (_, first))| {
-            println!(
-                "wrong {} wanted {}\n  {}",
-                row.id,
-                flat(&row.product),
-                common::describe(first)
-            );
-        });
-    let claims = found.right + found.wrong;
-    println!(
-        "{found:?}; precision {:.3}",
-        found.right as f64 / claims as f64
-    );
-    println!("right  wrong  rule");
-    by_rule
-        .iter()
-        .for_each(|(rule, (right, wrong))| println!("{right:5}  {wrong:5}  {rule}"));
-    let by_rule: Vec<(&str, usize, usize)> = by_rule
-        .into_iter()
-        .map(|(rule, (right, wrong))| (rule, right, wrong))
-        .collect();
-    assert_eq!(found, PRECISION);
-    assert_eq!(by_rule, PRECISION_BY_RULE);
+    let measured = Measured::of(UNSELECTED);
+    measured.print_wrong();
+    measured.report("uspto_unselected.tsv");
+    assert_eq!(measured.precision(), PRECISION);
+    assert_eq!(measured.by_rule(), PRECISION_BY_RULE);
+}
+
+#[test]
+fn the_precision_on_the_held_out_sample_does_not_change() {
+    let measured = Measured::of(HELDOUT);
+    assert_eq!(measured.lines, 4000);
+    measured.report("uspto_heldout.tsv");
+    assert_eq!(measured.precision(), PRECISION_HELDOUT);
 }

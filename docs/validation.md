@@ -473,3 +473,12 @@ number of claims.
   0.505. Of the 188 wrong claims, 72 are proton transfers, 25 are ester
   hydrolyses, 16 are imine formations and 11 are amine alkylations. The
   test pins the counts for each rule in `PRECISION_BY_RULE`.
+- **Held-out sample** (2026-12-20). `tests/data/uspto_heldout.tsv`:
+  4000 reactions of the source file with the seed 20261220
+  (`uspto_sample.py --unselected --seed 20261220 --count 4000`), with no
+  identifier and no row (molecules, reagents, product) of
+  `uspto_unselected.tsv` or `uspto.tsv`. `mm-parse` reads 3998 rows. Test
+  `the_precision_on_the_held_out_sample_does_not_change`: no prediction
+  2486, right 793, wrong 719, precision 0.524. The rules are changed only
+  from the wrong rows of `uspto_unselected.tsv`. The test uses only the
+  counts of this file.
