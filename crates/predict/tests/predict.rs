@@ -3,6 +3,9 @@
 //! scores, the text of a term, the notes about the reagents and the
 //! generator rules.
 
+mod common;
+
+use common::{canonical, molecule};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
@@ -16,9 +19,7 @@ use mm_rxn::{Reaction, Species, Transform};
 /// `reagents` under `rules`, with no smallest share.
 fn run_with(inputs: &[&str], reagents: &[&str], rules: &RuleSet) -> Vec<Prediction> {
     let read = |list: &[&str]| -> Vec<CheckedMolecule> {
-        list.iter()
-            .map(|input| smiles::molecule(input).unwrap())
-            .collect()
+        list.iter().map(|input| molecule(input)).collect()
     };
     let (molecules, reagents) = (read(inputs), read(reagents));
     predict(
@@ -47,10 +48,6 @@ fn factors(predictions: &[Prediction], rule: &str) -> Vec<Factor> {
         .iter()
         .map(|term| term.factor)
         .collect()
-}
-
-fn canonical(input: &str) -> String {
-    smiles::write_canonical(&smiles::molecule(input).unwrap())
 }
 
 /// Returns the canonical SMILES of the first product of `prediction`.
@@ -129,10 +126,7 @@ fn equivalent_sites_have_a_statistical_term() {
 fn the_chlorination_of_isobutane_gives_the_textbook_ratio() {
     // Nine primary hydrogens with the relative rate 1, and one tertiary
     // hydrogen with the relative rate 5.1: 64% and 36%.
-    let molecules = [
-        smiles::molecule("CC(C)C").unwrap(),
-        smiles::molecule("ClCl").unwrap(),
-    ];
+    let molecules = [molecule("CC(C)C"), molecule("ClCl")];
     let flask = Flask::new(&molecules, []).meeting([Condition::Light]);
     let found = predict(&flask, RuleSet::standard(), PredictOptions::default()).predictions;
     let share = |product: &str| {
@@ -232,7 +226,7 @@ fn the_smallest_share_removes_predictions_but_does_not_change_the_others() {
         .iter()
         .map(|input| smiles::molecule(input).unwrap())
         .collect();
-    let edc = smiles::molecule("CCN=C=NCCCN(C)C").unwrap();
+    let edc = molecule("CCN=C=NCCCN(C)C");
     let min_share = Share::new((all[0].share.value() + all[1].share.value()) / 2.0).unwrap();
     let kept = predict(
         &Flask::new(&molecules, [&edc]),
@@ -315,9 +309,7 @@ fn a_term_is_written_with_two_decimals_and_no_negative_zero() {
 /// reagents `reagents` under the standard rules.
 fn predicted(inputs: &[&str], reagents: &[&str]) -> Predicted {
     let read = |list: &[&str]| -> Vec<CheckedMolecule> {
-        list.iter()
-            .map(|input| smiles::molecule(input).unwrap())
-            .collect()
+        list.iter().map(|input| molecule(input)).collect()
     };
     let (molecules, reagents) = (read(inputs), read(reagents));
     predict(
@@ -410,9 +402,7 @@ fn sodium_salts(flask: &Flask<'_>) -> Vec<Generated> {
 /// requirements `requires`.
 fn generate(inputs: &[&str], reagents: &[&str], requires: Requirements) -> Predicted {
     let read = |list: &[&str]| -> Vec<CheckedMolecule> {
-        list.iter()
-            .map(|input| smiles::molecule(input).unwrap())
-            .collect()
+        list.iter().map(|input| molecule(input)).collect()
     };
     let (molecules, reagents) = (read(inputs), read(reagents));
     let rules = RuleSet::from_iter([Generator::new("sodium salts", requires, sodium_salts).into()]);

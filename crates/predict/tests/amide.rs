@@ -1,5 +1,8 @@
 //! Tests of the amide coupling rule through `predict`.
 
+mod common;
+
+use common::{canonical, molecule};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
@@ -10,11 +13,8 @@ const EDC: &str = "CCN=C=NCCCN(C)C";
 /// Returns the predictions for a flask of `inputs` with EDC as the
 /// reagent.
 fn run(inputs: &[&str], options: PredictOptions) -> Vec<Prediction> {
-    let molecules: Vec<CheckedMolecule> = inputs
-        .iter()
-        .map(|input| smiles::molecule(input).unwrap())
-        .collect();
-    let edc = smiles::molecule(EDC).unwrap();
+    let molecules: Vec<CheckedMolecule> = inputs.iter().map(|input| molecule(input)).collect();
+    let edc = molecule(EDC);
     let flask = Flask::new(&molecules, [&edc]);
     predict(&flask, RuleSet::standard(), options).predictions
 }
@@ -25,10 +25,6 @@ fn products(predictions: &[Prediction]) -> Vec<String> {
         .iter()
         .map(|p| smiles::write_canonical(p.reaction.products()[0].molecule()))
         .collect()
-}
-
-fn canonical(input: &str) -> String {
-    smiles::write_canonical(&smiles::molecule(input).unwrap())
 }
 
 #[test]
@@ -138,10 +134,7 @@ fn a_flask_with_no_acid_has_no_prediction() {
 
 #[test]
 fn an_acid_and_an_amine_give_a_salt_without_a_coupling_agent() {
-    let molecules = [
-        smiles::molecule("CC(=O)O").unwrap(),
-        smiles::molecule("NCC").unwrap(),
-    ];
+    let molecules = [molecule("CC(=O)O"), molecule("NCC")];
     let flask = Flask::new(&molecules, []);
     let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
     assert_eq!(predicted.predictions[0].rule, "proton transfer");

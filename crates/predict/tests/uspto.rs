@@ -29,8 +29,11 @@
 //!
 //! [`Requirements`]: mm_predict::Requirements
 
+mod common;
+
 use std::collections::BTreeMap;
 
+use common::{flat, molecule, molecules, rows};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
@@ -209,30 +212,20 @@ struct Row<'a> {
     /// The conditions that the rule needs. A patent records the heating
     /// or the light only in its text, so the flask has them.
     conditions: &'static [Condition],
-    product: String,
+    product: CheckedMolecule,
 }
 
-fn molecules<'a>(column: &'a str) -> impl Iterator<Item = CheckedMolecule> + 'a {
-    column
-        .split(' ')
-        .filter(|part| *part != "-")
-        .map(|part| smiles::molecule(part).unwrap_or_else(|e| panic!("{part}: {e}")))
-}
-
-fn rows() -> Vec<Row<'static>> {
-    SAMPLE
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .map(|line| {
-            let [id, rule, inputs, reagents, product] = line.split('\t').collect::<Vec<_>>()[..]
-            else {
-                panic!("not five columns: {line}")
+fn sample() -> Vec<Row<'static>> {
+    rows(SAMPLE)
+        .map(|row| {
+            let [id, rule, inputs, reagents, product] = row[..] else {
+                panic!("not five columns: {row:?}")
             };
             let named = NAMED_REACTIONS
                 .iter()
                 .find(|named| named.name == rule)
                 .unwrap_or_else(|| panic!("no rule {rule}"));
-            let recorded: Vec<CheckedMolecule> = molecules(reagents).collect();
+            let recorded = molecules(reagents);
             let roles: Vec<ReagentRole> = recorded
                 .iter()
                 .flat_map(|molecule| reagent(molecule).roles().to_vec())
@@ -244,23 +237,18 @@ fn rows() -> Vec<Row<'static>> {
                 .iter()
                 .filter(|_| !recognised)
                 .filter_map(|usual| usual.smiles)
-                .map(|usual| smiles::molecule(usual).unwrap());
+                .map(molecule);
             Row {
                 id,
                 rule,
-                molecules: molecules(inputs).collect(),
+                molecules: molecules(inputs),
                 reagents: recorded.into_iter().chain(usual).collect(),
                 recognised,
                 conditions,
-                product: flat(&smiles::molecule(product).unwrap()),
+                product: molecule(product),
             }
         })
         .collect()
-}
-
-/// Returns the canonical SMILES of `molecule` with no stereo.
-fn flat(molecule: &CheckedMolecule) -> String {
-    smiles::write_canonical(&molecule.without_stereo(|_| true, |_| true))
 }
 
 /// Returns the predictions of the flask of `row`, with no smallest share.
@@ -278,15 +266,10 @@ fn predictions(row: &Row<'_>, rules: &RuleSet) -> Vec<Prediction> {
 
 /// Returns the position, from 1, of the first prediction that has
 /// `product`, or `None`.
-fn rank(predictions: &[Prediction], product: &str) -> Option<usize> {
+fn rank(predictions: &[Prediction], product: &CheckedMolecule) -> Option<usize> {
     predictions
         .iter()
-        .position(|p| {
-            p.reaction
-                .products()
-                .iter()
-                .any(|s| flat(s.molecule()) == product)
-        })
+        .position(|p| p.has_product(product))
         .map(|index| index + 1)
 }
 
@@ -306,7 +289,7 @@ fn the_script_has_the_forward_template_of_each_rule() {
 #[test]
 fn the_accuracy_on_the_sample_does_not_decrease() {
     let rules = RuleSet::standard();
-    let rows = rows();
+    let rows = sample();
     let ranks: Vec<(&Row<'_>, Option<usize>)> = rows
         .iter()
         .map(|row| (row, rank(&predictions(row, rules), &row.product)))
@@ -367,7 +350,7 @@ fn the_accuracy_on_the_sample_does_not_decrease() {
                 "{} {} rank {rank:?}, wanted {}\n  reagents {}\n{found}",
                 row.id,
                 row.rule,
-                row.product,
+                flat(&row.product),
                 reagents.join(" ")
             )
         })
@@ -448,7 +431,7 @@ type Covered = (Vec<&'static str>, Option<usize>, Option<usize>);
 struct Unselected {
     molecules: Vec<CheckedMolecule>,
     reagents: Vec<CheckedMolecule>,
-    product: String,
+    product: CheckedMolecule,
 }
 
 /// Returns the molecules of a column, or `None` if one is not valid.
@@ -466,6 +449,7 @@ fn read(column: &str) -> Option<Vec<CheckedMolecule>> {
 /// of `row` from its molecules.
 fn covering(row: &Unselected) -> Vec<&'static mm_predict::NamedReaction> {
     let molecules: Vec<&CheckedMolecule> = row.molecules.iter().collect();
+    let product = flat(&row.product);
     NAMED_REACTIONS
         .iter()
         .filter(|named| {
@@ -478,7 +462,7 @@ fn covering(row: &Unselected) -> Vec<&'static mm_predict::NamedReaction> {
                         .reaction()
                         .products()
                         .iter()
-                        .any(|species| flat(species.molecule()) == row.product)
+                        .any(|species| flat(species.molecule()) == product)
                 })
         })
         .collect()
@@ -503,22 +487,18 @@ fn rank_with(
 #[test]
 fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
     let rules = RuleSet::standard();
-    let lines: Vec<&str> = UNSELECTED
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .collect();
+    let lines: Vec<Vec<&str>> = rows(UNSELECTED).collect();
     assert_eq!(lines.len(), 1000);
     let rows: Vec<Unselected> = lines
         .iter()
-        .filter_map(|line| {
-            let [_id, _rule, inputs, reagents, product] = line.split('\t').collect::<Vec<_>>()[..]
-            else {
-                panic!("not five columns: {line}")
+        .filter_map(|row| {
+            let [_id, _rule, inputs, reagents, product] = row[..] else {
+                panic!("not five columns: {row:?}")
             };
             Some(Unselected {
                 molecules: read(inputs)?,
                 reagents: read(reagents)?,
-                product: flat(&smiles::molecule(product).ok()?),
+                product: smiles::molecule(product).ok()?,
             })
         })
         .collect();
@@ -537,7 +517,7 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
                         .reagents
                         .iter()
                         .filter_map(|usual| usual.smiles)
-                        .map(|usual| smiles::molecule(usual).unwrap())
+                        .map(molecule)
                         .collect();
                     rank_with(row, &usual, named.needs_conditions, rules)
                 })

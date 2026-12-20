@@ -2,17 +2,17 @@
 //! terms, with its usual reagents, has the score 0 for one site, before the
 //! reference rate of the rule.
 
+mod common;
+
+use common::{canonical, molecule};
 use mm_core::CheckedMolecule;
-use mm_parse::smiles;
 use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
 
 /// Returns the predictions of the molecules `inputs` with the reagents
 /// `reagents`, with no smallest share.
 fn run(inputs: &[&str], reagents: &[&str]) -> Vec<Prediction> {
     let read = |list: &[&str]| -> Vec<CheckedMolecule> {
-        list.iter()
-            .map(|input| smiles::molecule(input).unwrap())
-            .collect()
+        list.iter().map(|input| molecule(input)).collect()
     };
     let (molecules, reagents) = (read(inputs), read(reagents));
     let flask = Flask::new(&molecules, &reagents);
@@ -31,7 +31,7 @@ fn run(inputs: &[&str], reagents: &[&str]) -> Vec<Prediction> {
 /// without the terms for the number of equivalent sites and for the
 /// reference rate. A reference site is one site, and benzene has six.
 fn score(predictions: &[Prediction], rule: &str, product: &str) -> f64 {
-    let product = smiles::write_canonical(&smiles::molecule(product).unwrap());
+    let product = canonical(product);
     predictions
         .iter()
         .find(|p| {
@@ -39,7 +39,7 @@ fn score(predictions: &[Prediction], rule: &str, product: &str) -> f64 {
                 && p.reaction
                     .products()
                     .iter()
-                    .any(|s| smiles::write_canonical(s.molecule()) == product)
+                    .any(|s| s.canonical_smiles() == product)
         })
         .unwrap_or_else(|| panic!("no {rule} to {product}"))
         .terms

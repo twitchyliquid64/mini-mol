@@ -3,7 +3,9 @@
 //! the expected rule, coefficients, products and states, or there is no
 //! prediction.
 
-use mm_core::CheckedMolecule;
+mod common;
+
+use common::{canonical, conditions, molecules, rows};
 use mm_parse::smiles;
 use mm_predict::{
     Condition, Equation, Factor, Flask, PredictOptions, Prediction, RuleSet, State, predict,
@@ -11,27 +13,6 @@ use mm_predict::{
 use mm_rxn::Species;
 
 const CASES: &str = include_str!("data/inorganic.tsv");
-
-/// Returns the molecules of a column.
-fn molecules(column: &str) -> Vec<CheckedMolecule> {
-    column
-        .split(' ')
-        .map(|part| smiles::molecule(part).unwrap_or_else(|e| panic!("{part}: {e}")))
-        .collect()
-}
-
-/// Returns the conditions of a column, or none for `-`.
-fn conditions(column: &str) -> Vec<Condition> {
-    column
-        .split(' ')
-        .filter(|part| *part != "-")
-        .map(|part| part.parse().unwrap_or_else(|e| panic!("{e}")))
-        .collect()
-}
-
-fn canonical(input: &str) -> String {
-    smiles::write_canonical(&smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}")))
-}
 
 /// Returns the text of one species: the coefficient and the canonical
 /// SMILES.
@@ -113,23 +94,19 @@ fn difference(predictions: &[Prediction], rule: &str, left: &str, right: &str) -
 #[test]
 fn the_first_prediction_of_each_flask_is_the_balanced_equation() {
     let rules = RuleSet::standard();
-    let rows: Vec<&str> = CASES
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .collect();
+    let rows: Vec<Vec<&str>> = rows(CASES).collect();
     assert!(!rows.is_empty());
     let failures: Vec<String> = rows
         .iter()
-        .filter_map(|line| {
-            let [rule, inputs, given, left, right, _reason] =
-                line.split('\t').collect::<Vec<_>>()[..]
-            else {
-                panic!("not six columns: {line}")
+        .filter_map(|row| {
+            let [rule, inputs, given, left, right, _reason] = row[..] else {
+                panic!("not six columns: {row:?}")
             };
             let inputs = molecules(inputs);
             let flask = Flask::new(&inputs, &[]).meeting(conditions(given));
             let predictions = predict(&flask, rules, PredictOptions::default()).predictions;
-            difference(&predictions, rule, left, right).map(|found| format!("{line}\n{found}"))
+            difference(&predictions, rule, left, right)
+                .map(|found| format!("{}\n{found}", row.join("\t")))
         })
         .collect();
     assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
@@ -262,19 +239,11 @@ fn a_complete_combustion_has_the_score_0() {
     assert_eq!(predictions[1].score, -1.0);
 }
 
-/// Returns the molecules of a column, or none for `-`.
-fn optional_molecules(column: &str) -> Vec<CheckedMolecule> {
-    if column == "-" {
-        return Vec::new();
-    }
-    molecules(column)
-}
-
 /// Returns the highest score of a prediction of a template rule in the
 /// flask of `inputs` and `reagents` with the conditions `given`, or `None`
 /// if the flask has no such prediction.
 fn highest_template_score(inputs: &str, reagents: &str, given: &str) -> Option<f64> {
-    let (inputs, reagents) = (molecules(inputs), optional_molecules(reagents));
+    let (inputs, reagents) = (molecules(inputs), molecules(reagents));
     let flask = Flask::new(&inputs, &reagents).meeting(conditions(given));
     let options = PredictOptions {
         min_share: mm_predict::Share::ZERO,
@@ -294,12 +263,6 @@ fn each_template_outcome_is_slower_than_a_reaction_of_ions_in_water() {
     // it. A fast template outcome, such as phenol with bromine (+6.2), can
     // be above `SURFACE_REACTION` (+4). The user accepted this on
     // 2026-12-19.
-    let rows = |table: &'static str| {
-        table
-            .lines()
-            .filter(|line| !line.starts_with('#') && !line.is_empty())
-            .map(|line| line.split('\t').collect::<Vec<_>>())
-    };
     let school =
         rows(include_str!("data/school.tsv")).map(|row| (row[1], row[2], row[3], row.join("\t")));
     let cases =

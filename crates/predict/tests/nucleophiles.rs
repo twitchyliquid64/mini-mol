@@ -13,8 +13,10 @@
 //! water, where a small anion with a concentrated charge has strong
 //! hydrogen bonds. The rows of [`DIFFERENCES`] show this limit.
 
+mod common;
+
+use common::{assert_listed_differences, molecule, rows};
 use mm_core::CheckedMolecule;
-use mm_parse::smiles;
 use mm_predict::{Flask, PredictOptions, RuleSet, Share, predict};
 
 const ROWS: &str = include_str!("data/nucleophiles.tsv");
@@ -56,7 +58,7 @@ const DIFFERENCES: &[(&str, &str)] = &[
 fn score(rules: &RuleSet, nucleophile: &str) -> f64 {
     let molecules: Vec<CheckedMolecule> = ["COS(C)(=O)=O", nucleophile]
         .iter()
-        .map(|input| smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}")))
+        .map(|input| molecule(input))
         .collect();
     let options = PredictOptions {
         min_share: Share::ZERO,
@@ -72,12 +74,10 @@ fn score(rules: &RuleSet, nucleophile: &str) -> f64 {
 #[test]
 fn the_relative_rates_of_nucleophiles_are_near_the_swain_scott_values() {
     let rules = RuleSet::standard();
-    let rows: Vec<(f64, f64, &str)> = ROWS
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .map(|line| {
-            let [nucleophile, n, name] = line.split('\t').collect::<Vec<_>>()[..] else {
-                panic!("not three columns: {line}")
+    let rows: Vec<(f64, f64, &str)> = rows(ROWS)
+        .map(|row| {
+            let [nucleophile, n, name] = row[..] else {
+                panic!("not three columns: {row:?}")
             };
             (score(rules, nucleophile), n.parse().unwrap(), name)
         })
@@ -91,26 +91,5 @@ fn the_relative_rates_of_nucleophiles_are_near_the_swain_scott_values() {
         .iter()
         .map(|&(score, n, name)| (name, score - reference_score, n - reference_n))
         .collect();
-    results.iter().for_each(|(name, predicted, measured)| {
-        println!("{predicted:+.2} predicted, {measured:+.2} measured: {name}");
-    });
-    let listed = |name: &str| DIFFERENCES.iter().any(|(other, _)| *other == name);
-    let differs = |predicted: f64, measured: f64| (predicted - measured).abs() > TOLERANCE;
-    let unlisted: Vec<String> = results
-        .iter()
-        .filter(|&&(name, predicted, measured)| differs(predicted, measured) && !listed(name))
-        .map(|(name, predicted, measured)| {
-            format!("{name}: predicted {predicted:+.2}, measured {measured:+.2}")
-        })
-        .collect();
-    let agree: Vec<&str> = results
-        .iter()
-        .filter(|&&(name, predicted, measured)| !differs(predicted, measured) && listed(name))
-        .map(|(name, _, _)| *name)
-        .collect();
-    assert!(unlisted.is_empty(), "\n{}", unlisted.join("\n"));
-    assert!(
-        agree.is_empty(),
-        "rows of DIFFERENCES that agree: {agree:?}"
-    );
+    assert_listed_differences(&results, TOLERANCE, DIFFERENCES);
 }

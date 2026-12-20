@@ -3,8 +3,10 @@
 
 use std::collections::BTreeSet;
 
+mod common;
+
+use common::{canonical, molecule};
 use mm_core::CheckedMolecule;
-use mm_parse::smiles;
 use mm_predict::{Factor, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
 
 const PROTON_TRANSFER: &str = "proton transfer";
@@ -12,10 +14,7 @@ const PROTON_TRANSFER: &str = "proton transfer";
 /// Returns the predictions of the molecules `inputs`, with no reagents and
 /// no smallest share.
 fn run(inputs: &[&str]) -> Vec<Prediction> {
-    let molecules: Vec<CheckedMolecule> = inputs
-        .iter()
-        .map(|input| smiles::molecule(input).unwrap())
-        .collect();
+    let molecules: Vec<CheckedMolecule> = inputs.iter().map(|input| molecule(input)).collect();
     predict(
         &Flask::new(&molecules, []),
         RuleSet::standard(),
@@ -32,16 +31,13 @@ fn products(prediction: &Prediction) -> BTreeSet<String> {
         .reaction
         .products()
         .iter()
-        .map(|product| smiles::write_canonical(product.molecule()))
+        .map(|product| product.canonical_smiles())
         .collect()
 }
 
 /// Returns the canonical SMILES of each molecule of `inputs`.
-fn canonical(inputs: &[&str]) -> BTreeSet<String> {
-    inputs
-        .iter()
-        .map(|input| smiles::write_canonical(&smiles::molecule(input).unwrap()))
-        .collect()
+fn canonical_set(inputs: &[&str]) -> BTreeSet<String> {
+    inputs.iter().map(|input| canonical(input)).collect()
 }
 
 /// Returns the proton transfers of `predictions`.
@@ -63,7 +59,7 @@ fn an_acid_and_hydrogen_carbonate_give_carbon_dioxide_and_water() {
     assert_eq!(only.rule, PROTON_TRANSFER);
     assert_eq!(
         products(only),
-        canonical(&["Nc1ccccc1", "O=C=O", "O", "[Cl-]", "[Na+]"])
+        canonical_set(&["Nc1ccccc1", "O=C=O", "O", "[Cl-]", "[Na+]"])
     );
 }
 
@@ -78,7 +74,7 @@ fn a_generator_rule_replaces_the_proton_transfer_of_an_acid_and_a_salt() {
     assert_eq!(only.rule, "acid and carbonate");
     assert_eq!(
         products(only),
-        canonical(&["CC(=O)[O-]", "O=C=O", "O", "[Na+]"])
+        canonical_set(&["CC(=O)[O-]", "O=C=O", "O", "[Na+]"])
     );
 }
 
@@ -89,7 +85,10 @@ fn an_amine_and_a_carboxylic_acid_give_a_salt() {
         panic!("not one prediction: {found:?}")
     };
     assert_eq!(only.rule, PROTON_TRANSFER);
-    assert_eq!(products(only), canonical(&["CC(=O)[O-]", "CC[NH+](CC)CC"]));
+    assert_eq!(
+        products(only),
+        canonical_set(&["CC(=O)[O-]", "CC[NH+](CC)CC"])
+    );
 }
 
 #[test]
@@ -98,7 +97,10 @@ fn an_ammonium_ion_gives_its_hydrogen_to_hydroxide() {
     let [only] = &found[..] else {
         panic!("not one prediction: {found:?}")
     };
-    assert_eq!(products(only), canonical(&["CCN", "O", "[Cl-]", "[Na+]"]));
+    assert_eq!(
+        products(only),
+        canonical_set(&["CCN", "O", "[Cl-]", "[Na+]"])
+    );
 }
 
 #[test]
@@ -109,7 +111,7 @@ fn a_carbonate_removes_the_hydrogen_of_a_phenol() {
     };
     assert_eq!(
         products(only),
-        canonical(&["[O-]c1ccccc1", "OC(=O)[O-]", "[K+]"])
+        canonical_set(&["[O-]c1ccccc1", "OC(=O)[O-]", "[K+]"])
     );
 }
 

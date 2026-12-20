@@ -1,19 +1,12 @@
 //! Tests of the competitions: the outcomes that divide one total of shares
 //! because they use a common molecule of the flask.
 
-use mm_core::CheckedMolecule;
-use mm_parse::smiles;
+mod common;
+
+use common::{canonical, conditions, molecules, rows};
 use mm_predict::{
     Condition, Flask, PredictOptions, Predicted, Prediction, RuleSet, Share, predict,
 };
-
-/// Returns the molecules of the SMILES `inputs`, separated by spaces.
-fn molecules(inputs: &str) -> Vec<CheckedMolecule> {
-    inputs
-        .split(' ')
-        .map(|input| smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}")))
-        .collect()
-}
 
 /// Returns the result of `predict` for the molecules `inputs` with the
 /// conditions `conditions`, with no smallest share.
@@ -116,26 +109,15 @@ fn the_competitions_are_in_the_order_of_their_first_prediction() {
     );
 }
 
-/// Returns the conditions of a column, or none for `-`.
-fn conditions(column: &str) -> Vec<Condition> {
-    column
-        .split(' ')
-        .filter(|part| *part != "-")
-        .map(|part| part.parse().unwrap_or_else(|e| panic!("{e}")))
-        .collect()
-}
-
 /// Returns the reactants of the predictions of a flask that match no
 /// molecule of the flask, as `SMILES (rule)`.
 fn unmatched(inputs: &str, reagents: &str, given: &str) -> Vec<String> {
-    let molecules = molecules(inputs);
-    let reagents: Vec<CheckedMolecule> = reagents
-        .split(' ')
-        .filter(|part| *part != "-")
-        .map(|input| smiles::molecule(input).unwrap())
+    let (inputs, reagents) = (molecules(inputs), molecules(reagents));
+    let flask = Flask::new(&inputs, &reagents).meeting(conditions(given));
+    let canonical: Vec<String> = inputs
+        .iter()
+        .map(mm_parse::smiles::write_canonical)
         .collect();
-    let flask = Flask::new(&molecules, &reagents).meeting(conditions(given));
-    let canonical: Vec<String> = molecules.iter().map(smiles::write_canonical).collect();
     predict(
         &flask,
         RuleSet::standard(),
@@ -156,14 +138,6 @@ fn unmatched(inputs: &str, reagents: &str, given: &str) -> Vec<String> {
             .collect::<Vec<_>>()
     })
     .collect()
-}
-
-/// Returns the rows of a table, without comments and empty lines.
-fn rows(table: &str) -> impl Iterator<Item = Vec<&str>> {
-    table
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .map(|line| line.split('\t').collect())
 }
 
 #[test]
@@ -204,7 +178,7 @@ fn an_acid_neutralises_a_dissolved_base_before_it_dissolves_a_metal() {
 fn zinc_reduces_silver_ions_before_copper_ions() {
     let predicted = run("[Zn] [Cu+2].[O-]S(=O)(=O)[O-] [Ag+].[O-][N+](=O)[O-]", &[]);
     let first = &predicted.predictions[0];
-    let silver = smiles::write_canonical(&smiles::molecule("[Ag]").unwrap());
+    let silver = canonical("[Ag]");
     assert!(
         first
             .reaction
@@ -224,7 +198,7 @@ fn zinc_reduces_silver_ions_before_copper_ions() {
 fn silver_iodide_has_a_larger_share_than_silver_chloride() {
     let predicted = run("[Ag+].[O-][N+](=O)[O-] [Na+].[Cl-] [Na+].[I-]", &[]);
     let share = |solid: &str| {
-        let solid = smiles::write_canonical(&smiles::molecule(solid).unwrap());
+        let solid = canonical(solid);
         predicted
             .predictions
             .iter()

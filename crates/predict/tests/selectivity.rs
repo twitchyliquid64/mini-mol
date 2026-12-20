@@ -5,9 +5,10 @@
 //! The other tests check the first prediction. This test checks the
 //! values of the shares.
 
-use mm_core::CheckedMolecule;
-use mm_parse::smiles;
-use mm_predict::{Condition, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
+mod common;
+
+use common::{assert_listed_differences, canonical, conditions, molecules, rows};
+use mm_predict::{Flask, PredictOptions, Prediction, RuleSet, Share, predict};
 
 const ROWS: &str = include_str!("data/selectivity.tsv");
 
@@ -18,18 +19,6 @@ const TOLERANCE: f64 = 0.5;
 /// The rows with a larger difference: the last column of the row, and the
 /// reason.
 const DIFFERENCES: &[(&str, &str)] = &[];
-
-fn molecules(column: &str) -> Vec<CheckedMolecule> {
-    column
-        .split(' ')
-        .filter(|part| *part != "-")
-        .map(|part| smiles::molecule(part).unwrap_or_else(|e| panic!("{part}: {e}")))
-        .collect()
-}
-
-fn canonical(input: &str) -> String {
-    smiles::write_canonical(&smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}")))
-}
 
 /// Returns the sum of the shares of the predictions that have the product
 /// `product`.
@@ -42,7 +31,7 @@ fn share_of(predictions: &[Prediction], product: &str) -> f64 {
                 .reaction
                 .products()
                 .iter()
-                .any(|species| smiles::write_canonical(species.molecule()) == product)
+                .any(|species| species.canonical_smiles() == product)
         })
         .map(|prediction| prediction.share.value())
         .sum()
@@ -60,11 +49,7 @@ fn log_ratio(text: &str) -> f64 {
 #[test]
 fn the_predicted_ratios_are_near_the_measured_ratios() {
     let rules = RuleSet::standard();
-    let rows: Vec<Vec<&str>> = ROWS
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .map(|line| line.split('\t').collect())
-        .collect();
+    let rows: Vec<Vec<&str>> = rows(ROWS).collect();
     assert_eq!(rows.len(), 29);
     let results: Vec<(&str, f64, f64)> = rows
         .iter()
@@ -73,12 +58,7 @@ fn the_predicted_ratios_are_near_the_measured_ratios() {
                 panic!("not seven columns: {row:?}")
             };
             let (inputs, reagents) = (molecules(inputs), molecules(reagents));
-            let conditions: Vec<Condition> = given
-                .split(' ')
-                .filter(|part| *part != "-")
-                .map(|part| part.parse().unwrap_or_else(|e| panic!("{e}")))
-                .collect();
-            let flask = Flask::new(&inputs, &reagents).meeting(conditions);
+            let flask = Flask::new(&inputs, &reagents).meeting(conditions(given));
             let options = PredictOptions {
                 min_share: Share::ZERO,
             };
@@ -95,29 +75,5 @@ fn the_predicted_ratios_are_near_the_measured_ratios() {
         .sum::<f64>()
         / 29.0;
     println!("the mean difference of the log₁₀ of a ratio: {mean:.2}");
-    results.iter().for_each(|(name, predicted, measured)| {
-        println!("{predicted:+.2} predicted, {measured:+.2} measured: {name}");
-    });
-    let listed = |name: &str| DIFFERENCES.iter().any(|(other, _)| *other == name);
-    let unlisted: Vec<String> = results
-        .iter()
-        .filter(|(name, predicted, measured)| {
-            (predicted - measured).abs() > TOLERANCE && !listed(name)
-        })
-        .map(|(name, predicted, measured)| {
-            format!("{name}: predicted {predicted:+.2}, measured {measured:+.2}")
-        })
-        .collect();
-    let agree: Vec<&str> = results
-        .iter()
-        .filter(|(name, predicted, measured)| {
-            (predicted - measured).abs() <= TOLERANCE && listed(name)
-        })
-        .map(|(name, _, _)| *name)
-        .collect();
-    assert!(unlisted.is_empty(), "\n{}", unlisted.join("\n"));
-    assert!(
-        agree.is_empty(),
-        "rows of DIFFERENCES that agree: {agree:?}"
-    );
+    assert_listed_differences(&results, TOLERANCE, DIFFERENCES);
 }

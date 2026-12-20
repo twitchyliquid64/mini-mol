@@ -1,6 +1,9 @@
 //! The chirality of the carbon of a substitution: an SN2 substitution
 //! inverts it, and a substitution through a carbocation removes it.
 
+mod common;
+
+use common::{canonical, molecule};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{Flask, PredictOptions, RuleSet, predict};
@@ -8,10 +11,7 @@ use mm_predict::{Flask, PredictOptions, RuleSet, predict};
 /// Returns the rule and the canonical SMILES of the main product of the
 /// first prediction of the molecules `inputs`.
 fn first(inputs: &[&str]) -> (&'static str, String) {
-    let molecules: Vec<CheckedMolecule> = inputs
-        .iter()
-        .map(|input| smiles::molecule(input).unwrap())
-        .collect();
+    let molecules: Vec<CheckedMolecule> = inputs.iter().map(|input| molecule(input)).collect();
     let flask = Flask::new(&molecules, []);
     let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
     let first = predicted
@@ -22,10 +22,6 @@ fn first(inputs: &[&str]) -> (&'static str, String) {
         first.rule,
         smiles::write_canonical(first.reaction.products()[0].molecule()),
     )
-}
-
-fn canonical(input: &str) -> String {
-    smiles::write_canonical(&smiles::molecule(input).unwrap())
 }
 
 #[test]

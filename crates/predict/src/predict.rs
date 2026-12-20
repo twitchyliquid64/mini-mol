@@ -122,6 +122,26 @@ pub struct Prediction {
 }
 
 impl Prediction {
+    /// Returns `true` if a product of the reaction is `product`. The
+    /// comparison ignores stereo, because most rules do not predict
+    /// stereoselectivity.
+    ///
+    /// ```
+    /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
+    ///
+    /// let read = |input: &str| mm_parse::smiles::molecule(input).unwrap();
+    /// let molecules = [read("C[C@H](Br)CC"), read("[Na+].[SH-]")];
+    /// let found = predict(&Flask::new(&molecules, &[]), RuleSet::standard(), PredictOptions::default());
+    /// assert!(found.predictions[0].has_product(&read("CC(S)CC")));
+    /// ```
+    pub fn has_product(&self, product: &CheckedMolecule) -> bool {
+        let wanted = flat(product);
+        self.reaction
+            .products()
+            .iter()
+            .any(|species| flat(species.molecule()) == wanted)
+    }
+
     /// Returns the state of each reactant of the reaction at 25 °C, in the
     /// order of the reactants, or `None` for a reactant whose state the
     /// model does not know ([`State::of`]).
@@ -715,6 +735,11 @@ fn outcomes<'a>(
 /// The sites of the outcomes with one reaction: for each outcome, the
 /// molecule and the atom of each site class.
 type Sites = HashSet<Vec<(usize, AtomId)>>;
+
+/// Returns the canonical SMILES of `molecule` with no stereo.
+fn flat(molecule: &CheckedMolecule) -> String {
+    mm_parse::smiles::write_canonical(&molecule.without_stereo(|_| true, |_| true))
+}
 
 /// Returns the state of each of `species`.
 fn states(species: &[Species]) -> Vec<Option<State>> {

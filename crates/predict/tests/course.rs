@@ -3,11 +3,13 @@
 
 use std::collections::BTreeMap;
 
+mod common;
+
+use common::{conditions, molecule};
 use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
 use mm_predict::{
-    Amount, Condition, Course, CourseOptions, Equation, Flask, Mixture, NEGLIGIBLE, RuleSet, State,
-    course,
+    Amount, Course, CourseOptions, Equation, Flask, Mixture, NEGLIGIBLE, RuleSet, State, course,
 };
 
 const CASES: &str = include_str!("data/course.tsv");
@@ -23,19 +25,13 @@ fn mixture(molecules: &str, given: &str) -> Mixture {
         .split(' ')
         .map(|part| {
             let (amount, input) = part.split_once(':').unwrap_or_else(|| panic!("{part}"));
-            let molecule = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
-            (molecule, amount.parse::<Amount>().unwrap())
+            (molecule(input), amount.parse::<Amount>().unwrap())
         })
-        .collect();
-    let conditions: Vec<Condition> = given
-        .split(' ')
-        .filter(|part| *part != "-")
-        .map(|part| part.parse().unwrap())
         .collect();
     Mixture {
         contents,
         reagents: Vec::new(),
-        conditions: Flask::default().meeting(conditions).conditions,
+        conditions: Flask::default().meeting(conditions(given)).conditions,
     }
 }
 
@@ -54,8 +50,7 @@ fn expected(column: &str) -> Vec<(Key, f64)> {
                 [amount, input, state, "left"] => (amount, input, state, true),
                 _ => panic!("not a content: {part}"),
             };
-            let molecule = smiles::molecule(input).unwrap_or_else(|e| panic!("{input}: {e}"));
-            let key = (smiles::write_canonical(&molecule), state.to_owned(), left);
+            let key = (common::canonical(input), state.to_owned(), left);
             (key, amount.parse().unwrap())
         })
         .collect()
@@ -101,11 +96,7 @@ fn differences(found: &[(Key, f64)], wanted: &[(Key, f64)]) -> Vec<String> {
 
 /// Returns the rows of the table, each as its columns.
 fn rows() -> Vec<Vec<&'static str>> {
-    CASES
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .map(|line| line.split('\t').collect())
-        .collect()
+    common::rows(CASES).collect()
 }
 
 /// Returns the course of a row.
