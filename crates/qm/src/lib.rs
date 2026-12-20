@@ -205,7 +205,7 @@ pub use basis::{
 pub use calculation::{Basis, Calculated, Calculation, CalculationError, HfOptions, calculate};
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};
-pub use integrals::{Integrals, OrbitalIntegrals, Repulsion};
+pub use integrals::{GradientIntegrals, Integrals, OrbitalIntegrals, Repulsion};
 pub use matrix::Matrix;
 pub use mp2::{Core, Mp2};
 #[cfg(feature = "sim")]

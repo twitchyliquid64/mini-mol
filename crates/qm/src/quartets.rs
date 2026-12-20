@@ -381,29 +381,12 @@ pub(crate) fn scatter(
 
 #[cfg(test)]
 mod tests {
-    use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
-    use mm_space::{AllAtom, Conformer, Point3, Positions};
+    use mm_core::Element;
 
     use crate::basis::{BasisSet, BasisTable};
     use crate::gaussian::GaussianIntegrals;
     use crate::integrals::Integrals;
-    use crate::system::System;
-
-    /// Returns the system of atoms of `elements` at `points`, in ångströms,
-    /// with no bonds.
-    fn system(atoms: &[(Element, [f64; 3])]) -> System {
-        let mut builder = MoleculeBuilder::new();
-        for &(element, _) in atoms {
-            builder.add_atom(Atom {
-                hydrogens: Some(0),
-                ..Atom::new(element)
-            });
-        }
-        let molecule = builder.build(Hydrogens::AsStated).unwrap();
-        let points = atoms.iter().map(|&(_, [x, y, z])| Point3::new(x, y, z));
-        let positions = Positions::from_points(points).unwrap();
-        System::new(AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap()).unwrap()
-    }
+    use crate::system::system_of;
 
     #[test]
     fn the_integrals_of_whole_shells_equal_the_integrals_of_each_function() {
@@ -414,7 +397,7 @@ mod tests {
             (Element::Hydrogen, [0.3, 0.95, 0.6]),
         ];
         for basis in [BasisTable::cc_pvtz(), BasisTable::def2_tzvp()] {
-            let integrals = GaussianIntegrals::new(&system(&atoms), &basis).unwrap();
+            let integrals = GaussianIntegrals::new(&system_of(&atoms), &basis).unwrap();
             let blocks = super::blocks(&integrals.functions);
             if basis.name() == "cc-pVTZ" {
                 // Some shells share a block.

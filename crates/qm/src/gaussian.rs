@@ -3,15 +3,16 @@
 use std::f64::consts::PI;
 
 use mm_core::AtomId;
+use mm_space::Vec3;
 
 use crate::NotComputed;
 use crate::basis::{BasisSet, Form, Shell};
-use crate::integrals::{Integrals, OrbitalIntegrals, Repulsion};
+use crate::integrals::{GradientIntegrals, Integrals, OrbitalIntegrals, Repulsion};
 use crate::matrix::Matrix;
-use crate::mcmurchie_davidson::{Coulomb, Pair, kinetic};
+use crate::mcmurchie_davidson::{Centre, Coulomb, Derivative, Pair, kinetic};
 use crate::quartets::{Block, BlockPair, Workspace, blocks, quartet, scatter};
 use crate::spherical::{Transform, coefficients};
-use crate::system::System;
+use crate::system::{Nucleus, System};
 
 /// One Gaussian of a basis function: `weight * exp(-exponent * r²)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,6 +35,41 @@ pub(crate) struct Function {
     /// The powers of x, y and z. Their sum is the angular momentum.
     pub powers: [usize; 3],
     pub gaussians: Vec<Gaussian>,
+}
+
+impl Function {
+    /// Returns the two parts of the derivative of the function with respect
+    /// to its centre along `axis` (0 for x, 1 for y, 2 for z). The
+    /// derivative is the first part minus the second part.
+    ///
+    /// The first part has a power one higher along the axis, and each
+    /// weight multiplied by two times its exponent. The second part has a
+    /// power one lower, and each weight multiplied by the power of the
+    /// function. It is `None` if the power of the function is zero.
+    fn derivative(&self, axis: usize) -> (Function, Option<Function>) {
+        let power = self.powers[axis];
+        let with = |power: usize, scale: &dyn Fn(f64) -> f64| {
+            let mut powers = self.powers;
+            powers[axis] = power;
+            Function {
+                powers,
+                gaussians: self
+                    .gaussians
+                    .iter()
+                    .map(|gaussian| Gaussian {
+                        weight: gaussian.weight * scale(gaussian.exponent),
+                        ..*gaussian
+                    })
+                    .collect(),
+                ..*self
+            }
+        };
+        let higher = with(power + 1, &|exponent| 2.0 * exponent);
+        let lower = power
+            .checked_sub(1)
+            .map(|lower| with(lower, &|_| power as f64));
+        (higher, lower)
+    }
 }
 
 /// Returns the product of the odd numbers up to `2n - 1`. The result is 1
@@ -175,6 +211,8 @@ fn triangle(i: usize, j: usize) -> usize {
 /// [`size`](Integrals::size).
 #[derive(Debug, Clone, PartialEq)]
 pub struct GaussianIntegrals {
+    /// The nuclei of the system, in atom order.
+    nuclei: Vec<Nucleus>,
     /// The Cartesian functions.
     pub(crate) functions: Vec<Function>,
     /// The product of each pair of Cartesian functions `(i, j)` with
@@ -232,6 +270,7 @@ impl GaussianIntegrals {
         let transform = transform(shells.iter().flatten(), basis.form(), functions.len());
         let blocks = blocks(&functions);
         Ok(GaussianIntegrals {
+            nuclei: system.nuclei().to_vec(),
             functions,
             pairs,
             transform,
@@ -382,6 +421,123 @@ impl GaussianIntegrals {
                 .product();
             *value = radial * angular;
         }
+    }
+}
+
+/// Adds `scale` times `vector` to `sum`.
+fn add_scaled(sum: &mut [f64; 3], scale: f64, vector: [f64; 3]) {
+    for (sum, value) in sum.iter_mut().zip(vector) {
+        *sum += scale * value;
+    }
+}
+
+impl GaussianIntegrals {
+    /// Returns, for each nucleus, the sum over the Cartesian functions `i`
+    /// and `j` of the derivative of a two-centre integral with respect to
+    /// the position of the nucleus, times a weight. `term(i, j)` is the
+    /// weight times the derivative with respect to the centre of function
+    /// `i`, for `j < i`. The integral and the weight are symmetric in the
+    /// two functions.
+    ///
+    /// A two-centre integral depends only on the vector between its two
+    /// centres. Its derivative with respect to the second centre is
+    /// therefore the negative of the derivative with respect to the first
+    /// centre, and it does not change if the two functions are on the same
+    /// nucleus.
+    fn two_centre_gradient(&self, mut term: impl FnMut(usize, usize) -> [f64; 3]) -> Vec<[f64; 3]> {
+        let mut gradient = vec![[0.0; 3]; self.nuclei.len()];
+        for (i, a) in self.functions.iter().enumerate() {
+            for (j, b) in self.functions[..i].iter().enumerate() {
+                if a.atom == b.atom {
+                    continue;
+                }
+                // The pairs (i, j) and (j, i) give the same term.
+                let value = term(i, j);
+                add_scaled(&mut gradient[a.atom], 2.0, value);
+                add_scaled(&mut gradient[b.atom], -2.0, value);
+            }
+        }
+        gradient
+    }
+
+    /// Returns, for each nucleus, the sum over the Cartesian functions `i`
+    /// and `j` of `density[i][j]` times the derivative of their nuclear
+    /// attraction integral with respect to the position of the nucleus.
+    fn attraction_gradient(&self, density: &Matrix) -> Vec<[f64; 3]> {
+        let mut gradient = vec![[0.0; 3]; self.nuclei.len()];
+        let mut coulomb = Coulomb::new();
+        for (i, a) in self.functions.iter().enumerate() {
+            for (j, b) in self.functions[..=i].iter().enumerate() {
+                // The pairs (i, j) and (j, i) give the same term.
+                let weight = if i == j { 1.0 } else { 2.0 } * density[(i, j)];
+                if weight == 0.0 {
+                    continue;
+                }
+                // For each axis, the derivatives with respect to the centres
+                // of the two functions.
+                let derived = [0, 1, 2].map(|axis| {
+                    [Centre::First, Centre::Second]
+                        .map(|centre| Pair::derived(a, b, Derivative { centre, axis }))
+                });
+                for (index, nucleus) in self.nuclei.iter().enumerate() {
+                    // The attraction energy is the negative of the repulsion
+                    // energy of `potential_at`.
+                    let scale = -nucleus.charge * weight;
+                    let [first, second] = [0, 1].map(|centre| {
+                        [0, 1, 2].map(|axis: usize| {
+                            derived[axis][centre].potential_at(nucleus.at_bohr, &mut coulomb)
+                        })
+                    });
+                    add_scaled(&mut gradient[a.atom], scale, first);
+                    add_scaled(&mut gradient[b.atom], scale, second);
+                    // The integral does not change if the two functions and
+                    // the nucleus move together. The derivative with respect
+                    // to the position of the nucleus is therefore the
+                    // negative of the sum of the other two derivatives.
+                    add_scaled(&mut gradient[index], -scale, first);
+                    add_scaled(&mut gradient[index], -scale, second);
+                }
+            }
+        }
+        gradient
+    }
+}
+
+/// Returns the vectors of `values` as [`Vec3`].
+fn vectors(values: Vec<[f64; 3]>) -> Vec<Vec3> {
+    values.into_iter().map(Vec3::from).collect()
+}
+
+impl GradientIntegrals for GaussianIntegrals {
+    fn overlap_gradient(&self, weights: &Matrix) -> Vec<Vec3> {
+        let weights = self.transform.to_cartesian(weights);
+        vectors(self.two_centre_gradient(|i, j| {
+            let (a, b) = (&self.functions[i], &self.functions[j]);
+            [0, 1, 2].map(|axis| {
+                let centre = Centre::First;
+                weights[(i, j)] * Pair::derived(a, b, Derivative { centre, axis }).overlap()
+            })
+        }))
+    }
+
+    fn core_gradient(&self, density: &Matrix) -> Vec<Vec3> {
+        let density = self.transform.to_cartesian(density);
+        let motion = self.two_centre_gradient(|i, j| {
+            let (a, b) = (&self.functions[i], &self.functions[j]);
+            [0, 1, 2].map(|axis| {
+                let (higher, lower) = a.derivative(axis);
+                let lower = lower.map_or(0.0, |lower| kinetic(&lower, b));
+                density[(i, j)] * (kinetic(&higher, b) - lower)
+            })
+        });
+        let attraction = self.attraction_gradient(&density);
+        vectors(
+            motion
+                .into_iter()
+                .zip(attraction)
+                .map(|(motion, attraction)| [0, 1, 2].map(|k| motion[k] + attraction[k]))
+                .collect(),
+        )
     }
 }
 
@@ -595,6 +751,89 @@ mod tests {
             ]
         );
         assert_eq!(powers(3).count(), 10);
+    }
+
+    /// Returns a symmetric matrix of side `side` with elements between −1
+    /// and 1 that have no pattern.
+    fn any_symmetric(side: usize) -> Matrix {
+        Matrix::from_fn(side, |i, j| {
+            ((7 * i.min(j) + 3 * i.max(j) + 1) as f64).sin()
+        })
+    }
+
+    /// Three atoms with no symmetry, in ångströms.
+    const ATOMS: [(mm_core::Element, [f64; 3]); 3] = [
+        (mm_core::Element::Oxygen, [0.0, 0.1, -0.05]),
+        (mm_core::Element::Carbon, [1.1, -0.2, 0.3]),
+        (mm_core::Element::Hydrogen, [-0.4, 0.85, 0.5]),
+    ];
+
+    /// Returns the largest difference between `gradient` and the central
+    /// finite differences of `value`. `value` takes the integrals of
+    /// [`ATOMS`] in `basis` with one nucleus moved.
+    fn largest_error(
+        basis: &crate::basis::BasisTable,
+        gradient: &[Vec3],
+        value: impl Fn(&GaussianIntegrals) -> f64,
+    ) -> f64 {
+        // The movement of a nucleus, in bohr.
+        let step = 1e-4;
+        let moved = |atom: usize, axis: usize, sign: f64| {
+            let mut atoms = ATOMS;
+            atoms[atom].1[axis] += sign * step * crate::BOHR_IN_ANGSTROM;
+            let system = crate::system::system_of(&atoms);
+            value(&GaussianIntegrals::new(&system, basis).unwrap())
+        };
+        (0..ATOMS.len())
+            .flat_map(|atom| (0..3).map(move |axis| (atom, axis)))
+            .map(|(atom, axis)| {
+                let expected = (moved(atom, axis, 1.0) - moved(atom, axis, -1.0)) / (2.0 * step);
+                let found: [f64; 3] = gradient[atom].into();
+                (found[axis] - expected).abs()
+            })
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn the_overlap_gradient_is_the_slope_of_the_weighted_overlap() {
+        use crate::basis::BasisTable;
+
+        // A Cartesian basis set with d shells, and a spherical basis set.
+        for basis in [BasisTable::pople_6_31g_star(), BasisTable::cc_pvdz()] {
+            let system = crate::system::system_of(&ATOMS);
+            let integrals = GaussianIntegrals::new(&system, &basis).unwrap();
+            let weights = any_symmetric(integrals.size());
+            let gradient = integrals.overlap_gradient(&weights);
+            let error = largest_error(&basis, &gradient, |moved| weights.dot(&moved.overlap()));
+            assert!(error < 1e-7, "{error}");
+            assert!(gradient.iter().any(|vector| vector.length() > 0.1));
+        }
+    }
+
+    #[test]
+    fn the_core_gradient_is_the_slope_of_the_one_electron_energy() {
+        use crate::basis::BasisTable;
+
+        for basis in [BasisTable::pople_6_31g_star(), BasisTable::cc_pvdz()] {
+            let system = crate::system::system_of(&ATOMS);
+            let integrals = GaussianIntegrals::new(&system, &basis).unwrap();
+            let density = any_symmetric(integrals.size());
+            let gradient = integrals.core_gradient(&density);
+            // The trace of the density matrix times the core Hamiltonian.
+            let energy = |moved: &GaussianIntegrals| {
+                let attraction: f64 = moved
+                    .nuclei
+                    .iter()
+                    .map(|nucleus| {
+                        nucleus.charge * density.dot(&moved.potential_at(nucleus.at_bohr))
+                    })
+                    .sum();
+                density.dot(&moved.kinetic()) - attraction
+            };
+            let error = largest_error(&basis, &gradient, energy);
+            assert!(error < 1e-6, "{error}");
+            assert!(gradient.iter().any(|vector| vector.length() > 0.1));
+        }
     }
 
     #[test]

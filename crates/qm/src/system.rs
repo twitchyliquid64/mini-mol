@@ -281,3 +281,23 @@ pub(crate) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sum::<f64>()
         .sqrt()
 }
+
+/// Returns the system of atoms with no bonds. Each atom is an element and a
+/// position in ångströms.
+#[cfg(test)]
+pub(crate) fn system_of(atoms: &[(Element, [f64; 3])]) -> System {
+    use mm_core::{Atom, Hydrogens, MoleculeBuilder};
+    use mm_space::{Conformer, Positions};
+
+    let mut builder = MoleculeBuilder::new();
+    for &(element, _) in atoms {
+        builder.add_atom(Atom {
+            hydrogens: Some(0),
+            ..Atom::new(element)
+        });
+    }
+    let molecule = builder.build(Hydrogens::AsStated).unwrap();
+    let points = atoms.iter().map(|&(_, [x, y, z])| Point3::new(x, y, z));
+    let positions = Positions::from_points(points).unwrap();
+    System::new(AllAtom::new(Conformer::new(&molecule, &positions).unwrap()).unwrap()).unwrap()
+}

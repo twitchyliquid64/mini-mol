@@ -8,6 +8,8 @@
 //! All quantities are in atomic units: lengths in bohr, energies in
 //! hartree.
 
+use mm_space::Vec3;
+
 use crate::matrix::Matrix;
 
 /// The integrals over a set of real basis functions on the atoms of one
@@ -51,6 +53,35 @@ pub trait Integrals {
     /// Writes the value of each basis function at `point` to `values`.
     /// The length of `values` is [`size`](Self::size).
     fn values_at(&self, point: [f64; 3], values: &mut [f64]);
+}
+
+/// The derivatives of the integrals with respect to the positions of the
+/// nuclei, for basis functions that move with the nuclei.
+///
+/// [`HartreeFock::gradient`](crate::HartreeFock::gradient) needs these
+/// derivatives. An implementation of [`Integrals`] without this trait has
+/// no analytic gradient.
+///
+/// No method returns the derivative of a matrix. Each method takes a
+/// symmetric matrix over the basis functions and returns the sum of the
+/// products of its elements and the derivatives of the integrals. The
+/// result has one vector for each nucleus, in the order of the nuclei of
+/// the system, in atomic units for each bohr.
+pub trait GradientIntegrals: Integrals {
+    /// Returns, for each nucleus, the sum over the functions `a` and `b` of
+    /// `weights[a][b]` times the derivative of the overlap integral of `a`
+    /// and `b` with respect to the position of the nucleus.
+    fn overlap_gradient(&self, weights: &Matrix) -> Vec<Vec3>;
+
+    /// Returns, for each nucleus, the sum over the functions `a` and `b` of
+    /// `density[a][b]` times the derivative of the core Hamiltonian
+    /// integral of `a` and `b` with respect to the position of the nucleus.
+    ///
+    /// The core Hamiltonian is the kinetic energy of one electron and its
+    /// attraction to the nuclei. The derivative includes the movement of
+    /// the functions on the nucleus and the movement of the charge of the
+    /// nucleus.
+    fn core_gradient(&self, density: &Matrix) -> Vec<Vec3>;
 }
 
 /// The repulsion between electrons, for one set of basis functions.

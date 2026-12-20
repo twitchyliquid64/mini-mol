@@ -22,17 +22,74 @@ use crate::gaussian::Function;
 
 /// The highest power of one coordinate in a basis function.
 const POWERS: usize = HIGHEST_ANGULAR_MOMENTUM as usize;
+/// The highest power of one coordinate in the first derivative of a basis
+/// function with respect to its centre. The gradient integrals need this
+/// power.
+const RAISED: usize = POWERS + 1;
 /// The highest power of one coordinate in the second derivative of a basis
 /// function. The kinetic energy integral needs this power.
 const DERIVED: usize = POWERS + 2;
-/// The number of Hermite orders along one axis in the product of a basis
-/// function and the second derivative of a basis function.
-const ORDERS: usize = POWERS + DERIVED + 1;
+/// The number of Hermite orders along one axis in the product of the first
+/// derivative of a basis function and the second derivative of a basis
+/// function.
+const ORDERS: usize = RAISED + DERIVED + 1;
 
 /// The Hermite expansion coefficients along one axis, indexed by the power
 /// of the first function, the power of the second function and the Hermite
 /// order.
-type Hermite = [[[f64; ORDERS]; DERIVED + 1]; POWERS + 1];
+type Hermite = [[[f64; ORDERS]; DERIVED + 1]; RAISED + 1];
+
+/// One of the two functions of a product.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Centre {
+    First,
+    Second,
+}
+
+/// A first derivative of the product of two functions: the derivative with
+/// respect to the centre of one function, along one axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Derivative {
+    /// The function whose centre moves.
+    pub centre: Centre,
+    /// The axis of the movement: 0 for x, 1 for y, 2 for z.
+    pub axis: usize,
+}
+
+/// Returns the Hermite coefficients, along one axis, of the derivative of
+/// the product of `x^i exp(-a x²)` and `x^j exp(-b x²)` with respect to the
+/// centre of the function `centre`. `exponents` are `a` and `b`. `table` is
+/// the result of [`hermite`] for powers up to `i + 1` and `j + 1`.
+///
+/// The derivative of `x^i exp(-a x²)` with respect to its centre is
+/// `2a x^(i+1) exp(-a x²)` minus `i x^(i-1) exp(-a x²)`. The result is
+/// therefore a sum of the coefficients for a power one higher and for a
+/// power one lower.
+pub(crate) fn derived(
+    table: &Hermite,
+    i: usize,
+    j: usize,
+    centre: Centre,
+    exponents: (f64, f64),
+) -> [f64; ORDERS] {
+    let (higher, lower, exponent, power) = match centre {
+        Centre::First => (
+            &table[i + 1][j],
+            i.checked_sub(1).map(|i| &table[i][j]),
+            exponents.0,
+            i,
+        ),
+        Centre::Second => (
+            &table[i][j + 1],
+            j.checked_sub(1).map(|j| &table[i][j]),
+            exponents.1,
+            j,
+        ),
+    };
+    std::array::from_fn(|t| {
+        2.0 * exponent * higher[t] - lower.map_or(0.0, |lower| power as f64 * lower[t])
+    })
+}
 
 /// The product of one Gaussian primitive from each of two basis functions,
 /// expanded in Hermite Gaussians about a point between the two centres.
@@ -57,6 +114,22 @@ pub(crate) struct Pair {
 
 impl Pair {
     pub(crate) fn new(a: &Function, b: &Function) -> Pair {
+        Pair::build(a, b, None)
+    }
+
+    /// Returns the derivative `derivative` of the product of `a` and `b`.
+    /// The result is not the product of two functions, but each integral
+    /// over it is the derivative of the integral over the product.
+    pub(crate) fn derived(a: &Function, b: &Function, derivative: Derivative) -> Pair {
+        Pair::build(a, b, Some(derivative))
+    }
+
+    /// Returns the product of `a` and `b`, or its derivative `derivative`.
+    fn build(a: &Function, b: &Function, derivative: Option<Derivative>) -> Pair {
+        // The derivative has one more Hermite order along its axis.
+        let highest = [0, 1, 2].map(|k| {
+            a.powers[k] + b.powers[k] + usize::from(derivative.is_some_and(|d| d.axis == k))
+        });
         let mut products = Vec::with_capacity(9);
         for pa in &a.gaussians {
             for pb in &b.gaussians {
@@ -64,19 +137,21 @@ impl Pair {
                 let centre = [0, 1, 2]
                     .map(|k| (pa.exponent * a.centre[k] + pb.exponent * b.centre[k]) / exponent);
                 let along = [0, 1, 2].map(|k| {
-                    hermite(
-                        a.powers[k],
-                        b.powers[k],
-                        pa.exponent,
-                        pb.exponent,
-                        a.centre[k] - b.centre[k],
-                    )[a.powers[k]][b.powers[k]]
+                    let (i, j) = (a.powers[k], b.powers[k]);
+                    let q = a.centre[k] - b.centre[k];
+                    match derivative {
+                        Some(Derivative { centre, axis }) if axis == k => {
+                            let table = hermite(i + 1, j + 1, pa.exponent, pb.exponent, q);
+                            derived(&table, i, j, centre, (pa.exponent, pb.exponent))
+                        }
+                        _ => hermite(i, j, pa.exponent, pb.exponent, q)[i][j],
+                    }
                 });
                 let weight = pa.weight * pb.weight;
                 let mut hermite = Vec::new();
-                for t in 0..=a.powers[0] + b.powers[0] {
-                    for u in 0..=a.powers[1] + b.powers[1] {
-                        for v in 0..=a.powers[2] + b.powers[2] {
+                for t in 0..=highest[0] {
+                    for u in 0..=highest[1] {
+                        for v in 0..=highest[2] {
                             let e = weight * along[0][t] * along[1][u] * along[2][v];
                             hermite.push(([t, u, v], e));
                         }
@@ -90,7 +165,7 @@ impl Pair {
             }
         }
         Pair {
-            order: a.powers.iter().chain(&b.powers).sum(),
+            order: highest.iter().sum(),
             products,
         }
     }
@@ -225,7 +300,7 @@ pub(crate) fn kinetic(a: &Function, b: &Function) -> f64 {
 /// the Hermite Gaussian of order `t`. It is zero for `t` above `i + j`.
 pub(crate) fn hermite(highest_i: usize, highest_j: usize, a: f64, b: f64, q: f64) -> Hermite {
     assert!(
-        highest_i <= POWERS && highest_j <= DERIVED,
+        highest_i <= RAISED && highest_j <= DERIVED,
         "a shell has an angular momentum of at most {POWERS}"
     );
     let p = a + b;
@@ -244,7 +319,7 @@ pub(crate) fn hermite(highest_i: usize, highest_j: usize, a: f64, b: f64, q: f64
         }
         higher
     };
-    let mut e: Hermite = [[[0.0; ORDERS]; DERIVED + 1]; POWERS + 1];
+    let mut e: Hermite = [[[0.0; ORDERS]; DERIVED + 1]; RAISED + 1];
     e[0][0][0] = (-a * b / p * q * q).exp();
     for j in 1..=highest_j {
         e[0][j] = raised(&e[0][j - 1], from_b, j);
