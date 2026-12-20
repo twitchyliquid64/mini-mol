@@ -1,0 +1,163 @@
+# Paused plan: wildcard atoms and attachment points
+
+Status: design agreed on 2026-12-15. This is decision D11 of
+`docs/reactions.md`. Step 1 is done (commit `115baaf`). Steps 2 to 10 are
+not started: checked on 2026-12-20, `mm-parse` still refuses `*` in
+SMILES, and there is no crate `mm-fragment`. The work on `mm-predict`
+came first.
+
+## Goal
+
+- `*`, `[*:1]` and `[1*]` in SMILES are atoms of a `Molecule`: read,
+  write, canonical form, hydrogen counts, aromaticity and substructure
+  search.
+- The work that needs them: Murcko scaffolds, RECAP and BRICS
+  fragmentation, the replacement of a core with the side chains
+  returned, and R-group decomposition.
+
+## Facts that shape the plan
+
+- Library code reads `Atom::element` 292 times: 115 comparisons with
+  `==` or `!=`, 46 `match` or `matches!`, and 65 calls of a property
+  (`symbol` 22, `atomic_number` 12).
+- Each property of `Element` is total: `atomic_weight() -> f64`,
+  `period() -> Period`. A wildcard has no true value for most of them.
+- `mm-parse` rejects `*` in SMILES (`ErrorKind::Wildcard`). SMARTS has
+  `*` as `AtomPrimitive::Any`. There is no CXSMILES reader.
+- RDKit writes `[1*]` (an isotope on the dummy atom) for BRICS and for
+  `ReplaceCore`, and `[*:1]` (an atom map) for R-group decomposition.
+  RECAP and BRICS in RDKit are tables of reaction SMARTS with `*` in
+  the products.
+- `Transform` copies an atom that no template matches without change.
+
+## Decisions
+
+- **B1. A wildcard is an atom with its own kind.** `Atom::element`
+  becomes `Atom::kind: AtomKind`, with `AtomKind::Element(Element)` and
+  `AtomKind::Wildcard`. `Atom::element()` returns `Option<Element>`.
+  `Element` does not change and stays a set of real elements.
+
+  Rejected: `Element::Wildcard`, as in RDKit. It needs a false value
+  for each property, and each `_ =>` arm of a `match` accepts it with
+  no check. Rejected: attachment points beside the molecule. Stereo,
+  canonical ranking, layout, drawing and the SMILES writer already
+  handle atoms, and each needs a special case for an attachment point
+  that is not an atom (`Neighbour` needs a new variant).
+- **B2. A wildcard has no valences.** Its hydrogen count is never
+  inferred: it is 0 unless the source states it. It has no limit on its
+  bonds. It can have a charge, because SMILES permits `[*+]`.
+- **B3. Labels.** `[1*]` is the `isotope` field of the atom. `[*:1]` is
+  an atom class beside the molecule, as for every other atom. A
+  function that returns attachment points uses the isotope, as RDKit
+  does for BRICS, and `write_with_classes` writes the other form.
+- **B4. Each consumer decides once, at its boundary.**
+
+  | Crate | A wildcard atom |
+  |---|---|
+  | `core` canonical ranking | atomic number 0; the isotope separates labels |
+  | `core` Hückel, Kekulé | a ring with a wildcard is not aromatic; a wildcard with an aromatic bond is an error at first |
+  | `algo` CIP | lowest priority; compare with RDKit |
+  | `query` | `*` matches it, an element primitive does not, `[#0]` (new) matches only it |
+  | `parse` SMILES | read and written; `*` with no property has no brackets |
+  | `parse` Molfile | `R#` and `*` atoms: later |
+  | `layout`, `draw` | an atom with the label `*`, or `R1` for label 1 |
+  | `fingerprint` | atomic number 0, as RDKit |
+  | `descriptors` | weight 0 and `*` in the formula, as RDKit |
+  | `rxn` | permitted (B5) |
+  | `standardise` | permitted and not changed |
+  | `react`, `qm`, `sim`, `space` (conformers), `bio` | an error at the boundary (`Reactant::new`, the basis set, the force field) |
+
+- **B5. Transforms.** An attachment point of an input molecule goes
+  through a transform with no new code. D8 changes in one place: a
+  product template atom with no map that is written `*` makes a
+  wildcard atom, with the isotope that the template states. RDKit has
+  the same rule.
+- **B6. A new crate, `mm-fragment`,** above `mm-rxn`. RECAP and BRICS
+  are tables of RDKit's reaction SMARTS, in their own files with the
+  RDKit notice, run with `Transform`.
+- **B7. R-group decomposition starts small.** One core, with labelled
+  attachment points or with none (then each substituted core atom gets
+  a label). If the core has more than one match, the first match in
+  canonical order is used. RDKit selects a match by a score over the
+  whole set of molecules; the differences go in the list.
+- **B8. No CXSMILES in this plan.** Attachment points in CXSMILES need
+  a reader for the whole extension block. This is an open item.
+- **B9. This work does not change the valence table.** See "Hypervalent
+  halogens" below.
+
+## Steps
+
+1. **`AtomKind`** (B1). One mechanical commit with no change of
+   behaviour: no code makes a wildcard yet. Each crate of the last row
+   of B4 refuses a wildcard at its boundary, except `react` (see
+   "Changes to the plan").
+2. **SMILES** read and write, the canonical form, hydrogen counts and
+   the aromaticity rule. A comparison with RDKit for canonical SMILES
+   with wildcards.
+3. **Search**: a target with wildcards, `[#0]`, and a `Query` made from
+   a molecule in which each wildcard is `*`.
+4. **Layout, drawing, fingerprints, descriptors**, each with rows in
+   its RDKit comparison.
+5. **Transforms** (B5), with rows in `transform_rdkit.rs`.
+6. **`mm-fragment`: Murcko scaffolds** and the generic framework.
+   These need no wildcard; they are here because of the crate.
+   Compare with `MurckoScaffold`.
+7. **`replace_core` and `replace_side_chains`**, with the side chains
+   returned with `[n*]`. Compare with `ReplaceCore` and
+   `ReplaceSidechains`.
+8. **RECAP, then BRICS.** Compare with `Recap` and `BRICS.BRICSDecompose`.
+9. **R-group decomposition** (B7). Compare with `rdRGroupDecomposition`.
+10. **Surfaces**: `mm fragment`, wasm exports, a demo tab, the crate
+    map and a README example. Update D8 and D11 of `docs/reactions.md`
+    and "The model that everything builds on" above.
+
+## Changes to the plan
+
+- **Step 1: `AtomKind::Wildcard` is the first variant.** The derived
+  order then sorts a wildcard before each element, as atomic number 0
+  does in the canonical ranking.
+- **Step 1: `Formula` counts wildcards** (`Formula::wildcards`) and
+  writes them last as `*`, as RDKit does (`C2H5*`). The weight of a
+  wildcard is 0.
+- **Step 1: `react` gives no error.** `Reactant::new` no longer returns
+  a `Result` (the `CheckedMolecule` change of the prediction plan). A
+  wildcard goes to the arm for "no role" or "other atom" at each site,
+  so it is never a reactive site or a role.
+- **Step 1: the errors at the boundary.** `ConformerError::Wildcard`
+  in `space`; `qm`, `sim` and the 3D views in `wasm` take a conformer and
+  rely on it. `mm_bio::RecogniseError` (`UnknownHydrogens` or
+  `Wildcard`) is the new error of the six recognition functions. The
+  callers in `mm` and `wasm` still `expect` it. They need an error
+  message before step 2 reads `*`.
+- **Step 1: `mm_space::stereo::check` is public.** The 3D guess of
+  `layout` checks only the stereochemistry, so a molecule with a
+  wildcard still gets a layout.
+- **Step 1, for later steps:** the label `R1` in `draw` is step 4. The
+  Morgan hash of a labelled wildcard (`[1*]`) uses a mass difference of
+  0; compare with RDKit in step 4. The CIP rule 2 uses the isotope label
+  of a wildcard; compare with RDKit. `descriptors` counts a wildcard as
+  neither a heavy atom nor a heteroatom.
+
+## Hypervalent halogens
+
+`Element::normal_valences` gives each halogen the valence 1 only, as
+the OpenSMILES organic subset does. `Transform` uses the same table as
+a limit, so it refuses a neutral iodine with five bonds (the periodate
+row in `crates/standardise/tests/rdkit.rs`).
+
+The table has two uses that need different values: the inference of
+hydrogens, and the limit on bonds. The fix is a second table,
+`Element::allowed_valences` (1, 3, 5 and 7 for chlorine, bromine and
+iodine), used only for the limit. The inference does not change, so no
+SMILES reads differently. This is one small commit with no dependence
+on wildcards. It is not a step of this plan.
+
+## Open questions
+
+- The CIP priority of a wildcard, and of two wildcards with different
+  labels.
+- Whether a wildcard in an aromatic ring (`c1cc*cc1`) is needed. RDKit
+  reads it.
+- Whether `descriptors` should return an error for a wildcard and not
+  follow RDKit.
+- BRICS has a build direction (`BRICSBuild`). It is not in this plan.
