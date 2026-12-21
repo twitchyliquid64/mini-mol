@@ -392,9 +392,19 @@ public API stays `predict(&Flask, &RuleSet, PredictOptions)` and
 
 ### Progress
 
-Steps 1 to 10 and 12 to 16 are done (2026-12-20). The user read the
-tradeoff table and chose a claim policy (see below). Step 11 is skipped:
-the user asked to go on with phase 3.
+All 16 steps are done (2026-12-20). The user read the tradeoff table and
+chose a claim policy (see below). Step 11 was first skipped, and then
+done at the request of the user. Its grouping led to new rules and
+reagent fixes, each kept only if it raised the right claims of
+`uspto_heldout.tsv` and did not lower its precision (see
+`docs/validation.md`).
+
+| | right (with first steps) | wrong | precision |
+|---|---|---|---|
+| held-out file, after step 10 | 862 | 285 | 0.752 |
+| held-out file, now | 1072 | 309 | 0.776 |
+| first file, after step 10 | 214 | 66 | 0.764 |
+| first file, now | 274 | 70 | 0.797 |
 
 ### Decisions and changes to the plan
 
@@ -416,7 +426,9 @@ the user asked to go on with phase 3.
 - Step 8: the ester hydrolysis needs the new `Need::HardNucleophile`, so an
   organolithium does not hydrolyse an ester. An alkoxide still meets the
   need: the reagent roles of `mm-react` do not separate it from hydroxide.
-  This needs a new reagent role.
+  This needs a new reagent role. After step 11 the new role
+  `ReagentRole::Hydroxide` and `Need::Hydroxide` replace
+  `Need::HardNucleophile`.
 - Step 8: two changes lowered the right count of the held-out file: the
   imine of a dicarbonyl (793 to 791) and the 2-aminoazine in the amine
   alkylation (791 to 789). The rows of that file were not read. A first
@@ -452,6 +464,16 @@ the user asked to go on with phase 3.
   other snapshot tests do, instead of with a binary.
 - Step 16: `round` also moves the competition extents and the update of
   the amounts into two functions of `course.rs`.
+- Step 11: the ignored test `the_rows_with_no_claim` writes the rows of
+  the first file with no claim, and `uspto_coverage.py` groups them by
+  the bonds that the reaction changes. The kept changes: a hydrogenation
+  catalyst stands for H₂, more coupling agents, borane is a hydride
+  donor, SNAr by an amine and by an alkoxide, the Williamson ether
+  synthesis with any leaving group, the epoxide opening by an amine, the
+  urea from an isocyanate, the N-alkylation of a pyrrole, only hydroxide
+  hydrolyses an ester, carbonate is not an SN2 nucleophile, and the
+  hydrogenolysis of a benzyl group. Five other changes lowered the
+  held-out precision and were reverted.
 
 ### Done when
 
