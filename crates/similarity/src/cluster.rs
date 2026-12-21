@@ -184,7 +184,8 @@ pub fn butina(matrix: &CondensedMatrix, threshold: f64, reordering: Reordering) 
 /// Returns `pick` diverse items of `len` items, as RDKit's `MaxMinPicker`
 /// with first picks.
 ///
-/// The first picks are `first`, or item 0 if `first` is empty. (RDKit picks
+/// The first picks are `first`, or item 0 if `first` is empty and `pick` is
+/// not 0. (RDKit picks
 /// a random first item if it has no first picks.) Each next pick is the
 /// item whose smallest distance to the picks is the largest. Of equal
 /// distances, the smaller index is picked. `distance(item, picked)` gives
@@ -226,7 +227,7 @@ pub fn max_min(
             Ok(())
         }
     })?;
-    let mut picks = if first.is_empty() && len > 0 {
+    let mut picks = if first.is_empty() && pick > 0 {
         picked[0] = true;
         vec![0]
     } else {
@@ -292,6 +293,15 @@ struct Candidate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn max_min_with_no_picks_returns_no_items() {
+        let distance = |i: usize, j: usize| i.abs_diff(j) as f64;
+        assert_eq!(max_min(5, 0, &[], distance).unwrap(), Vec::<usize>::new());
+        assert_eq!(max_min(0, 0, &[], distance).unwrap(), Vec::<usize>::new());
+        // With no first picks, item 0 is the first pick.
+        assert_eq!(max_min(5, 1, &[], distance).unwrap(), [0]);
+    }
 
     #[test]
     fn the_condensed_order_is_the_lower_triangle_by_rows() {
