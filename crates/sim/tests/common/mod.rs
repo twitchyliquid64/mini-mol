@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use mm_core::{AromaticOrder, Atom, BondOrder, Element, Hydrogens, Molecule, MoleculeBuilder};
-use mm_space::{Point3, Positions, Vec3};
+use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 
 /// One molecule of the reference data. Every hydrogen is an explicit
 /// atom. RDKit made the coordinates and calculated the UFF energy and its
@@ -75,4 +75,18 @@ pub fn references() -> Vec<Reference> {
         });
     }
     all
+}
+
+/// Returns the molecule of the reference data with the SMILES `smiles`.
+pub fn reference(smiles: &str) -> Reference {
+    references()
+        .into_iter()
+        .find(|reference| reference.smiles == smiles)
+        .unwrap_or_else(|| panic!("{smiles} is not in the reference data"))
+}
+
+/// Returns the all-atom view of a reference molecule at its coordinates.
+pub fn all_atom(reference: &Reference) -> AllAtom<'_> {
+    let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
+    AllAtom::new(conformer).unwrap()
 }

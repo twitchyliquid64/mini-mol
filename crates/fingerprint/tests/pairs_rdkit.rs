@@ -2,11 +2,13 @@
 //! torsion fingerprints with those that RDKit gives, from
 //! `data/pairs_rdkit.tsv`. `data/pairs_rdkit.py` makes the file.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 
-use mm_fingerprint::{
-    AtomPairOptions, AtomPairs, CountFingerprint, Prepared, TorsionOptions, Torsions, atom_codes,
-};
+use mm_fingerprint::{AtomPairOptions, AtomPairs, Prepared, TorsionOptions, Torsions, atom_codes};
+
+use common::counts_text;
 
 const TABLE: &str = include_str!("data/pairs_rdkit.tsv");
 
@@ -93,13 +95,6 @@ const COLUMNS: [&str; 9] = [
     "pairs_chiral",
     "torsions_chiral",
 ];
-
-fn counts_text(fp: &CountFingerprint) -> String {
-    fp.iter()
-        .map(|(code, count)| format!("{code}:{count}"))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
 
 /// Returns the value of each column that mm-fingerprint calculates for
 /// `smiles`.

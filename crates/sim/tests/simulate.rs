@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Reference, references};
+use common::{all_atom, reference};
 use mm_bio::structure::{Library, Structure};
 use mm_core::Element;
 use mm_sim::{
@@ -12,18 +12,6 @@ use mm_sim::{
 use mm_space::{
     AllAtom, CLASH_TOLERANCE, Conformer, Point3, Positions, Vec3, add_hydrogens, clashes,
 };
-
-fn reference(smiles: &str) -> Reference {
-    references()
-        .into_iter()
-        .find(|reference| reference.smiles == smiles)
-        .unwrap()
-}
-
-fn all_atom(reference: &Reference) -> AllAtom<'_> {
-    let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
-    AllAtom::new(conformer).unwrap()
-}
 
 #[test]
 fn ethane_minimises_to_the_uff_bond_lengths_and_angles() {

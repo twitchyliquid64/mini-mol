@@ -3,25 +3,13 @@
 
 mod common;
 
-use common::{Reference, references};
+use common::{all_atom, reference};
 use mm_core::AtomMap;
 use mm_sim::{
     COULOMB, Contacts, Coulomb, FixedPairs, Limits, NonBonded, PairTerm, PointCharges, Potential,
     Uff, minimise,
 };
 use mm_space::{AllAtom, Conformer, Point3, Rigid, Vec3};
-
-fn reference(smiles: &str) -> Reference {
-    references()
-        .into_iter()
-        .find(|reference| reference.smiles == smiles)
-        .unwrap()
-}
-
-fn all_atom(reference: &Reference) -> AllAtom<'_> {
-    let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
-    AllAtom::new(conformer).unwrap()
-}
 
 /// The energy of a molecule's Gasteiger charges, between every pair.
 fn gasteiger(all_atom: AllAtom<'_>) -> NonBonded<Coulomb, FixedPairs> {

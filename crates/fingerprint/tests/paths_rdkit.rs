@@ -1,9 +1,13 @@
 //! Compares the RDKit path fingerprints with those that RDKit gives, from
 //! `data/paths_rdkit.tsv`. `data/paths_rdkit.py` makes the file.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 
-use mm_fingerprint::{CountFingerprint, PathOptions, Paths, Prepared};
+use mm_fingerprint::{PathOptions, Paths, Prepared};
+
+use common::counts_text;
 
 const TABLE: &str = include_str!("data/paths_rdkit.tsv");
 
@@ -85,13 +89,6 @@ const AROMATIC_ATOMS: &[&str] = &["sparse", "bits", "linear", "order"];
 
 /// The columns of the table after the name and the SMILES.
 const COLUMNS: [&str; 4] = ["sparse", "bits", "linear", "order"];
-
-fn counts_text(fp: &CountFingerprint) -> String {
-    fp.iter()
-        .map(|(code, count)| format!("{code}:{count}"))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
 
 fn generator(options: PathOptions) -> Paths {
     Paths::new(options).unwrap()

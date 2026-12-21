@@ -1,9 +1,13 @@
 //! Compares the Morgan fingerprints with those that RDKit gives, from
 //! `data/morgan_rdkit.tsv`. `data/morgan_rdkit.py` makes the file.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use mm_fingerprint::{CountBounds, Environment, Morgan, MorganOptions, Prepared};
+
+use common::counts_text;
 
 const TABLE: &str = include_str!("data/morgan_rdkit.tsv");
 
@@ -226,13 +230,6 @@ fn expected_counts(row: &Row, radius: u32) -> String {
         .for_each(|&(code, _, count)| *counts.entry(code).or_default() += count);
     counts
         .iter()
-        .map(|(code, count)| format!("{code}:{count}"))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn counts_text(fp: &mm_fingerprint::CountFingerprint) -> String {
-    fp.iter()
         .map(|(code, count)| format!("{code}:{count}"))
         .collect::<Vec<_>>()
         .join(" ")

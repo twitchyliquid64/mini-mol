@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Reference, references};
+use common::{all_atom, reference};
 use mm_bio::structure::{Library, Structure};
 use mm_core::Element;
 use mm_sim::{
@@ -10,18 +10,6 @@ use mm_sim::{
     PairTerm, PointCharges, Potential, Simulation, Uff, VerletList, minimise,
 };
 use mm_space::{AllAtom, Conformer, Point3, Vec3, add_hydrogens};
-
-fn reference(smiles: &str) -> Reference {
-    references()
-        .into_iter()
-        .find(|reference| reference.smiles == smiles)
-        .unwrap()
-}
-
-fn all_atom(reference: &Reference) -> AllAtom<'_> {
-    let conformer = Conformer::new(&reference.molecule, &reference.positions).unwrap();
-    AllAtom::new(conformer).unwrap()
-}
 
 /// Returns a Verlet list for the atoms of `all_atom` that switches each
 /// term off between `on` and `off` ångströms.
