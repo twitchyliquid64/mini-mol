@@ -24,7 +24,7 @@ pub struct Ensemble {
 /// [`Ensemble::push`], [`Positions::rmsd`] and
 /// [`Positions::superposition_onto`] return it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("positions for {found} atoms added to an ensemble of positions for {expected}")]
+#[error("positions for {found} atoms do not match positions for {expected} atoms")]
 pub struct DifferentMolecule {
     /// The number of atoms in the existing positions.
     pub expected: usize,
