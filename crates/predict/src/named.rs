@@ -12,6 +12,11 @@ use crate::rule::{Condition, Kinetics, Need, RateModel, Requirements, Template};
 /// ([`EQUILIBRIUM_RULES`](crate::EQUILIBRIUM_RULES)).
 pub(crate) const IMINE_FORMATION: &str = "imine formation";
 
+/// The reference rate of the hydrogenolysis of a benzyl group (Cbz, a
+/// benzyl ester, a benzyl ether). Each comment at a rule that uses it
+/// gives the reason for the value.
+const HYDROGENOLYSIS: f64 = -1.0;
+
 /// A reagent of a [`NamedReaction`]: its name, its SMILES if it has one,
 /// and how a reaction scheme writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -772,6 +777,48 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // (Dubois and Mouvier, Bull. Soc. Chim. Fr. 1968, 1426).
     .reference_rate(6.0)
     .conditions("CH2Cl2, rt"),
+    // Hydrogen and palladium break the bond from the CH2 of a benzyl group
+    // to an oxygen. The benzyl group leaves as toluene. A benzyl
+    // carbamate (Cbz) also loses CO2 and gives the amine.
+    NamedReaction::new(
+        "Cbz deprotection",
+        "[N:1]-[C:2](=[O:3])-[O:4]-[CH2:5]-[c;$(c1ccccc1):6]\
+         >>[N:1].[O:3]=[C:2]=[O:4].[CH3:5]-[c:6]",
+        RateModel::Unscored,
+    )
+    // The value puts the hydrogenolysis after the reduction of a nitro
+    // group or of an alkene, which are faster on palladium. It is an
+    // assumption, and it is not fitted.
+    .reference_rate(HYDROGENOLYSIS)
+    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
+    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .conditions("MeOH, rt"),
+    NamedReaction::new(
+        "benzyl ester hydrogenolysis",
+        "[#6:1]-[C:2](=[O:3])-[O:4]-[CH2:5]-[c;$(c1ccccc1):6]\
+         >>[#6:1]-[C:2](=[O:3])-[O:4].[CH3:5]-[c:6]",
+        RateModel::Unscored,
+    )
+    // The value puts the hydrogenolysis after the reduction of a nitro
+    // group or of an alkene, which are faster on palladium. It is an
+    // assumption, and it is not fitted.
+    .reference_rate(HYDROGENOLYSIS)
+    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
+    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .conditions("MeOH, rt"),
+    NamedReaction::new(
+        "benzyl ether hydrogenolysis",
+        "[#6;!$(C=[O,N,S]):1]-[O:2]-[CH2:3]-[c;$(c1ccccc1):4]\
+         >>[#6:1]-[O:2].[CH3:3]-[c:4]",
+        RateModel::Unscored,
+    )
+    // The value puts the hydrogenolysis after the reduction of a nitro
+    // group or of an alkene, which are faster on palladium. It is an
+    // assumption, and it is not fitted.
+    .reference_rate(HYDROGENOLYSIS)
+    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
+    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .conditions("MeOH, rt"),
     NamedReaction::new(
         "alkene hydrogenation",
         "[C:1]=[C:2]>>[C:1]-[C:2]",

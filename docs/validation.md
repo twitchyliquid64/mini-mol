@@ -755,3 +755,14 @@ wrong and precision.
   3-(carbonatomethyl)benzoate from K₂CO₃ and a benzyl bromide.
   - `uspto_unselected.tsv`: 268, 72, 0.788 → 268, 71, 0.791.
   - `uspto_heldout.tsv`: 1046, 314, 0.769 → 1046, 312, 0.770.
+- **Hydrogenolysis of a benzyl group** (2026-12-20). Three new rules
+  that need hydrogenation (H₂ or a heterogeneous catalyst): the Cbz
+  deprotection, the hydrogenolysis of a benzyl ester and of a benzyl
+  ether. Their reference rate is −1, so that the reduction of a nitro
+  group or of an alkene in the same molecule comes first. This value is
+  an assumption, and it is not fitted.
+  - With no reference rate: held-out 1065, 306, 0.777, and the sample
+    top-1 572 → 569 (three nitro reductions with a benzyl ester or ether).
+  - `uspto_unselected.tsv`: 268, 71, 0.791 → 274, 70, 0.797.
+  - `uspto_heldout.tsv`: 1046, 312, 0.770 → 1072, 309, 0.776.
+  - `uspto.tsv`: no change.

@@ -439,11 +439,11 @@ struct Coverage {
 
 const COVERAGE: Coverage = Coverage {
     read: 1000,
-    covered: 394,
-    predicted: 293,
-    first: 276,
-    first_with_usual_reagents: 372,
-    first_three_with_usual_reagents: 392,
+    covered: 401,
+    predicted: 297,
+    first: 280,
+    first_with_usual_reagents: 379,
+    first_three_with_usual_reagents: 399,
 };
 
 /// The result of one row of [`UNSELECTED`]: the names of the rules that
@@ -629,10 +629,10 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 661,
-    right: 262,
-    first_step: 6,
-    wrong: 71,
+    none: 656,
+    right: 266,
+    first_step: 8,
+    wrong: 70,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
@@ -640,6 +640,7 @@ const PRECISION: Precision = Precision {
 const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("Boc deprotection", 15, 1, 4),
     ("Buchwald–Hartwig amination", 2, 0, 0),
+    ("Cbz deprotection", 1, 1, 0),
     ("E2 elimination", 0, 0, 1),
     ("Fischer esterification", 2, 0, 0),
     ("Friedel–Crafts alkylation", 0, 0, 2),
@@ -662,6 +663,8 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("amine alkylation", 12, 0, 7),
     ("aromatic bromination of an activated ring", 1, 0, 1),
     ("aromatic nitration", 2, 0, 0),
+    ("benzyl ester hydrogenolysis", 2, 0, 0),
+    ("benzyl ether hydrogenolysis", 1, 0, 0),
     ("carbonyl reduction", 8, 0, 2),
     ("carboxylic acid reduction", 2, 0, 0),
     ("dihydroxylation", 0, 0, 1),
@@ -669,7 +672,7 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("ester hydrolysis", 25, 0, 8),
     ("ester reduction", 4, 1, 0),
     ("halogen addition", 0, 0, 1),
-    ("nitro reduction", 9, 0, 3),
+    ("nitro reduction", 9, 1, 2),
     ("nucleophilic aromatic substitution", 27, 0, 5),
     ("nucleophilic aromatic substitution by an alkoxide", 6, 0, 1),
     ("oxidation to a ketone", 2, 0, 0),
@@ -688,10 +691,10 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2640,
-    right: 1016,
-    first_step: 30,
-    wrong: 312,
+    none: 2617,
+    right: 1036,
+    first_step: 36,
+    wrong: 309,
 };
 
 /// The result of one row: its class, and the first prediction if there is
