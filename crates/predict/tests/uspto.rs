@@ -47,7 +47,7 @@ const SAMPLE: &str = include_str!("data/uspto.tsv");
 /// requirements of the rule. Increase it when the reagents improve. A rule
 /// that needs a new reagent lowers it: most rows record no coupling agent
 /// and no catalyst.
-const RECOGNISED: usize = 356;
+const RECOGNISED: usize = 355;
 
 /// The number of rows in which the first prediction has the recorded
 /// product. Increase it when the rules improve.
@@ -440,8 +440,8 @@ struct Coverage {
 const COVERAGE: Coverage = Coverage {
     read: 1000,
     covered: 394,
-    predicted: 294,
-    first: 277,
+    predicted: 293,
+    first: 276,
     first_with_usual_reagents: 372,
     first_three_with_usual_reagents: 392,
 };
@@ -629,10 +629,10 @@ impl Precision {
 /// Change a count only in a step that changes the predictions, and give
 /// the reason in the commit message.
 const PRECISION: Precision = Precision {
-    none: 654,
-    right: 263,
+    none: 660,
+    right: 262,
     first_step: 6,
-    wrong: 77,
+    wrong: 72,
 };
 
 /// The rule of the first prediction of each claim on [`UNSELECTED`], with
@@ -666,7 +666,7 @@ const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
     ("carboxylic acid reduction", 2, 0, 0),
     ("dihydroxylation", 0, 0, 1),
     ("epoxide opening by an amine", 4, 0, 1),
-    ("ester hydrolysis", 26, 0, 13),
+    ("ester hydrolysis", 25, 0, 8),
     ("ester reduction", 4, 1, 0),
     ("halogen addition", 0, 0, 1),
     ("nitro reduction", 9, 0, 3),
@@ -688,10 +688,10 @@ const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
 /// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
 const PRECISION_HELDOUT: Precision = Precision {
-    none: 2624,
+    none: 2638,
     right: 1016,
     first_step: 30,
-    wrong: 328,
+    wrong: 314,
 };
 
 /// The result of one row: its class, and the first prediction if there is

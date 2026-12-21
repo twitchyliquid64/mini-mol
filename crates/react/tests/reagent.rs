@@ -344,3 +344,30 @@ fn the_coupling_agents_of_the_patents_are_coupling_agents() {
         )
     });
 }
+
+#[test]
+fn only_a_reagent_with_a_hydroxide_ion_is_hydroxide() {
+    use mm_react::{ReagentRole, reagent};
+    let is_hydroxide = |input: &str| {
+        reagent(&mm_parse::smiles::molecule(input).unwrap())
+            .roles()
+            .contains(&ReagentRole::Hydroxide)
+    };
+    [
+        "[Na+].[OH-]",
+        "[Li][OH]",
+        "O.[Li+].[OH-]",
+        "[Ba+2].[OH-].[OH-]",
+    ]
+    .into_iter()
+    .for_each(|input| assert!(is_hydroxide(input), "{input}"));
+    // An alkoxide, water and a carbonate are not hydroxide.
+    [
+        "C[O-].[Na+]",
+        "CC[O-].[Na+]",
+        "O",
+        "[K+].[K+].[O-]C([O-])=O",
+    ]
+    .into_iter()
+    .for_each(|input| assert!(!is_hydroxide(input), "{input}"));
+}

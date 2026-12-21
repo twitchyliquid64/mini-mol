@@ -616,12 +616,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .retro("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C")
-    // Hydroxide is a hard nucleophile. An organolithium is a soft
-    // nucleophile, and it does not hydrolyse an ester.
-    .needs(&[
-        Need::Base(Strength::Strong),
-        Need::HardNucleophile(Strength::Strong),
-    ])
+    // Only hydroxide hydrolyses an ester. An alkoxide exchanges the alkoxy
+    // group, and an organolithium adds to the C=O.
+    .needs(&[Need::Hydroxide])
     // Methyl acetate and hydroxide in water at 25 °C: 0.15 L/(mol·s), which
     // is the value +2. The value here is 0, because the rules that
     // compete with this rule in a flask with a base (the cross-couplings

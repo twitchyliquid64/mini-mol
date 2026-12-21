@@ -273,6 +273,7 @@ fn role_text(role: ReagentRole) -> String {
         | ReagentRole::HalogenSource
         | ReagentRole::RadicalInitiator
         | ReagentRole::Deoxyhalogenation
+        | ReagentRole::Hydroxide
         | ReagentRole::CouplingAgent => Vec::new(),
     };
     std::iter::once(role.name())

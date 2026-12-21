@@ -728,3 +728,16 @@ wrong and precision.
     ring with a second heteroatom.
   - `uspto_unselected.tsv`: 267, 77, 0.776 → 269, 77, 0.777.
   - `uspto_heldout.tsv`: 1039, 327, 0.7606 → 1046, 328, 0.7613.
+- **Only hydroxide hydrolyses an ester** (2026-12-20). Five of the 77
+  wrong claims of the first file were an ester hydrolysis in a flask with
+  an alkoxide (NaOMe, NaOEt) and no hydroxide: a Claisen condensation, a
+  Michael addition or a ring synthesis with an amidine. An alkoxide
+  exchanges the alkoxy group of an ester and does not hydrolyse it. The
+  new reagent role `Hydroxide` comes from the structure: a reagent with
+  a hydroxide ion, so LiOH·H₂O and Ba(OH)₂ also have it. The new
+  `Need::Hydroxide` replaces `Need::HardNucleophile`, which only this
+  rule used.
+  - `uspto_unselected.tsv`: 269, 77, 0.777 → 268, 72, 0.788.
+  - `uspto_heldout.tsv`: 1046, 328, 0.761 → 1046, 314, 0.769.
+  - `uspto.tsv`: recognised 356 → 355 (a record with Cs₂CO₃ in
+    methanol); top-1 and top-3 do not change.

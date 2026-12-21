@@ -892,6 +892,7 @@ export type ReagentRole =
   | { name: "halogen source" }
   | { name: "radical initiator" }
   | { name: "deoxyhalogenation" }
+  | { name: "hydroxide" }
   | { name: "coupling agent" }
   | { name: "metal catalyst"; metal: "palladium" | "copper" };
 

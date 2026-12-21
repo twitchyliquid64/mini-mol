@@ -5,8 +5,8 @@ use std::fmt;
 use std::str::FromStr;
 
 use mm_react::{
-    CatalystMetal, Conditions, Hardness, HydrideStrength, OxidantKind, ReagentRole, ReductantKind,
-    Strength, Temperature,
+    CatalystMetal, Conditions, HydrideStrength, OxidantKind, ReagentRole, ReductantKind, Strength,
+    Temperature,
 };
 use mm_rxn::{Reaction, Transform};
 use thiserror::Error;
@@ -617,10 +617,9 @@ pub enum Need {
     BronstedAcid(Strength),
     /// A nucleophile of at least this strength.
     Nucleophile(Strength),
-    /// A hard nucleophile of at least this strength, such as hydroxide or
-    /// an alkoxide. An organolithium and the iodide ion are soft
-    /// nucleophiles and do not meet this need.
-    HardNucleophile(Strength),
+    /// The hydroxide ion ([`ReagentRole::Hydroxide`]). An alkoxide and an
+    /// organolithium do not meet this need.
+    Hydroxide,
     /// A hydride donor of at least this strength.
     HydrideDonor(HydrideStrength),
     /// A reductant of this kind that is not a hydride donor.
@@ -658,9 +657,7 @@ impl fmt::Display for Need {
             Need::Base(strength) => write!(f, "a {}base", least(*strength)),
             Need::BronstedAcid(strength) => write!(f, "a {}Brønsted acid", least(*strength)),
             Need::Nucleophile(strength) => write!(f, "a {}nucleophile", least(*strength)),
-            Need::HardNucleophile(strength) => {
-                write!(f, "a {}hard nucleophile", least(*strength))
-            }
+            Need::Hydroxide => write!(f, "hydroxide"),
             Need::HydrideDonor(strength) => {
                 write!(f, "a {}hydride donor", least_hydride(*strength))
             }
@@ -685,13 +682,6 @@ impl Need {
             (Need::Nucleophile(least), ReagentRole::Nucleophile { strength, .. }) => {
                 strength >= least
             }
-            (
-                Need::HardNucleophile(least),
-                ReagentRole::Nucleophile {
-                    strength,
-                    hardness: Hardness::Hard,
-                },
-            ) => strength >= least,
             (Need::HydrideDonor(least), ReagentRole::HydrideDonor(strength)) => strength >= least,
             (Need::Reductant(kind), ReagentRole::Reductant(given)) => kind == given,
             (Need::Oxidant(kind), ReagentRole::Oxidant(given)) => kind == given,
@@ -703,6 +693,7 @@ impl Need {
             // with the amine or the alcohol. So it activates the acid as a
             // coupling agent does.
             (Need::LewisAcid, ReagentRole::LewisAcid)
+            | (Need::Hydroxide, ReagentRole::Hydroxide)
             | (Need::CouplingAgent, ReagentRole::CouplingAgent | ReagentRole::Deoxyhalogenation) => {
                 true
             }
@@ -715,7 +706,7 @@ impl Need {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mm_react::Strength;
+    use mm_react::{Hardness, Strength};
 
     #[test]
     fn a_rule_must_name_classes_of_its_templates() {
@@ -792,15 +783,14 @@ mod tests {
     }
 
     #[test]
-    fn a_hard_nucleophile_need_is_not_met_by_a_soft_nucleophile() {
-        let nucleophile = |hardness| ReagentRole::Nucleophile {
+    fn a_hydroxide_need_is_not_met_by_another_nucleophile() {
+        let need = Need::Hydroxide;
+        assert!(need.met_by(ReagentRole::Hydroxide));
+        assert!(!need.met_by(ReagentRole::Nucleophile {
             strength: Strength::Strong,
-            hardness,
-        };
-        let need = Need::HardNucleophile(Strength::Strong);
-        assert!(need.met_by(nucleophile(Hardness::Hard)));
-        assert!(!need.met_by(nucleophile(Hardness::Soft)));
-        assert_eq!(need.to_string(), "a strong hard nucleophile");
+            hardness: Hardness::Hard,
+        }));
+        assert_eq!(need.to_string(), "hydroxide");
     }
 
     #[test]

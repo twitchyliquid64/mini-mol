@@ -232,6 +232,10 @@ pub enum ReagentRole {
     /// Replaces the OH of an alcohol or of a carboxylic acid with a
     /// halogen: thionyl chloride, phosphorus tribromide.
     Deoxyhalogenation,
+    /// Gives the hydroxide ion, which hydrolyses an ester. An alkoxide is a
+    /// base and a nucleophile, but it does not hydrolyse an ester: it
+    /// exchanges the alkoxy group of the ester.
+    Hydroxide,
     /// Activates the OH of a carboxylic acid, so that an amine or an
     /// alcohol replaces it: a carbodiimide (DCC, EDC), a uronium or
     /// phosphonium salt (HATU, HBTU, PyBOP), or CDI.
@@ -255,6 +259,7 @@ impl ReagentRole {
             ReagentRole::HalogenSource => "halogen source",
             ReagentRole::RadicalInitiator => "radical initiator",
             ReagentRole::Deoxyhalogenation => "deoxyhalogenation",
+            ReagentRole::Hydroxide => "hydroxide",
             ReagentRole::CouplingAgent => "coupling agent",
             ReagentRole::MetalCatalyst(_) => "metal catalyst",
         }
@@ -489,8 +494,11 @@ impl Reagent {
 /// other carbon neighbours, or if two neighbours are carbons with two or
 /// more other carbon neighbours each.
 ///
-/// Two roles come from the structure, for a named reagent too:
+/// These roles come from the structure, for a named reagent too:
 ///
+/// - [`ReagentRole::Hydroxide`] if the reagent without its spectator ions
+///   has a hydroxide ion. Lithium hydroxide monohydrate (`O.[Li+].[OH-]`)
+///   and barium hydroxide are therefore hydroxide too;
 /// - a coupling agent if the reagent without its spectator ions has a
 ///   carbodiimide (`N=C=N`), the uronium or phosphonium ester of an
 ///   N-hydroxy azole (HATU, HBTU, PyBOP), or a carbonyl between two
@@ -536,6 +544,7 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
     };
     let structural: Vec<ReagentRole> = coupling_agent(&rest)
         .into_iter()
+        .chain(hydroxide(&rest))
         .chain(hydrogenation_catalyst(&rest))
         .chain(metal_catalysts(molecule))
         .filter(|role| !roles.contains(role))
@@ -584,6 +593,20 @@ fn coupling_agent(molecule: &CheckedMolecule) -> Option<ReagentRole> {
         .iter()
         .any(|query| query.has_match(&target))
         .then_some(ReagentRole::CouplingAgent)
+}
+
+/// Returns [`ReagentRole::Hydroxide`] if `molecule` has a hydroxide ion:
+/// an oxygen with the charge −1, one hydrogen and no neighbours.
+fn hydroxide(molecule: &CheckedMolecule) -> Option<ReagentRole> {
+    molecule
+        .atoms()
+        .any(|atom| {
+            atom.is(Element::Oxygen)
+                && atom.charge == -1
+                && atom.degree() == 0
+                && molecule.hydrogens(atom.id()) == 1
+        })
+        .then_some(ReagentRole::Hydroxide)
 }
 
 /// Returns [`ReagentRole::Reductant`] of the kind
