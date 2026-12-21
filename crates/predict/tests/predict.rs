@@ -9,9 +9,9 @@ use common::{canonical, molecule};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Condition, Factor, Flask, Generated, Generator, NAMED_REACTIONS, PredictOptions, Predicted,
-    Prediction, RateModel, ReactantReagent, Requirements, Rule, RuleSet, Share, State, Template,
-    Term, predict,
+    Condition, Factor, Flask, Generated, Generator, NAMED_REACTIONS, Need, PredictOptions,
+    Predicted, Prediction, RateModel, ReactantReagent, Requirements, Rule, RuleSet, Share, State,
+    Template, Term, predict,
 };
 use mm_rxn::{Reaction, Species, Transform};
 
@@ -339,6 +339,30 @@ fn predicted(inputs: &[&str], reagents: &[&str]) -> Predicted {
         RuleSet::standard(),
         PredictOptions::default(),
     )
+}
+
+#[test]
+fn only_hydroxide_hydrolyses_an_ester() {
+    let ester = "CCCC(=O)OC";
+    let with = |reagent: &str| predicted(&[ester], &[reagent]);
+    let hydrolysed = |found: &Predicted| {
+        found
+            .predictions
+            .iter()
+            .any(|prediction| prediction.rule == "ester hydrolysis")
+    };
+    assert!(hydrolysed(&with("[Na+].[OH-]")));
+    assert!(hydrolysed(&with("O.[Li+].[OH-]")));
+    // An alkoxide exchanges the alkoxy group. It does not hydrolyse the
+    // ester, and the result names the missing hydroxide.
+    let methoxide = with("[Na+].C[O-]");
+    assert!(!hydrolysed(&methoxide));
+    let unmet = methoxide
+        .unmet
+        .iter()
+        .find(|unmet| unmet.rule == "ester hydrolysis")
+        .unwrap();
+    assert_eq!(unmet.needs, [Need::Hydroxide]);
 }
 
 #[test]
