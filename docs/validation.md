@@ -749,3 +749,9 @@ wrong and precision.
   - Not tried: an amine hydrochloride written as one entry (`Cl.NO`)
     gives free HCl to the HX rules (2 wrong claims of the first file). A
     fix needs a model of the salt in the whole flask.
+- **Carbonate is not an SN2 nucleophile** (2026-12-20). The anion
+  pattern of the SN2 rule no longer takes the oxygen of carbonate or of
+  hydrogen carbonate. A wrong claim of the first file made methyl
+  3-(carbonatomethyl)benzoate from K₂CO₃ and a benzyl bromide.
+  - `uspto_unselected.tsv`: 268, 72, 0.788 → 268, 71, 0.791.
+  - `uspto_heldout.tsv`: 1046, 314, 0.769 → 1046, 312, 0.770.

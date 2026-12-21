@@ -318,11 +318,12 @@ macro_rules! leaving {
 /// `S(=O)(=S)[O-]` stays a nucleophile: the patents write the
 /// S-alkylation of a thiosulfonate in this form. The
 /// carboxylate of an amino acid zwitterion is also excluded, because its
-/// ammonium group cancels the charge.
+/// ammonium group cancels the charge. Carbonate and hydrogen carbonate are
+/// bases and not nucleophiles: the patents use them to remove a proton.
 macro_rules! anion {
     ($class:literal) => {
         concat!(
-            "[O-&!$([O-][#7+])&!$([O-]S(=O)=O)&!$([O-]P=O)&!$([O-]C(=O)[CX4][NX4+])",
+            "[O-&!$([O-][#7+])&!$([O-]S(=O)=O)&!$([O-]P=O)&!$([O-]C(=O)[CX4][NX4+])&!$([O-]C(=O)[OX1-,OX2H1])",
             ",S-,N-,C-,Cl-,Br-,I-:",
             $class,
             "]"
