@@ -51,7 +51,8 @@
 //!   (`js/relax-worker.js`). [`Relaxation::export`] writes the current
 //!   positions as an SDF record or an XYZ frame.
 //!
-//! The page in `demo/` uses all of them.
+//! The page in `demo/` uses all of them except [`shape()`] and
+//! [`reaction_search()`].
 //!
 //! # The module's interface
 //!

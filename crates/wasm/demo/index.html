@@ -62,7 +62,7 @@
   #modes [role="tab"][aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
   #modes [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .lead { margin: 0 0 8px; color: var(--muted); }
-  #space, #relax { margin-top: 0; }
+  #relax, #orbitals { margin-top: 0; }
   code, .mono { font-family: var(--mono); font-size: 0.92em; }
 
   #input {
@@ -198,19 +198,15 @@
   pre { margin: 10px 0 0; font: 12.5px/1.25 var(--mono); overflow-x: auto; }
   footer { margin-top: 20px; color: var(--muted); font-size: 13px; }
 
-  #space-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
-  #component { width: 7em; padding: 4px 10px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; text-transform: uppercase; }
-  #component:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  #space-bar .gap, #relax-controls .gap { flex: 1; }
+  #relax-controls .gap { flex: 1; }
   button.chip.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-  #space-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre-wrap; }
-  #space-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
-  @media (max-width: 760px) { #space-top { grid-template-columns: minmax(0, 1fr); } }
+  /* The button that starts the work of a form. */
+  button.chip.primary { padding: 2px 14px; color: var(--panel); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  button.chip.primary:hover { color: var(--panel); filter: brightness(1.12); }
+  button.chip.primary:disabled { opacity: 0.45; filter: none; cursor: default; }
   canvas.scene { width: 100%; height: 420px; display: block; cursor: grab; touch-action: none; border-radius: 6px; }
   canvas.scene.turning { cursor: grabbing; }
   .hint { font-size: 12px; color: var(--muted); }
-  #space-at { min-height: 1.5em; font-variant-numeric: tabular-nums; }
-  #space-name { font-size: 18px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
   .scale { display: inline-block; width: 90px; height: 9px; vertical-align: middle; margin: 0 6px; border-radius: 5px; border: 1px solid var(--line); background: linear-gradient(to right, #d71e1e, #ffffff, #1e46d7); }
 
   .pattern-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
@@ -264,46 +260,49 @@
   #standard-tautomers figcaption { font-size: 12.5px; overflow-wrap: anywhere; }
   #standard-tautomers figcaption b { display: block; font-weight: 600; color: var(--muted); }
   #rxn { margin-top: 0; }
-  #rxn-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-bottom: 10px; }
-  #rxn-pattern, #rxn-reactants { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-  #rxn-pattern:focus, #rxn-reactants:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  #rxn-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-  #rxn-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
-  #rxn-outcomes .outcome { margin: 0 0 14px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  /* The parts of the reactions tab: a row of buttons, with one selected. */
+  .parts { display: inline-flex; gap: 2px; margin: 0 0 16px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+  .parts [role="tab"] { font: inherit; font-size: 13px; padding: 3px 14px; color: var(--muted); background: transparent; border: 0; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+  .parts [role="tab"]:hover { color: var(--ink); }
+  .parts [role="tab"][aria-selected="true"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .parts [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  /* A form: each row has a label and its field. */
+  .form { display: grid; grid-template-columns: 3em minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-bottom: 14px; max-width: 52em; }
+  .form > label { font-size: 13.5px; color: var(--muted); }
+  .form input[type="text"], .form textarea { width: 100%; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+  .form input[type="text"]:focus, .form textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .form .options { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 13.5px; color: var(--muted); }
+  .form .options input[type="number"] { width: 4em; padding: 2px 6px; font: 13px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
+  .form .options input[type="checkbox"] { accent-color: var(--accent); }
+  .form .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* A row of examples: a label, then the buttons. */
+  .examples { margin: 0 0 8px; }
+  .examples .label { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+  .about { margin: 10px 0 0; max-width: 52em; font-size: 13px; }
+  .about p { margin: 6px 0 0; color: var(--muted); }
+  .failure { margin: 12px 0 0; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  /* The line above the results. It has a rule that divides the form from the results. */
+  .count { margin: 16px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+  .count:empty { display: none; }
+  .card { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .card h3 { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .card h3 small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .card code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
+  .card .facts { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 8px 0 0; font: 12.5px var(--mono); }
+  .card .facts .label { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); margin-right: 2px; }
+  .card details { margin-top: 8px; font-size: 13px; }
+  .card details code { display: block; margin-top: 4px; }
+  .card .scheme + .scheme { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .card .equation { margin: 6px 0 0; font: 12.5px var(--mono); color: var(--muted); overflow-x: auto; white-space: nowrap; }
   /* A scheme keeps its natural size, but never more than the width of the page. */
   .scheme { overflow-x: auto; }
   .scheme svg { display: block; max-width: 100%; height: auto; }
-  #rxn-outcomes .products { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-  #rxn-outcomes code, #route-results code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
-  #predict { margin-top: 28px; }
-  #predict-bar { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin-bottom: 10px; max-width: 52em; }
-  #predict-bar label { font-size: 13.5px; color: var(--muted); }
-  #predict-bar textarea { padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-  #predict-bar textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  #predict-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-  #predict-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
-  #predict-results .prediction { margin: 0 0 14px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
-  #predict-results .prediction h3 { margin-top: 0; display: flex; gap: 10px; align-items: center; }
-  #predict-results .share { flex: 0 0 8em; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
-  #predict-results .share span { display: block; height: 100%; background: var(--accent); }
-  #predict-results .equation { margin: 6px 0 0; font: 12.5px var(--mono); color: var(--muted); overflow-x: auto; white-space: nowrap; }
-  #predict-results .contents { display: flex; flex-wrap: wrap; gap: 10px; }
-  #predict-results .content { padding: 6px; border: 1px solid var(--line); border-radius: 8px; font: 12.5px var(--mono); text-align: center; }
-  #predict-results .content.left { border-style: dashed; color: var(--muted); }
-  #predict-results h4.competition { margin: 14px 0 8px; font: 13.5px var(--mono); color: var(--muted); }
-  #predict-results .terms { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; font: 12.5px var(--mono); }
-  #route { margin-top: 28px; }
-  #route-bar { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin-bottom: 10px; max-width: 52em; }
-  #route-bar label { font-size: 13.5px; color: var(--muted); }
-  #route-bar input[type="text"], #route-bar textarea { padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-  #route-bar input:focus, #route-bar textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  #route-limits { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13.5px; }
-  #route-limits input[type="number"] { width: 4em; padding: 3px 6px; font: 14px var(--mono); }
-  #route-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-  #route-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
-  #route-results .route { margin: 0 0 14px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
-  #route-results .route h3 { margin-top: 0; }
-  #route-results .route .scheme + .scheme { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .share { flex: 0 0 6em; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .share span { display: block; height: 100%; background: var(--accent); }
+  .group { margin: 16px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+  .contents { display: flex; flex-wrap: wrap; gap: 10px; }
+  .content { padding: 6px; border: 1px solid var(--line); border-radius: 8px; font: 12.5px var(--mono); text-align: center; }
+  .content.left { border-style: dashed; color: var(--muted); }
   #reagent { margin-top: 0; }
   #reagent-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   #reagent-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
@@ -345,7 +344,6 @@
     <p>Everything below is worked out in your browser, by the Rust crates compiled to WebAssembly.</p>
     <nav id="modes" role="tablist" aria-label="Demo">
       <button type="button" role="tab" id="tab-flat" data-mode="flat" aria-controls="flat" aria-selected="true">from SMILES</button>
-      <button type="button" role="tab" id="tab-space" data-mode="space" aria-controls="space" aria-selected="false" tabindex="-1">in three dimensions</button>
       <button type="button" role="tab" id="tab-relax" data-mode="relax" aria-controls="relax" aria-selected="false" tabindex="-1">relax in 3D</button>
       <button type="button" role="tab" id="tab-orbitals" data-mode="orbitals" aria-controls="orbitals" aria-selected="false" tabindex="-1">orbitals</button>
       <button type="button" role="tab" id="tab-standard" data-mode="standard" aria-controls="standard" aria-selected="false" tabindex="-1">standardise</button>
@@ -384,35 +382,12 @@
   <footer>Point at anything that names atoms to see them in the drawing, and at an atom in the drawing to find its row.</footer>
   </div>
 
-  <section id="space" role="tabpanel" aria-labelledby="tab-space" hidden>
-    <h2>A molecule with coordinates <small>a component of the PDB's Chemical Component Dictionary, by its id or from its file</small></h2>
-    <div id="space-bar">
-      <input id="component" type="text" maxlength="5" spellcheck="false" autocomplete="off" autocapitalize="characters"
-             aria-label="A component's id" placeholder="ATP">
-      <button class="chip" type="button" id="fetch">fetch from the PDB</button>
-      <label class="chip" role="button" tabindex="0" id="open">open a .cif file<input id="file" type="file" accept=".cif,text/plain" hidden></label>
-      <span id="components"></span>
-      <span class="gap"></span>
-      <button class="chip on" type="button" id="hydrogens" aria-pressed="true">hydrogens</button>
-      <button class="chip" type="button" id="by-charge" aria-pressed="false">colour by charge</button>
-      <button class="chip" type="button" id="field" aria-pressed="false">field</button>
-    </div>
-    <div id="space-error" hidden></div>
-    <div id="space-top">
-      <div>
-        <canvas id="scene" class="scene" aria-label="The molecule as balls and sticks"></canvas>
-        <div id="space-hint" class="hint">drag to turn · pinch or ⌘-scroll to zoom · point at an atom</div>
-      </div>
-      <div id="space-summary"></div>
-    </div>
-  </section>
-
   <section id="relax" role="tabpanel" aria-labelledby="tab-relax" hidden>
     <h2>Relax a molecule from SMILES <small>energy minimisation by the Universal Force Field with partial charges, in a web worker</small></h2>
     <div id="relax-bar">
       <input id="relax-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
              aria-label="A molecule to relax, as SMILES" placeholder="C1CCCCC1 cyclohexane">
-      <button class="chip" type="button" id="relax-go">relax</button>
+      <button class="chip primary" type="button" id="relax-go">relax</button>
       <button class="chip" type="button" id="relax-stop" disabled>stop</button>
       <button class="chip" type="button" id="relax-sdf" disabled>download .sdf</button>
       <button class="chip" type="button" id="relax-xyz" disabled>download .xyz</button>
@@ -475,7 +450,7 @@
           <option value="frozen">frozen core</option>
           <option value="all">all electrons</option>
         </select></label>
-      <button class="chip" type="button" id="orbitals-go">calculate</button>
+      <button class="chip primary" type="button" id="orbitals-go">calculate</button>
       <button class="chip" type="button" id="orbitals-stop" disabled>stop</button>
     </div>
     <div id="orbitals-controls">
@@ -510,7 +485,7 @@
     <div id="standard-bar">
       <input id="standard-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
              aria-label="A molecule to standardise, as SMILES" placeholder="[Na+].[O-]c1ccccn1">
-      <button class="chip" type="button" id="standard-go">standardise</button>
+      <button class="chip primary" type="button" id="standard-go">standardise</button>
     </div>
     <div id="standard-examples"></div>
     <div id="standard-error" hidden></div>
@@ -530,7 +505,7 @@
     <div id="reagent-bar">
       <input id="reagent-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
              aria-label="A reagent, as SMILES" placeholder="[Li+].[AlH4-]">
-      <button class="chip" type="button" id="reagent-go">find the roles</button>
+      <button class="chip primary" type="button" id="reagent-go">find the roles</button>
     </div>
     <div id="reagent-examples"></div>
     <div id="reagent-error" hidden></div>
@@ -548,61 +523,89 @@
   </section>
 
   <section id="rxn" role="tabpanel" aria-labelledby="tab-rxn" hidden>
-    <h2>The products of a transform <small>a reaction SMARTS applied to molecules, with the rules of RDKit's RunReactants</small></h2>
-    <div id="rxn-bar">
-      <input id="rxn-pattern" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
-             aria-label="A transform, as reaction SMARTS" placeholder="[C:1][OH]>>[C:1]Br">
-      <textarea id="rxn-reactants" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off"
-                aria-label="The reactants, one SMILES on each line" placeholder="CCO"></textarea>
-      <button class="chip" type="button" id="rxn-go">run</button>
-    </div>
-    <div id="rxn-examples"></div>
-    <div id="rxn-error" hidden></div>
-    <p id="rxn-count"></p>
-    <div id="rxn-outcomes"></div>
+    <nav id="rxn-parts" class="parts" role="tablist" aria-label="Reactions">
+      <button type="button" role="tab" id="rxn-tab-transform" data-part="transform" aria-controls="transform" aria-selected="true">apply a transform</button>
+      <button type="button" role="tab" id="rxn-tab-predict" data-part="predict" aria-controls="predict" aria-selected="false" tabindex="-1">predict products</button>
+      <button type="button" role="tab" id="rxn-tab-route" data-part="route" aria-controls="route" aria-selected="false" tabindex="-1">find a route</button>
+    </nav>
 
-    <div id="predict">
-      <h2>The products of a flask <small>the forward rules of common reactions, in order of predicted share, each with the terms of its score. Inorganic reactions (metals, displacement, precipitation, neutralisation, combustion) give a balanced equation with states</small></h2>
-      <div id="predict-bar">
+    <div id="transform" role="tabpanel" aria-labelledby="rxn-tab-transform">
+      <h2>The products of a transform <small>a reaction SMARTS applied to molecules</small></h2>
+      <div class="form">
+        <label for="rxn-pattern">apply</label>
+        <input id="rxn-pattern" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="a reaction SMARTS: [C:1][OH]>>[C:1]Br">
+        <label for="rxn-reactants">to</label>
+        <textarea id="rxn-reactants" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the reactants, one SMILES on each line"></textarea>
+        <span></span>
+        <div class="actions"><button class="chip primary" type="button" id="rxn-go">run</button></div>
+      </div>
+      <div id="rxn-examples"></div>
+      <details class="about">
+        <summary>About the result</summary>
+        <p>The transform follows the rules of RDKit's RunReactants. Each reactant matches one template of the transform, in the order of the lines. Each outcome is one set of matches.</p>
+      </details>
+      <div id="rxn-error" class="failure" hidden></div>
+      <p id="rxn-count" class="count"></p>
+      <div id="rxn-outcomes"></div>
+    </div>
+
+    <div id="predict" role="tabpanel" aria-labelledby="rxn-tab-predict" hidden>
+      <h2>The products of a flask <small>the forward rules of common organic and inorganic reactions</small></h2>
+      <div class="form">
         <label for="predict-molecules">react</label>
-        <textarea id="predict-molecules" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the molecules, one SMILES on each line, in any order. For the course, an amount in mol can come first: 2:Cl"></textarea>
+        <textarea id="predict-molecules" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the molecules, one SMILES on each line"></textarea>
         <label for="predict-reagents">with</label>
         <textarea id="predict-reagents" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the reagents, one SMILES on each line (optional)"></textarea>
         <span></span>
-        <div>
+        <div class="options">
           <label><input type="checkbox" id="predict-heat"> heat</label>
           <label><input type="checkbox" id="predict-light"> light</label>
           <label><input type="checkbox" id="predict-ignition"> ignition</label>
-          <button class="chip" type="button" id="predict-go">predict</button>
+        </div>
+        <span></span>
+        <div class="actions">
+          <button class="chip primary" type="button" id="predict-go">predict</button>
           <button class="chip" type="button" id="predict-course" title="follow the flask with amounts, round by round, until nothing more reacts">follow to the end</button>
         </div>
       </div>
       <div id="predict-examples"></div>
-      <div id="predict-error" hidden></div>
-      <p id="predict-count"></p>
+      <details class="about">
+        <summary>About the result</summary>
+        <p>The predictions are in order of score, and each has a share of 1% or more. Two predictions compete if they use a common molecule. A share is a fraction inside one competition. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale. Each prediction shows the terms of its score.</p>
+        <p>An inorganic reaction (metals, displacement, precipitation, neutralisation, combustion) gives a balanced equation with states.</p>
+        <p>“Follow to the end” follows the flask with amounts until nothing more reacts. An amount in mol can come before a SMILES: <code>2:Cl</code>. In each round, the predictions that use a common molecule divide the material by their shares, and run until one reactant is used up. The extent is the number of moles of the reaction. A gas that forms leaves the flask.</p>
+      </details>
+      <div id="predict-error" class="failure" hidden></div>
+      <p id="predict-count" class="count"></p>
       <div id="predict-results"></div>
     </div>
 
-    <div id="route">
-      <h2>A route from one molecule to another <small>a retrosynthetic search with common reactions: amide coupling, Suzuki, Buchwald–Hartwig, reductive amination and others</small></h2>
-      <div id="route-bar">
+    <div id="route" role="tabpanel" aria-labelledby="rxn-tab-route" hidden>
+      <h2>A route from one molecule to another <small>a retrosynthetic search with common reactions</small></h2>
+      <div class="form">
         <label for="route-target">make</label>
         <input id="route-target" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the SMILES of the target">
         <label for="route-start">from</label>
         <input id="route-start" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the SMILES of a molecule that each route must use (optional)">
         <label for="route-stock">with</label>
-        <textarea id="route-stock" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="other starting materials, one SMILES on each line"></textarea>
+        <textarea id="route-stock" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="other starting materials, one SMILES on each line (optional)"></textarea>
         <span></span>
-        <div id="route-limits">
-          <label>at most <input id="route-depth" type="number" min="1" max="5" value="3"> steps from the target</label>
-          <label>molecules with at most <input id="route-small" type="number" min="0" max="20" value="6"> heavy atoms are available</label>
+        <div class="options">
+          <label>at most <input id="route-depth" type="number" min="1" max="5" value="3"> steps</label>
+          <label>available: at most <input id="route-small" type="number" min="0" max="20" value="6"> heavy atoms</label>
           <label><input id="route-draw" type="checkbox"> draw the reagents</label>
-          <button class="chip" type="button" id="route-go">find routes</button>
         </div>
+        <span></span>
+        <div class="actions"><button class="chip primary" type="button" id="route-go">find routes</button></div>
       </div>
       <div id="route-examples"></div>
-      <div id="route-error" hidden></div>
-      <p id="route-count"></p>
+      <details class="about">
+        <summary>About the result</summary>
+        <p>The search uses amide coupling, Suzuki coupling, Buchwald–Hartwig amination, reductive amination and other common reactions. A molecule with at most the given number of heavy atoms is available as a starting material.</p>
+        <p>The routes are in order of cost. A step costs 1 − ln(share), for the predicted share of its product, so a step with a competing site costs more than 1.</p>
+      </details>
+      <div id="route-error" class="failure" hidden></div>
+      <p id="route-count" class="count"></p>
       <div id="route-results"></div>
     </div>
   </section>
@@ -614,7 +617,7 @@
              aria-label="The first molecule, as SMILES" placeholder="CC(=O)Oc1ccccc1C(=O)O">
       <input id="similar-second" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
              aria-label="The second molecule, as SMILES" placeholder="OC(=O)c1ccccc1O">
-      <button class="chip" type="button" id="similar-go">compare</button>
+      <button class="chip primary" type="button" id="similar-go">compare</button>
     </div>
     <div id="similar-examples"></div>
     <div id="similar-error" hidden></div>
@@ -627,7 +630,7 @@
 </main>
 
 <script type="module">
-import { load as loadModule, MolfileError, OrbitalsError, RelaxError, ShapeError, SmartsError, SmilesError } from "../js/mini-mol.js";
+import { load as loadModule, MolfileError, OrbitalsError, RelaxError, SmartsError, SmilesError } from "../js/mini-mol.js";
 import { Relaxer } from "../js/relaxer.js";
 import { OrbitalsWorker, StoppedError } from "../js/orbitals.js";
 
@@ -1598,19 +1601,15 @@ $("input").addEventListener("input", (event) => {
 });
 
 
-// The 3D view: a component with coordinates, drawn on a canvas as balls
-// and sticks. The module gives the atom positions. This code rotates the
-// molecule and paints it.
-
-/** Components to fetch from the PDB by id. */
-const COMPONENTS = ["ATP", "HEM", "CFF", "GLC", "NAD", "CLR", "AIN"];
+// The scene of the relaxation view and the orbitals view: a molecule drawn
+// on a canvas as balls and sticks. The module gives the atom positions. This
+// code rotates the molecule and paints it.
 
 /**
  * A canvas that draws a molecule as balls and sticks. A drag rotates the
- * molecule and a pinch zooms it. A model is `{ atoms, bonds,
- * field }`: each atom has `index`, `symbol`, `x`, `y`, `z`, `radius` and
+ * molecule and a pinch zooms it. A model is `{ atoms, bonds }`: each atom has `index`, `symbol`, `x`, `y`, `z`, `radius` and
  * `colour`, and can have `chargeColour`; each bond has `a`, `b` and
- * `order`; `field` is null or has `probe` and `dots`. A model can have
+ * `order`. A model can have
  * `room`: the distance in ångströms from the origin that the view must
  * hold, for a surface that reaches beyond the atoms. The centre of the
  * atoms must be at the origin. `onPoint` receives the atom under the pointer, or
@@ -1626,7 +1625,7 @@ function scene(canvas, onPoint) {
   // at most 3% for each paint when the molecule shrinks, so that a moving
   // molecule does not make the scale jump.
   let reach = 0;
-  const options = { hydrogens: true, byCharge: false, field: false };
+  const options = { hydrogens: true, byCharge: false };
   // The atoms of the last paint, nearest first, to find the atom under the
   // pointer.
   let balls = [];
@@ -1669,7 +1668,7 @@ function scene(canvas, onPoint) {
     // The radius that holds the whole molecule in any rotation.
     const furthest = Math.max(model.room ?? 0, ...model.atoms.map((a) => Math.hypot(a.x, a.y, a.z) + a.radius));
     reach = Math.max(furthest, reach * 0.97);
-    const room = reach + (options.field ? model.field?.probe ?? 0 : 0);
+    const room = reach;
     const scale = zoom * Math.min(width, height) / (2 * room + 0.5);
     const page = ([x, y, z]) => [width / 2 + x * scale, height / 2 - y * scale, z];
 
@@ -1704,17 +1703,11 @@ function scene(canvas, onPoint) {
         }
       }
     }
-    if (options.field && model.field) {
-      for (const dot of model.field.dots) {
-        const [x, y, z] = page(turned(dot));
-        parts.push({ z, dot: { x, y, colour: dot.colour } });
-      }
-    }
 
     // Paint the furthest parts first, so that the nearer parts cover them.
     parts.sort((a, b) => a.z - b.z);
     ctx.lineCap = "butt";
-    for (const { ball, stick, dot } of parts) {
+    for (const { ball, stick } of parts) {
       if (ball) {
         const { x, y, r, colour } = ball;
         const light = ctx.createRadialGradient(x - 0.3 * r, y - 0.36 * r, 0, x - 0.3 * r, y - 0.36 * r, 1.5 * r);
@@ -1728,7 +1721,7 @@ function scene(canvas, onPoint) {
         ctx.lineWidth = 0.6;
         ctx.strokeStyle = shade(colour, -0.6);
         ctx.stroke();
-      } else if (stick) {
+      } else {
         for (const [style, extra] of [[shade(stick.colour, -0.6), 1.2], [shade(stick.colour, -0.12), 0]]) {
           ctx.beginPath();
           ctx.moveTo(stick.p[0], stick.p[1]);
@@ -1737,16 +1730,6 @@ function scene(canvas, onPoint) {
           ctx.strokeStyle = style;
           ctx.stroke();
         }
-      } else {
-        ctx.beginPath();
-        ctx.arc(dot.x, dot.y, 2.1, 0, 2 * Math.PI);
-        ctx.fillStyle = dot.colour;
-        ctx.globalAlpha = 0.85;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.lineWidth = 0.4;
-        ctx.strokeStyle = "#00000055";
-        ctx.stroke();
       }
     }
     balls = parts.filter((part) => part.ball).map((part) => part.ball).reverse();
@@ -1996,112 +1979,9 @@ function surfaces(canvas) {
   };
 }
 
-const space = (() => {
-  let shape = null;
-  const view = scene($("scene"), (a) => {
-    const line = $("space-at");
-    if (!line) return;
-    line.textContent = a === null ? "" : [a.name ?? `${a.symbol} (added)`, a.symbol, a.charge === null ? null : `${signed(a.charge, 2)} e`,
-      a.formalCharge ? `formal charge ${signed(a.formalCharge, 0)}` : null].filter(Boolean).join(" · ");
-  });
-
-  const signed = (n, places) => (n < 0 ? "−" : "+") + Math.abs(n).toFixed(places);
-
-  function summary() {
-    const s = shape;
-    const charges = s.atoms.map((a) => a.charge).filter((q) => q !== null);
-    const rows = [
-      ["formula", formula(s.formula)],
-      ["atoms", `${s.atoms.length}` + (s.hydrogensAdded ? `, ${s.hydrogensAdded} of them hydrogens given places here` : "")],
-      ["coordinates", s.coordinates === "ideal" ? "ideal: worked out from ideal bond lengths and angles" : "model: as it was in one structure"],
-      ["size", [...s.size].sort((a, b) => b - a).map((x) => x.toFixed(1)).join(" × ") + " Å"],
-      ["surface", h("span", null, `${s.surfaceArea.toFixed(0)} Å² that water can reach`)],
-      ["energy", s.energy === null ? none() : `${s.energy.toFixed(1)} kcal/mol, by the Universal Force Field`],
-      ["charge", s.charge === 0 ? "none" : signed(s.charge, 0)],
-    ];
-    if (charges.length) {
-      rows.push(["partial charges", `${signed(Math.min(...charges), 2)} to ${signed(Math.max(...charges), 2)}, by Gasteiger's method`]);
-    }
-    if (s.dipole !== null)
-      rows.push(["dipole", `${s.dipole.toFixed(2)} D${s.charge === 0 ? "" : " about its middle"}`]);
-    if (s.field) {
-      rows.push(["field", h("span", null, `−${s.field.strongest.toFixed(0)}`, h("span", { class: "scale" }), `+${s.field.strongest.toFixed(0)} kcal/mol for a unit of positive charge, at the dots: where the middle of a water molecule can be`)]);
-    }
-    return [
-      h("p", { id: "space-name" }, s.id, s.name ? h("span", { class: "none" }, `  ${s.name.toLowerCase()}`) : null),
-      h("dl", null, ...rows.flatMap(([term, value]) => [h("dt", null, term), h("dd", null, value)])),
-      h("p", { id: "space-at", class: "mono" }),
-    ];
-  }
-
-  view.toggle($("hydrogens"), "hydrogens");
-  view.toggle($("by-charge"), "byCharge");
-  view.toggle($("field"), "field");
-
-  function fail(message) {
-    $("space-error").textContent = message;
-    $("space-error").hidden = false;
-  }
-
-  /** Shows the component in the text of a CIF file. */
-  function show(cif) {
-    try {
-      shape = mm.shape(cif);
-    } catch (e) {
-      // Keep the previous result visible below the error message.
-      fail(e instanceof ShapeError ? `That cannot be read: ${e.message}` : `mini-mol failed: ${e.message}`);
-      if (!(e instanceof ShapeError)) console.error(e);
-      return;
-    }
-    $("space-error").hidden = true;
-    $("component").value = shape.id;
-    $("space-summary").replaceChildren(...summary());
-    view.show(shape);
-  }
-
-  /** Fetches a file and shows it. */
-  async function get(url, what) {
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(response.status === 404 ? "there is none of that name" : `${response.status} ${response.statusText}`);
-      show(await response.text());
-    } catch (e) {
-      fail(`Cannot fetch ${what}: ${e.message}`);
-    }
-  }
-
-  const fromPdb = (id) => {
-    id = id.trim().toUpperCase();
-    if (/^[A-Z0-9]{1,5}$/.test(id)) get(`https://files.rcsb.org/ligands/download/${id}.cif`, `${id} from the PDB`);
-    else fail("A component's id is one to five letters and digits: ATP.");
-  };
-  $("fetch").addEventListener("click", () => fromPdb($("component").value));
-  $("component").addEventListener("keydown", (event) => {
-    if (event.key === "Enter") fromPdb(event.target.value);
-  });
-  $("file").addEventListener("change", async (event) => {
-    const [file] = event.target.files;
-    if (file) show(await file.text());
-    event.target.value = "";
-  });
-  $("open").addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") $("file").click();
-  });
-  $("components").append(...COMPONENTS.map((id) => {
-    const button = h("button", { class: "chip", type: "button" }, id);
-    button.addEventListener("click", () => fromPdb(id));
-    return button;
-  }));
-
-  // Show the example file of the demo first. The page fetches nothing from
-  // the PDB until the user asks.
-  return { start: () => get("AMP.cif", "the example") };
-})();
-
-
 // The relaxation view: a molecule from SMILES, minimised in a web worker.
 // The worker sends the positions of the atoms at intervals, and this page
-// draws them with the same scene as the 3D view.
+// draws them with the scene.
 
 const RELAX_EXAMPLES = [
   ["cyclohexane", "C1CCCCC1 cyclohexane"],
@@ -2204,7 +2084,7 @@ const relax = (() => {
       y: positions[3 * i + 1] - centre[1],
       z: positions[3 * i + 2] - centre[2],
     }));
-    return { atoms, bonds: report.bonds, field: null };
+    return { atoms, bonds: report.bonds };
   }
 
   const energy = (e) => (e === null ? "not finite" : `${e.toFixed(e > 1e5 ? 0 : 2)} kcal/mol`);
@@ -2661,6 +2541,21 @@ const RXN_EXAMPLES = [
 /** Returns the non-empty lines of `text`, trimmed. */
 const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
+/**
+ * Returns a row of example buttons under the label `label`. The first item
+ * of an example is its name. A click on a button calls `pick` with the
+ * example.
+ */
+function exampleRow(label, examples, pick) {
+  return h("div", { class: "examples" },
+    h("span", { class: "label" }, label),
+    h("div", { class: "chips" }, ...examples.map((example) => {
+      const button = h("button", { class: "chip", type: "button" }, example[0]);
+      button.addEventListener("click", () => pick(example));
+      return button;
+    })));
+}
+
 /** Returns a `div` that holds a reaction scheme, as SVG from the module. */
 function schemeDiv(svg) {
   const scheme = h("div", { class: "scheme" });
@@ -2681,8 +2576,7 @@ function showError(prefix, results, e) {
   $(results).replaceChildren();
 }
 
-// The seventh part of the page, and the first part of the reactions tab:
-// the products of a transform.
+// The first part of the reactions tab: the products of a transform.
 const rxnPart = (() => {
   let shown = false;
 
@@ -2701,10 +2595,12 @@ const rxnPart = (() => {
       : plural(r.outcomes.length, "outcome", "outcomes");
     $("rxn-count").textContent = r.outcomes.length ? count : "no outcomes: the templates do not match the molecules";
     $("rxn-outcomes").replaceChildren(...r.outcomes.map((outcome) =>
-      h("div", { class: "outcome" },
+      h("div", { class: "card" },
         schemeDiv(outcome.scheme),
-        h("div", { class: "products" }, ...outcome.products.map((product) => h("code", { class: "chip" }, product.smiles))),
-        h("code", null, outcome.reaction))));
+        h("div", { class: "facts" },
+          h("span", { class: "label" }, outcome.products.length === 1 ? "product" : "products"),
+          ...outcome.products.map((product) => h("code", { class: "chip" }, product.smiles))),
+        h("details", null, h("summary", null, "The reaction with atom maps"), h("code", null, outcome.reaction)))));
   }
 
   const run = () => start($("rxn-pattern").value, $("rxn-reactants").value);
@@ -2717,11 +2613,7 @@ const rxnPart = (() => {
     $("rxn-reactants").value = reactants;
     start(pattern, reactants);
   };
-  $("rxn-examples").append(...RXN_EXAMPLES.map((example) => {
-    const button = h("button", { class: "chip", type: "button" }, example[0]);
-    button.addEventListener("click", () => fillExample(example));
-    return button;
-  }));
+  $("rxn-examples").append(exampleRow("examples", RXN_EXAMPLES, fillExample));
 
   return {
     /** Shows the outcomes of the first example, if no transform is shown yet. */
@@ -2731,26 +2623,33 @@ const rxnPart = (() => {
   };
 })();
 
-// [name, molecules, reagents, conditions, mode] for the prediction. The
-// mode "course" follows the flask to the end.
+// The examples for the prediction, in groups: [group, examples]. An example
+// is [name, molecules, reagents, conditions, mode]. The mode "course"
+// follows the flask to the end.
 const PREDICT_EXAMPLES = [
-  ["the less hindered amine", "NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", []],
-  ["NaBH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[BH4-].[Na+]", []],
-  ["LiAlH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[Li+].[AlH4-]", []],
-  ["bromination of anisole", "COc1ccccc1\nBrBr", "Br[Fe](Br)Br", []],
-  ["SN2 against E2", "CC(C)Br\nCC[O-].[Na+]", "", []],
-  ["hydroboration of styrene", "C=Cc1ccccc1\nB", "", []],
-  ["radical bromination in light", "CC(C)C\nBrBr", "", ["light"]],
-  ["zinc and hydrochloric acid", "[Zn]\nCl", "", []],
-  ["copper and hydrochloric acid: no reaction", "[Cu]\nCl", "", []],
-  ["zinc displaces copper", "[Zn]\n[Cu+2].[O-]S(=O)(=O)[O-]", "", []],
-  ["chlorine displaces bromine", "ClCl\n[K+].[Br-]", "", []],
-  ["lead(II) iodide precipitates", "[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-]\n[K+].[I-]", "", []],
-  ["two soluble salts: no reaction", "[Na+].[Cl-]\n[K+].[O-][N+](=O)[O-]", "", []],
-  ["combustion of propane", "CCC\nO=O", "", ["ignition"]],
-  ["two competitions: zinc, acid, propane", "[Zn]\nCl\nCCC\nO=O", "", ["ignition"]],
-  ["course: zinc, copper(II) and 2 mol of silver ions", "[Zn]\n[Cu+2].[O-]S(=O)(=O)[O-]\n2:[Ag+].[O-][N+](=O)[O-]", "", [], "course"],
-  ["course: base and an excess of acid", "[Na+].[OH-]\n2:Cl", "", [], "course"],
+  ["organic examples", [
+    ["the less hindered amine", "NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", []],
+    ["NaBH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[BH4-].[Na+]", []],
+    ["LiAlH4 and a keto ester", "CCOC(=O)CCC(C)=O", "[Li+].[AlH4-]", []],
+    ["bromination of anisole", "COc1ccccc1\nBrBr", "Br[Fe](Br)Br", []],
+    ["SN2 against E2", "CC(C)Br\nCC[O-].[Na+]", "", []],
+    ["hydroboration of styrene", "C=Cc1ccccc1\nB", "", []],
+    ["radical bromination in light", "CC(C)C\nBrBr", "", ["light"]],
+  ]],
+  ["inorganic examples", [
+    ["zinc and hydrochloric acid", "[Zn]\nCl", "", []],
+    ["copper and hydrochloric acid: no reaction", "[Cu]\nCl", "", []],
+    ["zinc displaces copper", "[Zn]\n[Cu+2].[O-]S(=O)(=O)[O-]", "", []],
+    ["chlorine displaces bromine", "ClCl\n[K+].[Br-]", "", []],
+    ["lead(II) iodide precipitates", "[Pb+2].[O-][N+](=O)[O-].[O-][N+](=O)[O-]\n[K+].[I-]", "", []],
+    ["two soluble salts: no reaction", "[Na+].[Cl-]\n[K+].[O-][N+](=O)[O-]", "", []],
+    ["combustion of propane", "CCC\nO=O", "", ["ignition"]],
+    ["two competitions: zinc, acid, propane", "[Zn]\nCl\nCCC\nO=O", "", ["ignition"]],
+  ]],
+  ["examples with amounts, followed to the end", [
+    ["zinc, copper(II) and 2 mol of silver ions", "[Zn]\n[Cu+2].[O-]S(=O)(=O)[O-]\n2:[Ag+].[O-][N+](=O)[O-]", "", [], "course"],
+    ["base and an excess of acid", "[Na+].[OH-]\n2:Cl", "", [], "course"],
+  ]],
 ];
 
 /**
@@ -2783,7 +2682,7 @@ const predictPart = (() => {
       ? `the first ${r.predictions.length} predictions`
       : plural(r.predictions.length, "prediction", "predictions");
     $("predict-count").textContent = r.predictions.length
-      ? `${count} with a share of 1% or more, the highest score first. Two predictions compete if they use a common molecule, and a share is a fraction inside one competition. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale.`
+      ? `${count}, the highest score first.`
       : "no predictions: no rule matches the molecules, the reagents do not have the roles that the rules need, or the reaction is not favourable" +
         r.unmet.map((unmet) => `. ${unmet.rule} needs ${[...unmet.needs, ...unmet.conditions].join(" and ")}`).join("");
     if (r.ambiguous) {
@@ -2797,11 +2696,11 @@ const predictPart = (() => {
       const terms = prediction.terms.length
         ? prediction.terms.map((term) => h("span", { class: "chip" }, `${term.factor} ${withSign(term.value)}`))
         : [h("span", null, "no terms: the rule has no model of its rate, so its score is 0")];
-      return h("div", { class: "prediction" },
-        h("h3", null, bar, `${percent}  ${prediction.rule}`),
+      return h("div", { class: "card" },
+        h("h3", null, bar, percent, h("small", null, prediction.rule)),
         schemeDiv(prediction.scheme),
         ...(prediction.balanced ? [h("p", { class: "equation" }, prediction.equation)] : []),
-        h("div", { class: "terms" }, h("span", null, `score ${withSign(prediction.score)}:`), ...terms));
+        h("div", { class: "facts" }, h("span", { class: "label" }, `score ${withSign(prediction.score)}`), ...terms));
     };
     // The predictions that form a product come first. The equilibria of an
     // equilibria follow under their own heading.
@@ -2810,7 +2709,7 @@ const predictPart = (() => {
       return [
         ...predictions.filter((prediction) => !prediction.equilibrium).map(card),
         ...(equilibria.length
-          ? [h("h4", { class: "competition" }, "equilibria: not a product"), ...equilibria.map(card)]
+          ? [h("h4", { class: "group" }, "equilibria: not a product"), ...equilibria.map(card)]
           : []),
       ];
     };
@@ -2819,7 +2718,7 @@ const predictPart = (() => {
     const given = lines(molecules);
     const blocks = r.competitions.length > 1
       ? r.competitions.flatMap((competition, index) => [
-          h("h4", { class: "competition" }, `competition ${index + 1}: ${competition.molecules.map((m) => given[m].split(/\s+/)[0]).join(" + ")}`),
+          h("h4", { class: "group" }, `competition ${index + 1}: ${competition.molecules.map((m) => given[m].split(/\s+/)[0]).join(" + ")}`),
           ...cards(r.predictions.filter((prediction) => prediction.competition === index)),
         ])
       : cards(r.predictions);
@@ -2839,12 +2738,13 @@ const predictPart = (() => {
       return;
     }
     $("predict-count").textContent = r.rounds.length
-      ? `${plural(r.rounds.length, "round", "rounds")}${r.complete ? "" : ", stopped before the end"}. In each round, the predictions that use a common molecule divide the material by their shares, and run until one reactant is used up. The extent is the number of moles of the reaction. A gas that forms leaves the flask.`
+      ? `${plural(r.rounds.length, "round", "rounds")}${r.complete ? "" : ", stopped before the end"}, then the contents at the end.`
       : "no reaction: the contents do not change";
     const rounds = r.rounds.flatMap((round, index) => [
-      h("h4", { class: "competition" }, `round ${index + 1}`),
-      ...round.predictions.map((prediction) => h("div", { class: "prediction" },
-        h("h3", null, `${prediction.rule}: ${prediction.extent.toFixed(3)} mol (share ${(100 * prediction.share).toFixed(0)}%)`),
+      h("h4", { class: "group" }, `round ${index + 1}`),
+      ...round.predictions.map((prediction) => h("div", { class: "card" },
+        h("h3", null, `${prediction.extent.toFixed(3)} mol`,
+          h("small", null, `${prediction.rule} · share ${(100 * prediction.share).toFixed(0)}%`)),
         schemeDiv(prediction.scheme),
         h("p", { class: "equation" }, prediction.equation))),
     ]);
@@ -2857,7 +2757,7 @@ const predictPart = (() => {
       return card;
     });
     $("predict-results").replaceChildren(...rounds,
-      h("h4", { class: "competition" }, "at the end"),
+      h("h4", { class: "group" }, "at the end"),
       h("div", { class: "contents" }, ...contents));
   }
 
@@ -2879,16 +2779,12 @@ const predictPart = (() => {
     for (const condition of CONDITIONS) $(`predict-${condition}`).checked = conditions.includes(condition);
     (mode === "course" ? follow : start)(molecules, reagents, conditions);
   };
-  $("predict-examples").append(...PREDICT_EXAMPLES.map((example) => {
-    const button = h("button", { class: "chip", type: "button" }, example[0]);
-    button.addEventListener("click", () => fillExample(example));
-    return button;
-  }));
+  $("predict-examples").append(...PREDICT_EXAMPLES.map(([group, examples]) => exampleRow(group, examples, fillExample)));
 
   return {
     /** Shows the predictions of the first example, if none are shown yet. */
     open() {
-      if (!shown) fillExample(PREDICT_EXAMPLES[0]);
+      if (!shown) fillExample(PREDICT_EXAMPLES[0][1][0]);
     },
   };
 })();
@@ -2925,15 +2821,17 @@ const routePart = (() => {
       return;
     }
     $("route-count").textContent = r.routes.length
-      ? `${plural(r.routes.length, "route", "routes")}, the cheapest first. A step costs 1 − ln(share), for the predicted share of its product, so a step with a competing site costs more than 1.`
+      ? `${plural(r.routes.length, "route", "routes")}, the cheapest first.`
       : `no routes of at most ${plural(depth, "step", "steps")}: add starting materials, allow more steps or allow larger molecules`;
     $("route-results").replaceChildren(...r.routes.map((route, index) => {
       const schemes = route.schemes.map(schemeDiv);
       const names = route.reactions.map((reaction) => reaction.name ?? "a reaction").join(", then ");
-      return h("div", { class: "route" },
-        h("h3", null, `Route ${index + 1}: ${plural(route.reactions.length, "step", "steps")}, cost ${route.cost.toFixed(2)}, ${names}`),
+      return h("div", { class: "card" },
+        h("h3", null, `Route ${index + 1}`,
+          h("small", null, `${plural(route.reactions.length, "step", "steps")} · cost ${route.cost.toFixed(2)} · ${names}`)),
         ...schemes,
-        h("p", null, "Starting materials: ", ...route.starting.flatMap((smiles, i) => [i ? " " : "", h("code", null, smiles)])));
+        h("div", { class: "facts" }, h("span", { class: "label" }, "starting materials"),
+          ...route.starting.map((smiles) => h("code", { class: "chip" }, smiles))));
     }));
   }
 
@@ -2954,11 +2852,7 @@ const routePart = (() => {
     $("route-stock").value = stock;
     start(target, from, stock);
   };
-  $("route-examples").append(...ROUTE_EXAMPLES.map((example) => {
-    const button = h("button", { class: "chip", type: "button" }, example[0]);
-    button.addEventListener("click", () => fillExample(example));
-    return button;
-  }));
+  $("route-examples").append(exampleRow("examples", ROUTE_EXAMPLES, fillExample));
 
   return {
     /** Shows the routes of the first example, if no route is shown yet. */
@@ -3054,7 +2948,7 @@ const orbitalsPart = (() => {
 
   /**
    * Returns the colour of each vertex for `potential`: red for negative,
-   * white for zero, blue for positive, as in the field of the 3D tab. The
+   * white for zero, blue for positive. The
    * colour is full at `strongest` each way and beyond.
    */
   function potentialColours(potential, strongest) {
@@ -3200,7 +3094,7 @@ const orbitalsPart = (() => {
   }
 
   /** Returns the model of the scene for the report. */
-  const model = () => ({ atoms: report.atoms, bonds: report.bonds, field: null });
+  const model = () => ({ atoms: report.atoms, bonds: report.bonds });
 
   async function start(smiles, basis, multiplicity) {
     if (!smiles.trim()) return;
@@ -3275,16 +3169,62 @@ const orbitalsPart = (() => {
   };
 })();
 
-// The page has eight parts and shows one at a time. The address hash `#3d`
-// selects the second part, `#relax` the third, `#orbitals` the fourth,
-// `#standardise` the fifth, `#reagent` the sixth, `#similarity` the
-// seventh and `#reactions` the eighth. Any other hash is a SMILES string
-// for the first part.
-const HASHES = { space: "#3d", relax: "#relax", orbitals: "#orbitals", standard: "#standardise", reagent: "#reagent", similar: "#similarity", rxn: "#reactions" };
+// The page has seven parts and shows one at a time. The address hash
+// `#relax` selects the second part, `#orbitals` the third, `#standardise`
+// the fourth, `#reagent` the fifth, `#similarity` the sixth and `#reactions`
+// the seventh. Any other hash is a SMILES string for the first part.
+const HASHES = { relax: "#relax", orbitals: "#orbitals", standard: "#standardise", reagent: "#reagent", similar: "#similarity", rxn: "#reactions" };
+
+// The reactions tab has three parts and shows one at a time. Each part has
+// its own address hash.
+const RXN_PARTS = { transform: rxnPart, predict: predictPart, route: routePart };
+const RXN_HASHES = { transform: HASHES.rxn, predict: "#reactions-predict", route: "#reactions-routes" };
+let rxnShown = "transform";
+
+/**
+ * Marks the tab of `nav` whose `data-${key}` is `name` as selected. Only the
+ * selected tab is in the Tab order. The arrow keys move between tabs.
+ */
+function selectTab(nav, key, name) {
+  for (const tab of nav.children) {
+    const selected = tab.dataset[key] === name;
+    tab.setAttribute("aria-selected", selected);
+    tab.tabIndex = selected ? 0 : -1;
+  }
+}
+
+/**
+ * Calls `choose` with the `data-${key}` of a tab of `nav` when the user
+ * selects it. A click selects a tab. Left and right arrow keys select the
+ * previous and next tab. Home and End select the first and last tab.
+ */
+function tabs(nav, key, choose) {
+  nav.addEventListener("click", (event) => {
+    const name = event.target.dataset[key];
+    if (name) choose(name);
+  });
+  nav.addEventListener("keydown", (event) => {
+    const all = [...nav.children];
+    const at = all.indexOf(event.target);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[event.key];
+    if (at < 0 || to === undefined) return;
+    event.preventDefault();
+    const tab = all[(to + all.length) % all.length];
+    tab.focus();
+    choose(tab.dataset[key]);
+  });
+}
+
+/** Shows the part `name` of the reactions tab, with its first example if it shows nothing yet. */
+function rxnMode(name) {
+  rxnShown = name;
+  for (const id of Object.keys(RXN_PARTS)) $(id).hidden = id !== name;
+  selectTab($("rxn-parts"), "part", name);
+  RXN_PARTS[name].open();
+}
 
 function mode(name) {
   $("flat").hidden = name !== "flat";
-  $("space").hidden = name !== "space";
   $("relax").hidden = name !== "relax";
   $("orbitals").hidden = name !== "orbitals";
   $("standard").hidden = name !== "standard";
@@ -3296,47 +3236,29 @@ function mode(name) {
   if (name === "standard") standard.open();
   if (name === "reagent") reagentPart.open();
   if (name === "similar") similarPart.open();
-  if (name === "rxn") {
-    rxnPart.open();
-    predictPart.open();
-    routePart.open();
-  }
-  for (const tab of $("modes").children) {
-    const selected = tab.dataset.mode === name;
-    tab.setAttribute("aria-selected", selected);
-    // Only the selected tab is in the Tab order. The arrow keys move between tabs.
-    tab.tabIndex = selected ? 0 : -1;
-  }
+  if (name === "rxn") rxnMode(rxnShown);
+  selectTab($("modes"), "mode", name);
 }
 function choose(name) {
   mode(name);
   const smiles = $("input").value;
-  history.replaceState(null, "", HASHES[name] ?? (smiles ? `#${encodeURIComponent(smiles)}` : location.pathname));
+  const hash = name === "rxn" ? RXN_HASHES[rxnShown] : HASHES[name];
+  history.replaceState(null, "", hash ?? (smiles ? `#${encodeURIComponent(smiles)}` : location.pathname));
 }
-$("modes").addEventListener("click", (event) => {
-  const name = event.target.dataset.mode;
-  if (name) choose(name);
-});
-// Left and right arrow keys select the previous and next tab. Home and End
-// select the first and last tab.
-$("modes").addEventListener("keydown", (event) => {
-  const tabs = [...$("modes").children];
-  const at = tabs.indexOf(event.target);
-  const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[event.key];
-  if (at < 0 || to === undefined) return;
-  event.preventDefault();
-  const tab = tabs[(to + tabs.length) % tabs.length];
-  tab.focus();
-  choose(tab.dataset.mode);
+tabs($("modes"), "mode", choose);
+tabs($("rxn-parts"), "part", (name) => {
+  rxnShown = name;
+  choose("rxn");
 });
 
-const opened = Object.keys(HASHES).find((name) => HASHES[name] === location.hash) ?? "flat";
+const openedPart = Object.keys(RXN_HASHES).find((name) => RXN_HASHES[name] === location.hash);
+if (openedPart) rxnShown = openedPart;
+const opened = openedPart ? "rxn" : Object.keys(HASHES).find((name) => HASHES[name] === location.hash) ?? "flat";
 const start = location.hash.length > 1 && opened === "flat" ? decodeURIComponent(location.hash.slice(1)) : EXAMPLES[0][1];
 fill(start);
 try {
   mm = await loadModule();
   show($("input").value);
-  space.start();
   mode(opened);
 } catch (e) {
   $("error").textContent =

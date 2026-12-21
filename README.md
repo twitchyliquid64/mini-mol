@@ -1555,7 +1555,7 @@ const { value: benzene, seconds } = await orbitals.start("c1ccccc1 benzene");
 const { value: homo } = await orbitals.surface(benzene.occupied - 1);
 ```
 
-Build the module and serve the demo page. The page shows the properties of a molecule that you type, a 3D view that you can rotate, the orbitals of a small molecule as surfaces, and the similarity of two molecules with the atoms of each Morgan bit:
+Build the module and serve the demo page. The page shows the properties of a molecule that you type, the relaxation of a molecule in a 3D view that you can rotate, the orbitals of a small molecule as surfaces, the similarity of two molecules with the atoms of each Morgan bit, and the products and the synthesis routes of reactions:
 
 ```console
 $ rustup target add wasm32-unknown-unknown
