@@ -750,6 +750,12 @@ wrong and precision.
     Boc deprotection): held-out right 1072 → 1084, wrong 309 → 314,
     precision 0.776 → 0.775. The first file has no new wrong row that
     shows the cause.
+  - Aminolysis of an activated ester (an NHS ester, an aryl ester, an
+    aryl carbamate or carbonate): held-out right 1072 → 1085, wrong
+    309 → 314. Without the esters of a carboxylic acid and a plain
+    phenol: right 1085, wrong 313, precision 0.77625 → 0.77611. The
+    wrong claims are as frequent as the right claims in the rest of the
+    file, so the rule does not raise the precision.
   - Not tried: an amine hydrochloride written as one entry (`Cl.NO`)
     gives free HCl to the HX rules (2 wrong claims of the first file). A
     fix needs a model of the salt in the whole flask.
