@@ -13,8 +13,9 @@ use crate::rule::{Condition, Kinetics, Need, RateModel, Requirements, Template};
 pub(crate) const IMINE_FORMATION: &str = "imine formation";
 
 /// The reference rate of the hydrogenolysis of a benzyl group (Cbz, a
-/// benzyl ester, a benzyl ether). Each comment at a rule that uses it
-/// gives the reason for the value.
+/// benzyl ester, a benzyl ether). The value puts the hydrogenolysis after
+/// the reduction of a nitro group or of an alkene, which are faster on
+/// palladium. It is an assumption, and it is not fitted.
 const HYDROGENOLYSIS: f64 = -1.0;
 
 /// A reagent of a [`NamedReaction`]: its name, its SMILES if it has one,
@@ -211,6 +212,15 @@ impl NamedReaction {
     /// Returns the reaction with the usual reagents `reagents`.
     pub const fn reagents(self, reagents: &'static [Reagent]) -> NamedReaction {
         NamedReaction { reagents, ..self }
+    }
+
+    /// Returns the reaction with the need of a catalytic hydrogenation
+    /// ([`ReductantKind::Hydrogenation`]) and its usual reagents, H₂ and
+    /// Pd/C.
+    const fn hydrogenation(self) -> NamedReaction {
+        const NEEDS: &[Need] = &[Need::Reductant(ReductantKind::Hydrogenation)];
+        const REAGENTS: &[Reagent] = &[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")];
+        self.needs(NEEDS).reagents(REAGENTS)
     }
 
     /// Returns the reaction with the usual conditions `conditions`.
@@ -663,8 +673,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .retro("[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]")
-    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
-    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .hydrogenation()
     .conditions("EtOH, rt"),
     NamedReaction::new(
         "ester reduction",
@@ -786,12 +795,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[N:1].[O:3]=[C:2]=[O:4].[CH3:5]-[c:6]",
         RateModel::Unscored,
     )
-    // The value puts the hydrogenolysis after the reduction of a nitro
-    // group or of an alkene, which are faster on palladium. It is an
-    // assumption, and it is not fitted.
     .reference_rate(HYDROGENOLYSIS)
-    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
-    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .hydrogenation()
     .conditions("MeOH, rt"),
     NamedReaction::new(
         "benzyl ester hydrogenolysis",
@@ -799,12 +804,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[#6:1]-[C:2](=[O:3])-[O:4].[CH3:5]-[c:6]",
         RateModel::Unscored,
     )
-    // The value puts the hydrogenolysis after the reduction of a nitro
-    // group or of an alkene, which are faster on palladium. It is an
-    // assumption, and it is not fitted.
     .reference_rate(HYDROGENOLYSIS)
-    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
-    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .hydrogenation()
     .conditions("MeOH, rt"),
     NamedReaction::new(
         "benzyl ether hydrogenolysis",
@@ -812,20 +813,15 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[#6:1]-[O:2].[CH3:3]-[c:4]",
         RateModel::Unscored,
     )
-    // The value puts the hydrogenolysis after the reduction of a nitro
-    // group or of an alkene, which are faster on palladium. It is an
-    // assumption, and it is not fitted.
     .reference_rate(HYDROGENOLYSIS)
-    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
-    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .hydrogenation()
     .conditions("MeOH, rt"),
     NamedReaction::new(
         "alkene hydrogenation",
         "[C:1]=[C:2]>>[C:1]-[C:2]",
         RateModel::Unscored,
     )
-    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
-    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .hydrogenation()
     .conditions("EtOH, rt"),
     NamedReaction::new(
         "alkene hydration",
@@ -1059,8 +1055,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[C:1]#[C:2]>>[C:1]-[C:2]",
         RateModel::Unscored,
     )
-    .needs(&[Need::Reductant(ReductantKind::Hydrogenation)])
-    .reagents(&[Reagent::drawn("H2", "[H][H]"), Reagent::material("Pd/C")])
+    .hydrogenation()
     .conditions("EtOH, rt"),
     NamedReaction::new(
         "Grignard carboxylation",
