@@ -489,9 +489,11 @@ impl QueryBuilder {
     ///
     /// # Errors
     ///
-    /// Returns [`QueryError::InvalidDoubleBond`] if one of the three bonds
-    /// is missing, and [`QueryError::DuplicateDoubleBond`] if the bond
-    /// already has a configuration.
+    /// Returns [`QueryError::UnknownAtom`] if one of the four atoms is not
+    /// in the query, [`QueryError::InvalidDoubleBond`] if one of the three
+    /// bonds is missing or `beside_a` is `b` or `beside_b` is `a`, and
+    /// [`QueryError::DuplicateDoubleBond`] if the bond already has a
+    /// configuration.
     pub fn set_double_bond(
         &mut self,
         (a, beside_a): (QueryAtomId, QueryAtomId),
