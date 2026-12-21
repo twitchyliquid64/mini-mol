@@ -449,10 +449,17 @@ impl Coverage {
     }
 }
 
-/// The result of one row of [`UNSELECTED`]: the names of the rules that
-/// cover it, the rank with the recorded reagents, and the best rank with
-/// the usual reagents of a rule.
-type Covered = (Vec<&'static str>, Option<usize>, Option<usize>);
+/// The result of one row of [`UNSELECTED`].
+struct Covered {
+    /// The names of the rules whose forward template gives the recorded
+    /// product.
+    rules: Vec<&'static str>,
+    /// The rank of the recorded product with the recorded reagents.
+    recorded: Option<usize>,
+    /// The best rank of the recorded product with the recorded reagents or
+    /// with the usual reagents of a rule.
+    usual: Option<usize>,
+}
 
 /// One reaction of a file of reactions that no rule selects, such as
 /// [`UNSELECTED`], that `mm-parse` reads.
@@ -559,24 +566,27 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
                     rank_with(row, &usual, named.needs_conditions, rules)
                 })
                 .min();
-            let names = covering.iter().map(|named| named.name).collect();
-            (names, recorded, recorded.into_iter().chain(usual).min())
+            Covered {
+                rules: covering.iter().map(|named| named.name).collect(),
+                recorded,
+                usual: recorded.into_iter().chain(usual).min(),
+            }
         })
         .collect();
     let count =
         |wanted: &dyn Fn(&Covered) -> bool| results.iter().filter(|result| wanted(result)).count();
     let found = Coverage {
         read: rows.len(),
-        covered: count(&|(names, _, _)| !names.is_empty()),
-        predicted: count(&|(_, recorded, _)| recorded.is_some()),
-        first: count(&|(_, recorded, _)| *recorded == Some(1)),
-        first_with_usual_reagents: count(&|(_, _, usual)| *usual == Some(1)),
-        first_three_with_usual_reagents: count(&|(_, _, usual)| usual.is_some_and(|r| r <= 3)),
+        covered: count(&|result| !result.rules.is_empty()),
+        predicted: count(&|result| result.recorded.is_some()),
+        first: count(&|result| result.recorded == Some(1)),
+        first_with_usual_reagents: count(&|result| result.usual == Some(1)),
+        first_three_with_usual_reagents: count(&|result| result.usual.is_some_and(|r| r <= 3)),
     };
     // The number of rows that each rule is the first to cover.
     let by_rule: BTreeMap<&str, usize> = results
         .iter()
-        .filter_map(|(names, _, _)| names.first())
+        .filter_map(|result| result.rules.first())
         .fold(BTreeMap::new(), |mut counts, name| {
             *counts.entry(*name).or_default() += 1;
             counts
@@ -587,42 +597,73 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
     assert_snapshot("uspto_coverage.txt", &found.text());
 }
 
-/// The class of the claim of a flask: its first prediction that is not an
-/// equilibrium, if the flask is not ambiguous.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Class {
+/// The claim of a flask ([`Predicted::claim`](mm_predict::Predicted::claim)):
+/// its first prediction that is not an equilibrium, if the flask is not
+/// ambiguous, compared with the recorded product.
+#[derive(Debug, Clone)]
+enum Claim {
     /// The flask has no prediction, only equilibria, or a first product
     /// with a share below `Share::AMBIGUOUS`.
     None,
     /// The first product is the recorded product.
-    Right,
+    Right(Prediction),
     /// The first product is not the recorded product, but a prediction of
     /// the flask with the main product of the first product added has it.
     /// The record is a longer reaction, and the first product is its first
     /// step.
-    FirstStep,
+    FirstStep(Prediction),
     /// The first product is not the recorded product, and is not a first
     /// step.
-    Wrong,
+    Wrong(Prediction),
 }
 
-/// The number of rows of each [`Class`] in a file of reactions that no rule
-/// selects. The flask has the recorded reagents only, no conditions, and
-/// the default options of `predict`. A claim is a row with a prediction.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Precision {
-    none: usize,
+impl Claim {
+    /// Returns the claimed prediction, or `None` for no claim.
+    fn prediction(&self) -> Option<&Prediction> {
+        match self {
+            Claim::None => None,
+            Claim::Right(first) | Claim::FirstStep(first) | Claim::Wrong(first) => Some(first),
+        }
+    }
+}
+
+/// The numbers of right claims, of first steps and of wrong claims.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct Claims {
     right: usize,
     first_step: usize,
     wrong: usize,
 }
 
-impl Precision {
+impl Claims {
+    /// Returns the counts with `claim` added. No claim adds nothing.
+    fn with(self, claim: &Claim) -> Claims {
+        match claim {
+            Claim::None => self,
+            Claim::Right(_) => Claims {
+                right: self.right + 1,
+                ..self
+            },
+            Claim::FirstStep(_) => Claims {
+                first_step: self.first_step + 1,
+                ..self
+            },
+            Claim::Wrong(_) => Claims {
+                wrong: self.wrong + 1,
+                ..self
+            },
+        }
+    }
+
+    /// Returns the number of claims.
+    fn total(self) -> usize {
+        self.right + self.first_step + self.wrong
+    }
+
     /// Returns the number of right claims divided by the number of claims.
     /// A first step is a right claim.
-    fn value(&self) -> f64 {
-        let right = self.right + self.first_step;
-        right as f64 / (right + self.wrong) as f64
+    fn precision(self) -> f64 {
+        (self.right + self.first_step) as f64 / self.total() as f64
     }
 }
 
@@ -633,25 +674,19 @@ impl Precision {
 /// reactions that did not shape them.
 const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
-/// The result of one row: its class, and the first prediction if there is
-/// one.
-type Classified = (Class, Option<Prediction>);
-
-/// Returns the class of the claim of `row`
-/// ([`Predicted::claim`](mm_predict::Predicted::claim)), and that
-/// prediction. An equilibrium and an ambiguous flask make no claim.
-fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Classified {
+/// Returns the claim of the flask of `row`. An equilibrium and an
+/// ambiguous flask make no claim.
+fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Claim {
     let flask = Flask::new(&row.molecules, &row.reagents);
     let first = predict(&flask, rules, PredictOptions::default())
         .claim()
         .cloned();
-    let class = match &first {
-        None => Class::None,
-        Some(first) if first.has_product(&row.product) => Class::Right,
-        Some(first) if is_first_step(row, first, rules) => Class::FirstStep,
-        Some(_) => Class::Wrong,
-    };
-    (class, first)
+    match first {
+        None => Claim::None,
+        Some(first) if first.has_product(&row.product) => Claim::Right(first),
+        Some(first) if is_first_step(row, &first, rules) => Claim::FirstStep(first),
+        Some(first) => Claim::Wrong(first),
+    }
 }
 
 /// Returns `true` if a prediction of the flask of `row`, with the main
@@ -667,10 +702,10 @@ fn is_first_step(row: &Unselected<'_>, first: &Prediction, rules: &RuleSet) -> b
         .any(|prediction| prediction.has_product(&row.product))
 }
 
-/// Returns the class of each of `rows` under `rules`. The rows are divided
+/// Returns the claim of each of `rows` under `rules`. The rows are divided
 /// among the threads of the machine, because a large file takes more than a
 /// minute on one thread.
-fn classify_all(rows: &[Unselected<'_>], rules: &RuleSet) -> Vec<Classified> {
+fn classify_all(rows: &[Unselected<'_>], rules: &RuleSet) -> Vec<Claim> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let chunk = rows.len().div_ceil(threads).max(1);
     std::thread::scope(|scope| {
@@ -692,70 +727,59 @@ fn classify_all(rows: &[Unselected<'_>], rules: &RuleSet) -> Vec<Classified> {
 }
 
 /// The rows of a file of reactions that no rule selects, each with its
-/// class.
+/// claim. The flask has the recorded reagents only, no conditions, and the
+/// default options of `predict`.
 struct Measured<'a> {
     /// The number of rows of the file, with the rows that `mm-parse` does
     /// not read.
     lines: usize,
     rows: Vec<Unselected<'a>>,
-    classes: Vec<Classified>,
+    claims: Vec<Claim>,
 }
 
 impl Measured<'_> {
-    /// Returns the classes of the rows of `table` under the standard rules.
+    /// Returns the claims of the rows of `table` under the standard rules.
     fn of(table: &str) -> Measured<'_> {
         let (rows, lines) = unselected(table);
-        let classes = classify_all(&rows, RuleSet::standard());
+        let claims = classify_all(&rows, RuleSet::standard());
         Measured {
             lines,
             rows,
-            classes,
+            claims,
         }
     }
 
-    /// Returns the number of rows of each class.
-    fn precision(&self) -> Precision {
-        let count = |wanted: Class| {
-            self.classes
-                .iter()
-                .filter(|(class, _)| *class == wanted)
-                .count()
-        };
-        Precision {
-            none: count(Class::None),
-            right: count(Class::Right),
-            first_step: count(Class::FirstStep),
-            wrong: count(Class::Wrong),
-        }
-    }
-
-    /// Returns the rule of each first prediction, with the number of right
-    /// claims, of first steps and of wrong claims, in the order of the rule
-    /// names.
-    fn by_rule(&self) -> Vec<(&'static str, usize, usize, usize)> {
-        self.classes
+    /// Returns the number of the rows with no claim.
+    fn none(&self) -> usize {
+        self.claims
             .iter()
-            .filter_map(|(class, first)| first.as_ref().map(|first| (*class, first.rule)))
-            .fold(BTreeMap::new(), |mut counts, (class, rule)| {
-                let entry: &mut (usize, usize, usize) = counts.entry(rule).or_default();
-                match class {
-                    Class::Right => entry.0 += 1,
-                    Class::FirstStep => entry.1 += 1,
-                    Class::Wrong => entry.2 += 1,
-                    Class::None => {}
-                }
+            .filter(|claim| matches!(claim, Claim::None))
+            .count()
+    }
+
+    /// Returns the counts of the claims.
+    fn claims(&self) -> Claims {
+        self.claims.iter().fold(Claims::default(), Claims::with)
+    }
+
+    /// Returns the counts of the claims of each rule, in the order of the
+    /// rule names.
+    fn by_rule(&self) -> BTreeMap<&'static str, Claims> {
+        self.claims
+            .iter()
+            .filter_map(|claim| claim.prediction().map(|first| (first.rule, claim)))
+            .fold(BTreeMap::new(), |mut counts, (rule, claim)| {
+                let entry: &mut Claims = counts.entry(rule).or_default();
+                *entry = entry.with(claim);
                 counts
             })
-            .into_iter()
-            .map(|(rule, (right, first_step, wrong))| (rule, right, first_step, wrong))
-            .collect()
     }
 
     /// Returns the text of the snapshot of the file `name`: the number of
-    /// rows of each class and the precision, `(right + first_step) /
-    /// claims`.
+    /// rows with no claim, the counts of the claims, and the precision,
+    /// `(right + first_step) / claims`.
     fn text(&self, name: &str) -> String {
-        let precision = self.precision();
+        let claims = self.claims();
         format!(
             "# The claims on {name}: {} rows, {} read. MM_BLESS=1 writes this file.\n\
              # Change it only in a commit that changes the predictions, and give\n\
@@ -763,11 +787,11 @@ impl Measured<'_> {
              none {}\nright {}\nfirst_step {}\nwrong {}\nprecision {:.3}\n",
             self.lines,
             self.rows.len(),
-            precision.none,
-            precision.right,
-            precision.first_step,
-            precision.wrong,
-            precision.value()
+            self.none(),
+            claims.right,
+            claims.first_step,
+            claims.wrong,
+            claims.precision()
         )
     }
 
@@ -775,13 +799,12 @@ impl Measured<'_> {
     /// with a blank line and a header first.
     fn rule_table(&self) -> String {
         std::iter::once("\nright\tfirst\twrong\trule\n".to_owned())
-            .chain(
-                self.by_rule()
-                    .iter()
-                    .map(|(rule, right, first_step, wrong)| {
-                        format!("{right}\t{first_step}\t{wrong}\t{rule}\n")
-                    }),
-            )
+            .chain(self.by_rule().iter().map(|(rule, claims)| {
+                format!(
+                    "{}\t{}\t{}\t{rule}\n",
+                    claims.right, claims.first_step, claims.wrong
+                )
+            }))
             .collect()
     }
 
@@ -790,9 +813,12 @@ impl Measured<'_> {
     fn print_wrong(&self) {
         self.rows
             .iter()
-            .zip(&self.classes)
-            .filter(|(_, (class, _))| *class == Class::Wrong)
-            .for_each(|(row, (_, first))| {
+            .zip(&self.claims)
+            .filter_map(|(row, claim)| match claim {
+                Claim::Wrong(first) => Some((row, first)),
+                _ => None,
+            })
+            .for_each(|(row, first)| {
                 let smiles = |list: &[CheckedMolecule]| {
                     list.iter()
                         .map(smiles::write_canonical)
@@ -805,7 +831,7 @@ impl Measured<'_> {
                     flat(&row.product),
                     smiles(&row.molecules),
                     smiles(&row.reagents),
-                    common::describe(first)
+                    common::describe([first])
                 );
             });
     }
@@ -867,24 +893,20 @@ fn is_straightforward(row: &Unselected<'_>) -> bool {
 /// claims, the number of right claims (with the first steps) and the
 /// precision. A claim is a row whose first product has a share of at least
 /// `least_share`.
-fn tradeoff_line(policy: &str, classes: &[&Classified], least_share: f64) -> String {
-    let claims: Vec<Class> = classes
+fn tradeoff_line(policy: &str, claims: &[&Claim], least_share: f64) -> String {
+    let counts = claims
         .iter()
-        .filter_map(|(class, first)| {
-            first
-                .as_ref()
-                .filter(|first| first.share.value() >= least_share)
-                .map(|_| *class)
+        .filter(|claim| {
+            claim
+                .prediction()
+                .is_some_and(|first| first.share.value() >= least_share)
         })
-        .collect();
-    let right = claims
-        .iter()
-        .filter(|class| matches!(class, Class::Right | Class::FirstStep))
-        .count();
+        .fold(Claims::default(), |counts, claim| counts.with(claim));
     format!(
-        "| {policy} | {} | {right} | {:.3} |",
-        claims.len(),
-        right as f64 / claims.len() as f64
+        "| {policy} | {} | {} | {:.3} |",
+        counts.total(),
+        counts.right + counts.first_step,
+        counts.precision()
     )
 }
 
@@ -902,13 +924,10 @@ fn the_tradeoff_of_precision_and_claims() {
     let precision_of: Vec<(&str, usize, f64)> = first
         .by_rule()
         .into_iter()
-        .map(|(rule, right, first_step, wrong)| {
-            let claims = right + first_step + wrong;
-            (rule, claims, (right + first_step) as f64 / claims as f64)
-        })
+        .map(|(rule, claims)| (rule, claims.total(), claims.precision()))
         .collect();
     let (rows, _) = unselected(HELDOUT);
-    let policies: Vec<(String, Vec<Classified>)> = [None]
+    let policies: Vec<(String, Vec<Claim>)> = [None]
         .into_iter()
         .chain(RULE_THRESHOLDS.map(Some))
         .map(|threshold| {
@@ -934,12 +953,12 @@ fn the_tradeoff_of_precision_and_claims() {
         println!("\n{title}\n");
         println!("| rules dropped | ambiguous below | claims | right | precision |");
         println!("|---|---|---|---|---|");
-        policies.iter().for_each(|(name, classes)| {
-            let kept: Vec<&Classified> = rows
+        policies.iter().for_each(|(name, claims)| {
+            let kept: Vec<&Claim> = rows
                 .iter()
-                .zip(classes)
+                .zip(claims)
                 .filter(|(row, _)| keep(row))
-                .map(|(_, classified)| classified)
+                .map(|(_, claim)| claim)
                 .collect();
             [None]
                 .into_iter()
@@ -981,8 +1000,8 @@ fn the_rows_with_no_claim() {
     measured
         .rows
         .iter()
-        .zip(&measured.classes)
-        .filter(|(_, (class, _))| *class == Class::None)
+        .zip(&measured.claims)
+        .filter(|(_, claim)| matches!(claim, Claim::None))
         .for_each(|(row, _)| {
             let flask = Flask::new(&row.molecules, &row.reagents);
             let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
