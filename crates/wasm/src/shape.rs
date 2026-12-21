@@ -11,7 +11,7 @@ use mm_parse::ccd::{self, CoordinateSet};
 use mm_sim::{PointCharges, Uff};
 use mm_space::{AllAtom, WATER, add_hydrogens, surface};
 
-use crate::Json;
+use crate::{Json, failure};
 
 /// The number of dots on the sphere of each atom, before the dots inside
 /// other atoms are removed.
@@ -43,12 +43,12 @@ const DEBYE: f64 = 4.803_204_27;
 ///
 /// ```
 /// let report = mm_wasm::shape("not a file").to_string();
-/// assert!(report.starts_with(r#"{"ok":false,"error":""#));
+/// assert!(report.starts_with(r#"{"ok":false,"error":{"message":""#));
 /// ```
 pub fn shape(input: &str) -> Json {
     match read(input) {
         Ok(shape) => shape,
-        Err(error) => Json::object([("ok", false.into()), ("error", error.into())]),
+        Err(error) => failure(None, &error),
     }
 }
 
@@ -255,14 +255,14 @@ mod tests {
     fn what_is_not_a_component_is_an_error() {
         assert_eq!(
             shape("").to_string(),
-            r#"{"ok":false,"error":"there is no component in this file"}"#
+            r#"{"ok":false,"error":{"message":"there is no component in this file"}}"#
         );
         let report = shape("data_nothing\n#\n").to_string();
         assert!(report.contains("no _chem_comp category"), "{report}");
         assert!(
             shape("CCO")
                 .to_string()
-                .starts_with(r#"{"ok":false,"error":""#)
+                .starts_with(r#"{"ok":false,"error":{"message":""#)
         );
     }
 }

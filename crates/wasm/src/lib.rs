@@ -265,10 +265,7 @@ pub unsafe extern "C" fn mm_fingerprint(ptr: *const u8, len: usize, kind: u32) -
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     let report = match fingerprint::kind_of(kind) {
         Some(kind) => fingerprint(&String::from_utf8_lossy(input), kind),
-        None => Json::object([
-            ("ok", false.into()),
-            ("error", format!("{kind} is not the code of a kind").into()),
-        ]),
+        None => failure(None, &format!("{kind} is not the code of a kind")),
     };
     leak(result(&report))
 }
@@ -888,6 +885,8 @@ fn leak(bytes: Vec<u8>) -> *mut u8 {
 
 #[cfg(test)]
 mod tests {
+    use mm_fingerprint::Kind;
+
     use super::*;
 
     #[test]
@@ -1130,6 +1129,43 @@ mod tests {
     fn mm_reagent_returns_the_same_json_as_reagent() {
         let input = "[Na+].[BH4-]";
         assert_eq!(call(mm_reagent, input), reagent(input).to_string());
+    }
+
+    #[test]
+    fn mm_fingerprint_reads_the_code_of_a_kind() {
+        let input = "CCO";
+        let with_code =
+            |code: u32| unsafe { read(mm_fingerprint(input.as_ptr(), input.len(), code)) };
+        Kind::ALL.iter().zip(0..).for_each(|(&kind, code)| {
+            assert_eq!(
+                with_code(code),
+                fingerprint::fingerprint(input, kind).to_string()
+            );
+        });
+        // A code that is too large gives an error with the layout of the
+        // other errors.
+        let code = u32::try_from(Kind::ALL.len()).unwrap();
+        assert_eq!(
+            with_code(code),
+            format!(r#"{{"ok":false,"error":{{"message":"{code} is not the code of a kind"}}}}"#)
+        );
+    }
+
+    #[test]
+    fn the_kinds_of_the_javascript_api_are_in_the_order_of_the_codes() {
+        let script = include_str!("../js/mini-mol.js");
+        let line = script
+            .lines()
+            .find(|line| line.starts_with("export const KINDS = "))
+            .unwrap();
+        let names: Vec<String> = Kind::ALL
+            .iter()
+            .map(|kind| format!("\"{}\"", kind.name()))
+            .collect();
+        assert_eq!(
+            line,
+            format!("export const KINDS = [{}];", names.join(", "))
+        );
     }
 
     #[test]

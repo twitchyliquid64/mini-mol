@@ -676,7 +676,7 @@ export class MiniMol {
       ? new SmartsError(report.input, report.error)
       : positioned
         ? new SmilesError(report.input, report.error)
-        : new Error(report.error.message ?? report.error);
+        : new Error(report.error.message);
     if (report.part !== undefined) error.part = report.part;
     return error;
   }
@@ -738,7 +738,7 @@ export class MiniMol {
     const report = this.#call("mm_fingerprint", input, code);
     if (!report.ok) {
       throw report.input === undefined
-        ? new Error(report.error)
+        ? new Error(report.error.message)
         : new SmilesError(report.input, report.error);
     }
     return report;
@@ -778,7 +778,7 @@ export class MiniMol {
   shape(cif) {
     const shape = this.#call("mm_shape", cif);
     if (!shape.ok) {
-      throw new ShapeError(shape.error);
+      throw new ShapeError(shape.error.message);
     }
     return shape;
   }
