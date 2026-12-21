@@ -1,8 +1,9 @@
 //! The coefficients of a reaction: the balancer, and the writers with
 //! coefficients.
 
+use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
 use mm_parse::smiles;
-use mm_rxn::{Coefficient, Reaction, Species};
+use mm_rxn::{BalanceError, Coefficient, Reaction, Species};
 
 /// Returns the reaction of the species with the SMILES `reactants` and
 /// `products`. Each SMILES is one species, also if it has several
@@ -18,14 +19,19 @@ fn reaction(reactants: &[&str], products: &[&str]) -> Reaction {
 }
 
 /// Returns the coefficients of the reactants and of the products of the
-/// balanced reaction, or `None` if the balancer finds none.
-fn balanced(reactants: &[&str], products: &[&str]) -> Option<(Vec<u32>, Vec<u32>)> {
+/// balanced reaction.
+///
+/// # Errors
+///
+/// Returns the [`BalanceError`] of the balancer if it finds no
+/// coefficients.
+fn balanced(reactants: &[&str], products: &[&str]) -> Result<(Vec<u32>, Vec<u32>), BalanceError> {
     let found = reaction(reactants, products).balanced()?;
     assert!(found.is_balanced());
     let coefficients = |species: &[Species]| -> Vec<u32> {
         species.iter().map(|s| s.coefficient().get()).collect()
     };
-    Some((
+    Ok((
         coefficients(found.reactants()),
         coefficients(found.products()),
     ))
@@ -35,7 +41,7 @@ fn balanced(reactants: &[&str], products: &[&str]) -> Option<(Vec<u32>, Vec<u32>
 fn the_combustion_of_methane() {
     assert_eq!(
         balanced(&["C", "O=O"], &["O=C=O", "O"]),
-        Some((vec![1, 2], vec![1, 2]))
+        Ok((vec![1, 2], vec![1, 2]))
     );
 }
 
@@ -43,7 +49,7 @@ fn the_combustion_of_methane() {
 fn the_combustion_of_propane() {
     assert_eq!(
         balanced(&["CCC", "O=O"], &["O=C=O", "O"]),
-        Some((vec![1, 5], vec![3, 4]))
+        Ok((vec![1, 5], vec![3, 4]))
     );
 }
 
@@ -51,7 +57,7 @@ fn the_combustion_of_propane() {
 fn the_combustion_of_glucose() {
     assert_eq!(
         balanced(&["OCC1OC(O)C(O)C(O)C1O", "O=O"], &["O=C=O", "O"]),
-        Some((vec![1, 6], vec![6, 6]))
+        Ok((vec![1, 6], vec![6, 6]))
     );
 }
 
@@ -59,7 +65,7 @@ fn the_combustion_of_glucose() {
 fn the_combustion_of_ethane_needs_a_factor_of_two() {
     assert_eq!(
         balanced(&["CC", "O=O"], &["O=C=O", "O"]),
-        Some((vec![2, 7], vec![4, 6]))
+        Ok((vec![2, 7], vec![4, 6]))
     );
 }
 
@@ -67,7 +73,7 @@ fn the_combustion_of_ethane_needs_a_factor_of_two() {
 fn aluminium_and_oxygen_give_aluminium_oxide() {
     assert_eq!(
         balanced(&["[Al]", "O=O"], &["[Al+3].[Al+3].[O-2].[O-2].[O-2]"]),
-        Some((vec![4, 3], vec![2]))
+        Ok((vec![4, 3], vec![2]))
     );
 }
 
@@ -79,7 +85,7 @@ fn lead_nitrate_and_potassium_iodide_give_lead_iodide() {
             &[&format!("[Pb+2].{nitrate}.{nitrate}"), "[K+].[I-]"],
             &["[Pb+2].[I-].[I-]", &format!("[K+].{nitrate}")]
         ),
-        Some((vec![1, 2], vec![1, 2]))
+        Ok((vec![1, 2], vec![1, 2]))
     );
 }
 
@@ -88,31 +94,70 @@ fn the_charge_is_conserved() {
     // The atoms balance with one silver ion. The charge needs two.
     assert_eq!(
         balanced(&["[Zn]", "[Ag+]"], &["[Zn+2]", "[Ag]"]),
-        Some((vec![1, 2], vec![1, 2]))
+        Ok((vec![1, 2], vec![1, 2]))
     );
 }
 
 #[test]
 fn a_reaction_that_loses_an_element_has_no_balance() {
-    assert_eq!(balanced(&["C", "O=O"], &["O"]), None);
+    assert_eq!(
+        balanced(&["C", "O=O"], &["O"]),
+        Err(BalanceError::NoBalance)
+    );
 }
 
 #[test]
 fn a_reaction_with_two_independent_solutions_has_no_balance() {
     // Carbon and oxygen give CO and CO₂ in any ratio.
-    assert_eq!(balanced(&["[C]", "O=O"], &["[C-]#[O+]", "O=C=O"]), None);
+    assert_eq!(
+        balanced(&["[C]", "O=O"], &["[C-]#[O+]", "O=C=O"]),
+        Err(BalanceError::NotUnique)
+    );
 }
 
 #[test]
 fn two_equal_species_in_one_role_have_no_unique_balance() {
-    assert_eq!(balanced(&["[H][H]", "[H][H]", "O=O"], &["O"]), None);
+    assert_eq!(
+        balanced(&["[H][H]", "[H][H]", "O=O"], &["O"]),
+        Err(BalanceError::NotUnique)
+    );
+    assert_eq!(
+        balanced(&["O"], &["[H][H]", "O=O", "O=O"]),
+        Err(BalanceError::NotUnique)
+    );
 }
 
 #[test]
 fn a_product_that_must_be_a_reactant_has_no_balance() {
     // The only solution has a negative coefficient for the oxygen.
-    assert_eq!(balanced(&["O"], &["[H][H]", "O=O", "O=O"]), None);
-    assert_eq!(balanced(&["[H][H]"], &["O", "O=O"]), None);
+    assert_eq!(
+        balanced(&["[H][H]"], &["O", "O=O"]),
+        Err(BalanceError::NoBalance)
+    );
+}
+
+#[test]
+fn a_species_with_a_wildcard_atom_has_no_balance() {
+    // The SMILES reader does not accept a wildcard atom, so the test
+    // builds the molecule.
+    let mut b = MoleculeBuilder::new();
+    let star = b.add_atom(Atom::wildcard());
+    let carbon = b.add_atom(Element::Carbon);
+    b.add_bond(star, carbon, BondOrder::Single).unwrap();
+    let wildcard = b.build(Hydrogens::Infer).unwrap().checked().unwrap();
+    let species = |input: &str| Species::unmapped(smiles::molecule(input).unwrap());
+    let found = Reaction::new(
+        vec![Species::unmapped(wildcard), species("O=O")],
+        Vec::new(),
+        vec![species("O=C=O"), species("O")],
+    )
+    .unwrap();
+    assert_eq!(found.balanced(), Err(BalanceError::Wildcard));
+}
+
+#[test]
+fn a_reaction_with_no_species_has_no_balance() {
+    assert_eq!(balanced(&[], &[]), Err(BalanceError::NoBalance));
 }
 
 #[test]

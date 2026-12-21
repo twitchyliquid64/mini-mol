@@ -65,7 +65,8 @@ pub(crate) fn distinct(ions: impl IntoIterator<Item = Ion>) -> Vec<Ion> {
 }
 
 /// Returns the balanced reaction of `reactants` to `products`, with the
-/// terms `terms`, or `None` if the species have no unique balance.
+/// terms `terms`, or `None` if the balancer finds no coefficients
+/// ([`mm_rxn::BalanceError`]).
 pub(crate) fn generated(
     reactants: &[&CheckedMolecule],
     products: impl IntoIterator<Item = CheckedMolecule>,
@@ -81,7 +82,10 @@ pub(crate) fn generated(
         products.into_iter().map(species).collect(),
     )
     .expect("a species with no atom maps has no duplicate map")
-    .balanced()?;
+    .balanced()
+    // A generator rule gives no prediction for species with no balance.
+    // The reason does not change the result.
+    .ok()?;
     Some(Generated { reaction, terms })
 }
 

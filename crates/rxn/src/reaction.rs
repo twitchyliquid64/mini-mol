@@ -5,8 +5,9 @@ use mm_core::{AtomId, AtomMap};
 use mm_parse::smiles::{self, ReactionSmiles, Smiles};
 use thiserror::Error;
 
+use crate::balance::{self, BalanceError};
 use crate::centre::{self, ReactionCentre};
-use crate::{Coefficient, MapNumber, Species, SpeciesError, balance};
+use crate::{Coefficient, MapNumber, Species, SpeciesError};
 
 /// The role of a species in a reaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -252,14 +253,8 @@ impl Reaction {
     /// that conserve each element and the charge. The present coefficients
     /// are not used. The agents do not change.
     ///
-    /// Returns `None` if no such coefficients exist, or if they are not
-    /// unique: more than one set of coefficients that are not multiples of
-    /// each other balances the reaction. Two equal species in one role make
-    /// the coefficients not unique. Also returns `None` if a species has a
-    /// wildcard atom.
-    ///
     /// ```
-    /// use mm_rxn::Reaction;
+    /// use mm_rxn::{BalanceError, Reaction};
     ///
     /// let propane = Reaction::parse("CCC.O=O>>O=C=O.O")?.balanced().unwrap();
     /// let coefficients = |species: &[mm_rxn::Species]| -> Vec<u32> {
@@ -268,10 +263,24 @@ impl Reaction {
     /// assert_eq!(coefficients(propane.reactants()), [1, 5]);
     /// assert_eq!(coefficients(propane.products()), [3, 4]);
     /// // Carbon and oxygen do not give water.
-    /// assert!(Reaction::parse("C.O=O>>O")?.balanced().is_none());
+    /// assert_eq!(
+    ///     Reaction::parse("C.O=O>>O")?.balanced(),
+    ///     Err(BalanceError::NoBalance)
+    /// );
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn balanced(&self) -> Option<Reaction> {
+    ///
+    /// # Errors
+    ///
+    /// - [`BalanceError::Wildcard`] if a reactant or a product has a
+    ///   wildcard atom.
+    /// - [`BalanceError::NoBalance`] if no positive coefficients conserve
+    ///   each element and the charge.
+    /// - [`BalanceError::NotUnique`] if the conservation of each element
+    ///   and of the charge does not fix the ratios of the coefficients.
+    ///   Two equal species in one role have this result.
+    /// - [`BalanceError::Overflow`] if a coefficient is too large.
+    pub fn balanced(&self) -> Result<Reaction, BalanceError> {
         let (reactants, products) = balance::coefficients(&self.reactants, &self.products)?;
         let with = |species: &[Species], coefficients: Vec<Coefficient>| -> Vec<Species> {
             species
@@ -280,7 +289,7 @@ impl Reaction {
                 .map(|(species, coefficient)| species.clone().with_coefficient(coefficient))
                 .collect()
         };
-        Some(Reaction {
+        Ok(Reaction {
             reactants: with(&self.reactants, reactants),
             agents: self.agents.clone(),
             products: with(&self.products, products),

@@ -51,6 +51,7 @@ pub mod search;
 mod species;
 pub mod transform;
 
+pub use balance::BalanceError;
 pub use centre::{BondChange, BondType, ReactionCentre};
 pub use edit::{EditError, delete_substructure, replace_substructure};
 pub use library::ReactionLibrary;

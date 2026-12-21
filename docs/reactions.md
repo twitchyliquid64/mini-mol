@@ -67,7 +67,9 @@ Other terms:
   the reaction with one species and the coefficient 2. The two are not
   equal as values. `Reaction::balanced` finds the smallest coefficients
   that conserve each element and the charge, with exact rational
-  arithmetic, and returns `None` if they are not unique.
+  arithmetic. It returns a `BalanceError` that states the reason if it
+  finds none: a wildcard atom, no balance, coefficients that are not
+  unique, or an overflow.
   `Reaction::is_balanced` checks the present coefficients.
 - **D5. Atom maps are beside the molecule.** A species holds a
   `Molecule` and an `AtomMap<Option<MapNumber>>`, as `Locants` does.

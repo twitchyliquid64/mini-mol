@@ -14,8 +14,35 @@
 use std::collections::BTreeSet;
 
 use mm_core::{Element, Formula};
+use thiserror::Error;
 
 use crate::{Coefficient, Species};
+
+/// The reason that [`Reaction::balanced`](crate::Reaction::balanced) finds
+/// no coefficients.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum BalanceError {
+    /// A reactant or a product has a wildcard atom. A wildcard atom has no
+    /// element, so the number of atoms of each element is not known.
+    #[error("a species has a wildcard atom")]
+    Wildcard,
+    /// No positive coefficients conserve each element and the charge. The
+    /// reaction loses or gains an element or charge, or a balance needs a
+    /// species on the other side of the reaction or without it.
+    #[error("no positive coefficients conserve each element and the charge")]
+    NoBalance,
+    /// The conservation of each element and of the charge does not fix the
+    /// ratios of the coefficients: the equations have two or more
+    /// independent solutions. Two equal species in one role have this
+    /// result. The balancer does not examine if a solution has only
+    /// positive coefficients.
+    #[error("the coefficients are not unique")]
+    NotUnique,
+    /// An integer of the calculation is too large for an `i128`, or a
+    /// coefficient is too large for a `u32`.
+    #[error("a coefficient is too large")]
+    Overflow,
+}
 
 /// A rational number in its lowest terms, with a positive denominator.
 ///
@@ -173,20 +200,28 @@ fn reduced(rows: Vec<Vec<Ratio>>, width: usize) -> Option<(Vec<Vec<Ratio>>, Vec<
 /// Returns the smallest positive integer coefficients of `reactants` and of
 /// `products` that conserve each element and the charge.
 ///
-/// Returns `None` if a species has a wildcard atom, if the null space of
-/// the matrix does not have the dimension 1, if a coefficient of its vector
-/// is not positive, or if an integer overflows.
+/// # Errors
+///
+/// - [`BalanceError::Wildcard`] if a species has a wildcard atom.
+/// - [`BalanceError::NoBalance`] if the null space of the matrix has the
+///   dimension 0, or if it has the dimension 1 and a coefficient of its
+///   vector is not positive.
+/// - [`BalanceError::NotUnique`] if the null space of the matrix has a
+///   dimension above 1.
+/// - [`BalanceError::Overflow`] if an integer overflows.
 pub(crate) fn coefficients(
     reactants: &[Species],
     products: &[Species],
-) -> Option<(Vec<Coefficient>, Vec<Coefficient>)> {
-    let columns = columns(reactants, products)?;
+) -> Result<(Vec<Coefficient>, Vec<Coefficient>), BalanceError> {
+    let columns = columns(reactants, products).ok_or(BalanceError::Wildcard)?;
     let width = columns.len();
-    let (rows, pivots) = reduced(matrix(&columns), width)?;
+    let (rows, pivots) = reduced(matrix(&columns), width).ok_or(BalanceError::Overflow)?;
     // The null space has one dimension for each column with no pivot.
     let mut free = (0..width).filter(|column| !pivots.contains(column));
-    let (Some(free), None) = (free.next(), free.next()) else {
-        return None;
+    let free = match (free.next(), free.next()) {
+        (None, _) => return Err(BalanceError::NoBalance),
+        (Some(_), Some(_)) => return Err(BalanceError::NotUnique),
+        (Some(free), None) => free,
     };
     // With the free coefficient set to 1, the row of each pivot gives the
     // coefficient of the column of the pivot.
@@ -197,31 +232,39 @@ pub(crate) fn coefficients(
                 .position(|&pivot| pivot == column)
                 .map_or(Some(Ratio::ONE), |row| Ratio::ZERO.minus(rows[row][free]))
         })
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>()
+        .ok_or(BalanceError::Overflow)?;
     if solution.iter().any(|value| value.numerator <= 0) {
-        return None;
+        return Err(BalanceError::NoBalance);
     }
-    let multiple = solution.iter().try_fold(1i128, |multiple, value| {
-        (multiple / gcd(multiple, value.denominator)).checked_mul(value.denominator)
-    })?;
+    let multiple = solution
+        .iter()
+        .try_fold(1i128, |multiple, value| {
+            (multiple / gcd(multiple, value.denominator)).checked_mul(value.denominator)
+        })
+        .ok_or(BalanceError::Overflow)?;
     let integers: Vec<i128> = solution
         .iter()
         .map(|value| (multiple / value.denominator).checked_mul(value.numerator))
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>()
+        .ok_or(BalanceError::Overflow)?;
     let divisor = integers
         .iter()
         .fold(0, |divisor, &value| gcd(divisor, value));
+    // Each integer is positive, so a coefficient is `None` only if it is
+    // too large for a `u32`.
     let mut found = integers.into_iter().map(|value| {
         u32::try_from(value / divisor)
             .ok()
             .and_then(Coefficient::new)
+            .ok_or(BalanceError::Overflow)
     });
     let of_reactants = found
         .by_ref()
         .take(reactants.len())
-        .collect::<Option<_>>()?;
-    let of_products = found.collect::<Option<_>>()?;
-    Some((of_reactants, of_products))
+        .collect::<Result<_, _>>()?;
+    let of_products = found.collect::<Result<_, _>>()?;
+    Ok((of_reactants, of_products))
 }
 
 /// Returns `true` if `reactants` and `products` have the same number of
