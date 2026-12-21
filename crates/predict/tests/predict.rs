@@ -117,9 +117,24 @@ fn equivalent_sites_have_a_statistical_term() {
     assert!((term.value - 2f64.log10()).abs() < 1e-12);
     // The substitution has one site, so it does not have the term.
     assert!(!factors(&found, "SN2 substitution").contains(&Factor::EquivalentSites));
-    // The two atoms of Br₂ are not two sites of a radical halogenation.
-    let found = run(&["CC", "BrBr"], &[]);
-    assert!(found.iter().all(|p| p.rule != "radical halogenation"));
+    // The two carbons of ethane are two sites of a radical halogenation.
+    // The two atoms of Br₂ are not, so the term is log₁₀ 2 and not log₁₀ 4.
+    let molecules = [molecule("CC"), molecule("BrBr")];
+    let flask = Flask::new(&molecules, []).meeting([Condition::Light]);
+    let options = PredictOptions {
+        min_share: Share::ZERO,
+    };
+    let found = predict(&flask, RuleSet::standard(), options).predictions;
+    let halogenation = found
+        .iter()
+        .find(|p| p.rule == "radical halogenation")
+        .expect("light starts the radical halogenation");
+    let term = halogenation
+        .terms
+        .iter()
+        .find(|term| term.factor == Factor::EquivalentSites)
+        .expect("the two carbons give the term");
+    assert!((term.value - 2f64.log10()).abs() < 1e-12);
 }
 
 #[test]

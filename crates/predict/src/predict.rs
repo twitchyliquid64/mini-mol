@@ -10,7 +10,7 @@ use mm_react::{
 };
 use mm_rxn::{Outcome, Reaction, Species};
 
-use crate::acid_base::{ACID_AND_CARBONATE, NEUTRALISATION};
+use crate::acid_base::{ACID_AND_CARBONATE, ACID_AND_SULFITE, NEUTRALISATION};
 use crate::named::IMINE_FORMATION;
 use crate::proton::PROTON_TRANSFER;
 use crate::rule::{Condition, Generator, Kinetics, Need, RateModel, Rule, Template};
@@ -124,9 +124,9 @@ pub struct Prediction {
 }
 
 /// The names of the rules whose reactions are equilibria and not products:
-/// the proton transfer, the neutralisation, an acid with a carbonate, and
-/// the imine formation. The first three move hydrogen ions, and a work-up
-/// reverses them. An imine forms reversibly, and a flask with an aldehyde
+/// the proton transfer, the neutralisation, an acid with a carbonate or a
+/// sulfite, and the imine formation. The acid-base rules move hydrogen
+/// ions, and a work-up reverses them. An imine forms reversibly, and a flask with an aldehyde
 /// and an amine is usually the first step of a longer reaction, such as a
 /// reductive amination. On the reactions of the patents, fewer than half
 /// of the imines that the model claimed were the recorded product.
@@ -135,6 +135,7 @@ pub const EQUILIBRIUM_RULES: &[&str] = &[
     PROTON_TRANSFER,
     NEUTRALISATION,
     ACID_AND_CARBONATE,
+    ACID_AND_SULFITE,
     IMINE_FORMATION,
 ];
 

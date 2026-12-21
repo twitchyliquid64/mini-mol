@@ -67,12 +67,15 @@ pub(crate) const NEUTRALISATION: &str = "neutralisation";
 /// The name of the rule of an acid and a carbonate or a hydrogen carbonate.
 pub(crate) const ACID_AND_CARBONATE: &str = "acid and carbonate";
 
+/// The name of the rule of an acid and a sulfite.
+pub(crate) const ACID_AND_SULFITE: &str = "acid and sulfite";
+
 /// Returns the acid-base rules.
 pub(crate) fn rules() -> impl Iterator<Item = Rule> {
     [
         Generator::new(NEUTRALISATION, Requirements::none(), neutralisation),
         Generator::new(ACID_AND_CARBONATE, Requirements::none(), acid_and_carbonate),
-        Generator::new("acid and sulfite", Requirements::none(), acid_and_sulfite),
+        Generator::new(ACID_AND_SULFITE, Requirements::none(), acid_and_sulfite),
     ]
     .into_iter()
     .map(Rule::from)
