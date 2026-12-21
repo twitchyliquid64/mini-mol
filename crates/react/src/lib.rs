@@ -166,6 +166,7 @@ pub use reagent::{
 };
 pub use redox::{Metal, Potential, WaterReaction, halogen_potential};
 pub use solubility::{
-    INSOLUBLE_BELOW, Solubility, SolubilityProduct, formula_unit, is_always_soluble, solubility,
+    FormulaUnit, INSOLUBLE_BELOW, Solubility, SolubilityProduct, formula_unit, is_always_soluble,
+    solubility,
 };
 pub use symmetry::distinct;

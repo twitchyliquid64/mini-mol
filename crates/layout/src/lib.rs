@@ -286,18 +286,28 @@ pub struct Coordinates {
     bonds: usize,
 }
 
+/// The numbers of atoms and bonds of a molecule, or of the molecule that a
+/// set of coordinates was made for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Size {
+    /// The number of atoms.
+    pub atoms: usize,
+    /// The number of bonds.
+    pub bonds: usize,
+}
+
 /// The error returned when coordinates are combined with a molecule that
 /// has a different number of atoms or bonds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error(
     "coordinates for {} atoms and {} bonds do not fit a molecule of {} atoms and {} bonds",
-    coordinates.0, coordinates.1, molecule.0, molecule.1
+    coordinates.atoms, coordinates.bonds, molecule.atoms, molecule.bonds
 )]
 pub struct NotForThisMolecule {
-    /// The numbers of atoms and bonds that the coordinates were made for.
-    pub coordinates: (usize, usize),
-    /// The numbers of atoms and bonds in the molecule.
-    pub molecule: (usize, usize),
+    /// The size of the molecule that the coordinates were made for.
+    pub coordinates: Size,
+    /// The size of the molecule.
+    pub molecule: Size,
 }
 
 impl Coordinates {
@@ -310,8 +320,14 @@ impl Coordinates {
     pub fn for_molecule(self, molecule: &Molecule) -> Result<Layout<'_>, NotForThisMolecule> {
         if !self.fits(molecule) {
             return Err(NotForThisMolecule {
-                coordinates: (self.points.len(), self.bonds),
-                molecule: (molecule.len(), molecule.bonds().len()),
+                coordinates: Size {
+                    atoms: self.points.len(),
+                    bonds: self.bonds,
+                },
+                molecule: Size {
+                    atoms: molecule.len(),
+                    bonds: molecule.bonds().len(),
+                },
             });
         }
         Ok(Layout {

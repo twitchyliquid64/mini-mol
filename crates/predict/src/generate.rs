@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use mm_core::{CheckedMolecule, Hydrogens, MoleculeBuilder};
 use mm_parse::smiles;
-use mm_react::{Ion, Particle, formula_unit, particles};
+use mm_react::{FormulaUnit, Ion, Particle, formula_unit, particles};
 use mm_rxn::{Reaction, Species};
 
 use crate::predict::Flask;
@@ -118,7 +118,7 @@ pub(crate) fn combined(parts: impl IntoIterator<Item = CheckedMolecule>) -> Chec
 /// Returns one formula unit of the salt of `cation` and `anion` as one
 /// molecule: the smallest numbers of the two ions that have no net charge.
 pub(crate) fn salt(cation: Ion, anion: Ion) -> CheckedMolecule {
-    let (cations, anions) = formula_unit(cation, anion);
+    let FormulaUnit { cations, anions } = formula_unit(cation, anion);
     combined(
         std::iter::repeat_n(cation.molecule(), usize::from(cations))
             .chain(std::iter::repeat_n(anion.molecule(), usize::from(anions))),

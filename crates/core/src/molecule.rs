@@ -443,7 +443,7 @@ impl MoleculeBuilder {
             .filter(|bond| {
                 self.bonds[*bond].order == BondOrder::Double && !self.open.contains(bond)
             })
-            .ok_or(StereoError::NotADoubleBond(a, b))?;
+            .ok_or(StereoError::NotADoubleBond { a, b })?;
         self.bonds[bond].stereo =
             Some(self.bond_stereo(bond, (a, beside_a), (b, beside_b), geometry)?);
         Ok(())
@@ -468,7 +468,7 @@ impl MoleculeBuilder {
                 .filter(|&n| n != other)
                 .collect();
             if !off.contains(&beside) {
-                return Err(StereoError::NotASubstituent(beside, end));
+                return Err(StereoError::NotASubstituent { atom: beside, end });
             }
             if off.len() > 2 {
                 return Err(StereoError::NotPlanar(end));
@@ -1871,15 +1871,15 @@ mod tests {
         let (mut b, [cl, c1, br, c2, f]) = haloethene();
         assert_eq!(
             b.set_bond_stereo((cl, c1), (c1, br), Geometry::Cis),
-            Err(StereoError::NotADoubleBond(cl, c1))
+            Err(StereoError::NotADoubleBond { a: cl, b: c1 })
         );
         assert_eq!(
             b.set_bond_stereo((c1, c2), (c2, f), Geometry::Cis),
-            Err(StereoError::NotASubstituent(c2, c1))
+            Err(StereoError::NotASubstituent { atom: c2, end: c1 })
         );
         assert_eq!(
             b.set_bond_stereo((c1, f), (c2, f), Geometry::Cis),
-            Err(StereoError::NotASubstituent(f, c1))
+            Err(StereoError::NotASubstituent { atom: f, end: c1 })
         );
     }
 

@@ -148,8 +148,13 @@ pub enum ErrorKind {
         columns: usize,
         values: usize,
     },
-    #[error("loop mixes categories {0} and {1}")]
-    MixedLoop(String, String),
+    #[error("loop mixes categories {category} and {other}")]
+    MixedLoop {
+        /// The category of the first tag of the loop.
+        category: String,
+        /// The category of a later tag of the loop.
+        other: String,
+    },
     #[error("{0} is given more than once")]
     Duplicate(String),
 }
@@ -366,7 +371,10 @@ fn build_block<'a>(
                 for tag in &tags {
                     let (other, column) = split_tag(tag);
                     if other != category {
-                        let kind = ErrorKind::MixedLoop(category.into(), other.into());
+                        let kind = ErrorKind::MixedLoop {
+                            category: category.into(),
+                            other: other.into(),
+                        };
                         return Err(error_at(input, at, kind));
                     }
                     if columns.contains(&column) {
@@ -553,7 +561,13 @@ mod tests {
         );
 
         let err = parse("data_X\nloop_\n_t.a\n_u.b\n").unwrap_err();
-        assert_eq!(err.kind, ErrorKind::MixedLoop("t".into(), "u".into()));
+        assert_eq!(
+            err.kind,
+            ErrorKind::MixedLoop {
+                category: "t".into(),
+                other: "u".into()
+            }
+        );
     }
 
     #[test]

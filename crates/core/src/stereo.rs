@@ -201,10 +201,20 @@ pub enum StereoError {
     UnknownAtom(AtomId),
     #[error("the neighbours given for atom {0} are not its four neighbours")]
     NotTheNeighbours(AtomId),
-    #[error("atoms {0} and {1} are not joined by a double bond")]
-    NotADoubleBond(AtomId, AtomId),
-    #[error("atom {0} is not a neighbour of atom {1} off the double bond")]
-    NotASubstituent(AtomId, AtomId),
+    #[error("atoms {a} and {b} are not joined by a double bond")]
+    NotADoubleBond {
+        /// One end of the bond.
+        a: AtomId,
+        /// The other end of the bond.
+        b: AtomId,
+    },
+    #[error("atom {atom} is not a neighbour of atom {end} off the double bond")]
+    NotASubstituent {
+        /// The atom that was given as a neighbour.
+        atom: AtomId,
+        /// The end of the double bond.
+        end: AtomId,
+    },
     #[error("atom {0} has too many neighbours to be the end of a planar double bond")]
     NotPlanar(AtomId),
 }

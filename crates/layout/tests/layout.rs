@@ -3,7 +3,7 @@
 //! geometry is drawn correctly.
 
 use mm_core::{Geometry, Molecule};
-use mm_layout::{Layout, Point, layout};
+use mm_layout::{Layout, Point, Size, layout};
 
 /// Molecules with no bridged rings, which should lay out cleanly.
 const PLAIN: &[&str] = &[
@@ -343,7 +343,8 @@ fn layout_coordinates_can_be_stored_apart_and_reattached() {
     // For a molecule that they do not fit, they return an error.
     let butane = mm_parse::smiles::molecule("CCCC").unwrap();
     let refused = coordinates.for_molecule(&butane).unwrap_err();
-    assert_eq!((refused.coordinates, refused.molecule), ((3, 2), (4, 3)));
+    assert_eq!(refused.coordinates, Size { atoms: 3, bonds: 2 });
+    assert_eq!(refused.molecule, Size { atoms: 4, bonds: 3 });
     assert_eq!(
         refused.to_string(),
         "coordinates for 3 atoms and 2 bonds do not fit a molecule of 4 atoms and 3 bonds"

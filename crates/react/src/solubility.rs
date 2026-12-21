@@ -55,7 +55,7 @@ impl SolubilityProduct {
             .iter()
             .find(|row| row.0 == element && row.1 == charge.get() && same_anion(row.2))
             .map(|&(_, _, _, value, source)| {
-                let (cations, anions) = formula_unit(cation, anion);
+                let FormulaUnit { cations, anions } = formula_unit(cation, anion);
                 SolubilityProduct {
                     value,
                     cations,
@@ -85,9 +85,20 @@ impl SolubilityProduct {
     }
 }
 
+/// The numbers of the cations and of the anions in one formula unit of a
+/// salt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FormulaUnit {
+    /// The number of cations.
+    pub cations: u8,
+    /// The number of anions.
+    pub anions: u8,
+}
+
 /// Returns the numbers of `cation` and of `anion` in one formula unit of
-/// their salt: the smallest numbers with no net charge.
-pub fn formula_unit(cation: Ion, anion: Ion) -> (u8, u8) {
+/// their salt: the smallest numbers with no net charge. Only the sizes of
+/// the charges are used, so the signs are not checked.
+pub fn formula_unit(cation: Ion, anion: Ion) -> FormulaUnit {
     fn gcd(a: u8, b: u8) -> u8 {
         if b == 0 { a } else { gcd(b, a % b) }
     }
@@ -96,7 +107,10 @@ pub fn formula_unit(cation: Ion, anion: Ion) -> (u8, u8) {
         anion.charge().unsigned_abs(),
     );
     let divisor = gcd(positive, negative);
-    (negative / divisor, positive / divisor)
+    FormulaUnit {
+        cations: negative / divisor,
+        anions: positive / divisor,
+    }
 }
 
 /// Whether a salt dissolves in water.

@@ -3,7 +3,7 @@
 
 use mm_core::Element;
 use mm_react::{
-    INSOLUBLE_BELOW, Ion, PolyatomicIon, Solubility, SolubilityProduct, formula_unit,
+    FormulaUnit, INSOLUBLE_BELOW, Ion, PolyatomicIon, Solubility, SolubilityProduct, formula_unit,
     is_always_soluble, solubility,
 };
 
@@ -106,7 +106,13 @@ fn two_ions_of_the_same_sign_have_no_answer() {
 fn the_molar_solubility_uses_the_formula_unit() {
     let lead = cation(Element::Lead, 2);
     let iodide = halide(Element::Iodine);
-    assert_eq!(formula_unit(lead, iodide), (1, 2));
+    assert_eq!(
+        formula_unit(lead, iodide),
+        FormulaUnit {
+            cations: 1,
+            anions: 2
+        }
+    );
     let product = SolubilityProduct::of(lead, iodide).unwrap();
     // Ksp = s (2 s)² = 4 s³.
     let expected = (product.value() / 4.0).cbrt();
@@ -118,11 +124,26 @@ fn the_molar_solubility_uses_the_formula_unit() {
 #[test]
 fn the_formula_unit_has_the_smallest_numbers() {
     let phosphate = polyatomic(PolyatomicIon::Phosphate);
-    assert_eq!(formula_unit(cation(Element::Calcium, 2), phosphate), (3, 2));
+    assert_eq!(
+        formula_unit(cation(Element::Calcium, 2), phosphate),
+        FormulaUnit {
+            cations: 3,
+            anions: 2
+        }
+    );
     assert_eq!(
         formula_unit(cation(Element::Aluminium, 3), phosphate),
-        (1, 1)
+        FormulaUnit {
+            cations: 1,
+            anions: 1
+        }
     );
     let sulfate = polyatomic(PolyatomicIon::Sulfate);
-    assert_eq!(formula_unit(cation(Element::Barium, 2), sulfate), (1, 1));
+    assert_eq!(
+        formula_unit(cation(Element::Barium, 2), sulfate),
+        FormulaUnit {
+            cations: 1,
+            anions: 1
+        }
+    );
 }
