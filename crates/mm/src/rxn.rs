@@ -8,8 +8,8 @@ use clap::{Args, Subcommand};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
-    Condition, Course, CourseOptions, Equation, Flask, Mixture, NAMED_REACTIONS, NEGLIGIBLE,
-    NamedReaction, NamedSteps, PredictOptions, Predicted, PredictedCost, Prediction, RuleSet,
+    Condition, Course, CourseOptions, Equation, Flask, Mixture, NAMED_REACTIONS, NamedReaction,
+    NamedSteps, PredictOptions, Predicted, PredictedCost, Prediction, RoundPrediction, RuleSet,
     Share, course, predict, split_amount,
 };
 use mm_rxn::{
@@ -356,13 +356,9 @@ fn describe_course(found: &Course) -> String {
         .enumerate()
         .map(|(index, round)| {
             let lines: String = round
-                .predicted
-                .predictions
-                .iter()
-                .zip(&round.extents)
-                .filter(|&(_, &extent)| extent > NEGLIGIBLE)
+                .predictions_that_run()
                 .enumerate()
-                .map(|(number, (prediction, extent))| {
+                .map(|(number, RoundPrediction { prediction, extent })| {
                     format!(
                         "{}  {:.3}  {}  extent {extent:.3}\n     equation: {}\n",
                         number + 1,

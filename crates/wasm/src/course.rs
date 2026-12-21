@@ -5,8 +5,7 @@ use mm_core::CheckedMolecule;
 use mm_draw::SvgStyle;
 use mm_parse::smiles;
 use mm_predict::{
-    Amount, Condition, CourseOptions, Flask, Mixture, NEGLIGIBLE, RuleSet, State, course,
-    split_amount,
+    Amount, Condition, CourseOptions, Flask, Mixture, RuleSet, State, course, split_amount,
 };
 
 use crate::Json;
@@ -43,7 +42,7 @@ fn amount_lines(input: &str) -> Result<Vec<(CheckedMolecule, Amount)>, Json> {
 ///
 /// The return value is a JSON object. If `ok` is `true`, `rounds` lists
 /// each round. A round has `predictions`: each prediction of the round
-/// with an extent above [`NEGLIGIBLE`], with the members that
+/// with an extent above [`mm_predict::NEGLIGIBLE`], with the members that
 /// [`prediction`](crate::prediction) gives and `extent`, the number of
 /// moles of the reaction that runs. `contents` lists the contents at the
 /// end, the largest amount first: the canonical `smiles`, the `amount` in
@@ -86,17 +85,11 @@ pub fn flask_course(
         ..SvgStyle::default()
     };
     let rounds = found.rounds.iter().map(|round| {
-        let predictions = round
-            .predicted
-            .predictions
-            .iter()
-            .zip(&round.extents)
-            .filter(|&(_, &extent)| extent > NEGLIGIBLE)
-            .map(|(prediction, &extent)| {
-                let mut report = prediction_json(prediction, &style);
-                report.push("extent", extent);
-                report
-            });
+        let predictions = round.predictions_that_run().map(|found| {
+            let mut report = prediction_json(&found.prediction, &style);
+            report.push("extent", found.extent);
+            report
+        });
         Json::object([("predictions", Json::array(predictions))])
     });
     let contents = found.contents.iter().map(|content| {

@@ -9,8 +9,7 @@ use common::{conditions, molecule};
 use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
 use mm_predict::{
-    Amount, Course, CourseOptions, Equation, Flask, Mixture, NEGLIGIBLE, Place, RuleSet, State,
-    course,
+    Amount, Course, CourseOptions, Equation, Flask, Mixture, Place, Round, RuleSet, State, course,
 };
 
 const CASES: &str = include_str!("data/course.tsv");
@@ -152,16 +151,11 @@ fn elements<'a>(
 /// Returns `true` if each prediction that runs in `found` is a balanced
 /// equation.
 fn only_balanced(found: &Course) -> bool {
-    found.rounds.iter().all(|round| {
-        round
-            .predicted
-            .predictions
-            .iter()
-            .zip(&round.extents)
-            .all(|(prediction, &extent)| {
-                extent <= NEGLIGIBLE || prediction.equation == Equation::Balanced
-            })
-    })
+    found
+        .rounds
+        .iter()
+        .flat_map(Round::predictions_that_run)
+        .all(|found| found.prediction.equation == Equation::Balanced)
 }
 
 #[test]
@@ -240,16 +234,11 @@ fn each_extent_is_the_share_times_the_extent_of_its_competition() {
     ]);
     let first = &found.rounds[0];
     // The zinc is used up: 1 mol divides by the shares.
-    let total: f64 = first.extents.iter().sum();
-    assert!((total - 1.0).abs() < 1e-9, "{:?}", first.extents);
-    first
-        .predicted
-        .predictions
-        .iter()
-        .zip(&first.extents)
-        .for_each(|(prediction, extent)| {
-            assert!((extent - prediction.share.value()).abs() < 1e-9);
-        });
+    let total: f64 = first.predictions.iter().map(|found| found.extent).sum();
+    assert!((total - 1.0).abs() < 1e-9, "{total}");
+    first.predictions.iter().for_each(|found| {
+        assert!((found.extent - found.prediction.share.value()).abs() < 1e-9);
+    });
 }
 
 #[test]
@@ -305,7 +294,7 @@ fn a_rule_that_needs_heat_runs_in_a_heated_course_only() {
     let rules: Vec<&str> = hot
         .rounds
         .iter()
-        .map(|round| round.predicted.predictions[0].rule)
+        .map(|round| round.predictions[0].prediction.rule)
         .collect();
     // Round 1 gives Mg²⁺ and hydroxide ions in water. They form solid
     // Mg(OH)₂ in round 2.

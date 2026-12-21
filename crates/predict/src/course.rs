@@ -10,7 +10,9 @@ use mm_react::Conditions;
 use thiserror::Error;
 
 use crate::equilibrium;
-use crate::predict::{Flask, PredictOptions, Predicted, Prediction, predict};
+use crate::predict::{
+    Competition, Flask, PredictOptions, Predicted, Prediction, ReactantReagent, UnmetRule, predict,
+};
 use crate::rules::RuleSet;
 use crate::score::Factor;
 use crate::share::Share;
@@ -159,18 +161,49 @@ impl Default for CourseOptions {
     }
 }
 
-/// One round of a course: the predictions of the mixture and the extent
-/// of each.
+/// One round of a course: the result of [`predict`] on the mixture at the
+/// start of the round, with no smallest share, and the extent of each
+/// prediction.
+///
+/// The fields are the fields of [`Predicted`], but each prediction has its
+/// extent.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Round {
-    /// The result of [`predict`] on the mixture at the start of the round,
-    /// with no smallest share. The indices of its competitions are indices
-    /// in the mixture at the start of the round.
-    pub predicted: Predicted,
-    /// The number of times that each prediction runs, in moles:
-    /// `extents[k]` is shareₖ × ξ for `predicted.predictions[k]`, or 0 for
-    /// a fast equilibrium.
-    pub extents: Vec<f64>,
+    /// Each prediction with its extent, in the order of
+    /// [`Predicted::predictions`].
+    pub predictions: Vec<RoundPrediction>,
+    /// The competitions of the predictions
+    /// ([`Predicted::competitions`]). The indices of their molecules are
+    /// indices in the mixture at the start of the round.
+    pub competitions: Vec<Competition>,
+    /// The rules that did not run ([`Predicted::unmet`]).
+    pub unmet: Vec<UnmetRule>,
+    /// The indices in [`Mixture::reagents`] of the reagents with no role
+    /// ([`Predicted::inert_reagents`]).
+    pub inert_reagents: Vec<usize>,
+    /// The reagents that a rule consumes as a reactant
+    /// ([`Predicted::reactant_reagents`]).
+    pub reactant_reagents: Vec<ReactantReagent>,
+}
+
+impl Round {
+    /// Returns the predictions that run: the predictions with an extent
+    /// above [`NEGLIGIBLE`], in their order.
+    pub fn predictions_that_run(&self) -> impl Iterator<Item = &RoundPrediction> {
+        self.predictions
+            .iter()
+            .filter(|prediction| prediction.extent > NEGLIGIBLE)
+    }
+}
+
+/// A prediction of a [`Round`] with its extent.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoundPrediction {
+    /// The prediction.
+    pub prediction: Prediction,
+    /// The number of times that the prediction runs in the round, in
+    /// moles: share × ξ, or 0 for a fast equilibrium.
+    pub extent: f64,
 }
 
 /// A molecule at the end of a course, with its amount.
@@ -332,7 +365,7 @@ pub fn course(mixture: &Mixture, rules: &RuleSet, options: CourseOptions) -> Cou
     // A loop: each round changes the mixture that the next round reads.
     let complete = loop {
         let (round, next, gone) = self::round(&present, mixture, rules);
-        if round.extents.iter().all(|&extent| extent <= NEGLIGIBLE) {
+        if round.predictions_that_run().next().is_none() {
             break true;
         }
         if rounds.len() == options.max_rounds {
@@ -453,7 +486,26 @@ fn round(
     .into_iter()
     .filter(|&(_, amount)| amount >= NEGLIGIBLE)
     .collect();
-    (Round { predicted, extents }, next, merged(gases))
+    let Predicted {
+        predictions,
+        competitions,
+        unmet,
+        inert_reagents,
+        reactant_reagents,
+    } = predicted;
+    let round = Round {
+        // `limited_extents` returns one extent for each prediction.
+        predictions: predictions
+            .into_iter()
+            .zip(extents)
+            .map(|(prediction, extent)| RoundPrediction { prediction, extent })
+            .collect(),
+        competitions,
+        unmet,
+        inert_reagents,
+        reactant_reagents,
+    };
+    (round, next, merged(gases))
 }
 
 /// Returns the extent of each competition of `predicted`, with no
@@ -667,7 +719,8 @@ mod tests {
         let present = dissolved([(read("[Na+].[OH-]"), 1.0), (read("Cl"), 2.0)]);
         let (round, next, gone) = round(&present, &Mixture::default(), RuleSet::standard());
         assert!(gone.is_empty());
-        assert!((round.extents[0] - 1.0).abs() < 1e-9, "{:?}", round.extents);
+        let extent = round.predictions[0].extent;
+        assert!((extent - 1.0).abs() < 1e-9, "{extent}");
         let amount = |input: &str| {
             next.iter()
                 .find(|(molecule, _)| molecule.is_same_molecule(&read(input)))
@@ -698,7 +751,7 @@ mod tests {
     fn a_mixture_with_no_reaction_has_one_round_with_no_extent() {
         let present = [(read("CCC"), 1.0)];
         let (round, next, _) = round(&present, &Mixture::default(), RuleSet::standard());
-        assert!(round.extents.is_empty());
+        assert!(round.predictions.is_empty());
         assert_eq!(next.len(), 1);
     }
 }
