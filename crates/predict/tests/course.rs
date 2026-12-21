@@ -9,7 +9,8 @@ use common::{conditions, molecule};
 use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
 use mm_predict::{
-    Amount, Course, CourseOptions, Equation, Flask, Mixture, NEGLIGIBLE, RuleSet, State, course,
+    Amount, Course, CourseOptions, Equation, Flask, Mixture, NEGLIGIBLE, Place, RuleSet, State,
+    course,
 };
 
 const CASES: &str = include_str!("data/course.tsv");
@@ -64,11 +65,11 @@ fn found_contents(found: &Course) -> Vec<(Key, f64)> {
         .iter()
         .filter(|content| content.amount.value() >= TOLERANCE)
         .map(|content| {
-            let state = content.state.map_or("?", State::symbol).to_owned();
+            let state = content.state().map_or("?", State::symbol).to_owned();
             let key = (
                 smiles::write_canonical(&content.molecule),
                 state,
-                content.left,
+                content.has_left(),
             );
             (key, content.amount.value())
         })
@@ -262,7 +263,7 @@ fn a_gas_that_the_user_gives_stays_in_the_flask() {
         .iter()
         .find(|content| content.molecule.is_same_molecule(&oxygen))
         .unwrap();
-    assert!(!left.left);
+    assert!(!left.has_left());
 }
 
 #[test]
@@ -396,6 +397,7 @@ fn an_alkene_that_is_a_gas_leaves_and_the_dehydration_is_complete() {
                 .is_same_molecule(&smiles::molecule("C=C").unwrap())
         })
         .expect("the ethene is in the contents");
-    assert!(ethene.left);
+    assert_eq!(ethene.place, Place::LeftFlask);
+    assert_eq!(ethene.state(), Some(State::Gas));
     assert!((ethene.amount.value() - 1.0).abs() < TOLERANCE);
 }

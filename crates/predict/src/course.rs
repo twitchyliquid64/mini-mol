@@ -180,11 +180,34 @@ pub struct Content {
     pub molecule: CheckedMolecule,
     /// The amount in moles.
     pub amount: Amount,
-    /// The state of the molecule ([`State::of`]), or `None` if the model
-    /// does not know it.
-    pub state: Option<State>,
-    /// `true` for a gas that formed and left the flask.
-    pub left: bool,
+    /// Where the molecule is at the end of the course.
+    pub place: Place,
+}
+
+/// The place of a molecule at the end of a course.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// The molecule is in the flask. The value is its state
+    /// ([`State::of`]), or `None` if the model does not know it.
+    InFlask(Option<State>),
+    /// The molecule is a gas that formed and left the flask.
+    LeftFlask,
+}
+
+impl Content {
+    /// Returns the state of the molecule, or `None` if the model does not
+    /// know it. A molecule that left the flask is a gas.
+    pub fn state(&self) -> Option<State> {
+        match self.place {
+            Place::InFlask(state) => state,
+            Place::LeftFlask => Some(State::Gas),
+        }
+    }
+
+    /// Returns `true` for a gas that formed and left the flask.
+    pub fn has_left(&self) -> bool {
+        self.place == Place::LeftFlask
+    }
 }
 
 /// The result of [`course`]: the rounds and the contents at the end.
@@ -194,8 +217,8 @@ pub struct Course {
     /// [`NEGLIGIBLE`], in order.
     pub rounds: Vec<Round>,
     /// The contents at the end, the largest amount first, then in order of
-    /// canonical SMILES. A gas that left the flask is included, with
-    /// [`Content::left`] set.
+    /// canonical SMILES. A gas that left the flask is included, with the
+    /// place [`Place::LeftFlask`].
     pub contents: Vec<Content>,
     /// `false` if the course stopped at [`CourseOptions::max_rounds`] and
     /// a further round still has a reaction.
@@ -321,14 +344,17 @@ pub fn course(mixture: &Mixture, rules: &RuleSet, options: CourseOptions) -> Cou
     };
     let mut contents: Vec<Content> = present
         .into_iter()
-        .map(|portion| (portion, false))
-        .chain(escaped.into_iter().map(|portion| (portion, true)))
-        .filter(|((_, amount), _)| *amount >= NEGLIGIBLE)
-        .map(|((molecule, amount), left)| Content {
-            state: State::of(&molecule),
+        .map(|(molecule, amount)| (Place::InFlask(State::of(&molecule)), molecule, amount))
+        .chain(
+            escaped
+                .into_iter()
+                .map(|(molecule, amount)| (Place::LeftFlask, molecule, amount)),
+        )
+        .filter(|(_, _, amount)| *amount >= NEGLIGIBLE)
+        .map(|(place, molecule, amount)| Content {
             amount: Amount::new(amount).expect("an amount of the course is finite and positive"),
             molecule,
-            left,
+            place,
         })
         .collect();
     contents.sort_by_cached_key(|content| smiles::write_canonical(&content.molecule));

@@ -277,8 +277,8 @@ mod steps;
 
 pub use cost::{PredictedCost, Unpredicted};
 pub use course::{
-    Amount, Content, Course, CourseOptions, InvalidAmount, Mixture, NEGLIGIBLE, Round, course,
-    split_amount,
+    Amount, Content, Course, CourseOptions, InvalidAmount, Mixture, NEGLIGIBLE, Place, Round,
+    course, split_amount,
 };
 pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
 pub use predict::{

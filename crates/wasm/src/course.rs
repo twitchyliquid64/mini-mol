@@ -104,8 +104,8 @@ pub fn flask_course(
         Json::object([
             ("smiles", smiles::write_canonical(&content.molecule).into()),
             ("amount", content.amount.value().into()),
-            ("state", content.state.map(State::symbol).into()),
-            ("left", content.left.into()),
+            ("state", content.state().map(State::symbol).into()),
+            ("left", content.has_left().into()),
             ("svg", drawing.into()),
         ])
     });

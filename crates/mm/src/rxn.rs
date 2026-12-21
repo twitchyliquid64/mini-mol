@@ -380,10 +380,10 @@ fn describe_course(found: &Course) -> String {
         .iter()
         .map(|content| {
             let state = content
-                .state
+                .state()
                 .map(|state| format!("  {}", state.name()))
                 .unwrap_or_default();
-            let left = if content.left {
+            let left = if content.has_left() {
                 "  (left the flask)"
             } else {
                 ""
