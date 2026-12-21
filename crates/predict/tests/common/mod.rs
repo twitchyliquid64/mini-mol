@@ -120,3 +120,36 @@ pub fn assert_listed_differences(
     assert!(unlisted.is_empty(), "\n{}", unlisted.join("\n"));
     assert!(agree.is_empty(), "listed differences that agree: {agree:?}");
 }
+
+/// Compares `now` with the snapshot file `tests/data/{name}`. With the
+/// environment variable `MM_BLESS` set, writes `now` to the file instead.
+///
+/// # Panics
+///
+/// Panics if the file does not exist or differs from `now`, or if
+/// `MM_BLESS` is set and the file cannot be written.
+pub fn assert_snapshot(name: &str, now: &str) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name);
+    if std::env::var_os("MM_BLESS").is_some() {
+        std::fs::write(&path, now).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        return;
+    }
+    let kept = std::fs::read_to_string(&path)
+        .unwrap_or_else(|_| panic!("no snapshot {name}: run with MM_BLESS=1 to write it"));
+    let changed: Vec<String> = kept
+        .lines()
+        .map(Some)
+        .chain(std::iter::repeat(None))
+        .zip(now.lines().map(Some).chain(std::iter::repeat(None)))
+        .take_while(|pair| *pair != (None, None))
+        .filter(|(was, is)| was != is)
+        .map(|(was, is)| format!("was: {}\nnow: {}", was.unwrap_or("-"), is.unwrap_or("-")))
+        .collect();
+    assert!(
+        changed.is_empty(),
+        "the snapshot {name} has changed; if it is meant, MM_BLESS=1 keeps it.\n{}",
+        changed.join("\n")
+    );
+}

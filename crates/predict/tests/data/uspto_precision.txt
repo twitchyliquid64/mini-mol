@@ -1,0 +1,52 @@
+# The claims on uspto_unselected.tsv: 1000 rows, 1000 read. MM_BLESS=1 writes this file.
+# Change it only in a commit that changes the predictions, and give
+# the reason in the commit message.
+none 656
+right 266
+first_step 8
+wrong 70
+precision 0.797
+
+right	first	wrong	rule
+15	1	4	Boc deprotection
+2	0	0	Buchwald–Hartwig amination
+1	1	0	Cbz deprotection
+0	0	1	E2 elimination
+2	0	0	Fischer esterification
+0	0	2	Friedel–Crafts alkylation
+2	0	2	Grignard addition
+0	2	0	Grignard addition to an ester
+41	1	10	N-acylation
+2	0	0	N-alkylation of a pyrrole
+3	0	2	O-acylation
+0	0	2	SN1 substitution
+4	0	1	SN2 substitution
+2	0	0	Steglich esterification
+3	0	2	Suzuki coupling
+18	0	3	Williamson ether synthesis
+0	0	1	addition of HCl
+6	0	3	alkene hydrogenation
+0	0	1	alkyl halide from an alcohol and HX
+1	0	1	alkyl halide from an alcohol and SOCl2 or PX
+28	0	1	amide coupling
+3	0	0	amide reduction
+12	0	7	amine alkylation
+1	0	1	aromatic bromination of an activated ring
+2	0	0	aromatic nitration
+2	0	0	benzyl ester hydrogenolysis
+1	0	0	benzyl ether hydrogenolysis
+8	0	2	carbonyl reduction
+2	0	0	carboxylic acid reduction
+0	0	1	dihydroxylation
+4	0	1	epoxide opening by an amine
+25	0	8	ester hydrolysis
+4	1	0	ester reduction
+0	0	1	halogen addition
+9	1	2	nitro reduction
+27	0	5	nucleophilic aromatic substitution
+6	0	1	nucleophilic aromatic substitution by an alkoxide
+2	0	0	oxidation to a ketone
+2	0	0	oxidation to an aldehyde
+5	0	0	reductive amination
+13	0	2	sulfonamide formation
+8	1	3	urea from an isocyanate

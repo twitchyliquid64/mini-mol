@@ -27,13 +27,23 @@
 //! has 1000 reactions that the script takes with no use of the rules. The
 //! last test measures the coverage on them: see [`Coverage`].
 //!
+//! The counts on the files of reactions that no rule selects are in the
+//! snapshots `tests/data/uspto_precision.txt`,
+//! `tests/data/uspto_heldout_precision.txt` and
+//! `tests/data/uspto_coverage.txt`. If a change of the predictions is
+//! meant, write them again with
+//!
+//! ```text
+//! MM_BLESS=1 cargo test -p mm-predict --test uspto
+//! ```
+//!
 //! [`Requirements`]: mm_predict::Requirements
 
 mod common;
 
 use std::collections::BTreeMap;
 
-use common::{flat, molecule, molecules, rows};
+use common::{assert_snapshot, flat, molecule, molecules, rows};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
@@ -290,24 +300,9 @@ fn templates() -> String {
     )
 }
 
-/// The path of the template file that `uspto_sample.py` reads.
-fn templates_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/templates.tsv")
-}
-
 #[test]
 fn the_template_file_is_equal_to_the_table() {
-    let now = templates();
-    if std::env::var_os("MM_BLESS").is_some() {
-        std::fs::write(templates_path(), now).expect("the template file can be written");
-        return;
-    }
-    let kept = std::fs::read_to_string(templates_path())
-        .expect("no template file: run with MM_BLESS=1 to write it");
-    assert!(
-        kept == now,
-        "the templates of NAMED_REACTIONS have changed; MM_BLESS=1 writes the file again"
-    );
+    assert_snapshot("templates.tsv", &templates());
 }
 
 #[test]
@@ -413,9 +408,9 @@ fn the_accuracy_on_the_sample_does_not_decrease() {
 const UNSELECTED: &str = include_str!("data/uspto_unselected.tsv");
 
 /// The counts of [`UNSELECTED`], the 1000 reactions that no rule selects.
-/// Each count is a number of rows. Increase a count when the rules
-/// improve. The test fails if a count differs.
-#[derive(Debug, PartialEq, Eq)]
+/// Each count is a number of rows. The snapshot `uspto_coverage.txt` keeps
+/// them, and the test fails if a count differs.
+#[derive(Debug)]
 struct Coverage {
     /// The rows in which `mm-parse` reads each molecule.
     read: usize,
@@ -437,14 +432,22 @@ struct Coverage {
     first_three_with_usual_reagents: usize,
 }
 
-const COVERAGE: Coverage = Coverage {
-    read: 1000,
-    covered: 401,
-    predicted: 297,
-    first: 280,
-    first_with_usual_reagents: 379,
-    first_three_with_usual_reagents: 399,
-};
+impl Coverage {
+    /// Returns the counts as the text of the snapshot.
+    fn text(&self) -> String {
+        format!(
+            "# The coverage of uspto_unselected.tsv. MM_BLESS=1 writes this file.\n\
+             read {}\ncovered {}\npredicted {}\nfirst {}\n\
+             first_with_usual_reagents {}\nfirst_three_with_usual_reagents {}\n",
+            self.read,
+            self.covered,
+            self.predicted,
+            self.first,
+            self.first_with_usual_reagents,
+            self.first_three_with_usual_reagents
+        )
+    }
+}
 
 /// The result of one row of [`UNSELECTED`]: the names of the rules that
 /// cover it, the rank with the recorded reagents, and the best rank with
@@ -581,8 +584,7 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
     by_rule
         .iter()
         .for_each(|(name, rows)| println!("{rows:4}  {name}"));
-    println!("{found:#?}");
-    assert_eq!(found, COVERAGE);
+    assert_snapshot("uspto_coverage.txt", &found.text());
 }
 
 /// The class of the claim of a flask: its first prediction that is not an
@@ -605,7 +607,8 @@ enum Class {
 }
 
 /// The number of rows of each [`Class`] in a file of reactions that no rule
-/// selects.
+/// selects. The flask has the recorded reagents only, no conditions, and
+/// the default options of `predict`. A claim is a row with a prediction.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Precision {
     none: usize,
@@ -623,79 +626,12 @@ impl Precision {
     }
 }
 
-/// The precision on [`UNSELECTED`]. The flask has the recorded reagents
-/// only, no conditions, and the default options of `predict`. A claim is a
-/// row with a prediction. The precision is `(right + first_step) / claims`.
-/// Change a count only in a step that changes the predictions, and give
-/// the reason in the commit message.
-const PRECISION: Precision = Precision {
-    none: 656,
-    right: 266,
-    first_step: 8,
-    wrong: 70,
-};
-
-/// The rule of the first prediction of each claim on [`UNSELECTED`], with
-/// the number of right claims, of first steps and of wrong claims.
-const PRECISION_BY_RULE: &[(&str, usize, usize, usize)] = &[
-    ("Boc deprotection", 15, 1, 4),
-    ("Buchwald–Hartwig amination", 2, 0, 0),
-    ("Cbz deprotection", 1, 1, 0),
-    ("E2 elimination", 0, 0, 1),
-    ("Fischer esterification", 2, 0, 0),
-    ("Friedel–Crafts alkylation", 0, 0, 2),
-    ("Grignard addition", 2, 0, 2),
-    ("Grignard addition to an ester", 0, 2, 0),
-    ("N-acylation", 41, 1, 10),
-    ("N-alkylation of a pyrrole", 2, 0, 0),
-    ("O-acylation", 3, 0, 2),
-    ("SN1 substitution", 0, 0, 2),
-    ("SN2 substitution", 4, 0, 1),
-    ("Steglich esterification", 2, 0, 0),
-    ("Suzuki coupling", 3, 0, 2),
-    ("Williamson ether synthesis", 18, 0, 3),
-    ("addition of HCl", 0, 0, 1),
-    ("alkene hydrogenation", 6, 0, 3),
-    ("alkyl halide from an alcohol and HX", 0, 0, 1),
-    ("alkyl halide from an alcohol and SOCl2 or PX", 1, 0, 1),
-    ("amide coupling", 28, 0, 1),
-    ("amide reduction", 3, 0, 0),
-    ("amine alkylation", 12, 0, 7),
-    ("aromatic bromination of an activated ring", 1, 0, 1),
-    ("aromatic nitration", 2, 0, 0),
-    ("benzyl ester hydrogenolysis", 2, 0, 0),
-    ("benzyl ether hydrogenolysis", 1, 0, 0),
-    ("carbonyl reduction", 8, 0, 2),
-    ("carboxylic acid reduction", 2, 0, 0),
-    ("dihydroxylation", 0, 0, 1),
-    ("epoxide opening by an amine", 4, 0, 1),
-    ("ester hydrolysis", 25, 0, 8),
-    ("ester reduction", 4, 1, 0),
-    ("halogen addition", 0, 0, 1),
-    ("nitro reduction", 9, 1, 2),
-    ("nucleophilic aromatic substitution", 27, 0, 5),
-    ("nucleophilic aromatic substitution by an alkoxide", 6, 0, 1),
-    ("oxidation to a ketone", 2, 0, 0),
-    ("oxidation to an aldehyde", 2, 0, 0),
-    ("reductive amination", 5, 0, 0),
-    ("sulfonamide formation", 13, 0, 2),
-    ("urea from an isocyanate", 8, 1, 3),
-];
-
 /// 4000 reactions that no rule selects, with a different seed from
 /// [`UNSELECTED`] and with no row of [`UNSELECTED`] or of [`SAMPLE`]. Change
 /// a rule only from the wrong rows of [`UNSELECTED`]. Do not read the rows
 /// of this file: use only its counts, so that they measure the rules on
 /// reactions that did not shape them.
 const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
-
-/// The precision on [`HELDOUT`], as [`PRECISION`] on [`UNSELECTED`].
-const PRECISION_HELDOUT: Precision = Precision {
-    none: 2617,
-    right: 1036,
-    first_step: 36,
-    wrong: 309,
-};
 
 /// The result of one row: its class, and the first prediction if there is
 /// one.
@@ -815,21 +751,38 @@ impl Measured<'_> {
             .collect()
     }
 
-    /// Prints the totals and the counts of each rule.
-    fn report(&self, name: &str) {
+    /// Returns the text of the snapshot of the file `name`: the number of
+    /// rows of each class and the precision, `(right + first_step) /
+    /// claims`.
+    fn text(&self, name: &str) -> String {
         let precision = self.precision();
-        println!(
-            "{name}: {} rows, {} read; {precision:?}; precision {:.3}",
+        format!(
+            "# The claims on {name}: {} rows, {} read. MM_BLESS=1 writes this file.\n\
+             # Change it only in a commit that changes the predictions, and give\n\
+             # the reason in the commit message.\n\
+             none {}\nright {}\nfirst_step {}\nwrong {}\nprecision {:.3}\n",
             self.lines,
             self.rows.len(),
+            precision.none,
+            precision.right,
+            precision.first_step,
+            precision.wrong,
             precision.value()
-        );
-        println!("right  first  wrong  rule");
-        self.by_rule()
-            .iter()
-            .for_each(|(rule, right, first_step, wrong)| {
-                println!("{right:5}  {first_step:5}  {wrong:5}  {rule}");
-            });
+        )
+    }
+
+    /// Returns a table of the counts of each rule ([`Measured::by_rule`]),
+    /// with a blank line and a header first.
+    fn rule_table(&self) -> String {
+        std::iter::once("\nright\tfirst\twrong\trule\n".to_owned())
+            .chain(
+                self.by_rule()
+                    .iter()
+                    .map(|(rule, right, first_step, wrong)| {
+                        format!("{right}\t{first_step}\t{wrong}\t{rule}\n")
+                    }),
+            )
+            .collect()
     }
 
     /// Prints each wrong row: the identifier, the recorded product, the
@@ -862,17 +815,23 @@ impl Measured<'_> {
 fn the_precision_of_the_first_prediction_does_not_change() {
     let measured = Measured::of(UNSELECTED);
     measured.print_wrong();
-    measured.report("uspto_unselected.tsv");
-    assert_eq!(measured.precision(), PRECISION);
-    assert_eq!(measured.by_rule(), PRECISION_BY_RULE);
+    assert_snapshot(
+        "uspto_precision.txt",
+        &(measured.text("uspto_unselected.tsv") + &measured.rule_table()),
+    );
 }
 
 #[test]
 fn the_precision_on_the_held_out_sample_does_not_change() {
     let measured = Measured::of(HELDOUT);
     assert_eq!(measured.lines, 4000);
-    measured.report("uspto_heldout.tsv");
-    assert_eq!(measured.precision(), PRECISION_HELDOUT);
+    // The counts of each rule are left out. They would show which rules
+    // are wrong on this file, and a rule must change only from the rows of
+    // the first file.
+    assert_snapshot(
+        "uspto_heldout_precision.txt",
+        &measured.text("uspto_heldout.tsv"),
+    );
 }
 
 /// The thresholds of the precision of a rule for the tradeoff table. A rule
