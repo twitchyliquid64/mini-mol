@@ -304,3 +304,48 @@ fn halogen_term(molecule: &CheckedMolecule, carbon: AtomId) -> Option<f64> {
             _ => None,
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use mm_parse::smiles;
+    use mm_react::{Reactant, substituents};
+
+    use super::*;
+
+    /// Returns the number of activating groups of the aromatic carbon that
+    /// is bonded to the chlorine of `input`.
+    fn groups_of(input: &str) -> u32 {
+        let molecule = smiles::molecule(input).unwrap();
+        let carbon = molecule
+            .atoms()
+            .find(|atom| {
+                atom.is(Element::Carbon)
+                    && atom
+                        .neighbours()
+                        .any(|neighbour| neighbour.is(Element::Chlorine))
+            })
+            .unwrap()
+            .id();
+        let found = substituents(&Reactant::new(&molecule));
+        activating_groups(&molecule, &found, carbon)
+    }
+
+    #[test]
+    fn each_ring_nitrogen_ortho_or_para_to_the_carbon_activates_it() {
+        assert_eq!(groups_of("Clc1ccccn1"), 1);
+        assert_eq!(groups_of("Clc1ccncc1"), 1);
+        assert_eq!(groups_of("Clc1ncccn1"), 2);
+        // A ring nitrogen meta to the carbon does not activate it.
+        assert_eq!(groups_of("Clc1cccnc1"), 0);
+    }
+
+    #[test]
+    fn a_meta_director_ortho_or_para_to_the_carbon_activates_it() {
+        assert_eq!(groups_of("Clc1ccc(cc1)[N+](=O)[O-]"), 1);
+        assert_eq!(groups_of("Clc1ccccc1C#N"), 1);
+        assert_eq!(groups_of("Clc1ccc(cc1[N+](=O)[O-])[N+](=O)[O-]"), 2);
+        assert_eq!(groups_of("Clc1cccc(c1)[N+](=O)[O-]"), 0);
+        // An ortho, para director does not activate the carbon.
+        assert_eq!(groups_of("Clc1ccc(cc1)OC"), 0);
+    }
+}
