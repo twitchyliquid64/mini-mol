@@ -1030,6 +1030,20 @@ let reduction = predicted.unmet.iter().find(|unmet| unmet.rule == "carbonyl redu
 assert_eq!(reduction.as_reagents, [1]);
 ```
 
+`Predicted::claim` gives the first product only if its share is at least `Share::AMBIGUOUS` (0.6). An uncertain flask gives no claim, because no prediction is better than a wrong one. The CLI then prints "ambiguous, so no claim". On 4000 USPTO reactions that were not used to write the rules (`crates/predict/tests/data/uspto_heldout.tsv`), the rules make a claim for 1381 reactions, and 1072 of these claims are right (precision 0.776). `docs/validation.md` records each measurement and each change that was rejected because it lowered the precision.
+
+```rust
+use mm_predict::{Flask, PredictOptions, RuleSet, predict};
+
+let read = |input: &str| mm_parse::smiles::molecule(input).unwrap();
+// Two positions of 4-methoxyacetanilide have nearly equal shares.
+let molecules = [read("COc1ccc(NC(C)=O)cc1"), read("O[N+](=O)[O-]")];
+let reagents = [read("OS(=O)(=O)O")];
+let found = predict(&Flask::new(&molecules, &reagents), RuleSet::standard(), PredictOptions::default());
+assert!(found.first_product().is_some());
+assert!(found.claim().is_none());
+```
+
 Inorganic reactions give a balanced equation, with the state of each species. They use standard reduction potentials and solubility products, and a reaction that is not favourable gives no prediction:
 
 ```rust
@@ -1251,9 +1265,9 @@ changed atoms: :2
 $ mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'
 2 predictions
 1  0.858  amide coupling  CC(=O)NCC(C)N.O
-     score -0.90: nucleophile -0.90, steric hindrance +0.00
+     score +3.10: nucleophile -0.90, steric hindrance +0.00, reference rate +4.00
 2  0.142  amide coupling  CC(=O)NC(C)CN.O
-     score -1.68: nucleophile -0.90, steric hindrance -0.78
+     score +2.32: nucleophile -0.90, steric hindrance -0.78, reference rate +4.00
 $ mm rxn predict '[Zn]' '[Cu+2].[O-]S(=O)(=O)[O-]'
 1 prediction
 1  1.000  metal displacement  [Zn+2].[Cu].[O-]S([O-])(=O)=O

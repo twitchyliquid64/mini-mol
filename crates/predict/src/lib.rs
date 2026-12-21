@@ -31,6 +31,12 @@
 //! of the outcome, not that the reaction is complete or that no side
 //! reaction occurs.
 //!
+//! [`Predicted::claim`] returns the first product only if its share is at
+//! least [`Share::AMBIGUOUS`]. A flask with two products of nearly equal
+//! share gives no claim: no prediction is better than a wrong one. The
+//! precision of the claims on a held-out sample of USPTO reactions is in
+//! `docs/validation.md`.
+//!
 //! All rules have one scale. Each term is 0 at a reference site, for
 //! example the nitrogen of propylamine for a nucleophile and the C=O of
 //! acetone with sodium borohydride for a reduction. A rule on its
