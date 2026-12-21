@@ -242,6 +242,13 @@ impl NamedReaction {
     }
 
     /// Returns the forward rule.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the forward template is not valid reaction SMARTS, if a
+    /// class of [`NamedReaction::centres`] is not a mapped atom of the
+    /// template, or if a class of the rate model is not in the template.
+    /// The tests check each reaction of [`NAMED_REACTIONS`].
     pub fn rule(&self) -> Template {
         let forward = self.centres.iter().fold(
             Transform::parse(self.forward).expect("each forward template is valid reaction SMARTS"),
@@ -262,6 +269,11 @@ impl NamedReaction {
 
     /// Returns the retrosynthetic transform, or `None` if the reaction has
     /// none.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the retrosynthetic template is not valid reaction SMARTS.
+    /// The tests check each reaction of [`NAMED_REACTIONS`].
     pub fn retro_transform(&self) -> Option<Transform> {
         self.retro.map(|retro| {
             Transform::parse(retro).expect("each retrosynthetic template is valid reaction SMARTS")

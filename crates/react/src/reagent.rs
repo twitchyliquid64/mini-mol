@@ -499,10 +499,14 @@ impl Reagent {
 /// - [`ReagentRole::Hydroxide`] if the reagent without its spectator ions
 ///   has a hydroxide ion. Lithium hydroxide monohydrate (`O.[Li+].[OH-]`)
 ///   and barium hydroxide are therefore hydroxide too;
-/// - a coupling agent if the reagent without its spectator ions has a
-///   carbodiimide (`N=C=N`), the uronium or phosphonium ester of an
-///   N-hydroxy azole (HATU, HBTU, PyBOP), or a carbonyl between two
-///   aromatic nitrogens (CDI);
+/// - a coupling agent if the reagent without its spectator ions matches a
+///   pattern of a coupling agent: a carbodiimide (`N=C=N`), the
+///   uronium or phosphonium ester of an N-hydroxy azole (HATU, HBTU,
+///   PyBOP), a carbonyl between two aromatic nitrogens (CDI), a
+///   tetramethylguanidinium salt, T3P, a chloroformate, or HOBt and HOAt;
+/// - a hydrogenation reductant ([`ReductantKind::Hydrogenation`]) if the
+///   reagent without its spectator ions is palladium, platinum, nickel or
+///   rhodium, as the metal or with oxygen only (Pd/C, PtO₂, Pd(OH)₂);
 /// - a metal catalyst for each atom of palladium or copper in the reagent.
 ///   The ligands and the oxidation state are not checked.
 ///

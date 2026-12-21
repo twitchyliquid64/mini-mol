@@ -264,8 +264,8 @@ const E_SPAN: f64 = 40.0;
 /// difference of N or of E into a difference of log₁₀ of the rate.
 const SENSITIVITY: f64 = 0.6;
 
-/// The term of a proton transfer for a fast equilibrium
-/// ([`Factor::FastEquilibrium`]). It is lower than the score of almost every
+/// The term of a fast equilibrium ([`Factor::FastEquilibrium`]): a proton
+/// transfer or an imine formation. It is lower than the score of almost every
 /// outcome of the other rules. It is not a rate.
 const FAST_EQUILIBRIUM: f64 = -10.0;
 
