@@ -741,3 +741,11 @@ wrong and precision.
   - `uspto_heldout.tsv`: 1046, 328, 0.761 → 1046, 314, 0.769.
   - `uspto.tsv`: recognised 356 → 355 (a record with Cs₂CO₃ in
     methanol); top-1 and top-3 do not change.
+- **Rejected fixes of wrong claims** (2026-12-20). Each was measured on
+  its own and reverted:
+  - SN1 only at a carbon that is not next to a C=O, C=N or C≡N: held-out
+    right 1046 → 1045, wrong 314 → 314.
+  - No amine alkylation of a diarylamine NH: held-out right −5, wrong −2.
+  - Not tried: an amine hydrochloride written as one entry (`Cl.NO`)
+    gives free HCl to the HX rules (2 wrong claims of the first file). A
+    fix needs a model of the salt in the whole flask.
