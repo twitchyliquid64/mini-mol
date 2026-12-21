@@ -162,3 +162,61 @@ fn the_text_after_a_molecule_is_written_and_makes_the_scheme_wider() {
     assert!(liquid.contains("(l)"), "{liquid}");
     assert!(width(&liquid) > width(&plain));
 }
+
+/// Returns the canonical SMILES of each molecule of `items`.
+#[cfg(feature = "reactions")]
+fn smiles_of(items: &[Item<'_>]) -> Vec<String> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Molecule { layout, .. } => {
+                let molecule = layout.molecule().clone().checked().unwrap();
+                Some(mm_parse::smiles::write_canonical(&molecule))
+            }
+            Item::Text(_) => None,
+        })
+        .collect()
+}
+
+#[cfg(feature = "reactions")]
+#[test]
+fn a_route_is_drawn_as_a_main_chain_and_a_branch() {
+    use mm_draw::{StepLabel, route_schemes};
+    use mm_rxn::{Reaction, ReactionLibrary, RouteOptions, Stock, routes};
+
+    // Ethyl acetate from acetaldehyde: one step makes ethanol, one step
+    // makes acetic acid, and the esterification joins them.
+    let library: ReactionLibrary = ["CC=O>>CCO", "CC=O>>CC(=O)O", "CCO.CC(=O)O>>CCOC(C)=O"]
+        .iter()
+        .map(|reaction| Reaction::parse(reaction).unwrap())
+        .collect();
+    let stock = Stock::from_molecules(&[mm_parse::smiles::molecule("CC=O").unwrap()]);
+    let target = mm_parse::smiles::molecule("CCOC(C)=O").unwrap();
+    let found = routes(&target, &library, &stock, RouteOptions::default());
+    let route = found.first().expect("the library makes the ester");
+    assert_eq!(route.depth(), 2);
+
+    let schemes = route_schemes(route, |step| StepLabel {
+        above: Vec::new(),
+        below: vec![step.reaction.key()],
+    });
+    // Both reactants of the ester have a route of one step. Acetic acid
+    // has more atoms, so it is on the main chain, and the route of ethanol
+    // is a branch before the main chain.
+    let [branch, main] = &schemes[..] else {
+        panic!("not two schemes: {}", schemes.len());
+    };
+    assert_eq!(smiles_of(&branch.start), ["CC=O"]);
+    assert_eq!(branch.steps.len(), 1);
+    assert_eq!(smiles_of(&branch.steps[0].to), ["CCO"]);
+    assert_eq!(branch.steps[0].below, ["CC=O>>CCO"]);
+
+    assert_eq!(smiles_of(&main.start), ["CC=O"]);
+    let [first, last] = &main.steps[..] else {
+        panic!("not two steps: {}", main.steps.len());
+    };
+    assert_eq!(smiles_of(&first.to), ["CC(=O)O"]);
+    // Ethanol is drawn above the arrow of the esterification.
+    assert_eq!(smiles_of(&last.above), ["CCO"]);
+    assert_eq!(smiles_of(&last.to), ["CCOC(C)=O"]);
+}
