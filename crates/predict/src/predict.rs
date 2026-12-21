@@ -445,16 +445,15 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .reagents
         .iter()
         .any(|&molecule| is_palladium_ligand(molecule));
+    let hydrogenation = ReagentRole::Reductant(ReductantKind::Hydrogenation);
     let roles_of = |molecule: &CheckedMolecule| {
         let found = reagent(molecule);
-        let catalyst_only = ligand && found.known() != Some(KnownReagent::Hydrogen);
+        let is_hydrogen = found.known() == Some(KnownReagent::Hydrogen);
         found
             .roles()
             .iter()
             .copied()
-            .filter(|&role| {
-                !(catalyst_only && role == ReagentRole::Reductant(ReductantKind::Hydrogenation))
-            })
+            .filter(|&role| role != hydrogenation || is_hydrogen || !ligand)
             .collect::<Vec<_>>()
     };
     let each_reagent: Vec<Vec<ReagentRole>> = flask

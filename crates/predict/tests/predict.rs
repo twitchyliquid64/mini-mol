@@ -185,6 +185,28 @@ fn a_cross_coupling_uses_the_iodide_before_the_bromide() {
 }
 
 #[test]
+fn palladium_is_a_hydrogenation_catalyst_only_with_no_ligand_in_the_flask() {
+    let has_hydrogenation = |reagents: &[&str]| {
+        run(&["C=Cc1ccccc1"], reagents)
+            .iter()
+            .any(|prediction| prediction.rule == "alkene hydrogenation")
+    };
+    assert!(has_hydrogenation(&["[Pd]"]));
+    // With triphenylphosphine as a separate reagent, the palladium is a
+    // complex for a cross-coupling.
+    assert!(!has_hydrogenation(&[
+        "[Pd]",
+        "P(c1ccccc1)(c1ccccc1)c1ccccc1"
+    ]));
+    // Hydrogen gas still gives a hydrogenation.
+    assert!(has_hydrogenation(&[
+        "[Pd]",
+        "P(c1ccccc1)(c1ccccc1)c1ccccc1",
+        "[H][H]"
+    ]));
+}
+
+#[test]
 fn a_reduction_has_an_electrophile_term_and_a_term_for_a_strong_hydride_donor() {
     let weak = run(&["CC(C)=O"], &["[BH4-].[Na+]"]);
     assert_eq!(factors(&weak, "carbonyl reduction"), [Factor::Electrophile]);
