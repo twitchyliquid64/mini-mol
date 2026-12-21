@@ -1,8 +1,13 @@
 //! The methods that every fingerprint generator has.
 
 /// Implements the result methods of a generator type that has a field
-/// `folding: Folding` and a method `features(&self, &Prepared) ->
-/// Vec<Feature>`.
+/// `folding: Folding` and a method `features(&self, &Prepared, hashed:
+/// bool) -> Vec<Feature>`.
+///
+/// `hashed` is `true` for a result that is folded to the size: `bits`,
+/// `counts` and `explain`. It is `false` for `sparse_counts`. A generator
+/// whose sparse codes differ from its folded codes (the atom pairs and the
+/// torsions) uses it. The other generators ignore it.
 macro_rules! impl_generator {
     ($generator:ty) => {
         impl $generator {

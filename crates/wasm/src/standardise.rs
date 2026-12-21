@@ -15,8 +15,6 @@ use crate::report::smiles_error;
 /// tautomer has a drawing, so a long list makes a large report.
 pub const MAX_TAUTOMERS: usize = 50;
 
-/// The reason that no operation fails: the SMILES parser gives every atom
-/// a hydrogen count.
 /// One operation of a sequence: its name and its function.
 type Step = (&'static str, fn(&CheckedMolecule) -> CheckedMolecule);
 
