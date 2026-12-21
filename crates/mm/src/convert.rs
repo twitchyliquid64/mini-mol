@@ -61,10 +61,17 @@ fn convert(args: &ConvertArgs) -> Result<Vec<String>, String> {
     let (entries, mut problems) = match std::fs::read_to_string(&path) {
         Ok(text) => structures::read(&text, Format::of(&path)?, args.charge)
             .map_err(|e| format!("{}: {e}", path.display()))?,
-        // The input is not a readable file. Try to parse it as SMILES.
+        // The input is not a readable file. Try to parse it as SMILES. If
+        // that also fails, report both errors: the input can be a file
+        // name with a typo or a SMILES string with a typo.
         Err(read_error) => match smiles::parse(&args.input) {
             Ok(_) => structures::read(&args.input, Format::Smiles, 0)?,
-            Err(_) => return Err(format!("cannot read {}: {read_error}", path.display())),
+            Err(smiles_error) => {
+                return Err(format!(
+                    "cannot read {}: {read_error}; it is also not SMILES: {smiles_error}",
+                    path.display()
+                ));
+            }
         },
     };
     if entries.is_empty() {
@@ -201,5 +208,65 @@ mod tests {
         let back = &entries(&sdf, Format::Sdf)[0];
         assert_eq!(back.title, "ALA");
         assert!(back.molecule.is_same_molecule(&entry.molecule));
+    }
+
+    /// Returns the arguments that convert `input` to the file `output`.
+    fn args(input: &str, output: PathBuf) -> ConvertArgs {
+        ConvertArgs {
+            input: input.to_owned(),
+            output,
+            three_d: false,
+            charge: 0,
+        }
+    }
+
+    #[test]
+    fn a_smiles_file_converts_to_sdf_with_one_record_for_each_molecule() {
+        let directory = std::env::temp_dir().join(format!("mm-convert-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let input = directory.join("in.smi");
+        std::fs::write(&input, "CCO ethanol\nc1ccccc1 benzene\n").unwrap();
+        let output = directory.join("out.sdf");
+        let problems = convert(&args(input.to_str().unwrap(), output.clone())).unwrap();
+        assert!(problems.is_empty(), "{problems:?}");
+        let back = entries(&std::fs::read_to_string(&output).unwrap(), Format::Sdf);
+        let titles: Vec<&str> = back.iter().map(|entry| entry.title.as_str()).collect();
+        assert_eq!(titles, ["ethanol", "benzene"]);
+
+        // A .mol file holds one molecule.
+        let molfile = directory.join("out.mol");
+        assert_eq!(
+            convert(&args(input.to_str().unwrap(), molfile)),
+            Err("2 molecules, and a .mol file holds one; write .sdf".to_owned())
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn a_smiles_string_is_an_input_too() {
+        let directory = std::env::temp_dir().join(format!("mm-convert-s-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let output = directory.join("out.smi");
+        assert_eq!(convert(&args("OCC", output.clone())), Ok(Vec::new()));
+        assert_eq!(std::fs::read_to_string(&output).unwrap(), "OCC\n");
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn an_input_that_is_not_a_file_or_smiles_reports_both_errors() {
+        let output = std::env::temp_dir().join("mm-convert-unused.smi");
+        let message = convert(&args("C(C", output.clone())).unwrap_err();
+        assert!(message.starts_with("cannot read C(C: "), "{message}");
+        assert!(message.contains("it is also not SMILES: "), "{message}");
+        assert!(!output.exists());
+    }
+
+    #[test]
+    fn mm_cannot_write_cif() {
+        let output = std::env::temp_dir().join("mm-convert-unused.cif");
+        assert_eq!(
+            convert(&args("CCO", output)),
+            Err("mm cannot write .cif files".to_owned())
+        );
     }
 }
