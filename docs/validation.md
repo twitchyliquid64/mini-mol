@@ -746,6 +746,10 @@ wrong and precision.
   - SN1 only at a carbon that is not next to a C=O, C=N or C≡N: held-out
     right 1046 → 1045, wrong 314 → 314.
   - No amine alkylation of a diarylamine NH: held-out right −5, wrong −2.
+  - tert-Butyl ester deprotection by a strong acid (a new rule like the
+    Boc deprotection): held-out right 1072 → 1084, wrong 309 → 314,
+    precision 0.776 → 0.775. The first file has no new wrong row that
+    shows the cause.
   - Not tried: an amine hydrochloride written as one entry (`Cl.NO`)
     gives free HCl to the HX rules (2 wrong claims of the first file). A
     fix needs a model of the salt in the whole flask.
