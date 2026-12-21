@@ -275,6 +275,11 @@ fn chain<'a>(
 /// those the reactant with the most atoms. Each other reactant is drawn
 /// above the arrow. If the route makes that reactant, its route is a
 /// separate branch. Each reactant has the orientation of the product.
+///
+/// # Panics
+///
+/// Panics if a step of `route` has a reaction with no reactants. The route
+/// search of `mm-predict` makes only steps with a reactant.
 pub fn route_schemes<'a>(
     route: &'a Route,
     label: impl Fn(&RouteStep) -> StepLabel<'a>,
