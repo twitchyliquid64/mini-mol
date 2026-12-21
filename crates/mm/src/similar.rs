@@ -6,7 +6,9 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
-use mm_fingerprint::{Generator, Library, Measure, Prepared, Reordering, Tversky, butina};
+use mm_fingerprint::{
+    BitFingerprint, Generator, Library, Measure, Prepared, Reordering, Tversky, butina,
+};
 use mm_parse::smiles;
 
 use crate::fingerprint::{GeneratorArgs, KindArg, generator, prepare};
@@ -155,16 +157,39 @@ pub fn run_similar(args: SimilarArgs) -> ExitCode {
         Ok(read) => read,
         Err(message) => return finish(&[], Err(message)),
     };
-    let hits = match args.above {
-        Some(limit) => read.library.above(&query, limit, measure),
-        None => read.library.best(&query, args.best, measure),
-    }
-    .expect("the query and the library have one size");
-    let text = hits
-        .iter()
-        .map(|hit| format!("{:.4}  {}\n", hit.similarity, read.labels[hit.index]))
-        .collect();
+    let selection = match args.above {
+        Some(limit) => Selection::Above(limit),
+        None => Selection::Best(args.best),
+    };
+    let text = similar_text(&read, &query, selection, measure);
     finish(&read.problems, Ok(text))
+}
+
+/// The molecules that `mm similar` prints.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Selection {
+    /// The given number of most similar molecules.
+    Best(usize),
+    /// Every molecule with a similarity of at least the given value.
+    Above(f64),
+}
+
+/// Returns the selected molecules, the most similar first, one on each
+/// line with its similarity and its label.
+fn similar_text(
+    read: &Read,
+    query: &BitFingerprint,
+    selection: Selection,
+    measure: Measure,
+) -> String {
+    match selection {
+        Selection::Best(count) => read.library.best(query, count, measure),
+        Selection::Above(limit) => read.library.above(query, limit, measure),
+    }
+    .expect("the query and the library have one size")
+    .iter()
+    .map(|hit| format!("{:.4}  {}\n", hit.similarity, read.labels[hit.index]))
+    .collect()
 }
 
 #[derive(Args)]
@@ -307,5 +332,43 @@ mod tests {
              cluster 1, 2 molecules\n  #3 b\n  #1 a\n\
              cluster 2, 1 molecule\n  #4 c\n"
         );
+    }
+
+    #[test]
+    fn similar_prints_the_best_or_the_molecules_above_a_limit() {
+        let read = read_of(["CCO", "CCCO", "c1ccccc1"]);
+        let generator = Generator::new(mm_fingerprint::Kind::Morgan);
+        let query = generator.bits(&prepare("CCO").unwrap().1);
+        let best = similar_text(&read, &query, Selection::Best(2), Measure::Tanimoto);
+        let lines: Vec<&str> = best.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], "1.0000  #1 a");
+        assert!(lines[1].ends_with("  #3 b"), "{best}");
+        // Benzene has no bit in common with ethanol.
+        let above = similar_text(&read, &query, Selection::Above(0.01), Measure::Tanimoto);
+        assert_eq!(above.lines().count(), 2, "{above}");
+        assert!(!above.contains("#4 c"));
+    }
+
+    #[test]
+    fn a_file_gives_a_label_for_each_molecule() {
+        let directory = std::env::temp_dir().join(format!("mm-similar-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let generator = Generator::new(mm_fingerprint::Kind::Morgan);
+        // A record with no title is labelled with its SMILES.
+        let file = directory.join("molecules.smi");
+        std::fs::write(&file, "CCO ethanol\nc1ccccc1\n").unwrap();
+        let found = read(&file, &generator).unwrap();
+        assert_eq!(found.labels, ["#1 ethanol", "#2 c1ccccc1"]);
+        assert_eq!(found.records, [1, 2]);
+        assert!(found.problems.is_empty());
+        // A file with no molecule is an error.
+        let empty = directory.join("empty.smi");
+        std::fs::write(&empty, "").unwrap();
+        assert_eq!(
+            read(&empty, &generator).map(|found| found.labels),
+            Err(format!("{}: no molecule to compare", empty.display()))
+        );
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 }
