@@ -1372,6 +1372,20 @@ $ mm convert caffeine.smi -o caffeine.sdf --3d
 $ mm convert water.xyz -o water.mol
 ```
 
+`mm minimise` moves the atoms of a molecule to a local minimum of its energy, and `-o` writes the result. The energy is that of UFF or, with `--hartree-fock`, the Hartree–Fock energy, with the forces from its analytic gradient:
+
+```console
+$ mm minimise 'O water' --hartree-fock -o water.xyz
+water
+H2O, 3 atoms
+start     made with UFF, because the input has no 3D coordinates
+method    Hartree–Fock in the STO-3G basis, with the forces from the analytic gradient
+before    energy -74.965002 hartree, largest force 17.05 kcal/mol/Å
+after     energy -74.965901 hartree, largest force 0.03 kcal/mol/Å, after 43 steps
+change    -0.56 kcal/mol; the atom that moved most moved 0.027 Å
+written to water.xyz
+```
+
 `mm shape` reads a molecule with coordinates, for example a CCD component (<https://files.rcsb.org/ligands/download/ALA.cif>), and prints its 3D properties. With `-o`, it draws the molecule in 3D:
 
 ```console

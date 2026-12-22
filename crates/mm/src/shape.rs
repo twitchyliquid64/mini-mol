@@ -35,7 +35,7 @@ enum Colour {
 
 /// The electrons that MP2 correlates.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
-enum Correlated {
+pub(crate) enum Correlated {
     /// All electrons except the core electrons of each atom
     Frozen,
     /// All electrons
@@ -53,7 +53,7 @@ impl From<Correlated> for Core {
 
 /// Returns the parser of the `--basis` argument. The value is the
 /// [`key`](IncludedBasis::key) of a basis set.
-fn basis_parser() -> impl TypedValueParser<Value = IncludedBasis> {
+pub(crate) fn basis_parser() -> impl TypedValueParser<Value = IncludedBasis> {
     PossibleValuesParser::new(
         IncludedBasis::ALL.map(|basis| PossibleValue::new(basis.key()).help(basis_help(basis))),
     )
@@ -117,7 +117,7 @@ struct Surface<'a> {
 /// # Errors
 ///
 /// Returns a message if the text is not a positive integer.
-fn multiplicity(text: &str) -> Result<Multiplicity, String> {
+pub(crate) fn multiplicity(text: &str) -> Result<Multiplicity, String> {
     text.parse::<u32>()
         .ok()
         .and_then(Multiplicity::new)
@@ -129,7 +129,7 @@ fn multiplicity(text: &str) -> Result<Multiplicity, String> {
 /// # Errors
 ///
 /// Returns a message if the text is not a positive finite number.
-fn positive_level(text: &str) -> Result<f64, String> {
+pub(crate) fn positive_level(text: &str) -> Result<f64, String> {
     text.parse::<f64>()
         .map_err(|e| e.to_string())
         .and_then(|level| match level.is_finite() && level > 0.0 {

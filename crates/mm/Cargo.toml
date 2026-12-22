@@ -20,7 +20,7 @@ mm-fingerprint.workspace = true
 mm-layout.workspace = true
 mm-parse.workspace = true
 mm-predict.workspace = true
-mm-qm.workspace = true
+mm-qm = { workspace = true, features = ["sim"] }
 mm-query.workspace = true
 mm-react.workspace = true
 mm-rxn.workspace = true
