@@ -629,15 +629,20 @@ pub(crate) fn each_quartet(
 
 /// Calls `write(i, j, k, l, value)` for the integral `(ij|kl)` of each
 /// quartet of Cartesian functions in the blocks of `one` and `two`.
-/// `out` is the result of [`quartet`].
-pub(crate) fn scatter(
+/// `values` gives the result of [`quartet`]. The function takes one value
+/// for each quartet of functions and leaves the others, so one iterator
+/// can give the results of several quartets of blocks in sequence.
+///
+/// # Panics
+///
+/// Panics if `values` ends before the last quartet of functions.
+pub(crate) fn scatter<'a>(
     blocks: &[Block],
     one: &BlockPair,
     two: &BlockPair,
-    out: &[f64],
+    values: &mut impl Iterator<Item = &'a f64>,
     mut write: impl FnMut(usize, usize, usize, usize, f64),
 ) {
-    let mut values = out.iter();
     each_quartet(blocks, one, two, |i, j, k, l, angular| {
         let value = values.next().expect("there is one value for each quartet");
         write(i, j, k, l, angular * value);

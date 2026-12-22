@@ -10,8 +10,8 @@
 //! basis functions, the time of the energy, the time of the gradient, and
 //! the gradient time divided by the energy time. Each time is the shortest
 //! of three runs. The energy is one complete calculation: the integrals
-//! and the SCF iteration. It runs on one processor. The gradient runs on
-//! all available processors.
+//! and the SCF iteration. The two-electron integrals and the gradient run
+//! on all available processors. The SCF iteration runs on one processor.
 
 use std::time::{Duration, Instant};
 

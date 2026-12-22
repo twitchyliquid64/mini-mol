@@ -3,6 +3,7 @@
 use std::f64::consts::PI;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::thread;
 
 use mm_core::AtomId;
@@ -348,31 +349,87 @@ impl Integrals for GaussianIntegrals {
     /// Calculates and stores every two-electron integral over the Cartesian
     /// functions. The number of integrals is about one eighth of the fourth
     /// power of [`cartesian_size`](GaussianIntegrals::cartesian_size).
+    ///
+    /// The available processors calculate the integrals. Each integral is
+    /// calculated one time and has one place in the result, so the result
+    /// does not depend on the number of processors.
     fn repulsion(&self) -> StoredRepulsion {
         let blocks = &self.blocks;
         let pairs: Vec<BlockPair> = self
             .block_pairs()
             .map(|(a, b)| BlockPair::new(blocks, a, b))
             .collect();
-        let mut work = Workspace::default();
-        let mut out = Vec::new();
-        let bounds: Vec<f64> = pairs
-            .iter()
-            .map(|pair| self.schwarz_bound(pair, &mut work, &mut out))
-            .collect();
+        let bounds: Vec<f64> = {
+            let (mut work, mut out) = (Workspace::default(), Vec::new());
+            pairs
+                .iter()
+                .map(|pair| self.schwarz_bound(pair, &mut work, &mut out))
+                .collect()
+        };
+        // Returns the results of `quartet` for pair `p` with each pair of
+        // `kept_pairs`, in sequence.
+        let row = |p: usize, work: &mut Workspace, out: &mut Vec<f64>| -> Vec<f64> {
+            kept_pairs(&pairs, &bounds, p).fold(Vec::new(), |mut row, two| {
+                quartet(&pairs[p], two, work, out);
+                row.extend_from_slice(out);
+                row
+            })
+        };
         let side = self.functions.len();
         let count = side * (side + 1) / 2;
         let mut values = vec![0.0; count * (count + 1) / 2];
-        for (p, one) in pairs.iter().enumerate() {
-            for (q, two) in pairs[..=p].iter().enumerate() {
-                if bounds[p] * bounds[q] <= NEGLIGIBLE {
-                    continue;
-                }
-                quartet(one, two, &mut work, &mut out);
-                scatter(blocks, one, two, &out, |i, j, k, l, value| {
+        // Writes the integrals of `row(p)` to their places in `values`.
+        let mut store = |p: usize, row: &[f64]| {
+            let mut row = row.iter();
+            for two in kept_pairs(&pairs, &bounds, p) {
+                scatter(blocks, &pairs[p], two, &mut row, |i, j, k, l, value| {
                     values[triangle(triangle(i, j), triangle(k, l))] = value;
                 });
             }
+        };
+
+        let threads = thread::available_parallelism()
+            .map_or(1, NonZeroUsize::get)
+            .min(pairs.len());
+        if threads <= 1 {
+            // Some targets, such as WebAssembly, cannot start a thread.
+            let (mut work, mut out) = (Workspace::default(), Vec::new());
+            for p in 0..pairs.len() {
+                store(p, &row(p, &mut work, &mut out));
+            }
+        } else {
+            // Each thread takes the next block pair that no thread has
+            // taken, and sends its row to this thread, which stores it. The
+            // time of a block pair increases with its index, so equal parts
+            // of the list do not take equal times. The channel holds a
+            // limited number of rows, so the rows that wait for this thread
+            // use little memory.
+            let next = AtomicUsize::new(0);
+            let (sender, receiver) = mpsc::sync_channel::<(usize, Vec<f64>)>(2 * threads);
+            thread::scope(|scope| {
+                for _ in 0..threads {
+                    let sender = sender.clone();
+                    let (next, row, count) = (&next, &row, pairs.len());
+                    scope.spawn(move || {
+                        let (mut work, mut out) = (Workspace::default(), Vec::new());
+                        loop {
+                            let p = next.fetch_add(1, Ordering::Relaxed);
+                            if p >= count {
+                                break;
+                            }
+                            sender
+                                .send((p, row(p, &mut work, &mut out)))
+                                .expect("the receiver takes every row");
+                        }
+                    });
+                }
+                // The threads have the other senders. Without this one, the
+                // channel closes when the last thread ends.
+                drop(sender);
+                for (p, row) in receiver {
+                    store(p, &row);
+                }
+            });
         }
         StoredRepulsion {
             side,
@@ -415,6 +472,21 @@ impl GaussianIntegrals {
             *value = radial * angular;
         }
     }
+}
+
+/// Returns the block pairs up to pair `p` whose quartet with pair `p` has
+/// a Schwarz bound that is not [`NEGLIGIBLE`]. `bounds` is the Schwarz
+/// bound of each pair of `pairs`.
+fn kept_pairs<'a>(
+    pairs: &'a [BlockPair],
+    bounds: &'a [f64],
+    p: usize,
+) -> impl Iterator<Item = &'a BlockPair> {
+    pairs[..=p]
+        .iter()
+        .zip(&bounds[..=p])
+        .filter(move |&(_, bound)| bounds[p] * bound > NEGLIGIBLE)
+        .map(|(two, _)| two)
 }
 
 /// The largest Schwarz bound of a quartet of blocks whose integrals are
@@ -478,11 +550,17 @@ impl GaussianIntegrals {
     fn schwarz_bound(&self, pair: &BlockPair, work: &mut Workspace, out: &mut Vec<f64>) -> f64 {
         quartet(pair, pair, work, out);
         let mut largest = 0.0_f64;
-        scatter(&self.blocks, pair, pair, out, |i, j, k, l, value| {
-            if (i, j) == (k, l) {
-                largest = largest.max(value.abs());
-            }
-        });
+        scatter(
+            &self.blocks,
+            pair,
+            pair,
+            &mut out.iter(),
+            |i, j, k, l, value| {
+                if (i, j) == (k, l) {
+                    largest = largest.max(value.abs());
+                }
+            },
+        );
         largest.sqrt()
     }
 
