@@ -17,6 +17,9 @@
 //!   each wildcard atom gives the kind of atom that was at the cut, so the
 //!   fragments can be joined again.
 //!
+//! - [`decompose_r_groups`] finds one core in each molecule of a series
+//!   and returns a table of the substituents: the R groups.
+//!
 //! The results agree with RDKit's `MurckoScaffold.GetScaffoldForMol`,
 //! `MurckoScaffold.MakeScaffoldGeneric`, `ReplaceCore`,
 //! `ReplaceSidechains`, `Recap.RecapDecompose` and
@@ -42,9 +45,11 @@ mod build;
 mod data;
 mod recap;
 mod replace;
+mod rgroup;
 mod scaffold;
 
 pub use brics::{BricsOptions, brics};
 pub use recap::{Recap, RecapOptions, recap};
 pub use replace::{replace_core, replace_side_chains};
+pub use rgroup::{RGroupError, RGroupOptions, RGroupRow, RGroups, decompose_r_groups};
 pub use scaffold::{FrameworkError, Scaffold, generic_framework, murcko_scaffold};

@@ -10,9 +10,8 @@ publish.workspace = true
 thiserror.workspace = true
 
 # Our crates
+mm-algo.workspace = true
 mm-core.workspace = true
 mm-parse.workspace = true
-mm-rxn.workspace = true
-
-[dev-dependencies]
 mm-query.workspace = true
+mm-rxn.workspace = true

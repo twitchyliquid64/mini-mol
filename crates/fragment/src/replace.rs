@@ -9,19 +9,21 @@ use crate::build::{build_with_inferred_counts, with_effective_stereo};
 
 /// A bond between a core atom and an atom that is not in the core.
 #[derive(Debug, Clone, Copy)]
-struct Cut {
+pub(crate) struct Cut {
     /// The core atom.
-    core: AtomId,
+    pub(crate) core: AtomId,
     /// The atom that is not in the core.
-    side: AtomId,
-    order: BondOrder,
+    pub(crate) side: AtomId,
+    pub(crate) order: BondOrder,
     /// The position of the core atom in the list of core atoms.
-    position: usize,
+    pub(crate) position: usize,
+    /// The label of the wildcard atom that replaces the removed end.
+    pub(crate) label: u16,
 }
 
 /// Which end of each [`Cut`] stays in the result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Keep {
+pub(crate) enum Keep {
     Core,
     SideChains,
 }
@@ -81,10 +83,10 @@ enum Keep {
 /// ```
 pub fn replace_core(molecule: &CheckedMolecule, core: &[AtomId]) -> CheckedMolecule {
     let mut cuts = cuts(molecule, core);
-    // The sort is stable: two cuts of one side chain atom at one core
-    // atom do not occur.
+    // Two cuts of one side chain atom at one core atom do not occur, so
+    // the key gives one order.
     cuts.sort_by_key(|cut| (cut.position, cut.side));
-    part(molecule, core, &cuts, Keep::SideChains)
+    part(molecule, core, &numbered(cuts), Keep::SideChains).0
 }
 
 /// Removes the side chains of the core from `molecule` and returns the
@@ -143,7 +145,7 @@ pub fn replace_core(molecule: &CheckedMolecule, core: &[AtomId]) -> CheckedMolec
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn replace_side_chains(molecule: &CheckedMolecule, core: &[AtomId]) -> CheckedMolecule {
-    part(molecule, core, &cuts(molecule, core), Keep::Core)
+    part(molecule, core, &numbered(cuts(molecule, core)), Keep::Core).0
 }
 
 /// Returns each bond between an atom of `core` and an atom that is not in
@@ -166,15 +168,34 @@ fn cuts(molecule: &CheckedMolecule, core: &[AtomId]) -> Vec<Cut> {
                     side: other.id(),
                     order: bond.order(),
                     position,
+                    label: 0,
                 })
                 .collect::<Vec<_>>()
         })
         .collect()
 }
 
+/// Returns `cuts` with the labels 1, 2, 3 and so on, in order.
+fn numbered(cuts: Vec<Cut>) -> Vec<Cut> {
+    cuts.into_iter()
+        .zip(1u16..)
+        .map(|(cut, label)| Cut { label, ..cut })
+        .collect()
+}
+
 /// Returns the core of `molecule` or its side chains, with a wildcard atom
-/// for each cut. The cut at index `i` gets the label `i + 1`.
-fn part(molecule: &CheckedMolecule, core: &[AtomId], cuts: &[Cut], keep: Keep) -> CheckedMolecule {
+/// for each cut, and the wildcard atom of each cut, in the order of
+/// `cuts`. The label of a wildcard atom is the label of its cut.
+///
+/// `core` lists the atoms on the core end of the cuts. Each bond between
+/// an atom of `core` and another atom must be in `cuts`, or the result
+/// does not have that bond.
+pub(crate) fn part(
+    molecule: &CheckedMolecule,
+    core: &[AtomId],
+    cuts: &[Cut],
+    keep: Keep,
+) -> (CheckedMolecule, Vec<AtomId>) {
     let mut in_core = AtomMap::new(molecule, false);
     for &id in core {
         in_core[id] = true;
@@ -213,13 +234,12 @@ fn part(molecule: &CheckedMolecule, core: &[AtomId], cuts: &[Cut], keep: Keep) -
 
     // For each cut, from its kept end and its removed end to the wildcard
     // atom that replaces the removed end.
-    let wildcards: HashMap<(AtomId, AtomId), AtomId> = cuts
+    let made: Vec<((AtomId, AtomId), AtomId)> = cuts
         .iter()
-        .zip(1u16..)
-        .map(|(cut, label)| {
+        .map(|cut| {
             let (kept, removed) = ends(cut);
             let wildcard = builder.add_atom(Atom {
-                isotope: Some(label),
+                isotope: Some(cut.label),
                 ..Atom::wildcard()
             });
             builder
@@ -228,6 +248,7 @@ fn part(molecule: &CheckedMolecule, core: &[AtomId], cuts: &[Cut], keep: Keep) -
             ((kept, removed), wildcard)
         })
         .collect();
+    let wildcards: HashMap<(AtomId, AtomId), AtomId> = made.iter().copied().collect();
     // Returns the atom of the result in the place of `neighbour`, which is
     // a neighbour of the kept atom `atom`.
     let beside = |atom: AtomId, neighbour: AtomId| match map[neighbour] {
@@ -274,5 +295,9 @@ fn part(molecule: &CheckedMolecule, core: &[AtomId], cuts: &[Cut], keep: Keep) -
             .expect("each end has a copy or a wildcard atom for its neighbour");
     }
     // The removal of atoms can make two neighbours of a centre equal.
-    with_effective_stereo(&build_with_inferred_counts(builder, molecule, &map))
+    let result = with_effective_stereo(&build_with_inferred_counts(builder, molecule, &map));
+    (
+        result,
+        made.into_iter().map(|(_, wildcard)| wildcard).collect(),
+    )
 }

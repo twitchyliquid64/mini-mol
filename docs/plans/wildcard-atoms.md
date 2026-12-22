@@ -10,7 +10,8 @@ Step 5 is done (2026-12-21): a transform makes a wildcard atom. Step 6
 is done (2026-12-21): the crate `mm-fragment` has `murcko_scaffold` and
 `generic_framework`. Step 7 is done (2026-12-21): `replace_core` and
 `replace_side_chains`. Step 8 is done (2026-12-22): `recap` and
-`brics`. Steps 9 and 10 are not started. The plan was
+`brics`. Step 9 is done (2026-12-22): `decompose_r_groups`. Step 10 is
+not started. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -252,6 +253,30 @@ came first.
   function `is_small_alkyl` gives the same answer for each of the 47
   ways to put wildcards on a chain of three carbon atoms (checked
   against RDKit one time, not in the test files).
+- **Step 9: the core is a molecule, and a label is an isotope.**
+  `decompose_r_groups` takes the core as a molecule. A wildcard atom
+  with a label and one bond is an attachment point (`[1*]`, decision
+  B3). The R groups and the returned core use the same form. A core
+  from SMARTS is not in this step.
+- **Step 9: the match is selected by three rules,** not only by the
+  canonical order of decision B7: the fewest substituted core atoms
+  with no label, then the most R groups that an earlier molecule has at
+  the same label, then the canonical ranks of the matched atoms. With
+  the canonical order only, a molecule can use an atom with no label
+  when its substituents fit the labels of the core, and the labels of a
+  symmetric core differ from molecule to molecule. The result depends
+  on the order of the molecules. RDKit uses a score over all the
+  molecules.
+- **Step 9: one label for each core atom.** Two substituents on one
+  core atom are one R group with two parts. RDKit does the same for an
+  atom with no attachment point in the given core, and adds a label
+  for an atom that has one.
+- **Step 9: a hydrogen group only where the core atom has a hydrogen.**
+  It is `[1*H]`. A label that only has hydrogen groups stays in the
+  table. RDKit removes such a label.
+- **Step 9: `mm-fragment` now depends on `mm-query` and `mm-algo`**
+  (the search for the core, and the connected components of the side
+  chains).
 - **Step 8: `brics` follows `BRICSDecompose`, not `FindBRICSBonds`.**
   It returns the fragments that no rule can cut. The bond types are in
   14 groups and each group is applied one time, as in RDKit, so the
@@ -325,6 +350,15 @@ came first.
   where `effective_stereo` of `mm-core` keeps the chirality of a
   bridgehead with two equal branches; 3 frameworks where RDKit keeps a
   radical electron.
+- **Step 9, R groups against RDKit 2026.09.3**
+  (`crates/fragment/tests/data/rgroup_rdkit.py`): 13 series, each one
+  core and 2 to 6 molecules, 51 rows. For each row the test compares
+  whether the molecule has the core, and the R groups. For 4 series
+  with a core that has no symmetry, each label must agree. For the
+  other 9 series, the connected parts of the R groups must agree with
+  no regard to the labels, because RDKit and mm-fragment select
+  different matches of a symmetric core. The hydrogen groups are not
+  compared in those 9 series. Each row agrees.
 - **Step 8, BRICS against RDKit 2026.09.3**
   (`crates/fragment/tests/data/brics_rdkit.py`, 824 molecules: the 749
   of the descriptors comparison and 75 cases). Two sets of fragments

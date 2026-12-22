@@ -137,6 +137,7 @@ dependencies = [
  "mm-descriptors",
  "mm-draw",
  "mm-fingerprint",
+ "mm-fragment",
  "mm-layout",
  "mm-parse",
  "mm-predict",
@@ -223,6 +224,7 @@ dependencies = [
 name = "mm-fragment"
 version = "0.0.1"
 dependencies = [
+ "mm-algo",
  "mm-core",
  "mm-parse",
  "mm-query",
