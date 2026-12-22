@@ -176,7 +176,8 @@ mod tests {
         assert!(report.contains(r#""part":"smarts""#), "{report}");
         let report = transform("[C:1][OH]>>[C:1]Br", "C(").to_string();
         assert!(report.contains(r#""part":"smiles""#), "{report}");
-        let report = transform("[C:1]>>[C:1][*]", "C").to_string();
+        // A product atom with no map must state one element or a wildcard.
+        let report = transform("[C:1]>>[C:1][C,N]", "C").to_string();
         assert!(report.contains(r#""part":"transform""#), "{report}");
         let report = transform("[C:1][OH].[N:2]>>[C:1][N:2]", "CO").to_string();
         assert!(report.contains("2 reactant templates"), "{report}");
