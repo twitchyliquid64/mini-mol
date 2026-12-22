@@ -2,10 +2,10 @@
 
 This file records the guidance that applies to any large piece of work
 in mini-mol, the active plan, and the notes on work that is not
-started yet. The active plan is "Wildcard atoms and attachment points",
-in `docs/plans/wildcard-atoms.md`. Its steps 1 to 9 are done and its
-step 10 is not started. The last plan, "Precision-first reaction
-prediction, and a refactor of `mm-predict`", is done, and it is in
+started yet. No plan is active. The last plan, "Wildcard atoms and attachment
+points", is done (2026-12-22), and it is in
+`docs/plans/wildcard-atoms.md`. The plan before it, "Precision-first
+reaction prediction, and a refactor of `mm-predict`", is in
 `docs/plans/precision-first-prediction.md`.
 
 The done plans are in `docs/plans/` and in git history. Their decision
@@ -137,6 +137,12 @@ Other notes:
   of RDKit and returns each outcome as a `Reaction`. Read the module
   docs of `transform` before you change how hydrogens or stereo are
   handled.
+- Fragments are `mm-fragment`: `murcko_scaffold`, `generic_framework`,
+  `replace_core`, `replace_side_chains`, `recap`, `brics` and
+  `decompose_r_groups`. A wildcard atom is an attachment point, and its
+  isotope is its label (`[1*]`). A function that cuts bonds copies only
+  the effective stereo and infers the hydrogen count of each atom of a
+  cut bond again.
 - 3D: `mm_space::Positions` is a point for each atom. A `Conformer` is
   a molecule and positions that agree with its stated stereo.
   `mm_space::perceive_stereo(mol, positions, centres, bonds)` reads
@@ -162,6 +168,7 @@ Each crate and the workspace crates that it depends on:
 - `react`: `core`, `algo`, `query`, `parse`.
 - `rxn`: `core`, `algo`, `query`, `parse`.
 - `predict`: `core`, `parse`, `react`, `rxn`.
+- `fragment`: `core`, `algo`, `query`, `parse`, `rxn`.
 - `similarity`: none.
 - `fingerprint`: `core`, `query`, `algo`, `parse`, `similarity`.
 - `mm`, `wasm`: most of the crates above.
@@ -251,7 +258,7 @@ items.
 Two plans continue this work. "Reaction prediction (`mm-predict`)", in
 `docs/plans/reaction-prediction.md`, covers prediction and the cost of
 a route step.
-"Wildcard atoms and attachment points" (active,
+"Wildcard atoms and attachment points" (done on 2026-12-22,
 `docs/plans/wildcard-atoms.md`) covers wildcard atoms, Murcko
 scaffolds, BRICS and RECAP fragmentation, R-group decomposition, and
 the replacement of a core with the side chains returned. The second

@@ -109,6 +109,19 @@ export class MiniMol {
    */
   standardise(input: string): Standardised;
   /**
+   * Returns the Murcko scaffold, the generic framework, and the RECAP and
+   * BRICS fragments of the molecule of `input`, with the rules of RDKit.
+   */
+  fragments(input: string): Fragments;
+  /**
+   * Returns the R group of each molecule at each attachment point of
+   * `core`. In the core, a wildcard atom with a label is an attachment
+   * point: `[1*]c1ccccc1`. With `onlyAtLabels`, a molecule with a
+   * substituent on a core atom that has no attachment point has no R
+   * groups.
+   */
+  rGroups(core: string, molecules: string[], options?: { onlyAtLabels?: boolean }): RGroups;
+  /**
    * Returns the roles of the molecule of `input` as a reagent: its name if
    * it is in the table of named reagents, its roles and its spectator
    * ions.
@@ -920,6 +933,60 @@ export interface Standardised {
      */
     list: { smiles: string; score: number; svg: string }[];
   };
+}
+
+/** A molecule as its canonical SMILES, with a drawing. */
+export interface Drawn {
+  smiles: string;
+  svg: string;
+}
+
+/**
+ * The scaffold and the fragments of a molecule. A wildcard atom in a
+ * fragment is an attachment point: the place where a bond was cut.
+ */
+export interface Fragments {
+  /** The SMILES, trimmed. */
+  input: string;
+  /** The Murcko scaffold. `null` if the molecule has no ring. */
+  scaffold: Drawn | null;
+  /**
+   * The generic framework of the scaffold: each atom is a carbon atom and
+   * each bond is a single bond. `null` if there is no scaffold, or if an
+   * atom of the scaffold has more than four neighbours.
+   */
+  framework: Drawn | null;
+  /**
+   * The RECAP fragments that no rule can cut. Empty if no rule cuts the
+   * molecule.
+   */
+  recap: Drawn[];
+  /**
+   * The BRICS fragments. The label of a wildcard atom is the kind of the
+   * atom that it is bonded to. A molecule with no BRICS bond is the only
+   * member.
+   */
+  brics: Drawn[];
+}
+
+/** The R groups of a series of molecules that have one core. */
+export interface RGroups {
+  /** The core, with a wildcard atom for each label. */
+  core: Drawn;
+  /** The labels: those of the given core, then each new label. */
+  labels: number[];
+  /** One row for each molecule, in the order of the input. */
+  rows: {
+    /** The canonical SMILES of the molecule. */
+    smiles: string;
+    /**
+     * The R group at each label, in the order of `labels`. A member is
+     * `null` if the molecule has nothing at that label. The group `[1*H]`
+     * is a hydrogen. `groups` is `null` if the molecule does not have the
+     * core.
+     */
+    groups: (Drawn | null)[] | null;
+  }[];
 }
 
 /** The error when a SMARTS pattern cannot be read. */

@@ -311,7 +311,8 @@ against RDKit.
 Small operations built on the same edit machinery: delete a
 substructure, replace a substructure, and replace a core and return the
 side chains. The last one needs attachment points (D11) and is not in
-this plan.
+this plan. It is `replace_core` of `mm-fragment`
+(`docs/plans/wildcard-atoms.md`).
 
 `mm-standardise` keeps its own rule tables in this plan. To rewrite them
 as transforms is later work, after the transform has the same results on

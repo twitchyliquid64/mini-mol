@@ -9,6 +9,7 @@ mod descriptors;
 mod draw;
 mod find;
 mod fingerprint;
+mod fragment;
 mod locate;
 mod protonate;
 mod react;
@@ -162,6 +163,14 @@ enum Command {
                       mm tautomers 'Oc1ccccn1'"
     )]
     Tautomers(standardise::TautomersArgs),
+    /// Find the scaffold, the RECAP or BRICS fragments, or the R groups of molecules
+    #[command(
+        long_about = "Take molecules apart: the Murcko scaffold of a molecule, a core and its side chains, the RECAP and BRICS fragments, and the R groups of a series of molecules with one core. A wildcard atom * in the output is an attachment point: the place where a bond was cut. Each subcommand follows the function of RDKit with the same purpose.\n\n   \
+                      mm fragment scaffold 'CC(=O)Nc1ccc(O)cc1'\n   \
+                      mm fragment brics 'CCCOCc1cc(c2ncccc2)ccc1'\n   \
+                      mm fragment rgroups --core '[1*]c1ccnc([2*])c1' 'Cc1ccnc(O)c1' 'CCc1ccncc1'"
+    )]
+    Fragment(fragment::FragmentArgs),
     /// Generate shell completion script
     #[command(
         long_about = "Generate a shell tab-completion script for mm.\nSupported shells include bash, zsh, elvish and fish.\n\n   source <(mm completions bash)"
@@ -193,6 +202,7 @@ fn main() -> ExitCode {
         Command::Standardise(args) => standardise::run(args),
         Command::Tautomers(args) => standardise::run_tautomers(args),
         Command::Protonate(args) => protonate::run(args),
+        Command::Fragment(args) => fragment::run(args),
         Command::Completions(args) => {
             clap_complete::generate(
                 args.shell,

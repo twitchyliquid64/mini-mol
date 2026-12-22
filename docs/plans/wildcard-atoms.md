@@ -1,4 +1,4 @@
-# Active plan: wildcard atoms and attachment points
+# Plan: wildcard atoms and attachment points
 
 Status: design agreed on 2026-12-15. This is decision D11 of
 `docs/reactions.md`. Step 1 is done (commit `115baaf`). Step 2 is done
@@ -10,8 +10,9 @@ Step 5 is done (2026-12-21): a transform makes a wildcard atom. Step 6
 is done (2026-12-21): the crate `mm-fragment` has `murcko_scaffold` and
 `generic_framework`. Step 7 is done (2026-12-21): `replace_core` and
 `replace_side_chains`. Step 8 is done (2026-12-22): `recap` and
-`brics`. Step 9 is done (2026-12-22): `decompose_r_groups`. Step 10 is
-not started. The plan was
+`brics`. Step 9 is done (2026-12-22): `decompose_r_groups`. Step 10 is done
+(2026-12-22): `mm fragment`, the wasm exports and the demo tab. The
+plan is done. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -253,6 +254,13 @@ came first.
   function `is_small_alkyl` gives the same answer for each of the 47
   ways to put wildcards on a chain of three carbon atoms (checked
   against RDKit one time, not in the test files).
+- **Step 10: two wasm exports.** `mm_fragments` gives the scaffold,
+  the generic framework and the RECAP and BRICS fragments of one
+  molecule. `mm_r_groups` gives the R groups of a series. The JavaScript
+  methods are `fragments` and `rGroups`. There is no export for
+  `replace_core`: `mm fragment cut` is its only surface.
+- **Step 10: `mm fragment` has five subcommands:** `scaffold`, `cut`,
+  `recap`, `brics` and `rgroups`.
 - **Step 9: the core is a molecule, and a label is an isotope.**
   `decompose_r_groups` takes the core as a molecule. A wildcard atom
   with a label and one bond is an attachment point (`[1*]`, decision
@@ -350,6 +358,11 @@ came first.
   where `effective_stereo` of `mm-core` keeps the chirality of a
   bridgehead with two equal branches; 3 frameworks where RDKit keeps a
   radical electron.
+- **Step 10, surfaces**: unit tests of the output of each `mm fragment`
+  subcommand and of the two wasm reports. The JavaScript methods were
+  called from Node with each example of the demo tab. The script of the
+  demo page passes a syntax check. The page was not opened in a
+  browser.
 - **Step 9, R groups against RDKit 2026.09.3**
   (`crates/fragment/tests/data/rgroup_rdkit.py`): 13 series, each one
   core and 2 to 6 molecules, 51 rows. For each row the test compares

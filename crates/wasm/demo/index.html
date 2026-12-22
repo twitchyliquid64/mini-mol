@@ -303,6 +303,22 @@
   .contents { display: flex; flex-wrap: wrap; gap: 10px; }
   .content { padding: 6px; border: 1px solid var(--line); border-radius: 8px; font: 12.5px var(--mono); text-align: center; }
   .content.left { border-style: dashed; color: var(--muted); }
+  #fragment { margin-top: 0; }
+  #fragment-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  #fragment-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+  #fragment-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #fragment-examples, #rgroup-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #fragment-error, #rgroup-error { margin: 0 0 10px; color: var(--bad); font: 13.5px/1.4 var(--mono); white-space: pre; overflow-x: auto; }
+  /* A grid of drawings, each with its SMILES below it. */
+  .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .figures figure { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .figures svg { width: 100%; height: 120px; }
+  .figures figcaption { font-size: 12.5px; overflow-wrap: anywhere; }
+  .figures figcaption b { display: block; font-weight: 600; color: var(--muted); }
+  #rgroup-form { margin-top: 10px; }
+  #rgroup-core { max-width: 240px; margin: 0 0 10px; }
+  #rgroup-table td svg { display: block; width: 110px; height: 80px; }
+  #rgroup-table td.none { color: var(--muted); }
   #reagent { margin-top: 0; }
   #reagent-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
   #reagent-input { flex: 1 1 22em; padding: 6px 12px; font: 14px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
@@ -350,6 +366,7 @@
       <button type="button" role="tab" id="tab-reagent" data-mode="reagent" aria-controls="reagent" aria-selected="false" tabindex="-1">reagent</button>
       <button type="button" role="tab" id="tab-similar" data-mode="similar" aria-controls="similar" aria-selected="false" tabindex="-1">similarity</button>
       <button type="button" role="tab" id="tab-rxn" data-mode="rxn" aria-controls="rxn" aria-selected="false" tabindex="-1">reactions</button>
+      <button type="button" role="tab" id="tab-fragment" data-mode="fragment" aria-controls="fragment" aria-selected="false" tabindex="-1">fragments</button>
     </nav>
   </header>
 
@@ -497,6 +514,45 @@
       <h3 id="standard-count"></h3>
       <p id="standard-note" class="hint" hidden></p>
       <div id="standard-tautomers"></div>
+    </div>
+  </section>
+
+  <section id="fragment" role="tabpanel" aria-labelledby="tab-fragment" hidden>
+    <h2>Take a molecule apart <small>the Murcko scaffold, the RECAP and BRICS fragments and the R groups, with RDKit's rules</small></h2>
+    <div id="fragment-bar">
+      <input id="fragment-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             aria-label="A molecule to take apart, as SMILES" placeholder="CCCOCc1cc(c2ncccc2)ccc1">
+      <button class="chip primary" type="button" id="fragment-go">take apart</button>
+    </div>
+    <div id="fragment-examples"></div>
+    <div id="fragment-error" hidden></div>
+    <div id="fragment-report" hidden>
+      <p class="hint">A <b>*</b> or an <b>R</b> is an attachment point: the place where a bond was cut.</p>
+      <h3>The Murcko scaffold and its generic framework</h3>
+      <div id="fragment-scaffold" class="figures"></div>
+      <h3 id="fragment-recap-count"></h3>
+      <div id="fragment-recap" class="figures"></div>
+      <h3 id="fragment-brics-count"></h3>
+      <div id="fragment-brics" class="figures"></div>
+    </div>
+    <h2>The R groups of a series <small>one core, and the substituent of each molecule at each attachment point</small></h2>
+    <div id="rgroup-form" class="form">
+      <label for="rgroup-core-input">core</label>
+      <input id="rgroup-core-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="a SMILES with attachment points: [1*]c1ccnc([2*])c1">
+      <label for="rgroup-molecules">in</label>
+      <textarea id="rgroup-molecules" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="the molecules, one SMILES on each line"></textarea>
+      <span></span>
+      <div class="options"><label><input id="rgroup-only" type="checkbox"> only at the attachment points of the core</label></div>
+      <span></span>
+      <div class="actions"><button class="chip primary" type="button" id="rgroup-go">find the R groups</button></div>
+    </div>
+    <div id="rgroup-examples"></div>
+    <div id="rgroup-error" hidden></div>
+    <div id="rgroup-report" hidden>
+      <h3>The core</h3>
+      <div id="rgroup-core" class="figures"></div>
+      <h3>The R groups</h3>
+      <div id="rgroup-table"></div>
     </div>
   </section>
 
@@ -3169,11 +3225,147 @@ const orbitalsPart = (() => {
   };
 })();
 
-// The page has seven parts and shows one at a time. The address hash
+const FRAGMENT_EXAMPLES = [
+  ["an ether of 2-phenylpyridine", "CCCOCc1cc(c2ncccc2)ccc1"],
+  ["paracetamol", "CC(=O)Nc1ccc(O)cc1"],
+  ["imatinib", "Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(n1)-c1cccnc1"],
+  ["ibuprofen", "CC(C)Cc1ccc(cc1)C(C)C(=O)O"],
+  ["lidocaine", "CCN(CC)CC(=O)Nc1c(C)cccc1C"],
+  ["no ring", "CCOC(=O)CC"],
+];
+
+// Each example is a name, a core and the molecules of the series.
+const RGROUP_EXAMPLES = [
+  ["pyridines", "[1*]c1ccnc([2*])c1", ["Cc1ccnc(O)c1", "CCc1ccncc1", "FC(F)(F)c1ccnc(N)c1", "Clc1ccnc(c1)C#N"]],
+  ["indoles", "[1*]n1c([2*])c([3*])c2ccccc12", ["CCn1c(C)c(C=O)c2ccccc12", "OC(=O)Cc1c[nH]c2ccccc12", "NCCc1c[nH]c2ccccc12"]],
+  ["a core with no labels", "c1ccccc1", ["Cc1ccccc1", "Cc1ccc(O)cc1", "Oc1ccc(Cl)cc1", "c1ccccc1"]],
+  ["benzamides", "[1*]C(=O)N[2*]", ["CC(=O)NC", "O=C(NCC)c1ccccc1", "CC(=O)Nc1ccc(O)cc1", "CCO"]],
+];
+
+// The eighth part of the page: the scaffold and the fragments of a
+// molecule, and the R groups of a series of molecules.
+const fragmentPart = (() => {
+  let shown = false;
+
+  /** Returns a drawing of `molecule` with its SMILES, and `title` above the SMILES if given. */
+  function figure(molecule, title) {
+    const node = h("figure", null);
+    // The SVG comes from the module, which escapes all text that it draws.
+    node.innerHTML = molecule.svg;
+    node.append(h("figcaption", null, title && h("b", null, title), h("span", { class: "mono" }, molecule.smiles)));
+    return node;
+  }
+
+  function start(input) {
+    shown = true;
+    $("fragment-error").hidden = true;
+    let r;
+    try {
+      r = mm.fragments(input);
+    } catch (e) {
+      if (!(e instanceof SmilesError)) throw e;
+      $("fragment-error").textContent = e.pointed;
+      $("fragment-error").hidden = false;
+      $("fragment-report").hidden = true;
+      return;
+    }
+    const scaffold = [
+      r.scaffold && figure(r.scaffold, "scaffold"),
+      r.framework && figure(r.framework, "generic framework"),
+    ].filter(Boolean);
+    $("fragment-scaffold").replaceChildren(
+      ...(scaffold.length ? scaffold : [h("p", { class: "hint" }, "The molecule has no ring, so it has no scaffold.")]));
+    $("fragment-recap-count").textContent = r.recap.length
+      ? plural(r.recap.length, "RECAP fragment")
+      : "No RECAP rule cuts the molecule";
+    $("fragment-recap").replaceChildren(...r.recap.map((fragment) => figure(fragment)));
+    $("fragment-brics-count").textContent = plural(r.brics.length, "BRICS fragment");
+    $("fragment-brics").replaceChildren(...r.brics.map((fragment) => figure(fragment)));
+    $("fragment-report").hidden = false;
+  }
+
+  function startGroups() {
+    $("rgroup-error").hidden = true;
+    const molecules = $("rgroup-molecules").value.split("\n").filter((line) => line.trim());
+    let r;
+    try {
+      r = mm.rGroups($("rgroup-core-input").value, molecules, { onlyAtLabels: $("rgroup-only").checked });
+    } catch (e) {
+      if (!e.part) throw e;
+      $("rgroup-error").textContent = `in the ${e.part}: ${e.pointed ?? e.message}`;
+      $("rgroup-error").hidden = false;
+      $("rgroup-report").hidden = true;
+      return;
+    }
+    $("rgroup-core").replaceChildren(figure(r.core));
+    const rows = r.rows.map((row) =>
+      h("tr", null,
+        h("td", { class: "wrap mono" }, row.smiles),
+        ...(row.groups
+          ? row.groups.map((group) => {
+            if (!group) return h("td", { class: "none" }, "–");
+            const cell = h("td", null);
+            // The SVG comes from the module, which escapes all text that it draws.
+            cell.innerHTML = group.svg;
+            cell.append(h("span", { class: "mono" }, group.smiles));
+            return cell;
+          })
+          : [h("td", { class: "none", colspan: r.labels.length }, "does not have the core")])));
+    $("rgroup-table").replaceChildren(
+      h("div", { class: "scroll" },
+        h("table", null,
+          h("thead", null, h("tr", null, h("th", null, "molecule"), ...r.labels.map((label) => h("th", null, `R${label}`)))),
+          h("tbody", null, rows))));
+    $("rgroup-report").hidden = false;
+  }
+
+  /** Puts a series in the form and finds its R groups. */
+  function series([, core, molecules]) {
+    $("rgroup-core-input").value = core;
+    $("rgroup-molecules").value = molecules.join("\n");
+    startGroups();
+  }
+
+  $("fragment-go").addEventListener("click", () => start($("fragment-input").value));
+  $("fragment-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") start(event.target.value);
+  });
+  $("fragment-examples").append(...FRAGMENT_EXAMPLES.map(([name, smiles]) => {
+    const button = h("button", { class: "chip", type: "button" }, name);
+    button.addEventListener("click", () => {
+      $("fragment-input").value = smiles;
+      start(smiles);
+    });
+    return button;
+  }));
+  $("rgroup-go").addEventListener("click", startGroups);
+  $("rgroup-core-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") startGroups();
+  });
+  $("rgroup-examples").append(...RGROUP_EXAMPLES.map((example) => {
+    const button = h("button", { class: "chip", type: "button" }, example[0]);
+    button.addEventListener("click", () => series(example));
+    return button;
+  }));
+
+  return {
+    /** Shows the first example of each form, if nothing has been shown yet. */
+    open() {
+      if (!shown) {
+        $("fragment-input").value = FRAGMENT_EXAMPLES[0][1];
+        start(FRAGMENT_EXAMPLES[0][1]);
+        series(RGROUP_EXAMPLES[0]);
+      }
+    },
+  };
+})();
+
+// The page has eight parts and shows one at a time. The address hash
 // `#relax` selects the second part, `#orbitals` the third, `#standardise`
-// the fourth, `#reagent` the fifth, `#similarity` the sixth and `#reactions`
-// the seventh. Any other hash is a SMILES string for the first part.
-const HASHES = { relax: "#relax", orbitals: "#orbitals", standard: "#standardise", reagent: "#reagent", similar: "#similarity", rxn: "#reactions" };
+// the fourth, `#reagent` the fifth, `#similarity` the sixth, `#reactions`
+// the seventh and `#fragments` the eighth. Any other hash is a SMILES
+// string for the first part.
+const HASHES = { relax: "#relax", orbitals: "#orbitals", standard: "#standardise", reagent: "#reagent", similar: "#similarity", rxn: "#reactions", fragment: "#fragments" };
 
 // The reactions tab has three parts and shows one at a time. Each part has
 // its own address hash.
@@ -3231,12 +3423,14 @@ function mode(name) {
   $("reagent").hidden = name !== "reagent";
   $("similar").hidden = name !== "similar";
   $("rxn").hidden = name !== "rxn";
+  $("fragment").hidden = name !== "fragment";
   if (name === "relax") relax.open();
   if (name === "orbitals") orbitalsPart.open();
   if (name === "standard") standard.open();
   if (name === "reagent") reagentPart.open();
   if (name === "similar") similarPart.open();
   if (name === "rxn") rxnMode(rxnShown);
+  if (name === "fragment") fragmentPart.open();
   selectTab($("modes"), "mode", name);
 }
 function choose(name) {

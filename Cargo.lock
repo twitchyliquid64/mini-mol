@@ -360,6 +360,7 @@ dependencies = [
  "mm-descriptors",
  "mm-draw",
  "mm-fingerprint",
+ "mm-fragment",
  "mm-layout",
  "mm-parse",
  "mm-predict",

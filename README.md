@@ -16,6 +16,7 @@ against RDKit, and Hartree–Fock energies against PySCF.
 | `mm-query` (`crates/query`) | Substructure search with the semantics of RDKit. |
 | `mm-descriptors` (`crates/descriptors`) | Molecular descriptors (mass, TPSA, log P, Lipinski, QED), checked against RDKit. |
 | `mm-standardise` (`crates/standardise`) | Standardisation and tautomers with the rules of RDKit's `rdMolStandardize`, and protonation states at a given pH. |
+| `mm-fragment` (`crates/fragment`) | Murcko scaffolds, the replacement of a core or of its side chains, RECAP and BRICS fragments, and R-group decomposition, with the rules of RDKit. |
 | `mm-similarity` (`crates/similarity`) | Bit and count fingerprints, Tanimoto, Dice and Tversky similarity, search in a library, Butina clustering and MaxMin selection, as in RDKit. |
 | `mm-fingerprint` (`crates/fingerprint`) | Fingerprints with the bits of RDKit: Morgan (ECFP and FCFP), atom pairs, topological torsions, MACCS keys and the RDKit path fingerprint. |
 | `mm-algo` (`crates/algo`) | Algorithms on molecules: neutralisation, components, functional groups, ring numbering, Hückel π systems, CIP labels (R/S, E/Z). |
@@ -366,6 +367,53 @@ let pyridinol = smiles::molecule("Oc1ccccn1").unwrap();
 let found = tautomers(&pyridinol, options);
 assert_eq!(found.molecules().len(), 3);
 assert_eq!(canonical(found.canonical()), "O=c1cccc[nH]1");
+```
+
+Take a molecule apart (`mm-fragment`). A wildcard atom `*` is an attachment point: the place where a bond was cut. Each function follows the RDKit function with the same purpose:
+
+```rust
+use mm_fragment::{
+    BricsOptions, RGroupOptions, RecapOptions, brics, decompose_r_groups, generic_framework,
+    murcko_scaffold, recap, replace_core, replace_side_chains,
+};
+use mm_parse::{smarts, smiles};
+use mm_query::Target;
+
+let written = |m: &mm_core::CheckedMolecule| smiles::write_canonical(m);
+
+// The Murcko scaffold: the rings and the chains between them. The generic
+// framework has a carbon atom for each atom and a single bond for each bond.
+let molecule = smiles::molecule("Cc1ccc(cc1)C(=O)NCc1ccncc1").unwrap();
+let scaffold = murcko_scaffold(&molecule).into_molecule();
+assert_eq!(written(&scaffold), "O=C(NCc1ccncc1)c1ccccc1");
+assert_eq!(written(&generic_framework(&scaffold).unwrap()), "CC(CCC1CCCCC1)C1CCCCC1");
+
+// Cut a core out of a molecule. A wildcard atom with a label is at each
+// place where a side chain was on the core.
+let molecule = smiles::molecule("BrCCc1cncnc1C(=O)O").unwrap();
+let core = smarts::parse("c1cncnc1").unwrap();
+let found = core.first_match(&Target::new(&molecule)).unwrap();
+assert_eq!(written(&replace_core(&molecule, found.atoms())), "[1*]CCBr.[2*]C(=O)O");
+assert_eq!(written(&replace_side_chains(&molecule, found.atoms())), "[1*]c1cncnc1[2*]");
+
+// RECAP and BRICS cut the bonds that common reactions make. The label of
+// a BRICS wildcard is the kind of the atom that it is bonded to.
+let molecule = smiles::molecule("CCCOCc1cc(c2ncccc2)ccc1").unwrap();
+let leaves: Vec<String> = recap(&molecule, RecapOptions::default()).leaves().map(written).collect();
+assert_eq!(leaves.len(), 2);
+assert!(leaves.contains(&"*c1ccccn1".to_owned()));
+let fragments: Vec<String> = brics(&molecule, BricsOptions::default()).iter().map(written).collect();
+assert_eq!(fragments.len(), 5);
+assert!(fragments.contains(&"[4*]CCC".to_owned()));
+
+// The R groups of a series. In the core, a wildcard atom with a label is
+// an attachment point. `[2*H]` is a hydrogen at R2.
+let core = smiles::molecule("[1*]c1ccnc([2*])c1").unwrap();
+let series = ["Cc1ccnc(O)c1", "CCc1ccncc1"].map(|s| smiles::molecule(s).unwrap());
+let table = decompose_r_groups(&core, &series, RGroupOptions::default()).unwrap();
+let row = table.rows()[1].as_ref().unwrap();
+assert_eq!(written(row.group(1).unwrap()), "[1*]CC");
+assert_eq!(written(row.group(2).unwrap()), "[2*H]");
 ```
 
 Give the main protonation state of a molecule in water at a given pH (`mm-standardise`). The sites and their pKa values come from a table of ionisable groups. A charge shifts the pKa of the sites of the same kind near it:
@@ -1335,6 +1383,33 @@ $ mm protonate --sites 'NCC(=O)O glycine'
 ```
 
 ```console
+$ mm fragment scaffold 'CC(=O)Nc1ccc(O)cc1'
+c1ccccc1
+$ mm fragment scaffold --generic 'Cc1ccc(cc1)C(=O)NCc1ccncc1'
+CC(CCC1CCCCC1)C1CCCCC1
+$ mm fragment cut --core 'c1cncnc1' 'BrCCc1cncnc1C(=O)O'
+side chains  [1*]CCBr.[2*]C(=O)O
+core         [1*]c1cncnc1[2*]
+$ mm fragment recap 'C1CC1Oc1ccccc1-c1ncc(OC)cc1'
+*C1CC1
+*c1ccc(cn1)OC
+*c1ccccc1*
+$ mm fragment brics 'CCCOCc1cc(c2ncccc2)ccc1'
+[14*]c1ccccn1
+[16*]c1cccc([16*])c1
+[3*]O[3*]
+[4*]CCC
+[4*]C[8*]
+$ mm fragment rgroups --core '[1*]c1ccnc([2*])c1' 'Cc1ccnc(O)c1' 'CCc1ccncc1' 'CCO'
+core  [1*]c1ccnc([2*])c1
+
+molecule      R1      R2
+Cc1ccnc(O)c1  [1*]C   [2*]O
+CCc1ccncc1    [1*]CC  [2*H]
+CCO           -       -
+```
+
+```console
 $ mm fingerprint 'CCO' morgan --radius 2 --explain
 80: radius 0 at C#2: C#2
 222: radius 1 at O#3: C#2 O#3
@@ -1445,6 +1520,14 @@ const standard = mm.standardise("[Na+].[O-]c1ccccn1");
 standard.standardised;    // "O=c1cccc[nH]1", the super parent
 standard.steps[4];        // { name: "largest_fragment", smiles: "[O-]c1ccccn1" }
 standard.tautomers.list;  // [{ smiles: ..., score: ..., svg: "<svg ..." }, ...]
+
+// The scaffold and the fragments of a molecule, and the R groups of a series.
+const parts = mm.fragments("CCCOCc1cc(c2ncccc2)ccc1");
+parts.scaffold.smiles;    // "c1ccc(cc1)-c1ccccn1"
+parts.brics;              // [{ smiles: "[14*]c1ccccn1", svg: "<svg ..." }, ...]
+const table = mm.rGroups("[1*]c1ccnc([2*])c1", ["Cc1ccnc(O)c1", "CCc1ccncc1"]);
+table.labels;             // [1, 2]
+table.rows[1].groups[1];  // { smiles: "[2*H]", svg: "<svg ..." }, a hydrogen at R2
 
 // A fingerprint with the environments of each bit, and the similarity of
 // two molecules for each kind of fingerprint.

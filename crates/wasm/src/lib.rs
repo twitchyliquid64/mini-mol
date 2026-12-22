@@ -1,7 +1,7 @@
 //! mini-mol for the web: the other crates compiled to one WebAssembly
 //! module, with a JavaScript wrapper in `js/mini-mol.js`.
 //!
-//! The module has eleven functions and two types:
+//! The module has fourteen functions and two types:
 //!
 //! - [`describe()`] parses a SMILES string, a Molfile, or a peptide, DNA
 //!   or RNA sequence after a prefix such as `peptide:`, and returns
@@ -19,6 +19,11 @@
 //!   forms and the tautomers of the molecule, as JSON.
 //! - [`reagent()`] parses a SMILES string and returns the roles of the
 //!   molecule as a reagent, as JSON.
+//! - [`fragments()`] parses a SMILES string and returns the Murcko
+//!   scaffold, the generic framework, and the RECAP and BRICS fragments
+//!   of the molecule, as JSON.
+//! - [`r_groups()`] parses the SMILES of a core and of a series of
+//!   molecules, and returns the R groups of each molecule, as JSON.
 //! - [`fingerprint()`] parses a SMILES string and returns a fingerprint
 //!   and the atoms of the environments of each bit, as JSON.
 //! - [`similarity()`] parses two SMILES strings and returns their
@@ -57,7 +62,7 @@
 //! # The module's interface
 //!
 //! The module does not use `wasm-bindgen` and imports nothing from the
-//! host. It exports nineteen functions and its memory. Strings are passed as
+//! host. It exports twenty-five functions and its memory. Strings are passed as
 //! UTF-8 bytes in that memory. `js/mini-mol.js` wraps these functions, so
 //! this section is only for callers that do not use the wrapper.
 //!
@@ -81,6 +86,13 @@
 //!   the report of [`standardise()`].
 //! - `mm_reagent(ptr, len) -> ptr`: the same as `mm_describe`. Returns the
 //!   report of [`reagent()`].
+//! - `mm_fragments(ptr, len) -> ptr`: the same as `mm_describe`. Returns
+//!   the report of [`fragments()`].
+//! - `mm_r_groups(core_ptr, core_len, ptr, len, flags) -> ptr`: the same
+//!   as `mm_describe`, for the SMILES of the core and the SMILES of the
+//!   molecules, one on each line. Bit 0 of `flags` is the
+//!   `only_at_labels` argument. Returns the report of [`r_groups()`]. The
+//!   caller frees both inputs.
 //! - `mm_fingerprint(ptr, len, kind) -> ptr`: the same as `mm_describe`,
 //!   with the code of a [`Kind`](mm_fingerprint::Kind): its index in
 //!   `Kind::ALL`, from 0 for `morgan` to 5 for `paths`. Returns the report
@@ -148,6 +160,7 @@ mod course;
 mod files;
 mod find;
 mod fingerprint;
+mod fragment;
 mod json;
 mod orbitals;
 mod predict;
@@ -168,6 +181,7 @@ pub use course::flask_course;
 pub use files::molfile;
 pub use find::{MAX_MATCHES, find};
 pub use fingerprint::{fingerprint, similarity};
+pub use fragment::{fragments, r_groups};
 pub use json::Json;
 pub use orbitals::{
     Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Shading, basis_from_code, method_from_code,
@@ -519,6 +533,54 @@ pub unsafe extern "C" fn mm_standardise(ptr: *const u8, len: usize) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     leak(result(&standardise(&String::from_utf8_lossy(input))))
+}
+
+/// Calls [`fragments()`] on the SMILES in the `len` bytes at `ptr`. The
+/// result has the same layout as the result of [`mm_describe`]. Free the
+/// result with [`mm_free`].
+///
+/// # Safety
+///
+/// `ptr` must point to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_fragments(ptr: *const u8, len: usize) -> *mut u8 {
+    // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
+    let input = unsafe { std::slice::from_raw_parts(ptr, len) };
+    leak(result(&fragments(&String::from_utf8_lossy(input))))
+}
+
+/// Calls [`r_groups()`] with the SMILES of the core in the `core_len`
+/// bytes at `core_ptr` and the SMILES of the molecules in the `len` bytes
+/// at `ptr`. Bit 0 of `flags` is the `only_at_labels` argument. The
+/// result has the same layout as the result of [`mm_describe`]. Free the
+/// result with [`mm_free`].
+///
+/// # Safety
+///
+/// `core_ptr` must point to `core_len` bytes that can be read, and `ptr`
+/// to `len` bytes that can be read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mm_r_groups(
+    core_ptr: *const u8,
+    core_len: usize,
+    ptr: *const u8,
+    len: usize,
+    flags: u32,
+) -> *mut u8 {
+    // SAFETY: the caller guarantees `core_len` readable bytes at
+    // `core_ptr` and `len` readable bytes at `ptr`.
+    let (core, input) = unsafe {
+        (
+            std::slice::from_raw_parts(core_ptr, core_len),
+            std::slice::from_raw_parts(ptr, len),
+        )
+    };
+    let report = r_groups(
+        &String::from_utf8_lossy(core),
+        &String::from_utf8_lossy(input),
+        flags & 1 != 0,
+    );
+    leak(result(&report))
 }
 
 /// Calls [`reagent()`] on the SMILES in the `len` bytes at `ptr`. The
@@ -1138,6 +1200,16 @@ mod tests {
             call(mm_describe, input),
             call(mm_standardise, input),
             call(mm_reagent, input),
+            call(mm_fragments, input),
+            unsafe {
+                read(mm_r_groups(
+                    input.as_ptr(),
+                    input.len(),
+                    input.as_ptr(),
+                    input.len(),
+                    0,
+                ))
+            },
             call(mm_molfile, input),
             unsafe { read(mm_fingerprint(input.as_ptr(), input.len(), 0)) },
             find_with("*", input, 0),

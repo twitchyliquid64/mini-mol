@@ -701,6 +701,47 @@ export class MiniMol {
   }
 
   /**
+   * Takes a molecule apart: its Murcko scaffold, the generic framework
+   * of the scaffold, and its RECAP and BRICS fragments, each as canonical
+   * SMILES with a drawing. A wildcard atom in a fragment is an attachment
+   * point: the place where a bond was cut. The rules are those of RDKit.
+   *
+   * @param {string} input The SMILES, as `mm` takes it: `CC(=O)Nc1ccc(O)cc1`.
+   * @returns {import("./mini-mol.d.ts").Fragments}
+   * @throws {SmilesError} If `input` is not SMILES.
+   */
+  fragments(input) {
+    const report = this.#call("mm_fragments", input);
+    if (!report.ok) {
+      throw new SmilesError(report.input, report.error);
+    }
+    return report;
+  }
+
+  /**
+   * Finds a core in each molecule of a series and returns the R group of
+   * each molecule at each attachment point of the core. In the core, a
+   * wildcard atom with a label is an attachment point: `[1*]c1ccccc1`. A
+   * substituent on a core atom with no attachment point gets a new label.
+   *
+   * @param {string} core The SMILES of the core.
+   * @param {string[]} molecules The SMILES of the molecules.
+   * @param {{ onlyAtLabels?: boolean }} [options]
+   *   `onlyAtLabels`: give no R groups to a molecule with a substituent
+   *   on a core atom that has no attachment point.
+   * @returns {import("./mini-mol.d.ts").RGroups}
+   * @throws {SmilesError} If the core or a molecule is not SMILES. The
+   *   error has a `part` member: `"core"` or `"molecules"`.
+   * @throws {Error} If the core has only attachment points, or has one
+   *   label two times. The error has the `part` `"core"`.
+   */
+  rGroups(core, molecules, { onlyAtLabels = false } = {}) {
+    const report = this.#call("mm_r_groups", [core, molecules.join("\n")], onlyAtLabels ? 1 : 0);
+    if (!report.ok) throw MiniMol.#reportError(report);
+    return report;
+  }
+
+  /**
    * Finds the roles of a reagent: its name if it is in the table of named
    * reagents, its roles (base, nucleophile, Brønsted acid, hydride donor,
    * oxidant and others) and its spectator ions.
