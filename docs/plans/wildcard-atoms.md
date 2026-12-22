@@ -8,7 +8,8 @@ query. Step 4 is done (2026-12-21): the label `R1` in a drawing, and
 the comparisons with RDKit for descriptors, fingerprints and CIP labels.
 Step 5 is done (2026-12-21): a transform makes a wildcard atom. Step 6
 is done (2026-12-21): the crate `mm-fragment` has `murcko_scaffold` and
-`generic_framework`. Steps 7 to 10 are not started. The plan was
+`generic_framework`. Step 7 is done (2026-12-21): `replace_core` and
+`replace_side_chains`. Steps 8 to 10 are not started. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -220,6 +221,27 @@ came first.
 - **Step 6: `mm-fragment` depends only on `mm-core`** at this step.
   Decision B6 puts it above `mm-rxn`; that dependency starts with the
   RECAP and BRICS tables in step 8.
+- **Step 7: the core is a list of atoms, not a query.** `replace_core`
+  and `replace_side_chains` take `&[AtomId]`, in the order of the query
+  atoms (`Match::atoms`). The caller selects the match, and
+  `mm-fragment` needs no dependency on `mm-query`. RDKit's `ReplaceCore`
+  has the same form with its `matches` argument.
+- **Step 7: no `labelByIndex`.** RDKit can label each wildcard with the
+  index of its core atom. R-group decomposition (step 9) gives labels
+  that belong to core atoms, so step 7 has only the labels 1, 2, 3.
+- **Step 7: each cut bond gets its own wildcard atom,** in both
+  functions. `ReplaceSidechains` of RDKit changes the side chain atom
+  to a wildcard, so that atom keeps its charge and can have two bonds
+  to the core. `replace_side_chains` makes a new wildcard with no
+  charge for each bond.
+- **Step 7: the order of two labels on one core atom is the order of
+  the side chain atoms.** RDKit sorts by core atom and then by the
+  address of the wildcard atom in memory.
+- **Step 7: only effective stereo is copied.** A stated configuration
+  that gives no stereoisomer in the molecule is removed before the cut.
+  If it is copied, the labels of the wildcards can make the neighbours
+  of the centre different, and the result then has a configuration
+  that the molecule does not have.
 
 ## What was checked
 
@@ -278,6 +300,19 @@ came first.
   where `effective_stereo` of `mm-core` keeps the chirality of a
   bridgehead with two equal branches; 3 frameworks where RDKit keeps a
   radical electron.
+- **Step 7, side chains and cores against RDKit 2026.09.3**
+  (`crates/fragment/tests/data/replace_rdkit.py`): 16 cores and the
+  molecules of the descriptors comparison, with 28 cases for this step;
+  2,707 rows of one molecule and one match, each with the result of
+  `ReplaceCore` and of `ReplaceSidechains`. The test gives the match of
+  RDKit to mm-fragment, so the search does not affect the comparison.
+  The test does not compare the order of two labels on one core atom or
+  the charge of a wildcard (see "Changes to the plan"). 34 of the 5,414
+  values are in `DIFFERENCES`, all for `replace_side_chains`: 14 where
+  RDKit makes one wildcard for two bonds, and 20 where RDKit keeps the
+  hydrogen count of an atom that is written in brackets. The script
+  leaves out a match that cuts an aromatic bond, because the order of
+  that bond depends on the Kekulé form.
 - **Step 2, no panic:** each `mm` subcommand that takes SMILES, and
   each wasm export, was run with molecules that have wildcards. The
   wasm test `each_export_answers_a_molecule_with_a_wildcard_atom` keeps

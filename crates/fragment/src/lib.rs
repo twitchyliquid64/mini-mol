@@ -5,8 +5,15 @@
 //! - [`generic_framework`] returns a molecule with each atom changed to
 //!   carbon and each bond changed to a single bond.
 //!
-//! The results agree with RDKit's `MurckoScaffold.GetScaffoldForMol` and
-//! `MurckoScaffold.MakeScaffoldGeneric`.
+//! - [`replace_core`] removes a core from a molecule and returns the side
+//!   chains. [`replace_side_chains`] removes the side chains and returns
+//!   the core. Each puts a wildcard atom with a label, such as `[1*]`, at
+//!   each attachment point.
+//!
+//! The results agree with RDKit's `MurckoScaffold.GetScaffoldForMol`,
+//! `MurckoScaffold.MakeScaffoldGeneric`, `ReplaceCore` and
+//! `ReplaceSidechains`. The documentation of each function lists the
+//! differences.
 //!
 //! ```
 //! use mm_fragment::{generic_framework, murcko_scaffold};
@@ -22,6 +29,9 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod build;
+mod replace;
 mod scaffold;
 
+pub use replace::{replace_core, replace_side_chains};
 pub use scaffold::{FrameworkError, Scaffold, generic_framework, murcko_scaffold};

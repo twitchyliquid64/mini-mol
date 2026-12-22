@@ -7,6 +7,8 @@ use mm_core::{
 };
 use thiserror::Error;
 
+use crate::build::{build_with_inferred_counts, with_effective_stereo};
+
 /// The Murcko scaffold of a molecule, from [`murcko_scaffold`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scaffold {
@@ -154,35 +156,11 @@ pub fn murcko_scaffold(molecule: &CheckedMolecule) -> Scaffold {
             .set_bond_stereo((copy_a, copy_beside_a), (copy_b, copy_beside_b), geometry)
             .expect("the scaffold has the double bond and a neighbour at each end");
     }
-    let inferred = builder
-        .build(Hydrogens::Infer)
-        .expect("the scaffold has bonds and stereo of the molecule only");
-
-    // An atom with no known valences, such as a metal, gets no inferred
-    // count. It keeps the count that it has in the molecule.
-    let mut stated: AtomMap<Option<u8>> = AtomMap::new(&inferred, None);
-    for atom in molecule.atoms() {
-        if let Some(copy) = map[atom.id()] {
-            stated[copy] = atom.hydrogens;
-        }
-    }
-    let counted = inferred
-        .with_atoms(|atom| {
-            Some(Atom {
-                hydrogens: atom.hydrogens.or(stated[atom.id()]),
-                ..*atom
-            })
-        })
-        .checked()
-        .expect("each atom has an inferred count or the count of the molecule");
+    let counted = build_with_inferred_counts(builder, molecule, &map);
 
     // Without its side chains, a centre or a double bond can have two
     // equal neighbours. Its configuration then gives no stereoisomer.
-    let effective = counted.effective_stereo();
-    let molecule = counted.without_stereo(
-        |centre| !effective.centres().contains(&centre),
-        |bond| !effective.bonds().contains(&bond),
-    );
+    let molecule = with_effective_stereo(&counted);
     Scaffold { molecule, map }
 }
 
