@@ -172,6 +172,34 @@ pub fn read(text: &str, format: Format, charge: i32) -> Result<(Vec<Entry>, Vec<
     Ok((entries, problems))
 }
 
+/// Reads every molecule of `input`: the name of a file, or a SMILES
+/// string. The format of a file comes from its extension. `charge` is the
+/// total charge of each molecule of an XYZ file.
+///
+/// Returns the molecules, and a message for each record that could not be
+/// read.
+///
+/// # Errors
+///
+/// Returns a message if the file cannot be read at all. If `input` is not
+/// a readable file and is not SMILES, the message has both errors: the
+/// input can be a file name with a typo or a SMILES string with a typo.
+pub fn read_input(input: &str, charge: i32) -> Result<(Vec<Entry>, Vec<String>), String> {
+    let path = Path::new(input);
+    match std::fs::read_to_string(path) {
+        Ok(text) => {
+            read(&text, Format::of(path)?, charge).map_err(|e| format!("{}: {e}", path.display()))
+        }
+        Err(read_error) => match smiles::parse(input) {
+            Ok(_) => read(input, Format::Smiles, 0),
+            Err(smiles_error) => Err(format!(
+                "cannot read {}: {read_error}; it is also not SMILES: {smiles_error}",
+                path.display()
+            )),
+        },
+    }
+}
+
 /// Returns `molecule` with every hydrogen as an atom, and 3D positions
 /// minimised with the Universal Force Field from the 3D guess of its
 /// layout.

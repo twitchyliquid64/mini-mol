@@ -11,6 +11,7 @@ mod find;
 mod fingerprint;
 mod fragment;
 mod locate;
+mod minimise;
 mod protonate;
 mod react;
 mod rxn;
@@ -141,6 +142,17 @@ enum Command {
                       mm convert acetate.xyz --charge -1 -o acetate.sdf"
     )]
     Convert(convert::ConvertArgs),
+    /// Move the atoms of a molecule to a minimum of its energy, by UFF or Hartree–Fock
+    #[command(
+        long_about = "Read a molecule, move its atoms to a local minimum of the energy, and print the energy and the largest force on an atom before and after. With -o, write the molecule with the minimised positions to a file (.mol, .sdf or .xyz).\n\n\
+                      The input is a file with 3D coordinates (.mol, .sdf, .xyz, or .cif for a component of the PDB's Chemical Component Dictionary), or a SMILES string or a .smi file. A molecule with no 3D coordinates starts from the 3D positions that mm convert --3d makes. The result has every hydrogen as an atom.\n\n\
+                      The energy is that of the Universal Force Field. With --hartree-fock, it is the Hartree–Fock energy, a quantum-mechanical method that uses only the nuclei and the electrons, with the options of mm shape: --basis, --multiplicity, --unrestricted and --mp2. The forces of Hartree–Fock come from the analytic gradient of the energy. With --mp2, they are finite differences of the energy, which take much more time. Each step is one calculation of the energy and the forces. A minimisation of ethanol in the STO-3G basis set takes about 3 seconds, and one of benzene about 10 seconds.\n\n\
+                      The minimisation stops when the force on every atom is at or below --force (0.05 kcal/mol/Å if not given), or after --steps steps (500 if not given). If it stops at the step limit, the command prints a note, writes the positions that it reached, and fails. The result is the local minimum nearest to the start. It is not necessarily the conformer with the lowest energy.\n\n   \
+                      mm minimise 'CCO' --hartree-fock -o ethanol.xyz\n   \
+                      mm minimise caffeine.sdf -o relaxed.sdf\n   \
+                      mm minimise HOH.cif --hartree-fock --basis '6-31g*'"
+    )]
+    Minimise(minimise::MinimiseArgs),
     /// Convert a SMILES string to its standard form or to a parent
     #[command(
         long_about = "Read a SMILES string and print the canonical SMILES of its standard form. Sources write one compound in different ways: a salt with a bond to the metal or with charges, a nitro group with or without charges, an acid or its anion. The standard form is the same for all of them.\n\nThe operations follow the rdMolStandardize module of RDKit, with its rules: remove the bonds between metals and non-metals, convert each functional group to one form, and move the hydrogens so that the strongest acids are ionised first.\n\nWith --parent, a parent is printed. The fragment parent is the largest component, without counter-ions and solvents. The charge parent is the fragment parent with its charges removed where a hydrogen can remove them. The tautomer parent is the canonical tautomer. The super parent is the charge parent with no isotopes and no stereo, as its canonical tautomer. Use it to find the same compound in different sources.\n\nWith --steps, the molecule is printed after each operation.\n\n   \
@@ -199,6 +211,7 @@ fn main() -> ExitCode {
         Command::Draw(args) => draw::run(args),
         Command::Shape(args) => shape::run(args),
         Command::Convert(args) => convert::run(args),
+        Command::Minimise(args) => minimise::run(args),
         Command::Standardise(args) => standardise::run(args),
         Command::Tautomers(args) => standardise::run_tautomers(args),
         Command::Protonate(args) => protonate::run(args),

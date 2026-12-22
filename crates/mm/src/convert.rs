@@ -57,23 +57,7 @@ fn convert(args: &ConvertArgs) -> Result<Vec<String>, String> {
     if format == Format::Cif {
         return Err("mm cannot write .cif files".to_owned());
     }
-    let path = PathBuf::from(&args.input);
-    let (entries, mut problems) = match std::fs::read_to_string(&path) {
-        Ok(text) => structures::read(&text, Format::of(&path)?, args.charge)
-            .map_err(|e| format!("{}: {e}", path.display()))?,
-        // The input is not a readable file. Try to parse it as SMILES. If
-        // that also fails, report both errors: the input can be a file
-        // name with a typo or a SMILES string with a typo.
-        Err(read_error) => match smiles::parse(&args.input) {
-            Ok(_) => structures::read(&args.input, Format::Smiles, 0)?,
-            Err(smiles_error) => {
-                return Err(format!(
-                    "cannot read {}: {read_error}; it is also not SMILES: {smiles_error}",
-                    path.display()
-                ));
-            }
-        },
-    };
+    let (entries, mut problems) = structures::read_input(&args.input, args.charge)?;
     if entries.is_empty() {
         return Err("no molecule to write".to_owned());
     }

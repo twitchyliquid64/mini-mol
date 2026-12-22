@@ -123,7 +123,8 @@
 //! for each bohr. It exists for integrals that implement
 //! [`GradientIntegrals`], as [`GaussianIntegrals`] does. On one processor
 //! the gradient takes about three times as long as the calculation of the
-//! energy. It uses all available processors.
+//! energy. The gradient and the two-electron integrals of the energy use
+//! all available processors.
 //!
 //! With the `sim` feature, `HartreeFockPotential` is a `Potential` of
 //! `mm-sim`: the Hartree–Fock energy in kcal/mol and the forces in
