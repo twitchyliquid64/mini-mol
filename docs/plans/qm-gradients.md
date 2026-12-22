@@ -174,3 +174,23 @@ of dynamics then costs one SCF and one gradient.
 - The SCF is now the main cost of a step. The "Known limits" of the
   electron clouds plan (the incremental Fock build, the stored
   integrals) are the next speed work.
+
+## Work after the plan (2026-12-21)
+
+- `mm minimise` minimises the energy of UFF or of Hartree–Fock with
+  FIRE and writes the result. It is the first user of
+  `HartreeFockPotential` outside the crate.
+- The two-electron integrals of the energy are calculated on all
+  processors. A measurement showed that they were 90 % of the time of an
+  energy, and that one Fock build was less than 1 %, so the note above
+  about the incremental Fock build is out of date. With 18 processors,
+  the energy of benzene takes 0.033 s in STO-3G (0.243 s before) and
+  0.37 s in 6-31G* (1.83 s before). The gradient is again the main cost
+  of a step: 0.12 s and 0.76 s. `mm minimise` of benzene in STO-3G takes
+  9.5 s for 57 steps (22.8 s before).
+- `tests/minimum.rs` compares the minima with PySCF and geomeTRIC, and
+  with PyQInt (`docs/validation.md`).
+- Limits that remain: FIRE needs 40 to 100 steps for a small molecule,
+  and a quasi-Newton method would need fewer. The finite differences of
+  MP2 start one set of integral threads for each moved nucleus. The
+  WebAssembly module and the demo page do not have the minimisation.

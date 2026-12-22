@@ -251,8 +251,18 @@ fn with_spin(text: &str, singlet: bool) -> Vec<Reference> {
         .collect()
 }
 
+/// The tolerance for PyQInt. Its table of STO-3G differs from the table of
+/// the crate in the last digits, and its minima have a gradient of up to
+/// 10⁻⁶ hartree for each bohr.
+const OTHER_TABLE: Tolerance = Tolerance {
+    energy: 2e-7,
+    gradient: 1e-6,
+    distance: 1e-3,
+};
+
 const STO_3G: &str = include_str!("data/minimum_reference.txt");
 const POPLE_6_31G_STAR: &str = include_str!("data/minimum_reference_6-31g_star.txt");
+const PYQINT_STO_3G: &str = include_str!("data/minimum_reference_pyqint.txt");
 
 #[test]
 fn the_reference_files_have_the_closed_and_the_open_shell_molecules() {
@@ -293,5 +303,14 @@ fn every_restricted_minimum_matches_pyscf_in_6_31g_star() {
 fn every_unrestricted_minimum_matches_pyscf_in_6_31g_star() {
     let basis = IncludedBasis::Pople631gStar.into();
     let largest = assert_minima_match(&with_spin(POPLE_6_31G_STAR, false), basis, SAME_TABLE);
+    println!("the largest differences are {largest:?}");
+}
+
+#[test]
+fn every_restricted_minimum_and_start_gradient_matches_pyqint_in_sto_3g() {
+    let references = references_in(PYQINT_STO_3G);
+    assert_eq!(references.len(), 19);
+    assert!(references.iter().all(|r| r.start.gradient.is_some()));
+    let largest = assert_minima_match(&references, IncludedBasis::Sto3g.into(), OTHER_TABLE);
     println!("the largest differences are {largest:?}");
 }

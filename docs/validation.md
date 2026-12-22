@@ -171,6 +171,13 @@ version is given.
   largest differences are 3 × 10⁻⁸ hartree and 1.5 × 10⁻⁴ Å. In 6-31G*,
   where PySCF reads the basis set table of the crate, the largest
   difference of the energy is 3 × 10⁻¹⁰ hartree.
+  The same test compares the 19 closed-shell molecules in STO-3G with
+  PyQInt 1.6.0, a program with its own integrals, SCF procedure,
+  gradient and minimiser. The largest differences are 5 × 10⁻⁸ hartree
+  for the energy at the start and at the minimum, 2 × 10⁻⁸ hartree/bohr
+  for the gradient at the start, and 1.0 × 10⁻⁴ Å for a distance at the
+  minimum. No published table of minima was added: a search did not
+  find one that could be read and checked.
 
 ## Stereo labels and isomers (`mm-algo`)
 

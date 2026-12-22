@@ -124,3 +124,20 @@ uv run --with pyscf==2.15.0 --with geometric==1.1.1 python -I \
     minimum_reference.py gradient_reference.txt ../../src/basis/6-31g_star.nw \
     minimum_reference_6-31g_star.txt
 ```
+
+`minimum_reference_pyqint.txt` contains the 19 closed-shell molecules of
+`minimum_reference.txt`, from the same start positions, with the results
+of restricted Hartree–Fock in STO-3G of PyQInt 1.6.0: the energy and the
+gradient at the start, and the energy and the position of each atom at the
+minimum that the minimiser of PyQInt finds. PyQInt has its own integrals,
+SCF procedure, gradient and minimiser, and shares no code with PySCF, so
+the file is a second, independent reference. `minimum_reference_pyqint.py`
+has the format in its header. It uses the STO-3G table of PyQInt, which
+differs from the table of the crate in the last digits. The largest
+element of the gradient at each minimum is less than 10⁻⁶ hartree for each
+bohr. The script takes about 10 minutes:
+
+```sh
+uv run --with pyqint==1.6.0 python -I minimum_reference_pyqint.py \
+    gradient_reference.txt sto3g minimum_reference_pyqint.txt
+```
