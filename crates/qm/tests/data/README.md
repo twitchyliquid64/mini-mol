@@ -100,3 +100,27 @@ uv run --with pyscf==2.15.0 python -I gradient_reference.py \
     uhf_reference.txt ../../src/basis/cc-pvdz.nw open.txt
 (cat closed.txt; tail -n +2 open.txt) > gradient_reference_cc-pvdz.txt
 ```
+
+`minimum_reference.txt` and `minimum_reference_6-31g_star.txt` contain
+the minimum of the Hartree–Fock energy of 19 closed-shell and 9
+open-shell molecules of `gradient_reference.txt`: the energy and the
+position of each atom at the minimum that geomeTRIC 1.1.1 finds from the
+start positions with the energy and the gradient of PySCF 2.15.0. The
+closed-shell molecules use the restricted method, and the open-shell
+molecules the unrestricted method. `minimum_reference.py` has the format
+in its header. The files do not have the atoms and the acetate ion, whose
+methyl group turns with almost no change of the energy. The limits of
+geomeTRIC are smaller than its defaults: the largest element of the
+gradient at each minimum is less than 2 × 10⁻⁶ hartree for each bohr. For
+an open-shell molecule, the script checks that the result at the minimum
+is stable. `tests/minimum.rs` minimises the energy of the crate from the
+same start positions and compares the energy and the distances between
+the atoms at the minimum:
+
+```sh
+uv run --with pyscf==2.15.0 --with geometric==1.1.1 python -I \
+    minimum_reference.py gradient_reference.txt sto-3g minimum_reference.txt
+uv run --with pyscf==2.15.0 --with geometric==1.1.1 python -I \
+    minimum_reference.py gradient_reference.txt ../../src/basis/6-31g_star.nw \
+    minimum_reference_6-31g_star.txt
+```

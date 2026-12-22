@@ -161,6 +161,16 @@ version is given.
   is 5 × 10⁻⁹. The gradient also agrees with finite differences of the
   energy within 2 × 10⁻⁷ hartree/bohr for water, NH₂ and a stretched H₂
   on the broken-symmetry solution.
+- **Hartree–Fock minima** (2026-12-21). `crates/qm/tests/minimum.rs`,
+  against the minima that geomeTRIC 1.1.1 finds with the energy and the
+  gradient of PySCF 2.15.0, from the same start positions: 19
+  closed-shell molecules (RHF) and 9 open-shell molecules (UHF) in STO-3G
+  and 6-31G*. The crate minimises with FIRE and the analytic forces to
+  1.7 × 10⁻³ kcal/mol/Å. The limits are 10⁻⁷ hartree for the energy at
+  the minimum and 10⁻³ Å for each distance between two atoms. The
+  largest differences are 3 × 10⁻⁸ hartree and 1.5 × 10⁻⁴ Å. In 6-31G*,
+  where PySCF reads the basis set table of the crate, the largest
+  difference of the energy is 3 × 10⁻¹⁰ hartree.
 
 ## Stereo labels and isomers (`mm-algo`)
 
