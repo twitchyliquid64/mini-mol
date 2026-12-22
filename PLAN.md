@@ -3,8 +3,8 @@
 This file records the guidance that applies to any large piece of work
 in mini-mol, the active plan, and the notes on work that is not
 started yet. The active plan is "Wildcard atoms and attachment points",
-in `docs/plans/wildcard-atoms.md`. Its steps 1 to 7 are done and its
-steps 8 to 10 are not started. The last plan, "Precision-first reaction
+in `docs/plans/wildcard-atoms.md`. Its steps 1 to 8 are done and its
+steps 9 and 10 are not started. The last plan, "Precision-first reaction
 prediction, and a refactor of `mm-predict`", is done, and it is in
 `docs/plans/precision-first-prediction.md`.
 

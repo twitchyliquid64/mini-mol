@@ -9,8 +9,8 @@ the comparisons with RDKit for descriptors, fingerprints and CIP labels.
 Step 5 is done (2026-12-21): a transform makes a wildcard atom. Step 6
 is done (2026-12-21): the crate `mm-fragment` has `murcko_scaffold` and
 `generic_framework`. Step 7 is done (2026-12-21): `replace_core` and
-`replace_side_chains`. Step 8 is in progress: `recap` is done
-(2026-12-22) and BRICS is not. Steps 9 and 10 are not started. The plan was
+`replace_side_chains`. Step 8 is done (2026-12-22): `recap` and
+`brics`. Steps 9 and 10 are not started. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -252,6 +252,14 @@ came first.
   function `is_small_alkyl` gives the same answer for each of the 47
   ways to put wildcards on a chain of three carbon atoms (checked
   against RDKit one time, not in the test files).
+- **Step 8: `brics` follows `BRICSDecompose`, not `FindBRICSBonds`.**
+  It returns the fragments that no rule can cut. The bond types are in
+  14 groups and each group is applied one time, as in RDKit, so the
+  result is that of RDKit and not the result of one cut at each BRICS
+  bond. The reaction SMARTS are built from the tables of environments
+  and bond types in `crates/fragment/src/data/brics.rs`, as RDKit
+  builds them. A function for the BRICS bonds (`FindBRICSBonds`) and a
+  function that joins fragments (`BRICSBuild`) are not in this plan.
 - **Step 8: a fragment keeps only effective stereo.** A centre with two
   equal groups that each end in `*` loses its chirality, as in RDKit.
 - **Step 7: only effective stereo is copied.** A stated configuration
@@ -317,6 +325,16 @@ came first.
   where `effective_stereo` of `mm-core` keeps the chirality of a
   bridgehead with two equal branches; 3 frameworks where RDKit keeps a
   radical electron.
+- **Step 8, BRICS against RDKit 2026.09.3**
+  (`crates/fragment/tests/data/brics_rdkit.py`, 824 molecules: the 749
+  of the descriptors comparison and 75 cases). Two sets of fragments
+  for each molecule: `BRICSDecompose` with its default settings and
+  with a minimum size of 3 atoms. 3 molecules are in `DIFFERENCES`:
+  heme b, because mini-mol makes each pyrrole ring of a porphyrin
+  aromatic and RDKit makes two (this difference is also in the
+  descriptors comparison); perchlorate and `CN(=O)=O`, because the
+  reader of RDKit changes their charges and no rule cuts them. The test
+  takes about 20 seconds.
 - **Step 8, RECAP against RDKit 2026.09.3**
   (`crates/fragment/tests/data/recap_rdkit.py`, 806 molecules: the 749
   of the descriptors comparison and 57 cases for this step). Three sets
