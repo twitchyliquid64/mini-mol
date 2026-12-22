@@ -87,8 +87,10 @@ Other terms:
   then read a reaction SMARTS the same way.
 - **D8. A transform is validated when it is built.** `Transform::new`
   fails if a map number occurs twice on a side, if a product template
-  atom with no map does not state one element, or if a product bond does
-  not state one order. `Transform::run` therefore has no error for a
+  atom with no map states neither one element nor a wildcard, or if a
+  product bond does not state one order. A product template atom with no
+  map that is written `*`, `[1*]` or `[#0]` makes a wildcard atom
+  (2026-12-21, `docs/plans/wildcard-atoms.md`). `Transform::run` therefore has no error for a
   malformed transform.
 - **D9. `Transform::run` returns reactions.** Each result is a `Reaction`
   with the input molecules as reactants, the made molecules as products,
@@ -102,10 +104,12 @@ Other terms:
   its count. This is what RDKit does. Step 4 tests it against RDKit; if
   an atom with an unusual valence gives a wrong result, the alternative
   is to change the count by the change in bond order sum.
-- **D11. No wildcard atom yet.** Attachment points (`[*:1]`) are needed
-  for scaffolds, side chains and R-group decomposition. They are not
-  needed for steps 1 to 6. The decision between a wildcard in `mm-core`
-  and a separate fragment type is made in the plan for that work.
+- **D11. No wildcard atom in this plan.** Attachment points (`[*:1]`)
+  are needed for scaffolds, side chains and R-group decomposition. They
+  are not needed for steps 1 to 6. The plan
+  `docs/plans/wildcard-atoms.md` made the decision later: a wildcard is
+  an atom of `mm-core` (`AtomKind::Wildcard`). Since 2026-12-21 the
+  SMILES reader reads it, and a transform keeps it and can make it.
 
 ## Types
 
@@ -545,5 +549,7 @@ All on 2026-12-14, with RDKit 2026.09.3.
   measures the prediction rules, not the search in a library.
 - RDKit ignores agents in a reaction SMARTS for a transform. `Transform`
   does the same. Agent templates are used only in search.
-- CXSMILES fragment groups, canonical numbering of atom maps, RXN and
-  RDF files, wildcard atoms and attachment points (D11) are not done.
+- CXSMILES fragment groups, canonical numbering of atom maps, and RXN
+  and RDF files are not done. The work that needs attachment points
+  (scaffolds, fragmentation, R-group decomposition) is in
+  `docs/plans/wildcard-atoms.md`.

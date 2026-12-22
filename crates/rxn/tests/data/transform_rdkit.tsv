@@ -78,3 +78,30 @@
 [C:1]/[C:2]=[C:3]/[C:4]>>[C:1][C:2]=[C:3][C:4]	C/C=C/CC	CC=CCC
 [C:1]=[C:2]>>[C:1][C:2]	C/C=C/CC	CCCCC
 [C:1]=[O:2].[C:3][P]>>[C:1]=[C:3]	CC=O CCP	CC=CC
+[C:1](=O)Cl>>[C:1](=O)O	*CC(=O)Cl	*CC(=O)O
+[C:1][OH]>>[C:1]Br	[1*]CCO	[1*]CCBr
+[C:1](=[O:2])[OH].[N;H2:3]>>[C:1](=[O:2])[N:3]	*C(=O)O N*	*NC(*)=O
+[C:1](=[O:2])[OH].[N;H2:3]>>[C:1](=[O:2])[N:3]	[1*]c1ccc(cc1)C(=O)O N[C@@H](C)[2*]	[1*]c1ccc(C(=O)N[C@H]([2*])C)cc1
+[*:1][Cl]>>[*:1][Br]	*Cl	*Br
+[#0][c:1]>>O[c:1]	*c1ccccc1	Oc1ccccc1
+[1#0][c:1]>>N[c:1]	[1*]c1ccc([2*])cc1	[2*]c1ccc(N)cc1
+[#0:1][C:2]>>[#0:1][C:2]O	*CC	*C(C)O
+[C:1]=[C:2]>>[C:1][C:2]	*/C=C/*	*CC*
+[C:1]Br>>[C:1]*	CCBr	*CC
+[C:1]Br>>[C:1][1*]	CCBr	[1*]CC
+[C:1]Br>>[C:1][#0]	CCBr	*CC
+[C:1]Br>>[C:1][2#0]	CCBr	[2*]CC
+[C:1]Br>>[C:1][*+]	CCBr	[*+]CC
+[C:1]Br>>[C:1][*H2]	CCBr	[*H2]CC
+[C:1]Br>>[C:1][*:5]	CCBr	*CC
+[C:1]Br>>[C:1]=*	CCBr	*=CC
+[C:1](=[O:3])[N:2]>>[C:1](=[O:3])[1*].[2*][N:2]	CC(=O)NC	[1*]C(C)=O.[2*]NC
+[C:1](=[O:3])[N:2]>>[C:1](=[O:3])*.*[N:2]	CC(=O)NC	*C(C)=O.*NC
+[c:1]-[c:2]>>[c:1][16*].[16*][c:2]	c1ccccc1-c1ccncc1	[16*]c1ccccc1.[16*]c1ccncc1
+[C:1][C@:2]([N:3])[O:4]>>[C:1][C@:2]([N:3])[1*].[2*][O:4]	C[C@H](N)OC	[1*][C@H](C)N.[2*]OC
+[C:1][OH]>>[C:1]O*	C[C@H](N)O	*O[C@H](C)N
+[C:1][Br:2]>>[C:1][*:2]	CCBr	CCBr
+[C:1][Br:2]>>[C:1][1*:2]	CCBr	CC[1Br]
+[C:1][Br:2]>>[C:1][#0:2]	CCBr	CCBr
+[C:1][Br:2]>>[C:1][1#0:2]	CCBr	CC[1Br]
+[C:1][OH:2]>>[C:1][#0:2]	CCO	CCO

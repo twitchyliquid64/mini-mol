@@ -6,7 +6,8 @@ Status: design agreed on 2026-12-15. This is decision D11 of
 (2026-12-21): `[#0]` in SMARTS, and a wildcard of a molecule used as a
 query. Step 4 is done (2026-12-21): the label `R1` in a drawing, and
 the comparisons with RDKit for descriptors, fingerprints and CIP labels.
-Steps 5 to 10 are not started, and there is no crate `mm-fragment`. The plan was
+Step 5 is done (2026-12-21): a transform makes a wildcard atom. Steps 6
+to 10 are not started, and there is no crate `mm-fragment`. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -191,6 +192,12 @@ came first.
   difference is in `DIFFERENCES` of `crates/descriptors/tests/rdkit.rs`.
   This answers one open question: `descriptors` gives no error for a
   wildcard.
+- **Step 5: `[#0]` in a product template also makes a wildcard
+  atom,** as `*` does. A mapped atom that the product template writes
+  as `*` or `[#0]` keeps its element, as in RDKit. `[C:1][Br:2]>>[C:1][1*:2]`
+  gives the bromine the isotope 1, as for each other stated isotope.
+  `TransformError::NoElement` is now the error for a new atom that
+  states neither one element nor a wildcard.
 
 ## What was checked
 
@@ -234,6 +241,11 @@ came first.
   label S.
 - **Step 4, layout:** a wildcard gets the position that a carbon gets
   in its place (`crates/layout/tests/layout.rs`).
+- **Step 5, transforms against RDKit 2026.09.3**
+  (`crates/rxn/tests/data/transform_rdkit.py`, 27 more rows): 9 with a
+  wildcard in the input molecules, 13 with a new atom that is written as
+  a wildcard, and 5 with a mapped atom that is written as a wildcard.
+  Each row agrees, with no new entry in `DIFFERENCES`.
 - **Step 2, no panic:** each `mm` subcommand that takes SMILES, and
   each wasm export, was run with molecules that have wildcards. The
   wasm test `each_export_answers_a_molecule_with_a_wildcard_atom` keeps

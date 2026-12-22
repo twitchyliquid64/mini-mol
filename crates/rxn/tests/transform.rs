@@ -51,6 +51,49 @@ fn an_unmapped_reactant_atom_is_removed_and_a_product_atom_is_added() {
 }
 
 #[test]
+fn a_new_atom_written_as_a_wildcard_is_a_wildcard_atom() {
+    assert_eq!(run("[C:1]Br>>[C:1]*", &["CCBr"]), [canonical("*CC")]);
+    assert_eq!(run("[C:1]Br>>[C:1][#0]", &["CCBr"]), [canonical("*CC")]);
+    // The wildcard gets the isotope label that the template states.
+    assert_eq!(
+        run(
+            "[C:1](=[O:3])[N:2]>>[C:1](=[O:3])[1*].[2*][N:2]",
+            &["CC(=O)NC"]
+        ),
+        [format!(
+            "{}.{}",
+            canonical("[1*]C(C)=O"),
+            canonical("[2*]NC")
+        )]
+    );
+}
+
+#[test]
+fn a_mapped_atom_written_as_a_wildcard_keeps_its_element() {
+    assert_eq!(
+        run("[C:1][Br:2]>>[C:1][*:2]", &["CCBr"]),
+        [canonical("CCBr")]
+    );
+    assert_eq!(
+        run("[C:1][Br:2]>>[C:1][#0:2]", &["CCBr"]),
+        [canonical("CCBr")]
+    );
+}
+
+#[test]
+fn a_wildcard_of_a_molecule_goes_through_a_transform() {
+    assert_eq!(
+        run("[C:1](=O)Cl>>[C:1](=O)O", &["[1*]CC(=O)Cl"]),
+        [canonical("[1*]CC(=O)O")]
+    );
+    // `[#0]` in a reactant template matches the wildcard, which is removed.
+    assert_eq!(
+        run("[1#0][c:1]>>N[c:1]", &["[1*]c1ccc([2*])cc1"]),
+        [canonical("[2*]c1ccc(N)cc1")]
+    );
+}
+
+#[test]
 fn two_molecules_are_joined() {
     assert_eq!(
         run(
@@ -299,7 +342,7 @@ fn a_transform_is_checked_when_it_is_made() {
         TransformError::DuplicateClass(Role::Reactant, MapNumber::new(1).unwrap())
     );
     assert_eq!(
-        error("[C:1]>>[C:1][*]"),
+        error("[C:1]>>[C:1][C,N]"),
         TransformError::NoElement {
             template: 0,
             atom: 1

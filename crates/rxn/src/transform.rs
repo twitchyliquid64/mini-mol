@@ -10,7 +10,11 @@
 //! - A reactant template atom whose class is not on a product template
 //!   atom is removed.
 //! - A product template atom whose class is not on a reactant template
-//!   atom is a new atom.
+//!   atom is a new atom. It must state one element, or be written as a
+//!   wildcard (`*`, `[1*]` or `[#0]`). A wildcard in a product template
+//!   makes a wildcard atom, with the isotope label that the template
+//!   states: `[C:1]Br>>[C:1][1*]` replaces a bromine with the attachment
+//!   point `[1*]`.
 //! - A mapped atom keeps each property that the product template does not
 //!   state. `[N+:1]>>[N:1]` does not change the charge, and `[N+:1]>>[N+0:1]`
 //!   removes it.
@@ -90,9 +94,10 @@ use crate::{MapNumber, Reaction, Role, Species};
 pub enum TransformError {
     #[error("two {0} template atoms have the class {1}")]
     DuplicateClass(Role, MapNumber),
-    /// A new atom needs one element. `[C,N]` and `[*]` do not state one.
+    /// A new atom needs one element, or it must be written as a wildcard
+    /// (`*` or `[#0]`). `[C,N]` and `[!C]` state neither.
     #[error(
-        "atom {atom} of product template {template} is a new atom and does not state one element"
+        "atom {atom} of product template {template} is a new atom and states neither one element nor a wildcard"
     )]
     NoElement { template: usize, atom: usize },
     /// A new bond needs one order. `~` and `-,=` do not state one.
@@ -139,17 +144,19 @@ pub enum RunError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Origin {
     /// The atom that this atom of this reactant template matches.
-    Mapped {
-        template: usize,
-        atom: QueryAtomId,
-    },
-    New(Element),
+    Mapped { template: usize, atom: QueryAtomId },
+    /// A new atom of this kind: an element, or a wildcard.
+    New(AtomKind),
 }
 
 /// What a product template atom states. `None` means not stated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Stated {
     element: Option<Element>,
+    /// `true` if the atom is written as a wildcard: `*` or `#0`. This has
+    /// an effect only on a new atom, which is then a wildcard atom. A
+    /// mapped atom keeps its element, as in RDKit.
+    wildcard: bool,
     aromatic: bool,
     aliphatic: bool,
     charge: Option<i8>,
@@ -168,6 +175,9 @@ impl Stated {
             match expr {
                 Expr::And(operands) => stack.extend(operands),
                 Expr::Primitive(AtomPrimitive::Element(element)) => stated.element = Some(*element),
+                Expr::Primitive(AtomPrimitive::Any | AtomPrimitive::Wildcard) => {
+                    stated.wildcard = true;
+                }
                 Expr::Primitive(AtomPrimitive::Aromatic) => stated.aromatic = true,
                 Expr::Primitive(AtomPrimitive::Aliphatic) => stated.aliphatic = true,
                 Expr::Primitive(AtomPrimitive::Charge(charge)) => stated.charge = Some(*charge),
@@ -322,10 +332,16 @@ impl Transform {
                 let stated = Stated::of(query.atom_expr(atom));
                 let origin = match class_of(query, atom).and_then(mapped) {
                     Some(origin) => origin,
-                    None => Origin::New(stated.element.ok_or(TransformError::NoElement {
-                        template,
-                        atom: atom.index(),
-                    })?),
+                    None => Origin::New(
+                        stated
+                            .element
+                            .map(AtomKind::Element)
+                            .or(stated.wildcard.then_some(AtomKind::Wildcard))
+                            .ok_or(TransformError::NoElement {
+                                template,
+                                atom: atom.index(),
+                            })?,
+                    ),
                 };
                 Ok(ProductAtom { origin, stated })
             })
@@ -944,11 +960,11 @@ impl Transform {
             .iter()
             .map(|product| match product.origin {
                 Origin::Mapped { .. } => None,
-                Origin::New(element) => Some(builder.add_atom(Atom {
+                Origin::New(kind) => Some(builder.add_atom(Atom {
+                    kind,
                     charge: product.stated.charge.unwrap_or(0),
                     isotope: product.stated.isotope,
                     hydrogens: product.stated.hydrogens,
-                    ..Atom::new(element)
                 })),
             })
             .collect();
