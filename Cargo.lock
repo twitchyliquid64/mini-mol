@@ -220,6 +220,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-fragment"
+version = "0.0.1"
+dependencies = [
+ "mm-core",
+ "mm-parse",
+ "thiserror",
+]
+
+[[package]]
 name = "mm-layout"
 version = "0.0.1"
 dependencies = [

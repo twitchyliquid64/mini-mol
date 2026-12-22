@@ -6,6 +6,7 @@ members = [
     "crates/descriptors",
     "crates/draw",
     "crates/fingerprint",
+    "crates/fragment",
     "crates/layout",
     "crates/mm",
     "crates/parse",
@@ -62,6 +63,7 @@ mm-core = { path = "crates/core" }
 mm-descriptors = { path = "crates/descriptors" }
 mm-draw = { path = "crates/draw" }
 mm-fingerprint = { path = "crates/fingerprint" }
+mm-fragment = { path = "crates/fragment" }
 mm-layout = { path = "crates/layout" }
 mm-parse = { path = "crates/parse" }
 mm-predict = { path = "crates/predict" }

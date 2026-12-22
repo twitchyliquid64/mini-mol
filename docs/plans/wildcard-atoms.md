@@ -6,8 +6,9 @@ Status: design agreed on 2026-12-15. This is decision D11 of
 (2026-12-21): `[#0]` in SMARTS, and a wildcard of a molecule used as a
 query. Step 4 is done (2026-12-21): the label `R1` in a drawing, and
 the comparisons with RDKit for descriptors, fingerprints and CIP labels.
-Step 5 is done (2026-12-21): a transform makes a wildcard atom. Steps 6
-to 10 are not started, and there is no crate `mm-fragment`. The plan was
+Step 5 is done (2026-12-21): a transform makes a wildcard atom. Step 6
+is done (2026-12-21): the crate `mm-fragment` has `murcko_scaffold` and
+`generic_framework`. Steps 7 to 10 are not started. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -198,6 +199,27 @@ came first.
   gives the bromine the isotope 1, as for each other stated isotope.
   `TransformError::NoElement` is now the error for a new atom that
   states neither one element nor a wildcard.
+- **Step 6: the scaffold follows RDKit's `MurckoDecompose`.** It keeps
+  each atom with a double bond to a ring atom or to a linker atom. The
+  hydrogen count of an atom that loses a side chain is inferred again,
+  as RDKit does: `C[N+]1(C)CCCC1` gives `C1CC[NH2+]C1`, and
+  `FS1(F)(F)(F)CCCC1` gives thiolane. `murcko_scaffold` returns a
+  `Scaffold`: the molecule, and the map from each atom of the source
+  molecule to its copy.
+- **Step 6: stereo of a scaffold.** A centre that loses a side chain
+  loses its chirality. A double bond keeps its geometry if each end
+  still has a neighbour in the scaffold. RDKit keeps or removes such a
+  geometry: the result depends on the neighbour that its record names.
+  Then `effective_stereo` removes each configuration that gives no
+  stereoisomer in the scaffold.
+- **Step 6: `generic_framework` returns a `Result`.** An atom with more
+  than four neighbours cannot be a carbon atom
+  (`FrameworkError::TooManyNeighbours`). RDKit also gives an error
+  there. A wildcard becomes a carbon atom, as in RDKit. The framework
+  has no stereo.
+- **Step 6: `mm-fragment` depends only on `mm-core`** at this step.
+  Decision B6 puts it above `mm-rxn`; that dependency starts with the
+  RECAP and BRICS tables in step 8.
 
 ## What was checked
 
@@ -246,6 +268,16 @@ came first.
   wildcard in the input molecules, 13 with a new atom that is written as
   a wildcard, and 5 with a mapped atom that is written as a wildcard.
   Each row agrees, with no new entry in `DIFFERENCES`.
+- **Step 6, scaffolds and frameworks against RDKit 2026.09.3**
+  (`crates/fragment/tests/data/murcko_rdkit.py`, 787 molecules: the 749
+  of the descriptors comparison and 38 cases for this step). Three
+  values for each molecule: the scaffold, the framework of the
+  scaffold, and the framework of the molecule. 6 of the 2,361 values
+  are in `DIFFERENCES`: 2 scaffolds where mm-fragment keeps the
+  geometry of a double bond and RDKit removes it; 1 scaffold (quinine)
+  where `effective_stereo` of `mm-core` keeps the chirality of a
+  bridgehead with two equal branches; 3 frameworks where RDKit keeps a
+  radical electron.
 - **Step 2, no panic:** each `mm` subcommand that takes SMILES, and
   each wasm export, was run with molecules that have wildcards. The
   wasm test `each_export_answers_a_molecule_with_a_wildcard_atom` keeps
