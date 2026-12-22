@@ -136,6 +136,22 @@ MOLECULES = [
     "CC(C)(C(=O)O)c1ccc(cc1)C(O)CCCN1CCC(CC1)C(O)(c1ccccc1)c1ccccc1",
     # An exocyclic double bond and a ring centre make each other possible.
     "CC1CCC(=CC(=O)O)CC1",
+    # Wildcard atoms, with and without isotope labels. No ring here needs
+    # a double bond to a wildcard: mini-mol does not read such a ring.
+    "*", "**", "*C", "*CC", "*=C", "[*H2]C", "[*+]C", "*.*C", "[1*]C.[2*]C",
+    "*c1ccccc1", "[1*]c1ccccc1", "*c1ccc(*)cc1", "[1*]c1ccc([2*])cc1",
+    "[1*]c1ccc(*)cc1", "*c1ccccc1*", "*c1cccc(*)c1", "[1*]C(=O)N[2*]",
+    "[2*]C(=O)N[1*]", "*CC(=O)O", "[1*]CC[2*]", "*CC*", "*N(*)C",
+    "*C(C)N", "*[C@H](C)N", "*[C@@H](C)N", "*C(*)N", "[1*]C([2*])N",
+    "[1*][C@H]([2*])N", "[1*][C@@H]([2*])N", "[1*]C(*)N", "[1*][C@H](*)N",
+    "*C(*)(*)C", "[1*]C([2*])([3*])C", "[1*][C@]([2*])([3*])C",
+    "*C=C*", "*/C=C/*", "*/C=C\\*", "[1*]/C=C/[2*]", "[1*]/C=C\\[2*]",
+    "*C(*)=CC", "[1*]C([2*])=CC", "[1*]/C([2*])=C/C", "*C=CC",
+    "*1CCC(C)CC1", "*1CCCCC1", "*1CC*CC1", "C[C@H]1CC[C@@H](*)CC1",
+    "C[C@H]1CC[C@H](*)CC1", "*1CCc2ccccc21", "*N1CCC(*)CC1",
+    "*c1ccc2[nH]ccc2c1", "*n1cccc1", "*C(=O)N[C@@H](C)C(*)=O",
+    "[1*]C(=O)N[C@@H](C)C([2*])=O", "*N[C@@H](Cc1ccccc1)C(*)=O",
+    "[4*]c1ccc(cc1)C(=O)N[5*]", "[8*]CC([8*])C", "[16*]c1ccccc1[16*]",
 ]
 
 # Families of stereoisomers. Each isomer is a molecule of its own.

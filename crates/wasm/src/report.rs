@@ -158,7 +158,9 @@ fn report(input: &str, parsed: &Smiles) -> Json {
         background: None,
         ..SvgStyle::default()
     };
-    let class = mm_bio::classify(mol).expect("the SMILES reader refuses a wildcard atom");
+    // The recognition refuses a molecule with a wildcard atom. Such a
+    // molecule is in no biological class.
+    let class = mm_bio::classify(mol).unwrap_or(Classification::Other);
     let numberings = ring_numberings(mol);
     let named = Named::new(mol, &class, &numberings);
     let formula = mol.formula();

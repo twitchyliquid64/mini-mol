@@ -1,7 +1,6 @@
 //! The coefficients of a reaction: the balancer, and the writers with
 //! coefficients.
 
-use mm_core::{Atom, BondOrder, Element, Hydrogens, MoleculeBuilder};
 use mm_parse::smiles;
 use mm_rxn::{BalanceError, Coefficient, Reaction, Species};
 
@@ -138,16 +137,9 @@ fn a_product_that_must_be_a_reactant_has_no_balance() {
 
 #[test]
 fn a_species_with_a_wildcard_atom_has_no_balance() {
-    // The SMILES reader does not accept a wildcard atom, so the test
-    // builds the molecule.
-    let mut b = MoleculeBuilder::new();
-    let star = b.add_atom(Atom::wildcard());
-    let carbon = b.add_atom(Element::Carbon);
-    b.add_bond(star, carbon, BondOrder::Single).unwrap();
-    let wildcard = b.build(Hydrogens::Infer).unwrap().checked().unwrap();
     let species = |input: &str| Species::unmapped(smiles::molecule(input).unwrap());
     let found = Reaction::new(
-        vec![Species::unmapped(wildcard), species("O=O")],
+        vec![species("*C"), species("O=O")],
         Vec::new(),
         vec![species("O=C=O"), species("O")],
     )

@@ -26,8 +26,19 @@
 //!   SMILES was written. See the section below. The [`Smiles`] also keeps
 //!   the marks as written.
 //!
-//! Not supported: the wildcard atom `*` (a molecule has no unknown element),
-//! the quadruple bond `$`, and ring numbers above 99 (`%(123)`).
+//! - **Wildcards.** `*` is a wildcard atom
+//!   ([`AtomKind::Wildcard`](mm_core::AtomKind::Wildcard)): an atom of no
+//!   stated element, such as an attachment point. Its hydrogen count is
+//!   never inferred: `*` has no hydrogens, and `[*H2]` has two. `[1*]` is a
+//!   wildcard with the isotope label 1, and `[*:1]` is a wildcard with the
+//!   atom class 1. A wildcard is never aromatic, and a bond to a
+//!   wildcard with no symbol is a single bond, as in `*c1ccccc1` and
+//!   `c1ccc2c(c1)*CC2`. The parser rejects a ring that has a Kekulé form
+//!   only if the wildcard has a double bond, such as `c1cc*cc1`. RDKit
+//!   reads this ring as aromatic.
+//!
+//! Not supported: an aromatic wildcard, the quadruple bond `$`, and ring
+//! numbers above 99 (`%(123)`).
 //!
 //! [`write()`] does the reverse: it writes a [`Molecule`] as a SMILES
 //! string. [`write_canonical`] writes the canonical SMILES: one string for
@@ -239,8 +250,10 @@ pub enum ErrorKind {
     ReactionParts,
     #[error("unknown element {0:?}")]
     UnknownElement(String),
-    #[error("the wildcard atom * is not supported")]
-    Wildcard,
+    #[error(
+        "no arrangement of single and double bonds fits the aromatic atoms beside this wildcard atom, which cannot be aromatic"
+    )]
+    AromaticWildcard,
     #[error("the quadruple bond $ is not supported")]
     QuadrupleBond,
     #[error("a bond must join two atoms")]
@@ -601,16 +614,16 @@ impl Reader {
     fn atom(&mut self, token: AtomToken<'_>, offset: usize) -> Result<AtomId, Error> {
         let fail = |kind| Error { offset, kind };
         let symbol = token.symbol;
-        if symbol == "*" {
-            return Err(fail(ErrorKind::Wildcard));
-        }
         let mut chars = symbol.chars();
         let first = chars.next().expect("symbols are not empty");
-        let element =
+        // A wildcard without brackets has no hydrogens.
+        let mut atom = if symbol == "*" {
+            Atom::wildcard()
+        } else {
             Element::from_symbol(&format!("{}{}", first.to_ascii_uppercase(), chars.as_str()))
-                .ok_or_else(|| fail(ErrorKind::UnknownElement(symbol.to_owned())))?;
-
-        let mut atom = Atom::new(element);
+                .map(Atom::new)
+                .ok_or_else(|| fail(ErrorKind::UnknownElement(symbol.to_owned())))?
+        };
         let mut written = Written {
             offset,
             class: None,
@@ -736,9 +749,15 @@ impl Reader {
                 .checked()
                 .expect("SMILES gives a hydrogen count for each atom"),
             Err(BuildError::Kekule(e)) => {
-                return Err(Error {
-                    offset: self.atoms[e.atom.index()].offset,
-                    kind: e.into(),
+                return Err(match self.wildcard_beside(e.atom, &on_ring) {
+                    Some(wildcard) => Error {
+                        offset: self.atoms[wildcard.index()].offset,
+                        kind: ErrorKind::AromaticWildcard,
+                    },
+                    None => Error {
+                        offset: self.atoms[e.atom.index()].offset,
+                        kind: e.into(),
+                    },
                 });
             }
             Err(BuildError::Stereo(e)) => unreachable!("stereo is set once every bond is in: {e}"),
@@ -771,6 +790,42 @@ impl Reader {
 }
 
 impl Reader {
+    /// Returns the first wildcard that is bonded to the group of aromatic
+    /// atoms of `start`. The group is each atom that aromatic ring bonds
+    /// connect to `start`. `on_ring` returns `true` for a ring bond.
+    ///
+    /// The group has no Kekulé form. RDKit gives such a group a Kekulé
+    /// form with a double bond to the wildcard. The parser does not, so
+    /// the error names the wildcard.
+    fn wildcard_beside(
+        &self,
+        start: AtomId,
+        on_ring: &impl Fn(AtomId, AtomId) -> bool,
+    ) -> Option<AtomId> {
+        let mut group = vec![start];
+        let mut next = 0;
+        while let Some(&atom) = group.get(next) {
+            next += 1;
+            for &(a, b, link) in &self.links {
+                let other = match (a == atom, b == atom) {
+                    (true, _) => b,
+                    (_, true) => a,
+                    _ => continue,
+                };
+                if matches!(link, Link::Aromatic) && on_ring(a, b) && !group.contains(&other) {
+                    group.push(other);
+                }
+            }
+        }
+        let is_wildcard = |id: AtomId| self.atom_values[id.index()].0.is_wildcard();
+        self.links
+            .iter()
+            .flat_map(|&(a, b, _)| [(a, b), (b, a)])
+            .filter(|&(wildcard, other)| is_wildcard(wildcard) && group.contains(&other))
+            .map(|(wildcard, _)| wildcard)
+            .min()
+    }
+
     /// Sets on the builder the tetrahedral stereo of each atom written with
     /// `@` or `@@` that has four neighbours, counting one hydrogen or one
     /// lone pair.

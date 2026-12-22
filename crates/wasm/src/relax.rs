@@ -223,7 +223,10 @@ pub(crate) fn guess(input: &str) -> Result<Guess, Json> {
     let guess = mm_layout::layout(molecule)
         .to_3d_guess()
         .map_err(|e| failed(input, format!("cannot make a 3D guess: {e}")))?;
-    let conformer = Conformer::new(molecule, &guess).expect("to_3d_guess checks the stereo");
+    // The guess agrees with the stated stereo, so this fails only for a
+    // molecule with a wildcard atom.
+    let conformer = Conformer::new(molecule, &guess)
+        .map_err(|e| failed(input, format!("cannot make a 3D guess: {e}")))?;
     let with_hydrogens = add_hydrogens(conformer)
         .map_err(|e| failed(input, format!("cannot add hydrogens: {e}")))?;
     Ok(Guess {

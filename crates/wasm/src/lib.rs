@@ -1121,6 +1121,79 @@ mod tests {
     }
 
     #[test]
+    fn each_export_answers_a_molecule_with_a_wildcard_atom() {
+        let input = "[1*]c1ccc(cc1)C(=O)N[C@@H](C)*";
+        let two =
+            |function: unsafe extern "C" fn(*const u8, usize, *const u8, usize) -> *mut u8,
+             first: &str| unsafe {
+                read(function(
+                    first.as_ptr(),
+                    first.len(),
+                    input.as_ptr(),
+                    input.len(),
+                ))
+            };
+        let (water, none) = ("O", "");
+        let answers = [
+            call(mm_describe, input),
+            call(mm_standardise, input),
+            call(mm_reagent, input),
+            call(mm_molfile, input),
+            unsafe { read(mm_fingerprint(input.as_ptr(), input.len(), 0)) },
+            find_with("*", input, 0),
+            two(mm_similarity, "*c1ccccc1"),
+            two(mm_transform, "[C:1](=O)N>>[C:1](=O)O"),
+            two(mm_reaction_search, "C(=O)N"),
+            unsafe {
+                read(mm_predict(
+                    input.as_ptr(),
+                    input.len(),
+                    water.as_ptr(),
+                    water.len(),
+                    none.as_ptr(),
+                    none.len(),
+                    0.0,
+                ))
+            },
+            unsafe {
+                read(mm_course(
+                    input.as_ptr(),
+                    input.len(),
+                    water.as_ptr(),
+                    water.len(),
+                    none.as_ptr(),
+                    none.len(),
+                    3,
+                ))
+            },
+            unsafe {
+                read(mm_route(
+                    input.as_ptr(),
+                    input.len(),
+                    none.as_ptr(),
+                    none.len(),
+                    none.as_ptr(),
+                    none.len(),
+                    2,
+                    6,
+                    0,
+                ))
+            },
+            unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01, 2)) },
+            unsafe { read(mm_qm_start(input.as_ptr(), input.len(), 0, 1, 0, 0)) },
+        ];
+        // Each answer is a report or an error report. No export panics.
+        for answer in answers {
+            assert!(answer.starts_with('{'), "{answer}");
+        }
+        let report = call(mm_describe, input);
+        assert!(report.contains(r#""text":"C9H9NO*2""#));
+        // A conformer cannot have a wildcard atom.
+        let relax = unsafe { read(mm_relax_start(input.as_ptr(), input.len(), 0.01, 2)) };
+        assert!(relax.starts_with(r#"{"ok":false"#), "{relax}");
+    }
+
+    #[test]
     fn mm_standardise_returns_the_same_json_as_standardise() {
         let input = "[Na+].[O-]c1ccccn1";
         assert_eq!(call(mm_standardise, input), standardise(input).to_string());

@@ -248,15 +248,14 @@ impl<'m> Graph<'m> {
         let organic = if lowercase {
             matches!(
                 atom.kind,
-                AtomKind::Wildcard
-                    | AtomKind::Element(
-                        Element::Boron
-                            | Element::Carbon
-                            | Element::Nitrogen
-                            | Element::Oxygen
-                            | Element::Phosphorus
-                            | Element::Sulfur
-                    )
+                AtomKind::Element(
+                    Element::Boron
+                        | Element::Carbon
+                        | Element::Nitrogen
+                        | Element::Oxygen
+                        | Element::Phosphorus
+                        | Element::Sulfur
+                )
             )
         } else {
             matches!(
@@ -362,24 +361,23 @@ fn written_aromatic(graph: &Graph<'_>) -> Aromatic {
     let group_of_bond = |i: usize| group_of_atom[bonds[i].atoms().0.index()];
 
     // A group can be lowercase only if each atom has a lowercase symbol
-    // and each bond is in a ring.
+    // and each bond is in a ring. A wildcard has no lowercase symbol.
     let mut lowercase = vec![true; groups];
     for bond in molecule.bonds().filter(|b| b.is_stated_aromatic()) {
         let (id, (a, b)) = (bond.id(), bond.atoms());
         let has_form = |id: AtomId| {
             matches!(
                 molecule.atom(id).kind,
-                AtomKind::Wildcard
-                    | AtomKind::Element(
-                        Element::Boron
-                            | Element::Carbon
-                            | Element::Nitrogen
-                            | Element::Oxygen
-                            | Element::Phosphorus
-                            | Element::Sulfur
-                            | Element::Selenium
-                            | Element::Arsenic
-                    )
+                AtomKind::Element(
+                    Element::Boron
+                        | Element::Carbon
+                        | Element::Nitrogen
+                        | Element::Oxygen
+                        | Element::Phosphorus
+                        | Element::Sulfur
+                        | Element::Selenium
+                        | Element::Arsenic
+                )
             )
         };
         if !(has_form(a) && has_form(b) && molecule.ring_system_of(id).is_some()) {

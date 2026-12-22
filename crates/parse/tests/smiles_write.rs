@@ -346,6 +346,54 @@ fn the_canonical_smiles_of_a_wildcard_does_not_depend_on_the_atom_order() {
 }
 
 #[test]
+fn smiles_with_wildcards_is_written_as_read() {
+    for input in [
+        "*",
+        "*CC",
+        "C*C",
+        "[1*]CC",
+        "[2*]C[1*]",
+        "[*H2]C",
+        "[*+]C",
+        "*c1ccccc1",
+        "[1*]c1ccccc1",
+        "*1CCCCC1",
+        "*=C",
+        "*.*",
+        "*1CCc2ccccc12",
+        "*1cccc1",
+        "*[C@H](C)N",
+        "*/C=C/C",
+    ] {
+        assert_eq!(write(&read(input)), input);
+    }
+}
+
+#[test]
+fn a_wildcard_with_an_aromatic_bond_is_written_with_kekule_bonds() {
+    // The reader makes no aromatic bond on a wildcard, so the test builds
+    // the ring: a wildcard and five carbons with aromatic bonds.
+    let mut b = MoleculeBuilder::new();
+    let star = b.add_atom(Atom::wildcard());
+    let carbons: Vec<_> = (0..5).map(|_| b.add_atom(Element::Carbon)).collect();
+    let orders = [
+        AromaticOrder::Single,
+        AromaticOrder::Double,
+        AromaticOrder::Single,
+        AromaticOrder::Double,
+        AromaticOrder::Single,
+        AromaticOrder::Single,
+    ];
+    let ring = std::iter::once(star).chain(carbons).collect::<Vec<_>>();
+    for ((&a, &c), order) in ring.iter().zip(ring.iter().cycle().skip(1)).zip(orders) {
+        b.add_aromatic_bond(a, c, order).unwrap();
+    }
+    let written = write(&b.build(Hydrogens::Infer).unwrap());
+    assert_eq!(written, "*1C=CC=CC1");
+    assert!(smiles::parse(&written).is_ok());
+}
+
+#[test]
 fn the_canonical_smiles_needs_every_hydrogen_count() {
     let mut b = MoleculeBuilder::new();
     let c = b.add_atom(Element::Carbon);

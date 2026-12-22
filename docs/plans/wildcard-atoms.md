@@ -1,9 +1,10 @@
-# Paused plan: wildcard atoms and attachment points
+# Active plan: wildcard atoms and attachment points
 
 Status: design agreed on 2026-12-15. This is decision D11 of
-`docs/reactions.md`. Step 1 is done (commit `115baaf`). Steps 2 to 10 are
-not started: checked on 2026-12-20, `mm-parse` still refuses `*` in
-SMILES, and there is no crate `mm-fragment`. The work on `mm-predict`
+`docs/reactions.md`. Step 1 is done (commit `115baaf`). Step 2 is done
+(2026-12-21): `mm-parse` reads and writes `*` in SMILES. Steps 3 to 10
+are not started, and there is no crate `mm-fragment`. The plan was
+paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
 ## Goal
@@ -22,8 +23,9 @@ came first.
   (`symbol` 22, `atomic_number` 12).
 - Each property of `Element` is total: `atomic_weight() -> f64`,
   `period() -> Period`. A wildcard has no true value for most of them.
-- `mm-parse` rejects `*` in SMILES (`ErrorKind::Wildcard`). SMARTS has
-  `*` as `AtomPrimitive::Any`. There is no CXSMILES reader.
+- Before step 2, `mm-parse` rejected `*` in SMILES
+  (`ErrorKind::Wildcard`). SMARTS has `*` as `AtomPrimitive::Any`. There
+  is no CXSMILES reader.
 - RDKit writes `[1*]` (an isotope on the dummy atom) for BRICS and for
   `ReplaceCore`, and `[*:1]` (an atom map) for R-group decomposition.
   RECAP and BRICS in RDKit are tables of reaction SMARTS with `*` in
@@ -138,6 +140,52 @@ came first.
   of a wildcard; compare with RDKit. `descriptors` counts a wildcard as
   neither a heavy atom nor a heteroatom.
 
+- **Step 2: a bond to a wildcard with no symbol is a single bond.**
+  RDKit reads `c1ccc2c(c1)*CC2` in this way, and writes
+  `*1CCc2ccccc21`. A wildcard is never written in lowercase.
+- **Step 2: the error for an aromatic wildcard is
+  `ErrorKind::AromaticWildcard`.** It replaces `ErrorKind::Wildcard`. A
+  wildcard never gets a double bond from the Kekulé assignment. If a
+  group of lowercase atoms has no Kekulé form and a wildcard is bonded
+  to the group, the reader gives this error at the wildcard, as for
+  `c1cc*cc1`. RDKit reads that ring with a double bond to the wildcard.
+  B4 planned an error for each wildcard with an aromatic bond. That rule
+  also refused the strings that RDKit writes for a wildcard in a ring
+  that is fused to an aromatic ring.
+- **Step 2: `c1cc*c1` is read.** The four lowercase atoms have a Kekulé
+  form with no double bond to the wildcard, so the molecule is
+  `*1C=CC=C1`. The ring is not aromatic here. RDKit calls it aromatic
+  and writes `*1cccc1`. The graph is the same.
+- **Step 2: a wildcard can be a neighbour of a stereocentre or of a
+  double bond with a geometry.** `@` on a wildcard itself is read as on
+  each other atom: the wildcard needs four neighbours.
+- **Step 2: the callers of `mm_bio::classify` in `mm` and `wasm`** give
+  a molecule with a wildcard the classification `Other`. `mm locate`
+  still finds the locants of its rings. The 3D guess in `wasm`
+  (`mm_relax_start`, `mm_qm_start`) returns an error report for a
+  wildcard, and no longer panics.
+
+## What was checked
+
+- **Step 2, canonical SMILES and possible stereo against RDKit
+  2026.09.3** (`crates/parse/tests/data/canonical_rdkit.py`, 58
+  molecules with wildcards, 580 random SMILES). Each random SMILES of a
+  molecule gives one canonical SMILES, and two molecules that RDKit
+  tells apart get different strings. The possible stereocentres and
+  double bonds agree with `FindPotentialStereo` for all 58, with no new
+  entry in `STEREO_DIFFERENCES`. No molecule of the 58 has a ring that
+  needs a double bond to a wildcard.
+- **Step 2, one-off check of how RDKit reads wildcards:** `*` has no
+  hydrogens and `[*H2]` has two; `[*]` is written `*`; `c1cc*cc1`,
+  `*1C=CC=CC=1` and `*1C=CC=C1` become aromatic rings with an aromatic
+  wildcard; `*[C@H](*)N` loses its mark, and `[1*][C@H]([2*])N` keeps
+  it. The CIP label of `*[C@H](C)N` is R in RDKit and in mini-mol. The
+  new CIP labeller of RDKit gives no label to `[1*][C@H]([2*])N`.
+- **Step 2, no panic:** each `mm` subcommand that takes SMILES, and
+  each wasm export, was run with molecules that have wildcards. The
+  wasm test `each_export_answers_a_molecule_with_a_wildcard_atom` keeps
+  this check for wasm.
+
 ## Hypervalent halogens
 
 `Element::normal_valences` gives each halogen the valence 1 only, as
@@ -157,7 +205,8 @@ on wildcards. It is not a step of this plan.
 - The CIP priority of a wildcard, and of two wildcards with different
   labels.
 - Whether a wildcard in an aromatic ring (`c1cc*cc1`) is needed. RDKit
-  reads it.
+  reads it, and writes `*1ccccc1` for it. mini-mol gives
+  `ErrorKind::AromaticWildcard`.
 - Whether `descriptors` should return an error for a wildcard and not
   follow RDKit.
 - BRICS has a build direction (`BRICSBuild`). It is not in this plan.

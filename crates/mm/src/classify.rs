@@ -41,7 +41,9 @@ fn describe(mol: &CheckedMolecule) -> String {
     let mut line = |label: &str, value: String| {
         out += &format!("{label:<10}{value}\n");
     };
-    match mm_bio::classify(mol).expect("the SMILES reader refuses a wildcard atom") {
+    // The recognition refuses a molecule with a wildcard atom. Such a
+    // molecule is in no biological class.
+    match mm_bio::classify(mol).unwrap_or(Classification::Other) {
         Classification::AminoAcid(residue) => {
             line("kind", "amino acid".to_owned());
             line("is", name(&residue));
@@ -313,6 +315,12 @@ mod tests {
             described("C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C"),
             "kind      steroid\n"
         );
+    }
+
+    #[test]
+    fn a_molecule_with_a_wildcard_atom_is_in_no_biological_class() {
+        // This molecule is an alanine residue with a wildcard at each end.
+        assert_eq!(described("*N[C@@H](C)C(*)=O"), "kind      other\n");
     }
 
     #[test]

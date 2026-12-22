@@ -5,7 +5,7 @@ mod common;
 
 use common::groups::{ALL_DIFFERENT, ALL_SAME};
 use common::renumbered;
-use mm_core::{BondOrder, CheckedMolecule, Element, Molecule};
+use mm_core::{AtomKind, BondOrder, CheckedMolecule, Element, Molecule};
 use mm_parse::smiles;
 
 fn read(input: &str) -> CheckedMolecule {
@@ -55,6 +55,17 @@ const CORPUS: &[&str] = &[
     "OC(=O)[C@H](O)C(O)[C@@H](O)C(=O)O",
     "CC(C)(C)c1cc(C(C)(C)C)cc(C(C)(C)C)c1",
     "[Fe+2].[cH-]1cccc1.[cH-]1cccc1",
+    // Wildcard atoms, with and without isotope labels.
+    "*CC",
+    "*c1ccccc1",
+    "[1*]c1ccc([2*])cc1",
+    "*c1ccc(*)cc1",
+    "[1*]C(=O)N[2*]",
+    "*[C@H](C)N",
+    "[1*][C@H]([2*])N",
+    "*1CCC(C)CC1",
+    "c1ccc2c(c1)*CC2",
+    "[*+]C.[*-]",
     "",
 ];
 
@@ -76,7 +87,7 @@ fn orders(n: usize) -> Vec<Vec<usize>> {
 /// The molecule written by rank: the atoms in rank order, and the bonds
 /// as pairs of ranks.
 type ByRank = (
-    Vec<(Element, i8, Option<u16>, usize)>,
+    Vec<(AtomKind, i8, Option<u16>, usize)>,
     Vec<(u32, u32, BondOrder)>,
 );
 
@@ -86,12 +97,7 @@ fn by_rank(mol: &Molecule) -> ByRank {
         .order()
         .map(|id| {
             let atom = mol.atom(id);
-            (
-                atom.element().unwrap(),
-                atom.charge,
-                atom.isotope,
-                atom.hydrogen_count(),
-            )
+            (atom.kind, atom.charge, atom.isotope, atom.hydrogen_count())
         })
         .collect();
     let mut bonds: Vec<_> = mol

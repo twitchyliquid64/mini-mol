@@ -2,13 +2,11 @@
 
 This file records the guidance that applies to any large piece of work
 in mini-mol, the active plan, and the notes on work that is not
-started yet. There is no active plan. The last plan, "Precision-first
-reaction prediction, and a refactor of `mm-predict`", is done, and it
-is in `docs/plans/precision-first-prediction.md`.
-
-The plan "Wildcard atoms and attachment points" is paused, and it is in
-`docs/plans/wildcard-atoms.md`. Its step 1 is done and its steps 2 to 10
-are not started. Do not work on it unless the user asks.
+started yet. The active plan is "Wildcard atoms and attachment points",
+in `docs/plans/wildcard-atoms.md`. Its steps 1 and 2 are done and its
+steps 3 to 10 are not started. The last plan, "Precision-first reaction
+prediction, and a refactor of `mm-predict`", is done, and it is in
+`docs/plans/precision-first-prediction.md`.
 
 The done plans are in `docs/plans/` and in git history. Their decision
 records explain why the code is shaped as it is. Read the relevant part
@@ -95,8 +93,9 @@ Other notes:
 - An `Atom` has `kind: AtomKind` (an element or a wildcard),
   `charge: i8`, `isotope: Option<u16>` and `hydrogens: Option<u8>` (the
   implicit hydrogen count; `None` means unknown). `Atom::element()`
-  returns `None` for a wildcard. No reader makes a wildcard yet (see
-  `docs/plans/wildcard-atoms.md`). A `CheckedMolecule` is a
+  returns `None` for a wildcard. The SMILES reader makes a wildcard from
+  `*`; no other reader does (see `docs/plans/wildcard-atoms.md`). A
+  `CheckedMolecule` is a
   molecule in which each count is known. It dereferences to `Molecule`.
   `Molecule::checked` makes one, and `Molecule::as_checked` makes a
   `&CheckedMolecule` with no copy. `mm_parse::smiles::molecule` returns
@@ -252,7 +251,7 @@ items.
 Two plans continue this work. "Reaction prediction (`mm-predict`)", in
 `docs/plans/reaction-prediction.md`, covers prediction and the cost of
 a route step.
-"Wildcard atoms and attachment points" (paused,
+"Wildcard atoms and attachment points" (active,
 `docs/plans/wildcard-atoms.md`) covers wildcard atoms, Murcko
 scaffolds, BRICS and RECAP fragmentation, R-group decomposition, and
 the replacement of a core with the side chains returned. The second

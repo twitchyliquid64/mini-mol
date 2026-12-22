@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use mm_core::{BondOrder, Element, Geometry, Huckel, Molecule, Neighbour, Winding};
+use mm_core::{Aromaticity, BondOrder, Element, Geometry, Huckel, Molecule, Neighbour, Winding};
 use mm_parse::ccd;
 use mm_parse::smiles::{self, Chirality, Direction, ErrorKind};
 
@@ -371,7 +371,6 @@ fn errors() {
         ))
     );
     assert_eq!(kind("[Xx]"), ErrorKind::UnknownElement("Xx".into()));
-    assert_eq!(kind("C*"), ErrorKind::Wildcard);
     assert_eq!(kind("C$C"), ErrorKind::QuadrupleBond);
     assert_eq!(kind("Cc"), ErrorKind::AromaticAtomWithoutRing);
     assert_eq!(kind("F/C(\\Cl)=C/F"), ErrorKind::ConflictingDirections);
@@ -479,4 +478,72 @@ fn a_plain_hydrogen_atom_is_neutral_and_bonded_once_to_a_heavy_atom() {
     assert_eq!(plain("[H][H]"), [false, false]);
     assert_eq!(plain("B1[H]B[H]1"), [false, false]);
     assert_eq!(plain("C=[H]"), [false]);
+}
+
+#[test]
+fn a_star_is_a_wildcard_atom_with_no_hydrogens() {
+    let mol = read("*CC");
+    let star = mol.atoms().next().unwrap();
+    assert!(star.is_wildcard());
+    assert_eq!(star.hydrogens, Some(0));
+    assert_eq!(formula(&mol), "C2H5*");
+    // A wildcard has no limit on its bonds.
+    assert_eq!(formula(&read("*(C)(C)(C)(C)(C)C")), "C6H18*");
+    assert_eq!(read("*").len(), 1);
+}
+
+#[test]
+fn a_bracket_wildcard_has_the_properties_written_in_it() {
+    let parsed = smiles::parse("[1*]C[*:2]").unwrap();
+    let atoms: Vec<_> = parsed.molecule().atoms().collect();
+    assert!(atoms[0].is_wildcard());
+    assert_eq!(atoms[0].isotope, Some(1));
+    assert_eq!(parsed.atom_class(atoms[0].id()), None);
+    assert_eq!(atoms[2].isotope, None);
+    assert_eq!(parsed.atom_class(atoms[2].id()), Some(2));
+
+    let mol = read("[*H2+]C");
+    let star = mol.atoms().next().unwrap();
+    assert_eq!((star.hydrogens, star.charge), (Some(2), 1));
+}
+
+#[test]
+fn a_wildcard_on_an_aromatic_ring_has_a_single_bond_to_it() {
+    let mol = read("*c1ccccc1");
+    let star = mol.atoms().next().unwrap();
+    let (bond, carbon) = star.bonds().next().unwrap();
+    assert_eq!(bond.order(), BondOrder::Single);
+    assert!(!bond.is_stated_aromatic());
+    assert!(carbon.in_aromatic_ring(Aromaticity::default()));
+    assert_eq!(formula(&mol), "C6H5*");
+}
+
+#[test]
+fn a_bond_to_a_wildcard_with_no_symbol_is_a_single_bond() {
+    // The wildcard is in a ring that is fused to an aromatic ring.
+    let indane = read("c1ccc2c(c1)*CC2");
+    assert_eq!(formula(&indane), "C8H8*");
+    assert!(indane.is_same_molecule(&read("*1CCc2ccccc21")));
+    // The four lowercase atoms have a Kekulé form with no double bond to
+    // the wildcard.
+    assert!(read("c1cc*c1").is_same_molecule(&read("*1C=CC=C1")));
+    // A ring with a wildcard is not aromatic.
+    let ring = read("c1cc*c1");
+    assert!(
+        ring.atoms()
+            .all(|atom| !atom.in_aromatic_ring(Aromaticity::default()))
+    );
+}
+
+#[test]
+fn a_ring_that_needs_a_double_bond_to_a_wildcard_is_rejected() {
+    let error = |input: &str| smiles::parse(input).unwrap_err();
+    // The offset is that of the wildcard.
+    assert_eq!(error("c1cc*cc1").kind, ErrorKind::AromaticWildcard);
+    assert_eq!(error("c1cc*cc1").offset, 4);
+    assert_eq!(error("*1ccccc1").kind, ErrorKind::AromaticWildcard);
+    assert_eq!(error("c1cc:*:cc1").kind, ErrorKind::AromaticWildcard);
+    // A ring with no wildcard beside it keeps the Kekulé error.
+    assert!(matches!(error("*CC.c1cccc1").kind, ErrorKind::Kekule(_)));
+    assert!(matches!(error("*CCc1cccc1").kind, ErrorKind::Kekule(_)));
 }

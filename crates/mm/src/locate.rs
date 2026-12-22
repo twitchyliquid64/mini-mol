@@ -189,7 +189,9 @@ impl<U: Lettered> Named for Chain<U> {
 
 /// Returns `mol` as a chain, if it is a peptide or a nucleic acid.
 fn chain(mol: &CheckedMolecule) -> Option<Box<dyn Named>> {
-    match mm_bio::classify(mol).expect("the SMILES reader refuses a wildcard atom") {
+    // The recognition refuses a molecule with a wildcard atom. Such a
+    // molecule is in no biological class.
+    match mm_bio::classify(mol).unwrap_or(Classification::Other) {
         Classification::AminoAcid(residue) | Classification::AminoAcidResidue(residue) => {
             Some(Box::new(Chain::lone(residue)))
         }
