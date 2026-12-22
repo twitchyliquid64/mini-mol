@@ -1,20 +1,10 @@
-# Plan: wildcard atoms and attachment points
+# Done plan: wildcard atoms and attachment points
 
 Status: design agreed on 2026-12-15. This is decision D11 of
-`docs/reactions.md`. Step 1 is done (commit `115baaf`). Step 2 is done
-(2026-12-21): `mm-parse` reads and writes `*` in SMILES. Step 3 is done
-(2026-12-21): `[#0]` in SMARTS, and a wildcard of a molecule used as a
-query. Step 4 is done (2026-12-21): the label `R1` in a drawing, and
-the comparisons with RDKit for descriptors, fingerprints and CIP labels.
-Step 5 is done (2026-12-21): a transform makes a wildcard atom. Step 6
-is done (2026-12-21): the crate `mm-fragment` has `murcko_scaffold` and
-`generic_framework`. Step 7 is done (2026-12-21): `replace_core` and
-`replace_side_chains`. Step 8 is done (2026-12-22): `recap` and
-`brics`. Step 9 is done (2026-12-22): `decompose_r_groups`. Step 10 is done
-(2026-12-22): `mm fragment`, the wasm exports and the demo tab. The
-plan is done. The plan was
+`docs/reactions.md`. All 10 steps are done (2026-12-22). The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
-came first.
+came first. Step 1 is commit `115baaf`. Steps 2 to 7 were done on
+2026-12-21, and steps 8 to 10 on 2026-12-22.
 
 ## Goal
 

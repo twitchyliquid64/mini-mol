@@ -22,8 +22,8 @@ difference:
 
 For the pattern of the RDKit tests (a script and a TSV in
 `tests/data/`, and a `DIFFERENCES` list), see "How RDKit reference data
-works here" in `PLAN.md`. The RDKit version is 2026.09.3 unless another
-version is given.
+works here" in `docs/development.md`. The RDKit version is 2026.09.3
+unless another version is given.
 
 ## Parsing and the CCD
 
@@ -477,9 +477,9 @@ All on 2026-12-13 and 2026-12-14. The tests are in `crates/react/tests/`.
 
 ## Precision of the first prediction (`mm-predict`)
 
-The plan "Precision-first reaction prediction" in `PLAN.md` measures how
-often the first prediction is right. A claim is a flask with a
-prediction. The precision is the number of right claims divided by the
+The plan "Precision-first reaction prediction"
+(`docs/plans/precision-first-prediction.md`) measures how often the
+first prediction is right. A claim is a flask with a prediction. The precision is the number of right claims divided by the
 number of claims.
 
 - **Baseline** (2026-12-20). `crates/predict/tests/uspto.rs`, test

@@ -153,6 +153,6 @@ labels (Ra/Sa, P/M) to the CIP module.
   `@OH`.
 - RDKit's handling of the same SMILES and Molfiles, as for the other
   RDKit comparisons in this repository (see "How RDKit reference data
-  works here" in `PLAN.md`).
+  works here" in `docs/development.md`).
 - For atropisomers: RDKit's atropisomer test files, and the CCD
   components that have axial chirality.
