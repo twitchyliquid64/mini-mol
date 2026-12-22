@@ -10,9 +10,12 @@
 //!   the core. Each puts a wildcard atom with a label, such as `[1*]`, at
 //!   each attachment point.
 //!
+//! - [`recap`] cuts a molecule into its RECAP fragments: it cuts the bonds
+//!   that common reactions make, such as the bond of an amide.
+//!
 //! The results agree with RDKit's `MurckoScaffold.GetScaffoldForMol`,
-//! `MurckoScaffold.MakeScaffoldGeneric`, `ReplaceCore` and
-//! `ReplaceSidechains`. The documentation of each function lists the
+//! `MurckoScaffold.MakeScaffoldGeneric`, `ReplaceCore`,
+//! `ReplaceSidechains` and `Recap.RecapDecompose`. The documentation of each function lists the
 //! differences.
 //!
 //! ```
@@ -30,8 +33,11 @@
 //! ```
 
 mod build;
+mod data;
+mod recap;
 mod replace;
 mod scaffold;
 
+pub use recap::{Recap, RecapOptions, recap};
 pub use replace::{replace_core, replace_side_chains};
 pub use scaffold::{FrameworkError, Scaffold, generic_framework, murcko_scaffold};

@@ -226,6 +226,7 @@ dependencies = [
  "mm-core",
  "mm-parse",
  "mm-query",
+ "mm-rxn",
  "thiserror",
 ]
 

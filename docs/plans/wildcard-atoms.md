@@ -9,7 +9,8 @@ the comparisons with RDKit for descriptors, fingerprints and CIP labels.
 Step 5 is done (2026-12-21): a transform makes a wildcard atom. Step 6
 is done (2026-12-21): the crate `mm-fragment` has `murcko_scaffold` and
 `generic_framework`. Step 7 is done (2026-12-21): `replace_core` and
-`replace_side_chains`. Steps 8 to 10 are not started. The plan was
+`replace_side_chains`. Step 8 is in progress: `recap` is done
+(2026-12-22) and BRICS is not. Steps 9 and 10 are not started. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -237,6 +238,22 @@ came first.
 - **Step 7: the order of two labels on one core atom is the order of
   the side chain atoms.** RDKit sorts by core atom and then by the
   address of the wildcard atom in memory.
+- **Step 8: `mm-fragment` now depends on `mm-rxn` and `mm-parse`.**
+  `recap` runs each rule with `Transform`, and it uses the canonical
+  SMILES of a fragment to find equal fragments. The rules are in
+  `crates/fragment/src/data/recap.rs`, with the notice of RDKit.
+- **Step 8: `recap` returns the hierarchy.** `Recap` gives the leaves,
+  the children of the molecule, and each fragment. RDKit returns the
+  same hierarchy of nodes.
+- **Step 8: the rule for small fragments is stated on the atoms.**
+  RDKit refuses a cut if the SMILES of a fragment, without `*` and
+  `()`, is empty, `C`, `CC` or `CCC`. That test depends on the order in
+  which RDKit writes the atoms: `*C(C)C` (isopropyl) is kept. The
+  function `is_small_alkyl` gives the same answer for each of the 47
+  ways to put wildcards on a chain of three carbon atoms (checked
+  against RDKit one time, not in the test files).
+- **Step 8: a fragment keeps only effective stereo.** A centre with two
+  equal groups that each end in `*` loses its chirality, as in RDKit.
 - **Step 7: only effective stereo is copied.** A stated configuration
   that gives no stereoisomer in the molecule is removed before the cut.
   If it is copied, the labels of the wildcards can make the neighbours
@@ -300,6 +317,15 @@ came first.
   where `effective_stereo` of `mm-core` keeps the chirality of a
   bridgehead with two equal branches; 3 frameworks where RDKit keeps a
   radical electron.
+- **Step 8, RECAP against RDKit 2026.09.3**
+  (`crates/fragment/tests/data/recap_rdkit.py`, 806 molecules: the 749
+  of the descriptors comparison and 57 cases for this step). Three sets
+  of fragments for each molecule: the leaves, each fragment of the
+  hierarchy, and the leaves with a minimum size of 5 atoms. Each set
+  agrees, with one exception: for nitrofurantoin and rifampicin,
+  mm-fragment keeps the geometry of the hydrazone double bond beside a
+  cut, and RDKit removes it. The test checks that this is the only
+  difference for the two molecules.
 - **Step 7, side chains and cores against RDKit 2026.09.3**
   (`crates/fragment/tests/data/replace_rdkit.py`): 16 cores and the
   molecules of the descriptors comparison, with 28 cases for this step;
