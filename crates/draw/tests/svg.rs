@@ -89,6 +89,15 @@ fn charges_and_isotopes_are_written() {
 }
 
 #[test]
+fn a_wildcard_is_a_star_or_an_r_with_its_label() {
+    assert_eq!(texts(&draw("*CC")), ["*"]);
+    assert_eq!(texts(&draw("[1*]CC")), ["R1"]);
+    assert_eq!(texts(&draw("[12*]c1ccccc1[2*]")), ["R12", "R2"]);
+    // A charge and a hydrogen count are written as for each other atom.
+    assert_eq!(texts(&draw("[1*H2+]C")), ["R1", "H", "2", "+"]);
+}
+
+#[test]
 fn bonds_stop_short_of_labels() {
     // Water with explicit hydrogens, H-O-H: the bonds must stop before the O.
     let mol = mm_parse::smiles::parse("[H]O[H]").unwrap().into_molecule();

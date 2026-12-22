@@ -140,6 +140,17 @@ fn a_carbon_with_a_charge_or_an_isotope_has_a_label() {
 }
 
 #[test]
+fn a_wildcard_is_a_star_or_an_r_with_its_label() {
+    assert_eq!(draw("*"), "*\n");
+    assert_eq!(draw("[1*]"), "R1\n");
+    let labelled = draw("[1*]CC[2*]");
+    assert!(
+        labelled.contains("R1") && labelled.contains("R2"),
+        "{labelled}"
+    );
+}
+
+#[test]
 fn each_ion_of_a_salt_has_its_own_label() {
     let salt = draw("[Na+].[Cl-]");
     assert!(salt.contains("Na⁺") && salt.contains("Cl⁻"), "{salt}");

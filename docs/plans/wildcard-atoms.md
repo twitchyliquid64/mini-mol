@@ -4,8 +4,9 @@ Status: design agreed on 2026-12-15. This is decision D11 of
 `docs/reactions.md`. Step 1 is done (commit `115baaf`). Step 2 is done
 (2026-12-21): `mm-parse` reads and writes `*` in SMILES. Step 3 is done
 (2026-12-21): `[#0]` in SMARTS, and a wildcard of a molecule used as a
-query. Steps 4 to 10 are not started, and there is no crate
-`mm-fragment`. The plan was
+query. Step 4 is done (2026-12-21): the label `R1` in a drawing, and
+the comparisons with RDKit for descriptors, fingerprints and CIP labels.
+Steps 5 to 10 are not started, and there is no crate `mm-fragment`. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -176,6 +177,20 @@ came first.
   `*` and `[1*]`. RDKit needs `AdjustQueryProperties` with
   `makeDummiesQueries` to get the rule of mini-mol, and then only for a
   wildcard with no label.
+- **Step 4: a wildcard with an isotope label is drawn as `R` and the
+  label,** as in `R1`. The label is part of the symbol, not a
+  superscript before it. A wildcard with no label is drawn as `*`.
+- **Step 4: the CIP rules do not use the label of a wildcard.** The
+  note of step 1 said that rule 2 uses it. The code of step 1 gives each
+  wildcard the mass 0, and RDKit does the same: `[1*][C@H]([2*])N` gets
+  no label in both. The centre is still a possible stereocentre, and the
+  canonical ranking still separates the two labels.
+- **Step 4: `descriptors` keeps the rule of step 1.** A wildcard is not
+  a heteroatom, and a ring is a heterocycle only if it has an atom of an
+  element that is not carbon. RDKit counts a wildcard in both. Each
+  difference is in `DIFFERENCES` of `crates/descriptors/tests/rdkit.rs`.
+  This answers one open question: `descriptors` gives no error for a
+  wildcard.
 
 ## What was checked
 
@@ -198,6 +213,27 @@ came first.
   with a wildcard, and 25 more patterns, most with `[#0]`. The file has
   3,808 more rows. Each count agrees, with no new entry in
   `DIFFERENCES`, and no earlier row changed.
+- **Step 4, descriptors against RDKit 2026.09.3**
+  (`crates/descriptors/tests/data/descriptors_rdkit.py`, 23 more
+  molecules, each with a wildcard). The weight, the exact mass, the
+  heavy atom count, the TPSA, the hydrogen bond counts, the rotatable
+  bonds, the Crippen values and the carbocycle counts agree. The
+  heteroatom count differs for each of the 23, and a heterocycle count
+  for 2, by the rule above. `[*H2]C` also differs in the Crippen values
+  and in QED: RDKit gives a hydrogen on a wildcard the type of a
+  hydrogen on a heteroatom, and mini-mol gives it no type.
+- **Step 4, fingerprints against RDKit 2026.09.3:** the same 23
+  molecules in the files of Morgan, atom pairs and topological torsions,
+  RDKit paths, and MACCS keys. Each fingerprint agrees, with no new
+  listed difference. This includes the Morgan code of a labelled
+  wildcard.
+- **Step 4, CIP labels against RDKit 2026.09.3**
+  (`crates/algo/tests/data/cip_rdkit.py`, 23 more molecules). 22 agree.
+  The one difference is `C[*@](N)(O)F`: RDKit removes the chirality of a
+  wildcard when it reads the SMILES, and mini-mol keeps it and gives the
+  label S.
+- **Step 4, layout:** a wildcard gets the position that a carbon gets
+  in its place (`crates/layout/tests/layout.rs`).
 - **Step 2, no panic:** each `mm` subcommand that takes SMILES, and
   each wasm export, was run with molecules that have wildcards. The
   wasm test `each_export_answers_a_molecule_with_a_wildcard_atom` keeps
@@ -219,11 +255,9 @@ on wildcards. It is not a step of this plan.
 
 ## Open questions
 
-- The CIP priority of a wildcard, and of two wildcards with different
-  labels.
+- Whether a wildcard can be a stereocentre. The SMILES reader keeps `@`
+  on a wildcard with four neighbours. RDKit removes it.
 - Whether a wildcard in an aromatic ring (`c1cc*cc1`) is needed. RDKit
   reads it, and writes `*1ccccc1` for it. mini-mol gives
   `ErrorKind::AromaticWildcard`.
-- Whether `descriptors` should return an error for a wildcard and not
-  follow RDKit.
 - BRICS has a build direction (`BRICSBuild`). It is not in this plan.

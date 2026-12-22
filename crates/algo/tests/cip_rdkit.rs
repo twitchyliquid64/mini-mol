@@ -32,6 +32,13 @@ const DIFFERENCES: &[(&str, &str, &str)] = &[
         "9S",
         "The same difference in reading as for the aziridine nitrogen.",
     ),
+    (
+        "wildcard is the centre",
+        "2S",
+        "The SMILES readers differ, not the CIP rules. RDKit removes the \
+         chirality of a wildcard atom when it reads the SMILES, so it has no \
+         centre to label. mini-mol keeps the chirality that the SMILES states.",
+    ),
 ];
 
 /// Returns the labels of `molecule` in the format of the data file: the

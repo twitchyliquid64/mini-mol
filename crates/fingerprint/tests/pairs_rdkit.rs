@@ -156,7 +156,7 @@ fn pairs_and_torsions_agree_with_rdkit() {
         }
         rows += 1;
     }
-    assert_eq!(rows, 726);
+    assert_eq!(rows, 749);
     assert!(listed.is_empty(), "listed but not in the table: {listed:?}");
     assert!(
         unexpected.is_empty(),

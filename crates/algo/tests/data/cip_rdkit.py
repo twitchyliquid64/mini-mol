@@ -111,6 +111,28 @@ CASES = {
     "spiro centre": "C1CC[C@]2(C1)CCOC2",
     "fused rings with a ring junction": "C1CC[C@H]2CCCC[C@@H]2C1",
     "cyclohexene centre": "C[C@H]1CC=CCC1",
+    # Wildcard atoms. A wildcard has the atomic number 0.
+    "wildcard, methyl and amine": "*[C@H](C)N",
+    "wildcard, methyl and amine, other hand": "*[C@@H](C)N",
+    "wildcard in place of the hydrogen": "*[C@](C)(N)O",
+    "wildcard and deuterium": "*[C@]([2H])(C)N",
+    "two labelled wildcards": "[1*][C@H]([2*])N",
+    "two labelled wildcards, other hand": "[1*][C@@H]([2*])N",
+    "wildcard with and without a label": "[1*][C@H](*)N",
+    "two labelled wildcards and no hydrogen": "[1*][C@]([2*])(C)N",
+    "wildcard at the end of a branch": "CC[C@H](C*)CC",
+    "wildcard on one of two ethyls": "*CC[C@H](C)CC",
+    "labelled wildcards at the ends of two branches": "[1*]C[C@H](C)C[2*]",
+    "wildcard on a double bond": "*/C=C/C",
+    "wildcard on a double bond, cis": "*/C=C\\C",
+    "wildcard and methyl on one end": "*/C(C)=C/C",
+    "wildcard and hydrogen on each end": "*/C=C/*",
+    "two labelled wildcards on one end": "[1*]/C([2*])=C/C",
+    "wildcard on a ring centre": "*[C@H]1CC[C@@H](C)CC1",
+    "wildcard is the centre": "C[*@](N)(O)F",
+    "amide residue with wildcards": "*N[C@@H](C)C(*)=O",
+    "amide residue with labels": "[1*]N[C@@H](C)C([2*])=O",
+    "wildcard beside a sulfoxide": "*[S@](C)=O",
 }
 
 print(f"# RDKit {rdkit.__version__}")

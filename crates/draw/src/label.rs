@@ -31,8 +31,11 @@ pub(crate) enum Stack {
     Below,
 }
 
-/// The content of the label of an atom: its element symbol, which is
-/// centred on the atom, and the text around the symbol.
+/// The content of the label of an atom: its symbol, which is centred on
+/// the atom, and the text around the symbol.
+///
+/// The symbol of an atom of an element is the element symbol. The symbol
+/// of a wildcard is `*`, or `R` and its isotope label, as in `R1`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Label {
     /// The element of the atom, or `None` for a wildcard.
@@ -74,9 +77,16 @@ pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
     }
 
     let run = |text: String, level: Level| Run { text, level };
+    // The isotope of a wildcard is the label of an attachment point. It is
+    // part of the symbol: `R1` for the label 1.
     let isotope = atom
         .isotope
+        .filter(|_| !atom.is_wildcard())
         .map(|mass| run(mass.to_string(), Level::Superscript));
+    let symbol = match atom.isotope.filter(|_| atom.is_wildcard()) {
+        Some(label) => format!("R{label}"),
+        None => atom.symbol().to_owned(),
+    };
     let charge = (atom.charge != 0).then(|| {
         let sign = if atom.charge > 0 { '+' } else { '\u{2212}' };
         let size = atom.charge.unsigned_abs();
@@ -99,7 +109,7 @@ pub(crate) fn label(atom: AtomRef<'_>, bonds: &[Point]) -> Option<Label> {
 
     let mut label = Label {
         element: atom.element(),
-        symbol: run(atom.symbol().to_owned(), Level::Normal),
+        symbol: run(symbol, Level::Normal),
         before: Vec::new(),
         after: Vec::new(),
         apart: None,

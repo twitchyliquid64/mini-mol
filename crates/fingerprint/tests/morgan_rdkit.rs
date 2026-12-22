@@ -357,7 +357,7 @@ fn morgan_fingerprints_agree_with_rdkit() {
         }
         rows_checked += 1;
     }
-    assert_eq!(rows_checked, 726);
+    assert_eq!(rows_checked, 749);
     assert!(listed.is_empty(), "listed but not in the table: {listed:?}");
     assert!(
         unexpected.is_empty(),

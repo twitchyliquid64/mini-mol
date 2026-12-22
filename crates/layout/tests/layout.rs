@@ -31,6 +31,12 @@ const PLAIN: &[&str] = &[
     "C1CC2CCCC2C1",
     "CC#CC",
     "C=C=C",
+    // Wildcard atoms: on a ring, in a ring, in a chain and alone.
+    "[1*]c1ccc(cc1)C(=O)N[2*]",
+    "*1CCc2ccccc12",
+    "*N[C@@H](C)C(*)=O",
+    "*/C=C/*",
+    "*",
 ];
 
 fn bond_lengths(mol: &Molecule, layout: &Layout) -> Vec<f64> {
@@ -254,6 +260,16 @@ fn the_same_molecule_gets_the_same_layout() {
         layout(&mm_parse::smiles::molecule(smiles).unwrap()),
         layout(&mm_parse::smiles::molecule(smiles).unwrap())
     );
+}
+
+#[test]
+fn a_wildcard_is_placed_as_a_carbon_is() {
+    let points = |smiles: &str| -> Vec<Point> {
+        let mol = mm_parse::smiles::molecule(smiles).unwrap();
+        layout(&mol).iter().map(|(_, point)| point).collect()
+    };
+    assert_eq!(points("*c1ccc(cc1)C(=O)N*"), points("Cc1ccc(cc1)C(=O)NC"));
+    assert_eq!(points("*1CCc2ccccc12"), points("C1CCc2ccccc12"));
 }
 
 #[test]

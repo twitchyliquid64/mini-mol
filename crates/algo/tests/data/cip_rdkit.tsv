@@ -197,6 +197,8 @@ azobenzene	c1ccc(cc1)/N=N/c1ccccc1	7E 8E
 lactic acid	C[C@H](O)C(=O)O	2S
 hydrochloride salt	Cl.CN1CCC[C@H]1c1cccnc1	7S
 alanine with explicit h on centre	N[C@]([H])(C)C(=O)O	2R
+alanine residue with wildcards	*N[C@@H](C)C(*)=O	3S
+alkene with wildcards	*/C=C/*	2E 3E
 trihydroxyglutaric acid, meso 1	OC(=O)[C@H](O)[C@H](O)[C@H](O)C(=O)O	4R 6r 8S
 trihydroxyglutaric acid, meso 2	OC(=O)[C@H](O)[C@@H](O)[C@H](O)C(=O)O	4R 6s 8S
 trihydroxyglutaric acid, chiral	OC(=O)[C@H](O)[C@H](O)[C@@H](O)C(=O)O	4R 8R
@@ -255,3 +257,24 @@ bicyclo[2.2.2]octanol	O[C@H]1CC2CCC1CC2	2S
 spiro centre	C1CC[C@]2(C1)CCOC2	
 fused rings with a ring junction	C1CC[C@H]2CCCC[C@@H]2C1	4r 9r
 cyclohexene centre	C[C@H]1CC=CCC1	2R
+wildcard, methyl and amine	*[C@H](C)N	2R
+wildcard, methyl and amine, other hand	*[C@@H](C)N	2S
+wildcard in place of the hydrogen	*[C@](C)(N)O	2S
+wildcard and deuterium	*[C@]([2H])(C)N	2S
+two labelled wildcards	[1*][C@H]([2*])N	
+two labelled wildcards, other hand	[1*][C@@H]([2*])N	
+wildcard with and without a label	[1*][C@H](*)N	
+two labelled wildcards and no hydrogen	[1*][C@]([2*])(C)N	
+wildcard at the end of a branch	CC[C@H](C*)CC	
+wildcard on one of two ethyls	*CC[C@H](C)CC	4S
+labelled wildcards at the ends of two branches	[1*]C[C@H](C)C[2*]	
+wildcard on a double bond	*/C=C/C	2Z 3Z
+wildcard on a double bond, cis	*/C=C\C	2E 3E
+wildcard and methyl on one end	*/C(C)=C/C	2Z 4Z
+wildcard and hydrogen on each end	*/C=C/*	2E 3E
+two labelled wildcards on one end	[1*]/C([2*])=C/C	
+wildcard on a ring centre	*[C@H]1CC[C@@H](C)CC1	2s 5s
+wildcard is the centre	C[*@](N)(O)F	
+amide residue with wildcards	*N[C@@H](C)C(*)=O	3S
+amide residue with labels	[1*]N[C@@H](C)C([2*])=O	3S
+wildcard beside a sulfoxide	*[S@](C)=O	2R

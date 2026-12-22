@@ -725,3 +725,26 @@ hydrogen-bonded dimer	OC(=O)C.OC(=O)C	123,131,136,139,140,146,149,154,157,159,16
 methanol with explicit h	[H]OC([H])([H])[H]	93,139,157,160,164
 benzene with explicit h	[H]c1c([H])c([H])c([H])c([H])c1[H]	162,163,165
 alanine with explicit h on centre	N[C@]([H])(C)C(=O)O	54,84,95,123,131,139,151,154,156,157,158,159,160,161,164
+wildcard	*	44
+methyl with a wildcard	*C	44,93,160
+methyl with a labelled wildcard	[1*]C	44,93,160
+phenyl with a wildcard	*c1ccccc1	44,162,163,165
+phenylene with two labels	[1*]c1ccc([2*])cc1	44,162,163,165
+ring with a wildcard	*1CCCCC1	44,86,98,118,128,129,137,138,147,153,163,165
+carbonyl with two wildcards	*C(*)=O	44,106,154,164
+amine with a wildcard	*N	44,69,84,94,124,151,161
+hydroxyl with a wildcard	*O	44,69,102,124,139,164
+ether with two wildcards	*O*	44,102,124,126,130,164
+wildcard with hydrogens	[*H2]C	44,93,160
+wildcard ions	[*+]C.[*-]	44,49,93,160,166
+alanine residue with wildcards	*N[C@@H](C)C(*)=O	44,69,94,95,124,151,154,156,158,160,161,164
+centre with two labels	[1*]C([2*])N	44,84,106,151,156,158,161
+centre with two wildcards	*C(*)N	44,84,106,151,156,158,161
+pyridyl with a wildcard	*c1ccncc1	44,65,98,121,137,161,162,163,165
+wildcard on a pyrrole nitrogen	*n1cccc1	44,65,75,83,94,96,121,122,124,137,148,161,162,165
+indane with a wildcard in the ring	*1CCc2ccccc21	44,83,96,101,105,118,137,144,147,153,162,163,165
+benzamide with labels	[4*]c1ccc(cc1)C(=O)N[5*]	44,69,92,94,110,117,124,151,154,156,158,161,162,163,164,165
+trifluoromethyl with a wildcard	*C(F)(F)F	42,44,106,107,112,134
+sulfonamide with wildcards	*S(=O)(=O)N*	33,44,55,58,60,61,67,69,70,73,88,94,102,106,112,117,124,130,136,148,151,156,159,161,164
+alkene with wildcards	*/C=C/*	44,99
+butyl chain with a wildcard	*CCCC	44,114,115,116,118,147,153,155,160

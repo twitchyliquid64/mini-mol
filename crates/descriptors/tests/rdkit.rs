@@ -10,6 +10,18 @@ const TABLE: &str = include_str!("data/descriptors_rdkit.tsv");
 /// mm-descriptors calculates.
 type Columns = &'static [(&'static str, &'static str)];
 
+/// The reason for a difference in a molecule with a wildcard atom.
+const WILDCARD_IS_NO_HETEROATOM: &str = "A wildcard has no element. mini-mol does not count it as a heteroatom, \
+     and a ring is a heterocycle only if it has an atom of an element that \
+     is not carbon. RDKit counts each atom that is not carbon and not \
+     hydrogen, so it counts a wildcard.";
+
+/// The reason for the differences in `[*H2]C`.
+const WILDCARD_HYDROGENS: &str = "The heteroatom count differs as for each other wildcard. RDKit also gives \
+     a hydrogen on a wildcard the Crippen type of a hydrogen on a \
+     heteroatom. mini-mol gives it no type, because the atom is not known. \
+     QED uses the Crippen log P.";
+
 /// The cases where mm-descriptors and RDKit give different values because
 /// their models are different: the name of the molecule, each column that
 /// differs with the value of mm-descriptors, and the reason.
@@ -222,6 +234,137 @@ const DIFFERENCES: &[(&str, Columns, &str)] = &[
         &[("stereocentres", "0"), ("unspecified_stereocentres", "0")],
         "RDKit counts the octahedral phosphorus of PF6-. mini-mol has only \
          tetrahedral centres.",
+    ),
+    (
+        "wildcard",
+        &[("heteroatoms", "0")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "methyl with a wildcard",
+        &[("heteroatoms", "0")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "methyl with a labelled wildcard",
+        &[("heteroatoms", "0")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "phenyl with a wildcard",
+        &[("heteroatoms", "0")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "phenylene with two labels",
+        &[("heteroatoms", "0")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "ring with a wildcard",
+        &[
+            ("aliphatic_heterocycles", "0"),
+            ("saturated_heterocycles", "0"),
+            ("heterocycles", "0"),
+            ("heteroatoms", "0"),
+        ],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "carbonyl with two wildcards",
+        &[("heteroatoms", "1")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "amine with a wildcard",
+        &[("heteroatoms", "1")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "hydroxyl with a wildcard",
+        &[("heteroatoms", "1")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "ether with two wildcards",
+        &[("heteroatoms", "1")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "wildcard with hydrogens",
+        &[
+            ("crippen_log_p", "0.5838"),
+            ("crippen_mr", "5.8640"),
+            ("heteroatoms", "0"),
+            ("qed", "0.3592"),
+            ("qed_max", "0.3953"),
+            ("qed_unweighted", "0.2506"),
+        ],
+        WILDCARD_HYDROGENS,
+    ),
+    (
+        "wildcard ions",
+        &[("heteroatoms", "0")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "alanine residue with wildcards",
+        &[("heteroatoms", "2")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "centre with two labels",
+        &[("heteroatoms", "1")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "centre with two wildcards",
+        &[("heteroatoms", "1")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "pyridyl with a wildcard",
+        &[("heteroatoms", "1")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "wildcard on a pyrrole nitrogen",
+        &[("heteroatoms", "1")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "indane with a wildcard in the ring",
+        &[
+            ("aliphatic_heterocycles", "0"),
+            ("heterocycles", "0"),
+            ("heteroatoms", "0"),
+        ],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "benzamide with labels",
+        &[("heteroatoms", "2")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "trifluoromethyl with a wildcard",
+        &[("heteroatoms", "3")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "sulfonamide with wildcards",
+        &[("heteroatoms", "4")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "alkene with wildcards",
+        &[("heteroatoms", "0")],
+        WILDCARD_IS_NO_HETEROATOM,
+    ),
+    (
+        "butyl chain with a wildcard",
+        &[("heteroatoms", "0")],
+        WILDCARD_IS_NO_HETEROATOM,
     ),
 ];
 
