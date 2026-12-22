@@ -89,6 +89,17 @@ MOLECULES = {
     "zinc acetate": "CC(=O)[O-].CC(=O)[O-].[Zn+2]",
     "selenophene": "c1cc[se]c1",
     "tellurophene": "C1=C[Te]C=C1",
+    # Molecules with wildcard atoms.
+    "methyl with a wildcard": "*C",
+    "methyl with a labelled wildcard": "[1*]C",
+    "phenyl with a wildcard": "*c1ccccc1",
+    "phenylene with two labels": "[1*]c1ccc([2*])cc1",
+    "ring with a wildcard": "*1CCCCC1",
+    "carbonyl with two wildcards": "*C(*)=O",
+    "amine with a wildcard": "*N",
+    "wildcard with hydrogens": "[*H2]C",
+    "wildcard ions": "[*+]C.[*-]",
+    "alanine residue with wildcards": "*N[C@@H](C)C(*)=O",
 }
 
 PATTERNS = [
@@ -122,6 +133,11 @@ PATTERNS = [
     "[Zn]", "[Zn+2]", "[Zn,Fe]",
     # An uppercase symbol outside the organic subset is the element only.
     "[Se]", "[se]", "[Te]", "[As]", "[Se,Te;R]", "[Se;A]", "[#34;a]",
+    # The atomic number 0 is a wildcard atom of the molecule.
+    "[#0]", "[!#0]", "[*;!#0]", "[#0,#6]", "[C,#0]", "[1*]", "[1#0]", "[2#0]",
+    "[#0;D1]", "[#0;R]", "[#0;H0]", "[#0;H2]", "[#0;X1]", "[#0;v1]", "[#0;+0]",
+    "[#0;+]", "[#0]~*", "[#0]-c", "[#0]C", "[#0]~[#0]", "[$([#0])]",
+    "[$(*[#0])]", "[z1]", "[z2]", "[#6;z1]",
 ]
 
 CHIRAL = [
@@ -141,6 +157,9 @@ CHIRAL = [
     ("F/C=C/F", "difluoroethene cis"),
     ("F/C=C\\F", "difluoroethene cis"),
     ("C/C=C/C", "butadiene"),
+    ("[#0]N[C@@H](C)C([#0])=O", "alanine residue with wildcards"),
+    ("[#0]N[C@H](C)C([#0])=O", "alanine residue with wildcards"),
+    ("*N[C@@H](C)C(*)=O", "alanine"),
 ]
 
 def count(pattern, smiles, chiral=False):

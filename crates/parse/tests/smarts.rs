@@ -43,6 +43,17 @@ fn atoms_outside_brackets() {
 }
 
 #[test]
+fn the_atomic_number_zero_is_a_wildcard_atom() {
+    assert_eq!(first_atom("[#0]"), p(A::Wildcard));
+    assert_eq!(
+        first_atom("[1#0]"),
+        Expr::And(vec![p(A::Isotope(1)), p(A::Wildcard)])
+    );
+    // `*` is each atom, not only a wildcard atom.
+    assert_eq!(first_atom("[*]"), p(A::Any));
+}
+
+#[test]
 fn operators_have_smarts_precedence() {
     // `&` binds before `,`, which binds before `;`.
     let c = || aliphatic(Element::Carbon);
@@ -291,7 +302,6 @@ fn errors_point_at_the_problem() {
         ("[C;Q]", 3, ErrorKind::Syntax),
         ("Q", 0, ErrorKind::Syntax),
         ("[#119]", 1, ErrorKind::UnknownAtomicNumber(119)),
-        ("[#0]", 1, ErrorKind::UnknownAtomicNumber(0)),
         ("[#99999999999]", 2, ErrorKind::NumberTooLarge),
         ("[^5]", 1, ErrorKind::UnknownHybridisation),
         ("[$(CC]", 3, ErrorKind::UnclosedRecursion),

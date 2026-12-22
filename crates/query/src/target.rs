@@ -132,6 +132,7 @@ impl<'m> Target<'m> {
         Some(match primitive {
             AtomPrimitive::Any => true,
             AtomPrimitive::Element(element) => atom.is(*element),
+            AtomPrimitive::Wildcard => atom.is_wildcard(),
             AtomPrimitive::Aromatic => facts.aromatic,
             AtomPrimitive::Aliphatic => !facts.aromatic,
             AtomPrimitive::TotalHydrogens(n) => facts.total_hydrogens == *n,

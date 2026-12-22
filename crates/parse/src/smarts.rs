@@ -43,6 +43,9 @@
 //!   has a match with its first atom at that atom.
 //! - **Atom classes.** `[C:1]` gives the atom class 1. The class has no
 //!   effect on matching.
+//! - **Wildcard atoms.** `[#0]` matches a wildcard atom of the molecule
+//!   (`*` in SMILES) and no atom of an element. `*` matches each atom, and
+//!   also a wildcard atom.
 //! - **Elements that mini-mol does not support.** A symbol in brackets or
 //!   an atomic number of such an element, as `[Ho]` or `[#43]`, matches no
 //!   atom, because no molecule can contain the element. RDKit's own
@@ -721,7 +724,8 @@ fn items(expr: Expr<AtomPrimitive>) -> Expr<Item<AtomPrimitive>> {
     }
 }
 
-/// Parses `#` and an atomic number: `#6`.
+/// Parses `#` and an atomic number: `#6`. The atomic number 0 is that of
+/// a wildcard atom.
 ///
 /// The atomic number of an element that mini-mol does not support, such
 /// as 43 (technetium), gives an expression that no atom matches. No
@@ -733,6 +737,7 @@ fn atomic_number(input: &str) -> Parsed<'_, Expr<AtomPrimitive>> {
         .find(|e| u32::from(e.atomic_number()) == n)
     {
         Some(&element) => Ok((rest, AtomPrimitive::Element(element).into())),
+        None if n == 0 => Ok((rest, AtomPrimitive::Wildcard.into())),
         None if (1..=LAST_ELEMENT).contains(&n) => Ok((rest, no_atom())),
         None => fail(input, ErrorKind::UnknownAtomicNumber(n)),
     }

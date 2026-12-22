@@ -88,6 +88,8 @@ pub enum AtomPrimitive {
     Any,
     /// The element (`#6`, `C`, `c`, `Cl`).
     Element(Element),
+    /// A wildcard atom of the target (`#0`). No atom of an element matches.
+    Wildcard,
     /// An atom in an aromatic ring (`a`). The aromaticity comes from
     /// Hückel's rule. See [`Target`](crate::Target).
     Aromatic,

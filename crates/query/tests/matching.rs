@@ -2,9 +2,7 @@
 
 use std::num::NonZeroUsize;
 
-use mm_core::{
-    Aromaticity, Atom, BondOrder, Element, Geometry, Hydrogens, MoleculeBuilder, Winding,
-};
+use mm_core::{Aromaticity, Element, Geometry, MoleculeBuilder, Winding};
 use mm_query::{
     AtomPrimitive as A, BondPrimitive as B, Expr, MatchOptions, Query, QueryBuilder, QueryError,
     QueryNeighbour, Stereo, Target, Uniqueness,
@@ -287,16 +285,44 @@ fn a_molecule_matches_itself() {
 
 #[test]
 fn a_wildcard_of_a_molecule_matches_any_atom() {
-    // The query of *O: a wildcard bonded to an oxygen.
-    let mut b = MoleculeBuilder::new();
-    let star = b.add_atom(Atom::wildcard());
-    let oxygen = b.add_atom(Element::Oxygen);
-    b.add_bond(star, oxygen, BondOrder::Single).unwrap();
-    let q = Query::from_molecule(&b.build(Hydrogens::Infer).unwrap());
+    // A wildcard bonded to an oxygen.
+    let q = query_of("*O");
     assert_eq!(count(&q, "CO"), 1);
     assert_eq!(count(&q, "NO"), 1);
     assert_eq!(count(&q, "OO"), 1);
+    assert_eq!(count(&q, "*O"), 1);
     assert_eq!(count(&q, "O"), 0);
+}
+
+#[test]
+fn the_label_of_a_wildcard_of_a_molecule_is_not_compared() {
+    let q = query_of("[1*]c1ccccc1");
+    assert_eq!(count(&q, "Cc1ccccc1"), 1);
+    assert_eq!(count(&q, "[2*]c1ccccc1"), 1);
+    assert_eq!(count(&q, "c1ccccc1"), 0);
+    // The isotope of an atom of an element is compared.
+    assert_eq!(count(&query_of("[13CH3]c1ccccc1"), "Cc1ccccc1"), 0);
+}
+
+#[test]
+fn the_charge_of_a_wildcard_of_a_molecule_is_compared() {
+    let q = query_of("[*+]C");
+    assert_eq!(count(&q, "C[NH3+]"), 1);
+    assert_eq!(count(&q, "CN"), 0);
+}
+
+#[test]
+fn the_wildcard_primitive_matches_only_a_wildcard_of_the_target() {
+    let wildcard = atom(A::Wildcard);
+    assert_eq!(count(&wildcard, "*c1ccc([1*])cc1"), 2);
+    assert_eq!(count(&wildcard, "Cc1ccccc1"), 0);
+    // Each other primitive tests a wildcard as it tests each other atom.
+    assert_eq!(count(&atom(A::Any), "*C"), 2);
+    assert_eq!(count(&atom(A::Isotope(1)), "[1*]C*"), 1);
+    assert_eq!(count(&atom(A::Degree(1)), "*C*"), 2);
+    assert_eq!(count(&atom(element(Element::Carbon).negated()), "*C"), 1);
+    // A wildcard is a neighbour that is not carbon and not hydrogen.
+    assert_eq!(count(&atom(A::HeteroNeighbours(1)), "*C"), 1);
 }
 
 #[test]

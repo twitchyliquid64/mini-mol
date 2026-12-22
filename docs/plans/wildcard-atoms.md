@@ -2,8 +2,10 @@
 
 Status: design agreed on 2026-12-15. This is decision D11 of
 `docs/reactions.md`. Step 1 is done (commit `115baaf`). Step 2 is done
-(2026-12-21): `mm-parse` reads and writes `*` in SMILES. Steps 3 to 10
-are not started, and there is no crate `mm-fragment`. The plan was
+(2026-12-21): `mm-parse` reads and writes `*` in SMILES. Step 3 is done
+(2026-12-21): `[#0]` in SMARTS, and a wildcard of a molecule used as a
+query. Steps 4 to 10 are not started, and there is no crate
+`mm-fragment`. The plan was
 paused from 2026-12-15 to 2026-12-21, because the work on `mm-predict`
 came first.
 
@@ -164,6 +166,16 @@ came first.
   still finds the locants of its rings. The 3D guess in `wasm`
   (`mm_relax_start`, `mm_qm_start`) returns an error report for a
   wildcard, and no longer panics.
+- **Step 3: `[#0]` is `AtomPrimitive::Wildcard`.** It matches a
+  wildcard atom of the target and no atom of an element.
+- **Step 3: `Query::from_molecule` does not compare the isotope of a
+  wildcard.** The isotope is a label (B3), so the `[1*]` of a core
+  matches each atom. Step 1 compared it. A charge on a wildcard is
+  compared. RDKit differs: a wildcard of a molecule that is used as a
+  query matches only a wildcard of the target, and `[1*]` matches only
+  `*` and `[1*]`. RDKit needs `AdjustQueryProperties` with
+  `makeDummiesQueries` to get the rule of mini-mol, and then only for a
+  wildcard with no label.
 
 ## What was checked
 
@@ -181,6 +193,11 @@ came first.
   wildcard; `*[C@H](*)N` loses its mark, and `[1*][C@H]([2*])N` keeps
   it. The CIP label of `*[C@H](C)N` is R in RDKit and in mini-mol. The
   new CIP labeller of RDKit gives no label to `[1*][C@H]([2*])N`.
+- **Step 3, substructure counts against RDKit 2026.09.3**
+  (`crates/parse/tests/data/smarts_rdkit.py`): 10 more molecules, each
+  with a wildcard, and 25 more patterns, most with `[#0]`. The file has
+  3,808 more rows. Each count agrees, with no new entry in
+  `DIFFERENCES`, and no earlier row changed.
 - **Step 2, no panic:** each `mm` subcommand that takes SMILES, and
   each wasm export, was run with molecules that have wildcards. The
   wasm test `each_export_answers_a_molecule_with_a_wildcard_atom` keeps

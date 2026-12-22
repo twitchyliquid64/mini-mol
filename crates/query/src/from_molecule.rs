@@ -14,6 +14,12 @@ impl Query {
     ///   agree only if the query atom has one, so a neutral oxygen matches
     ///   an oxide. Hydrogen counts are not compared, so `CO` matches the
     ///   `CO` of `CCOC`.
+    /// - **Wildcard atoms** match each atom, as `*` does in SMARTS. The
+    ///   isotope of a wildcard is a label and is not compared, so the `[1*]`
+    ///   of `[1*]c1ccccc1` matches the methyl carbon of toluene. A charge
+    ///   on a wildcard must agree. RDKit differs: there, a wildcard of a
+    ///   molecule matches only a wildcard of the target. Use `[#0]` in
+    ///   SMARTS to find only the wildcards.
     /// - **Bonds** must have the same order, or be aromatic in both. The
     ///   aromaticity of each bond comes from [`Aromaticity::default`], which
     ///   is Hückel's rule only, as for [`Target::new`](crate::Target::new).
@@ -120,7 +126,11 @@ fn atom_expr(atom: AtomRef<'_>) -> Expr<AtomPrimitive> {
             .map_or(AtomPrimitive::Any, AtomPrimitive::Element),
     );
     let charge = (atom.charge != 0).then_some(AtomPrimitive::Charge(atom.charge));
-    let isotope = atom.isotope.map(AtomPrimitive::Isotope);
+    // The isotope of a wildcard is a label, not a mass.
+    let isotope = atom
+        .isotope
+        .filter(|_| !atom.is_wildcard())
+        .map(AtomPrimitive::Isotope);
     let tests: Vec<Expr<AtomPrimitive>> = [element, charge, isotope]
         .into_iter()
         .flatten()
