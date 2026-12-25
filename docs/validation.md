@@ -793,3 +793,19 @@ wrong and precision.
   - `uspto_unselected.tsv`: 268, 71, 0.791 → 274, 70, 0.797.
   - `uspto_heldout.tsv`: 1046, 312, 0.770 → 1072, 309, 0.776.
   - `uspto.tsv`: no change.
+
+## Statistics for side reactions (`mm-predict`)
+
+A rate for each rule, and the probability of a listed product, from the
+counts of patent reactions. A row is informative if its flask lets the
+recorded product compete with an outcome of another rule. The tests are
+in `crates/predict/tests/fit.rs`.
+
+- **Informative rows of the first file** (2026-12-25). Test
+  `the_rule_pairs_of_the_informative_rows`, on `uspto_unselected.tsv`:
+  1000 rows, 284 with the recorded product in a prediction, 22
+  informative (0.022 of the rows). No row has the recorded product from
+  two rules. No rule has 20 informative rows. The largest pair is the
+  N-acylation before the O-acylation (5 rows). A sample with 600
+  informative rows needs about 27000 rows, so the fit file has the
+  largest size of the plan, 20000 rows.
