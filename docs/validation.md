@@ -822,3 +822,9 @@ in `crates/predict/tests/fit.rs`.
   synthesis 27, ester hydrolysis 27, ester reduction 24 and addition of
   HCl 20. Gate A needs 200 informative rows and 5 such rules, so it
   passes.
+- **The fit and its penalty** (2026-12-25). Test
+  `the_fitted_rates_of_the_rules`: the log-likelihood of the 475
+  informative rows, in five folds, each with the rates that the other
+  folds give. With no fit −700.016. With the standard deviation of the
+  penalty 0.5: −443.653, 1: −353.908, 2: −312.738, 4: −306.199. The fit
+  uses 4. `tests/data/uspto_fit.txt` has the fitted rates of 16 rules.

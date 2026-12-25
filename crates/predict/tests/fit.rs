@@ -11,6 +11,7 @@
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::f64::consts::LN_10;
 
 use common::{Unselected, map_rows, unselected};
 use mm_predict::{Flask, PredictOptions, RuleSet, Share, predict};
@@ -162,6 +163,163 @@ fn rows_of_rules(rows: &[Informative<'_>]) -> BTreeMap<&'static str, usize> {
         })
 }
 
+/// The largest part of the gradient at the end of a fit.
+const TOLERANCE: f64 = 1e-6;
+
+/// The largest number of iterations of a fit.
+const MOST_ITERATIONS: usize = 100_000;
+
+/// Returns the share of each outcome of `choices` under the fitted rates
+/// `rates`: `10^(offset + rate) / Σ 10^(offset + rate)`. A rule with no
+/// value in `rates` has the rate 0.
+fn shares(choices: &[Choice], rates: &BTreeMap<&str, f64>) -> Vec<f64> {
+    let scores: Vec<f64> = choices
+        .iter()
+        .map(|choice| choice.offset + rates.get(choice.rule).copied().unwrap_or(0.0))
+        .collect();
+    let top = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let weights: Vec<f64> = scores.iter().map(|score| 10f64.powf(score - top)).collect();
+    let total: f64 = weights.iter().sum();
+    weights.iter().map(|weight| weight / total).collect()
+}
+
+/// Returns the sum over `rows` of the natural logarithm of the share of the
+/// recorded product.
+fn log_likelihood(rows: &[Informative<'_>], rates: &BTreeMap<&str, f64>) -> f64 {
+    rows.iter()
+        .map(|row| {
+            shares(&row.choices, rates)
+                .iter()
+                .zip(&row.choices)
+                .filter(|(_, choice)| choice.is_winner)
+                .map(|(share, _)| share)
+                .sum::<f64>()
+                .ln()
+        })
+        .sum()
+}
+
+/// Returns the gradient of the objective of [`fit`] at `rates`, for each
+/// rule of `rates`.
+fn gradient(
+    rows: &[Informative<'_>],
+    rates: &BTreeMap<&'static str, f64>,
+    sd: f64,
+) -> BTreeMap<&'static str, f64> {
+    let penalty = rates
+        .iter()
+        .map(|(&rule, rate)| (rule, -rate / (sd * sd)))
+        .collect();
+    // For each row, the rule of the winner gets ln 10, and each outcome
+    // takes ln 10 times its share from its rule.
+    rows.iter()
+        .flat_map(|row| {
+            shares(&row.choices, rates)
+                .into_iter()
+                .zip(&row.choices)
+                .map(|(share, choice)| (choice.rule, -share))
+                .chain([(row.winner(), 1.0)])
+        })
+        .fold(penalty, |mut sums: BTreeMap<_, f64>, (rule, part)| {
+            if let Some(sum) = sums.get_mut(rule) {
+                *sum += LN_10 * part;
+            }
+            sums
+        })
+}
+
+/// Returns the fitted rate of each rule that has [`FEWEST_ROWS`] or more of
+/// `rows` and that is not in `fixed`, in log₁₀ units. The rate of another
+/// rule is 0.
+///
+/// The fit maximises the sum of the log-likelihood of the recorded products
+/// and of the penalty `−Σ rate² / (2·sd²)`. The winners of a row are of one
+/// rule, so the objective is concave and has one maximum. The method is
+/// gradient ascent. Each iteration starts with the step 1, and halves the
+/// step until the gradient at the new point has no part against the step.
+/// The objective is concave, so it then increases. The values of the
+/// objective are not compared, because near the maximum they differ by less
+/// than their rounding error.
+///
+/// # Panics
+///
+/// Panics if the gradient does not come below [`TOLERANCE`] in
+/// [`MOST_ITERATIONS`] iterations.
+fn fit(rows: &[Informative<'_>], sd: f64, fixed: &[&str]) -> BTreeMap<&'static str, f64> {
+    let start: BTreeMap<&'static str, f64> = rows_of_rules(rows)
+        .into_iter()
+        .filter(|(rule, count)| *count >= FEWEST_ROWS && !fixed.contains(rule))
+        .map(|(rule, _)| (rule, 0.0))
+        .collect();
+    std::iter::successors(Some(start), |rates| {
+        let uphill = gradient(rows, rates, sd);
+        if uphill.values().all(|part| part.abs() < TOLERANCE) {
+            return None;
+        }
+        std::iter::successors(Some(1.0), |step| Some(step / 2.0))
+            .map(|step| -> BTreeMap<&'static str, f64> {
+                rates
+                    .iter()
+                    .map(|(rule, rate)| (*rule, rate + step * uphill[rule]))
+                    .collect()
+            })
+            .find(|next| {
+                let slope: f64 = gradient(rows, next, sd)
+                    .iter()
+                    .map(|(rule, part)| part * uphill[rule])
+                    .sum();
+                slope >= 0.0
+            })
+    })
+    .take(MOST_ITERATIONS)
+    .last()
+    .filter(|rates| {
+        gradient(rows, rates, sd)
+            .values()
+            .all(|part| part.abs() < TOLERANCE)
+    })
+    .expect("the fit of a concave objective converges")
+}
+
+#[test]
+fn the_fit_gives_the_ratio_of_the_winners_of_two_rules() {
+    let rows: Vec<Informative<'_>> = (0..100)
+        .map(|index| Informative {
+            id: "",
+            choices: ["A", "B"]
+                .map(|rule| Choice {
+                    rule,
+                    offset: 0.0,
+                    is_winner: (rule == "A") == (index < 90),
+                })
+                .to_vec(),
+        })
+        .collect();
+    let rates = fit(&rows, 100.0, &[]);
+    let difference = rates["A"] - rates["B"];
+    assert!((difference - 9f64.log10()).abs() < 0.01, "{difference}");
+}
+
+#[test]
+fn a_rule_with_few_rows_has_no_fitted_rate() {
+    let row = Informative {
+        id: "",
+        choices: vec![
+            Choice {
+                rule: "A",
+                offset: 0.0,
+                is_winner: true,
+            },
+            Choice {
+                rule: "B",
+                offset: 0.0,
+                is_winner: false,
+            },
+        ],
+    };
+    assert!(fit(&vec![row; FEWEST_ROWS - 1], 1.0, &[]).is_empty());
+}
+
 /// Prints the counts of the rows of `table`, and the number of rows of each
 /// pair of rules: the rule of the recorded product and another rule.
 fn print_pairs(name: &str, table: &str) {
@@ -203,4 +361,65 @@ fn print_pairs(name: &str, table: &str) {
 fn the_rule_pairs_of_the_informative_rows() {
     print_pairs("uspto_unselected.tsv", UNSELECTED);
     print_pairs("uspto_fit.tsv", &fit_table());
+}
+
+/// The standard deviations of the penalty that the cross-validation
+/// compares, in rising order.
+const DEVIATIONS: [f64; 4] = [0.5, 1.0, 2.0, 4.0];
+
+/// The number of folds of the cross-validation.
+const FOLDS: usize = 5;
+
+/// The rules that a textbook test compares, for which the fitted rate
+/// breaks the test. Their fitted rate is 0.
+const FIXED: &[&str] = &[];
+
+/// Returns the sum of the log-likelihood of each fold of `rows` under the
+/// rates that the other folds give, with no penalty. Fold `k` has the rows
+/// with the index `i` where `i mod FOLDS = k`.
+fn cross_validated(rows: &[Informative<'_>], sd: f64) -> f64 {
+    (0..FOLDS)
+        .map(|fold| {
+            let part = |wanted: bool| -> Vec<Informative<'_>> {
+                rows.iter()
+                    .enumerate()
+                    .filter(|(index, _)| (index % FOLDS == fold) == wanted)
+                    .map(|(_, row)| row.clone())
+                    .collect()
+            };
+            log_likelihood(&part(true), &fit(&part(false), sd, FIXED))
+        })
+        .sum()
+}
+
+/// Prints the cross-validated log-likelihood of each of [`DEVIATIONS`],
+/// chooses the best one, and compares the fitted rates of all rows with
+/// `uspto_fit.txt`. If two values are equal, the smaller deviation is
+/// chosen.
+#[test]
+#[ignore = "fits the rates of the rules; it takes more than a minute"]
+fn the_fitted_rates_of_the_rules() {
+    let table = fit_table();
+    let mut rows = Evidences::of(&table).informative;
+    rows.sort_by_key(|row| row.id);
+    println!("{:.3} with no fit", log_likelihood(&rows, &BTreeMap::new()));
+    let sums = DEVIATIONS.map(|sd| (sd, cross_validated(&rows, sd)));
+    sums.iter()
+        .for_each(|(sd, sum)| println!("{sum:.3} with sd {sd}"));
+    let (sd, _) = sums
+        .into_iter()
+        .reduce(|best, next| if next.1 > best.1 { next } else { best })
+        .expect("there are four deviations");
+    let counts = rows_of_rules(&rows);
+    let lines: String = fit(&rows, sd, FIXED)
+        .iter()
+        .map(|(rule, rate)| format!("{rule}\t{rate:.2}\t{}\n", counts[rule]))
+        .collect();
+    let text = format!(
+        "# The fitted rate of each rule on uspto_fit.tsv, with sd {sd}: the rule, the\n\
+         # rate in log10 units and the number of informative rows. The ignored test\n\
+         # the_fitted_rates_of_the_rules writes this file with MM_BLESS=1.\n{lines}"
+    );
+    println!("{text}");
+    common::assert_snapshot("uspto_fit.txt", &text);
 }
