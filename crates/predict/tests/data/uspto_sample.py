@@ -54,6 +54,16 @@ the precision test is:
         --exclude crates/predict/tests/data/uspto.tsv \
         path/to/1976_Sep2016_USPTOgrants_smiles.rsmi \
         > crates/predict/tests/data/uspto_heldout.tsv
+
+The sample that the test fit.rs uses to fit the rate of each rule is:
+
+    uv run --with rdkit python -I crates/predict/tests/data/uspto_sample.py \
+        --unselected --seed 20261225 --count 20000 \
+        --exclude crates/predict/tests/data/uspto.tsv \
+        --exclude crates/predict/tests/data/uspto_unselected.tsv \
+        --exclude crates/predict/tests/data/uspto_heldout.tsv \
+        path/to/1976_Sep2016_USPTOgrants_smiles.rsmi \
+        > crates/predict/tests/data/uspto_fit.tsv
 """
 import argparse
 import itertools

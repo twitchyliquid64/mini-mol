@@ -17,6 +17,19 @@ use mm_predict::{Flask, PredictOptions, RuleSet, Share, predict};
 
 const UNSELECTED: &str = include_str!("data/uspto_unselected.tsv");
 
+/// Returns the text of `tests/data/uspto_fit.tsv`: 20000 reactions that no
+/// rule selects, with no row of another file of reactions. Only this file
+/// gives fitted values. The file is large, so the test binary does not
+/// include it.
+///
+/// # Panics
+///
+/// Panics if the file cannot be read.
+fn fit_table() -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/uspto_fit.tsv");
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
 /// The smallest number of informative rows of a rule with a fitted rate.
 const FEWEST_ROWS: usize = 20;
 
@@ -189,4 +202,5 @@ fn print_pairs(name: &str, table: &str) {
 #[ignore = "prints the counts of the informative rows"]
 fn the_rule_pairs_of_the_informative_rows() {
     print_pairs("uspto_unselected.tsv", UNSELECTED);
+    print_pairs("uspto_fit.tsv", &fit_table());
 }

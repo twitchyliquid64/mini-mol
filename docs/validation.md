@@ -809,3 +809,16 @@ in `crates/predict/tests/fit.rs`.
   N-acylation before the O-acylation (5 rows). A sample with 600
   informative rows needs about 27000 rows, so the fit file has the
   largest size of the plan, 20000 rows.
+- **The fit file** (2026-12-25). `tests/data/uspto_fit.tsv`: 20000
+  reactions with the seed 20261225, with no identifier and no row of
+  `uspto.tsv`, `uspto_unselected.tsv` or `uspto_heldout.tsv`. `mm-parse`
+  reads 19984 rows. 5665 rows have the recorded product in a prediction,
+  and 475 are informative. No row has it from two rules. 16 rules have 20
+  or more informative rows: N-acylation 126, amide coupling 125,
+  O-acylation 84, amine alkylation 79, nucleophilic aromatic substitution
+  67, Steglich esterification 59, Boc deprotection 39, SN2 substitution
+  33, reductive amination 32, E2 elimination 31, nucleophilic aromatic
+  substitution by an alkoxide 31, carbonyl reduction 30, Williamson ether
+  synthesis 27, ester hydrolysis 27, ester reduction 24 and addition of
+  HCl 20. Gate A needs 200 informative rows and 5 such rules, so it
+  passes.
