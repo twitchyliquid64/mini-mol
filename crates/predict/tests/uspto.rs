@@ -43,7 +43,9 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{assert_snapshot, flat, molecule, molecules, rows};
+use common::{
+    Claim, Unselected, assert_snapshot, classify_all, flat, molecule, molecules, rows, unselected,
+};
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{
@@ -461,26 +463,6 @@ struct Covered {
     usual: Option<usize>,
 }
 
-/// One reaction of a file of reactions that no rule selects, such as
-/// [`UNSELECTED`], that `mm-parse` reads.
-struct Unselected<'a> {
-    id: &'a str,
-    molecules: Vec<CheckedMolecule>,
-    reagents: Vec<CheckedMolecule>,
-    product: CheckedMolecule,
-}
-
-/// Returns the molecules of a column, or `None` if one is not valid.
-fn read(column: &str) -> Option<Vec<CheckedMolecule>> {
-    column
-        .split(' ')
-        .filter(|part| *part != "-")
-        // A molecule that `mm-parse` does not read is counted, not reported:
-        // `Coverage::read` has the number of rows without one.
-        .map(|part| smiles::molecule(part).ok())
-        .collect()
-}
-
 /// Returns the named reactions whose forward template gives the product
 /// of `row` from its molecules.
 fn covering(row: &Unselected<'_>) -> Vec<&'static mm_predict::NamedReaction> {
@@ -518,27 +500,6 @@ fn rank_with(
         min_share: Share::ZERO,
     };
     rank(&predict(&flask, rules, options).predictions, &row.product)
-}
-
-/// Returns the rows of `table` that `mm-parse` reads, and the number of
-/// rows of `table`.
-fn unselected(table: &str) -> (Vec<Unselected<'_>>, usize) {
-    let lines: Vec<Vec<&str>> = rows(table).collect();
-    let read_rows = lines
-        .iter()
-        .filter_map(|row| {
-            let [id, _rule, inputs, reagents, product] = row[..] else {
-                panic!("not five columns: {row:?}")
-            };
-            Some(Unselected {
-                id,
-                molecules: read(inputs)?,
-                reagents: read(reagents)?,
-                product: smiles::molecule(product).ok()?,
-            })
-        })
-        .collect();
-    (read_rows, lines.len())
 }
 
 #[test]
@@ -597,36 +558,6 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
     assert_snapshot("uspto_coverage.txt", &found.text());
 }
 
-/// The claim of a flask ([`Predicted::claim`](mm_predict::Predicted::claim)):
-/// its first prediction that is not an equilibrium, if the flask is not
-/// ambiguous, compared with the recorded product.
-#[derive(Debug, Clone)]
-enum Claim {
-    /// The flask has no prediction, only equilibria, or a first product
-    /// with a share below `Share::AMBIGUOUS`.
-    None,
-    /// The first product is the recorded product.
-    Right(Prediction),
-    /// The first product is not the recorded product, but a prediction of
-    /// the flask with the main product of the first product added has it.
-    /// The record is a longer reaction, and the first product is its first
-    /// step.
-    FirstStep(Prediction),
-    /// The first product is not the recorded product, and is not a first
-    /// step.
-    Wrong(Prediction),
-}
-
-impl Claim {
-    /// Returns the claimed prediction, or `None` for no claim.
-    fn prediction(&self) -> Option<&Prediction> {
-        match self {
-            Claim::None => None,
-            Claim::Right(first) | Claim::FirstStep(first) | Claim::Wrong(first) => Some(first),
-        }
-    }
-}
-
 /// The numbers of right claims, of first steps and of wrong claims.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 struct Claims {
@@ -673,58 +604,6 @@ impl Claims {
 /// of this file: use only its counts, so that they measure the rules on
 /// reactions that did not shape them.
 const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
-
-/// Returns the claim of the flask of `row`. An equilibrium and an
-/// ambiguous flask make no claim.
-fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Claim {
-    let flask = Flask::new(&row.molecules, &row.reagents);
-    let first = predict(&flask, rules, PredictOptions::default())
-        .claim()
-        .cloned();
-    match first {
-        None => Claim::None,
-        Some(first) if first.has_product(&row.product) => Claim::Right(first),
-        Some(first) if is_first_step(row, &first, rules) => Claim::FirstStep(first),
-        Some(first) => Claim::Wrong(first),
-    }
-}
-
-/// Returns `true` if a prediction of the flask of `row`, with the main
-/// product of `first` added to the molecules, has the recorded product.
-/// The main product is the first product of the reaction.
-fn is_first_step(row: &Unselected<'_>, first: &Prediction, rules: &RuleSet) -> bool {
-    let main = first.reaction.products()[0].molecule();
-    let molecules: Vec<&CheckedMolecule> = row.molecules.iter().chain([main]).collect();
-    let flask = Flask::new(molecules, &row.reagents);
-    predict(&flask, rules, PredictOptions::default())
-        .predictions
-        .iter()
-        .any(|prediction| prediction.has_product(&row.product))
-}
-
-/// Returns the claim of each of `rows` under `rules`. The rows are divided
-/// among the threads of the machine, because a large file takes more than a
-/// minute on one thread.
-fn classify_all(rows: &[Unselected<'_>], rules: &RuleSet) -> Vec<Claim> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let chunk = rows.len().div_ceil(threads).max(1);
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = rows
-            .chunks(chunk)
-            .map(|part| {
-                scope.spawn(move || {
-                    part.iter()
-                        .map(|row| classify(row, rules))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|handle| handle.join().expect("a thread of the test does not panic"))
-            .collect()
-    })
-}
 
 /// The rows of a file of reactions that no rule selects, each with its
 /// claim. The flask has the recorded reagents only, no conditions, and the
