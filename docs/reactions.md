@@ -387,8 +387,9 @@ After this plan, `routes_with_cost` gives each step a cost
 (`StepCost`) and returns the cheapest routes first. `routes` uses
 `UnitCost`, where each step costs 1, so the routes with the smallest
 depth come first as before.
-`mm_predict::PredictedCost` gives a step the cost `1 − ln(share)`, from
-the share of its product in a prediction. `mm_predict::NamedSteps` labels
+`mm_predict::PredictedCost` gives a step the cost `1 − ln(p)`, from
+the probability p of its product in a prediction: the listed probability
+of the rule times the share. `mm_predict::NamedSteps` labels
 each step with the name of its named reaction, and `PredictedCost` then
 predicts the step with the forward rule of that reaction only. It rejects
 a labelled step that this rule does not make. A step with no such label,

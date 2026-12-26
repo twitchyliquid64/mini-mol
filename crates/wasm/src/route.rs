@@ -138,7 +138,7 @@ impl<'a> RouteRequest<'a> {
 /// The return value is a JSON object. If `ok` is `true`, `target` is the
 /// canonical SMILES of the target, and `routes` lists at most
 /// [`MAX_ROUTES`] routes, with the cheapest first. The cost of a step is
-/// `1 − ln(share)` for the share of its product that
+/// `1 − ln(p)` for the probability p of its product that
 /// [`PredictedCost`] predicts. A step that the forward rules do not make
 /// is not used. Each route has its `depth`, its `cost`, its `reactions`
 /// in the order in which they are done (each with the `name` of the

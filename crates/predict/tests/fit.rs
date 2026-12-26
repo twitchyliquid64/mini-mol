@@ -15,7 +15,8 @@ use std::f64::consts::LN_10;
 
 use common::{Unselected, is_first_step, map_rows, unselected};
 use mm_predict::{
-    Flask, Kinetics, NAMED_REACTIONS, NamedReaction, PredictOptions, Rule, RuleSet, Share, predict,
+    Flask, Kinetics, NAMED_REACTIONS, NamedReaction, PredictOptions, Probability, Rule, RuleSet,
+    Share, predict,
 };
 
 const UNSELECTED: &str = include_str!("data/uspto_unselected.tsv");
@@ -663,7 +664,8 @@ fn the_listed_probabilities_are_equal_to_the_fit_file() {
         .filter_map(|named| Some((named.name, named.listed?.value())))
         .collect();
     let mut fractions = listed_fractions();
-    // The mean is the value of no rule.
-    fractions.remove("mean").expect("the file has the mean");
+    // The mean is not the value of a rule.
+    let mean = fractions.remove("mean").expect("the file has the mean");
+    assert_eq!(mean, Probability::MEAN_LISTED.value());
     assert_eq!(named, fractions);
 }

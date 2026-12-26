@@ -1,5 +1,5 @@
-//! [`PredictedCost`]: the cost of a step of a route from the share of its
-//! product in a prediction.
+//! [`PredictedCost`]: the cost of a step of a route from the probability of
+//! its product in a prediction.
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
@@ -7,6 +7,7 @@ use mm_rxn::{Cost, RouteStep, Species, StepCost};
 
 use crate::named::{NAMED_REACTIONS, NamedReaction};
 use crate::predict::{Flask, PredictOptions, predict};
+use crate::probability::Probability;
 use crate::rule::{Rule, Template};
 use crate::rules::RuleSet;
 use crate::share::Share;
@@ -18,17 +19,23 @@ use crate::share::Share;
 pub enum Unpredicted {
     /// The step is not feasible, so the route search does not use it.
     Infeasible,
-    /// The step costs the same as a predicted step with this share.
+    /// The step costs the same as a predicted step with this share, for a
+    /// rule with no listed probability ([`Probability::MEAN_LISTED`]).
     Share(Share),
 }
 
 /// The cost model of the route search that uses prediction
 /// ([`mm_rxn::routes_with_cost`]).
 ///
-/// The cost of a step is `1 − ln(share)`. `share` is the share of the
-/// wanted product when the reactants of the step react. A step with a
-/// share of 1 costs 1, as in [`mm_rxn::UnitCost`]. A step with a share of
-/// 0.1 costs 3.3. A step with a competing site therefore costs more.
+/// The cost of a step is `1 − ln(listed × share)`. `share` is the share of
+/// the wanted product when the reactants of the step react. `listed` is the
+/// probability that the flask gives a listed product
+/// ([`Competition::listed`](crate::Competition::listed)). A rule with no
+/// value has [`Probability::MEAN_LISTED`], so that it is not cheaper than a
+/// rule with a value. A step with the probability 1 costs 1, as in
+/// [`mm_rxn::UnitCost`]. A step with the probability 0.1 costs 3.3. A step
+/// with a competing site, or of a rule with frequent side reactions,
+/// therefore costs more.
 ///
 /// If the label of the step is the name of a named reaction, as for the
 /// steps of [`NamedSteps`](crate::NamedSteps), the model uses that named
@@ -36,24 +43,25 @@ pub enum Unpredicted {
 /// rule makes the products of the step from its reactants. For each, it
 /// predicts the flask of the reactants with the usual reagents of that
 /// reaction, in a flask that meets the conditions that the reaction needs,
-/// and it uses the largest share. All the rules of the set
+/// and it uses the largest probability. All the rules of the set
 /// compete in each prediction.
 ///
 /// A step whose label names a named reaction is not feasible if the
-/// forward rule of that reaction does not make it, or if its share is too
+/// forward rule of that reaction does not make it, or if its probability is too
 /// small to be different from 0 as an `f64`. A step that no named reaction
 /// makes gets the cost of the [`Unpredicted`] setting. The default is the
 /// cost of a share of 0.5: the model does not know the step, so it neither
 /// prefers it nor removes it.
 ///
 /// ```
-/// use mm_predict::{PredictedCost, Share, Unpredicted};
+/// use mm_predict::{PredictedCost, Probability, Unpredicted};
 /// use mm_rxn::{Reaction, RouteStep, StepCost};
 ///
 /// // No named reaction makes an ether from two alcohols.
 /// let step = RouteStep::new(Reaction::parse("CCO.CO>>CCOC")?);
 /// let half = PredictedCost::standard().cost(&step).unwrap();
-/// assert!((half.value() - (1.0 + 2f64.ln())).abs() < 1e-12);
+/// let probability = 0.5 * Probability::MEAN_LISTED.value();
+/// assert!((half.value() - (1.0 - probability.ln())).abs() < 1e-12);
 /// let strict = PredictedCost::standard().with_unpredicted(Unpredicted::Infeasible);
 /// assert_eq!(strict.cost(&step), None);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -120,10 +128,22 @@ impl PredictedCost {
         }
     }
 
-    /// Returns the largest share of a prediction that makes each product of
-    /// `step`, or `None` if no named reaction makes them. If the label of
-    /// `step` names a named reaction, only that reaction is tried.
-    pub fn share(&self, step: &RouteStep) -> Option<Share> {
+    /// Returns the largest probability of a prediction that makes each
+    /// product of `step`, or `None` if no named reaction makes them. If the
+    /// label of `step` names a named reaction, only that reaction is tried.
+    /// The probability is the share times the listed probability of the
+    /// competition, or times [`Probability::MEAN_LISTED`] if the competition
+    /// has no value.
+    ///
+    /// ```
+    /// use mm_predict::PredictedCost;
+    /// use mm_rxn::{Reaction, RouteStep};
+    ///
+    /// let step = RouteStep::new(Reaction::parse("CC(=O)O.NCC>>CC(=O)NCC")?);
+    /// assert!(PredictedCost::standard().probability(&step).unwrap().value() > 0.8);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn probability(&self, step: &RouteStep) -> Option<Probability> {
         let reaction = &step.reaction;
         let reactants: Vec<&CheckedMolecule> =
             reaction.reactants().iter().map(Species::molecule).collect();
@@ -149,11 +169,17 @@ impl PredictedCost {
                 let options = PredictOptions {
                     min_share: Share::ZERO,
                 };
-                predict(&flask, self.rules, options)
+                let predicted = predict(&flask, self.rules, options);
+                predicted
                     .predictions
-                    .into_iter()
+                    .iter()
                     .filter(|prediction| makes(prediction.reaction.products()))
-                    .map(|prediction| prediction.share)
+                    .map(|prediction| {
+                        predicted.competitions[prediction.competition]
+                            .listed
+                            .unwrap_or(Probability::MEAN_LISTED)
+                            .of_share(prediction.share)
+                    })
                     .max_by(|a, b| a.value().total_cmp(&b.value()))
             })
             .max_by(|a, b| a.value().total_cmp(&b.value()))
@@ -166,10 +192,10 @@ fn named_of(step: &RouteStep) -> Option<&'static NamedReaction> {
     step.label().and_then(NamedReaction::by_name)
 }
 
-/// Returns the cost of a step with the share `share`: `1 − ln(share)`, or
-/// `None` if that is not finite.
-fn cost_of(share: Share) -> Option<Cost> {
-    Cost::of_step(1.0 - share.value().ln())
+/// Returns the cost of a step with the probability `probability`:
+/// `1 − ln(probability)`, or `None` if that is not finite.
+fn cost_of(probability: Probability) -> Option<Cost> {
+    Cost::of_step(1.0 - probability.value().ln())
 }
 
 /// Returns the canonical SMILES of the molecule of `species`.
@@ -178,15 +204,18 @@ fn canonical(species: &Species) -> String {
 }
 
 impl StepCost for PredictedCost {
-    /// Returns `1 − ln(share)` for the share of [`PredictedCost::share`].
+    /// Returns `1 − ln(p)` for the probability p of
+    /// [`PredictedCost::probability`].
     /// If no named reaction makes the step, returns `None` if the label of
     /// the step names a named reaction, and the cost of the
     /// [`Unpredicted`] setting otherwise.
     fn cost(&self, step: &RouteStep) -> Option<Cost> {
-        match (self.share(step), named_of(step), self.unpredicted) {
-            (Some(share), _, _) => cost_of(share),
+        match (self.probability(step), named_of(step), self.unpredicted) {
+            (Some(probability), _, _) => cost_of(probability),
             (None, Some(_), _) | (None, None, Unpredicted::Infeasible) => None,
-            (None, None, Unpredicted::Share(share)) => cost_of(share),
+            (None, None, Unpredicted::Share(share)) => {
+                cost_of(Probability::MEAN_LISTED.of_share(share))
+            }
         }
     }
 }

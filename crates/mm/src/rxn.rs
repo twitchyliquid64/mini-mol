@@ -69,7 +69,7 @@ enum RxnCommand {
     Course(CourseArgs),
     /// Find the routes that make a molecule from the molecules of a stock
     #[command(
-        long_about = "Read the SMILES of a target molecule and print the routes that make it from the molecules of a stock. A route is a tree: each line is a molecule, with the reaction that makes it, and the lines below it with a larger indent are the reactants of that reaction.\n\nThe steps come from one or more of three sources. With --reactions, a file of reaction SMILES, one on each line: a step is a reaction of the file that has the molecule as a product. With --transform, a reaction SMARTS: a step is the transform applied in reverse to the molecule. Give --retro if the transforms are written with the product on the left. With --named, a step is the retrosynthetic transform of a named reaction of mm-predict. The stock is a file of SMILES, one on each line.\n\nThe routes with the fewest steps between the target and the stock come first. With --named, the cheapest routes come first instead: a step costs 1 − ln(share) for the share of its product that mm-predict predicts, and a step that no named reaction makes is not used. Each route then lists the name, the reagents and the conditions of each reaction.\n\n   \
+        long_about = "Read the SMILES of a target molecule and print the routes that make it from the molecules of a stock. A route is a tree: each line is a molecule, with the reaction that makes it, and the lines below it with a larger indent are the reactants of that reaction.\n\nThe steps come from one or more of three sources. With --reactions, a file of reaction SMILES, one on each line: a step is a reaction of the file that has the molecule as a product. With --transform, a reaction SMARTS: a step is the transform applied in reverse to the molecule. Give --retro if the transforms are written with the product on the left. With --named, a step is the retrosynthetic transform of a named reaction of mm-predict. The stock is a file of SMILES, one on each line.\n\nThe routes with the fewest steps between the target and the stock come first. With --named, the cheapest routes come first instead: a step costs 1 − ln(p), where p is the probability of its product that mm-predict predicts, and a step that no named reaction makes is not used. Each route then lists the name, the reagents and the conditions of each reaction.\n\n   \
                       mm rxn route 'CC(=O)NCC' --stock stock.smi --transform '[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]'\n   \
                       mm rxn route 'CC(=O)Nc1ccc(O)cc1' --stock stock.smi --reactions known.rsmi\n   \
                       mm rxn route 'CC(=O)NCc1ccccc1' --stock stock.smi --named"
@@ -1128,7 +1128,7 @@ mod tests {
         );
         let text = describe_routes(&found);
         assert!(
-            text.contains("route 1 (1 reactions, cost 1.00)\n"),
+            text.contains("route 1 (1 reactions, cost 1.13)\n"),
             "{text}"
         );
         assert!(

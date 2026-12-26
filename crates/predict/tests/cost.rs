@@ -1,7 +1,7 @@
 //! Tests of `PredictedCost` and of the route search that uses it.
 
 use mm_parse::smiles;
-use mm_predict::{NAMED_REACTIONS, PredictedCost, Unpredicted};
+use mm_predict::{NAMED_REACTIONS, NamedReaction, PredictedCost, Probability, Unpredicted};
 use mm_rxn::{
     Cost, Reaction, RouteOptions, RouteStep, StepCost, Stock, TransformSet, routes,
     routes_with_cost,
@@ -15,10 +15,29 @@ fn cost(step: &str) -> Option<Cost> {
         .cost(&RouteStep::new(Reaction::parse(step).unwrap()))
 }
 
+/// Returns the cost of a step of the named reaction `name` whose product
+/// has the share 1: `1 − ln(listed)`.
+fn full_share(name: &str) -> f64 {
+    let listed = NamedReaction::by_name(name).unwrap().listed;
+    1.0 - listed.unwrap_or(Probability::MEAN_LISTED).value().ln()
+}
+
 #[test]
-fn a_step_with_no_competing_site_costs_about_one() {
+fn a_step_with_no_competing_site_costs_only_its_side_reactions() {
     let found = cost("CC(=O)O.NCc1ccccc1>>CC(=O)NCc1ccccc1").unwrap();
-    assert!(found.value() < 1.01, "{found}");
+    let expected = full_share("amide coupling");
+    assert!((found.value() - expected).abs() < 0.01, "{found}");
+}
+
+#[test]
+fn a_rule_with_no_listed_probability_costs_the_mean() {
+    let named = NamedReaction::by_name("alkene hydration").unwrap();
+    assert_eq!(named.listed, None);
+    let found = cost("C=C(C)C.O>>CC(C)(C)O").unwrap();
+    assert!(
+        (found.value() - full_share("alkene hydration")).abs() < 0.01,
+        "{found}"
+    );
 }
 
 #[test]
@@ -34,7 +53,8 @@ fn a_step_that_needs_a_reagent_gets_the_usual_reagents_of_its_reaction() {
     // The carbonyl reduction needs a hydride donor. The step has no
     // reagent, so the model adds the NaBH4 of the named reaction.
     let found = cost("CC(=O)c1ccccc1>>CC(O)c1ccccc1").unwrap();
-    assert!(found.value() < 1.01, "{found}");
+    let expected = full_share("carbonyl reduction");
+    assert!((found.value() - expected).abs() < 0.01, "{found}");
 }
 
 #[test]
@@ -46,7 +66,8 @@ fn a_step_that_no_rule_makes_is_not_feasible_if_the_model_says_so() {
 fn a_step_that_no_rule_makes_costs_a_share_of_one_half_by_default() {
     let step = RouteStep::new(Reaction::parse("CC>>C=C").unwrap());
     let found = PredictedCost::standard().cost(&step).unwrap();
-    assert!((found.value() - (1.0 + 2f64.ln())).abs() < 1e-12, "{found}");
+    let expected = 1.0 - (0.5 * Probability::MEAN_LISTED.value()).ln();
+    assert!((found.value() - expected).abs() < 1e-12, "{found}");
 }
 
 #[test]
@@ -54,7 +75,8 @@ fn a_step_with_the_name_of_a_named_reaction_uses_only_that_reaction() {
     let amide = Reaction::parse("CC(=O)O.NCc1ccccc1>>CC(=O)NCc1ccccc1").unwrap();
     let model = PredictedCost::standard();
     let named = RouteStep::labelled(amide.clone(), "amide coupling");
-    assert!(model.cost(&named).unwrap().value() < 1.01);
+    let found = model.cost(&named).unwrap();
+    assert!((found.value() - full_share("amide coupling")).abs() < 0.01);
     // The Steglich esterification does not make an amide, so the step is not
     // feasible, and the share of 0.5 for an unknown step does not apply.
     let wrong = RouteStep::labelled(amide.clone(), "Steglich esterification");

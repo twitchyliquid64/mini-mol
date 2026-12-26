@@ -37,8 +37,8 @@
 //! - [`route()`] parses the SMILES of a target molecule and of a stock of
 //!   starting materials, and returns the synthesis routes that the common
 //!   [`mm_predict::NAMED_REACTIONS`] give, with reaction schemes, as JSON.
-//!   The routes are in order of the cost of their steps, from the shares
-//!   that [`mm_predict::PredictedCost`] predicts.
+//!   The routes are in order of the cost of their steps, from the
+//!   probabilities that [`mm_predict::PredictedCost`] predicts.
 //! - [`prediction()`] parses the SMILES of the molecules of a flask and of
 //!   the reagents, and returns the predicted products in order of share,
 //!   with the terms of each score and a reaction scheme, as JSON.

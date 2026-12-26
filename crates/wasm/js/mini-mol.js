@@ -636,7 +636,7 @@ export class MiniMol {
    * reactions, such as amide coupling and Suzuki coupling, and draws each
    * route as reaction schemes. The search works back from the target
    * until each branch reaches a starting material. The cost of a step is
-   * `1 − ln(share)` for the predicted share of its product, so a step
+   * `1 − ln(p)` for the predicted probability p of its product, so a step
    * with a competing site costs more. The cheapest routes come first.
    *
    * @param {string} target The SMILES of the target.

@@ -18,6 +18,19 @@ use crate::share::Share;
 pub struct Probability(f64);
 
 impl Probability {
+    /// The mean of [`Rule::listed`](crate::Rule::listed) over the patent
+    /// reactions of `tests/data/uspto_fit.txt`: the probability that the
+    /// recorded product is one of the listed outcomes, for a rule about
+    /// which nothing else is known. [`PredictedCost`](crate::PredictedCost)
+    /// uses it for a rule with no value.
+    ///
+    /// ```
+    /// use mm_predict::Probability;
+    ///
+    /// assert!(Probability::MEAN_LISTED.value() < 1.0);
+    /// ```
+    pub const MEAN_LISTED: Probability = Probability(0.78);
+
     /// Returns the probability `value`, or `None` if `value` is not from 0
     /// to 1. NaN is not from 0 to 1.
     ///

@@ -1577,10 +1577,10 @@ flask.rounds[0].predictions[0].extent;  // 1
 flask.contents[0];                      // { smiles: "[Cl-]", amount: 2, state: "aq", left: false, svg: "<svg ..." }
 
 // The synthesis routes to a target with common named reactions, the
-// cheapest first. A step costs 1 − ln(share) of its product.
+// cheapest first. A step costs 1 − ln(p), for the probability p of its product.
 const found = mm.route("CC(=O)NCc1ccccc1", { start: "CC(=O)O", stock: ["NCc1ccccc1"] });
 found.routes[0].reactions[0].name; // "amide coupling"
-found.routes[0].cost;              // 1
+found.routes[0].cost;              // 1.12...
 
 // A molecule with coordinates, from the text of a CCD file: the atom
 // positions, the bonds, and the field of the partial charges.

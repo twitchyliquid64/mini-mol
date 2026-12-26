@@ -787,9 +787,9 @@ export interface Routes {
     /** The largest number of steps from the target to a starting material. */
     depth: number;
     /**
-     * The sum of the costs of the steps. A step costs `1 − ln(share)`, for
-     * the predicted share of its product: 1 if the product is the only
-     * outcome.
+     * The sum of the costs of the steps. A step costs `1 − ln(p)`, for the
+     * predicted probability p of its product: 1 if the product is
+     * certain.
      */
     cost: number;
     /**
