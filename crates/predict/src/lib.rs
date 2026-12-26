@@ -321,7 +321,7 @@ pub use course::{
     Amount, Content, Course, CourseOptions, InvalidAmount, Mixture, NEGLIGIBLE, Place, Round,
     RoundPrediction, course, split_amount,
 };
-pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, Written};
+pub use named::{NAMED_REACTIONS, NamedReaction, Reagent, RingClosure, Written};
 pub use predict::{
     Competition, EQUILIBRIUM_RULES, Equation, Flask, PredictOptions, Predicted, Prediction,
     ReactantReagent, UnmetRule, predict,

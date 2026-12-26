@@ -637,3 +637,40 @@ fn a_cbz_deprotection_gives_the_amine_and_no_lactam() {
     assert_eq!(found.claim, Some("Cbz deprotection"));
     assert_eq!(found.lactam, None);
 }
+
+/// Returns the canonical SMILES of the organic product of each prediction of
+/// the rule `name`.
+fn lactams(name: &str, molecule_smiles: &str, reagents: &[&str]) -> Vec<String> {
+    let molecules = [molecule(molecule_smiles)];
+    let reagents: Vec<_> = reagents.iter().map(|input| molecule(input)).collect();
+    predict(
+        &Flask::new(&molecules, &reagents),
+        RuleSet::standard(),
+        PredictOptions::default(),
+    )
+    .predictions
+    .iter()
+    .filter(|prediction| prediction.rule == name)
+    .map(|prediction| prediction.reaction.products()[0].canonical_smiles())
+    .collect()
+}
+
+#[test]
+fn a_boc_amine_does_not_close_a_large_ring_with_the_ester_near_another_amine() {
+    let protected = "COC(=O)CCC(NC(=O)OC(C)(C)C)CCCCCCC(NC(=O)OC(C)(C)C)CCC(=O)OC";
+    assert_eq!(
+        lactams(BOC_LACTAM, protected, &[TFA, ET3N]),
+        [canonical("COC(=O)CCC(CCCCCCC1CCC(=O)N1)NC(=O)OC(C)(C)C")]
+    );
+}
+
+#[test]
+fn a_phthalimide_does_not_close_a_large_ring_with_the_ester_near_another_one() {
+    let protected = "COC(=O)CCC(N1C(=O)c2ccccc2C1=O)CCCCCCC(N1C(=O)c2ccccc2C1=O)CCC(=O)OC";
+    assert_eq!(
+        lactams(LACTAM, protected, &["NN"]),
+        [canonical(
+            "COC(=O)CCC(CCCCCCC1CCC(=O)N1)N1C(=O)c2ccccc2C1=O"
+        )]
+    );
+}

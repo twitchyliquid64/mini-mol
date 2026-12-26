@@ -71,7 +71,8 @@
 //! [`Transform::with_centre_change`] states the inversion or the loss of
 //! the chirality of a mapped atom without a chirality in the templates.
 //! [`Transform::with_trans_bond`] makes a new double bond trans if it has
-//! one hydrogen at each end.
+//! one hydrogen at each end. [`Transform::with_ring_closure`] limits the size
+//! of the ring that a new bond closes.
 
 use std::collections::HashSet;
 
@@ -105,8 +106,9 @@ pub enum TransformError {
     /// A new bond needs one order. `~` and `-,=` do not state one.
     #[error("a bond of product template {template} is a new bond and does not state one order")]
     NoOrder { template: usize },
-    /// A [`CentreChange`] and [`Transform::with_trans_bond`] need an atom
-    /// that is in a reactant template and in a product template.
+    /// A [`CentreChange`], [`Transform::with_trans_bond`] and
+    /// [`Transform::with_ring_closure`] need an atom that is in a reactant
+    /// template and in a product template.
     #[error("no atom with the class {0} is in a reactant template and in a product template")]
     NoMappedAtom(u32),
 }
@@ -290,6 +292,9 @@ pub struct Transform {
     /// The product atoms of each double bond that
     /// [`Transform::with_trans_bond`] makes trans.
     trans: Vec<(usize, usize)>,
+    /// The product atoms of each bond of [`Transform::with_ring_closure`],
+    /// and the permitted sizes of its ring.
+    closures: Vec<((usize, usize), Vec<usize>)>,
 }
 
 impl Transform {
@@ -518,6 +523,7 @@ impl Transform {
             centres,
             double_bonds,
             trans: Vec::new(),
+            closures: Vec::new(),
         })
     }
 
@@ -605,6 +611,42 @@ impl Transform {
     pub fn with_trans_bond(mut self, a: u32, b: u32) -> Result<Transform, TransformError> {
         let ends = (self.mapped_atom(a)?, self.mapped_atom(b)?);
         self.trans.push(ends);
+        Ok(self)
+    }
+
+    /// Returns the transform with a limit on the ring that the bond between
+    /// the atoms with the classes `a` and `b` closes. The transform gives an
+    /// outcome only if this bond is in a ring and the number of atoms of the
+    /// ring is in `sizes`.
+    ///
+    /// Two templates in one group match two parts of one molecule, but they
+    /// do not state the distance between the parts. This function states it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransformError::NoMappedAtom`] if no atom with one of the
+    /// classes is in a reactant template and in a product template.
+    ///
+    /// ```
+    /// use mm_parse::smiles;
+    /// use mm_rxn::Transform;
+    ///
+    /// let lactam = Transform::parse("([NH2:1].[C:2](=[O:3])[O:4][CH3:5])>>[N:1][C:2]=[O:3].[O:4][C:5]")?
+    ///     .with_ring_closure(1, 2, &[5, 6])?;
+    /// let five = smiles::molecule("COC(=O)CCCN")?;
+    /// let nine = smiles::molecule("COC(=O)CCCCCCCN")?;
+    /// assert_eq!(lactam.run(&[&five])?.count(), 1);
+    /// assert_eq!(lactam.run(&[&nine])?.count(), 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_ring_closure(
+        mut self,
+        a: u32,
+        b: u32,
+        sizes: &[usize],
+    ) -> Result<Transform, TransformError> {
+        let ends = (self.mapped_atom(a)?, self.mapped_atom(b)?);
+        self.closures.push((ends, sizes.to_vec()));
         Ok(self)
     }
 
@@ -1049,6 +1091,15 @@ impl Transform {
                 .any(|(old, new)| changed[old] && new.is_some_and(too_many_bonds))
         });
         if any_invalid {
+            return None;
+        }
+        let closes_each_ring = self.closures.iter().all(|((a, b), sizes)| {
+            result_atom(*a)
+                .zip(result_atom(*b))
+                .and_then(|(x, y)| first.bond_between(x, y))
+                .is_some_and(|bond| bond.rings().any(|ring| sizes.contains(&ring.len())))
+        });
+        if !closes_each_ring {
             return None;
         }
 

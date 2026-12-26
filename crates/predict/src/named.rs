@@ -100,6 +100,15 @@ macro_rules! dba {
     };
 }
 
+/// The ring that a reaction closes ([`Transform::with_ring_closure`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RingClosure {
+    /// The classes of the two atoms of the new bond.
+    pub bond: (u32, u32),
+    /// The permitted numbers of atoms of the ring.
+    pub sizes: &'static [usize],
+}
+
 /// A common reaction: a forward transform for prediction, a
 /// retrosynthetic transform for routes, the usual reagents and the
 /// conditions.
@@ -151,6 +160,9 @@ pub struct NamedReaction {
     /// trans ([`Transform::with_trans_bond`]), or `None` if the reaction
     /// makes no such bond or if its geometry is not predicted.
     pub trans: Option<(u32, u32)>,
+    /// The ring that the forward rule must close, or `None` if the rule has
+    /// no such limit.
+    pub ring: Option<RingClosure>,
     /// The usual reagents, written above the arrow.
     pub reagents: &'static [Reagent],
     /// The usual solvent and temperature, written below the arrow.
@@ -175,6 +187,7 @@ impl NamedReaction {
             listed: None,
             centres: &[],
             trans: None,
+            ring: None,
             reagents: &[],
             conditions: "",
         }
@@ -272,6 +285,19 @@ impl NamedReaction {
         }
     }
 
+    /// Returns the reaction with a limit on the ring that the bond between
+    /// the atoms with the classes `a` and `b` closes. The number of atoms of
+    /// the ring must be in `sizes`.
+    pub const fn ring(self, a: u32, b: u32, sizes: &'static [usize]) -> NamedReaction {
+        NamedReaction {
+            ring: Some(RingClosure {
+                bond: (a, b),
+                sizes,
+            }),
+            ..self
+        }
+    }
+
     /// Returns the reaction with the usual reagents `reagents`.
     pub const fn reagents(self, reagents: &'static [Reagent]) -> NamedReaction {
         NamedReaction { reagents, ..self }
@@ -309,8 +335,9 @@ impl NamedReaction {
     /// # Panics
     ///
     /// Panics if the forward template is not valid reaction SMARTS, if a
-    /// class of [`NamedReaction::centres`] is not a mapped atom of the
-    /// template, or if a class of the rate model is not in the template.
+    /// class of [`NamedReaction::centres`], [`NamedReaction::trans`] or
+    /// [`NamedReaction::ring`] is not a mapped atom of the template, or if a
+    /// class of the rate model is not in the template.
     /// The tests check each reaction of [`NAMED_REACTIONS`].
     pub fn rule(&self) -> Template {
         let forward = self.with_centres(
@@ -320,6 +347,15 @@ impl NamedReaction {
             Some((a, b)) => forward
                 .with_trans_bond(a, b)
                 .expect("the classes of a trans bond are mapped atoms of the forward template"),
+            None => forward,
+        };
+        let forward = match self.ring {
+            Some(RingClosure {
+                bond: (a, b),
+                sizes,
+            }) => forward
+                .with_ring_closure(a, b, sizes)
+                .expect("the classes of a ring closure are mapped atoms of the forward template"),
             None => forward,
         };
         let requires = Requirements {
@@ -875,7 +911,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // with an ester of the same molecule. The acid makes the amine an
     // ammonium ion, which is not a nucleophile, so the rule also needs a
     // base. A secondary amine is not in the pattern: in the patents it
-    // usually stays an amine (`docs/validation.md`).
+    // usually stays an amine (`docs/validation.md`). The two parts of the
+    // pattern can match an amine and the ester near another amine. The limit
+    // on the ring removes this pair.
     NamedReaction::new(
         "Boc deprotection to a lactam",
         concat!(
@@ -888,6 +926,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .reference_rate(BOC_CLEAVAGE)
+    .ring(1, 9, &[5, 6])
     .needs(&[
         Need::BronstedAcid(Strength::Strong),
         Need::Base(Strength::Moderate),
@@ -1563,8 +1602,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // of the same molecule and close a lactam. The score has no terms, so
     // the amine and the lactam have equal shares. In the patents the two are
     // about equally frequent (`docs/validation.md`).
-    // If a molecule has two phthalimides that each have such an ester, the
-    // pattern can also pair a nitrogen with the ester of the other one.
+    // The limit on the ring removes a pair of a nitrogen and the ester near
+    // another phthalimide.
     NamedReaction::new(
         "phthalimide cleavage to a lactam",
         concat!(
@@ -1577,6 +1616,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Unscored,
     )
+    .ring(1, 8, &[5, 6])
     .needs(&[Need::Hydrazine])
     .reagents(&[Reagent::drawn("N2H4", "NN")])
     .conditions("EtOH, reflux"),

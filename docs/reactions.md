@@ -458,6 +458,10 @@ Each step is one or more commits and ends with tests that pass.
   `Transform::with_trans_bond` makes a new double bond trans if it has one
   hydrogen at each end and is not in a ring. The Heck reaction and the
   Horner–Wadsworth–Emmons reaction use it.
+- **The size of a new ring.** Two templates in one group match two parts of
+  one molecule, but do not state the distance between them.
+  `Transform::with_ring_closure` gives an outcome only if the new bond closes a
+  ring of a permitted size. The two lactam rules permit 5 and 6 atoms.
 - **A step must make the stereo that its product states.** `PredictedCost`
   compares the prediction with the product, and refuses a different
   configuration. If the product states no configuration, each one is
