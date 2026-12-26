@@ -96,6 +96,16 @@ The rule for a change to the rules: it must raise the right claims of
   that then closes a ring. No single-step rule can make them right.
 - `crates/predict/tests/data/uspto_coverage.py` groups the reactions
   that no rule covers. Run it to choose the next rules.
+- Coverage is the largest difference from a learned model
+  (`docs/validation.md`, "Comparison with a learned model"). Candidate
+  rules, from the uncovered rows that the model gets right: a chloride
+  from an acid or an alcohol with thionyl chloride, the cleavage of an
+  aryl alkyl ether by a Lewis acid or a strong acid, the hydrazinolysis of
+  a phthalimide, the bromination of a heteroarene by N-bromosuccinimide,
+  the Knoevenagel condensation, the addition of an azole or an amine to a
+  Michael acceptor, and a halogen–lithium exchange with addition to a
+  carbonyl. First check which of them have a rule with a pattern that is
+  too narrow.
 - Seven rules have a rate that is fitted to patent reactions
   (`docs/plans/side-reaction-statistics.md`). The weights of the terms
   inside a rule are not fitted. Nine rules with sufficient reactions have

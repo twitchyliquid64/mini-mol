@@ -932,3 +932,80 @@ in `crates/predict/tests/fit.rs`.
     262, 0.797.
   - `uspto_unselected.tsv`: 650, 273, 8, 69, 0.803 → 674, 263, 6, 57,
     0.825.
+
+## Comparison with a learned model (`mm-predict`)
+
+A one-off comparison with the Molecular Transformer (Schwaller et al.,
+*ACS Cent. Sci.* 2019, **5**, 1572), a neural network trained on patent
+reactions from the same source as the files of `mm-predict`. No code of
+mini-mol uses the model. The licence of its weights is not stated, so the
+weights and the output are not in git. The script is
+`crates/predict/tests/data/uspto_transformer.py`.
+
+- **The gate** (2026-12-25). The checkpoint
+  `MIT_mixed_augm_model_average_20.pt` in a new forward pass with a beam
+  of 5. Top-1 on 1500 random rows of the test split of the model: 0.885 ±
+  0.008. The paper gives 0.886, so the new forward pass is correct.
+- **The method.** Both programs get the molecules and the reagents of a
+  row. The model gets them as one mixture with no stereo. A product is
+  right if it is the recorded product with no stereo. A row is clean if
+  its product is not in the training split or the validation split of the
+  model. The rows that are not clean favour the model.
+- **The held-out file, counts only** (2026-12-25). `uspto_heldout.tsv`,
+  3998 rows. The first steps of `mm-predict` are in brackets, because the
+  model has no such count.
+
+  | rows | measure | `mm-predict` | model |
+  |---|---|---|---|
+  | all, 3998 | right, of all rows | 0.252 | 0.707 |
+  | all, 1288 claims | right, of the claims | 0.783 (0.797) | 0.822 |
+  | clean, 2063 | right, of all rows | 0.179 | 0.502 |
+  | clean, 584 claims | right, of the claims | 0.632 (0.654) | 0.647 |
+  | clean, test split, 144 | right, of all rows | 0.271 | 0.847 |
+  | clean, test split, 46 claims | right, of the claims | 0.848 (0.848) | 0.891 |
+
+- **The surest rows of the model.** The same number of rows as the
+  claims, with the largest probability of the model: 0.914 right of 1288
+  rows, and 0.795 of 584 clean rows. The least probability in both sets
+  is 1.000 to three decimals, so the model is too sure on clean rows.
+- **The claims, by who is right.** On the 1288 claims, the model is wrong
+  for 180 of the 262 wrong claims, and for 37 of the 1009 right claims. On
+  the 584 clean claims it is wrong for 171 of 202, and for 24 of 345.
+- **The reading.**
+  - On the clean claims the test finds no significant difference in
+    precision. The model is right for 9 more rows, which is 1.2 standard
+    errors, or for 4 fewer if a first step is right. A wrong claim is usually a row
+    that the model also gets wrong. This agrees with a limit from the
+    records, but does not prove it.
+  - If each wrong claim that the model gets right became right, the
+    precision would be 0.860 on all claims and 0.707 on the clean claims.
+  - The large difference is coverage. `mm-predict` makes no claim for
+    2710 rows, and the model is right for 1767 of them (658 of 1479 clean
+    rows).
+  - The precision of `mm-predict` also decreases on clean rows, from 0.797
+    to 0.654, and it has no training split. The clean rows are therefore
+    a harder set, and the decrease of the model is not only a loss of
+    memorised rows.
+- **The missing rules** (2026-12-25). `uspto_unselected.tsv`: the model is
+  right for 438 of the 674 rows with no claim. 317 of them have no rule,
+  99 have a rule with an unmet need (24 are an amide coupling with no
+  coupling agent), and 22 are listed with no claim. The 317 rows are in
+  144 groups of changed bonds. The 15 largest groups have 144 rows:
+
+  | rows | changed bonds |
+  |---|---|
+  | 19 | broken C-O; formed C-N |
+  | 18 | broken C-Cl; formed C-N |
+  | 18 | broken C-O |
+  | 14 | broken C-O; formed C-O |
+  | 10 | broken C-N |
+  | 9 | broken C-S; formed C-N |
+  | 8 | broken Br-C; formed C-C |
+  | 8 | broken Br-C; formed C-O |
+  | 7 | broken C-O; broken Cl-S; formed C-Cl |
+  | 6 | broken Br-C; formed C-N |
+  | 6 | broken Br-N; formed Br-C |
+  | 6 | broken C-Cl; formed C-O |
+  | 6 | broken C=O; formed C=C |
+  | 5 | broken C-O; broken C=O; formed C-N |
+  | 4 | C=C to -; formed C-N |

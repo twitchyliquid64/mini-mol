@@ -899,6 +899,33 @@ fn the_tradeoff_of_the_probability_and_claims() {
     );
 }
 
+/// Prints one line for each row of [`UNSELECTED`] and then of [`HELDOUT`]:
+/// the file, the identifier and the claim (`none`, `right`, `first_step` or
+/// `wrong`). `tests/data/uspto_transformer.py` compares the claims with the
+/// products of another program. Use only counts of the held-out lines.
+#[test]
+#[ignore = "prints the claim of each row for uspto_transformer.py"]
+fn the_claim_of_each_row() {
+    [("unselected", UNSELECTED), ("heldout", HELDOUT)]
+        .into_iter()
+        .for_each(|(file, table)| {
+            let measured = Measured::of(table);
+            measured
+                .rows
+                .iter()
+                .zip(&measured.claims)
+                .for_each(|(row, claim)| {
+                    let name = match claim {
+                        Claim::None => "none",
+                        Claim::Right(_) => "right",
+                        Claim::FirstStep(_) => "first_step",
+                        Claim::Wrong(_) => "wrong",
+                    };
+                    println!("claim\t{file}\t{}\t{name}", row.id);
+                });
+        });
+}
+
 /// Prints the identifier of each row of [`UNSELECTED`] with no claim, and
 /// its state: `listed` if a prediction of its flask has the recorded
 /// product, `unmet` if the template of a rule gives the product but the
