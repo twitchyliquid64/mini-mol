@@ -569,3 +569,68 @@ fn a_centre_change_needs_a_mapped_atom() {
     let made = transform("[CX4:1]Br>>[C:1]O").with_centre_change(2, CentreChange::Inverted);
     assert_eq!(made, Err(TransformError::NoMappedAtom(2)));
 }
+
+/// The olefination of a C=O by a phosphorus ylide, with a trans geometry
+/// for the new double bond.
+fn trans_olefination() -> Transform {
+    transform("[C:1]=[O:3].[C:2]=[P:4]>>[C:1]=[C:2].[O:3]=[P:4]")
+        .with_trans_bond(1, 2)
+        .unwrap()
+}
+
+/// Returns the canonical SMILES of the first product of each outcome.
+fn alkenes_of(transform: &Transform, reactants: &[&str]) -> Vec<String> {
+    products_of(transform, reactants)
+        .iter()
+        .map(|products| products.split('.').next().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_trans_bond_is_trans_if_each_end_has_one_hydrogen() {
+    assert_eq!(
+        alkenes_of(&trans_olefination(), &["CC=O", "CCC=P(C)(C)C"]),
+        [canonical("C/C=C/CC")]
+    );
+}
+
+#[test]
+fn a_trans_bond_has_no_geometry_if_an_end_has_two_or_no_hydrogens() {
+    // A trisubstituted, a tetrasubstituted and a terminal alkene.
+    for (carbonyl, ylide, alkene) in [
+        ("CCC(C)=O", "CC=P(C)(C)C", "CCC(C)=CC"),
+        ("CCC(C)=O", "CCC(C)=P(C)(C)C", "CCC(C)=C(C)CC"),
+        ("CC=O", "C=P(C)(C)C", "CC=C"),
+    ] {
+        assert_eq!(
+            alkenes_of(&trans_olefination(), &[carbonyl, ylide]),
+            [canonical(alkene)]
+        );
+    }
+}
+
+#[test]
+fn a_trans_bond_in_a_new_ring_has_no_geometry() {
+    // The two ends are in one molecule, and the product is cyclopentene.
+    let closure = transform("([C:1]=[O:3].[C:2]=[P:4])>>[C:1]=[C:2].[O:3]=[P:4]")
+        .with_trans_bond(1, 2)
+        .unwrap();
+    assert_eq!(
+        alkenes_of(&closure, &["O=CCCCC=P(C)(C)C"]),
+        [canonical("C1=CCCC1")]
+    );
+}
+
+#[test]
+fn a_trans_bond_does_not_change_another_double_bond() {
+    assert_eq!(
+        alkenes_of(&trans_olefination(), &["C/C=C\\CC=O", "CC=P(C)(C)C"]),
+        [canonical("C/C=C\\C/C=C/C")]
+    );
+}
+
+#[test]
+fn a_trans_bond_needs_two_mapped_atoms() {
+    let made = transform("[C:1]=[O:2]>>[C:1]=C").with_trans_bond(1, 5);
+    assert_eq!(made, Err(TransformError::NoMappedAtom(5)));
+}

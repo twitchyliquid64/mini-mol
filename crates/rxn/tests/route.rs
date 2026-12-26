@@ -398,3 +398,31 @@ fn the_label_of_a_step_stays_with_the_step_in_the_route() {
         "{text}"
     );
 }
+
+#[test]
+fn a_salt_in_the_stock_gives_each_of_its_ions() {
+    let salt = stock(&["C[N+](C)(C)C.[I-]"]);
+    for input in ["C[N+](C)(C)C.[I-]", "C[N+](C)(C)C", "[I-]"] {
+        assert!(salt.contains(&smiles::molecule(input).unwrap()), "{input}");
+    }
+    assert!(!salt.contains(&smiles::molecule("[Br-]").unwrap()));
+    // The ions are not counted as molecules of the stock.
+    assert_eq!(salt.len(), 1);
+}
+
+#[test]
+fn a_molecule_with_one_component_gives_only_itself() {
+    let mut one = Stock::new();
+    let ethanol = smiles::molecule("CCO").unwrap();
+    assert!(one.add(&ethanol));
+    assert!(!one.add(&ethanol));
+    assert!(!one.contains(&smiles::molecule("CC").unwrap()));
+    assert_eq!(one.len(), 1);
+}
+
+#[test]
+fn a_component_of_a_salt_can_also_be_added_as_a_molecule() {
+    let mut both = stock(&["Cl.NCC"]);
+    assert!(both.add(&smiles::molecule("NCC").unwrap()));
+    assert_eq!(both.len(), 2);
+}

@@ -70,6 +70,8 @@
 //!
 //! [`Transform::with_centre_change`] states the inversion or the loss of
 //! the chirality of a mapped atom without a chirality in the templates.
+//! [`Transform::with_trans_bond`] makes a new double bond trans if it has
+//! one hydrogen at each end.
 
 use std::collections::HashSet;
 
@@ -103,8 +105,8 @@ pub enum TransformError {
     /// A new bond needs one order. `~` and `-,=` do not state one.
     #[error("a bond of product template {template} is a new bond and does not state one order")]
     NoOrder { template: usize },
-    /// A [`CentreChange`] needs an atom that is in a reactant template
-    /// and in a product template.
+    /// A [`CentreChange`] and [`Transform::with_trans_bond`] need an atom
+    /// that is in a reactant template and in a product template.
     #[error("no atom with the class {0} is in a reactant template and in a product template")]
     NoMappedAtom(u32),
 }
@@ -285,6 +287,9 @@ pub struct Transform {
     broken: Vec<(usize, QueryAtomId, QueryAtomId)>,
     centres: Vec<(usize, CentreRule)>,
     double_bonds: Vec<((usize, usize), DoubleBondRule)>,
+    /// The product atoms of each double bond that
+    /// [`Transform::with_trans_bond`] makes trans.
+    trans: Vec<(usize, usize)>,
 }
 
 impl Transform {
@@ -512,6 +517,7 @@ impl Transform {
             broken,
             centres,
             double_bonds,
+            trans: Vec::new(),
         })
     }
 
@@ -558,15 +564,7 @@ impl Transform {
         class: u32,
         change: CentreChange,
     ) -> Result<Transform, TransformError> {
-        let product = self
-            .products
-            .iter()
-            .flat_map(|query| query.atoms().map(move |atom| query.atom_class(atom)))
-            .zip(&self.atoms)
-            .position(|(of, atom)| {
-                of == Some(class) && matches!(atom.origin, Origin::Mapped { .. })
-            })
-            .ok_or(TransformError::NoMappedAtom(class))?;
+        let product = self.mapped_atom(class)?;
         let rule = match change {
             CentreChange::Inverted => CentreRule::Carry { invert: true },
             CentreChange::Removed => CentreRule::Remove,
@@ -574,6 +572,53 @@ impl Transform {
         self.centres.retain(|&(at, _)| at != product);
         self.centres.push((product, rule));
         Ok(self)
+    }
+
+    /// Returns the transform with a trans geometry for the double bond
+    /// between the atoms with the classes `a` and `b`. Use it for a reaction
+    /// that makes mainly the more stable alkene, such as the Heck reaction.
+    ///
+    /// The bond gets the geometry only if each of its two atoms has one
+    /// hydrogen and one other neighbour, and if the bond is not in a ring. A
+    /// different alkene keeps the geometry that the templates give it: with
+    /// three or four neighbours, the larger groups decide, and a small ring
+    /// permits only the cis geometry.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransformError::NoMappedAtom`] if no atom with one of the
+    /// classes is in a reactant template and in a product template.
+    ///
+    /// ```
+    /// use mm_parse::smiles;
+    /// use mm_rxn::Transform;
+    ///
+    /// let wittig = Transform::parse("[C:1]=[O:3].[C:2]=[P:4]>>[C:1]=[C:2].[O:3]=[P:4]")?
+    ///     .with_trans_bond(1, 2)?;
+    /// let aldehyde = smiles::molecule("O=Cc1ccccc1")?;
+    /// let ylide = smiles::molecule("COC(=O)C=P(C)(C)C")?;
+    /// let outcomes: Vec<_> = wittig.run(&[&aldehyde, &ylide])?.collect();
+    /// let product = outcomes[0].reaction().products()[0].canonical_smiles();
+    /// assert_eq!(product, smiles::write_canonical(&smiles::molecule("COC(=O)/C=C/c1ccccc1")?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_trans_bond(mut self, a: u32, b: u32) -> Result<Transform, TransformError> {
+        let ends = (self.mapped_atom(a)?, self.mapped_atom(b)?);
+        self.trans.push(ends);
+        Ok(self)
+    }
+
+    /// Returns the product atom with the class `class` that is also in a
+    /// reactant template.
+    fn mapped_atom(&self, class: u32) -> Result<usize, TransformError> {
+        self.products
+            .iter()
+            .flat_map(|query| query.atoms().map(move |atom| query.atom_class(atom)))
+            .zip(&self.atoms)
+            .position(|(of, atom)| {
+                of == Some(class) && matches!(atom.origin, Origin::Mapped { .. })
+            })
+            .ok_or(TransformError::NoMappedAtom(class))
     }
 
     /// Returns the reactant templates.
@@ -1103,6 +1148,26 @@ impl Transform {
                     // none.
                     let _ = builder.set_bond_stereo((x, beside_x), (y, beside_y), geometry);
                 }
+            }
+        }
+        for &(a, b) in &self.trans {
+            let Some((x, y)) = result_atom(a).zip(result_atom(b)) else {
+                continue;
+            };
+            let is_in_ring = first.bond_between(x, y).is_none_or(BondRef::is_in_ring);
+            let beside = |end: AtomId, other: AtomId| {
+                let atom = first.atom(end);
+                let mut others = atom.neighbours().map(|n| n.id()).filter(|&n| n != other);
+                others
+                    .next()
+                    .filter(|_| others.next().is_none() && atom.hydrogens == Some(1))
+            };
+            if let (false, Some(beside_x), Some(beside_y)) =
+                (is_in_ring, beside(x, y), beside(y, x))
+            {
+                // As above: a bond that is not a double bond gets no
+                // geometry.
+                let _ = builder.set_bond_stereo((x, beside_x), (y, beside_y), Geometry::Trans);
             }
         }
         let result = builder.build(Hydrogens::AsStated).ok()?.checked().ok()?;

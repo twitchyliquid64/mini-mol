@@ -27,6 +27,7 @@ use std::ops::Add;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use mm_algo::components;
 use mm_core::{CheckedMolecule, Element};
 use mm_parse::smiles;
 use thiserror::Error;
@@ -297,9 +298,16 @@ impl StepSource for TransformSet {
 /// A molecule is identified by its canonical SMILES, so the order of its
 /// atoms does not matter. A stock can also include each small molecule
 /// ([`Stock::with_small_molecules`]).
+///
+/// A salt in the stock also gives each of its components, because a
+/// reaction has each ion as a separate species. For example, the stock
+/// molecule `C[NH3+].[Cl-]` also gives `C[NH3+]` and `[Cl-]`.
 #[derive(Debug, Clone, Default)]
 pub struct Stock {
     keys: HashSet<String>,
+    /// The components of the molecules of `keys` that have more than one
+    /// component.
+    parts: HashSet<String>,
     /// The largest number of heavy atoms of a molecule that is in the
     /// stock without its canonical SMILES, if there is such a limit.
     small: Option<usize>,
@@ -313,8 +321,11 @@ impl Stock {
 
     /// Makes a stock from molecules.
     pub fn from_molecules<'a>(molecules: impl IntoIterator<Item = &'a CheckedMolecule>) -> Stock {
-        let keys = molecules.into_iter().map(smiles::write_canonical).collect();
-        Stock { keys, small: None }
+        let mut stock = Stock::new();
+        for molecule in molecules {
+            stock.add(molecule);
+        }
+        stock
     }
 
     /// Returns the stock with each molecule that has at most
@@ -341,6 +352,7 @@ impl Stock {
     /// `key`: by its SMILES, or as a small molecule.
     fn has(&self, key: &str, molecule: &CheckedMolecule) -> bool {
         self.keys.contains(key)
+            || self.parts.contains(key)
             || self.small.is_some_and(|limit| {
                 molecule
                     .atoms()
@@ -350,8 +362,28 @@ impl Stock {
             })
     }
 
-    /// Adds `molecule`. Returns `false` if the stock already has it.
+    /// Adds `molecule` and, if it is a salt, each of its components. Returns
+    /// `false` if `molecule` was already added.
+    ///
+    /// ```
+    /// use mm_parse::smiles;
+    /// use mm_rxn::Stock;
+    ///
+    /// let mut stock = Stock::new();
+    /// assert!(stock.add(&smiles::molecule("Cl.NCc1ccccc1")?));
+    /// assert!(stock.contains(&smiles::molecule("NCc1ccccc1")?));
+    /// assert_eq!(stock.len(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn add(&mut self, molecule: &CheckedMolecule) -> bool {
+        let components = components(molecule);
+        if components.len() > 1 {
+            self.parts.extend(
+                components
+                    .iter()
+                    .map(|atoms| smiles::write_canonical(&molecule.fragment(atoms))),
+            );
+        }
         self.keys.insert(smiles::write_canonical(molecule))
     }
 
@@ -361,8 +393,8 @@ impl Stock {
     }
 
     /// Returns the number of molecules that were added by their SMILES.
-    /// The small molecules of [`Stock::with_small_molecules`] do not
-    /// count.
+    /// The small molecules of [`Stock::with_small_molecules`] and the
+    /// components of a salt do not count.
     pub fn len(&self) -> usize {
         self.keys.len()
     }
