@@ -901,3 +901,23 @@ in `crates/predict/tests/fit.rs`.
   difference 0.111, and the limit is 0.10. The bin has 37 rows, so the
   standard error of its fraction is about 0.08. One more right row gives
   the difference 0.084.
+- **Gate D: the decision** (2026-12-25). The user accepted the failed
+  gate and approved the rest of the plan. The gate stays failed. The
+  documentation states that a probability below 0.4 is about 0.1 too
+  high.
+- **A smallest probability of a claim** (2026-12-25). Ignored test
+  `the_tradeoff_of_the_probability_and_claims`, on `uspto_heldout.tsv`.
+  "Any" is the current policy (a share of 0.6 or more). The other rows
+  also need the given probability. `claim` does not change, and the user
+  decides later whether it uses the probability.
+
+  | rows | probability | claims | right | precision |
+  |---|---|---|---|---|
+  | all | any | 1389 | 1076 | 0.775 |
+  | all | 0.7 | 1288 | 1026 | 0.797 |
+  | all | 0.8 | 727 | 610 | 0.839 |
+  | all | 0.9 | 92 | 81 | 0.880 |
+  | straightforward syntheses | any | 1245 | 1011 | 0.812 |
+  | straightforward syntheses | 0.7 | 1165 | 964 | 0.827 |
+  | straightforward syntheses | 0.8 | 662 | 573 | 0.866 |
+  | straightforward syntheses | 0.9 | 87 | 78 | 0.897 |

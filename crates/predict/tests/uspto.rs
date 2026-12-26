@@ -853,6 +853,51 @@ fn the_tradeoff_of_precision_and_claims() {
     );
 }
 
+/// The smallest probabilities of a claim for the table of
+/// [`the_tradeoff_of_the_probability_and_claims`].
+const PROBABILITY_THRESHOLDS: [f64; 3] = [0.7, 0.8, 0.9];
+
+/// Prints the claims, the right claims and the precision on [`HELDOUT`] for
+/// the current policy, and for the policies that also need a smallest
+/// probability of the first product. A product with no probability makes no
+/// claim under these policies.
+#[test]
+#[ignore = "prints the tradeoff table of the probability"]
+fn the_tradeoff_of_the_probability_and_claims() {
+    let measured = Measured::of(HELDOUT);
+    let probability = |claim: &Claim| -> Option<f64> {
+        let first = claim.prediction()?;
+        let listed = RuleSet::standard().by_name(first.rule)?.listed()?;
+        Some(listed.of_share(first.share).value())
+    };
+    let table = |title: &str, keep: &dyn Fn(&Unselected<'_>) -> bool| {
+        println!("\n{title}\n\n| probability | claims | right | precision |\n|---|---|---|---|");
+        [None]
+            .into_iter()
+            .chain(PROBABILITY_THRESHOLDS.map(Some))
+            .for_each(|least| {
+                let kept: Vec<&Claim> = measured
+                    .rows
+                    .iter()
+                    .zip(&measured.claims)
+                    .filter(|(row, claim)| {
+                        keep(row)
+                            && least
+                                .is_none_or(|least| probability(claim).is_some_and(|p| p >= least))
+                    })
+                    .map(|(_, claim)| claim)
+                    .collect();
+                let name = least.map_or("any".to_owned(), |least| format!("at least {least}"));
+                println!("{}", tradeoff_line(&name, &kept, 0.0));
+            });
+    };
+    table("uspto_heldout.tsv, all rows", &|_| true);
+    table(
+        "uspto_heldout.tsv, straightforward syntheses",
+        &is_straightforward,
+    );
+}
+
 /// Prints the identifier of each row of [`UNSELECTED`] with no claim, and
 /// its state: `listed` if a prediction of its flask has the recorded
 /// product, `unmet` if the template of a rule gives the product but the
