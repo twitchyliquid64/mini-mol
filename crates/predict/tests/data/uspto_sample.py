@@ -75,6 +75,19 @@ The test file, which is measured only at the end of a plan, is:
         --exclude crates/predict/tests/data/uspto_fit.tsv \
         path/to/1976_Sep2016_USPTOgrants_smiles.rsmi \
         > crates/predict/tests/data/uspto_test.tsv
+
+The commands above do not take a reaction whose product is a salt, such as
+an amine hydrochloride. With the option --salts, --unselected takes only
+these reactions. A product is a salt if it has two or more fragments and one
+of them is not in COUNTERIONS and has carbon. This fragment is the product
+of the row. Its charges are removed if a proton can remove them, so an
+ammonium ion is the amine and a carboxylate is the acid. A phosphonium ion
+or a quaternary ammonium ion keeps its charge. The sample is:
+
+    uv run --with rdkit python -I crates/predict/tests/data/uspto_sample.py \
+        --unselected --salts --seed 20261227 --count 4000 \
+        path/to/1976_Sep2016_USPTOgrants_smiles.rsmi \
+        > crates/predict/tests/data/uspto_salts.tsv
 """
 import argparse
 import itertools
@@ -84,6 +97,7 @@ import sys
 import rdkit
 from rdkit import Chem, RDLogger
 from rdkit.Chem import AllChem
+from rdkit.Chem.MolStandardize import rdMolStandardize
 
 RDLogger.DisableLog("rdApp.*")
 
@@ -98,6 +112,20 @@ UNSELECTED = 1000
 # in the same order. The test uspto.rs checks that the file is equal to the
 # table, and writes it with MM_BLESS=1.
 TEMPLATES = "crates/predict/tests/data/templates.tsv"
+
+# The acids and the anions with carbon that form a salt with a product:
+# trifluoroacetic, formic, acetic, oxalic, maleic or fumaric,
+# methanesulfonic and p-toluenesulfonic acid. The SMILES have no stereo.
+COUNTERIONS = {
+    Chem.CanonSmiles(smiles)
+    for smiles in (
+        "OC(=O)C(F)(F)F", "[O-]C(=O)C(F)(F)F", "OC=O", "[O-]C=O",
+        "CC(=O)O", "CC(=O)[O-]", "OC(=O)C(=O)O", "OC(=O)C(=O)[O-]",
+        "[O-]C(=O)C(=O)[O-]", "OC(=O)C=CC(=O)O", "OC(=O)C=CC(=O)[O-]",
+        "CS(=O)(=O)O", "CS(=O)(=O)[O-]",
+        "Cc1ccc(S(=O)(=O)O)cc1", "Cc1ccc(S(=O)(=O)[O-])cc1",
+    )
+}
 
 
 def rules():
@@ -190,16 +218,42 @@ def products_of(reaction, molecules):
     return found
 
 
-def flask_of(line):
+def salt_product(products):
+    """Returns the product of a reaction whose products are the fragments of
+    one salt, as an RDKit molecule with its atom maps, or None if the
+    products are not one salt."""
+    fragments = [
+        Chem.MolFromSmiles(smiles)
+        for product in products
+        for smiles in product.split(".")
+    ]
+    if len(fragments) < 2 or None in fragments:
+        return None
+    organic = [
+        fragment
+        for fragment in fragments
+        if any(atom.GetAtomicNum() == 6 for atom in fragment.GetAtoms())
+        and plain(fragment, isomeric=False) not in COUNTERIONS
+    ]
+    if len(organic) != 1:
+        return None
+    return rdMolStandardize.Uncharger().uncharge(organic[0])
+
+
+def flask_of(line, salts=False):
     """Returns the mapped reactants, the reagents and the product of one
-    line of the source file, each as RDKit molecules, or None."""
+    line of the source file, each as RDKit molecules, or None. With `salts`,
+    only a reaction that makes a salt has a result."""
     parts = split_reaction(line)
     if parts is None:
         return None
     reactants, agents, products = parts
-    if len(products) != 1 or "." in products[0]:
+    if salts:
+        product = salt_product(products)
+    elif len(products) != 1 or "." in products[0]:
         return None
-    product = Chem.MolFromSmiles(products[0])
+    else:
+        product = Chem.MolFromSmiles(products[0])
     if product is None or product.GetNumAtoms() > 60:
         return None
     wanted = map_numbers(product)
@@ -275,10 +329,11 @@ def excluded(paths):
     return ids, rows
 
 
-def unselected(path, seed, count, exclude):
+def unselected(path, seed, count, exclude, salts=False):
     """Writes the first `count` reactions in the order of `seed` that have
     a flask and that are not in `exclude`, with no use of the rules.
-    `exclude` is a pair of a set of identifiers and a set of rows."""
+    `exclude` is a pair of a set of identifiers and a set of rows. With
+    `salts`, it writes only reactions that make a salt."""
     excluded_ids, excluded_rows = exclude
     seen = set()
     rows = []
@@ -288,7 +343,7 @@ def unselected(path, seed, count, exclude):
             break
         if f"{fields[1]}:{number}" in excluded_ids:
             continue
-        flask = flask_of(fields[0])
+        flask = flask_of(fields[0], salts)
         if flask is None:
             continue
         row = columns(*flask)
@@ -297,7 +352,8 @@ def unselected(path, seed, count, exclude):
         seen.add(row)
         rows.append((f"{fields[1]}:{number}", "-", *row))
     skipped = f"; {len(excluded_ids)} reactions excluded" if excluded_ids else ""
-    print(f"# RDKit {rdkit.__version__}; seed {seed}; the first {count} reactions with a flask; no rule selects them{skipped}")
+    kind = "a flask and a salt as the product" if salts else "a flask"
+    print(f"# RDKit {rdkit.__version__}; seed {seed}; the first {count} reactions with {kind}; no rule selects them{skipped}")
     for row in sorted(rows):
         print("\t".join(row))
     print(f"{tried - 1} tried, {len(rows)} kept", file=sys.stderr)
@@ -306,6 +362,7 @@ def unselected(path, seed, count, exclude):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--unselected", action="store_true")
+    parser.add_argument("--salts", action="store_true")
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--count", type=int, default=UNSELECTED)
     parser.add_argument("--exclude", action="append", default=[])
@@ -317,6 +374,7 @@ def main():
             arguments.seed,
             arguments.count,
             excluded(arguments.exclude),
+            arguments.salts,
         )
         return
     lines = shuffled(arguments.source)

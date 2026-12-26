@@ -1306,3 +1306,29 @@ cleavage to a lactam". Rows with another product are left out.
   rule, which asks for more right claims. The rule is kept because its purpose
   is to make no claim if the result is uncertain. The phthalimide counts are
   small.
+
+## Reactions that make a salt (`mm-predict`)
+
+`uspto_sample.py` did not take a reaction whose product is a salt. In a random
+150000 reactions of the source file, about 6900 make one salt with one organic
+part (5%). Most are amine hydrochlorides. The option `--salts` takes these
+reactions. The product of the row is the organic part, with each charge removed
+that a proton can remove. The other samples do not change: the script still
+gives `uspto_unselected.tsv` byte for byte.
+
+`uspto_salts.tsv` has 4000 such reactions (2026-12-26): none 2467, right 1159,
+first step 27, wrong 338, precision 0.778. Two larger samples with other seeds
+show how much this value changes between samples. This table does not count a
+first step as right.
+
+| sample | rows | right of claims | fraction |
+|---|---|---|---|
+| `uspto_salts.tsv` | 4000 | 1159 of 1524 | 0.761 |
+| seed 77, not in git | 8000 | 2431 of 3035 | 0.801 |
+| seed 78, not in git | 9000 | 2705 of 3426 | 0.790 |
+| the three together | 21000 | 6295 of 7985 | 0.788 |
+| `uspto_heldout.tsv` | 4000 | 1167 of 1466 | 0.796 |
+
+The rules are therefore about as precise on these reactions as on the others.
+The file in git is a sample with a low value. Compare a change with the earlier
+count of the same file, and not with `uspto_heldout.tsv`.

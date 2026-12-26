@@ -141,11 +141,12 @@ decide. These conditions decide:
 - The route search has no retrosynthetic transform for the acid chloride,
   the sulfonate ester, the Knoevenagel condensation, the halogenations and
   the cleavage of an aryl methyl ether.
-- `uspto_sample.py` does not take a reaction whose product is a salt. No
-  file of reactions has such a product, so no measured precision includes one.
-- The phthalimide cleavage does not model the attack of hydrazine on an
-  ester of the same molecule. The route search can therefore give this step
-  for an amine that has an ester.
+- A reaction that makes a salt is only in `uspto_salts.tsv`
+  (`uspto_sample.py --salts`). The other files and the fitted values do not
+  include one. Do not read the rows of this file: use only its counts.
+- The amine of a Boc or a Cbz deprotection can also close a lactam with an
+  ester of the same molecule. Only the phthalimide cleavage has a rule for
+  this (`docs/validation.md`, "Lactams from a released amine").
 
 ### Inorganic reactions and the course of a flask (`mm-predict`)
 

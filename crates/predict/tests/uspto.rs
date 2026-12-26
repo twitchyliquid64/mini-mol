@@ -29,7 +29,8 @@
 //!
 //! The counts on the files of reactions that no rule selects are in the
 //! snapshots `tests/data/uspto_precision.txt`,
-//! `tests/data/uspto_heldout_precision.txt` and
+//! `tests/data/uspto_heldout_precision.txt`,
+//! `tests/data/uspto_salts_precision.txt` and
 //! `tests/data/uspto_coverage.txt`. If a change of the predictions is
 //! meant, write them again with
 //!
@@ -595,6 +596,12 @@ impl Claims {
 /// reactions that did not shape them.
 const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
+/// The sample of reactions that make a salt, such as an amine
+/// hydrochloride. No other file has such a reaction. The product of a row is
+/// the ion or the molecule of the salt that has the carbon skeleton. Do not
+/// read the rows of this file: use only its counts.
+const SALTS: &str = include_str!("data/uspto_salts.tsv");
+
 /// 4000 reactions that no rule, no fit and no gate uses. [`HELDOUT`] decides
 /// which rules are kept, so its precision can be too high. Do not read the
 /// rows of this file, and do not measure it to choose a rule. Measure it once
@@ -732,6 +739,18 @@ fn the_precision_on_the_held_out_sample_does_not_change() {
     assert_snapshot(
         "uspto_heldout_precision.txt",
         &measured.text("uspto_heldout.tsv"),
+    );
+}
+
+#[test]
+fn the_precision_on_the_reactions_that_make_a_salt_does_not_change() {
+    let measured = Measured::of(SALTS);
+    assert_eq!(measured.lines, 4000);
+    // The counts of each rule are left out for the reason that the test of
+    // the held-out sample gives.
+    assert_snapshot(
+        "uspto_salts_precision.txt",
+        &measured.text("uspto_salts.tsv"),
     );
 }
 

@@ -1,0 +1,8 @@
+# The claims on uspto_salts.tsv: 4000 rows, 3991 read. MM_BLESS=1 writes this file.
+# Change it only in a commit that changes the predictions, and give
+# the reason in the commit message.
+none 2467
+right 1159
+first_step 27
+wrong 338
+precision 0.778
