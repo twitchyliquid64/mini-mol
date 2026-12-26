@@ -1410,3 +1410,25 @@ of 101.
   removed claim was right. This does not pass the gate of a common rule. The
   rule is kept because it makes no claim and adds the textbook hydrolysis of a
   fat by sodium hydroxide.
+
+## Phosphate esters (`mm-predict`)
+
+Two rules for the phosphate esters of phospholipids (2026-12-26): "phosphate
+ester formation" (an alcohol, a phenol or water and a phosphoryl chloride, with
+a base) and "phosphodiester coupling" (a P–OH group and an alcohol, with a
+coupling agent such as DCC). Neither has a listed fraction, so neither makes a
+claim. The table has the claims on the rows that the template of a rule
+matches, without and with the rule
+(`the_effect_of_some_rules_on_the_held_out_sample`). The sample is that of
+"Saponification".
+
+| rule | `uspto_heldout.tsv` | the sample |
+|---|---|---|
+| phosphate ester formation | 0 of 1 → 0 of 1 | 0 of 7 → 0 of 2 |
+| phosphodiester coupling | no row | 1 of 2 → 1 of 1 |
+
+- The rules remove 6 claims on the sample, and 5 of them are wrong. They do not
+  change `uspto_heldout.tsv`.
+- The sample has too few such reactions for the gate of a rare rule. A listed
+  fraction needs a sample with a filter for phosphorus, as for the phosphonium
+  salts.

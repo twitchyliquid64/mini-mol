@@ -114,6 +114,9 @@ decide. These conditions decide:
 - The cleavage of a MOM or a THP ether has a listed fraction below 0.7.
 - "saponification" has no listed fraction, so it makes no claim. A version
   that claims failed the gate (`docs/validation.md`, "Saponification").
+- "phosphate ester formation" and "phosphodiester coupling" have no listed
+  fraction. They need a sample with a filter for phosphorus before the gate of
+  a rare rule (`docs/validation.md`, "Phosphate esters").
 - Many wrong claims are records of more than one step, such as an amide
   that then closes a ring. No single-step rule can make them right.
 - `crates/predict/tests/data/uspto_coverage.py` groups the reactions

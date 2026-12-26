@@ -1555,6 +1555,56 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::Base(Strength::Weak)])
     .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])
     .conditions("CH2Cl2, 0 °C"),
+    // An alcohol, a phenol or water replaces the chlorine of a
+    // phosphoryl chloride, such as POCl3 or diethyl chlorophosphate. The
+    // base takes the HCl. Water gives the P–OH group, so POCl3, an
+    // alcohol and then water give a phosphate monoester.
+    //
+    // The rule has no listed fraction, so it makes no claim. The patent
+    // samples have too few such reactions for the gate of a rare rule
+    // (`docs/validation.md`, "Phosphate esters").
+    NamedReaction::new(
+        "phosphate ester formation",
+        concat!(
+            "[P:1](=[O:2])[Cl:4].",
+            hydroxy!(3),
+            ">>[P:1](=[O:2])[O:3].[Cl:4]"
+        ),
+        RateModel::Nucleophile { nucleophile: 3 },
+    )
+    // The value of the sulfonate ester formation. It is an assumption,
+    // and it is not fitted.
+    .reference_rate(3.0)
+    .needs(&[Need::Base(Strength::Weak)])
+    .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])
+    .conditions("CH2Cl2, 0 °C"),
+    // A coupling agent activates the P–OH group of a phosphate, and an
+    // alcohol attacks the phosphorus. This is the phosphodiester synthesis
+    // of Khorana with DCC, for example a phosphatidic acid and choline to
+    // a phosphatidylcholine.
+    //
+    // The rule has no listed fraction, so it makes no claim. The patent
+    // samples have too few such reactions for the gate of a rare rule
+    // (`docs/validation.md`, "Phosphate esters").
+    NamedReaction::new(
+        "phosphodiester coupling",
+        concat!(
+            "[P:1](=[O:2])[OX2H1:8].",
+            "[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]",
+            ">>[P:1](=[O:2])[O:3].[O:8]"
+        ),
+        RateModel::Nucleophile { nucleophile: 3 },
+    )
+    // An assumption, and it is not fitted: the value of the sulfonate
+    // ester formation. The activated phosphate reacts more slowly than an
+    // active ester of a carboxylic acid.
+    .reference_rate(3.0)
+    .needs(&[Need::CouplingAgent])
+    .reagents(&[
+        Reagent::drawn("DCC", "C1CCC(CC1)N=C=NC1CCCCC1"),
+        Reagent::drawn("pyridine", "c1ccncc1"),
+    ])
+    .conditions("pyridine, rt"),
     // A base removes a hydrogen of a carbon next to a nitro group, or of
     // the CH2 of a ring between the C=O of a lactam and an aromatic carbon or
     // a sulfur, as in oxindole and in rhodanine. The carbanion adds to the
