@@ -1160,3 +1160,28 @@ precision.
   - Coverage is still the largest difference. `mm-predict` makes no claim for
     2558 rows of the test file, and the model is right for 1642 of them.
   - The model is wrong for 194 of the 279 wrong claims.
+- **A larger sample for two more rules** (2026-12-26). The held-out file has
+  about six claims of such a rule, so the gate alone is almost chance.
+  The patterns were chosen on `uspto_fit.tsv`. The fixed rules were then
+  measured on 250000 new reactions
+  (`uspto_sample.py --unselected --seed 20261227 --count 250000`, with an
+  `--exclude` for each of the five files). The sample is not in git. A text
+  filter kept the rows with an N–Cl bond or a hydrazine. The condition,
+  set before the measurement, was a precision of 0.811 or more, the precision of
+  all the claims on the held-out file.
+- **Phthalimide cleavage by hydrazine** (2026-12-26). A new rule, with the new
+  reagent role `Hydrazine`. `uspto_fit.tsv`: 23 rows.
+  - With any moderate nucleophile, the listed fraction is 0.44 (25 of 64). With
+    hydrazine only, it is 0.75 (19 of 26), and 19 of 26 claims are right.
+  - The larger sample: 355 right of 402 claims (0.883). With one row for each
+    patent: 237 of 270 (0.878).
+  - `uspto_heldout.tsv`: 1163, 1434, 0.8110 → 1168, 1440, 0.8111.
+- **Chlorination by an N-chloro imide, not kept** (2026-12-26).
+  `uspto_fit.tsv`: 25 rows. With the pattern of the bromination, 20 of
+  25 claims are right.
+  - The larger sample: 196 right of 253 claims (0.775). The recorded product
+    is listed for 245 of 283 rows, so most of the wrong claims have the wrong
+    position on the ring.
+  - On one half of the patents, a six-membered ring only has 32 right of 46
+    claims, and a five-membered ring only has 74 of 93. Both are below 0.811.
+  - The rule was not measured on the held-out file.

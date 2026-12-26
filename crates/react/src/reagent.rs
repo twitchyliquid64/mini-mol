@@ -243,6 +243,10 @@ pub enum ReagentRole {
     /// Takes two hydrogen atoms in a Mitsunobu reaction: an ester or an
     /// amide of azodicarboxylic acid (DEAD, DIAD, ADDP).
     Azodicarboxylate,
+    /// Attacks two carbonyl groups and closes a ring with both of its
+    /// nitrogens: hydrazine, its hydrate, its salts or a hydrazine with one
+    /// alkyl group.
+    Hydrazine,
     /// Catalyses a cross-coupling or a cycloaddition with this metal.
     MetalCatalyst(CatalystMetal),
 }
@@ -265,6 +269,7 @@ impl ReagentRole {
             ReagentRole::Hydroxide => "hydroxide",
             ReagentRole::CouplingAgent => "coupling agent",
             ReagentRole::Azodicarboxylate => "azodicarboxylate",
+            ReagentRole::Hydrazine => "hydrazine",
             ReagentRole::MetalCatalyst(_) => "metal catalyst",
         }
     }
@@ -515,6 +520,9 @@ impl Reagent {
 ///   has a phosphorus with bonds to three carbons only (a phosphine);
 /// - an azodicarboxylate if the reagent has the group `O=C–N=N–C=O` with an
 ///   oxygen or a nitrogen on each carbon (DEAD, DIAD, ADDP);
+/// - a hydrazine if the reagent has an N–N bond with two hydrogens on one
+///   nitrogen, and with one or more hydrogens and no group other than an
+///   alkyl group on the other;
 /// - a metal catalyst for each atom of palladium or copper in the reagent.
 ///   The ligands and the oxidation state are not checked.
 ///
@@ -560,6 +568,7 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
         .chain(hydrogenation_catalyst(&rest))
         .chain(phosphine(&rest))
         .chain(azodicarboxylate(&rest))
+        .chain(hydrazine(&rest))
         .chain(metal_catalysts(molecule))
         .filter(|role| !roles.contains(role))
         .collect();
@@ -667,6 +676,18 @@ fn azodicarboxylate(molecule: &CheckedMolecule) -> Option<ReagentRole> {
     QUERY
         .has_match(&Target::new(molecule))
         .then_some(ReagentRole::Azodicarboxylate)
+}
+
+/// Returns [`ReagentRole::Hydrazine`] if `molecule` has a hydrazine with no
+/// acyl group and no aryl group.
+fn hydrazine(molecule: &CheckedMolecule) -> Option<ReagentRole> {
+    static QUERY: LazyLock<Query> = LazyLock::new(|| {
+        smarts::parse("[$([NX3;H2]),$([NX4+;H3])]-[$([NX3;H2]),$([NX4+;H3]),$([NX3;H1][CX4])]")
+            .expect("the pattern is valid SMARTS")
+    });
+    QUERY
+        .has_match(&Target::new(molecule))
+        .then_some(ReagentRole::Hydrazine)
 }
 
 /// The patterns of a ligand of a palladium(0) complex for a

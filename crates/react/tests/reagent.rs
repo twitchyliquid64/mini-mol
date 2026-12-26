@@ -401,3 +401,20 @@ fn an_azodicarboxylate_is_an_ester_or_an_amide_of_the_acid() {
     // AIBN is also an azo compound.
     assert!(!of("CC(C)(C#N)N=NC(C)(C)C#N").roles().contains(&role));
 }
+
+#[test]
+fn a_hydrazine_has_no_acyl_group_and_no_aryl_group() {
+    let is_hydrazine = |input| of(input).roles().contains(&ReagentRole::Hydrazine);
+    assert!(
+        ["NN", "NN.O", "CNN", "N[NH3+].[Cl-]"]
+            .into_iter()
+            .all(is_hydrazine)
+    );
+    // A hydrazide, phenylhydrazine, a 1,1-dialkylhydrazine, hydroxylamine
+    // and ethylenediamine.
+    assert!(
+        !["CC(=O)NN", "NNc1ccccc1", "CN(C)N", "NO", "NCCN"]
+            .into_iter()
+            .any(is_hydrazine)
+    );
+}

@@ -58,6 +58,7 @@ nucleophilic aromatic substitution	0.82	583	713
 nucleophilic aromatic substitution by an alkoxide	0.92	144	156
 oxidation to a ketone	0.87	27	30
 oxidation to an aldehyde	0.91	22	23
+phthalimide cleavage	0.75	19	26
 reductive amination	0.91	187	205
 sulfonamide formation	0.86	246	286
 sulfonate ester formation	0.86	117	136

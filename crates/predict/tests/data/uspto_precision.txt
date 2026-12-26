@@ -1,8 +1,8 @@
 # The claims on uspto_unselected.tsv: 1000 rows, 1000 read. MM_BLESS=1 writes this file.
 # Change it only in a commit that changes the predictions, and give
 # the reason in the commit message.
-none 638
-right 299
+none 637
+right 300
 first_step 6
 wrong 57
 precision 0.843
@@ -44,6 +44,7 @@ right	first	wrong	rule
 7	0	1	nucleophilic aromatic substitution by an alkoxide
 2	0	0	oxidation to a ketone
 2	0	0	oxidation to an aldehyde
+1	0	0	phthalimide cleavage
 5	0	0	reductive amination
 13	0	0	sulfonamide formation
 4	0	2	sulfonate ester formation

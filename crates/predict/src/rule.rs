@@ -692,6 +692,8 @@ pub enum Need {
     RadicalInitiator,
     /// An ester or an amide of azodicarboxylic acid, such as DEAD or DIAD.
     Azodicarboxylate,
+    /// Hydrazine or an alkylhydrazine.
+    Hydrazine,
     /// A catalyst with this metal.
     MetalCatalyst(CatalystMetal),
 }
@@ -726,6 +728,7 @@ impl fmt::Display for Need {
             Need::CouplingAgent => write!(f, "a coupling agent"),
             Need::RadicalInitiator => write!(f, "a radical initiator"),
             Need::Azodicarboxylate => write!(f, "an azodicarboxylate"),
+            Need::Hydrazine => write!(f, "hydrazine"),
             Need::MetalCatalyst(metal) => write!(f, "a {} catalyst", metal.name()),
         }
     }
@@ -756,6 +759,7 @@ impl Need {
             | (Need::Hydroxide, ReagentRole::Hydroxide)
             | (Need::RadicalInitiator, ReagentRole::RadicalInitiator)
             | (Need::Azodicarboxylate, ReagentRole::Azodicarboxylate)
+            | (Need::Hydrazine, ReagentRole::Hydrazine)
             | (Need::CouplingAgent, ReagentRole::CouplingAgent | ReagentRole::Deoxyhalogenation) => {
                 true
             }

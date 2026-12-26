@@ -12,7 +12,7 @@ const CASES: &str = include_str!("data/cases.tsv");
 fn the_first_prediction_of_each_case_is_the_textbook_product() {
     let rules = RuleSet::standard();
     let rows: Vec<Vec<&str>> = rows(CASES).collect();
-    assert_eq!(rows.len(), 60);
+    assert_eq!(rows.len(), 61);
     let failures: Vec<String> = rows
         .iter()
         .filter_map(|row| {

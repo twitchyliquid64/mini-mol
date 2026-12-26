@@ -1360,6 +1360,20 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
     .conditions("THF, 0 °C to rt"),
+    // Hydrazine attacks the two C=O groups of the phthalimide (Ing–Manske
+    // reaction) and releases the amine. The template writes the other product
+    // as phthalic acid, and not as the phthalhydrazide that forms, because
+    // hydrazine is a reagent and gives no atom to a product.
+    NamedReaction::new(
+        "phthalimide cleavage",
+        "[NX3:1]1[C:2](=[O:3])[c:4][c:5][C:6]1=[O:7]\
+         >>[N:1].O[C:2](=[O:3])[c:4][c:5][C:6](=[O:7])O",
+        RateModel::Unscored,
+    )
+    .listed(0.75)
+    .needs(&[Need::Hydrazine])
+    .reagents(&[Reagent::drawn("N2H4", "NN")])
+    .conditions("EtOH, reflux"),
 ];
 
 #[cfg(test)]
