@@ -883,3 +883,21 @@ in `crates/predict/tests/fit.rs`.
   - The precision of the claims has the same error, but it is small,
     because a claim has a share of 0.6 or more: 59 of 7013 claims of
     `uspto_fit.tsv` and 1 of 342 claims of `uspto_unselected.tsv`.
+- **The first step, corrected** (2026-12-25). A row is a first step only
+  if no prediction of its first flask, with any share, has the recorded
+  product. The user approved this correction after gate D failed. The
+  precision values above this item use the old definition.
+  - `uspto_heldout.tsv` (none, right, first step, wrong, precision):
+    before the fitted rates 2617, 1036, 23, 322, 0.767, and with them
+    2609, 1050, 26, 313, 0.775. Gate C also passes with this definition.
+  - `uspto_unselected.tsv`: before the fitted rates 656, 266, 7, 71,
+    0.794, and with them 650, 273, 8, 69, 0.803.
+  - The listed fractions: 5857 of 7486 rows. Only the oxidation to a
+    ketone changes (0.90 to 0.87).
+- **Gate D, measured again: failed** (2026-12-25). With the corrected
+  definition on `uspto_heldout.tsv`: 0.0–0.2: 10 rows, 0.127, 0.000.
+  0.2–0.4: 37, 0.354, 0.243. 0.4–0.6: 60, 0.438, 0.500. 0.6–0.8: 616,
+  0.735, 0.732. 0.8–1.0: 727, 0.841, 0.839. The second bin has the
+  difference 0.111, and the limit is 0.10. The bin has 37 rows, so the
+  standard error of its fraction is about 0.08. One more right row gives
+  the difference 0.084.

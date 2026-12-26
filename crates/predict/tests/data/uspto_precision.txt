@@ -3,9 +3,9 @@
 # the reason in the commit message.
 none 650
 right 273
-first_step 9
-wrong 68
-precision 0.806
+first_step 8
+wrong 69
+precision 0.803
 
 right	first	wrong	rule
 15	1	4	Boc deprotection
@@ -49,4 +49,4 @@ right	first	wrong	rule
 2	0	0	oxidation to an aldehyde
 5	0	0	reductive amination
 13	0	2	sulfonamide formation
-8	1	3	urea from an isocyanate
+8	0	4	urea from an isocyanate

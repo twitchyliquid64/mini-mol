@@ -33,7 +33,7 @@ The other documents:
 ## Active plan: statistics for side reactions (`mm-predict`)
 
 Status: written on 2026-12-25. The user approved it on 2026-12-25. Steps
-1 to 10 are done (2026-12-25). Gate D failed, so the work stops before
+1 to 10 are done (2026-12-25). Gate D failed two times, so the work stops before
 step 11 until the user decides. `docs/validation.md` has each result.
 
 Goal: each prediction states a probability, and each competition states
@@ -259,8 +259,10 @@ API stays `predict(&Flask, &RuleSet, PredictOptions)`.
   a reaction of ions in water.
 - Step 8: gate C passed with the first fit that passed gate B.
 - Step 10: gate D failed. `is_first_step` counts a lower outcome of the
-  same flask as a first step. The user decides whether to correct it and
-  to measure the gate again.
+  same flask as a first step. The user approved the correction, and the gate
+  was measured again. It failed again, in the bin from 0.2 to 0.4 only:
+  the difference is 0.111 with 37 rows, and the limit is 0.10. The user
+  decides whether to continue.
 
 ### Done when
 

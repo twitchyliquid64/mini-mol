@@ -3,6 +3,6 @@
 # the reason in the commit message.
 none 2609
 right 1050
-first_step 39
-wrong 300
-precision 0.784
+first_step 26
+wrong 313
+precision 0.775

@@ -6,7 +6,7 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
-use mm_predict::{Condition, Flask, PredictOptions, Prediction, RuleSet, predict};
+use mm_predict::{Condition, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
 
 /// Returns the molecules of a column of SMILES separated by spaces. A `-`
 /// gives no molecule.
@@ -206,7 +206,8 @@ pub enum Claim {
     /// The first product is the recorded product.
     Right(Prediction),
     /// The first product is not the recorded product, but a prediction of
-    /// the flask with the main product of the first product added has it.
+    /// the flask with the main product of the first product added has it,
+    /// and no prediction of the flask without it has it ([`is_first_step`]).
     /// The record is a longer reaction, and the first product is its first
     /// step.
     FirstStep(Prediction),
@@ -240,17 +241,25 @@ pub fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Claim {
     }
 }
 
-/// Returns `true` if a prediction of the flask of `row`, with the main
-/// product of `first` added to the molecules, has the recorded product.
-/// The main product is the first product of the reaction.
+/// Returns `true` if `first` is the first step of the recorded reaction of
+/// `row`: a prediction of the flask with the main product of `first` added
+/// to the molecules has the recorded product, and no prediction of the
+/// flask without it does. If the flask without it gives the recorded
+/// product, that product is another outcome of the same step, and `first`
+/// is not a step towards it. The main product is the first product of the
+/// reaction.
 pub fn is_first_step(row: &Unselected<'_>, first: &Prediction, rules: &RuleSet) -> bool {
+    let gives = |molecules: Vec<&CheckedMolecule>, min_share: Share| {
+        let flask = Flask::new(molecules, &row.reagents);
+        predict(&flask, rules, PredictOptions { min_share })
+            .predictions
+            .iter()
+            .any(|prediction| prediction.has_product(&row.product))
+    };
     let main = first.reaction.products()[0].molecule();
-    let molecules: Vec<&CheckedMolecule> = row.molecules.iter().chain([main]).collect();
-    let flask = Flask::new(molecules, &row.reagents);
-    predict(&flask, rules, PredictOptions::default())
-        .predictions
-        .iter()
-        .any(|prediction| prediction.has_product(&row.product))
+    let with_main = row.molecules.iter().chain([main]).collect();
+    gives(with_main, PredictOptions::default().min_share)
+        && !gives(row.molecules.iter().collect(), Share::ZERO)
 }
 
 /// Returns `f` of each of `rows`, in order. The rows are divided among the
