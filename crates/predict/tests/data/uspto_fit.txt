@@ -31,6 +31,7 @@ Steglich esterification	0.80	55	69
 Suzuki coupling	0.85	127	149
 Williamson ether synthesis	0.85	303	357
 Williamson ether synthesis from an alcohol	0.85	64	74
+acid chloride formation	0.83	80	96
 addition of HCl	0.17	2	49
 alkene hydrogenation	0.75	106	141
 alkyl halide from an alcohol and HX	0.32	11	49

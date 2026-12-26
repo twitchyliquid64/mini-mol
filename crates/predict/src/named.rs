@@ -1298,6 +1298,17 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("DIAD", "CC(C)OC(=O)N=NC(=O)OC(C)C"),
     ])
     .conditions("THF, 0 °C to rt"),
+    NamedReaction::new(
+        "acid chloride formation",
+        concat!(
+            acid!(),
+            ".[Cl:4][$([SX3](=O)Cl),$(C(=O)C(=O)Cl),PX3,PX4,PX5:5]\
+             >>[C:1](=[O:2])[Cl:4].[O:8][*:5]"
+        ),
+        RateModel::Unscored,
+    )
+    .listed(0.83)
+    .conditions("CH2Cl2 or neat, rt to reflux"),
 ];
 
 #[cfg(test)]

@@ -92,7 +92,7 @@ More right claims with no loss of precision. The start is 1026 right of
       hydrochloride (about 6 rows).
 - [ ] 7. Cleavage of a methoxymethyl (MOM) or tetrahydropyranyl (THP)
       ether by an acid (about 5 rows).
-- [ ] 8. Acid chloride from a carboxylic acid and thionyl chloride or
+- [x] 8. Acid chloride from a carboxylic acid and thionyl chloride or
       oxalyl chloride (4 rows). It must not take claims from the amide
       coupling, which accepts the same reagents.
 - [ ] 9. Sulfonate ester from an alcohol and a sulfonyl chloride (4

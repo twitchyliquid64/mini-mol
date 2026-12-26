@@ -1,8 +1,8 @@
 # The claims on uspto_heldout.tsv: 4000 rows, 3998 read. MM_BLESS=1 writes this file.
 # Change it only in a commit that changes the predictions, and give
 # the reason in the commit message.
-none 2647
-right 1069
+none 2623
+right 1091
 first_step 17
-wrong 265
-precision 0.804
+wrong 267
+precision 0.806

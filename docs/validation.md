@@ -1071,3 +1071,9 @@ precision.
   phenol, and the
   listed fraction is 0.92 (89 of 95).
   - `uspto_heldout.tsv`: 1064, 1328, 0.8012 → 1086, 1351, 0.8038.
+- **Acid chloride formation** (2026-12-25). A new rule. The chlorine comes from a
+  molecule of the flask: thionyl chloride, oxalyl chloride or a chloride of
+  phosphorus. The amide coupling keeps its claims, because it has these
+  reagents only as reagents. `uspto_fit.tsv`: 80 rows, and the
+  listed fraction is 0.83 (80 of 96).
+  - `uspto_heldout.tsv`: 1086, 1351, 0.8038 → 1108, 1375, 0.8058.
