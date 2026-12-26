@@ -88,16 +88,16 @@ More right claims with no loss of precision. The start is 1026 right of
 
 - [x] 5. Mitsunobu reaction. It needs a phosphine and an
       azodicarboxylate, and it inverts the carbon (about 6 rows).
-- [ ] 6. Cleavage of an aryl methyl ether by BBr₃, AlCl₃ or pyridine
+- [x] 6. Cleavage of an aryl methyl ether by BBr₃, AlCl₃ or pyridine
       hydrochloride (about 6 rows).
-- [ ] 7. Cleavage of a methoxymethyl (MOM) or tetrahydropyranyl (THP)
+- [x] 7. Cleavage of a methoxymethyl (MOM) or tetrahydropyranyl (THP)
       ether by an acid (about 5 rows).
 - [x] 8. Acid chloride from a carboxylic acid and thionyl chloride or
       oxalyl chloride (4 rows). It must not take claims from the amide
       coupling, which accepts the same reagents.
 - [x] 9. Sulfonate ester from an alcohol and a sulfonyl chloride (4
       rows).
-- [ ] 10. Heck reaction (4 rows).
+- [x] 10. Heck reaction (4 rows).
 - [x] 11. Knoevenagel condensation (about 4 rows).
 - [x] 12. Wittig reaction and Horner–Wadsworth–Emmons reaction (4 rows).
 

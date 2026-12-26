@@ -1100,3 +1100,16 @@ precision.
   base. `uspto_fit.tsv`: 20 rows, and the
   listed fraction is 0.83 (18 of 21).
   - `uspto_heldout.tsv`: 1155, 1426, 0.8100 → 1160, 1431, 0.8106.
+- **Aryl methyl ether cleavage, not kept** (2026-12-25). `uspto_fit.tsv`: 79
+  first products with BBr₃, BCl₃, AlCl₃ or HBr, the listed fraction 0.81, and
+  61 right of 70 claims. On the rows of `uspto_heldout.tsv` that the template
+  matches, the rule has 14 right of 20 claims, and there is no claim without
+  it. The precision would decrease, so the gate fails. A narrower pattern with
+  no oxygen on the ortho carbon has 58 right of 67 claims on `uspto_fit.tsv`,
+  which is not better, so it was not measured on the held-out file.
+- **MOM or THP ether cleavage, not kept** (2026-12-25). `uspto_fit.tsv`: 19
+  rows for MOM and 20 for THP. The listed fraction is 0.34 to 0.43 for four
+  versions of the rule, so the rule makes no claim. The acid of a
+  record is often the work-up of another reaction.
+- **Heck reaction, skipped** (2026-12-25). `uspto_fit.tsv`: 15 rows, and 16
+  rows with a wider alkene. A new rule needs 20.
