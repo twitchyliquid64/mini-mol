@@ -921,3 +921,14 @@ in `crates/predict/tests/fit.rs`.
   | straightforward syntheses | 0.7 | 1165 | 964 | 0.827 |
   | straightforward syntheses | 0.8 | 662 | 573 | 0.866 |
   | straightforward syntheses | 0.9 | 87 | 78 | 0.897 |
+- **The claim policy with the probability** (2026-12-25). The user chose
+  the smallest probability 0.7 from the table above. `Predicted::claim`
+  needs a share of 0.6 and a probability of 0.7 (`Probability::LEAST_CLAIM`).
+  A template rule with no probability gives no claim: such rules had 9
+  right and 10 wrong claims on the held-out file. A generator rule needs
+  only the share. The patent files have no claim of a generator rule. The
+  counts are none, right, first step, wrong and precision.
+  - `uspto_heldout.tsv`: 2609, 1050, 26, 313, 0.775 → 2710, 1009, 17,
+    262, 0.797.
+  - `uspto_unselected.tsv`: 650, 273, 8, 69, 0.803 → 674, 263, 6, 57,
+    0.825.

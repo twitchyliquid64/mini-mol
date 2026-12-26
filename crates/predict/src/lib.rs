@@ -32,7 +32,8 @@
 //! reaction occurs.
 //!
 //! [`Predicted::claim`] returns the first product only if its share is at
-//! least [`Share::AMBIGUOUS`]. A flask with two products of nearly equal
+//! least [`Share::AMBIGUOUS`] and its probability is at least
+//! [`Probability::LEAST_CLAIM`]. A flask with two products of nearly equal
 //! share gives no claim: no prediction is better than a wrong one. The
 //! precision of the claims on a held-out sample of USPTO reactions is in
 //! `docs/validation.md`.

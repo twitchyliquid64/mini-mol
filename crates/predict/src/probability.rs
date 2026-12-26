@@ -31,6 +31,18 @@ impl Probability {
     /// ```
     pub const MEAN_LISTED: Probability = Probability(0.78);
 
+    /// The smallest probability of a claim
+    /// ([`Predicted::claim`](crate::Predicted::claim)). On the held-out
+    /// reactions of the patents, it removes as many wrong claims as right
+    /// ones. A larger value removes many more right claims than wrong ones.
+    ///
+    /// ```
+    /// use mm_predict::Probability;
+    ///
+    /// assert_eq!(Probability::LEAST_CLAIM.value(), 0.7);
+    /// ```
+    pub const LEAST_CLAIM: Probability = Probability(0.7);
+
     /// Returns the probability `value`, or `None` if `value` is not from 0
     /// to 1. NaN is not from 0 to 1.
     ///

@@ -854,11 +854,12 @@ fn the_tradeoff_of_precision_and_claims() {
 }
 
 /// The smallest probabilities of a claim for the table of
-/// [`the_tradeoff_of_the_probability_and_claims`].
-const PROBABILITY_THRESHOLDS: [f64; 3] = [0.7, 0.8, 0.9];
+/// [`the_tradeoff_of_the_probability_and_claims`], above
+/// `Probability::LEAST_CLAIM`.
+const PROBABILITY_THRESHOLDS: [f64; 2] = [0.8, 0.9];
 
 /// Prints the claims, the right claims and the precision on [`HELDOUT`] for
-/// the current policy, and for the policies that also need a smallest
+/// the current policy, and for the policies that need a larger
 /// probability of the first product. A product with no probability makes no
 /// claim under these policies.
 #[test]
@@ -887,7 +888,7 @@ fn the_tradeoff_of_the_probability_and_claims() {
                     })
                     .map(|(_, claim)| claim)
                     .collect();
-                let name = least.map_or("any".to_owned(), |least| format!("at least {least}"));
+                let name = least.map_or("current".to_owned(), |least| format!("at least {least}"));
                 println!("{}", tradeoff_line(&name, &kept, 0.0));
             });
     };

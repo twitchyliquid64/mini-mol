@@ -106,8 +106,6 @@ The rule for a change to the rules: it must raise the right claims of
   these predictions are one of two sites of one rule, and a rate for each
   rule does not change the order of two sites. The calibration gate
   failed in the bin from 0.2 to 0.4.
-- `Predicted::claim` does not use the probability. `docs/validation.md`
-  has the precision for three smallest probabilities. The user decides.
 - No rule proposes a protecting group. A step with a competing site is
   only costly.
 - Stereoselectivity (facial selectivity, E against Z) is not predicted.

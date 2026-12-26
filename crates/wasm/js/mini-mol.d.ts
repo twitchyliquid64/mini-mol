@@ -761,6 +761,12 @@ export interface Predicted {
    * no claim.
    */
   ambiguous: { share: number; products: { rule: string; smiles: string | null }[] } | null;
+  /**
+   * Whether the model claims the first prediction that forms a product: its
+   * share is at least 0.6 and its probability at least 0.7. A product of an
+   * inorganic reaction needs only the share.
+   */
+  claimed: boolean;
   /** Whether there are more than 20 predictions. Only the first 20 are listed. */
   truncated: boolean;
   /**

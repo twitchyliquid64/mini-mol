@@ -151,6 +151,8 @@ fn ambiguity(predicted: &mm_predict::Predicted) -> Json {
 /// `ambiguous` is `null`, or, if the first product has a share below
 /// [`Share::AMBIGUOUS`], its `share` and the first two `products`, each
 /// with its `rule` and `smiles`.
+/// `claimed` is `true` if the model claims the first product
+/// ([`mm_predict::Predicted::claim`]).
 /// `unmet` lists each rule that matches the molecules but needs a reagent
 /// or a condition that the flask does not have: its `rule`, its `needs` as
 /// text, the names of the missing `conditions`, and `asReagents`, the
@@ -223,6 +225,7 @@ pub fn prediction(
         ),
         ("truncated", (predictions.len() > MAX_PREDICTIONS).into()),
         ("ambiguous", ambiguity(&predicted)),
+        ("claimed", predicted.claim().is_some().into()),
         (
             "unmet",
             Json::array(predicted.unmet.iter().map(|unmet| {
@@ -407,6 +410,9 @@ mod tests {
         // The proton transfer is an equilibrium.
         assert!(report.contains(r#""probability":null"#), "{report}");
         assert!(report.contains(r#""unlisted":0.12"#), "{report}");
+        assert!(report.contains(r#""claimed":true"#), "{report}");
+        let low = prediction("CC(C)=C\nCl", "", &[], share(0.0)).to_string();
+        assert!(low.contains(r#""ambiguous":null,"claimed":false"#), "{low}");
     }
 
     #[test]

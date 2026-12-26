@@ -1078,7 +1078,7 @@ let reduction = predicted.unmet.iter().find(|unmet| unmet.rule == "carbonyl redu
 assert_eq!(reduction.as_reagents, [1]);
 ```
 
-`Predicted::claim` gives the first product only if its share is at least `Share::AMBIGUOUS` (0.6). An uncertain flask gives no claim, because no prediction is better than a wrong one. The CLI then prints "ambiguous, so no claim". On 4000 USPTO reactions that were not used to write the rules (`crates/predict/tests/data/uspto_heldout.tsv`), the rules make a claim for 1389 reactions, and 1076 of these claims are right (precision 0.775). `Predicted::probability` gives the probability that a product is the recorded product of a patent reaction, and `Competition::unlisted` gives the probability of a product that no rule lists. The two are not yields. `docs/validation.md` records each measurement and each change that was rejected because it lowered the precision.
+`Predicted::claim` gives the first product only if its share is at least `Share::AMBIGUOUS` (0.6) and its probability at least `Probability::LEAST_CLAIM` (0.7). An inorganic reaction needs only the share. An uncertain flask gives no claim, because no prediction is better than a wrong one. The CLI then prints the reason, such as "ambiguous, so no claim". On 4000 USPTO reactions that were not used to write the rules (`crates/predict/tests/data/uspto_heldout.tsv`), the rules make a claim for 1288 reactions, and 1026 of these claims are right (precision 0.797). `Predicted::probability` gives the probability that a product is the recorded product of a patent reaction, and `Competition::unlisted` gives the probability of a product that no rule lists. The two are not yields. `docs/validation.md` records each measurement and each change that was rejected because it lowered the precision.
 
 ```rust
 use mm_predict::{Flask, PredictOptions, RuleSet, predict};
@@ -1566,6 +1566,7 @@ const predicted = mm.predict(["NCC(C)N", "CC(=O)O"], { reagents: ["CCN=C=NCCCN(C
 predicted.predictions[0].rule;   // "amide coupling"
 predicted.predictions[0].share;  // 0.858...
 predicted.predictions[0].probability;  // 0.755..., the probability on patent reactions, not a yield
+predicted.claimed;                     // true: the share is at least 0.6 and the probability at least 0.7
 predicted.competitions[0].unlisted;    // 0.12: the probability of a product that no rule lists
 predicted.predictions[0].terms;  // [{ factor: "nucleophile", value: -0.90... }, { factor: "steric hindrance", value: 0 }]
 

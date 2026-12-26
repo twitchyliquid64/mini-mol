@@ -316,7 +316,7 @@ impl Predicted {
 
     /// Returns the first prediction that is not an equilibrium
     /// ([`Prediction::is_equilibrium`]), or `None` if each prediction is an
-    /// equilibrium. [`Predicted::claim`] also needs a large enough share.
+    /// equilibrium. [`Predicted::claim`] also needs a large enough share and probability.
     ///
     /// ```
     /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
@@ -390,8 +390,15 @@ impl Predicted {
 
     /// Returns the product that the model claims for the flask: the first
     /// product ([`Predicted::first_product`]) if its share is at least
-    /// [`Share::AMBIGUOUS`], or `None`. An ambiguous flask makes no claim,
-    /// because a missed reaction is better than a wrong one.
+    /// [`Share::AMBIGUOUS`] and its probability
+    /// ([`Predicted::probability`]) is at least
+    /// [`Probability::LEAST_CLAIM`], or `None`. An uncertain flask makes no
+    /// claim, because a missed reaction is better than a wrong one.
+    ///
+    /// A product of a template rule with no probability is not claimed. A
+    /// product of a generator rule needs only the share: patents seldom
+    /// record such a reaction, and its rule uses measured potentials,
+    /// solubilities or pKa values.
     ///
     /// ```
     /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
@@ -407,6 +414,12 @@ impl Predicted {
     pub fn claim(&self) -> Option<&Prediction> {
         self.first_product()
             .filter(|first| first.share >= Share::AMBIGUOUS)
+            .filter(|first| match first.equation {
+                Equation::Balanced => true,
+                Equation::Partial => self
+                    .probability(first)
+                    .is_some_and(|probability| probability >= Probability::LEAST_CLAIM),
+            })
     }
 }
 

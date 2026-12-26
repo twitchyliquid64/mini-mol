@@ -5,7 +5,7 @@ mod common;
 
 use common::{canonical, conditions, molecules, rows};
 use mm_predict::{
-    Condition, Flask, PredictOptions, Predicted, Prediction, RuleSet, Share, predict,
+    Condition, Flask, PredictOptions, Predicted, Prediction, Probability, RuleSet, Share, predict,
 };
 
 /// Returns the result of `predict` for the molecules `inputs` with the
@@ -274,4 +274,22 @@ fn a_generator_rule_has_no_probability() {
     assert_eq!(found.competitions[0].listed, None);
     assert_eq!(found.competitions[0].unlisted(), None);
     assert_eq!(found.probability(&found.predictions[0]), None);
+}
+
+#[test]
+fn a_product_with_a_low_probability_is_not_claimed() {
+    // The only outcome is the addition of HCl, with a share of 1 and a low
+    // listed probability.
+    let found = run("CC(C)=C Cl", &[]);
+    let first = found.first_product().unwrap();
+    assert_eq!(first.rule, "addition of HCl");
+    assert!(first.share >= Share::AMBIGUOUS);
+    assert!(found.probability(first).unwrap() < Probability::LEAST_CLAIM);
+    assert!(found.claim().is_none());
+}
+
+#[test]
+fn a_product_of_a_generator_rule_is_claimed_with_no_probability() {
+    let found = run("[Zn] Cl", &[]);
+    assert_eq!(found.claim().unwrap().rule, "metal and acid");
 }

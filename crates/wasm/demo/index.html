@@ -2744,6 +2744,8 @@ const predictPart = (() => {
     if (r.ambiguous) {
       const named = r.ambiguous.products.map((product) => `${product.smiles} (${product.rule})`).join(" or ");
       $("predict-count").textContent += ` Ambiguous: the first product has a share of ${(100 * r.ambiguous.share).toFixed(0)}%, below 60%, so no product is claimed: ${named}.`;
+    } else if (!r.claimed && r.predictions.some((prediction) => !prediction.equilibrium)) {
+      $("predict-count").textContent += " No product is claimed: the first product has a probability below 70%, or its rule has too few patent reactions.";
     }
     const asPercent = (value) => `${(100 * value).toFixed(value < 0.1 ? 1 : 0)}%`;
     const card = (prediction) => {

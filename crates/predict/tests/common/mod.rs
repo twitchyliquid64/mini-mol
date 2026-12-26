@@ -196,12 +196,13 @@ pub fn unselected(table: &str) -> (Vec<Unselected<'_>>, usize) {
 }
 
 /// The claim of a flask ([`Predicted::claim`](mm_predict::Predicted::claim)):
-/// its first prediction that is not an equilibrium, if the flask is not
-/// ambiguous, compared with the recorded product.
+/// its first prediction that is not an equilibrium, if its share and its
+/// probability are large enough, compared with the recorded product.
 #[derive(Debug, Clone)]
 pub enum Claim {
     /// The flask has no prediction, only equilibria, or a first product
-    /// with a share below `Share::AMBIGUOUS`.
+    /// with a share below `Share::AMBIGUOUS` or a probability below
+    /// `Probability::LEAST_CLAIM`.
     None,
     /// The first product is the recorded product.
     Right(Prediction),
@@ -227,7 +228,7 @@ impl Claim {
 }
 
 /// Returns the claim of the flask of `row`. An equilibrium and an
-/// ambiguous flask make no claim.
+/// uncertain first product make no claim.
 pub fn classify(row: &Unselected<'_>, rules: &RuleSet) -> Claim {
     let flask = Flask::new(&row.molecules, &row.reagents);
     let first = predict(&flask, rules, PredictOptions::default())
