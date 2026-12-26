@@ -1277,6 +1277,27 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Addition { carbon: 1 },
     )
     .conditions("CH2Cl2, 40 °C"),
+    // The phosphine takes the oxygen of the alcohol, and the azodicarboxylate
+    // takes the hydrogens. The anion of the acid attacks the carbon of the
+    // alcohol (SN2) and inverts it. A tertiary alcohol does not react.
+    NamedReaction::new(
+        "Mitsunobu reaction",
+        "[CX4;H1,H2,H3:1][OX2H1:3].\
+         [$([OX2H1]c),$([OX2H1]C=O),$([NX3H1](C=O)C=O),$([NX3H1]S(=O)=O),$([nH]):2]\
+         >>[C:1]-[*:2].[O:3]",
+        RateModel::Unscored,
+    )
+    .listed(0.92)
+    .needs(&[
+        Need::Reductant(ReductantKind::OxygenAcceptor),
+        Need::Azodicarboxylate,
+    ])
+    .centres(&[(1, CentreChange::Inverted)])
+    .reagents(&[
+        Reagent::drawn("PPh3", pph3!()),
+        Reagent::drawn("DIAD", "CC(C)OC(=O)N=NC(=O)OC(C)C"),
+    ])
+    .conditions("THF, 0 °C to rt"),
 ];
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 # The coverage of uspto_unselected.tsv. MM_BLESS=1 writes this file.
 read 1000
-covered 418
-predicted 309
-first 299
-first_with_usual_reagents 401
-first_three_with_usual_reagents 416
+covered 426
+predicted 313
+first 303
+first_with_usual_reagents 409
+first_three_with_usual_reagents 424

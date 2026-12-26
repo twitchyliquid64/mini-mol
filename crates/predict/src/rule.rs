@@ -690,6 +690,8 @@ pub enum Need {
     CouplingAgent,
     /// A radical initiator, such as AIBN or benzoyl peroxide.
     RadicalInitiator,
+    /// An ester or an amide of azodicarboxylic acid, such as DEAD or DIAD.
+    Azodicarboxylate,
     /// A catalyst with this metal.
     MetalCatalyst(CatalystMetal),
 }
@@ -723,6 +725,7 @@ impl fmt::Display for Need {
             Need::LewisAcid => write!(f, "a Lewis acid"),
             Need::CouplingAgent => write!(f, "a coupling agent"),
             Need::RadicalInitiator => write!(f, "a radical initiator"),
+            Need::Azodicarboxylate => write!(f, "an azodicarboxylate"),
             Need::MetalCatalyst(metal) => write!(f, "a {} catalyst", metal.name()),
         }
     }
@@ -752,6 +755,7 @@ impl Need {
             (Need::LewisAcid, ReagentRole::LewisAcid)
             | (Need::Hydroxide, ReagentRole::Hydroxide)
             | (Need::RadicalInitiator, ReagentRole::RadicalInitiator)
+            | (Need::Azodicarboxylate, ReagentRole::Azodicarboxylate)
             | (Need::CouplingAgent, ReagentRole::CouplingAgent | ReagentRole::Deoxyhalogenation) => {
                 true
             }

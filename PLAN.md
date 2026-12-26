@@ -86,7 +86,7 @@ More right claims with no loss of precision. The start is 1026 right of
 
 ### Steps: new rules
 
-- [ ] 5. Mitsunobu reaction. It needs a phosphine and an
+- [x] 5. Mitsunobu reaction. It needs a phosphine and an
       azodicarboxylate, and it inverts the carbon (about 6 rows).
 - [ ] 6. Cleavage of an aryl methyl ether by BBr₃, AlCl₃ or pyridine
       hydrochloride (about 6 rows).

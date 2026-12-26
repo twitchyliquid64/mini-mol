@@ -1064,3 +1064,10 @@ precision.
     alkoxy group alone has 9 of 14). Benzylic: a methyl group (33 of 35; a
     CH₂ has 1 of 6). `uspto_heldout.tsv`: 1064, 1328, 0.8012. This version
     is kept.
+- **Mitsunobu reaction** (2026-12-25). A new rule. The acid is a phenol, a carboxylic
+  acid, an imide, an NH sulfonamide or the NH of an azole. The rule needs a
+  phosphine and the new role `Azodicarboxylate`, and it inverts the carbon.
+  A tertiary alcohol is not in the pattern. `uspto_fit.tsv`: 93 rows with a
+  phenol, and the
+  listed fraction is 0.92 (89 of 95).
+  - `uspto_heldout.tsv`: 1064, 1328, 0.8012 → 1086, 1351, 0.8038.

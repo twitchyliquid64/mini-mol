@@ -90,6 +90,7 @@ fn role_json(role: ReagentRole) -> Json {
         ReagentRole::LewisAcid
         | ReagentRole::HalogenSource
         | ReagentRole::RadicalInitiator
+        | ReagentRole::Azodicarboxylate
         | ReagentRole::Deoxyhalogenation
         | ReagentRole::Hydroxide
         | ReagentRole::CouplingAgent => {}

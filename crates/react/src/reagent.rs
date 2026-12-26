@@ -240,6 +240,9 @@ pub enum ReagentRole {
     /// alcohol replaces it: a carbodiimide (DCC, EDC), a uronium or
     /// phosphonium salt (HATU, HBTU, PyBOP), or CDI.
     CouplingAgent,
+    /// Takes two hydrogen atoms in a Mitsunobu reaction: an ester or an
+    /// amide of azodicarboxylic acid (DEAD, DIAD, ADDP).
+    Azodicarboxylate,
     /// Catalyses a cross-coupling or a cycloaddition with this metal.
     MetalCatalyst(CatalystMetal),
 }
@@ -261,6 +264,7 @@ impl ReagentRole {
             ReagentRole::Deoxyhalogenation => "deoxyhalogenation",
             ReagentRole::Hydroxide => "hydroxide",
             ReagentRole::CouplingAgent => "coupling agent",
+            ReagentRole::Azodicarboxylate => "azodicarboxylate",
             ReagentRole::MetalCatalyst(_) => "metal catalyst",
         }
     }
@@ -507,6 +511,10 @@ impl Reagent {
 /// - a hydrogenation reductant ([`ReductantKind::Hydrogenation`]) if the
 ///   reagent without its spectator ions is palladium, platinum, nickel or
 ///   rhodium, as the metal or with oxygen only (Pd/C, PtO₂, Pd(OH)₂);
+/// - an oxygen acceptor ([`ReductantKind::OxygenAcceptor`]) if the reagent
+///   has a phosphorus with bonds to three carbons only (a phosphine);
+/// - an azodicarboxylate if the reagent has the group `O=C–N=N–C=O` with an
+///   oxygen or a nitrogen on each carbon (DEAD, DIAD, ADDP);
 /// - a metal catalyst for each atom of palladium or copper in the reagent.
 ///   The ligands and the oxidation state are not checked.
 ///
@@ -550,6 +558,8 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
         .into_iter()
         .chain(hydroxide(&rest))
         .chain(hydrogenation_catalyst(&rest))
+        .chain(phosphine(&rest))
+        .chain(azodicarboxylate(&rest))
         .chain(metal_catalysts(molecule))
         .filter(|role| !roles.contains(role))
         .collect();
@@ -635,12 +645,36 @@ fn hydrogenation_catalyst(molecule: &CheckedMolecule) -> Option<ReagentRole> {
         .then_some(ReagentRole::Reductant(ReductantKind::Hydrogenation))
 }
 
+/// The pattern of a phosphine: a phosphorus with bonds to three carbons.
+const PHOSPHINE: &str = "[PX3]([#6])([#6])[#6]";
+
+/// Returns [`ReagentRole::Reductant`] of the kind
+/// [`ReductantKind::OxygenAcceptor`] if `molecule` has a phosphine.
+fn phosphine(molecule: &CheckedMolecule) -> Option<ReagentRole> {
+    static QUERY: LazyLock<Query> =
+        LazyLock::new(|| smarts::parse(PHOSPHINE).expect("the pattern is valid SMARTS"));
+    QUERY
+        .has_match(&Target::new(molecule))
+        .then_some(ReagentRole::Reductant(ReductantKind::OxygenAcceptor))
+}
+
+/// Returns [`ReagentRole::Azodicarboxylate`] if `molecule` has the N=N of an
+/// ester or an amide of azodicarboxylic acid.
+fn azodicarboxylate(molecule: &CheckedMolecule) -> Option<ReagentRole> {
+    static QUERY: LazyLock<Query> = LazyLock::new(|| {
+        smarts::parse("O=C([O,N])N=NC(=O)[O,N]").expect("the pattern is valid SMARTS")
+    });
+    QUERY
+        .has_match(&Target::new(molecule))
+        .then_some(ReagentRole::Azodicarboxylate)
+}
+
 /// The patterns of a ligand of a palladium(0) complex for a
 /// cross-coupling: a phosphine, its phosphonium salt, and
 /// dibenzylideneacetone (dba).
 static PALLADIUM_LIGANDS: LazyLock<Vec<Query>> = LazyLock::new(|| {
     [
-        "[PX3]([#6])([#6])[#6]",
+        PHOSPHINE,
         "[PX4+;H1]([#6])([#6])[#6]",
         "O=C(C=Cc1ccccc1)C=Cc1ccccc1",
     ]

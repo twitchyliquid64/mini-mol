@@ -272,6 +272,7 @@ fn role_text(role: ReagentRole) -> String {
         ReagentRole::LewisAcid
         | ReagentRole::HalogenSource
         | ReagentRole::RadicalInitiator
+        | ReagentRole::Azodicarboxylate
         | ReagentRole::Deoxyhalogenation
         | ReagentRole::Hydroxide
         | ReagentRole::CouplingAgent => Vec::new(),

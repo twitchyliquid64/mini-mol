@@ -2,8 +2,8 @@
 
 use mm_parse::smiles;
 use mm_react::{
-    CatalystMetal, Conditions, Hardness, KnownReagent, Reagent, ReagentRole, SolventClass,
-    Strength, Temperature, reagent, solvent_class,
+    CatalystMetal, Conditions, Hardness, KnownReagent, Reagent, ReagentRole, ReductantKind,
+    SolventClass, Strength, Temperature, reagent, solvent_class,
 };
 
 use ReagentRole::{Base, BronstedAcid, Nucleophile};
@@ -370,4 +370,34 @@ fn only_a_reagent_with_a_hydroxide_ion_is_hydroxide() {
     ]
     .into_iter()
     .for_each(|input| assert!(!is_hydroxide(input), "{input}"));
+}
+
+#[test]
+fn a_phosphine_accepts_oxygen_and_a_phosphonium_salt_does_not() {
+    let acceptor = ReagentRole::Reductant(ReductantKind::OxygenAcceptor);
+    assert!(of("CCCCP(CCCC)CCCC").roles().contains(&acceptor));
+    assert!(
+        of("P(c1ccccc1)(c1ccccc1)c1ccccc1")
+            .roles()
+            .contains(&acceptor)
+    );
+    assert!(
+        !of("C[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-]")
+            .roles()
+            .contains(&acceptor)
+    );
+    assert!(
+        !of("O=P(c1ccccc1)(c1ccccc1)c1ccccc1")
+            .roles()
+            .contains(&acceptor)
+    );
+}
+
+#[test]
+fn an_azodicarboxylate_is_an_ester_or_an_amide_of_the_acid() {
+    let role = ReagentRole::Azodicarboxylate;
+    assert!(of("CCOC(=O)/N=N/C(=O)OCC").roles().contains(&role));
+    assert!(of("O=C(N=NC(=O)N1CCCCC1)N1CCCCC1").roles().contains(&role));
+    // AIBN is also an azo compound.
+    assert!(!of("CC(C)(C#N)N=NC(C)(C)C#N").roles().contains(&role));
 }

@@ -18,6 +18,7 @@ use mm_predict::{
     Flask, Kinetics, NAMED_REACTIONS, NamedReaction, PredictOptions, Probability, Rule, RuleSet,
     Share, predict,
 };
+use mm_react::{Conditions, ReagentRole, reagent};
 use mm_rxn::Transform;
 
 const UNSELECTED: &str = include_str!("data/uspto_unselected.tsv");
@@ -506,11 +507,22 @@ fn assert_block(changed: Block, now: &str) {
 /// with few rows towards the mean.
 const PRIOR_ROWS: f64 = 10.0;
 
-/// Returns the rule of the first product of `row`, and whether the
-/// predictions list the recorded product: a product in the competition of
-/// the first product has it, or the first product is a first step. Returns
-/// `None` if the flask has no product.
-fn listed(row: &Unselected<'_>) -> Option<(&'static str, bool)> {
+/// The first product of a row, compared with the recorded product.
+struct First {
+    rule: &'static str,
+    share: f64,
+    /// Whether the predictions list the recorded product: a product in the
+    /// competition of the first product has it, or the first product is a
+    /// first step.
+    is_listed: bool,
+    /// Whether the first product has the recorded product, or is a first
+    /// step.
+    is_right: bool,
+}
+
+/// Returns the first product of `row`, or `None` if the flask has no
+/// product.
+fn first_of(row: &Unselected<'_>) -> Option<First> {
     let rules = RuleSet::standard();
     let flask = Flask::new(&row.molecules, &row.reagents);
     let options = PredictOptions {
@@ -518,34 +530,42 @@ fn listed(row: &Unselected<'_>) -> Option<(&'static str, bool)> {
     };
     let predicted = predict(&flask, rules, options);
     let first = predicted.first_product()?;
-    let is_listed = predicted
+    let is_product = first.has_product(&row.product);
+    let is_other = predicted
         .products()
         .filter(|product| product.competition == first.competition)
-        .any(|product| product.has_product(&row.product))
-        || is_first_step(row, first, rules);
-    Some((first.rule, is_listed))
+        .any(|product| product.has_product(&row.product));
+    let is_step = !is_other && is_first_step(row, first, rules);
+    Some(First {
+        rule: first.rule,
+        share: first.share.value(),
+        is_listed: is_other || is_step,
+        is_right: is_product || is_step,
+    })
 }
 
 /// The number of listed rows and the number of rows of each rule.
 type ListedCounts = BTreeMap<&'static str, (usize, usize)>;
 
-/// Returns the counts of the rules of the first products of `rows`.
-fn listed_counts(rows: &[Unselected<'_>]) -> ListedCounts {
-    map_rows(rows, listed).into_iter().flatten().fold(
-        BTreeMap::new(),
-        |mut counts, (rule, is_listed)| {
-            let (k, n): &mut (usize, usize) = counts.entry(rule).or_default();
-            *k += usize::from(is_listed);
-            *n += 1;
-            counts
-        },
-    )
+/// Returns the counts of the rules of `found`.
+fn listed_counts(found: &[First]) -> ListedCounts {
+    found.iter().fold(BTreeMap::new(), |mut counts, first| {
+        let (k, n): &mut (usize, usize) = counts.entry(first.rule).or_default();
+        *k += usize::from(first.is_listed);
+        *n += 1;
+        counts
+    })
+}
+
+/// Returns the listed fraction `(k + 10·mean) / (n + 10)` of a rule.
+fn listed_value((k, n): (usize, usize), mean: f64) -> f64 {
+    (k as f64 + PRIOR_ROWS * mean) / (n as f64 + PRIOR_ROWS)
 }
 
 /// Returns the line of `rule` in the listed block of `uspto_fit.txt`: the
 /// rule, `(k + 10·mean) / (n + 10)`, `k` and `n`.
 fn listed_line(rule: &str, (k, n): (usize, usize), mean: f64) -> String {
-    let value = (k as f64 + PRIOR_ROWS * mean) / (n as f64 + PRIOR_ROWS);
+    let value = listed_value((k, n), mean);
     format!("{rule}\t{value:.2}\t{k}\t{n}")
 }
 
@@ -559,7 +579,8 @@ fn listed_line(rule: &str, (k, n): (usize, usize), mean: f64) -> String {
 fn the_listed_fraction_of_the_rules() {
     let table = fit_table();
     let (rows, _) = unselected(&table);
-    let counts = listed_counts(&rows);
+    let found: Vec<First> = map_rows(&rows, first_of).into_iter().flatten().collect();
+    let counts = listed_counts(&found);
     let (k, n) = counts
         .values()
         .fold((0, 0), |(k, n), (more_k, more_n)| (k + more_k, n + more_n));
@@ -580,18 +601,26 @@ fn the_listed_fraction_of_the_rules() {
     assert_block(Block::Listed, &text);
 }
 
-/// Returns `true` if the forward template of the rule `name` gives an
-/// outcome from the molecules of `row`.
+/// Returns `true` if the reagents of `row` meet the needs of the rule `name`
+/// and its forward template gives an outcome from the molecules of `row`. The
+/// rule gives no prediction of another row.
 fn matches(row: &Unselected<'_>, name: &str) -> bool {
-    let molecules: Vec<_> = row.molecules.iter().collect();
-    RuleSet::standard()
+    let template = RuleSet::standard()
         .by_name(name)
         .and_then(Rule::as_template)
-        .unwrap_or_else(|| panic!("no template rule {name}"))
-        .forward()
-        .run_unordered(&molecules)
-        .next()
-        .is_some()
+        .unwrap_or_else(|| panic!("no template rule {name}"));
+    let roles: Vec<ReagentRole> = row
+        .reagents
+        .iter()
+        .flat_map(|molecule| reagent(molecule).roles().to_vec())
+        .collect();
+    let molecules: Vec<_> = row.molecules.iter().collect();
+    template.requires().met_by(&roles, &Conditions::default())
+        && template
+            .forward()
+            .run_unordered(&molecules)
+            .next()
+            .is_some()
 }
 
 /// Returns the names of the rules of the environment variable `MM_RULES`,
@@ -647,31 +676,31 @@ fn the_effect_of_some_rules_on_the_held_out_sample() {
 /// other row has a first product of the rule. The mean is the value of
 /// `uspto_fit.txt`. Use it to give a new rule its value before the fractions of
 /// all the rules are calculated again. Each line also has the number of right
-/// claims (with the first steps) and the number of claims of the rule. A rule
-/// with no listed fraction has no claim.
+/// claims (with the first steps) and the number of claims of the rule, if it
+/// has the listed fraction of the line.
 #[test]
 #[ignore = "prints the listed fraction of the rules of MM_RULES"]
 fn the_listed_fraction_of_some_rules() {
     let names = named_rules();
     let table = fit_table();
     let rows = matched_rows(&table, &names);
-    let counts = listed_counts(&rows);
-    let claims = classify_all(&rows, RuleSet::standard());
+    let found: Vec<First> = map_rows(&rows, first_of).into_iter().flatten().collect();
+    let counts = listed_counts(&found);
     let mean = Probability::MEAN_LISTED.value();
     names.iter().for_each(|name| {
-        let found = counts.get(name.as_str()).copied().unwrap_or_default();
-        let of_rule = || {
-            claims
-                .iter()
-                .filter(|claim| claim.prediction().is_some_and(|first| first.rule == *name))
-        };
-        let right = of_rule()
-            .filter(|claim| !matches!(claim, Claim::Wrong(_)))
-            .count();
+        let count = counts.get(name.as_str()).copied().unwrap_or_default();
+        let listed = listed_value(count, mean);
+        let claims: Vec<&First> = found
+            .iter()
+            .filter(|first| first.rule == name)
+            .filter(|first| first.share >= Share::AMBIGUOUS.value())
+            .filter(|first| listed * first.share >= Probability::LEAST_CLAIM.value())
+            .collect();
+        let right = claims.iter().filter(|first| first.is_right).count();
         println!(
             "{}\t{right} of {} claims",
-            listed_line(name, found, mean),
-            of_rule().count()
+            listed_line(name, count, mean),
+            claims.len()
         );
     });
 }
