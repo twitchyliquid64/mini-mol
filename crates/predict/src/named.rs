@@ -670,17 +670,20 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "CC(=O)O[BH-](OC(C)=O)OC(C)=O.[Na+]",
     )])
     .conditions("DCE, rt"),
+    // The carbon of the leaving group is a CH2 or a CH, because a tertiary
+    // carbon gives the alkene.
     NamedReaction::new(
         "Williamson ether synthesis",
         concat!(
-            "[c:1][OX2H1:2].[CH2;!$(C=*):3]",
+            "[c:1][OX2H1:2].[CX4;H1,H2;!$(C([Cl,Br,I])[Cl,Br,I]):3]",
             leaving!(4),
             ">>[c:1][O:2][C:3].[*:4]"
         ),
         RateModel::Nucleophile { nucleophile: 2 },
     )
     .fitted_rate(7.67)
-    .listed(0.86)
+    .listed(0.85)
+    .centres(&[(3, CentreChange::Inverted)])
     .retro("[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br")
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])

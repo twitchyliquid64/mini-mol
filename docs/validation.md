@@ -1033,3 +1033,10 @@ precision.
   - An alkyl sulfoxide or sulfone, with the term: 1037, 1300, 0.7977.
     With no term: 1037, 1299, 0.7983. This version is kept. The
     methylthio group is not in the rule.
+- **Williamson ether synthesis with a secondary halide** (2026-12-25).
+  `uspto_fit.tsv`: 30 rows. The carbon of the leaving group can be a CH₂
+  or a CH, and it is inverted.
+  - `uspto_heldout.tsv`: 1037, 1299, 0.7983 → 1046, 1307, 0.8003.
+  - `uspto.tsv`: top-1 575 → 574. The record of an esterification has no
+    base. The test adds DMAP, which also enables the ether synthesis at
+    the α-chloro acid.
