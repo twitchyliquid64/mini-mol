@@ -3,9 +3,9 @@
 # the reason in the commit message.
 none 627
 right 309
-first_step 6
-wrong 58
-precision 0.845
+first_step 7
+wrong 57
+precision 0.847
 
 right	first	wrong	rule
 15	1	4	Boc deprotection
@@ -40,7 +40,7 @@ right	first	wrong	rule
 8	0	1	carbonyl reduction
 2	0	0	carboxylic acid reduction
 4	0	1	epoxide opening by an amine
-28	0	6	ester hydrolysis
+28	1	5	ester hydrolysis
 4	1	0	ester reduction
 9	1	2	nitro reduction
 30	0	5	nucleophilic aromatic substitution

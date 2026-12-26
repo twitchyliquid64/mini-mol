@@ -895,6 +895,34 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .reference_rate(0.0)
     .reagents(&[Reagent::drawn("LiOH", "[Li+].[OH-]")])
     .conditions("THF/H2O, rt"),
+    // Hydroxide hydrolyses the ester of a larger primary or secondary
+    // alcohol, such as the glycerol triester of a fat. The rule "ester
+    // hydrolysis" has the methyl and the ethyl esters. A second
+    // heteroatom on the carbon of the alcohol (an acyloxymethyl or an
+    // aminal) is excluded, because such an ester is often a prodrug or a
+    // protecting group that a patent treats differently. The ester bond is
+    // not in a ring, so a lactone is excluded.
+    //
+    // A version of this pattern that makes claims failed the gate of a
+    // rare rule (`docs/validation.md`, "Saponification"). So the rule has
+    // no listed fraction and makes no claim. In a patent with hydroxide, a
+    // larger ester is often a protecting group that stays.
+    NamedReaction::new(
+        "saponification",
+        "[#6:4][C:1](=[O:2])!@[O:3][CX4;H1,H2;!$([CH2][CH3]);!$(C(~[!#6;!#1])~[!#6;!#1]):5]\
+         >>[#6:4][C:1](=[O:2])O.[O:3][C:5]",
+        RateModel::Unscored,
+    )
+    .needs(&[Need::Hydroxide])
+    // Isopropyl acetate and hydroxide react about 0.8 log units more
+    // slowly than methyl acetate. The value is the total rate of "ester
+    // hydrolysis" minus 0.8. That total is the sum of its reference rate 0
+    // and its fitted rate −4.39. The value is an assumption, and it is not
+    // fitted. A methyl or an ethyl ester in the same flask therefore reacts
+    // first.
+    .reference_rate(-5.2)
+    .reagents(&[Reagent::drawn("NaOH", "[Na+].[OH-]")])
+    .conditions("H2O/EtOH, reflux"),
     NamedReaction::new(
         "Boc deprotection",
         "[N;!a:1][C:2](=[O:3])[O:4][C:5]([CH3:6])([CH3:7])[CH3:8]\

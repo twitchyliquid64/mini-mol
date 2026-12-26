@@ -1370,3 +1370,43 @@ The claims that each rule removes:
 - **Cbz deprotection to a lactam, not kept.** It removes right claims.
 - The usual reagents of a Boc deprotection in a route have no base, so the cost
   of that step does not change.
+
+## Saponification (`mm-predict`)
+
+The rule "saponification" (2026-12-26), the hydrolysis by hydroxide of an ester
+of a larger alcohol, such as a fat. The sample is 250000 new reactions
+(`uspto_sample.py --unselected --seed 20261290 --count 250000`, with an
+`--exclude` for each of the six files in git). It is not in git.
+
+The first version widened "ester hydrolysis" from the methyl and the ethyl
+esters to each primary and secondary alkyl ester that is not in a ring and has
+no second heteroatom on the carbon of the alcohol. The pattern was chosen on
+`uspto_fit.tsv`, where it added 31 right and 8 wrong claims and removed 2 right
+and 5 wrong claims. The sample measured the fixed version one time:
+
+| version | claims added | right of the added claims | lower limit, 95% |
+|---|---|---|---|
+| wider "ester hydrolysis" | 394 | 326 | 0.794 |
+
+The limit is 0.810, the precision of `uspto_heldout.tsv`, so the version is not
+kept. `uspto_heldout.tsv`: 1167, 1465 → 1170, 1477, and the precision fell from
+0.810 to 0.807. In the wrong claims of the sample, the hydroxide is often only
+for the work-up, or the flask has a later step. An acetate, a benzoate, an
+allyl or a benzyl ester is often a protecting group that stays.
+
+The kept version is a separate rule, "saponification", with the same pattern
+less the methyl and the ethyl esters. It has no listed fraction, so it makes no
+claim. Its reference rate is 0.8 log units below the total rate of "ester
+hydrolysis", so a methyl or an ethyl ester in the same flask reacts first. The
+claims on the rows that its template matches, without and with the rule
+(`the_effect_of_some_rules_on_the_held_out_sample`), with the first steps as
+right claims: `uspto_heldout.tsv` 1 of 1 → 0 of 0, the sample 36 of 122 → 65
+of 101.
+
+- On the sample, the rule removes 21 claims, which are mostly wrong. It also
+  makes 29 wrong claims of "ester hydrolysis" into first steps: the record also
+  hydrolyses the larger ester.
+- `uspto_heldout.tsv`: 1167, 1465 → 1166, 1464 (0.8096 → 0.8094). The one
+  removed claim was right. This does not pass the gate of a common rule. The
+  rule is kept because it makes no claim and adds the textbook hydrolysis of a
+  fat by sodium hydroxide.

@@ -60,6 +60,9 @@ Fischer esterification	CC(=O)O CCO	OS(=O)(=O)O	-	CCOC(C)=O	an acid and an alcoho
 Fischer esterification	CC(=O)O CC(C)O	OS(=O)(=O)O	heat	CC(=O)OC(C)C	a secondary alcohol is esterified, not dehydrated
 acid-catalysed ester hydrolysis	CCOC(C)=O O	OS(=O)(=O)O	-	CC(=O)O	an ester and water with an acid catalyst
 ester hydrolysis	CCOC(C)=O	[OH-].[Na+]	-	CC(=O)O	sodium hydroxide hydrolyses an ester
+saponification	CCCCCCCCCCCCCCCC(=O)OCC(COC(=O)CCCCCCCCCCCCCCC)OC(=O)CCCCCCCCCCCCCCC	[OH-].[Na+]	-	CCCCCCCCCCCCCCCC(=O)O	sodium hydroxide hydrolyses a fat to a fatty acid (a soap) and glycerol
+saponification	CCCCCCCCCCCCCCCC(=O)OCC(O)CO	[OH-].[Na+]	-	OCC(O)CO	the last ester of the fat gives glycerol
+Fischer esterification	OCC(O)CO CCCCCCCCCCCCCCCC(=O)O	OS(=O)(=O)O	-	CCCCCCCCCCCCCCCC(=O)OCC(O)CO	glycerol and a fatty acid give a monoglyceride; a primary OH reacts first
 O-acylation	CC(=O)Cl CCO	-	-	CCOC(C)=O	an acyl chloride and an alcohol give an ester
 N-acylation	CC(=O)Cl N	-	-	CC(N)=O	an acyl chloride and ammonia give an amide
 N-acylation	CC(=O)Cl CCN	-	-	CCNC(C)=O	an acyl chloride and an amine give an N-substituted amide

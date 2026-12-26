@@ -66,3 +66,4 @@ aromatic iodination by an N-iodo imide	Nc1ccc(cc1)C(=O)OC O=C1CCC(=O)N1I	-	Nc1cc
 phosphonium salt formation	BrCc1ccccc1 P(c1ccccc1)(c1ccccc1)c1ccccc1	-	c1ccc(C[P+](c2ccccc2)(c2ccccc2)c2ccccc2)cc1	the phosphorus replaces the bromide
 phthalimide cleavage to a lactam	COC(=O)c1ccccc1CN1C(=O)c2ccccc2C1=O	NN	O=C1NCc2ccccc21	the released amine attacks the ester on the next ring atom
 Boc deprotection to a lactam	COC(=O)c1ccccc1CNC(=O)OC(C)(C)C	OC(=O)C(F)(F)F CCN(CC)CC	O=C1NCc2ccccc21	the base frees the amine, which attacks the ester on the next ring atom
+ester hydrolysis	COC(=O)CCC(=O)OC(C)C	[OH-].[Li+]	CC(C)OC(=O)CCC(=O)O	a methyl ester is hydrolysed before an isopropyl ester

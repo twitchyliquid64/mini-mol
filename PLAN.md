@@ -112,6 +112,8 @@ decide. These conditions decide:
   ester each lowered the held-out precision. The cause is not known,
   because the rows of the held-out file are not read.
 - The cleavage of a MOM or a THP ether has a listed fraction below 0.7.
+- "saponification" has no listed fraction, so it makes no claim. A version
+  that claims failed the gate (`docs/validation.md`, "Saponification").
 - Many wrong claims are records of more than one step, such as an amide
   that then closes a ring. No single-step rule can make them right.
 - `crates/predict/tests/data/uspto_coverage.py` groups the reactions
