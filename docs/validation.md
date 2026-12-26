@@ -1180,7 +1180,8 @@ precision.
   `uspto_fit.tsv`: 25 rows. With the pattern of the bromination, 20 of
   25 claims are right.
   - The larger sample: 196 right of 253 claims (0.775). The recorded product
-    is listed for 245 of 283 rows, so most of the wrong claims have the wrong
+    is listed for 245 of 283 rows. So at least 19 of the 57 wrong claims list
+    the recorded product but put another product first, such as another
     position on the ring.
   - On one half of the patents, a six-membered ring only has 32 right of 46
     claims, and a five-membered ring only has 74 of 93. Both are below 0.811.

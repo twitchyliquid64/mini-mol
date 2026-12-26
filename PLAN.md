@@ -101,8 +101,7 @@ The rule for a change to the rules: it must raise the right claims of
   that no rule covers. Run it to choose the next rules.
 - Coverage is the largest difference from a learned model
   (`docs/validation.md`, "More reaction rules"). The chlorination by N-chlorosuccinimide gives
-  the right product too seldom (0.775 of 253 claims), because the position on the
-  ring is often wrong. The iodination by N-iodosuccinimide has 19 rows of
+  the right product too seldom (0.775 of 253 claims). The iodination by N-iodosuccinimide has 19 rows of
   `uspto_fit.tsv`, and a new rule needs 20.
 - The held-out file has too few rows to judge one rare rule. Draw a larger
   sample with a new seed and measure the fixed rule on it first, as for the
