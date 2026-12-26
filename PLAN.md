@@ -83,6 +83,25 @@ The rule for a change to the rules: it must raise the right claims of
 `uspto_heldout.tsv` and must not lower its precision.
 `docs/validation.md` lists the changes that failed this rule.
 
+The gate of a rare rule is different. A rule is rare if it adds fewer than 100
+claims on `uspto_heldout.tsv`. Its result there is reported, but does not
+decide. These conditions decide:
+
+1. The pattern, the needs, the rates and the listed fraction are fixed before
+   the measurement.
+2. The sample is new: `uspto_sample.py --unselected` with a new seed, and an
+   `--exclude` for each file of reactions and each earlier sample that chose
+   or measured the rule.
+3. The rule adds 100 or more claims on the sample. A claim that another rule
+   loses counts against it (`the_effect_of_some_rules_on_the_held_out_sample`
+   with `MM_ROWS`).
+4. The lower limit of the one-sided 95% Wilson interval of the precision of
+   the added claims is not less than the precision of all the claims on
+   `uspto_heldout.tsv`.
+5. Condition 4 is also true with one row for each patent.
+6. Each version of a rule has one measurement. A failed version needs a new
+   sample.
+
 - An amine hydrochloride written as one entry (`Cl.NO`) gives free HCl
   to the HX rules. A fix needs a model of the salt in the whole flask.
 - 24 rows of the first file are amide couplings with no recorded
@@ -93,10 +112,8 @@ The rule for a change to the rules: it must raise the right claims of
   ester each lowered the held-out precision. The cause is not known,
   because the rows of the held-out file are not read.
 - The cleavage of an aryl methyl ether and the iodination by
-  N-iodosuccinimide are precise on a larger sample (468 right of 549 claims,
-  and 93 of 103), but they lower the held-out precision on 20 and 4 rows.
-  Decide if a large sample can replace the held-out file as the gate of a
-  rare rule.
+  N-iodosuccinimide failed the gate of the held-out file on 20 and 4 rows.
+  The gate of a rare rule is to be measured.
 - The cleavage of a MOM or a THP ether has a listed fraction below 0.7.
 - Many wrong claims are records of more than one step, such as an amide
   that then closes a ring. No single-step rule can make them right.
@@ -105,9 +122,6 @@ The rule for a change to the rules: it must raise the right claims of
 - Coverage is the largest difference from a learned model
   (`docs/validation.md`, "More reaction rules"). The chlorination by N-chlorosuccinimide gives
   the right product too seldom (0.775 of 253 claims).
-- The held-out file has too few rows to judge one rare rule. Draw a larger
-  sample with a new seed and measure the fixed rule on it first, as for the
-  phthalimide cleavage and the Heck reaction.
 - `uspto_heldout.tsv` has decided the changes of three plans.
   `uspto_test.tsv` is for one measurement at the end of a plan. Do not use
   it to choose a rule.
