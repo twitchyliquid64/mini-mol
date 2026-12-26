@@ -38,15 +38,28 @@ jobs:
             - name: Run Clippy
               run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
+    # The tests of mm-qm and of mm-predict take most of the time. Each has its
+    # own job, so that no job comes near the time limit.
     test:
+        name: test (${{ matrix.name }})
         runs-on: ubuntu-latest
         timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - name: mm-qm
+                      packages: --package mm-qm
+                    - name: mm-predict
+                      packages: --package mm-predict
+                    - name: other crates
+                      packages: --workspace --exclude mm-qm --exclude mm-predict
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   persist-credentials: false
             - name: Run tests
-              run: cargo test --workspace --all-features --locked
+              run: cargo test ${{ matrix.packages }} --all-features --locked
 
     wasm:
         runs-on: ubuntu-latest
