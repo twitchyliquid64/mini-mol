@@ -1255,3 +1255,24 @@ The printed rejected steps all have a product with a geometry that the rule
 does not make: a Z alkene, or for the Wittig reaction any stated geometry. This
 check shows that the two directions agree. It does not show that a chemist
 would choose the step.
+
+## Phosphonium salts (`mm-predict`)
+
+A one-off measurement (2026-12-26) of the rule "phosphonium salt formation".
+`uspto_sample.py` does not take a product that is a salt, so its samples have
+no such reaction. A separate script took each reaction of the source file with a
+mapped neutral phosphorus in a reactant. It removed the halide ions from the
+products, and it used only a reaction with one product after that. The rows were divided by patent into two halves. The pattern was
+fixed before the measurement. The halves have all the reactions of a
+phosphine, so a wrong claim on another reaction is counted.
+
+| rows | right of claims | precision | lower limit, 95% |
+|---|---|---|---|
+| half A | 255 of 296 | 0.861 | not a gate |
+| half B | 193 of 240 | 0.804 | 0.759 |
+| half B, one for each patent | 144 of 174 | 0.828 | 0.776 |
+
+The limit is 0.809, the precision of `uspto_heldout.tsv`. The rule failed the
+gate of a rare rule. It has no listed fraction, so it makes no claim. The route
+search uses it with the mean listed fraction. The source file has no more rows
+for a second version.

@@ -1163,6 +1163,27 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.72)
     .centres(&[(1, CentreChange::Inverted)])
     .conditions("EtOH, heat"),
+    // A phosphine and an alkyl halide give the phosphonium salt of a Wittig
+    // reaction. The rule failed the gate of a rare rule
+    // (`docs/validation.md`), so it has no listed fraction and makes no
+    // claim. The route search uses it.
+    NamedReaction::new(
+        "phosphonium salt formation",
+        "[CX4;H1,H2,H3;!$(C([Cl,Br,I])[Cl,Br,I]):1][Cl,Br,I:3].[$([PX3]([#6])([#6])[#6]):2]\
+         >>[C:1]-[P+:2].[-:3]",
+        RateModel::Substitution {
+            nucleophile: 2,
+            carbon: 1,
+        },
+    )
+    .centres(&[(1, CentreChange::Inverted)])
+    // The triarylphosphonium salts, from a primary alkyl bromide and from
+    // iodomethane. The counterion is not in the templates.
+    .retro(&[
+        "[CX4;H2;$(C[#6]):1]!@[P+;$([P+](c)(c)c):2]>>[C:1]Br.[P+0:2]",
+        "[CH3:1][P+;$([P+](c)(c)c):2]>>[C:1]I.[P+0:2]",
+    ])
+    .conditions("toluene, reflux"),
     NamedReaction::new(
         "N-acylation",
         "[CX3:1](=[O:2])[Cl,$([OX2]([CX3]=O)[CX3]=O):4]\
@@ -1418,12 +1439,13 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // The phosphonium salts of a methyl and of an alkyl group. A salt with
     // a C=O, a C≡N or an aryl group on the ylide carbon is not here. The
     // Horner–Wadsworth–Emmons reaction and the Heck reaction make these
-    // alkenes with a known geometry.
+    // alkenes with a known geometry. The counterion is not in the templates,
+    // because it does not react and can be each halide.
     .retro(&[
         "[#6:3][CX3;!$(C[!#6;!#1]);!$(C(=C)C=O);!$(C(=C)C#N):1]=;!@[CH2:4]\
-         >>[#6:3][C:1]=O.([C:4][P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-])",
+         >>[#6:3][C:1]=O.[C:4][P+](c1ccccc1)(c1ccccc1)c1ccccc1",
         "[#6:3][CX3;!$(C[!#6;!#1]);!$(C(=C)C=O);!$(C(=C)C#N):1]=;!@[CX3;H1;$(C[CX4]):4]\
-         >>[#6:3][C:1]=O.([C:4][P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-])",
+         >>[#6:3][C:1]=O.[C:4][P+](c1ccccc1)(c1ccccc1)c1ccccc1",
     ])
     .reagents(&[Reagent::drawn("KOtBu", "[K+].CC(C)(C)[O-]")])
     .conditions("THF, 0 °C to rt"),
@@ -1454,6 +1476,11 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .listed(0.75)
+    // A primary amine on a CH2 or a CH carbon. An amine on a tertiary carbon
+    // is not here, because no substitution makes its phthalimide. An α-amino
+    // acid and its derivatives are also not here: they are starting
+    // materials, and hydrazine can attack the C=O group.
+    .retro(&["[NX3;H2;$(N[CX4;H1,H2;!$(CC=O)]):1]>>[N:1]1C(=O)c2ccccc2C1=O"])
     .needs(&[Need::Hydrazine])
     .reagents(&[Reagent::drawn("N2H4", "NN")])
     .conditions("EtOH, reflux"),

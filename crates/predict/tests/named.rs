@@ -13,8 +13,7 @@ use mm_rxn::Species;
 
 /// Each named reaction with a retrosynthetic transform, an example
 /// product, and the usual reactants of that product. A reaction has one
-/// case for each of its retrosynthetic templates, in the same order. The
-/// ions of a salt are separate molecules here.
+/// case for each of its retrosynthetic templates, in the same order.
 const CASES: &[(&str, &str, &str)] = &[
     ("amide coupling", "CC(=O)NCc1ccccc1", "CC(=O)O.NCc1ccccc1"),
     ("Steglich esterification", "CC(=O)OCC", "CC(=O)O.CCO"),
@@ -68,12 +67,12 @@ const CASES: &[(&str, &str, &str)] = &[
     (
         "Wittig reaction",
         "C=C1CCCCC1",
-        "O=C1CCCCC1.[Br-].C[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
+        "O=C1CCCCC1.C[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
     ),
     (
         "Wittig reaction",
         "CC=C1CCCCC1",
-        "O=C1CCCCC1.[Br-].CC[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
+        "O=C1CCCCC1.CC[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
     ),
     (
         "Horner–Wadsworth–Emmons reaction",
@@ -84,6 +83,21 @@ const CASES: &[(&str, &str, &str)] = &[
         "Heck reaction",
         "COC(=O)/C=C/c1ccccc1",
         "Brc1ccccc1.C=CC(=O)OC",
+    ),
+    (
+        "phosphonium salt formation",
+        "CC[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
+        "CCBr.P(c1ccccc1)(c1ccccc1)c1ccccc1",
+    ),
+    (
+        "phosphonium salt formation",
+        "C[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
+        "CI.P(c1ccccc1)(c1ccccc1)c1ccccc1",
+    ),
+    (
+        "phthalimide cleavage",
+        "NCCc1ccccc1",
+        "O=C1c2ccccc2C(=O)N1CCc1ccccc1",
     ),
 ];
 

@@ -63,3 +63,4 @@ phthalimide cleavage	O=C1c2ccccc2C(=O)N1CCc1ccccc1	NN	NCCc1ccccc1	hydrazine take
 Heck reaction	Brc1ccccc1 C=CC(=O)OC	CC(=O)[O-].CC(=O)[O-].[Pd+2] CCN(CC)CC	COC(=O)C=Cc1ccccc1	the aryl group replaces a hydrogen of the CH2 end of the acrylate
 aryl methyl ether cleavage	COc1ccccc1	BrB(Br)Br	Oc1ccccc1	boron tribromide cleaves the bond from the oxygen to the methyl group
 aromatic iodination by an N-iodo imide	Nc1ccc(cc1)C(=O)OC O=C1CCC(=O)N1I	-	Nc1ccc(cc1I)C(=O)OC	the amino group directs the iodine to the ortho position, because the para position has a group
+phosphonium salt formation	BrCc1ccccc1 P(c1ccccc1)(c1ccccc1)c1ccccc1	-	c1ccc(C[P+](c2ccccc2)(c2ccccc2)c2ccccc2)cc1	the phosphorus replaces the bromide

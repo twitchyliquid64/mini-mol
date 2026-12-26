@@ -466,7 +466,7 @@ Each step is one or more commits and ends with tests that pass.
   separate species, so `Stock` has each component of a salt also.
 - **The wasm module searches routes with a fixed set of named
   reactions.** `mm_wasm::route` uses the retrosynthetic transforms of
-  `mm_predict::NAMED_REACTIONS`. 18 of the reactions have one or
+  `mm_predict::NAMED_REACTIONS`. 20 of the reactions have one or
   more retrosynthetic transforms. The others are only for prediction. Each
   reaction has its usual reagents and conditions for the drawing. The stock is the molecules that the
   caller gives and each molecule with at most a given number of heavy

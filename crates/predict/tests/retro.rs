@@ -6,7 +6,9 @@
 mod common;
 
 use common::{canonical, molecule};
-use mm_predict::{NamedReaction, NamedSteps, PredictedCost};
+use mm_predict::{
+    Flask, NamedReaction, NamedSteps, PredictOptions, PredictedCost, RuleSet, predict,
+};
 use mm_rxn::{Cost, Route, RouteOptions, RouteStep, StepCost, StepSource, Stock};
 
 const WILLIAMSON: &str = "Williamson ether synthesis from an alcohol";
@@ -14,6 +16,9 @@ const MITSUNOBU: &str = "Mitsunobu reaction";
 const WITTIG: &str = "Wittig reaction";
 const HWE: &str = "Horner–Wadsworth–Emmons reaction";
 const HECK: &str = "Heck reaction";
+const PHOSPHONIUM: &str = "phosphonium salt formation";
+const PHTHALIMIDE: &str = "phthalimide cleavage";
+const PPH3: &str = "P(c1ccccc1)(c1ccccc1)c1ccccc1";
 
 /// Returns the steps of the named reaction `name` that make `target`.
 fn steps(name: &str, target: &str) -> Vec<RouteStep> {
@@ -140,7 +145,7 @@ fn another_double_bond_of_the_target_keeps_its_geometry() {
     let cation = "C[P+](c1ccccc1)(c1ccccc1)c1ccccc1";
     assert_eq!(
         confirmed(WITTIG, "C=C(C)CC/C=C\\CC"),
-        [sorted(&["CC(=O)CC/C=C\\CC", cation, "[Br-]"])]
+        [sorted(&["CC(=O)CC/C=C\\CC", cation])]
     );
 }
 
@@ -208,6 +213,28 @@ fn a_bond_that_the_reaction_does_not_make_is_not_broken() {
         (HECK, "COC(=O)C=C(C)c1ccccc1", "a trisubstituted alkene"),
         (HECK, "O=C1C=Cc2ccccc2O1", "a ring double bond"),
         (HECK, "COC(=O)CCc1ccccc1", "a single bond"),
+        (PHTHALIMIDE, "CC(C)(C)N", "a tertiary carbon"),
+        (PHTHALIMIDE, "CNCc1ccccc1", "a secondary amine"),
+        (PHTHALIMIDE, "N[C@@H](C)C(=O)O", "an amino acid"),
+        (
+            PHTHALIMIDE,
+            "NC1C(=O)N2CCS[C@H]12",
+            "the amine of a β-lactam",
+        ),
+        (PHTHALIMIDE, "Nc1ccccc1", "an aromatic amine"),
+        (PHTHALIMIDE, "NC(=O)c1ccccc1", "an amide"),
+        (PHTHALIMIDE, "[NH3+]CC", "an ammonium ion"),
+        (
+            PHOSPHONIUM,
+            "c1ccc([P+](c2ccccc2)(c2ccccc2)c2ccccc2)cc1",
+            "a fourth aryl group",
+        ),
+        (
+            PHOSPHONIUM,
+            "CC(C)[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
+            "a secondary carbon",
+        ),
+        (PHOSPHONIUM, "CCP(c1ccccc1)c1ccccc1", "a phosphine"),
     ] {
         let found: Vec<_> = steps(name, target).iter().map(reactants).collect();
         assert!(found.is_empty(), "{name}, {why}: {found:?}");
@@ -304,4 +331,60 @@ fn a_terminal_alkene_comes_from_a_ketone_that_a_route_makes_first() {
         ],
     );
     assert_eq!(names(&found[0]), ["Suzuki coupling", WITTIG]);
+}
+
+#[test]
+fn a_wittig_route_starts_from_an_alkyl_halide_and_triphenylphosphine() {
+    for (target, halide) in [("C=C1CCCCC1", "CI"), ("CCC=C1CCCCC1", "CCCBr")] {
+        let found = routes(target, &["O=C1CCCCC1", halide, PPH3]);
+        assert_eq!(names(&found[0]), [WITTIG, PHOSPHONIUM], "{target}");
+    }
+}
+
+#[test]
+fn a_salt_with_each_counterion_is_a_reactant_of_the_wittig_reaction() {
+    for salt in [
+        "C[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-]",
+        "C[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[I-]",
+    ] {
+        let found = routes("C=C1CCCCC1", &["O=C1CCCCC1", salt]);
+        assert_eq!(names(&found[0]), [WITTIG], "{salt}");
+    }
+}
+
+#[test]
+fn a_primary_amine_has_a_route_from_an_alcohol() {
+    let found = routes("NCCc1ccc(F)cc1", &["OCCc1ccc(F)cc1", "O=C1NC(=O)c2ccccc12"]);
+    assert_eq!(names(&found[0]), [MITSUNOBU, PHTHALIMIDE]);
+}
+
+#[test]
+fn a_chiral_amine_comes_from_the_opposite_enantiomer_of_the_alcohol() {
+    let from = |alcohol: &str| routes("CC[C@H](C)N", &[alcohol, "O=C1NC(=O)c2ccccc12"]);
+    assert_eq!(names(&from("CC[C@@H](C)O")[0]), [MITSUNOBU, PHTHALIMIDE]);
+    assert!(from("CC[C@H](C)O").is_empty());
+}
+
+#[test]
+fn a_phosphonium_salt_is_not_a_claim() {
+    // The rule failed the gate, so the prediction lists the salt and claims
+    // nothing.
+    let molecules = [molecule("BrCc1ccccc1"), molecule(PPH3)];
+    let flask = Flask::new(&molecules, &[]);
+    let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
+    assert_eq!(predicted.predictions[0].rule, PHOSPHONIUM);
+    assert!(predicted.claim().is_none());
+}
+
+#[test]
+fn a_phosphine_gives_no_salt_with_an_aryl_a_tertiary_or_a_tetrahalide_carbon() {
+    for halide in ["Brc1ccccc1", "BrC(Br)(Br)Br", "CC(C)(C)Br"] {
+        let molecules = [molecule(halide), molecule(PPH3)];
+        let flask = Flask::new(&molecules, &[]);
+        let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
+        assert!(
+            predicted.predictions.iter().all(|p| p.rule != PHOSPHONIUM),
+            "{halide}"
+        );
+    }
 }
