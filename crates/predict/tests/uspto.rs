@@ -63,7 +63,7 @@ const RECOGNISED: usize = 355;
 
 /// The number of rows in which the first prediction has the recorded
 /// product. Increase it when the rules improve.
-const TOP_1: usize = 572;
+const TOP_1: usize = 575;
 
 /// The number of rows in which one of the first three predictions has
 /// the recorded product. Increase it when the rules improve.
@@ -73,24 +73,16 @@ const TOP_3: usize = 606;
 /// product: the identifier and the reason.
 const MISSES: &[(&str, &str)] = &[
     (
+        "US07732444B2:986738",
+        "an amine, an aldehyde and a chloropyrimidine; the aromatic substitution has a fitted rate, and the reductive amination has none",
+    ),
+    (
         "US04966904:220856",
         "the record writes sodium borohydride as borane and sodium; borane is a strong hydride donor, so the reduction of the aldehyde comes first",
     ),
     (
         "US09260414B2:1727694",
         "Pd and the carbonate also enable the Buchwald–Hartwig amination of the aniline; the cross-couplings have only the halogen term, so they tie",
-    ),
-    (
-        "US08987295B2:1597431",
-        "the HCl of the work-up enables the Boc deprotection, which ties with the ester hydrolysis: both have no rate model",
-    ),
-    (
-        "US05811431:418682",
-        "the HCl of the work-up enables the Boc deprotection, which ties with the ester hydrolysis: both have no rate model",
-    ),
-    (
-        "US09226500B2:1712742",
-        "the HCl of EDC hydrochloride enables the Boc deprotection, which has no terms and the score 0",
     ),
     (
         "US07371860B2:837236",
@@ -103,10 +95,6 @@ const MISSES: &[(&str, &str)] = &[
     (
         "US08227475B2:1212598",
         "two methyl esters; the ester hydrolysis has no terms, so they tie",
-    ),
-    (
-        "US05639772:373998",
-        "a hydroxide among the reagents enables the ester hydrolysis, which has no terms and the score 0",
     ),
     (
         "US07064124B2:727917",

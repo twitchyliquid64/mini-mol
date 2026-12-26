@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::LN_10;
 
 use common::{Unselected, map_rows, unselected};
-use mm_predict::{Flask, PredictOptions, RuleSet, Share, predict};
+use mm_predict::{Flask, Kinetics, NAMED_REACTIONS, PredictOptions, Rule, RuleSet, Share, predict};
 
 const UNSELECTED: &str = include_str!("data/uspto_unselected.tsv");
 
@@ -81,13 +81,33 @@ enum Evidence<'a> {
     Informative(Informative<'a>),
 }
 
-/// Returns the evidence of `row` under the standard rules.
-fn evidence<'a>(row: &Unselected<'a>) -> Evidence<'a> {
+/// Returns the standard rules with no fitted rate. If two rules give one
+/// reaction, `predict` keeps the outcome with the higher score. The fitted
+/// rates would therefore change the choice sets of the next fit.
+fn unfitted_rules() -> RuleSet {
+    RuleSet::standard()
+        .iter()
+        .cloned()
+        .map(|rule| match rule {
+            Rule::Template(template) => {
+                let kinetics = Kinetics {
+                    fitted_rate: 0.0,
+                    ..template.kinetics()
+                };
+                template.with_kinetics(kinetics).into()
+            }
+            generator @ Rule::Generator(_) => generator,
+        })
+        .collect()
+}
+
+/// Returns the evidence of `row` under `rules`.
+fn evidence<'a>(row: &Unselected<'a>, rules: &RuleSet) -> Evidence<'a> {
     let flask = Flask::new(&row.molecules, &row.reagents);
     let options = PredictOptions {
         min_share: Share::ZERO,
     };
-    let predicted = predict(&flask, RuleSet::standard(), options);
+    let predicted = predict(&flask, rules, options);
     let products: Vec<_> = predicted
         .products()
         .map(|product| (product, product.has_product(&row.product)))
@@ -135,7 +155,8 @@ impl Evidences<'_> {
     /// are in the order of the file.
     fn of(table: &str) -> Evidences<'_> {
         let (rows, _) = unselected(table);
-        let found = map_rows(&rows, evidence);
+        let rules = unfitted_rules();
+        let found = map_rows(&rows, |row| evidence(row, &rules));
         let count = |wanted: fn(&Evidence<'_>) -> bool| found.iter().filter(|e| wanted(e)).count();
         Evidences {
             rows: rows.len(),
@@ -370,9 +391,28 @@ const DEVIATIONS: [f64; 4] = [0.5, 1.0, 2.0, 4.0];
 /// The number of folds of the cross-validation.
 const FOLDS: usize = 5;
 
-/// The rules that a textbook test compares, for which the fitted rate
-/// breaks the test. Their fitted rate is 0.
-const FIXED: &[&str] = &[];
+/// The rules with the fitted rate 0, because a fitted value breaks a
+/// textbook test that compares them:
+///
+/// - The SN2 substitution and the E2 elimination: `cases.tsv`,
+///   `selectivity.tsv` and `course.tsv`. The patents record the
+///   substitution of a flask in which the elimination also occurs.
+/// - The amine alkylation and the SN2 substitution: `nucleophiles.tsv`.
+/// - The acylations, the amide coupling and the reductive amination:
+///   `inorganic.rs`. Their outcomes must be slower than a reaction of ions
+///   in water, which has no fitted rate.
+/// - The carbonyl reduction and the ester reduction: `cases.tsv`.
+const FIXED: &[&str] = &[
+    "SN2 substitution",
+    "E2 elimination",
+    "amine alkylation",
+    "N-acylation",
+    "O-acylation",
+    "amide coupling",
+    "reductive amination",
+    "carbonyl reduction",
+    "ester reduction",
+];
 
 /// Returns the sum of the log-likelihood of each fold of `rows` under the
 /// rates that the other folds give, with no penalty. Fold `k` has the rows
@@ -422,4 +462,22 @@ fn the_fitted_rates_of_the_rules() {
     );
     println!("{text}");
     common::assert_snapshot("uspto_fit.txt", &text);
+}
+
+#[test]
+fn the_fitted_rates_are_equal_to_the_fit_file() {
+    let fitted: BTreeMap<&str, f64> = common::rows(include_str!("data/uspto_fit.txt"))
+        .map(|row| {
+            let [rule, rate, _rows] = row[..] else {
+                panic!("not three columns: {row:?}")
+            };
+            (rule, rate.parse().expect("each rate is a number"))
+        })
+        .collect();
+    let named: BTreeMap<&str, f64> = NAMED_REACTIONS
+        .iter()
+        .map(|named| (named.name, named.kinetics.fitted_rate))
+        .filter(|(rule, rate)| *rate != 0.0 || fitted.contains_key(rule))
+        .collect();
+    assert_eq!(named, fitted);
 }

@@ -121,11 +121,13 @@ pub struct NamedReaction {
     pub needs_conditions: &'static [Condition],
     /// The rate model of the forward rule: the terms of its score.
     pub rate: RateModel,
-    /// The rate of the forward rule on its reference sites and the
-    /// equilibrium constant of its reaction. A rule with no reference rate
-    /// in the table has 0. Each reference rate that is not 0 has its source
-    /// beside it in the table. The values are orders of magnitude from the
-    /// literature. They are not fitted.
+    /// The rate of the forward rule on its reference sites, the fitted
+    /// correction to that rate and the equilibrium constant of its
+    /// reaction. A rule with no reference rate in the table has 0. Each
+    /// reference rate that is not 0 has its source beside it in the table.
+    /// The reference rates are orders of magnitude from the literature. They
+    /// are not fitted. The fitted rates are the values of
+    /// `tests/data/uspto_fit.txt`, and a rule with no value there has 0.
     pub kinetics: Kinetics,
     /// The changes of chirality that the forward templates do not state:
     /// the class of an atom and its change. An SN2 substitution inverts its
@@ -141,7 +143,7 @@ pub struct NamedReaction {
 impl NamedReaction {
     /// Returns a named reaction with the name `name`, the forward template
     /// `forward` and the rate model `rate`. It has no retrosynthetic
-    /// transform, no needs, the reference rate 0, no equilibrium constant,
+    /// transform, no needs, the reference rate 0, the fitted rate 0, no equilibrium constant,
     /// no centre changes, no usual reagents and no usual conditions. The
     /// other methods that take `self` set these values.
     pub const fn new(name: &'static str, forward: &'static str, rate: RateModel) -> NamedReaction {
@@ -186,6 +188,18 @@ impl NamedReaction {
         NamedReaction {
             kinetics: Kinetics {
                 reference_rate,
+                ..self.kinetics
+            },
+            ..self
+        }
+    }
+
+    /// Returns the reaction with the fitted rate `fitted_rate`
+    /// ([`Kinetics::fitted_rate`]).
+    pub const fn fitted_rate(self, fitted_rate: f64) -> NamedReaction {
+        NamedReaction {
+            kinetics: Kinetics {
+                fitted_rate,
                 ..self.kinetics
             },
             ..self
@@ -438,6 +452,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 3 },
     )
+    .fitted_rate(5.16)
     .retro("[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]")
     .needs(&[Need::CouplingAgent])
     .reagents(&[
@@ -509,6 +524,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
+    .fitted_rate(2.91)
     .reagents(&[Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C")])
     .conditions("DMF or iPrOH, heat"),
     // The nucleophile is the anion of an alcohol or a phenol, which the
@@ -524,6 +540,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
+    .fitted_rate(6.19)
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("Cs2CO3", "[Cs+].[Cs+].[O-]C([O-])=O")])
     .conditions("DMF, heat"),
@@ -615,6 +632,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 2 },
     )
+    .fitted_rate(7.67)
     .retro("[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br")
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
@@ -643,6 +661,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:4][C:1](=[O:2])[O:3][CH3,$([CH2][CH3]):5]>>[#6:4][C:1](=[O:2])O.[O:3][C:5]",
         RateModel::Unscored,
     )
+    .fitted_rate(-5.02)
     .retro("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C")
     // Only hydroxide hydrolyses an ester. An alkoxide exchanges the alkoxy
     // group, and an organolithium adds to the C=O.
@@ -662,6 +681,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[N:1].[O:3]=[C:2]=[O:4].[C:5](=[C:6])([C:7])[C:8]",
         RateModel::Unscored,
     )
+    .fitted_rate(-7.33)
     .retro("[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C")
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .reagents(&[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")])
@@ -788,6 +808,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[C:1]=[C:2].[ClH1:3]>>[C:1]-[C:2]-[Cl:3]",
         RateModel::Addition { carbon: 1 },
     )
+    .fitted_rate(-0.09)
     .conditions("CH2Cl2, 0 °C"),
     NamedReaction::new(
         "halogen addition",

@@ -233,11 +233,14 @@ fn a_reduction_has_an_electrophile_term_and_a_term_for_a_strong_hydride_donor() 
 }
 
 #[test]
-fn an_unscored_rule_has_only_the_term_of_no_rate_model_and_the_score_0() {
+fn an_unscored_rule_has_only_the_term_of_no_rate_model_and_its_fitted_rate() {
     let found = run(&["CC(C)(C)OC(=O)NCc1ccccc1"], &["OC(=O)C(F)(F)F"]);
-    assert_eq!(factors(&found, "Boc deprotection"), [Factor::NoRateModel]);
+    assert_eq!(
+        factors(&found, "Boc deprotection"),
+        [Factor::NoRateModel, Factor::FittedRate]
+    );
     let deprotection = found.iter().find(|p| p.rule == "Boc deprotection").unwrap();
-    assert_eq!(deprotection.score, 0.0);
+    assert_eq!(deprotection.score, deprotection.kinetics.fitted_rate);
 }
 
 #[test]

@@ -2,6 +2,6 @@
 read 1000
 covered 401
 predicted 297
-first 280
-first_with_usual_reagents 379
+first 287
+first_with_usual_reagents 386
 first_three_with_usual_reagents 399

@@ -118,7 +118,8 @@ pub struct Prediction {
     pub terms: Vec<Term>,
     /// Whether the reaction is a balanced equation.
     pub equation: Equation,
-    /// The reference rate and the equilibrium constant of the rule
+    /// The reference rate, the fitted rate and the equilibrium constant of
+    /// the rule
     /// ([`Template::kinetics`]). A generator rule has [`Kinetics::NONE`].
     pub kinetics: Kinetics,
 }
@@ -786,7 +787,8 @@ fn rounded(score: f64) -> f64 {
 /// The matches of the rule that give equal reactions are one outcome. If
 /// they are at more than one site ([`RateModel::site_classes`]), the
 /// outcome has the term [`Factor::EquivalentSites`]. An outcome also has
-/// the term [`Factor::ReferenceRate`] if the rule has a reference rate, and
+/// the term [`Factor::ReferenceRate`] if the rule has a reference rate, the
+/// term [`Factor::FittedRate`] if the rule has a fitted rate, and
 /// the term [`Factor::Temperature`] if `temperature` is not room
 /// temperature.
 fn outcomes<'a>(
@@ -835,6 +837,12 @@ fn outcomes<'a>(
             terms.push(Term {
                 factor: Factor::ReferenceRate,
                 value: kinetics.reference_rate,
+            });
+        }
+        if kinetics.fitted_rate != 0.0 {
+            terms.push(Term {
+                factor: Factor::FittedRate,
+                value: kinetics.fitted_rate,
             });
         }
         terms.extend(temperature_term(rule.rate_model(), temperature));

@@ -828,3 +828,33 @@ in `crates/predict/tests/fit.rs`.
   folds give. With no fit −700.016. With the standard deviation of the
   penalty 0.5: −443.653, 1: −353.908, 2: −312.738, 4: −306.199. The fit
   uses 4. `tests/data/uspto_fit.txt` has the fitted rates of 16 rules.
+  This version has a fitted rate for each of the 16 rules. The textbook
+  tests refuse nine of them (next item).
+- **Gate B: the textbook tests** (2026-12-25). A rule whose fitted rate
+  breaks a textbook test has the fitted rate 0, and the others are fitted
+  again. Each step has the sums for the standard deviations 0.5, 1, 2 and
+  4, and each step chooses 4.
+  - The SN2 substitution and the E2 elimination (`cases.tsv`,
+    `selectivity.tsv`, `course.tsv`): −490.866, −405.607, −366.743,
+    −360.701.
+  - The amine alkylation (`nucleophiles.tsv`), and the N-acylation, the
+    O-acylation, the amide coupling and the reductive amination
+    (`inorganic.rs`: an outcome on a textbook row came within 1 unit of a
+    reaction of ions in water, or above it): −505.650, −419.895,
+    −392.580, −385.768.
+  - The carbonyl reduction and the ester reduction (`cases.tsv`):
+    −564.964, −493.885, −468.205, −461.220.
+  - The seven fitted rates that remain are in `uspto_fit.txt`: Boc
+    deprotection −7.33, Steglich esterification +5.16, Williamson ether
+    synthesis +7.67, addition of HCl −0.09, ester hydrolysis −5.02,
+    nucleophilic aromatic substitution +2.91, and by an alkoxide +6.19.
+- **Gate C: the held-out file** (2026-12-25). The gate passes with the
+  first fit that passes gate B (sd 4). The counts are none, right, first
+  step, wrong and precision.
+  - `uspto_heldout.tsv`: 2617, 1036, 36, 309, 0.776 → 2609, 1050, 39,
+    300, 0.784.
+  - `uspto_unselected.tsv`: 656, 266, 8, 70, 0.797 → 650, 273, 9, 68,
+    0.806.
+  - `uspto.tsv`: top-1 572 → 575, top-3 606. Four rows with a Boc
+    deprotection or an ester hydrolysis as a side reaction are now right.
+    One reductive amination now comes after an aromatic substitution.

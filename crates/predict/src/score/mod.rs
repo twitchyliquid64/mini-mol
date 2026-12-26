@@ -160,6 +160,11 @@ pub enum Factor {
     /// does not have this term: either its reference reaction has about
     /// this rate, or the model has no value for it.
     ReferenceRate,
+    /// The correction to the rate of the rule that a fit to patent
+    /// reactions gives, in log₁₀ units.
+    /// [`Kinetics::fitted_rate`](crate::Kinetics::fitted_rate) has the
+    /// value of each rule. A rule with the value 0 does not have this term.
+    FittedRate,
     /// The temperature of the flask: E / (R ln 10) × (1/T₀ − 1/T), the
     /// change of the log₁₀ of a rate with the activation energy E
     /// ([`Kinetics::activation_energy`](crate::Kinetics::activation_energy))
@@ -234,6 +239,7 @@ impl Factor {
             Factor::Hydrogens => "hydrogens",
             Factor::EquivalentSites => "equivalent sites",
             Factor::ReferenceRate => "reference rate",
+            Factor::FittedRate => "fitted to patent reactions",
             Factor::Temperature => "temperature",
             Factor::NoRateModel => "no rate model",
             Factor::IncompleteCombustion => "incomplete combustion",

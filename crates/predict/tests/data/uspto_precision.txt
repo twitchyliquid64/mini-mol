@@ -1,15 +1,15 @@
 # The claims on uspto_unselected.tsv: 1000 rows, 1000 read. MM_BLESS=1 writes this file.
 # Change it only in a commit that changes the predictions, and give
 # the reason in the commit message.
-none 656
-right 266
-first_step 8
-wrong 70
-precision 0.797
+none 650
+right 273
+first_step 9
+wrong 68
+precision 0.806
 
 right	first	wrong	rule
 15	1	4	Boc deprotection
-2	0	0	Buchwald–Hartwig amination
+2	0	1	Buchwald–Hartwig amination
 1	1	0	Cbz deprotection
 0	0	1	E2 elimination
 2	0	0	Fischer esterification
@@ -25,7 +25,7 @@ right	first	wrong	rule
 3	0	2	Suzuki coupling
 18	0	3	Williamson ether synthesis
 0	0	1	addition of HCl
-6	0	3	alkene hydrogenation
+7	1	2	alkene hydrogenation
 0	0	1	alkyl halide from an alcohol and HX
 1	0	1	alkyl halide from an alcohol and SOCl2 or PX
 28	0	1	amide coupling
@@ -39,12 +39,12 @@ right	first	wrong	rule
 2	0	0	carboxylic acid reduction
 0	0	1	dihydroxylation
 4	0	1	epoxide opening by an amine
-25	0	8	ester hydrolysis
-4	1	0	ester reduction
+28	0	6	ester hydrolysis
+5	1	0	ester reduction
 0	0	1	halogen addition
 9	1	2	nitro reduction
-27	0	5	nucleophilic aromatic substitution
-6	0	1	nucleophilic aromatic substitution by an alkoxide
+28	0	5	nucleophilic aromatic substitution
+7	0	1	nucleophilic aromatic substitution by an alkoxide
 2	0	0	oxidation to a ketone
 2	0	0	oxidation to an aldehyde
 5	0	0	reductive amination

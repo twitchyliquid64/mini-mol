@@ -115,6 +115,13 @@ pub struct Kinetics {
     /// [`Factor::ReferenceRate`](crate::Factor::ReferenceRate) with this
     /// value.
     pub reference_rate: f64,
+    /// A correction to the log₁₀ of the rate of the rule, in the same units
+    /// as the reference rate. It is fitted to the recorded products of
+    /// patent reactions, and it is 0 for a rule with too few reactions. It
+    /// is not a measured rate. Each outcome of a rule with a value that is
+    /// not 0 has the term
+    /// [`Factor::FittedRate`](crate::Factor::FittedRate) with this value.
+    pub fitted_rate: f64,
     /// The log₁₀ of the equilibrium constant K of the reaction, for amounts
     /// in moles in one litre, or `None` for a reaction that goes to
     /// completion. [`course`](crate::course) stops a reaction with a
@@ -123,10 +130,11 @@ pub struct Kinetics {
 }
 
 impl Kinetics {
-    /// The reference rate 0 and no equilibrium constant: the values of a
-    /// rule that states neither.
+    /// The reference rate 0, the fitted rate 0 and no equilibrium
+    /// constant: the values of a rule that states none of them.
     pub const NONE: Kinetics = Kinetics {
         reference_rate: 0.0,
+        fitted_rate: 0.0,
         log_k: None,
     };
 
@@ -188,14 +196,15 @@ impl Template {
         })
     }
 
-    /// Returns the rule with the reference rate and the equilibrium
-    /// constant of `kinetics`. A new rule has [`Kinetics::NONE`].
+    /// Returns the rule with the reference rate, the fitted rate and the
+    /// equilibrium constant of `kinetics`. A new rule has [`Kinetics::NONE`].
     #[must_use]
     pub fn with_kinetics(self, kinetics: Kinetics) -> Template {
         Template { kinetics, ..self }
     }
 
-    /// Returns the reference rate and the equilibrium constant of the rule
+    /// Returns the reference rate, the fitted rate and the equilibrium
+    /// constant of the rule
     /// ([`with_kinetics`](Self::with_kinetics)).
     pub fn kinetics(&self) -> Kinetics {
         self.kinetics

@@ -41,7 +41,7 @@
 //! example the nitrogen of propylamine for a nucleophile and the C=O of
 //! acetone with sodium borohydride for a reduction. A rule on its
 //! reference sites, with its usual reagents, therefore has the score 0,
-//! plus the reference rate of the rule.
+//! plus the reference rate and the fitted rate of the rule.
 //!
 //! The reference rate ([`Factor::ReferenceRate`]) is the log₁₀ of the rate
 //! constant of the reference reaction of the rule, relative to
@@ -53,7 +53,15 @@
 //! assumption, and it is the least certain part of a comparison between
 //! two rules.
 //!
-//! Three terms apply to the outcomes of each template rule:
+//! The fitted rate ([`Factor::FittedRate`]) corrects this assumption. A
+//! share is the probability of a multinomial logit model, so one constant
+//! for each rule can be fitted by maximum likelihood to the recorded
+//! products of patent reactions. A rule has a fitted rate only if 20 or more
+//! reactions of the fit file compare it with another rule, and if the value
+//! does not contradict a textbook result. `tests/fit.rs` makes the fit, and
+//! `tests/data/uspto_fit.txt` has the values.
+//!
+//! Four terms apply to the outcomes of each template rule:
 //!
 //! - [`Factor::EquivalentSites`]: log₁₀ of the number of equivalent sites
 //!   that give the same product. Benzene has six equivalent hydrogens, and
@@ -61,6 +69,7 @@
 //!   position.
 //! - [`Factor::ReferenceRate`]: the reference rate of the rule, if it is
 //!   not 0.
+//! - [`Factor::FittedRate`]: the fitted rate of the rule, if it is not 0.
 //! - [`Factor::Temperature`]: in a cold or a heated flask, the change of
 //!   the rate from 25 °C with a typical activation energy. An elimination
 //!   has a higher activation energy than a substitution, so heat favours

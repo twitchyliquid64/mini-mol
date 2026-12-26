@@ -1,6 +1,6 @@
 //! The common scale of the scores: each rule on the reference sites of its
 //! terms, with its usual reagents, has the score 0 for one site, before the
-//! reference rate of the rule.
+//! reference rate and the fitted rate of the rule.
 
 mod common;
 
@@ -28,8 +28,9 @@ fn run(inputs: &[&str], reagents: &[&str]) -> Vec<Prediction> {
 
 /// Returns the score for one site of the prediction of `rule` that has
 /// `product`, relative to the reference rate of the rule: the score
-/// without the terms for the number of equivalent sites and for the
-/// reference rate. A reference site is one site, and benzene has six.
+/// without the terms for the number of equivalent sites, for the reference
+/// rate and for the fitted rate. A reference site is one site, and benzene
+/// has six.
 fn score(predictions: &[Prediction], rule: &str, product: &str) -> f64 {
     let product = canonical(product);
     predictions
@@ -44,7 +45,12 @@ fn score(predictions: &[Prediction], rule: &str, product: &str) -> f64 {
         .unwrap_or_else(|| panic!("no {rule} to {product}"))
         .terms
         .iter()
-        .filter(|term| !matches!(term.factor, Factor::EquivalentSites | Factor::ReferenceRate))
+        .filter(|term| {
+            !matches!(
+                term.factor,
+                Factor::EquivalentSites | Factor::ReferenceRate | Factor::FittedRate
+            )
+        })
         .map(|term| term.value)
         .sum()
 }
