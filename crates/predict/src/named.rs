@@ -548,12 +548,14 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .conditions("THF, rt"),
     // The nucleophile is an amine. A weak nucleophile does not react: the
     // NH of a diarylamine, an NH on the carbon next to a ring nitrogen (as
-    // in 2-aminopyridine), and cyanamide.
+    // in 2-aminopyridine), and cyanamide. The leaving group is a halide, or
+    // the sulfur of an alkyl sulfoxide or of an alkyl sulfone. A diaryl
+    // sulfone and a methylthio group are not leaving groups here.
     NamedReaction::new(
         "nucleophilic aromatic substitution",
         concat!(
             snar_carbon!(1),
-            "-[F,Cl:3].\
+            "-[F,Cl,$([SX3](=O)[CH3,$([CH2][CX4])]),$([SX4](=O)(=O)[CH3,$([CH2][CX4])]):3].\
              [NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]);!$(N(-a)-a);!$(N-c:n);!$(NC#N):2]\
              >>[c:1]-[N:2].[*:3]"
         ),
@@ -563,7 +565,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         },
     )
     .fitted_rate(2.91)
-    .listed(0.80)
+    .listed(0.82)
     .reagents(&[Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C")])
     .conditions("DMF or iPrOH, heat"),
     // The nucleophile is the anion of an alcohol or a phenol, which the

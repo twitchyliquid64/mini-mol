@@ -1023,3 +1023,13 @@ precision.
 - **Suzuki coupling of an aryl chloride** (2026-12-25). `uspto_fit.tsv`: 83
   rows. The halogen term puts an aryl chloride after an aryl bromide.
   - `uspto_heldout.tsv`: 1026, 1288, 0.7966 → 1032, 1294, 0.7975.
+- **Nucleophilic aromatic substitution of a sulfur group** (2026-12-25).
+  `uspto_fit.tsv`: 27 rows with a sulfoxide or a sulfone, and 10 with a
+  methylthio group. The versions, measured on `uspto_heldout.tsv`:
+  - All three groups: 1032, 1294, 0.7975 → 1037, 1301, 0.7971. Failed.
+  - All three, with a leaving-group term (−2 for the methylthio group, +1
+    for the others): 1038, 1303, 0.7966. Failed.
+  - Any sulfoxide or sulfone, with the term: 1037, 1302, 0.7965. Failed.
+  - An alkyl sulfoxide or sulfone, with the term: 1037, 1300, 0.7977.
+    With no term: 1037, 1299, 0.7983. This version is kept. The
+    methylthio group is not in the rule.

@@ -46,7 +46,7 @@ ester hydrolysis	0.81	577	712
 ester reduction	0.77	99	128
 nitrile reduction	0.63	13	23
 nitro reduction	0.81	226	278
-nucleophilic aromatic substitution	0.80	561	697
+nucleophilic aromatic substitution	0.82	586	718
 nucleophilic aromatic substitution by an alkoxide	0.90	142	156
 oxidation to a ketone	0.87	27	30
 oxidation to an aldehyde	0.90	22	23
