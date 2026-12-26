@@ -1009,3 +1009,17 @@ weights and the output are not in git. The script is
   | 6 | broken C=O; formed C=C |
   | 5 | broken C-O; broken C=O; formed C-N |
   | 4 | C=C to -; formed C-N |
+
+## More reaction rules (`mm-predict`)
+
+Each change below is kept only if it raises the right claims (with the
+first steps) of `uspto_heldout.tsv` and does not lower its precision. The
+draft templates are designed from the rows of `uspto_unselected.tsv`. The
+counts of `uspto_fit.tsv` are the rows whose recorded product the template
+gives from the molecules (test `the_rows_that_draft_templates_cover`). A
+new rule needs 20 of them. The start on the held-out file is 1026 right of
+1288 claims (0.7966). The counts are right (with first steps), claims and
+precision.
+- **Suzuki coupling of an aryl chloride** (2026-12-25). `uspto_fit.tsv`: 83
+  rows. The halogen term puts an aryl chloride after an aryl bromide.
+  - `uspto_heldout.tsv`: 1026, 1288, 0.7966 → 1032, 1294, 0.7975.

@@ -3,7 +3,7 @@ amide coupling	[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1:8].[NX3;H1,H2;+0;!a;!$(N[
 Fischer esterification	[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1:8].[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3].[O:8]
 Steglich esterification	[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1:8].[OX2H1;$(O[#6;!$(C=[O,S,N])]):3]>>[C:1](=[O:2])[O:3].[O:8]
 sulfonamide formation	[#6:5][S:1](=[O:2])(=[O:3])[Cl:6].[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):4]>>[#6:5][S:1](=[O:2])(=[O:3])[N:4].[Cl:6]
-Suzuki coupling	[c:1][B:3]([O:4])[O:5].[c:2][Br,I:6]>>[c:1]-[c:2].[*:6][B:3]([O:4])[O:5]
+Suzuki coupling	[c:1][B:3]([O:4])[O:5].[c:2][Cl,Br,I:6]>>[c:1]-[c:2].[*:6][B:3]([O:4])[O:5]
 Sonogashira coupling	[c:1][I,Br:4].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3].[*:4]
 nucleophilic aromatic substitution	[c;$(c1:[nX2]:a:a:a:a1),$(c1:a:a:[nX2]:a:a1),$(c1:[nX2]:a:a:[o,s,nX3]1),$(c:a-[$([N+](=O)[O-]),$(C#N)]),$(c1:a:a:c(-[$([N+](=O)[O-]),$(C#N)]):a:a1):1]-[F,Cl:3].[NX3;H1,H2;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]);!$(N(-a)-a);!$(N-c:n);!$(NC#N):2]>>[c:1]-[N:2].[*:3]
 nucleophilic aromatic substitution by an alkoxide	[c;$(c1:[nX2]:a:a:a:a1),$(c1:a:a:[nX2]:a:a1),$(c1:[nX2]:a:a:[o,s,nX3]1),$(c:a-[$([N+](=O)[O-]),$(C#N)]),$(c1:a:a:c(-[$([N+](=O)[O-]),$(C#N)]):a:a1):1]-[F,Cl:3].[OX2H1;$(O[#6;!$(C=[O,S,N])]):2]>>[c:1]-[O:2].[*:3]

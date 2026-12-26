@@ -32,7 +32,7 @@ The other documents:
 
 ## Active plan: more reaction rules (`mm-predict`)
 
-Status: not started.
+Status: in progress.
 
 ### Goal
 
@@ -73,7 +73,7 @@ More right claims with no loss of precision. The start is 1026 right of
 
 ### Steps: wider patterns for existing rules
 
-- [ ] 1. Suzuki coupling: also an aryl chloride. The pattern has only Br
+- [x] 1. Suzuki coupling: also an aryl chloride. The pattern has only Br
       and I (4 rows).
 - [ ] 2. Nucleophilic aromatic substitution by an amine: also a
       sulfoxide, a sulfone and a methylthio group as the leaving group

@@ -43,3 +43,5 @@ Cbz deprotection	O=C(OCc1ccccc1)NCCC(=O)O	[H][H] [Pd]	NCCC(=O)O	hydrogen and pal
 benzyl ether hydrogenolysis	COc1ccc(OCc2ccccc2)cc1	[H][H] [Pd]	COc1ccc(O)cc1	hydrogen and palladium cleave the benzyl ether to the phenol
 nitro reduction	O=[N+]([O-])c1ccc(OCc2ccccc2)cc1	[H][H] [Pd]	Nc1ccc(OCc2ccccc2)cc1	the nitro group is reduced before the benzyl ether is cleaved
 nucleophilic aromatic substitution	Clc1ccc(cn1)-c1cnc(Cl)nc1 C1COCCN1	-	Clc1ccc(cn1)-c1cnc(nc1)N1CCOCC1	two ring nitrogens activate the chlorine of the pyrimidine more than one activates the chlorine of the pyridine
+Suzuki coupling	OB(O)c1ccccc1 Clc1ccncc1	[Pd].P(c1ccccc1)(c1ccccc1)c1ccccc1 [K+].[K+].[O-]C([O-])=O	c1ccc(cc1)-c1ccncc1	an aryl chloride also couples
+Suzuki coupling	OB(O)c1ccccc1 Clc1ccc(Br)cc1	[Pd].P(c1ccccc1)(c1ccccc1)c1ccccc1 [K+].[K+].[O-]C([O-])=O	Clc1ccc(cc1)-c1ccccc1	the oxidative addition of an aryl bromide is faster than that of an aryl chloride

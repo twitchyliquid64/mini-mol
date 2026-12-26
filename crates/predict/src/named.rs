@@ -512,10 +512,10 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .conditions("CH2Cl2, 0 °C"),
     NamedReaction::new(
         "Suzuki coupling",
-        "[c:1][B:3]([O:4])[O:5].[c:2][Br,I:6]>>[c:1]-[c:2].[*:6][B:3]([O:4])[O:5]",
+        "[c:1][B:3]([O:4])[O:5].[c:2][Cl,Br,I:6]>>[c:1]-[c:2].[*:6][B:3]([O:4])[O:5]",
         RateModel::CrossCoupling { carbon: 2 },
     )
-    .listed(0.84)
+    .listed(0.85)
     .retro("[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br")
     .needs(&[
         Need::MetalCatalyst(CatalystMetal::Palladium),
