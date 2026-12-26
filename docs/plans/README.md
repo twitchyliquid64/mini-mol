@@ -40,6 +40,9 @@ Read these in order. Each plan changes parts of the one before it.
   (`Predicted::claim`, `Share::AMBIGUOUS`), the held-out USPTO file and
   its rule for changes, the split of the score into one file for each
   mechanism, `Kinetics`, and the rules that step 11 added.
+- `side-reaction-statistics.md`: the rate of a rule that is fitted to
+  patent reactions, the probability of a prediction and of an unlisted
+  product, and the calibration gate that failed.
 
 ## Quantum mechanics (`mm-qm`)
 

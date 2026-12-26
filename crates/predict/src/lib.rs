@@ -107,8 +107,9 @@
 //! - for a nucleophilic aromatic substitution (SNAr), the nucleophile term
 //!   and the ring activation ([`Factor::RingActivation`]): −6, and 2 more
 //!   for each ring nitrogen or electron-poor group ortho or para to the
-//!   carbon. An SNAr is therefore after an acylation or an SN2 reaction of
-//!   the same amine;
+//!   carbon. With one activating group, an SNAr is therefore after an
+//!   acylation or an SN2 reaction of the same amine. The fitted rate of
+//!   the rule makes the difference smaller;
 //! - for SN1, the stability of the carbocation and the leaving group. The
 //!   substitution removes the chirality of the carbon;
 //! - for E2, a base term (the nucleophile term minus 1), the leaving
@@ -160,17 +161,46 @@
 //! salt: barium chloride and sulfuric acid give barium sulfate.
 //!
 //! A rule with [`RateModel::Unscored`] has no model of its rate. Its
-//! outcomes have one term, [`Factor::NoRateModel`], with the value 0, so
-//! they have the score 0: as fast as the reference reaction of a scored
-//! rule. The term shows this assumption in the reasons of the prediction.
+//! outcomes have the term [`Factor::NoRateModel`] with the value 0: before
+//! its reference rate and its fitted rate, the rule is as fast as the
+//! reference reaction of a scored rule. The term shows this assumption in
+//! the reasons of the prediction.
 //!
 //! The values of the terms give the textbook order of the cases in
 //! `tests/data/cases.tsv`. The terms of the aromatic substitution, of the
 //! SN2 substitution and of the radical halogenation are fitted to the
-//! measured ratios of `tests/data/selectivity.tsv`. The other values are
-//! not fitted. `tests/uspto.rs` measures them on a sample of reactions
+//! measured ratios of `tests/data/selectivity.tsv`. The fitted rates are
+//! fitted to patent reactions. The other values are not fitted. `tests/uspto.rs` measures them on a sample of reactions
 //! from patents, and `tests/nucleophiles.rs` compares the nucleophile term
 //! with measured relative rates.
+//!
+//! # The probability
+//!
+//! [`Predicted::probability`] is the probability that a prediction has the
+//! recorded product of a patent reaction with the same flask. It is the
+//! share times [`Competition::listed`], the probability that the recorded
+//! product is one of the listed outcomes. [`Competition::unlisted`] is the
+//! rest: the probability of a side reaction or of a further reaction that no
+//! rule gives. The listed probability is a fraction of the reactions of
+//! `tests/data/uspto_fit.tsv` for the rule of the first product. A rule
+//! with fewer than 20 reactions has no value, because no value is better
+//! than an uncertain one.
+//!
+//! The probability has these limits:
+//!
+//! - A patent records one product, and only a reaction that worked. The
+//!   probability is that of the recorded product of a patent. It is not a
+//!   yield, and it is too high for a flask that a chemist would not run.
+//! - A probability below 0.4 is about 0.1 too high. On the held-out
+//!   reactions, the predictions from 0.2 to 0.4 have the mean probability
+//!   0.35, and 0.24 of them are right. Above 0.6, the two values agree
+//!   within 0.01.
+//! - The fit changes only the weights of the listed outcomes. It adds no
+//!   outcome.
+//! - The generator rules (redox, precipitation, acid-base, combustion) and
+//!   the equilibria have no probability. Nine rules with sufficient
+//!   reactions have no fitted rate, because a fitted value contradicts a
+//!   textbook result.
 //!
 //! # The course of a flask
 //!
