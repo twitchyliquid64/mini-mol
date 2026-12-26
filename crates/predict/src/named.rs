@@ -1309,6 +1309,22 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.83)
     .conditions("CH2Cl2 or neat, rt to reflux"),
+    NamedReaction::new(
+        "sulfonate ester formation",
+        concat!(
+            "[#6:5][S:1](=[O:2])(=[O:3])[Cl,$([OX2]S(=O)(=O)[#6]):6].",
+            "[OX2H1;$(O[CX4;H1,H2,H3]):4]",
+            ">>[#6:5][S:1](=[O:2])(=[O:3])[O:4].[*:6]"
+        ),
+        RateModel::Nucleophile { nucleophile: 4 },
+    )
+    .listed(0.85)
+    // The value of the sulfonamide formation. The nucleophile term has the
+    // lower rate of an alcohol.
+    .reference_rate(3.0)
+    .needs(&[Need::Base(Strength::Weak)])
+    .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])
+    .conditions("CH2Cl2, 0 °C"),
 ];
 
 #[cfg(test)]

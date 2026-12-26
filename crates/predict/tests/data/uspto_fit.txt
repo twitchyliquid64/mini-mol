@@ -57,4 +57,5 @@ oxidation to a ketone	0.87	27	30
 oxidation to an aldehyde	0.90	22	23
 reductive amination	0.91	185	202
 sulfonamide formation	0.85	246	287
+sulfonate ester formation	0.85	117	136
 urea from an isocyanate	0.80	124	154

@@ -1077,3 +1077,10 @@ precision.
   reagents only as reagents. `uspto_fit.tsv`: 80 rows, and the
   listed fraction is 0.83 (80 of 96).
   - `uspto_heldout.tsv`: 1086, 1351, 0.8038 → 1108, 1375, 0.8058.
+- **Sulfonate ester formation** (2026-12-25). A new rule. First version, any OH and
+  no base: 143 right of 197 claims on `uspto_fit.tsv`. The kept version needs
+  a base and has a primary or a secondary alcohol: 115 of 135. A phenol has
+  the listed fraction 0.63. `uspto_fit.tsv`: 130 rows for a sulfonyl chloride and
+  28 for an anhydride, and the
+  listed fraction is 0.85 (117 of 136).
+  - `uspto_heldout.tsv`: 1108, 1375, 0.8058 → 1132, 1402, 0.8074.

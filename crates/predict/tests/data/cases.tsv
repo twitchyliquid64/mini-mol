@@ -53,3 +53,4 @@ benzylic bromination by an N-bromo imide	Cc1ccc(cc1)C#N BrN1C(=O)CCC1=O	CC(C)(C#
 Mitsunobu reaction	Oc1ccc(cc1)[N+](=O)[O-] OCc1ccccc1	P(c1ccccc1)(c1ccccc1)c1ccccc1 CC(C)OC(=O)N=NC(=O)OC(C)C	O=[N+]([O-])c1ccc(OCc2ccccc2)cc1	the phenol replaces the OH of the alcohol, which leaves as triphenylphosphine oxide
 acid chloride formation	OC(=O)c1ccccc1 O=S(Cl)Cl	-	ClC(=O)c1ccccc1	thionyl chloride replaces the OH of the acid
 amide coupling	OC(=O)c1ccccc1 C1CCNCC1	O=S(Cl)Cl	O=C(c1ccccc1)N1CCCCC1	the acid chloride that forms in the flask gives the amide
+sulfonate ester formation	CCCCO CS(=O)(=O)Cl	CCN(CC)CC	CCCCOS(C)(=O)=O	the OH attacks the sulfonyl chloride, and the base takes the HCl

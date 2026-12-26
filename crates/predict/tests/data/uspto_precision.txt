@@ -1,11 +1,11 @@
 # The claims on uspto_unselected.tsv: 1000 rows, 1000 read. MM_BLESS=1 writes this file.
 # Change it only in a commit that changes the predictions, and give
 # the reason in the commit message.
-none 650
-right 287
+none 646
+right 291
 first_step 6
 wrong 57
-precision 0.837
+precision 0.839
 
 right	first	wrong	rule
 15	1	4	Boc deprotection
@@ -42,5 +42,6 @@ right	first	wrong	rule
 2	0	0	oxidation to a ketone
 2	0	0	oxidation to an aldehyde
 5	0	0	reductive amination
-13	0	2	sulfonamide formation
+13	0	0	sulfonamide formation
+4	0	2	sulfonate ester formation
 8	0	3	urea from an isocyanate

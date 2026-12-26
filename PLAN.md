@@ -95,7 +95,7 @@ More right claims with no loss of precision. The start is 1026 right of
 - [x] 8. Acid chloride from a carboxylic acid and thionyl chloride or
       oxalyl chloride (4 rows). It must not take claims from the amide
       coupling, which accepts the same reagents.
-- [ ] 9. Sulfonate ester from an alcohol and a sulfonyl chloride (4
+- [x] 9. Sulfonate ester from an alcohol and a sulfonyl chloride (4
       rows).
 - [ ] 10. Heck reaction (4 rows).
 - [ ] 11. Knoevenagel condensation (about 4 rows).
