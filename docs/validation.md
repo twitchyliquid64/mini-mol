@@ -1040,3 +1040,11 @@ precision.
   - `uspto.tsv`: top-1 575 → 574. The record of an esterification has no
     base. The test adds DMAP, which also enables the ether synthesis at
     the α-chloro acid.
+- **Williamson ether synthesis from an alcohol** (2026-12-25). A new rule
+  that needs a strong base. `uspto_fit.tsv`: 97 rows. The carbon of the
+  leaving group is a CH₃ or a CH₂.
+  - With each such carbon, listed fraction 0.82 (71 of 86):
+    `uspto_heldout.tsv` 1046, 1307, 0.8003 → 1056, 1320, 0.8000. Failed.
+  - Without a carbon next to a C=O, listed fraction 0.85 (64 of 74): 1056,
+    1319, 0.8006. This version is kept. The counts of `uspto_fit.tsv` chose
+    it from six versions.

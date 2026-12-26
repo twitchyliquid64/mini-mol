@@ -1,11 +1,11 @@
 # The claims on uspto_unselected.tsv: 1000 rows, 1000 read. MM_BLESS=1 writes this file.
 # Change it only in a commit that changes the predictions, and give
 # the reason in the commit message.
-none 668
-right 269
+none 666
+right 271
 first_step 6
 wrong 57
-precision 0.828
+precision 0.829
 
 right	first	wrong	rule
 15	1	4	Boc deprotection
@@ -19,6 +19,7 @@ right	first	wrong	rule
 2	0	0	Steglich esterification
 3	0	2	Suzuki coupling
 21	0	3	Williamson ether synthesis
+2	0	0	Williamson ether synthesis from an alcohol
 7	1	2	alkene hydrogenation
 1	0	1	alkyl halide from an alcohol and SOCl2 or PX
 28	0	1	amide coupling

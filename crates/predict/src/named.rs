@@ -688,6 +688,23 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
     .conditions("DMF, 60 °C"),
+    // A strong base makes the alkoxide of an aliphatic alcohol. The carbon
+    // of the leaving group is a CH3 or a CH2, because an alkoxide gives
+    // mostly the alkene with a secondary halide. A carbon next to a C=O is
+    // excluded: the base takes its hydrogen, or attacks the C=O.
+    NamedReaction::new(
+        "Williamson ether synthesis from an alcohol",
+        concat!(
+            "[CX4:1][OX2H1:2].[CX4;H2,H3;!$(C([Cl,Br,I])[Cl,Br,I]);!$(CC=O):3]",
+            leaving!(4),
+            ">>[C:1][O:2][C:3].[*:4]"
+        ),
+        RateModel::Nucleophile { nucleophile: 2 },
+    )
+    .listed(0.85)
+    .needs(&[Need::Base(Strength::Strong)])
+    .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
+    .conditions("THF or DMF, 0 °C to rt"),
     NamedReaction::new(
         "CuAAC click reaction",
         "[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]\

@@ -78,7 +78,7 @@ More right claims with no loss of precision. The start is 1026 right of
 - [x] 2. Nucleophilic aromatic substitution by an amine: also a
       sulfoxide, a sulfone and a methylthio group as the leaving group
       (about 5 rows).
-- [ ] 3. Williamson ether synthesis: also a secondary halide, and an
+- [x] 3. Williamson ether synthesis: also a secondary halide, and an
       aliphatic alcohol with a strong base. The pattern has only a phenol
       and a CH₂ group (about 5 rows).
 - [ ] 4. Aromatic bromination: also N-bromosuccinimide. Check that the

@@ -2,7 +2,7 @@
 # uspto_heldout.tsv: the bin, the number of rows, the mean probability and
 # the fraction of right rows. MM_BLESS=1 writes this file.
 0.0-0.2	10	0.127	0.000
-0.2-0.4	32	0.347	0.219
+0.2-0.4	33	0.348	0.212
 0.4-0.6	66	0.439	0.485
-0.6-0.8	592	0.733	0.740
-0.8-1.0	769	0.843	0.836
+0.6-0.8	591	0.733	0.741
+0.8-1.0	782	0.843	0.835
