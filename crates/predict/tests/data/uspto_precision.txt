@@ -1,11 +1,11 @@
 # The claims on uspto_unselected.tsv: 1000 rows, 1000 read. MM_BLESS=1 writes this file.
 # Change it only in a commit that changes the predictions, and give
 # the reason in the commit message.
-none 666
-right 271
+none 662
+right 275
 first_step 6
 wrong 57
-precision 0.829
+precision 0.831
 
 right	first	wrong	rule
 15	1	4	Boc deprotection
@@ -25,6 +25,7 @@ right	first	wrong	rule
 28	0	1	amide coupling
 3	0	0	amide reduction
 12	0	7	amine alkylation
+4	0	0	aromatic bromination by an N-bromo imide
 1	0	1	aromatic bromination of an activated ring
 1	0	0	aromatic nitration
 1	0	0	benzyl ether hydrogenolysis

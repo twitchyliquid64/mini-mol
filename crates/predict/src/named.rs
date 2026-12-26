@@ -432,6 +432,14 @@ macro_rules! donor {
     };
 }
 
+/// A donor on an aromatic ring that is stronger than an alkoxy group: an
+/// OH, or an NH2 or NHR group that is not an amide.
+macro_rules! strong_donor {
+    () => {
+        "[$([OX2H1]),$([NX3;H1,H2;!a;!$(N[#6,#16]=[#7,#8,#16])])]"
+    };
+}
+
 /// The common reactions. [`RuleSet::standard`](crate::RuleSet::standard)
 /// has the forward rule of each. The reactions with a retrosynthetic
 /// transform are the reactions of the route search. The others are
@@ -841,6 +849,44 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.74)
     .conditions("H2O or CH2Cl2, rt"),
+    // N-Bromosuccinimide and other N-bromo imides brominate a ring with an
+    // OH or an NH group (not an amide) at an ortho or para position, or a five-membered
+    // ring, with no Lewis acid. A ring with only an alkoxy group reacts more
+    // slowly, and it is not in the pattern.
+    NamedReaction::new(
+        "aromatic bromination by an N-bromo imide",
+        concat!(
+            "[cH;",
+            "$(c1:a(-",
+            strong_donor!(),
+            "):a:a:a:a1),$(c1:a:a:a(-",
+            strong_donor!(),
+            "):a:a1),$(c1:a:a:a:a1):1].[Br:2][$(N(C=O)C=O):3]>>[c:1]-[Br:2].[*:3]"
+        ),
+        RateModel::AromaticSubstitution { carbon: 1 },
+    )
+    .listed(0.88)
+    .conditions("DMF or MeCN, rt"),
+    // A radical initiator starts a chain in which a bromine atom takes a
+    // hydrogen of a methyl group on an aromatic ring. A CH2 or a CH next to
+    // the ring is not in the pattern: the patents seldom record the bromide
+    // of such a carbon as the product.
+    NamedReaction::new(
+        "benzylic bromination by an N-bromo imide",
+        "[CX4;H3;$(Cc):1].[Br:2][$(N(C=O)C=O):3]>>[C:1]-[Br:2].[*:3]",
+        RateModel::RadicalSubstitution {
+            carbon: 1,
+            halogen: 2,
+        },
+    )
+    .listed(0.91)
+    .needs(&[Need::RadicalInitiator])
+    // The value puts the radical chain before the bromination of the ring
+    // in a flask with an initiator. It is an assumption, and it is not
+    // fitted.
+    .reference_rate(3.0)
+    .reagents(&[Reagent::drawn("AIBN", "CC(C)(C#N)N=NC(C)(C)C#N")])
+    .conditions("CCl4, reflux"),
     NamedReaction::new(
         "aromatic nitration",
         "[cH:1].[OX2H1:5][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4].[O:5]",

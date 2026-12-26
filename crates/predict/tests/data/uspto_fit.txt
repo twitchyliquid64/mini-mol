@@ -37,9 +37,11 @@ alkyl halide from an alcohol and SOCl2 or PX	0.90	56	61
 amide coupling	0.88	570	648
 amide reduction	0.81	39	48
 amine alkylation	0.72	441	615
+aromatic bromination by an N-bromo imide	0.88	39	43
 aromatic bromination of an activated ring	0.74	36	49
 aromatic nitration	0.89	35	38
 benzyl ether hydrogenolysis	0.71	49	70
+benzylic bromination by an N-bromo imide	0.91	34	36
 carbonyl reduction	0.79	156	197
 carboxylic acid reduction	0.85	26	30
 epoxide opening by an amine	0.82	48	58

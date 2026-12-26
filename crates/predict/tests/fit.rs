@@ -13,7 +13,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::LN_10;
 
-use common::{Unselected, is_first_step, map_rows, unselected};
+use common::{Claim, Unselected, classify_all, is_first_step, map_rows, unselected};
 use mm_predict::{
     Flask, Kinetics, NAMED_REACTIONS, NamedReaction, PredictOptions, Probability, Rule, RuleSet,
     Share, predict,
@@ -594,30 +594,85 @@ fn matches(row: &Unselected<'_>, name: &str) -> bool {
         .is_some()
 }
 
+/// Returns the names of the rules of the environment variable `MM_RULES`,
+/// which separates them by commas.
+fn named_rules() -> Vec<String> {
+    std::env::var("MM_RULES")
+        .expect("MM_RULES has the names of the rules")
+        .split(',')
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Returns the rows of `table` that the template of one of the rules `names`
+/// matches.
+fn matched_rows<'a>(table: &'a str, names: &[String]) -> Vec<Unselected<'a>> {
+    let (rows, _) = unselected(table);
+    let matched = map_rows(&rows, |row| names.iter().any(|name| matches(row, name)));
+    rows.into_iter()
+        .zip(matched)
+        .filter_map(|(row, matched)| matched.then_some(row))
+        .collect()
+}
+
+/// Prints the right claims (with the first steps) and the claims with and
+/// without the rules of `MM_RULES`, on the rows of `uspto_heldout.tsv` that
+/// the template of such a rule matches. No other row can change if a rule is
+/// added. The differences are therefore the effect of the rules on the whole
+/// file. It prints only counts, because the rows of this file are not read.
+#[test]
+#[ignore = "prints the effect of the rules of MM_RULES on the held-out file"]
+fn the_effect_of_some_rules_on_the_held_out_sample() {
+    let names = named_rules();
+    let rows = matched_rows(HELDOUT, &names);
+    let without: RuleSet = RuleSet::standard()
+        .iter()
+        .filter(|rule| !names.iter().any(|name| name == rule.name()))
+        .cloned()
+        .collect();
+    [("without", &without), ("with", RuleSet::standard())]
+        .into_iter()
+        .for_each(|(name, rules)| {
+            let claims = classify_all(&rows, rules);
+            let count = |wanted: fn(&Claim) -> bool| claims.iter().filter(|c| wanted(c)).count();
+            let wrong = count(|claim| matches!(claim, Claim::Wrong(_)));
+            let all = count(|claim| !matches!(claim, Claim::None));
+            println!("{name}\t{} right of {all} claims", all - wrong);
+        });
+}
+
 /// Prints the line of [`the_listed_fraction_of_the_rules`] for each rule
 /// that the environment variable `MM_RULES` names, separated by commas. It
 /// runs only the rows that the template of such a rule matches, because no
 /// other row has a first product of the rule. The mean is the value of
 /// `uspto_fit.txt`. Use it to give a new rule its value before the fractions of
-/// all the rules are calculated again.
+/// all the rules are calculated again. Each line also has the number of right
+/// claims (with the first steps) and the number of claims of the rule. A rule
+/// with no listed fraction has no claim.
 #[test]
 #[ignore = "prints the listed fraction of the rules of MM_RULES"]
 fn the_listed_fraction_of_some_rules() {
-    let names = std::env::var("MM_RULES").expect("MM_RULES has the names of the rules");
-    let names: Vec<&str> = names.split(',').collect();
+    let names = named_rules();
     let table = fit_table();
-    let (rows, _) = unselected(&table);
-    let matched: Vec<bool> = map_rows(&rows, |row| names.iter().any(|name| matches(row, name)));
-    let rows: Vec<Unselected<'_>> = rows
-        .into_iter()
-        .zip(matched)
-        .filter_map(|(row, matched)| matched.then_some(row))
-        .collect();
+    let rows = matched_rows(&table, &names);
     let counts = listed_counts(&rows);
+    let claims = classify_all(&rows, RuleSet::standard());
     let mean = Probability::MEAN_LISTED.value();
     names.iter().for_each(|name| {
-        let found = counts.get(name).copied().unwrap_or_default();
-        println!("{}", listed_line(name, found, mean));
+        let found = counts.get(name.as_str()).copied().unwrap_or_default();
+        let of_rule = || {
+            claims
+                .iter()
+                .filter(|claim| claim.prediction().is_some_and(|first| first.rule == *name))
+        };
+        let right = of_rule()
+            .filter(|claim| !matches!(claim, Claim::Wrong(_)))
+            .count();
+        println!(
+            "{}\t{right} of {} claims",
+            listed_line(name, found, mean),
+            of_rule().count()
+        );
     });
 }
 

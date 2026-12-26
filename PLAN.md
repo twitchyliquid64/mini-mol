@@ -81,7 +81,7 @@ More right claims with no loss of precision. The start is 1026 right of
 - [x] 3. Williamson ether synthesis: also a secondary halide, and an
       aliphatic alcohol with a strong base. The pattern has only a phenol
       and a CH₂ group (about 5 rows).
-- [ ] 4. Aromatic bromination: also N-bromosuccinimide. Check that the
+- [x] 4. Aromatic bromination: also N-bromosuccinimide. Check that the
       pattern matches electron-rich heteroarenes (5 rows).
 
 ### Steps: new rules

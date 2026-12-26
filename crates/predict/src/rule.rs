@@ -688,6 +688,8 @@ pub enum Need {
     /// A coupling agent that activates a carboxylic acid, such as HATU or
     /// EDC.
     CouplingAgent,
+    /// A radical initiator, such as AIBN or benzoyl peroxide.
+    RadicalInitiator,
     /// A catalyst with this metal.
     MetalCatalyst(CatalystMetal),
 }
@@ -720,6 +722,7 @@ impl fmt::Display for Need {
             Need::AlcoholOxidant => write!(f, "a mild or strong oxidant"),
             Need::LewisAcid => write!(f, "a Lewis acid"),
             Need::CouplingAgent => write!(f, "a coupling agent"),
+            Need::RadicalInitiator => write!(f, "a radical initiator"),
             Need::MetalCatalyst(metal) => write!(f, "a {} catalyst", metal.name()),
         }
     }
@@ -748,6 +751,7 @@ impl Need {
             // coupling agent does.
             (Need::LewisAcid, ReagentRole::LewisAcid)
             | (Need::Hydroxide, ReagentRole::Hydroxide)
+            | (Need::RadicalInitiator, ReagentRole::RadicalInitiator)
             | (Need::CouplingAgent, ReagentRole::CouplingAgent | ReagentRole::Deoxyhalogenation) => {
                 true
             }

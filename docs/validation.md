@@ -1048,3 +1048,19 @@ precision.
   - Without a carbon next to a C=O, listed fraction 0.85 (64 of 74): 1056,
     1319, 0.8006. This version is kept. The counts of `uspto_fit.tsv` chose
     it from six versions.
+- **Bromination by N-bromosuccinimide** (2026-12-25). Two new rules. The
+  template takes each N-bromo imide. `uspto_fit.tsv`: 51 rows at an
+  aromatic CH, and 56 at a benzylic or an allylic carbon.
+  - The ring rule alone, on each activated ring and each five-membered
+    ring: listed fraction 0.63 (46 of 76), so it makes no claim. A
+    flask with a radical initiator gives the benzylic bromide. The second
+    rule, `benzylic bromination by an N-bromo imide`, was not in the plan. It
+    needs the new `Need::RadicalInitiator`. Its reference rate +3 is an
+    assumption: it puts the radical chain before the ring.
+  - Both rules, first version: `uspto_heldout.tsv` 1056, 1319, 0.8006 →
+    1067, 1337, 0.7981. Failed.
+  - The claims on `uspto_fit.tsv` chose the patterns. Ring: an OH or an NH
+    group ortho or para, or a five-membered ring (31 right of 34 claims; an
+    alkoxy group alone has 9 of 14). Benzylic: a methyl group (33 of 35; a
+    CH₂ has 1 of 6). `uspto_heldout.tsv`: 1064, 1328, 0.8012. This version
+    is kept.

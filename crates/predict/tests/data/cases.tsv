@@ -48,3 +48,5 @@ Suzuki coupling	OB(O)c1ccccc1 Clc1ccc(Br)cc1	[Pd].P(c1ccccc1)(c1ccccc1)c1ccccc1 
 nucleophilic aromatic substitution	CS(=O)(=O)c1ncccn1 C1COCCN1	-	c1cnc(nc1)N1CCOCC1	an amine replaces the methylsulfonyl group of a pyrimidine
 Williamson ether synthesis	Oc1ccccc1 CC(C)Br	[K+].[K+].[O-]C([O-])=O	CC(C)Oc1ccccc1	a phenoxide substitutes a secondary bromide
 Williamson ether synthesis from an alcohol	OCC1CCCCC1 BrCc1ccccc1	[H-].[Na+]	C(OCc1ccccc1)C1CCCCC1	sodium hydride makes the alkoxide, which attacks the benzyl bromide
+aromatic bromination by an N-bromo imide	Nc1ccc(cc1)C#N BrN1C(=O)CCC1=O	-	Nc1ccc(cc1Br)C#N	the bromine goes to the position ortho to the NH2
+benzylic bromination by an N-bromo imide	Cc1ccc(cc1)C#N BrN1C(=O)CCC1=O	CC(C)(C#N)N=NC(C)(C)C#N	BrCc1ccc(cc1)C#N	AIBN starts a radical chain, which brominates the methyl group
