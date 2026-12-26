@@ -18,6 +18,7 @@ use mm_predict::{
     Flask, Kinetics, NAMED_REACTIONS, NamedReaction, PredictOptions, Probability, Rule, RuleSet,
     Share, predict,
 };
+use mm_rxn::Transform;
 
 const UNSELECTED: &str = include_str!("data/uspto_unselected.tsv");
 
@@ -525,6 +526,29 @@ fn listed(row: &Unselected<'_>) -> Option<(&'static str, bool)> {
     Some((first.rule, is_listed))
 }
 
+/// The number of listed rows and the number of rows of each rule.
+type ListedCounts = BTreeMap<&'static str, (usize, usize)>;
+
+/// Returns the counts of the rules of the first products of `rows`.
+fn listed_counts(rows: &[Unselected<'_>]) -> ListedCounts {
+    map_rows(rows, listed).into_iter().flatten().fold(
+        BTreeMap::new(),
+        |mut counts, (rule, is_listed)| {
+            let (k, n): &mut (usize, usize) = counts.entry(rule).or_default();
+            *k += usize::from(is_listed);
+            *n += 1;
+            counts
+        },
+    )
+}
+
+/// Returns the line of `rule` in the listed block of `uspto_fit.txt`: the
+/// rule, `(k + 10·mean) / (n + 10)`, `k` and `n`.
+fn listed_line(rule: &str, (k, n): (usize, usize), mean: f64) -> String {
+    let value = (k as f64 + PRIOR_ROWS * mean) / (n as f64 + PRIOR_ROWS);
+    format!("{rule}\t{value:.2}\t{k}\t{n}")
+}
+
 /// Compares the listed fraction of each rule with `uspto_fit.txt`. `n` is
 /// the number of rows whose first product is of the rule, and `k` is the
 /// number of these rows that are listed. The mean is `Σk / Σn`. The value
@@ -535,15 +559,7 @@ fn listed(row: &Unselected<'_>) -> Option<(&'static str, bool)> {
 fn the_listed_fraction_of_the_rules() {
     let table = fit_table();
     let (rows, _) = unselected(&table);
-    let counts: BTreeMap<&str, (usize, usize)> = map_rows(&rows, listed)
-        .into_iter()
-        .flatten()
-        .fold(BTreeMap::new(), |mut counts, (rule, is_listed)| {
-            let (k, n): &mut (usize, usize) = counts.entry(rule).or_default();
-            *k += usize::from(is_listed);
-            *n += 1;
-            counts
-        });
+    let counts = listed_counts(&rows);
     let (k, n) = counts
         .values()
         .fold((0, 0), |(k, n), (more_k, more_n)| (k + more_k, n + more_n));
@@ -551,10 +567,7 @@ fn the_listed_fraction_of_the_rules() {
     let lines: String = counts
         .iter()
         .filter(|&(rule, (_, n))| *n >= FEWEST_ROWS && NamedReaction::by_name(rule).is_some())
-        .map(|(rule, (k, n))| {
-            let value = (*k as f64 + PRIOR_ROWS * mean) / (*n as f64 + PRIOR_ROWS);
-            format!("{rule}\t{value:.2}\t{k}\t{n}\n")
-        })
+        .map(|(rule, counts)| listed_line(rule, *counts, mean) + "\n")
         .collect();
     let text = format!(
         "# The listed fraction of each rule on uspto_fit.tsv: the rule, the fraction,\n\
@@ -565,6 +578,101 @@ fn the_listed_fraction_of_the_rules() {
     );
     println!("{text}");
     assert_block(Block::Listed, &text);
+}
+
+/// Returns `true` if the forward template of the rule `name` gives an
+/// outcome from the molecules of `row`.
+fn matches(row: &Unselected<'_>, name: &str) -> bool {
+    let molecules: Vec<_> = row.molecules.iter().collect();
+    RuleSet::standard()
+        .by_name(name)
+        .and_then(Rule::as_template)
+        .unwrap_or_else(|| panic!("no template rule {name}"))
+        .forward()
+        .run_unordered(&molecules)
+        .next()
+        .is_some()
+}
+
+/// Prints the line of [`the_listed_fraction_of_the_rules`] for each rule
+/// that the environment variable `MM_RULES` names, separated by commas. It
+/// runs only the rows that the template of such a rule matches, because no
+/// other row has a first product of the rule. The mean is the value of
+/// `uspto_fit.txt`. Use it to give a new rule its value before the fractions of
+/// all the rules are calculated again.
+#[test]
+#[ignore = "prints the listed fraction of the rules of MM_RULES"]
+fn the_listed_fraction_of_some_rules() {
+    let names = std::env::var("MM_RULES").expect("MM_RULES has the names of the rules");
+    let names: Vec<&str> = names.split(',').collect();
+    let table = fit_table();
+    let (rows, _) = unselected(&table);
+    let matched: Vec<bool> = map_rows(&rows, |row| names.iter().any(|name| matches(row, name)));
+    let rows: Vec<Unselected<'_>> = rows
+        .into_iter()
+        .zip(matched)
+        .filter_map(|(row, matched)| matched.then_some(row))
+        .collect();
+    let counts = listed_counts(&rows);
+    let mean = Probability::MEAN_LISTED.value();
+    names.iter().for_each(|name| {
+        let found = counts.get(name).copied().unwrap_or_default();
+        println!("{}", listed_line(name, found, mean));
+    });
+}
+
+/// Prints the number of rows that each draft template covers: the template
+/// gives the recorded product from the molecules of the row. The environment
+/// variable `MM_TEMPLATES` has the path of a file with the format of
+/// `templates.tsv`. For `uspto_fit.tsv`, it prints only the count. For
+/// `uspto_unselected.tsv`, it also prints the identifiers. A new rule needs
+/// [`FEWEST_ROWS`] rows of `uspto_fit.tsv`.
+#[test]
+#[ignore = "prints the rows that the templates of MM_TEMPLATES cover"]
+fn the_rows_that_draft_templates_cover() {
+    let path = std::env::var("MM_TEMPLATES").expect("MM_TEMPLATES has the path of the templates");
+    let drafts = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let drafts: Vec<(&str, Transform)> = common::rows(&drafts)
+        .map(|row| {
+            let [name, forward] = row[..] else {
+                panic!("not two columns: {row:?}")
+            };
+            let transform = Transform::parse(forward).unwrap_or_else(|e| panic!("{name}: {e}"));
+            (name, transform)
+        })
+        .collect();
+    let covered = |table: &str| -> Vec<(String, Vec<bool>)> {
+        let (rows, _) = unselected(table);
+        map_rows(&rows, |row| {
+            let molecules: Vec<_> = row.molecules.iter().collect();
+            let product = common::flat(&row.product);
+            let covers = drafts
+                .iter()
+                .map(|(_, forward)| {
+                    forward.run_unordered(&molecules).any(|outcome| {
+                        outcome
+                            .reaction()
+                            .products()
+                            .iter()
+                            .any(|species| common::flat(species.molecule()) == product)
+                    })
+                })
+                .collect();
+            (row.id.to_owned(), covers)
+        })
+    };
+    let fit = covered(&fit_table());
+    let first = covered(UNSELECTED);
+    println!("fit\tfirst\ttemplate");
+    drafts.iter().enumerate().for_each(|(index, (name, _))| {
+        let ids: Vec<&str> = first
+            .iter()
+            .filter(|(_, covers)| covers[index])
+            .map(|(id, _)| id.as_str())
+            .collect();
+        let rows = fit.iter().filter(|(_, covers)| covers[index]).count();
+        println!("{rows}\t{}\t{name}\t{}", ids.len(), ids.join(" "));
+    });
 }
 
 #[test]

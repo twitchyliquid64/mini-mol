@@ -44,7 +44,8 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{
-    Claim, Unselected, assert_snapshot, classify_all, flat, molecule, molecules, rows, unselected,
+    Claim, Unselected, assert_snapshot, classify_all, flat, map_rows, molecule, molecules, rows,
+    unselected,
 };
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
@@ -495,33 +496,30 @@ fn the_rules_cover_a_part_of_the_reactions_that_no_rule_selects() {
     let rules = RuleSet::standard();
     let (rows, lines) = unselected(UNSELECTED);
     assert_eq!(lines, 1000);
-    let results: Vec<Covered> = rows
-        .iter()
-        .map(|row| {
-            let covering = covering(row);
-            let recorded = covering
-                .iter()
-                .filter_map(|named| rank_with(row, &[], named.needs_conditions, rules))
-                .min();
-            let usual = covering
-                .iter()
-                .filter_map(|named| {
-                    let usual: Vec<CheckedMolecule> = named
-                        .reagents
-                        .iter()
-                        .filter_map(|usual| usual.smiles)
-                        .map(molecule)
-                        .collect();
-                    rank_with(row, &usual, named.needs_conditions, rules)
-                })
-                .min();
-            Covered {
-                rules: covering.iter().map(|named| named.name).collect(),
-                recorded,
-                usual: recorded.into_iter().chain(usual).min(),
-            }
-        })
-        .collect();
+    let results: Vec<Covered> = map_rows(&rows, |row| {
+        let covering = covering(row);
+        let recorded = covering
+            .iter()
+            .filter_map(|named| rank_with(row, &[], named.needs_conditions, rules))
+            .min();
+        let usual = covering
+            .iter()
+            .filter_map(|named| {
+                let usual: Vec<CheckedMolecule> = named
+                    .reagents
+                    .iter()
+                    .filter_map(|usual| usual.smiles)
+                    .map(molecule)
+                    .collect();
+                rank_with(row, &usual, named.needs_conditions, rules)
+            })
+            .min();
+        Covered {
+            rules: covering.iter().map(|named| named.name).collect(),
+            recorded,
+            usual: recorded.into_iter().chain(usual).min(),
+        }
+    });
     let count =
         |wanted: &dyn Fn(&Covered) -> bool| results.iter().filter(|result| wanted(result)).count();
     let found = Coverage {
@@ -937,43 +935,43 @@ fn the_claim_of_each_row() {
 #[ignore = "prints the rows with no claim for uspto_coverage.py"]
 fn the_rows_with_no_claim() {
     let measured = Measured::of(UNSELECTED);
-    measured
-        .rows
+    let lines = map_rows(&measured.rows, |row| {
+        let flask = Flask::new(&row.molecules, &row.reagents);
+        let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
+        let listed = predicted
+            .predictions
+            .iter()
+            .any(|prediction| prediction.has_product(&row.product));
+        let rules: Vec<&str> = covering(row).iter().map(|named| named.name).collect();
+        let unmet: Vec<String> = predicted
+            .unmet
+            .iter()
+            .filter(|unmet| rules.contains(&unmet.rule))
+            .map(|unmet| {
+                let needs: Vec<String> = unmet
+                    .needs
+                    .iter()
+                    .map(ToString::to_string)
+                    .chain(unmet.conditions.iter().map(ToString::to_string))
+                    .collect();
+                format!("{} needs {}", unmet.rule, needs.join(" and "))
+            })
+            .collect();
+        let state = match (listed, rules.is_empty()) {
+            (true, _) => "listed",
+            (false, false) => "unmet",
+            (false, true) => "uncovered",
+        };
+        format!(
+            "{}\t{state}\t{}\t{}",
+            row.id,
+            rules.join(", "),
+            unmet.join("; ")
+        )
+    });
+    lines
         .iter()
         .zip(&measured.claims)
         .filter(|(_, claim)| matches!(claim, Claim::None))
-        .for_each(|(row, _)| {
-            let flask = Flask::new(&row.molecules, &row.reagents);
-            let predicted = predict(&flask, RuleSet::standard(), PredictOptions::default());
-            let listed = predicted
-                .predictions
-                .iter()
-                .any(|prediction| prediction.has_product(&row.product));
-            let rules: Vec<&str> = covering(row).iter().map(|named| named.name).collect();
-            let unmet: Vec<String> = predicted
-                .unmet
-                .iter()
-                .filter(|unmet| rules.contains(&unmet.rule))
-                .map(|unmet| {
-                    let needs: Vec<String> = unmet
-                        .needs
-                        .iter()
-                        .map(ToString::to_string)
-                        .chain(unmet.conditions.iter().map(ToString::to_string))
-                        .collect();
-                    format!("{} needs {}", unmet.rule, needs.join(" and "))
-                })
-                .collect();
-            let state = match (listed, rules.is_empty()) {
-                (true, _) => "listed",
-                (false, false) => "unmet",
-                (false, true) => "uncovered",
-            };
-            println!(
-                "{}\t{state}\t{}\t{}",
-                row.id,
-                rules.join(", "),
-                unmet.join("; ")
-            );
-        });
+        .for_each(|(line, _)| println!("{line}"));
 }

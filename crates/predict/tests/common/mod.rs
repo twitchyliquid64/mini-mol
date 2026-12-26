@@ -4,6 +4,8 @@
 // The helpers that a file does not use would give a warning.
 #![allow(dead_code)]
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_predict::{Condition, Flask, PredictOptions, Prediction, RuleSet, Share, predict};
@@ -263,26 +265,35 @@ pub fn is_first_step(row: &Unselected<'_>, first: &Prediction, rules: &RuleSet) 
         && !gives(row.molecules.iter().collect(), Share::ZERO)
 }
 
-/// Returns `f` of each of `rows`, in order. The rows are divided among the
-/// threads of the machine, because a large file takes more than a minute on
-/// one thread.
+/// Returns `f` of each of `rows`, in order. Each thread of the machine takes
+/// the next row when it is free, because a large file takes more than a
+/// minute on one thread and some rows take much longer than others.
 pub fn map_rows<'a, T: Send>(
     rows: &[Unselected<'a>],
     f: impl Fn(&Unselected<'a>) -> T + Sync,
 ) -> Vec<T> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let chunk = rows.len().div_ceil(threads).max(1);
-    let f = &f;
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = rows
-            .chunks(chunk)
-            .map(|part| scope.spawn(move || part.iter().map(f).collect::<Vec<_>>()))
+    let next = AtomicUsize::new(0);
+    let (f, next) = (&f, &next);
+    let mut found: Vec<(usize, T)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(move || {
+                    std::iter::from_fn(|| {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        rows.get(index).map(|row| (index, f(row)))
+                    })
+                    .collect::<Vec<_>>()
+                })
+            })
             .collect();
         handles
             .into_iter()
             .flat_map(|handle| handle.join().expect("a thread of the test does not panic"))
             .collect()
-    })
+    });
+    found.sort_unstable_by_key(|(index, _)| *index);
+    found.into_iter().map(|(_, value)| value).collect()
 }
 
 /// Returns the claim of each of `rows` under `rules`.
