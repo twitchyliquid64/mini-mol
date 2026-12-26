@@ -29,7 +29,7 @@ impl Probability {
     ///
     /// assert!(Probability::MEAN_LISTED.value() < 1.0);
     /// ```
-    pub const MEAN_LISTED: Probability = Probability(0.78);
+    pub const MEAN_LISTED: Probability = Probability(0.79);
 
     /// The smallest probability of a claim
     /// ([`Predicted::claim`](crate::Predicted::claim)). On the held-out

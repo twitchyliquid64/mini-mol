@@ -494,7 +494,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 3 },
     )
-    .fitted_rate(5.16)
+    .fitted_rate(5.07)
     .listed(0.80)
     .retro("[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]")
     .needs(&[Need::CouplingAgent])
@@ -512,7 +512,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 4 },
     )
-    .listed(0.85)
+    .listed(0.86)
     .retro("[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]")
     // A sulfonyl chloride and an alkylamine: about 1 L/(mol·s).
     .reference_rate(3.0)
@@ -572,7 +572,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
-    .fitted_rate(2.91)
+    .fitted_rate(1.99)
     .listed(0.82)
     .reagents(&[Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C")])
     .conditions("DMF or iPrOH, heat"),
@@ -589,8 +589,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
-    .fitted_rate(6.19)
-    .listed(0.90)
+    .fitted_rate(4.81)
+    .listed(0.92)
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("Cs2CO3", "[Cs+].[Cs+].[O-]C([O-])=O")])
     .conditions("DMF, heat"),
@@ -689,7 +689,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 2 },
     )
-    .fitted_rate(7.67)
+    .fitted_rate(7.08)
     .listed(0.85)
     .centres(&[(3, CentreChange::Inverted)])
     .retro("[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br")
@@ -737,8 +737,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:4][C:1](=[O:2])[O:3][CH3,$([CH2][CH3]):5]>>[#6:4][C:1](=[O:2])O.[O:3][C:5]",
         RateModel::Unscored,
     )
-    .fitted_rate(-5.02)
-    .listed(0.81)
+    .fitted_rate(-4.39)
+    .listed(0.82)
     .retro("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C")
     // Only hydroxide hydrolyses an ester. An alkoxide exchanges the alkoxy
     // group, and an organolithium adds to the C=O.
@@ -758,7 +758,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[N:1].[O:3]=[C:2]=[O:4].[C:5](=[C:6])([C:7])[C:8]",
         RateModel::Unscored,
     )
-    .fitted_rate(-7.33)
+    .fitted_rate(-6.41)
     .listed(0.72)
     .retro("[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C")
     .needs(&[Need::BronstedAcid(Strength::Strong)])
@@ -769,7 +769,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2]>>[#6:3][C:1][O:2]",
         RateModel::Reduction { carbon: 1 },
     )
-    .listed(0.79)
+    .listed(0.80)
     .retro("[#6:3][CX4;H1,H2;!$(C[!#6;!#1;!$([OH])]):1][OH:2]>>[#6:3][C:1]=[O:2]")
     .needs(&[Need::HydrideDonor(HydrideStrength::Moderate)])
     // Acetone and NaBH4 in 2-propanol at 25 °C: 1.5 × 10⁻³ L/(mol·s) (Brown,
@@ -865,7 +865,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::AromaticSubstitution { carbon: 1 },
     )
-    .listed(0.88)
+    .listed(0.89)
     .conditions("DMF or MeCN, rt"),
     // A radical initiator starts a chain in which a bromine atom takes a
     // hydrogen of a methyl group on an aromatic ring. A CH2 or a CH next to
@@ -933,7 +933,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[C:1]=[C:2].[ClH1:3]>>[C:1]-[C:2]-[Cl:3]",
         RateModel::Addition { carbon: 1 },
     )
-    .fitted_rate(-0.09)
+    .fitted_rate(-0.08)
     .listed(0.17)
     .conditions("CH2Cl2, 0 °C"),
     NamedReaction::new(
@@ -1024,7 +1024,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][CH2:1][OX2H1:2]>>[#6:3][C:1]=[O:2]",
         RateModel::Unscored,
     )
-    .listed(0.90)
+    .listed(0.91)
     .needs(&[Need::Oxidant(OxidantKind::Mild)])
     .reagents(&[Reagent::drawn("PCC", "[O-][Cr](=O)(=O)Cl.c1cc[nH+]cc1")])
     .conditions("CH2Cl2, rt"),
@@ -1084,7 +1084,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[CX4:1][OX2H1:3].[Cl,Br:2][$([SX3](=O)Cl),PX3,PX5:4]>>[C:1]-[*:2].[O:3][*:4]",
         RateModel::Unscored,
     )
-    .listed(0.90)
+    .listed(0.91)
     .centres(&[(1, CentreChange::Inverted)])
     .conditions("CH2Cl2, rt"),
     // An NH2 group on an aromatic carbon next to a ring nitrogen, as in
@@ -1245,7 +1245,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Ionisation { carbon: 1 },
     )
-    .listed(0.64)
+    .listed(0.66)
     // tert-Butyl bromide in 80% ethanol at 25 °C: 3.6 × 10⁻⁴ s⁻¹.
     .reference_rate(-0.5)
     .centres(&[(1, CentreChange::Removed)])
@@ -1318,7 +1318,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 4 },
     )
-    .listed(0.85)
+    .listed(0.86)
     // The value of the sulfonamide formation. The nucleophile term has the
     // lower rate of an alcohol.
     .reference_rate(3.0)
@@ -1347,7 +1347,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[#6:3][C:1]=[C:4].[O:2]=[P+0:5]",
         RateModel::Unscored,
     )
-    .listed(0.76)
+    .listed(0.77)
     .conditions("THF, 0 °C to rt"),
     NamedReaction::new(
         "Horner–Wadsworth–Emmons reaction",
@@ -1355,7 +1355,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[#6:3][C:1]=[C:4].[O:2][P:5]",
         RateModel::Unscored,
     )
-    .listed(0.83)
+    .listed(0.84)
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
     .conditions("THF, 0 °C to rt"),

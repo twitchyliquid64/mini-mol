@@ -1113,3 +1113,10 @@ precision.
   record is often the work-up of another reaction.
 - **Heck reaction, skipped** (2026-12-25). `uspto_fit.tsv`: 15 rows, and 16
   rows with a wider alkene. A new rule needs 20.
+- **The second fit of the rates and the listed fractions** (2026-12-25). One
+  run of `the_fitted_rates_of_the_rules` and then one run of
+  `the_listed_fraction_of_the_rules`, after all the new rules. The
+  cross-validation now chooses the standard deviation 2 (was 4), so each
+  fitted rate moves towards 0, and the largest change is −1.38. The mean listed
+  fraction is 0.79 (6470 of 8167; was 0.78). The textbook tests pass.
+  - `uspto_heldout.tsv`: 1160, 1431, 0.8106 → 1163, 1434, 0.8110.

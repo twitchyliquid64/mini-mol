@@ -103,7 +103,7 @@ More right claims with no loss of precision. The start is 1026 right of
 
 ### Steps: the end
 
-- [ ] 13. Fit the rates and the listed fractions again, once. Keep the new
+- [x] 13. Fit the rates and the listed fractions again, once. Keep the new
       values only if the textbook tests and the gate pass.
 - [ ] 14. Make a new test file of 4000 rows with `uspto_sample.py` and a
       new seed, with no row of the other files. Measure the rules before
