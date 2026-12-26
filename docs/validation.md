@@ -1020,6 +1020,7 @@ gives from the molecules (test `the_rows_that_draft_templates_cover`). A
 new rule needs 20 of them. The start on the held-out file is 1026 right of
 1288 claims (0.7966). The counts are right (with first steps), claims and
 precision.
+
 - **Suzuki coupling of an aryl chloride** (2026-12-25). `uspto_fit.tsv`: 83
   rows. The halogen term puts an aryl chloride after an aryl bromide.
   - `uspto_heldout.tsv`: 1026, 1288, 0.7966 → 1032, 1294, 0.7975.
@@ -1120,3 +1121,42 @@ precision.
   fitted rate moves towards 0, and the largest change is −1.38. The mean listed
   fraction is 0.79 (6470 of 8167; was 0.78). The textbook tests pass.
   - `uspto_heldout.tsv`: 1160, 1431, 0.8106 → 1163, 1434, 0.8110.
+- **The test file, counts only** (2026-12-25). `uspto_heldout.tsv` decided
+  each change, so its precision can be too high. `tests/data/uspto_test.tsv`
+  is a new file of 4000 reactions with the seed 20261226 and no identifier
+  and no row of the other four files. `mm-parse` reads 3994 rows. No rule and
+  no fit uses it. It was measured one time, with the rules before the plan
+  (`f0fdcb5`) and after it (`6c45818`). The ignored test
+  `the_precision_on_the_test_file` measures it again at the end of a later
+  plan.
+
+  | file | rules | no claim | right | first step | wrong | precision |
+  |---|---|---|---|---|---|---|
+  | `uspto_test.tsv` | before | 2686 | 1018 | 20 | 270 | 0.794 |
+  | `uspto_test.tsv` | after | 2558 | 1137 | 20 | 279 | 0.806 |
+  | `uspto_heldout.tsv` | before | 2710 | 1009 | 17 | 262 | 0.797 |
+  | `uspto_heldout.tsv` | after | 2564 | 1144 | 19 | 271 | 0.811 |
+
+  The plan gives 119 more right claims (with the first steps) and 9 more
+  wrong claims on the test file. The gain is a little smaller than on the
+  held-out file (137 more right, 9 more wrong), as expected.
+- **The comparison with the learned model, again** (2026-12-25). The method
+  and the model are those of "Comparison with a learned model". The first
+  steps of `mm-predict` are in brackets.
+
+  | file | rows | measure | `mm-predict` | model |
+  |---|---|---|---|---|
+  | held-out | all, 3998 | right, of all rows | 0.286 | 0.707 |
+  | held-out | all, 1434 claims | right, of the claims | 0.798 (0.811) | 0.832 |
+  | held-out | clean, 2063 | right, of all rows | 0.200 | 0.502 |
+  | held-out | clean, 635 claims | right, of the claims | 0.650 (0.674) | 0.658 |
+  | test | all, 3994 | right, of all rows | 0.285 | 0.712 |
+  | test | all, 1436 claims | right, of the claims | 0.792 (0.806) | 0.836 |
+  | test | clean, 2052 | right, of all rows | 0.216 | 0.507 |
+  | test | clean, 664 claims | right, of the claims | 0.669 (0.693) | 0.670 |
+
+  - On the clean claims of the test file, `mm-predict` is right for 444 rows
+    and the model for 445. With the first steps, `mm-predict` has 460.
+  - Coverage is still the largest difference. `mm-predict` makes no claim for
+    2558 rows of the test file, and the model is right for 1642 of them.
+  - The model is wrong for 194 of the 279 wrong claims.

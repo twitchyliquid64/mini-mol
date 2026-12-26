@@ -1320,7 +1320,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.86)
     // The value of the sulfonamide formation. The nucleophile term has the
-    // lower rate of an alcohol.
+    // lower rate of an alcohol. It is an assumption that the same value
+    // applies, and it is not fitted.
     .reference_rate(3.0)
     .needs(&[Need::Base(Strength::Weak)])
     .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])

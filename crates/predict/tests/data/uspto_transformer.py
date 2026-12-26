@@ -23,10 +23,10 @@ identifier, the probability and the product of each row. The input is the
 molecules and the reagents of the row as one mixture with no stereo,
 because the training set has almost no stereo.
 
-`compare` prints only counts, so it can read the held-out file. CLAIMS is
-the output of the_claim_of_each_row, and FILE is `unselected` or `heldout`.
-A row is clean if its product is not a product of the training split or of
-the validation split of the model. Most clean rows are in no split of the
+`compare` prints only counts, so it can read the held-out file and the test
+file. CLAIMS is the output of the_claim_of_each_row, and FILE is
+`unselected`, `heldout` or `test`. A row is clean if its product is not a
+product of the training split or of the validation split of the model. Most clean rows are in no split of the
 model, and both programs have a lower score on them. The clean rows of the
 test split are also counted alone. A product is right if it is the
 recorded product with no stereo. A first step of mm-predict is counted

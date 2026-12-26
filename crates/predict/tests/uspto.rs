@@ -595,6 +595,12 @@ impl Claims {
 /// reactions that did not shape them.
 const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
 
+/// 4000 reactions that no rule, no fit and no gate uses. [`HELDOUT`] decides
+/// which rules are kept, so its precision can be too high. Do not read the
+/// rows of this file, and do not measure it to choose a rule. Measure it once
+/// at the end of a plan.
+const TEST: &str = include_str!("data/uspto_test.tsv");
+
 /// The rows of a file of reactions that no rule selects, each with its
 /// claim. The flask has the recorded reagents only, no conditions, and the
 /// default options of `predict`.
@@ -727,6 +733,16 @@ fn the_precision_on_the_held_out_sample_does_not_change() {
         "uspto_heldout_precision.txt",
         &measured.text("uspto_heldout.tsv"),
     );
+}
+
+/// Prints the counts of the claims on [`TEST`]. The counts have no snapshot,
+/// because a change must not depend on them.
+#[test]
+#[ignore = "measures the test file; run it once at the end of a plan"]
+fn the_precision_on_the_test_file() {
+    let measured = Measured::of(TEST);
+    assert_eq!(measured.lines, 4000);
+    println!("{}", measured.text("uspto_test.tsv"));
 }
 
 /// The thresholds of the precision of a rule for the tradeoff table. A rule
@@ -904,28 +920,33 @@ fn the_tradeoff_of_the_probability_and_claims() {
 /// Prints one line for each row of [`UNSELECTED`] and then of [`HELDOUT`]:
 /// the file, the identifier and the claim (`none`, `right`, `first_step` or
 /// `wrong`). `tests/data/uspto_transformer.py` compares the claims with the
-/// products of another program. Use only counts of the held-out lines.
+/// products of another program. Use only counts of the held-out lines and of
+/// the test lines.
 #[test]
 #[ignore = "prints the claim of each row for uspto_transformer.py"]
 fn the_claim_of_each_row() {
-    [("unselected", UNSELECTED), ("heldout", HELDOUT)]
-        .into_iter()
-        .for_each(|(file, table)| {
-            let measured = Measured::of(table);
-            measured
-                .rows
-                .iter()
-                .zip(&measured.claims)
-                .for_each(|(row, claim)| {
-                    let name = match claim {
-                        Claim::None => "none",
-                        Claim::Right(_) => "right",
-                        Claim::FirstStep(_) => "first_step",
-                        Claim::Wrong(_) => "wrong",
-                    };
-                    println!("claim\t{file}\t{}\t{name}", row.id);
-                });
-        });
+    [
+        ("unselected", UNSELECTED),
+        ("heldout", HELDOUT),
+        ("test", TEST),
+    ]
+    .into_iter()
+    .for_each(|(file, table)| {
+        let measured = Measured::of(table);
+        measured
+            .rows
+            .iter()
+            .zip(&measured.claims)
+            .for_each(|(row, claim)| {
+                let name = match claim {
+                    Claim::None => "none",
+                    Claim::Right(_) => "right",
+                    Claim::FirstStep(_) => "first_step",
+                    Claim::Wrong(_) => "wrong",
+                };
+                println!("claim\t{file}\t{}\t{name}", row.id);
+            });
+    });
 }
 
 /// Prints the identifier of each row of [`UNSELECTED`] with no claim, and

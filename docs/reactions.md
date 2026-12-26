@@ -457,9 +457,9 @@ Each step is one or more commits and ends with tests that pass.
   neighbour is replaced, the centre loses its chirality.
 - **The wasm module searches routes with a fixed set of named
   reactions.** `mm_wasm::route` uses the retrosynthetic transforms of
-  `mm_predict::NAMED_REACTIONS`: 13 common reactions, each with a
-  forward and a retrosynthetic transform, its usual reagents and
-  conditions for the drawing. The stock is the molecules that the
+  `mm_predict::NAMED_REACTIONS`. 13 of the reactions have a
+  retrosynthetic transform. The others are only for prediction. Each
+  reaction has its usual reagents and conditions for the drawing. The stock is the molecules that the
   caller gives and each molecule with at most a given number of heavy
   atoms (`Stock::with_small_molecules`). If the caller gives a molecule
   to start from, the search keeps more routes and lists only the routes
