@@ -43,6 +43,9 @@ Read these in order. Each plan changes parts of the one before it.
 - `side-reaction-statistics.md`: the rate of a rule that is fitted to
   patent reactions, the probability of a prediction and of an unlisted
   product, and the calibration gate that failed.
+- `more-reaction-rules.md`: three wider rules and nine new rules, the
+  rules that failed the gate, and the test file `uspto_test.tsv` that
+  is measured only at the end of a plan.
 
 ## Quantum mechanics (`mm-qm`)
 
