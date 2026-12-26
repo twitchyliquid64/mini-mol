@@ -3,7 +3,8 @@
 
 use mm_draw::SvgStyle;
 use mm_predict::{
-    Condition, Equation, Flask, PredictOptions, Prediction, RuleSet, Share, State, predict,
+    Condition, Equation, Flask, PredictOptions, Prediction, Probability, RuleSet, Share, State,
+    predict,
 };
 use mm_rxn::Species;
 
@@ -136,11 +137,15 @@ fn ambiguity(predicted: &mm_predict::Predicted) -> Json {
 /// `equilibrium` (`true` for an equilibrium, which is not a product), the
 /// `equation` as text, the `reaction` SMILES with atom maps, and a
 /// `scheme`: a drawing of the reaction. The scheme of a balanced equation
-/// has the state after each species.
+/// has the state after each species. `probability` is the probability that
+/// the prediction has the recorded product of a patent reaction, or `null`
+/// ([`mm_predict::Predicted::probability`]).
 /// `competitions` lists each competition: the outcomes that use a common
 /// molecule of the flask, directly or through other outcomes
 /// ([`mm_predict::Competition`]). Each has `molecules`, the indices of its
-/// molecules in rising order. The shares of each competition sum to 1.
+/// molecules in rising order, and `unlisted`, the probability of a product
+/// that no rule lists, or `null`
+/// ([`mm_predict::Competition::unlisted`]). The shares of each competition sum to 1.
 /// `truncated` is `true` if more than [`MAX_PREDICTIONS`] predictions have
 /// a share of at least `min_share` and only the first are listed.
 /// `ambiguous` is `null`, or, if the first product has a share below
@@ -194,20 +199,26 @@ pub fn prediction(
         ("ok", true.into()),
         (
             "predictions",
-            Json::array(
-                predictions
-                    .iter()
-                    .take(MAX_PREDICTIONS)
-                    .map(|p| prediction_json(p, &style)),
-            ),
+            Json::array(predictions.iter().take(MAX_PREDICTIONS).map(|p| {
+                let mut report = prediction_json(p, &style);
+                let probability = predicted.probability(p).map(Probability::value);
+                report.push("probability", probability);
+                report
+            })),
         ),
         (
             "competitions",
             Json::array(predicted.competitions.iter().map(|competition| {
-                Json::object([(
-                    "molecules",
-                    Json::array(competition.molecules.iter().copied()),
-                )])
+                Json::object([
+                    (
+                        "molecules",
+                        Json::array(competition.molecules.iter().copied()),
+                    ),
+                    (
+                        "unlisted",
+                        competition.unlisted().map(Probability::value).into(),
+                    ),
+                ])
             })),
         ),
         ("truncated", (predictions.len() > MAX_PREDICTIONS).into()),
@@ -360,7 +371,7 @@ mod tests {
         )
         .to_string();
         assert!(
-            report.contains(r#""competitions":[{"molecules":[0,1]},{"molecules":[2,3]}]"#),
+            report.contains(r#""competitions":[{"molecules":[0,1],"unlisted":null},{"molecules":[2,3],"unlisted":null}]"#),
             "{report}"
         );
         assert!(
@@ -387,6 +398,15 @@ mod tests {
             report.contains(r#""balanced":false,"equilibrium":false,"#),
             "{report}"
         );
+    }
+
+    #[test]
+    fn a_product_and_an_unlisted_product_have_a_probability() {
+        let report = prediction("CC(=O)O\nNCC", "CCN=C=NCCCN(C)C", &[], share(0.0)).to_string();
+        assert!(report.contains(r#""probability":0.8"#), "{report}");
+        // The proton transfer is an equilibrium.
+        assert!(report.contains(r#""probability":null"#), "{report}");
+        assert!(report.contains(r#""unlisted":0.12"#), "{report}");
     }
 
     #[test]

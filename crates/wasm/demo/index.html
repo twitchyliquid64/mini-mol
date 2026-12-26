@@ -2745,25 +2745,31 @@ const predictPart = (() => {
       const named = r.ambiguous.products.map((product) => `${product.smiles} (${product.rule})`).join(" or ");
       $("predict-count").textContent += ` Ambiguous: the first product has a share of ${(100 * r.ambiguous.share).toFixed(0)}%, below 60%, so no product is claimed: ${named}.`;
     }
+    const asPercent = (value) => `${(100 * value).toFixed(value < 0.1 ? 1 : 0)}%`;
     const card = (prediction) => {
-      const percent = `${(100 * prediction.share).toFixed(prediction.share < 0.1 ? 1 : 0)}%`;
+      const percent = asPercent(prediction.share);
       const bar = h("span", { class: "share", title: percent }, h("span"));
       bar.firstChild.style.width = percent;
       const terms = prediction.terms.length
         ? prediction.terms.map((term) => h("span", { class: "chip" }, `${term.factor} ${withSign(term.value)}`))
         : [h("span", null, "no terms: the rule has no model of its rate, so its score is 0")];
       return h("div", { class: "card" },
-        h("h3", null, bar, percent, h("small", null, prediction.rule)),
+        h("h3", null, bar, percent, h("small", null, prediction.rule +
+          (prediction.probability === null ? "" : ` · probability ${asPercent(prediction.probability)}`))),
         schemeDiv(prediction.scheme),
         ...(prediction.balanced ? [h("p", { class: "equation" }, prediction.equation)] : []),
         h("div", { class: "facts" }, h("span", { class: "label" }, `score ${withSign(prediction.score)}`), ...terms));
     };
-    // The predictions that form a product come first. The equilibria of an
-    // equilibria follow under their own heading.
-    const cards = (predictions) => {
+    // The predictions that form a product come first. The probability of a
+    // product that no rule lists is below them. The equilibria follow under
+    // their own heading.
+    const cards = (predictions, unlisted) => {
       const equilibria = predictions.filter((prediction) => prediction.equilibrium);
       return [
         ...predictions.filter((prediction) => !prediction.equilibrium).map(card),
+        ...(unlisted === null
+          ? []
+          : [h("p", { class: "unlisted" }, `A product that no rule lists: probability ${asPercent(unlisted)}. The probabilities come from patent reactions and are not yields.`)]),
         ...(equilibria.length
           ? [h("h4", { class: "group" }, "equilibria: not a product"), ...equilibria.map(card)]
           : []),
@@ -2775,9 +2781,9 @@ const predictPart = (() => {
     const blocks = r.competitions.length > 1
       ? r.competitions.flatMap((competition, index) => [
           h("h4", { class: "group" }, `competition ${index + 1}: ${competition.molecules.map((m) => given[m].split(/\s+/)[0]).join(" + ")}`),
-          ...cards(r.predictions.filter((prediction) => prediction.competition === index)),
+          ...cards(r.predictions.filter((prediction) => prediction.competition === index), competition.unlisted),
         ])
-      : cards(r.predictions);
+      : cards(r.predictions, r.competitions[0]?.unlisted ?? null);
     $("predict-results").replaceChildren(...blocks);
   }
 

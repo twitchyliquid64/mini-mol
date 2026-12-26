@@ -684,8 +684,10 @@ export interface Predicted {
     /**
      * The sum of the terms: an estimate of the log10 of the rate. All rules
      * have one scale, and the reference reactions of all rules count as
-     * equally fast. A rule with no model of its rate has the one term
-     * `"no rate model"` with the value 0. A redox reaction in water has
+     * equally fast. A rule with no model of its rate has the term
+     * `"no rate model"` with the value 0. Some rules have the term
+     * `"fitted to patent reactions"`: a constant that makes the shares
+     * agree with the recorded products of patents. A redox reaction in water has
      * the term `"cell potential"`, and a precipitation has the term
      * `"solubility"`, and an acid with a base has `"pKa difference"`.
      * Each is a driving force: 0.1 times a log10 of an equilibrium
@@ -734,15 +736,24 @@ export interface Predicted {
      * a balanced equation, the state is after each species.
      */
     scheme: string;
+    /**
+     * The probability from 0 to 1 that this is the recorded product of a
+     * patent reaction with this flask: the share times the probability of a
+     * listed product. It is not a yield. A value below 0.4 is about 0.1 too
+     * high. `null` for an equilibrium, for an inorganic reaction and for a
+     * rule with too few patent reactions.
+     */
+    probability: number | null;
   }[];
   /**
    * The competitions, in the order of their first prediction. Two
    * outcomes compete if they use a common molecule of the flask, directly
    * or through other outcomes. The shares of each competition sum to 1.
    * `molecules` has the indices of the molecules of the competition, in
-   * rising order.
+   * rising order. `unlisted` is the probability of a product that no rule
+   * lists, or `null` if the rule of the first product has no value.
    */
-  competitions: { molecules: number[] }[];
+  competitions: { molecules: number[]; unlisted: number | null }[];
   /**
    * `null`, or, if the first prediction that forms a product has a share
    * below 0.6, that share and the first two such predictions: each with
