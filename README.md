@@ -1314,8 +1314,11 @@ $ mm rxn predict 'NCC(C)N' 'CC(=O)O' --reagent 'CCN=C=NCCCN(C)C'
 2 predictions
 1  0.858  amide coupling  CC(=O)NCC(C)N.O
      score +3.10: nucleophile -0.90, steric hindrance +0.00, reference rate +4.00
+     probability 0.75
 2  0.142  amide coupling  CC(=O)NC(C)CN.O
      score +2.32: nucleophile -0.90, steric hindrance -0.78, reference rate +4.00
+     probability 0.13
+a product that no rule lists: probability 0.12
 $ mm rxn predict '[Zn]' '[Cu+2].[O-]S(=O)(=O)[O-]'
 1 prediction
 1  1.000  metal displacement  [Zn+2].[Cu].[O-]S([O-])(=O)=O
@@ -1562,6 +1565,8 @@ mm.reactionSearch("[C:1][OH]>>[C:1]Br", "[CH3:1]O.Br>>[CH3:1]Br.O").matches; // 
 const predicted = mm.predict(["NCC(C)N", "CC(=O)O"], { reagents: ["CCN=C=NCCCN(C)C"] });
 predicted.predictions[0].rule;   // "amide coupling"
 predicted.predictions[0].share;  // 0.858...
+predicted.predictions[0].probability;  // 0.755..., the probability on patent reactions, not a yield
+predicted.competitions[0].unlisted;    // 0.12: the probability of a product that no rule lists
 predicted.predictions[0].terms;  // [{ factor: "nucleophile", value: -0.90... }, { factor: "steric hindrance", value: 0 }]
 
 // An inorganic reaction gives a balanced equation, with coefficients and states.
