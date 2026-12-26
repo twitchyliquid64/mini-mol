@@ -6,6 +6,7 @@
 use mm_react::{CatalystMetal, HydrideStrength, OxidantKind, ReductantKind, Strength};
 use mm_rxn::{CentreChange, Transform};
 
+use crate::probability::Probability;
 use crate::rule::{Condition, Kinetics, Need, RateModel, Requirements, Template};
 
 /// The name of the imine formation, which is an equilibrium
@@ -129,6 +130,11 @@ pub struct NamedReaction {
     /// are not fitted. The fitted rates are the values of
     /// `tests/data/uspto_fit.txt`, and a rule with no value there has 0.
     pub kinetics: Kinetics,
+    /// The probability that the recorded product of a patent reaction is
+    /// one of the listed outcomes, if the first product is of this reaction
+    /// ([`Rule::listed`](crate::Rule::listed)). The values are those of
+    /// `tests/data/uspto_fit.txt`. `None` for a reaction with too few rows.
+    pub listed: Option<Probability>,
     /// The changes of chirality that the forward templates do not state:
     /// the class of an atom and its change. An SN2 substitution inverts its
     /// carbon, and a substitution through a carbocation removes the
@@ -143,7 +149,7 @@ pub struct NamedReaction {
 impl NamedReaction {
     /// Returns a named reaction with the name `name`, the forward template
     /// `forward` and the rate model `rate`. It has no retrosynthetic
-    /// transform, no needs, the reference rate 0, the fitted rate 0, no equilibrium constant,
+    /// transform, no needs, the reference rate 0, the fitted rate 0, no equilibrium constant, no listed probability,
     /// no centre changes, no usual reagents and no usual conditions. The
     /// other methods that take `self` set these values.
     pub const fn new(name: &'static str, forward: &'static str, rate: RateModel) -> NamedReaction {
@@ -155,6 +161,7 @@ impl NamedReaction {
             needs_conditions: &[],
             rate,
             kinetics: Kinetics::NONE,
+            listed: None,
             centres: &[],
             reagents: &[],
             conditions: "",
@@ -203,6 +210,30 @@ impl NamedReaction {
                 ..self.kinetics
             },
             ..self
+        }
+    }
+
+    /// Returns the reaction with the listed probability `listed`
+    /// ([`NamedReaction::listed`](field@NamedReaction::listed)).
+    ///
+    /// ```
+    /// use mm_predict::NamedReaction;
+    ///
+    /// let amide = *NamedReaction::by_name("amide coupling").unwrap();
+    /// assert_eq!(amide.listed(0.5).listed.unwrap().value(), 0.5);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if `listed` is not from 0 to 1. In a constant, this is an
+    /// error of the compiler.
+    pub const fn listed(self, listed: f64) -> NamedReaction {
+        match Probability::new(listed) {
+            Some(listed) => NamedReaction {
+                listed: Some(listed),
+                ..self
+            },
+            None => panic!("a listed probability is from 0 to 1"),
         }
     }
 
@@ -279,6 +310,7 @@ impl NamedReaction {
         Template::new(self.name, forward, requires, self.rate)
             .expect("the classes of the rate model of each named reaction are in its templates")
             .with_kinetics(self.kinetics)
+            .with_listed(self.listed)
     }
 
     /// Returns the retrosynthetic transform, or `None` if the reaction has
@@ -422,6 +454,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         concat!(acid!(), ".", amine!(3), ">>[C:1](=[O:2])[N:3].[O:8]"),
         RateModel::Nucleophile { nucleophile: 3 },
     )
+    .listed(0.88)
     .retro("[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]")
     .needs(&[Need::CouplingAgent])
     // The aminolysis of an active ester of HOBt or HOAt: 1 to 100 L/(mol·s).
@@ -439,6 +472,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 3 },
     )
+    .listed(0.76)
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     // K is about 4 for acetic acid and ethanol.
     .log_k(0.602)
@@ -453,6 +487,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 3 },
     )
     .fitted_rate(5.16)
+    .listed(0.80)
     .retro("[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]")
     .needs(&[Need::CouplingAgent])
     .reagents(&[
@@ -469,6 +504,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 4 },
     )
+    .listed(0.85)
     .retro("[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]")
     // A sulfonyl chloride and an alkylamine: about 1 L/(mol·s).
     .reference_rate(3.0)
@@ -479,6 +515,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[c:1][B:3]([O:4])[O:5].[c:2][Br,I:6]>>[c:1]-[c:2].[*:6][B:3]([O:4])[O:5]",
         RateModel::CrossCoupling { carbon: 2 },
     )
+    .listed(0.84)
     .retro("[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br")
     .needs(&[
         Need::MetalCatalyst(CatalystMetal::Palladium),
@@ -497,6 +534,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[c:1][I,Br:4].[CH:2]#[C:3]>>[c:1]-[C:2]#[C:3].[*:4]",
         RateModel::CrossCoupling { carbon: 1 },
     )
+    .listed(0.83)
     .retro("[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]")
     .needs(&[
         Need::MetalCatalyst(CatalystMetal::Palladium),
@@ -525,6 +563,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         },
     )
     .fitted_rate(2.91)
+    .listed(0.80)
     .reagents(&[Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C")])
     .conditions("DMF or iPrOH, heat"),
     // The nucleophile is the anion of an alcohol or a phenol, which the
@@ -541,6 +580,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         },
     )
     .fitted_rate(6.19)
+    .listed(0.90)
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("Cs2CO3", "[Cs+].[Cs+].[O-]C([O-])=O")])
     .conditions("DMF, heat"),
@@ -555,6 +595,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 4 },
     )
+    .listed(0.82)
     .conditions("EtOH or iPrOH, heat"),
     // An amine adds to the C=N of an isocyanate.
     NamedReaction::new(
@@ -562,6 +603,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         concat!("[N:1]=[C:2]=[O:3].", amine!(4), ">>[N:1][C:2](=[O:3])[N:4]"),
         RateModel::Nucleophile { nucleophile: 4 },
     )
+    .listed(0.80)
     .conditions("CH2Cl2 or THF, rt"),
     // The base takes the hydrogen of the NH of a pyrrole, an indole or a
     // carbazole, and the anion is the nucleophile of an SN2 reaction. A
@@ -580,6 +622,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
+    .listed(0.75)
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
     .conditions("DMF, rt to 80 °C"),
@@ -588,6 +631,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         concat!("[c:1][Br,I:3].", amine!(2), ">>[c:1]-[N:2].[*:3]"),
         RateModel::CrossCoupling { carbon: 1 },
     )
+    .listed(0.85)
     .retro("[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]")
     .needs(&[
         Need::MetalCatalyst(CatalystMetal::Palladium),
@@ -613,6 +657,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 1 },
     )
+    .listed(0.91)
     .retro(
         "[N;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):1]!@[CX4;H1,H2:2][#6:3]\
          >>[N:1].[C:2](=O)[#6:3]",
@@ -633,6 +678,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 2 },
     )
     .fitted_rate(7.67)
+    .listed(0.86)
     .retro("[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br")
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
@@ -662,6 +708,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .fitted_rate(-5.02)
+    .listed(0.81)
     .retro("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C")
     // Only hydroxide hydrolyses an ester. An alkoxide exchanges the alkoxy
     // group, and an organolithium adds to the C=O.
@@ -682,6 +729,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .fitted_rate(-7.33)
+    .listed(0.72)
     .retro("[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C")
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .reagents(&[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")])
@@ -691,6 +739,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2]>>[#6:3][C:1][O:2]",
         RateModel::Reduction { carbon: 1 },
     )
+    .listed(0.79)
     .retro("[#6:3][CX4;H1,H2;!$(C[!#6;!#1;!$([OH])]):1][OH:2]>>[#6:3][C:1]=[O:2]")
     .needs(&[Need::HydrideDonor(HydrideStrength::Moderate)])
     // Acetone and NaBH4 in 2-propanol at 25 °C: 1.5 × 10⁻³ L/(mol·s) (Brown,
@@ -704,6 +753,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[c:1][N+:2](=[O:3])[O-:4]>>[c:1][N+0:2].[O:3].[O+0:4]",
         RateModel::Unscored,
     )
+    .listed(0.81)
     .retro("[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]")
     .hydrogenation()
     .conditions("EtOH, rt"),
@@ -712,6 +762,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][C:1](=[O:2])!@[O:4][#6:5]>>[#6:3][C:1][O:2].[O:4][#6:5]",
         RateModel::Reduction { carbon: 1 },
     )
+    .listed(0.77)
     .needs(&[Need::HydrideDonor(HydrideStrength::Strong)])
     .reagents(&[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")])
     .conditions("THF, 0 °C"),
@@ -720,6 +771,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][C:1](=[O:4])[NX3:2]>>[#6:3][C:1][N:2].[O:4]",
         RateModel::Reduction { carbon: 1 },
     )
+    .listed(0.81)
     .needs(&[Need::HydrideDonor(HydrideStrength::Strong)])
     .reagents(&[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")])
     .conditions("THF, reflux"),
@@ -728,6 +780,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][C:1](=[O:2])[OX2H1:4]>>[#6:3][C:1][O:2].[O:4]",
         RateModel::Reduction { carbon: 1 },
     )
+    .listed(0.85)
     .needs(&[Need::HydrideDonor(HydrideStrength::Strong)])
     .reagents(&[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")])
     .conditions("THF, reflux"),
@@ -764,12 +817,14 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::AromaticSubstitution { carbon: 1 },
     )
+    .listed(0.74)
     .conditions("H2O or CH2Cl2, rt"),
     NamedReaction::new(
         "aromatic nitration",
         "[cH:1].[OX2H1:5][N+:2](=[O:3])[O-:4]>>[c:1]-[N+:2](=[O:3])[O-:4].[O:5]",
         RateModel::AromaticSubstitution { carbon: 1 },
     )
+    .listed(0.89)
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .reagents(&[Reagent::drawn("H2SO4", "OS(=O)(=O)O")])
     .conditions("0 °C"),
@@ -787,6 +842,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
+    .listed(0.62)
     .centres(&[(1, CentreChange::Inverted)])
     .conditions("DMF, rt"),
     NamedReaction::new(
@@ -802,6 +858,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             beta: 3,
         },
     )
+    .listed(0.63)
     .conditions("EtOH, reflux"),
     NamedReaction::new(
         "addition of HCl",
@@ -809,6 +866,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Addition { carbon: 1 },
     )
     .fitted_rate(-0.09)
+    .listed(0.17)
     .conditions("CH2Cl2, 0 °C"),
     NamedReaction::new(
         "halogen addition",
@@ -828,6 +886,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[N:1].[O:3]=[C:2]=[O:4].[CH3:5]-[c:6]",
         RateModel::Unscored,
     )
+    .listed(0.90)
     .reference_rate(HYDROGENOLYSIS)
     .hydrogenation()
     .conditions("MeOH, rt"),
@@ -846,6 +905,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[#6:1]-[O:2].[CH3:3]-[c:4]",
         RateModel::Unscored,
     )
+    .listed(0.71)
     .reference_rate(HYDROGENOLYSIS)
     .hydrogenation()
     .conditions("MeOH, rt"),
@@ -854,6 +914,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[C:1]=[C:2]>>[C:1]-[C:2]",
         RateModel::Unscored,
     )
+    .listed(0.75)
     .hydrogenation()
     .conditions("EtOH, rt"),
     NamedReaction::new(
@@ -895,6 +956,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][CH2:1][OX2H1:2]>>[#6:3][C:1]=[O:2]",
         RateModel::Unscored,
     )
+    .listed(0.90)
     .needs(&[Need::Oxidant(OxidantKind::Mild)])
     .reagents(&[Reagent::drawn("PCC", "[O-][Cr](=O)(=O)Cl.c1cc[nH+]cc1")])
     .conditions("CH2Cl2, rt"),
@@ -914,6 +976,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][CH1:1]([#6:4])[OX2H1:2]>>[#6:3][C:1]([#6:4])=[O:2]",
         RateModel::Unscored,
     )
+    .listed(0.87)
     .needs(&[Need::AlcoholOxidant])
     .reagents(&[
         Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
@@ -945,6 +1008,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[CX4:1][OX2H1:3].[Cl,Br,I;H1:2]>>[C:1]-[*:2].[O:3]",
         RateModel::Unscored,
     )
+    .listed(0.32)
     .centres(&[(1, CentreChange::Removed)])
     .conditions("heat"),
     NamedReaction::new(
@@ -952,6 +1016,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[CX4:1][OX2H1:3].[Cl,Br:2][$([SX3](=O)Cl),PX3,PX5:4]>>[C:1]-[*:2].[O:3][*:4]",
         RateModel::Unscored,
     )
+    .listed(0.90)
     .centres(&[(1, CentreChange::Inverted)])
     .conditions("CH2Cl2, rt"),
     // An NH2 group on an aromatic carbon next to a ring nitrogen, as in
@@ -969,6 +1034,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
+    .listed(0.72)
     .centres(&[(1, CentreChange::Inverted)])
     .conditions("EtOH, heat"),
     NamedReaction::new(
@@ -977,6 +1043,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
                   .[NX3;H1,H2,H3;+0;!a;!$(N[#6,#16,#15]=[#8,#16,#7]):3]>>[C:1](=[O:2])[N:3].[*:4]",
         RateModel::Nucleophile { nucleophile: 3 },
     )
+    .listed(0.76)
     // An acyl chloride or an anhydride and an alkylamine: 10² to 10⁵ L/(mol·s).
     .reference_rate(6.0)
     .conditions("CH2Cl2, 0 °C"),
@@ -989,6 +1056,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 3 },
     )
+    .listed(0.71)
     // The same electrophiles as the N-acylation. The nucleophile term has
     // the lower rate of an alcohol.
     .reference_rate(6.0)
@@ -1015,6 +1083,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[#6:4][Mg:5]>>[#6:3][C:1](-[O:2])-[#6:4].O[Mg:5]",
         RateModel::Unscored,
     )
+    .listed(0.81)
     // A Grignard reagent and a ketone in ether: 10 to 10³ L/(mol·s).
     .reference_rate(5.0)
     .conditions("Et2O, then H3O+"),
@@ -1072,6 +1141,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:3][C:1]#[N:2]>>[#6:3][C:1]-[N:2]",
         RateModel::Reduction { carbon: 1 },
     )
+    .listed(0.63)
     .needs(&[Need::HydrideDonor(HydrideStrength::Strong)])
     .reagents(&[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")])
     .conditions("Et2O, then H2O"),
@@ -1107,6 +1177,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Ionisation { carbon: 1 },
     )
+    .listed(0.64)
     // tert-Butyl bromide in 80% ethanol at 25 °C: 3.6 × 10⁻⁴ s⁻¹.
     .reference_rate(-0.5)
     .centres(&[(1, CentreChange::Removed)])

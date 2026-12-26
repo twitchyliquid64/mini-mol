@@ -275,6 +275,7 @@ mod generate;
 mod named;
 mod precipitate;
 mod predict;
+mod probability;
 mod proton;
 mod redox;
 mod rule;
@@ -294,6 +295,7 @@ pub use predict::{
     Competition, EQUILIBRIUM_RULES, Equation, Flask, PredictOptions, Predicted, Prediction,
     ReactantReagent, UnmetRule, predict,
 };
+pub use probability::Probability;
 pub use rule::{
     Condition, Generated, Generator, Kinetics, Need, RateModel, Requirements, Rule, RuleError,
     Template, UnknownCondition,

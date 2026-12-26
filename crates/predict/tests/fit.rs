@@ -603,11 +603,12 @@ fn listed_fractions() -> BTreeMap<&'static str, f64> {
         .collect()
 }
 
-/// Returns the probability of the first product of `row`, and whether that
-/// product is right: it has the recorded product, or it is a first step.
-/// The probability is the listed fraction of the rule times the share.
-/// Returns `None` if the flask has no product or the rule has no fraction.
-fn stated(row: &Unselected<'_>, fractions: &BTreeMap<&str, f64>) -> Option<(f64, bool)> {
+/// Returns the probability of the first product of `row`
+/// ([`Predicted::probability`](mm_predict::Predicted::probability)), and
+/// whether that product is right: it has the recorded product, or it is a
+/// first step. Returns `None` if the flask has no product or the product has
+/// no probability.
+fn stated(row: &Unselected<'_>) -> Option<(f64, bool)> {
     let rules = RuleSet::standard();
     let flask = Flask::new(&row.molecules, &row.reagents);
     let options = PredictOptions {
@@ -615,21 +616,17 @@ fn stated(row: &Unselected<'_>, fractions: &BTreeMap<&str, f64>) -> Option<(f64,
     };
     let predicted = predict(&flask, rules, options);
     let first = predicted.first_product()?;
-    let fraction = fractions.get(first.rule)?;
+    let probability = predicted.probability(first)?;
     let is_right = first.has_product(&row.product) || is_first_step(row, first, rules);
-    Some((fraction * first.share.value(), is_right))
+    Some((probability.value(), is_right))
 }
 
 /// Compares the probability of the first products of the held-out file with
 /// the fraction of them that is right, in each bin of the probability.
 #[test]
 fn the_probability_is_calibrated_on_the_held_out_sample() {
-    let fractions = listed_fractions();
     let (rows, _) = unselected(HELDOUT);
-    let stated: Vec<(f64, bool)> = map_rows(&rows, |row| stated(row, &fractions))
-        .into_iter()
-        .flatten()
-        .collect();
+    let stated: Vec<(f64, bool)> = map_rows(&rows, stated).into_iter().flatten().collect();
     let lines: String = (0..BINS)
         .map(|bin| {
             let part: Vec<&(f64, bool)> = stated
@@ -657,4 +654,16 @@ fn the_probability_is_calibrated_on_the_held_out_sample() {
              # the fraction of right rows. MM_BLESS=1 writes this file.\n{lines}"
         ),
     );
+}
+
+#[test]
+fn the_listed_probabilities_are_equal_to_the_fit_file() {
+    let named: BTreeMap<&str, f64> = NAMED_REACTIONS
+        .iter()
+        .filter_map(|named| Some((named.name, named.listed?.value())))
+        .collect();
+    let mut fractions = listed_fractions();
+    // The mean is the value of no rule.
+    fractions.remove("mean").expect("the file has the mean");
+    assert_eq!(named, fractions);
 }

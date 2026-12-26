@@ -12,6 +12,7 @@ use mm_rxn::{Outcome, Reaction, Species};
 
 use crate::acid_base::{ACID_AND_CARBONATE, ACID_AND_SULFITE, NEUTRALISATION};
 use crate::named::IMINE_FORMATION;
+use crate::probability::Probability;
 use crate::proton::PROTON_TRANSFER;
 use crate::rule::{Condition, Generator, Kinetics, Need, RateModel, Rule, Template};
 use crate::rules::RuleSet;
@@ -264,11 +265,36 @@ pub struct Predicted {
 /// same molecule if they have the same canonical SMILES. Two outcomes with
 /// no common molecule in their competition both happen in full: zinc with
 /// hydrochloric acid, and propane with oxygen.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Competition {
     /// The indices in [`Flask::molecules`] of the molecules that the
     /// outcomes of the competition use, in rising order.
     pub molecules: Vec<usize>,
+    /// The probability that the recorded product of a patent reaction is
+    /// one of the outcomes of the competition: the value of the rule of its
+    /// first product ([`Rule::listed`]). `None` if that rule has no value,
+    /// or if each outcome is an equilibrium.
+    pub listed: Option<Probability>,
+}
+
+impl Competition {
+    /// Returns the probability of a product that no rule lists:
+    /// 1 − [`Competition::listed`]. Returns `None` if the competition has no
+    /// value.
+    ///
+    /// ```
+    /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
+    ///
+    /// let read = |input: &str| mm_parse::smiles::molecule(input).unwrap();
+    /// let molecules = [read("CC(=O)Cl"), read("NCC")];
+    /// let found = predict(&Flask::new(&molecules, &[]), RuleSet::standard(), PredictOptions::default());
+    /// let competition = &found.competitions[0];
+    /// let sum = competition.listed.unwrap().value() + competition.unlisted().unwrap().value();
+    /// assert!((sum - 1.0).abs() < 1e-12);
+    /// ```
+    pub fn unlisted(&self) -> Option<Probability> {
+        self.listed.map(Probability::complement)
+    }
 }
 
 /// A reagent of a flask that a rule consumes as a reactant if the reagent
@@ -312,6 +338,34 @@ impl Predicted {
         self.predictions
             .iter()
             .filter(|prediction| !prediction.is_equilibrium())
+    }
+
+    /// Returns the probability that `prediction` has the recorded product of
+    /// a patent reaction: [`Competition::listed`] times the share. Returns
+    /// `None` for an equilibrium, and for a competition with no value.
+    /// `prediction` is one of [`Predicted::predictions`].
+    ///
+    /// The probability is not a yield. On patent reactions that no fit
+    /// uses, a value above 0.4 agrees with the fraction of right products to
+    /// within 0.1. A value below 0.4 is about 0.1 too high.
+    ///
+    /// ```
+    /// use mm_predict::{Flask, PredictOptions, RuleSet, predict};
+    ///
+    /// let read = |input: &str| mm_parse::smiles::molecule(input).unwrap();
+    /// let molecules = [read("CC(=O)Cl"), read("NCC")];
+    /// let found = predict(&Flask::new(&molecules, &[]), RuleSet::standard(), PredictOptions::default());
+    /// let first = found.first_product().unwrap();
+    /// // The share is about 1, but a patent can record another product.
+    /// assert!(first.share.value() > 0.99);
+    /// assert!(found.probability(first).unwrap().value() < 0.9);
+    /// ```
+    pub fn probability(&self, prediction: &Prediction) -> Option<Probability> {
+        self.competitions
+            .get(prediction.competition)
+            .filter(|_| !prediction.is_equilibrium())
+            .and_then(|competition| competition.listed)
+            .map(|listed| listed.of_share(prediction.share))
     }
 
     /// Returns `true` if the first product ([`Predicted::first_product`])
@@ -544,7 +598,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .filter_map(|(key, prediction)| seen.insert(key).then_some(prediction))
         .collect();
 
-    let (predictions, competitions) = shared(flask, found, options.min_share);
+    let (predictions, competitions) = shared(flask, rules, found, options.min_share);
     Predicted {
         predictions,
         competitions,
@@ -562,6 +616,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
 /// remains is removed.
 fn shared(
     flask: &Flask<'_>,
+    rules: &RuleSet,
     found: Vec<Prediction>,
     min_share: Share,
 ) -> (Vec<Prediction>, Vec<Competition>) {
@@ -637,8 +692,17 @@ fn shared(
                 .filter(|(prediction, _)| prediction.competition == group)
                 .flat_map(|(_, uses)| uses.iter().copied())
                 .collect();
+            // The first product decides the value. An equilibrium is not a
+            // product.
+            let listed = kept
+                .iter()
+                .map(|(prediction, _)| prediction)
+                .find(|prediction| prediction.competition == group && !prediction.is_equilibrium())
+                .and_then(|first| rules.by_name(first.rule))
+                .and_then(Rule::listed);
             Competition {
                 molecules: molecules.into_iter().collect(),
+                listed,
             }
         })
         .collect();

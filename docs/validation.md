@@ -860,7 +860,7 @@ in `crates/predict/tests/fit.rs`.
     One reductive amination now comes after an aromatic substitution.
 - **The listed fraction** (2026-12-25). Test
   `the_listed_fraction_of_the_rules`, on `uspto_fit.tsv`: 7486 rows have
-  a first product, and 5858 of them are listed (0.78). 38 rules have a
+  a first product, and 5858 of them are listed (0.78). 39 rules have a
   value, in the second block of `uspto_fit.txt`, from 0.17 (addition of
   HCl) to 0.91 (reductive amination).
 - **Gate D: the calibration, failed** (2026-12-25). Test

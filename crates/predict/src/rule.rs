@@ -12,6 +12,7 @@ use mm_rxn::{Reaction, Transform};
 use thiserror::Error;
 
 use crate::predict::Flask;
+use crate::probability::Probability;
 use crate::score::Term;
 
 /// A reaction that [`predict`](crate::predict) can run. A rule has a name,
@@ -49,6 +50,22 @@ impl Rule {
             Rule::Template(template) => &template.requires,
             Rule::Generator(generator) => &generator.requires,
         }
+    }
+
+    /// Returns the probability that the recorded product of a patent
+    /// reaction is one of the listed outcomes, if the first product of the
+    /// flask is of this rule. Returns `None` for a generator rule, and for a
+    /// template with no value ([`Template::with_listed`]).
+    ///
+    /// ```
+    /// use mm_predict::RuleSet;
+    ///
+    /// let rules = RuleSet::standard();
+    /// assert!(rules.by_name("amide coupling").unwrap().listed().is_some());
+    /// assert!(rules.by_name("combustion").unwrap().listed().is_none());
+    /// ```
+    pub fn listed(&self) -> Option<Probability> {
+        self.as_template().and_then(Template::listed)
     }
 
     /// Returns the template, or `None` if the rule is a generator.
@@ -93,6 +110,7 @@ pub struct Template {
     requires: Requirements,
     rate: RateModel,
     kinetics: Kinetics,
+    listed: Option<Probability>,
 }
 
 /// The rate and the equilibrium of the reaction of a rule on its reference
@@ -193,6 +211,7 @@ impl Template {
             requires,
             rate,
             kinetics: Kinetics::NONE,
+            listed: None,
         })
     }
 
@@ -201,6 +220,32 @@ impl Template {
     #[must_use]
     pub fn with_kinetics(self, kinetics: Kinetics) -> Template {
         Template { kinetics, ..self }
+    }
+
+    /// Returns the rule with the listed probability `listed`
+    /// ([`Rule::listed`]). A new rule has none.
+    ///
+    /// ```
+    /// use mm_predict::{NamedReaction, Probability};
+    ///
+    /// let rule = NamedReaction::by_name("amide coupling").unwrap().rule();
+    /// assert_eq!(rule.with_listed(None).listed(), None);
+    /// ```
+    #[must_use]
+    pub fn with_listed(self, listed: Option<Probability>) -> Template {
+        Template { listed, ..self }
+    }
+
+    /// Returns the listed probability of the rule ([`Rule::listed`]).
+    ///
+    /// ```
+    /// use mm_predict::NamedReaction;
+    ///
+    /// let rule = NamedReaction::by_name("amide coupling").unwrap().rule();
+    /// assert!(rule.listed().unwrap().value() > 0.5);
+    /// ```
+    pub fn listed(&self) -> Option<Probability> {
+        self.listed
     }
 
     /// Returns the reference rate, the fitted rate and the equilibrium

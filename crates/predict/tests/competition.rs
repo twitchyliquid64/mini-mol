@@ -239,3 +239,39 @@ fn equal_molecules_of_the_flask_are_in_one_competition() {
     assert_eq!(predicted.competitions.len(), 1, "{predicted:?}");
     assert_eq!(predicted.competitions[0].molecules, [0, 1, 2]);
 }
+
+#[test]
+fn the_probability_of_a_product_is_the_listed_probability_times_its_share() {
+    let molecules = ["NCC(C)N", "CC(=O)O"].map(common::molecule);
+    let reagents = [common::molecule("CCN=C=NCCCN(C)C")];
+    let options = PredictOptions {
+        min_share: Share::ZERO,
+    };
+    let found = predict(
+        &Flask::new(&molecules, &reagents),
+        RuleSet::standard(),
+        options,
+    );
+    let listed = found.competitions[0].listed.unwrap();
+    let sum: f64 = found
+        .products()
+        .map(|product| found.probability(product).unwrap().value())
+        .sum();
+    // The proton transfers have the rest of the shares.
+    assert!((sum - listed.value()).abs() < 1e-3, "{sum} {listed}");
+    let transfer = found.predictions.iter().find(|p| p.is_equilibrium());
+    assert_eq!(found.probability(transfer.unwrap()), None);
+}
+
+#[test]
+fn a_generator_rule_has_no_probability() {
+    let molecules = ["[Zn]", "Cl"].map(common::molecule);
+    let found = predict(
+        &Flask::new(&molecules, &[]),
+        RuleSet::standard(),
+        PredictOptions::default(),
+    );
+    assert_eq!(found.competitions[0].listed, None);
+    assert_eq!(found.competitions[0].unlisted(), None);
+    assert_eq!(found.probability(&found.predictions[0]), None);
+}

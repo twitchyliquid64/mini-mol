@@ -33,8 +33,8 @@ The other documents:
 ## Active plan: statistics for side reactions (`mm-predict`)
 
 Status: written on 2026-12-25. The user approved it on 2026-12-25. Steps
-1 to 10 are done (2026-12-25). Gate D failed two times, so the work stops before
-step 11 until the user decides. `docs/validation.md` has each result.
+1 to 11 are done (2026-12-25). Gate D failed two times, and the user
+approved the rest of the plan. `docs/validation.md` has each result.
 
 Goal: each prediction states a probability, and each competition states
 the probability of a product that no rule lists. The values come from
@@ -261,8 +261,13 @@ API stays `predict(&Flask, &RuleSet, PredictOptions)`.
 - Step 10: gate D failed. `is_first_step` counts a lower outcome of the
   same flask as a first step. The user approved the correction, and the gate
   was measured again. It failed again, in the bin from 0.2 to 0.4 only:
-  the difference is 0.111 with 37 rows, and the limit is 0.10. The user
-  decides whether to continue.
+  the difference is 0.111 with 37 rows, and the limit is 0.10. The gate
+  stays failed. The user accepted the result on 2026-12-25 and approved
+  the rest of the plan, because no claim has a probability in that bin
+  range unless its rule has a low listed fraction. The documents state
+  that a probability below 0.4 is about 0.1 too high.
+- Step 11: `Probability` has no `FromStr`, because no option reads one.
+  It has `complement` and `of_share`.
 
 ### Done when
 
