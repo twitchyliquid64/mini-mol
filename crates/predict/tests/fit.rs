@@ -476,6 +476,9 @@ enum Block {
     Rates,
     /// The listed fraction of each rule.
     Listed,
+    /// The listed fraction of each rule that has too few rows of
+    /// `uspto_fit.tsv`, from a larger sample.
+    Sample,
 }
 
 const FIT: &str = include_str!("data/uspto_fit.txt");
@@ -487,9 +490,9 @@ fn block(file: &str, block: Block) -> &str {
 }
 
 /// Compares `block` of `uspto_fit.txt` with `now`. With `MM_BLESS` set,
-/// writes `now` as the block, and keeps the other block.
+/// writes `now` as the block, and keeps the other blocks.
 fn assert_block(changed: Block, now: &str) {
-    let text = [Block::Rates, Block::Listed]
+    let text = [Block::Rates, Block::Listed, Block::Sample]
         .map(|part| {
             let text = if part == changed {
                 now
@@ -633,6 +636,17 @@ fn named_rules() -> Vec<String> {
         .collect()
 }
 
+/// Returns the text of the file with the path in the environment variable
+/// `MM_ROWS`, or of `default` if the variable is not set. The file has the
+/// columns of `uspto_fit.tsv`. Use a large sample of `uspto_sample.py` with a
+/// new seed to measure a rule that has few rows in the files of this crate.
+fn rows_table(default: impl FnOnce() -> String) -> String {
+    std::env::var_os("MM_ROWS").map_or_else(default, |path| {
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}", std::path::Path::new(&path).display()))
+    })
+}
+
 /// Returns the rows of `table` that the template of one of the rules `names`
 /// matches.
 fn matched_rows<'a>(table: &'a str, names: &[String]) -> Vec<Unselected<'a>> {
@@ -649,11 +663,13 @@ fn matched_rows<'a>(table: &'a str, names: &[String]) -> Vec<Unselected<'a>> {
 /// the template of such a rule matches. No other row can change if a rule is
 /// added. The differences are therefore the effect of the rules on the whole
 /// file. It prints only counts, because the rows of this file are not read.
+/// `MM_ROWS` replaces the file ([`rows_table`]).
 #[test]
 #[ignore = "prints the effect of the rules of MM_RULES on the held-out file"]
 fn the_effect_of_some_rules_on_the_held_out_sample() {
     let names = named_rules();
-    let rows = matched_rows(HELDOUT, &names);
+    let table = rows_table(|| HELDOUT.to_owned());
+    let rows = matched_rows(&table, &names);
     let without: RuleSet = RuleSet::standard()
         .iter()
         .filter(|rule| !names.iter().any(|name| name == rule.name()))
@@ -677,12 +693,13 @@ fn the_effect_of_some_rules_on_the_held_out_sample() {
 /// `uspto_fit.txt`. Use it to give a new rule its value before the fractions of
 /// all the rules are calculated again. Each line also has the number of right
 /// claims (with the first steps) and the number of claims of the rule, if it
-/// has the listed fraction of the line.
+/// has the listed fraction of the line. `MM_ROWS` replaces the file
+/// ([`rows_table`]).
 #[test]
 #[ignore = "prints the listed fraction of the rules of MM_RULES"]
 fn the_listed_fraction_of_some_rules() {
     let names = named_rules();
-    let table = fit_table();
+    let table = rows_table(fit_table);
     let rows = matched_rows(&table, &names);
     let found: Vec<First> = map_rows(&rows, first_of).into_iter().flatten().collect();
     let counts = listed_counts(&found);
@@ -786,7 +803,9 @@ const BINS: usize = 5;
 
 /// Returns the listed fraction of each rule in `uspto_fit.txt`.
 fn listed_fractions() -> BTreeMap<&'static str, f64> {
-    common::rows(block(FIT, Block::Listed))
+    [Block::Listed, Block::Sample]
+        .into_iter()
+        .flat_map(|part| common::rows(block(FIT, part)))
         .map(|row| {
             let [rule, fraction, _listed, _rows] = row[..] else {
                 panic!("not four columns: {row:?}")

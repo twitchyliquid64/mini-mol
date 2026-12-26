@@ -1186,3 +1186,32 @@ precision.
   - On one half of the patents, a six-membered ring only has 32 right of 46
     claims, and a five-membered ring only has 74 of 93. Both are below 0.811.
   - The rule was not measured on the held-out file.
+- **The larger sample for three earlier rules** (2026-12-26). The same 250000
+  reactions, divided by patent into two halves. Half A chose the pattern
+  and gave the listed fraction. Half B measured the fixed rule one time. The
+  condition was again a precision of 0.811 or more. The table has the claims
+  that each rule adds (right of all), so a claim that another rule loses
+  counts against it. `MM_ROWS` gives the file of a half to the tests of
+  `fit.rs`.
+
+  | rule | half A | half B | half B, one row for each patent | held-out |
+  |---|---|---|---|---|
+  | Heck reaction | 87 of 102 | 99 of 108 | 66 of 75 | 3 of 3 |
+  | iodination by an N-iodo imide | 80 of 90 | 93 of 103 | 79 of 88 | 2 of 4 |
+  | aryl methyl ether cleavage | 483 of 590 | 468 of 549 | 332 of 391 | 14 of 20 |
+
+  Half A and the column with one row for each patent count the claims of the
+  rule alone.
+  - **Heck reaction, kept.** The alkene is `[CH2]=[CH]` with an aryl, a C=O or
+    a C≡N group. With any alkene that has a hydrogen, the listed fraction on
+    half A is 0.63 (124 of 201), and there is no claim. `uspto_fit.tsv` has
+    only 10 first products of the rule, so the listed fraction 0.83 is
+    from half A. `uspto_heldout.tsv`: 1168, 1440, 0.8111 → 1171, 1443, 0.8115.
+  - **Iodination, not kept.** The pattern is that of the bromination. It meets
+    the condition on half B, but it lowers the held-out precision.
+  - **Aryl methyl ether cleavage, not kept.** The template is
+    `[c:1][O:2][CH3:3]>>[c:1][O:2].[C:3]` with BBr₃, BCl₃, AlCl₃ or HBr, and the
+    reference rate −3 (an assumption). It meets the condition on half B, but
+    it lowers the held-out precision, as before.
+  - The two rules fail on 4 and 20 held-out rows. The larger sample has 103
+    and 549. The gate is not changed here.

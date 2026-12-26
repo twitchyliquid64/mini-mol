@@ -60,3 +60,4 @@ Wittig reaction	O=Cc1ccccc1 COC(=O)C=P(c1ccccc1)(c1ccccc1)c1ccccc1	-	COC(=O)C=Cc
 Wittig reaction	O=C1CCCCC1 C[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-]	CC(C)(C)[O-].[K+]	C=C1CCCCC1	the base makes the ylide of the phosphonium salt
 Horner–Wadsworth–Emmons reaction	O=Cc1ccccc1 CCOP(=O)(CC(=O)OC)OCC	[H-].[Na+]	COC(=O)C=Cc1ccccc1	the base takes a hydrogen of the phosphonate, and the carbanion replaces the oxygen of the aldehyde
 phthalimide cleavage	O=C1c2ccccc2C(=O)N1CCc1ccccc1	NN	NCCc1ccccc1	hydrazine takes the two C=O groups and releases the amine
+Heck reaction	Brc1ccccc1 C=CC(=O)OC	CC(=O)[O-].CC(=O)[O-].[Pd+2] CCN(CC)CC	COC(=O)C=Cc1ccccc1	the aryl group replaces a hydrogen of the CH2 end of the acrylate

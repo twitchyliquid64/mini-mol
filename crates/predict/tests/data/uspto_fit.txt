@@ -63,3 +63,8 @@ reductive amination	0.91	187	205
 sulfonamide formation	0.86	246	286
 sulfonate ester formation	0.86	117	136
 urea from an isocyanate	0.80	124	154
+
+# The listed fraction of each rule with fewer than 20 rows of uspto_fit.tsv,
+# from a larger sample that is not in git: the columns of the block above.
+# docs/validation.md has the sample. No test writes this block.
+Heck reaction	0.83	87	104

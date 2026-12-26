@@ -92,20 +92,22 @@ The rule for a change to the rules: it must raise the right claims of
 - The cleavage of a tert-butyl ester and the aminolysis of an activated
   ester each lowered the held-out precision. The cause is not known,
   because the rows of the held-out file are not read.
-- The cleavage of an aryl methyl ether lowered the held-out precision. The
-  cleavage of a MOM or a THP ether has a listed fraction below 0.7. The
-  Heck reaction has fewer than 20 rows of the fit file.
+- The cleavage of an aryl methyl ether and the iodination by
+  N-iodosuccinimide are precise on a larger sample (468 right of 549 claims,
+  and 93 of 103), but they lower the held-out precision on 20 and 4 rows.
+  Decide if a large sample can replace the held-out file as the gate of a
+  rare rule.
+- The cleavage of a MOM or a THP ether has a listed fraction below 0.7.
 - Many wrong claims are records of more than one step, such as an amide
   that then closes a ring. No single-step rule can make them right.
 - `crates/predict/tests/data/uspto_coverage.py` groups the reactions
   that no rule covers. Run it to choose the next rules.
 - Coverage is the largest difference from a learned model
   (`docs/validation.md`, "More reaction rules"). The chlorination by N-chlorosuccinimide gives
-  the right product too seldom (0.775 of 253 claims). The iodination by N-iodosuccinimide has 19 rows of
-  `uspto_fit.tsv`, and a new rule needs 20.
+  the right product too seldom (0.775 of 253 claims).
 - The held-out file has too few rows to judge one rare rule. Draw a larger
   sample with a new seed and measure the fixed rule on it first, as for the
-  phthalimide cleavage.
+  phthalimide cleavage and the Heck reaction.
 - `uspto_heldout.tsv` has decided the changes of three plans.
   `uspto_test.tsv` is for one measurement at the end of a plan. Do not use
   it to choose a rule.

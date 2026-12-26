@@ -1374,6 +1374,29 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::Hydrazine])
     .reagents(&[Reagent::drawn("N2H4", "NN")])
     .conditions("EtOH, reflux"),
+    // The alkene has a CH2 end and an aryl, a C=O or a C≡N group on the other
+    // carbon. This group directs the new bond to the CH2 end. An alkene with
+    // no such group is not in the pattern: the palladium can then leave at
+    // another position, and the product is often another isomer.
+    NamedReaction::new(
+        "Heck reaction",
+        "[c:1][Br,I:2].[CH2:3]=[CH1;$(C[$(C=O),$(C#N),c]):4]>>[c:1][C:3]=[C:4].[*:2]",
+        RateModel::CrossCoupling { carbon: 1 },
+    )
+    .listed(0.83)
+    .needs(&[
+        Need::MetalCatalyst(CatalystMetal::Palladium),
+        Need::Base(Strength::Weak),
+    ])
+    // The insertion of the alkene is slower than the transfer of the group
+    // of a boronic acid, an alkyne or an amine to palladium. The value gives
+    // this order. It is an assumption, and it is not fitted.
+    .reference_rate(-2.0)
+    .reagents(&[
+        Reagent::drawn("Pd(OAc)2", "CC(=O)[O-].CC(=O)[O-].[Pd+2]"),
+        Reagent::drawn("Et3N", "CCN(CC)CC"),
+    ])
+    .conditions("DMF, 100 °C"),
 ];
 
 #[cfg(test)]

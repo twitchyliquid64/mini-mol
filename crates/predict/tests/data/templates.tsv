@@ -74,3 +74,4 @@ Knoevenagel condensation	[#6:3][CX3H1:1]=[O:2].[CX4;H2,H3;$(C[N+](=O)[O-]),$([CH
 Wittig reaction	[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[C;!$([CX4H0]):4]=,-[$([PX4](c)(c)c):5]>>[#6:3][C:1]=[C:4].[O:2]=[P+0:5]
 Horner–Wadsworth–Emmons reaction	[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[CX4;!H0:4][$(P(=O)(O)O):5]>>[#6:3][C:1]=[C:4].[O:2][P:5]
 phthalimide cleavage	[NX3:1]1[C:2](=[O:3])[c:4][c:5][C:6]1=[O:7]>>[N:1].O[C:2](=[O:3])[c:4][c:5][C:6](=[O:7])O
+Heck reaction	[c:1][Br,I:2].[CH2:3]=[CH1;$(C[$(C=O),$(C#N),c]):4]>>[c:1][C:3]=[C:4].[*:2]
