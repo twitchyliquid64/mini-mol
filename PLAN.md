@@ -144,9 +144,12 @@ decide. These conditions decide:
 - A reaction that makes a salt is only in `uspto_salts.tsv`
   (`uspto_sample.py --salts`). The other files and the fitted values do not
   include one. Do not read the rows of this file: use only its counts.
-- The amine of a Boc or a Cbz deprotection can also close a lactam with an
-  ester of the same molecule. Only the phthalimide cleavage has a rule for
-  this (`docs/validation.md`, "Lactams from a released amine").
+- The amine of a Cbz deprotection can also close a lactam with an ester of the
+  same molecule. A rule for this failed its measurement
+  (`docs/validation.md`, "Lactams from a Boc or a Cbz amine").
+- A count of the products of an amine must include `uspto_salts.tsv` or
+  another sample with `--salts`. An amine that is a salt is not in the other
+  samples, so they show too few amines.
 
 ### Inorganic reactions and the course of a flask (`mm-predict`)
 

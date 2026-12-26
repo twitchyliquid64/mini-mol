@@ -1332,3 +1332,41 @@ first step as right.
 The rules are therefore about as precise on these reactions as on the others.
 The file in git is a sample with a low value. Compare a change with the earlier
 count of the same file, and not with `uspto_heldout.tsv`.
+
+## Lactams from a Boc or a Cbz amine (`mm-predict`)
+
+The table of "Lactams from a released amine" leaves out the reactions that make
+a salt, so it shows too few amines from a Boc deprotection. A first version of
+two rules (2026-12-26), with no need of a base, used that table. It removed 8 claims
+on `uspto_salts.tsv`, and 7 of them were right. It is not kept.
+
+The second version used the reactions of the source file with a Boc or a Cbz
+group and an ester: 4495 that make one product and 1128 that make a salt. They
+are not in an earlier sample. The rows were divided by patent. Half A has these
+results for a primary amine that can close a ring of 5 or 6 atoms:
+
+| group | base | lactam | amine | amine as a salt | other |
+|---|---|---|---|---|---|
+| Boc | no | 4 | 12 | 63 | 4 |
+| Boc | yes | 6 | 1 | 0 | 5 |
+| Cbz | no | 5 | 4 | 13 | 9 |
+| Cbz | yes | 0 | 2 | 0 | 0 |
+
+An acid makes the amine an ammonium ion, which does not attack the ester. The
+second version of the Boc rule therefore needs a base. A secondary amine is not in
+the pattern: with no base, 21 of 26 stay an amine in the earlier samples.
+
+The claims that each rule removes:
+
+| rule | sample | removed | of these, right |
+|---|---|---|---|
+| Boc | half B | 3 | 1 |
+| Boc | half A and the two samples of 250000 | 41 | 14 |
+| Cbz | half B | 13 | 12 |
+
+- **Boc deprotection to a lactam, kept.** The removed claims are right less
+  often than the others (15 of 44). Half B alone has too few to decide, and the other
+  samples helped to choose the pattern.
+- **Cbz deprotection to a lactam, not kept.** It removes right claims.
+- The usual reagents of a Boc deprotection in a route have no base, so the cost
+  of that step does not change.

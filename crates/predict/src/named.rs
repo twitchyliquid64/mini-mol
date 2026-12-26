@@ -13,6 +13,11 @@ use crate::rule::{Condition, Kinetics, Need, RateModel, Requirements, Template};
 /// ([`EQUILIBRIUM_RULES`](crate::EQUILIBRIUM_RULES)).
 pub(crate) const IMINE_FORMATION: &str = "imine formation";
 
+/// The rate of the loss of a Boc group, which is fitted to patent reactions
+/// (`tests/data/uspto_fit.txt`). It is also the rate of the lactam that the
+/// released amine closes, because the loss of the Boc group is the slow step.
+const BOC_CLEAVAGE: f64 = -6.41;
+
 /// The reference rate of the hydrogenolysis of a benzyl group (Cbz, a
 /// benzyl ester, a benzyl ether). The value puts the hydrogenolysis after
 /// the reduction of a nitro group or of an alkene, which are faster on
@@ -425,6 +430,50 @@ macro_rules! hydroxy {
     };
 }
 
+/// The nitrogen of an amine that a deprotection releases, if the amine can
+/// close a lactam of 5 or 6 atoms with a methyl or a primary alkyl ester of
+/// the same molecule. The macro gives a list for the inside of an atom. The
+/// ester and the amine must be able to meet: the chain has no double bond
+/// outside a ring, and two groups on a ring are on adjacent atoms.
+macro_rules! near_an_ester {
+    () => {
+        concat!(
+            "$(N[CX4]~*!@;-[#6]C(=O)O[CH3,$([CH2][#6])]),",
+            "$(N[CX4]!@;-*-,@[#6]C(=O)O[CH3,$([CH2][#6])]),",
+            "$(N[CX4]~*!@;-*-,@[#6]C(=O)O[CH3,$([CH2][#6])]),",
+            "$(N[CX4]!@;-*@*!@;-[#6]C(=O)O[CH3,$([CH2][#6])])"
+        )
+    };
+}
+
+/// The ester of [`near_an_ester`], seen from its carbon: the carbon with the
+/// class `$carbon`, its C=O oxygen `$oxo`, and the oxygen `$oxygen` and the
+/// carbon `$alkyl` that leave as the alcohol. `$amine` is the protected
+/// nitrogen with its protecting group.
+macro_rules! ester_near {
+    ($amine:literal, $carbon:literal, $oxo:literal, $oxygen:literal, $alkyl:literal) => {
+        concat!(
+            "[CX3;$(C[#6]!@;-*~[CX4]",
+            $amine,
+            "),$(C[#6]-,@*!@;-[CX4]",
+            $amine,
+            "),$(C[#6]-,@*!@;-*~[CX4]",
+            $amine,
+            "),$(C[#6]!@;-*@*!@;-[CX4]",
+            $amine,
+            "):",
+            $carbon,
+            "](=[O:",
+            $oxo,
+            "])[OX2:",
+            $oxygen,
+            "][CH3,$([CH2][#6]):",
+            $alkyl,
+            "]"
+        )
+    };
+}
+
 /// A leaving group on a saturated carbon: a chlorine, a bromine, an iodine
 /// or the oxygen of a sulfonate ester, such as a tosylate or a mesylate.
 macro_rules! leaving {
@@ -816,12 +865,38 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[N:1].[O:3]=[C:2]=[O:4].[C:5](=[C:6])([C:7])[C:8]",
         RateModel::Unscored,
     )
-    .fitted_rate(-6.41)
+    .fitted_rate(BOC_CLEAVAGE)
     .listed(0.72)
     .retro(&["[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C"])
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .reagents(&[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")])
     .conditions("CH2Cl2, rt"),
+    // The primary amine that the deprotection releases can close a lactam
+    // with an ester of the same molecule. The acid makes the amine an
+    // ammonium ion, which is not a nucleophile, so the rule also needs a
+    // base. A secondary amine is not in the pattern: in the patents it
+    // usually stays an amine (`docs/validation.md`).
+    NamedReaction::new(
+        "Boc deprotection to a lactam",
+        concat!(
+            "([NX3;H1;",
+            near_an_ester!(),
+            ":1][C:2](=[O:3])[O:4][C:5]([CH3:6])([CH3:7])[CH3:8].",
+            ester_near!("[NH]C(=O)OC(C)(C)C", 9, 10, 11, 12),
+            ")>>[N:1][C:9]=[O:10].[O:3]=[C:2]=[O:4].[C:5](=[C:6])([C:7])[C:8].[O:11][C:12]"
+        ),
+        RateModel::Unscored,
+    )
+    .reference_rate(BOC_CLEAVAGE)
+    .needs(&[
+        Need::BronstedAcid(Strength::Strong),
+        Need::Base(Strength::Moderate),
+    ])
+    .reagents(&[
+        Reagent::drawn("TFA", "OC(=O)C(F)(F)F"),
+        Reagent::drawn("Et3N", "CCN(CC)CC"),
+    ])
+    .conditions("CH2Cl2, rt; then base"),
     NamedReaction::new(
         "carbonyl reduction",
         "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2]>>[#6:3][C:1][O:2]",
@@ -1484,28 +1559,20 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::Hydrazine])
     .reagents(&[Reagent::drawn("N2H4", "NN")])
     .conditions("EtOH, reflux"),
-    // The amine that the phthalimide cleavage releases can attack a methyl or
-    // a primary alkyl ester of the same molecule and close a lactam. The
-    // patterns accept only a ring of 5 or 6 atoms, in which the ester and the
-    // amine can meet: the chain has no double bond outside a ring, and two
-    // groups on a ring are on adjacent atoms. The score has no terms, so the
-    // amine and the lactam have equal shares. In the patents the two are
+    // The amine that the phthalimide cleavage releases can attack an ester
+    // of the same molecule and close a lactam. The score has no terms, so
+    // the amine and the lactam have equal shares. In the patents the two are
     // about equally frequent (`docs/validation.md`).
     // If a molecule has two phthalimides that each have such an ester, the
     // pattern can also pair a nitrogen with the ester of the other one.
     NamedReaction::new(
         "phthalimide cleavage to a lactam",
         concat!(
-            "([NX3;$(N[CX4]~*!@;-[#6]C(=O)O[CH3,$([CH2][#6])]),\
-               $(N[CX4]!@;-*-,@[#6]C(=O)O[CH3,$([CH2][#6])]),\
-               $(N[CX4]~*!@;-*-,@[#6]C(=O)O[CH3,$([CH2][#6])]),\
-               $(N[CX4]!@;-*@*!@;-[#6]C(=O)O[CH3,$([CH2][#6])]):1]1\
-             [C:2](=[O:3])[c:4][c:5][C:6]1=[O:7].",
-            "[CX3;$(C[#6]!@;-*~[CX4]N1C(=O)ccC1=O),\
-               $(C[#6]-,@*!@;-[CX4]N1C(=O)ccC1=O),\
-               $(C[#6]-,@*!@;-*~[CX4]N1C(=O)ccC1=O),\
-               $(C[#6]!@;-*@*!@;-[CX4]N1C(=O)ccC1=O):8]\
-             (=[O:9])[OX2:10][CH3,$([CH2][#6]):11])",
+            "([NX3;",
+            near_an_ester!(),
+            ":1]1[C:2](=[O:3])[c:4][c:5][C:6]1=[O:7].",
+            ester_near!("N1C(=O)ccC1=O", 8, 9, 10, 11),
+            ")",
             ">>[N:1][C:8]=[O:9].O[C:2](=[O:3])[c:4][c:5][C:6](=[O:7])O.[O:10][C:11]"
         ),
         RateModel::Unscored,

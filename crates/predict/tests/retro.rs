@@ -494,3 +494,146 @@ fn a_route_to_an_amine_that_can_close_a_lactam_costs_more() {
     let difference = cost("COC(=O)CCCN") - cost("COC(=O)CCCCCN");
     assert!((0.6..0.8).contains(&difference), "{difference}");
 }
+
+const BOC: &str = "Boc deprotection";
+const BOC_LACTAM: &str = "Boc deprotection to a lactam";
+const TFA: &str = "OC(=O)C(F)(F)F";
+const ET3N: &str = "CCN(CC)CC";
+
+/// The predictions that a test of a deprotection compares.
+struct Deprotected {
+    /// The rule and the share of the prediction that makes the amine.
+    amine: Option<(&'static str, f64)>,
+    /// The rule and the share of the prediction that makes the lactam.
+    lactam: Option<(&'static str, f64)>,
+    /// The rule of the claim.
+    claim: Option<&'static str>,
+}
+
+/// Returns the predictions that make `amine` and `lactam` from `protected`
+/// and `reagents`.
+fn deprotected(protected: &str, reagents: &[&str], amine: &str, lactam: &str) -> Deprotected {
+    let molecules = [molecule(protected)];
+    let reagents: Vec<_> = reagents.iter().map(|input| molecule(input)).collect();
+    let found = predict(
+        &Flask::new(&molecules, &reagents),
+        RuleSet::standard(),
+        PredictOptions::default(),
+    );
+    let makes = |product: &str| {
+        let wanted = molecule(product);
+        found
+            .predictions
+            .iter()
+            .find(|prediction| prediction.has_product(&wanted))
+            .map(|prediction| (prediction.rule, prediction.share.value()))
+    };
+    Deprotected {
+        amine: makes(amine),
+        lactam: makes(lactam),
+        claim: found.claim().map(|claim| claim.rule),
+    }
+}
+
+#[test]
+fn a_boc_deprotection_with_a_base_gives_the_amine_and_its_lactam_in_equal_shares() {
+    for (protected, amine, lactam) in [
+        ("COC(=O)CCCNC(=O)OC(C)(C)C", "COC(=O)CCCN", "O=C1CCCN1"),
+        ("CCOC(=O)CCCCNC(=O)OC(C)(C)C", "CCOC(=O)CCCCN", "O=C1CCCCN1"),
+        (
+            "COC(=O)c1ccccc1CNC(=O)OC(C)(C)C",
+            "COC(=O)c1ccccc1CN",
+            "O=C1NCc2ccccc12",
+        ),
+    ] {
+        let found = deprotected(protected, &[TFA, ET3N], amine, lactam);
+        assert_eq!(found.amine, Some((BOC, 0.5)), "{protected}");
+        assert_eq!(found.lactam, Some((BOC_LACTAM, 0.5)), "{protected}");
+        assert_eq!(found.claim, None, "{protected}");
+    }
+}
+
+#[test]
+fn a_boc_deprotection_with_no_base_gives_the_amine_and_no_lactam() {
+    // The acid makes the amine an ammonium ion, which does not attack the
+    // ester.
+    for acid in [TFA, "Cl"] {
+        let protected = "COC(=O)CCCNC(=O)OC(C)(C)C";
+        let found = deprotected(protected, &[acid], "COC(=O)CCCN", "O=C1CCCN1");
+        assert_eq!(found.amine, Some((BOC, 1.0)), "{acid}");
+        assert_eq!(found.lactam, None, "{acid}");
+        assert_eq!(found.claim, Some(BOC), "{acid}");
+    }
+}
+
+#[test]
+fn a_boc_amine_that_cannot_reach_its_ester_stays_a_claim_with_a_base() {
+    for (protected, amine, why) in [
+        (
+            "COC(=O)CCCN(C)C(=O)OC(C)(C)C",
+            "COC(=O)CCCNC",
+            "a secondary amine",
+        ),
+        (
+            "COC(=O)CCNC(=O)OC(C)(C)C",
+            "COC(=O)CCN",
+            "a ring of 4 atoms",
+        ),
+        (
+            "COC(=O)CCCCCNC(=O)OC(C)(C)C",
+            "COC(=O)CCCCCN",
+            "a ring of 7 atoms",
+        ),
+        (
+            "COC(=O)c1ccc(CNC(=O)OC(C)(C)C)cc1",
+            "COC(=O)c1ccc(CN)cc1",
+            "the para position",
+        ),
+        (
+            "CC(C)OC(=O)CCCNC(=O)OC(C)(C)C",
+            "CC(C)OC(=O)CCCN",
+            "a secondary alkyl ester",
+        ),
+    ] {
+        let found = deprotected(protected, &[TFA, ET3N], amine, amine);
+        assert_eq!(found.amine, Some((BOC, 1.0)), "{why}");
+        assert_eq!(found.claim, Some(BOC), "{why}");
+    }
+}
+
+#[test]
+fn a_lactam_from_a_boc_amine_keeps_the_stereocentre_of_the_amine() {
+    let molecules = [molecule("COC(=O)CC[C@H](C)NC(=O)OC(C)(C)C")];
+    let reagents = [molecule(TFA), molecule(ET3N)];
+    let found = predict(
+        &Flask::new(&molecules, &reagents),
+        RuleSet::standard(),
+        PredictOptions::default(),
+    );
+    let made = found
+        .predictions
+        .iter()
+        .find(|prediction| prediction.rule == BOC_LACTAM)
+        .expect("the amine can close a lactam");
+    let lactam = canonical("O=C1CC[C@H](C)N1");
+    assert!(
+        made.reaction
+            .products()
+            .iter()
+            .any(|species| mm_parse::smiles::write_canonical(species.molecule()) == lactam)
+    );
+}
+
+#[test]
+fn a_cbz_deprotection_gives_the_amine_and_no_lactam() {
+    // A rule for the lactam failed its measurement: 12 of the 13 claims that it
+    // removed were right (`docs/validation.md`).
+    let found = deprotected(
+        "COC(=O)CCCNC(=O)OCc1ccccc1",
+        &["[H][H]", "[Pd]"],
+        "COC(=O)CCCN",
+        "O=C1CCCN1",
+    );
+    assert_eq!(found.claim, Some("Cbz deprotection"));
+    assert_eq!(found.lactam, None);
+}
