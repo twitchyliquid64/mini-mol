@@ -1,6 +1,7 @@
-# Plan: open work
+# Plan: active plan and open work
 
-This file has the list of open work. There is no active plan.
+This file has the active plan, "More reaction rules (`mm-predict`)", and
+the list of open work.
 
 The other documents:
 
@@ -28,6 +29,98 @@ The other documents:
 - Remove an item from the list when the work is done. The done plans
   keep their own lists of limits as a record of their time. This list is
   the current one.
+
+## Active plan: more reaction rules (`mm-predict`)
+
+Status: not started.
+
+### Goal
+
+More right claims with no loss of precision. The start is 1026 right of
+1288 claims (0.797) on `uspto_heldout.tsv`.
+
+### Facts
+
+- The comparison with a learned model (`docs/validation.md`) shows that
+  coverage is the largest difference. The row counts below are the
+  uncovered rows of `uspto_unselected.tsv` that the model gets right.
+- Some gaps are rules with a pattern that is too narrow. These come first.
+- A template rule makes no claim until it has a listed fraction. The
+  fraction needs 20 or more rows of `uspto_fit.tsv`. A claim needs a
+  probability of 0.7, so the fraction must be 0.7 or more.
+
+### Hard rules
+
+- Never read the rows of `uspto_heldout.tsv`. Use only its counts. The
+  same rule applies to the new test file of step 14.
+- Use only counts of `uspto_fit.tsv`. Read only the rows of
+  `uspto_unselected.tsv` to design a rule.
+- Do not write a chemistry value from memory. Each rate has a cited
+  source or is marked as an assumption.
+- The gate: a change must raise the right claims (with the first steps) of
+  `uspto_heldout.tsv` and must not lower its precision. If it fails,
+  revert the change and record the result in `docs/validation.md`.
+
+### The work for each rule
+
+1. Count the rows of `uspto_fit.tsv` that the draft template covers. If a
+   new rule has fewer than 20, skip it and record the count.
+2. Add the template, its needs, its conditions and its textbook tests.
+3. Calculate its listed fraction from `uspto_fit.tsv`.
+4. Measure the gate.
+5. Commit each kept rule separately, with its counts in
+   `docs/validation.md`.
+
+### Steps: wider patterns for existing rules
+
+- [ ] 1. Suzuki coupling: also an aryl chloride. The pattern has only Br
+      and I (4 rows).
+- [ ] 2. Nucleophilic aromatic substitution by an amine: also a
+      sulfoxide, a sulfone and a methylthio group as the leaving group
+      (about 5 rows).
+- [ ] 3. Williamson ether synthesis: also a secondary halide, and an
+      aliphatic alcohol with a strong base. The pattern has only a phenol
+      and a CH₂ group (about 5 rows).
+- [ ] 4. Aromatic bromination: also N-bromosuccinimide. Check that the
+      pattern matches electron-rich heteroarenes (5 rows).
+
+### Steps: new rules
+
+- [ ] 5. Mitsunobu reaction. It needs a phosphine and an
+      azodicarboxylate, and it inverts the carbon (about 6 rows).
+- [ ] 6. Cleavage of an aryl methyl ether by BBr₃, AlCl₃ or pyridine
+      hydrochloride (about 6 rows).
+- [ ] 7. Cleavage of a methoxymethyl (MOM) or tetrahydropyranyl (THP)
+      ether by an acid (about 5 rows).
+- [ ] 8. Acid chloride from a carboxylic acid and thionyl chloride or
+      oxalyl chloride (4 rows). It must not take claims from the amide
+      coupling, which accepts the same reagents.
+- [ ] 9. Sulfonate ester from an alcohol and a sulfonyl chloride (4
+      rows).
+- [ ] 10. Heck reaction (4 rows).
+- [ ] 11. Knoevenagel condensation (about 4 rows).
+- [ ] 12. Wittig reaction and Horner–Wadsworth–Emmons reaction (4 rows).
+
+### Steps: the end
+
+- [ ] 13. Fit the rates and the listed fractions again, once. Keep the new
+      values only if the textbook tests and the gate pass.
+- [ ] 14. Make a new test file of 4000 rows with `uspto_sample.py` and a
+      new seed, with no row of the other files. Measure the rules before
+      and after this plan on it, once. `uspto_heldout.tsv` has guided many
+      choices, so its precision can be too high.
+- [ ] 15. Run the comparison with the learned model again. Update
+      `docs/validation.md`, `docs/reactions.md` and the open work below.
+
+### Not in this plan
+
+- The cleavage of a tert-butyl ester and the aminolysis of an activated
+  ester. Both failed the gate, and the cause is not known.
+- The N-alkylation of an azole (about 10 rows). It needs a way to choose
+  between two nitrogens, and its own plan.
+- The hydrazinolysis of a phthalimide, the Michael addition and the
+  halogen–lithium exchange. Each has only 2 to 4 rows. They are the next
+  candidates if their counts on `uspto_fit.tsv` are larger.
 
 ## Open work
 
@@ -97,15 +190,8 @@ The rule for a change to the rules: it must raise the right claims of
 - `crates/predict/tests/data/uspto_coverage.py` groups the reactions
   that no rule covers. Run it to choose the next rules.
 - Coverage is the largest difference from a learned model
-  (`docs/validation.md`, "Comparison with a learned model"). Candidate
-  rules, from the uncovered rows that the model gets right: a chloride
-  from an acid or an alcohol with thionyl chloride, the cleavage of an
-  aryl alkyl ether by a Lewis acid or a strong acid, the hydrazinolysis of
-  a phthalimide, the bromination of a heteroarene by N-bromosuccinimide,
-  the Knoevenagel condensation, the addition of an azole or an amine to a
-  Michael acceptor, and a halogen–lithium exchange with addition to a
-  carbonyl. First check which of them have a rule with a pattern that is
-  too narrow.
+  (`docs/validation.md`, "Comparison with a learned model"). The active
+  plan adds rules for the most frequent gaps.
 - Seven rules have a rate that is fitted to patent reactions
   (`docs/plans/side-reaction-statistics.md`). The weights of the terms
   inside a rule are not fitted. Nine rules with sufficient reactions have
