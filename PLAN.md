@@ -99,7 +99,7 @@ More right claims with no loss of precision. The start is 1026 right of
       rows).
 - [ ] 10. Heck reaction (4 rows).
 - [x] 11. Knoevenagel condensation (about 4 rows).
-- [ ] 12. Wittig reaction and Horner–Wadsworth–Emmons reaction (4 rows).
+- [x] 12. Wittig reaction and Horner–Wadsworth–Emmons reaction (4 rows).
 
 ### Steps: the end
 

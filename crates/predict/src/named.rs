@@ -1349,6 +1349,16 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.76)
     .conditions("THF, 0 °C to rt"),
+    NamedReaction::new(
+        "Horner–Wadsworth–Emmons reaction",
+        "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[CX4;!H0:4][$(P(=O)(O)O):5]\
+         >>[#6:3][C:1]=[C:4].[O:2][P:5]",
+        RateModel::Unscored,
+    )
+    .listed(0.83)
+    .needs(&[Need::Base(Strength::Moderate)])
+    .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
+    .conditions("THF, 0 °C to rt"),
 ];
 
 #[cfg(test)]

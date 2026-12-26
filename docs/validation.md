@@ -1096,3 +1096,7 @@ precision.
   ylide needs none. `uspto_fit.tsv`: 39 rows, and the
   listed fraction is 0.76 (38 of 50).
   - `uspto_heldout.tsv`: 1140, 1410, 0.8085 → 1155, 1426, 0.8100.
+- **Horner–Wadsworth–Emmons reaction** (2026-12-25). A new rule. The rule needs a moderate
+  base. `uspto_fit.tsv`: 20 rows, and the
+  listed fraction is 0.83 (18 of 21).
+  - `uspto_heldout.tsv`: 1155, 1426, 0.8100 → 1160, 1431, 0.8106.

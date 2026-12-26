@@ -20,6 +20,7 @@ Cbz deprotection	0.90	46	50
 E2 elimination	0.63	13	23
 Fischer esterification	0.76	59	78
 Grignard addition	0.81	57	70
+Horner–Wadsworth–Emmons reaction	0.83	18	21
 Knoevenagel condensation	0.83	50	60
 Mitsunobu reaction	0.92	89	95
 N-acylation	0.76	776	1024
