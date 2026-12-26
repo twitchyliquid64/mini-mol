@@ -418,3 +418,16 @@ fn a_hydrazine_has_no_acyl_group_and_no_aryl_group() {
             .any(is_hydrazine)
     );
 }
+
+#[test]
+fn a_boron_trihalide_hbr_and_alcl3_cleave_an_ether() {
+    let cleaves = |input| of(input).roles().contains(&ReagentRole::EtherCleavage);
+    assert!(
+        ["BrB(Br)Br", "ClB(Cl)Cl", "Br", "Cl[Al](Cl)Cl"]
+            .into_iter()
+            .all(cleaves)
+    );
+    // Boron trifluoride, a boronic acid and HCl.
+    assert!(!["FB(F)F", "OB(O)c1ccccc1", "Cl"].into_iter().any(cleaves));
+    assert!(of("BrB(Br)Br").roles().contains(&ReagentRole::LewisAcid));
+}

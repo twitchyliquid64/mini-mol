@@ -694,6 +694,8 @@ pub enum Need {
     Azodicarboxylate,
     /// Hydrazine or an alkylhydrazine.
     Hydrazine,
+    /// A reagent that cleaves an alkyl aryl ether, such as BBr₃.
+    EtherCleavage,
     /// A catalyst with this metal.
     MetalCatalyst(CatalystMetal),
 }
@@ -729,6 +731,7 @@ impl fmt::Display for Need {
             Need::RadicalInitiator => write!(f, "a radical initiator"),
             Need::Azodicarboxylate => write!(f, "an azodicarboxylate"),
             Need::Hydrazine => write!(f, "hydrazine"),
+            Need::EtherCleavage => write!(f, "a reagent that cleaves an ether"),
             Need::MetalCatalyst(metal) => write!(f, "a {} catalyst", metal.name()),
         }
     }
@@ -760,6 +763,7 @@ impl Need {
             | (Need::RadicalInitiator, ReagentRole::RadicalInitiator)
             | (Need::Azodicarboxylate, ReagentRole::Azodicarboxylate)
             | (Need::Hydrazine, ReagentRole::Hydrazine)
+            | (Need::EtherCleavage, ReagentRole::EtherCleavage)
             | (Need::CouplingAgent, ReagentRole::CouplingAgent | ReagentRole::Deoxyhalogenation) => {
                 true
             }

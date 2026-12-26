@@ -92,6 +92,7 @@ fn role_json(role: ReagentRole) -> Json {
         | ReagentRole::RadicalInitiator
         | ReagentRole::Azodicarboxylate
         | ReagentRole::Hydrazine
+        | ReagentRole::EtherCleavage
         | ReagentRole::Deoxyhalogenation
         | ReagentRole::Hydroxide
         | ReagentRole::CouplingAgent => {}

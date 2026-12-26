@@ -111,9 +111,6 @@ decide. These conditions decide:
 - The cleavage of a tert-butyl ester and the aminolysis of an activated
   ester each lowered the held-out precision. The cause is not known,
   because the rows of the held-out file are not read.
-- The cleavage of an aryl methyl ether and the iodination by
-  N-iodosuccinimide failed the gate of the held-out file on 20 and 4 rows.
-  The gate of a rare rule is to be measured.
 - The cleavage of a MOM or a THP ether has a listed fraction below 0.7.
 - Many wrong claims are records of more than one step, such as an amide
   that then closes a ring. No single-step rule can make them right.

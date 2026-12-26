@@ -274,6 +274,7 @@ fn role_text(role: ReagentRole) -> String {
         | ReagentRole::RadicalInitiator
         | ReagentRole::Azodicarboxylate
         | ReagentRole::Hydrazine
+        | ReagentRole::EtherCleavage
         | ReagentRole::Deoxyhalogenation
         | ReagentRole::Hydroxide
         | ReagentRole::CouplingAgent => Vec::new(),

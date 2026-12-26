@@ -47,6 +47,7 @@ aromatic bromination of an activated ring	0.74	36	49
 aromatic nitration	0.89	35	38
 benzyl ether hydrogenolysis	0.71	49	70
 benzylic bromination by an N-bromo imide	0.91	34	36
+aryl methyl ether cleavage	0.81	64	79
 carbonyl reduction	0.80	156	195
 carboxylic acid reduction	0.85	26	30
 epoxide opening by an amine	0.82	48	58
@@ -68,3 +69,4 @@ urea from an isocyanate	0.80	124	154
 # from a larger sample that is not in git: the columns of the block above.
 # docs/validation.md has the sample. No test writes this block.
 Heck reaction	0.83	87	104
+aromatic iodination by an N-iodo imide	0.92	86	92

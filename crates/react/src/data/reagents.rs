@@ -121,9 +121,13 @@ pub(crate) const REAGENTS: &[(KnownReagent, &str, &[ReagentRole])] = &[
     (TosicAcid, "Cc1ccc(cc1)S(=O)(=O)O", &[acid(Strong)]),
     (TrifluoroaceticAcid, "OC(=O)C(F)(F)F", &[acid(Strong)]),
     (HydrogenChloride, "Cl", &[acid(Strong)]),
-    (HydrogenBromide, "Br", &[acid(Strong)]),
+    (HydrogenBromide, "Br", &[acid(Strong), EtherCleavage]),
     // Lewis acids.
-    (AluminiumChloride, "Cl[Al](Cl)Cl", &[LewisAcid]),
+    (
+        AluminiumChloride,
+        "Cl[Al](Cl)Cl",
+        &[LewisAcid, EtherCleavage],
+    ),
     (IronTribromide, "Br[Fe](Br)Br", &[LewisAcid]),
     (BoronTrifluoride, "FB(F)F", &[LewisAcid]),
     // Borane is also a hydride donor. It reduces a carboxylic acid and an

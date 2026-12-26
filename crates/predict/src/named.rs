@@ -1397,6 +1397,33 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("Et3N", "CCN(CC)CC"),
     ])
     .conditions("DMF, 100 °C"),
+    NamedReaction::new(
+        "aryl methyl ether cleavage",
+        "[c:1][O:2][CH3:3]>>[c:1][O:2].[C:3]",
+        RateModel::Unscored,
+    )
+    .listed(0.81)
+    .needs(&[Need::EtherCleavage])
+    // Aluminium chloride is also the Lewis acid of a Friedel–Crafts
+    // reaction, which is faster. The value gives this order. It is an
+    // assumption, and it is not fitted.
+    .reference_rate(-3.0)
+    .reagents(&[Reagent::drawn("BBr3", "BrB(Br)Br")])
+    .conditions("CH2Cl2, −78 °C to rt"),
+    NamedReaction::new(
+        "aromatic iodination by an N-iodo imide",
+        concat!(
+            "[cH;",
+            "$(c1:a(-",
+            strong_donor!(),
+            "):a:a:a:a1),$(c1:a:a:a(-",
+            strong_donor!(),
+            "):a:a1),$(c1:a:a:a:a1):1].[I:2][$(N(C=O)C=O):3]>>[c:1]-[I:2].[*:3]"
+        ),
+        RateModel::AromaticSubstitution { carbon: 1 },
+    )
+    .listed(0.92)
+    .conditions("DMF or MeCN, rt"),
 ];
 
 #[cfg(test)]

@@ -61,3 +61,5 @@ Wittig reaction	O=C1CCCCC1 C[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-]	CC(C)(C)[O-].
 Horner–Wadsworth–Emmons reaction	O=Cc1ccccc1 CCOP(=O)(CC(=O)OC)OCC	[H-].[Na+]	COC(=O)C=Cc1ccccc1	the base takes a hydrogen of the phosphonate, and the carbanion replaces the oxygen of the aldehyde
 phthalimide cleavage	O=C1c2ccccc2C(=O)N1CCc1ccccc1	NN	NCCc1ccccc1	hydrazine takes the two C=O groups and releases the amine
 Heck reaction	Brc1ccccc1 C=CC(=O)OC	CC(=O)[O-].CC(=O)[O-].[Pd+2] CCN(CC)CC	COC(=O)C=Cc1ccccc1	the aryl group replaces a hydrogen of the CH2 end of the acrylate
+aryl methyl ether cleavage	COc1ccccc1	BrB(Br)Br	Oc1ccccc1	boron tribromide cleaves the bond from the oxygen to the methyl group
+aromatic iodination by an N-iodo imide	Nc1ccc(cc1)C(=O)OC O=C1CCC(=O)N1I	-	Nc1ccc(cc1I)C(=O)OC	the amino group directs the iodine to the ortho position, because the para position has a group

@@ -1215,3 +1215,23 @@ precision.
     it lowers the held-out precision, as before.
   - The two rules fail on 4 and 20 held-out rows. The larger sample has 103
     and 549. The gate is not changed here.
+- **The gate of a rare rule** (2026-12-26). `PLAN.md` has the conditions. They
+  were committed (`d3bf553`) before the sample existed. The sample is 250000
+  new reactions (seed 20261228), with an `--exclude` for the five files and for
+  the sample with the seed 20261227. It is not in git. The two rules are the
+  versions that the first sample measured, with no change. The limit is 0.8115,
+  the precision of `uspto_heldout.tsv` without the two rules. The claims are
+  those that a rule adds.
+
+  | rule | rows | right of claims | precision | lower limit, 95% |
+  |---|---|---|---|---|
+  | aryl methyl ether cleavage | all | 921 of 1068 | 0.862 | 0.844 |
+  | aryl methyl ether cleavage | one for each patent | 632 of 721 | 0.877 | 0.855 |
+  | iodination by an N-iodo imide | all | 161 of 183 | 0.880 | 0.835 |
+  | iodination by an N-iodo imide | one for each patent | 131 of 148 | 0.885 | 0.835 |
+
+  - Both rules are kept. The new reagent role `EtherCleavage` is for BBr₃,
+    BCl₃, BI₃, AlCl₃ and HBr. The listed fraction of the iodination is from half A
+    of the first sample.
+  - `uspto_heldout.tsv`, which does not decide here: 1171, 1443, 0.8115 →
+    1187, 1467, 0.8091. This is 16 right of 24 added claims.

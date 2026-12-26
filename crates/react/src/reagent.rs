@@ -247,6 +247,9 @@ pub enum ReagentRole {
     /// nitrogens: hydrazine, its hydrate, its salts or a hydrazine with one
     /// alkyl group.
     Hydrazine,
+    /// Cleaves the bond from the oxygen to the alkyl group of an alkyl aryl
+    /// ether: a trihalide of boron, aluminium chloride or hydrogen bromide.
+    EtherCleavage,
     /// Catalyses a cross-coupling or a cycloaddition with this metal.
     MetalCatalyst(CatalystMetal),
 }
@@ -270,6 +273,7 @@ impl ReagentRole {
             ReagentRole::CouplingAgent => "coupling agent",
             ReagentRole::Azodicarboxylate => "azodicarboxylate",
             ReagentRole::Hydrazine => "hydrazine",
+            ReagentRole::EtherCleavage => "ether cleavage",
             ReagentRole::MetalCatalyst(_) => "metal catalyst",
         }
     }
@@ -523,6 +527,8 @@ impl Reagent {
 /// - a hydrazine if the reagent has an N–N bond with two hydrogens on one
 ///   nitrogen, and with one or more hydrogens and no group other than an
 ///   alkyl group on the other;
+/// - a Lewis acid and an ether-cleavage reagent if the reagent is a
+///   trichloride, a tribromide or a triiodide of boron;
 /// - a metal catalyst for each atom of palladium or copper in the reagent.
 ///   The ligands and the oxidation state are not checked.
 ///
@@ -569,6 +575,7 @@ pub fn reagent(molecule: &CheckedMolecule) -> Reagent {
         .chain(phosphine(&rest))
         .chain(azodicarboxylate(&rest))
         .chain(hydrazine(&rest))
+        .chain(boron_trihalide(&rest))
         .chain(metal_catalysts(molecule))
         .filter(|role| !roles.contains(role))
         .collect();
@@ -688,6 +695,19 @@ fn hydrazine(molecule: &CheckedMolecule) -> Option<ReagentRole> {
     QUERY
         .has_match(&Target::new(molecule))
         .then_some(ReagentRole::Hydrazine)
+}
+
+/// Returns the roles of a trichloride, a tribromide or a triiodide of
+/// boron, or no role for another molecule.
+fn boron_trihalide(molecule: &CheckedMolecule) -> impl Iterator<Item = ReagentRole> + use<> {
+    static QUERY: LazyLock<Query> = LazyLock::new(|| {
+        smarts::parse("[BX3]([Cl,Br,I])([Cl,Br,I])[Cl,Br,I]").expect("the pattern is valid SMARTS")
+    });
+    QUERY
+        .has_match(&Target::new(molecule))
+        .then_some([ReagentRole::LewisAcid, ReagentRole::EtherCleavage])
+        .into_iter()
+        .flatten()
 }
 
 /// The patterns of a ligand of a palladium(0) complex for a
