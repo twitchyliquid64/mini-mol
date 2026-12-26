@@ -1084,3 +1084,10 @@ precision.
   28 for an anhydride, and the
   listed fraction is 0.85 (117 of 136).
   - `uspto_heldout.tsv`: 1108, 1375, 0.8058 → 1132, 1402, 0.8074.
+- **Knoevenagel condensation** (2026-12-25). A new rule. The kept pattern has a
+  nitroalkane and the CH₂ of a ring between a lactam C=O and an aromatic
+  carbon or a sulfur (oxindole, rhodanine): 50 right of 58 claims on
+  `uspto_fit.tsv`. A CH₂ between two acceptors has the listed fraction 0.34 and
+  is not in the rule. `uspto_fit.tsv`: 50 rows, and the
+  listed fraction is 0.83 (50 of 60).
+  - `uspto_heldout.tsv`: 1132, 1402, 0.8074 → 1140, 1410, 0.8085.

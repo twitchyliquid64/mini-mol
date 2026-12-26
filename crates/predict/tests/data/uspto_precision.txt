@@ -1,11 +1,11 @@
 # The claims on uspto_unselected.tsv: 1000 rows, 1000 read. MM_BLESS=1 writes this file.
 # Change it only in a commit that changes the predictions, and give
 # the reason in the commit message.
-none 646
-right 291
+none 642
+right 295
 first_step 6
 wrong 57
-precision 0.839
+precision 0.841
 
 right	first	wrong	rule
 15	1	4	Boc deprotection
@@ -13,6 +13,7 @@ right	first	wrong	rule
 1	1	0	Cbz deprotection
 2	0	0	Fischer esterification
 2	0	2	Grignard addition
+4	0	0	Knoevenagel condensation
 4	0	0	Mitsunobu reaction
 40	1	10	N-acylation
 2	0	0	N-alkylation of a pyrrole

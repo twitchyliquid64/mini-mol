@@ -1325,6 +1325,21 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::Base(Strength::Weak)])
     .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])
     .conditions("CH2Cl2, 0 °C"),
+    // A base removes a hydrogen of a carbon next to a nitro group, or of
+    // the CH2 of a ring between the C=O of a lactam and an aromatic carbon or
+    // a sulfur, as in oxindole and in rhodanine. The carbanion adds to the
+    // aldehyde, and water leaves. A CH2 between two ester, ketone or cyano
+    // groups is not in the pattern: the patents often record a product of a
+    // later step, such as a ring.
+    NamedReaction::new(
+        "Knoevenagel condensation",
+        "[#6:3][CX3H1:1]=[O:2].[CX4;H2,H3;$(C[N+](=O)[O-]),$([CH2;R](C(=O)[#7])[c,S]):4]\
+         >>[#6:3][C:1]=[C:4].[O:2]",
+        RateModel::Unscored,
+    )
+    .listed(0.83)
+    .reagents(&[Reagent::drawn("piperidine", "C1CCNCC1")])
+    .conditions("EtOH, reflux"),
 ];
 
 #[cfg(test)]

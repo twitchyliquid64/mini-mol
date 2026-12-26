@@ -54,3 +54,5 @@ Mitsunobu reaction	Oc1ccc(cc1)[N+](=O)[O-] OCc1ccccc1	P(c1ccccc1)(c1ccccc1)c1ccc
 acid chloride formation	OC(=O)c1ccccc1 O=S(Cl)Cl	-	ClC(=O)c1ccccc1	thionyl chloride replaces the OH of the acid
 amide coupling	OC(=O)c1ccccc1 C1CCNCC1	O=S(Cl)Cl	O=C(c1ccccc1)N1CCCCC1	the acid chloride that forms in the flask gives the amide
 sulfonate ester formation	CCCCO CS(=O)(=O)Cl	CCN(CC)CC	CCCCOS(C)(=O)=O	the OH attacks the sulfonyl chloride, and the base takes the HCl
+Knoevenagel condensation	O=Cc1ccccc1 C[N+](=O)[O-]	C1CCNCC1	[O-][N+](=O)C=Cc1ccccc1	the base takes a hydrogen of nitromethane, and the carbanion adds to the aldehyde
+Knoevenagel condensation	O=Cc1ccccc1 O=C1Cc2ccccc2N1	C1CCNCC1	O=C1C(=Cc2ccccc2)c2ccccc2N1	the CH2 of oxindole condenses with the aldehyde
