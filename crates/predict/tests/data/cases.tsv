@@ -56,3 +56,5 @@ amide coupling	OC(=O)c1ccccc1 C1CCNCC1	O=S(Cl)Cl	O=C(c1ccccc1)N1CCCCC1	the acid 
 sulfonate ester formation	CCCCO CS(=O)(=O)Cl	CCN(CC)CC	CCCCOS(C)(=O)=O	the OH attacks the sulfonyl chloride, and the base takes the HCl
 Knoevenagel condensation	O=Cc1ccccc1 C[N+](=O)[O-]	C1CCNCC1	[O-][N+](=O)C=Cc1ccccc1	the base takes a hydrogen of nitromethane, and the carbanion adds to the aldehyde
 Knoevenagel condensation	O=Cc1ccccc1 O=C1Cc2ccccc2N1	C1CCNCC1	O=C1C(=Cc2ccccc2)c2ccccc2N1	the CH2 of oxindole condenses with the aldehyde
+Wittig reaction	O=Cc1ccccc1 COC(=O)C=P(c1ccccc1)(c1ccccc1)c1ccccc1	-	COC(=O)C=Cc1ccccc1	the carbon of the ylide replaces the oxygen of the aldehyde
+Wittig reaction	O=C1CCCCC1 C[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-]	CC(C)(C)[O-].[K+]	C=C1CCCCC1	the base makes the ylide of the phosphonium salt

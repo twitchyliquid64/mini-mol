@@ -71,3 +71,4 @@ Mitsunobu reaction	[CX4;H1,H2,H3:1][OX2H1:3].[$([OX2H1]c),$([OX2H1]C=O),$([NX3H1
 acid chloride formation	[CX3;!$(C(=O)(O)[!#6]):1](=[O:2])[OX2H1:8].[Cl:4][$([SX3](=O)Cl),$(C(=O)C(=O)Cl),PX3,PX4,PX5:5]>>[C:1](=[O:2])[Cl:4].[O:8][*:5]
 sulfonate ester formation	[#6:5][S:1](=[O:2])(=[O:3])[Cl,$([OX2]S(=O)(=O)[#6]):6].[OX2H1;$(O[CX4;H1,H2,H3]):4]>>[#6:5][S:1](=[O:2])(=[O:3])[O:4].[*:6]
 Knoevenagel condensation	[#6:3][CX3H1:1]=[O:2].[CX4;H2,H3;$(C[N+](=O)[O-]),$([CH2;R](C(=O)[#7])[c,S]):4]>>[#6:3][C:1]=[C:4].[O:2]
+Wittig reaction	[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[C;!$([CX4H0]):4]=,-[$([PX4](c)(c)c):5]>>[#6:3][C:1]=[C:4].[O:2]=[P+0:5]

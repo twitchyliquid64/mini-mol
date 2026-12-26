@@ -1340,6 +1340,15 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.83)
     .reagents(&[Reagent::drawn("piperidine", "C1CCNCC1")])
     .conditions("EtOH, reflux"),
+    // A phosphonium salt and a base give the ylide in the flask.
+    NamedReaction::new(
+        "Wittig reaction",
+        "[#6:3][CX3;!$(C[!#6;!#1]):1]=[O:2].[C;!$([CX4H0]):4]=,-[$([PX4](c)(c)c):5]\
+         >>[#6:3][C:1]=[C:4].[O:2]=[P+0:5]",
+        RateModel::Unscored,
+    )
+    .listed(0.76)
+    .conditions("THF, 0 °C to rt"),
 ];
 
 #[cfg(test)]

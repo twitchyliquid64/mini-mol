@@ -1091,3 +1091,8 @@ precision.
   is not in the rule. `uspto_fit.tsv`: 50 rows, and the
   listed fraction is 0.83 (50 of 60).
   - `uspto_heldout.tsv`: 1132, 1402, 0.8074 → 1140, 1410, 0.8085.
+- **Wittig reaction** (2026-12-25). A new rule. A phosphonium salt or an
+  ylide with three aryl groups. The rule does not need a base, because an
+  ylide needs none. `uspto_fit.tsv`: 39 rows, and the
+  listed fraction is 0.76 (38 of 50).
+  - `uspto_heldout.tsv`: 1140, 1410, 0.8085 → 1155, 1426, 0.8100.
