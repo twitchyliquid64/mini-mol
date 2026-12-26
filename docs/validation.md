@@ -858,3 +858,28 @@ in `crates/predict/tests/fit.rs`.
   - `uspto.tsv`: top-1 572 → 575, top-3 606. Four rows with a Boc
     deprotection or an ester hydrolysis as a side reaction are now right.
     One reductive amination now comes after an aromatic substitution.
+- **The listed fraction** (2026-12-25). Test
+  `the_listed_fraction_of_the_rules`, on `uspto_fit.tsv`: 7486 rows have
+  a first product, and 5858 of them are listed (0.78). 38 rules have a
+  value, in the second block of `uspto_fit.txt`, from 0.17 (addition of
+  HCl) to 0.91 (reductive amination).
+- **Gate D: the calibration, failed** (2026-12-25). Test
+  `the_probability_is_calibrated_on_the_held_out_sample`. The bin, the
+  rows, the mean probability and the fraction of right rows on
+  `uspto_heldout.tsv`: 0.0–0.2: 10, 0.127, 0.000. 0.2–0.4: 37, 0.354,
+  0.378. 0.4–0.6: 60, 0.438, 0.800. 0.6–0.8: 616, 0.735, 0.744. 0.8–1.0:
+  727, 0.841, 0.839. The gate permits a difference of 0.10 in a bin with
+  30 or more rows, and the third bin has 0.362.
+  - The cause, from a one-off check on `uspto_fit.tsv`: `is_first_step`
+    adds the first product to the flask and keeps the molecules. If the
+    recorded product is a lower outcome of the first flask, the second
+    flask also lists it, and the row counts as right. Most rows of the
+    third bin are two sites of one rule with nearly equal shares.
+  - On `uspto_fit.tsv`, the fraction of right rows in the five bins is
+    0.094, 0.401, 0.766, 0.730, 0.856 with the definition of the plan,
+    and 0.047, 0.247, 0.538, 0.721, 0.854 if such a row is not a first
+    step. The mean probabilities are 0.139, 0.345, 0.449, 0.738, 0.842.
+    The held-out file was not measured with the second definition.
+  - The precision of the claims has the same error, but it is small,
+    because a claim has a share of 0.6 or more: 59 of 7013 claims of
+    `uspto_fit.tsv` and 1 of 342 claims of `uspto_unselected.tsv`.

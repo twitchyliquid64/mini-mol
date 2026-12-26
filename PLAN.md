@@ -32,8 +32,9 @@ The other documents:
 
 ## Active plan: statistics for side reactions (`mm-predict`)
 
-Status: written on 2026-12-25. The user approved it on 2026-12-25. No
-step is done.
+Status: written on 2026-12-25. The user approved it on 2026-12-25. Steps
+1 to 10 are done (2026-12-25). Gate D failed, so the work stops before
+step 11 until the user decides. `docs/validation.md` has each result.
 
 Goal: each prediction states a probability, and each competition states
 the probability of a product that no rule lists. The values come from
@@ -236,6 +237,30 @@ API stays `predict(&Flask, &RuleSet, PredictOptions)`.
     checked". Add it to `docs/plans/README.md`. In `PLAN.md`, change the
     item "The weights of the terms of the score are not fitted" to state
     what is fitted now, and add each item that this plan leaves open.
+
+### Decisions and changes to the plan
+
+- Step 1: `Claim` and `classify` also moved, because `classify_all` needs
+  them. The new helper `map_rows` divides the rows among the threads.
+- Steps 4 and 5 are one commit. The fit tests the slope at the new point
+  of a step, not the value of the objective. The objective is concave, so
+  this shows that it increases, and it has no rounding error near the
+  maximum.
+- Step 5: the evidence comes from the standard rules with each fitted
+  rate set to 0. To subtract the term is not sufficient: if two rules
+  give one reaction, `predict` keeps the higher score, so the fitted
+  rates changed the choice sets of the next fit.
+- Step 7: nine rules have the fitted rate 0 because of a textbook test.
+  SN2 substitution and E2 elimination: `cases.tsv`, `selectivity.rs`,
+  `course.tsv`. Amine alkylation: `nucleophiles.rs`. Carbonyl reduction
+  and ester reduction: `cases.tsv`. N-acylation, O-acylation, amide
+  coupling and reductive amination: `inorganic.rs`, which is not in the
+  list of the plan. It requires that each template outcome is slower than
+  a reaction of ions in water.
+- Step 8: gate C passed with the first fit that passed gate B.
+- Step 10: gate D failed. `is_first_step` counts a lower outcome of the
+  same flask as a first step. The user decides whether to correct it and
+  to measure the gate again.
 
 ### Done when
 

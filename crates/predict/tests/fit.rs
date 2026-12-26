@@ -13,8 +13,10 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::LN_10;
 
-use common::{Unselected, map_rows, unselected};
-use mm_predict::{Flask, Kinetics, NAMED_REACTIONS, PredictOptions, Rule, RuleSet, Share, predict};
+use common::{Unselected, is_first_step, map_rows, unselected};
+use mm_predict::{
+    Flask, Kinetics, NAMED_REACTIONS, NamedReaction, PredictOptions, Rule, RuleSet, Share, predict,
+};
 
 const UNSELECTED: &str = include_str!("data/uspto_unselected.tsv");
 
@@ -461,12 +463,112 @@ fn the_fitted_rates_of_the_rules() {
          # the_fitted_rates_of_the_rules writes this file with MM_BLESS=1.\n{lines}"
     );
     println!("{text}");
-    common::assert_snapshot("uspto_fit.txt", &text);
+    assert_block(Block::Rates, &text);
+}
+
+/// The blocks of `uspto_fit.txt`, in order. A blank line separates them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Block {
+    /// The fitted rate of each rule.
+    Rates,
+    /// The listed fraction of each rule.
+    Listed,
+}
+
+const FIT: &str = include_str!("data/uspto_fit.txt");
+
+/// Returns the text of `block` in the text `file` of `uspto_fit.txt`. It is
+/// empty if the file does not have the block.
+fn block(file: &str, block: Block) -> &str {
+    file.split("\n\n").nth(block as usize).unwrap_or("")
+}
+
+/// Compares `block` of `uspto_fit.txt` with `now`. With `MM_BLESS` set,
+/// writes `now` as the block, and keeps the other block.
+fn assert_block(changed: Block, now: &str) {
+    let text = [Block::Rates, Block::Listed]
+        .map(|part| {
+            let text = if part == changed {
+                now
+            } else {
+                block(FIT, part)
+            };
+            text.trim_end().to_owned()
+        })
+        .join("\n\n");
+    common::assert_snapshot("uspto_fit.txt", &format!("{}\n", text.trim_end()));
+}
+
+/// The number of rows of the mean listed fraction that the listed fraction
+/// of a rule has in addition to its own rows. It moves the value of a rule
+/// with few rows towards the mean.
+const PRIOR_ROWS: f64 = 10.0;
+
+/// Returns the rule of the first product of `row`, and whether the
+/// predictions list the recorded product: a product in the competition of
+/// the first product has it, or the first product is a first step. Returns
+/// `None` if the flask has no product.
+fn listed(row: &Unselected<'_>) -> Option<(&'static str, bool)> {
+    let rules = RuleSet::standard();
+    let flask = Flask::new(&row.molecules, &row.reagents);
+    let options = PredictOptions {
+        min_share: Share::ZERO,
+    };
+    let predicted = predict(&flask, rules, options);
+    let first = predicted.first_product()?;
+    let is_listed = predicted
+        .products()
+        .filter(|product| product.competition == first.competition)
+        .any(|product| product.has_product(&row.product))
+        || is_first_step(row, first, rules);
+    Some((first.rule, is_listed))
+}
+
+/// Compares the listed fraction of each rule with `uspto_fit.txt`. `n` is
+/// the number of rows whose first product is of the rule, and `k` is the
+/// number of these rows that are listed. The mean is `Σk / Σn`. The value
+/// of a rule is `(k + 10·mean) / (n + 10)`. A rule with few rows, and a
+/// generator rule, have no value.
+#[test]
+#[ignore = "counts the listed rows of the fit file; it takes more than a minute"]
+fn the_listed_fraction_of_the_rules() {
+    let table = fit_table();
+    let (rows, _) = unselected(&table);
+    let counts: BTreeMap<&str, (usize, usize)> = map_rows(&rows, listed)
+        .into_iter()
+        .flatten()
+        .fold(BTreeMap::new(), |mut counts, (rule, is_listed)| {
+            let (k, n): &mut (usize, usize) = counts.entry(rule).or_default();
+            *k += usize::from(is_listed);
+            *n += 1;
+            counts
+        });
+    let (k, n) = counts
+        .values()
+        .fold((0, 0), |(k, n), (more_k, more_n)| (k + more_k, n + more_n));
+    let mean = k as f64 / n as f64;
+    let lines: String = counts
+        .iter()
+        .filter(|&(rule, (_, n))| *n >= FEWEST_ROWS && NamedReaction::by_name(rule).is_some())
+        .map(|(rule, (k, n))| {
+            let value = (*k as f64 + PRIOR_ROWS * mean) / (*n as f64 + PRIOR_ROWS);
+            format!("{rule}\t{value:.2}\t{k}\t{n}\n")
+        })
+        .collect();
+    let text = format!(
+        "# The listed fraction of each rule on uspto_fit.tsv: the rule, the fraction,\n\
+         # the number of listed rows and the number of rows. The first row is the\n\
+         # mean. The ignored test the_listed_fraction_of_the_rules writes this block\n\
+         # with MM_BLESS=1.\n\
+         mean\t{mean:.2}\t{k}\t{n}\n{lines}"
+    );
+    println!("{text}");
+    assert_block(Block::Listed, &text);
 }
 
 #[test]
 fn the_fitted_rates_are_equal_to_the_fit_file() {
-    let fitted: BTreeMap<&str, f64> = common::rows(include_str!("data/uspto_fit.txt"))
+    let fitted: BTreeMap<&str, f64> = common::rows(block(FIT, Block::Rates))
         .map(|row| {
             let [rule, rate, _rows] = row[..] else {
                 panic!("not three columns: {row:?}")
@@ -480,4 +582,79 @@ fn the_fitted_rates_are_equal_to_the_fit_file() {
         .filter(|(rule, rate)| *rate != 0.0 || fitted.contains_key(rule))
         .collect();
     assert_eq!(named, fitted);
+}
+
+/// 4000 reactions that no fit and no rule uses. Do not read its rows: use
+/// only its counts. `tests/uspto.rs` describes the file.
+const HELDOUT: &str = include_str!("data/uspto_heldout.tsv");
+
+/// The number of bins of the calibration. All have the same width.
+const BINS: usize = 5;
+
+/// Returns the listed fraction of each rule in `uspto_fit.txt`.
+fn listed_fractions() -> BTreeMap<&'static str, f64> {
+    common::rows(block(FIT, Block::Listed))
+        .map(|row| {
+            let [rule, fraction, _listed, _rows] = row[..] else {
+                panic!("not four columns: {row:?}")
+            };
+            (rule, fraction.parse().expect("each fraction is a number"))
+        })
+        .collect()
+}
+
+/// Returns the probability of the first product of `row`, and whether that
+/// product is right: it has the recorded product, or it is a first step.
+/// The probability is the listed fraction of the rule times the share.
+/// Returns `None` if the flask has no product or the rule has no fraction.
+fn stated(row: &Unselected<'_>, fractions: &BTreeMap<&str, f64>) -> Option<(f64, bool)> {
+    let rules = RuleSet::standard();
+    let flask = Flask::new(&row.molecules, &row.reagents);
+    let options = PredictOptions {
+        min_share: Share::ZERO,
+    };
+    let predicted = predict(&flask, rules, options);
+    let first = predicted.first_product()?;
+    let fraction = fractions.get(first.rule)?;
+    let is_right = first.has_product(&row.product) || is_first_step(row, first, rules);
+    Some((fraction * first.share.value(), is_right))
+}
+
+/// Compares the probability of the first products of the held-out file with
+/// the fraction of them that is right, in each bin of the probability.
+#[test]
+fn the_probability_is_calibrated_on_the_held_out_sample() {
+    let fractions = listed_fractions();
+    let (rows, _) = unselected(HELDOUT);
+    let stated: Vec<(f64, bool)> = map_rows(&rows, |row| stated(row, &fractions))
+        .into_iter()
+        .flatten()
+        .collect();
+    let lines: String = (0..BINS)
+        .map(|bin| {
+            let part: Vec<&(f64, bool)> = stated
+                .iter()
+                .filter(|(p, _)| ((p * BINS as f64) as usize).min(BINS - 1) == bin)
+                .collect();
+            let bounds = [bin, bin + 1].map(|edge| edge as f64 / BINS as f64);
+            let count = part.len();
+            if count == 0 {
+                return format!("{:.1}-{:.1}\t0\t-\t-\n", bounds[0], bounds[1]);
+            }
+            let mean = part.iter().map(|(p, _)| p).sum::<f64>() / count as f64;
+            let right = part.iter().filter(|(_, right)| *right).count() as f64 / count as f64;
+            format!(
+                "{:.1}-{:.1}\t{count}\t{mean:.3}\t{right:.3}\n",
+                bounds[0], bounds[1]
+            )
+        })
+        .collect();
+    common::assert_snapshot(
+        "uspto_heldout_calibration.txt",
+        &format!(
+            "# The calibration of the probability of the first product on\n\
+             # uspto_heldout.tsv: the bin, the number of rows, the mean probability and\n\
+             # the fraction of right rows. MM_BLESS=1 writes this file.\n{lines}"
+        ),
+    );
 }

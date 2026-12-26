@@ -8,3 +8,48 @@ addition of HCl	-0.09	20
 ester hydrolysis	-5.02	27
 nucleophilic aromatic substitution	2.91	67
 nucleophilic aromatic substitution by an alkoxide	6.19	31
+
+# The listed fraction of each rule on uspto_fit.tsv: the rule, the fraction,
+# the number of listed rows and the number of rows. The first row is the
+# mean. The ignored test the_listed_fraction_of_the_rules writes this block
+# with MM_BLESS=1.
+mean	0.78	5858	7486
+Boc deprotection	0.72	255	355
+Buchwald–Hartwig amination	0.85	75	88
+Cbz deprotection	0.90	46	50
+E2 elimination	0.63	13	23
+Fischer esterification	0.76	59	78
+Grignard addition	0.81	57	70
+N-acylation	0.76	776	1024
+N-alkylation of a pyrrole	0.75	48	64
+O-acylation	0.71	143	203
+SN1 substitution	0.64	17	29
+SN2 substitution	0.62	78	128
+Sonogashira coupling	0.83	17	20
+Steglich esterification	0.80	55	69
+Suzuki coupling	0.84	95	113
+Williamson ether synthesis	0.86	281	327
+addition of HCl	0.17	2	49
+alkene hydrogenation	0.75	106	141
+alkyl halide from an alcohol and HX	0.32	11	49
+alkyl halide from an alcohol and SOCl2 or PX	0.90	56	61
+amide coupling	0.88	570	648
+amide reduction	0.81	39	48
+amine alkylation	0.72	441	615
+aromatic bromination of an activated ring	0.74	36	49
+aromatic nitration	0.89	35	38
+benzyl ether hydrogenolysis	0.71	49	70
+carbonyl reduction	0.79	156	197
+carboxylic acid reduction	0.85	26	30
+epoxide opening by an amine	0.82	48	58
+ester hydrolysis	0.81	577	712
+ester reduction	0.77	99	128
+nitrile reduction	0.63	13	23
+nitro reduction	0.81	226	278
+nucleophilic aromatic substitution	0.80	561	697
+nucleophilic aromatic substitution by an alkoxide	0.90	142	156
+oxidation to a ketone	0.90	28	30
+oxidation to an aldehyde	0.90	22	23
+reductive amination	0.91	185	202
+sulfonamide formation	0.85	246	287
+urea from an isocyanate	0.80	124	154
