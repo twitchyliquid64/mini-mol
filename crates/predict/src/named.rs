@@ -1484,6 +1484,35 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::Hydrazine])
     .reagents(&[Reagent::drawn("N2H4", "NN")])
     .conditions("EtOH, reflux"),
+    // The amine that the phthalimide cleavage releases can attack a methyl or
+    // a primary alkyl ester of the same molecule and close a lactam. The
+    // patterns accept only a ring of 5 or 6 atoms, in which the ester and the
+    // amine can meet: the chain has no double bond outside a ring, and two
+    // groups on a ring are on adjacent atoms. The score has no terms, so the
+    // amine and the lactam have equal shares. In the patents the two are
+    // about equally frequent (`docs/validation.md`).
+    // If a molecule has two phthalimides that each have such an ester, the
+    // pattern can also pair a nitrogen with the ester of the other one.
+    NamedReaction::new(
+        "phthalimide cleavage to a lactam",
+        concat!(
+            "([NX3;$(N[CX4]~*!@;-[#6]C(=O)O[CH3,$([CH2][#6])]),\
+               $(N[CX4]!@;-*-,@[#6]C(=O)O[CH3,$([CH2][#6])]),\
+               $(N[CX4]~*!@;-*-,@[#6]C(=O)O[CH3,$([CH2][#6])]),\
+               $(N[CX4]!@;-*@*!@;-[#6]C(=O)O[CH3,$([CH2][#6])]):1]1\
+             [C:2](=[O:3])[c:4][c:5][C:6]1=[O:7].",
+            "[CX3;$(C[#6]!@;-*~[CX4]N1C(=O)ccC1=O),\
+               $(C[#6]-,@*!@;-[CX4]N1C(=O)ccC1=O),\
+               $(C[#6]-,@*!@;-*~[CX4]N1C(=O)ccC1=O),\
+               $(C[#6]!@;-*@*!@;-[CX4]N1C(=O)ccC1=O):8]\
+             (=[O:9])[OX2:10][CH3,$([CH2][#6]):11])",
+            ">>[N:1][C:8]=[O:9].O[C:2](=[O:3])[c:4][c:5][C:6](=[O:7])O.[O:10][C:11]"
+        ),
+        RateModel::Unscored,
+    )
+    .needs(&[Need::Hydrazine])
+    .reagents(&[Reagent::drawn("N2H4", "NN")])
+    .conditions("EtOH, reflux"),
     // The alkene has a CH2 end and an aryl, a C=O or a C≡N group on the other
     // carbon. This group directs the new bond to the CH2 end. An alkene with
     // no such group is not in the pattern: the palladium can then leave at

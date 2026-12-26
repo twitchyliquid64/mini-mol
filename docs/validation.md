@@ -1276,3 +1276,33 @@ The limit is 0.809, the precision of `uspto_heldout.tsv`. The rule failed the
 gate of a rare rule. It has no listed fraction, so it makes no claim. The route
 search uses it with the mean listed fraction. The source file has no more rows
 for a second version.
+
+## Lactams from a released amine (`mm-predict`)
+
+A one-off count (2026-12-26) of deprotections that release an amine in a
+molecule with a methyl or a primary alkyl ester. The rows are from two samples of
+250000 reactions that are not in git. "5" and "6" are the size of the lactam
+that the amine can close. The patterns are those of the rule "phthalimide
+cleavage to a lactam". Rows with another product are left out.
+
+| protecting group | ring | lactam | amine with the ester |
+|---|---|---|---|
+| phthalimide | 5 | 2 | 1 |
+| phthalimide | 6 | 2 | 1 |
+| phthalimide | none | 0 | 25 |
+| Boc | 5 | 8 | 5 |
+| Boc | 6 | 36 | 43 |
+| Cbz | 5 | 5 | 4 |
+| Cbz | 6 | 11 | 12 |
+
+- Hydrazine rarely attacks an ester that the amine cannot reach: 25 of 26
+  such rows keep it. The rule therefore has no attack of hydrazine on an ester.
+- The lactam and the amine are about equally frequent (64 and 66 rows). The
+  rule has no term in its score, so the two have equal shares. The flask makes
+  no claim, and the route step costs about ln 2 more.
+- The rule removes claims. On the two samples it removes 5, of which 1 is
+  right. On `uspto_heldout.tsv` it removes 1 right claim: 1187 of 1467 →
+  1186 of 1466 (0.8091 → 0.8090). This does not pass the gate of a common
+  rule, which asks for more right claims. The rule is kept because its purpose
+  is to make no claim if the result is uncertain. The phthalimide counts are
+  small.

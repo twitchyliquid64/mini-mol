@@ -64,3 +64,4 @@ Heck reaction	Brc1ccccc1 C=CC(=O)OC	CC(=O)[O-].CC(=O)[O-].[Pd+2] CCN(CC)CC	COC(=
 aryl methyl ether cleavage	COc1ccccc1	BrB(Br)Br	Oc1ccccc1	boron tribromide cleaves the bond from the oxygen to the methyl group
 aromatic iodination by an N-iodo imide	Nc1ccc(cc1)C(=O)OC O=C1CCC(=O)N1I	-	Nc1ccc(cc1I)C(=O)OC	the amino group directs the iodine to the ortho position, because the para position has a group
 phosphonium salt formation	BrCc1ccccc1 P(c1ccccc1)(c1ccccc1)c1ccccc1	-	c1ccc(C[P+](c2ccccc2)(c2ccccc2)c2ccccc2)cc1	the phosphorus replaces the bromide
+phthalimide cleavage to a lactam	COC(=O)c1ccccc1CN1C(=O)c2ccccc2C1=O	NN	O=C1NCc2ccccc21	the released amine attacks the ester on the next ring atom

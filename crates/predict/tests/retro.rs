@@ -18,6 +18,7 @@ const HWE: &str = "Horner–Wadsworth–Emmons reaction";
 const HECK: &str = "Heck reaction";
 const PHOSPHONIUM: &str = "phosphonium salt formation";
 const PHTHALIMIDE: &str = "phthalimide cleavage";
+const LACTAM: &str = "phthalimide cleavage to a lactam";
 const PPH3: &str = "P(c1ccccc1)(c1ccccc1)c1ccccc1";
 
 /// Returns the steps of the named reaction `name` that make `target`.
@@ -387,4 +388,109 @@ fn a_phosphine_gives_no_salt_with_an_aryl_a_tertiary_or_a_tetrahalide_carbon() {
             "{halide}"
         );
     }
+}
+
+/// Returns the rule and the share of the prediction that makes `product`
+/// from `phthalimide` and hydrazine.
+fn with_hydrazine(phthalimide: &str, product: &str) -> Option<(&'static str, f64)> {
+    let molecules = [molecule(phthalimide)];
+    let reagents = [molecule("NN")];
+    let flask = Flask::new(&molecules, &reagents);
+    let wanted = molecule(product);
+    predict(&flask, RuleSet::standard(), PredictOptions::default())
+        .predictions
+        .iter()
+        .find(|prediction| prediction.has_product(&wanted))
+        .map(|prediction| (prediction.rule, prediction.share.value()))
+}
+
+#[test]
+fn an_amine_that_can_reach_its_ester_closes_a_lactam_of_5_or_6_atoms() {
+    for (phthalimide, lactam) in [
+        ("COC(=O)CCCN1C(=O)c2ccccc2C1=O", "O=C1CCCN1"),
+        ("CCOC(=O)CCCCN1C(=O)c2ccccc2C1=O", "O=C1CCCCN1"),
+        ("COC(=O)c1ccccc1CN1C(=O)c2ccccc2C1=O", "O=C1NCc2ccccc12"),
+        ("COC(=O)c1ccccc1CCN1C(=O)c2ccccc2C1=O", "O=C1NCCc2ccccc12"),
+        ("COC(=O)Cc1ccccc1CN1C(=O)c2ccccc2C1=O", "O=C1Cc2ccccc2CN1"),
+    ] {
+        assert_eq!(
+            with_hydrazine(phthalimide, lactam),
+            Some((LACTAM, 0.5)),
+            "{phthalimide}"
+        );
+    }
+}
+
+#[test]
+fn an_amine_that_cannot_reach_its_ester_does_not_compete() {
+    for (phthalimide, amine, why) in [
+        (
+            "COC(=O)CCN1C(=O)c2ccccc2C1=O",
+            "COC(=O)CCN",
+            "a ring of 4 atoms",
+        ),
+        (
+            "COC(=O)CCCCCN1C(=O)c2ccccc2C1=O",
+            "COC(=O)CCCCCN",
+            "a ring of 7 atoms",
+        ),
+        (
+            "COC(=O)c1ccc(CN2C(=O)c3ccccc3C2=O)cc1",
+            "COC(=O)c1ccc(CN)cc1",
+            "the para position",
+        ),
+        (
+            "COC(=O)/C=C/CN1C(=O)c2ccccc2C1=O",
+            "COC(=O)/C=C/CN",
+            "a double bond",
+        ),
+        (
+            "CC(C)(C)OC(=O)CCCN1C(=O)c2ccccc2C1=O",
+            "CC(C)(C)OC(=O)CCCN",
+            "a tert-butyl ester",
+        ),
+        (
+            "OC(=O)CCCN1C(=O)c2ccccc2C1=O",
+            "OC(=O)CCCN",
+            "a carboxylic acid",
+        ),
+    ] {
+        assert_eq!(
+            with_hydrazine(phthalimide, amine),
+            Some((PHTHALIMIDE, 1.0)),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn a_flask_that_can_close_a_lactam_makes_no_claim() {
+    let reagents = [molecule("NN")];
+    let claims = |phthalimide: &str| {
+        let molecules = [molecule(phthalimide)];
+        let flask = Flask::new(&molecules, &reagents);
+        predict(&flask, RuleSet::standard(), PredictOptions::default())
+            .claim()
+            .map(|claim| claim.rule)
+    };
+    assert_eq!(claims("COC(=O)CCCN1C(=O)c2ccccc2C1=O"), None);
+    assert_eq!(claims("COC(=O)CCCCCN1C(=O)c2ccccc2C1=O"), Some(PHTHALIMIDE));
+}
+
+#[test]
+fn a_route_to_an_amine_that_can_close_a_lactam_costs_more() {
+    let cost = |amine: &str| {
+        let step = steps(PHTHALIMIDE, amine)
+            .into_iter()
+            .find(|step| step.label() == Some(PHTHALIMIDE))
+            .expect("the amine has a phthalimide step");
+        PredictedCost::standard()
+            .cost(&step)
+            .expect("the forward rule makes the amine")
+            .value()
+    };
+    // The share is one half, which adds ln 2 = 0.69. The listed fraction of
+    // the two flasks can differ by a small amount.
+    let difference = cost("COC(=O)CCCN") - cost("COC(=O)CCCCCN");
+    assert!((0.6..0.8).contains(&difference), "{difference}");
 }
