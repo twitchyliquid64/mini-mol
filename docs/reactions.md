@@ -455,10 +455,19 @@ Each step is one or more commits and ends with tests that pass.
 - **Stereo.** A kept or inverted centre can have one neighbour replaced.
   The new neighbour takes the position of the old one. If more than one
   neighbour is replaced, the centre loses its chirality.
+  `Transform::with_trans_bond` makes a new double bond trans if it has one
+  hydrogen at each end and is not in a ring. The Heck reaction and the
+  Horner–Wadsworth–Emmons reaction use it.
+- **A step must make the stereo that its product states.** `PredictedCost`
+  compares the prediction with the product, and refuses a different
+  configuration. If the product states no configuration, each one is
+  accepted. A Z alkene therefore has no Heck step.
+- **A salt in the stock gives its ions.** A reaction has each ion as a
+  separate species, so `Stock` has each component of a salt also.
 - **The wasm module searches routes with a fixed set of named
   reactions.** `mm_wasm::route` uses the retrosynthetic transforms of
-  `mm_predict::NAMED_REACTIONS`. 13 of the reactions have a
-  retrosynthetic transform. The others are only for prediction. Each
+  `mm_predict::NAMED_REACTIONS`. 18 of the reactions have one or
+  more retrosynthetic transforms. The others are only for prediction. Each
   reaction has its usual reagents and conditions for the drawing. The stock is the molecules that the
   caller gives and each molecule with at most a given number of heavy
   atoms (`Stock::with_small_molecules`). If the caller gives a molecule

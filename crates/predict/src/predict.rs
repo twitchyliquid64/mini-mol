@@ -942,7 +942,7 @@ fn outcomes<'a>(
 type Sites = HashSet<Vec<(usize, AtomId)>>;
 
 /// Returns the canonical SMILES of `molecule` with no stereo.
-fn flat(molecule: &CheckedMolecule) -> String {
+pub(crate) fn flat(molecule: &CheckedMolecule) -> String {
     mm_parse::smiles::write_canonical(&molecule.without_stereo(|_| true, |_| true))
 }
 

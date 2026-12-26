@@ -13,9 +13,9 @@ thiserror.workspace = true
 mm-algo.workspace = true
 mm-core.workspace = true
 mm-parse.workspace = true
+mm-query.workspace = true
 mm-react.workspace = true
 mm-rxn.workspace = true
 
 
 [dev-dependencies]
-mm-query.workspace = true

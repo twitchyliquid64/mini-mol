@@ -273,6 +273,25 @@ mod tests {
     }
 
     #[test]
+    fn a_wittig_route_uses_a_phosphonium_salt_of_the_stock() {
+        let salt = "C[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-]";
+        let request = RouteRequest {
+            start: "O=C1CCCCC1",
+            stock: salt,
+            max_depth: 1,
+            ..RouteRequest::new("C=C1CCCCC1")
+        };
+        let report = route(&request).to_string();
+        assert!(report.contains(r#""name":"Wittig reaction""#), "{report}");
+        let without = RouteRequest {
+            stock: "",
+            ..request
+        };
+        let report = route(&without).to_string();
+        assert!(report.ends_with(r#""routes":[]}"#), "{report}");
+    }
+
+    #[test]
     fn a_bad_line_of_the_stock_is_an_error_of_the_stock() {
         let report = route(&RouteRequest {
             stock: "CC\nC(",

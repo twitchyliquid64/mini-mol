@@ -116,7 +116,7 @@ fn a_route_with_a_competing_site_costs_more_than_one() {
     // site, which `routes` gives the cost 1.
     let retro = NAMED_REACTIONS
         .iter()
-        .filter_map(|named| named.retro_transform());
+        .flat_map(|named| named.retro_transforms());
     let transforms = TransformSet::retro(retro).unwrap();
     let target = smiles::molecule("CC(=O)NC(C)CN").unwrap();
     let stock = Stock::from_molecules(&[

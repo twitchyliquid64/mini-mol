@@ -12,7 +12,9 @@ use mm_predict::{
 use mm_rxn::Species;
 
 /// Each named reaction with a retrosynthetic transform, an example
-/// product, and the usual reactants of that product.
+/// product, and the usual reactants of that product. A reaction has one
+/// case for each of its retrosynthetic templates, in the same order. The
+/// ions of a salt are separate molecules here.
 const CASES: &[(&str, &str, &str)] = &[
     ("amide coupling", "CC(=O)NCc1ccccc1", "CC(=O)O.NCc1ccccc1"),
     ("Steglich esterification", "CC(=O)OCC", "CC(=O)O.CCO"),
@@ -47,6 +49,42 @@ const CASES: &[(&str, &str, &str)] = &[
     ("Boc deprotection", "NCc1ccccc1", "CC(C)(C)OC(=O)NCc1ccccc1"),
     ("carbonyl reduction", "CC(O)c1ccccc1", "CC(=O)c1ccccc1"),
     ("nitro reduction", "Nc1ccccc1", "O=[N+]([O-])c1ccccc1"),
+    (
+        "Williamson ether synthesis from an alcohol",
+        "C1CCCCC1OCc1ccccc1",
+        "BrCc1ccccc1.OC1CCCCC1",
+    ),
+    (
+        "Williamson ether synthesis from an alcohol",
+        "COCCc1ccccc1",
+        "CI.OCCc1ccccc1",
+    ),
+    ("Mitsunobu reaction", "CC(C)Oc1ccccc1", "CC(C)O.Oc1ccccc1"),
+    (
+        "Mitsunobu reaction",
+        "CCCN1C(=O)c2ccccc2C1=O",
+        "CCCO.O=C1NC(=O)c2ccccc12",
+    ),
+    (
+        "Wittig reaction",
+        "C=C1CCCCC1",
+        "O=C1CCCCC1.[Br-].C[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
+    ),
+    (
+        "Wittig reaction",
+        "CC=C1CCCCC1",
+        "O=C1CCCCC1.[Br-].CC[P+](c1ccccc1)(c1ccccc1)c1ccccc1",
+    ),
+    (
+        "Horner–Wadsworth–Emmons reaction",
+        "COC(=O)/C=C/C(C)C",
+        "CC(C)C=O.CCOP(=O)(CC(=O)OC)OCC",
+    ),
+    (
+        "Heck reaction",
+        "COC(=O)/C=C/c1ccccc1",
+        "Brc1ccccc1.C=CC(=O)OC",
+    ),
 ];
 
 fn named(name: &str) -> &'static NamedReaction {
@@ -77,18 +115,17 @@ fn main_product(products: &[Species]) -> String {
 }
 
 #[test]
-fn each_named_reaction_has_a_case() {
-    let routed: Vec<&NamedReaction> = NAMED_REACTIONS
-        .iter()
-        .filter(|named| named.retro.is_some())
-        .collect();
-    assert_eq!(CASES.len(), routed.len());
-    for named in routed {
-        assert!(
-            CASES.iter().any(|case| case.0 == named.name),
-            "{}",
-            named.name
-        );
+fn each_retrosynthetic_template_has_a_case() {
+    for named in NAMED_REACTIONS {
+        let cases: Vec<_> = CASES.iter().filter(|case| case.0 == named.name).collect();
+        assert_eq!(cases.len(), named.retro.len(), "{}", named.name);
+        for (transform, (name, product, _)) in named.retro_transforms().zip(cases) {
+            let product = smiles::molecule(product).unwrap();
+            assert!(
+                transform.run(&[&product]).unwrap().next().is_some(),
+                "{name}"
+            );
+        }
     }
 }
 
@@ -97,11 +134,14 @@ fn each_retrosynthetic_transform_gives_the_usual_reactants() {
     for &(name, product, reactants) in CASES {
         let product = smiles::molecule(product).unwrap();
         let found: Vec<String> = named(name)
-            .retro_transform()
-            .unwrap()
-            .run(&[&product])
-            .unwrap()
-            .map(|outcome| key(outcome.reaction().products().iter().map(|s| s.molecule())))
+            .retro_transforms()
+            .flat_map(|transform| {
+                transform
+                    .run(&[&product])
+                    .unwrap()
+                    .map(|outcome| key(outcome.reaction().products().iter().map(|s| s.molecule())))
+                    .collect::<Vec<_>>()
+            })
             .collect();
         let expected = key(&molecules(reactants));
         assert!(found.contains(&expected), "{name}: {found:?}");

@@ -3,10 +3,11 @@
 
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
+use mm_query::{MatchOptions, Query, Stereo, Target};
 use mm_rxn::{Cost, RouteStep, Species, StepCost};
 
 use crate::named::{NAMED_REACTIONS, NamedReaction};
-use crate::predict::{Flask, PredictOptions, predict};
+use crate::predict::{Flask, PredictOptions, flat, predict};
 use crate::probability::Probability;
 use crate::rule::{Rule, Template};
 use crate::rules::RuleSet;
@@ -129,7 +130,10 @@ impl PredictedCost {
     }
 
     /// Returns the largest probability of a prediction that makes each
-    /// product of `step`, or `None` if no named reaction makes them. If the
+    /// product of `step`, or `None` if no named reaction makes them. A
+    /// prediction must have each configuration that a product of `step`
+    /// states. It can also have a configuration that the product does not
+    /// state. If the
     /// label of `step` names a named reaction, only that reaction is tried.
     /// The probability is the share times the listed probability of the
     /// competition, or times [`Probability::MEAN_LISTED`] if the competition
@@ -147,10 +151,17 @@ impl PredictedCost {
         let reaction = &step.reaction;
         let reactants: Vec<&CheckedMolecule> =
             reaction.reactants().iter().map(Species::molecule).collect();
-        let wanted: Vec<String> = reaction.products().iter().map(canonical).collect();
+        let wanted: Vec<Wanted> = reaction
+            .products()
+            .iter()
+            .map(|species| Wanted::new(species.molecule()))
+            .collect();
         let makes = |products: &[Species]| {
-            let made: Vec<String> = products.iter().map(canonical).collect();
-            wanted.iter().all(|key| made.contains(key))
+            wanted.iter().all(|wanted| {
+                products
+                    .iter()
+                    .any(|species| wanted.agrees_with(species.molecule()))
+            })
         };
         let named = named_of(step);
         self.usual
@@ -198,9 +209,38 @@ fn cost_of(probability: Probability) -> Option<Cost> {
     Cost::of_step(1.0 - probability.value().ln())
 }
 
-/// Returns the canonical SMILES of the molecule of `species`.
-fn canonical(species: &Species) -> String {
-    smiles::write_canonical(species.molecule())
+/// A product of a step that a prediction must make.
+struct Wanted {
+    /// The canonical SMILES with no stereo.
+    flat: String,
+    /// The product as a query. It has the stereo of the product.
+    query: Query,
+}
+
+impl Wanted {
+    fn new(molecule: &CheckedMolecule) -> Wanted {
+        Wanted {
+            flat: flat(molecule),
+            query: Query::from_molecule(molecule),
+        }
+    }
+
+    /// Returns `true` if `made` is the product. Each configuration that the
+    /// product states must be in `made`. A configuration that only `made` has
+    /// is accepted: a target with no geometry at its double bond does not
+    /// exclude the trans alkene that the reaction makes.
+    fn agrees_with(&self, made: &CheckedMolecule) -> bool {
+        let options = MatchOptions {
+            stereo: Stereo::Checked,
+            ..MatchOptions::default()
+        };
+        flat(made) == self.flat
+            && self
+                .query
+                .matches(&Target::new(made), options)
+                .next()
+                .is_some()
+    }
 }
 
 impl StepCost for PredictedCost {

@@ -134,7 +134,16 @@ decide. These conditions decide:
   failed in the bin from 0.2 to 0.4.
 - No rule proposes a protecting group. A step with a competing site is
   only costly.
-- Stereoselectivity (facial selectivity, E against Z) is not predicted.
+- Stereoselectivity is not predicted, with one exception: the Heck reaction
+  and the Horner–Wadsworth–Emmons reaction make a 1,2-disubstituted alkene
+  as E. The Wittig reaction gives no geometry, so the route search does not
+  use it for an alkene with a stated E or Z.
+- The route search has no retrosynthetic transform for the acid chloride,
+  the sulfonate ester, the Knoevenagel condensation, the halogenations and
+  the cleavage reactions. The phthalimide cleavage is the next candidate:
+  with the Mitsunobu reaction it makes a primary amine from an alcohol.
+- A phosphonium salt must be in the stock. No reaction makes it from an alkyl
+  halide and triphenylphosphine.
 
 ### Inorganic reactions and the course of a flask (`mm-predict`)
 

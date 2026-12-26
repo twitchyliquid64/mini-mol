@@ -1193,4 +1193,24 @@ mod tests {
             "{text}"
         );
     }
+
+    #[test]
+    fn a_route_to_a_chiral_ether_names_the_reagents_of_the_mitsunobu_reaction() {
+        let stock = [
+            molecule("CC[C@@H](C)O").unwrap(),
+            molecule("Oc1ccccc1").unwrap(),
+        ];
+        let found = routes_with_cost(
+            &molecule("CC[C@H](C)Oc1ccccc1").unwrap(),
+            &NamedSteps::new(),
+            &PredictedCost::standard(),
+            &Stock::from_molecules(&stock),
+            RouteOptions::default(),
+        );
+        let text = describe_routes(&found);
+        assert!(
+            text.contains("  1. Mitsunobu reaction: PPh3, DIAD; THF, 0 °C to rt"),
+            "{text}"
+        );
+    }
 }

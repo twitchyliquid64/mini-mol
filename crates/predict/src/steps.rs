@@ -7,7 +7,7 @@ use mm_rxn::{RouteStep, StepSource, Transform};
 use crate::named::{NAMED_REACTIONS, NamedReaction};
 
 /// The step source of the [`NAMED_REACTIONS`] for
-/// [`mm_rxn::routes_with_cost`]. A step is the retrosynthetic transform of
+/// [`mm_rxn::routes_with_cost`]. A step is a retrosynthetic transform of
 /// a named reaction applied to a molecule.
 ///
 /// The label of each step is the [`name`](NamedReaction::name) of its named
@@ -37,12 +37,16 @@ pub struct NamedSteps {
 }
 
 impl NamedSteps {
-    /// Returns the source with the retrosynthetic transform of each named
-    /// reaction that has one.
+    /// Returns the source with the retrosynthetic transforms of the named
+    /// reactions.
     pub fn new() -> NamedSteps {
         let transforms = NAMED_REACTIONS
             .iter()
-            .filter_map(|named| Some((named, named.retro_transform()?)))
+            .flat_map(|named| {
+                named
+                    .retro_transforms()
+                    .map(move |transform| (named, transform))
+            })
             .collect();
         NamedSteps { transforms }
     }

@@ -1235,3 +1235,23 @@ precision.
     of the first sample.
   - `uspto_heldout.tsv`, which does not decide here: 1171, 1443, 0.8115 →
     1187, 1467, 0.8091. This is 16 right of 24 added claims.
+
+## Retrosynthetic steps of the new rules (`mm-predict`)
+
+A one-off check (2026-12-26) of the retrosynthetic transforms of five rules on
+the 1000 products of `uspto_unselected.tsv`. A step is confirmed if
+`PredictedCost` gives it a cost: the forward rule makes the product, with its
+stereo, from the reactants of the step.
+
+| rule | steps | confirmed |
+|---|---|---|
+| Williamson ether synthesis from an alcohol | 65 | 65 |
+| Mitsunobu reaction | 32 | 32 |
+| Wittig reaction | 39 | 32 |
+| Horner–Wadsworth–Emmons reaction | 36 | 33 |
+| Heck reaction | 26 | 24 |
+
+The printed rejected steps all have a product with a geometry that the rule
+does not make: a Z alkene, or for the Wittig reaction any stated geometry. This
+check shows that the two directions agree. It does not show that a chemist
+would choose the step.

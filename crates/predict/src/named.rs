@@ -113,9 +113,11 @@ pub struct NamedReaction {
     /// The reaction SMARTS in the retrosynthetic direction: the product
     /// template, then the reactant templates. Each template is limited to
     /// the bonds that the reaction usually makes. For example, an amide
-    /// disconnection does not break a ring bond. `None` for a reaction
-    /// that the route search does not use.
-    pub retro: Option<&'static str>,
+    /// disconnection does not break a ring bond. A reaction has more than one
+    /// template if its reactants differ, such as an alkyl bromide and
+    /// iodomethane. It is empty for a reaction that the route search does not
+    /// use.
+    pub retro: &'static [&'static str],
     /// The reagent roles that the forward rule needs.
     pub needs: &'static [Need],
     /// The conditions of the flask that the forward rule needs.
@@ -140,6 +142,10 @@ pub struct NamedReaction {
     /// carbon, and a substitution through a carbocation removes the
     /// chirality of its carbon.
     pub centres: &'static [(u32, CentreChange)],
+    /// The classes of the two atoms of a new double bond that is mainly
+    /// trans ([`Transform::with_trans_bond`]), or `None` if the reaction
+    /// makes no such bond or if its geometry is not predicted.
+    pub trans: Option<(u32, u32)>,
     /// The usual reagents, written above the arrow.
     pub reagents: &'static [Reagent],
     /// The usual solvent and temperature, written below the arrow.
@@ -156,24 +162,22 @@ impl NamedReaction {
         NamedReaction {
             name,
             forward,
-            retro: None,
+            retro: &[],
             needs: &[],
             needs_conditions: &[],
             rate,
             kinetics: Kinetics::NONE,
             listed: None,
             centres: &[],
+            trans: None,
             reagents: &[],
             conditions: "",
         }
     }
 
-    /// Returns the reaction with the retrosynthetic template `retro`.
-    pub const fn retro(self, retro: &'static str) -> NamedReaction {
-        NamedReaction {
-            retro: Some(retro),
-            ..self
-        }
+    /// Returns the reaction with the retrosynthetic templates `retro`.
+    pub const fn retro(self, retro: &'static [&'static str]) -> NamedReaction {
+        NamedReaction { retro, ..self }
     }
 
     /// Returns the reaction with the reagent roles `needs`.
@@ -254,6 +258,15 @@ impl NamedReaction {
         NamedReaction { centres, ..self }
     }
 
+    /// Returns the reaction with a trans double bond between the atoms with
+    /// the classes `a` and `b`.
+    pub const fn trans(self, a: u32, b: u32) -> NamedReaction {
+        NamedReaction {
+            trans: Some((a, b)),
+            ..self
+        }
+    }
+
     /// Returns the reaction with the usual reagents `reagents`.
     pub const fn reagents(self, reagents: &'static [Reagent]) -> NamedReaction {
         NamedReaction { reagents, ..self }
@@ -295,14 +308,15 @@ impl NamedReaction {
     /// template, or if a class of the rate model is not in the template.
     /// The tests check each reaction of [`NAMED_REACTIONS`].
     pub fn rule(&self) -> Template {
-        let forward = self.centres.iter().fold(
+        let forward = self.with_centres(
             Transform::parse(self.forward).expect("each forward template is valid reaction SMARTS"),
-            |forward, &(class, change)| {
-                forward.with_centre_change(class, change).expect(
-                    "each class of a centre change is a mapped atom of the forward template",
-                )
-            },
         );
+        let forward = match self.trans {
+            Some((a, b)) => forward
+                .with_trans_bond(a, b)
+                .expect("the classes of a trans bond are mapped atoms of the forward template"),
+            None => forward,
+        };
         let requires = Requirements {
             reagents: self.needs.to_vec(),
             conditions: self.needs_conditions.to_vec(),
@@ -313,17 +327,53 @@ impl NamedReaction {
             .with_listed(self.listed)
     }
 
-    /// Returns the retrosynthetic transform, or `None` if the reaction has
-    /// none.
+    /// Returns the retrosynthetic transforms. There are none if the route
+    /// search does not use the reaction. A centre that the reaction inverts
+    /// is also inverted from the product to the reactant.
+    ///
+    /// ```
+    /// use mm_parse::smiles;
+    /// use mm_predict::NamedReaction;
+    ///
+    /// let mitsunobu = NamedReaction::by_name("Mitsunobu reaction").unwrap();
+    /// let ether = smiles::molecule("CC[C@H](C)Oc1ccccc1").unwrap();
+    /// let transform = mitsunobu.retro_transforms().next().unwrap();
+    /// let outcome = transform.run(&[&ether]).unwrap().next().unwrap();
+    /// let alcohol = smiles::molecule("CC[C@@H](C)O").unwrap();
+    /// assert_eq!(
+    ///     outcome.reaction().products()[0].canonical_smiles(),
+    ///     smiles::write_canonical(&alcohol)
+    /// );
+    /// ```
     ///
     /// # Panics
     ///
-    /// Panics if the retrosynthetic template is not valid reaction SMARTS.
-    /// The tests check each reaction of [`NAMED_REACTIONS`].
-    pub fn retro_transform(&self) -> Option<Transform> {
-        self.retro.map(|retro| {
-            Transform::parse(retro).expect("each retrosynthetic template is valid reaction SMARTS")
+    /// The iterator panics if a retrosynthetic template is not valid
+    /// reaction SMARTS, or if a class of [`NamedReaction::centres`] is not a
+    /// mapped atom of the template. The tests check each reaction of
+    /// [`NAMED_REACTIONS`].
+    pub fn retro_transforms(&self) -> impl Iterator<Item = Transform> + '_ {
+        self.retro.iter().map(|retro| {
+            self.with_centres(
+                Transform::parse(retro)
+                    .expect("each retrosynthetic template is valid reaction SMARTS"),
+            )
         })
+    }
+
+    /// Returns `transform` with the changes of [`NamedReaction::centres`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the class of a change is not a mapped atom of the template.
+    fn with_centres(&self, transform: Transform) -> Transform {
+        self.centres
+            .iter()
+            .fold(transform, |transform, &(class, change)| {
+                transform
+                    .with_centre_change(class, change)
+                    .expect("each class of a centre change is a mapped atom of the template")
+            })
     }
 }
 
@@ -463,7 +513,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 3 },
     )
     .listed(0.88)
-    .retro("[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]")
+    .retro(&["[#6:4][C:1](=[O:2])!@[N;H0,H1;!$(N(C=O)C=O):3]>>[#6:4][C:1](=[O:2])O.[N:3]"])
     .needs(&[Need::CouplingAgent])
     // The aminolysis of an active ester of HOBt or HOAt: 1 to 100 L/(mol·s).
     .reference_rate(4.0)
@@ -496,7 +546,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .fitted_rate(5.07)
     .listed(0.80)
-    .retro("[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]")
+    .retro(&["[#6:4][C:1](=[O:2])!@[O:3][#6;!$(C=O):5]>>[#6:4][C:1](=[O:2])O.[O:3][#6:5]"])
     .needs(&[Need::CouplingAgent])
     .reagents(&[
         Reagent::drawn("EDC", "CCN=C=NCCCN(C)C"),
@@ -513,7 +563,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 4 },
     )
     .listed(0.86)
-    .retro("[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]")
+    .retro(&["[#6:5][S:1](=[O:2])(=[O:3])!@[N;H0,H1:4]>>[#6:5][S:1](=[O:2])(=[O:3])Cl.[N:4]"])
     // A sulfonyl chloride and an alkylamine: about 1 L/(mol·s).
     .reference_rate(3.0)
     .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])
@@ -524,7 +574,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::CrossCoupling { carbon: 2 },
     )
     .listed(0.85)
-    .retro("[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br")
+    .retro(&["[c:1]!@[c:2]>>[c:1]B(O)O.[c:2]Br"])
     .needs(&[
         Need::MetalCatalyst(CatalystMetal::Palladium),
         Need::Base(Strength::Weak),
@@ -543,7 +593,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::CrossCoupling { carbon: 1 },
     )
     .listed(0.83)
-    .retro("[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]")
+    .retro(&["[c:1]!@[C:2]#[C:3]>>[c:1]I.[CH:2]#[C:3]"])
     .needs(&[
         Need::MetalCatalyst(CatalystMetal::Palladium),
         Need::Base(Strength::Weak),
@@ -642,7 +692,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::CrossCoupling { carbon: 1 },
     )
     .listed(0.85)
-    .retro("[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]")
+    .retro(&["[c:1]!@[N;!H2;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):2]>>[c:1]Br.[N:2]"])
     .needs(&[
         Need::MetalCatalyst(CatalystMetal::Palladium),
         Need::Base(Strength::Moderate),
@@ -668,10 +718,10 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 1 },
     )
     .listed(0.91)
-    .retro(
+    .retro(&[
         "[N;!$(N[#6,#16]=[#7,#8,#16]);!$(N=*);!$([N+]):1]!@[CX4;H1,H2:2][#6:3]\
          >>[N:1].[C:2](=O)[#6:3]",
-    )
+    ])
     .needs(&[Need::HydrideDonor(HydrideStrength::Weak)])
     .reagents(&[Reagent::drawn(
         "NaBH(OAc)3",
@@ -692,7 +742,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .fitted_rate(7.08)
     .listed(0.85)
     .centres(&[(3, CentreChange::Inverted)])
-    .retro("[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br")
+    .retro(&["[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br"])
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
     .conditions("DMF, 60 °C"),
@@ -710,6 +760,16 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 2 },
     )
     .listed(0.85)
+    // A primary alkyl bromide, and iodomethane for each methyl ether. The
+    // bromide has no aryl group on the next carbon, because a strong base
+    // makes a styrene from it. The prediction does not have this elimination,
+    // so the cost of the step does not show it. An acetal is not in the
+    // templates, and the forward rule does not take a carbon next to a C=O.
+    .retro(&[
+        "[CX4;!H3;!$(C([#8,#7,#16])[#8,#7,#16]):1][OX2:2]!@[CH2;$(C[#6]);!$(CC=[O,N]);!$(CC#N);!$(C[CX4]c):3]\
+         >>[C:1][O:2].[C:3]Br",
+        "[CX4;!$(C([#8,#7,#16])[#8,#7,#16]);!H3:1][OX2:2][CH3:3]>>[C:1][O:2].[C:3]I",
+    ])
     .needs(&[Need::Base(Strength::Strong)])
     .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
     .conditions("THF or DMF, 0 °C to rt"),
@@ -719,10 +779,8 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
                   >>[#6:6][N+0:1]1[CH:2]=[C:3]([#6:7])[N+0:4]=[N+0:5]1",
         RateModel::Unscored,
     )
-    .retro(
-        "[#6:6][n:1]1[cH:2][c:3]([#6:7])[n:4][n:5]1\
-         >>[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]",
-    )
+    .retro(&["[#6:6][n:1]1[cH:2][c:3]([#6:7])[n:4][n:5]1\
+         >>[#6:6][N:1]=[N+:5]=[N-:4].[CH:2]#[C:3][#6:7]"])
     .needs(&[Need::MetalCatalyst(CatalystMetal::Copper)])
     .reagents(&[
         Reagent::drawn("CuSO4", "[Cu+2].[O-]S([O-])(=O)=O"),
@@ -739,7 +797,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .fitted_rate(-4.39)
     .listed(0.82)
-    .retro("[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C")
+    .retro(&["[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C"])
     // Only hydroxide hydrolyses an ester. An alkoxide exchanges the alkoxy
     // group, and an organolithium adds to the C=O.
     .needs(&[Need::Hydroxide])
@@ -760,7 +818,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .fitted_rate(-6.41)
     .listed(0.72)
-    .retro("[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C")
+    .retro(&["[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C"])
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .reagents(&[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")])
     .conditions("CH2Cl2, rt"),
@@ -770,7 +828,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Reduction { carbon: 1 },
     )
     .listed(0.80)
-    .retro("[#6:3][CX4;H1,H2;!$(C[!#6;!#1;!$([OH])]):1][OH:2]>>[#6:3][C:1]=[O:2]")
+    .retro(&["[#6:3][CX4;H1,H2;!$(C[!#6;!#1;!$([OH])]):1][OH:2]>>[#6:3][C:1]=[O:2]"])
     .needs(&[Need::HydrideDonor(HydrideStrength::Moderate)])
     // Acetone and NaBH4 in 2-propanol at 25 °C: 1.5 × 10⁻³ L/(mol·s) (Brown,
     // Wheeler and Ichikawa, Tetrahedron 1957, 1, 214). This is the zero
@@ -784,7 +842,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .listed(0.81)
-    .retro("[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]")
+    .retro(&["[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]"])
     .hydrogenation()
     .conditions("EtOH, rt"),
     NamedReaction::new(
@@ -1288,6 +1346,14 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .listed(0.92)
+    // An aryl ether of a secondary alcohol, and an N-alkyl imide. The
+    // Williamson synthesis makes the aryl ether of a primary alcohol with no
+    // phosphine oxide to remove.
+    .retro(&[
+        "[CX4;H1;$(C([#6])[#6]):1]!@[OX2:2][c:3]>>[C:1]O.[O:2][c:3]",
+        "[CX4;H1,H2;$(C[#6]);!$(C[#8,#16]):1]!@[NX3:2]([C:3]=[O:4])[C:5]=[O:6]\
+         >>[C:1]O.[N:2]([C:3]=[O:4])[C:5]=[O:6]",
+    ])
     .needs(&[
         Need::Reductant(ReductantKind::OxygenAcceptor),
         Need::Azodicarboxylate,
@@ -1349,6 +1415,17 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .listed(0.77)
+    // The phosphonium salts of a methyl and of an alkyl group. A salt with
+    // a C=O, a C≡N or an aryl group on the ylide carbon is not here. The
+    // Horner–Wadsworth–Emmons reaction and the Heck reaction make these
+    // alkenes with a known geometry.
+    .retro(&[
+        "[#6:3][CX3;!$(C[!#6;!#1]);!$(C(=C)C=O);!$(C(=C)C#N):1]=;!@[CH2:4]\
+         >>[#6:3][C:1]=O.([C:4][P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-])",
+        "[#6:3][CX3;!$(C[!#6;!#1]);!$(C(=C)C=O);!$(C(=C)C#N):1]=;!@[CX3;H1;$(C[CX4]):4]\
+         >>[#6:3][C:1]=O.([C:4][P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-])",
+    ])
+    .reagents(&[Reagent::drawn("KOtBu", "[K+].CC(C)(C)[O-]")])
     .conditions("THF, 0 °C to rt"),
     NamedReaction::new(
         "Horner–Wadsworth–Emmons reaction",
@@ -1357,6 +1434,12 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .listed(0.84)
+    // An aldehyde or a ketone and a diethyl phosphonate with an ester, a
+    // ketone, an amide, a nitrile or an aryl group on its carbon.
+    .trans(1, 4)
+    .retro(&["[#6:3][CX3;!$(C[!#6;!#1]);!$(C(=C)C=O);!$(C(=C)C#N):1]\
+         =;!@[CX3;H1;$(CC(=O)[#6,#7,$([OX2;H0])]),$(CC#N),$(Cc):4]\
+         >>[#6:3][C:1]=O.[C:4]P(=O)(OCC)OCC"])
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
     .conditions("THF, 0 °C to rt"),
@@ -1384,6 +1467,11 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::CrossCoupling { carbon: 1 },
     )
     .listed(0.83)
+    .trans(3, 4)
+    .retro(&[
+        "[c:1]!@[CX3;H1:3]=[CX3;H1;$(CC(=O)[#6,#7,#8]),$(CC#N),$(Cc):4]\
+         >>[c:1]Br.[C:3]=[C:4]",
+    ])
     .needs(&[
         Need::MetalCatalyst(CatalystMetal::Palladium),
         Need::Base(Strength::Weak),

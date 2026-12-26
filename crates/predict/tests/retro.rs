@@ -1,0 +1,307 @@
+//! Tests of the retrosynthetic steps of the named reactions: the bonds that
+//! a template breaks, the bonds that it must not break, the stereo of a
+//! step, and routes with more than one reaction. `named.rs` has one product
+//! for each template.
+
+mod common;
+
+use common::{canonical, molecule};
+use mm_predict::{NamedReaction, NamedSteps, PredictedCost};
+use mm_rxn::{Cost, Route, RouteOptions, RouteStep, StepCost, StepSource, Stock};
+
+const WILLIAMSON: &str = "Williamson ether synthesis from an alcohol";
+const MITSUNOBU: &str = "Mitsunobu reaction";
+const WITTIG: &str = "Wittig reaction";
+const HWE: &str = "Horner–Wadsworth–Emmons reaction";
+const HECK: &str = "Heck reaction";
+
+/// Returns the steps of the named reaction `name` that make `target`.
+fn steps(name: &str, target: &str) -> Vec<RouteStep> {
+    NamedSteps::new()
+        .steps(&molecule(target))
+        .into_iter()
+        .filter(|step| step.label() == Some(name))
+        .collect()
+}
+
+/// Returns the sorted canonical SMILES of the reactants of `step`.
+fn reactants(step: &RouteStep) -> Vec<String> {
+    let mut found: Vec<String> = step
+        .reaction
+        .reactants()
+        .iter()
+        .map(|species| species.canonical_smiles())
+        .collect();
+    found.sort();
+    found
+}
+
+/// Returns the sorted canonical SMILES of `inputs`.
+fn sorted(inputs: &[&str]) -> Vec<String> {
+    let mut found: Vec<String> = inputs.iter().map(|input| canonical(input)).collect();
+    found.sort();
+    found
+}
+
+/// Returns the reactants of each step of `name` that makes `target` and that
+/// the prediction confirms.
+fn confirmed(name: &str, target: &str) -> Vec<Vec<String>> {
+    let model = PredictedCost::standard();
+    steps(name, target)
+        .iter()
+        .filter(|step| model.cost(step).is_some())
+        .map(reactants)
+        .collect()
+}
+
+/// Returns the routes to `target` from the molecules of `stock`.
+fn routes(target: &str, stock: &[&str]) -> Vec<Route> {
+    let stock: Vec<_> = stock.iter().map(|input| molecule(input)).collect();
+    mm_rxn::routes_with_cost(
+        &molecule(target),
+        &NamedSteps::new(),
+        &PredictedCost::standard(),
+        &Stock::from_molecules(&stock),
+        RouteOptions::default(),
+    )
+}
+
+/// Returns the sorted names of the reactions of `route`.
+fn names(route: &Route) -> Vec<&str> {
+    let mut found: Vec<&str> = route
+        .steps()
+        .iter()
+        .filter_map(|step| step.label())
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+#[test]
+fn a_mitsunobu_step_starts_from_the_opposite_enantiomer_of_the_alcohol() {
+    for (ether, alcohol) in [
+        ("CC[C@H](C)Oc1ccccc1", "CC[C@@H](C)O"),
+        ("CC[C@@H](C)Oc1ccccc1", "CC[C@H](C)O"),
+    ] {
+        assert_eq!(
+            confirmed(MITSUNOBU, ether),
+            [sorted(&[alcohol, "Oc1ccccc1"])],
+            "{ether}"
+        );
+    }
+}
+
+#[test]
+fn a_mitsunobu_step_keeps_the_centres_that_do_not_react() {
+    assert_eq!(
+        confirmed(MITSUNOBU, "C[C@H](F)C[C@H](C)N1C(=O)CCC1=O"),
+        [sorted(&["C[C@H](F)C[C@@H](C)O", "O=C1CCC(=O)N1"])]
+    );
+}
+
+#[test]
+fn an_aryl_ether_of_a_primary_alcohol_comes_from_the_williamson_synthesis() {
+    assert!(steps(MITSUNOBU, "CCOc1ccccc1").is_empty());
+    assert_eq!(
+        confirmed("Williamson ether synthesis", "CCOc1ccccc1"),
+        [sorted(&["CCBr", "Oc1ccccc1"])]
+    );
+}
+
+#[test]
+fn an_e_alkene_and_an_alkene_with_no_geometry_have_the_same_step() {
+    let expected = [sorted(&["O=Cc1ccccc1", "CCOP(=O)(CC(=O)OC)OCC"])];
+    assert_eq!(confirmed(HWE, "COC(=O)/C=C/c1ccccc1"), expected);
+    assert_eq!(confirmed(HWE, "COC(=O)C=Cc1ccccc1"), expected);
+    let expected = [sorted(&["Brc1ccccc1", "C=CC(=O)OC"])];
+    assert_eq!(confirmed(HECK, "COC(=O)/C=C/c1ccccc1"), expected);
+    assert_eq!(confirmed(HECK, "COC(=O)C=Cc1ccccc1"), expected);
+}
+
+#[test]
+fn a_z_alkene_has_no_confirmed_step() {
+    // Both reactions make the E alkene.
+    let target = "COC(=O)/C=C\\c1ccccc1";
+    assert!(confirmed(HWE, target).is_empty());
+    assert!(confirmed(HECK, target).is_empty());
+}
+
+#[test]
+fn a_wittig_step_with_an_unknown_geometry_is_not_confirmed() {
+    // The rule does not predict E or Z, so it makes only an alkene that
+    // states neither.
+    assert_eq!(confirmed(WITTIG, "CCC=CC1CCCCC1").len(), 2);
+    assert!(confirmed(WITTIG, "CC/C=C/C1CCCCC1").is_empty());
+    assert!(confirmed(WITTIG, "CC/C=C\\C1CCCCC1").is_empty());
+}
+
+#[test]
+fn another_double_bond_of_the_target_keeps_its_geometry() {
+    let cation = "C[P+](c1ccccc1)(c1ccccc1)c1ccccc1";
+    assert_eq!(
+        confirmed(WITTIG, "C=C(C)CC/C=C\\CC"),
+        [sorted(&["CC(=O)CC/C=C\\CC", cation, "[Br-]"])]
+    );
+}
+
+#[test]
+fn a_methyl_ether_comes_from_iodomethane() {
+    // Methanol and an alkyl bromide is not a step.
+    assert_eq!(confirmed(WILLIAMSON, "COCCCC"), [sorted(&["CI", "CCCCO"])]);
+    assert_eq!(
+        confirmed(WILLIAMSON, "COC1CCCCC1"),
+        [sorted(&["CI", "OC1CCCCC1"])]
+    );
+}
+
+#[test]
+fn a_hindered_ether_has_the_halide_on_the_primary_carbon() {
+    assert_eq!(
+        confirmed(WILLIAMSON, "CC(C)(C)OCc1ccccc1"),
+        [sorted(&["BrCc1ccccc1", "CC(C)(C)O"])]
+    );
+}
+
+#[test]
+fn each_ether_of_a_target_has_its_own_step() {
+    assert_eq!(
+        confirmed(WILLIAMSON, "COCCCCOC1CCCC1").len(),
+        2,
+        "iodomethane, and the bromide of the chain"
+    );
+}
+
+#[test]
+fn a_bond_that_the_reaction_does_not_make_is_not_broken() {
+    for (name, target, why) in [
+        (WILLIAMSON, "C1CCOC1", "a ring ether"),
+        (WILLIAMSON, "CC(=O)OCC", "an ester"),
+        (WILLIAMSON, "CCOCOCC", "an acetal"),
+        (WILLIAMSON, "CC(C)OC(C)C", "two secondary carbons"),
+        (
+            WILLIAMSON,
+            "CC(C)OCCc1ccccc1",
+            "a bromide that gives a styrene",
+        ),
+        (WILLIAMSON, "CC(C)OCC(=O)OC", "a carbon next to a C=O"),
+        (WILLIAMSON, "COc1ccccc1", "an aryl ether"),
+        (MITSUNOBU, "CC(C)(C)Oc1ccccc1", "a tertiary carbon"),
+        (MITSUNOBU, "c1ccc(Oc2ccccc2)cc1", "a diaryl ether"),
+        (MITSUNOBU, "C1CCc2ccccc2O1", "a ring ether"),
+        (MITSUNOBU, "O=C1CCC(=O)N1", "an imide with a hydrogen"),
+        (MITSUNOBU, "CC(C)NC(C)=O", "an amide"),
+        (WITTIG, "C1=CCCCC1", "a ring double bond"),
+        (WITTIG, "C=CC(=O)OC", "an acrylate"),
+        (WITTIG, "COC(=O)/C=C/c1ccccc1", "a cinnamate"),
+        (WITTIG, "C=COCC", "an enol ether"),
+        (WITTIG, "CC(C)=C(C)C", "a tetrasubstituted alkene"),
+        (HWE, "OC(=O)/C=C/c1ccccc1", "a free acid"),
+        (HWE, "O=C/C=C/c1ccccc1", "an aldehyde"),
+        (HWE, "O=C1C=Cc2ccccc2O1", "a ring double bond"),
+        (HWE, "COC(=O)/C=C/C(=O)OC", "a second C=O on the aldehyde"),
+        (HWE, "CC/C=C/CC", "no group that stabilises the carbanion"),
+        (
+            HECK,
+            "CC/C=C/c1ccccc1",
+            "an alkene with no activating group",
+        ),
+        (HECK, "COC(=O)C=C(C)c1ccccc1", "a trisubstituted alkene"),
+        (HECK, "O=C1C=Cc2ccccc2O1", "a ring double bond"),
+        (HECK, "COC(=O)CCc1ccccc1", "a single bond"),
+    ] {
+        let found: Vec<_> = steps(name, target).iter().map(reactants).collect();
+        assert!(found.is_empty(), "{name}, {why}: {found:?}");
+    }
+}
+
+#[test]
+fn a_stilbene_has_a_step_from_each_side() {
+    // 4-Methylstilbene: two orientations of each reaction.
+    let target = "Cc1ccc(/C=C/c2ccccc2)cc1";
+    for name in [HWE, HECK] {
+        let mut found = confirmed(name, target);
+        found.sort();
+        found.dedup();
+        assert_eq!(found.len(), 2, "{name}: {found:?}");
+    }
+}
+
+#[test]
+fn a_step_costs_more_if_another_group_of_the_reactant_competes() {
+    let model = PredictedCost::standard();
+    let cheapest = |target: &str| -> Cost {
+        steps(MITSUNOBU, target)
+            .iter()
+            .filter_map(|step| model.cost(step))
+            .min_by(|a, b| a.value().total_cmp(&b.value()))
+            .unwrap_or_else(|| panic!("no step makes {target}"))
+    };
+    // The second phenol OH reacts also.
+    let (one, two) = (cheapest("CC(C)Oc1ccccc1"), cheapest("CC(C)Oc1ccc(O)cc1C"));
+    assert!(one < two, "{one} {two}");
+}
+
+#[test]
+fn each_confirmed_step_costs_the_side_reactions_of_its_rule() {
+    // A reactant with one site has the share 1.
+    let model = PredictedCost::standard();
+    for (name, target) in [
+        (WILLIAMSON, "CCCCOC1CCCC1"),
+        (MITSUNOBU, "CC(C)Oc1ccccc1"),
+        (WITTIG, "C=C1CCCCC1"),
+        (HWE, "COC(=O)/C=C/C(C)C"),
+        (HECK, "COC(=O)/C=C/c1ccccc1"),
+    ] {
+        let listed = NamedReaction::by_name(name).unwrap().listed.unwrap();
+        let found = model.cost(&steps(name, target)[0]).unwrap().value();
+        let expected = 1.0 - listed.value().ln();
+        assert!(
+            (found - expected).abs() < 0.01,
+            "{name}: {found} {expected}"
+        );
+    }
+}
+
+#[test]
+fn a_cinnamic_amide_has_a_route_through_the_ester() {
+    let found = routes(
+        "O=C(/C=C/c1ccc(F)cc1)NCc1ccccc1",
+        &["O=Cc1ccc(F)cc1", "CCOP(=O)(CC(=O)OC)OCC", "NCc1ccccc1"],
+    );
+    assert_eq!(
+        names(&found[0]),
+        [HWE, "amide coupling", "ester hydrolysis"]
+    );
+}
+
+#[test]
+fn a_heck_route_is_found_if_the_aryl_bromide_is_in_the_stock() {
+    let found = routes(
+        "COC(=O)/C=C/c1ccc(OC(C)C)cc1",
+        &["Oc1ccc(Br)cc1", "CC(C)O", "C=CC(=O)OC"],
+    );
+    assert_eq!(names(&found[0]), [HECK, MITSUNOBU]);
+}
+
+#[test]
+fn a_route_to_a_chiral_ether_uses_only_the_enantiomer_that_inverts() {
+    let ether = "CC[C@H](C)Oc1ccc(-c2ccncc2)cc1";
+    let others = ["Oc1ccc(Br)cc1", "OB(O)c1ccncc1"];
+    let from = |alcohol: &str| routes(ether, &[alcohol, others[0], others[1]]);
+    let found = from("CC[C@@H](C)O");
+    assert_eq!(names(&found[0]), [MITSUNOBU, "Suzuki coupling"]);
+    assert!(from("CC[C@H](C)O").is_empty());
+}
+
+#[test]
+fn a_terminal_alkene_comes_from_a_ketone_that_a_route_makes_first() {
+    let found = routes(
+        "C=C(C)c1ccc(-c2ccncc2)cc1",
+        &[
+            "CC(=O)c1ccc(Br)cc1",
+            "OB(O)c1ccncc1",
+            "C[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-]",
+        ],
+    );
+    assert_eq!(names(&found[0]), ["Suzuki coupling", WITTIG]);
+}
