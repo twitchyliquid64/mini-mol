@@ -637,6 +637,7 @@
       <details class="about">
         <summary>About the result</summary>
         <p>The predictions are in order of score, and each has a share of 1% or more. Two predictions compete if they use a common molecule. A share is a fraction inside one competition. A score is the log10 of the rate relative to the same reaction on reference sites, so the scores of all rules are on one scale. Each prediction shows the terms of its score.</p>
+        <p>With a solvent, a prediction can have the term “solvent”: a solvent that donates hydrogen bonds makes a chloride, alkoxide, hydroxide, phenoxide or azide ion a weaker nucleophile, and a solvent with a high ionising power makes an SN1 substitution faster. A rule can also consume the solvent, with the term “solvent in excess”. A rule that uses the conjugate base of a reactant has the term “deprotonation”: the fraction that the strongest base of the reagents deprotonates. A reagent can be lost to the solvent. This loss is a competition by itself and takes no share from the other predictions, because a reagent has no amount: compare the scores. With no solvent, none of these terms apply.</p>
         <p>An inorganic reaction (metals, displacement, precipitation, neutralisation, combustion) gives a balanced equation with states.</p>
         <p>“Follow to the end” follows the flask with amounts until nothing more reacts. An amount in mol can come before a SMILES: <code>2:Cl</code>. In each round, the predictions that use a common molecule divide the material by their shares, and run until one reactant is used up. The extent is the number of moles of the reaction. A gas that forms leaves the flask.</p>
       </details>
@@ -2701,6 +2702,14 @@ const PREDICT_EXAMPLES = [
     ["hydroboration of styrene", "C=Cc1ccccc1\nB", "", []],
     ["radical bromination in light", "CC(C)C\nBrBr", "", ["light"]],
   ]],
+  ["examples in a solvent", [
+    ["azide ion in DMSO: a strong nucleophile", "CCCCBr\n[Na+].[N-]=[N+]=[N-]", "", [], "predict", "DMSO"],
+    ["azide ion in methanol: a weaker nucleophile", "CCCCBr\n[Na+].[N-]=[N+]=[N-]", "", [], "predict", "methanol"],
+    ["tert-butyl chloride ionises in water", "CC(C)(C)Cl", "", [], "predict", "water"],
+    ["ethanol protonates a Grignard reagent", "C[Mg]Br\nCC(C)=O", "", [], "predict", "ethanol"],
+    ["a weak base gives little ethoxide", "Fc1ccc(cc1)[N+](=O)[O-]\nCCCN", "[Cs+].[Cs+].[O-]C([O-])=O", [], "predict", "ethanol"],
+    ["sodium borohydride is lost to methanol", "CC(C)=O", "[BH4-].[Na+]", [], "predict", "methanol"],
+  ]],
   ["inorganic examples", [
     ["zinc and hydrochloric acid", "[Zn]\nCl", "", []],
     ["copper and hydrochloric acid: no reaction", "[Cu]\nCl", "", []],
@@ -2791,7 +2800,10 @@ const predictPart = (() => {
     const given = lines(molecules);
     const blocks = r.competitions.length > 1
       ? r.competitions.flatMap((competition, index) => [
-          h("h4", { class: "group" }, `competition ${index + 1}: ${competition.molecules.map((m) => given[m].split(/\s+/)[0]).join(" + ")}`),
+          h("h4", { class: "group" }, `competition ${index + 1}: ${
+            r.predictions.some((prediction) => prediction.competition === index && prediction.lostReagent !== null)
+              ? "the loss of a reagent to the solvent"
+              : competition.molecules.map((m) => given[m].split(/\s+/)[0]).join(" + ")}`),
           ...cards(r.predictions.filter((prediction) => prediction.competition === index), competition.unlisted),
         ])
       : cards(r.predictions, r.competitions[0]?.unlisted ?? null);
@@ -2848,12 +2860,12 @@ const predictPart = (() => {
     CONDITIONS.filter((condition) => $(`predict-${condition}`).checked),
     $("predict-solvent").value,
   ));
-  const fillExample = ([, molecules, reagents, conditions, mode]) => {
+  const fillExample = ([, molecules, reagents, conditions, mode, solvent = ""]) => {
     $("predict-molecules").value = molecules;
     $("predict-reagents").value = reagents;
     for (const condition of CONDITIONS) $(`predict-${condition}`).checked = conditions.includes(condition);
-    $("predict-solvent").value = "";
-    (mode === "course" ? follow : start)(molecules, reagents, conditions);
+    $("predict-solvent").value = solvent;
+    (mode === "course" ? follow : start)(molecules, reagents, conditions, solvent);
   };
   $("predict-examples").append(...PREDICT_EXAMPLES.map(([group, examples]) => exampleRow(group, examples, fillExample)));
 
