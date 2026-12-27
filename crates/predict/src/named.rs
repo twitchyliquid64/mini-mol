@@ -3,7 +3,7 @@
 //! reagents and conditions. The reactions of synthesis also have a
 //! retrosynthetic transform.
 
-use mm_react::{CatalystMetal, HydrideStrength, OxidantKind, ReductantKind, Strength};
+use mm_react::{CatalystMetal, HydrideStrength, OxidantKind, ReductantKind, Solvent, Strength};
 use mm_rxn::{CentreChange, Transform};
 
 use crate::probability::Probability;
@@ -167,6 +167,13 @@ pub struct NamedReaction {
     pub reagents: &'static [Reagent],
     /// The usual solvent and temperature, written below the arrow.
     pub conditions: &'static str,
+    /// The name of the usual solvent ([`Solvent::named`]), or `None` if
+    /// the reaction has no single usual solvent in the table of
+    /// [`Solvent`]: the usual solvent is a mixture, it is not in the
+    /// table, or `conditions` states none. If `conditions` gives two
+    /// solvents, this is the first. [`NamedReaction::usual_solvent`]
+    /// returns the solvent.
+    pub solvent: Option<&'static str>,
 }
 
 impl NamedReaction {
@@ -190,6 +197,7 @@ impl NamedReaction {
             ring: None,
             reagents: &[],
             conditions: "",
+            solvent: None,
         }
     }
 
@@ -315,6 +323,41 @@ impl NamedReaction {
     /// Returns the reaction with the usual conditions `conditions`.
     pub const fn conditions(self, conditions: &'static str) -> NamedReaction {
         NamedReaction { conditions, ..self }
+    }
+
+    /// Returns the reaction with the usual solvent that has the name
+    /// `solvent` ([`Solvent::named`]).
+    pub const fn solvent(self, solvent: &'static str) -> NamedReaction {
+        NamedReaction {
+            solvent: Some(solvent),
+            ..self
+        }
+    }
+
+    /// Returns the usual solvent of the reaction, or `None` if the
+    /// reaction has no single usual solvent in the table of [`Solvent`].
+    ///
+    /// ```
+    /// use mm_predict::NamedReaction;
+    /// use mm_react::Solvent;
+    ///
+    /// let substitution = NamedReaction::by_name("SN2 substitution").unwrap();
+    /// assert_eq!(substitution.usual_solvent(), Solvent::named("DMF"));
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if the name of the usual solvent is not in the table. A test
+    /// checks each reaction of [`NAMED_REACTIONS`].
+    pub fn usual_solvent(&self) -> Option<Solvent> {
+        self.solvent.map(|name| {
+            Solvent::named(name).unwrap_or_else(|| {
+                panic!(
+                    "the usual solvent {name} of {} is not in the table",
+                    self.name
+                )
+            })
+        })
     }
 
     /// Returns the named reaction of [`NAMED_REACTIONS`] with the name
@@ -606,6 +649,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("HATU", "CN(C)C(=[N+](C)C)On1nnc2cccnc21.F[P-](F)(F)(F)(F)F"),
         Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C"),
     ])
+    .solvent("DMF")
     .conditions("DMF, rt"),
     NamedReaction::new(
         "Fischer esterification",
@@ -637,6 +681,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("EDC", "CCN=C=NCCCN(C)C"),
         Reagent::drawn("DMAP", "CN(C)c1ccncc1"),
     ])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     NamedReaction::new(
         "sulfonamide formation",
@@ -652,6 +697,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // A sulfonyl chloride and an alkylamine: about 1 L/(mol·s).
     .reference_rate(3.0)
     .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, 0 °C"),
     NamedReaction::new(
         "Suzuki coupling",
@@ -688,6 +734,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("CuI", "[Cu+].[I-]"),
         Reagent::drawn("Et3N", "CCN(CC)CC"),
     ])
+    .solvent("THF")
     .conditions("THF, rt"),
     // The nucleophile is an amine. A weak nucleophile does not react: the
     // NH of a diarylamine, an NH on the carbon next to a ring nitrogen (as
@@ -710,6 +757,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .fitted_rate(1.99)
     .listed(0.82)
     .reagents(&[Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C")])
+    .solvent("DMF")
     .conditions("DMF or iPrOH, heat"),
     // The nucleophile is the anion of an alcohol or a phenol, which the
     // base makes.
@@ -728,6 +776,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.92)
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("Cs2CO3", "[Cs+].[Cs+].[O-]C([O-])=O")])
+    .solvent("DMF")
     .conditions("DMF, heat"),
     // The amine attacks the CH2 of a terminal epoxide, the less hindered
     // carbon (SN2), and the oxygen becomes an OH.
@@ -741,6 +790,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 4 },
     )
     .listed(0.82)
+    .solvent("EtOH")
     .conditions("EtOH or iPrOH, heat"),
     // An amine adds to the C=N of an isocyanate.
     NamedReaction::new(
@@ -749,6 +799,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Nucleophile { nucleophile: 4 },
     )
     .listed(0.80)
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2 or THF, rt"),
     // The base takes the hydrogen of the NH of a pyrrole, an indole or a
     // carbazole, and the anion is the nucleophile of an SN2 reaction. A
@@ -770,6 +821,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.75)
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
+    .solvent("DMF")
     .conditions("DMF, rt to 80 °C"),
     NamedReaction::new(
         "Buchwald–Hartwig amination",
@@ -793,6 +845,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         Reagent::drawn("NaOtBu", "CC(C)(C)[O-].[Na+]"),
     ])
+    .solvent("toluene")
     .conditions("toluene, 100 °C"),
     NamedReaction::new(
         "reductive amination",
@@ -830,6 +883,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .retro(&["[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br"])
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
+    .solvent("DMF")
     .conditions("DMF, 60 °C"),
     // A strong base makes the alkoxide of an aliphatic alcohol. The carbon
     // of the leaving group is a CH3 or a CH2, because an alkoxide gives
@@ -857,6 +911,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     ])
     .needs(&[Need::Base(Strength::Strong)])
     .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
+    .solvent("THF")
     .conditions("THF or DMF, 0 °C to rt"),
     NamedReaction::new(
         "CuAAC click reaction",
@@ -934,6 +989,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .retro(&["[N;H1,H2;!$(N[#6,#16]=[#7,#8,#16]);!$(Na);!$(N=*);!$([N+]):1]>>[N:1]C(=O)OC(C)(C)C"])
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .reagents(&[Reagent::drawn("TFA", "OC(=O)C(F)(F)F")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     // The primary amine that the deprotection releases can close a lactam
     // with an ester of the same molecule. The acid makes the amine an
@@ -963,6 +1019,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("TFA", "OC(=O)C(F)(F)F"),
         Reagent::drawn("Et3N", "CCN(CC)CC"),
     ])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt; then base"),
     NamedReaction::new(
         "carbonyl reduction",
@@ -977,6 +1034,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // of the scale.
     .reference_rate(0.0)
     .reagents(&[Reagent::drawn("NaBH4", "[BH4-].[Na+]")])
+    .solvent("MeOH")
     .conditions("MeOH, 0 °C"),
     NamedReaction::new(
         "nitro reduction",
@@ -986,6 +1044,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.81)
     .retro(&["[c:1][NH2:2]>>[c:1][N+:2](=O)[O-]"])
     .hydrogenation()
+    .solvent("EtOH")
     .conditions("EtOH, rt"),
     NamedReaction::new(
         "ester reduction",
@@ -995,6 +1054,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.77)
     .needs(&[Need::HydrideDonor(HydrideStrength::Strong)])
     .reagents(&[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")])
+    .solvent("THF")
     .conditions("THF, 0 °C"),
     NamedReaction::new(
         "amide reduction",
@@ -1004,6 +1064,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.81)
     .needs(&[Need::HydrideDonor(HydrideStrength::Strong)])
     .reagents(&[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")])
+    .solvent("THF")
     .conditions("THF, reflux"),
     NamedReaction::new(
         "carboxylic acid reduction",
@@ -1013,12 +1074,14 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.85)
     .needs(&[Need::HydrideDonor(HydrideStrength::Strong)])
     .reagents(&[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")])
+    .solvent("THF")
     .conditions("THF, reflux"),
     NamedReaction::new(
         "addition of HBr",
         "[C:1]=[C:2].[BrH1:3]>>[C:1]-[C:2]-[Br:3]",
         RateModel::Addition { carbon: 1 },
     )
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, 0 °C"),
     NamedReaction::new(
         "hydroboration–oxidation",
@@ -1029,6 +1092,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("H2O2", "OO"),
         Reagent::drawn("NaOH", "[Na+].[OH-]"),
     ])
+    .solvent("THF")
     .conditions("THF, then H2O2/NaOH"),
     NamedReaction::new(
         "aromatic bromination",
@@ -1037,6 +1101,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .needs(&[Need::LewisAcid])
     .reagents(&[Reagent::drawn("FeBr3", "Br[Fe](Br)Br")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     NamedReaction::new(
         "aromatic bromination of an activated ring",
@@ -1048,6 +1113,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::AromaticSubstitution { carbon: 1 },
     )
     .listed(0.74)
+    .solvent("H2O")
     .conditions("H2O or CH2Cl2, rt"),
     // N-Bromosuccinimide and other N-bromo imides brominate a ring with an
     // OH or an NH group (not an amide) at an ortho or para position, or a five-membered
@@ -1066,6 +1132,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::AromaticSubstitution { carbon: 1 },
     )
     .listed(0.89)
+    .solvent("DMF")
     .conditions("DMF or MeCN, rt"),
     // A radical initiator starts a chain in which a bromine atom takes a
     // hydrogen of a methyl group on an aromatic ring. A CH2 or a CH next to
@@ -1086,6 +1153,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // fitted.
     .reference_rate(3.0)
     .reagents(&[Reagent::drawn("AIBN", "CC(C)(C#N)N=NC(C)(C)C#N")])
+    .solvent("CCl4")
     .conditions("CCl4, reflux"),
     NamedReaction::new(
         "aromatic nitration",
@@ -1112,6 +1180,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.62)
     .centres(&[(1, CentreChange::Inverted)])
+    .solvent("DMF")
     .conditions("DMF, rt"),
     NamedReaction::new(
         "E2 elimination",
@@ -1127,6 +1196,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         },
     )
     .listed(0.63)
+    .solvent("EtOH")
     .conditions("EtOH, reflux"),
     NamedReaction::new(
         "addition of HCl",
@@ -1135,6 +1205,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .fitted_rate(-0.08)
     .listed(0.17)
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, 0 °C"),
     NamedReaction::new(
         "halogen addition",
@@ -1144,6 +1215,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // Propene and bromine in methanol at 25 °C: about 10³ L/(mol·s)
     // (Dubois and Mouvier, Bull. Soc. Chim. Fr. 1968, 1426).
     .reference_rate(6.0)
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     // Hydrogen and palladium break the bond from the CH2 of a benzyl group
     // to an oxygen. The benzyl group leaves as toluene. A benzyl
@@ -1157,6 +1229,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.90)
     .reference_rate(HYDROGENOLYSIS)
     .hydrogenation()
+    .solvent("MeOH")
     .conditions("MeOH, rt"),
     NamedReaction::new(
         "benzyl ester hydrogenolysis",
@@ -1166,6 +1239,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .reference_rate(HYDROGENOLYSIS)
     .hydrogenation()
+    .solvent("MeOH")
     .conditions("MeOH, rt"),
     NamedReaction::new(
         "benzyl ether hydrogenolysis",
@@ -1176,6 +1250,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.71)
     .reference_rate(HYDROGENOLYSIS)
     .hydrogenation()
+    .solvent("MeOH")
     .conditions("MeOH, rt"),
     NamedReaction::new(
         "alkene hydrogenation",
@@ -1184,6 +1259,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.75)
     .hydrogenation()
+    .solvent("EtOH")
     .conditions("EtOH, rt"),
     NamedReaction::new(
         "alkene hydration",
@@ -1192,6 +1268,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .reagents(&[Reagent::drawn("H2SO4", "OS(=O)(=O)O")])
+    .solvent("H2O")
     .conditions("H2O, heat"),
     NamedReaction::new(
         "dihydroxylation",
@@ -1208,6 +1285,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .needs(&[Need::Oxidant(OxidantKind::Epoxidation)])
     .reagents(&[Reagent::drawn("mCPBA", "OOC(=O)c1cccc(Cl)c1")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     NamedReaction::new(
         "radical halogenation",
@@ -1227,6 +1305,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.91)
     .needs(&[Need::Oxidant(OxidantKind::Mild)])
     .reagents(&[Reagent::drawn("PCC", "[O-][Cr](=O)(=O)Cl.c1cc[nH+]cc1")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     NamedReaction::new(
         "oxidation to a carboxylic acid",
@@ -1238,6 +1317,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
         Reagent::drawn("H2SO4", "OS(=O)(=O)O"),
     ])
+    .solvent("H2O")
     .conditions("H2O, reflux"),
     NamedReaction::new(
         "oxidation to a ketone",
@@ -1250,6 +1330,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
         Reagent::drawn("H2SO4", "OS(=O)(=O)O"),
     ])
+    .solvent("H2O")
     .conditions("H2O, heat"),
     NamedReaction::new(
         "aldehyde oxidation",
@@ -1261,6 +1342,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("K2Cr2O7", "[K+].[K+].[O-][Cr](=O)(=O)O[Cr](=O)(=O)[O-]"),
         Reagent::drawn("H2SO4", "OS(=O)(=O)O"),
     ])
+    .solvent("H2O")
     .conditions("H2O, reflux"),
     NamedReaction::new(
         "alcohol dehydration",
@@ -1286,6 +1368,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.91)
     .centres(&[(1, CentreChange::Inverted)])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     // An NH2 group on an aromatic carbon next to a ring nitrogen, as in
     // 2-aminopyridine, is excluded. An alkyl halide reacts first at the
@@ -1304,6 +1387,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.72)
     .centres(&[(1, CentreChange::Inverted)])
+    .solvent("EtOH")
     .conditions("EtOH, heat"),
     // A phosphine and an alkyl halide give the phosphonium salt of a Wittig
     // reaction. The rule failed the gate of a rare rule
@@ -1325,6 +1409,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[CX4;H2;$(C[#6]):1]!@[P+;$([P+](c)(c)c):2]>>[C:1]Br.[P+0:2]",
         "[CH3:1][P+;$([P+](c)(c)c):2]>>[C:1]I.[P+0:2]",
     ])
+    .solvent("toluene")
     .conditions("toluene, reflux"),
     NamedReaction::new(
         "N-acylation",
@@ -1335,6 +1420,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.76)
     // An acyl chloride or an anhydride and an alkylamine: 10² to 10⁵ L/(mol·s).
     .reference_rate(6.0)
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, 0 °C"),
     NamedReaction::new(
         "O-acylation",
@@ -1359,6 +1445,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // The reverse of the Fischer esterification: K is about 1/4.
     .log_k(-0.602)
     .reagents(&[Reagent::drawn("H2SO4", "OS(=O)(=O)O")])
+    .solvent("H2O")
     .conditions("H2O, reflux"),
     NamedReaction::new(
         "cyanohydrin formation",
@@ -1366,6 +1453,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
                   >>[#6:3][C:1](-[O:2])-[C:4]#[N:5]",
         RateModel::Unscored,
     )
+    .solvent("H2O")
     .conditions("H2O, pH 8"),
     NamedReaction::new(
         "Grignard addition",
@@ -1375,6 +1463,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.81)
     // A Grignard reagent and a ketone in ether: 10 to 10³ L/(mol·s).
     .reference_rate(5.0)
+    .solvent("Et2O")
     .conditions("Et2O, then H3O+"),
     NamedReaction::new(
         "Friedel–Crafts alkylation",
@@ -1384,6 +1473,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::LewisAcid])
     .centres(&[(2, CentreChange::Removed)])
     .reagents(&[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     NamedReaction::new(
         "Friedel–Crafts acylation",
@@ -1392,6 +1482,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .needs(&[Need::LewisAcid])
     .reagents(&[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     // The carbonyl of a 1,2- or a 1,3-dicarbonyl, or of the enol of a
     // 1,3-dicarbonyl, is excluded. With an amine it gives an enaminone or a
@@ -1406,6 +1497,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[#6:4][C:1]=[N:3].[O:5]",
         RateModel::Equilibrium,
     )
+    .solvent("EtOH")
     .conditions("EtOH, H+"),
     NamedReaction::new(
         "nitrile hydrolysis",
@@ -1415,6 +1507,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .needs_conditions(&[Condition::Heat])
     .reagents(&[Reagent::drawn("HCl", "Cl")])
+    .solvent("H2O")
     .conditions("H2O, reflux"),
     NamedReaction::new(
         "amide hydrolysis",
@@ -1424,6 +1517,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .needs(&[Need::BronstedAcid(Strength::Strong)])
     .needs_conditions(&[Condition::Heat])
     .reagents(&[Reagent::drawn("HCl", "Cl")])
+    .solvent("H2O")
     .conditions("H2O, reflux"),
     NamedReaction::new(
         "nitrile reduction",
@@ -1433,6 +1527,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .listed(0.63)
     .needs(&[Need::HydrideDonor(HydrideStrength::Strong)])
     .reagents(&[Reagent::drawn("LiAlH4", "[Li+].[AlH4-]")])
+    .solvent("Et2O")
     .conditions("Et2O, then H2O"),
     NamedReaction::new(
         "aromatic chlorination",
@@ -1441,6 +1536,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .needs(&[Need::LewisAcid])
     .reagents(&[Reagent::drawn("AlCl3", "Cl[Al](Cl)Cl")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, rt"),
     NamedReaction::new(
         "alkyne hydrogenation",
@@ -1448,6 +1544,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .hydrogenation()
+    .solvent("EtOH")
     .conditions("EtOH, rt"),
     NamedReaction::new(
         "Grignard carboxylation",
@@ -1456,6 +1553,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     // As the Grignard addition.
     .reference_rate(5.0)
+    .solvent("Et2O")
     .conditions("Et2O, then H3O+"),
     NamedReaction::new(
         "SN1 substitution",
@@ -1470,6 +1568,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // tert-Butyl bromide in 80% ethanol at 25 °C: 3.6 × 10⁻⁴ s⁻¹.
     .reference_rate(-0.5)
     .centres(&[(1, CentreChange::Removed)])
+    .solvent("H2O")
     .conditions("H2O or ROH, rt"),
     NamedReaction::new(
         "Grignard addition to an ester",
@@ -1480,6 +1579,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // An ester reacts with a Grignard reagent about 100 times more slowly
     // than a ketone. The ketone that forms therefore reacts again.
     .reference_rate(3.0)
+    .solvent("Et2O")
     .conditions("Et2O"),
     NamedReaction::new(
         "protonation of a Grignard reagent",
@@ -1491,12 +1591,14 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // The value is above the values of the other rules and below the
     // term of a reaction of ions in water. It is not a measured rate.
     .reference_rate(6.5)
+    .solvent("Et2O")
     .conditions("Et2O"),
     NamedReaction::new(
         "1,4-addition of HX to a diene",
         "[C:1]=[C:2]-[C:3]=[C:4].[Cl,Br,I;H1:5]>>[C:1]-[C:2]=[C:3]-[C:4]-[*:5]",
         RateModel::Addition { carbon: 1 },
     )
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, 40 °C"),
     // The phosphine takes the oxygen of the alcohol, and the azodicarboxylate
     // takes the hydrogens. The anion of the acid attacks the carbon of the
@@ -1526,6 +1628,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("PPh3", pph3!()),
         Reagent::drawn("DIAD", "CC(C)OC(=O)N=NC(=O)OC(C)C"),
     ])
+    .solvent("THF")
     .conditions("THF, 0 °C to rt"),
     NamedReaction::new(
         "acid chloride formation",
@@ -1537,6 +1640,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::Unscored,
     )
     .listed(0.83)
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2 or neat, rt to reflux"),
     NamedReaction::new(
         "sulfonate ester formation",
@@ -1554,6 +1658,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .reference_rate(3.0)
     .needs(&[Need::Base(Strength::Weak)])
     .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, 0 °C"),
     // An alcohol, a phenol or water replaces the chlorine of a
     // phosphoryl chloride, such as POCl3 or diethyl chlorophosphate. The
@@ -1577,6 +1682,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .reference_rate(3.0)
     .needs(&[Need::Base(Strength::Weak)])
     .reagents(&[Reagent::drawn("Et3N", "CCN(CC)CC")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, 0 °C"),
     // A coupling agent activates the P–OH group of a phosphate, and an
     // alcohol attacks the phosphorus. This is the phosphodiester synthesis
@@ -1619,6 +1725,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.83)
     .reagents(&[Reagent::drawn("piperidine", "C1CCNCC1")])
+    .solvent("EtOH")
     .conditions("EtOH, reflux"),
     // A phosphonium salt and a base give the ylide in the flask.
     NamedReaction::new(
@@ -1640,6 +1747,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[#6:3][C:1]=O.[C:4][P+](c1ccccc1)(c1ccccc1)c1ccccc1",
     ])
     .reagents(&[Reagent::drawn("KOtBu", "[K+].CC(C)(C)[O-]")])
+    .solvent("THF")
     .conditions("THF, 0 °C to rt"),
     NamedReaction::new(
         "Horner–Wadsworth–Emmons reaction",
@@ -1656,6 +1764,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
          >>[#6:3][C:1]=O.[C:4]P(=O)(OCC)OCC"])
     .needs(&[Need::Base(Strength::Moderate)])
     .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
+    .solvent("THF")
     .conditions("THF, 0 °C to rt"),
     // Hydrazine attacks the two C=O groups of the phthalimide (Ing–Manske
     // reaction) and releases the amine. The template writes the other product
@@ -1675,6 +1784,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .retro(&["[NX3;H2;$(N[CX4;H1,H2;!$(CC=O)]):1]>>[N:1]1C(=O)c2ccccc2C1=O"])
     .needs(&[Need::Hydrazine])
     .reagents(&[Reagent::drawn("N2H4", "NN")])
+    .solvent("EtOH")
     .conditions("EtOH, reflux"),
     // The amine that the phthalimide cleavage releases can attack an ester
     // of the same molecule and close a lactam. The score has no terms, so
@@ -1697,6 +1807,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .ring(1, 8, &[5, 6])
     .needs(&[Need::Hydrazine])
     .reagents(&[Reagent::drawn("N2H4", "NN")])
+    .solvent("EtOH")
     .conditions("EtOH, reflux"),
     // The alkene has a CH2 end and an aryl, a C=O or a C≡N group on the other
     // carbon. This group directs the new bond to the CH2 end. An alkene with
@@ -1725,6 +1836,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         Reagent::drawn("Pd(OAc)2", "CC(=O)[O-].CC(=O)[O-].[Pd+2]"),
         Reagent::drawn("Et3N", "CCN(CC)CC"),
     ])
+    .solvent("DMF")
     .conditions("DMF, 100 °C"),
     NamedReaction::new(
         "aryl methyl ether cleavage",
@@ -1738,6 +1850,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     // assumption, and it is not fitted.
     .reference_rate(-3.0)
     .reagents(&[Reagent::drawn("BBr3", "BrB(Br)Br")])
+    .solvent("CH2Cl2")
     .conditions("CH2Cl2, −78 °C to rt"),
     NamedReaction::new(
         "aromatic iodination by an N-iodo imide",
@@ -1752,6 +1865,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         RateModel::AromaticSubstitution { carbon: 1 },
     )
     .listed(0.92)
+    .solvent("DMF")
     .conditions("DMF or MeCN, rt"),
 ];
 

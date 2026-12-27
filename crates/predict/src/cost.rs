@@ -4,6 +4,7 @@
 use mm_core::CheckedMolecule;
 use mm_parse::smiles;
 use mm_query::{MatchOptions, Query, Stereo, Target};
+use mm_react::Conditions;
 use mm_rxn::{Cost, RouteStep, Species, StepCost};
 
 use crate::named::{NAMED_REACTIONS, NamedReaction};
@@ -43,8 +44,9 @@ pub enum Unpredicted {
 /// reaction only. Otherwise it tries each named reaction whose forward
 /// rule makes the products of the step from its reactants. For each, it
 /// predicts the flask of the reactants with the usual reagents of that
-/// reaction, in a flask that meets the conditions that the reaction needs,
-/// and it uses the largest probability. All the rules of the set
+/// reaction, in its usual solvent
+/// ([`NamedReaction::usual_solvent`]) and in a flask that meets the
+/// conditions that the reaction needs, and it uses the largest probability. All the rules of the set
 /// compete in each prediction.
 ///
 /// A step whose label names a named reaction is not feasible if the
@@ -176,6 +178,10 @@ impl PredictedCost {
             })
             .filter_map(|usual| {
                 let flask = Flask::new(reactants.iter().copied(), &usual.reagents)
+                    .with_conditions(Conditions {
+                        solvent: usual.named.usual_solvent(),
+                        ..Conditions::default()
+                    })
                     .meeting(usual.named.needs_conditions.iter().copied());
                 let options = PredictOptions {
                     min_share: Share::ZERO,

@@ -226,6 +226,14 @@ fn a_rule_that_needs_a_reagent_does_not_run_without_it() {
 }
 
 #[test]
+fn each_usual_solvent_is_in_the_table_of_solvents() {
+    for named in NAMED_REACTIONS {
+        // `usual_solvent` panics if the name is not in the table.
+        assert_eq!(named.usual_solvent().is_some(), named.solvent.is_some());
+    }
+}
+
+#[test]
 fn each_reagent_with_a_smiles_is_a_molecule() {
     for named in NAMED_REACTIONS {
         for reagent in named.reagents {
