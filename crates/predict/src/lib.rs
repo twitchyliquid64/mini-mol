@@ -228,6 +228,51 @@
 //! needs a condition that the flask does not meet is in
 //! [`Predicted::unmet`].
 //!
+//! # The solvent
+//!
+//! The solvent of a flask ([`Flask::solvent`]) is the solvent of the
+//! conditions, or the one reagent that is a solvent of the table of
+//! [`mm_react::Solvent`]. A flask with no solvent has no solvent term, and
+//! its predictions do not depend on this section. The model assumes no
+//! solvent: only the inorganic rules assume water.
+//!
+//! A solvent is a molecule with measured properties, and not a class. The
+//! term [`Factor::Solvent`] uses them:
+//!
+//! - An SN2 substitution, a nucleophilic aromatic substitution or an E2
+//!   elimination by an anion: Mayr's N of the anion changes with the
+//!   Kamlet–Taft α of the solvent, its strength as a donor of hydrogen
+//!   bonds. Only the chloride ion, the oxygen of a hydroxide, an alkoxide
+//!   or a phenoxide ion, and the azide ion have measured values of N in a
+//!   protic and an aprotic solvent. Another anion has no term. The base of
+//!   an elimination has the term of the nucleophile, so the solvent does
+//!   not change the ratio of the two reactions of one anion.
+//! - An SN1 substitution: the Grunwald–Winstein Y of the solvent. Only
+//!   water, methanol, ethanol and acetic acid have a value.
+//!
+//! `tests/solvents.rs` compares the term with measured rates in two
+//! solvents. The term does not include the polarity of the solvent, so the
+//! rate of an azide ion in water is 1.5 orders of magnitude too low.
+//!
+//! A template rule can consume the solvent of the conditions, as it
+//! consumes a molecule. An outcome that does has the term
+//! [`Factor::SolventExcess`], and it competes with the other outcomes of
+//! its molecules: the hydrolysis of an acyl chloride in water competes
+//! with its reaction with an amine. No list states the reactions that fail
+//! in a solvent. A reaction fails in a solvent if a reaction with the
+//! solvent is faster. The limits are:
+//!
+//! - A solvent among the reagents is not consumed, because a reagent is
+//!   not consumed. On the patent reactions, rules that consume such a
+//!   solvent make more wrong claims than right claims: the solvent is
+//!   often the water of the work-up.
+//! - A rule that needs a base does not consume the solvent. The rule uses
+//!   the conjugate base of a reactant, and the base limits its amount.
+//! - A reagent is not consumed, so the model does not predict the loss of
+//!   a reagent to the solvent. LiAlH₄ as a reagent reduces a ketone in
+//!   ethanol. A Grignard reagent is a molecule, and ethanol protonates it.
+//! - A generator rule does not use the solvent.
+//!
 //! # Reagents
 //!
 //! A rule needs the reagents that the reaction cannot run without: for

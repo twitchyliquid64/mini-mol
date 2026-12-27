@@ -128,7 +128,11 @@
 //! - The β-silicon effect is modelled as an alkyl group. The electrophile
 //!   of prenyltrimethylsilane goes to the wrong carbon.
 //! - The score ignores the solvent. Hydroxide in water scores as an
-//!   alkoxide.
+//!   alkoxide. The scores of the anions are not for one solvent: the score
+//!   of a halide ion is near its N in water, and the score of an oxygen
+//!   anion is near its N in dimethyl sulfoxide. `mm-predict` adds a
+//!   solvent term for the anions that have measured values in two
+//!   solvents.
 //! - SO₂ is an electrophile at the sulfur, but no rule finds that site.
 
 mod acidity;
