@@ -3458,11 +3458,20 @@ if (openedPart) rxnShown = openedPart;
 const opened = openedPart ? "rxn" : Object.keys(HASHES).find((name) => HASHES[name] === location.hash) ?? "flat";
 const start = location.hash.length > 1 && opened === "flat" ? decodeURIComponent(location.hash.slice(1)) : EXAMPLES[0][1];
 fill(start);
+// The controls of the page call the module. Until the module is loaded, the
+// page does not accept input.
+document.body.inert = true;
 try {
   mm = await loadModule();
+  document.body.inert = false;
   show($("input").value);
   mode(opened);
 } catch (e) {
+  // The module is not loaded, so the tabs and the controls stay inert. The
+  // message is not inert, so that the user can select the command in it.
+  document.body.inert = false;
+  $("modes").inert = true;
+  for (const child of $("flat").children) child.inert = child.id !== "error";
   $("error").textContent =
     `Cannot load the WebAssembly module: ${e.message}\n\n` +
     "Build it with crates/wasm/build.sh, and open this page over HTTP, not from a file:\n" +
