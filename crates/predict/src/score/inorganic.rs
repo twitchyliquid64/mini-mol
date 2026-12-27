@@ -17,7 +17,7 @@ use crate::state::State;
 ///
 /// K is x² / (1 − x)², where x is the fraction that reacts. So
 /// x = √K / (1 + √K). The value is close to 0 if `log_k` is more than 2.
-fn equilibrium_fraction(log_k: f64) -> f64 {
+pub(super) fn equilibrium_fraction(log_k: f64) -> f64 {
     -(1.0 + 10f64.powf(-log_k / 2.0)).log10()
 }
 

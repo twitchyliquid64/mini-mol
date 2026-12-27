@@ -111,6 +111,7 @@ pub struct Template {
     rate: RateModel,
     kinetics: Kinetics,
     listed: Option<Probability>,
+    conjugate_base: Option<u32>,
 }
 
 /// The rate and the equilibrium of the reaction of a rule on its reference
@@ -212,7 +213,53 @@ impl Template {
             rate,
             kinetics: Kinetics::NONE,
             listed: None,
+            conjugate_base: None,
         })
+    }
+
+    /// Returns the rule with the atom of the class `class` as the atom
+    /// that a base of the flask deprotonates before the reaction
+    /// ([`conjugate_base`](Self::conjugate_base)).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuleError::UnknownClass`] if `class` is not the class of
+    /// an atom of a reactant template of the forward transform.
+    pub fn with_conjugate_base(self, class: u32) -> Result<Template, RuleError> {
+        let has_class = self.forward.reactants().iter().any(|template| {
+            template
+                .atoms()
+                .any(|atom| template.atom_class(atom) == Some(class))
+        });
+        if has_class {
+            Ok(Template {
+                conjugate_base: Some(class),
+                ..self
+            })
+        } else {
+            Err(RuleError::UnknownClass(class))
+        }
+    }
+
+    /// Returns the class of the atom that a base of the flask deprotonates
+    /// before the reaction, or `None` if the reactants react as they are.
+    ///
+    /// The template of such a rule has the neutral reactant, and the
+    /// conjugate base reacts. The score has the term
+    /// [`Factor::Deprotonation`](crate::Factor::Deprotonation): the
+    /// fraction of the reactant that the strongest base of the reagents
+    /// deprotonates.
+    ///
+    /// ```
+    /// use mm_predict::NamedReaction;
+    ///
+    /// let ether = NamedReaction::by_name("Williamson ether synthesis").unwrap();
+    /// assert_eq!(ether.rule().conjugate_base(), Some(2));
+    /// let amide = NamedReaction::by_name("amide coupling").unwrap();
+    /// assert_eq!(amide.rule().conjugate_base(), None);
+    /// ```
+    pub fn conjugate_base(&self) -> Option<u32> {
+        self.conjugate_base
     }
 
     /// Returns the rule with the reference rate, the fitted rate and the

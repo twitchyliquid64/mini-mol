@@ -1,13 +1,13 @@
 # The fitted rate of each rule on uspto_fit.tsv, with sd 2: the rule, the
 # rate in log10 units and the number of informative rows. The ignored test
 # the_fitted_rates_of_the_rules writes this file with MM_BLESS=1.
-Boc deprotection	-6.41	40
+Boc deprotection	-6.48	40
 Steglich esterification	5.07	60
-Williamson ether synthesis	7.08	32
+Williamson ether synthesis	7.23	32
 addition of HCl	-0.08	20
-ester hydrolysis	-4.39	31
-nucleophilic aromatic substitution	1.99	71
-nucleophilic aromatic substitution by an alkoxide	4.81	33
+ester hydrolysis	-4.69	35
+nucleophilic aromatic substitution	1.92	71
+nucleophilic aromatic substitution by an alkoxide	6.01	33
 
 # The listed fraction of each rule on uspto_fit.tsv: the rule, the fraction,
 # the number of listed rows and the number of rows. The first row is the

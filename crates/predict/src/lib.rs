@@ -266,12 +266,33 @@
 //!   not consumed. On the patent reactions, rules that consume such a
 //!   solvent make more wrong claims than right claims: the solvent is
 //!   often the water of the work-up.
-//! - A rule that needs a base does not consume the solvent. The rule uses
-//!   the conjugate base of a reactant, and the base limits its amount.
 //! - A reagent is not consumed, so the model does not predict the loss of
 //!   a reagent to the solvent. LiAlH₄ as a reagent reduces a ketone in
 //!   ethanol. A Grignard reagent is a molecule, and ethanol protonates it.
 //! - A generator rule does not use the solvent.
+//!
+//! # The conjugate base of a reactant
+//!
+//! Some rules use the conjugate base of a reactant, and their templates
+//! have the neutral reactant: the two Williamson ether syntheses, the
+//! nucleophilic aromatic substitution by an alkoxide and the N-alkylation
+//! of a pyrrole ([`Template::conjugate_base`]). Such a rule has the term
+//! [`Factor::Deprotonation`]: the log₁₀ of the fraction of the reactant
+//! that the strongest base of the reagents deprotonates, from the pKa of
+//! the reactant and the pKa of the conjugate acid of the base. Sodium
+//! hydride gives all of an alkoxide. Potassium carbonate gives about 60 %
+//! of a phenoxide and 0.3 % of an alkoxide. An alcohol as the solvent with
+//! a carbonate base is therefore a slow competitor, and with sodium
+//! hydride it is a fast one. The limits are:
+//!
+//! - The pKa values are those in water.
+//! - The fraction is for equal amounts of the reactant and the base. Two
+//!   acids of one flask do not compete for the base.
+//! - Each of these rules still needs a base of a least strength. A fit
+//!   with no least strength gives 5 more right claims on the held-out
+//!   patent reactions, but its fitted rates do not converge.
+//! - The nucleophile term of such a rule is that of the neutral atom, and
+//!   the fitted rate of the rule has the difference.
 //!
 //! # Reagents
 //!

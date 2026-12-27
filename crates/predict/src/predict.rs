@@ -49,10 +49,9 @@ use crate::state::State;
 /// [`Factor::SolventExcess`]. The solvent is in excess, so two outcomes
 /// that consume it and no common molecule do not compete. An outcome of
 /// the solvent alone is not a prediction. A generator rule does not use
-/// the solvent of the flask. A rule that needs a base does not consume the
-/// solvent: it uses the conjugate base of a reactant, and the base limits
-/// the amount of it. To let such a rule use the solvent, give the solvent
-/// as a molecule.
+/// the solvent of the flask. A rule that uses the conjugate base of a
+/// reactant can use that of the solvent: the term [`Factor::Deprotonation`]
+/// has the fraction that the base of the flask deprotonates.
 #[derive(Debug, Clone, Default)]
 pub struct Flask<'a> {
     /// The molecules that can react, in any order. A rule can use any of
@@ -651,23 +650,14 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
                 .map(|medium| medium.solvent.molecule()),
         )
         .collect();
-    let perceived = Perceived::of(&molecules, &roles);
+    let perceived = Perceived::of(&molecules, &flask.reagents, &roles);
     let found: Vec<Prediction> = runs
         .into_iter()
         .flat_map(|rule| -> Vec<Prediction> {
             match rule {
-                // A rule that needs a base uses the conjugate base of a
-                // reactant, and the base limits the amount of it. The
-                // solvent is therefore not in excess in such a rule, and
-                // the rule does not run on it. The first molecules and
-                // their facts are those of the flask.
                 Rule::Template(template) => outcomes(
                     template,
-                    if needs_base(template) {
-                        &molecules[..flask.molecules.len()]
-                    } else {
-                        &molecules
-                    },
+                    &molecules,
                     &perceived,
                     flask.conditions.temperature,
                     solvent,
@@ -1007,7 +997,14 @@ fn outcomes<'a>(
         if medium.is_some_and(|medium| medium.added) && consumed == reactants.len() {
             return None;
         }
-        let mut terms = terms(rule.rate_model(), &outcome, molecules, perceived, solvent)?;
+        let mut terms = terms(
+            rule.rate_model(),
+            &outcome,
+            molecules,
+            perceived,
+            solvent,
+            rule.conjugate_base(),
+        )?;
         if let Some(medium) = medium.filter(|_| consumed > 0) {
             terms.push(Term {
                 factor: Factor::SolventExcess,
@@ -1047,15 +1044,6 @@ fn outcomes<'a>(
             kinetics,
         })
     })
-}
-
-/// Returns `true` if `template` needs a base.
-fn needs_base(template: &Template) -> bool {
-    template
-        .requires()
-        .reagents
-        .iter()
-        .any(|need| matches!(need, Need::Base(_)))
 }
 
 /// The solvent that the conditions of a flask state, as the template rules

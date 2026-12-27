@@ -2,7 +2,7 @@
 # Change it only in a commit that changes the predictions, and give
 # the reason in the commit message.
 none 2534
-right 1166
+right 1170
 first_step 19
-wrong 279
-precision 0.809
+wrong 275
+precision 0.812

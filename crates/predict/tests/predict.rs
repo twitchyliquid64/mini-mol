@@ -245,6 +245,31 @@ fn an_unscored_rule_has_only_the_term_of_no_rate_model_and_its_fitted_rate() {
 }
 
 #[test]
+fn a_rule_of_a_conjugate_base_has_the_fraction_that_the_base_deprotonates() {
+    let value = |reagent: &str| {
+        run(&["CCCCBr", "Oc1ccccc1"], &[reagent])
+            .iter()
+            .find(|prediction| prediction.rule == "Williamson ether synthesis")
+            .and_then(|prediction| {
+                prediction
+                    .terms
+                    .iter()
+                    .find(|term| term.factor == Factor::Deprotonation)
+                    .map(|term| term.value)
+            })
+    };
+    // Sodium hydride deprotonates all of the phenol.
+    assert!(value("[Na+].[H-]").is_some_and(|value| value.abs() < 1e-6));
+    // The pKa of the hydrogen carbonate ion, 10.33, is near that of
+    // phenol, 9.95: potassium carbonate deprotonates about 60 %.
+    let carbonate = value("[K+].[K+].[O-]C([O-])=O");
+    assert!(carbonate.is_some_and(|value| (value + 0.22).abs() < 0.01));
+    // Triethylamine is a moderate base with nearly the same pKa.
+    let amine = value("CCN(CC)CC");
+    assert!(amine.is_some_and(|value| value < 0.0 && value > carbonate.unwrap()));
+}
+
+#[test]
 fn the_ratio_of_two_shares_is_ten_to_the_difference_of_the_scores() {
     // The two amide couplings come first. The proton transfers follow.
     let found = run(&["NCC(C)N", "CC(=O)O"], &["CCN=C=NCCCN(C)C"]);

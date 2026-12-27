@@ -16,7 +16,7 @@ pub(crate) const IMINE_FORMATION: &str = "imine formation";
 /// The rate of the loss of a Boc group, which is fitted to patent reactions
 /// (`tests/data/uspto_fit.txt`). It is also the rate of the lactam that the
 /// released amine closes, because the loss of the Boc group is the slow step.
-const BOC_CLEAVAGE: f64 = -6.41;
+const BOC_CLEAVAGE: f64 = -6.48;
 
 /// The reference rate of the hydrogenolysis of a benzyl group (Cbz, a
 /// benzyl ester, a benzyl ether). The value puts the hydrogenolysis after
@@ -134,6 +134,9 @@ pub struct NamedReaction {
     pub retro: &'static [&'static str],
     /// The reagent roles that the forward rule needs.
     pub needs: &'static [Need],
+    /// The class of the atom that a base deprotonates before the reaction
+    /// ([`Template::conjugate_base`]), or `None`.
+    pub conjugate_base: Option<u32>,
     /// The conditions of the flask that the forward rule needs.
     pub needs_conditions: &'static [Condition],
     /// The rate model of the forward rule: the terms of its score.
@@ -188,6 +191,7 @@ impl NamedReaction {
             forward,
             retro: &[],
             needs: &[],
+            conjugate_base: None,
             needs_conditions: &[],
             rate,
             kinetics: Kinetics::NONE,
@@ -209,6 +213,15 @@ impl NamedReaction {
     /// Returns the reaction with the reagent roles `needs`.
     pub const fn needs(self, needs: &'static [Need]) -> NamedReaction {
         NamedReaction { needs, ..self }
+    }
+
+    /// Returns the reaction with the atom of the class `class` as the atom
+    /// that a base deprotonates before the reaction.
+    pub const fn conjugate_base(self, class: u32) -> NamedReaction {
+        NamedReaction {
+            conjugate_base: Some(class),
+            ..self
+        }
     }
 
     /// Returns the reaction with the needed conditions `needs_conditions`.
@@ -405,10 +418,16 @@ impl NamedReaction {
             reagents: self.needs.to_vec(),
             conditions: self.needs_conditions.to_vec(),
         };
-        Template::new(self.name, forward, requires, self.rate)
+        let rule = Template::new(self.name, forward, requires, self.rate)
             .expect("the classes of the rate model of each named reaction are in its templates")
             .with_kinetics(self.kinetics)
-            .with_listed(self.listed)
+            .with_listed(self.listed);
+        match self.conjugate_base {
+            Some(class) => rule.with_conjugate_base(class).expect(
+                "the class of the conjugate base of each named reaction is in its templates",
+            ),
+            None => rule,
+        }
     }
 
     /// Returns the retrosynthetic transforms. There are none if the route
@@ -756,7 +775,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
-    .fitted_rate(1.99)
+    .fitted_rate(1.92)
     .listed(0.82)
     .reagents(&[Reagent::drawn("DIPEA", "CCN(C(C)C)C(C)C")])
     .solvent("DMF")
@@ -774,9 +793,10 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
             carbon: 1,
         },
     )
-    .fitted_rate(4.81)
+    .fitted_rate(6.01)
     .listed(0.92)
     .needs(&[Need::Base(Strength::Moderate)])
+    .conjugate_base(2)
     .reagents(&[Reagent::drawn("Cs2CO3", "[Cs+].[Cs+].[O-]C([O-])=O")])
     .solvent("DMF")
     .conditions("DMF, heat"),
@@ -822,6 +842,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     )
     .listed(0.75)
     .needs(&[Need::Base(Strength::Moderate)])
+    .conjugate_base(2)
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
     .solvent("DMF")
     .conditions("DMF, rt to 80 °C"),
@@ -879,11 +900,12 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         ),
         RateModel::Nucleophile { nucleophile: 2 },
     )
-    .fitted_rate(7.08)
+    .fitted_rate(7.23)
     .listed(0.85)
     .centres(&[(3, CentreChange::Inverted)])
     .retro(&["[c:1][O:2]!@[CH2;!$(C=*):3]>>[c:1][O:2].[C:3]Br"])
     .needs(&[Need::Base(Strength::Moderate)])
+    .conjugate_base(2)
     .reagents(&[Reagent::drawn("K2CO3", "[K+].[K+].[O-]C([O-])=O")])
     .solvent("DMF")
     .conditions("DMF, 60 °C"),
@@ -912,6 +934,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[CX4;!$(C([#8,#7,#16])[#8,#7,#16]);!H3:1][OX2:2][CH3:3]>>[C:1][O:2].[C:3]I",
     ])
     .needs(&[Need::Base(Strength::Strong)])
+    .conjugate_base(2)
     .reagents(&[Reagent::drawn("NaH", "[H-].[Na+]")])
     .solvent("THF")
     .conditions("THF or DMF, 0 °C to rt"),
@@ -937,7 +960,7 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
         "[#6:4][C:1](=[O:2])[O:3][CH3,$([CH2][CH3]):5]>>[#6:4][C:1](=[O:2])O.[O:3][C:5]",
         RateModel::Unscored,
     )
-    .fitted_rate(-4.39)
+    .fitted_rate(-4.69)
     .listed(0.82)
     .retro(&["[#6:4][C:1](=[O:2])[OH:3]>>[#6:4][C:1](=[O:2])[O:3]C"])
     // Only hydroxide hydrolyses an ester. An alkoxide exchanges the alkoxy

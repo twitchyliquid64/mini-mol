@@ -198,6 +198,16 @@ pub enum Factor {
     /// The reference reactions have each reactant at 1 mol/L. Water has
     /// the term +1.74.
     SolventExcess,
+    /// The fraction of a reactant that the strongest base of the reagents
+    /// deprotonates, as a log₁₀. A rule that uses the conjugate base of a
+    /// reactant ([`Template::conjugate_base`](crate::Template::conjugate_base))
+    /// has this term. For equal amounts of the reactant and the base, the
+    /// fraction is √K / (1 + √K), where log₁₀ K is the pKa of the conjugate
+    /// acid of the base minus the pKa of the reactant. The pKa values are
+    /// those in water. Sodium hydride gives all of the alkoxide of an
+    /// alcohol, so the term is 0. Potassium carbonate gives little of it,
+    /// so the term is about −2.6.
+    Deprotonation,
     /// The rule has no model of its rate ([`RateModel::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
@@ -268,6 +278,7 @@ impl Factor {
             Factor::Temperature => "temperature",
             Factor::Solvent => "solvent",
             Factor::SolventExcess => "solvent in excess",
+            Factor::Deprotonation => "deprotonation",
             Factor::NoRateModel => "no rate model",
             Factor::IncompleteCombustion => "incomplete combustion",
             Factor::CellPotential => "cell potential",
@@ -375,6 +386,9 @@ pub(crate) struct Perceived {
     molecules: Vec<Facts>,
     /// Whether a reagent of the flask is a strong hydride donor.
     strong_hydride: bool,
+    /// The pKa of the conjugate acid of the strongest base of the
+    /// reagents, or `None` if no reagent is a base.
+    base: Option<mm_algo::Pka>,
 }
 
 struct Facts {
@@ -388,9 +402,13 @@ struct Facts {
 }
 
 impl Perceived {
-    /// Returns the facts of `molecules`, in a flask with reagents that have
-    /// the roles `roles`.
-    pub(crate) fn of(molecules: &[&CheckedMolecule], roles: &[ReagentRole]) -> Perceived {
+    /// Returns the facts of `molecules`, in a flask with the reagents
+    /// `reagents`, which have the roles `roles`.
+    pub(crate) fn of(
+        molecules: &[&CheckedMolecule],
+        reagents: &[&CheckedMolecule],
+        roles: &[ReagentRole],
+    ) -> Perceived {
         let molecules = molecules
             .iter()
             .map(|&molecule| {
@@ -410,9 +428,27 @@ impl Perceived {
             })
             .collect();
         let strong_hydride = roles.contains(&ReagentRole::HydrideDonor(HydrideStrength::Strong));
+        // Only a reagent with the role of a base counts. The acidity of
+        // another reagent can find a very weak base, such as the oxygen of
+        // an ether.
+        let base = reagents
+            .iter()
+            .filter(|&&molecule| {
+                reagent(molecule)
+                    .roles()
+                    .iter()
+                    .any(|role| matches!(role, ReagentRole::Base { .. }))
+            })
+            .filter_map(|&molecule| {
+                acidity(&Reactant::new(molecule))
+                    .strongest_base()
+                    .map(|base| base.conjugate_acid())
+            })
+            .max_by(|a, b| a.value().total_cmp(&b.value()));
         Perceived {
             molecules,
             strong_hydride,
+            base,
         }
     }
 
@@ -459,7 +495,10 @@ const fn term(factor: Factor, value: f64) -> Term {
 /// rate model has one function in the module of its mechanism.
 ///
 /// In a flask with the solvent `solvent`, the terms can have a solvent term
-/// ([`Factor::Solvent`]).
+/// ([`Factor::Solvent`]). If a base deprotonates the atom with the class
+/// `conjugate_base` before the reaction, the terms have the fraction that
+/// is deprotonated ([`Factor::Deprotonation`]). The terms do not have it if
+/// the pKa of the atom or of the base is not known.
 ///
 /// Returns `None` if the outcome is not possible: a proton transfer to a
 /// weaker base ([`RateModel::ProtonTransfer`]), or a substitution by a
@@ -471,6 +510,7 @@ pub(crate) fn terms(
     molecules: &[&CheckedMolecule],
     perceived: &Perceived,
     solvent: Option<Solvent>,
+    conjugate_base: Option<u32>,
 ) -> Option<Vec<Term>> {
     let context = Context {
         outcome,
@@ -510,7 +550,26 @@ pub(crate) fn terms(
         }
     };
     terms.extend(solvent.and_then(|solvent| solvent::term_of(model, &context, solvent)));
+    terms.extend(conjugate_base.and_then(|class| deprotonation(&context, at(class))));
     Some(terms)
+}
+
+/// Returns the term of the fraction of `acid` that the strongest base of
+/// the reagents deprotonates ([`Factor::Deprotonation`]), or `None` if the
+/// pKa of `acid` is not known or no reagent is a base.
+fn deprotonation(context: &Context<'_>, acid: MatchedAtom) -> Option<Term> {
+    let pka = context
+        .facts(acid)
+        .acidity
+        .acids()
+        .iter()
+        .find(|site| site.atom() == acid.atom)?
+        .pka();
+    let base = context.perceived.base?;
+    Some(term(
+        Factor::Deprotonation,
+        inorganic::equilibrium_fraction(base.value() - pka.value()),
+    ))
 }
 
 /// Returns the temperature term of a rule with the rate model `model` in

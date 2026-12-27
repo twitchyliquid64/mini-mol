@@ -204,18 +204,46 @@ fn a_solvent_among_the_reagents_is_not_consumed() {
     assert_eq!(rules_of(&found), ["N-acylation"]);
 }
 
+/// Returns the value of the term with the factor `factor` of the first
+/// prediction of `found` by the rule `rule`.
+fn term_of(found: &Predicted, rule: &str, factor: Factor) -> Option<f64> {
+    found
+        .predictions
+        .iter()
+        .find(|prediction| prediction.rule == rule)?
+        .terms
+        .iter()
+        .find(|term| term.factor == factor)
+        .map(|term| term.value)
+}
+
 #[test]
-fn a_rule_that_needs_a_base_does_not_consume_the_solvent() {
-    let hydride = "[Na+].[H-]";
-    let found = in_solvent("CCCCBr CCCN", hydride, Some("ethanol"), &[]);
-    assert!(
-        !rules_of(&found).contains(&"Williamson ether synthesis from an alcohol"),
-        "{:?}",
-        rules_of(&found)
+fn a_weak_base_gives_little_of_the_alkoxide_of_the_solvent() {
+    // Caesium carbonate deprotonates little of the ethanol, so the amine
+    // wins over the ethoxide ion.
+    let carbonate = "[Cs+].[Cs+].[O-]C([O-])=O";
+    let arene = "Fc1ccc(cc1)[N+](=O)[O-] CCCN";
+    let found = in_solvent(arene, carbonate, Some("ethanol"), &[]);
+    let by_alkoxide = "nucleophilic aromatic substitution by an alkoxide";
+    assert_eq!(
+        rules_of(&found),
+        ["nucleophilic aromatic substitution", by_alkoxide]
     );
-    // The solvent as a molecule of the flask is a reactant of the rule.
-    let as_molecule = in_solvent("CCCCBr CCO", hydride, Some("ethanol"), &[]);
-    assert!(rules_of(&as_molecule).contains(&"Williamson ether synthesis from an alcohol"));
+    assert!(found.predictions[1].share.value() < 0.05);
+    // log₁₀ of √K / (1 + √K), with log₁₀ K = 10.33 − 15.5.
+    let fraction = term_of(&found, by_alkoxide, Factor::Deprotonation);
+    assert!(fraction.is_some_and(|value| (value + 2.59).abs() < 0.01));
+}
+
+#[test]
+fn a_strong_base_gives_the_alkoxide_of_the_solvent() {
+    let ether = "Williamson ether synthesis from an alcohol";
+    let found = in_solvent("CCCCBr", "[Na+].[H-]", Some("ethanol"), &[]);
+    assert_eq!(rules_of(&found), [ether]);
+    // Sodium hydride deprotonates all of the ethanol.
+    let fraction = term_of(&found, ether, Factor::Deprotonation);
+    assert!(fraction.is_some_and(|value| value.abs() < 1e-6));
+    assert!(term_of(&found, ether, Factor::SolventExcess).is_some());
 }
 
 #[test]
