@@ -3,7 +3,7 @@
 use mm_parse::smiles;
 use mm_react::{
     CatalystMetal, Conditions, Hardness, KnownReagent, Reagent, ReagentRole, ReductantKind,
-    SolventClass, Strength, Temperature, reagent, solvent_class,
+    Solvent, SolventClass, Strength, Temperature, reagent, solvent_class,
 };
 
 use ReagentRole::{Base, BronstedAcid, Nucleophile};
@@ -242,6 +242,32 @@ fn the_class_of_a_solvent() {
     // Not in the table.
     assert_eq!(class("CCCCO"), Some(SolventClass::Protic));
     assert_eq!(class("CCCCCCC"), None);
+}
+
+#[test]
+fn each_solvent_of_the_table_is_found_from_its_molecule() {
+    for solvent in Solvent::all() {
+        assert_eq!(Solvent::of(solvent.molecule()), Some(solvent));
+    }
+}
+
+#[test]
+fn a_solvent_has_its_measured_properties() {
+    let solvent = |input: &str| Solvent::of(&smiles::molecule(input).unwrap());
+    let water = solvent("O").unwrap();
+    let ethanol = solvent("CCO").unwrap();
+    let dmso = solvent("CS(C)=O").unwrap();
+    assert_eq!(water.class(), SolventClass::Protic);
+    assert_eq!(ethanol.class(), SolventClass::Protic);
+    // Two solvents of one class differ much in their properties.
+    assert_eq!(water.ionising_power(), Some(3.493));
+    assert_eq!(ethanol.ionising_power(), Some(-2.033));
+    assert!(water.hydrogen_bond_donor() > ethanol.hydrogen_bond_donor());
+    assert_eq!(dmso.hydrogen_bond_donor(), Some(0.0));
+    assert_eq!(dmso.polarity(), Some(1.0));
+    // No rate of ionisation is measured in dimethyl sulfoxide.
+    assert_eq!(dmso.ionising_power(), None);
+    assert_eq!(solvent("CCCCO"), None);
 }
 
 #[test]

@@ -1,11 +1,94 @@
-//! The conditions of a reaction: [`Conditions`] and [`solvent_class`].
+//! The conditions of a reaction: [`Conditions`], [`Solvent`] and
+//! [`solvent_class`].
 
 use std::sync::LazyLock;
 
 use mm_core::{Element, Molecule};
 use mm_parse::smiles;
 
-use crate::data::solvents::SOLVENTS;
+use crate::data::solvents::{SOLVENTS, SolventData};
+
+/// A solvent of the table of common solvents, with its measured
+/// properties.
+///
+/// A property is a number on a continuous scale, because the effect of a
+/// solvent on a rate is a matter of degree. Water and ethanol are both
+/// protic, but water ionises tert-butyl chloride about 10⁵ times faster.
+/// The [`SolventClass`] is only a label.
+///
+/// ```
+/// use mm_react::Solvent;
+///
+/// let water = Solvent::of(&mm_parse::smiles::molecule("O").unwrap()).unwrap();
+/// let ethanol = Solvent::of(&mm_parse::smiles::molecule("CCO").unwrap()).unwrap();
+/// assert_eq!(water.name(), "water");
+/// assert!(water.ionising_power() > ethanol.ionising_power());
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Solvent {
+    /// The position of the solvent in [`SOLVENTS`].
+    index: usize,
+}
+
+impl Solvent {
+    /// Returns the solvents of the table.
+    pub fn all() -> impl Iterator<Item = Solvent> {
+        (0..SOLVENTS.len()).map(|index| Solvent { index })
+    }
+
+    /// Returns the solvent that is the same molecule as `molecule`, or
+    /// `None` if the table does not have it.
+    pub fn of(molecule: &Molecule) -> Option<Solvent> {
+        TABLE
+            .iter()
+            .position(|solvent| solvent.is_same_molecule(molecule))
+            .map(|index| Solvent { index })
+    }
+
+    /// Returns the name of the solvent, for example `dimethyl sulfoxide`.
+    pub fn name(self) -> &'static str {
+        self.data().name
+    }
+
+    /// Returns the molecule of the solvent.
+    pub fn molecule(self) -> &'static Molecule {
+        &TABLE[self.index]
+    }
+
+    /// Returns the class of the solvent.
+    pub fn class(self) -> SolventClass {
+        self.data().class
+    }
+
+    /// Returns the strength of the solvent as a donor of hydrogen bonds:
+    /// the Kamlet–Taft parameter α. It is 0 for a solvent that donates no
+    /// hydrogen bond and 1.17 for water. Returns `None` if the table has
+    /// no measured value.
+    pub fn hydrogen_bond_donor(self) -> Option<f64> {
+        self.data().alpha
+    }
+
+    /// Returns the dipolarity and polarisability of the solvent: the
+    /// Kamlet–Taft parameter π*. It is 0 for cyclohexane and 1 for
+    /// dimethyl sulfoxide. Returns `None` if the table has no measured
+    /// value.
+    pub fn polarity(self) -> Option<f64> {
+        self.data().pi_star
+    }
+
+    /// Returns the ionising power of the solvent: the Grunwald–Winstein
+    /// value Y. It is the log₁₀ of the rate of solvolysis of tert-butyl
+    /// chloride in the solvent at 25 °C, relative to the rate in 80 %
+    /// aqueous ethanol. Returns `None` if the table has no measured value.
+    pub fn ionising_power(self) -> Option<f64> {
+        self.data().y
+    }
+
+    /// Returns the row of the solvent in the table.
+    fn data(self) -> &'static SolventData {
+        &SOLVENTS[self.index]
+    }
+}
 
 /// The class of a solvent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -57,8 +140,8 @@ pub enum Temperature {
 /// ignition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Conditions {
-    /// The class of the solvent, or `None` if no solvent is stated.
-    pub solvent: Option<SolventClass>,
+    /// The solvent, or `None` if no solvent is stated.
+    pub solvent: Option<Solvent>,
     pub temperature: Temperature,
     /// Whether light (hν) irradiates the reaction.
     pub light: bool,
@@ -83,30 +166,25 @@ pub struct Conditions {
 /// assert_eq!(solvent_class(&butanol), Some(SolventClass::Protic));
 /// ```
 pub fn solvent_class(molecule: &Molecule) -> Option<SolventClass> {
-    TABLE
-        .iter()
-        .find(|(solvent, _)| solvent.is_same_molecule(molecule))
-        .map(|&(_, class)| class)
-        .or_else(|| {
-            molecule
-                .atoms()
-                .any(|atom| {
-                    matches!(atom.element(), Some(Element::Oxygen | Element::Nitrogen))
-                        && atom.hydrogen_count() > 0
-                })
-                .then_some(SolventClass::Protic)
-        })
+    Solvent::of(molecule).map(Solvent::class).or_else(|| {
+        molecule
+            .atoms()
+            .any(|atom| {
+                matches!(atom.element(), Some(Element::Oxygen | Element::Nitrogen))
+                    && atom.hydrogen_count() > 0
+            })
+            .then_some(SolventClass::Protic)
+    })
 }
 
-/// The solvents of [`SOLVENTS`], with each SMILES read.
-static TABLE: LazyLock<Vec<(Molecule, SolventClass)>> = LazyLock::new(|| {
+/// The molecules of [`SOLVENTS`], in the same order.
+static TABLE: LazyLock<Vec<Molecule>> = LazyLock::new(|| {
     SOLVENTS
         .iter()
-        .map(|&(name, input, class)| {
-            let molecule = smiles::parse(input)
-                .unwrap_or_else(|error| panic!("the SMILES of {name} is not valid: {error}"))
-                .into_molecule();
-            (molecule, class)
+        .map(|data| {
+            smiles::parse(data.smiles)
+                .unwrap_or_else(|error| panic!("the SMILES of {} is not valid: {error}", data.name))
+                .into_molecule()
         })
         .collect()
 });

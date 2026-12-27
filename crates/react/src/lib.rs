@@ -34,9 +34,10 @@
 //! - [`solubility`] states whether a salt dissolves in water, from a
 //!   table of solubility products ([`SolubilityProduct`]) and the
 //!   solubility guidelines.
-//! - [`reagent`] finds the roles of a reagent, and [`solvent_class`] the
-//!   class of a solvent. [`Conditions`] states the other conditions of a
-//!   reaction.
+//! - [`reagent`] finds the roles of a reagent. [`Solvent`] is a common
+//!   solvent with its measured properties, and [`solvent_class`] gives the
+//!   class of any solvent. [`Conditions`] states the solvent and the other
+//!   conditions of a reaction.
 //!
 //! # How the facts reach the rules
 //!
@@ -150,7 +151,7 @@ pub use acidity::{Acid, AcidClass, Acidity, Base, BaseClass, acidity};
 pub use arene::{Directs, RingEffect, RingPosition, Substituent, substituents};
 pub use carbon::{Adjacent, Carbon, Saturated, Substitution, carbons};
 pub use closure::{Baldwin, BreakingBond, ElectrophileGeometry, RingClosure, ring_closures};
-pub use conditions::{Conditions, SolventClass, Temperature, solvent_class};
+pub use conditions::{Conditions, Solvent, SolventClass, Temperature, solvent_class};
 pub use ions::{Ion, Particle, PolyatomicIon, particles};
 pub use leaving::{
     Activation, AntiHydrogen, BetaCarbon, LeavingGroup, LeavingGroupKind, leaving_groups,
