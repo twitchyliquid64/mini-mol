@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 use mm_core::{AtomId, AtomMap, CheckedMolecule};
 use mm_parse::smiles;
 use mm_react::{
-    Acidity, Carbon, HydrideStrength, LeavingGroup, Reactant, ReactiveSites, ReagentRole,
+    Acidity, Carbon, HydrideStrength, LeavingGroup, Reactant, ReactiveSites, ReagentRole, Solvent,
     Substituent, Temperature, acidity, carbons, leaving_groups, reactive_sites, reagent,
     substituents,
 };
@@ -28,6 +28,7 @@ mod carbonyl;
 mod elimination;
 mod inorganic;
 mod radical;
+mod solvent;
 mod substitution;
 
 pub(crate) use inorganic::{driving_force, redox_terms, water_term};
@@ -173,6 +174,23 @@ pub enum Factor {
     /// a heated flask. A flask at room temperature does not have this
     /// term. Only a template outcome has it.
     Temperature,
+    /// The solvent of the flask ([`Flask::solvent`](crate::Flask::solvent)).
+    /// A flask with no solvent does not have this term. Only a template
+    /// outcome has it.
+    ///
+    /// - An SN2 substitution, a nucleophilic aromatic substitution or an
+    ///   E2 elimination by an anion: the change of Mayr's N of the anion
+    ///   between the solvent that its nucleophile score is for and the
+    ///   solvent of the flask, times the sensitivity 0.6. The change is
+    ///   linear in the Kamlet–Taft α of the solvent
+    ///   ([`Solvent::hydrogen_bond_donor`](mm_react::Solvent::hydrogen_bond_donor)):
+    ///   a solvent that donates hydrogen bonds holds a small anion and
+    ///   makes it a weaker nucleophile. A neutral nucleophile does not
+    ///   have this term.
+    /// - An SN1 substitution: the Grunwald–Winstein Y of the solvent
+    ///   ([`Solvent::ionising_power`](mm_react::Solvent::ionising_power)).
+    ///   A solvent with no measured Y gives no term.
+    Solvent,
     /// The rule has no model of its rate ([`RateModel::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
@@ -241,6 +259,7 @@ impl Factor {
             Factor::ReferenceRate => "reference rate",
             Factor::FittedRate => "fitted to patent reactions",
             Factor::Temperature => "temperature",
+            Factor::Solvent => "solvent",
             Factor::NoRateModel => "no rate model",
             Factor::IncompleteCombustion => "incomplete combustion",
             Factor::CellPotential => "cell potential",
@@ -431,6 +450,9 @@ const fn term(factor: Factor, value: f64) -> Term {
 /// `perceived` has the facts of the same molecules, in the same order. Each
 /// rate model has one function in the module of its mechanism.
 ///
+/// In a flask with the solvent `solvent`, the terms can have a solvent term
+/// ([`Factor::Solvent`]).
+///
 /// Returns `None` if the outcome is not possible: a proton transfer to a
 /// weaker base ([`RateModel::ProtonTransfer`]), or a substitution by a
 /// halide ion of a leaving group that is not better
@@ -440,6 +462,7 @@ pub(crate) fn terms(
     outcome: &Outcome,
     molecules: &[&CheckedMolecule],
     perceived: &Perceived,
+    solvent: Option<Solvent>,
 ) -> Option<Vec<Term>> {
     let context = Context {
         outcome,
@@ -447,14 +470,14 @@ pub(crate) fn terms(
         perceived,
     };
     let at = |class: u32| context.at(class);
-    let terms = match model {
+    let mut terms = match model {
         RateModel::ProtonTransfer { acid, base } => {
             return inorganic::proton_transfer(&context, at(acid), at(base));
         }
         RateModel::Substitution {
             nucleophile,
             carbon,
-        } => return substitution::sn2(&context, at(nucleophile), at(carbon)),
+        } => substitution::sn2(&context, at(nucleophile), at(carbon))?,
         RateModel::Unscored => vec![NO_RATE_MODEL],
         RateModel::Equilibrium => vec![term(Factor::FastEquilibrium, FAST_EQUILIBRIUM)],
         RateModel::Slow => vec![term(Factor::Slow, SLOW)],
@@ -478,6 +501,7 @@ pub(crate) fn terms(
             radical::halogenation(&context, at(carbon), at(halogen))
         }
     };
+    terms.extend(solvent.and_then(|solvent| solvent::term_of(model, &context, solvent)));
     Some(terms)
 }
 

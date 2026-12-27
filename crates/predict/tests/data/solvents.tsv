@@ -1,0 +1,10 @@
+# Measured rates of one reaction in two solvents. Columns: the molecules, separated by spaces; the rule; solvent A; solvent B; the log₁₀ of the rate in B divided by the rate in A; the name of the row.
+# 1-Bromobutane with the azide ion. The relative rates are 1 in methanol, 7 in water, 1300 in dimethyl sulfoxide, 2800 in N,N-dimethylformamide and 5000 in acetonitrile. Source: F. A. Carey, Organic Chemistry, chapter 8, the table of the relative rates of the SN2 reaction of 1-bromobutane with azide in different solvents.
+CCCCBr [N-]=[N+]=[N-].[Na+]	SN2 substitution	methanol	water	0.85	azide, methanol to water
+CCCCBr [N-]=[N+]=[N-].[Na+]	SN2 substitution	methanol	DMSO	3.11	azide, methanol to dimethyl sulfoxide
+CCCCBr [N-]=[N+]=[N-].[Na+]	SN2 substitution	methanol	DMF	3.45	azide, methanol to N,N-dimethylformamide
+CCCCBr [N-]=[N+]=[N-].[Na+]	SN2 substitution	methanol	acetonitrile	3.70	azide, methanol to acetonitrile
+# The chloride ion with iodomethane. The relative rates are 1 in methanol and 1.2 × 10⁶ in N,N-dimethylformamide (A. J. Parker, Chem. Rev. 1969, 69, 1, as the textbooks tabulate it). The flask has methyl methanesulfonate, because the model does not let a chloride ion substitute an iodide. The solvent term does not depend on the leaving group.
+COS(C)(=O)=O [Na+].[Cl-]	SN2 substitution	methanol	DMF	6.08	chloride, methanol to N,N-dimethylformamide
+# The solvolysis of tert-butyl chloride. The value is the difference of the Grunwald–Winstein Y of the two solvents (A. H. Fainberg and S. Winstein, J. Am. Chem. Soc. 1956, 78, 2770). The term has this value by construction, so the row checks only that the term reaches the score.
+CC(C)(C)Cl O	SN1 substitution	ethanol	water	5.526	tert-butyl chloride, ethanol to water

@@ -612,6 +612,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .collect();
     let reactant_reagents = reactant_reagents(flask, &runs);
     let perceived = Perceived::of(&flask.molecules, &roles);
+    let solvent = flask.solvent();
     let found: Vec<Prediction> = runs
         .into_iter()
         .flat_map(|rule| -> Vec<Prediction> {
@@ -621,6 +622,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
                     &flask.molecules,
                     &perceived,
                     flask.conditions.temperature,
+                    solvent,
                 )
                 .collect(),
                 Rule::Generator(generator) => generated(generator, flask).collect(),
@@ -903,12 +905,14 @@ fn rounded(score: f64) -> f64 {
 /// the term [`Factor::ReferenceRate`] if the rule has a reference rate, the
 /// term [`Factor::FittedRate`] if the rule has a fitted rate, and
 /// the term [`Factor::Temperature`] if `temperature` is not room
-/// temperature.
+/// temperature. In a flask with the solvent `solvent`, an outcome can also
+/// have the term [`Factor::Solvent`].
 fn outcomes<'a>(
     rule: &'a Template,
     molecules: &'a [&'a CheckedMolecule],
     perceived: &'a Perceived,
     temperature: Temperature,
+    solvent: Option<Solvent>,
 ) -> impl Iterator<Item = Prediction> + 'a {
     let classes = rule.rate_model().site_classes();
     // The first outcome of each reaction, in the order of the matches, and
@@ -937,7 +941,7 @@ fn outcomes<'a>(
         },
     );
     distinct.into_iter().filter_map(move |(outcome, sites)| {
-        let mut terms = terms(rule.rate_model(), &outcome, molecules, perceived)?;
+        let mut terms = terms(rule.rate_model(), &outcome, molecules, perceived, solvent)?;
         if sites.len() > 1 {
             let count = u32::try_from(sites.len()).expect("a flask has few sites");
             terms.push(Term {

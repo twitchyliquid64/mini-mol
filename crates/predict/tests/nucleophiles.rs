@@ -11,13 +11,17 @@
 //! The nucleophile term comes from the Mayr parameter N, which is measured
 //! in an organic solvent for most anions. The value n is measured in
 //! water, where a small anion with a concentrated charge has strong
-//! hydrogen bonds. The rows of [`DIFFERENCES`] show this limit.
+//! hydrogen bonds. The flask of the test therefore has water as its
+//! solvent, and the solvent term lowers the scores of the hydroxide and
+//! the phenoxide ion to their measured values. A sulfur anion has no
+//! solvent term: the rows of [`DIFFERENCES`] show this limit.
 
 mod common;
 
 use common::{assert_listed_differences, molecule, rows};
 use mm_core::CheckedMolecule;
 use mm_predict::{Flask, PredictOptions, RuleSet, Share, predict};
+use mm_react::{Conditions, Solvent};
 
 const ROWS: &str = include_str!("data/nucleophiles.tsv");
 
@@ -30,14 +34,6 @@ const TOLERANCE: f64 = 1.5;
 
 /// The rows with a larger difference: the name, and the reason.
 const DIFFERENCES: &[(&str, &str)] = &[
-    (
-        "phenoxide",
-        "predicted +1.7, measured −0.4: water solvates the oxygen anion",
-    ),
-    (
-        "hydroxide",
-        "predicted +3.0, measured +0.3: water solvates the hydroxide ion strongly",
-    ),
     (
         "aniline",
         "predicted −1.9, measured +0.6: the Mayr N of a neutral amine is low \
@@ -63,7 +59,11 @@ fn score(rules: &RuleSet, nucleophile: &str) -> f64 {
     let options = PredictOptions {
         min_share: Share::ZERO,
     };
-    predict(&Flask::new(&molecules, []), rules, options)
+    let flask = Flask::new(&molecules, []).with_conditions(Conditions {
+        solvent: Solvent::named("water"),
+        ..Conditions::default()
+    });
+    predict(&flask, rules, options)
         .predictions
         .iter()
         .find(|prediction| matches!(prediction.rule, "SN2 substitution" | "amine alkylation"))
