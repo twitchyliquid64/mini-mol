@@ -443,12 +443,13 @@ fn round(
         .collect();
     let amounts: Vec<f64> = present.iter().map(|&(_, amount)| amount).collect();
     // The share of each prediction that runs. A fast equilibrium does not
-    // run: see the module documentation.
+    // run: see the module documentation. The loss of a reagent does not
+    // run: a reagent has no amount, so the loss has no extent.
     let runs: Vec<f64> = predicted
         .predictions
         .iter()
         .map(|prediction| {
-            if is_fast_equilibrium(prediction) {
+            if is_fast_equilibrium(prediction) || prediction.lost_reagent.is_some() {
                 0.0
             } else {
                 prediction.share.value()

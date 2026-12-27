@@ -86,6 +86,7 @@ pub(crate) fn prediction_json(prediction: &Prediction, style: &SvgStyle) -> Json
         ("products", Json::array(products)),
         ("balanced", balanced.into()),
         ("equilibrium", prediction.is_equilibrium().into()),
+        ("lostReagent", prediction.lost_reagent.into()),
         ("equation", prediction.equation_text().into()),
         ("reaction", prediction.reaction.to_canonical_smiles().into()),
         ("scheme", scheme.into()),

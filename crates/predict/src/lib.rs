@@ -266,9 +266,22 @@
 //!   not consumed. On the patent reactions, rules that consume such a
 //!   solvent make more wrong claims than right claims: the solvent is
 //!   often the water of the work-up.
-//! - A reagent is not consumed, so the model does not predict the loss of
-//!   a reagent to the solvent. LiAlH₄ as a reagent reduces a ketone in
-//!   ethanol. A Grignard reagent is a molecule, and ethanol protonates it.
+//! - A reagent can be lost to the solvent of the conditions
+//!   ([`Prediction::lost_reagent`]). The rules run on the reagent and the
+//!   solvent, and such an outcome is a competition by itself, after the
+//!   other predictions. Only the loss of a borohydride ion to methanol and
+//!   to ethanol has a rule, with the measured rates of Davis and Gottbrath
+//!   (J. Am. Chem. Soc. 1962, 84, 895): 1.31 × 10⁻³ s⁻¹ and
+//!   2.9 × 10⁻⁶ s⁻¹ at 25 °C. No measured rate was found for LiAlH₄, so
+//!   LiAlH₄ as a reagent has no loss in ethanol.
+//! - The loss of a reagent does not lower the share of an outcome that
+//!   needs the reagent. A reagent has no amount, so the model cannot tell
+//!   whether enough of it remains. The scores of two rules also have
+//!   errors of some log₁₀ units. A loss that took a share made the
+//!   reduction of acetophenone in ethanol the minor outcome, and this
+//!   reduction is a standard preparation. Compare the score of the loss
+//!   with the score of the reaction.
+//! - A course ([`course`]) does not run the loss of a reagent.
 //! - A generator rule does not use the solvent.
 //!
 //! # The conjugate base of a reactant

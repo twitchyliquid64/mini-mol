@@ -165,6 +165,13 @@ pub struct Prediction {
     pub competition: usize,
     /// The terms of the score.
     pub terms: Vec<Term>,
+    /// The index in [`Flask::reagents`] of the reagent that the outcome
+    /// consumes with the solvent, or `None`. Such an outcome is the loss
+    /// of the reagent. It is a competition by itself, and its score is on
+    /// the scale of the other outcomes. A reagent has no amount, so the
+    /// loss does not lower the share of an outcome that needs the reagent:
+    /// compare the two scores.
+    pub lost_reagent: Option<usize>,
     /// Whether the reaction is a balanced equation.
     pub equation: Equation,
     /// The reference rate, the fitted rate and the equilibrium constant of
@@ -651,6 +658,62 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         )
         .collect();
     let perceived = Perceived::of(&molecules, &flask.reagents, &roles);
+    // A reagent with a role can react with the solvent of the conditions.
+    // The rules run on the reagent and the solvent only: a reaction of a
+    // reagent with a molecule of the flask needs the reagent as a molecule
+    // (`Predicted::reactant_reagents`). A proton transfer is not a loss:
+    // a base or an acid as a reagent gives or takes a hydrogen as its role.
+    let losses: Vec<Prediction> = medium
+        .as_ref()
+        .map(|medium| Medium {
+            solvent: medium.solvent,
+            key: medium.key.clone(),
+            added: true,
+        })
+        .map_or_else(Vec::new, |medium| {
+            flask
+                .reagents
+                .iter()
+                .zip(&each_reagent)
+                .enumerate()
+                .filter(|(_, (_, roles))| !roles.is_empty())
+                .flat_map(|(index, (&reagent, _))| {
+                    let pair = [reagent, medium.solvent.molecule()];
+                    let perceived = Perceived::of(&pair, &flask.reagents, &roles);
+                    let key = mm_parse::smiles::write_canonical(reagent);
+                    runs.iter()
+                        .filter_map(|rule| rule.as_template())
+                        .filter(|rule| {
+                            !matches!(rule.rate_model(), RateModel::ProtonTransfer { .. })
+                        })
+                        .flat_map(|rule| {
+                            outcomes(
+                                rule,
+                                &pair,
+                                &perceived,
+                                flask.conditions.temperature,
+                                solvent,
+                                Some(&medium),
+                            )
+                            .collect::<Vec<_>>()
+                        })
+                        .filter(|prediction| {
+                            let reactants = prediction.reaction.reactants();
+                            let has = |wanted: &str| {
+                                reactants
+                                    .iter()
+                                    .any(|reactant| reactant.canonical_smiles() == wanted)
+                            };
+                            has(&key) && has(&medium.key)
+                        })
+                        .map(|prediction| Prediction {
+                            lost_reagent: Some(index),
+                            ..prediction
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        });
     let found: Vec<Prediction> = runs
         .into_iter()
         .flat_map(|rule| -> Vec<Prediction> {
@@ -667,6 +730,7 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
                 Rule::Generator(generator) => generated(generator, flask).collect(),
             }
         })
+        .chain(losses)
         .collect();
     // Sort by score, the highest first, so that the first outcome of each
     // reaction has the highest score. Scores that are equal after rounding
@@ -677,9 +741,13 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .into_iter()
         .map(|prediction| (prediction.reaction.key(), prediction))
         .collect();
+    // The loss of a reagent comes after the outcomes of the molecules, so
+    // the first outcome is of a molecule of the flask.
     keyed.sort_by(|(a_key, a), (b_key, b)| {
-        rounded(b.score)
-            .total_cmp(&rounded(a.score))
+        a.lost_reagent
+            .is_some()
+            .cmp(&b.lost_reagent.is_some())
+            .then_with(|| rounded(b.score).total_cmp(&rounded(a.score)))
             .then_with(|| a_key.cmp(b_key))
     });
     let mut seen = HashSet::new();
@@ -719,6 +787,10 @@ fn shared(
         .iter()
         .map(|prediction| flask_indices(&prediction.reaction, &canonical))
         .collect();
+    // The loss of a reagent uses no molecule of the flask, so it is a
+    // competition by itself. It does not take a share from an outcome of
+    // a rule that needs the reagent: a reagent has no amount, so the model
+    // cannot tell whether enough of it remains.
     let groups = competitions_of(flask.molecules.len(), &uses);
     let count = groups.iter().max().map_or(0, |&last| last + 1);
     // The first outcome of each competition has its highest score, because
@@ -1040,6 +1112,7 @@ fn outcomes<'a>(
             share: Share::ZERO,
             competition: 0,
             terms,
+            lost_reagent: None,
             equation: Equation::Partial,
             kinetics,
         })
@@ -1089,6 +1162,7 @@ fn generated<'a>(
         share: Share::ZERO,
         competition: 0,
         terms: found.terms,
+        lost_reagent: None,
         equation: Equation::Balanced,
         kinetics: Kinetics::NONE,
     })

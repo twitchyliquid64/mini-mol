@@ -729,6 +729,12 @@ export interface Predicted {
      */
     equilibrium: boolean;
     /**
+     * The index of the reagent that the reaction consumes with the solvent,
+     * or `null`. Such a reaction is the loss of the reagent. It is a
+     * competition by itself and comes after the other predictions.
+     */
+    lostReagent: number | null;
+    /**
      * The reaction as text, for example
      * `2 [Na](s) + 2 O(l) -> 2 [Na+](aq) + 2 [OH-](aq) + [H][H](g)`.
      */

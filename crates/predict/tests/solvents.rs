@@ -271,3 +271,47 @@ fn two_outcomes_that_share_only_the_solvent_do_not_compete() {
     assert!(ionisation.is_some() && hydrolysis.is_some());
     assert_ne!(ionisation, hydrolysis);
 }
+
+#[test]
+fn a_borohydride_is_lost_to_methanol_at_the_measured_rate() {
+    let found = in_solvent("CC(C)=O", "[BH4-].[Na+]", Some("methanol"), &[]);
+    assert_eq!(
+        rules_of(&found),
+        ["carbonyl reduction", "methanolysis of a borohydride"]
+    );
+    let (reduction, loss) = (&found.predictions[0], &found.predictions[1]);
+    assert_eq!(loss.lost_reagent, Some(0));
+    // log₁₀ of 1.31 × 10⁻³ s⁻¹, relative to 10⁻³ s⁻¹.
+    assert!((loss.score - 0.117).abs() < 0.01, "{}", loss.score);
+    // The loss is a competition by itself: it does not take a share from
+    // the reduction.
+    assert_eq!(reduction.lost_reagent, None);
+    assert_ne!(reduction.competition, loss.competition);
+    assert!((reduction.share.value() - 1.0).abs() < 1e-9);
+    assert!(found.competitions[loss.competition].molecules.is_empty());
+}
+
+#[test]
+fn a_borohydride_is_lost_to_ethanol_more_slowly_than_to_methanol() {
+    let score = |solvent: &str| {
+        in_solvent("CC(C)=O", "[BH4-].[Na+]", Some(solvent), &[])
+            .predictions
+            .iter()
+            .find(|prediction| prediction.lost_reagent.is_some())
+            .map(|prediction| prediction.score)
+    };
+    let (methanol, ethanol) = (score("methanol").unwrap(), score("ethanol").unwrap());
+    // 1.31 × 10⁻³ s⁻¹ and 2.9 × 10⁻⁶ s⁻¹: a ratio of 450.
+    assert!((methanol - ethanol - 2.65).abs() < 0.02);
+    // No measured rate: no loss.
+    assert_eq!(score("isopropanol"), None);
+    assert_eq!(score("THF"), None);
+}
+
+#[test]
+fn a_reagent_is_lost_only_to_the_solvent_of_the_conditions() {
+    let none = in_solvent("CC(C)=O", "[BH4-].[Na+]", None, &[]);
+    assert_eq!(rules_of(&none), ["carbonyl reduction"]);
+    let as_reagent = in_solvent("CC(C)=O", "[BH4-].[Na+] CO", None, &[]);
+    assert_eq!(rules_of(&as_reagent), ["carbonyl reduction"]);
+}

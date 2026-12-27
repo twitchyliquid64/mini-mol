@@ -1622,6 +1622,27 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .reference_rate(6.5)
     .solvent("Et2O")
     .conditions("Et2O"),
+    // The loss of a borohydride ion to an alcohol: the first of four steps,
+    // which is the slow step. The rates are those of sodium borohydride in
+    // the pure alcohol at 25 °C, divided by the concentration of the
+    // alcohol: 1.31 × 10⁻³ s⁻¹ in methanol (24.7 mol/L) and
+    // 2.9 × 10⁻⁶ s⁻¹ in ethanol (17.1 mol/L) (Davis and Gottbrath, J. Am.
+    // Chem. Soc. 1962, 84, 895). The rate in methanol is that of a
+    // commercial sample with no added methoxide. Sodium methoxide makes
+    // the reaction slower, and the model does not have this effect. The
+    // source has no rate for another alcohol.
+    NamedReaction::new(
+        "methanolysis of a borohydride",
+        "[BX4H4-:1].[CH3:3][OX2H1:2]>>[B-:1][O:2][C:3].[H][H]",
+        RateModel::Unscored,
+    )
+    .reference_rate(-1.28),
+    NamedReaction::new(
+        "ethanolysis of a borohydride",
+        "[BX4H4-:1].[CH3:4][CH2:3][OX2H1:2]>>[B-:1][O:2][C:3][C:4].[H][H]",
+        RateModel::Unscored,
+    )
+    .reference_rate(-3.77),
     NamedReaction::new(
         "1,4-addition of HX to a diene",
         "[C:1]=[C:2]-[C:3]=[C:4].[Cl,Br,I;H1:5]>>[C:1]-[C:2]=[C:3]-[C:4]-[*:5]",
