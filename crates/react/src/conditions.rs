@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use mm_core::{Element, Molecule};
+use mm_core::{CheckedMolecule, Element, Molecule};
 use mm_parse::smiles;
 
 use crate::data::solvents::{OTHER_NAMES, SOLVENTS, SolventData};
@@ -74,8 +74,25 @@ impl Solvent {
     }
 
     /// Returns the molecule of the solvent.
-    pub fn molecule(self) -> &'static Molecule {
+    pub fn molecule(self) -> &'static CheckedMolecule {
         &TABLE[self.index]
+    }
+
+    /// Returns the amount of the solvent in one litre of the pure liquid,
+    /// in mol: its density divided by its molar mass. Water has 55.4 mol.
+    pub fn concentration(self) -> f64 {
+        let hydrogen = Element::Hydrogen.standard_weight();
+        let molar_mass: f64 = self
+            .molecule()
+            .atoms()
+            .map(|atom| {
+                let hydrogens =
+                    u32::try_from(atom.hydrogen_count()).expect("an atom has few hydrogens");
+                atom.element().map_or(0.0, Element::standard_weight)
+                    + f64::from(hydrogens) * hydrogen
+            })
+            .sum();
+        1000.0 * self.data().density / molar_mass
     }
 
     /// Returns the class of the solvent.
@@ -201,13 +218,12 @@ pub fn solvent_class(molecule: &Molecule) -> Option<SolventClass> {
 }
 
 /// The molecules of [`SOLVENTS`], in the same order.
-static TABLE: LazyLock<Vec<Molecule>> = LazyLock::new(|| {
+static TABLE: LazyLock<Vec<CheckedMolecule>> = LazyLock::new(|| {
     SOLVENTS
         .iter()
         .map(|data| {
-            smiles::parse(data.smiles)
+            smiles::molecule(data.smiles)
                 .unwrap_or_else(|error| panic!("the SMILES of {} is not valid: {error}", data.name))
-                .into_molecule()
         })
         .collect()
 });

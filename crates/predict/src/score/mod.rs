@@ -191,6 +191,13 @@ pub enum Factor {
     ///   ([`Solvent::ionising_power`](mm_react::Solvent::ionising_power)).
     ///   A solvent with no measured Y gives no term.
     Solvent,
+    /// The outcome consumes the solvent of the flask, which is in excess:
+    /// the log₁₀ of the amount of the solvent in one litre of the pure
+    /// liquid, in mol
+    /// ([`Solvent::concentration`](mm_react::Solvent::concentration)).
+    /// The reference reactions have each reactant at 1 mol/L. Water has
+    /// the term +1.74.
+    SolventExcess,
     /// The rule has no model of its rate ([`RateModel::Unscored`]). The term
     /// is always 0, so the outcome counts as fast as the reference
     /// reaction of a scored rule. The term states this assumption in the
@@ -260,6 +267,7 @@ impl Factor {
             Factor::FittedRate => "fitted to patent reactions",
             Factor::Temperature => "temperature",
             Factor::Solvent => "solvent",
+            Factor::SolventExcess => "solvent in excess",
             Factor::NoRateModel => "no rate model",
             Factor::IncompleteCombustion => "incomplete combustion",
             Factor::CellPotential => "cell potential",

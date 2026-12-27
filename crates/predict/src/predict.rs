@@ -37,6 +37,22 @@ use crate::state::State;
 /// [`Condition`], such as heat or light, and runs only if the conditions
 /// meet it. [`Flask::solvent`] gives the solvent: the solvent of the
 /// conditions, or a solvent among the reagents.
+///
+/// The solvent of the conditions is in the flask, and a template rule can
+/// consume it as it consumes a molecule: an acyl chloride in water gives
+/// the acid, and a Grignard reagent in ethanol gives the alkane. A solvent
+/// among the reagents changes the rates, but it is a reagent, and a
+/// reagent is not consumed. In the patent reactions, a solvent among the
+/// reagents is often the water or the alcohol of the work-up, and rules
+/// that consume it make more wrong claims than right claims. Such an outcome competes with
+/// the other outcomes of the molecules that it uses, and it has the term
+/// [`Factor::SolventExcess`]. The solvent is in excess, so two outcomes
+/// that consume it and no common molecule do not compete. An outcome of
+/// the solvent alone is not a prediction. A generator rule does not use
+/// the solvent of the flask. A rule that needs a base does not consume the
+/// solvent: it uses the conjugate base of a reactant, and the base limits
+/// the amount of it. To let such a rule use the solvent, give the solvent
+/// as a molecule.
 #[derive(Debug, Clone, Default)]
 pub struct Flask<'a> {
     /// The molecules that can react, in any order. A rule can use any of
@@ -611,18 +627,51 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         })
         .collect();
     let reactant_reagents = reactant_reagents(flask, &runs);
-    let perceived = Perceived::of(&flask.molecules, &roles);
+    // The solvent of the conditions is in the flask, so a template rule
+    // can consume it. It is not one of `Flask::molecules`: it is in excess,
+    // so two outcomes that consume it do not compete for it. A solvent
+    // among the reagents is a reagent, and a reagent is not consumed.
     let solvent = flask.solvent();
+    let medium = flask.conditions.solvent.map(|solvent| Medium {
+        solvent,
+        key: mm_parse::smiles::write_canonical(solvent.molecule()),
+        added: !flask
+            .molecules
+            .iter()
+            .any(|molecule| solvent.molecule().is_same_molecule(molecule)),
+    });
+    let molecules: Vec<&CheckedMolecule> = flask
+        .molecules
+        .iter()
+        .copied()
+        .chain(
+            medium
+                .as_ref()
+                .filter(|medium| medium.added)
+                .map(|medium| medium.solvent.molecule()),
+        )
+        .collect();
+    let perceived = Perceived::of(&molecules, &roles);
     let found: Vec<Prediction> = runs
         .into_iter()
         .flat_map(|rule| -> Vec<Prediction> {
             match rule {
+                // A rule that needs a base uses the conjugate base of a
+                // reactant, and the base limits the amount of it. The
+                // solvent is therefore not in excess in such a rule, and
+                // the rule does not run on it. The first molecules and
+                // their facts are those of the flask.
                 Rule::Template(template) => outcomes(
                     template,
-                    &flask.molecules,
+                    if needs_base(template) {
+                        &molecules[..flask.molecules.len()]
+                    } else {
+                        &molecules
+                    },
                     &perceived,
                     flask.conditions.temperature,
                     solvent,
+                    medium.as_ref(),
                 )
                 .collect(),
                 Rule::Generator(generator) => generated(generator, flask).collect(),
@@ -905,14 +954,19 @@ fn rounded(score: f64) -> f64 {
 /// the term [`Factor::ReferenceRate`] if the rule has a reference rate, the
 /// term [`Factor::FittedRate`] if the rule has a fitted rate, and
 /// the term [`Factor::Temperature`] if `temperature` is not room
-/// temperature. In a flask with the solvent `solvent`, an outcome can also
-/// have the term [`Factor::Solvent`].
+/// temperature. In a flask with the solvent `solvent`, an outcome can
+/// also have the term [`Factor::Solvent`]. `medium` is the solvent that
+/// the conditions state: an outcome that consumes it has the term
+/// [`Factor::SolventExcess`]. `molecules` has that solvent if `medium`
+/// added it. An outcome whose reactants are all that added solvent is
+/// removed.
 fn outcomes<'a>(
     rule: &'a Template,
     molecules: &'a [&'a CheckedMolecule],
     perceived: &'a Perceived,
     temperature: Temperature,
     solvent: Option<Solvent>,
+    medium: Option<&'a Medium>,
 ) -> impl Iterator<Item = Prediction> + 'a {
     let classes = rule.rate_model().site_classes();
     // The first outcome of each reaction, in the order of the matches, and
@@ -941,7 +995,25 @@ fn outcomes<'a>(
         },
     );
     distinct.into_iter().filter_map(move |(outcome, sites)| {
+        // The number of reactants that are the solvent.
+        let reactants = outcome.reaction().reactants();
+        let consumed = medium.map_or(0, |medium| {
+            reactants
+                .iter()
+                .filter(|reactant| reactant.canonical_smiles() == medium.key)
+                .count()
+        });
+        // An outcome of the solvent alone is not a reaction of the flask.
+        if medium.is_some_and(|medium| medium.added) && consumed == reactants.len() {
+            return None;
+        }
         let mut terms = terms(rule.rate_model(), &outcome, molecules, perceived, solvent)?;
+        if let Some(medium) = medium.filter(|_| consumed > 0) {
+            terms.push(Term {
+                factor: Factor::SolventExcess,
+                value: medium.solvent.concentration().log10(),
+            });
+        }
         if sites.len() > 1 {
             let count = u32::try_from(sites.len()).expect("a flask has few sites");
             terms.push(Term {
@@ -975,6 +1047,27 @@ fn outcomes<'a>(
             kinetics,
         })
     })
+}
+
+/// Returns `true` if `template` needs a base.
+fn needs_base(template: &Template) -> bool {
+    template
+        .requires()
+        .reagents
+        .iter()
+        .any(|need| matches!(need, Need::Base(_)))
+}
+
+/// The solvent that the conditions of a flask state, as the template rules
+/// use it.
+struct Medium {
+    solvent: Solvent,
+    /// The canonical SMILES of the solvent.
+    key: String,
+    /// Whether `predict` added the solvent to the molecules that the
+    /// template rules run on. It is `false` if the solvent is already one
+    /// of [`Flask::molecules`].
+    added: bool,
 }
 
 /// The sites of the outcomes with one reaction: for each outcome, the

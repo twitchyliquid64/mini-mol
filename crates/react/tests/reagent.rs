@@ -265,6 +265,14 @@ fn a_solvent_is_found_from_its_name_or_a_short_name() {
 }
 
 #[test]
+fn the_concentration_of_a_solvent_is_its_density_over_its_molar_mass() {
+    let concentration = |name: &str| Solvent::named(name).unwrap().concentration();
+    assert!((concentration("water") - 55.4).abs() < 0.05);
+    assert!((concentration("ethanol") - 17.13).abs() < 0.05);
+    assert!((concentration("dichloromethane") - 15.61).abs() < 0.05);
+}
+
+#[test]
 fn a_solvent_has_its_measured_properties() {
     let solvent = |input: &str| Solvent::of(&smiles::molecule(input).unwrap());
     let water = solvent("O").unwrap();
