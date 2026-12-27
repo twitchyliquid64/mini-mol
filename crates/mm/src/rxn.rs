@@ -12,6 +12,7 @@ use mm_predict::{
     NamedSteps, PredictOptions, Predicted, PredictedCost, Prediction, Probability, RoundPrediction,
     RuleSet, Share, course, predict, split_amount,
 };
+use mm_react::{Conditions, Solvent};
 use mm_rxn::{
     ParseError, QueryParseError, Reaction, ReactionLibrary, ReactionQuery, ReactionTarget, Route,
     RouteOptions, Stock, Transform, TransformParseError, TransformSet, routes, routes_with_cost,
@@ -115,6 +116,9 @@ struct PredictArgs {
     /// Ignite the mixture with a flame or a spark, for a combustion
     #[arg(long)]
     ignite: bool,
+    /// The solvent: a name such as ethanol, DMSO or THF, or a SMILES
+    #[arg(long)]
+    solvent: Option<String>,
     /// The smallest share of a prediction to print, from 0 to 1
     #[arg(long, default_value_t = PredictOptions::default().min_share)]
     min_share: Share,
@@ -138,6 +142,9 @@ struct CourseArgs {
     /// Ignite the mixture with a flame or a spark, for a combustion
     #[arg(long)]
     ignite: bool,
+    /// The solvent: a name such as ethanol, DMSO or THF, or a SMILES
+    #[arg(long)]
+    solvent: Option<String>,
     /// The largest number of rounds
     #[arg(long, default_value_t = CourseOptions::default().max_rounds)]
     max_rounds: usize,
@@ -295,13 +302,20 @@ fn predicted(args: &PredictArgs) -> Result<String, String> {
     ]
     .into_iter()
     .filter_map(|(given, condition)| given.then_some(condition));
-    let flask = Flask::new(&molecules, &reagent_molecules).meeting(conditions);
+    let stated = stated_solvent(args.solvent.as_deref())?;
+    let flask = Flask::new(&molecules, &reagent_molecules)
+        .with_conditions(Conditions {
+            solvent: stated.solvent,
+            ..Conditions::default()
+        })
+        .meeting(conditions);
     let options = PredictOptions {
         min_share: args.min_share,
     };
     let found = predict(&flask, RuleSet::standard(), options);
     Ok(describe_predictions(&found, &args.molecules)
-        + &notes(&found, &args.molecules, &args.reagents))
+        + &notes(&found, &args.molecules, &args.reagents)
+        + &stated.note)
 }
 
 /// Returns the course of the flask of `args`: each round, and the contents
@@ -327,19 +341,62 @@ fn followed(args: &CourseArgs) -> Result<String, String> {
     ]
     .into_iter()
     .filter_map(|(given, condition)| given.then_some(condition));
+    let stated = stated_solvent(args.solvent.as_deref())?;
     let mixture = Mixture {
         contents,
         reagents,
-        conditions: Flask::default().meeting(conditions).conditions,
+        conditions: Flask::default()
+            .with_conditions(Conditions {
+                solvent: stated.solvent,
+                ..Conditions::default()
+            })
+            .meeting(conditions)
+            .conditions,
     };
     let options = CourseOptions {
         max_rounds: args.max_rounds,
     };
-    Ok(describe_course(&course(
-        &mixture,
-        RuleSet::standard(),
-        options,
-    )))
+    Ok(describe_course(&course(&mixture, RuleSet::standard(), options)) + &stated.note)
+}
+
+/// The solvent of a flask, as `--solvent` states it.
+#[derive(Default)]
+struct StatedSolvent {
+    /// The solvent, or `None` if no solvent is stated or if the stated
+    /// molecule is not a solvent of the table.
+    solvent: Option<Solvent>,
+    /// A note for the user, or the empty string.
+    note: String,
+}
+
+/// Returns the solvent that `input` states: the name of a solvent of the
+/// table, or the SMILES of a molecule. A molecule that is not a solvent of
+/// the table gives no solvent and a note.
+///
+/// # Errors
+///
+/// Returns a message if `input` is not the name of a solvent and is not
+/// valid SMILES.
+fn stated_solvent(input: Option<&str>) -> Result<StatedSolvent, String> {
+    let Some(input) = input else {
+        return Ok(StatedSolvent::default());
+    };
+    let solvent = match Solvent::named(input) {
+        Some(solvent) => Some(solvent),
+        None => molecule(input)
+            .map(|molecule| Solvent::of(&molecule))
+            .map_err(|error| {
+                format!("{input} is not the name of a solvent, and it is not SMILES:\n{error}")
+            })?,
+    };
+    let note = match solvent {
+        Some(_) => String::new(),
+        None => format!(
+            "note: the solvent {input} is not in the table of solvents, so it does not \
+             change the predictions\n"
+        ),
+    };
+    Ok(StatedSolvent { solvent, note })
 }
 
 /// Returns the text of a course: one block for each round, with each
@@ -761,6 +818,7 @@ mod tests {
             heat: false,
             light: false,
             ignite: false,
+            solvent: None,
             min_share,
         }
     }
@@ -1010,6 +1068,7 @@ mod tests {
         let flask = ["[Zn]", "Cl", "CCC", "O=O"].map(str::to_owned);
         let text = predicted(&PredictArgs {
             ignite: true,
+            solvent: None,
             ..predict_args(&flask, &[], PredictOptions::default().min_share)
         })
         .unwrap();
@@ -1024,6 +1083,44 @@ mod tests {
         assert!(text.contains("\n1  1.000  metal and acid"), "{text}");
     }
 
+    #[test]
+    fn a_solvent_is_stated_by_its_name_or_its_smiles() {
+        let solvent = |input: &str| stated_solvent(Some(input));
+        let ethanol = solvent("ethanol").unwrap();
+        assert_eq!(ethanol.solvent, Solvent::named("ethanol"));
+        assert_eq!(ethanol.note, "");
+        assert_eq!(solvent("EtOH").unwrap().solvent, ethanol.solvent);
+        assert_eq!(solvent("CCO").unwrap().solvent, ethanol.solvent);
+        assert_eq!(stated_solvent(None).unwrap().solvent, None);
+    }
+
+    #[test]
+    fn a_molecule_that_is_not_in_the_table_of_solvents_gives_a_note() {
+        let butanol = stated_solvent(Some("CCCCO")).unwrap();
+        assert_eq!(butanol.solvent, None);
+        assert!(
+            butanol
+                .note
+                .contains("CCCCO is not in the table of solvents"),
+            "{}",
+            butanol.note
+        );
+        let args = PredictArgs {
+            solvent: Some("CCCCO".to_owned()),
+            ..predict_args(&["CCBr".to_owned()], &[], Share::ZERO)
+        };
+        assert!(predicted(&args).unwrap().ends_with(&butanol.note));
+    }
+
+    #[test]
+    fn a_solvent_that_is_not_a_name_and_not_smiles_is_an_error() {
+        let error = stated_solvent(Some("brine")).err().unwrap();
+        assert!(
+            error.starts_with("brine is not the name of a solvent"),
+            "{error}"
+        );
+    }
+
     /// Returns the arguments of a course at room temperature and in the
     /// dark.
     fn course_args(molecules: &[&str]) -> CourseArgs {
@@ -1033,6 +1130,7 @@ mod tests {
             heat: false,
             light: false,
             ignite: false,
+            solvent: None,
             max_rounds: CourseOptions::default().max_rounds,
         }
     }
@@ -1134,6 +1232,7 @@ mod tests {
         );
         let lit = predicted(&PredictArgs {
             ignite: true,
+            solvent: None,
             ..predict_args(&flask, &[], min_share)
         })
         .unwrap();

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use mm_core::{Element, Molecule};
 use mm_parse::smiles;
 
-use crate::data::solvents::{SOLVENTS, SolventData};
+use crate::data::solvents::{OTHER_NAMES, SOLVENTS, SolventData};
 
 /// A solvent of the table of common solvents, with its measured
 /// properties.
@@ -42,6 +42,29 @@ impl Solvent {
         TABLE
             .iter()
             .position(|solvent| solvent.is_same_molecule(molecule))
+            .map(|index| Solvent { index })
+    }
+
+    /// Returns the solvent with the name `name`, or `None` if the table
+    /// does not have it. The name is the name of [`Solvent::name`] or a
+    /// usual short name, such as `DMSO`, `THF` or `EtOH`. Upper and lower
+    /// case are equal.
+    ///
+    /// ```
+    /// use mm_react::Solvent;
+    ///
+    /// assert_eq!(Solvent::named("dmso"), Solvent::named("dimethyl sulfoxide"));
+    /// assert_eq!(Solvent::named("brine"), None);
+    /// ```
+    pub fn named(name: &str) -> Option<Solvent> {
+        let name = name.trim();
+        let listed = OTHER_NAMES
+            .iter()
+            .find(|(other, _)| other.eq_ignore_ascii_case(name))
+            .map_or(name, |&(_, listed)| listed);
+        SOLVENTS
+            .iter()
+            .position(|data| data.name.eq_ignore_ascii_case(listed))
             .map(|index| Solvent { index })
     }
 

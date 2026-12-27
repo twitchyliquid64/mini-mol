@@ -279,6 +279,7 @@
   .form input[type="text"]:focus, .form textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .form .options { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 13.5px; color: var(--muted); }
   .form .options input[type="number"] { width: 4em; padding: 2px 6px; font: 13px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
+  .form .options input[type="text"] { padding: 2px 6px; font: 13px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
   .form .options input[type="checkbox"] { accent-color: var(--accent); }
   .form .actions { display: flex; flex-wrap: wrap; gap: 6px; }
   /* A row of examples: a label, then the buttons. */
@@ -624,6 +625,7 @@
           <label><input type="checkbox" id="predict-heat"> heat</label>
           <label><input type="checkbox" id="predict-light"> light</label>
           <label><input type="checkbox" id="predict-ignition"> ignition</label>
+          <label>in <input type="text" id="predict-solvent" size="14" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="solvent (optional)" title="the name of a solvent, such as ethanol or DMSO, or its SMILES"></label>
         </div>
         <span></span>
         <div class="actions">
@@ -2729,14 +2731,14 @@ const withSign = (value) => {
 const predictPart = (() => {
   let shown = false;
 
-  function start(molecules, reagents, conditions) {
+  function start(molecules, reagents, conditions, solvent = "") {
     shown = true;
     $("predict-error").hidden = true;
     let r;
     try {
       // An amount before a SMILES is for the course only.
       const smiles = lines(molecules).map((line) => line.replace(/^[0-9.]+:/, ""));
-      r = mm.predict(smiles, { reagents: lines(reagents), conditions });
+      r = mm.predict(smiles, { reagents: lines(reagents), conditions, solvent });
     } catch (e) {
       showError("predict", "predict-results", e);
       return;
@@ -2798,12 +2800,12 @@ const predictPart = (() => {
 
   // Follows the flask with amounts through its rounds, and shows each
   // round and the contents at the end.
-  function follow(molecules, reagents, conditions) {
+  function follow(molecules, reagents, conditions, solvent = "") {
     shown = true;
     $("predict-error").hidden = true;
     let r;
     try {
-      r = mm.course(lines(molecules), { reagents: lines(reagents), conditions });
+      r = mm.course(lines(molecules), { reagents: lines(reagents), conditions, solvent });
     } catch (e) {
       showError("predict", "predict-results", e);
       return;
@@ -2837,17 +2839,20 @@ const predictPart = (() => {
     $("predict-molecules").value,
     $("predict-reagents").value,
     CONDITIONS.filter((condition) => $(`predict-${condition}`).checked),
+    $("predict-solvent").value,
   );
   $("predict-go").addEventListener("click", run);
   $("predict-course").addEventListener("click", () => follow(
     $("predict-molecules").value,
     $("predict-reagents").value,
     CONDITIONS.filter((condition) => $(`predict-${condition}`).checked),
+    $("predict-solvent").value,
   ));
   const fillExample = ([, molecules, reagents, conditions, mode]) => {
     $("predict-molecules").value = molecules;
     $("predict-reagents").value = reagents;
     for (const condition of CONDITIONS) $(`predict-${condition}`).checked = conditions.includes(condition);
+    $("predict-solvent").value = "";
     (mode === "course" ? follow : start)(molecules, reagents, conditions);
   };
   $("predict-examples").append(...PREDICT_EXAMPLES.map(([group, examples]) => exampleRow(group, examples, fillExample)));

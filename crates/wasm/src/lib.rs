@@ -110,7 +110,8 @@
 //!   conditions_len, min_share) -> ptr`: the same as `mm_describe`, for
 //!   the SMILES of the molecules and of the reagents, the names of the
 //!   conditions (`heat`, `light`, `ignition`) one on each line, and the
-//!   smallest share as an `f64`. Returns the report of [`prediction()`].
+//!   smallest share as an `f64`. A line of the conditions can also be
+//!   `solvent` and then the name or the SMILES of a solvent. Returns the report of [`prediction()`].
 //!   The caller frees all three inputs.
 //! - `mm_course(first_ptr, first_len, ptr, len, conditions_ptr,
 //!   conditions_len, max_rounds) -> ptr`: the same as `mm_predict`, with
@@ -451,28 +452,64 @@ pub unsafe extern "C" fn mm_predict(
         condition_lines(conditions),
         mm_predict::Share::new(min_share),
     ) {
-        (Err(error), _) => failure(None, &error.to_string()),
+        (Err(error), _) => failure(None, &error),
         (Ok(_), None) => failure(None, "the smallest share must be from 0 to 1"),
-        (Ok(conditions), Some(min_share)) => prediction(
+        (Ok((conditions, solvent)), Some(min_share)) => prediction(
             &String::from_utf8_lossy(molecules),
             &String::from_utf8_lossy(reagents),
             &conditions,
+            solvent,
             min_share,
         ),
     };
     leak(result(&report))
 }
 
-/// Returns the conditions of `text`, one name on each line.
+/// Returns the conditions and the solvent of `text`. Each line is the
+/// name of a condition, or `solvent` and then the name or the SMILES of a
+/// solvent. A molecule that is not a solvent of the table of
+/// [`mm_react::Solvent`] gives no solvent. If two lines state a solvent,
+/// the last one counts.
+///
+/// # Errors
+///
+/// Returns a message if a line is not the name of a condition, or if the
+/// text after `solvent` is not the name of a solvent and is not SMILES.
 fn condition_lines(
     text: &[u8],
-) -> Result<Vec<mm_predict::Condition>, mm_predict::UnknownCondition> {
-    String::from_utf8_lossy(text)
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::parse)
-        .collect()
+) -> Result<(Vec<mm_predict::Condition>, Option<mm_react::Solvent>), String> {
+    let text = String::from_utf8_lossy(text);
+    let lines = || text.lines().map(str::trim).filter(|line| !line.is_empty());
+    /// Returns the text after `solvent` in `line`, if the line states a
+    /// solvent.
+    fn stated(line: &str) -> Option<&str> {
+        line.strip_prefix("solvent ").map(str::trim)
+    }
+    let conditions = lines()
+        .filter(|line| stated(line).is_none())
+        .map(|line| {
+            line.parse()
+                .map_err(|error: mm_predict::UnknownCondition| error.to_string())
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let solvent = lines()
+        .filter_map(stated)
+        .next_back()
+        .map(|input| {
+            mm_react::Solvent::named(input).map_or_else(
+                || {
+                    mm_parse::smiles::molecule(input)
+                        .map(|molecule| mm_react::Solvent::of(&molecule))
+                        .map_err(|_| {
+                            format!("{input:?} is not the name of a solvent and is not SMILES")
+                        })
+                },
+                |solvent| Ok(Some(solvent)),
+            )
+        })
+        .transpose()?
+        .flatten();
+    Ok((conditions, solvent))
 }
 
 /// Calls [`flask_course()`] with the molecules in the `first_len` bytes at
@@ -510,11 +547,12 @@ pub unsafe extern "C" fn mm_course(
         )
     };
     let report = match condition_lines(conditions) {
-        Err(error) => failure(None, &error.to_string()),
-        Ok(conditions) => flask_course(
+        Err(error) => failure(None, &error),
+        Ok((conditions, solvent)) => flask_course(
             &String::from_utf8_lossy(molecules),
             &String::from_utf8_lossy(reagents),
             &conditions,
+            solvent,
             usize::try_from(max_rounds).unwrap_or(usize::MAX),
         ),
     };
@@ -1012,15 +1050,26 @@ mod tests {
         let report = call("");
         assert_eq!(
             report,
-            prediction(molecules, reagents, &[], share).to_string()
+            prediction(molecules, reagents, &[], None, share).to_string()
         );
         assert!(report.contains(r#""rule":"carbonyl reduction""#));
         let heated = [mm_predict::Condition::Heat];
         assert_eq!(
             call("heat\n"),
-            prediction(molecules, reagents, &heated, share).to_string()
+            prediction(molecules, reagents, &heated, None, share).to_string()
         );
         assert!(call("cold").contains(r#""ok":false"#));
+        let ethanol = mm_react::Solvent::named("ethanol");
+        let in_ethanol = prediction(molecules, reagents, &heated, ethanol, share).to_string();
+        assert!(
+            in_ethanol.contains(r#""solvent":"ethanol""#),
+            "{in_ethanol}"
+        );
+        assert_eq!(call("heat\nsolvent EtOH\n"), in_ethanol);
+        assert_eq!(call("solvent CCO\nheat"), in_ethanol);
+        // A molecule that is not in the table of solvents gives no solvent.
+        assert!(call("solvent CCCCO").contains(r#""solvent":null"#));
+        assert!(call("solvent brine").contains(r#""ok":false"#));
     }
 
     #[test]
@@ -1039,7 +1088,7 @@ mod tests {
         };
         assert_eq!(
             call(""),
-            flask_course(molecules, reagents, &[], 8).to_string()
+            flask_course(molecules, reagents, &[], None, 8).to_string()
         );
         assert!(call("cold").contains(r#""ok":false"#));
     }

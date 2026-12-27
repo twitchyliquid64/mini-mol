@@ -571,6 +571,19 @@ export class MiniMol {
   }
 
   /**
+   * Returns the text of the conditions for the module: one condition on
+   * each line, and a line for the solvent if `solvent` is not empty.
+   *
+   * @param {string[]} conditions
+   * @param {string} solvent
+   * @returns {string}
+   */
+  static #conditionLines(conditions, solvent) {
+    const stated = solvent.trim();
+    return [...conditions, ...(stated ? [`solvent ${stated}`] : [])].join("\n");
+  }
+
+  /**
    * Predicts the products of the molecules of a flask, in order of
    * likelihood. The rules are the forward rules of common reactions. A
    * rule runs only if the reagents have the roles that it needs, such as a
@@ -588,17 +601,19 @@ export class MiniMol {
    *
    * @param {string[]} molecules The SMILES of the molecules that can react,
    *   in any order.
-   * @param {{ reagents?: string[], conditions?: ("heat" | "light" | "ignition")[], minShare?: number }} [options]
+   * @param {{ reagents?: string[], conditions?: ("heat" | "light" | "ignition")[], solvent?: string, minShare?: number }} [options]
    *   `reagents`: the SMILES of the reagents. `conditions`: the
    *   conditions of the flask. A rule that needs heat, light or ignition
-   *   runs only with it. `minShare`: the smallest share of a prediction to return,
-   *   0.01 if not given.
+   *   runs only with it. `solvent`: the name of the solvent, such as
+   *   `"ethanol"` or `"DMSO"`, or its SMILES. `minShare`: the smallest
+   *   share of a prediction to return, 0.01 if not given.
    * @returns {import("./mini-mol.d.ts").Predicted}
    * @throws {SmilesError} If a molecule or a reagent is not SMILES. The
-   *   error has a `part` member: `"molecules"` or `"reagents"`.
+   *   error has a `part` member: `"molecules"` or `"reagents"`. A solvent
+   *   that is not a name and not SMILES throws an `Error`.
    */
-  predict(molecules, { reagents = [], conditions = [], minShare = 0.01 } = {}) {
-    const texts = [molecules.join("\n"), reagents.join("\n"), conditions.join("\n")];
+  predict(molecules, { reagents = [], conditions = [], solvent = "", minShare = 0.01 } = {}) {
+    const texts = [molecules.join("\n"), reagents.join("\n"), MiniMol.#conditionLines(conditions, solvent)];
     const report = this.#call("mm_predict", texts, minShare);
     if (!report.ok) throw MiniMol.#reportError(report);
     return report;
@@ -615,17 +630,18 @@ export class MiniMol {
    * @param {string[]} molecules The SMILES of the molecules, each with an
    *   optional amount in moles and a colon before it: `2:Cl` is 2 mol of
    *   HCl, and `Cl` is 1 mol.
-   * @param {{ reagents?: string[], conditions?: ("heat" | "light" | "ignition")[], maxRounds?: number }} [options]
+   * @param {{ reagents?: string[], conditions?: ("heat" | "light" | "ignition")[], solvent?: string, maxRounds?: number }} [options]
    *   `reagents`: the SMILES of the reagents, which are not used up.
-   *   `conditions`: the conditions of the flask. `maxRounds`: the largest
-   *   number of rounds, 8 if not given.
+   *   `conditions`: the conditions of the flask. `solvent`: the name or
+   *   the SMILES of the solvent. `maxRounds`: the largest number of
+   *   rounds, 8 if not given.
    * @returns {import("./mini-mol.d.ts").FlaskCourse}
    * @throws {SmilesError} If a molecule or a reagent is not SMILES. An
    *   amount that is not a number throws an `Error`. Each error has a
    *   `part` member: `"molecules"` or `"reagents"`.
    */
-  course(molecules, { reagents = [], conditions = [], maxRounds = 8 } = {}) {
-    const texts = [molecules.join("\n"), reagents.join("\n"), conditions.join("\n")];
+  course(molecules, { reagents = [], conditions = [], solvent = "", maxRounds = 8 } = {}) {
+    const texts = [molecules.join("\n"), reagents.join("\n"), MiniMol.#conditionLines(conditions, solvent)];
     const report = this.#call("mm_course", texts, maxRounds);
     if (!report.ok) throw MiniMol.#reportError(report);
     return report;

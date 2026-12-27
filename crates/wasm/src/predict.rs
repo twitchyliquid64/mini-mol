@@ -6,6 +6,7 @@ use mm_predict::{
     Condition, Equation, Flask, PredictOptions, Prediction, Probability, RuleSet, Share, State,
     predict,
 };
+use mm_react::{Conditions, Solvent};
 use mm_rxn::Species;
 
 use crate::Json;
@@ -118,9 +119,9 @@ fn ambiguity(predicted: &mm_predict::Predicted) -> Json {
 }
 
 /// Predicts the products of the molecules of `molecules` with the reagents
-/// of `reagents`, in a flask with the conditions `conditions`. The
-/// molecules and the reagents have one SMILES on each line. Text after the
-/// SMILES on a line, such as a name, is ignored.
+/// of `reagents`, in a flask with the conditions `conditions` and the
+/// solvent `solvent`. The molecules and the reagents have one SMILES on
+/// each line. Text after the SMILES on a line, such as a name, is ignored.
 ///
 /// The return value is a JSON object. If `ok` is `true`, `predictions`
 /// lists at most [`MAX_PREDICTIONS`] predictions with a share of at least
@@ -159,7 +160,8 @@ fn ambiguity(predicted: &mm_predict::Predicted) -> Json {
 /// indices of the molecules that meet a need as a reagent. `inertReagents` has the indices of the reagents with no role.
 /// `reactantReagents` lists each reagent that a rule consumes if it is a
 /// molecule: its index as `reagent`, and the names of the `rules`
-/// ([`mm_predict::Predicted`]).
+/// ([`mm_predict::Predicted`]). `solvent` is the name of the solvent, or
+/// `null` if the flask has none.
 ///
 /// If `ok` is `false`, `part` is `"molecules"` or `"reagents"`, and `error`
 /// gives the reason that the SMILES could not be parsed and the position
@@ -167,13 +169,14 @@ fn ambiguity(predicted: &mm_predict::Predicted) -> Json {
 ///
 /// ```
 /// let min_share = mm_predict::Share::new(0.01).unwrap();
-/// let found = mm_wasm::prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], min_share).to_string();
+/// let found = mm_wasm::prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], None, min_share).to_string();
 /// assert!(found.starts_with(r#"{"ok":true,"predictions":[{"rule":"amide coupling","#));
 /// ```
 pub fn prediction(
     molecules: &str,
     reagents: &str,
     conditions: &[Condition],
+    solvent: Option<Solvent>,
     min_share: Share,
 ) -> Json {
     let parsed = smiles_lines(molecules, "molecules")
@@ -182,7 +185,12 @@ pub fn prediction(
         Ok(parsed) => parsed,
         Err(report) => return report,
     };
-    let flask = Flask::new(&molecules, &reagents).meeting(conditions.iter().copied());
+    let flask = Flask::new(&molecules, &reagents)
+        .with_conditions(Conditions {
+            solvent,
+            ..Conditions::default()
+        })
+        .meeting(conditions.iter().copied());
     let predicted = predict(&flask, RuleSet::standard(), PredictOptions { min_share });
     // The predictions that form a product come first, and the equilibria
     // follow. The partition keeps the order inside each group.
@@ -256,6 +264,7 @@ pub fn prediction(
                 ])
             })),
         ),
+        ("solvent", solvent.map(Solvent::name).into()),
     ])
 }
 
@@ -269,8 +278,14 @@ mod tests {
 
     #[test]
     fn the_less_hindered_amine_is_first_and_has_its_terms() {
-        let report =
-            prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.01)).to_string();
+        let report = prediction(
+            "NCC(C)N\nCC(=O)O",
+            "CCN=C=NCCCN(C)C",
+            &[],
+            None,
+            share(0.01),
+        )
+        .to_string();
         assert!(
             report.contains(r#""factor":"steric hindrance""#),
             "{report}"
@@ -283,21 +298,21 @@ mod tests {
     #[test]
     fn a_reagent_selects_the_rules() {
         let ketone = "CCOC(=O)CCC(C)=O";
-        let without = prediction(ketone, "", &[], share(0.01)).to_string();
-        let with = prediction(ketone, "[BH4-].[Na+]", &[], share(0.01)).to_string();
+        let without = prediction(ketone, "", &[], None, share(0.01)).to_string();
+        let with = prediction(ketone, "[BH4-].[Na+]", &[], None, share(0.01)).to_string();
         assert!(without.contains(r#""predictions":[]"#), "{without}");
         assert!(with.contains(r#""rule":"carbonyl reduction""#), "{with}");
     }
 
     #[test]
     fn the_report_lists_the_rules_that_need_a_reagent_and_the_misplaced_reagents() {
-        let report = prediction("CC(C)=O\n[BH4-].[Na+]", "Br", &[], share(0.01)).to_string();
+        let report = prediction("CC(C)=O\n[BH4-].[Na+]", "Br", &[], None, share(0.01)).to_string();
         assert!(
             report.contains(r#""unmet":[{"rule":"carbonyl reduction","#),
             "{report}"
         );
         assert!(report.contains(r#""asReagents":[1]"#), "{report}");
-        let report = prediction("C=CC", "Br\n[Ar]", &[], share(0.01)).to_string();
+        let report = prediction("C=CC", "Br\n[Ar]", &[], None, share(0.01)).to_string();
         assert!(report.contains(r#""inertReagents":[1]"#), "{report}");
         assert!(
             report.contains(r#""reactantReagents":[{"reagent":0,"rules":["addition of HBr"]}]"#),
@@ -307,16 +322,16 @@ mod tests {
 
     #[test]
     fn a_rule_that_needs_a_condition_runs_only_with_it() {
-        let dark = prediction("C\nClCl", "", &[], share(0.01)).to_string();
+        let dark = prediction("C\nClCl", "", &[], None, share(0.01)).to_string();
         assert!(dark.contains(r#""predictions":[]"#), "{dark}");
         assert!(dark.contains(r#""conditions":["light"]"#), "{dark}");
-        let lit = prediction("C\nClCl", "", &[Condition::Light], share(0.01)).to_string();
+        let lit = prediction("C\nClCl", "", &[Condition::Light], None, share(0.01)).to_string();
         assert!(lit.contains(r#""rule":"radical halogenation""#), "{lit}");
     }
 
     #[test]
     fn an_inorganic_prediction_has_coefficients_states_and_the_equation() {
-        let report = prediction("[Zn]\nCl", "", &[], share(0.01)).to_string();
+        let report = prediction("[Zn]\nCl", "", &[], None, share(0.01)).to_string();
         assert!(report.contains(r#""rule":"metal and acid""#), "{report}");
         assert!(
             report.contains(r#""reactants":[{"smiles":"[Zn]","coefficient":1,"state":"s"},{"smiles":"Cl","coefficient":2,"state":null}]"#),
@@ -338,8 +353,14 @@ mod tests {
 
     #[test]
     fn the_scheme_of_a_template_rule_has_no_states() {
-        let report =
-            prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.01)).to_string();
+        let report = prediction(
+            "NCC(C)N\nCC(=O)O",
+            "CCN=C=NCCCN(C)C",
+            &[],
+            None,
+            share(0.01),
+        )
+        .to_string();
         assert!(report.contains(r#""balanced":false"#), "{report}");
         assert!(!report.contains("(l)</tspan>"), "{report}");
     }
@@ -347,17 +368,17 @@ mod tests {
     #[test]
     fn a_flask_with_no_favourable_reaction_has_no_predictions() {
         for flask in ["[Cu]\nCl", "[Na+].[Cl-]\n[K+].[O-][N+](=O)[O-]"] {
-            let report = prediction(flask, "", &[], share(0.01)).to_string();
+            let report = prediction(flask, "", &[], None, share(0.01)).to_string();
             assert!(report.contains(r#""predictions":[]"#), "{report}");
         }
     }
 
     #[test]
     fn a_combustion_runs_only_with_ignition() {
-        let cold = prediction("CCC\nO=O", "", &[], share(0.01)).to_string();
+        let cold = prediction("CCC\nO=O", "", &[], None, share(0.01)).to_string();
         assert!(cold.contains(r#""predictions":[]"#), "{cold}");
         assert!(cold.contains(r#""conditions":["ignition"]"#), "{cold}");
-        let lit = prediction("CCC\nO=O", "", &[Condition::Ignition], share(0.01)).to_string();
+        let lit = prediction("CCC\nO=O", "", &[Condition::Ignition], None, share(0.01)).to_string();
         assert!(
             lit.contains(r#""equation":"CCC(g) + 5 O=O(g) -> 3 O=C=O(g) + 4 O(l)""#),
             "{lit}"
@@ -370,6 +391,7 @@ mod tests {
             "[Zn]\nCl\nCCC\nO=O",
             "",
             &[Condition::Ignition],
+            None,
             share(0.01),
         )
         .to_string();
@@ -385,7 +407,8 @@ mod tests {
 
     #[test]
     fn the_equilibria_follow_the_products_and_are_marked() {
-        let report = prediction("CC(=O)O\nNCC", "CCN=C=NCCCN(C)C", &[], share(0.0)).to_string();
+        let report =
+            prediction("CC(=O)O\nNCC", "CCN=C=NCCCN(C)C", &[], None, share(0.0)).to_string();
         let coupling = report
             .find(r#""rule":"amide coupling""#)
             .expect("the report has the amide coupling");
@@ -405,13 +428,14 @@ mod tests {
 
     #[test]
     fn a_product_and_an_unlisted_product_have_a_probability() {
-        let report = prediction("CC(=O)O\nNCC", "CCN=C=NCCCN(C)C", &[], share(0.0)).to_string();
+        let report =
+            prediction("CC(=O)O\nNCC", "CCN=C=NCCCN(C)C", &[], None, share(0.0)).to_string();
         assert!(report.contains(r#""probability":0.8"#), "{report}");
         // The proton transfer is an equilibrium.
         assert!(report.contains(r#""probability":null"#), "{report}");
         assert!(report.contains(r#""unlisted":0.12"#), "{report}");
         assert!(report.contains(r#""claimed":true"#), "{report}");
-        let low = prediction("CC(C)=C\nCl", "", &[], share(0.0)).to_string();
+        let low = prediction("CC(C)=C\nCl", "", &[], None, share(0.0)).to_string();
         assert!(low.contains(r#""ambiguous":null,"claimed":false"#), "{low}");
     }
 
@@ -421,26 +445,41 @@ mod tests {
             "COc1ccc(NC(C)=O)cc1\nO[N+](=O)[O-]",
             "OS(=O)(=O)O",
             &[],
+            None,
             share(0.01),
         )
         .to_string();
         assert!(report.contains(r#""ambiguous":{"share":0.5"#), "{report}");
         let named = report.matches(r#"{"rule":"aromatic nitration","smiles":"#);
         assert_eq!(named.count(), 2, "{report}");
-        let clear = prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.01));
+        let clear = prediction(
+            "NCC(C)N\nCC(=O)O",
+            "CCN=C=NCCCN(C)C",
+            &[],
+            None,
+            share(0.01),
+        );
         assert!(clear.to_string().contains(r#""ambiguous":null"#), "{clear}");
     }
 
     #[test]
     fn a_bad_reagent_is_an_error_of_the_reagents() {
-        let report = prediction("CCO", "C(", &[], share(0.01)).to_string();
+        let report = prediction("CCO", "C(", &[], None, share(0.01)).to_string();
         assert!(report.contains(r#""part":"reagents""#), "{report}");
     }
 
     #[test]
     fn a_prediction_below_the_smallest_share_is_not_listed() {
-        let all = prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.01)).to_string();
-        let first = prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], share(0.5)).to_string();
+        let all = prediction(
+            "NCC(C)N\nCC(=O)O",
+            "CCN=C=NCCCN(C)C",
+            &[],
+            None,
+            share(0.01),
+        )
+        .to_string();
+        let first =
+            prediction("NCC(C)N\nCC(=O)O", "CCN=C=NCCCN(C)C", &[], None, share(0.5)).to_string();
         // Each prediction has one share. The other members have none.
         assert_eq!(all.matches(r#""share":"#).count(), 2, "{all}");
         assert_eq!(first.matches(r#""share":"#).count(), 1, "{first}");
@@ -451,7 +490,7 @@ mod tests {
         // Five amines and five acids give 25 amide couplings.
         let molecules = "NC\nNCC\nNCCC\nNCCCC\nNCCCCC\n\
                          OC(=O)C\nOC(=O)CC\nOC(=O)CCC\nOC(=O)CCCC\nOC(=O)CCCCC";
-        let report = prediction(molecules, "CCN=C=NCCCN(C)C", &[], Share::ZERO).to_string();
+        let report = prediction(molecules, "CCN=C=NCCCN(C)C", &[], None, Share::ZERO).to_string();
         // Each prediction has one competition. No other object has one.
         assert_eq!(
             report.matches(r#""competition":"#).count(),

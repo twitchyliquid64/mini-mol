@@ -129,3 +129,32 @@ pub(crate) const SOLVENTS: &[SolventData] = &[
     solvent("benzene", "c1ccccc1", Nonpolar, 0.00, 0.59),
     solvent("toluene", "Cc1ccccc1", Nonpolar, 0.00, 0.54),
 ];
+
+/// Other names of the solvents: the other name, and the name in
+/// [`SOLVENTS`].
+pub(crate) const OTHER_NAMES: &[(&str, &str)] = &[
+    ("H2O", "water"),
+    ("MeOH", "methanol"),
+    ("EtOH", "ethanol"),
+    ("iPrOH", "isopropanol"),
+    ("IPA", "isopropanol"),
+    ("2-propanol", "isopropanol"),
+    ("tBuOH", "tert-butanol"),
+    ("AcOH", "acetic acid"),
+    ("TFE", "trifluoroethanol"),
+    ("DMSO", "dimethyl sulfoxide"),
+    ("DMF", "N,N-dimethylformamide"),
+    ("DMA", "N,N-dimethylacetamide"),
+    ("DMAc", "N,N-dimethylacetamide"),
+    ("NMP", "N-methylpyrrolidone"),
+    ("MeCN", "acetonitrile"),
+    ("THF", "tetrahydrofuran"),
+    ("ether", "diethyl ether"),
+    ("Et2O", "diethyl ether"),
+    ("dioxane", "1,4-dioxane"),
+    ("DCM", "dichloromethane"),
+    ("CH2Cl2", "dichloromethane"),
+    ("CHCl3", "chloroform"),
+    ("CCl4", "carbon tetrachloride"),
+    ("EtOAc", "ethyl acetate"),
+];

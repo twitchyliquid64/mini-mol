@@ -60,6 +60,8 @@ export class MiniMol {
       reagents?: string[];
       /** The conditions of the flask. A rule that needs heat, light or ignition runs only with it. */
       conditions?: ("heat" | "light" | "ignition")[];
+      /** The solvent: a name such as `"ethanol"` or `"DMSO"`, or a SMILES. A molecule that is not a known solvent has no effect. */
+      solvent?: string;
       /** The smallest share of a prediction to return. 0.01 if not given. */
       minShare?: number;
     },
@@ -80,6 +82,8 @@ export class MiniMol {
       reagents?: string[];
       /** The conditions of the flask. A rule that needs heat, light or ignition runs only with it. */
       conditions?: ("heat" | "light" | "ignition")[];
+      /** The solvent: a name such as `"ethanol"` or `"DMSO"`, or a SMILES. A molecule that is not a known solvent has no effect. */
+      solvent?: string;
       /** The largest number of rounds. 8 if not given. */
       maxRounds?: number;
     },
@@ -638,6 +642,8 @@ export type Prediction = Predicted["predictions"][number];
 
 /** The course of a flask with amounts. */
 export interface FlaskCourse {
+  /** The name of the solvent of the flask, or `null` if no known solvent is stated. */
+  solvent: string | null;
   /** The rounds in which something reacts, in order. */
   rounds: {
     /**
@@ -666,6 +672,8 @@ export interface FlaskCourse {
 
 /** The predicted products of a flask. */
 export interface Predicted {
+  /** The name of the solvent of the flask, or `null` if no known solvent is stated. */
+  solvent: string | null;
   /**
    * At most 20 predictions: the predictions that form a product, the
    * highest score first, and then the equilibria.

@@ -252,6 +252,19 @@ fn each_solvent_of_the_table_is_found_from_its_molecule() {
 }
 
 #[test]
+fn a_solvent_is_found_from_its_name_or_a_short_name() {
+    let dmso = Solvent::of(&smiles::molecule("CS(C)=O").unwrap());
+    assert!(dmso.is_some());
+    assert_eq!(Solvent::named("dimethyl sulfoxide"), dmso);
+    assert_eq!(Solvent::named("DMSO"), dmso);
+    assert_eq!(Solvent::named(" dmso "), dmso);
+    assert_eq!(Solvent::named("brine"), None);
+    for solvent in Solvent::all() {
+        assert_eq!(Solvent::named(solvent.name()), Some(solvent));
+    }
+}
+
+#[test]
 fn a_solvent_has_its_measured_properties() {
     let solvent = |input: &str| Solvent::of(&smiles::molecule(input).unwrap());
     let water = solvent("O").unwrap();
