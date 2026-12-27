@@ -13,6 +13,7 @@ use mm_predict::{
     Predicted, Prediction, RateModel, ReactantReagent, Requirements, Rule, RuleSet, Share, State,
     Template, Term, predict,
 };
+use mm_react::{Conditions, Solvent};
 use mm_rxn::{Reaction, Species, Transform};
 
 /// Returns the predictions of the molecules `inputs` with the reagents
@@ -412,6 +413,23 @@ fn a_reagent_that_a_rule_consumes_is_named() {
         predicted(&["C=CC", "Br"], &[]).predictions[0].rule,
         "addition of HBr"
     );
+}
+
+#[test]
+fn a_solvent_among_the_reagents_is_not_a_reagent_with_no_role() {
+    let found = predicted(&["C=CC", "Br"], &["[Ar]", "ClCCl", "CCCCCC"]);
+    assert_eq!(found.inert_reagents, [0]);
+}
+
+#[test]
+fn the_solvent_of_the_conditions_comes_before_a_solvent_among_the_reagents() {
+    let (bromide, dmso) = (molecule("CCBr"), molecule("CS(C)=O"));
+    let ethanol = Solvent::named("ethanol");
+    let flask = Flask::new([&bromide], [&dmso]).with_conditions(Conditions {
+        solvent: ethanol,
+        ..Conditions::default()
+    });
+    assert_eq!(flask.solvent(), ethanol);
 }
 
 #[test]

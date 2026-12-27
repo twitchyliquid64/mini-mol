@@ -6,7 +6,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use mm_algo::components;
 use mm_core::{AtomId, CheckedMolecule};
 use mm_react::{
-    Conditions, KnownReagent, ReagentRole, ReductantKind, Temperature, is_palladium_ligand, reagent,
+    Conditions, KnownReagent, ReagentRole, ReductantKind, Solvent, Temperature,
+    is_palladium_ligand, reagent,
 };
 use mm_rxn::{Outcome, Reaction, Species};
 
@@ -34,7 +35,8 @@ use crate::state::State;
 /// The [`Conditions`] of the flask are those of [`mm_react`]: the
 /// solvent, the temperature, light and ignition. A rule can need a
 /// [`Condition`], such as heat or light, and runs only if the conditions
-/// meet it. No rule uses the solvent yet.
+/// meet it. [`Flask::solvent`] gives the solvent: the solvent of the
+/// conditions, or a solvent among the reagents.
 #[derive(Debug, Clone, Default)]
 pub struct Flask<'a> {
     /// The molecules that can react, in any order. A rule can use any of
@@ -66,6 +68,37 @@ impl<'a> Flask<'a> {
     /// Returns the flask with the conditions `conditions`.
     pub fn with_conditions(self, conditions: Conditions) -> Flask<'a> {
         Flask { conditions, ..self }
+    }
+
+    /// Returns the solvent of the flask, or `None` if the flask states no
+    /// solvent.
+    ///
+    /// The solvent of the conditions comes first. If the conditions have
+    /// no solvent and exactly one reagent is a solvent of the table of
+    /// [`Solvent`], that reagent is the solvent. Two or more such reagents
+    /// are a mixture or a solvent with the solvent of a later step, and
+    /// the properties of the table do not describe them. The flask then
+    /// has no solvent.
+    ///
+    /// ```
+    /// use mm_predict::Flask;
+    /// use mm_react::Solvent;
+    ///
+    /// let molecule = |input: &str| mm_parse::smiles::molecule(input).unwrap();
+    /// let (bromide, dmso, water) = (molecule("CCBr"), molecule("CS(C)=O"), molecule("O"));
+    /// assert_eq!(Flask::new([&bromide], []).solvent(), None);
+    /// assert_eq!(Flask::new([&bromide], [&dmso]).solvent(), Solvent::named("DMSO"));
+    /// assert_eq!(Flask::new([&bromide], [&dmso, &water]).solvent(), None);
+    /// ```
+    pub fn solvent(&self) -> Option<Solvent> {
+        self.conditions.solvent.or_else(|| {
+            let mut solvents = self
+                .reagents
+                .iter()
+                .filter_map(|&reagent| Solvent::of(reagent));
+            let first = solvents.next();
+            first.filter(|_| solvents.next().is_none())
+        })
     }
 
     /// Returns the flask with its conditions changed so that they meet
@@ -249,7 +282,8 @@ pub struct Predicted {
     /// The indices in [`Flask::reagents`] of the reagents with no role.
     /// Such a reagent selects no rule and does not react. A reactant that
     /// a reaction consumes, such as HBr or Br₂, belongs in
-    /// [`Flask::molecules`].
+    /// [`Flask::molecules`]. A solvent of the table of
+    /// [`Solvent`] is not listed.
     pub inert_reagents: Vec<usize>,
     /// The reagents that a rule that runs consumes as a reactant if the
     /// reagent is one of the molecules. A reagent does not react, so these
@@ -531,10 +565,12 @@ pub fn predict(flask: &Flask<'_>, rules: &RuleSet, options: PredictOptions) -> P
         .map(|&molecule| roles_of(molecule))
         .collect();
     let roles: Vec<ReagentRole> = each_reagent.iter().flatten().copied().collect();
+    // A solvent has no role, and it is not a mistake of the user.
     let inert_reagents = each_reagent
         .iter()
+        .zip(&flask.reagents)
         .enumerate()
-        .filter(|(_, roles)| roles.is_empty())
+        .filter(|(_, (roles, reagent))| roles.is_empty() && Solvent::of(reagent).is_none())
         .map(|(index, _)| index)
         .collect();
     let (runs, unmet): (Vec<&Rule>, Vec<&Rule>) = rules
