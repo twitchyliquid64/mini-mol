@@ -571,11 +571,13 @@ macro_rules! leaving {
 /// carboxylate of an amino acid zwitterion is also excluded, because its
 /// ammonium group cancels the charge. Carbonate and hydrogen carbonate are
 /// bases and not nucleophiles: the patents use them to remove a proton.
+/// The terminal nitrogen of an organic azide, written `N=[N+]=[N-]`, is not
+/// an anion: the molecule has no charge.
 macro_rules! anion {
     ($class:literal) => {
         concat!(
             "[O-&!$([O-][#7+])&!$([O-]S(=O)=O)&!$([O-]P=O)&!$([O-]C(=O)[CX4][NX4+])&!$([O-]C(=O)[OX1-,OX2H1])",
-            ",S-,N-,C-,Cl-,Br-,I-:",
+            ",S-,N-&!$([N-]~[N+]~N[#6]),C-,Cl-,Br-,I-:",
             $class,
             "]"
         )
@@ -1166,8 +1168,10 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .conditions("0 °C"),
     NamedReaction::new(
         "SN2 substitution",
+        // A carbon with two or more halogens, as in dichloromethane or
+        // chloroform, reacts too slowly to be a substrate.
         concat!(
-            "[CX4:1]",
+            "[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):1]",
             leaving!(3),
             ".",
             anion!(2),
@@ -1467,7 +1471,9 @@ pub const NAMED_REACTIONS: &[NamedReaction] = &[
     .conditions("Et2O, then H3O+"),
     NamedReaction::new(
         "Friedel–Crafts alkylation",
-        "[cH:1].[CX4:2][Cl,Br:3]>>[c:1]-[C:2].[*:3]",
+        // A carbon with two or more halogens is not a substrate:
+        // dichloromethane is the usual solvent of the reaction.
+        "[cH:1].[CX4;!$(C([Cl,Br,I])[Cl,Br,I]):2][Cl,Br:3]>>[c:1]-[C:2].[*:3]",
         RateModel::AromaticSubstitution { carbon: 1 },
     )
     .needs(&[Need::LewisAcid])
@@ -1920,6 +1926,8 @@ mod tests {
         );
         assert_eq!(found.len(), 8);
         assert!(matched(pattern, &["[F-]", "CO", "CN", "[Na+]", "C[NH3+]"]).is_empty());
+        // An organic azide has no charge.
+        assert!(matched(pattern, &["[N-]=[N+]=NCc1ccccc1"]).is_empty());
     }
 
     #[test]
