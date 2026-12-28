@@ -43,13 +43,17 @@
   main { max-width: 1100px; margin: 0 auto; padding: 28px 16px 64px; }
   h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
   header p { margin: 2px 0 10px; color: var(--muted); }
-  /* The tab bar: a line under all tabs, and an accent line under the selected tab. */
-  #modes { display: flex; gap: 4px; margin: 6px 0 20px; border-bottom: 1px solid var(--line); }
+  /* The tab bar: a line under all tabs, and an accent line under the selected tab.
+     On a narrow screen the tabs do not fit. The bar then scrolls horizontally and hides its scroll bar.
+     A scroll container clips its content at the border, so an inset shadow draws the line under the tabs.
+     The accent line of the selected tab covers the shadow. */
+  #modes { display: flex; gap: 4px; margin: 6px 0 20px; box-shadow: inset 0 -1px var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  #modes::-webkit-scrollbar, .parts::-webkit-scrollbar { display: none; }
+  #modes [role="tab"], .parts [role="tab"] { flex: none; }
   #modes [role="tab"] {
     font: inherit;
     font-size: 14px;
     padding: 8px 14px;
-    margin-bottom: -1px;
     color: var(--muted);
     background: transparent;
     border: 0;
@@ -266,8 +270,9 @@
   #standard-tautomers figcaption { font-size: 12.5px; overflow-wrap: anywhere; }
   #standard-tautomers figcaption b { display: block; font-weight: 600; color: var(--muted); }
   #rxn { margin-top: 0; }
-  /* The parts of the reactions tab: a row of buttons, with one selected. */
-  .parts { display: inline-flex; gap: 2px; margin: 0 0 16px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+  /* The parts of the reactions tab: a row of buttons, with one selected.
+     On a narrow screen the row scrolls horizontally, as the tab bar does. */
+  .parts { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px; margin: 0 0 16px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
   .parts [role="tab"] { font: inherit; font-size: 13px; padding: 3px 14px; color: var(--muted); background: transparent; border: 0; border-radius: 999px; cursor: pointer; white-space: nowrap; }
   .parts [role="tab"]:hover { color: var(--ink); }
   .parts [role="tab"][aria-selected="true"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
@@ -3408,13 +3413,26 @@ let rxnShown = "transform";
 /**
  * Marks the tab of `nav` whose `data-${key}` is `name` as selected. Only the
  * selected tab is in the Tab order. The arrow keys move between tabs.
+ * If `nav` scrolls horizontally, it scrolls the selected tab into view.
  */
 function selectTab(nav, key, name) {
   for (const tab of nav.children) {
     const selected = tab.dataset[key] === name;
     tab.setAttribute("aria-selected", selected);
     tab.tabIndex = selected ? 0 : -1;
+    if (selected) revealTab(nav, tab);
   }
+}
+
+/**
+ * Scrolls `nav` horizontally so that all of `tab` is visible. It does not
+ * scroll the page vertically, so it does not use `scrollIntoView`.
+ */
+function revealTab(nav, tab) {
+  const box = nav.getBoundingClientRect();
+  const at = tab.getBoundingClientRect();
+  if (at.left < box.left) nav.scrollLeft -= box.left - at.left;
+  else if (at.right > box.right) nav.scrollLeft += at.right - box.right;
 }
 
 /**
