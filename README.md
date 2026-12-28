@@ -1,5 +1,7 @@
 # mini-mol
 
+See the wasm demo [here](https://mini-mol.twitchyliquid.net/).
+
 A small Rust library for chemistry. It reads, writes, searches, describes,
 draws and simulates molecules. Descriptors and standardisation are checked
 against RDKit, and Hartree–Fock energies against PySCF.
