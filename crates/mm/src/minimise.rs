@@ -13,12 +13,12 @@ use mm_parse::molfile::{self, Coordinates, Header};
 use mm_parse::{sdf, xyz};
 use mm_qm::{
     Correlation, Forces, HARTREE_IN_KCAL_PER_MOL, HartreeFockPotential, HfOptions, IncludedBasis,
-    MethodChoice, Multiplicity, System,
+    MethodChoice, Multiplicity, System, Triples,
 };
 use mm_sim::{Limits, Minimisation, Potential, Uff};
 use mm_space::{AllAtom, Conformer, Positions, add_hydrogens};
 
-use crate::shape::{Correlated, basis_parser, multiplicity, positive_level};
+use crate::shape::{Correlated, basis_parser, correlation, multiplicity, positive_level};
 use crate::structures::{self, Entry, Format};
 
 #[derive(Args)]
@@ -74,6 +74,32 @@ pub struct MinimiseArgs {
     )]
     mp2: Option<Correlated>,
 
+    /// Minimise the CCSD energy: the coupled-cluster
+    /// method with single and double excitations. `frozen` leaves out the
+    /// core electrons, and `all` correlates all electrons
+    #[arg(
+        long,
+        value_enum,
+        num_args = 0..=1,
+        default_missing_value = "frozen",
+        requires = "hartree_fock",
+        conflicts_with = "mp2"
+    )]
+    ccsd: Option<Correlated>,
+
+    /// Minimise the CCSD(T) energy: CCSD and the
+    /// perturbative triples correction. `frozen` leaves out the core
+    /// electrons, and `all` correlates all electrons
+    #[arg(
+        long = "ccsd-t",
+        value_enum,
+        num_args = 0..=1,
+        default_missing_value = "frozen",
+        requires = "hartree_fock",
+        conflicts_with_all = ["mp2", "ccsd"]
+    )]
+    ccsd_t: Option<Correlated>,
+
     /// The force limit, in kcal/mol/Å. The minimisation stops when the
     /// force on every atom is at or below this value
     #[arg(long, default_value_t = 0.05, value_parser = positive_level)]
@@ -100,8 +126,8 @@ struct Quantum {
     multiplicity: Option<Multiplicity>,
     /// How the calculation selects the method from the multiplicity.
     method: MethodChoice,
-    /// The electrons of the MP2 calculation, or `None` for no MP2.
-    mp2: Option<Correlated>,
+    /// The correlation method.
+    correlation: Correlation,
 }
 
 /// The energy and the largest force on an atom at one set of positions.
@@ -190,7 +216,7 @@ fn minimise(args: &MinimiseArgs) -> Result<(String, bool), String> {
                 true => MethodChoice::Unrestricted,
                 false => MethodChoice::Automatic,
             },
-            mp2: args.mp2,
+            correlation: correlation(args.mp2, args.ccsd, args.ccsd_t),
         }),
     };
     let limits = Limits {
@@ -308,9 +334,7 @@ fn minimised(entry: &Entry, method: Method, limits: Limits) -> Result<Minimised,
             let options = HfOptions {
                 basis: quantum.basis.into(),
                 method: quantum.method,
-                correlation: quantum
-                    .mp2
-                    .map_or(Correlation::None, |core| Correlation::Mp2(core.into())),
+                correlation: quantum.correlation,
                 ..HfOptions::default()
             };
             let system = System::new(all_atom)
@@ -323,9 +347,13 @@ fn minimised(entry: &Entry, method: Method, limits: Limits) -> Result<Minimised,
             report += &format!(
                 "method    Hartree–Fock in the {} basis{}, with the forces from {}\n",
                 quantum.basis.basis_set().name(),
-                match quantum.mp2 {
-                    Some(_) => " with MP2",
-                    None => "",
+                match quantum.correlation {
+                    Correlation::None => "",
+                    Correlation::Mp2(_) => " with MP2",
+                    Correlation::CoupledCluster(options) => match options.triples {
+                        Triples::None => " with CCSD",
+                        Triples::Perturbative => " with CCSD(T)",
+                    },
                 },
                 match potential.forces() {
                     Forces::Analytic => "the analytic gradient",
@@ -419,6 +447,8 @@ fn descend<P: Potential>(
 
 #[cfg(test)]
 mod tests {
+    use mm_qm::Core;
+
     use super::*;
 
     const LIMITS: Limits = Limits {
@@ -430,7 +460,7 @@ mod tests {
         basis: IncludedBasis::Sto3g,
         multiplicity: None,
         method: MethodChoice::Automatic,
-        mp2: None,
+        correlation: Correlation::None,
     });
 
     fn entry(smiles: &str) -> Entry {
@@ -450,6 +480,8 @@ mod tests {
             multiplicity: None,
             unrestricted: false,
             mp2: None,
+            ccsd: None,
+            ccsd_t: None,
             force: 0.05,
             steps: 500,
         }
@@ -508,7 +540,7 @@ mod tests {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
             method: MethodChoice::Automatic,
-            mp2: Some(Correlated::Frozen),
+            correlation: Correlation::Mp2(Core::Frozen),
         });
         let found = minimised(&entry("[H][H]"), method, LIMITS).unwrap();
         assert!(found.converged, "{}", found.report);
@@ -522,6 +554,29 @@ mod tests {
         );
         // MP2 makes the bond of H₂ longer than Hartree–Fock does (0.712 Å).
         assert!(distance(&found, 0, 1) > 0.72, "{}", found.report);
+    }
+
+    #[test]
+    fn the_coupled_cluster_method_uses_finite_differences() {
+        let method = Method::HartreeFock(Quantum {
+            basis: IncludedBasis::Sto3g,
+            multiplicity: None,
+            method: MethodChoice::Automatic,
+            correlation: correlation(None, None, Some(Correlated::Frozen)),
+        });
+        let found = minimised(&entry("[H][H]"), method, LIMITS).unwrap();
+        assert!(found.converged, "{}", found.report);
+        assert!(
+            found.report.contains(
+                "method    Hartree–Fock in the STO-3G basis with CCSD(T), with the forces from \
+                 finite differences\n"
+            ),
+            "{}",
+            found.report
+        );
+        // CCSD is exact for two electrons in the basis set. It makes the
+        // bond of H₂ longer than MP2 does.
+        assert!(distance(&found, 0, 1) > 0.73, "{}", found.report);
     }
 
     #[test]

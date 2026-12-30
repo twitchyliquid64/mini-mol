@@ -12,8 +12,9 @@ use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
 use mm_qm::{
-    Calculated, CalculationError, Core, Correlation, E_ANGSTROM_IN_DEBYE, HfOptions, IncludedBasis,
-    Method, MethodChoice, Multiplicity, Spin, System, calculate, write_cube,
+    Calculated, CalculationError, CcOptions, Core, Correlation, E_ANGSTROM_IN_DEBYE, HfOptions,
+    IncludedBasis, Method, MethodChoice, Multiplicity, Spin, System, Triples, calculate,
+    write_cube,
 };
 use mm_sim::{PointCharges, Uff};
 use mm_space::{
@@ -33,7 +34,7 @@ enum Colour {
     Charge,
 }
 
-/// The electrons that MP2 correlates.
+/// The electrons that a correlation method correlates.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
 pub(crate) enum Correlated {
     /// All electrons except the core electrons of each atom
@@ -48,6 +49,35 @@ impl From<Correlated> for Core {
             Correlated::Frozen => Core::Frozen,
             Correlated::All => Core::All,
         }
+    }
+}
+
+/// Returns the correlation method that the values of `--mp2`, `--ccsd` and
+/// `--ccsd-t` select. The parser accepts at most one of the three.
+pub(crate) fn correlation(
+    mp2: Option<Correlated>,
+    ccsd: Option<Correlated>,
+    ccsd_t: Option<Correlated>,
+) -> Correlation {
+    let cluster = |core: Correlated, triples| {
+        Correlation::CoupledCluster(CcOptions {
+            core: core.into(),
+            triples,
+            ..CcOptions::default()
+        })
+    };
+    mp2.map(|core| Correlation::Mp2(core.into()))
+        .or(ccsd.map(|core| cluster(core, Triples::None)))
+        .or(ccsd_t.map(|core| cluster(core, Triples::Perturbative)))
+        .unwrap_or(Correlation::None)
+}
+
+/// Returns the number of frozen core orbitals in words.
+fn frozen_core(frozen: usize) -> String {
+    match frozen {
+        0 => "all electrons".to_owned(),
+        1 => "1 core orbital frozen".to_owned(),
+        n => format!("{n} core orbitals frozen"),
     }
 }
 
@@ -95,8 +125,8 @@ struct Quantum<'a> {
     multiplicity: Option<Multiplicity>,
     /// How the calculation selects the method from the multiplicity.
     method: MethodChoice,
-    /// The electrons of the MP2 calculation, or `None` for no MP2.
-    mp2: Option<Correlated>,
+    /// The correlation method.
+    correlation: Correlation,
     /// The cube file for the electron density.
     density: Option<&'a Path>,
     /// The surface of constant electron density.
@@ -198,6 +228,32 @@ pub struct ShapeArgs {
         requires = "hartree_fock"
     )]
     mp2: Option<Correlated>,
+
+    /// Also calculate the CCSD correlation energy: the coupled-cluster
+    /// method with single and double excitations. `frozen` leaves out the
+    /// core electrons, and `all` correlates all electrons
+    #[arg(
+        long,
+        value_enum,
+        num_args = 0..=1,
+        default_missing_value = "frozen",
+        requires = "hartree_fock",
+        conflicts_with = "mp2"
+    )]
+    ccsd: Option<Correlated>,
+
+    /// Also calculate the CCSD(T) correlation energy: CCSD and the
+    /// perturbative triples correction. `frozen` leaves out the core
+    /// electrons, and `all` correlates all electrons
+    #[arg(
+        long = "ccsd-t",
+        value_enum,
+        num_args = 0..=1,
+        default_missing_value = "frozen",
+        requires = "hartree_fock",
+        conflicts_with_all = ["mp2", "ccsd"]
+    )]
+    ccsd_t: Option<Correlated>,
 
     /// Write the electron density of the Hartree–Fock calculation to this
     /// file, in the cube format
@@ -310,7 +366,7 @@ fn shape(args: &ShapeArgs) -> Result<String, String> {
             true => MethodChoice::Unrestricted,
             false => MethodChoice::Automatic,
         },
-        mp2: args.mp2,
+        correlation: correlation(args.mp2, args.ccsd, args.ccsd_t),
         density: args.density.as_deref(),
         surface: args.surface.as_deref().map(|path| Surface {
             path,
@@ -512,9 +568,7 @@ fn describe(
         let options = HfOptions {
             basis: quantum.basis.into(),
             method: quantum.method,
-            correlation: quantum
-                .mp2
-                .map_or(Correlation::None, |core| Correlation::Mp2(core.into())),
+            correlation: quantum.correlation,
             ..HfOptions::default()
         };
         let found = System::new(all_atom)
@@ -544,14 +598,29 @@ fn describe(
                     found.energy, found.rounds
                 );
                 if let Some(mp2) = correlation.mp2() {
-                    let frozen = match mp2.frozen {
-                        0 => "all electrons".to_owned(),
-                        1 => "1 core orbital frozen".to_owned(),
-                        n => format!("{n} core orbitals frozen"),
+                    out += &format!(
+                        "  MP2       {:.6} hartree, {}; correlation {:.6}: {:.6} from the same spin and {:.6} from opposite spins\n",
+                        total,
+                        frozen_core(mp2.frozen),
+                        mp2.correlation,
+                        mp2.same_spin,
+                        mp2.opposite_spin
+                    );
+                }
+                if let Some(cluster) = correlation.coupled_cluster() {
+                    let (name, triples) = match cluster.triples {
+                        Some(triples) => ("CCSD(T)", format!(", triples {triples:.6}")),
+                        None => ("CCSD   ", String::new()),
                     };
                     out += &format!(
-                        "  MP2       {:.6} hartree, {frozen}; correlation {:.6}: {:.6} from the same spin and {:.6} from opposite spins\n",
-                        total, mp2.correlation, mp2.same_spin, mp2.opposite_spin
+                        "  {name}   {:.6} hartree, {}; correlation {:.6}: MP2 {:.6}, CCSD {:.6}{triples}; {} rounds, T1 diagnostic {:.4}\n",
+                        total,
+                        frozen_core(cluster.frozen),
+                        cluster.correlation(),
+                        cluster.mp2,
+                        cluster.ccsd,
+                        cluster.rounds,
+                        cluster.t1_diagnostic
                     );
                 }
                 let (alpha, beta) = (found.orbitals(Spin::Alpha), found.orbitals(Spin::Beta));
@@ -649,7 +718,7 @@ mod tests {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
             method: MethodChoice::Automatic,
-            mp2: None,
+            correlation: Correlation::None,
             density: None,
             surface: None,
         });
@@ -701,6 +770,8 @@ mod tests {
                 multiplicity: None,
                 unrestricted: false,
                 mp2: None,
+                ccsd: None,
+                ccsd_t: None,
                 density: None,
                 surface: None,
                 level: 0.002,
@@ -744,7 +815,7 @@ mod tests {
             basis: IncludedBasis::Pople631gStar,
             multiplicity: None,
             method: MethodChoice::Automatic,
-            mp2: None,
+            correlation: Correlation::None,
             density: Some(&file),
             surface: None,
         };
@@ -770,7 +841,7 @@ mod tests {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
             method: MethodChoice::Automatic,
-            mp2: None,
+            correlation: Correlation::None,
             density: Some(&missing),
             surface: None,
         };
@@ -784,7 +855,7 @@ mod tests {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
             method: MethodChoice::Automatic,
-            mp2: Some(Correlated::Frozen),
+            correlation: Correlation::Mp2(Core::Frozen),
             density: None,
             surface: None,
         };
@@ -798,13 +869,69 @@ mod tests {
             "{text}"
         );
         let all = Quantum {
-            mp2: Some(Correlated::All),
+            correlation: Correlation::Mp2(Core::All),
             ..quantum
         };
         let text = described_with(WATER_FILE, Some(all)).unwrap();
         assert!(
             text.contains("hartree, all electrons; correlation"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn the_coupled_cluster_method_adds_a_line_with_the_correlation_energy() {
+        let quantum = |triples| Quantum {
+            basis: IncludedBasis::Sto3g,
+            multiplicity: None,
+            method: MethodChoice::Automatic,
+            correlation: Correlation::CoupledCluster(CcOptions {
+                triples,
+                ..CcOptions::default()
+            }),
+            density: None,
+            surface: None,
+        };
+        let text = described_with(WATER_FILE, Some(quantum(Triples::Perturbative))).unwrap();
+        assert!(
+            text.contains(
+                "  CCSD(T)   -75.013207 hartree, 1 core orbital frozen; correlation -0.050165: \
+                 MP2 -0.035826, CCSD -0.050092, triples -0.000073; 10 rounds, T1 diagnostic \
+                 0.0073\n"
+            ),
+            "{text}"
+        );
+        let text = described_with(WATER_FILE, Some(quantum(Triples::None))).unwrap();
+        assert!(
+            text.contains(
+                "  CCSD      -75.013134 hartree, 1 core orbital frozen; correlation -0.050092: \
+                 MP2 -0.035826, CCSD -0.050092; 10 rounds, T1 diagnostic 0.0073\n"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_correlation_flags_select_one_method() {
+        assert_eq!(correlation(None, None, None), Correlation::None);
+        assert_eq!(
+            correlation(Some(Correlated::All), None, None),
+            Correlation::Mp2(Core::All)
+        );
+        let cluster = |core, triples| {
+            Correlation::CoupledCluster(CcOptions {
+                core,
+                triples,
+                ..CcOptions::default()
+            })
+        };
+        assert_eq!(
+            correlation(None, Some(Correlated::Frozen), None),
+            cluster(Core::Frozen, Triples::None)
+        );
+        assert_eq!(
+            correlation(None, None, Some(Correlated::All)),
+            cluster(Core::All, Triples::Perturbative)
         );
     }
 
@@ -825,6 +952,8 @@ mod tests {
             multiplicity: Multiplicity::new(multiplicity),
             unrestricted: false,
             mp2: None,
+            ccsd: None,
+            ccsd_t: None,
             density: None,
             surface: None,
             level: 0.002,
@@ -859,7 +988,7 @@ mod tests {
             basis: IncludedBasis::Sto3g,
             multiplicity: None,
             method: MethodChoice::Automatic,
-            mp2: None,
+            correlation: Correlation::None,
             density: None,
             surface: Some(Surface {
                 path: &file,
@@ -905,7 +1034,7 @@ mod tests {
             basis: IncludedBasis::CcPvdz,
             multiplicity: None,
             method: MethodChoice::Automatic,
-            mp2: None,
+            correlation: Correlation::None,
             density: None,
             surface: None,
         };
