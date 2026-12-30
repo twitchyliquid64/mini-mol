@@ -147,6 +147,12 @@ impl OrbitalIntegrals {
         self.sizes
     }
 
+    /// Returns the integrals, with the index of the fourth orbital the
+    /// fastest and the index of the first orbital the slowest.
+    pub fn into_values(self) -> Vec<f64> {
+        self.values
+    }
+
     /// Returns the integral `(pq|rs)`.
     ///
     /// # Panics

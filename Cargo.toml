@@ -35,6 +35,21 @@ version = "0.0.1"
 [profile.dev.package.mm-qm]
 opt-level = 3
 
+# faer calculates the matrix products of the coupled-cluster method in
+# mm-qm. Without optimisation, they take most of the time of its tests.
+[profile.dev.package.faer]
+opt-level = 3
+[profile.dev.package.gemm-common]
+opt-level = 3
+[profile.dev.package.gemm-f64]
+opt-level = 3
+[profile.dev.package.nano-gemm-core]
+opt-level = 3
+[profile.dev.package.nano-gemm-f64]
+opt-level = 3
+[profile.dev.package.pulp]
+opt-level = 3
+
 # The property tests and the RDKit tests run each operation on thousands of
 # molecules. Without optimisation, they take about 7 times longer. Level 1
 # gives almost all of the speed and adds little compile time. The test

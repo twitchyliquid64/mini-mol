@@ -14,6 +14,8 @@
 //! spin orbital and `v` is an empty one. The letters `i`, `j`, `m` and `n`
 //! are occupied spin orbitals, and `a`, `b`, `e` and `f` are empty ones.
 
+use crate::cc::spin_orbital_triples;
+use crate::cc::{Amplitudes, Denominators, Equations};
 use crate::integrals::{OrbitalIntegrals, Repulsion};
 use crate::mp2::Correlated;
 use crate::scf::Spin;
@@ -31,8 +33,6 @@ enum Kind {
 pub(crate) struct SpinOrbitals<'a> {
     pub(crate) alpha: Correlated<'a>,
     pub(crate) beta: Correlated<'a>,
-    /// The two spins have the same orbitals.
-    pub(crate) restricted: bool,
 }
 
 impl SpinOrbitals<'_> {
@@ -64,16 +64,6 @@ impl SpinOrbitals<'_> {
         self.set(Spin::Alpha, kind).len() + self.set(Spin::Beta, kind).len()
     }
 
-    /// Returns the number of occupied spin orbitals.
-    pub(crate) fn occupied(&self) -> usize {
-        self.count(Kind::Occupied)
-    }
-
-    /// Returns the number of empty spin orbitals.
-    pub(crate) fn empty(&self) -> usize {
-        self.count(Kind::Empty)
-    }
-
     /// Returns the energies of the occupied spin orbitals.
     pub(crate) fn occupied_energies(&self) -> Vec<f64> {
         [self.alpha.occupied_energies, self.beta.occupied_energies].concat()
@@ -100,16 +90,9 @@ impl SpinOrbitals<'_> {
                 self.set(second, s),
             ])
         };
-        // The integrals over the orbitals do not depend on the spins if
-        // the two spins have the same orbitals.
-        let shared = self.restricted.then(|| over(Spin::Alpha, Spin::Alpha));
         let spins = [Spin::Alpha, Spin::Beta];
         for (first, second) in spins.iter().flat_map(|&a| spins.map(|b| (a, b))) {
-            let integrals = match &shared {
-                Some(shared) => shared,
-                None => &over(first, second),
-            };
-            self.fill(&mut tensor, integrals, kinds, (first, second));
+            self.fill(&mut tensor, &over(first, second), kinds, (first, second));
         }
         tensor
     }
@@ -177,84 +160,67 @@ impl Antisymmetrised {
     }
 }
 
-/// The cluster amplitudes over spin orbitals.
-#[derive(Debug, Clone)]
-pub(crate) struct Amplitudes {
-    /// The singles amplitudes, with the indices `ia`: the weight of the
-    /// excitation of an electron from `i` to `a`.
-    pub(crate) singles: Tensor,
-    /// The doubles amplitudes, with the indices `ijab`: the weight of the
-    /// excitation of two electrons from `i` and `j` to `a` and `b`.
-    pub(crate) doubles: Tensor,
+/// Returns the doubles amplitudes plus `factor` times the antisymmetrised
+/// product of two singles amplitudes, `t(ia) t(jb) − t(ib) t(ja)`.
+fn with_products(amplitudes: &Amplitudes, factor: f64) -> Tensor {
+    let singles = &amplitudes.singles;
+    let products = contract("ia,jb->ijab", singles, singles)
+        .minus_permuted(&[1, 0, 2, 3])
+        .minus_permuted(&[0, 1, 3, 2]);
+    amplitudes.doubles.clone().plus(0.5 * factor, &products)
 }
 
-/// The energy denominators of the amplitudes.
-pub(crate) struct Denominators {
-    /// `εi − εa`.
-    pub(crate) singles: Tensor,
-    /// `εi + εj − εa − εb`.
-    pub(crate) doubles: Tensor,
+/// The CCSD equations over the correlated spin orbitals of one result.
+pub(crate) struct SpinOrbitalEquations {
+    integrals: Antisymmetrised,
+    denominators: Denominators,
+    /// The energies of the occupied spin orbitals.
+    occupied: Vec<f64>,
+    /// The energies of the empty spin orbitals.
+    empty: Vec<f64>,
 }
 
-impl Denominators {
-    /// Returns the denominators for the energies of the occupied and of
-    /// the empty spin orbitals.
-    pub(crate) fn new(occupied: &[f64], empty: &[f64]) -> Denominators {
-        let singles: Vec<f64> = occupied
-            .iter()
-            .flat_map(|i| empty.iter().map(move |a| i - a))
-            .collect();
-        let doubles = occupied
-            .iter()
-            .flat_map(|i| occupied.iter().map(move |j| i + j))
-            .flat_map(|ij| {
-                empty
-                    .iter()
-                    .flat_map(move |a| empty.iter().map(move |b| ij - a - b))
-            })
-            .collect();
-        let (o, v) = (occupied.len(), empty.len());
-        Denominators {
-            singles: Tensor::new(&[o, v], singles),
-            doubles: Tensor::new(&[o, o, v, v], doubles),
+impl SpinOrbitalEquations {
+    /// Calculates the integrals over `orbitals` from the two-electron
+    /// integrals `repulsion` over the basis functions.
+    pub(crate) fn new(orbitals: &SpinOrbitals, repulsion: &impl Repulsion) -> Self {
+        let (occupied, empty) = (orbitals.occupied_energies(), orbitals.empty_energies());
+        SpinOrbitalEquations {
+            integrals: Antisymmetrised::new(orbitals, repulsion),
+            denominators: Denominators::new(&occupied, &empty),
+            occupied,
+            empty,
         }
     }
 }
 
-impl Amplitudes {
-    /// Returns the amplitudes of first-order perturbation theory: no
-    /// singles, and the doubles `⟨ij||ab⟩ / (εi + εj − εa − εb)`. Their
-    /// [`energy`](Self::energy) is the MP2 correlation energy.
-    pub(crate) fn first_order(integrals: &Antisymmetrised, denominators: &Denominators) -> Self {
+impl Equations for SpinOrbitalEquations {
+    fn denominators(&self) -> &Denominators {
+        &self.denominators
+    }
+
+    /// The doubles amplitudes are `⟨ij||ab⟩ / (εi + εj − εa − εb)`.
+    fn first_order(&self) -> Amplitudes {
         Amplitudes {
-            singles: Tensor::zeros(denominators.singles.shape()),
-            doubles: integrals.oovv.clone().divided_by(&denominators.doubles),
+            singles: Tensor::zeros(self.denominators.singles.shape()),
+            doubles: self
+                .integrals
+                .oovv
+                .clone()
+                .divided_by(&self.denominators.doubles),
         }
     }
 
-    /// Returns the doubles amplitudes plus `factor` times the
-    /// antisymmetrised product of two singles amplitudes,
-    /// `t(ia) t(jb) − t(ib) t(ja)`.
-    fn with_products(&self, factor: f64) -> Tensor {
-        let products = contract("ia,jb->ijab", &self.singles, &self.singles)
-            .minus_permuted(&[1, 0, 2, 3])
-            .minus_permuted(&[0, 1, 3, 2]);
-        self.doubles.clone().plus(0.5 * factor, &products)
+    fn energy(&self, amplitudes: &Amplitudes) -> f64 {
+        0.25 * self.integrals.oovv.dot(&with_products(amplitudes, 1.0))
     }
 
-    /// Returns the correlation energy of the amplitudes, in hartree.
-    pub(crate) fn energy(&self, integrals: &Antisymmetrised) -> f64 {
-        0.25 * integrals.oovv.dot(&self.with_products(1.0))
+    fn triples(&self, amplitudes: &Amplitudes) -> f64 {
+        spin_orbital_triples::correction(amplitudes, &self.integrals, &self.occupied, &self.empty)
     }
 
-    /// Returns the amplitudes of the next iteration: the right-hand sides
-    /// of the CCSD equations for the amplitudes `self`, divided by the
-    /// energy denominators.
-    pub(crate) fn next(
-        &self,
-        integrals: &Antisymmetrised,
-        denominators: &Denominators,
-    ) -> Amplitudes {
+    fn next(&self, amplitudes: &Amplitudes) -> Amplitudes {
+        let denominators = &self.denominators;
         let Antisymmetrised {
             oooo,
             ooov,
@@ -262,10 +228,10 @@ impl Amplitudes {
             ovov,
             ovvv,
             vvvv,
-        } = integrals;
-        let (t1, t2) = (&self.singles, &self.doubles);
-        let tau_half = self.with_products(0.5);
-        let tau = self.with_products(1.0);
+        } = &self.integrals;
+        let (t1, t2) = (&amplitudes.singles, &amplitudes.doubles);
+        let tau_half = with_products(amplitudes, 0.5);
+        let tau = with_products(amplitudes, 1.0);
 
         // The one-particle intermediates, without the orbital energies.
         let f_vv = contract("mf,mafe->ae", t1, ovvv)

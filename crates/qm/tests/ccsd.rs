@@ -6,8 +6,8 @@ use std::time::Instant;
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
     BasisSet, BasisTable, Calculation, CalculationError, CcLimits, CcOptions, Core, Correlation,
-    GaussianIntegrals, HfOptions, Integrals, Multiplicity, ScfLimits, Sto3g, System, Triples,
-    calculate,
+    GaussianIntegrals, HfOptions, Integrals, MethodChoice, Multiplicity, ScfLimits, Sto3g, System,
+    Triples, calculate,
 };
 use mm_space::{AllAtom, Conformer, Point3, Positions};
 
@@ -83,9 +83,15 @@ fn references_in(text: &str) -> Vec<Reference> {
 
 /// Asserts that the coupled-cluster energies of each molecule of
 /// `references` in `basis` agree with the results of PySCF within 10⁻⁷
-/// hartree. Skips a molecule with more than `largest` basis functions.
-/// Returns the number of molecules that it compared.
-fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet, largest: usize) -> usize {
+/// hartree. Skips a singlet with more than `largest.0` basis functions, and
+/// a molecule of another multiplicity with more than `largest.1`: the
+/// spin-orbital form of the equations for the unrestricted method takes
+/// much more time. Returns the number of molecules that it compared.
+fn assert_matches_pyscf(
+    references: &[Reference],
+    basis: &impl BasisSet,
+    largest: (usize, usize),
+) -> usize {
     let mut compared = 0;
     for reference in references {
         let name = &reference.smiles;
@@ -102,6 +108,10 @@ fn assert_matches_pyscf(references: &[Reference], basis: &impl BasisSet, largest
         };
         let calculation =
             Calculation::with(system, |system| GaussianIntegrals::new(system, basis)).unwrap();
+        let largest = match reference.multiplicity.get() {
+            1 => largest.0,
+            _ => largest.1,
+        };
         if calculation.integrals().size() > largest {
             continue;
         }
@@ -157,14 +167,17 @@ fn every_reference_matches_pyscf_in_sto_3g() {
     // 23 closed-shell molecules and 11 open-shell molecules.
     let references = references_in(include_str!("data/ccsd_reference.txt"));
     assert_eq!(references.len(), 34);
-    assert_eq!(assert_matches_pyscf(&references, &Sto3g, usize::MAX), 34);
+    assert_eq!(
+        assert_matches_pyscf(&references, &Sto3g, (usize::MAX, usize::MAX)),
+        34
+    );
 }
 
 #[test]
 fn the_small_references_match_pyscf_in_6_31g_star() {
     let references = references_in(include_str!("data/ccsd_reference_6-31g_star.txt"));
     assert_eq!(references.len(), 34);
-    let compared = assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star(), 30);
+    let compared = assert_matches_pyscf(&references, &BasisTable::pople_6_31g_star(), (70, 24));
     println!("{compared} molecules");
 }
 
@@ -173,7 +186,7 @@ fn the_small_references_match_pyscf_in_cc_pvdz() {
     // Spherical functions.
     let references = references_in(include_str!("data/ccsd_reference_cc-pvdz.txt"));
     assert_eq!(references.len(), 34);
-    let compared = assert_matches_pyscf(&references, &BasisTable::cc_pvdz(), 30);
+    let compared = assert_matches_pyscf(&references, &BasisTable::cc_pvdz(), (70, 24));
     println!("{compared} molecules");
 }
 
@@ -205,7 +218,7 @@ fn a_calculation_with_the_coupled_cluster_option_adds_its_energy() {
     assert_eq!(cluster.correlation(), cluster.ccsd + triples);
     assert_eq!(
         with.energy(),
-        with.hartree_fock.energy + cluster.ccsd + triples
+        with.hartree_fock.energy + cluster.correlation()
     );
 
     let without = calculate(water(), &options(Triples::None)).unwrap();
@@ -252,4 +265,37 @@ fn a_molecule_with_no_empty_orbital_has_no_correlation_energy() {
         .unwrap();
     assert_eq!((cluster.ccsd, cluster.triples), (0.0, Some(0.0)));
     assert_eq!(cluster.rounds, 0);
+}
+
+#[test]
+fn the_two_forms_of_the_equations_agree_for_a_singlet() {
+    // The restricted result uses the closed-shell form. The unrestricted
+    // result of water has the same orbitals, because the restricted result
+    // is stable, and it uses the spin-orbital form.
+    let references = references_in(include_str!("data/ccsd_reference.txt"));
+    let cluster = |method| {
+        let options = HfOptions {
+            method,
+            correlation: Correlation::CoupledCluster(CcOptions::default()),
+            ..HfOptions::default()
+        };
+        let found = calculate(system_of(&references, "O"), &options).unwrap();
+        assert_eq!(
+            found.hartree_fock.method(),
+            method.method(Multiplicity::SINGLET)
+        );
+        let cluster = *found.correlation.coupled_cluster().unwrap();
+        (found.hartree_fock.energy, cluster)
+    };
+    let (restricted, closed) = cluster(MethodChoice::Automatic);
+    let (unrestricted, spin) = cluster(MethodChoice::Unrestricted);
+    for (what, one, other) in [
+        ("Hartree–Fock", restricted, unrestricted),
+        ("MP2", closed.mp2, spin.mp2),
+        ("CCSD", closed.ccsd, spin.ccsd),
+        ("triples", closed.triples.unwrap(), spin.triples.unwrap()),
+        ("T1", closed.t1_diagnostic, spin.t1_diagnostic),
+    ] {
+        assert!((one - other).abs() < 1e-7, "{what}: {one} and {other}");
+    }
 }

@@ -178,6 +178,17 @@ impl Tensor {
         Tensor { shape, values }
     }
 
+    /// Returns the tensor with each value multiplied by `factor`.
+    pub(crate) fn scaled(mut self, factor: f64) -> Tensor {
+        self.values.iter_mut().for_each(|value| *value *= factor);
+        self
+    }
+
+    /// Returns the tensor plus [`permuted`](Self::permuted) with `axes`.
+    pub(crate) fn plus_permuted(&self, axes: &[usize]) -> Tensor {
+        self.clone().plus(1.0, &self.permuted(axes))
+    }
+
     /// Returns the tensor minus [`permuted`](Self::permuted) with `axes`.
     /// If `axes` exchanges two indices, the result is antisymmetric in
     /// these indices.

@@ -78,6 +78,24 @@ python mp2_reference.py uhf_reference.txt sto-3g open.txt
 cat closed.txt open.txt > mp2_reference.txt
 ```
 
+`ccsd_reference.txt`, `ccsd_reference_6-31g_star.txt` and
+`ccsd_reference_cc-pvdz.txt` contain the same 34 molecules at the same
+positions, with the coupled-cluster results of PySCF 2.15.0: the MP2 and
+CCSD correlation energies and the energy of the perturbative triples
+correction (`ccsd_t`). A closed-shell molecule uses `cc.RCCSD` and an
+open-shell molecule `cc.UCCSD`, with the unrestricted results of
+`mp2_reference.py`. Each molecule has two lines: all electrons, and the
+frozen core. `ccsd_reference.py` has the format in its header. It makes
+one file from each source, so a file is two runs:
+
+```sh
+uv run --with pyscf==2.15.0 python -I ccsd_reference.py \
+    hf_reference.txt ../../src/basis/cc-pvdz.nw closed.txt
+uv run --with pyscf==2.15.0 python -I ccsd_reference.py \
+    uhf_reference.txt ../../src/basis/cc-pvdz.nw open.txt
+cat closed.txt open.txt > ccsd_reference_cc-pvdz.txt
+```
+
 `gradient_reference.txt`, `gradient_reference_6-31g_star.txt` and
 `gradient_reference_cc-pvdz.txt` contain the 23 closed-shell molecules of
 `hf_reference.txt` and the 11 open-shell molecules of

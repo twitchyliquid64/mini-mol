@@ -136,7 +136,7 @@ pub enum CalculationError<I = GaussianIntegrals> {
     NotConverged(Box<Calculated<I>>),
     /// The Hartree–Fock iteration converged, and the iteration of the
     /// coupled-cluster amplitudes did not.
-    #[error("the Hartree–Fock calculation has no coupled-cluster energy")]
+    #[error("the coupled-cluster calculation did not converge")]
     ClusterNotConverged {
         /// The converged Hartree–Fock result.
         hartree_fock: Box<HartreeFock<I>>,

@@ -107,7 +107,8 @@ enum Mode {
 /// forces on its nuclei.
 ///
 /// The energy is the total energy of [`calculate`](crate::calculate), with
-/// the MP2 correlation energy if the options ask for it, in kcal/mol. The
+/// the correlation energy if the options ask for a correlation method
+/// ([`Correlation`]), in kcal/mol. The
 /// zero of energy is all nuclei and electrons at rest and infinitely far
 /// apart, so the energy is a large negative number. Only differences of
 /// energy have a meaning for a simulation.
@@ -117,12 +118,14 @@ enum Mode {
 /// [`new`](Self::new) selects how the potential calculates the forces
 /// ([`Forces`]):
 ///
-/// - Without MP2, the forces are the analytic gradient of the energy
+/// - Without a correlation method, the forces are the analytic gradient of
+///   the energy
 ///   ([`Forces::Analytic`]). One call costs one calculation of the energy
 ///   and one gradient. The error of the forces is proportional to the
 ///   [residual](crate::ScfLimits::residual) of the limits. With the default
 ///   limits it is about 10⁻³ kcal/mol/Å.
-/// - With MP2, the forces are central finite differences of the energy
+/// - With MP2 or the coupled-cluster method, the forces are central finite
+///   differences of the energy
 ///   ([`Forces::FiniteDifference`]), because the crate has no analytic
 ///   gradient of the MP2 energy. One call costs 6N + 1 calculations of the
 ///   energy for N atoms.
@@ -174,7 +177,7 @@ enum Mode {
 #[derive(Debug, Clone)]
 pub struct HartreeFockPotential {
     system: System,
-    /// The options of each calculation, without the MP2 setting. `mode`
+    /// The options of each calculation, without the correlation method. `mode`
     /// has it.
     options: HfOptions,
     mode: Mode,
@@ -199,8 +202,9 @@ impl HartreeFockPotential {
     /// the first call, and [`last`](Self::last) returns it until the first
     /// call.
     ///
-    /// The forces are analytic if the options do not ask for MP2, and
-    /// finite differences if they do ([`forces`](Self::forces)).
+    /// The forces are analytic if the options do not ask for a correlation
+    /// method, and finite differences if they do
+    /// ([`forces`](Self::forces)).
     ///
     /// # Errors
     ///
@@ -217,7 +221,8 @@ impl HartreeFockPotential {
 
     /// Makes the potential of `system` with `options` and the forces by
     /// finite differences ([`Forces::FiniteDifference`]), with or without
-    /// MP2. It is the same as [`new`](Self::new) in all other respects.
+    /// a correlation method. It is the same as [`new`](Self::new) in all
+    /// other respects.
     ///
     /// # Errors
     ///
@@ -232,7 +237,7 @@ impl HartreeFockPotential {
     }
 
     /// Makes the potential of `system` with the settings of `options`
-    /// other than MP2, and with `mode`.
+    /// other than the correlation method, and with `mode`.
     fn with_mode(
         system: System,
         options: &HfOptions,
@@ -263,8 +268,8 @@ impl HartreeFockPotential {
         }
     }
 
-    /// Returns the calculation of `system` with the options and the MP2
-    /// setting of the potential.
+    /// Returns the calculation of `system` with the options and the
+    /// correlation method of the potential.
     ///
     /// # Errors
     ///

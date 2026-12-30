@@ -8,18 +8,21 @@
 //! amplitude. The amplitudes are the solution of nonlinear equations,
 //! which an iteration solves.
 
+mod closed_shell;
+mod closed_shell_triples;
 mod spin_orbital;
-mod triples;
+mod spin_orbital_triples;
 
 use thiserror::Error;
 
 use crate::correlation::Core;
 use crate::diis::Diis;
-use crate::integrals::{Integrals, Repulsion};
+use crate::integrals::Integrals;
 use crate::mp2::Correlated;
 use crate::scf::{HartreeFock, Method, Spin};
 use crate::tensor::Tensor;
-use spin_orbital::{Amplitudes, Antisymmetrised, Denominators, SpinOrbitals};
+use closed_shell::ClosedShellEquations;
+use spin_orbital::{SpinOrbitalEquations, SpinOrbitals};
 
 /// The number of sets of amplitudes that the iteration keeps for DIIS.
 const DIIS_VECTORS: usize = 8;
@@ -128,6 +131,78 @@ pub struct CcNotConverged {
     pub last: CoupledCluster,
 }
 
+/// The cluster amplitudes over one set of occupied orbitals and one set of
+/// empty orbitals.
+#[derive(Debug, Clone)]
+pub(crate) struct Amplitudes {
+    /// The singles amplitudes, with the indices `ia`: the weight of the
+    /// excitation of an electron from `i` to `a`.
+    pub(crate) singles: Tensor,
+    /// The doubles amplitudes, with the indices `ijab`: the weight of the
+    /// excitation of two electrons from `i` and `j` to `a` and `b`.
+    pub(crate) doubles: Tensor,
+}
+
+/// The energy denominators of the amplitudes.
+pub(crate) struct Denominators {
+    /// `εi − εa`.
+    pub(crate) singles: Tensor,
+    /// `εi + εj − εa − εb`.
+    pub(crate) doubles: Tensor,
+}
+
+impl Denominators {
+    /// Returns the denominators for the energies of the occupied and of
+    /// the empty orbitals.
+    pub(crate) fn new(occupied: &[f64], empty: &[f64]) -> Denominators {
+        let singles: Vec<f64> = occupied
+            .iter()
+            .flat_map(|i| empty.iter().map(move |a| i - a))
+            .collect();
+        let doubles = occupied
+            .iter()
+            .flat_map(|i| occupied.iter().map(move |j| i + j))
+            .flat_map(|ij| {
+                empty
+                    .iter()
+                    .flat_map(move |a| empty.iter().map(move |b| ij - a - b))
+            })
+            .collect();
+        let (o, v) = (occupied.len(), empty.len());
+        Denominators {
+            singles: Tensor::new(&[o, v], singles),
+            doubles: Tensor::new(&[o, o, v, v], doubles),
+        }
+    }
+}
+
+/// One form of the CCSD equations, with the integrals of one result.
+///
+/// The crate has two forms. The closed-shell form is over the orbitals of
+/// a restricted result. The spin-orbital form is over each orbital with
+/// each spin, for an unrestricted result.
+pub(crate) trait Equations {
+    /// Returns the energy denominators of the amplitudes.
+    fn denominators(&self) -> &Denominators;
+
+    /// Returns the amplitudes of first-order perturbation theory: no
+    /// singles, and the doubles of MP2. Their [`energy`](Self::energy) is
+    /// the MP2 correlation energy.
+    fn first_order(&self) -> Amplitudes;
+
+    /// Returns the correlation energy of `amplitudes`, in hartree.
+    fn energy(&self, amplitudes: &Amplitudes) -> f64;
+
+    /// Returns the amplitudes of the next iteration: the right-hand sides
+    /// of the CCSD equations for `amplitudes`, divided by the energy
+    /// denominators.
+    fn next(&self, amplitudes: &Amplitudes) -> Amplitudes;
+
+    /// Returns the energy of the perturbative triples correction for the
+    /// converged `amplitudes`, in hartree.
+    fn triples(&self, amplitudes: &Amplitudes) -> f64;
+}
+
 /// Returns the values of the singles and then of the doubles amplitudes.
 fn flat(amplitudes: Amplitudes) -> Vec<f64> {
     let mut values = amplitudes.singles.into_values();
@@ -139,7 +214,6 @@ impl<I: Integrals> HartreeFock<I> {
     /// Returns the coupled-cluster correlation energy: that of CCSD, and
     /// the perturbative triples correction if `options` ask for it.
     ///
-    /// The method is for the restricted and for the unrestricted result.
     /// This calculates the two-electron integrals again, because the
     /// result of the SCF does not keep them. To calculate them once, set
     /// [`HfOptions::correlation`](crate::HfOptions::correlation).
@@ -148,10 +222,15 @@ impl<I: Integrals> HartreeFock<I> {
     ///
     /// # Cost
     ///
-    /// The calculation uses spin orbitals: each orbital with each spin.
-    /// With O occupied and V empty spin orbitals, it keeps several tensors
-    /// of V⁴ numbers. Each iteration takes a time proportional to O²V⁴,
-    /// and the triples correction a time proportional to O³V⁴. The method
+    /// With O correlated occupied orbitals and V empty orbitals, each
+    /// iteration takes a time proportional to O²V⁴, and the triples
+    /// correction a time proportional to O³V⁴. The calculation keeps the
+    /// integrals over four empty orbitals: V⁴ numbers.
+    ///
+    /// A restricted result uses the closed-shell form of the equations,
+    /// over orbitals. An unrestricted result uses the spin-orbital form,
+    /// over each orbital with each spin. O and V are then twice as large,
+    /// and the calculation keeps several tensors of V⁴ numbers. This form
     /// is practical for about 50 basis functions.
     ///
     /// ```
@@ -191,11 +270,8 @@ impl<I: Integrals> HartreeFock<I> {
         options: &CcOptions,
     ) -> Result<CoupledCluster, CcNotConverged> {
         let frozen = options.core.frozen(self);
-        let orbitals = SpinOrbitals {
-            alpha: Correlated::new(self.orbitals(Spin::Alpha), frozen),
-            beta: Correlated::new(self.orbitals(Spin::Beta), frozen),
-            restricted: self.method() == Method::Restricted,
-        };
+        let alpha = Correlated::new(self.orbitals(Spin::Alpha), frozen);
+        let beta = Correlated::new(self.orbitals(Spin::Beta), frozen);
         let none = CoupledCluster {
             mp2: 0.0,
             ccsd: 0.0,
@@ -204,34 +280,42 @@ impl<I: Integrals> HartreeFock<I> {
             rounds: 0,
             frozen,
         };
-        if orbitals.occupied() == 0 || orbitals.empty() == 0 {
+        let occupied = alpha.occupied.len() + beta.occupied.len();
+        let empty = alpha.empty.len() + beta.empty.len();
+        if occupied == 0 || empty == 0 {
             // No excitation exists, so the correlation energy is zero.
             return Ok(none);
         }
-        solve(&orbitals, repulsion, options, none)
+        match self.method() {
+            Method::Restricted => {
+                solve(&ClosedShellEquations::new(&alpha, repulsion), options, none)
+            }
+            Method::Unrestricted => solve(
+                &SpinOrbitalEquations::new(&SpinOrbitals { alpha, beta }, repulsion),
+                options,
+                none,
+            ),
+        }
     }
 }
 
-/// Solves the CCSD equations over `orbitals` and returns the energies.
-/// `none` is the result with no correlation energy.
+/// Solves the CCSD `equations` and returns the energies. `none` is the
+/// result with no correlation energy.
 fn solve(
-    orbitals: &SpinOrbitals,
-    repulsion: &impl Repulsion,
+    equations: &impl Equations,
     options: &CcOptions,
     none: CoupledCluster,
 ) -> Result<CoupledCluster, CcNotConverged> {
     let limits = options.limits;
-    let integrals = Antisymmetrised::new(orbitals, repulsion);
-    let (occupied, empty) = (orbitals.occupied_energies(), orbitals.empty_energies());
-    let denominators = Denominators::new(&occupied, &empty);
+    let denominators = equations.denominators();
     let shapes = (
         denominators.singles.shape().to_vec(),
         denominators.doubles.shape().to_vec(),
     );
     let singles_length = denominators.singles.values().len();
 
-    let start = Amplitudes::first_order(&integrals, &denominators);
-    let mp2 = start.energy(&integrals);
+    let start = equations.first_order();
+    let mp2 = equations.energy(&start);
     let mut diis = Diis::new(DIIS_VECTORS);
     let mut amplitudes = start;
     let mut energy = mp2;
@@ -239,7 +323,7 @@ fn solve(
     let mut rounds = 0;
     while !converged && rounds < limits.rounds {
         rounds += 1;
-        let next = amplitudes.next(&integrals, &denominators);
+        let next = equations.next(&amplitudes);
         let (old, new) = (flat(amplitudes), flat(next));
         let change: Vec<f64> = new.iter().zip(&old).map(|(new, old)| new - old).collect();
         let length = change.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -250,17 +334,20 @@ fn solve(
             doubles: Tensor::new(&shapes.1, doubles),
         };
         let last = energy;
-        energy = amplitudes.energy(&integrals);
+        energy = equations.energy(&amplitudes);
         converged = (energy - last).abs() < limits.energy && length < limits.residual;
     }
 
-    let electrons = occupied.len() as f64;
+    // The number of occupied orbitals of the equations. The singles of the
+    // closed-shell form are those of one spin, and its orbitals hold two
+    // electrons each, so the ratio is the same in the two forms.
+    let occupied = shapes.0[0] as f64;
     let singles = &amplitudes.singles;
     let found = CoupledCluster {
         mp2,
         ccsd: energy,
         triples: None,
-        t1_diagnostic: (singles.dot(singles) / electrons).sqrt(),
+        t1_diagnostic: (singles.dot(singles) / occupied).sqrt(),
         rounds,
         ..none
     };
@@ -269,12 +356,7 @@ fn solve(
     }
     let triples = match options.triples {
         Triples::None => None,
-        Triples::Perturbative => Some(triples::correction(
-            &amplitudes,
-            &integrals,
-            &occupied,
-            &empty,
-        )),
+        Triples::Perturbative => Some(equations.triples(&amplitudes)),
     };
     Ok(CoupledCluster { triples, ..found })
 }

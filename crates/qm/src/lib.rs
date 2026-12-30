@@ -4,11 +4,12 @@
 //! [`System`]: the positions of the nuclei, the number of electrons and the
 //! spin multiplicity. The method uses no parameters fitted to molecules.
 //! [`HfOptions`] selects how to calculate: the basis set, the method, the
-//! MP2 correlation energy and the convergence limits. The default is the
+//! correlation method and the convergence limits. The default is the
 //! STO-3G minimal basis set.
 //!
 //! The result is a [`Calculated`]. [`Calculated::energy`] is the total
-//! energy, with the MP2 correlation energy if the options ask for it. Its
+//! energy, with the correlation energy if the options ask for a
+//! correlation method. Its
 //! [`HartreeFock`] has the orbitals. Their methods return Mulliken charges,
 //! the dipole moment and the electrostatic potential. A calculation that
 //! does not converge returns [`CalculationError::NotConverged`], so each
@@ -130,9 +131,9 @@
 //! `mm-sim`: the Hartree–Fock energy in kcal/mol and the forces in
 //! kcal/mol/Å. `mm-sim` can then minimise the energy or run molecular
 //! dynamics with it. The forces are the analytic gradient. If the options
-//! ask for MP2, the forces are finite differences of the energy, which
-//! take 6N + 1 calculations of the energy for N atoms. That is practical
-//! only for molecules of a few atoms, in a small basis set.
+//! ask for a correlation method, the forces are finite differences of the
+//! energy, which take 6N + 1 calculations of the energy for N atoms. That
+//! is practical only for molecules of a few atoms, in a small basis set.
 //!
 //! # Density and orbitals
 //!
@@ -153,6 +154,22 @@
 //! [`Mp2`] also gives the parts of the energy from electrons of the same
 //! spin and of opposite spins, and the energy of SCS-MP2.
 //!
+//! [`Correlation::CoupledCluster`] selects the coupled-cluster method with
+//! single and double excitations (CCSD). With [`Triples::Perturbative`] it
+//! adds the perturbative triples correction, which gives CCSD(T).
+//! [`HartreeFock::coupled_cluster`] calculates it for an existing result.
+//! CCSD(T) is the usual reference method for the energy of a molecule that
+//! one Hartree–Fock wave function describes well. [`CoupledCluster`] has
+//! the energies and the T1 diagnostic, which shows if this condition
+//! holds. An iteration solves the CCSD equations. If it does not converge,
+//! the calculation returns [`CalculationError::ClusterNotConverged`].
+//!
+//! A restricted result uses the closed-shell form of the equations. With
+//! the frozen core, CCSD(T) of benzene in cc-pVDZ (114 basis functions)
+//! takes about 8 seconds on 18 processors. An unrestricted result uses the
+//! spin-orbital form, which takes much more time and 16 times the memory.
+//! It is practical for about 50 basis functions.
+//!
 //! # Parts that you can replace
 //!
 //! Each of these parts is a trait:
@@ -172,7 +189,9 @@
 //! The energy agrees with other programs to about nine decimal places for
 //! the same method and basis set. It is not an accurate energy of the
 //! molecule: the basis sets are small, and Hartree–Fock does not include
-//! electron correlation. MP2 adds an approximate correlation energy.
+//! electron correlation. MP2 adds an approximate correlation energy, and
+//! CCSD(T) adds a more accurate one. The energies of MP2, CCSD and the
+//! triples correction agree with PySCF within 10⁻⁷ hartree.
 //! Energy differences between conformations of one molecule are
 //! approximate. Charges and dipole moments are moderately accurate.
 //!
@@ -188,11 +207,18 @@
 //! - The integrals over spherical functions are calculated over the
 //!   Cartesian functions and then transformed. A spherical basis set
 //!   therefore takes the time and memory of its Cartesian form.
-//! - The only correlation method is MP2. Its time increases as the fifth
-//!   power of the size of the molecule.
-//! - The crate has no analytic gradient of the MP2 energy, and no second
-//!   derivatives of any energy. The forces of `HartreeFockPotential` with
-//!   MP2 are finite differences.
+//! - The time of MP2 increases as the fifth power of the size of the
+//!   molecule, that of CCSD as the sixth power and that of the triples
+//!   correction as the seventh power.
+//! - The coupled-cluster method keeps the integrals over four empty
+//!   orbitals in memory: V⁴ numbers for V empty orbitals. This is 600 MB
+//!   for benzene in cc-pVDZ.
+//! - The coupled-cluster method for an unrestricted result does not use
+//!   the zeros of the spin-orbital tensors.
+//! - The crate has no analytic gradient of a correlation energy, and no
+//!   second derivatives of any energy. The forces of
+//!   `HartreeFockPotential` with a correlation method are finite
+//!   differences.
 
 mod basis;
 mod calculation;

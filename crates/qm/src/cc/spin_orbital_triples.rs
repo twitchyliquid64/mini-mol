@@ -1,4 +1,5 @@
-//! The perturbative triples correction, the (T) of CCSD(T).
+//! The perturbative triples correction, the (T) of CCSD(T), over spin
+//! orbitals.
 //!
 //! CCSD has no amplitudes for the excitation of three electrons. The
 //! correction estimates their energy by perturbation theory from the
@@ -13,7 +14,8 @@ use std::thread;
 use faer::linalg::matmul::matmul;
 use faer::{Accum, MatMut, MatRef, Par};
 
-use crate::cc::spin_orbital::{Amplitudes, Antisymmetrised};
+use crate::cc::Amplitudes;
+use crate::cc::spin_orbital::Antisymmetrised;
 use crate::tensor::threads;
 
 /// The tensors that the correction reads, and the orbital energies.

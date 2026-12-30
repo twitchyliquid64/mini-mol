@@ -146,6 +146,19 @@ unless another version is given.
   energy and its same-spin and opposite-spin parts within 10⁻⁷ hartree,
   for 23 closed-shell and 11 open-shell molecules in STO-3G, 6-31G* and
   cc-pVDZ.
+- **CCSD and CCSD(T)** (2026-12-30). `crates/qm/tests/ccsd.rs`, against
+  PySCF 2.15.0 `cc.CCSD` and `ccsd_t` with all electrons and with the
+  frozen core: the MP2 and CCSD correlation energies and the energy of
+  the triples correction within 10⁻⁷ hartree. A singlet uses `cc.RCCSD`
+  and the closed-shell form of the equations. Every other multiplicity
+  uses `cc.UCCSD` and the spin-orbital form. The tests have all 23
+  closed-shell and 11 open-shell molecules in STO-3G. In 6-31G* and
+  cc-pVDZ they have the singlets with at most 70 basis functions and the
+  other molecules with at most 24: 30 molecules in 6-31G* and 26 in
+  cc-pVDZ. The others are left out for the time only. For benzene in
+  cc-pVDZ with the frozen core (114 basis functions, not in the tests),
+  the three energies agree with PySCF within 2 × 10⁻⁷ hartree with the
+  default limits of the SCF.
 - **Unrestricted Hartree–Fock** (2026-12-15, `b315980`).
   `crates/qm/tests/unrestricted.rs`, against PySCF 2.15.0 `UHF` with the
   lower energy of its `1e` and `minao` starts: 11 open-shell molecules

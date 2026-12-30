@@ -261,9 +261,16 @@ The sections "Known limits" of `docs/plans/inorganic-reactions.md` and
 
 The done plans in `docs/plans/` have the measurements.
 
-- No analytic gradient of MP2, and no second derivatives. The finite
-  differences of MP2 start one set of integral threads for each moved
-  nucleus.
+- No analytic gradient of MP2 or of the coupled-cluster energy, and no
+  second derivatives. The finite differences of a correlation method
+  start one set of integral threads for each moved nucleus.
+- The coupled-cluster method of an unrestricted result uses dense
+  tensors over spin orbitals, so it is practical for about 50 basis
+  functions. Tensors for each combination of spins would take 16 times
+  less memory.
+- The coupled-cluster method keeps the integrals over four empty
+  orbitals, V⁴ numbers, without their symmetry. It is not in the demo
+  page or in the JavaScript API.
 - No ROHF and no broken-symmetry singlet. A singlet biradical gets the
   restricted method. The SCF can find an excited state if no candidate
   start leads to the ground state.
