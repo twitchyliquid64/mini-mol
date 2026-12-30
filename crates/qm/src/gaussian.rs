@@ -3,7 +3,7 @@
 use std::f64::consts::PI;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::thread;
 
 use mm_core::AtomId;
@@ -953,8 +953,9 @@ impl Repulsion for StoredRepulsion {
     /// Transforms the stored integrals one orbital of the first set at a
     /// time. For each orbital `p`, the first step gives `(pν|λσ)` for each
     /// Cartesian function `ν` and each pair `λσ`. The second step gives
-    /// `(pq|λσ)`. The last steps give `(pq|rs)`. The extra memory is about
-    /// N³/2 numbers for N Cartesian functions.
+    /// `(pq|λσ)`. The last steps give `(pq|rs)`. The orbitals of the first
+    /// set run in parallel on the available processors. The extra memory
+    /// of each thread is about N³/2 numbers for N Cartesian functions.
     fn in_orbitals(&self, sets: [&[Vec<f64>]; 4]) -> OrbitalIntegrals {
         let [first, second, third, fourth] = sets.map(|set| {
             set.iter()
@@ -964,12 +965,24 @@ impl Repulsion for StoredRepulsion {
         let sizes = [first.len(), second.len(), third.len(), fourth.len()];
         let count = self.pairs.len();
         let side = self.side;
-        let mut values = Vec::with_capacity(sizes.iter().product());
-        // Row ν of `quarter` is (pν|λσ) for each pair λσ.
-        let mut quarter = vec![0.0; side * count];
-        let mut pair = vec![0.0; count];
-        let mut full = Matrix::zeros(side);
-        for p in &first {
+        // The number of integrals of one orbital of the first set.
+        let block = sizes[1] * sizes[2] * sizes[3];
+        let mut values = vec![0.0; sizes[0] * block];
+        if values.is_empty() {
+            return OrbitalIntegrals::new(sizes, values).expect("no orbitals have no integrals");
+        }
+        let work = || OrbitalWork {
+            quarter: vec![0.0; side * count],
+            pair: vec![0.0; count],
+            full: Matrix::zeros(side),
+        };
+        // Writes the integrals `(pq|rs)` of the orbital `p` to `out`.
+        let transform = |p: &[f64], out: &mut [f64], work: &mut OrbitalWork| {
+            let OrbitalWork {
+                quarter,
+                pair,
+                full,
+            } = work;
             quarter.fill(0.0);
             let quartets = self.pairs.iter().enumerate().flat_map(|(one, ab)| {
                 self.pairs[..=one]
@@ -994,7 +1007,7 @@ impl Repulsion for StoredRepulsion {
                     }
                 }
             }
-            for q in &second {
+            for (q, out) in second.iter().zip(out.chunks_exact_mut(sizes[2] * sizes[3])) {
                 pair.fill(0.0);
                 for (&weight, row) in q.iter().zip(quarter.chunks_exact(count)) {
                     if weight == 0.0 {
@@ -1004,11 +1017,11 @@ impl Repulsion for StoredRepulsion {
                         *sum += weight * value;
                     }
                 }
-                for (&(l, s), &value) in self.pairs.iter().zip(&pair) {
+                for (&(l, s), &value) in self.pairs.iter().zip(pair.iter()) {
                     full[(l, s)] = value;
                     full[(s, l)] = value;
                 }
-                for r in &third {
+                for (r, out) in third.iter().zip(out.chunks_exact_mut(sizes[3])) {
                     // `full` is symmetric, so row λ times r is (pq|rσ) for
                     // each σ.
                     let half: Vec<f64> = full
@@ -1016,16 +1029,55 @@ impl Repulsion for StoredRepulsion {
                         .chunks_exact(side)
                         .map(|row| row.iter().zip(r).map(|(x, y)| x * y).sum())
                         .collect();
-                    values.extend(
-                        fourth
-                            .iter()
-                            .map(|s| half.iter().zip(s).map(|(x, y)| x * y).sum::<f64>()),
-                    );
+                    for (s, value) in fourth.iter().zip(out) {
+                        *value = half.iter().zip(s).map(|(x, y)| x * y).sum();
+                    }
                 }
             }
+        };
+
+        let threads = thread::available_parallelism()
+            .map_or(1, NonZeroUsize::get)
+            .min(first.len());
+        // Each orbital of the first set, and the part of `values` for its
+        // integrals.
+        let mut parts = first.iter().zip(values.chunks_exact_mut(block));
+        if threads <= 1 {
+            // Some targets, such as WebAssembly, cannot start a thread.
+            let mut work = work();
+            for (p, out) in parts {
+                transform(p, out, &mut work);
+            }
+        } else {
+            // Each thread takes the next orbital that no thread has taken.
+            let parts = Mutex::new(&mut parts);
+            thread::scope(|scope| {
+                for _ in 0..threads {
+                    scope.spawn(|| {
+                        let mut work = work();
+                        loop {
+                            let next = parts.lock().expect("no thread panics with the lock").next();
+                            let Some((p, out)) = next else {
+                                break;
+                            };
+                            transform(p, out, &mut work);
+                        }
+                    });
+                }
+            });
         }
         OrbitalIntegrals::new(sizes, values).expect("there is one value for each four orbitals")
     }
+}
+
+/// The memory of one thread of [`StoredRepulsion::in_orbitals`].
+struct OrbitalWork {
+    /// Row ν is `(pν|λσ)` for each pair λσ.
+    quarter: Vec<f64>,
+    /// `(pq|λσ)` for each pair λσ.
+    pair: Vec<f64>,
+    /// `(pq|λσ)` for each λ and σ.
+    full: Matrix,
 }
 
 #[cfg(test)]
