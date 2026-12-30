@@ -10,8 +10,9 @@ use std::collections::HashMap;
 
 use mm_draw::Rgb;
 use mm_qm::{
-    Calculated, CalculationError, Core, E_ANGSTROM_IN_DEBYE, HARTREE_IN_KCAL_PER_MOL, HartreeFock,
-    HfOptions, IncludedBasis, Integrals, Method, MethodChoice, Multiplicity, Spin, System,
+    Calculated, CalculationError, Core, Correlation, E_ANGSTROM_IN_DEBYE, HARTREE_IN_KCAL_PER_MOL,
+    HartreeFock, HfOptions, IncludedBasis, Integrals, Method, MethodChoice, Multiplicity, Spin,
+    System,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -107,11 +108,11 @@ impl Field {
 /// Returns the MP2 setting with the code `code`: 0 for no MP2, 1 for MP2
 /// with the frozen core, and 2 for MP2 with all electrons. Returns `None`
 /// for any other code.
-pub fn mp2_from_code(code: u32) -> Option<Option<Core>> {
+pub fn mp2_from_code(code: u32) -> Option<Correlation> {
     match code {
-        0 => Some(None),
-        1 => Some(Some(Core::Frozen)),
-        2 => Some(Some(Core::All)),
+        0 => Some(Correlation::None),
+        1 => Some(Correlation::Mp2(Core::Frozen)),
+        2 => Some(Correlation::Mp2(Core::All)),
         _ => None,
     }
 }
@@ -229,9 +230,9 @@ impl Calculation {
         let total = calculated.energy();
         let Calculated {
             hartree_fock: found,
-            mp2,
+            correlation,
         } = calculated;
-        let mp2 = mp2.map_or(Json::Null, |mp2| {
+        let mp2 = correlation.mp2().map_or(Json::Null, |mp2| {
             Json::object([
                 ("energy", total.into()),
                 ("correlation", mp2.correlation.into()),
@@ -813,7 +814,7 @@ mod tests {
         let (_, plain) = Calculation::start("O water", None, HfOptions::default()).unwrap();
         assert_eq!(member(&plain, "mp2"), &Json::Null);
         let options = HfOptions {
-            mp2: Some(Core::Frozen),
+            correlation: Correlation::Mp2(Core::Frozen),
             ..HfOptions::default()
         };
         let (_, report) = Calculation::start("O water", None, options.clone()).unwrap();
@@ -831,9 +832,9 @@ mod tests {
 
     #[test]
     fn the_codes_of_the_mp2_settings() {
-        assert_eq!(mp2_from_code(0), Some(None));
-        assert_eq!(mp2_from_code(1), Some(Some(Core::Frozen)));
-        assert_eq!(mp2_from_code(2), Some(Some(Core::All)));
+        assert_eq!(mp2_from_code(0), Some(Correlation::None));
+        assert_eq!(mp2_from_code(1), Some(Correlation::Mp2(Core::Frozen)));
+        assert_eq!(mp2_from_code(2), Some(Correlation::Mp2(Core::All)));
         assert_eq!(mp2_from_code(3), None);
     }
 

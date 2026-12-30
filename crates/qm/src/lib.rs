@@ -146,7 +146,7 @@
 //!
 //! # Correlation
 //!
-//! [`HfOptions::mp2`] adds the correlation energy of second-order
+//! [`Correlation::Mp2`] in [`HfOptions::correlation`] adds the correlation energy of second-order
 //! Møller–Plesset perturbation theory (MP2), for the restricted and the
 //! unrestricted method. [`HartreeFock::mp2`] calculates it for an existing
 //! result. [`Core::Frozen`] leaves the core electrons out.
@@ -196,6 +196,7 @@
 
 mod basis;
 mod calculation;
+mod correlation;
 mod cube;
 mod gaussian;
 mod integrals;
@@ -215,11 +216,12 @@ pub use basis::{
     InvalidTable, Primitive, Shell, Sto3g,
 };
 pub use calculation::{Basis, Calculated, Calculation, CalculationError, HfOptions, calculate};
+pub use correlation::{Core, Correlation, CorrelationEnergy};
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};
 pub use integrals::{GradientIntegrals, Integrals, OrbitalIntegrals, Repulsion};
 pub use matrix::Matrix;
-pub use mp2::{Core, Mp2};
+pub use mp2::Mp2;
 #[cfg(feature = "sim")]
 pub use potential::{FailureReason, Forces, HartreeFockPotential, PotentialFailure};
 pub use scf::{

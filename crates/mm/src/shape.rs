@@ -12,8 +12,8 @@ use mm_draw::{ModelStyle, Paint, Rgb};
 use mm_parse::ccd::{self, CoordinateSet};
 use mm_parse::molfile;
 use mm_qm::{
-    Calculated, CalculationError, Core, E_ANGSTROM_IN_DEBYE, HfOptions, IncludedBasis, Method,
-    MethodChoice, Multiplicity, Spin, System, calculate, write_cube,
+    Calculated, CalculationError, Core, Correlation, E_ANGSTROM_IN_DEBYE, HfOptions, IncludedBasis,
+    Method, MethodChoice, Multiplicity, Spin, System, calculate, write_cube,
 };
 use mm_sim::{PointCharges, Uff};
 use mm_space::{
@@ -512,7 +512,9 @@ fn describe(
         let options = HfOptions {
             basis: quantum.basis.into(),
             method: quantum.method,
-            mp2: quantum.mp2.map(Core::from),
+            correlation: quantum
+                .mp2
+                .map_or(Correlation::None, |core| Correlation::Mp2(core.into())),
             ..HfOptions::default()
         };
         let found = System::new(all_atom)
@@ -535,13 +537,13 @@ fn describe(
                 let total = calculated.energy();
                 let Calculated {
                     hartree_fock: found,
-                    mp2,
+                    correlation,
                 } = calculated;
                 out += &format!(
                     "  energy    {:.6} hartree after {} rounds{settled}\n",
                     found.energy, found.rounds
                 );
-                if let Some(mp2) = mp2 {
+                if let Some(mp2) = correlation.mp2() {
                     let frozen = match mp2.frozen {
                         0 => "all electrons".to_owned(),
                         1 => "1 core orbital frozen".to_owned(),

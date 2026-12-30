@@ -3,8 +3,9 @@
 
 use mm_core::{Atom, Element, Hydrogens, Molecule, MoleculeBuilder};
 use mm_qm::{
-    CalculationError, Core, FailureReason, Forces, HARTREE_IN_KCAL_PER_MOL, HartreeFockPotential,
-    HfOptions, MethodChoice, NotComputed, PotentialFailure, System, calculate,
+    CalculationError, Core, Correlation, FailureReason, Forces, HARTREE_IN_KCAL_PER_MOL,
+    HartreeFockPotential, HfOptions, MethodChoice, NotComputed, PotentialFailure, System,
+    calculate,
 };
 use mm_sim::{Dynamics, Integrator, Limits, Potential, VelocityVerlet, minimise};
 use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
@@ -262,7 +263,7 @@ fn the_forces_are_analytic_without_mp2_and_finite_differences_with_mp2() {
         HartreeFockPotential::with_finite_differences(system_of_water(), &options).unwrap();
     assert_eq!(differences.forces(), Forces::FiniteDifference);
     let mp2 = HfOptions {
-        mp2: Some(Core::Frozen),
+        correlation: Correlation::Mp2(Core::Frozen),
         ..HfOptions::default()
     };
     let correlated = HartreeFockPotential::new(system_of_water(), &mp2).unwrap();
@@ -304,13 +305,13 @@ fn the_forces_with_mp2_are_the_slope_of_the_energy_with_mp2() {
     let all_atom = AllAtom::new(Conformer::new(&hydrogen, &start).unwrap()).unwrap();
     let system = System::new(all_atom).unwrap();
     let options = HfOptions {
-        mp2: Some(Core::All),
+        correlation: Correlation::Mp2(Core::All),
         ..HfOptions::default()
     };
     let mut potential = HartreeFockPotential::new(system.clone(), &options).unwrap();
     let (energy, forces) = energy_and_forces(&mut potential, start.as_slice()).unwrap();
     let found = calculate(system, &options).unwrap();
-    assert!(found.mp2.is_some());
+    assert!(found.correlation.mp2().is_some());
     assert!((energy - found.energy() * HARTREE_IN_KCAL_PER_MOL).abs() < 1e-5);
 
     // The energy difference between two bond lengths 2 × 10⁻⁴ Å apart.

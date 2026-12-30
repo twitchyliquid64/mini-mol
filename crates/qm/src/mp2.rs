@@ -7,23 +7,9 @@
 //! It uses the orbitals and the orbital energies of the Hartree–Fock
 //! calculation, and needs no iteration.
 
-use mm_core::Element;
-
+use crate::correlation::Core;
 use crate::integrals::{Integrals, OrbitalIntegrals, Repulsion};
 use crate::scf::{HartreeFock, Method, Orbitals, Spin};
-
-/// The occupied orbitals that MP2 correlates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Core {
-    /// Correlate the electrons of all occupied orbitals.
-    All,
-    /// Do not correlate the electrons of the lowest occupied orbitals: one
-    /// orbital for each atom from lithium to neon, five from sodium to
-    /// argon, and the orbitals of the previous noble gas for a heavier
-    /// atom. These core electrons change little when atoms make bonds, and
-    /// basis sets such as cc-pVDZ have no functions to correlate them.
-    Frozen,
-}
 
 /// The result of [`HartreeFock::mp2`].
 ///
@@ -51,20 +37,6 @@ impl Mp2 {
     /// the same-spin part, in hartree.
     pub fn scaled(&self) -> f64 {
         1.2 * self.opposite_spin + self.same_spin / 3.0
-    }
-}
-
-/// Returns the number of core orbitals of an atom of `element`: the
-/// occupied orbitals of the previous noble gas.
-fn core_orbitals(element: Element) -> usize {
-    match element.atomic_number() {
-        0..=2 => 0,
-        3..=10 => 1,
-        11..=18 => 5,
-        19..=36 => 9,
-        37..=54 => 18,
-        55..=86 => 27,
-        _ => 43,
     }
 }
 
@@ -150,8 +122,8 @@ impl<I: Integrals> HartreeFock<I> {
     ///
     /// This calculates the two-electron integrals again, because the
     /// result of the SCF does not keep them. To calculate them once, set
-    /// [`HfOptions::mp2`](crate::HfOptions::mp2) or call
-    /// [`Calculation::with_mp2`](crate::Calculation::with_mp2).
+    /// [`HfOptions::correlation`](crate::HfOptions::correlation) or call
+    /// [`Calculation::with_correlation`](crate::Calculation::with_correlation).
     ///
     /// The orbitals must be converged. For the result in
     /// [`CalculationError::NotConverged`](crate::CalculationError::NotConverged),
@@ -187,16 +159,7 @@ impl<I: Integrals> HartreeFock<I> {
     /// the two-electron integrals `repulsion`. The caller must calculate
     /// `repulsion` from [`integrals`](HartreeFock::integrals).
     pub(crate) fn mp2_with(&self, repulsion: &I::Repulsion, core: Core) -> Mp2 {
-        let frozen = match core {
-            Core::All => 0,
-            Core::Frozen => self
-                .system()
-                .elements()
-                .iter()
-                .map(|&element| core_orbitals(element))
-                .sum::<usize>()
-                .min(self.orbitals(Spin::Beta).occupied),
-        };
+        let frozen = core.frozen(self);
         let (same_spin, opposite_spin) = match self.method() {
             Method::Restricted => {
                 let both = Correlated::new(self.orbitals(Spin::Alpha), frozen);

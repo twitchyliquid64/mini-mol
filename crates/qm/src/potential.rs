@@ -10,7 +10,7 @@ use mm_space::{Point3, Vec3};
 use thiserror::Error;
 
 use crate::calculation::{Calculation, CalculationError, HfOptions};
-use crate::mp2::Core;
+use crate::correlation::Correlation;
 use crate::scf::{HartreeFock, NotComputed};
 use crate::system::System;
 use crate::{BOHR_IN_ANGSTROM, HARTREE_IN_KCAL_PER_MOL};
@@ -81,14 +81,13 @@ pub enum Forces {
 
 /// How a potential calculates the forces, with the energy that each method
 /// can differentiate. The analytic gradient is that of the Hartree–Fock
-/// energy only, so only the finite differences have an MP2 setting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// energy only, so only the finite differences have a correlation method.
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Mode {
     Analytic,
     FiniteDifference {
-        /// The electrons for the MP2 correlation energy, or `None` for no
-        /// MP2.
-        mp2: Option<Core>,
+        /// The correlation method of the energy.
+        correlation: Correlation,
     },
 }
 
@@ -197,9 +196,9 @@ impl HartreeFockPotential {
     /// of `system` fails, for example with [`NotComputed::NoBasis`] if the
     /// basis set does not cover an element.
     pub fn new(system: System, options: &HfOptions) -> Result<Self, CalculationError> {
-        let mode = match options.mp2 {
-            None => Mode::Analytic,
-            Some(core) => Mode::FiniteDifference { mp2: Some(core) },
+        let mode = match options.correlation {
+            Correlation::None => Mode::Analytic,
+            correlation => Mode::FiniteDifference { correlation },
         };
         Self::with_mode(system, options, mode)
     }
@@ -216,7 +215,8 @@ impl HartreeFockPotential {
         system: System,
         options: &HfOptions,
     ) -> Result<Self, CalculationError> {
-        Self::with_mode(system, options, Mode::FiniteDifference { mp2: options.mp2 })
+        let correlation = options.correlation;
+        Self::with_mode(system, options, Mode::FiniteDifference { correlation })
     }
 
     /// Makes the potential of `system` with the settings of `options`
@@ -229,7 +229,7 @@ impl HartreeFockPotential {
         let mut potential = HartreeFockPotential {
             system,
             options: HfOptions {
-                mp2: None,
+                correlation: Correlation::None,
                 ..options.clone()
             },
             mode,
@@ -261,8 +261,8 @@ impl HartreeFockPotential {
     fn calculation(&self, system: System) -> Result<Calculation, NotComputed> {
         let calculation = Calculation::new(system, &self.options)?;
         Ok(match self.mode {
-            Mode::FiniteDifference { mp2: Some(core) } => calculation.with_mp2(core),
-            Mode::Analytic | Mode::FiniteDifference { mp2: None } => calculation,
+            Mode::FiniteDifference { correlation } => calculation.with_correlation(correlation),
+            Mode::Analytic => calculation,
         })
     }
 

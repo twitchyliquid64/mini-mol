@@ -7,9 +7,9 @@ use std::sync::Arc;
 use thiserror::Error;
 
 use crate::basis::{BasisSet, BasisTable, IncludedBasis};
+use crate::correlation::{Correlation, CorrelationEnergy};
 use crate::gaussian::GaussianIntegrals;
 use crate::integrals::Integrals;
-use crate::mp2::{Core, Mp2};
 use crate::scf::{
     HartreeFock, Method, MethodChoice, NotComputed, ScfLimits, Settings, Solved, SpinDensities, run,
 };
@@ -91,15 +91,16 @@ impl From<BasisTable> for Basis {
 /// nuclei, the number of electrons and the spin multiplicity.
 ///
 /// The default is the STO-3G basis set, the [`MethodChoice::Automatic`]
-/// method, no MP2, the default [`ScfLimits`] and at most 3 instabilities.
+/// method, no correlation method, the default [`ScfLimits`] and at most 3
+/// instabilities.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HfOptions {
     /// The basis set.
     pub basis: Basis,
     /// How the calculation selects the method from the multiplicity.
     pub method: MethodChoice,
-    /// The electrons for the MP2 correlation energy, or `None` for no MP2.
-    pub mp2: Option<Core>,
+    /// The correlation method.
+    pub correlation: Correlation,
     /// The convergence limits of the iteration.
     pub limits: ScfLimits,
     /// The maximum number of times that the unrestricted method follows
@@ -113,7 +114,7 @@ impl Default for HfOptions {
         HfOptions {
             basis: Basis::Included(IncludedBasis::Sto3g),
             method: MethodChoice::Automatic,
-            mp2: None,
+            correlation: Correlation::None,
             limits: ScfLimits::default(),
             instabilities: 3,
         }
@@ -168,7 +169,7 @@ pub struct Calculation<I = GaussianIntegrals> {
     system: System,
     integrals: I,
     method: MethodChoice,
-    mp2: Option<Core>,
+    correlation: Correlation,
     limits: ScfLimits,
     instabilities: usize,
 }
@@ -186,7 +187,7 @@ impl Calculation {
             system,
             integrals,
             method: options.method,
-            mp2: options.mp2,
+            correlation: options.correlation,
             limits: options.limits,
             instabilities: options.instabilities,
         })
@@ -204,7 +205,7 @@ impl<I: Integrals> Calculation<I> {
     ///
     /// ```
     /// use mm_core::{Atom, Element, Hydrogens, MoleculeBuilder};
-    /// use mm_qm::{BasisTable, Calculation, Core, GaussianIntegrals, System};
+    /// use mm_qm::{BasisTable, Calculation, Core, Correlation, GaussianIntegrals, System};
     /// use mm_space::{AllAtom, Conformer, Point3, Positions};
     ///
     /// // H₂, with the two atoms 0.74 Å apart.
@@ -221,8 +222,8 @@ impl<I: Integrals> Calculation<I> {
     /// let basis = BasisTable::cc_pvdz();
     /// let calculation =
     ///     Calculation::with(system, |system| GaussianIntegrals::new(system, &basis)).unwrap();
-    /// let found = calculation.with_mp2(Core::All).run().unwrap();
-    /// assert!(found.mp2.unwrap().correlation < 0.0);
+    /// let found = calculation.with_correlation(Correlation::Mp2(Core::All)).run().unwrap();
+    /// assert!(found.correlation.mp2().unwrap().correlation < 0.0);
     /// ```
     ///
     /// # Errors
@@ -238,7 +239,7 @@ impl<I: Integrals> Calculation<I> {
             system,
             integrals,
             method: defaults.method,
-            mp2: defaults.mp2,
+            correlation: defaults.correlation,
             limits: defaults.limits,
             instabilities: defaults.instabilities,
         })
@@ -264,12 +265,13 @@ impl<I: Integrals> Calculation<I> {
         }
     }
 
-    /// Returns the calculation with the MP2 correlation energy of the
-    /// electrons `core` ([`HartreeFock::mp2`]). The two calculations use
-    /// the same two-electron integrals, so they are calculated only once.
-    pub fn with_mp2(self, core: Core) -> Calculation<I> {
+    /// Returns the calculation with the correlation method `correlation`
+    /// ([`HfOptions::correlation`]). The Hartree–Fock calculation and the
+    /// correlation method use the same two-electron integrals, so they are
+    /// calculated only once.
+    pub fn with_correlation(self, correlation: Correlation) -> Calculation<I> {
         Calculation {
-            mp2: Some(core),
+            correlation,
             ..self
         }
     }
@@ -350,10 +352,13 @@ impl<I: Integrals> Calculation<I> {
         let repulsion = self.integrals.repulsion();
         let Solved { found, converged } =
             run(self.system, self.integrals, &repulsion, settings, start)?;
-        let mp2 = self.mp2.map(|core| found.mp2_with(&repulsion, core));
+        let correlation = match self.correlation {
+            Correlation::None => CorrelationEnergy::None,
+            Correlation::Mp2(core) => CorrelationEnergy::Mp2(found.mp2_with(&repulsion, core)),
+        };
         let calculated = Calculated {
             hartree_fock: found,
-            mp2,
+            correlation,
         };
         match converged {
             true => Ok(calculated),
@@ -367,16 +372,16 @@ impl<I: Integrals> Calculation<I> {
 pub struct Calculated<I = GaussianIntegrals> {
     /// The energy and orbitals.
     pub hartree_fock: HartreeFock<I>,
-    /// The MP2 correlation energy, if the options asked for it.
-    pub mp2: Option<Mp2>,
+    /// The correlation energy of the method that the options asked for.
+    pub correlation: CorrelationEnergy,
 }
 
 impl<I> Calculated<I> {
     /// Returns the total energy in hartree: the Hartree–Fock energy, plus
-    /// the MP2 correlation energy if the calculation has it.
+    /// the correlation energy if the calculation has it.
     ///
     /// ```
-    /// use mm_qm::{Core, HfOptions, System, calculate};
+    /// use mm_qm::{Core, Correlation, HfOptions, System, calculate};
     /// use mm_space::{Conformer, Point3, Positions, add_hydrogens};
     ///
     /// let water = mm_parse::smiles::molecule("O").unwrap();
@@ -384,19 +389,20 @@ impl<I> Calculated<I> {
     /// let water = add_hydrogens(Conformer::new(&water, &positions).unwrap()).unwrap();
     /// let system = System::new(water.all_atom()).unwrap();
     ///
-    /// let options = HfOptions { mp2: Some(Core::Frozen), ..HfOptions::default() };
+    /// let correlation = Correlation::Mp2(Core::Frozen);
+    /// let options = HfOptions { correlation, ..HfOptions::default() };
     /// let found = calculate(system, &options).unwrap();
-    /// let correlation = found.mp2.as_ref().unwrap().correlation;
+    /// let correlation = found.correlation.mp2().unwrap().correlation;
     /// assert_eq!(found.energy(), found.hartree_fock.energy + correlation);
     /// ```
     pub fn energy(&self) -> f64 {
-        self.hartree_fock.energy + self.mp2.as_ref().map_or(0.0, |mp2| mp2.correlation)
+        self.hartree_fock.energy + self.correlation.energy()
     }
 }
 
 /// Calculates the energy and orbitals of `system` with the Hartree–Fock
-/// method and `options`, and the MP2 correlation energy if the options ask
-/// for it.
+/// method and `options`, and the correlation energy if the options ask for
+/// a correlation method.
 ///
 /// In this method each electron moves in the field of the nuclei and the
 /// average field of the other electrons. Each orbital is a linear

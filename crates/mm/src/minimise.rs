@@ -12,7 +12,7 @@ use mm_core::{Formula, Molecule};
 use mm_parse::molfile::{self, Coordinates, Header};
 use mm_parse::{sdf, xyz};
 use mm_qm::{
-    Core, Forces, HARTREE_IN_KCAL_PER_MOL, HartreeFockPotential, HfOptions, IncludedBasis,
+    Correlation, Forces, HARTREE_IN_KCAL_PER_MOL, HartreeFockPotential, HfOptions, IncludedBasis,
     MethodChoice, Multiplicity, System,
 };
 use mm_sim::{Limits, Minimisation, Potential, Uff};
@@ -308,7 +308,9 @@ fn minimised(entry: &Entry, method: Method, limits: Limits) -> Result<Minimised,
             let options = HfOptions {
                 basis: quantum.basis.into(),
                 method: quantum.method,
-                mp2: quantum.mp2.map(Core::from),
+                correlation: quantum
+                    .mp2
+                    .map_or(Correlation::None, |core| Correlation::Mp2(core.into())),
                 ..HfOptions::default()
             };
             let system = System::new(all_atom)

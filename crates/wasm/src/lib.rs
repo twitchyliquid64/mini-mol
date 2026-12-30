@@ -877,7 +877,7 @@ pub unsafe extern "C" fn mm_qm_start(
             )
         })
         .and_then(|basis| {
-            let mp2 = mp2_from_code(mp2).ok_or_else(|| {
+            let correlation = mp2_from_code(mp2).ok_or_else(|| {
                 failure(
                     Some(input.trim()),
                     "the MP2 setting must be 0 (none), 1 (frozen core) or 2 (all electrons)",
@@ -892,7 +892,7 @@ pub unsafe extern "C" fn mm_qm_start(
             let options = mm_qm::HfOptions {
                 basis: basis.into(),
                 method,
-                mp2,
+                correlation,
                 ..mm_qm::HfOptions::default()
             };
             Calculation::start(&input, mm_qm::Multiplicity::new(multiplicity), options)
