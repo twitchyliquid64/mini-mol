@@ -51,6 +51,9 @@ codegen-units = 1
 [workspace.dependencies]
 clap = { version = "4.6", features = ["derive", "env", "string"] }
 clap_complete = { version = "4.6" }
+# Matrix products for the coupled-cluster method in mm-qm. mm-qm adds the
+# `rayon` feature on the targets that have threads.
+faer = { version = "0.24", default-features = false, features = ["std", "linalg"] }
 # Parser combinators for the file formats in mm-parse.
 nom = "8.0"
 thiserror = "2.0"

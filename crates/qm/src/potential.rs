@@ -29,6 +29,13 @@ pub enum FailureReason {
         /// The number of iterations that ran.
         rounds: usize,
     },
+    /// The iteration of the coupled-cluster amplitudes did not converge
+    /// within the [`rounds`](crate::CcLimits::rounds) of its limits.
+    #[error("the coupled-cluster amplitudes did not converge in {rounds} rounds")]
+    ClusterNotConverged {
+        /// The number of iterations that ran.
+        rounds: usize,
+    },
 }
 
 impl From<CalculationError> for FailureReason {
@@ -38,6 +45,11 @@ impl From<CalculationError> for FailureReason {
             CalculationError::NotConverged(last) => FailureReason::NotConverged {
                 rounds: last.hartree_fock.rounds,
             },
+            CalculationError::ClusterNotConverged { source, .. } => {
+                FailureReason::ClusterNotConverged {
+                    rounds: source.last.rounds,
+                }
+            }
         }
     }
 }

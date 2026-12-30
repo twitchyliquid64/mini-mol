@@ -196,8 +196,10 @@
 
 mod basis;
 mod calculation;
+mod cc;
 mod correlation;
 mod cube;
+mod diis;
 mod gaussian;
 mod integrals;
 mod matrix;
@@ -210,12 +212,14 @@ mod scf;
 mod spherical;
 mod stability;
 mod system;
+mod tensor;
 
 pub use basis::{
     BasisSet, BasisTable, Form, HIGHEST_ANGULAR_MOMENTUM, IncludedBasis, InvalidShell,
     InvalidTable, Primitive, Shell, Sto3g,
 };
 pub use calculation::{Basis, Calculated, Calculation, CalculationError, HfOptions, calculate};
+pub use cc::{CcLimits, CcNotConverged, CcOptions, CoupledCluster, Triples};
 pub use correlation::{Core, Correlation, CorrelationEnergy};
 pub use cube::{CubeFile, write_cube};
 pub use gaussian::{GaussianIntegrals, StoredRepulsion};

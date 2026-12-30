@@ -7,6 +7,7 @@ use std::sync::Arc;
 use thiserror::Error;
 
 use crate::basis::{BasisSet, BasisTable, IncludedBasis};
+use crate::cc::CcNotConverged;
 use crate::correlation::{Correlation, CorrelationEnergy};
 use crate::gaussian::GaussianIntegrals;
 use crate::integrals::Integrals;
@@ -133,6 +134,16 @@ pub enum CalculationError<I = GaussianIntegrals> {
     /// self-consistent.
     #[error("the iteration did not converge in {} rounds", .0.hartree_fock.rounds)]
     NotConverged(Box<Calculated<I>>),
+    /// The Hartree–Fock iteration converged, and the iteration of the
+    /// coupled-cluster amplitudes did not.
+    #[error("the Hartree–Fock calculation has no coupled-cluster energy")]
+    ClusterNotConverged {
+        /// The converged Hartree–Fock result.
+        hartree_fock: Box<HartreeFock<I>>,
+        /// The result of the last iteration of the amplitudes.
+        #[source]
+        source: CcNotConverged,
+    },
 }
 
 /// A Hartree–Fock calculation that is ready to run: the [`System`] of a
@@ -302,9 +313,10 @@ impl<I: Integrals> Calculation<I> {
     ///
     /// Returns [`CalculationError::NotComputed`] if the number of electrons
     /// of one spin is more than the orbitals can hold, or if the basis
-    /// functions are almost linearly dependent, and
+    /// functions are almost linearly dependent,
     /// [`CalculationError::NotConverged`] if the iteration does not
-    /// converge.
+    /// converge, and [`CalculationError::ClusterNotConverged`] if the
+    /// iteration of the coupled-cluster amplitudes does not converge.
     pub fn run(self) -> Result<Calculated<I>, CalculationError<I>> {
         self.run_with(None)
     }
@@ -355,6 +367,20 @@ impl<I: Integrals> Calculation<I> {
         let correlation = match self.correlation {
             Correlation::None => CorrelationEnergy::None,
             Correlation::Mp2(core) => CorrelationEnergy::Mp2(found.mp2_with(&repulsion, core)),
+            Correlation::CoupledCluster(options) if converged => {
+                match found.coupled_cluster_with(&repulsion, &options) {
+                    Ok(cluster) => CorrelationEnergy::CoupledCluster(cluster),
+                    Err(source) => {
+                        return Err(CalculationError::ClusterNotConverged {
+                            hartree_fock: Box::new(found),
+                            source,
+                        });
+                    }
+                }
+            }
+            // The amplitudes of orbitals that are not self-consistent have
+            // no meaning, so the coupled-cluster calculation does not run.
+            Correlation::CoupledCluster(_) => CorrelationEnergy::None,
         };
         let calculated = Calculated {
             hartree_fock: found,

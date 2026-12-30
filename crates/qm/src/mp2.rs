@@ -42,11 +42,13 @@ impl Mp2 {
 
 /// The correlated orbitals of one spin: the occupied orbitals above the
 /// frozen core, and the empty orbitals.
-struct Correlated<'a> {
-    occupied: Vec<Vec<f64>>,
-    empty: Vec<Vec<f64>>,
-    occupied_energies: &'a [f64],
-    empty_energies: &'a [f64],
+pub(crate) struct Correlated<'a> {
+    /// The coefficients of each occupied orbital.
+    pub(crate) occupied: Vec<Vec<f64>>,
+    /// The coefficients of each empty orbital.
+    pub(crate) empty: Vec<Vec<f64>>,
+    pub(crate) occupied_energies: &'a [f64],
+    pub(crate) empty_energies: &'a [f64],
 }
 
 /// Returns the same-spin term `(ia|jb) [(ia|jb) − (ib|ja)]` of the MP2
@@ -59,7 +61,7 @@ fn same_spin_term(integrals: &OrbitalIntegrals, i: usize, a: usize, j: usize, b:
 impl Correlated<'_> {
     /// Returns the correlated orbitals of `orbitals`: all orbitals except
     /// the lowest `frozen` occupied orbitals.
-    fn new(orbitals: &Orbitals, frozen: usize) -> Correlated<'_> {
+    pub(crate) fn new(orbitals: &Orbitals, frozen: usize) -> Correlated<'_> {
         let count = orbitals.energies.len();
         Correlated {
             occupied: orbitals.columns(frozen..orbitals.occupied),

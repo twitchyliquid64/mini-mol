@@ -8,6 +8,7 @@
 
 use mm_core::Element;
 
+use crate::cc::{CcOptions, CoupledCluster};
 use crate::integrals::Integrals;
 use crate::mp2::Mp2;
 use crate::scf::{HartreeFock, Spin};
@@ -67,6 +68,9 @@ pub enum Correlation {
     /// Second-order Møller–Plesset perturbation theory
     /// ([`HartreeFock::mp2`]), for the electrons that the [`Core`] selects.
     Mp2(Core),
+    /// The coupled-cluster method ([`HartreeFock::coupled_cluster`]): CCSD
+    /// or CCSD(T).
+    CoupledCluster(CcOptions),
 }
 
 /// The correlation energy of a calculation, in
@@ -77,6 +81,8 @@ pub enum CorrelationEnergy {
     None,
     /// The result of MP2.
     Mp2(Mp2),
+    /// The result of the coupled-cluster method.
+    CoupledCluster(CoupledCluster),
 }
 
 impl CorrelationEnergy {
@@ -86,6 +92,7 @@ impl CorrelationEnergy {
         match self {
             CorrelationEnergy::None => 0.0,
             CorrelationEnergy::Mp2(mp2) => mp2.correlation,
+            CorrelationEnergy::CoupledCluster(cluster) => cluster.correlation(),
         }
     }
 
@@ -94,7 +101,16 @@ impl CorrelationEnergy {
     pub fn mp2(&self) -> Option<&Mp2> {
         match self {
             CorrelationEnergy::Mp2(mp2) => Some(mp2),
-            CorrelationEnergy::None => None,
+            CorrelationEnergy::None | CorrelationEnergy::CoupledCluster(_) => None,
+        }
+    }
+
+    /// Returns the result of the coupled-cluster method, or `None` if the
+    /// calculation used another correlation method or none.
+    pub fn coupled_cluster(&self) -> Option<&CoupledCluster> {
+        match self {
+            CorrelationEnergy::CoupledCluster(cluster) => Some(cluster),
+            CorrelationEnergy::None | CorrelationEnergy::Mp2(_) => None,
         }
     }
 }

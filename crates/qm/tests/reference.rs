@@ -15,7 +15,9 @@ use mm_space::{AllAtom, Conformer, Point3, Positions, Vec3};
 fn not_computed(error: CalculationError) -> NotComputed {
     match error {
         CalculationError::NotComputed(reason) => reason,
-        CalculationError::NotConverged(_) => panic!("the iteration did not converge"),
+        CalculationError::NotConverged(_) | CalculationError::ClusterNotConverged { .. } => {
+            panic!("the iteration did not converge")
+        }
     }
 }
 

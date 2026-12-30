@@ -7,11 +7,16 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+faer.workspace = true
 thiserror.workspace = true
 # Our crates
 mm-core.workspace = true
 mm-space.workspace = true
 mm-sim = { workspace = true, optional = true }
+
+# The threads of faer do not build for WebAssembly.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+faer = { workspace = true, features = ["rayon"] }
 
 [features]
 # A potential of mm-sim with the Hartree–Fock energy and forces.
