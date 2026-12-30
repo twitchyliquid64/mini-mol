@@ -474,10 +474,16 @@
           <option value="3">triplet</option>
           <option value="4">quartet</option>
         </select></label>
-      <label class="pace" for="orbitals-mp2">MP2
-        <select id="orbitals-mp2">
+      <label class="pace" for="orbitals-correlation">correlation
+        <select id="orbitals-correlation">
           <option value="" selected>off</option>
-          <option value="frozen">frozen core</option>
+          <option value="mp2">MP2</option>
+          <option value="ccsd">CCSD</option>
+          <option value="ccsdT">CCSD(T)</option>
+        </select></label>
+      <label class="pace" for="orbitals-core">core
+        <select id="orbitals-core">
+          <option value="frozen" selected>frozen</option>
           <option value="all">all electrons</option>
         </select></label>
       <button class="chip primary" type="button" id="orbitals-go">calculate</button>
@@ -3079,15 +3085,30 @@ const orbitalsPart = (() => {
 
   function summary(seconds) {
     const r = report;
+    const cc = r.coupledCluster;
+    const frozen = (found) =>
+      found.frozen > 0 ? `, ${plural(found.frozen, "core orbital")} frozen` : ", all electrons";
     const rows = [
       ["formula", formula(r.formula)],
       ["basis", `${r.basis}, ${plural(r.functions, "function")}`],
       ["energy", `${r.energy.toFixed(6)} hartree` + (r.converged ? "" : ", not converged")],
       ...(r.mp2 === null ? [] : [[
         "MP2",
-        `${r.mp2.energy.toFixed(6)} hartree; correlation ${r.mp2.correlation.toFixed(6)}` +
-          (r.mp2.frozen > 0 ? `, ${plural(r.mp2.frozen, "core orbital")} frozen` : ", all electrons"),
+        `${r.mp2.energy.toFixed(6)} hartree; correlation ${r.mp2.correlation.toFixed(6)}${frozen(r.mp2)}`,
       ]]),
+      ...(cc === null ? [] : [
+        [
+          cc.triples === null ? "CCSD" : "CCSD(T)",
+          `${cc.energy.toFixed(6)} hartree; correlation ${cc.correlation.toFixed(6)}${frozen(cc)}`,
+        ],
+        [
+          "parts",
+          `MP2 ${cc.mp2.toFixed(6)}, CCSD ${cc.ccsd.toFixed(6)}` +
+            (cc.triples === null ? "" : `, triples ${cc.triples.toFixed(6)}`) +
+            `; ${plural(cc.rounds, "round")}, T1 diagnostic ${cc.t1Diagnostic.toFixed(4)}` +
+            (cc.t1Diagnostic > 0.02 && r.beta === null ? " (high: the result is less reliable)" : ""),
+        ],
+      ]),
       ["dipole", r.dipole === null ? "– (an ion)" : `${r.dipole.toFixed(2)} D`],
       ...(r.beta === null
         ? [["electrons", `${2 * r.occupied}, in ${plural(r.occupied, "occupied orbital")}`]]
@@ -3095,7 +3116,9 @@ const orbitalsPart = (() => {
           ["method", `unrestricted, ${MULTIPLICITIES[r.multiplicity] ?? `multiplicity ${r.multiplicity}`}; ⟨S²⟩ ${r.spinSquared.toFixed(3)}`],
           ["electrons", `${r.occupied + r.beta.occupied}: ${r.occupied} α and ${r.beta.occupied} β`],
         ]),
-      ["time", `${seconds.toFixed(2)} s for the force field and Hartree–Fock` + (r.mp2 === null ? "" : " and MP2")],
+      ["time", `${seconds.toFixed(2)} s for the force field and Hartree–Fock` +
+        (r.mp2 === null ? "" : " and MP2") +
+        (cc === null ? "" : cc.triples === null ? " and CCSD" : " and CCSD(T)")],
     ];
     return [
       h("p", { id: "orbitals-name" }, r.name ?? r.input),
@@ -3198,10 +3221,11 @@ const orbitalsPart = (() => {
     wanted++;
     status(`calculating in ${basis.toUpperCase()}…`);
     try {
+      const correlation = $("orbitals-correlation").value;
       const { value, seconds } = await worker.start(smiles, {
         basis,
         multiplicity: multiplicity ? Number(multiplicity) : undefined,
-        mp2: $("orbitals-mp2").value || undefined,
+        ...(correlation ? { [correlation]: $("orbitals-core").value } : {}),
       });
       report = value;
       field = "density";

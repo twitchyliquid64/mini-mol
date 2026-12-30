@@ -167,16 +167,24 @@ export class MiniMol {
    * if `basis` is not a `BasisSet` or `multiplicity` is not a positive
    * integer, and an `OrbitalsError` if the calculation cannot run. With
    * `mp2`, the report also has the MP2 correlation energy, with the core
-   * electrons frozen or with all electrons.
+   * electrons frozen or with all electrons. With `ccsd` or `ccsdT`, it
+   * has the correlation energy of CCSD or of CCSD(T). The calculation
+   * takes at most one of the three, and throws a RangeError for more.
    */
   orbitals(
     input: string,
-    options?: { basis?: BasisSet; multiplicity?: number; mp2?: "frozen" | "all"; unrestricted?: boolean },
+    options?: { basis?: BasisSet; multiplicity?: number; mp2?: Core; ccsd?: Core; ccsdT?: Core; unrestricted?: boolean },
   ): Calculation;
 }
 
 /** A basis set of a Hartree–Fock calculation, from the smallest. */
 export type BasisSet = "sto-3g" | "6-31g" | "6-31g*" | "cc-pvdz" | "def2-tzvp" | "cc-pvtz";
+
+/**
+ * The electrons that a correlation method correlates: all electrons except
+ * the core electrons of each atom, or all electrons.
+ */
+export type Core = "frozen" | "all";
 
 /** The names of the basis sets, from the smallest. */
 export const BASIS_SETS: BasisSet[];
@@ -220,6 +228,7 @@ export class Calculation implements OrbitalsReport {
   orbitals: number[];
   beta: { occupied: number; orbitals: number[] } | null;
   mp2: Mp2 | null;
+  coupledCluster: CoupledCluster | null;
   dipole: number | null;
   atoms: OrbitalAtom[];
   bonds: { a: number; b: number; order: 1 | 2 | 3; aromatic: boolean }[];
@@ -291,6 +300,11 @@ export interface OrbitalsReport {
   beta: { occupied: number; orbitals: number[] } | null;
   /** The MP2 results, or null if the calculation has no MP2. */
   mp2: Mp2 | null;
+  /**
+   * The results of CCSD or CCSD(T), or null if the calculation does not
+   * use the coupled-cluster method.
+   */
+  coupledCluster: CoupledCluster | null;
   /** The dipole moment in debye, or null for an ion. */
   dipole: number | null;
   atoms: OrbitalAtom[];
@@ -336,6 +350,32 @@ export interface Mp2 {
   oppositeSpin: number;
   /** The correlation energy of SCS-MP2: 6/5 of the opposite-spin part plus 1/3 of the same-spin part. */
   scaled: number;
+  /** The number of frozen core orbitals of each spin. */
+  frozen: number;
+}
+
+/**
+ * The results of the coupled-cluster method: CCSD, or CCSD(T) with the
+ * perturbative triples correction. Energies are in hartree.
+ */
+export interface CoupledCluster {
+  /** The coupled-cluster energy: the Hartree–Fock energy plus the correlation energy. */
+  energy: number;
+  /** The correlation energy: `ccsd`, plus `triples` if it is not null. It is negative. */
+  correlation: number;
+  /** The MP2 correlation energy, from the first iteration. */
+  mp2: number;
+  /** The CCSD correlation energy. */
+  ccsd: number;
+  /** The energy of the perturbative triples correction, or null for CCSD. */
+  triples: number | null;
+  /**
+   * The T1 diagnostic. A value above about 0.02 for a closed-shell
+   * molecule shows that the result is less reliable.
+   */
+  t1Diagnostic: number;
+  /** The number of iterations of the amplitudes. */
+  rounds: number;
   /** The number of frozen core orbitals of each spin. */
   frozen: number;
 }

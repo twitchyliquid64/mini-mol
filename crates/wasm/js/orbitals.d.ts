@@ -1,7 +1,7 @@
 // The types of orbitals.js. mini-mol.d.ts declares the report and the
 // surfaces.
 
-import type { BasisSet, OrbitalsReport, Surface } from "./mini-mol.d.ts";
+import type { BasisSet, Core, OrbitalsReport, Surface } from "./mini-mol.d.ts";
 
 /** The error of a request that stops because the worker was terminated. */
 export class StoppedError extends Error {}
@@ -16,8 +16,9 @@ export class OrbitalsWorker {
   /**
    * Runs a Hartree–Fock calculation of the molecule of `smiles` in
    * `options.basis` (`"sto-3g"` by default), with the spin
-   * `options.multiplicity` (the lowest by default), with MP2 if
-   * `options.mp2` is `"frozen"` or `"all"`, and with the unrestricted
+   * `options.multiplicity` (the lowest by default), with MP2, CCSD
+   * or CCSD(T) if `options.mp2`, `options.ccsd` or `options.ccsdT` is
+   * `"frozen"` or `"all"`, and with the unrestricted
    * method for a singlet if `options.unrestricted` is true. Stops the work
    * in progress.
    * Rejects with a SmilesError, an OrbitalsError or a RangeError, as
@@ -25,7 +26,7 @@ export class OrbitalsWorker {
    */
   start(
     smiles: string,
-    options?: { basis?: BasisSet; multiplicity?: number; mp2?: "frozen" | "all"; unrestricted?: boolean },
+    options?: { basis?: BasisSet; multiplicity?: number; mp2?: Core; ccsd?: Core; ccsdT?: Core; unrestricted?: boolean },
   ): Promise<Timed<OrbitalsReport>>;
   /**
    * Makes the surfaces of `field` for the latest calculation. Rejects

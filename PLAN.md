@@ -269,8 +269,9 @@ The done plans in `docs/plans/` have the measurements.
   functions. Tensors for each combination of spins would take 16 times
   less memory.
 - The coupled-cluster method keeps the integrals over four empty
-  orbitals, V⁴ numbers, without their symmetry. It is not in the demo
-  page or in the JavaScript API.
+  orbitals, V⁴ numbers, without their symmetry. In WebAssembly it runs
+  on one thread, so the demo page has a limit of 80 basis functions for
+  the restricted method and 40 for the unrestricted method.
 - No ROHF and no broken-symmetry singlet. A singlet biradical gets the
   restricted method. The SCF can find an excited state if no candidate
   start leads to the ground state.

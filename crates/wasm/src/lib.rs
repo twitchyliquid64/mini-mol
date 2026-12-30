@@ -134,10 +134,12 @@
 //!   record for the format 0, an XYZ frame for 1.
 //! - `mm_relax_free(handle)`: ends the relaxation and frees its memory.
 //!   A handle that is not in use is ignored.
-//! - `mm_qm_start(ptr, len, basis, multiplicity, mp2, method) -> ptr`: the
+//! - `mm_qm_start(ptr, len, basis, multiplicity, correlation, method) -> ptr`: the
 //!   same as `mm_describe`, with the code of a basis set (0 for STO-3G to 5
-//!   for cc-pVTZ), the spin multiplicity (0 for the lowest), the MP2
-//!   setting (0 for none, 1 for the frozen core, 2 for all electrons) and
+//!   for cc-pVTZ), the spin multiplicity (0 for the lowest), the
+//!   correlation method (0 for none, 1 for MP2, 3 for CCSD and 5 for
+//!   CCSD(T) with the frozen core, and 2, 4 and 6 for the same methods
+//!   with all electrons) and
 //!   the method (0 for the restricted method for a singlet and the
 //!   unrestricted method for every other multiplicity, 1 for the
 //!   unrestricted method for every multiplicity). Runs a
@@ -185,8 +187,8 @@ pub use fingerprint::{fingerprint, similarity};
 pub use fragment::{fragments, r_groups};
 pub use json::Json;
 pub use orbitals::{
-    Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Shading, basis_from_code, method_from_code,
-    mp2_from_code,
+    Calculation, Field, MAX_FUNCTIONS, MIN_SPACING, Shading, basis_from_code,
+    correlation_from_code, method_from_code,
 };
 pub use predict::{MAX_PREDICTIONS, prediction};
 pub use reagent::reagent;
@@ -844,11 +846,12 @@ pub extern "C" fn mm_relax_free(handle: u32) {
 /// Calls [`Calculation::start`] on the SMILES in the `len` bytes at
 /// `ptr`, in the basis set with the code `basis`
 /// ([`basis_from_code`]), with the spin multiplicity `multiplicity`, or
-/// the lowest multiplicity for 0, with the MP2 setting with the code
-/// `mp2` ([`mp2_from_code`]) and with the method choice with the code
+/// the lowest multiplicity for 0, with the correlation method with the code
+/// `correlation` ([`correlation_from_code`]) and with the method choice with
+/// the code
 /// `method` ([`method_from_code`]). If the calculation succeeds, the report
 /// has a `handle` member for [`mm_qm_surface`] and [`mm_qm_free`]. If
-/// `basis`, `mp2` or `method` is not a code, `ok` is `false` and `error`
+/// `basis`, `correlation` or `method` is not a code, `ok` is `false` and `error`
 /// has a `message`. The result
 /// has the same layout as the result of [`mm_describe`]. Free the result
 /// with [`mm_free`].
@@ -862,7 +865,7 @@ pub unsafe extern "C" fn mm_qm_start(
     len: usize,
     basis: u32,
     multiplicity: u32,
-    mp2: u32,
+    correlation: u32,
     method: u32,
 ) -> *mut u8 {
     // SAFETY: the caller guarantees `len` readable bytes at `ptr`.
@@ -877,10 +880,12 @@ pub unsafe extern "C" fn mm_qm_start(
             )
         })
         .and_then(|basis| {
-            let correlation = mp2_from_code(mp2).ok_or_else(|| {
+            let correlation = correlation_from_code(correlation).ok_or_else(|| {
                 failure(
                     Some(input.trim()),
-                    "the MP2 setting must be 0 (none), 1 (frozen core) or 2 (all electrons)",
+                    "the correlation method must be 0 (none), 1 or 2 (MP2), 3 or 4 (CCSD), or \
+                     5 or 6 (CCSD(T)): the first with the frozen core, the second with all \
+                     electrons",
                 )
             })?;
             let method = method_from_code(method).ok_or_else(|| {

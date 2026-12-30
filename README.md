@@ -1636,6 +1636,13 @@ oxygen.free();
 const water = mm.orbitals("O water", { basis: "cc-pvdz", mp2: "frozen" });
 water.mp2.energy;         // the Hartree–Fock energy plus water.mp2.correlation
 water.free();
+
+// CCSD(T) is more accurate and takes more time. `ccsd` gives CCSD only.
+const accurate = mm.orbitals("O water", { basis: "cc-pvdz", ccsdT: "frozen" });
+accurate.coupledCluster.energy;       // the Hartree–Fock energy plus the correlation energy
+accurate.coupledCluster.triples;      // the perturbative triples correction, null for CCSD
+accurate.coupledCluster.t1Diagnostic; // above about 0.02, the result is less reliable
+accurate.free();
 ```
 
 A minimisation can take seconds. On a page, run it in a web worker with `Relaxer` (`crates/wasm/js/relaxer.js`). `Relaxer` sends the positions of each frame to a callback:

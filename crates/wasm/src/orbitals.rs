@@ -10,9 +10,9 @@ use std::collections::HashMap;
 
 use mm_draw::Rgb;
 use mm_qm::{
-    Calculated, CalculationError, Core, Correlation, E_ANGSTROM_IN_DEBYE, HARTREE_IN_KCAL_PER_MOL,
-    HartreeFock, HfOptions, IncludedBasis, Integrals, Method, MethodChoice, Multiplicity, Spin,
-    System,
+    Calculated, CalculationError, CcOptions, Core, Correlation, E_ANGSTROM_IN_DEBYE,
+    HARTREE_IN_KCAL_PER_MOL, HartreeFock, HfOptions, IncludedBasis, Integrals, Method,
+    MethodChoice, Multiplicity, Spin, System, Triples,
 };
 use mm_sim::{self as sim, Uff, minimise};
 use mm_space::{Lattice, Mesh, Point3, Volume, isosurface};
@@ -26,6 +26,20 @@ use crate::relax::{Guess, bonds, failed, guess};
 /// functions than Cartesian functions, but the two-electron integrals are
 /// over the Cartesian functions.
 pub const MAX_FUNCTIONS: usize = 100;
+
+/// The largest number of basis functions of a coupled-cluster calculation
+/// with the restricted method. The method keeps the integrals over four
+/// empty orbitals, and WebAssembly runs it on one thread. CCSD(T) of
+/// butane in 6-31G*, which has 80 basis functions, takes about 30 seconds
+/// and about 300 MB.
+pub const MAX_CLUSTER_FUNCTIONS: usize = 80;
+
+/// The largest number of basis functions of a coupled-cluster calculation
+/// with the unrestricted method. Its tensors are over spin orbitals, so
+/// they take 16 times the memory of those of the restricted method.
+/// CCSD(T) of the ethyl radical in 6-31G*, which has 40 basis functions,
+/// takes about 20 seconds.
+pub const MAX_UNRESTRICTED_CLUSTER_FUNCTIONS: usize = 40;
 
 /// The distance from the atoms to the faces of the lattice, in ångströms.
 /// The density and the orbitals at this distance are below the usual
@@ -105,14 +119,26 @@ impl Field {
     }
 }
 
-/// Returns the MP2 setting with the code `code`: 0 for no MP2, 1 for MP2
-/// with the frozen core, and 2 for MP2 with all electrons. Returns `None`
-/// for any other code.
-pub fn mp2_from_code(code: u32) -> Option<Correlation> {
+/// Returns the correlation method with the code `code`: 0 for none, 1 for
+/// MP2, 3 for CCSD and 5 for CCSD(T), each with the frozen core. The next
+/// code of each method, 2, 4 or 6, is the method with all electrons.
+/// Returns `None` for any other code.
+pub fn correlation_from_code(code: u32) -> Option<Correlation> {
+    let cluster = |core, triples| {
+        Correlation::CoupledCluster(CcOptions {
+            core,
+            triples,
+            ..CcOptions::default()
+        })
+    };
     match code {
         0 => Some(Correlation::None),
         1 => Some(Correlation::Mp2(Core::Frozen)),
         2 => Some(Correlation::Mp2(Core::All)),
+        3 => Some(cluster(Core::Frozen, Triples::None)),
+        4 => Some(cluster(Core::All, Triples::None)),
+        5 => Some(cluster(Core::Frozen, Triples::Perturbative)),
+        6 => Some(cluster(Core::All, Triples::Perturbative)),
         _ => None,
     }
 }
@@ -141,7 +167,8 @@ pub struct Calculation {
 impl Calculation {
     /// Parses `input`, a SMILES string with an optional name after it, and
     /// runs a Hartree–Fock calculation with `options`: the basis set, the
-    /// spin multiplicity, and optionally MP2. A singlet uses the restricted
+    /// spin multiplicity, and optionally MP2 or the coupled-cluster method.
+    /// A singlet uses the restricted
     /// method and every other multiplicity uses the unrestricted method.
     ///
     /// The positions of the atoms come from a 3D guess, minimised with the
@@ -157,8 +184,9 @@ impl Calculation {
     /// `orbitals` and `occupied` are those of the alpha electrons. `beta`
     /// has those of the beta electrons for the unrestricted method, and is
     /// null for the restricted method. `mp2` has the MP2 energy and its
-    /// parts, or is null without MP2. `js/mini-mol.d.ts` declares the type
-    /// of the object.
+    /// parts, or is null without MP2. `coupledCluster` has the energies of
+    /// CCSD or CCSD(T), or is null without the coupled-cluster method.
+    /// `js/mini-mol.d.ts` declares the type of the object.
     ///
     /// # Errors
     ///
@@ -170,6 +198,12 @@ impl Calculation {
     /// - the 3D guess or the force field fails;
     /// - the basis set does not cover an element;
     /// - the molecule has more than [`MAX_FUNCTIONS`] basis functions;
+    /// - the options ask for the coupled-cluster method, and the molecule
+    ///   has more than [`MAX_CLUSTER_FUNCTIONS`] basis functions with the
+    ///   restricted method or more than
+    ///   [`MAX_UNRESTRICTED_CLUSTER_FUNCTIONS`] with the unrestricted
+    ///   method;
+    /// - the amplitudes of the coupled-cluster method do not converge;
     /// - the number of electrons cannot have the multiplicity.
     ///
     /// `multiplicity` is the spin multiplicity, or `None` for the lowest.
@@ -220,6 +254,20 @@ impl Calculation {
                 basis.name()
             )));
         }
+        if let Correlation::CoupledCluster(_) = options.correlation {
+            let (limit, method) = match calculation.method() {
+                Method::Restricted => (MAX_CLUSTER_FUNCTIONS, "restricted"),
+                Method::Unrestricted => (MAX_UNRESTRICTED_CLUSTER_FUNCTIONS, "unrestricted"),
+            };
+            if functions > limit {
+                return Err(failed(format!(
+                    "the molecule has {functions} basis functions in {}, and the limit of the \
+                     coupled-cluster method with the {method} method is {limit}: try a smaller \
+                     molecule or a smaller basis set",
+                    basis.name()
+                )));
+            }
+        }
         // A result that did not converge is reported with `converged`
         // set to `false`.
         let (calculated, converged) = match calculation.run() {
@@ -240,6 +288,18 @@ impl Calculation {
                 ("oppositeSpin", mp2.opposite_spin.into()),
                 ("scaled", mp2.scaled().into()),
                 ("frozen", mp2.frozen.into()),
+            ])
+        });
+        let cluster = correlation.coupled_cluster().map_or(Json::Null, |cluster| {
+            Json::object([
+                ("energy", total.into()),
+                ("correlation", cluster.correlation().into()),
+                ("mp2", cluster.mp2.into()),
+                ("ccsd", cluster.ccsd.into()),
+                ("triples", cluster.triples.map_or(Json::Null, Json::from)),
+                ("t1Diagnostic", cluster.t1_diagnostic.into()),
+                ("rounds", cluster.rounds.into()),
+                ("frozen", cluster.frozen.into()),
             ])
         });
 
@@ -305,6 +365,7 @@ impl Calculation {
             ("orbitals", Json::array(alpha.energies.iter().copied())),
             ("beta", beta),
             ("mp2", mp2),
+            ("coupledCluster", cluster),
             ("dipole", dipole),
             ("atoms", atoms),
             ("bonds", bonds(molecule)),
@@ -831,11 +892,103 @@ mod tests {
     }
 
     #[test]
-    fn the_codes_of_the_mp2_settings() {
-        assert_eq!(mp2_from_code(0), Some(Correlation::None));
-        assert_eq!(mp2_from_code(1), Some(Correlation::Mp2(Core::Frozen)));
-        assert_eq!(mp2_from_code(2), Some(Correlation::Mp2(Core::All)));
-        assert_eq!(mp2_from_code(3), None);
+    fn the_coupled_cluster_method_adds_its_energies_to_the_report() {
+        let options = |code| HfOptions {
+            correlation: correlation_from_code(code).unwrap(),
+            ..HfOptions::default()
+        };
+        let (_, report) = Calculation::start("O water", None, options(5)).unwrap();
+        assert_eq!(member(&report, "mp2"), &Json::Null);
+        let cluster = member(&report, "coupledCluster");
+        let (ccsd, triples) = (
+            number(member(cluster, "ccsd")),
+            number(member(cluster, "triples")),
+        );
+        assert!(ccsd < number(member(cluster, "mp2")) && triples < 0.0);
+        let correlation = number(member(cluster, "correlation"));
+        assert!((correlation - ccsd - triples).abs() < 1e-12);
+        let energy = number(member(&report, "energy"));
+        assert!((number(member(cluster, "energy")) - energy - correlation).abs() < 1e-9);
+        assert_eq!(member(cluster, "frozen"), &Json::from(1));
+        assert!(number(member(cluster, "t1Diagnostic")) > 0.0);
+
+        // CCSD has no triples correction.
+        let (_, report) = Calculation::start("O water", None, options(4)).unwrap();
+        let cluster = member(&report, "coupledCluster");
+        assert_eq!(member(cluster, "triples"), &Json::Null);
+        assert_eq!(member(cluster, "frozen"), &Json::from(0));
+        // The radical uses the unrestricted method.
+        let (_, radical) = Calculation::start("[CH3]", None, options(5)).unwrap();
+        assert!(number(member(member(&radical, "coupledCluster"), "triples")) < 0.0);
+    }
+
+    #[test]
+    fn the_coupled_cluster_method_refuses_a_molecule_that_is_too_large() {
+        let options = |code| HfOptions {
+            basis: IncludedBasis::Pople631gStar.into(),
+            correlation: correlation_from_code(code).unwrap(),
+            ..HfOptions::default()
+        };
+        let message = |input: &str, code| {
+            message(&Calculation::start(input, None, options(code)).unwrap_err())
+        };
+        // Pentane has 99 basis functions in 6-31G*, which is below the
+        // limit of Hartree–Fock.
+        let pentane = message("CCCCC", 5);
+        assert!(
+            pentane.contains(
+                "99 basis functions in 6-31G*, and the limit of the coupled-cluster method \
+                 with the restricted method is 80"
+            ),
+            "{pentane}"
+        );
+        // The propyl radical has 59 basis functions.
+        let radical = message("CC[CH2]", 3);
+        assert!(
+            radical.contains(
+                "59 basis functions in 6-31G*, and the limit of the coupled-cluster method \
+                 with the unrestricted method is 40"
+            ),
+            "{radical}"
+        );
+        // Benzene has 102 basis functions, which is above the limit of
+        // Hartree–Fock.
+        let benzene = message("c1ccccc1", 5);
+        assert!(benzene.contains("and the limit is 100"), "{benzene}");
+    }
+
+    #[test]
+    fn the_codes_of_the_correlation_methods() {
+        let cluster = |core, triples| {
+            Correlation::CoupledCluster(CcOptions {
+                core,
+                triples,
+                ..CcOptions::default()
+            })
+        };
+        assert_eq!(correlation_from_code(0), Some(Correlation::None));
+        assert_eq!(
+            correlation_from_code(1),
+            Some(Correlation::Mp2(Core::Frozen))
+        );
+        assert_eq!(correlation_from_code(2), Some(Correlation::Mp2(Core::All)));
+        assert_eq!(
+            correlation_from_code(3),
+            Some(cluster(Core::Frozen, Triples::None))
+        );
+        assert_eq!(
+            correlation_from_code(4),
+            Some(cluster(Core::All, Triples::None))
+        );
+        assert_eq!(
+            correlation_from_code(5),
+            Some(cluster(Core::Frozen, Triples::Perturbative))
+        );
+        assert_eq!(
+            correlation_from_code(6),
+            Some(cluster(Core::All, Triples::Perturbative))
+        );
+        assert_eq!(correlation_from_code(7), None);
     }
 
     #[test]

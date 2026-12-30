@@ -7,12 +7,15 @@
 // one. The worker handles its messages one at a time, in order.
 //
 // Messages to the worker:
-//   { type: "start", request, smiles, basis, multiplicity, mp2, unrestricted, wasm }
+//   { type: "start", request, smiles, basis, multiplicity, mp2, ccsd, ccsdT,
+//     unrestricted, wasm }
 //       wasm: the module, as `load` in mini-mol.js takes it. The worker
 //       loads the module once, on the first "start" message.
 //       basis: a name of BASIS_SETS, such as "sto-3g" or "cc-pvtz".
 //       multiplicity: the spin multiplicity, or undefined for the lowest.
 //       mp2: "frozen", "all", or undefined for no MP2.
+//       ccsd, ccsdT: the same values, for CCSD and for CCSD(T). At most
+//       one of mp2, ccsd and ccsdT is defined.
 //       unrestricted: true for the unrestricted method also for a singlet.
 //   { type: "surface", request, field, level, spacing, potential, spin }
 //       field: "density", "spin density" or the index of an orbital.
@@ -57,6 +60,8 @@ async function handle(data) {
           basis: data.basis,
           multiplicity: data.multiplicity,
           mp2: data.mp2,
+          ccsd: data.ccsd,
+          ccsdT: data.ccsdT,
           unrestricted: data.unrestricted,
         });
         // The spread copies the public members of the report, not the
